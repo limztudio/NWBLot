@@ -14,19 +14,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize SelectedLength(in b8 useShort, in usize shortLength, in usize longLength){
+usize SelectedLength(const b8 useShort, const usize shortLength, const usize longLength){
     if(useShort)
         return shortLength;
     return longLength;
 }
 
-ConcurrentVector ConstructVector(in b8 withAllocator, mut ConcurrentVector source, mut HeapStorage owner){
+ConcurrentVector ConstructVector(const b8 withAllocator, mut ConcurrentVector source, mut HeapStorage owner){
     if(withAllocator)
         return MoveContainerTo<ConcurrentVector>(source, owner);
     return MoveContainer<ConcurrentVector>(source);
 }
 
-b8 CheckAllocatorSelfAssignment<AllocatorT>(in Name owner){
+b8 CheckAllocatorSelfAssignment<AllocatorT>(const Name owner){
     HeapStorage arena(owner);
     AllocatorT allocator(arena);
     mut AllocatorT sameAllocator = allocator;
@@ -34,7 +34,7 @@ b8 CheckAllocatorSelfAssignment<AllocatorT>(in Name owner){
     return AllocatorUsesStorage(allocator, arena);
 }
 
-void VerifyVectorMove<VectorT>(in b8 foreignArena, in usize targetSize){
+void VerifyVectorMove<VectorT>(const b8 foreignArena, const usize targetSize){
     HeapStorage sourceArena(s_GlobalArenaCaseAllocatorPropagationVectorSource);
     HeapStorage targetArena(s_GlobalArenaCaseAllocatorPropagationVectorTarget);
     {
@@ -67,7 +67,7 @@ void VerifyVectorMove<VectorT>(in b8 foreignArena, in usize targetSize){
     EXPECT_EQ(targetArena.memoryStats().allocationCount, targetArena.memoryStats().deallocationCount);
 }
 
-void VerifyStringMove<StringT>(in b8 foreignArena, in b8 shortSource){
+void VerifyStringMove<StringT>(const b8 foreignArena, const b8 shortSource){
     HeapStorage sourceArena(s_GlobalArenaCaseAllocatorPropagationStringSource);
     HeapStorage targetArena(s_GlobalArenaCaseAllocatorPropagationStringTarget);
     {
@@ -85,7 +85,7 @@ void VerifyStringMove<StringT>(in b8 foreignArena, in b8 shortSource){
             EXPECT_TRUE(source.empty());
             source.assign(48u, 'b');
         }
-        for(in NarrowChar character : target)
+        for(const NarrowChar character : target)
             EXPECT_EQ(character, 'a');
         target.append(257u, 'c');
         EXPECT_EQ(target.back(), 'c');
@@ -96,7 +96,7 @@ void VerifyStringMove<StringT>(in b8 foreignArena, in b8 shortSource){
     EXPECT_EQ(targetArena.memoryStats().allocationCount, targetArena.memoryStats().deallocationCount);
 }
 
-void VerifyVectorSwap<VectorT>(in b8 foreignArena){
+void VerifyVectorSwap<VectorT>(const b8 foreignArena){
     HeapStorage firstArena(s_GlobalArenaCaseAllocatorPropagationVectorSwapFirst);
     HeapStorage secondArena(s_GlobalArenaCaseAllocatorPropagationVectorSwapSecond);
     mut HeapStorage secondOwner = SelectStorage(foreignArena, firstArena, secondArena);
@@ -165,8 +165,8 @@ void VerifyAllocatorPropagation_CacheAlignedVectorMoveTransfersStorageAndItsDeal
     targetSizes[1u] = 1u;
     targetSizes[2u] = 65u;
     u32 executedCases = 0u;
-    for(in b8 foreignArena : flags){
-        for(in usize targetSize : targetSizes){
+    for(const b8 foreignArena : flags){
+        for(const usize targetSize : targetSizes){
             {
                 VerifyVectorMove<ConcurrentVector>(foreignArena, targetSize);
                 ++executedCases;
@@ -180,8 +180,8 @@ void VerifyAllocatorPropagation_CacheAlignedVectorMoveConstructionPreservesExpli
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 explicitAllocator : flags){
-        for(in b8 foreignArena : flags){
+    for(const b8 explicitAllocator : flags){
+        for(const b8 foreignArena : flags){
             const Name sourceOwner = s_GlobalArenaCaseAllocatorPropagationParallelConstructSource;
             const Name targetOwner = s_GlobalArenaCaseAllocatorPropagationParallelConstructTarget;
             ArenaMemoryStats sourceStats = ArenaMemoryStats();
@@ -226,8 +226,8 @@ void VerifyAllocatorPropagation_StringMovePropagatesArenaForHeapAndSmallStringSt
     flags[0u] = false;
     flags[1u] = true;
     u32 executedCases = 0u;
-    for(in b8 foreignArena : flags){
-        for(in b8 shortSource : flags){
+    for(const b8 foreignArena : flags){
+        for(const b8 shortSource : flags){
             {
                 VerifyStringMove<RegularText>(foreignArena, shortSource);
                 VerifyStringMove<DefaultText>(foreignArena, shortSource);
@@ -244,7 +244,7 @@ void VerifyAllocatorPropagation_VectorSwapsTransferStorageAndItsArenaForEveryAll
     flags[0u] = false;
     flags[1u] = true;
     u32 executedCases = 0u;
-    for(in b8 foreignArena : flags){
+    for(const b8 foreignArena : flags){
         {
             VerifyVectorSwap<RegularVector>(foreignArena);
             VerifyVectorSwap<ConcurrentVector>(foreignArena);
@@ -260,7 +260,7 @@ void VerifyAllocatorPropagation_HashMapSwapsAndMovesPreserveArenaAndSourceReuse(
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 foreignArena : flags){
+    for(const b8 foreignArena : flags){
         const Name firstOwner = s_GlobalArenaCaseAllocatorPropagationHashMapFirst;
         const Name secondOwner = s_GlobalArenaCaseAllocatorPropagationHashMapSecond;
         ArenaMemoryStats firstStats = ArenaMemoryStats();

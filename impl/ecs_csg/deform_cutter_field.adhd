@@ -10,10 +10,10 @@
 
 
 Expected<b8, CsgDeformViabilityReason> EvaluateCsgDeformBuiltInDistancesLoop<ShapeT : ICsgShape>(
-    in Span<CsgDeformVertex> vertices,
-    in MatrixSingle worldToShape,
-    in CsgShapeInlineParameters inlineParameters,
-    in f32 boundaryEpsilon,
+    const Span<CsgDeformVertex> vertices,
+    const MatrixSingle worldToShape,
+    const CsgShapeInlineParameters inlineParameters,
+    const f32 boundaryEpsilon,
     mut Vector<f32> outDistances
 ){
     const ShapeT shape = ShapeT();
@@ -30,11 +30,11 @@ Expected<b8, CsgDeformViabilityReason> EvaluateCsgDeformBuiltInDistancesLoop<Sha
 }
 
 Expected<b8, CsgDeformViabilityReason> ComputeCsgDeformShapeDistances(
-    in CsgDeformShape shape,
-    in Span<CsgDeformVertex> vertices,
-    in f32 boundaryEpsilon,
-    in u32 registryParameterByteSize,
-    in Optional<Func<Expected<f32>(in VectorSingle, in CsgShapeInlineParameters)>> registryDistanceCallback,
+    const CsgDeformShape shape,
+    const Span<CsgDeformVertex> vertices,
+    const f32 boundaryEpsilon,
+    const u32 registryParameterByteSize,
+    const Optional<Func<Expected<f32>(const VectorSingle, const CsgShapeInlineParameters)>> registryDistanceCallback,
     mut Vector<f32> outDistances
 ){
     CsgShapeInlineParameters inlineParameters = MakeCsgShapeInlineParameters(VectorSingle(shape.parameter0), VectorSingle(shape.parameter1));

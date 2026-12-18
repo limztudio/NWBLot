@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadSubsystemPodSpan<PodT>(in Span<u8> binary, mut usize cursor, mut Span<PodT> outSpan){
+b8 ReadSubsystemPodSpan<PodT>(const Span<u8> binary, mut usize cursor, mut Span<PodT> outSpan){
     for(usize i = 0u; i < outSpan.size(); ++i){
         const Expected<PodT> item = ReadPOD<PodT>(binary, cursor);
         if(!item.has_value())
@@ -27,10 +27,10 @@ class SubsystemBinaryCounts{
 
 class SubsystemBinaryCodec{
     private SubsystemHeaderBinary makeHeader(
-        in NameHash subsystemTypeHash,
-        in u64 subsystemCount,
-        in u64 fieldCount,
-        in u64 assetCount
+        const NameHash subsystemTypeHash,
+        const u64 subsystemCount,
+        const u64 fieldCount,
+        const u64 assetCount
     )const{
         SubsystemHeaderBinary header;
         header.subsystemTypeHash = subsystemTypeHash;
@@ -40,7 +40,7 @@ class SubsystemBinaryCodec{
         return header;
     }
 
-    private Expected<u64> trySumFieldElementCounts(in Span<u64> fieldCounts)const{
+    private Expected<u64> trySumFieldElementCounts(const Span<u64> fieldCounts)const{
         u64 totalCount = 0u;
         for(usize i = 0u; i < fieldCounts.size(); ++i){
             u64 count = fieldCounts[i];
@@ -51,7 +51,7 @@ class SubsystemBinaryCodec{
         return totalCount;
     }
 
-    private b8 validateHeader(in SubsystemHeaderBinary header, in Name assetType, in usize expectedFieldCount)const{
+    private b8 validateHeader(const SubsystemHeaderBinary header, const Name assetType, const usize expectedFieldCount)const{
         if(header.subsystemTypeHash != assetType.hash()){
             error("ISubsystem::loadBinary failed: subsystem binary type does not match '{}'", assetType.resolvedText());
             return false;
@@ -69,10 +69,10 @@ class SubsystemBinaryCodec{
     }
 
     private Expected<usize> validatePayloadSlice(
-        in Span<u8> binary,
-        in u64 rawCount,
-        in usize strideBytes,
-        in StringView label,
+        const Span<u8> binary,
+        const u64 rawCount,
+        const usize strideBytes,
+        const StringView label,
         mut usize inOutOffset
     )const{
         if(rawCount > cast<u64>(usize.max / strideBytes)){
@@ -89,7 +89,7 @@ class SubsystemBinaryCodec{
         return count;
     }
 
-    private b8 validateFieldElementCountSum(in Span<u64> fieldCounts, in u64 expectedAssetCount)const{
+    private b8 validateFieldElementCountSum(const Span<u64> fieldCounts, const u64 expectedAssetCount)const{
         const Expected<u64> totalCount = this.trySumFieldElementCounts(fieldCounts);
         if(!totalCount.has_value()){
             error("ISubsystem::loadBinary failed: invalid field element count");
@@ -103,10 +103,10 @@ class SubsystemBinaryCodec{
     }
 
     public b8 serialize(
-        in NameHash subsystemTypeHash,
-        in Span<NameHash> subsystemHashes,
-        in Span<u64> fieldCounts,
-        in Span<NameHash> assetHashes,
+        const NameHash subsystemTypeHash,
+        const Span<NameHash> subsystemHashes,
+        const Span<u64> fieldCounts,
+        const Span<NameHash> assetHashes,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = s_SubsystemHeaderBinaryBytes;
@@ -131,19 +131,19 @@ class SubsystemBinaryCodec{
             cast<u64>(assetHashes.size())
         );
         AppendPOD(outBinary, header);
-        for(in NameHash hash : subsystemHashes)
+        for(const NameHash hash : subsystemHashes)
             AppendPOD(outBinary, hash);
-        for(in u64 count : fieldCounts)
+        for(const u64 count : fieldCounts)
             AppendPOD(outBinary, count);
-        for(in NameHash hash : assetHashes)
+        for(const NameHash hash : assetHashes)
             AppendPOD(outBinary, hash);
         return true;
     }
 
     public Expected<SubsystemBinaryCounts> readCounts(
-        in Span<u8> binary,
-        in Name assetType,
-        in usize expectedFieldCount
+        const Span<u8> binary,
+        const Name assetType,
+        const usize expectedFieldCount
     )const{
         usize cursor = 0u;
         const Expected<SubsystemHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<SubsystemHeaderBinary>(
@@ -198,9 +198,9 @@ class SubsystemBinaryCodec{
     }
 
     public b8 readPayloads(
-        in Span<u8> binary,
-        in usize initialCursor,
-        in u64 expectedAssetCount,
+        const Span<u8> binary,
+        const usize initialCursor,
+        const u64 expectedAssetCount,
         mut Span<NameHash> outSubsystemHashes,
         mut Span<u64> outFieldCounts,
         mut Span<NameHash> outAssetHashes

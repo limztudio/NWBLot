@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasValidUiRectDimensions(in Rect rectangle){
+b8 HasValidUiRectDimensions(const Rect rectangle){
     return IsFinite(VectorSingle(rectangle.x, rectangle.y, rectangle.width, rectangle.height)) && rectangle.width >= 0.0f && rectangle.height >= 0.0f;
 }
 
-b8 HasPreciseUiRectEndpoints(in Rect rectangle){
+b8 HasPreciseUiRectEndpoints(const Rect rectangle){
     const f32 right = rectangle.x + rectangle.width;
     if(!IsFinite(VectorSingle(right)))
         return false;
@@ -20,45 +20,45 @@ b8 HasPreciseUiRectEndpoints(in Rect rectangle){
     return IsFinite(VectorSingle(bottom)) && (rectangle.width == 0.0f || right > rectangle.x) && (rectangle.height == 0.0f || bottom > rectangle.y);
 }
 
-b8 IsValidUiRect(in Rect rectangle){
+b8 IsValidUiRect(const Rect rectangle){
     return IsFinite(VectorSingle(rectangle.x, rectangle.y, rectangle.width, rectangle.height)) && rectangle.width >= 0.0f && rectangle.height >= 0.0f && IsFinite(VectorSingle(rectangle.x + rectangle.width, rectangle.y + rectangle.height, 0.0f, 0.0f));
 }
 
-b8 HasUiRectArea(in Rect rectangle){
+b8 HasUiRectArea(const Rect rectangle){
     return IsValidUiRect(rectangle) && rectangle.width > 0.0f && rectangle.height > 0.0f;
 }
 
-b8 IsPreciseUiRect(in Rect rectangle){
+b8 IsPreciseUiRect(const Rect rectangle){
     return HasValidUiRectDimensions(rectangle) && HasPreciseUiRectEndpoints(rectangle);
 }
 
-b8 IsBoundedUiRect(in Rect rectangle){
+b8 IsBoundedUiRect(const Rect rectangle){
     if(!HasValidUiRectDimensions(rectangle))
         return false;
     const VectorDouble end = VectorDouble(cast<f64>(rectangle.x), cast<f64>(rectangle.y), 0.0, 0.0) + VectorDouble(cast<f64>(rectangle.width), cast<f64>(rectangle.height), 0.0, 0.0);
     return end.x <= s_UiMaxFloatF64 && end.y <= s_UiMaxFloatF64 && HasPreciseUiRectEndpoints(rectangle);
 }
 
-b8 EqualUiRect(in Rect lhs, in Rect rhs){
+b8 EqualUiRect(const Rect lhs, const Rect rhs){
     return lhs.x == rhs.x && lhs.y == rhs.y && lhs.width == rhs.width && lhs.height == rhs.height;
 }
 
-b8 UiRectContainsPoint(in Rect rectangle, in Point position){
+b8 UiRectContainsPoint(const Rect rectangle, const Point position){
     return position.x >= rectangle.x && position.y >= rectangle.y && position.x < rectangle.x + rectangle.width && position.y < rectangle.y + rectangle.height;
 }
 
-b8 IsValidUiPadding(in Insets padding){
+b8 IsValidUiPadding(const Insets padding){
     return IsFinite(VectorSingle(padding.left, padding.top, padding.right, padding.bottom)) && padding.left >= 0.0f && padding.top >= 0.0f && padding.right >= 0.0f && padding.bottom >= 0.0f;
 }
 
-b8 IsBoundedUiPadding(in Insets padding){
+b8 IsBoundedUiPadding(const Insets padding){
     if(!IsValidUiPadding(padding))
         return false;
     const VectorDouble size = VectorDouble(cast<f64>(padding.left), cast<f64>(padding.top), 0.0, 0.0) + VectorDouble(cast<f64>(padding.right), cast<f64>(padding.bottom), 0.0, 0.0);
     return size.x <= s_UiMaxFloatF64 && size.y <= s_UiMaxFloatF64;
 }
 
-b8 IsBoundedUiPadding(in UiSkinInsets padding){
+b8 IsBoundedUiPadding(const UiSkinInsets padding){
     Insets converted;
     converted.left = padding.left;
     converted.top = padding.top;
@@ -67,26 +67,26 @@ b8 IsBoundedUiPadding(in UiSkinInsets padding){
     return IsBoundedUiPadding(converted);
 }
 
-b8 IsValidUiColor(in Color color){
+b8 IsValidUiColor(const Color color){
     return IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) && color.r >= 0.0f && color.g >= 0.0f && color.b >= 0.0f && color.a >= 0.0f && color.a <= 1.0f;
 }
 
-b8 IsValidPaintColor(in Color color){
+b8 IsValidPaintColor(const Color color){
     return IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) && color.a >= 0.0f && color.a <= 1.0f;
 }
 
-b8 IsValidUiExtent(in Point point){
+b8 IsValidUiExtent(const Point point){
     return IsFinite(VectorSingle(point.x, point.y, 0.0f, 0.0f)) && point.x >= 0.0f && point.y >= 0.0f;
 }
 
-b8 IsValidLayoutSize(in LayoutSize size){
+b8 IsValidLayoutSize(const LayoutSize size){
     return size.policy <= LayoutSizePolicy::Stretch && IsFinite(VectorSingle(size.value)) && size.value >= 0.0f && (size.policy != LayoutSizePolicy::Stretch || size.value > 0.0f);
 }
 
 const u32 s_ScrollbarReservationPassLimit = 3u;
 
 
-void ApplyLayoutItemOptions(in LayoutItemOptions item, mut LayoutNodeDesc description){
+void ApplyLayoutItemOptions(const LayoutItemOptions item, mut LayoutNodeDesc description){
     description.minWidth = item.minWidth;
     description.maxWidth = item.maxWidth;
     description.minHeight = item.minHeight;
@@ -107,7 +107,7 @@ void ApplyLayoutItemOptions(in LayoutItemOptions item, mut LayoutNodeDesc descri
     description.zIndex = item.zIndex;
 }
 
-f64 ClampLayoutAxisF64(in f64 value, in f32 minimum, in f32 maximum){
+f64 ClampLayoutAxisF64(const f64 value, const f32 minimum, const f32 maximum){
     f64 result = Max(value, cast<f64>(minimum));
     if(maximum > 0.0f)
         result = Min(result, cast<f64>(maximum));
@@ -115,11 +115,11 @@ f64 ClampLayoutAxisF64(in f64 value, in f32 minimum, in f32 maximum){
 }
 
 VectorDouble ResolveLayoutConstrainedSizeF64(
-    in LayoutNodeDesc description,
-    in f64 rawWidth,
-    in f64 rawHeight,
-    in b8 widthDriven,
-    in b8 heightDriven
+    const LayoutNodeDesc description,
+    const f64 rawWidth,
+    const f64 rawHeight,
+    const b8 widthDriven,
+    const b8 heightDriven
 ){
     f64 width = ClampLayoutAxisF64(rawWidth, description.minWidth, description.maxWidth);
     f64 height = ClampLayoutAxisF64(rawHeight, description.minHeight, description.maxHeight);
@@ -157,7 +157,7 @@ VectorDouble ResolveLayoutConstrainedSizeF64(
     return VectorDouble(width, height, 0.0, 0.0);
 }
 
-LayoutAlign ResolveEffectiveLayoutAlign(in LayoutAlign parentAlign, in LayoutAlignSelf childSelf){
+LayoutAlign ResolveEffectiveLayoutAlign(const LayoutAlign parentAlign, const LayoutAlignSelf childSelf){
     switch(childSelf){
     case LayoutAlignSelf::Start:
         return LayoutAlign::Start;
@@ -173,13 +173,13 @@ LayoutAlign ResolveEffectiveLayoutAlign(in LayoutAlign parentAlign, in LayoutAli
     return parentAlign;
 }
 
-f64 ResolveLayoutCrossGapF64(in LayoutNodeDesc description){
+f64 ResolveLayoutCrossGapF64(const LayoutNodeDesc description){
     if(description.hasCrossGap)
         return cast<f64>(description.crossGap);
     return cast<f64>(description.gap);
 }
 
-b8 IsValidLayoutNodeDesc(in LayoutNodeDesc description){
+b8 IsValidLayoutNodeDesc(const LayoutNodeDesc description){
     return
         description.direction <= LayoutDirection::Grid && IsValidLayoutSize(description.width) && IsValidLayoutSize(description.height)
         && description.horizontalScrollbar <= ScrollbarPolicy::Never
@@ -209,13 +209,13 @@ b8 IsValidLayoutNodeDesc(in LayoutNodeDesc description){
 }
 
 void ReserveScrollViewportAxes(
-    in f64 availableWidth,
-    in f64 availableHeight,
-    in f64 contentWidth,
-    in f64 contentHeight,
-    in f64 thickness,
-    in ScrollbarPolicy horizontalPolicy,
-    in ScrollbarPolicy verticalPolicy,
+    const f64 availableWidth,
+    const f64 availableHeight,
+    const f64 contentWidth,
+    const f64 contentHeight,
+    const f64 thickness,
+    const ScrollbarPolicy horizontalPolicy,
+    const ScrollbarPolicy verticalPolicy,
     mut b8 outHorizontal,
     mut b8 outVertical,
     mut f64 outBarWidth,
@@ -262,7 +262,7 @@ void ReserveScrollViewportAxes(
         outBarHeight = horizontalHeight;
 }
 
-Expected<Rect> TryMakeUiRect(in f64 x, in f64 y, in f64 width, in f64 height, in UiRectPrecision precision){
+Expected<Rect> TryMakeUiRect(const f64 x, const f64 y, const f64 width, const f64 height, const UiRectPrecision precision){
     const VectorDouble rectangle(x, y, width, height);
     if(
         !IsFinite(rectangle)
@@ -299,7 +299,7 @@ Expected<Rect> TryMakeUiRect(in f64 x, in f64 y, in f64 width, in f64 height, in
     return candidate;
 }
 
-VectorDouble ComputeInsetUiRectBounds(in Rect bounds, in Insets padding){
+VectorDouble ComputeInsetUiRectBounds(const Rect bounds, const Insets padding){
     const VectorDouble boundsSize(cast<f64>(bounds.width), cast<f64>(bounds.height), cast<f64>(bounds.width), cast<f64>(bounds.height));
     const VectorDouble first = Min(VectorDouble(cast<f64>(padding.left), cast<f64>(padding.top), cast<f64>(padding.left), cast<f64>(padding.top)), boundsSize);
     const VectorDouble remaining = boundsSize - first;
@@ -309,12 +309,12 @@ VectorDouble ComputeInsetUiRectBounds(in Rect bounds, in Insets padding){
     return VectorDouble(origin.x, origin.y, size.x, size.y);
 }
 
-Expected<Rect> TryInsetUiRect(in Rect bounds, in Insets padding, in UiRectPrecision precision){
+Expected<Rect> TryInsetUiRect(const Rect bounds, const Insets padding, const UiRectPrecision precision){
     const VectorDouble r = ComputeInsetUiRectBounds(bounds, padding);
     return TryMakeUiRect(r.x, r.y, r.z, r.w, precision);
 }
 
-Expected<Rect> TryIntersectUiRects(in Rect lhs, in Rect rhs, in UiRectPrecision precision){
+Expected<Rect> TryIntersectUiRects(const Rect lhs, const Rect rhs, const UiRectPrecision precision){
     const VectorDouble lhsOrigin(cast<f64>(lhs.x), cast<f64>(lhs.y), cast<f64>(lhs.x), cast<f64>(lhs.y));
     const VectorDouble rhsOrigin(cast<f64>(rhs.x), cast<f64>(rhs.y), cast<f64>(rhs.x), cast<f64>(rhs.y));
     const VectorDouble origin = Max(lhsOrigin, rhsOrigin);
@@ -325,7 +325,7 @@ Expected<Rect> TryIntersectUiRects(in Rect lhs, in Rect rhs, in UiRectPrecision 
     return TryMakeUiRect(origin.x, origin.y, size.x, size.y, precision);
 }
 
-Rect IntersectUiRectsBounds(in Rect lhs, in Rect rhs){
+Rect IntersectUiRectsBounds(const Rect lhs, const Rect rhs){
     const VectorSingle lhsOrigin(lhs.x, lhs.y, 0.0f, 0.0f);
     const VectorSingle rhsOrigin(rhs.x, rhs.y, 0.0f, 0.0f);
     const VectorSingle lhsEnd = lhsOrigin + VectorSingle(lhs.width, lhs.height, 0.0f, 0.0f);
@@ -336,7 +336,7 @@ Rect IntersectUiRectsBounds(in Rect lhs, in Rect rhs){
     return Rect(origin.x, origin.y, size.x, size.y);
 }
 
-Rect InsetUiRectBounds(in Rect rectangle, in Insets padding){
+Rect InsetUiRectBounds(const Rect rectangle, const Insets padding){
     const VectorSingle origin = VectorSingle(rectangle.x, rectangle.y, 0.0f, 0.0f) + VectorSingle(padding.left, padding.top, 0.0f, 0.0f);
     const VectorSingle extent = VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f) - VectorSingle(padding.left, padding.top, 0.0f, 0.0f) - VectorSingle(padding.right, padding.bottom, 0.0f, 0.0f);
     const VectorSingle size = Max(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), extent);

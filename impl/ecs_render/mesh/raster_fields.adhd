@@ -18,12 +18,12 @@ class NwbMeshRasterVertex{
 }
 
 NwbMeshRasterVertex NwbMeshBuildRasterVertex(
-    in VectorSingle position,
-    in VectorHalf color,
-    in VectorHalf normal,
-    in VectorHalf tangent,
-    in f32x2u uv0,
-    in VectorSingle worldPosition
+    const VectorSingle position,
+    const VectorHalf color,
+    const VectorHalf normal,
+    const VectorHalf tangent,
+    const f32x2u uv0,
+    const VectorSingle worldPosition
 ){
     NwbMeshRasterVertex vertex;
     vertex.position = f32x4(position);

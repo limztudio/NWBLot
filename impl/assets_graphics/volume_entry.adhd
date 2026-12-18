@@ -35,40 +35,40 @@ register_asset CsgSubsystem using SubsystemCookRegistration<CsgSubsystem>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<ModelComponentAsset> CookModelComponentVolumeEntry(in ModelComponentCookEntry entry){
+Expected<ModelComponentAsset> CookModelComponentVolumeEntry(const ModelComponentCookEntry entry){
     return BuildComponentAssetFromEntry<ModelComponentAsset, ModelComponentCookEntry>(entry);
 }
 
-b8 ExtractModelComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractModelComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<ModelComponentCookEntry> entry = ReadCookDependencyEntry<ModelComponentCookEntry>(context, s_ModelComponentDiagnosticPrefix, ParseModelComponentCookMetadata);
     if(!entry.has_value())
         return false;
     return collector.addAssetDependency(entry.value().component.model.name(), Model::AssetTypeName());
 }
 
-Expected<MeshComponentAsset> CookMeshComponentVolumeEntry(in MeshComponentCookEntry entry){
+Expected<MeshComponentAsset> CookMeshComponentVolumeEntry(const MeshComponentCookEntry entry){
     return BuildComponentAssetFromEntry<MeshComponentAsset, MeshComponentCookEntry>(entry);
 }
 
-b8 ExtractMeshComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractMeshComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<MeshComponentCookEntry> entry = ReadCookDependencyEntry<MeshComponentCookEntry>(context, s_MeshComponentDiagnosticPrefix, ParseMeshComponentCookMetadata);
     if(!entry.has_value())
         return false;
     return collector.addAssetDependency(entry.value().component.mesh.name(), Mesh::AssetTypeName());
 }
 
-Expected<RendererComponentAsset> CookRendererComponentVolumeEntry(in RendererComponentCookEntry entry){
+Expected<RendererComponentAsset> CookRendererComponentVolumeEntry(const RendererComponentCookEntry entry){
     return BuildComponentAssetFromEntry<RendererComponentAsset, RendererComponentCookEntry>(entry);
 }
 
-b8 ExtractRendererComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractRendererComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<RendererComponentCookEntry> entry = ReadCookDependencyEntry<RendererComponentCookEntry>(context, s_RendererComponentDiagnosticPrefix, ParseRendererComponentCookMetadata);
     if(!entry.has_value())
         return false;
     return collector.addAssetDependency(entry.value().component.material.name(), Material::AssetTypeName());
 }
 
-Expected<MaterialInstanceComponentAsset> CookMaterialInstanceComponentVolumeEntry(in MaterialInstanceComponentCookEntry entry){
+Expected<MaterialInstanceComponentAsset> CookMaterialInstanceComponentVolumeEntry(const MaterialInstanceComponentCookEntry entry){
     if(!entry.pendingOverrides.empty()){
         error("GraphicsCook: material_instance_component '{}' overrides were not packed against its material interface", entry.virtualPath.resolvedText());
         return MakeUnexpected(Failure());
@@ -76,58 +76,58 @@ Expected<MaterialInstanceComponentAsset> CookMaterialInstanceComponentVolumeEntr
     return BuildComponentAssetFromEntry<MaterialInstanceComponentAsset, MaterialInstanceComponentCookEntry>(entry);
 }
 
-b8 ExtractMaterialInstanceComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractMaterialInstanceComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<MaterialInstanceComponentCookEntry>(context, s_MaterialInstanceComponentDiagnosticPrefix, ParseMaterialInstanceComponentCookMetadata).has_value();
 }
 
-Expected<SkeletonJointPaletteComponentAsset> CookSkeletonJointPaletteComponentVolumeEntry(in SkeletonJointPaletteComponentCookEntry entry){
+Expected<SkeletonJointPaletteComponentAsset> CookSkeletonJointPaletteComponentVolumeEntry(const SkeletonJointPaletteComponentCookEntry entry){
     return BuildComponentAssetFromEntry<SkeletonJointPaletteComponentAsset, SkeletonJointPaletteComponentCookEntry>(entry);
 }
 
-b8 ExtractSkeletonJointPaletteComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSkeletonJointPaletteComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<SkeletonJointPaletteComponentCookEntry>(context, s_SkeletonJointPaletteComponentDiagnosticPrefix, ParseSkeletonJointPaletteComponentCookMetadata).has_value();
 }
 
-Expected<SkeletonPoseComponentAsset> CookSkeletonPoseComponentVolumeEntry(in SkeletonPoseComponentCookEntry entry){
+Expected<SkeletonPoseComponentAsset> CookSkeletonPoseComponentVolumeEntry(const SkeletonPoseComponentCookEntry entry){
     return BuildComponentAssetFromEntry<SkeletonPoseComponentAsset, SkeletonPoseComponentCookEntry>(entry);
 }
 
-b8 ExtractSkeletonPoseComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSkeletonPoseComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<SkeletonPoseComponentCookEntry>(context, s_SkeletonPoseComponentDiagnosticPrefix, ParseSkeletonPoseComponentCookMetadata).has_value();
 }
 
-Expected<SkinnedMeshBindingComponentAsset> CookSkinnedMeshBindingComponentVolumeEntry(in SkinnedMeshBindingComponentCookEntry entry){
+Expected<SkinnedMeshBindingComponentAsset> CookSkinnedMeshBindingComponentVolumeEntry(const SkinnedMeshBindingComponentCookEntry entry){
     return BuildComponentAssetFromEntry<SkinnedMeshBindingComponentAsset, SkinnedMeshBindingComponentCookEntry>(entry);
 }
 
-b8 ExtractSkinnedMeshBindingComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSkinnedMeshBindingComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<SkinnedMeshBindingComponentCookEntry> entry = ReadCookDependencyEntry<SkinnedMeshBindingComponentCookEntry>(context, s_SkinnedMeshBindingComponentDiagnosticPrefix, ParseSkinnedMeshBindingComponentCookMetadata);
     if(!entry.has_value())
         return false;
     return collector.addAssetDependency(entry.value().component.skin.name(), Skin::AssetTypeName());
 }
 
-Expected<StaticCsgMeshComponentAsset> CookStaticCsgMeshComponentVolumeEntry(in StaticCsgMeshComponentCookEntry entry){
+Expected<StaticCsgMeshComponentAsset> CookStaticCsgMeshComponentVolumeEntry(const StaticCsgMeshComponentCookEntry entry){
     return BuildComponentAssetFromEntry<StaticCsgMeshComponentAsset, StaticCsgMeshComponentCookEntry>(entry);
 }
 
-b8 ExtractStaticCsgMeshComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractStaticCsgMeshComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<StaticCsgMeshComponentCookEntry>(context, s_StaticCsgMeshComponentDiagnosticPrefix, ParseStaticCsgMeshComponentCookMetadata).has_value();
 }
 
-Expected<SkinnedCsgMeshComponentAsset> CookSkinnedCsgMeshComponentVolumeEntry(in SkinnedCsgMeshComponentCookEntry entry){
+Expected<SkinnedCsgMeshComponentAsset> CookSkinnedCsgMeshComponentVolumeEntry(const SkinnedCsgMeshComponentCookEntry entry){
     return BuildComponentAssetFromEntry<SkinnedCsgMeshComponentAsset, SkinnedCsgMeshComponentCookEntry>(entry);
 }
 
-b8 ExtractSkinnedCsgMeshComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSkinnedCsgMeshComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<SkinnedCsgMeshComponentCookEntry>(context, s_SkinnedCsgMeshComponentDiagnosticPrefix, ParseSkinnedCsgMeshComponentCookMetadata).has_value();
 }
 
-Expected<CsgCutterComponentAsset> CookCsgCutterComponentVolumeEntry(in CsgCutterComponentCookEntry entry){
+Expected<CsgCutterComponentAsset> CookCsgCutterComponentVolumeEntry(const CsgCutterComponentCookEntry entry){
     return BuildComponentAssetFromEntry<CsgCutterComponentAsset, CsgCutterComponentCookEntry>(entry);
 }
 
-b8 ExtractCsgCutterComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractCsgCutterComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<CsgCutterComponentCookEntry>(context, s_CsgCutterComponentDiagnosticPrefix, ParseCsgCutterComponentCookMetadata).has_value();
 }
 

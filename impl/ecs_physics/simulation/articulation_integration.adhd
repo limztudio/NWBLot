@@ -20,8 +20,8 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
     for(usize i = 0u; i < n; ++i){
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in ArticulationLinkState s = this.linkStates[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkState s = this.linkStates[i];
         if(LengthSq(VectorSingle(s.externalTau3).xyz) > 1.0e-10f)
             return true;
         if(
@@ -112,19 +112,19 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
             const ShapeId hSid = world.makeShapeId(hIdx);
             if(!world.isValidShape(hSid))
                 continue;
-            in Shape hitShape = world.m_shapes[hIdx];
+            const Shape hitShape = world.m_shapes[hIdx];
             if(hitShape.isSensor() || !ShouldCollideFilters(this.contactFilter, hitShape.filter))
                 continue;
             const Expected<BodyId> hb = world.tryGetShapeBody(hSid);
             if(!hb.has_value() || this.isOwnProxyBody(hb.value()))
                 continue;
-            in Body b = world.m_bodies[hb.value().index];
+            const Body b = world.m_bodies[hb.value().index];
             if(b.type == BodyType::Dynamic){
                 if(world.isBodyAwake(hb.value()))
                     this.m_sleepActiveCandsScratch.push_back(hIdx);
             }
             else if(b.type == BodyType::Kinematic && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].states.size()){
-                in BodyState bs = world.m_solverSets[b.setIndex].states[b.localIndex];
+                const BodyState bs = world.m_solverSets[b.setIndex].states[b.localIndex];
                 if(LengthSq(VectorSingle(bs.linearVelocity).xyz) > 1.0e-6f || LengthSq(VectorSingle(bs.angularVelocity).xyz) > 1.0e-6f)
                     this.m_sleepActiveCandsScratch.push_back(hIdx);
             }
@@ -135,11 +135,11 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
 
         for(usize aci = 0u; aci < this.m_sleepActiveCandsScratch.size(); ++aci){
             const u32 hIdx = this.m_sleepActiveCandsScratch[aci];
-            in Shape hitShape = world.m_shapes[hIdx];
-            in Body bHit = world.m_bodies[hitShape.bodyId];
+            const Shape hitShape = world.m_shapes[hIdx];
+            const Body bHit = world.m_bodies[hitShape.bodyId];
             if(bHit.setIndex >= world.m_solverSets.size() || bHit.localIndex >= world.m_solverSets[bHit.setIndex].sims.size())
                 continue;
-            in BodySim simHit = world.m_solverSets[bHit.setIndex].sims[bHit.localIndex];
+            const BodySim simHit = world.m_solverSets[bHit.setIndex].sims[bHit.localIndex];
             const VectorSingle posB = VectorSingle(simHit.transform.position);
             const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simHit.transform.rotation));
             VectorSingle hMin(0.0f);
@@ -158,10 +158,10 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
                 for(usize si = 0u; si < cnt; ++si){
                     const usize slot = off + si;
                     const ShapeId sId = this.m_selfColAllShapesScratch[slot];
-                    in Shape linkShape = world.m_shapes[sId.index];
+                    const Shape linkShape = world.m_shapes[sId.index];
                     if(!ShouldCollideFilters(linkShape.filter, hitShape.filter))
                         continue;
-                    in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
+                    const Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
                     if(!AabbOverlapsValues(VectorSingle(sBox.lowerBound), VectorSingle(sBox.upperBound), hMin, hMax))
                         continue;
                     const Manifold m = CollideShapePair(linkShape, posL, rotL, hitShape, posB, rotB, 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
@@ -174,9 +174,9 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
     return false;
 }
 
-void Articulation::applyHardLimitsForLink(in usize i, in f32 subDt, in f32 invSubDt){
-    in ArticulationLinkDef d = this.linkDefs[i];
-    in ArticulationSubspace sub = this.m_linkSubspaces[i];
+void Articulation::applyHardLimitsForLink(const usize i, const f32 subDt, const f32 invSubDt){
+    const ArticulationLinkDef d = this.linkDefs[i];
+    const ArticulationSubspace sub = this.m_linkSubspaces[i];
     mut ArticulationLinkState s = this.linkStates[i];
     const f32 e = Clamp(d.limitRestitution, 0.0f, 1.0f);
     const f32 dampDecay = Exp(VectorSingle(-Max(0.0f, d.limitDamping) * subDt)).x;
@@ -323,7 +323,7 @@ void Articulation::applyHardLimitsForLink(in usize i, in f32 subDt, in f32 invSu
     }
 }
 
-void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
+void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, const f32 subDt){
     if(!this.enableCcd || this.linkDefs.size() != this.m_prevLinkTransformsScratch.size())
         return;
     this.refreshOwnProxyLookup();
@@ -341,7 +341,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
     for(usize i = 0u; i < n; ++i){
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
             continue;
         const VectorSingle prevPos(this.m_prevLinkTransformsScratch[i].position);
@@ -354,7 +354,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
             const ShapeId sId = this.m_proxyShapesScratch[si];
             if(!world.isValidShape(sId))
                 continue;
-            in Shape s = world.m_shapes[sId.index];
+            const Shape s = world.m_shapes[sId.index];
             if(s.isSensor() || !IsConvexShapeForProxy(s, world.m_scaledShapes))
                 continue;
             const VectorSingle localPos = VectorSingle(s.localTransform.position);
@@ -391,7 +391,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
             ShapeCastHit hit = world.shapeCastClosestView(pv, scIn);
             if(!hit.hit || hit.fraction <= 0.0f || hit.fraction >= minToi || !world.isValidShape(hit.shapeId))
                 continue;
-            in Shape hitShape = world.m_shapes[hit.shapeId.index];
+            const Shape hitShape = world.m_shapes[hit.shapeId.index];
             if(!ShouldCollideFilters(s.filter, hitShape.filter))
                 continue;
             const Expected<BodyId> hb = world.tryGetShapeBody(hit.shapeId);
@@ -404,13 +404,13 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
             const VectorSingle candNOut = SafeNormalizeVec3(VectorSingle(hit.normal), -SafeNormalizeVec3(sDisp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
             const VectorSingle candPt(hit.point);
             VectorSingle candVHit(0.0f);
-            in Body bCand = world.m_bodies[candBodyId.index];
+            const Body bCand = world.m_bodies[candBodyId.index];
             if(bCand.setIndex < world.m_solverSets.size() && bCand.localIndex < world.m_solverSets[bCand.setIndex].sims.size()){
-                in SolverSet ssCand = world.m_solverSets[bCand.setIndex];
-                in BodySim simCand = ssCand.sims[bCand.localIndex];
+                const SolverSet ssCand = world.m_solverSets[bCand.setIndex];
+                const BodySim simCand = ssCand.sims[bCand.localIndex];
                 const b8 candCanMove = (bCand.type == BodyType::Dynamic || bCand.type == BodyType::Kinematic);
                 if(candCanMove && bCand.localIndex < ssCand.states.size()){
-                    in BodyState stCand = ssCand.states[bCand.localIndex];
+                    const BodyState stCand = ssCand.states[bCand.localIndex];
                     candVHit = VectorSingle(stCand.linearVelocity) + Cross(VectorSingle(stCand.angularVelocity), candPt - simCand.center());
                 }
             }
@@ -445,7 +445,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
         }
         if(this.isLinkDetached(k) || k >= this.m_prevQ3Scratch.size())
             continue;
-        in ArticulationLinkDef dk = this.linkDefs[k];
+        const ArticulationLinkDef dk = this.linkDefs[k];
         mut ArticulationLinkState sk = this.linkStates[k];
         if(sk.isKinematic)
             continue;
@@ -472,14 +472,14 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
     VectorSingle comHit(0.0f);
     VectorSingle vHit(0.0f);
     b8 hitIsDynamic = false;
-    in Body bHit = world.m_bodies[hitBodyId.index];
+    const Body bHit = world.m_bodies[hitBodyId.index];
     if(bHit.setIndex < world.m_solverSets.size() && bHit.localIndex < world.m_solverSets[bHit.setIndex].sims.size()){
-        in SolverSet ssHit = world.m_solverSets[bHit.setIndex];
-        in BodySim simHit = ssHit.sims[bHit.localIndex];
+        const SolverSet ssHit = world.m_solverSets[bHit.setIndex];
+        const BodySim simHit = ssHit.sims[bHit.localIndex];
         comHit = simHit.center();
         const b8 hitCanMove = (bHit.type == BodyType::Dynamic || bHit.type == BodyType::Kinematic);
         if(hitCanMove && bHit.localIndex < ssHit.states.size()){
-            in BodyState stHit = ssHit.states[bHit.localIndex];
+            const BodyState stHit = ssHit.states[bHit.localIndex];
             vHit = VectorSingle(stHit.linearVelocity) + Cross(VectorSingle(stHit.angularVelocity), hitPt - comHit);
         }
         if(bHit.type == BodyType::Dynamic){
@@ -494,7 +494,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
         f32 invArtN = 0.0f;
         b8 haveArt = false;
         if(this.evaluateWorldImpulseSweep(hitLinkIdx, hitPt, hitNOut, this.m_impU3, this.m_impDv)){
-            in Transform3D lXf = this.linkStates[hitLinkIdx].worldTransform;
+            const Transform3D lXf = this.linkStates[hitLinkIdx].worldTransform;
             const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
             const VectorSingle rLocal = Vector3InverseRotate(hitPt - VectorSingle(lXf.position), qLink);
             const VectorSingle vPtLocal = VectorSingle(this.m_impDv[hitLinkIdx].lin) + Cross(VectorSingle(this.m_impDv[hitLinkIdx].ang), rLocal);
@@ -521,7 +521,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
     }
 }
 
-void Articulation::step(mut PhysicsWorld world, in f32 dt){
+void Articulation::step(mut PhysicsWorld world, const f32 dt){
     if(!IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     this.syncDofStateInputs();
@@ -587,7 +587,7 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
         this.computeForwardDynamicsAbaCore(gravityW, subDt, false, needReactions);
 
         if(!this.fixedBase){
-            in SpatialVec a0 = this.m_accel[0u];
+            const SpatialVec a0 = this.m_accel[0u];
             this.baseVelocity.ang = f32x4(VectorSingle(this.baseVelocity.ang) + VectorSingle(a0.ang) * subDt, 0.0f);
             this.baseVelocity.lin = f32x4(VectorSingle(this.baseVelocity.lin) + VectorSingle(a0.lin) * subDt, 0.0f);
         }
@@ -607,7 +607,7 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
                         s.spatialVelocity = SpatialVecMake(VectorSingle(0.0f), VectorSingle(s.kinematicTargetVel3));
                     }
                     else{
-                        in SpatialVec ai = this.m_accel[i];
+                        const SpatialVec ai = this.m_accel[i];
                         s.spatialVelocity.ang = f32x4(VectorSingle(s.spatialVelocity.ang) + VectorSingle(ai.ang) * subDt, 0.0f);
                         s.spatialVelocity.lin = f32x4(VectorSingle(s.spatialVelocity.lin) + VectorSingle(ai.lin) * subDt, 0.0f);
                     }
@@ -621,8 +621,8 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
             }
             if(this.isLinkDetached(i))
                 continue;
-            in ArticulationLinkDef d = this.linkDefs[i];
-            in ArticulationSubspace sub = this.m_linkSubspaces[i];
+            const ArticulationLinkDef d = this.linkDefs[i];
+            const ArticulationSubspace sub = this.m_linkSubspaces[i];
             if(sub.dofCount == 0u)
                 continue;
             mut ArticulationLinkState s = this.linkStates[i];
@@ -679,9 +679,9 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
         if(captureImuPrePgs){
             this.m_imuTotalAccelScratch.resize(n);
             for(usize i = 0u; i < n; ++i){
-                in SpatialVec preV = this.m_imuPrePgsVelScratch[i];
-                in SpatialVec postV = this.linkStates[i].spatialVelocity;
-                in SpatialVec baseA = this.m_accel[i];
+                const SpatialVec preV = this.m_imuPrePgsVelScratch[i];
+                const SpatialVec postV = this.linkStates[i].spatialVelocity;
+                const SpatialVec baseA = this.m_accel[i];
                 const VectorSingle dAng = (VectorSingle(postV.ang) - VectorSingle(preV.ang)) * invSubDt;
                 const VectorSingle dLin = (VectorSingle(postV.lin) - VectorSingle(preV.lin)) * invSubDt;
                 this.m_imuTotalAccelScratch[i] = SpatialVecMake(VectorSingle(baseA.ang) + dAng, VectorSingle(baseA.lin) + dLin);
@@ -693,7 +693,7 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
             for(usize i = 1u; i < n; ++i){
                 if(this.isRootLink(i) || this.isLinkDetached(i))
                     continue;
-                in ArticulationLinkDef d = this.linkDefs[i];
+                const ArticulationLinkDef d = this.linkDefs[i];
                 if(d.breakForce <= 0.0f && d.breakTorque <= 0.0f)
                     continue;
                 const SpatialVec rJoint = SpatialTransformForceC2P(
@@ -723,10 +723,10 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
                 for(usize k = 1u; k < n; ++k){
                     const b8 wasDet = (k < prevDet.size() && prevDet[k] != 0u);
                     if(!wasDet && this.isLinkDetached(k)){
-                        in ArticulationLinkDef dk = this.linkDefs[k];
+                        const ArticulationLinkDef dk = this.linkDefs[k];
                         mut ArticulationLinkState sk = this.linkStates[k];
                         if(dk.proxyBodyId.valid() && world.isValidBody(dk.proxyBodyId)){
-                            in Transform3D xfk = sk.worldTransform;
+                            const Transform3D xfk = sk.worldTransform;
                             const VectorSingle qk = SafeNormalizeQuat(VectorSingle(xfk.rotation));
                             const VectorSingle angLoc = VectorSingle(sk.spatialVelocity.ang);
                             const VectorSingle linComLoc = VectorSingle(sk.spatialVelocity.lin) + Cross(angLoc, VectorSingle(dk.comLocal));
@@ -784,12 +784,12 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
         for(usize i = 0u; i < this.linkStates.size(); ++i){
             if(this.isLinkDetached(i))
                 continue;
-            in SpatialVec sv = this.linkStates[i].spatialVelocity;
+            const SpatialVec sv = this.linkStates[i].spatialVelocity;
             maxLinSp = Max(maxLinSp, Length(VectorSingle(sv.lin).xyz));
             maxAngSp = Max(maxAngSp, Length(VectorSingle(sv.ang).xyz));
             if(!this.isRootLink(i) && i < this.linkDefs.size()){
-                in ArticulationLinkDef d = this.linkDefs[i];
-                in ArticulationLinkState s = this.linkStates[i];
+                const ArticulationLinkDef d = this.linkDefs[i];
+                const ArticulationLinkState s = this.linkStates[i];
                 if(d.jointType == ArticulationJointType::Prismatic)
                     maxLinSp = Max(maxLinSp, Abs(VectorSingle(s.qd3.x)).x);
                 else if(d.jointType == ArticulationJointType::Planar){
@@ -838,7 +838,7 @@ void Articulation::zeroSleepingKinematicProxies(mut PhysicsWorld world)const{
     for(usize i = 0u; i < this.linkDefs.size(); ++i){
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
             continue;
         const Expected<BodyType> bTypeRes = world.tryGetBodyType(d.proxyBodyId);
@@ -849,12 +849,12 @@ void Articulation::zeroSleepingKinematicProxies(mut PhysicsWorld world)const{
     }
 }
 
-void Articulation::syncProxyBodies(mut PhysicsWorld world, in f32 dt)const{
+void Articulation::syncProxyBodies(mut PhysicsWorld world, const f32 dt)const{
     for(usize i = 0u; i < this.linkDefs.size(); ++i){
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in ArticulationLinkState s = this.linkStates[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkState s = this.linkStates[i];
         if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
             continue;
         const Expected<BodyType> bTypeRes = world.tryGetBodyType(d.proxyBodyId);

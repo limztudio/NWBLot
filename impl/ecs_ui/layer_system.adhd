@@ -84,9 +84,9 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
         mut ICursorService cursor,
         mut IAccessibilityService accessibility,
         mut AssetManager assetManager,
-        in ShaderArchivePathResolver shaderPathResolver,
-        in AssetRef<UiSkin> skin,
-        in UiLayerPresentation presentation
+        const ShaderArchivePathResolver shaderPathResolver,
+        const AssetRef<UiSkin> skin,
+        const UiLayerPresentation presentation
     ){
         this.m_world = world;
         this.m_graphics = graphics;
@@ -116,36 +116,36 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
         this.m_graphics.clearTaskGraphOutputLayerContributor(this.m_renderer);
     }
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
         this.m_activeSceneSubsystems = subsystems;
         this.m_renderer.setActiveSceneSubsystems(subsystems);
     }
-    public void setGpuCommandRecordingMode(in GpuCommandRecordingMode mode){ this.m_renderer.setCommandRecordingMode(mode); }
+    public void setGpuCommandRecordingMode(const GpuCommandRecordingMode mode){ this.m_renderer.setCommandRecordingMode(mode); }
 
     public CpuTaskOptions taskOptions()const override;
     public void prepare(mut World world)override;
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override;
-    public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount)override;
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override;
+    public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount)override;
     public void invalidateResources()override;
-    public b8 prepareResources(in FramebufferPtr framebuffer)override;
-    public void render(in FramebufferPtr framebuffer)override;
-    public void displayScaleChanged(in f32 scaleX, in f32 scaleY)override;
+    public b8 prepareResources(const FramebufferPtr framebuffer)override;
+    public void render(const FramebufferPtr framebuffer)override;
+    public void displayScaleChanged(const f32 scaleX, const f32 scaleY)override;
 
-    public b8 setInputBindings(in Span<InputKeyBinding> bindings);
-    public b8 dispatchInputEvent(in InputEvent event, mut b8 outBlockText);
-    public b8 dispatchPointerInput(in PointerInput input, mut b8 outConsumed);
-    public void cancelPointerDevice(in u64 device);
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
-    public b8 keyboardCharInput(in u32 unicode, in i32 mods)override;
-    public b8 mousePosUpdate(in f64 xpos, in f64 ypos)override;
-    public b8 mouseButtonUpdate(in i32 button, in i32 action, in i32 mods)override;
-    public b8 mouseScrollUpdate(in f64 xoffset, in f64 yoffset)override;
-    public void windowFocusUpdate(in b8 focused)override;
+    public b8 setInputBindings(const Span<InputKeyBinding> bindings);
+    public b8 dispatchInputEvent(const InputEvent event, mut b8 outBlockText);
+    public b8 dispatchPointerInput(const PointerInput input, mut b8 outConsumed);
+    public void cancelPointerDevice(const u64 device);
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
+    public b8 keyboardCharInput(const u32 unicode, const i32 mods)override;
+    public b8 mousePosUpdate(const f64 xpos, const f64 ypos)override;
+    public b8 mouseButtonUpdate(const i32 button, const i32 action, const i32 mods)override;
+    public b8 mouseScrollUpdate(const f64 xoffset, const f64 yoffset)override;
+    public void windowFocusUpdate(const b8 focused)override;
     public void pointerLeave()override;
     public void pointerCaptureLost()override;
-    public void gamepadConnectionUpdate(in u32 gamepadIndex, in b8 connected)override;
-    public b8 gamepadButtonUpdate(in u32 gamepadIndex, in i32 button, in i32 action)override;
-    public b8 gamepadAxisUpdate(in u32 gamepadIndex, in i32 axis, in f32 value)override;
+    public void gamepadConnectionUpdate(const u32 gamepadIndex, const b8 connected)override;
+    public b8 gamepadButtonUpdate(const u32 gamepadIndex, const i32 button, const i32 action)override;
+    public b8 gamepadAxisUpdate(const u32 gamepadIndex, const i32 axis, const f32 value)override;
     public b8 wantsKeyboard()const;
     public b8 wantsPointer()const;
 
@@ -153,24 +153,24 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
     private void commitAcceptedFrameIfReady();
     private void synchronizeInput();
     private void synchronizeCursor();
-    private void synchronizeCursorForRouter(in PointerCursor routerCursor);
+    private void synchronizeCursorForRouter(const PointerCursor routerCursor);
     private void synchronizeAccessibility();
-    private void synchronizeGamepadOutputs(in b8 consumed, in WidgetId prevFocus, in WidgetId prevHover, in WidgetId prevCapture);
+    private void synchronizeGamepadOutputs(const b8 consumed, const WidgetId prevFocus, const WidgetId prevHover, const WidgetId prevCapture);
     private void pollAccessibilityActions();
-    private void routeInput(in InputEvent event);
-    private b8 routeInput(in InputEvent event, mut b8 outBlockText);
-    private void routePointerInput(in PointerInput input);
-    private b8 routePointerInput(in PointerInput input, mut b8 outConsumed);
-    private b8 routeInputCore(in WidgetId previousCapture, in Expected<InputEvent> normalized, in b8 pointerMode, mut b8 outBlockText, mut b8 outConsumed);
+    private void routeInput(const InputEvent event);
+    private b8 routeInput(const InputEvent event, mut b8 outBlockText);
+    private void routePointerInput(const PointerInput input);
+    private b8 routePointerInput(const PointerInput input, mut b8 outConsumed);
+    private b8 routeInputCore(const WidgetId previousCapture, const Expected<InputEvent> normalized, const b8 pointerMode, mut b8 outBlockText, mut b8 outConsumed);
     private void synchronizeNativeInput();
     private void abandonPendingFrame();
-    private void abandonPendingFrame(in b8 resetUi);
+    private void abandonPendingFrame(const b8 resetUi);
     private void resetNormalizedInput();
     private void resetNativeInputState();
     private b8 loadFonts();
-    private b8 tryBindSkin(in AssetRef<UiSkin> ref);
+    private b8 tryBindSkin(const AssetRef<UiSkin> ref);
     private AssetRef<UiSkin> basicSkin()const;
-    private AssetRef<UiSkin> resolveSkin(in AssetRef<UiSkin> ref)const;
+    private AssetRef<UiSkin> resolveSkin(const AssetRef<UiSkin> ref)const;
 }
 
 class UiLayerPaintGuard : NoCopy{
@@ -191,23 +191,23 @@ class UiLayerPaintGuard : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidUiDisplayScale(in f32 scaleX, in f32 scaleY){
+b8 IsValidUiDisplayScale(const f32 scaleX, const f32 scaleY){
     return IsFinite(VectorSingle(scaleX, scaleY, 0.0f, 0.0f)) && scaleX > 0.0f && scaleY > 0.0f;
 }
 
-b8 ShouldSuppressControlCharInput(in b8 hasControlModifier, in b8 hasAltModifier){
+b8 ShouldSuppressControlCharInput(const b8 hasControlModifier, const b8 hasAltModifier){
     return hasControlModifier && !hasAltModifier;
 }
 
-b8 ShouldBlockRoutedCommandText(in b8 isCommandDown, in b8 hasCommand, in b8 allowText){
+b8 ShouldBlockRoutedCommandText(const b8 isCommandDown, const b8 hasCommand, const b8 allowText){
     return isCommandDown && hasCommand && !allowText;
 }
 
 u8 ResolveUiPointerPressOwner(
-    in b8 nativeActive,
-    in b8 wouldConsumePointer,
-    in b8 hasPopup,
-    in b8 hitTargetValid
+    const b8 nativeActive,
+    const b8 wouldConsumePointer,
+    const b8 hasPopup,
+    const b8 hitTargetValid
 ){
     b8 consumed = hasPopup || hitTargetValid;
     if(nativeActive)
@@ -217,11 +217,11 @@ u8 ResolveUiPointerPressOwner(
     return cast<u8>(UiInputOwner::Scene);
 }
 
-b8 CanBeginUiLayerPaintFrame(in b8 resourcesReady, in b8 rendererHasPendingFrame, in b8 contextReady){
+b8 CanBeginUiLayerPaintFrame(const b8 resourcesReady, const b8 rendererHasPendingFrame, const b8 contextReady){
     return resourcesReady && !rendererHasPendingFrame && !contextReady;
 }
 
-CursorShape MapPointerCursorToCoreCursor(in PointerCursor cursor){
+CursorShape MapPointerCursorToCoreCursor(const PointerCursor cursor){
     switch(cursor){
     case PointerCursor::TextInput: return CursorShape::TextInput;
     case PointerCursor::Hand: return CursorShape::Hand;
@@ -255,7 +255,7 @@ void UiLayerSystem::abandonPendingFrame(){
     this.abandonPendingFrame(false);
 }
 
-void UiLayerSystem::abandonPendingFrame(in b8 resetUi){
+void UiLayerSystem::abandonPendingFrame(const b8 resetUi){
     this.m_blockCommandChars = false;
     this.m_context.abandonFrame();
     this.m_editHost.reset();
@@ -281,7 +281,7 @@ void UiLayerSystem::resetNativeInputState(){
     this.synchronizeCursor();
 }
 
-void UiLayerSystem::displayScaleChanged(in f32 scaleX, in f32 scaleY){
+void UiLayerSystem::displayScaleChanged(const f32 scaleX, const f32 scaleY){
     assert(IsValidUiDisplayScale(scaleX, scaleY));
     const VectorSingle scale(scaleX, scaleY, scaleX, scaleY);
     this.m_frameDelta.clear();
@@ -294,12 +294,12 @@ void UiLayerSystem::displayScaleChanged(in f32 scaleX, in f32 scaleY){
     this.m_display.pixelScaleY = scaleY;
 }
 
-b8 UiLayerSystem::setInputBindings(in Span<InputKeyBinding> bindings){
+b8 UiLayerSystem::setInputBindings(const Span<InputKeyBinding> bindings){
     this.synchronizeNativeInput();
     return this.m_context.input().setBindings(bindings);
 }
 
-KeyboardInputResult UiLayerSystem::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+KeyboardInputResult UiLayerSystem::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(!IsValidInputKeyCode(key) || action < s_InputActionReleaseBase || action > s_InputActionRepeat)
         return KeyboardInputResult();
     this.synchronizeNativeInput();
@@ -337,7 +337,7 @@ KeyboardInputResult UiLayerSystem::keyboardUpdate(in i32 key, in i32 scancode, i
     return result;
 }
 
-b8 UiLayerSystem::keyboardCharInput(in u32 unicode, in i32 mods){
+b8 UiLayerSystem::keyboardCharInput(const u32 unicode, const i32 mods){
     this.synchronizeNativeInput();
     this.m_editHost.collectNative();
     if(this.m_editHost.hasTextFocus()){
@@ -350,7 +350,7 @@ b8 UiLayerSystem::keyboardCharInput(in u32 unicode, in i32 mods){
     return false;
 }
 
-b8 UiLayerSystem::mousePosUpdate(in f64 xpos, in f64 ypos){
+b8 UiLayerSystem::mousePosUpdate(const f64 xpos, const f64 ypos){
     if(!ValidUiMouseCoordinate(xpos, ypos))
         return false;
     if(this.m_context.ready())
@@ -371,7 +371,7 @@ b8 UiLayerSystem::mousePosUpdate(in f64 xpos, in f64 ypos){
     return consumed || (this.m_pressedButtons != 0u && this.m_pointerOwner == cast<u8>(UiInputOwner::Custom));
 }
 
-b8 UiLayerSystem::mouseButtonUpdate(in i32 button, in i32 action, in i32 mods){
+b8 UiLayerSystem::mouseButtonUpdate(const i32 button, const i32 action, const i32 mods){
     if(button < cast<i32>(MouseButton::Left) || button > cast<i32>(MouseButton::Button8) || (action != s_InputActionPress && action != s_InputActionReleaseBase))
         return false;
     this.synchronizeNativeInput();
@@ -433,7 +433,7 @@ b8 UiLayerSystem::mouseButtonUpdate(in i32 button, in i32 action, in i32 mods){
     return owner != cast<u8>(UiInputOwner::Scene);
 }
 
-b8 UiLayerSystem::mouseScrollUpdate(in f64 xoffset, in f64 yoffset){
+b8 UiLayerSystem::mouseScrollUpdate(const f64 xoffset, const f64 yoffset){
     if(!ValidUiMouseScroll(xoffset, yoffset))
         return false;
     this.synchronizeNativeInput();
@@ -451,7 +451,7 @@ b8 UiLayerSystem::mouseScrollUpdate(in f64 xoffset, in f64 yoffset){
     return consumed || this.m_pointerOwner == cast<u8>(UiInputOwner::Custom);
 }
 
-void UiLayerSystem::windowFocusUpdate(in b8 focused){
+void UiLayerSystem::windowFocusUpdate(const b8 focused){
     InputEvent event;
     if(focused)
         event.type = InputEventType::FocusGained;
@@ -484,14 +484,14 @@ void UiLayerSystem::pointerCaptureLost(){
     this.m_pointerOwner = cast<u8>(UiInputOwner::Scene);
 }
 
-void UiLayerSystem::gamepadConnectionUpdate(in u32 gamepadIndex, in b8 connected){
+void UiLayerSystem::gamepadConnectionUpdate(const u32 gamepadIndex, const b8 connected){
     this.synchronizeNativeInput();
     this.m_gamepad.onConnection(gamepadIndex, connected, this.m_context.input());
     this.synchronizeCursor();
     this.synchronizeAccessibility();
 }
 
-void UiLayerSystem::synchronizeGamepadOutputs(in b8 consumed, in WidgetId prevFocus, in WidgetId prevHover, in WidgetId prevCapture){
+void UiLayerSystem::synchronizeGamepadOutputs(const b8 consumed, const WidgetId prevFocus, const WidgetId prevHover, const WidgetId prevCapture){
     if(
         consumed
         || this.m_context.input().focus() != prevFocus
@@ -503,7 +503,7 @@ void UiLayerSystem::synchronizeGamepadOutputs(in b8 consumed, in WidgetId prevFo
     }
 }
 
-b8 UiLayerSystem::gamepadButtonUpdate(in u32 gamepadIndex, in i32 button, in i32 action){
+b8 UiLayerSystem::gamepadButtonUpdate(const u32 gamepadIndex, const i32 button, const i32 action){
     this.synchronizeNativeInput();
     const WidgetId prevFocus = this.m_context.input().focus();
     const WidgetId prevHover = this.m_context.input().hover();
@@ -513,7 +513,7 @@ b8 UiLayerSystem::gamepadButtonUpdate(in u32 gamepadIndex, in i32 button, in i32
     return consumed;
 }
 
-b8 UiLayerSystem::gamepadAxisUpdate(in u32 gamepadIndex, in i32 axis, in f32 value){
+b8 UiLayerSystem::gamepadAxisUpdate(const u32 gamepadIndex, const i32 axis, const f32 value){
     GamepadStickDirection prevDir = GamepadStickDirection::None;
     GamepadStickDirection nextDir = GamepadStickDirection::None;
     if(!this.m_gamepad.stageAxis(gamepadIndex, axis, value, prevDir, nextDir))
@@ -537,17 +537,17 @@ b8 UiLayerSystem::wantsPointer()const{
     return this.m_resourcesReady && this.m_context.input().wantsPointer();
 }
 
-b8 UiLayerSystem::dispatchInputEvent(in InputEvent event, mut b8 outBlockText){
+b8 UiLayerSystem::dispatchInputEvent(const InputEvent event, mut b8 outBlockText){
     this.synchronizeNativeInput();
     return this.routeInput(event, outBlockText);
 }
 
-b8 UiLayerSystem::dispatchPointerInput(in PointerInput input, mut b8 outConsumed){
+b8 UiLayerSystem::dispatchPointerInput(const PointerInput input, mut b8 outConsumed){
     this.synchronizeNativeInput();
     return this.routePointerInput(input, outConsumed);
 }
 
-void UiLayerSystem::cancelPointerDevice(in u64 device){
+void UiLayerSystem::cancelPointerDevice(const u64 device){
     this.synchronizeNativeInput();
     this.m_context.input().cancelDeviceInput(device);
     if(device == 0u){
@@ -556,7 +556,7 @@ void UiLayerSystem::cancelPointerDevice(in u64 device){
     }
 }
 
-b8 UiLayerSystem::routeInputCore(in WidgetId previousCapture, in Expected<InputEvent> normalized, in b8 pointerMode, mut b8 outBlockText, mut b8 outConsumed){
+b8 UiLayerSystem::routeInputCore(const WidgetId previousCapture, const Expected<InputEvent> normalized, const b8 pointerMode, mut b8 outBlockText, mut b8 outConsumed){
     outBlockText = false;
     outConsumed = false;
     if(!normalized.has_value()){
@@ -585,24 +585,24 @@ b8 UiLayerSystem::routeInputCore(in WidgetId previousCapture, in Expected<InputE
     return true;
 }
 
-void UiLayerSystem::routeInput(in InputEvent event){
+void UiLayerSystem::routeInput(const InputEvent event){
     b8 unusedBlockText = false;
     this.routeInput(event, unusedBlockText);
 }
 
-b8 UiLayerSystem::routeInput(in InputEvent event, mut b8 outBlockText){
+b8 UiLayerSystem::routeInput(const InputEvent event, mut b8 outBlockText){
     this.m_editHost.collectNative();
     const WidgetId previousCapture = this.m_context.input().capture();
     b8 unusedConsumed = false;
     return this.routeInputCore(previousCapture, this.m_context.input().queue(event), false, outBlockText, unusedConsumed);
 }
 
-void UiLayerSystem::routePointerInput(in PointerInput input){
+void UiLayerSystem::routePointerInput(const PointerInput input){
     b8 unusedConsumed = false;
     this.routePointerInput(input, unusedConsumed);
 }
 
-b8 UiLayerSystem::routePointerInput(in PointerInput input, mut b8 outConsumed){
+b8 UiLayerSystem::routePointerInput(const PointerInput input, mut b8 outConsumed){
     this.m_editHost.collectNative();
     const WidgetId previousCapture = this.m_context.input().capture();
     b8 unusedBlockText = false;
@@ -614,23 +614,23 @@ void UiLayerSystem::synchronizeNativeInput(){
     this.synchronizeInput();
 }
 
-b8 UiLayerSystem::tryBindSkin(in AssetRef<UiSkin> ref){
+b8 UiLayerSystem::tryBindSkin(const AssetRef<UiSkin> ref){
     const AssetRef<UiSkin> resolved = this.resolveSkin(ref);
     if(ref == this.m_skinSelection.selected && this.m_skinAsset.valid()){
-        in UiSkin current = this.m_skinAsset.deref();
+        const UiSkin current = this.m_skinAsset.deref();
         return ValidateUiSkinToolkitContract(current) && this.m_renderer.setSkin(resolved, current, this.m_skinSelection.generation);
     }
     auto candidate = LoadTypedAssetSync<UiSkin>(this.m_assetManager, resolved.name(), s_UiLayerSystemOwnerName);
     if(!candidate.has_value() || !candidate.value().valid())
         return false;
-    in UiSkin skin = candidate.value().deref();
+    const UiSkin skin = candidate.value().deref();
     if(!ValidateUiSkinToolkitContract(skin) || !this.m_renderer.setSkin(resolved, skin, this.m_skinSelection.generation))
         return false;
     this.m_skinAsset.swap(candidate.value());
     return true;
 }
 
-b8 UiLayerSystem::validateResources(in u32 width, in u32 height, in u32 sampleCount){
+b8 UiLayerSystem::validateResources(const u32 width, const u32 height, const u32 sampleCount){
     this.m_resourcesReady = false;
     this.m_width = width;
     this.m_height = height;
@@ -640,7 +640,7 @@ b8 UiLayerSystem::validateResources(in u32 width, in u32 height, in u32 sampleCo
     if(!this.m_activeSceneSubsystems.has_value()){
         if(!this.m_defaultSceneSubsystems.loadProjectStartScene(this.m_assetManager))
             return false;
-        this.m_activeSceneSubsystems = Optional<in ActiveSceneSubsystems>(this.m_defaultSceneSubsystems);
+        this.m_activeSceneSubsystems = Optional<const ActiveSceneSubsystems>(this.m_defaultSceneSubsystems);
         this.m_renderer.setActiveSceneSubsystems(this.m_activeSceneSubsystems);
     }
     if(!this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>()){
@@ -656,7 +656,7 @@ b8 UiLayerSystem::validateResources(in u32 width, in u32 height, in u32 sampleCo
         return false;
 
     mut UiLayerSystem layer = this;
-    auto tryBind = lambda[mut layer](in AssetRef<UiSkin> ref) -> b8{ return layer.tryBindSkin(ref); };
+    auto tryBind = lambda[mut layer](const AssetRef<UiSkin> ref) -> b8{ return layer.tryBindSkin(ref); };
     const UiSkinSelectionResult selection = EnsureUiSkinSelection(this.m_skinSelection, this.basicSkin(), tryBind);
     if(selection == UiSkinSelectionResult::Failed)
         return false;
@@ -680,7 +680,7 @@ void UiLayerSystem::invalidateResources(){
     this.m_renderer.invalidateResources();
 }
 
-b8 UiLayerSystem::prepareResources(in FramebufferPtr framebuffer){
+b8 UiLayerSystem::prepareResources(const FramebufferPtr framebuffer){
     if(!IsValidFramebufferPtr(framebuffer) || !this.m_resourcesReady)
         return false;
     const b8 prepared = this.m_renderer.prepareTaskGraphOutputLayer(this.m_graphics.acquiredPresentationFrame());
@@ -689,7 +689,7 @@ b8 UiLayerSystem::prepareResources(in FramebufferPtr framebuffer){
     return prepared;
 }
 
-void UiLayerSystem::render(in FramebufferPtr framebuffer){
+void UiLayerSystem::render(const FramebufferPtr framebuffer){
     if(!IsValidFramebufferPtr(framebuffer) || !this.m_resourcesReady || this.m_presentation == UiLayerPresentation::Scene)
         return;
     if(!this.m_renderer.renderStandalone(this.m_graphics.acquiredPresentationFrame())){
@@ -714,13 +714,13 @@ b8 UiLayerSystem::loadFonts(){
     Vector<FontSource> sources;
     sources.reserve(fontCount);
     for(usize index = 0u; index < fontCount; ++index){
-        in AssetRef<FontAtlas> atlasRef = uiSubsystem.value().basicFonts[index];
+        const AssetRef<FontAtlas> atlasRef = uiSubsystem.value().basicFonts[index];
         auto loadedAtlas = LoadTypedAssetSync<FontAtlas>(this.m_assetManager, atlasRef.name(), s_UiLayerSystemOwnerName);
         if(!loadedAtlas.has_value())
             return false;
         atlasAssets[index] = loadedAtlas.value();
-        in FontAtlas atlas = atlasAssets[index].deref();
-        in AssetRef<Font> fontRef = atlas.payload().font;
+        const FontAtlas atlas = atlasAssets[index].deref();
+        const AssetRef<Font> fontRef = atlas.payload().font;
         auto font = LoadTypedAssetSync<Font>(this.m_assetManager, fontRef.name(), s_UiLayerSystemOwnerName);
         if(!font.has_value())
             return false;
@@ -740,7 +740,7 @@ AssetRef<UiSkin> UiLayerSystem::basicSkin()const{
     return AssetRef<UiSkin>();
 }
 
-AssetRef<UiSkin> UiLayerSystem::resolveSkin(in AssetRef<UiSkin> ref)const{
+AssetRef<UiSkin> UiLayerSystem::resolveSkin(const AssetRef<UiSkin> ref)const{
     const AssetRef<UiSkin> fallbackSkin = this.basicSkin();
     if(!fallbackSkin.valid())
         return AssetRef<UiSkin>();
@@ -749,7 +749,7 @@ AssetRef<UiSkin> UiLayerSystem::resolveSkin(in AssetRef<UiSkin> ref)const{
     return this.m_activeSceneSubsystems.value().findSceneAsset<UiSkin>(ref.name());
 }
 
-Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, in f32 delta){
+Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, const f32 delta){
     this.m_frameDelta.add(delta);
     this.synchronizeInput();
     this.pollAccessibilityActions();
@@ -762,7 +762,7 @@ Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, in 
     if(!CanBeginUiLayerPaintFrame(this.m_resourcesReady, this.m_renderer.hasPendingFrame(), this.m_context.ready()))
         return Expected<void, CpuTaskAdmissionError>();
     AdvanceUiLayerFrameGeneration(this.m_frameGeneration);
-    in UiSkin skin = this.m_skinAsset.deref();
+    const UiSkin skin = this.m_skinAsset.deref();
     if(!this.m_context.beginFrame(this.m_frameGeneration))
         TerminateInvariant();
     UiLayerPaintGuard abandon(this);
@@ -779,7 +779,7 @@ Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, in 
     UiPaintContext context(this.m_display, this.m_world, this.m_clipboard, this.m_textInput, this.m_cursor, this.m_accessibility, this.m_paint, this.m_text, this.m_ui);
     context.deltaSeconds = frameDelta;
     SortSequence<UiLiveRoot>(this.m_liveRoots, IsUiLiveRootOrderedBefore);
-    for(in UiLiveRoot root : this.m_liveRoots){
+    for(const UiLiveRoot root : this.m_liveRoots){
         const Optional<mut UiPaintComponent> component = this.m_world.borrowComponent<UiPaintComponent>(root.entity);
         if(!component.has_value() || !component.value().visible || !component.value().paint.present())
             continue;
@@ -814,7 +814,7 @@ Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, in 
 void UiLayerSystem::collectRoots(){
     this.m_liveRoots.clear();
     this.m_rootIdentities.clear();
-    for(in auto row : this.m_world.view<UiPaintComponent>()){
+    for(const auto row : this.m_world.view<UiPaintComponent>()){
         const EntityID entity = Get<0>(row);
         if(!Get<1>(row).visible || !Get<1>(row).paint.present())
             continue;
@@ -848,7 +848,7 @@ void UiLayerSystem::commitAcceptedFrameIfReady(){
     }
 }
 
-void UiLayerSystem::synchronizeCursorForRouter(in PointerCursor routerCursor){
+void UiLayerSystem::synchronizeCursorForRouter(const PointerCursor routerCursor){
     PointerCursor resolved = this.m_context.frameCursor();
     if(resolved == PointerCursor::Default)
         resolved = routerCursor;
@@ -870,7 +870,7 @@ void UiLayerSystem::synchronizeAccessibility(){
     const u64 gen = tree.generation();
     if(gen == 0u)
         return;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const WidgetId focused = input.focus();
     const WidgetId hovered = input.hover();
     WidgetId pressed;
@@ -913,7 +913,7 @@ void UiLayerSystem::synchronizeAccessibility(){
         this.m_lastAnnouncedA11yGeneration = gen;
         const usize count = tree.announcementCount();
         for(usize index = 0u; index < count; ++index){
-            in AccessibleAnnouncement entry = tree.announcementAt(index);
+            const AccessibleAnnouncement entry = tree.announcementAt(index);
             const StringView text = tree.announcementText(entry);
             if(!text.empty() && !this.m_accessibility.announce(text, entry.liveMode))
                 warning("UiLayerSystem: accessibility announcement failed");

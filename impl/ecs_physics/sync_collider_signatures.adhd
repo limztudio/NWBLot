@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeEcsInlineMeshHash(in Span<f32x4> vertices, in Span<u32> indices){
+u64 ComputeEcsInlineMeshHash(const Span<f32x4> vertices, const Span<u32> indices){
     u64 h = PhysicsHashMixU64(0x243F6A8885A308D3u, cast<u64>(vertices.size()));
     h = PhysicsHashMixU64(h, cast<u64>(indices.size()));
     for(usize vi = 0u; vi < vertices.size(); ++vi)
@@ -19,7 +19,7 @@ u64 ComputeEcsInlineMeshHash(in Span<f32x4> vertices, in Span<u32> indices){
     return h;
 }
 
-u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
+u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(const u64 hIn, const CompoundSubShapeEntry sub, const u32 depth){
     u64 h = PhysicsHashMixU64(hIn, cast<u64>(sub.shapeType));
     h = PhysicsHashMixVec4(h, VectorSingle(sub.localPosition));
     h = PhysicsHashMixVec4(h, VectorSingle(sub.localRotation));
@@ -60,11 +60,11 @@ u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(in u64 hIn, in CompoundS
     ));
 }
 
-u64 MixColliderCompoundSubShapeInlineSignature(in u64 hIn, in CompoundSubShapeEntry sub){
+u64 MixColliderCompoundSubShapeInlineSignature(const u64 hIn, const CompoundSubShapeEntry sub){
     return MixColliderCompoundSubShapeInlineSignatureWithDepth(hIn, sub, 0u);
 }
 
-u64 MixColliderShapeEntryInlineSignature(in u64 hIn, in ColliderShapeEntry e){
+u64 MixColliderShapeEntryInlineSignature(const u64 hIn, const ColliderShapeEntry e){
     u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
     h = PhysicsHashMixU64(h, cast<u64>(e.isBox));
     h = PhysicsHashMixU64(h, cast<u64>(e.updateBodyMass));
@@ -133,7 +133,7 @@ u64 MixColliderShapeEntryInlineSignature(in u64 hIn, in ColliderShapeEntry e){
     return PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
 }
 
-u64 ComputeColliderInlineFailureSignature(in ColliderComponent col){
+u64 ComputeColliderInlineFailureSignature(const ColliderComponent col){
     u64 h = MixColliderShapeEntryInlineSignature(0x9E3779B97F4A7C15u, col.primaryShape);
     h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
     for(usize i = 0u; i < col.extraShapes.size(); ++i)
@@ -143,7 +143,7 @@ u64 ComputeColliderInlineFailureSignature(in ColliderComponent col){
     return h;
 }
 
-b8 EcsColliderShapeCanUseMeshFallback(in ColliderShapeEntry entry){
+b8 EcsColliderShapeCanUseMeshFallback(const ColliderShapeEntry entry){
     if(!entry.useMeshComponentFallback)
         return false;
     ShapeType targetType = entry.shapeType;
@@ -181,7 +181,7 @@ b8 EcsColliderShapeCanUseMeshFallback(in ColliderShapeEntry entry){
     return false;
 }
 
-b8 EcsColliderCanUseMeshFallback(in ColliderComponent col){
+b8 EcsColliderCanUseMeshFallback(const ColliderComponent col){
     if(EcsColliderShapeCanUseMeshFallback(col.primaryShape))
         return true;
     for(usize i = 0u; i < col.extraShapes.size(); ++i){
@@ -191,13 +191,13 @@ b8 EcsColliderCanUseMeshFallback(in ColliderComponent col){
     return false;
 }
 
-AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(in EntityID entity, in ColliderShapeEntry entry, in World world){
+AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(const EntityID entity, const ColliderShapeEntry entry, const World world){
     if(!EcsColliderShapeCanUseMeshFallback(entry) || !entity.valid() || !world.alive(entity) || !world.hasComponent<MeshComponent>(entity))
         return AssetRef<Mesh>();
     return world.getComponent<MeshComponent>(entity).mesh;
 }
 
-u64 ComputeEcsColliderFallbackSignature(in EntityID entity, in ColliderComponent col, in World world){
+u64 ComputeEcsColliderFallbackSignature(const EntityID entity, const ColliderComponent col, const World world){
     u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.primaryShape, world).name().hash()));
     h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
     for(usize i = 0u; i < col.extraShapes.size(); ++i)
@@ -207,7 +207,7 @@ u64 ComputeEcsColliderFallbackSignature(in EntityID entity, in ColliderComponent
     return h;
 }
 
-u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
+u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(const u64 hIn, const CompoundSubShapeEntry sub, const u32 depth){
     u64 h = PhysicsHashMixU64(hIn, FoldNameHash64(sub.meshAsset.name().hash()));
     h = PhysicsHashMixU64(h, FoldNameHash64(sub.convexHullAsset.name().hash()));
     h = PhysicsHashMixU64(h, FoldNameHash64(sub.collisionMeshAsset.name().hash()));
@@ -224,7 +224,7 @@ u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(in u64 hIn, in CompoundSu
     return h;
 }
 
-u64 MixColliderShapeEntryAssetSignature(in u64 hIn, in ColliderShapeEntry e){
+u64 MixColliderShapeEntryAssetSignature(const u64 hIn, const ColliderShapeEntry e){
     u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
     h = PhysicsHashMixU64(h, cast<u64>(e.autoConvexDecompose));
     h = PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
@@ -252,7 +252,7 @@ u64 MixColliderShapeEntryAssetSignature(in u64 hIn, in ColliderShapeEntry e){
     return h;
 }
 
-u64 ComputeColliderAssetFailureSignature(in ColliderComponent col, in u64 fallbackMeshSig){
+u64 ComputeColliderAssetFailureSignature(const ColliderComponent col, const u64 fallbackMeshSig){
     u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, fallbackMeshSig);
     h = MixColliderShapeEntryAssetSignature(h, col.primaryShape);
     h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
@@ -263,7 +263,7 @@ u64 ComputeColliderAssetFailureSignature(in ColliderComponent col, in u64 fallba
     return h;
 }
 
-b8 MatchesFailedColliderAssets(in EcsEntityPhysicsRecord rec, in ColliderComponent col, in Name primaryFallbackMeshName, in u64 sig){
+b8 MatchesFailedColliderAssets(const EcsEntityPhysicsRecord rec, const ColliderComponent col, const Name primaryFallbackMeshName, const u64 sig){
     Name expectedMeshAsset = col.primaryShape.meshAsset.name();
     if(!col.primaryShape.meshAsset.valid())
         expectedMeshAsset = primaryFallbackMeshName;
@@ -281,12 +281,12 @@ b8 MatchesFailedColliderAssets(in EcsEntityPhysicsRecord rec, in ColliderCompone
 }
 
 b8 CanUpdateEcsShapeEntryInPlace(
-    in ShapeType entryType,
-    in b8 autoDecompose,
-    in b8 isCompoundHull,
-    in b8 recDecomposed,
-    in ShapeId existingShapeId,
-    in PhysicsWorld physicsWorld
+    const ShapeType entryType,
+    const b8 autoDecompose,
+    const b8 isCompoundHull,
+    const b8 recDecomposed,
+    const ShapeId existingShapeId,
+    const PhysicsWorld physicsWorld
 ){
     if(recDecomposed)
         return false;
@@ -296,11 +296,11 @@ b8 CanUpdateEcsShapeEntryInPlace(
     return curType.has_value() && curType.value() == entryType;
 }
 
-b8 EcsCompoundSubShapesHaveAssetRefsWithDepth(in Vector<CompoundSubShapeEntry> subs, in u32 depth){
+b8 EcsCompoundSubShapesHaveAssetRefsWithDepth(const Vector<CompoundSubShapeEntry> subs, const u32 depth){
     if(depth >= 8u)
         return false;
     for(usize i = 0u; i < subs.size(); ++i){
-        in CompoundSubShapeEntry sub = subs[i];
+        const CompoundSubShapeEntry sub = subs[i];
         if(
             sub.meshAsset.valid()
             || sub.collisionMeshAsset.valid()
@@ -318,7 +318,7 @@ b8 EcsCompoundSubShapesHaveAssetRefsWithDepth(in Vector<CompoundSubShapeEntry> s
     return false;
 }
 
-b8 EcsColliderEntryHasAssetRefs(in ColliderShapeEntry entry){
+b8 EcsColliderEntryHasAssetRefs(const ColliderShapeEntry entry){
     if(
         entry.meshAsset.valid()
         || entry.collisionMeshAsset.valid()
@@ -343,12 +343,12 @@ b8 EcsColliderEntryHasAssetRefs(in ColliderShapeEntry entry){
 }
 
 u64 ResolveEcsAttachedInlineMeshTopologySignature(
-    in ShapeId shapeId,
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVerts,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in PhysicsWorld physicsWorld
+    const ShapeId shapeId,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVerts,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const PhysicsWorld physicsWorld
 ){
     if(
         !shapeId.valid()
@@ -362,7 +362,7 @@ u64 ResolveEcsAttachedInlineMeshTopologySignature(
         || meshIndices.size() < 3u
     )
         return 0u;
-    in Shape s = physicsWorld.m_shapes[shapeId.index];
+    const Shape s = physicsWorld.m_shapes[shapeId.index];
     if(s.type != ShapeType::Mesh || s.geometryIndex >= physicsWorld.m_meshShapes.size())
         return 0u;
     if(physicsWorld.m_meshShapes[s.geometryIndex].triangles.size() * 3u != meshIndices.size())

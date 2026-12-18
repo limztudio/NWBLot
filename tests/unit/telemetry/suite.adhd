@@ -43,7 +43,7 @@ class OwnedAllocation : NoCopy{
     private mut HeapStorage m_owner;
     private RawAllocation m_block;
     public usize requestedBytes;
-    public OwnedAllocation(mut HeapStorage owner, in usize size){
+    public OwnedAllocation(mut HeapStorage owner, const usize size){
         this.m_owner = owner;
         this.m_block = AllocateBytes(owner, 1u, size);
         this.requestedBytes = size;
@@ -55,7 +55,7 @@ class OwnedAllocation : NoCopy{
             return BackendSize(this.m_block);
         return 0u;
     }
-    public b8 resizeTo(in usize size){
+    public b8 resizeTo(const usize size){
         RawAllocation resized = ResizeBytes(this.m_owner, this.m_block, 1u, size);
         if(resized.address() == 0u)
             return false;
@@ -71,108 +71,108 @@ class OwnedAllocation : NoCopy{
     }
 }
 
-void ReadTelemetryPod<T>(in TelemetryBytes payload, in usize byteOffset, mut T outValue){
+void ReadTelemetryPod<T>(const TelemetryBytes payload, const usize byteOffset, mut T outValue){
     usize offset = byteOffset;
     outValue = ReadPOD<T>(ByteOutputView(payload), offset).value();
 }
-void WriteTelemetryPod<T>(mut Span<u8> payload, in usize offset, in T value){
+void WriteTelemetryPod<T>(mut Span<u8> payload, const usize offset, const T value){
     if(!OverwritePOD<T>(offset, value, payload))
         assert(false, "Telemetry value exceeds the test buffer");
 }
-b8 RecordBinarySpan(mut TelemetryRecorder recorder, in EventKind kind, in u64 frameIndex, in Span<u8> payload, in usize byteCount, in u32 streamId){
+b8 RecordBinarySpan(mut TelemetryRecorder recorder, const EventKind kind, const u64 frameIndex, const Span<u8> payload, const usize byteCount, const u32 streamId){
     return recorder.recordBinary(kind, frameIndex, TestArrayData<u8>(payload), byteCount, streamId);
 }
-Optional<EventHeader> EventHeaderAtOpt(in EventView events, in usize index){
+Optional<EventHeader> EventHeaderAtOpt(const EventView events, const usize index){
     const auto record = events.borrowEventAt(index);
     if(record.has_value())
         return record.value().header;
     return Optional<EventHeader>();
 }
-usize EventRecordAddressAtValue(in EventView events, in usize index){
+usize EventRecordAddressAtValue(const EventView events, const usize index){
     const auto record = events.borrowEventAt(index);
     if(record.has_value())
         return ObjectAddressKey(record.value());
     return 0u;
 }
-Optional<usize> EventPayloadCapacityAtOpt(in EventView events, in usize index){
+Optional<usize> EventPayloadCapacityAtOpt(const EventView events, const usize index){
     const auto record = events.borrowEventAt(index);
     if(record.has_value())
         return record.value().payload.capacity();
     return Optional<usize>();
 }
-Optional<Span<u8>> EventPayloadSpanAtOpt(in EventView events, in usize index){
+Optional<Span<u8>> EventPayloadSpanAtOpt(const EventView events, const usize index){
     const auto record = events.borrowEventAt(index);
     if(record.has_value())
         return Optional<Span<u8>>(ByteOutputView(record.value().payload));
     return Optional<Span<u8>>();
 }
-Expected<PerfMemoryPayload> ParsePerfMemorySpan(in Span<u8> bytes, in usize count){
+Expected<PerfMemoryPayload> ParsePerfMemorySpan(const Span<u8> bytes, const usize count){
     return ParsePerfMemoryPayloadData(TestArrayData<u8>(bytes), count);
 }
-Expected<PerfTimingPayload> ParsePerfTimingSpan(in Span<u8> bytes, in usize count){
+Expected<PerfTimingPayload> ParsePerfTimingSpan(const Span<u8> bytes, const usize count){
     return ParsePerfTimingPayloadData(TestArrayData<u8>(bytes), count);
 }
-Expected<DiagnosticPayload> ParseDiagnosticSpan(in Span<u8> bytes, in usize count){
+Expected<DiagnosticPayload> ParseDiagnosticSpan(const Span<u8> bytes, const usize count){
     return ParseDiagnosticPayloadData(TestArrayData<u8>(bytes), count);
 }
-Expected<TextLogPayload> ParseTextLogSpan(in Span<u8> bytes, in usize count){
+Expected<TextLogPayload> ParseTextLogSpan(const Span<u8> bytes, const usize count){
     return ParseTextLogPayloadData(TestArrayData<u8>(bytes), count);
 }
 
-Expected<FrameGraphPayload> ParseFrameGraphPrefix(mut HeapStorage arena, mut ScratchStorage scratch, in Span<u8> payload, in usize byteCount){
+Expected<FrameGraphPayload> ParseFrameGraphPrefix(mut HeapStorage arena, mut ScratchStorage scratch, const Span<u8> payload, const usize byteCount){
     const Span<u8> prefix = payload.first(byteCount);
     return ParseFrameGraphPayload(arena, scratch, prefix);
 }
-Expected<DecodedEvent, DecodeResult> DecodeEventSpan(mut HeapStorage arena, in Span<u8> bytes, in usize byteCount){
+Expected<DecodedEvent, DecodeResult> DecodeEventSpan(mut HeapStorage arena, const Span<u8> bytes, const usize byteCount){
     return DecodeEventData(arena, TestArrayData<u8>(bytes), byteCount);
 }
-Expected<usize, DecodeResult> DecodeEventStreamSpan(in Span<u8> bytes, in usize byteCount, mut HeapStorage arena, mut TelemetryRecorder recorder){
+Expected<usize, DecodeResult> DecodeEventStreamSpan(const Span<u8> bytes, const usize byteCount, mut HeapStorage arena, mut TelemetryRecorder recorder){
     return DecodeEventStreamData(TestArrayData<u8>(bytes), byteCount, arena, recorder);
 }
-b8 BuildTestTextLogPayload(in LogType type, in StringView message, mut ScratchStorage scratch, mut TelemetryBytes output){
+b8 BuildTestTextLogPayload(const LogType type, const StringView message, mut ScratchStorage scratch, mut TelemetryBytes output){
     const PlatformOwnedString converted = AppendPlatformText(PlatformTextLiteral(""), message);
     return BuildPlatformTextPayload(type, PlatformStringView(converted), scratch, output);
 }
-b8 BuildTestDiagnosticPayload(in DiagnosticEventRecord record, mut HeapStorage arena, mut TelemetryBytes outPayload){
+b8 BuildTestDiagnosticPayload(const DiagnosticEventRecord record, mut HeapStorage arena, mut TelemetryBytes outPayload){
     return BuildDiagnosticPayload(record, arena, outPayload);
 }
 
-b8 BuildTestFrameGraphPayload(in u64 frameIndex, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
+b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
     return BuildFrameGraphPayload(frameIndex, nodes, edges, scratchArena, outPayload);
 }
 
-b8 BuildTestFrameGraphPayload(in u64 frameIndex, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, in FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
+b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
     return BuildFrameGraphPayload(frameIndex, nodes, edges, physicalQueueRuntimeStatistics, scratchArena, outPayload);
 }
 
-b8 BuildTestFrameGraphPayload(in u64 frameIndex, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, in FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, in FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
+b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
     return BuildFrameGraphPayload(frameIndex, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, scratchArena, outPayload);
 }
 
-b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scratchArena, in u64 frameIndex, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, in u32 streamId){
+b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scratchArena, const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const u32 streamId){
     return RecordFrameGraph(recorder, scratchArena, frameIndex, nodes, edges, streamId);
 }
 
-b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scratchArena, in u64 frameIndex, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, in FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, in FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, in u32 streamId){
+b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scratchArena, const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, const u32 streamId){
     return RecordFrameGraph(recorder, scratchArena, frameIndex, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, streamId);
 }
 
-Expected<FrameGraphPayload> ParseTestFrameGraphPayload(mut HeapStorage arena, mut ScratchStorage scratchArena, in TelemetryBytes payload){
+Expected<FrameGraphPayload> ParseTestFrameGraphPayload(mut HeapStorage arena, mut ScratchStorage scratchArena, const TelemetryBytes payload){
     return ParseFrameGraphPayload(arena, scratchArena, ByteOutputView(payload));
 }
 
-Expected<FrameGraphPayload> ParseFrameGraphEventAt(mut HeapStorage arena, mut ScratchStorage scratchArena, in EventView events, in usize eventIndex){
+Expected<FrameGraphPayload> ParseFrameGraphEventAt(mut HeapStorage arena, mut ScratchStorage scratchArena, const EventView events, const usize eventIndex){
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, eventIndex);
     if(!payload.has_value())
         return MakeUnexpected(Failure());
     return ParseFrameGraphPayload(arena, scratchArena, payload.value());
 }
 
-Expected<DecodedEvent, DecodeResult> DecodeTestEventBytes(mut HeapStorage arena, in TelemetryBytes bytes){
+Expected<DecodedEvent, DecodeResult> DecodeTestEventBytes(mut HeapStorage arena, const TelemetryBytes bytes){
     return DecodeEventSpan(arena, bytes, bytes.size());
 }
 
-Expected<usize, DecodeResult> DecodeTestEventStreamBytes(in TelemetryBytes bytes, mut HeapStorage arena, mut TelemetryRecorder recorder){
+Expected<usize, DecodeResult> DecodeTestEventStreamBytes(const TelemetryBytes bytes, mut HeapStorage arena, mut TelemetryRecorder recorder){
     return DecodeEventStreamSpan(bytes, bytes.size(), arena, recorder);
 }
 
@@ -195,13 +195,13 @@ PerfCaptureOptions MakePerfMemoryCaptureOptions(){
     return options;
 }
 
-Expected<Name> DeriveSequenceName(in Name prefix, in u64 seq){
+Expected<Name> DeriveSequenceName(const Name prefix, const u64 seq){
     String sequenceText = String();
     AppendUnsignedU64Text(sequenceText, seq);
     return DeriveName(prefix, StringView(sequenceText));
 }
 
-String FormatNameHashText(in NameHash hash){
+String FormatNameHashText(const NameHash hash){
     String text = String();
     for(u32 lane = 0u; lane < s_NameHashLaneCount; ++lane){
         if(lane > 0u)
@@ -211,7 +211,7 @@ String FormatNameHashText(in NameHash hash){
     return text;
 }
 
-StringView FindOwnerJsonRecord(in StringView json, in Name owner, in StringView sourceField){
+StringView FindOwnerJsonRecord(const StringView json, const Name owner, const StringView sourceField){
     const String identityText = FormatNameHashText(owner.hash());
     usize cursor = json.find("\"memoryRecords\": [");
     while(cursor != usize.max && cursor < json.size()){
@@ -229,7 +229,7 @@ StringView FindOwnerJsonRecord(in StringView json, in Name owner, in StringView 
     return "";
 }
 
-DiagnosticEventRecord MakeDiagnosticEvent(in StringView event, in StringView category, in StringView message, in StringView file, in u32 line){
+DiagnosticEventRecord MakeDiagnosticEvent(const StringView event, const StringView category, const StringView message, const StringView file, const u32 line){
     DiagnosticEventRecord record = DiagnosticEventRecord();
     record.event = event;
     record.category = category;
@@ -239,132 +239,132 @@ DiagnosticEventRecord MakeDiagnosticEvent(in StringView event, in StringView cat
     return record;
 }
 
-b8 RecordTestTextLog(mut TelemetryRecorder recorder, in LogTypeEnum type, in StringView message, in u64 frameIndex, in u32 streamId){
+b8 RecordTestTextLog(mut TelemetryRecorder recorder, const LogTypeEnum type, const StringView message, const u64 frameIndex, const u32 streamId){
     const PlatformOwnedString converted = AppendPlatformText(PlatformTextLiteral(""), message);
     return RecordPlatformText(recorder, type, PlatformStringView(converted), frameIndex, streamId);
 }
 
-b8 RecordTestTextLog(mut TelemetryRecorder recorder, in LogTypeEnum type, in StringView message, in u64 frameIndex){
+b8 RecordTestTextLog(mut TelemetryRecorder recorder, const LogTypeEnum type, const StringView message, const u64 frameIndex){
     return RecordTestTextLog(recorder, type, message, frameIndex, 0u);
 }
 
-b8 RecordTestTextLog(mut TelemetryRecorder recorder, in LogTypeEnum type, in StringView message){
+b8 RecordTestTextLog(mut TelemetryRecorder recorder, const LogTypeEnum type, const StringView message){
     return RecordTestTextLog(recorder, type, message, 0u, 0u);
 }
 
-b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, in DiagnosticEventRecord record, in u64 frameIndex, in u32 streamId){
+b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, const DiagnosticEventRecord record, const u64 frameIndex, const u32 streamId){
     return RecordDiagnostic(recorder, record, frameIndex, streamId);
 }
 
-b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, in DiagnosticEventRecord record, in u64 frameIndex){
+b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, const DiagnosticEventRecord record, const u64 frameIndex){
     return RecordDiagnostic(recorder, record, frameIndex, 0u);
 }
 
-b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, in DiagnosticEventRecord record){
+b8 RecordTestDiagnostic(mut TelemetryRecorder recorder, const DiagnosticEventRecord record){
     return RecordDiagnostic(recorder, record, 0u, 0u);
 }
 
-b8 BuildTestPerfTimingPayload(in PerfTimingSourceEnum source, in Name scopeName, in StringView scopeText, in TimingStats stats, mut TelemetryBytes outPayload){
+b8 BuildTestPerfTimingPayload(const PerfTimingSourceEnum source, const Name scopeName, const StringView scopeText, const TimingStats stats, mut TelemetryBytes outPayload){
     return BuildPerfTimingPayload(source, scopeName, scopeText, stats, outPayload);
 }
 
-b8 RecordTestPerfTiming(mut TelemetryRecorder recorder, in PerfTimingSourceEnum source, in Name scopeName, in StringView scopeText, in TimingStats stats, in u32 streamId){
+b8 RecordTestPerfTiming(mut TelemetryRecorder recorder, const PerfTimingSourceEnum source, const Name scopeName, const StringView scopeText, const TimingStats stats, const u32 streamId){
     return RecordPerfTiming(recorder, source, scopeName, scopeText, stats, streamId);
 }
 
-b8 RecordTestPerfTiming(mut TelemetryRecorder recorder, in PerfTimingSourceEnum source, in Name scopeName, in StringView scopeText, in TimingStats stats){
+b8 RecordTestPerfTiming(mut TelemetryRecorder recorder, const PerfTimingSourceEnum source, const Name scopeName, const StringView scopeText, const TimingStats stats){
     return RecordPerfTiming(recorder, source, scopeName, scopeText, stats, 0u);
 }
 
-b8 BuildTestPerfMemoryPayload(in Name scopeName, in StringView scopeText, in MemorySnapshot snapshot, in MemoryDelta delta, mut TelemetryBytes outPayload){
+b8 BuildTestPerfMemoryPayload(const Name scopeName, const StringView scopeText, const MemorySnapshot snapshot, const MemoryDelta delta, mut TelemetryBytes outPayload){
     return BuildPerfMemoryPayload(scopeName, scopeText, snapshot, delta, outPayload);
 }
 
-b8 RecordTestPerfMemory(mut TelemetryRecorder recorder, in Name scopeName, in StringView scopeText, in MemorySnapshot snapshot, in MemoryDelta delta, in u32 streamId){
+b8 RecordTestPerfMemory(mut TelemetryRecorder recorder, const Name scopeName, const StringView scopeText, const MemorySnapshot snapshot, const MemoryDelta delta, const u32 streamId){
     return RecordPerfMemory(recorder, scopeName, scopeText, snapshot, delta, streamId);
 }
 
-b8 RecordTestPerfMemory(mut TelemetryRecorder recorder, in Name scopeName, in StringView scopeText, in MemorySnapshot snapshot, in MemoryDelta delta){
+b8 RecordTestPerfMemory(mut TelemetryRecorder recorder, const Name scopeName, const StringView scopeText, const MemorySnapshot snapshot, const MemoryDelta delta){
     return RecordPerfMemory(recorder, scopeName, scopeText, snapshot, delta, 0u);
 }
 
-PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder recorder, in PerfSessionReport report, in u32 streamId){
+PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder recorder, const PerfSessionReport report, const u32 streamId){
     return RecordPerfSessionReport(recorder, report, streamId);
 }
 
-PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder recorder, in PerfSessionReport report){
+PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder recorder, const PerfSessionReport report){
     return RecordPerfSessionReport(recorder, report, 0u);
 }
 
-b8 EncodeTestEventStream(in EventView events, mut TelemetryBytes outBytes){
+b8 EncodeTestEventStream(const EventView events, mut TelemetryBytes outBytes){
     return EncodeEventStream(events, outBytes);
 }
 
-void CopyTelemetryBytes(in TelemetryBytes src, mut TelemetryBytes dst){
+void CopyTelemetryBytes(const TelemetryBytes src, mut TelemetryBytes dst){
     dst.resize(src.size(), 0u);
     for(usize i = 0u; i < src.size(); ++i)
         dst[i] = src[i];
 }
 
-b8 RecordBinaryBytes(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, in TelemetryBytes payload, in usize byteCount, in u32 streamId){
+b8 RecordBinaryBytes(mut TelemetryRecorder recorder, const EventKindEnum kind, const u64 frameIndex, const TelemetryBytes payload, const usize byteCount, const u32 streamId){
     return RecordBinarySpan(recorder, kind, frameIndex, payload, byteCount, streamId);
 }
 
-b8 RecordBinaryBytes(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, in TelemetryBytes payload, in u32 streamId){
+b8 RecordBinaryBytes(mut TelemetryRecorder recorder, const EventKindEnum kind, const u64 frameIndex, const TelemetryBytes payload, const u32 streamId){
     return RecordBinaryBytes(recorder, kind, frameIndex, payload, payload.size(), streamId);
 }
 
-b8 RecordBinaryBytes(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, in TelemetryBytes payload){
+b8 RecordBinaryBytes(mut TelemetryRecorder recorder, const EventKindEnum kind, const u64 frameIndex, const TelemetryBytes payload){
     return RecordBinaryBytes(recorder, kind, frameIndex, payload, payload.size(), 0u);
 }
 
-b8 RecordFilledPayload(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, in usize byteCount, in u8 fillValue, in u32 streamId){
+b8 RecordFilledPayload(mut TelemetryRecorder recorder, const EventKindEnum kind, const u64 frameIndex, const usize byteCount, const u8 fillValue, const u32 streamId){
     TelemetryBytes payload = recorder.createByteBuffer();
     payload.resize(byteCount, fillValue);
     return RecordBinarySpan(recorder, kind, frameIndex, ByteOutputView(payload), byteCount, streamId);
 }
 
-b8 RecordMovedPayload(in EventKindEnum kind, in u64 frameIndex, in u32 streamId, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
+b8 RecordMovedPayload(const EventKindEnum kind, const u64 frameIndex, const u32 streamId, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
     return RecordMovedPayloadImpl(kind, frameIndex, streamId, recorder, payload);
 }
 
-b8 RecordMovedPayload(in EventKindEnum kind, in u64 frameIndex, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
+b8 RecordMovedPayload(const EventKindEnum kind, const u64 frameIndex, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
     return RecordMovedPayload(kind, frameIndex, 0u, recorder, payload);
 }
 
-Expected<EventHeader> ReadEventHeaderAt(in EventView events, in usize eventIndex){
+Expected<EventHeader> ReadEventHeaderAt(const EventView events, const usize eventIndex){
     const Optional<EventHeader> header = EventHeaderAtOpt(events, eventIndex);
     if(!header.has_value())
         return MakeUnexpected(Failure());
     return header.value();
 }
 
-usize EventRecordAddressAt(in EventView events, in usize eventIndex){
+usize EventRecordAddressAt(const EventView events, const usize eventIndex){
     return EventRecordAddressAtValue(events, eventIndex);
 }
 
-Expected<usize> EventPayloadSizeAt(in EventView events, in usize eventIndex){
+Expected<usize> EventPayloadSizeAt(const EventView events, const usize eventIndex){
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, eventIndex);
     if(!payload.has_value())
         return MakeUnexpected(Failure());
     return payload.value().size();
 }
 
-Expected<usize> EventPayloadCapacityAt(in EventView events, in usize eventIndex){
+Expected<usize> EventPayloadCapacityAt(const EventView events, const usize eventIndex){
     const Optional<usize> cap = EventPayloadCapacityAtOpt(events, eventIndex);
     if(!cap.has_value())
         return MakeUnexpected(Failure());
     return cap.value();
 }
 
-Expected<u8> EventPayloadFrontAt(in EventView events, in usize eventIndex){
+Expected<u8> EventPayloadFrontAt(const EventView events, const usize eventIndex){
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, eventIndex);
     if(!payload.has_value() || payload.value().empty())
         return MakeUnexpected(Failure());
     return payload.value()[0u];
 }
 
-Expected<u8> EventPayloadBackAt(in EventView events, in usize eventIndex){
+Expected<u8> EventPayloadBackAt(const EventView events, const usize eventIndex){
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, eventIndex);
     if(!payload.has_value() || payload.value().empty())
         return MakeUnexpected(Failure());
@@ -372,38 +372,38 @@ Expected<u8> EventPayloadBackAt(in EventView events, in usize eventIndex){
     return bytes[bytes.size() - 1u];
 }
 
-Expected<T> ParseTelemetryEventAt<T>(in EventView events, in usize index, in Func<0u, Expected<T>(in Span<u8>, in usize)> parse){
+Expected<T> ParseTelemetryEventAt<T>(const EventView events, const usize index, const Func<0u, Expected<T>(const Span<u8>, const usize)> parse){
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, index);
     if(!payload.has_value())
         return MakeUnexpected(Failure());
     return parse(payload.value(), payload.value().size());
 }
 
-Expected<PerfMemoryPayload> ParsePerfMemoryBytes(in TelemetryBytes payload){
+Expected<PerfMemoryPayload> ParsePerfMemoryBytes(const TelemetryBytes payload){
     return ParsePerfMemorySpan(payload, payload.size());
 }
 
-Expected<PerfTimingPayload> ParsePerfTimingBytes(in TelemetryBytes payload){
+Expected<PerfTimingPayload> ParsePerfTimingBytes(const TelemetryBytes payload){
     return ParsePerfTimingSpan(payload, payload.size());
 }
 
-Expected<DiagnosticPayload> ParseDiagnosticBytes(in TelemetryBytes payload){
+Expected<DiagnosticPayload> ParseDiagnosticBytes(const TelemetryBytes payload){
     return ParseDiagnosticSpan(payload, payload.size());
 }
 
-Expected<TextLogPayload> ParseTextLogBytes(in TelemetryBytes payload){
+Expected<TextLogPayload> ParseTextLogBytes(const TelemetryBytes payload){
     return ParseTextLogSpan(payload, payload.size());
 }
 
-StringView ReportJsonView(in TelemetryReport report){
+StringView ReportJsonView(const TelemetryReport report){
     return StringView(report.json);
 }
 
-StringView ReportGraphView(in TelemetryReport report){
+StringView ReportGraphView(const TelemetryReport report){
     return StringView(report.graph);
 }
 
-StringView ReportPerfCsvView(in TelemetryReport report){
+StringView ReportPerfCsvView(const TelemetryReport report){
     return StringView(report.perfCsv);
 }
 
@@ -417,7 +417,7 @@ TimingStats MakeTestTimingStats(){
     return stats;
 }
 
-MemorySnapshot MakeTestMemorySnapshot(in Name scopeName){
+MemorySnapshot MakeTestMemorySnapshot(const Name scopeName){
     MemorySnapshot snapshot = MemorySnapshot();
     snapshot.scopeName = scopeName;
     snapshot.frameIndex = 88u;
@@ -430,7 +430,7 @@ MemorySnapshot MakeTestMemorySnapshot(in Name scopeName){
     return snapshot;
 }
 
-MemoryDelta MakeTestMemoryDelta(in i64 deallocationCount){
+MemoryDelta MakeTestMemoryDelta(const i64 deallocationCount){
     MemoryDelta delta = MemoryDelta();
     delta.previousFrameIndex = 87u;
     delta.currentFrameIndex = 88u;
@@ -448,7 +448,7 @@ MemoryDelta MakeTestMemoryDelta(){
     return MakeTestMemoryDelta(0);
 }
 
-EncodedFrameGraphRuntimeStatistics EncodeTestFrameGraphRuntimeStatistics(in FrameGraphRuntimeStatistics statistics, in u32 nodeIndex, in u16 reserved){
+EncodedFrameGraphRuntimeStatistics EncodeTestFrameGraphRuntimeStatistics(const FrameGraphRuntimeStatistics statistics, const u32 nodeIndex, const u16 reserved){
     EncodedFrameGraphRuntimeStatistics encoded = EncodedFrameGraphRuntimeStatistics();
     encoded.nodeIndex = nodeIndex;
     encoded.deviceGeneration = statistics.deviceGeneration;
@@ -617,7 +617,7 @@ FrameGraphQueueAssignment MakeNotAcceptedFrameGraphQueueAssignment(){
     return assignment;
 }
 
-FrameGraphCompiledTask MakeFrameGraphCompiledTask(in u64 planGeneration, in u32 packetIndex, in FrameGraphTaskPacketizationDecisionEnum packetizationDecision){
+FrameGraphCompiledTask MakeFrameGraphCompiledTask(const u64 planGeneration, const u32 packetIndex, const FrameGraphTaskPacketizationDecisionEnum packetizationDecision){
     FrameGraphCompiledTask compiledTask = FrameGraphCompiledTask();
     compiledTask.planGeneration = planGeneration;
     compiledTask.packetIndex = packetIndex;
@@ -708,7 +708,7 @@ FrameGraphRuntimeStatistics MakeFrameGraphRuntimeStatistics(){
     return statistics;
 }
 
-FrameGraphRuntimeStatistics OwnerStatistics(in u32 packetCount){
+FrameGraphRuntimeStatistics OwnerStatistics(const u32 packetCount){
     FrameGraphRuntimeStatistics statistics = FrameGraphRuntimeStatistics();
     statistics.graphGeneration = 71u;
     statistics.planGeneration = 72u;
@@ -727,7 +727,7 @@ FrameGraphRuntimeStatistics OwnerStatistics(in u32 packetCount){
     return statistics;
 }
 
-FrameGraphPhysicalQueueRuntimeStatistics MakeFrameGraphPhysicalQueueRuntimeStatistics(in u16 queueIndex){
+FrameGraphPhysicalQueueRuntimeStatistics MakeFrameGraphPhysicalQueueRuntimeStatistics(const u16 queueIndex){
     FrameGraphPhysicalQueueRuntimeStatistics statistics = FrameGraphPhysicalQueueRuntimeStatistics();
     statistics.graphGeneration = 51u;
     statistics.planGeneration = 52u;
@@ -1013,14 +1013,14 @@ void BuildTestPacketSubmissionFrameGraph(
     packetSubmissionStatistics.push_back(packetOne);
 }
 
-Expected<ArenaMemoryStats> SampleTemporaryScratchStats(in Name scratchName){
+Expected<ArenaMemoryStats> SampleTemporaryScratchStats(const Name scratchName){
     ScratchStorage temporary = ScratchStorage(scratchName);
     if(AllocateBytes(temporary, 1u, 97u).address() == 0u)
         return MakeUnexpected(Failure());
     return temporary.memoryStats();
 }
 
-Expected<PerfMemoryPayload> TryParseMemoryEventAt(in EventView events, in usize eventIndex, mut EventHeader outHeader){
+Expected<PerfMemoryPayload> TryParseMemoryEventAt(const EventView events, const usize eventIndex, mut EventHeader outHeader){
     const Optional<EventHeader> header = EventHeaderAtOpt(events, eventIndex);
     const Optional<Span<u8>> payload = EventPayloadSpanAtOpt(events, eventIndex);
     if(!header.has_value() || !payload.has_value() || header.value().kind != EventKind::MemoryFrame)
@@ -1029,7 +1029,7 @@ Expected<PerfMemoryPayload> TryParseMemoryEventAt(in EventView events, in usize 
     return ParsePerfMemorySpan(payload.value(), payload.value().size());
 }
 
-Expected<usize> FindOwnerMemoryEventIndex(in EventView events, in Name owner, in MemorySourceEnum source){
+Expected<usize> FindOwnerMemoryEventIndex(const EventView events, const Name owner, const MemorySourceEnum source){
     for(usize eventIndex = 0u; eventIndex < events.eventCount(); ++eventIndex){
         EventHeader header = EventHeader();
         const Expected<PerfMemoryPayload> parsed = TryParseMemoryEventAt(events, eventIndex, header);
@@ -1039,11 +1039,11 @@ Expected<usize> FindOwnerMemoryEventIndex(in EventView events, in Name owner, in
     return MakeUnexpected(Failure());
 }
 
-b8 HasOwnerMemoryEvent(in EventView events, in Name owner, in MemorySourceEnum source){
+b8 HasOwnerMemoryEvent(const EventView events, const Name owner, const MemorySourceEnum source){
     return FindOwnerMemoryEventIndex(events, owner, source).has_value();
 }
 
-u64 OwnerMemoryEventFrameIndex(in EventView events, in Name owner, in MemorySourceEnum source){
+u64 OwnerMemoryEventFrameIndex(const EventView events, const Name owner, const MemorySourceEnum source){
     const Expected<usize> foundIndex = FindOwnerMemoryEventIndex(events, owner, source);
     if(!foundIndex.has_value())
         return 0u;
@@ -1054,7 +1054,7 @@ u64 OwnerMemoryEventFrameIndex(in EventView events, in Name owner, in MemorySour
     return header.frameIndex;
 }
 
-Expected<PerfMemoryPayload> ParseOwnerMemoryEvent(in EventView events, in Name owner, in MemorySourceEnum source){
+Expected<PerfMemoryPayload> ParseOwnerMemoryEvent(const EventView events, const Name owner, const MemorySourceEnum source){
     const Expected<usize> foundIndex = FindOwnerMemoryEventIndex(events, owner, source);
     if(!foundIndex.has_value())
         return MakeUnexpected(Failure());
@@ -1062,7 +1062,7 @@ Expected<PerfMemoryPayload> ParseOwnerMemoryEvent(in EventView events, in Name o
     return TryParseMemoryEventAt(events, foundIndex.value(), header);
 }
 
-MemorySnapshot Suite_MakeOwnerSnapshot(in Name name, in MemorySourceEnum source){
+MemorySnapshot Suite_MakeOwnerSnapshot(const Name name, const MemorySourceEnum source){
     MemorySnapshot snapshot = MemorySnapshot();
     snapshot.scopeName = name;
     snapshot.source = source;
@@ -1076,7 +1076,7 @@ MemorySnapshot Suite_MakeOwnerSnapshot(in Name name, in MemorySourceEnum source)
     return snapshot;
 }
 
-void Suite_ExpectJsonNumber<Number>(in StringView record, in StringView field, in Number value){
+void Suite_ExpectJsonNumber<Number>(const StringView record, const StringView field, const Number value){
     const String expected = StringFormat("\"{}\": {}", field, value);
     const usize position = record.find(StringView(expected));
     ASSERT_NE(position, usize.max);
@@ -1089,7 +1089,7 @@ void Suite_ExpectJsonNumber<Number>(in StringView record, in StringView field, i
     EXPECT_TRUE(validTerminator);
 }
 
-void Suite_ExpectMemorySnapshot(in MemorySnapshot actual, in MemorySnapshot expected){
+void Suite_ExpectMemorySnapshot(const MemorySnapshot actual, const MemorySnapshot expected){
     EXPECT_EQ(actual.scopeName, expected.scopeName);
     EXPECT_EQ(actual.source, expected.source);
     EXPECT_EQ(actual.frameIndex, expected.frameIndex);
@@ -1101,7 +1101,7 @@ void Suite_ExpectMemorySnapshot(in MemorySnapshot actual, in MemorySnapshot expe
     EXPECT_EQ(actual.deallocationCount, expected.deallocationCount);
 }
 
-void Suite_ExpectMemoryDelta(in MemoryDelta actual, in MemoryDelta expected){
+void Suite_ExpectMemoryDelta(const MemoryDelta actual, const MemoryDelta expected){
     EXPECT_EQ(actual.hasSamples, expected.hasSamples);
     EXPECT_EQ(actual.previousFrameIndex, expected.previousFrameIndex);
     EXPECT_EQ(actual.currentFrameIndex, expected.currentFrameIndex);
@@ -1113,7 +1113,7 @@ void Suite_ExpectMemoryDelta(in MemoryDelta actual, in MemoryDelta expected){
     EXPECT_EQ(actual.deallocationCount, expected.deallocationCount);
 }
 
-void Suite_ApplyInvalidPerfMemoryHeaderCase(in u32 invalidCase, mut EncodedPerfMemoryPayloadHeader malformed){
+void Suite_ApplyInvalidPerfMemoryHeaderCase(const u32 invalidCase, mut EncodedPerfMemoryPayloadHeader malformed){
     switch(invalidCase){
     case 0u:
         malformed.version = 0u;
@@ -1149,9 +1149,9 @@ void Suite_ApplyInvalidPerfMemoryHeaderCase(in u32 invalidCase, mut EncodedPerfM
 }
 
 b8 Suite_ReparsePerfMemoryCandidate(
-    in TelemetryBytes validBytes,
-    in u32 invalidCase,
-    in usize candidateByteCount,
+    const TelemetryBytes validBytes,
+    const u32 invalidCase,
+    const usize candidateByteCount,
     mut TelemetryBytes scratchBytes,
     mut Expected<PerfMemoryPayload> outPriorParsed
 ){
@@ -1187,7 +1187,7 @@ void VerifyAllocationOwnerTelemetry_RejectsMalformedMemoryPayloadsWithoutInvalid
     Array<usize, 2> truncatedSizes = Array<usize, 2>();
     truncatedSizes[0u] = s_EncodedPerfMemoryPayloadHeaderByteSize - 1u;
     truncatedSizes[1u] = scratchBytes.size() - 1u;
-    for(in usize truncatedSize : truncatedSizes){
+    for(const usize truncatedSize : truncatedSizes){
         Expected<PerfMemoryPayload> priorParsed = MakeUnexpected(Failure());
         const b8 candidateParsed = Suite_ReparsePerfMemoryCandidate(validBytes, 9u, truncatedSize, scratchBytes, priorParsed);
         ASSERT_TRUE(priorParsed.has_value());
@@ -1495,7 +1495,7 @@ void VerifyAllocationOwnerTelemetry_KeepsHeapBackingRecordsWithoutCountingTheirU
     const TelemetryReport report = reportResult.value();
     EXPECT_EQ(report.summary.parseFailureCount, 0u);
     EXPECT_EQ(report.summary.memoryEventCount, 3u);
-    for(in MemorySourceEnum source : allSources){
+    for(const MemorySourceEnum source : allSources){
         const TelemetryMemorySummary summary = report.summary.memorySources[source];
         EXPECT_EQ(summary.eventCount, 1u);
         u64 expectedUsed = 100u;

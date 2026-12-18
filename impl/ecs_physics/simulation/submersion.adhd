@@ -9,14 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BodyMatchesFilter(in PhysicsWorld world, in u32 bodyIdx, in Filter filter){
-    in Body body = world.m_bodies[bodyIdx];
+b8 BodyMatchesFilter(const PhysicsWorld world, const u32 bodyIdx, const Filter filter){
+    const Body body = world.m_bodies[bodyIdx];
     u32 shapeIdx = body.headShapeId;
     if(shapeIdx == s_NullIndex)
         return ShouldCollideFilters(Filter(), filter);
     while(shapeIdx != s_NullIndex){
         const u32 curIdx = shapeIdx;
-        in Shape shape = world.m_shapes[curIdx];
+        const Shape shape = world.m_shapes[curIdx];
         if(shape.alive() && ShouldCollideFilters(shape.filter, filter)){
             if(!world.m_customFilterCallback.has_value() || world.passesCustomFilter(ShapeId(), world.makeShapeId(curIdx)))
                 return true;
@@ -26,10 +26,10 @@ b8 BodyMatchesFilter(in PhysicsWorld world, in u32 bodyIdx, in Filter filter){
     return false;
 }
 
-f32 ComputeBuoyancyShapeVolume(in PhysicsWorld world, in Shape shape, in VectorSingle aabbSpan){
+f32 ComputeBuoyancyShapeVolume(const PhysicsWorld world, const Shape shape, const VectorSingle aabbSpan){
     f32 shapeVol = 0.0f;
     if(shape.type == ShapeType::Scaled && shape.geometryIndex < world.m_scaledShapes.size()){
-        in ScaledShape sc = world.m_scaledShapes[shape.geometryIndex];
+        const ScaledShape sc = world.m_scaledShapes[shape.geometryIndex];
         if(sc.cachedBuoyancyVolume >= 0.0f){
             shapeVol = sc.cachedBuoyancyVolume;
         }
@@ -65,15 +65,15 @@ f32 ComputeBuoyancyShapeVolume(in PhysicsWorld world, in Shape shape, in VectorS
 }
 
 void ClipAndAccumulateSubmergedTriangle(
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in f32 d0,
-    in f32 d1,
-    in f32 d2,
-    in VectorSingle apex,
-    in b8 solidVolume,
-    in f32 sheetThickness,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const f32 d0,
+    const f32 d1,
+    const f32 d2,
+    const VectorSingle apex,
+    const b8 solidVolume,
+    const f32 sheetThickness,
     mut f32 inOutVol,
     mut VectorSingle inOutWeightedCob,
     mut f32 inOutArea
@@ -142,7 +142,7 @@ void ClipAndAccumulateSubmergedTriangle(
     }
 }
 
-void ClampSubmergedVolumeAndRescaleCob(in f32 maxVol, mut f32 inOutVol, mut VectorSingle inOutWeightedCob){
+void ClampSubmergedVolumeAndRescaleCob(const f32 maxVol, mut f32 inOutVol, mut VectorSingle inOutWeightedCob){
     if(inOutVol <= 0.0f){
         inOutVol = 0.0f;
         inOutWeightedCob = VectorSingle(0.0f);
@@ -170,16 +170,16 @@ class BuoyancySubmersionScratch{
 }
 
 void EvaluateFrustumSliceDepthAndNormal(
-    in FluidVolume fluid,
-    in VectorSingle pt,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 useCallbackNormal,
-    in b8 isSphereFluid,
-    in b8 trustPreparedCache,
-    in VectorSingle sphereCenter,
+    const FluidVolume fluid,
+    const VectorSingle pt,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 useCallbackNormal,
+    const b8 isSphereFluid,
+    const b8 trustPreparedCache,
+    const VectorSingle sphereCenter,
     mut f32 outDepth,
     mut VectorSingle outNormal
 ){
@@ -196,18 +196,18 @@ void EvaluateFrustumSliceDepthAndNormal(
 }
 
 void AccumulateAxisymmetricFrustumSlices(
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 r0,
-    in f32 r1,
-    in f32 cap0Factor,
-    in f32 cap1Factor,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const f32 r0,
+    const f32 r1,
+    const f32 cap0Factor,
+    const f32 cap1Factor,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
     mut f32 inOutTotalVol,
     mut f32 inOutSubVol,
     mut VectorSingle inOutWeightedCob,
@@ -283,19 +283,19 @@ void AccumulateAxisymmetricFrustumSlices(
 }
 
 void AccumulateHullFaceSubmergedTriangles(
-    in HullShape hull,
-    in Span<f32x4> vertWorldPos,
-    in Span<f32> vertDepths,
-    in b8 hasCachedCore,
-    in VectorSingle refW,
-    in VectorSingle apex,
+    const HullShape hull,
+    const Span<f32x4> vertWorldPos,
+    const Span<f32> vertDepths,
+    const b8 hasCachedCore,
+    const VectorSingle refW,
+    const VectorSingle apex,
     mut f32 coreVol6,
     mut f32 accVol,
     mut VectorSingle accCob,
     mut f32 accArea
 ){
     for(usize fIdx = 0u; fIdx < hull.faceTopologies.size(); ++fIdx){
-        in HullFaceTopology face = hull.faceTopologies[fIdx];
+        const HullFaceTopology face = hull.faceTopologies[fIdx];
         if(face.vertexCount < 3u)
             continue;
         u8 eIdx = face.edge;
@@ -321,20 +321,20 @@ void AccumulateHullFaceSubmergedTriangles(
 }
 
 void AccumulateSubmergedMeshTriangle(
-    in MeshTriangle tri,
-    in VectorSingle shapePos,
-    in VectorSingle shapeRot,
-    in VectorSingle shapeScale,
-    in b8 flipWinding,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
-    in VectorSingle apex,
-    in b8 closed,
-    in f32 sheetThickness,
+    const MeshTriangle tri,
+    const VectorSingle shapePos,
+    const VectorSingle shapeRot,
+    const VectorSingle shapeScale,
+    const b8 flipWinding,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
+    const VectorSingle apex,
+    const b8 closed,
+    const f32 sheetThickness,
     mut f32 accVol,
     mut VectorSingle accCob,
     mut f32 accArea
@@ -354,20 +354,20 @@ void AccumulateSubmergedMeshTriangle(
 }
 
 b8 TryComputeExactPlaneSubmersionForShape(
-    in PhysicsWorld world,
-    in Shape shape,
-    in VectorSingle shapePos,
-    in VectorSingle shapeRot,
-    in VectorSingle shapeScale,
-    in VectorSingle bMin,
-    in VectorSingle bMax,
-    in f32 shapeVol,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
+    const PhysicsWorld world,
+    const Shape shape,
+    const VectorSingle shapePos,
+    const VectorSingle shapeRot,
+    const VectorSingle shapeScale,
+    const VectorSingle bMin,
+    const VectorSingle bMax,
+    const f32 shapeVol,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
     mut BuoyancySubmersionScratch scratch,
     mut f32 outSubVol,
     mut VectorSingle outWeightedCob,
@@ -382,7 +382,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
     const VectorSingle apex = shapeMid + surfNorm * depthMid;
 
     if(shape.type == ShapeType::Hull && shape.geometryIndex < world.m_hullShapes.size()){
-        in HullShape hull = world.m_hullShapes[shape.geometryIndex];
+        const HullShape hull = world.m_hullShapes[shape.geometryIndex];
         f32 accVol = 0.0f;
         VectorSingle accCob(0.0f);
         f32 accArea = 0.0f;
@@ -502,7 +502,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
     }
 
     if(shape.type == ShapeType::Mesh && shape.geometryIndex < world.m_meshShapes.size()){
-        in MeshShape mesh = world.m_meshShapes[shape.geometryIndex];
+        const MeshShape mesh = world.m_meshShapes[shape.geometryIndex];
         if(mesh.triangles.empty())
             return false;
         const b8 closed = mesh.isClosed();
@@ -517,7 +517,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 const VectorSingle refLocal = VectorSingle(mesh.triangles[0u].v0, 0.0f) * shapeScale;
                 f32 vol6 = 0.0f;
                 for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-                    in MeshTriangle tri = mesh.triangles[ti];
+                    const MeshTriangle tri = mesh.triangles[ti];
                     vol6 += Dot(
                         (VectorSingle(tri.v0, 0.0f) * shapeScale - refLocal).xyz,
                         Cross(VectorSingle(tri.v1, 0.0f) * shapeScale - refLocal, VectorSingle(tri.v2, 0.0f) * shapeScale - refLocal).xyz
@@ -550,7 +550,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
             bvhStack.push(0u);
             u32 nodeIdx = 0u;
             while(bvhStack.pop(nodeIdx)){
-                in MeshBvhNode node = mesh.nodes[nodeIdx];
+                const MeshBvhNode node = mesh.nodes[nodeIdx];
                 const VectorSingle nMin(node.aabbMinLeft.x, node.aabbMinLeft.y, node.aabbMinLeft.z, 0.0f);
                 const VectorSingle nMax(node.aabbMaxRight.x, node.aabbMaxRight.y, node.aabbMaxRight.z, 0.0f);
                 const VectorSingle minCorner = VectorSelect(nMin, nMax, negNormMask);
@@ -592,7 +592,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
     }
 
     if(shape.type == ShapeType::Heightfield && shape.geometryIndex < world.m_heightfieldShapes.size()){
-        in HeightfieldShape hf = world.m_heightfieldShapes[shape.geometryIndex];
+        const HeightfieldShape hf = world.m_heightfieldShapes[shape.geometryIndex];
         if(!hf.isValid() || hf.cols < 2u || hf.rows < 2u)
             return false;
         const usize w = cast<usize>(hf.cols);
@@ -718,14 +718,14 @@ b8 TryComputeExactPlaneSubmersionForShape(
 }
 
 b8 TryComputeExactBoxSubmersionForShape(
-    in PhysicsWorld world,
-    in Shape shape,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle parentScale,
-    in f32 shapeVol,
-    in f32 faceAreaAvg,
-    in FluidVolume fluid,
+    const PhysicsWorld world,
+    const Shape shape,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle parentScale,
+    const f32 shapeVol,
+    const f32 faceAreaAvg,
+    const FluidVolume fluid,
     mut BuoyancySubmersionScratch scratch,
     mut f32 outVol,
     mut VectorSingle outWeightedCob,
@@ -756,7 +756,7 @@ b8 TryComputeExactBoxSubmersionForShape(
         boxRot = fluid.normalizedObbRotation();
     }
 
-    in HullShape hull = world.m_hullShapes[shape.geometryIndex];
+    const HullShape hull = world.m_hullShapes[shape.geometryIndex];
     const usize fCount = hull.faceTopologies.size();
     const usize vCount = hull.vertices.size();
     if(fCount < 4u || vCount == 0u || hull.halfEdges.empty())
@@ -818,7 +818,7 @@ b8 TryComputeExactBoxSubmersionForShape(
     scratch.countsA.reserve(fCount + 6u);
 
     for(usize fi = 0u; fi < fCount; ++fi){
-        in HullFaceTopology topo = hull.faceTopologies[fi];
+        const HullFaceTopology topo = hull.faceTopologies[fi];
         const u32 vCnt = cast<u32>(topo.vertexCount);
         if(vCnt < 3u)
             continue;
@@ -1023,19 +1023,19 @@ b8 TryComputeExactBoxSubmersionForShape(
 }
 
 void AccumulateShapeSubmersion(
-    in PhysicsWorld world,
-    in Shape shape,
-    in VectorSingle bodyPos,
-    in VectorSingle bodyRot,
-    in VectorSingle parentScale,
-    in Aabb3D shapeWorldAabb,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
-    in u32 depth,
+    const PhysicsWorld world,
+    const Shape shape,
+    const VectorSingle bodyPos,
+    const VectorSingle bodyRot,
+    const VectorSingle parentScale,
+    const Aabb3D shapeWorldAabb,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
+    const u32 depth,
     mut BuoyancySubmersionScratch scratch,
     mut f32 inOutTotalVol,
     mut f32 inOutSubVol,
@@ -1049,7 +1049,7 @@ void AccumulateShapeSubmersion(
     const f32 radScale = (parentScale.x + parentScale.y + parentScale.z) * (1.0f / 3.0f);
 
     if(shape.type == ShapeType::Scaled && shape.geometryIndex < world.m_scaledShapes.size()){
-        in ScaledShape sc = world.m_scaledShapes[shape.geometryIndex];
+        const ScaledShape sc = world.m_scaledShapes[shape.geometryIndex];
         if(!sc.isValid())
             return;
         Shape childShape;
@@ -1069,9 +1069,9 @@ void AccumulateShapeSubmersion(
     shape.worldTransformValues(bodyPos, bodyRot, xfPos, xfRot);
 
     if(shape.type == ShapeType::Compound && shape.geometryIndex < world.m_compoundShapes.size()){
-        in CompoundShape comp = world.m_compoundShapes[shape.geometryIndex];
+        const CompoundShape comp = world.m_compoundShapes[shape.geometryIndex];
         for(usize ci = 0u; ci < comp.children.size(); ++ci){
-            in CompoundSubShape sub = comp.children[ci];
+            const CompoundSubShape sub = comp.children[ci];
             Shape childShape;
             childShape.type = sub.type;
             childShape.geom0 = sub.geom0;
@@ -1227,7 +1227,7 @@ void AccumulateShapeSubmersion(
     }
 
     if(shape.type == ShapeType::Chain && shape.geometryIndex < world.m_chainShapes.size()){
-        in ChainShape chain = world.m_chainShapes[shape.geometryIndex];
+        const ChainShape chain = world.m_chainShapes[shape.geometryIndex];
         if(!chain.isValid())
             return;
         const usize segCount = chain.segmentCount();
@@ -1294,7 +1294,7 @@ void AccumulateShapeSubmersion(
     }
 
     if(shape.type == ShapeType::Sdf && shape.geometryIndex < world.m_sdfShapes.size()){
-        in SdfShape sdfShape = world.m_sdfShapes[shape.geometryIndex];
+        const SdfShape sdfShape = world.m_sdfShapes[shape.geometryIndex];
         const VectorSingle stepSdf = span * 0.25f;
         const VectorSingle baseSdf = bMin + stepSdf * 0.5f;
         const f32 cellDiag = Max(Length(stepSdf.xyz), 1.0e-4f);
@@ -1410,20 +1410,20 @@ void AccumulateShapeSubmersion(
 }
 
 FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
-    in PhysicsWorld world,
-    in u32 bodyIdx,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
+    const PhysicsWorld world,
+    const u32 bodyIdx,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
     mut BuoyancySubmersionScratch scratch
 ){
     FluidSubmersionResult res;
-    in Body body = world.m_bodies[bodyIdx];
-    in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
-    in Transform3D bodyXf = sim.transform;
+    const Body body = world.m_bodies[bodyIdx];
+    const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+    const Transform3D bodyXf = sim.transform;
     const VectorSingle bodyPos(bodyXf.position);
     const VectorSingle bodyRot(bodyXf.rotation);
 
@@ -1440,7 +1440,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
     u32 shapeIdx = body.headShapeId;
     while(shapeIdx != s_NullIndex){
         const u32 curShapeIdx = shapeIdx;
-        in Shape shape = world.m_shapes[curShapeIdx];
+        const Shape shape = world.m_shapes[curShapeIdx];
         shapeIdx = shape.nextShapeId;
         if(shape.isSensor())
             continue;
@@ -1549,7 +1549,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
     if(!skippedDryShapes.empty()){
         if(!overflowDryShapes){
             for(usize di = 0u; di < skippedDryShapes.size(); ++di){
-                in Shape dryShape = world.m_shapes[skippedDryShapes[di]];
+                const Shape dryShape = world.m_shapes[skippedDryShapes[di]];
                 const VectorSingle span = Max(VectorSingle(dryShape.aabb.upperBound) - VectorSingle(dryShape.aabb.lowerBound), VectorSingle(0.02f, 0.02f, 0.02f, 0.0f));
                 totalVol += ComputeBuoyancyShapeVolume(world, dryShape, span);
             }
@@ -1559,7 +1559,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
             f32 recomputedTotal = 0.0f;
             while(sIdx != s_NullIndex){
                 const u32 curDryIdx = sIdx;
-                in Shape dryShape = world.m_shapes[curDryIdx];
+                const Shape dryShape = world.m_shapes[curDryIdx];
                 sIdx = dryShape.nextShapeId;
                 if(dryShape.isSensor() || !ShouldCollideFilters(dryShape.filter, fluid.filter))
                     continue;
@@ -1582,7 +1582,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
     return res;
 }
 
-FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(in PhysicsWorld world, in u32 bodyIdx, in FluidVolume fluid, in VectorSingle surfNorm, in f32 timeSec){
+FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(const PhysicsWorld world, const u32 bodyIdx, const FluidVolume fluid, const VectorSingle surfNorm, const f32 timeSec){
     VectorSingle waveT1(0.0f);
     VectorSingle waveT2(0.0f);
     fluid.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
@@ -1592,10 +1592,10 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(in PhysicsWorld wo
 
 void GatherDynamicEnvironmentCandidateBodyIds(
     mut PhysicsWorld world,
-    in Aabb3D queryBox,
-    in u64 queryMask,
-    in u32 queryLayerMask,
-    in u8 reqNodeFlags
+    const Aabb3D queryBox,
+    const u64 queryMask,
+    const u32 queryLayerMask,
+    const u8 reqNodeFlags
 ){
     world.ensureCpuBroadphaseSynced();
     mut Vector<u32> candBodyIds = world.m_cpuScratch.envCandidateBodies;
@@ -1612,21 +1612,21 @@ void GatherDynamicEnvironmentCandidateBodyIds(
     }
     const u32 epoch = world.m_cpuScratch.envBodyVisitEpoch;
 
-    in PhysicsWorld worldRef = world;
+    const borrow PhysicsWorld worldRef = world;
     world.m_broadPhase.trees[s_TreeDynamic].queryAabbFiltered(
         queryBox,
         queryMask,
         queryLayerMask,
         reqNodeFlags,
-        lambda[in worldRef, in epoch, mut visitStamps, mut candBodyIds](in u32 proxyId, in u32 shapeIdx) -> b8{
+        lambda[const worldRef, const epoch, mut visitStamps, mut candBodyIds](const u32 proxyId, const u32 shapeIdx) -> b8{
             if(shapeIdx >= worldRef.m_shapes.size() || !worldRef.m_shapes[shapeIdx].alive())
                 return true;
-            in Shape shape = worldRef.m_shapes[shapeIdx];
+            const Shape shape = worldRef.m_shapes[shapeIdx];
             const u32 bodyIdx = shape.bodyId;
             if(bodyIdx >= worldRef.m_bodies.size() || visitStamps[bodyIdx] == epoch)
                 return true;
             visitStamps[bodyIdx] = epoch;
-            in Body body = worldRef.m_bodies[bodyIdx];
+            const Body body = worldRef.m_bodies[bodyIdx];
             if(!body.alive || body.type != BodyType::Dynamic)
                 return true;
             if(body.setIndex >= worldRef.m_solverSets.size())
@@ -1638,7 +1638,7 @@ void GatherDynamicEnvironmentCandidateBodyIds(
         });
 }
 
-b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aabb3D outQueryBox){
+b8 TryBuildFluidQueryAabb(const FluidVolume fluid, const VectorSingle surfNorm, mut Aabb3D outQueryBox){
     if(fluid.hasSurfaceCallback())
         return false;
 
@@ -1769,22 +1769,22 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
     return false;
 }
 
-f32 ComputeForceFieldFalloff(in ForceField field, in f32 distSq, in f32 invDist){
+f32 ComputeForceFieldFalloff(const ForceField field, const f32 distSq, const f32 invDist){
     return NwbPhysicsFieldFalloff(cast<u32>(field.falloffMode), distSq, invDist, field.minDistance, field.falloffPower, field.radius);
 }
 
 b8 ComputeFluidBodyWrenchWithSubmersion(
-    in PhysicsWorld world,
-    in BodySim sim,
-    in BodyState state,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 trustPreparedCache,
+    const PhysicsWorld world,
+    const BodySim sim,
+    const BodyState state,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 trustPreparedCache,
     mut BuoyancySubmersionScratch scratch,
     mut VectorSingle outForce,
     mut VectorSingle outTorque,

@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssignCsgMeshReceiverFromBase<const u8 Kind>(in CsgReceiverSettings source, mut CsgMeshReceiverComponent<Kind> outTarget){
+void AssignCsgMeshReceiverFromBase<const u8 Kind>(const CsgReceiverSettings source, mut CsgMeshReceiverComponent<Kind> outTarget){
     outTarget.receiverGroup = source.receiverGroup;
     outTarget.enabled = source.enabled;
     outTarget.affectOpaquePass = source.affectOpaquePass;
@@ -25,8 +25,8 @@ void AssignCsgMeshReceiverFromBase<const u8 Kind>(in CsgReceiverSettings source,
 class ModelComponentAsset : IComponent{
     public ModelComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<ModelComponent>() = this.component;
@@ -39,8 +39,8 @@ class ModelComponentAsset : IComponent{
 class MeshComponentAsset : IComponent{
     public MeshComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<MeshComponent>() = this.component;
@@ -53,8 +53,8 @@ class MeshComponentAsset : IComponent{
 class RendererComponentAsset : IComponent{
     public RendererComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<RendererComponent>() = this.component;
@@ -67,8 +67,8 @@ class RendererComponentAsset : IComponent{
 class MaterialInstanceComponentAsset : IComponent{
     public MaterialInstanceComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<MaterialInstanceComponent>() = this.component;
@@ -81,8 +81,8 @@ class MaterialInstanceComponentAsset : IComponent{
 class SkeletonJointPaletteComponentAsset : IComponent{
     public SkeletonJointPaletteComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<SkeletonJointPaletteComponent>() = this.component;
@@ -95,8 +95,8 @@ class SkeletonJointPaletteComponentAsset : IComponent{
 class SkeletonPoseComponentAsset : IComponent{
     public SkeletonPoseComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<SkeletonPoseComponent>() = this.component;
@@ -109,8 +109,8 @@ class SkeletonPoseComponentAsset : IComponent{
 class SkinnedMeshBindingComponentAsset : IComponent{
     public SkinnedMeshBindingComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<SkinnedMeshBindingComponent>() = this.component;
@@ -123,8 +123,8 @@ class SkinnedMeshBindingComponentAsset : IComponent{
 class StaticCsgMeshComponentAsset : IComponent{
     public StaticCsgMeshComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<StaticCsgMeshComponent>() = this.component;
@@ -137,8 +137,8 @@ class StaticCsgMeshComponentAsset : IComponent{
 class SkinnedCsgMeshComponentAsset : IComponent{
     public SkinnedCsgMeshComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<SkinnedCsgMeshComponent>() = this.component;
@@ -151,8 +151,8 @@ class SkinnedCsgMeshComponentAsset : IComponent{
 class CsgCutterComponentAsset : IComponent{
     public CsgCutterComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<CsgCutterComponent>() = this.component;

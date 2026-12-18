@@ -74,7 +74,7 @@ class UiUnwindProbeSystem{
     public b8 failUpdate;
     public u32 updates = 0u;
 
-    public UiUnwindProbeSystem(in b8 failUpdate){
+    public UiUnwindProbeSystem(const b8 failUpdate){
         this.failUpdate = failUpdate;
         this.writeAccess<UiPaintComponent>();
     }
@@ -85,7 +85,7 @@ class UiUnwindProbeSystem{
         return options;
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         ++this.updates;
         if(this.failUpdate){
             TriggerProbeOom();
@@ -108,14 +108,14 @@ class UiUnwindDependentSystem{
         return options;
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         ++this.updates;
         return Expected<void, CpuTaskAdmissionError>();
     }
 }
 
 
-UiTextEditOwner MakeSessionTestOwner(in u64 widget, in u64 declaration, in u64 model){
+UiTextEditOwner MakeSessionTestOwner(const u64 widget, const u64 declaration, const u64 model){
     UiTextEditOwner owner();
     owner.widget.value = widget;
     owner.declarationGeneration = declaration;
@@ -127,7 +127,7 @@ UiTextEditOwner MakeSessionTestOwner(in u64 widget, in u64 declaration, in u64 m
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiTextEditOwner MakeSelectionDeletionOwner(in u64 modelGeneration){
+UiTextEditOwner MakeSelectionDeletionOwner(const u64 modelGeneration){
     UiTextEditOwner owner = UiTextEditOwner();
     owner.widget.value = 371u;
     owner.declarationGeneration = 3u;
@@ -135,7 +135,7 @@ UiTextEditOwner MakeSelectionDeletionOwner(in u64 modelGeneration){
     return owner;
 }
 
-UiTextEditOwner MakeReplacedSessionOwner(in u64 modelGeneration){
+UiTextEditOwner MakeReplacedSessionOwner(const u64 modelGeneration){
     UiTextEditOwner owner = UiTextEditOwner();
     owner.widget = MakeSessionTestOwner(17u, 1u, 1u).widget;
     owner.declarationGeneration = MakeSessionTestOwner(17u, 1u, 1u).declarationGeneration;
@@ -148,14 +148,14 @@ void VerifyPaintSlot_ClearAndRemoveReaddDoNotRestoreTheRunningCallback(){
     PaintSlotFixture fixture = PaintSlotFixture();
     auto entity = fixture.ecs.world.createEntity();
     const auto id = entity.id();
-    UiPaintCallback clearComponent = lambda[in id](mut UiPaintContext ctx) -> void{
+    UiPaintCallback clearComponent = lambda[const id](mut UiPaintContext ctx) -> void{
         ctx.world.entity(id).getComponent<UiPaintComponent>().paint.reset();
     };
     entity.addComponent<UiPaintComponent>().paint.setCallback(clearComponent);
     entity.getComponent<UiPaintComponent>().paint.invoke(fixture.context);
     EXPECT_FALSE(entity.getComponent<UiPaintComponent>().paint.callable());
 
-    UiPaintCallback replaceComponent = lambda[in id](mut UiPaintContext ctx) -> void{
+    UiPaintCallback replaceComponent = lambda[const id](mut UiPaintContext ctx) -> void{
         auto current = ctx.world.entity(id);
         current.removeComponent<UiPaintComponent>();
         current.addComponent<UiPaintComponent>();
@@ -164,7 +164,7 @@ void VerifyPaintSlot_ClearAndRemoveReaddDoNotRestoreTheRunningCallback(){
     entity.getComponent<UiPaintComponent>().paint.invoke(fixture.context);
     EXPECT_FALSE(entity.getComponent<UiPaintComponent>().paint.callable());
 
-    UiPaintCallback replaceAndThrow = lambda[in id](mut UiPaintContext ctx) -> void{
+    UiPaintCallback replaceAndThrow = lambda[const id](mut UiPaintContext ctx) -> void{
         auto current = ctx.world.entity(id);
         current.removeComponent<UiPaintComponent>();
         current.addComponent<UiPaintComponent>();
@@ -183,7 +183,7 @@ void VerifyPaintSlot_ReplacementAndRelocationKeepTheCurrentOwner(){
     const EntityID firstId = first.id();
     const EntityID secondId = second.id();
     i32 observed = 0;
-    UiPaintCallback removeFirst = lambda[in firstId, mut observed](mut UiPaintContext ctx) -> void{
+    UiPaintCallback removeFirst = lambda[const firstId, mut observed](mut UiPaintContext ctx) -> void{
         ++observed;
         if(observed == 1){
             ctx.world.entity(firstId).removeComponent<UiPaintComponent>();
@@ -194,7 +194,7 @@ void VerifyPaintSlot_ReplacementAndRelocationKeepTheCurrentOwner(){
     fixture.ecs.world.entity(secondId).getComponent<UiPaintComponent>().paint.invoke(fixture.context);
     EXPECT_EQ(observed, 2);
 
-    UiPaintCallback replaceCallback = lambda[in secondId, mut observed](mut UiPaintContext ctx) -> void{
+    UiPaintCallback replaceCallback = lambda[const secondId, mut observed](mut UiPaintContext ctx) -> void{
         UiPaintCallback observeReplacement = lambda[mut observed](mut UiPaintContext unused) -> void{
             observed = 17;
         };
@@ -321,7 +321,7 @@ void VerifyUiSkinSelectionTests_FailedCustomFallsBackToDefaultAndRevalidatesOnly
     u32 customCalls = 0u;
     u32 defaultCalls = 0u;
     UiSkinSelectionState selection = MakeUiSkinSelectionState(s_MissingUiSkinRef);
-    auto bind = lambda[mut customCalls, mut defaultCalls](in AssetRef<UiSkin> ref) -> b8{
+    auto bind = lambda[mut customCalls, mut defaultCalls](const AssetRef<UiSkin> ref) -> b8{
         if(ref == s_MissingUiSkinRef){
             ++customCalls;
             return false;
@@ -340,14 +340,14 @@ void VerifyUiSkinSelectionTests_FailedCustomFallsBackToDefaultAndRevalidatesOnly
 void VerifyUiSkinSelectionTests_FailedDefaultLeavesSelectionUncommittedForRetry(){
     u32 calls = 0u;
     UiSkinSelectionState selection = MakeUiSkinSelectionState(s_MissingUiSkinRef);
-    auto reject = lambda[mut calls](in AssetRef<UiSkin> unused) -> b8{
+    auto reject = lambda[mut calls](const AssetRef<UiSkin> unused) -> b8{
         ++calls;
         return false;
     };
     EXPECT_EQ(EnsureUiSkinSelection(selection, s_DefaultUiSkinRef, reject), UiSkinSelectionResult::Failed);
     EXPECT_FALSE(selection.selected.valid());
     EXPECT_EQ(calls, 2u);
-    auto acceptCustom = lambda[](in AssetRef<UiSkin> ref) -> b8{
+    auto acceptCustom = lambda[](const AssetRef<UiSkin> ref) -> b8{
         return ref == s_MissingUiSkinRef;
     };
     EXPECT_EQ(EnsureUiSkinSelection(selection, s_DefaultUiSkinRef, acceptCustom), UiSkinSelectionResult::Selected);
@@ -358,11 +358,11 @@ void VerifyUiSkinSelectionTests_FailedDefaultLeavesSelectionUncommittedForRetry(
 void VerifyUiSkinSelectionTests_FailedRevalidationPreservesPreviouslySelectedCustom(){
     u32 calls = 0u;
     UiSkinSelectionState selection = MakeUiSkinSelectionState(s_CustomUiSkinRef);
-    auto acceptCustom = lambda[](in AssetRef<UiSkin> ref) -> b8{
+    auto acceptCustom = lambda[](const AssetRef<UiSkin> ref) -> b8{
         return ref == s_CustomUiSkinRef;
     };
     EXPECT_EQ(EnsureUiSkinSelection(selection, s_DefaultUiSkinRef, acceptCustom), UiSkinSelectionResult::Selected);
-    auto rejectRevalidation = lambda[mut calls](in AssetRef<UiSkin> ref) -> b8{
+    auto rejectRevalidation = lambda[mut calls](const AssetRef<UiSkin> ref) -> b8{
         ++calls;
         EXPECT_EQ(ref, s_CustomUiSkinRef);
         return false;

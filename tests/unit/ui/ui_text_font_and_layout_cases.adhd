@@ -36,7 +36,7 @@ const AStringView s_UiTextLayoutTwoGlyphText = "AB";
 class ThrowingFontConstructionLogger : Utf8LogSink{
     public b8 sawFaceFailure = false;
 
-    public void receive(in StringView text, in LogType kind)override{
+    public void receive(const StringView text, const LogType kind)override{
         if(text.find("UI font face initialization failed") == usize.max)
             return;
         this.sawFaceFailure = true;
@@ -51,7 +51,7 @@ class GeometryShaper : ITextShaper{
     public Rect m_ink = Rect(-2.0f, -8.0f, 9.0f, 10.0f);
     public GlyphCoverageBounds m_coverage;
 
-    public Expected<ShapedRun, TextLayoutStatus> shape(in ShapeRequest request)override{
+    public Expected<ShapedRun, TextLayoutStatus> shape(const ShapeRequest request)override{
         ShapedRun run;
         run.metrics.ascender = 8.0f;
         run.metrics.descender = 2.0f;
@@ -81,25 +81,25 @@ class TextFontTests{
         ASSERT_TRUE(this.m_service.setFonts(sources));
         this.m_skin.setAtlas(AssetRef<Texture>("tests/ui/texture"), 4u, 4u, 1.0f, RegionVector());
     }
-    public void beginPaint(in u64 generation){ this.beginPaint(generation, 1.0f); }
-    public void beginPaint(in u64 generation, in f32 scale){
+    public void beginPaint(const u64 generation){ this.beginPaint(generation, 1.0f); }
+    public void beginPaint(const u64 generation, const f32 scale){
         this.m_paint.begin(DisplayMetrics(800.0f, 600.0f, scale, scale), generation, 1u, AssetRef<UiSkin>(s_TestSkinPath), this.m_skin);
     }
-    public b8 applyLayout(in ShapeRequest request){
+    public b8 applyLayout(const ShapeRequest request){
         auto result = this.m_service.layout(request);
         if(!result.has_value())
             return false;
         TestMoveAssign<TextLayout>(this.m_layout, result.value());
         return true;
     }
-    public b8 setLatinFontGeneration(in u64 generation){
+    public b8 setLatinFontGeneration(const u64 generation){
         const Array<FontSource, 1u> sources(FontSource(AssetRef<Font>(s_TestLatinFontPath), this.m_latin, generation));
         return this.m_service.setFonts(sources);
     }
     public void clearLatinFontBytes(){ this.m_latin.setFontBytes(Vector<u8>(), 0u); }
     public b8 setEmptyFonts(){ return this.m_service.setFonts(Span<FontSource>()); }
     public Expected<SharedFontFace> makeLatinFace(){ return this.makeLatinFace(1u); }
-    public Expected<SharedFontFace> makeLatinFace(in u64 generation){ return MakeFontFace(this.pool, FontSource(AssetRef<Font>(s_TestLatinFontPath), this.m_latin, generation)); }
+    public Expected<SharedFontFace> makeLatinFace(const u64 generation){ return MakeFontFace(this.pool, FontSource(AssetRef<Font>(s_TestLatinFontPath), this.m_latin, generation)); }
     public SharedPool pool = SharedPool();}
 
 class TextGlyphVisibilityFontTests{
@@ -120,7 +120,7 @@ class TextGlyphVisibilityFontTests{
         ASSERT_TRUE(this.m_face.deref().coverageInkReliable());
         ASSERT_FALSE(this.m_koreanFace.deref().coverageInkReliable());
     }
-    public b8 loadFont(in StringView filename, mut Font font){ return LoadBundledFixtureFont(filename, font); }
+    public b8 loadFont(const StringView filename, mut Font font){ return LoadBundledFixtureFont(filename, font); }
     public SharedPool pool = SharedPool();}
 
 class TextGlyphVisibilityAtlasTests{
@@ -171,7 +171,7 @@ class TextLayoutInkTests{
     public TextLayout m_layout;
 
     public TextLayoutInkTests(){ this.m_builder = TextLayoutBuilder(this.m_shaper); }
-    public b8 applyLayout(in ShapeRequest request){
+    public b8 applyLayout(const ShapeRequest request){
         auto result = this.m_builder.layout(request);
         if(!result.has_value())
             return false;
@@ -186,7 +186,7 @@ class TextLayoutTests{
     public TextLayout m_layout;
 
     public TextLayoutTests(){ this.m_builder = TextLayoutBuilder(this.m_shaper); }
-    public b8 applyLayout(in ShapeRequest request){
+    public b8 applyLayout(const ShapeRequest request){
         auto result = this.m_builder.layout(request);
         if(!result.has_value())
             return false;
@@ -199,19 +199,19 @@ class TextLayoutTests{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TextGlyphIntersection UiTextGlyphCandidateNoAtlas(in PlacedGlyph glyph, in f32 size, in f32 physical, in Point origin, in Rect clip, in Point scale){
-    return CandidateBorrowed(glyph, Optional<in BakedFontAtlas>(), size, physical, origin, clip, scale);
+TextGlyphIntersection UiTextGlyphCandidateNoAtlas(const PlacedGlyph glyph, const f32 size, const f32 physical, const Point origin, const Rect clip, const Point scale){
+    return CandidateBorrowed(glyph, Optional<const BakedFontAtlas>(), size, physical, origin, clip, scale);
 }
 
-TextGlyphIntersection UiTextGlyphCandidateNoAtlas(in PlacedGlyph glyph, in f32 size, in f32 physical, in Point origin, in Rect clip){
+TextGlyphIntersection UiTextGlyphCandidateNoAtlas(const PlacedGlyph glyph, const f32 size, const f32 physical, const Point origin, const Rect clip){
     return UiTextGlyphCandidateNoAtlas(glyph, size, physical, origin, clip, Point(1.0f, 1.0f));
 }
 
-Expected<Rect> UiTextGlyphCoverageRect(in PlacedGlyph glyph, in AtlasGlyph record, in f32 rasterScale, in Point topLeft, in Point pixelScale){
+Expected<Rect> UiTextGlyphCoverageRect(const PlacedGlyph glyph, const AtlasGlyph record, const f32 rasterScale, const Point topLeft, const Point pixelScale){
     return TryResolveGlyphCoverageRectangle(glyph.position, record.pageIndex, record.pixels, record.bearingX, record.bearingY, rasterScale, topLeft, pixelScale);
 }
 
-GlyphCoverageBounds MakeUiTextFontLayoutCoverage(in Rect ink, in b8 known){
+GlyphCoverageBounds MakeUiTextFontLayoutCoverage(const Rect ink, const b8 known){
     GlyphCoverageBounds coverage = GlyphCoverageBounds();
     coverage.ink = ink;
     coverage.known = known;
@@ -230,7 +230,7 @@ void VerifyTextFontConstruction_ThrowingNativeFaceDiagnosticReleasesAcquiredAren
     LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
     const FontSource source(emptyFontRef, emptyFont, 1u);
     const auto before = fontPool.memoryStats();
-    EXPECT_TRUE(ThrowsException<i32>(lambda[in fontPool, in source]() -> void{
+    EXPECT_TRUE(ThrowsException<i32>(lambda[const fontPool, const source]() -> void{
         const auto failed = MakeFontFace(fontPool, source);
         EXPECT_FALSE(failed.has_value() && failed.value().deref().valid());
     }));
@@ -360,7 +360,7 @@ void VerifyTextFontTests_NativeCffBoundsCoverFractionalDpiRasterFringes(mut Text
     sizes[1u] = 64.21875f;
     sizes[2u] = 320.0078125f;
     const u32 hangulTag = PackFourCharTag(72u, 97u, 110u, 103u);
-    for(in f32 fontSize : sizes){
+    for(const f32 fontSize : sizes){
         ShapeRequest request = MakeUiDefaultShapeRequest("\xed\x95\x9c");
         request.scriptTag = hangulTag;
         request.language = s_UiTextFontKoreanLanguage;
@@ -400,7 +400,7 @@ void VerifyTextGlyphVisibilityTests_TouchingEdgesAndEmptyAreasAreInvisible(){
     rectangles[3u] = Rect(10.0f, 60.0f, 1.0f, 1.0f);
     rectangles[4u] = Rect(10.0f, 20.0f, 0.0f, 1.0f);
     rectangles[5u] = Rect(10.0f, 20.0f, 1.0f, 0.0f);
-    for(in Rect rectangle : rectangles)
+    for(const Rect rectangle : rectangles)
         EXPECT_EQ(TryIntersectTextRects(rectangle, clip), TextGlyphIntersection::Invisible);
     EXPECT_EQ(TryIntersectTextRects(clip, Rect(10.0f, 20.0f, 0.0f, 40.0f)), TextGlyphIntersection::Invisible);
 }
@@ -413,7 +413,7 @@ void VerifyTextGlyphVisibilityTests_InvalidRectanglesAndOverflowingEndpointsAreR
     invalid[2u] = Rect(0.0f, 0.0f, -1.0f, 1.0f);
     invalid[3u] = Rect(0.0f, 0.0f, 1.0f, -1.0f);
     invalid[4u] = Rect(f32.max, 0.0f, f32.max, 1.0f);
-    for(in Rect rectangle : invalid){
+    for(const Rect rectangle : invalid){
         EXPECT_EQ(TryIntersectTextRects(rectangle, clip), TextGlyphIntersection::Invalid);
         EXPECT_EQ(TryIntersectTextRects(clip, rectangle), TextGlyphIntersection::Invalid);
     }
@@ -433,7 +433,7 @@ void VerifyTextGlyphVisibilityTests_InvalidPhysicalPixelScalesRejectNativeCovera
     invalidScales[3u] = Point(1.0f, 0.0f);
     invalidScales[4u] = Point(1.0f, -1.0f);
     invalidScales[5u] = Point(1.0f, bit_cast<f32>(s_UiTextFontLayoutQuietNaNF32Bits));
-    for(in Point pixelScale : invalidScales){
+    for(const Point pixelScale : invalidScales){
         EXPECT_FALSE(UiTextGlyphCoverageRect(glyph, record, 1.0f, Point(), pixelScale).has_value());
         EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), Rect(0.0f, 0.0f, 10.0f, 10.0f), pixelScale), TextGlyphIntersection::Invalid);
     }
@@ -521,7 +521,7 @@ void VerifyTextGlyphVisibilityAtlasTests_NondrawableAtlasGlyphHasNoCandidateImag
     const auto rectangle = UiTextGlyphAtlasRect(glyph, self.m_atlas, 32.0f, Point());
     ASSERT_TRUE(rectangle.has_value());
     ExpectUiRect(rectangle.value(), Rect());
-    EXPECT_EQ(CandidateBorrowed(glyph, Optional<in BakedFontAtlas>(self.m_atlas.deref()), 32.0f, 32.0f, Point(), Rect(0.0f, 0.0f, 100.0f, 100.0f), Point(1.0f, 1.0f)), TextGlyphIntersection::Invisible);
+    EXPECT_EQ(CandidateBorrowed(glyph, Optional<const BakedFontAtlas>(self.m_atlas.deref()), 32.0f, 32.0f, Point(), Rect(0.0f, 0.0f, 100.0f, 100.0f), Point(1.0f, 1.0f)), TextGlyphIntersection::Invisible);
 }
 
 void VerifyTextGlyphVisibilityAtlasTests_RejectedAtlasRectanglesRejectTheResult(mut TextGlyphVisibilityAtlasTests self){
@@ -763,7 +763,7 @@ void VerifyTextLayoutTests_StrictUtf8AndHorizontalRequestValidationAreFailureAto
     invalid[2u] = "\xf4\x90\x80\x80";
     invalid[3u] = "\xe2\x82";
     invalid[4u] = StringView("\0", 1u);
-    for(in StringView text : invalid){
+    for(const StringView text : invalid){
         const auto layoutResult = self.m_builder.layout(MakeUiDefaultShapeRequest(text));
         ASSERT_FALSE(layoutResult.has_value());
         EXPECT_EQ(layoutResult.error(), TextLayoutStatus::InvalidUtf8);
@@ -862,7 +862,7 @@ void VerifyTextGlyphVisibility_CoverageSnapMatchesScalarAtHalfPixelsAndDirectedR
     ASSERT_TRUE(originalEnvironment.has_value());
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
     const Array<i32, 4u> modes(FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO);
-    for(in i32 rounding : modes){
+    for(const i32 rounding : modes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding).has_value());
         const f32 raster = ObserveValue<f32>(3.0f);
         const Point glyphPosition(0.0f, 0.0f);

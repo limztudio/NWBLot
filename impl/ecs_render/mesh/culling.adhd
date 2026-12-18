@@ -17,20 +17,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbMeshDispatchFlagEnabled(in NwbMeshDrawPushConstants push, in u32 flag){
+b8 NwbMeshDispatchFlagEnabled(const NwbMeshDrawPushConstants push, const u32 flag){
     return (NwbMeshDispatchFlags(push) & flag) != 0u;
 }
 
-f32 NwbMeshMaxAbsScale(in VectorSingle scale){
+f32 NwbMeshMaxAbsScale(const VectorSingle scale){
     const VectorSingle absScale = Abs(scale);
     return Max(absScale.x, Max(absScale.y, absScale.z));
 }
 
-b8 NwbMeshletConeCullEnabled(in NwbMeshDrawPushConstants push){
+b8 NwbMeshletConeCullEnabled(const NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagMeshletConeCull);
 }
 
-b8 NwbMeshSphereOutsideFrustum(in u32 viewHeapSlot, in VectorSingle center, in f32 radius){
+b8 NwbMeshSphereOutsideFrustum(const u32 viewHeapSlot, const VectorSingle center, const f32 radius){
     for(u32 planeIndex = 0u; planeIndex < s_ShaderMeshViewFrustumPlaneCount; ++planeIndex){
         const VectorSingle plane = NwbMeshFrustumPlane(viewHeapSlot, planeIndex);
         if(Dot(plane.xyz, center.xyz) + plane.w < -radius)
@@ -40,7 +40,7 @@ b8 NwbMeshSphereOutsideFrustum(in u32 viewHeapSlot, in VectorSingle center, in f
     return false;
 }
 
-b8 NwbMeshletBackfaceCull(in VectorSingle cameraPos, in VectorSingle center, in f32 radius, in VectorSingle coneAxis, in f16 coneCos){
+b8 NwbMeshletBackfaceCull(const VectorSingle cameraPos, const VectorSingle center, const f32 radius, const VectorSingle coneAxis, const f16 coneCos){
     const VectorSingle toCamera = VectorSingle(cameraPos.xyz, 0.0f) - VectorSingle(center.xyz, 0.0f);
     const f32 dist = Length(toCamera.xyz);
     if(dist <= radius)
@@ -68,7 +68,7 @@ class NwbMeshletCullContext{
     public f32 radius = 0.0f;
 }
 
-NwbMeshletCullContext NwbMeshBuildMeshletCullContext(in u32 meshletIndex, in NwbMeshInstanceData instance){
+NwbMeshletCullContext NwbMeshBuildMeshletCullContext(const u32 meshletIndex, const NwbMeshInstanceData instance){
     const MeshletBounds bounds = NwbMeshLoadMeshletBounds(meshletIndex);
     const VectorSingle center = NwbMeshTransformPosition(VectorSingle(bounds.sphere), instance);
 
@@ -79,7 +79,7 @@ NwbMeshletCullContext NwbMeshBuildMeshletCullContext(in u32 meshletIndex, in Nwb
     return context;
 }
 
-b8 NwbMeshletCulled(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext context, in NwbMeshInstanceData instance){
+b8 NwbMeshletCulled(const NwbMeshDrawPushConstants push, const NwbMeshletCullContext context, const NwbMeshInstanceData instance){
     const u32 viewHeapSlot = NwbMeshFrameViewHeapSlot(push);
     const VectorSingle center = VectorSingle(context.center, 0.0f);
     if(NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagMeshletFrustumCull) && NwbMeshSphereOutsideFrustum(viewHeapSlot, center, context.radius))
@@ -96,15 +96,15 @@ b8 NwbMeshletCulled(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext c
 }
 
 #if NWB_CSG_ENABLED
-b8 NwbMeshCsgFullyRemovedCullEnabled(in NwbMeshDrawPushConstants push){
+b8 NwbMeshCsgFullyRemovedCullEnabled(const NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull);
 }
 
-b8 NwbMeshCsgWorkRectCullEnabled(in NwbMeshDrawPushConstants push){
+b8 NwbMeshCsgWorkRectCullEnabled(const NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagCsgWorkRectCull);
 }
 
-b8 NwbMeshCsgWorkRectCull(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext context, in NwbMeshInstanceData instance){
+b8 NwbMeshCsgWorkRectCull(const NwbMeshDrawPushConstants push, const NwbMeshletCullContext context, const NwbMeshInstanceData instance){
     if(!NwbMeshCsgWorkRectCullEnabled(push))
         return false;
 
@@ -157,18 +157,18 @@ b8 NwbMeshCsgWorkRectCull(in NwbMeshDrawPushConstants push, in NwbMeshletCullCon
     return false;
 }
 
-u32 NwbMeshCsgClassifyMeshlet(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext context, in NwbMeshInstanceData instance){
+u32 NwbMeshCsgClassifyMeshlet(const NwbMeshDrawPushConstants push, const NwbMeshletCullContext context, const NwbMeshInstanceData instance){
     return NwbCsgClassifyMeshlet(instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot], NwbMeshInstanceIndex(push), VectorSingle(context.center, 0.0f), context.radius);
 }
 
-u32 NwbMeshCsgRasterFlags(in u32 csgMeshletClass){
+u32 NwbMeshCsgRasterFlags(const u32 csgMeshletClass){
     if(csgMeshletClass == s_ShaderCsgMeshletClassUnaffected)
         return s_ShaderMeshRasterFlagCsgUnaffected;
     return 0u;
 }
 #endif
 
-VectorSingle NwbMeshClipToFramebuffer(in NwbMeshDrawPushConstants push, in VectorSingle p){
+VectorSingle NwbMeshClipToFramebuffer(const NwbMeshDrawPushConstants push, const VectorSingle p){
     const VectorSingle viewportRect = VectorSingle(push.viewportRect);
     const VectorSingle viewportMin = VectorSingle(viewportRect.x, viewportRect.y, 0.0f, 0.0f);
     const VectorSingle viewportMax = VectorSingle(viewportRect.z, viewportRect.w, 0.0f, 0.0f);
@@ -188,15 +188,15 @@ VectorSingle NwbMeshClipToFramebuffer(in NwbMeshDrawPushConstants push, in Vecto
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbMeshScissorCullEnabled(in NwbMeshDrawPushConstants push){
+b8 NwbMeshScissorCullEnabled(const NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagScissorCull);
 }
 
-b8 NwbMeshClipAxisAllOutside(in VectorSingle value, in VectorSingle minValue, in VectorSingle maxValue){
+b8 NwbMeshClipAxisAllOutside(const VectorSingle value, const VectorSingle minValue, const VectorSingle maxValue){
     return All(value.xyz < minValue.xyz) || All(value.xyz > maxValue.xyz);
 }
 
-b8 NwbMeshAllOutsideClipPlane(in VectorSingle a, in VectorSingle b, in VectorSingle c){
+b8 NwbMeshAllOutsideClipPlane(const VectorSingle a, const VectorSingle b, const VectorSingle c){
     const VectorSingle w = VectorSingle(a.w, b.w, c.w, 0.0f);
     if(NwbMeshClipAxisAllOutside(VectorSingle(a.x, b.x, c.x, 0.0f), -w, w))
         return true;
@@ -208,11 +208,11 @@ b8 NwbMeshAllOutsideClipPlane(in VectorSingle a, in VectorSingle b, in VectorSin
     return false;
 }
 
-b8 NwbMeshInsideClipVolume(in VectorSingle p){
+b8 NwbMeshInsideClipVolume(const VectorSingle p){
     return p.w > 0.0f && p.x >= -p.w && p.x <= p.w && p.y >= -p.w && p.y <= p.w && p.z >= 0.0f && p.z <= p.w;
 }
 
-b8 NwbMeshAllOutsideScissor(in NwbMeshDrawPushConstants push, in VectorSingle a, in VectorSingle b, in VectorSingle c){
+b8 NwbMeshAllOutsideScissor(const NwbMeshDrawPushConstants push, const VectorSingle a, const VectorSingle b, const VectorSingle c){
     if(!NwbMeshScissorCullEnabled(push))
         return false;
     if(!NwbMeshInsideClipVolume(a) || !NwbMeshInsideClipVolume(b) || !NwbMeshInsideClipVolume(c))
@@ -228,14 +228,14 @@ b8 NwbMeshAllOutsideScissor(in NwbMeshDrawPushConstants push, in VectorSingle a,
     return triMax.x < scissorRect.x || triMin.x > scissorRect.z || triMax.y < scissorRect.y || triMin.y > scissorRect.w;
 }
 
-b8 NwbMeshTriangleCulled(in NwbMeshDrawPushConstants push, in Array<NwbMeshGeneratedVertex, s_MeshletTriangleIndexCount> vertices){
+b8 NwbMeshTriangleCulled(const NwbMeshDrawPushConstants push, const Array<NwbMeshGeneratedVertex, s_MeshletTriangleIndexCount> vertices){
     const VectorSingle a = VectorSingle(vertices[0u].position);
     const VectorSingle b = VectorSingle(vertices[1u].position);
     const VectorSingle c = VectorSingle(vertices[2u].position);
     return NwbMeshAllOutsideClipPlane(a, b, c) || NwbMeshAllOutsideScissor(push, a, b, c);
 }
 
-void NwbMeshStoreCulledPrimitive(in NwbMeshDrawPushConstants push, in u32 primitiveBase){
+void NwbMeshStoreCulledPrimitive(const NwbMeshDrawPushConstants push, const u32 primitiveBase){
     const NwbMeshGeneratedVertex vertex = NwbMeshBuildGeneratedVertexWithRasterFlags(
         VectorSingle(s_ShaderMeshCulledClipPosition),
         VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),

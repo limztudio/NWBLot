@@ -139,11 +139,11 @@
 class NwbReflectionOpticalEnvOnlyProvider : INwbOpticalRadianceProvider{
     public GpuConstant<ReflectionFrameParameters> frameParameters;
 
-    public VectorHalf surfaceRadiance(in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection)const override{
+    public VectorHalf surfaceRadiance(const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection)const override{
         return VectorHalf(0.0h);
     }
 
-    public VectorHalf environmentRadiance(in VectorSingle direction)const override{
+    public VectorHalf environmentRadiance(const VectorSingle direction)const override{
         return NwbReflectionEnvironment(this.frameParameters, direction);
     }
 }
@@ -151,17 +151,17 @@ class NwbReflectionOpticalEnvOnlyProvider : INwbOpticalRadianceProvider{
 class NwbReflectionOpticalRadianceProvider : INwbOpticalRadianceProvider{
     public GpuConstant<ReflectionFrameParameters> frameParameters;
 
-    public VectorHalf surfaceRadiance(in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection)const override{
+    public VectorHalf surfaceRadiance(const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection)const override{
         return NwbRayTraceSurfaceRadiance(NwbReflectionResources(this.frameParameters), hit, observerDirection);
     }
 
-    public VectorHalf environmentRadiance(in VectorSingle direction)const override{
+    public VectorHalf environmentRadiance(const VectorSingle direction)const override{
         return NwbReflectionEnvironment(this.frameParameters, direction);
     }
 }
 #endif
 
-void NwbReflectionRecordOpticalDiagnostics(in GpuConstant<ReflectionFrameParameters> frameParameters, in NwbOpticalTraceResult result){
+void NwbReflectionRecordOpticalDiagnostics(const GpuConstant<ReflectionFrameParameters> frameParameters, const NwbOpticalTraceResult result){
     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, result.queryBudgetUnits);
 #if NWB_RT_CSG_ENABLED || NWB_REFLECTION_OPTICAL_CSG_FAST
     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPhysicalQueries, result.physicalQueries);
@@ -195,11 +195,11 @@ void NwbReflectionRecordOpticalDiagnostics(in GpuConstant<ReflectionFrameParamet
 
 #if NWB_REFLECTION_OPTICAL_FAST && NWB_REFLECTION_DEFERRED_SHADE
 f32 NwbReflectionEscapeAabbDistance(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in f32 pad
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const f32 pad
 ){
     f32 tx = s_FloatMax;
     if(dir.x > 1.0e-6f)
@@ -220,12 +220,12 @@ f32 NwbReflectionEscapeAabbDistance(
 }
 
 b8 NwbReflectionTraceEscapeAirProbe(
-    in GpuAccelStruct tlas,
-    in VectorSingle origin,
-    in VectorSingle escapeDir,
-    in f32 escapeDist,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle escapeDir,
+    const f32 escapeDist,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
     mut u32 escapeTraced
 ){
     const VectorSingle escapeEnd = origin + escapeDir * escapeDist;
@@ -252,8 +252,8 @@ b8 NwbReflectionTraceEscapeAirProbe(
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
     public void compute(
-        in ReflectionCsgDispatchPushConstants push,
-        in GpuAccelStruct tlas
+        const ReflectionCsgDispatchPushConstants push,
+        const GpuAccelStruct tlas
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();

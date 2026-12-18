@@ -19,32 +19,32 @@ class MeshTextReplacement{
 }
 
 class MeshRefreshDocument : NoCopy{
-    private in Path m_file;
-    private in MetascriptDocument m_document;
+    private const Path m_file;
+    private const MetascriptDocument m_document;
     private StringView m_source;
     public Vector<MeshTextReplacement> replacements;
     public SourceMeshCanonicalizeReport report;
     public b8 sawMesh = false;
 
-    public MeshRefreshDocument(in Path file, in MetascriptDocument document, in StringView source){
+    public MeshRefreshDocument(const Path file, const MetascriptDocument document, const StringView source){
         this.m_file = file;
         this.m_document = document;
         this.m_source = source;
     }
 
-    public b8 refreshDeclaration(in StringView typeName, in StringView variable);
+    public b8 refreshDeclaration(const StringView typeName, const StringView variable);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateRefreshMeshFields(in Path file, in StringView variable, in MetascriptValue asset){
+b8 ValidateRefreshMeshFields(const Path file, const StringView variable, const MetascriptValue asset){
     if(!asset.isMap()){
         error("{} meta '{}': '{}' is not a map", s_MeshMetaKindText, file, variable);
         return false;
     }
-    return asset.forEachMapEntry(lambda[in file, in variable](in StringView field, in MetascriptValue value) -> b8{
+    return asset.forEachMapEntry(lambda[const file, const variable](const StringView field, const MetascriptValue value) -> b8{
         if(IsAllowedMeshAssetField(field))
             return true;
         error("{} meta '{}': unsupported field '{}.{}' would be dropped by refresh", s_MeshMetaKindText, file, variable, field);
@@ -52,7 +52,7 @@ b8 ValidateRefreshMeshFields(in Path file, in StringView variable, in Metascript
     });
 }
 
-Expected<SourceMeshStreams> ParseRefreshMesh(in Path file, in StringView variable, in MetascriptValue asset){
+Expected<SourceMeshStreams> ParseRefreshMesh(const Path file, const StringView variable, const MetascriptValue asset){
     SourceMeshStreams mesh;
     if(!ValidateRefreshMeshFields(file, variable, asset)
         || !FillMeshMetadataFloatListField<Vec3, 3u>(file, asset, s_MeshPositionsFieldNameView, mesh.positions)
@@ -72,11 +72,11 @@ Expected<SourceMeshStreams> ParseRefreshMesh(in Path file, in StringView variabl
     return mesh;
 }
 
-b8 IsRefreshAssignment(in MetascriptTokenType type){
+b8 IsRefreshAssignment(const MetascriptTokenType type){
     return type == MetascriptTokenType::Equal || type == MetascriptTokenType::PlusEqual || type == MetascriptTokenType::MinusEqual || type == MetascriptTokenType::StarEqual || type == MetascriptTokenType::SlashEqual;
 }
 
-Expected<AssignmentRange> FindListAssignmentRange(in StringView source, in StringView variableName, in StringView fieldName){
+Expected<AssignmentRange> FindListAssignmentRange(const StringView source, const StringView variableName, const StringView fieldName){
     AssignmentRange range;
     MetascriptLexer lexer(source);
     MetascriptToken token = lexer.next();
@@ -125,7 +125,7 @@ Expected<AssignmentRange> FindListAssignmentRange(in StringView source, in Strin
     return range;
 }
 
-b8 AddMeshReplacement(in StringView source, in StringView variableName, in StringView field, in String text, mut Vector<MeshTextReplacement> replacements){
+b8 AddMeshReplacement(const StringView source, const StringView variableName, const StringView field, const String text, mut Vector<MeshTextReplacement> replacements){
     const auto range = FindListAssignmentRange(source, variableName, field);
     if(!range.has_value()){
         error("Failed to refresh NWB mesh: missing or ambiguous direct list assignment '{}.{}'", variableName, field);
@@ -139,7 +139,7 @@ b8 AddMeshReplacement(in StringView source, in StringView variableName, in Strin
     return true;
 }
 
-b8 AppendMeshReplacements(in StringView source, in StringView variable, in SourceMeshStreamCounts before, in SourceMeshStreams after, mut Vector<MeshTextReplacement> replacements){
+b8 AppendMeshReplacements(const StringView source, const StringView variable, const SourceMeshStreamCounts before, const SourceMeshStreams after, mut Vector<MeshTextReplacement> replacements){
     if(before.positions != after.positions.size() && !AddMeshReplacement(source, variable, s_MeshPositionsFieldNameView, FormatMeshRefreshList<Vec3>(after.positions, 40u), replacements))
         return false;
     if(before.normals != after.normals.size() && !AddMeshReplacement(source, variable, s_MeshNormalsFieldNameView, FormatMeshRefreshList<Vec3>(after.normals, 40u), replacements))
@@ -155,10 +155,10 @@ b8 AppendMeshReplacements(in StringView source, in StringView variable, in Sourc
     return before.vertexRefs == after.vertexRefs.size() || AddMeshReplacement(source, variable, s_MeshIndicesFieldNameView, FormatMeshRefreshIndexList(after.indices), replacements);
 }
 
-Expected<Optional<StringView>> FindMeshSkin(in MetascriptDocument document, in StringView meshName){
+Expected<Optional<StringView>> FindMeshSkin(const MetascriptDocument document, const StringView meshName){
     Optional<StringView> found;
-    const Optional<in MetascriptDocument> owner(document);
-    if(!document.forEachDeclaration(lambda[in owner, in meshName, mut found](in StringView typeName, in StringView variable) -> b8{
+    const Optional<const MetascriptDocument> owner(document);
+    if(!document.forEachDeclaration(lambda[const owner, const meshName, mut found](const StringView typeName, const StringView variable) -> b8{
         if(typeName != s_SkinAssetTypeText)
             return true;
         const auto skin = owner.value().borrowVariable(variable);
@@ -178,7 +178,7 @@ Expected<Optional<StringView>> FindMeshSkin(in MetascriptDocument document, in S
     return found;
 }
 
-Expected<CanonicalizeMeshStreamsResult> CanonicalizeRefreshMesh(in Path path, in MetascriptDocument document, in StringView variable, mut SourceMeshStreams mesh){
+Expected<CanonicalizeMeshStreamsResult> CanonicalizeRefreshMesh(const Path path, const MetascriptDocument document, const StringView variable, mut SourceMeshStreams mesh){
     const auto linked = FindMeshSkin(document, variable);
     if(!linked.has_value())
         return MakeUnexpected(Failure());
@@ -193,7 +193,7 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeRefreshMesh(in Path path, in
     return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.skin, mesh.indices.size(), PositionSkinRemap::Deduplicate, mesh.vertexRefs);
 }
 
-b8 MeshRefreshDocument::refreshDeclaration(in StringView typeName, in StringView variable){
+b8 MeshRefreshDocument::refreshDeclaration(const StringView typeName, const StringView variable){
     if(!IsMeshRefreshDeclarationType(typeName))
         return true;
     this.sawMesh = true;
@@ -215,7 +215,7 @@ b8 MeshRefreshDocument::refreshDeclaration(in StringView typeName, in StringView
     return true;
 }
 
-Expected<SourceMeshCanonicalizeReport> RefreshNwbMeshAsset(in Path inputPath, in Path outputPath){
+Expected<SourceMeshCanonicalizeReport> RefreshNwbMeshAsset(const Path inputPath, const Path outputPath){
     String source;
     const auto read = ReadTextFile(inputPath, source);
     if(!read.has_value()){
@@ -226,7 +226,7 @@ Expected<SourceMeshCanonicalizeReport> RefreshNwbMeshAsset(in Path inputPath, in
     const b8 useCrlf = HasCrlfLineEndings(source);
     MetascriptDocumentWorkspace workspace(s_UtilityScratch);
     if(!workspace.document.parse(StringView(source))){
-        for(in MetascriptParseError failure : workspace.document.errors())
+        for(const MetascriptParseError failure : workspace.document.errors())
             error("Failed to refresh NWB mesh: '{}' parse error at {}:{}: {}", inputPath, failure.line, failure.column, failure.message);
         return MakeUnexpected(Failure());
     }
@@ -235,7 +235,7 @@ Expected<SourceMeshCanonicalizeReport> RefreshNwbMeshAsset(in Path inputPath, in
         return MakeUnexpected(Failure());
     MeshRefreshDocument refresh(inputPath, workspace.document, source);
     refresh.replacements.reserve(capacity.value());
-    if(!workspace.document.forEachDeclaration(lambda[mut refresh](in StringView typeName, in StringView variable) -> b8{ return refresh.refreshDeclaration(typeName, variable); }))
+    if(!workspace.document.forEachDeclaration(lambda[mut refresh](const StringView typeName, const StringView variable) -> b8{ return refresh.refreshDeclaration(typeName, variable); }))
         return MakeUnexpected(Failure());
     if(!refresh.sawMesh){
         error("Failed to refresh NWB mesh: '{}' contains no mesh declarations", inputPath);

@@ -11,7 +11,7 @@
 
 
 class SceneRefitPipeline{
-    private b8 refitAxis(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, mut f32 minimum, mut f32 maximum)const{
+    private b8 refitAxis(const VectorSingle row, const VectorSingle localMin, const VectorSingle localMax, mut f32 minimum, mut f32 maximum)const{
         const f32 roundoffEpsilonScale = 16.0f;
         const VectorSingle r3 = VectorSingle(row.xyz, 0.0f);
         const VectorSingle lMin = VectorSingle(localMin.xyz, 0.0f);
@@ -33,10 +33,10 @@ class SceneRefitPipeline{
 
     [numthreads(s_ShaderSceneBvhRefitGroupSize)]
     public void compute(
-        in GpuBuffer<NwbSceneRefitInstance> refitInputs,
-        in u32 nodeCount,
-        in u32 instanceCount,
-        in u32 passMode,
+        const GpuBuffer<NwbSceneRefitInstance> refitInputs,
+        const u32 nodeCount,
+        const u32 instanceCount,
+        const u32 passMode,
         [globallycoherent] mut GpuBuffer<NwbBvhNode> sceneNodes,
         mut GpuBuffer<u32> parents,
         [globallycoherent] mut GpuBuffer<u32> visitCounters

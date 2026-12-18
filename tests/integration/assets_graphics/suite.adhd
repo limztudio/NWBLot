@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CookSingleGraphicsMeta(in StringView metaText, in StringView assetDirectory, in StringView assetFilename, in CookCase cookCase, mut TestArena testArena){
+b8 CookSingleGraphicsMeta(const StringView metaText, const StringView assetDirectory, const StringView assetFilename, const CookCase cookCase, mut TestArena testArena){
     const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
     const GraphicsTestPath metaPath = JoinGraphicsPath2(assetRoot, assetDirectory, assetFilename);
     if(!WriteGraphicsFixtureText(metaPath, metaText))
@@ -17,11 +17,11 @@ b8 CookSingleGraphicsMeta(in StringView metaText, in StringView assetDirectory, 
     return CookSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot);
 }
 
-b8 CookSingleMeshMeta(in StringView metaText, in CookCase cookCase, mut TestArena testArena){
+b8 CookSingleMeshMeta(const StringView metaText, const CookCase cookCase, mut TestArena testArena){
     return CookSingleGraphicsMeta(metaText, "meshes", "minimal_mesh.nwb", cookCase, testArena);
 }
 
-b8 CookSmokeAssetMeta(in StringView assetDirectory, in StringView assetFilename, in CookCase cookCase, mut TestArena testArena){
+b8 CookSmokeAssetMeta(const StringView assetDirectory, const StringView assetFilename, const CookCase cookCase, mut TestArena testArena){
     const Expected<TestAString> metaText = ReadSmokeMeta(testArena, assetDirectory, assetFilename);
     if(!metaText.has_value())
         return false;

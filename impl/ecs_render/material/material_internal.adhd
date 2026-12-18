@@ -17,8 +17,8 @@ class MaterialTypedStager : NoCopy{
     private MaterialTypedByteContentRangeMap m_mutableRanges;
 
     public MaterialTypedStager(
-        in RendererResourceLookupMode lookupMode,
-        in usize capacity,
+        const RendererResourceLookupMode lookupMode,
+        const usize capacity,
         mut RendererMaterialSystem system,
         mut World world,
         mut MaterialTypedByteDataVector bytes
@@ -31,7 +31,7 @@ class MaterialTypedStager : NoCopy{
         this.m_mutableRanges.reserve(capacity);
     }
 
-    public Expected<MaterialTypedByteRange> constant(in MaterialSurfaceInfo material){
+    public Expected<MaterialTypedByteRange> constant(const MaterialSurfaceInfo material){
         MaterialTypedByteRangeKey key;
         key.materialName = material.materialName;
         key.typedLayoutHash = material.typedLayoutHash;
@@ -47,7 +47,7 @@ class MaterialTypedStager : NoCopy{
         return cache.constantRange;
     }
 
-    private Expected<MaterialTypedByteRange> defaultMutable(in MaterialSurfaceInfo material){
+    private Expected<MaterialTypedByteRange> defaultMutable(const MaterialSurfaceInfo material){
         MaterialTypedByteRangeKey key;
         key.materialName = material.materialName;
         key.typedLayoutHash = material.typedLayoutHash;
@@ -63,11 +63,11 @@ class MaterialTypedStager : NoCopy{
         return cache.defaultMutableRange;
     }
 
-    public Expected<MaterialTypedByteRange> mutableInstance(in EntityID entity, in MaterialSurfaceInfo material){
+    public Expected<MaterialTypedByteRange> mutableInstance(const EntityID entity, const MaterialSurfaceInfo material){
         const Optional<mut MaterialInstanceComponent> borrowedInstance = this.m_world.borrowComponent<MaterialInstanceComponent>(entity);
         if(!borrowedInstance.has_value() || !borrowedInstance.value().hasMutableOverrides())
             return this.defaultMutable(material);
-        Optional<in MaterialInstanceComponent> borrowInstance;
+        Optional<const MaterialInstanceComponent> borrowInstance;
         borrowInstance.emplace(borrowedInstance.value());
         Expected<Span<u8>> bytes = MakeUnexpected(Failure());
         if(this.m_lookupMode == RendererResourceLookupMode::CreateMissing)
@@ -86,12 +86,12 @@ class MaterialPipelineBuildInputs{
     public mut RendererShaderSystem shaderSystem;
     public mut RendererMaterialState materialState;
     public mut MaterialPipelineResources resources;
-    public in MaterialSurfaceInfo materialInfo;
-    public in MaterialPipelineKey pipelineKey;
+    public const MaterialSurfaceInfo materialInfo;
+    public const MaterialPipelineKey pipelineKey;
     public mut Framebuffer framebuffer;
     public mut Device device;
     public mut GpuDescriptorHeap heap;
-    public in RenderState renderState;
+    public const RenderState renderState;
     public Name materialKey;
     public Name sharedMeshShaderAssetName;
     public Name passPixelShaderName;
@@ -103,18 +103,18 @@ class MaterialPipelineBuildInputs{
     public b8 avboitCsgClipPipeline;
 
     public MaterialPipelineBuildInputs(
-        in MaterialSurfaceInfo materialInfo,
-        in MaterialPipelineKey pipelineKey,
-        in RenderState renderState,
-        in Name materialKey,
-        in Name sharedMeshShaderAssetName,
-        in Name passPixelShaderName,
-        in Name passPixelShaderDebugName,
-        in StringView pixelShaderVariant,
-        in StringView meshShaderVariant,
-        in StringView avboitCsgShaderVariant,
-        in MaterialPipelinePass pass,
-        in b8 avboitCsgClipPipeline,
+        const MaterialSurfaceInfo materialInfo,
+        const MaterialPipelineKey pipelineKey,
+        const RenderState renderState,
+        const Name materialKey,
+        const Name sharedMeshShaderAssetName,
+        const Name passPixelShaderName,
+        const Name passPixelShaderDebugName,
+        const StringView pixelShaderVariant,
+        const StringView meshShaderVariant,
+        const StringView avboitCsgShaderVariant,
+        const MaterialPipelinePass pass,
+        const b8 avboitCsgClipPipeline,
         mut RendererMaterialSystem system,
         mut RendererShaderSystem shaderSystem,
         mut RendererMaterialState materialState,
@@ -147,9 +147,9 @@ class MaterialPipelineBuildInputs{
 
 
 class MaterialPipelineBuilder : NoCopy{
-    private in MaterialPipelineBuildInputs m_inputs;
+    private const MaterialPipelineBuildInputs m_inputs;
 
-    public MaterialPipelineBuilder(in MaterialPipelineBuildInputs inputs){
+    public MaterialPipelineBuilder(const MaterialPipelineBuildInputs inputs){
         this.m_inputs = inputs;
     }
 
@@ -160,7 +160,7 @@ class MaterialPipelineBuilder : NoCopy{
     private b8 resolvePassPixelShader(mut Name outPixelShaderId, mut StringView outPixelVariant);
 }
 
-b8 IsValidIndexedEmulationByteOffset(in b8 indexedGeometryOutput, in u32 emulationIndexByteOffset){
+b8 IsValidIndexedEmulationByteOffset(const b8 indexedGeometryOutput, const u32 emulationIndexByteOffset){
     return !indexedGeometryOutput || emulationIndexByteOffset != 0u;
 }
 

@@ -34,11 +34,11 @@ class TextAreaState : NoCopy{
         return this.m_revision;
     }
 
-    public in EditBoxPlacement placement()const{
+    public const EditBoxPlacement placement()const{
         return this.m_visual.placement;
     }
 
-    public in ScrollViewportPlacement scrollbars()const{
+    public const ScrollViewportPlacement scrollbars()const{
         return this.m_scrollInput.placement;
     }
 
@@ -46,7 +46,7 @@ class TextAreaState : NoCopy{
         return Point(this.m_visual.scroll, this.m_scrollY);
     }
 
-    public in EditNavigationState navigation()const{
+    public const EditNavigationState navigation()const{
         return this.m_navigation;
     }
 
@@ -54,7 +54,7 @@ class TextAreaState : NoCopy{
         return this.m_visual.focused;
     }
 
-    public b8 scrollTo(in Point scroll){
+    public b8 scrollTo(const Point scroll){
         if(!IsValidUiExtent(scroll))
             return false;
         AdvanceNonWrappingRevision(this.m_revision);

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ExtractFontAtlasDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractFontAtlasDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<AssetRef<Font>> fontRef = ReadMetadataAssetRefField<Font>(context.nwbFilePath, context.asset, s_FontAtlasMetaDiagnosticPrefix, s_FontAtlasMetaFontField, true);
     if(!fontRef.has_value())
         return false;
@@ -20,7 +20,7 @@ b8 ExtractFontAtlasDependencies(in CookDependencyItemContext context, mut ICookD
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FontAtlas> CookFontAtlasVolumeEntry(in FontAtlasCookEntry entry){
+Expected<FontAtlas> CookFontAtlasVolumeEntry(const FontAtlasCookEntry entry){
     return BuildFontAtlasAsset(entry);
 }
 

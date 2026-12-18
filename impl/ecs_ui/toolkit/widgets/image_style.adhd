@@ -52,11 +52,11 @@ class ImageFrameRecord<TImage>{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsFullImageUvRect(in Rect uv){
+b8 IsFullImageUvRect(const Rect uv){
     return uv.x == 0.0f && uv.y == 0.0f && uv.width == 1.0f && uv.height == 1.0f;
 }
 
-b8 IsValidImageOptions(in ImageOptions options){
+b8 IsValidImageOptions(const ImageOptions options){
     return IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && IsValidUiColor(options.tint)
@@ -64,7 +64,7 @@ b8 IsValidImageOptions(in ImageOptions options){
         && cast<u8>(options.fitMode) <= cast<u8>(ImageFitMode::Cover);
 }
 
-Expected<ImageMetrics> MeasureImage(in ImageOptions options, in UiSkinRegion region, in f32 density){
+Expected<ImageMetrics> MeasureImage(const ImageOptions options, const UiSkinRegion region, const f32 density){
     ImageMetrics outMetrics;
     if(!IsValidImageOptions(options) || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return MakeUnexpected(Failure());
@@ -90,7 +90,7 @@ Expected<ImageMetrics> MeasureImage(in ImageOptions options, in UiSkinRegion reg
     return outMetrics;
 }
 
-Expected<ImageMetrics> MeasureImage(in ImageOptions options, in ImageSource source){
+Expected<ImageMetrics> MeasureImage(const ImageOptions options, const ImageSource source){
     if(!IsValidImageOptions(options))
         return MakeUnexpected(Failure());
     const VectorDouble texturePx(cast<f64>(source.texture().width()), cast<f64>(source.texture().height()), 0.0, 0.0);
@@ -103,7 +103,7 @@ Expected<ImageMetrics> MeasureImage(in ImageOptions options, in ImageSource sour
     return metrics;
 }
 
-Expected<ImagePlacement> PlaceImage(in Rect bounds, in Rect clip, in Point sourceSize, in Rect uvRect, in ImageFitMode fitMode){
+Expected<ImagePlacement> PlaceImage(const Rect bounds, const Rect clip, const Point sourceSize, const Rect uvRect, const ImageFitMode fitMode){
     if(
         !IsBoundedUiRect(bounds)
         || !IsBoundedUiRect(clip)

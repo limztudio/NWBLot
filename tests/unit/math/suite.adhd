@@ -14,175 +14,175 @@ MatrixSingle MakeIdentitySingle(){
     return MatrixIdentity();
 }
 
-MatrixSingle MakeScalingSingle(in f32 sx, in f32 sy, in f32 sz){
+MatrixSingle MakeScalingSingle(const f32 sx, const f32 sy, const f32 sz){
     return MatrixScaling(sx, sy, sz);
 }
 
-MatrixDouble MakeScalingDouble(in f64 sx, in f64 sy, in f64 sz){
+MatrixDouble MakeScalingDouble(const f64 sx, const f64 sy, const f64 sz){
     return MatrixDoubleScaling(sx, sy, sz);
 }
 
-MatrixSingle MakeTranslationSingle(in f32 tx, in f32 ty, in f32 tz){
+MatrixSingle MakeTranslationSingle(const f32 tx, const f32 ty, const f32 tz){
     return MatrixTranslation(tx, ty, tz);
 }
 
-MatrixDouble MakeTranslationDouble(in f64 tx, in f64 ty, in f64 tz){
+MatrixDouble MakeTranslationDouble(const f64 tx, const f64 ty, const f64 tz){
     return MatrixDoubleTranslation(tx, ty, tz);
 }
 
-MatrixSingle MakeRowsSingle(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle r3){
+MatrixSingle MakeRowsSingle(const VectorSingle r0, const VectorSingle r1, const VectorSingle r2, const VectorSingle r3){
     return MatrixSet(r0.x, r0.y, r0.z, r0.w, r1.x, r1.y, r1.z, r1.w, r2.x, r2.y, r2.z, r2.w, r3.x, r3.y, r3.z, r3.w);
 }
 
-MatrixDouble MakeRowsDouble(in VectorDouble r0, in VectorDouble r1, in VectorDouble r2, in VectorDouble r3){
+MatrixDouble MakeRowsDouble(const VectorDouble r0, const VectorDouble r1, const VectorDouble r2, const VectorDouble r3){
     return MatrixDoubleSet(r0.x, r0.y, r0.z, r0.w, r1.x, r1.y, r1.z, r1.w, r2.x, r2.y, r2.z, r2.w, r3.x, r3.y, r3.z, r3.w);
 }
 
-MatrixDouble MakeRotationQuatDouble(in VectorDouble quat){
+MatrixDouble MakeRotationQuatDouble(const VectorDouble quat){
     return MatrixDoubleRotationQuaternion(quat);
 }
 
-VectorSingle MakeQuatRotationNormalSingle(in VectorSingle axis, in f32 angle){
+VectorSingle MakeQuatRotationNormalSingle(const VectorSingle axis, const f32 angle){
     return QuaternionRotationNormal(axis, angle);
 }
 
-VectorDouble MakeQuatRotationNormalDouble(in VectorDouble axis, in f64 angle){
+VectorDouble MakeQuatRotationNormalDouble(const VectorDouble axis, const f64 angle){
     return QuaternionDoubleRotationNormal(axis, angle);
 }
 
-VectorDouble RotateVector3Double(in VectorDouble vec, in VectorDouble quat){
+VectorDouble RotateVector3Double(const VectorDouble vec, const VectorDouble quat){
     return VectorDouble3Rotate(vec, quat);
 }
 
-VectorSingle TransformVector3Single(in VectorSingle vec, in MatrixSingle mat){
+VectorSingle TransformVector3Single(const VectorSingle vec, const MatrixSingle mat){
     return Vector3Transform(vec, mat);
 }
 
-VectorDouble TransformVector3Double(in VectorDouble vec, in MatrixDouble mat){
+VectorDouble TransformVector3Double(const VectorDouble vec, const MatrixDouble mat){
     return VectorDouble3Transform(vec, mat);
 }
 
-VectorSingle EvalBoxNormalSingle(in VectorSingle pos, in VectorSingle extents, in VectorSingle fallback, in f32 threshold){
+VectorSingle EvalBoxNormalSingle(const VectorSingle pos, const VectorSingle extents, const VectorSingle fallback, const f32 threshold){
     return SdfBoxNormal(pos, extents, fallback, threshold);
 }
 
-VectorSingle EvalPlaneFromPointNormal(in VectorSingle normal, in VectorSingle point, in VectorSingle fallback){
+VectorSingle EvalPlaneFromPointNormal(const VectorSingle normal, const VectorSingle point, const VectorSingle fallback){
     return PlaneFromPointNormal(normal, point, fallback);
 }
 
-VectorSingle EvalInsetRectOrdinary(in VectorSingle rect, in VectorSingle inset){
+VectorSingle EvalInsetRectOrdinary(const VectorSingle rect, const VectorSingle inset){
     return InsetRectValue(rect, inset);
 }
 
-VectorSingle EvalIntersectRectOrdinary(in VectorSingle lhs, in VectorSingle rhs){
+VectorSingle EvalIntersectRectOrdinary(const VectorSingle lhs, const VectorSingle rhs){
     return IntersectRectValue(lhs, rhs);
 }
 
-MatrixSingle MakeOrthoOffCenterLH(in f32 leftVal, in f32 rightVal, in f32 bottomVal, in f32 topVal, in f32 nearVal, in f32 farVal){
+MatrixSingle MakeOrthoOffCenterLH(const f32 leftVal, const f32 rightVal, const f32 bottomVal, const f32 topVal, const f32 nearVal, const f32 farVal){
     return MatrixOrthographicOffCenterLH(leftVal, rightVal, bottomVal, topVal, nearVal, farVal);
 }
 
-VectorSingle EvalVectorTanH(in VectorSingle vec){
+VectorSingle EvalVectorTanH(const VectorSingle vec){
     return VectorTanH(vec);
 }
 
-VectorSingle EvalVector3NormalizeOr(in VectorSingle vec, in VectorSingle fallback, in f32 epsilon){
+VectorSingle EvalVector3NormalizeOr(const VectorSingle vec, const VectorSingle fallback, const f32 epsilon){
     return Vector3NormalizeOr(vec, fallback, epsilon);
 }
 
-VectorSingle EvalVector4NormalizeOr(in VectorSingle vec, in VectorSingle fallback, in f32 epsilon){
+VectorSingle EvalVector4NormalizeOr(const VectorSingle vec, const VectorSingle fallback, const f32 epsilon){
     return Vector4NormalizeOr(vec, fallback, epsilon);
 }
 
-VectorDouble EvalTriangleAreaNormal64(in VectorSingle a, in VectorSingle b, in VectorSingle c){
+VectorDouble EvalTriangleAreaNormal64(const VectorSingle a, const VectorSingle b, const VectorSingle c){
     return BuildTriangleAreaNormal64(a, b, c);
 }
 
-VectorSingle EvalSuiteSingleBoxNormal(in VectorSingle position, in VectorSingle extents, in VectorSingle fallback, in f32 threshold){
+VectorSingle EvalSuiteSingleBoxNormal(const VectorSingle position, const VectorSingle extents, const VectorSingle fallback, const f32 threshold){
     return EvaluateSingleBoxNormal(position, extents, fallback, threshold);
 }
 
-VectorSingle EvalSignedFlipYSingle(in i32 sign){
+VectorSingle EvalSignedFlipYSingle(const i32 sign){
     return VectorXorInt(VectorReplicate(cast<f32>(sign)), s_SIMDFlipY);
 }
 
-VectorDouble EvalSignedFlipYDouble(in i32 sign){
+VectorDouble EvalSignedFlipYDouble(const i32 sign){
     return VectorDoubleXorInt(VectorDoubleReplicate(cast<f64>(sign)), VectorDoubleAndInt(s_DoubleSIMDNegativeZero, s_DoubleSIMDMaskY));
 }
 
-VectorDouble EvalVectorDouble3TransformCoord(in VectorDouble point, in MatrixDouble matrix){
+VectorDouble EvalVectorDouble3TransformCoord(const VectorDouble point, const MatrixDouble matrix){
     return VectorDouble3TransformCoord(point, matrix);
 }
 
-VectorDouble EvalVectorDouble3TransformNormal(in VectorDouble direction, in MatrixDouble matrix){
+VectorDouble EvalVectorDouble3TransformNormal(const VectorDouble direction, const MatrixDouble matrix){
     return VectorDouble3TransformNormal(direction, matrix);
 }
 
-MatrixDouble MakeRotationXDouble(in f64 angle){
+MatrixDouble MakeRotationXDouble(const f64 angle){
     return MatrixDoubleRotationX(angle);
 }
 
-MatrixDouble MakeRotationYDouble(in f64 angle){
+MatrixDouble MakeRotationYDouble(const f64 angle){
     return MatrixDoubleRotationY(angle);
 }
 
-MatrixDouble MakeRotationZDouble(in f64 angle){
+MatrixDouble MakeRotationZDouble(const f64 angle){
     return MatrixDoubleRotationZ(angle);
 }
 
-MatrixDouble MakeTranslationVecDouble(in VectorDouble translation){
+MatrixDouble MakeTranslationVecDouble(const VectorDouble translation){
     return MatrixDoubleTranslationFromVector(translation);
 }
 
-MatrixDouble EvalDecomposedAffineDouble(in MatrixDouble decomp){
+MatrixDouble EvalDecomposedAffineDouble(const MatrixDouble decomp){
     return MatrixDoubleAffineTransformation(decomp[0u], VectorDouble(0.0, 0.0, 0.0, 0.0), decomp[1u], decomp[2u]);
 }
 
-VectorDouble EvalQuaternionDoubleSlerp(in VectorDouble q0, in VectorDouble q1, in f64 t){
+VectorDouble EvalQuaternionDoubleSlerp(const VectorDouble q0, const VectorDouble q1, const f64 t){
     return QuaternionDoubleSlerp(q0, q1, t);
 }
 
-VectorDouble EvalQuaternionDoubleInverse(in VectorDouble q){
+VectorDouble EvalQuaternionDoubleInverse(const VectorDouble q){
     return QuaternionDoubleInverse(q);
 }
 
-VectorDouble EvalDualQuatTranslationTermDouble(in VectorDouble real, in VectorDouble dual){
+VectorDouble EvalDualQuatTranslationTermDouble(const VectorDouble real, const VectorDouble dual){
     return QuaternionDoubleMultiply(dual, QuaternionDoubleConjugate(real));
 }
 
-VectorSingle GetDecompScaleSingle(in MatrixSingle decomp){
+VectorSingle GetDecompScaleSingle(const MatrixSingle decomp){
     return decomp[0u];
 }
 
-VectorSingle GetDecompRotationSingle(in MatrixSingle decomp){
+VectorSingle GetDecompRotationSingle(const MatrixSingle decomp){
     return decomp[1u];
 }
 
-VectorSingle GetDecompTranslationSingle(in MatrixSingle decomp){
+VectorSingle GetDecompTranslationSingle(const MatrixSingle decomp){
     return decomp[2u];
 }
 
-VectorDouble EvalVectorDoubleMod(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble EvalVectorDoubleMod(const VectorDouble lhs, const VectorDouble rhs){
     return VectorDoubleMod(lhs, rhs);
 }
 
-VectorDouble EvalVectorDoubleModAngles(in VectorDouble angles){
+VectorDouble EvalVectorDoubleModAngles(const VectorDouble angles){
     return VectorDoubleModAngles(angles);
 }
 
-VectorDouble EvalVectorDouble3NormalizeOr(in VectorDouble vec, in VectorDouble fallback, in f64 epsilon){
+VectorDouble EvalVectorDouble3NormalizeOr(const VectorDouble vec, const VectorDouble fallback, const f64 epsilon){
     return VectorDouble3NormalizeOr(vec, fallback, epsilon);
 }
 
-VectorSingle EvalSuiteVectorAddInt(in VectorSingle lhs, in VectorSingle rhs){
+VectorSingle EvalSuiteVectorAddInt(const VectorSingle lhs, const VectorSingle rhs){
     return VectorAddInt(lhs, rhs);
 }
 
-VectorDouble EvalQuaternionDoubleRotationMatrix(in MatrixDouble matrix){
+VectorDouble EvalQuaternionDoubleRotationMatrix(const MatrixDouble matrix){
     return QuaternionDoubleRotationMatrix(matrix);
 }
 
-VectorDouble EvalSuiteVectorDoubleTruncate(in VectorDouble input){
+VectorDouble EvalSuiteVectorDoubleTruncate(const VectorDouble input){
     return VectorDoubleTruncate(input);
 }
 
@@ -198,7 +198,7 @@ void VerifyMathBoxNormal_FiniteSquaredLengthDoesNotOverflowInUnusedReductionLane
     f32 threshold = 0.0f;
     threshold = bit_cast<f32>(ObserveValue<u32>(0x86a287b0u));
 
-    for(in i32 roundingMode : s_FloatingPointRoundingModes){
+    for(const i32 roundingMode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(roundingMode).has_value());
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
         const VectorSingle normal = EvalSuiteSingleBoxNormal(position, extents, fallback, threshold);
@@ -991,7 +991,7 @@ void VerifyMath_DoubleNormalizationRejectsDegenerateNonfiniteAndUnderflowedLengt
         VectorDouble(subMin, 0.0, 0.0, 0.0)
     );
 
-    for(in f64x4 item : invalid){
+    for(const f64x4 item : invalid){
         const VectorDouble input = VectorDouble(item);
         VectorDouble tryNormalized(0.0);
         EXPECT_FALSE(VectorDouble3TryNormalize(input, tryNormalized));
@@ -1099,7 +1099,7 @@ void VerifyMath_DoubleVectorFloorAndCeilingPreserveBinary64BoundaryValues(){
     inputs[4u] = f64x4(posInf, negInf, posMax, -posMax);
     inputs[5u] = f64x4(qnan, -qnan, bit_cast<f64>(cast<u64>(0x4330000000000001u)), bit_cast<f64>(cast<u64>(0xc330000000000001u)));
 
-    for(in f64x4 row : inputs){
+    for(const f64x4 row : inputs){
         const VectorDouble input = VectorDouble(row);
         const VectorDouble floorVal = Floor(input);
         const VectorDouble ceilingVal = Ceil(input);

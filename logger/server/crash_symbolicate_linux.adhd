@@ -18,7 +18,7 @@ const StringView s_LinuxProcMapsMissingLine = "proc_maps=missing\n";
 const StringView s_LinuxClientCallstackDetail = "\ndetail=client callstack captured; module frames are symbolized with DWARF when symbols are reachable\n";
 const StringView s_LinuxModuleRelativeDetail = "\ndetail=module-relative crash address captured; full Linux callstack requires a Linux core artifact and DWARF resolver\n";
 
-usize CountTextNewlinesPlusOne(in StringView text){
+usize CountTextNewlinesPlusOne(const StringView text){
     usize count = 1u;
     for(usize i = 0u; i < text.size(); ++i){
         if(cast<u8>(text[i]) == 10u)
@@ -27,31 +27,31 @@ usize CountTextNewlinesPlusOne(in StringView text){
     return count;
 }
 
-StringView SelectLinuxModuleDisplayPath(in StringView rawPath){
+StringView SelectLinuxModuleDisplayPath(const StringView rawPath){
     if(rawPath.empty())
         return s_CrashSymbolicateLinuxAnonymousModulePath;
     return rawPath;
 }
 
-StringView SelectLinuxResolverStatusHeader(in b8 clientCallstackPresent){
+StringView SelectLinuxResolverStatusHeader(const b8 clientCallstackPresent){
     if(clientCallstackPresent)
         return s_LinuxCallstackCapturedHeader;
     return s_LinuxNotDecodedHeader;
 }
 
-StringView SelectLinuxCoreArtifactStatusLine(in b8 corePresent){
+StringView SelectLinuxCoreArtifactStatusLine(const b8 corePresent){
     if(corePresent)
         return s_LinuxCorePresentLine;
     return s_LinuxCoreMissingLine;
 }
 
-StringView SelectLinuxProcMapsStatusLine(in b8 procMapsPresent){
+StringView SelectLinuxProcMapsStatusLine(const b8 procMapsPresent){
     if(procMapsPresent)
         return s_LinuxProcMapsPresentLine;
     return s_LinuxProcMapsMissingLine;
 }
 
-StringView SelectLinuxResolvedIpDetailLine(in b8 clientCallstackPresent){
+StringView SelectLinuxResolvedIpDetailLine(const b8 clientCallstackPresent){
     if(clientCallstackPresent)
         return s_LinuxClientCallstackDetail;
     return s_LinuxModuleRelativeDetail;

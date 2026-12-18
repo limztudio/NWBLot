@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CharacterController::createInnerBody(mut PhysicsWorld world, in f32 shapeScale, in Filter innerFilter){
+b8 CharacterController::createInnerBody(mut PhysicsWorld world, const f32 shapeScale, const Filter innerFilter){
     this.destroyInnerBody(world);
     const f32 sc = Clamp(shapeScale, 0.5f, 0.99f);
     const VectorSingle effRot = this.effectiveProxyRotation();
@@ -101,7 +101,7 @@ void CharacterController::syncCompanionBodyShape(mut PhysicsWorld world){
                 handledCustom = world.setShapeHullGeometry(targetShapeId, this.def.customHullGeometryId, updMass);
             }
             else{
-                in HullShape rawHull = world.m_hullShapes[this.def.customHullGeometryId.index];
+                const HullShape rawHull = world.m_hullShapes[this.def.customHullGeometryId.index];
                 Vector<f32x4> scaledPts;
                 scaledPts.reserve(rawHull.vertices.size());
                 for(usize vi = 0u; vi < rawHull.vertices.size(); ++vi)
@@ -154,8 +154,8 @@ void CharacterController::syncCompanionBodyShape(mut PhysicsWorld world){
         world.setBodyTransform(this.def.ignoreBodyId, VectorSingle(this.position), this.effectiveProxyRotation());
 }
 
-b8 CharacterController::isProxyClearAt(in PhysicsWorld world, in ShapeProxyView view, in Transform3D xf)const{
-    const Optional<in PhysicsWorld> worldOpt(world);
+b8 CharacterController::isProxyClearAt(const PhysicsWorld world, const ShapeProxyView view, const Transform3D xf)const{
+    const Optional<const PhysicsWorld> worldOpt(world);
     b8 clear = true;
     world.overlapShapeCollectView(
         view,
@@ -164,7 +164,7 @@ b8 CharacterController::isProxyClearAt(in PhysicsWorld world, in ShapeProxyView 
         this.def.hitSensors,
         this.def.ignoreBodyId,
         this.def.ignoreShapeId,
-        lambda[in this, in worldOpt, mut clear](in ShapeOverlapHit hit) -> b8{
+        lambda[const this, const worldOpt, mut clear](const ShapeOverlapHit hit) -> b8{
             if(hit.penetrationDepth > this.def.skinWidth){
                 const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(hit.normal), this.upDirection());
                 if(this.validateContactHit(worldOpt.value(), hit.shapeId, hit.triangleIndex, VectorSingle(hit.pointB), outN, hit.penetrationDepth)){
@@ -177,7 +177,7 @@ b8 CharacterController::isProxyClearAt(in PhysicsWorld world, in ShapeProxyView 
     return clear;
 }
 
-b8 CharacterController::probeResizeClearance(in PhysicsWorld world, in CharacterControllerDef testDef, in VectorSingle testPos)const{
+b8 CharacterController::probeResizeClearance(const PhysicsWorld world, const CharacterControllerDef testDef, const VectorSingle testPos)const{
     Array<f32x3u, 8u> pts;
     ShapeProxyView singleView;
     Vector<ShapeProxy> multiProxies;
@@ -227,7 +227,7 @@ b8 CharacterController::probeResizeClearance(in PhysicsWorld world, in Character
     return clear;
 }
 
-b8 CharacterController::canResizeShape(in PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight)const{
+b8 CharacterController::canResizeShape(const PhysicsWorld world, const f32 newRadius, const f32 newHalfHeight)const{
     if(this.def.shapeType == CharacterShapeType::Box)
         return false;
     if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
@@ -255,7 +255,7 @@ b8 CharacterController::canResizeShape(in PhysicsWorld world, in f32 newRadius, 
     return this.probeResizeClearance(world, testDef, testPos);
 }
 
-b8 CharacterController::canResizeCustomShapeScale(in PhysicsWorld world, in VectorSingle newScale)const{
+b8 CharacterController::canResizeCustomShapeScale(const PhysicsWorld world, const VectorSingle newScale)const{
     if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
         return false;
     if(!IsFinite(newScale.xyz))
@@ -271,7 +271,7 @@ b8 CharacterController::canResizeCustomShapeScale(in PhysicsWorld world, in Vect
     return this.probeResizeClearance(world, testDef, testPos);
 }
 
-b8 CharacterController::trySetCustomShapeScale(mut PhysicsWorld world, in VectorSingle newScale){
+b8 CharacterController::trySetCustomShapeScale(mut PhysicsWorld world, const VectorSingle newScale){
     if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
         return false;
     if(!IsFinite(newScale.xyz))
@@ -297,7 +297,7 @@ b8 CharacterController::trySetCustomShapeScale(mut PhysicsWorld world, in Vector
     return true;
 }
 
-b8 CharacterController::trySetShapeDimensions(mut PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight){
+b8 CharacterController::trySetShapeDimensions(mut PhysicsWorld world, const f32 newRadius, const f32 newHalfHeight){
     if(this.def.shapeType == CharacterShapeType::Box)
         return false;
     if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
@@ -334,7 +334,7 @@ b8 CharacterController::trySetShapeDimensions(mut PhysicsWorld world, in f32 new
     return true;
 }
 
-b8 CharacterController::trySetBoxHalfExtents(mut PhysicsWorld world, in VectorSingle newHalfExtents){
+b8 CharacterController::trySetBoxHalfExtents(mut PhysicsWorld world, const VectorSingle newHalfExtents){
     if(this.def.shapeType != CharacterShapeType::Box)
         return false;
     if(!IsFinite(newHalfExtents.xyz))

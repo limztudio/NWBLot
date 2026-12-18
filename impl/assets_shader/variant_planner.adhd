@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-String ShaderVariantDiagnosticLabel(in StringView owner, in Optional<Name> stage){
+String ShaderVariantDiagnosticLabel(const StringView owner, const Optional<Name> stage){
     String label(owner);
     if(stage.has_value()){
         label.append(" [");
@@ -19,7 +19,7 @@ String ShaderVariantDiagnosticLabel(in StringView owner, in Optional<Name> stage
     return label;
 }
 
-b8 CheckShaderVariantSignature(in StringView owner, in Optional<Name> stage, in StringView signature, in ShaderDefineMap defines){
+b8 CheckShaderVariantSignature(const StringView owner, const Optional<Name> stage, const StringView signature, const ShaderDefineMap defines){
     if(signature.empty() || (signature == s_ShaderDefaultVariantText && defines.empty()))
         return true;
     if(signature == s_ShaderDefaultVariantText || defines.empty()){
@@ -39,7 +39,7 @@ b8 CheckShaderVariantSignature(in StringView owner, in Optional<Name> stage, in 
         const b8 known = defines.contains(key);
         b8 found = false;
         if(known){
-            for(in String candidate : defines.at(key).values){
+            for(const String candidate : defines.at(key).values){
                 if(candidate == value){
                     found = true;
                     break;
@@ -55,10 +55,10 @@ b8 CheckShaderVariantSignature(in StringView owner, in Optional<Name> stage, in 
     return ValidateVariantSignatureSeenCount(ShaderVariantDiagnosticLabel(owner, stage), signature, seen.size(), defines.size());
 }
 
-Expected<String> BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
+Expected<String> BuildCanonicalShaderVariantName(const ShaderDefineCombo combo){
     Vector<ShaderVariantAssignment> assignments;
     assignments.reserve(combo.size());
-    for(in auto define : combo){
+    for(const auto define : combo){
         ShaderVariantAssignment assignment;
         assignment.key = define.first;
         assignment.value = define.second;
@@ -72,7 +72,7 @@ Expected<String> BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
     return result;
 }
 
-u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signature, in u64 dependency, in u64 compiler, in StringView buildConfiguration, in b8 emitDebugInfo){
+u64 ComputeShaderSourceChecksum(const ShaderCookEntry entry, const StringView signature, const u64 dependency, const u64 compiler, const StringView buildConfiguration, const b8 emitDebugInfo){
     ShaderSourceFingerprint fingerprint;
     u64 checksum = fingerprint.beginSourceChecksum(
         entry.name,
@@ -84,7 +84,7 @@ u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signatur
         signature
     );
     if(entry.implicitDefines.size() <= 1u){
-        for(in auto define : entry.implicitDefines){
+        for(const auto define : entry.implicitDefines){
             fingerprint.appendChecksumLine(define.first, checksum);
             fingerprint.appendChecksumLine(define.second, checksum);
         }
@@ -92,10 +92,10 @@ u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signatur
     else{
         Vector<StringView> keys;
         keys.reserve(entry.implicitDefines.size());
-        for(in auto define : entry.implicitDefines)
+        for(const auto define : entry.implicitDefines)
             keys.push_back(StringView(define.first));
-        SortSequence<StringView>(keys, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
-        for(in StringView key : keys){
+        SortSequence<StringView>(keys, lambda[](const StringView lhs, const StringView rhs) -> b8{ return lhs < rhs; });
+        for(const StringView key : keys){
             fingerprint.appendChecksumLine(key, checksum);
             fingerprint.appendChecksumLine(entry.implicitDefines.at(key), checksum);
         }
@@ -103,16 +103,16 @@ u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signatur
     return fingerprint.finalizeSourceChecksum(dependency, compiler, checksum);
 }
 
-Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(in ShaderDefineMap defines){
+Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(const ShaderDefineMap defines){
     Vector<ShaderDefineCombo> combinations;
     AppendArenaElement<ShaderDefineCombo>(combinations);
     Vector<StringView> names;
     names.reserve(defines.size());
-    for(in auto define : defines)
+    for(const auto define : defines)
         names.push_back(StringView(define.first));
-    SortSequence<StringView>(names, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
-    for(in StringView name : names){
-        in Vector<String> values = defines.at(name).values;
+    SortSequence<StringView>(names, lambda[](const StringView lhs, const StringView rhs) -> b8{ return lhs < rhs; });
+    for(const StringView name : names){
+        const borrow Vector<String> values = defines.at(name).values;
         if(values.empty()){
             combinations.clear();
             return combinations;
@@ -140,7 +140,7 @@ Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(in ShaderDefi
                     next.swap(combo);
                 else{
                     next.reserve(defines.size());
-                    for(in auto existing : combo){
+                    for(const auto existing : combo){
                         if(!next.try_emplace(existing.first, existing.second).second){
                             assert(false);
                             return MakeUnexpected(Failure());
@@ -159,17 +159,17 @@ Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(in ShaderDefi
 }
 
 b8 MergeAndSortShaderDefines(
-    in StringView ownerLabel,
-    in StringView shaderName,
-    in ShaderDefineCombo defines,
-    in HashMap<String, String> implicitDefines,
+    const StringView ownerLabel,
+    const StringView shaderName,
+    const ShaderDefineCombo defines,
+    const HashMap<String, String> implicitDefines,
     mut Vector<ShaderMacroDefinition> outArguments
 ){
     ShaderDefineCombo merged;
     merged.reserve(defines.size() + implicitDefines.size());
-    for(in auto define : defines)
+    for(const auto define : defines)
         merged.insert_or_assign(define.first, define.second);
-    for(in auto define : implicitDefines)
+    for(const auto define : implicitDefines)
         merged.insert_or_assign(StringView(define.first), StringView(define.second));
     if(merged.size() > cast<usize>(u32.max)){
         error("{}: entry '{}' has too many merged defines for shader compilation", ownerLabel, shaderName);
@@ -177,13 +177,13 @@ b8 MergeAndSortShaderDefines(
     }
     outArguments.clear();
     outArguments.reserve(merged.size());
-    for(in auto define : merged){
+    for(const auto define : merged){
         ShaderMacroDefinition macro;
         macro.name = define.first;
         macro.value = define.second;
         outArguments.push_back(macro);
     }
-    SortSequence<ShaderMacroDefinition>(outArguments, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{
+    SortSequence<ShaderMacroDefinition>(outArguments, lambda[](const ShaderMacroDefinition lhs, const ShaderMacroDefinition rhs) -> b8{
         return lhs.name < rhs.name;
     });
     return true;

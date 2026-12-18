@@ -4,7 +4,7 @@
 
 const Name s_AssetGathererArena = "pipeline/asset_gatherer";
 
-b8 ValidateAssetGathererOutputDirectory(in b8 hasOutputDirectory){
+b8 ValidateAssetGathererOutputDirectory(const b8 hasOutputDirectory){
     if(!hasOutputDirectory){
         error("AssetGatherer: output directory is empty");
         return false;
@@ -12,11 +12,11 @@ b8 ValidateAssetGathererOutputDirectory(in b8 hasOutputDirectory){
     return true;
 }
 
-u64 ComputeGatheredPayloadHash(in Span<u8> payload){
+u64 ComputeGatheredPayloadHash(const Span<u8> payload){
     return UpdateFnv64(s_Fnv64OffsetBasis, payload);
 }
 
-b8 AreGatheredAssetPayloadsIdentical(in Span<u8> lhs, in Span<u8> rhs){
+b8 AreGatheredAssetPayloadsIdentical(const Span<u8> lhs, const Span<u8> rhs){
     return BytesMatch(lhs, rhs);
 }
 

@@ -14,10 +14,10 @@
 
 
 void UpdateCsgFrameReceiverCacheSignature(
-    in MeshSystem meshSystem,
-    in CsgSnapshotIdentityBuilder builder,
-    in EntityID entity,
-    in CsgReceiverSettings receiver,
+    const MeshSystem meshSystem,
+    const CsgSnapshotIdentityBuilder builder,
+    const EntityID entity,
+    const CsgReceiverSettings receiver,
     mut World world,
     mut u64 inOutHash,
     mut b8 inOutCacheable
@@ -35,14 +35,14 @@ void UpdateCsgFrameReceiverCacheSignature(
     VectorSingle rotation(0.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle scale(0.0f, 0.0f, 0.0f, 0.0f);
     if(hasRenderer){
-        in RendererComponent renderer = borrowedRenderer.value();
+        const RendererComponent renderer = borrowedRenderer.value();
         visible = renderer.visible;
         material = renderer.material.name();
     }
     if(hasMesh)
         mesh = borrowedMesh.value().mesh.name();
     if(hasTransform){
-        in TransformComponent transform = borrowedTransform.value();
+        const TransformComponent transform = borrowedTransform.value();
         position = VectorSingle(transform.position);
         rotation = VectorSingle(transform.rotation);
         scale = VectorSingle(transform.scale);
@@ -52,16 +52,16 @@ void UpdateCsgFrameReceiverCacheSignature(
 }
 
 void UpdateCsgFrameCutterCacheSignature(
-    in EntityID entity,
-    in CsgCutterComponent cutter,
-    in CsgSnapshotIdentityBuilder builder,
+    const EntityID entity,
+    const CsgCutterComponent cutter,
+    const CsgSnapshotIdentityBuilder builder,
     mut World world,
     mut u64 inOutHash
 ){
     if(cutter.syncFromTransform){
         const Optional<mut TransformComponent> borrowedTransform = world.borrowComponent<TransformComponent>(entity);
         if(borrowedTransform.has_value()){
-            in TransformComponent xf = borrowedTransform.value();
+            const TransformComponent xf = borrowedTransform.value();
             if(IsFastAnalyticCsgCutterTransform(xf)){
                 builder.updateCsgFrameStateCutterTransformSignature(entity, cutter, VectorSingle(xf.position), VectorSingle(xf.rotation), VectorSingle(xf.scale), inOutHash);
                 return;
@@ -76,7 +76,7 @@ void UpdateCsgFrameCutterCacheSignature(
     builder.updateCsgFrameStateCutterSignature(entity, cutter, MatrixSingle(cutter.worldToShape), MatrixSingle(cutter.shapeToWorld), inOutHash);
 }
 
-Expected<CsgFrameStateCacheSignature> BuildCsgFrameCacheSignature(mut World world, in CsgShapeRegistry registry, in MeshSystem meshSystem){
+Expected<CsgFrameStateCacheSignature> BuildCsgFrameCacheSignature(mut World world, const CsgShapeRegistry registry, const MeshSystem meshSystem){
     if(world.view<SkinnedCsgMeshComponent>().candidateCount() > 0u)
         return MakeUnexpected(Failure());
 
@@ -84,11 +84,11 @@ Expected<CsgFrameStateCacheSignature> BuildCsgFrameCacheSignature(mut World worl
     signature.shapeRegistryRevision = registry.revision();
     u64 hash = s_Fnv64OffsetBasis;
     CsgSnapshotIdentityBuilder builder;
-    for(in auto row : world.view<CsgCutterComponent>())
+    for(const auto row : world.view<CsgCutterComponent>())
         UpdateCsgFrameCutterCacheSignature(Get<0>(row), Get<1>(row), builder, world, hash);
 
     b8 cacheable = true;
-    for(in auto row : world.view<StaticCsgMeshComponent>())
+    for(const auto row : world.view<StaticCsgMeshComponent>())
         UpdateCsgFrameReceiverCacheSignature(meshSystem, builder, Get<0>(row), Get<1>(row).asReceiver(), world, hash, cacheable);
     if(!cacheable)
         return MakeUnexpected(Failure());

@@ -19,19 +19,19 @@ const Name s_GpuScoringCrossClassTimingGraphicsToCompute = "tests/task_graph/cro
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 FragmentHasNullState(in TrackedResourceStateFragment fragment){
+b8 FragmentHasNullState(const TrackedResourceStateFragment fragment){
     return !fragment.borrowState().has_value();
 }
 
-b8 FragmentMatchesTrackedState(in TrackedResourceStateFragment fragment, in TrackedStates states, in usize index){
-    const Optional<in TrackedCompiledResourceState> state = fragment.borrowState();
+b8 FragmentMatchesTrackedState(const TrackedResourceStateFragment fragment, const TrackedStates states, const usize index){
+    const Optional<const TrackedCompiledResourceState> state = fragment.borrowState();
     if(index >= states.size() || !state.has_value())
         return false;
-    in TrackedCompiledResourceState value = state.value();
+    const TrackedCompiledResourceState value = state.value();
     return SameAddress(value, states[index]);
 }
 
-void SeedFragmentWithFirstState(in TrackedStates states, mut TrackedStateFragments fragments){
+void SeedFragmentWithFirstState(const TrackedStates states, mut TrackedStateFragments fragments){
     TrackedResourceStateFragment seed;
     seed.setState(states[0u]);
     seed.stateIndex = 0u;
@@ -43,28 +43,28 @@ void SeedFragmentWithFirstState(in TrackedStates states, mut TrackedStateFragmen
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 GpuScoringSaturateReferenceTerm(in u64 value){
+i32 GpuScoringSaturateReferenceTerm(const u64 value){
     if(value > cast<u64>(i32.max))
         return i32.max;
     return cast<i32>(value);
 }
 
-b8 GpuScoringRowIgnored(in usize row, in usize offset, in usize count){
+b8 GpuScoringRowIgnored(const usize row, const usize offset, const usize count){
     return row >= offset && row - offset < count;
 }
 
 void GpuScoringExpectScores(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuTaskGraphAnalysis analysis,
-    in AssignmentGraphicsVector assignments,
-    in U32GraphicsVector assignmentIndices,
-    in GpuPhysicalQueueTopology topology,
-    in Span<GpuPhysicalQueueInfo> queues,
-    in GpuTaskSchedulingReachability reachability,
-    in GpuTaskQueueScoringData scoringData,
-    in Span<u64> costs,
-    in Array<Array<b8, 8>, 8> reachable,
-    in Array<Array<usize, 2>, 5> ignoredRanges
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuTaskGraphAnalysis analysis,
+    const AssignmentGraphicsVector assignments,
+    const U32GraphicsVector assignmentIndices,
+    const GpuPhysicalQueueTopology topology,
+    const Span<GpuPhysicalQueueInfo> queues,
+    const GpuTaskSchedulingReachability reachability,
+    const GpuTaskQueueScoringData scoringData,
+    const Span<u64> costs,
+    const Array<Array<b8, 8>, 8> reachable,
+    const Array<Array<usize, 2>, 5> ignoredRanges
 ){
     u64 totalCost = 0u;
     for(usize row = 0u; row < assignments.size(); ++row)
@@ -229,7 +229,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
     ignoredRanges[4u][0u] = 0u;
     ignoredRanges[4u][1u] = s_GpuScoringTaskCount;
 
-    for(in b8 hasDependencies : dependencyCases){
+    for(const b8 hasDependencies : dependencyCases){
         const ScopedTestTrace trace = ScopedTestTrace(hasDependencies);
         TestArena testArena = TestArena();
         TestScratchArena scratch = TestScratchArena(s_GpuCaseTaskGpuQueueScoring);
@@ -399,7 +399,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         Array<usize, 2> offQueueRows = Array<usize, 2>();
         offQueueRows[0u] = 0u;
         offQueueRows[1u] = 3u;
-        for(in usize row : offQueueRows){
+        for(const usize row : offQueueRows){
             scoringData.updateAssignmentLoads(assignments[row].task, assignments[row].queue, queues[1u].id);
             assignments[row].queue = queues[1u].id;
             GpuScoringExpectScores(
@@ -421,7 +421,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         scoringData.rebuildAssignmentLoads(emptyAssignments, topology);
         EXPECT_TRUE(emptyAssignments.empty());
         EXPECT_EQ(scoringData.totalAssignedCost, 0u);
-        for(in GpuPhysicalQueueInfo queue : queues)
+        for(const GpuPhysicalQueueInfo queue : queues)
             EXPECT_EQ(scoringData.assignedQueueLoad(queue.id), 0u);
         scoringData.rebuildAssignmentLoads(assignments, topology);
         GpuScoringExpectScores(
@@ -917,7 +917,7 @@ void VerifyGpuScoring_RejectsInvalidGraphOwnedTimingPolicy(){
     EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
 }
 
-void GpuScoringRunCrossClassTimingRouteCase(in b8 staticCompute){
+void GpuScoringRunCrossClassTimingRouteCase(const b8 staticCompute){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
 
     TestArena testArena = TestArena();
@@ -1222,9 +1222,9 @@ void VerifyGpuScoring_CrossClassTimingCalibrationPreservesStaticBaselineAndHonor
 }
 
 void GpuScoringRunRejectedCrossClassCase(
-    in b8 allowCrossClassRouting,
-    in b8 allowCrossFamilyRouting,
-    in b8 requireGraphicsCapability
+    const b8 allowCrossClassRouting,
+    const b8 allowCrossFamilyRouting,
+    const b8 requireGraphicsCapability
 ){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
 
@@ -1631,20 +1631,20 @@ GpuGraphResourceId GpuScoringOtherBufferId(){
     return MakeGpuResourceId(1u, 1u);
 }
 
-GpuTaskGraphResourceView GpuScoringResourceView(in GpuGraphResourceId id, in GpuGraphResourceTypeEnum resourceType){
+GpuTaskGraphResourceView GpuScoringResourceView(const GpuGraphResourceId id, const GpuGraphResourceTypeEnum resourceType){
     GpuTaskGraphResourceView view = GpuTaskGraphResourceView();
     view.id = id;
     view.type = resourceType;
     return view;
 }
 
-GpuTaskResourceRange GpuScoringBufferRange(in u64 offset, in u64 size){
+GpuTaskResourceRange GpuScoringBufferRange(const u64 offset, const u64 size){
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.bufferRange = BufferRange(offset, size);
     return range;
 }
 
-ExpectedBufferFragment GpuScoringExpectedFragment(in usize stateIndex, in u64 offset, in u64 size){
+ExpectedBufferFragment GpuScoringExpectedFragment(const usize stateIndex, const u64 offset, const u64 size){
     ExpectedBufferFragment fragment = ExpectedBufferFragment();
     fragment.stateIndex = stateIndex;
     fragment.offset = offset;
@@ -1655,9 +1655,9 @@ ExpectedBufferFragment GpuScoringExpectedFragment(in usize stateIndex, in u64 of
 void GpuScoringAppendBufferState(
     mut TrackedStates states,
     mut TrackedResourceStateHistory history,
-    in GpuGraphResourceId resource,
-    in u64 offset,
-    in u64 size
+    const GpuGraphResourceId resource,
+    const u64 offset,
+    const u64 size
 ){
     TrackedCompiledResourceState state = TrackedCompiledResourceState();
     state.resource = resource;
@@ -1672,9 +1672,9 @@ void GpuScoringAppendBufferState(
 }
 
 void GpuScoringExpectBufferFragments(
-    in TrackedStateFragments fragments,
-    in TrackedStates states,
-    in Span<ExpectedBufferFragment> expected
+    const TrackedStateFragments fragments,
+    const TrackedStates states,
+    const Span<ExpectedBufferFragment> expected
 ){
     ASSERT_EQ(fragments.size(), expected.size());
     for(usize index = 0u; index < expected.size(); ++index){
@@ -1937,7 +1937,7 @@ void VerifyGpuScoring_IndexedHistoryRejectsForeignGenerationAndInvalidResourcesW
     invalidIds[0u] = MakeGpuResourceId(2u, 0u);
     invalidIds[1u] = MakeGpuResourceId(1u, 2u);
     invalidIds[2u] = GpuGraphResourceId();
-    for(in GpuGraphResourceId invalid : invalidIds){
+    for(const GpuGraphResourceId invalid : invalidIds){
         state.resource = invalid;
         EXPECT_FALSE(history.append(state));
         EXPECT_EQ(states.size(), 1u);
@@ -2022,7 +2022,7 @@ void VerifyGpuScoring_LatestCoveredRangeNormalizesInactiveDimensionsAndPreserves
     types[1u] = GpuGraphResourceType::Texture;
     const GpuGraphResourceId buffer = GpuScoringBufferId();
     const GpuGraphResourceId otherBuffer = GpuScoringOtherBufferId();
-    for(in GpuGraphResourceTypeEnum resourceType : types){
+    for(const GpuGraphResourceTypeEnum resourceType : types){
         const ScopedTestTrace trace = ScopedTestTrace(resourceType);
         TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
         TrackedStates states = TrackedStates(scratch.scratchArena);

@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Timer SmokeTimerAddMs(in Timer begin, in i64 milliseconds){
+Timer SmokeTimerAddMs(const Timer begin, const i64 milliseconds){
     return TimerAddMS(begin, milliseconds);
 }
 

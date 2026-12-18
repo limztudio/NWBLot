@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> ResolveMappedDisplayByte(in Span<EditCaretMapping> stops, in usize committedByte){
+Expected<usize> ResolveMappedDisplayByte(const Span<EditCaretMapping> stops, const usize committedByte){
     const Optional<usize> idx = TryFindLowerBoundCommittedByteIndex<EditCaretMapping>(stops, committedByte);
     if(idx.has_value())
         return stops[idx.value()].displayByte;
@@ -23,8 +23,8 @@ class EditBoxSnapshotSizes{
 
 class EditBoxSnapshotBuilder{
     private Expected<EditBoxSnapshotSizes> resolveSizes(
-        in usize committedBytes,
-        in EditCompositionView composition
+        const usize committedBytes,
+        const EditCompositionView composition
     )const{
         EditBoxSnapshotSizes sizes = EditBoxSnapshotSizes();
         if(composition.active){
@@ -37,7 +37,7 @@ class EditBoxSnapshotBuilder{
         return sizes;
     }
 
-    private EditCaretMapping makeCaretMapping(in usize committedByte, in usize displayByte)const{
+    private EditCaretMapping makeCaretMapping(const usize committedByte, const usize displayByte)const{
         EditCaretMapping item = EditCaretMapping();
         item.committedByte = committedByte;
         item.displayByte = displayByte;
@@ -45,10 +45,10 @@ class EditBoxSnapshotBuilder{
     }
 
     private b8 appendMaskedCluster(
-        in StringView source,
-        in usize clusterStart,
-        in StringView maskUtf8,
-        in EditTextMode textMode,
+        const StringView source,
+        const usize clusterStart,
+        const StringView maskUtf8,
+        const EditTextMode textMode,
         mut String outDisplay
     )const{
         StringView piece = maskUtf8;
@@ -61,10 +61,10 @@ class EditBoxSnapshotBuilder{
     }
 
     private Expected<usize> buildInto(
-        in StringView committed,
-        in Span<usize> graphemeBoundaries,
-        in EditCompositionView composition,
-        in EditTextMode textMode,
+        const StringView committed,
+        const Span<usize> graphemeBoundaries,
+        const EditCompositionView composition,
+        const EditTextMode textMode,
         mut String outDisplay,
         mut Vector<EditCaretMapping> outStops
     )const{
@@ -85,7 +85,7 @@ class EditBoxSnapshotBuilder{
             return MakeUnexpected(Failure());
         outStops.clear();
         outStops.reserve(graphemeBoundaries.size() + 1u);
-        for(in usize boundary : graphemeBoundaries){
+        for(const usize boundary : graphemeBoundaries){
             if(!composition.active || boundary <= composition.replacementStart)
                 outStops.push_back(this.makeCaretMapping(boundary, boundary));
             if(composition.active && boundary >= composition.replacementEnd)
@@ -95,11 +95,11 @@ class EditBoxSnapshotBuilder{
     }
 
     private b8 buildMaskedInto(
-        in StringView committed,
-        in Span<usize> graphemeBoundaries,
-        in EditCompositionView composition,
-        in EditTextMode textMode,
-        in u32 maskCodePoint,
+        const StringView committed,
+        const Span<usize> graphemeBoundaries,
+        const EditCompositionView composition,
+        const EditTextMode textMode,
+        const u32 maskCodePoint,
         mut String outDisplay,
         mut Vector<EditCaretMapping> outStops,
         mut Vector<EditPreeditClause> outPreeditClauses,
@@ -123,7 +123,7 @@ class EditBoxSnapshotBuilder{
         outStops.reserve(graphemeBoundaries.size() + 1u);
         b8 hasPrevPrefix = false;
         usize prevPrefix = 0u;
-        for(in usize boundary : graphemeBoundaries){
+        for(const usize boundary : graphemeBoundaries){
             if(composition.active && boundary > composition.replacementStart)
                 break;
             if(hasPrevPrefix && !this.appendMaskedCluster(committed, prevPrefix, StringView(maskUtf8), textMode, outDisplay))
@@ -174,7 +174,7 @@ class EditBoxSnapshotBuilder{
             if(!composition.clauses.empty()){
                 outPreeditClauses.reserve(composition.clauses.size());
                 usize prevMappedEnd = outPreeditBegin;
-                for(in EditPreeditClause clause : composition.clauses){
+                for(const EditPreeditClause clause : composition.clauses){
                     usize mappedBegin = outPreeditEnd;
                     usize mappedEnd = prevMappedEnd;
                     for(usize index = 1u; index < preeditBoundaries.size(); ++index){
@@ -182,7 +182,7 @@ class EditBoxSnapshotBuilder{
                         const usize segEnd = preeditBoundaries[index];
                         if(segEnd <= clause.beginByte || segStart >= clause.endByte)
                             continue;
-                        in EditBoxRange dispRange = clusterDisplayRanges[index - 1u];
+                        const EditBoxRange dispRange = clusterDisplayRanges[index - 1u];
                         mappedBegin = Min(mappedBegin, dispRange.begin);
                         mappedEnd = Max(mappedEnd, dispRange.end);
                     }
@@ -199,7 +199,7 @@ class EditBoxSnapshotBuilder{
             }
             b8 hasPrevSuffix = false;
             usize prevSuffix = 0u;
-            for(in usize boundary : graphemeBoundaries){
+            for(const usize boundary : graphemeBoundaries){
                 if(boundary < composition.replacementEnd)
                     continue;
                 if(!hasPrevSuffix){
@@ -222,11 +222,11 @@ class EditBoxSnapshotBuilder{
     }
 
     private void resolveRanges(
-        in EditCompositionView composition,
-        in usize preeditBytes,
-        in usize modelSelectionStart,
-        in usize modelSelectionEnd,
-        in usize modelCaret,
+        const EditCompositionView composition,
+        const usize preeditBytes,
+        const usize modelSelectionStart,
+        const usize modelSelectionEnd,
+        const usize modelCaret,
         mut EditBoxRange outPreedit,
         mut EditBoxRange outReplacement,
         mut EditBoxRange outSelection,
@@ -252,16 +252,16 @@ class EditBoxSnapshotBuilder{
     }
 
     public b8 commit(
-        in StringView committed,
-        in Span<usize> graphemeBoundaries,
-        in EditCompositionView composition,
-        in EditTextMode textMode,
-        in usize selectionStart,
-        in usize selectionEnd,
-        in usize modelCaret,
-        in u64 modelRevision,
-        in b8 password,
-        in u32 maskCodePoint,
+        const StringView committed,
+        const Span<usize> graphemeBoundaries,
+        const EditCompositionView composition,
+        const EditTextMode textMode,
+        const usize selectionStart,
+        const usize selectionEnd,
+        const usize modelCaret,
+        const u64 modelRevision,
+        const b8 password,
+        const u32 maskCodePoint,
         mut String outDisplay,
         mut Vector<EditCaretMapping> outMapping,
         mut EditBoxRange outSelection,
@@ -313,7 +313,7 @@ class EditBoxSnapshotBuilder{
             AssignTriviallyCopyableVector(outMapping, Span<EditCaretMapping>(stops));
             outPreeditClauses.clear();
             outPreeditClauses.reserve(mappedClauses.size());
-            for(in EditPreeditClause clause : mappedClauses)
+            for(const EditPreeditClause clause : mappedClauses)
                 outPreeditClauses.push_back(clause);
             outComposing = composition.active;
             outPreedit = nextPreedit;
@@ -347,7 +347,7 @@ class EditBoxSnapshotBuilder{
         outPreeditClauses.clear();
         if(composition.active && !composition.clauses.empty()){
             outPreeditClauses.reserve(composition.clauses.size());
-            for(in EditPreeditClause clause : composition.clauses){
+            for(const EditPreeditClause clause : composition.clauses){
                 EditPreeditClause displayClause;
                 displayClause.beginByte = outPreedit.begin + clause.beginByte;
                 displayClause.endByte = outPreedit.begin + clause.endByte;

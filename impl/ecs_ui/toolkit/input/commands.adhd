@@ -116,11 +116,11 @@ class InputKeyBinding{
 }
 
 class InputSource{
-    public b8 operator==(in InputSource rhs)const{
+    public b8 operator==(const InputSource rhs)const{
         return this.device == rhs.device && this.control == rhs.control;
     }
 
-    public b8 operator!=(in InputSource rhs)const{
+    public b8 operator!=(const InputSource rhs)const{
         return this.device != rhs.device || this.control != rhs.control;
     }
 
@@ -143,7 +143,7 @@ class InputCommandIntent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidInputKeyBinding(in InputKeyBinding binding, in b8 validKey, in i32 modifierMask){
+b8 IsValidInputKeyBinding(const InputKeyBinding binding, const b8 validKey, const i32 modifierMask){
     return validKey
         && binding.command != InputCommand::None
         && binding.command <= s_InputCommandMax
@@ -152,12 +152,12 @@ b8 IsValidInputKeyBinding(in InputKeyBinding binding, in b8 validKey, in i32 mod
         && (binding.modifiers & binding.ignoredModifiers) == 0;
 }
 
-b8 InputKeyBindingsOverlap(in InputKeyBinding first, in InputKeyBinding second, in i32 modifierMask){
+b8 InputKeyBindingsOverlap(const InputKeyBinding first, const InputKeyBinding second, const i32 modifierMask){
     i32 common = modifierMask & ~(first.ignoredModifiers | second.ignoredModifiers);
     return first.key == second.key && ((first.modifiers ^ second.modifiers) & common) == 0;
 }
 
-InputCommandIntent ResolveInputKeyBinding(in Span<InputKeyBinding> bindings, in i32 key, in i32 modifiers, in b8 validKey, in i32 modifierMask, in i32 lockModifiers, in i32 shiftModifier){
+InputCommandIntent ResolveInputKeyBinding(const Span<InputKeyBinding> bindings, const i32 key, const i32 modifiers, const b8 validKey, const i32 modifierMask, const i32 lockModifiers, const i32 shiftModifier){
     InputCommandIntent result;
     if(!validKey || (modifiers & ~(modifierMask | lockModifiers)) != 0)
         return result;
@@ -175,7 +175,7 @@ InputCommandIntent ResolveInputKeyBinding(in Span<InputKeyBinding> bindings, in 
     return result;
 }
 
-b8 IsValidInputKeyCode(in i32 key){
+b8 IsValidInputKeyCode(const i32 key){
     return
         key == s_InputKeySpace || key == s_InputKeyApostrophe || (key >= s_InputKeyComma && key <= s_InputKeyNumber9)
         || key == s_InputKeySemicolon || key == s_InputKeyEqual || (key >= s_InputKeyA && key <= s_InputKeyRightBracket)
@@ -186,7 +186,7 @@ b8 IsValidInputKeyCode(in i32 key){
     ;
 }
 
-b8 ValidateInputKeyBindingProfile(in Span<InputKeyBinding> bindings, in i32 modifierMask){
+b8 ValidateInputKeyBindingProfile(const Span<InputKeyBinding> bindings, const i32 modifierMask){
     const usize count = bindings.size();
     if(count > s_InputMaxBindings)
         return false;
@@ -202,13 +202,13 @@ b8 ValidateInputKeyBindingProfile(in Span<InputKeyBinding> bindings, in i32 modi
 }
 
 InputKeyBinding MakeInputKeyBinding(
-    in i32 key,
-    in i32 modifiers,
-    in i32 ignoredModifiers,
-    in InputCommand command,
-    in InputSelectionPolicy selection,
-    in b8 edit,
-    in b8 allowText
+    const i32 key,
+    const i32 modifiers,
+    const i32 ignoredModifiers,
+    const InputCommand command,
+    const InputSelectionPolicy selection,
+    const b8 edit,
+    const b8 allowText
 ){
     InputKeyBinding binding;
     binding.key = key;

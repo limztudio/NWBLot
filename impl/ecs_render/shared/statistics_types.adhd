@@ -17,7 +17,7 @@ class StatisticsPendingReadback{
         this.token = QueueSubmissionToken();
     }
 
-    public StatisticsPendingReadback(in StatisticsReservationKey key, in QueueSubmissionToken token){
+    public StatisticsPendingReadback(const StatisticsReservationKey key, const QueueSubmissionToken token){
         this.key = key;
         this.token = token;
     }
@@ -27,7 +27,7 @@ class StatisticsPendingReadback{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<BufferHandle> CreateStatisticsReadbackBuffer(in usize counterByteSize, in Name debugName, mut GraphicsRuntime graphics){
+Expected<BufferHandle> CreateStatisticsReadbackBuffer(const usize counterByteSize, const Name debugName, mut GraphicsRuntime graphics){
     BufferDesc desc;
     desc.setByteSize(cast<u64>(counterByteSize));
     desc.setCpuAccess(CpuAccessMode::Read);

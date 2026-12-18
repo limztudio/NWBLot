@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AllFiniteOrNaNComponentF32Span(in Span<f32> vals){
+b8 AllFiniteOrNaNComponentF32Span(const Span<f32> vals){
     const usize n = vals.size();
     usize i = 0u;
     while(i + 4u <= n){
@@ -111,7 +111,7 @@ const u32 s_WorldCfgFlagEnableKinematicStaticContacts = 0x00200000u;
 
 
 class PhysicsComponentBinaryCodec{
-    private b8 validRigidBodyData(in RigidBodyComponent c)const{
+    private b8 validRigidBodyData(const RigidBodyComponent c)const{
         if(cast<u8>(c.type) > cast<u8>(BodyType::Dynamic))
             return false;
         if((cast<u32>(c.motionLocks) & ~cast<u32>(MotionLockFlags::All)) != 0u)
@@ -133,13 +133,13 @@ class PhysicsComponentBinaryCodec{
     }
 
     private b8 validCompoundSubShapeHeaderFields(
-        in CompoundSubShapeEntry sub,
-        in usize hullPointCount,
-        in usize meshVertexCount,
-        in usize meshIndexCount,
-        in usize heightfieldCount,
-        in usize heightfieldCellHoleByteCount,
-        in usize compoundSubShapeCount
+        const CompoundSubShapeEntry sub,
+        const usize hullPointCount,
+        const usize meshVertexCount,
+        const usize meshIndexCount,
+        const usize heightfieldCount,
+        const usize heightfieldCellHoleByteCount,
+        const usize compoundSubShapeCount
     )const{
         if(cast<u8>(sub.shapeType) >= cast<u8>(ShapeType::kCount))
             return false;
@@ -239,7 +239,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validCompoundSubShapeArrayFields(in CompoundSubShapeEntry sub, in u32 depth, in b8 validateChildren)const{
+    private b8 validCompoundSubShapeArrayFields(const CompoundSubShapeEntry sub, const u32 depth, const b8 validateChildren)const{
         if(depth >= 7u)
             return false;
         ShapeType effType = sub.shapeType;
@@ -276,7 +276,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validCompoundSubShapeDataWithDepth(in CompoundSubShapeEntry sub, in u32 depth)const{
+    private b8 validCompoundSubShapeDataWithDepth(const CompoundSubShapeEntry sub, const u32 depth)const{
         if(depth >= 7u)
             return false;
         if(!this.validCompoundSubShapeHeaderFields(
@@ -292,11 +292,11 @@ class PhysicsComponentBinaryCodec{
         return this.validCompoundSubShapeArrayFields(sub, depth, true);
     }
 
-    private b8 validCompoundSubShapeData(in CompoundSubShapeEntry sub)const{
+    private b8 validCompoundSubShapeData(const CompoundSubShapeEntry sub)const{
         return this.validCompoundSubShapeDataWithDepth(sub, 0u);
     }
 
-    private b8 compoundSubShapeSerializedBytesWithDepth(in CompoundSubShapeEntry sub, in u32 depth, mut usize outBytes)const{
+    private b8 compoundSubShapeSerializedBytesWithDepth(const CompoundSubShapeEntry sub, const u32 depth, mut usize outBytes)const{
         if(depth >= 7u)
             return false;
         outBytes = size_of<CompoundSubShapeEntryBinary>();
@@ -318,7 +318,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 appendCompoundSubShapeWithDepth(in CompoundSubShapeEntry sub, in u32 depth, mut Vector<u8> outPayload)const{
+    private b8 appendCompoundSubShapeWithDepth(const CompoundSubShapeEntry sub, const u32 depth, mut Vector<u8> outPayload)const{
         if(depth >= 7u)
             return false;
         if(
@@ -394,14 +394,14 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 deserializeCompoundSubShapeWithDepth(in Span<u8> payload, in u32 depth, mut usize inOutCursor, mut CompoundSubShapeEntry outSub)const{
+    private b8 deserializeCompoundSubShapeWithDepth(const Span<u8> payload, const u32 depth, mut usize inOutCursor, mut CompoundSubShapeEntry outSub)const{
         if(depth >= 7u)
             return false;
         outSub = CompoundSubShapeEntry();
         const Expected<CompoundSubShapeEntryBinary> res = ReadPOD<CompoundSubShapeEntryBinary>(payload, inOutCursor);
         if(!res.has_value())
             return false;
-        in CompoundSubShapeEntryBinary bin = res.value();
+        const CompoundSubShapeEntryBinary bin = res.value();
         if(
             bin.reserved0 != 0u
             || bin.reserved1 != 0u
@@ -483,21 +483,21 @@ class PhysicsComponentBinaryCodec{
     }
 
     private b8 validColliderEntryHeaderFields(
-        in ColliderShapeEntry e,
-        in usize chainPointCount,
-        in usize chainMaterialCount,
-        in usize chainMaterialAssetCount,
-        in usize chainSegmentMaterialIndexCount,
-        in usize hullPointCount,
-        in usize meshVertexCount,
-        in usize meshIndexCount,
-        in usize heightfieldCount,
-        in usize heightfieldMaterialCount,
-        in usize heightfieldMaterialAssetCount,
-        in usize heightfieldCellMaterialCount,
-        in usize heightfieldCellHoleByteCount,
-        in usize compoundSubShapeCount,
-        in usize sdfDistanceCount
+        const ColliderShapeEntry e,
+        const usize chainPointCount,
+        const usize chainMaterialCount,
+        const usize chainMaterialAssetCount,
+        const usize chainSegmentMaterialIndexCount,
+        const usize hullPointCount,
+        const usize meshVertexCount,
+        const usize meshIndexCount,
+        const usize heightfieldCount,
+        const usize heightfieldMaterialCount,
+        const usize heightfieldMaterialAssetCount,
+        const usize heightfieldCellMaterialCount,
+        const usize heightfieldCellHoleByteCount,
+        const usize compoundSubShapeCount,
+        const usize sdfDistanceCount
     )const{
         if(cast<u8>(e.shapeType) >= cast<u8>(ShapeType::kCount))
             return false;
@@ -665,7 +665,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validColliderEntryNonMaterialArrayFields(in ColliderShapeEntry e, in b8 validateSubShapes)const{
+    private b8 validColliderEntryNonMaterialArrayFields(const ColliderShapeEntry e, const b8 validateSubShapes)const{
         ShapeType effType = e.shapeType;
         if(e.shapeType == ShapeType::Scaled)
             effType = e.scaledChildType;
@@ -721,7 +721,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validColliderEntryData(in ColliderShapeEntry e)const{
+    private b8 validColliderEntryData(const ColliderShapeEntry e)const{
         if(!this.validColliderEntryHeaderFields(
             e,
             e.chainPoints.size(),
@@ -753,7 +753,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private usize colliderEntrySerializedBytes(in ColliderShapeEntry e)const{
+    private usize colliderEntrySerializedBytes(const ColliderShapeEntry e)const{
         usize bytes = size_of<ColliderShapeEntryHeaderBinary>()
             + e.hullPoints.size() * size_of<f32x4>()
             + e.meshVertices.size() * size_of<f32x4>()
@@ -776,8 +776,8 @@ class PhysicsComponentBinaryCodec{
         return bytes;
     }
 
-    private b8 validJointEntry(in JointEntry j)const{
-        in JointSettings s = j.settings;
+    private b8 validJointEntry(const JointEntry j)const{
+        const JointSettings s = j.settings;
         if(cast<u8>(s.type) >= cast<u8>(JointType::kCount) || s.sixDofAxes.size() != 6u)
             return false;
         if(cast<u8>(s.sixDofSwingLimitMode) >= cast<u8>(SixDofSwingLimitMode::kCount))
@@ -890,7 +890,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validJointData(in JointComponent j)const{
+    private b8 validJointData(const JointComponent j)const{
         if(!this.validJointEntry(j.primaryJoint))
             return false;
         for(usize i = 0u; i < j.extraJoints.size(); ++i){
@@ -900,7 +900,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 validWorldConfigData(in PhysicsWorldConfigComponent w)const{
+    private b8 validWorldConfigData(const PhysicsWorldConfigComponent w)const{
         if(cast<u8>(w.backendMode) > cast<u8>(PhysicsBackendMode::GpuPreferred))
             return false;
         if(!IsFinite(VectorSingle(w.gravity)))
@@ -914,14 +914,14 @@ class PhysicsComponentBinaryCodec{
         return w.restitutionThreshold >= 0.0f && w.hitEventThreshold >= 0.0f && w.fixedDeltaTime > 0.0f && w.subStepCount >= 1u && w.maxSubStepsPerFrame >= 1u && w.contactHertz > 0.0f && w.contactDampingRatio >= 0.0f && w.maxLinearVelocity > 0.0f && w.timeToSleep > 0.0f;
     }
 
-    public b8 validateRigidBody(in RigidBodyComponent c, in Name virtualPath)const{
+    public b8 validateRigidBody(const RigidBodyComponent c, const Name virtualPath)const{
         if(this.validRigidBodyData(c))
             return true;
         error("RigidBodyComponentAsset::validatePayload failed: invalid rigid body config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendRigidBodyValidated(in RigidBodyComponent c, mut Vector<u8> outBinary)const{
+    public b8 appendRigidBodyValidated(const RigidBodyComponent c, mut Vector<u8> outBinary)const{
         static_assert(size_of<RigidBodyComponentPayloadBinary>() == 192u && offset_of<RigidBodyComponentPayloadBinary>(reserved2) == 188u);
         const usize reqBytes = size_of<RigidBodyComponentPayloadBinary>();
         if(!CanAppendBytes(outBinary, reqBytes))
@@ -960,21 +960,21 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeRigidBody(in RigidBodyComponent c, mut Vector<u8> outPayload)const{
+    public b8 serializeRigidBody(const RigidBodyComponent c, mut Vector<u8> outPayload)const{
         if(!this.validRigidBodyData(c))
             return false;
         outPayload.clear();
         return this.appendRigidBodyValidated(c, outPayload);
     }
 
-    public Expected<RigidBodyComponent> deserializeRigidBody(in Span<u8> payload)const{
+    public Expected<RigidBodyComponent> deserializeRigidBody(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<RigidBodyComponentPayloadBinary> res = ReadPOD<RigidBodyComponentPayloadBinary>(payload, cursor);
         if(!res.has_value() || cursor != payload.size()){
             error("RigidBodyComponentAsset::loadComponentPayload failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in RigidBodyComponentPayloadBinary bin = res.value();
+        const RigidBodyComponentPayloadBinary bin = res.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & 0xfe00u) != 0u){
             error("RigidBodyComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1014,7 +1014,7 @@ class PhysicsComponentBinaryCodec{
         return c;
     }
 
-    private b8 appendColliderEntryUnchecked(in ColliderShapeEntry e, mut Vector<u8> outPayload)const{
+    private b8 appendColliderEntryUnchecked(const ColliderShapeEntry e, mut Vector<u8> outPayload)const{
         if(
             e.hullPoints.size() > cast<usize>(u32.max)
             || e.meshVertices.size() > cast<usize>(u32.max)
@@ -1169,12 +1169,12 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 deserializeColliderEntry(in Span<u8> payload, mut usize inOutCursor, mut ColliderShapeEntry outEntry)const{
+    private b8 deserializeColliderEntry(const Span<u8> payload, mut usize inOutCursor, mut ColliderShapeEntry outEntry)const{
         outEntry = ColliderShapeEntry();
         const Expected<ColliderShapeEntryHeaderBinary> hdrRes = ReadPOD<ColliderShapeEntryHeaderBinary>(payload, inOutCursor);
         if(!hdrRes.has_value())
             return false;
-        in ColliderShapeEntryHeaderBinary hdr = hdrRes.value();
+        const ColliderShapeEntryHeaderBinary hdr = hdrRes.value();
         if(
             hdr.reserved0 != 0u
             || hdr.reserved1 != 0u
@@ -1347,7 +1347,7 @@ class PhysicsComponentBinaryCodec{
         return this.validColliderEntryNonMaterialArrayFields(outEntry, false);
     }
 
-    public b8 validateCollider(in ColliderComponent c, in Name virtualPath)const{
+    public b8 validateCollider(const ColliderComponent c, const Name virtualPath)const{
         if(!this.validColliderEntryData(c.primaryShape)){
             error("ColliderComponentAsset::validatePayload failed: invalid primary collider entry for '{}'", virtualPath.resolvedText());
             return false;
@@ -1361,7 +1361,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 appendColliderValidated(in ColliderComponent c, mut Vector<u8> outBinary)const{
+    public b8 appendColliderValidated(const ColliderComponent c, mut Vector<u8> outBinary)const{
         if(c.extraShapes.size() > cast<usize>(u32.max))
             return false;
         ColliderComponentPayloadHeaderBinary rootHdr;
@@ -1388,7 +1388,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeCollider(in ColliderComponent c, mut Vector<u8> outPayload)const{
+    public b8 serializeCollider(const ColliderComponent c, mut Vector<u8> outPayload)const{
         outPayload.clear();
         if(c.extraShapes.size() > cast<usize>(u32.max))
             return false;
@@ -1405,14 +1405,14 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public Expected<ColliderComponent> deserializeCollider(in Span<u8> payload)const{
+    public Expected<ColliderComponent> deserializeCollider(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<ColliderComponentPayloadHeaderBinary> rootRes = ReadPOD<ColliderComponentPayloadHeaderBinary>(payload, cursor);
         if(!rootRes.has_value()){
             error("ColliderComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in ColliderComponentPayloadHeaderBinary rootHdr = rootRes.value();
+        const ColliderComponentPayloadHeaderBinary rootHdr = rootRes.value();
         if(rootHdr.reserved0 != 0u){
             error("ColliderComponentAsset::loadComponentPayload failed: non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1445,13 +1445,13 @@ class PhysicsComponentBinaryCodec{
         return c;
     }
 
-    private usize jointEntrySerializedBytes(in usize pathPointCount)const{
+    private usize jointEntrySerializedBytes(const usize pathPointCount)const{
         return size_of<JointComponentPayloadBinary>() + pathPointCount * size_of<f32x4>();
     }
 
-    private b8 appendJointEntryValidated(in JointEntry j, in u32 extraJointCount, mut Vector<u8> outBinary)const{
+    private b8 appendJointEntryValidated(const JointEntry j, const u32 extraJointCount, mut Vector<u8> outBinary)const{
         static_assert(size_of<JointComponentPayloadBinary>() == 768u && offset_of<JointComponentPayloadBinary>(reserved1) == 760u);
-        in JointSettings s = j.settings;
+        const JointSettings s = j.settings;
         if(j.pathPoints.size() > cast<usize>(u32.max) || s.sixDofAxes.size() != 6u)
             return false;
         JointComponentPayloadBinary bin;
@@ -1530,8 +1530,8 @@ class PhysicsComponentBinaryCodec{
     }
 
     private b8 deserializeJointEntryBody(
-        in Span<u8> payload,
-        in JointComponentPayloadBinary bin,
+        const Span<u8> payload,
+        const JointComponentPayloadBinary bin,
         mut usize inOutCursor,
         mut JointEntry outEntry
     )const{
@@ -1626,7 +1626,7 @@ class PhysicsComponentBinaryCodec{
     }
 
     private b8 deserializePrimaryJointEntry(
-        in Span<u8> payload,
+        const Span<u8> payload,
         mut usize inOutCursor,
         mut JointEntry outEntry,
         mut u32 outExtraJointCount
@@ -1636,13 +1636,13 @@ class PhysicsComponentBinaryCodec{
         const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
         if(!res.has_value())
             return false;
-        in JointComponentPayloadBinary bin = res.value();
+        const JointComponentPayloadBinary bin = res.value();
         outExtraJointCount = bin.extraJointCount;
         return this.deserializeJointEntryBody(payload, bin, inOutCursor, outEntry);
     }
 
     private b8 deserializeExtraJointEntry(
-        in Span<u8> payload,
+        const Span<u8> payload,
         mut usize inOutCursor,
         mut JointEntry outEntry
     )const{
@@ -1650,20 +1650,20 @@ class PhysicsComponentBinaryCodec{
         const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
         if(!res.has_value())
             return false;
-        in JointComponentPayloadBinary bin = res.value();
+        const JointComponentPayloadBinary bin = res.value();
         if(bin.extraJointCount != 0u)
             return false;
         return this.deserializeJointEntryBody(payload, bin, inOutCursor, outEntry);
     }
 
-    public b8 validateJoint(in JointComponent j, in Name virtualPath)const{
+    public b8 validateJoint(const JointComponent j, const Name virtualPath)const{
         if(this.validJointData(j))
             return true;
         error("JointComponentAsset::validatePayload failed: invalid joint parameters for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendJointValidated(in JointComponent j, mut Vector<u8> outBinary)const{
+    public b8 appendJointValidated(const JointComponent j, mut Vector<u8> outBinary)const{
         if(j.extraJoints.size() > cast<usize>(u32.max))
             return false;
         usize totalBytes = this.jointEntrySerializedBytes(j.primaryJoint.pathPoints.size());
@@ -1685,7 +1685,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeJoint(in JointComponent j, mut Vector<u8> outPayload)const{
+    public b8 serializeJoint(const JointComponent j, mut Vector<u8> outPayload)const{
         if(!this.validJointData(j))
             return false;
         outPayload.clear();
@@ -1696,7 +1696,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public Expected<JointComponent> deserializeJoint(in Span<u8> payload)const{
+    public Expected<JointComponent> deserializeJoint(const Span<u8> payload)const{
         usize cursor = 0u;
         JointComponent j;
         u32 extraCount = 0u;
@@ -1725,14 +1725,14 @@ class PhysicsComponentBinaryCodec{
         return j;
     }
 
-    public b8 validateWorldConfig(in PhysicsWorldConfigComponent w, in Name virtualPath)const{
+    public b8 validateWorldConfig(const PhysicsWorldConfigComponent w, const Name virtualPath)const{
         if(this.validWorldConfigData(w))
             return true;
         error("PhysicsWorldConfigComponentAsset::validatePayload failed: invalid config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendWorldConfigValidated(in PhysicsWorldConfigComponent w, mut Vector<u8> outBinary)const{
+    public b8 appendWorldConfigValidated(const PhysicsWorldConfigComponent w, mut Vector<u8> outBinary)const{
         static_assert(size_of<PhysicsWorldConfigComponentPayloadBinary>() == 272u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(contactCompliance) == 260u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3) == 264u);
         const usize reqBytes = size_of<PhysicsWorldConfigComponentPayloadBinary>();
         if(!CanAppendBytes(outBinary, reqBytes))
@@ -1783,21 +1783,21 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeWorldConfig(in PhysicsWorldConfigComponent w, mut Vector<u8> outPayload)const{
+    public b8 serializeWorldConfig(const PhysicsWorldConfigComponent w, mut Vector<u8> outPayload)const{
         if(!this.validWorldConfigData(w))
             return false;
         outPayload.clear();
         return this.appendWorldConfigValidated(w, outPayload);
     }
 
-    public Expected<PhysicsWorldConfigComponent> deserializeWorldConfig(in Span<u8> payload)const{
+    public Expected<PhysicsWorldConfigComponent> deserializeWorldConfig(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<PhysicsWorldConfigComponentPayloadBinary> res = ReadPOD<PhysicsWorldConfigComponentPayloadBinary>(payload, cursor);
         if(!res.has_value() || cursor != payload.size()){
             error("PhysicsWorldConfigComponentAsset::loadComponentPayload failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in PhysicsWorldConfigComponentPayloadBinary bin = res.value();
+        const PhysicsWorldConfigComponentPayloadBinary bin = res.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved3 != 0u || (bin.flags & 0xffc00000u) != 0u){
             error("PhysicsWorldConfigComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1849,11 +1849,11 @@ class PhysicsComponentBinaryCodec{
         return w;
     }
 
-    public b8 validatePhysicsParent(in PhysicsParentComponent p, in Name virtualPath)const{
+    public b8 validatePhysicsParent(const PhysicsParentComponent p, const Name virtualPath)const{
         return true;
     }
 
-    public b8 appendPhysicsParentValidated(in PhysicsParentComponent p, mut Vector<u8> outBinary)const{
+    public b8 appendPhysicsParentValidated(const PhysicsParentComponent p, mut Vector<u8> outBinary)const{
         static_assert(size_of<PhysicsParentComponentPayloadBinary>() == 72u && offset_of<PhysicsParentComponentPayloadBinary>(reserved2) == 68u);
         if(!CanAppendBytes(outBinary, size_of<PhysicsParentComponentPayloadBinary>()))
             return false;
@@ -1868,19 +1868,19 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializePhysicsParent(in PhysicsParentComponent p, mut Vector<u8> outPayload)const{
+    public b8 serializePhysicsParent(const PhysicsParentComponent p, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendPhysicsParentValidated(p, outPayload);
     }
 
-    public Expected<PhysicsParentComponent> deserializePhysicsParent(in Span<u8> payload)const{
+    public Expected<PhysicsParentComponent> deserializePhysicsParent(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<PhysicsParentComponentPayloadBinary> res = ReadPOD<PhysicsParentComponentPayloadBinary>(payload, cursor);
         if(!res.has_value() || cursor != payload.size()){
             error("PhysicsParentComponentAsset::loadComponentPayload failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in PhysicsParentComponentPayloadBinary bin = res.value();
+        const PhysicsParentComponentPayloadBinary bin = res.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & 0xfcu) != 0u){
             error("PhysicsParentComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());

@@ -36,9 +36,9 @@ extern class TimingScopeId{
 [cpp_name("::NWB::Core::Perf::TimingSink")]
 extern class TimingSink{
     b8 enabled()const;
-    void publishFrame(in u64 frameIndex);
-    void recordSample(in TimingScopeId scope, in f64 seconds, in u64 frameIndex);
-    Expected<TimingScopeId> registerScope(in Name scopeName);
+    void publishFrame(const u64 frameIndex);
+    void recordSample(const TimingScopeId scope, const f64 seconds, const u64 frameIndex);
+    Expected<TimingScopeId> registerScope(const Name scopeName);
 };
 
 [cpp_name("::NWB::Core::Perf::TimingStats")]

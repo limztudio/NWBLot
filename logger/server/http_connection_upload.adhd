@@ -15,7 +15,7 @@ enum<u8> ServerUploadKind{
     kCount
 }
 
-b8 CanAppendConnectionUploadBytes(in usize currentSize, in usize appendSize){
+b8 CanAppendConnectionUploadBytes(const usize currentSize, const usize appendSize){
     return appendSize <= usize.max - currentSize;
 }
 

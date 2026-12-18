@@ -12,15 +12,15 @@
 class NarrowphaseBulletToiPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 maxPairs,
-        in f32 linearSlop,
-        in GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
-        in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-        in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-        in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-        in GpuRawBuffer geomArena,
-        in GpuBuffer<GpuPhysicsToiCounters> counters,
+        const u32 maxPairs,
+        const f32 linearSlop,
+        const GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
+        const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+        const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+        const GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        const GpuRawBuffer geomArena,
+        const GpuBuffer<GpuPhysicsToiCounters> counters,
         mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

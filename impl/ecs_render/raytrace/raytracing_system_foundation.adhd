@@ -92,8 +92,8 @@ class RayTracingSceneGatherScratch : NoCopy{
 class ShadowVisibilityRenderOptions{
     public b8 splitSoftTransparentFold = false;
     public b8 splitOpaqueSoftResolve = false;
-    public Optional<in GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan;
-    public Optional<in LightSpaceShadowSnapshot> lightSpace;
+    public Optional<const GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan;
+    public Optional<const LightSpaceShadowSnapshot> lightSpace;
 }
 
 class SoftShadowSplitTaskContext{
@@ -109,7 +109,7 @@ class SoftShadowSplitTaskContext{
     public mut b8 transparentTraceProduced;
 
     public SoftShadowSplitTaskContext(
-        in DeferredLightingGraphResources deferredLightingResources,
+        const DeferredLightingGraphResources deferredLightingResources,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming,
@@ -137,19 +137,19 @@ class SoftShadowSplitTaskContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 RequestedShadowReceiverResolutionFactor(in ShadowReceiverResolution receiverResolution){
+u32 RequestedShadowReceiverResolutionFactor(const ShadowReceiverResolution receiverResolution){
     return cast<u32>(receiverResolution);
 }
 
-b8 IsShadowVisibilitySoftwareResourcesPreflighted(in b8 traceResourcesPreflighted, in b8 hardwareSupported){
+b8 IsShadowVisibilitySoftwareResourcesPreflighted(const b8 traceResourcesPreflighted, const b8 hardwareSupported){
     return traceResourcesPreflighted && !hardwareSupported;
 }
 
-b8 RequiresSurfelResourceInitialization(in b8 surfelEnabled, in b8 surfelResourcesNeedClear){
+b8 RequiresSurfelResourceInitialization(const b8 surfelEnabled, const b8 surfelResourcesNeedClear){
     return surfelEnabled && surfelResourcesNeedClear;
 }
 
-b8 PreparedTraversalStorageMatchesCurrent(in b8 sceneBvhStorageMatches, in b8 shadowMaterialContextStorageMatches){
+b8 PreparedTraversalStorageMatchesCurrent(const b8 sceneBvhStorageMatches, const b8 shadowMaterialContextStorageMatches){
     return sceneBvhStorageMatches && shadowMaterialContextStorageMatches;
 }
 

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-LocalRayHit RayCastSphere(in SphereShape sphere, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
+LocalRayHit RayCastSphere(const SphereShape sphere, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction){
     LocalRayHit hit;
     const VectorSingle c = TransformPointValues(xfPos, xfRot, VectorSingle(sphere.centerRadius, 0.0f));
     f32 t = 0.0f;
@@ -21,12 +21,12 @@ LocalRayHit RayCastSphere(in SphereShape sphere, in VectorSingle xfPos, in Vecto
 }
 
 LocalRayHit RayCastCapsule(
-    in CapsuleShape capsule,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction
+    const CapsuleShape capsule,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction
 ){
     LocalRayHit hit;
     const VectorSingle a = TransformPointValues(xfPos, xfRot, VectorSingle(capsule.center1Radius, 0.0f));
@@ -41,12 +41,12 @@ LocalRayHit RayCastCapsule(
 }
 
 LocalRayHit RayCastHull(
-    in HullShape hull,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction
+    const HullShape hull,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction
 ){
     LocalRayHit hit;
     if(hull.facePlanes.empty())
@@ -109,7 +109,7 @@ LocalRayHit RayCastHull(
         f32 tUpper = maxFraction;
         f32 maxSigned = -1.0e20f;
         for(u32 fi = 0u; fi < cast<u32>(hull.facePlanes.size()); ++fi){
-            in Plane3D plane = hull.facePlanes[fi];
+            const Plane3D plane = hull.facePlanes[fi];
             if(!NwbPhysicsRayHullClipPlaneStep(VectorSingle(plane.normalOffset), plane.normalOffset.w, localOrigin, localDir, fi, tLower, tUpper, hitFace, localHitN, maxSigned, shallowN))
                 return hit;
         }
@@ -131,15 +131,15 @@ LocalRayHit RayCastHull(
 }
 
 LocalRayHit ShapeCastProxyViews(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in VectorSingle translationA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle translationB,
-    in f32 maxFraction
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const VectorSingle translationA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle translationB,
+    const f32 maxFraction
 ){
     LocalRayHit hit;
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB) || maxFraction < 0.0f)
@@ -221,20 +221,20 @@ LocalRayHit ShapeCastProxyViews(
 }
 
 LocalRayHit ShapeCastProxies(
-    in ShapeProxy proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in VectorSingle translationA,
-    in ShapeProxy proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle translationB,
-    in f32 maxFraction
+    const ShapeProxy proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const VectorSingle translationA,
+    const ShapeProxy proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle translationB,
+    const f32 maxFraction
 ){
     return ShapeCastProxyViews(MakeShapeProxyView(proxyA), posA, rotA, translationA, MakeShapeProxyView(proxyB), posB, rotB, translationB, maxFraction);
 }
 
-f32 ComputeProxyViewBoundingRadius(in ShapeProxyView proxy, in VectorSingle localCenter){
+f32 ComputeProxyViewBoundingRadius(const ShapeProxyView proxy, const VectorSingle localCenter){
     if(proxy.scaleMinMargin.w >= 0.0f){
         VectorSingle bMin(0.0f);
         VectorSingle bMax(0.0f);
@@ -269,7 +269,7 @@ f32 ComputeProxyViewBoundingRadius(in ShapeProxyView proxy, in VectorSingle loca
     return Sqrt(VectorSingle(maxSq)).x + proxy.radius;
 }
 
-Sweep3D ComposeSweepWithLocalTransform(in Sweep3D bodySweep, in VectorSingle localPos, in VectorSingle localRot){
+Sweep3D ComposeSweepWithLocalTransform(const Sweep3D bodySweep, const VectorSingle localPos, const VectorSingle localRot){
     Sweep3D out = bodySweep;
     const VectorSingle qL = SafeNormalizeQuat(localRot);
     const VectorSingle pL = VectorSingle(localPos, 0.0f);
@@ -284,17 +284,17 @@ Sweep3D ComposeSweepWithLocalTransform(in Sweep3D bodySweep, in VectorSingle loc
 }
 
 DistanceOutput EvalSweepDistanceAtTime(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in b8 staticA,
-    in VectorSingle fixedPosA,
-    in VectorSingle fixedRotA,
-    in ShapeProxyView proxyB,
-    in Sweep3D sweepB,
-    in b8 staticB,
-    in VectorSingle fixedPosB,
-    in VectorSingle fixedRotB,
-    in f32 t,
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const b8 staticA,
+    const VectorSingle fixedPosA,
+    const VectorSingle fixedRotA,
+    const ShapeProxyView proxyB,
+    const Sweep3D sweepB,
+    const b8 staticB,
+    const VectorSingle fixedPosB,
+    const VectorSingle fixedRotB,
+    const f32 t,
     mut SimplexCache cache
 ){
     VectorSingle posAt = fixedPosA;
@@ -309,11 +309,11 @@ DistanceOutput EvalSweepDistanceAtTime(
 }
 
 TimeOfImpactOutput BuildTimeOfImpactHitFromDistance(
-    in DistanceOutput dist,
-    in f32 radiusA,
-    in f32 radiusB,
-    in f32 t,
-    in u32 flags
+    const DistanceOutput dist,
+    const f32 radiusA,
+    const f32 radiusB,
+    const f32 t,
+    const u32 flags
 ){
     TimeOfImpactOutput out;
     const VectorSingle n = dist.normal();
@@ -325,14 +325,14 @@ TimeOfImpactOutput BuildTimeOfImpactHitFromDistance(
 }
 
 TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in ShapeProxyView proxyB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in f32 targetPadding,
-    in f32 tolerance,
-    in f32 angSpeedBound
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const ShapeProxyView proxyB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const f32 targetPadding,
+    const f32 tolerance,
+    const f32 angSpeedBound
 ){
     TimeOfImpactOutput out;
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB) || tMax <= 0.0f)
@@ -432,13 +432,13 @@ TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(
 }
 
 TimeOfImpactOutput ComputeTimeOfImpactViewsWithPadding(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in ShapeProxyView proxyB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in f32 targetPadding,
-    in f32 tolerance
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const ShapeProxyView proxyB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const f32 targetPadding,
+    const f32 tolerance
 ){
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB) || tMax <= 0.0f)
         return TimeOfImpactOutput();
@@ -454,22 +454,22 @@ TimeOfImpactOutput ComputeTimeOfImpactViewsWithPadding(
 }
 
 TimeOfImpactOutput ComputeTimeOfImpactViews(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in ShapeProxyView proxyB,
-    in Sweep3D sweepB,
-    in f32 tMax
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const ShapeProxyView proxyB,
+    const Sweep3D sweepB,
+    const f32 tMax
 ){
     return ComputeTimeOfImpactViewsWithPadding(proxyA, sweepA, proxyB, sweepB, tMax, 0.25f * s_LinearSlop, 0.5f * s_LinearSlop);
 }
 
 
 TimeOfImpactOutput ComputeSensorTimeOfImpactViews(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in ShapeProxyView proxyB,
-    in Sweep3D sweepB,
-    in f32 tMax
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const ShapeProxyView proxyB,
+    const Sweep3D sweepB,
+    const f32 tMax
 ){
     const f32 totalRadius = proxyA.radius + proxyB.radius;
     f32 tol = 1.0e-5f;

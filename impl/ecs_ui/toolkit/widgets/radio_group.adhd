@@ -15,7 +15,7 @@ class RadioGroupLabel : MoveOnly{
     private SharedTextLayout m_text;
     private Rect m_bounds;
 
-    public RadioGroupLabel(in SharedTextLayout layout, in Rect bounds){
+    public RadioGroupLabel(const SharedTextLayout layout, const Rect bounds){
         this.m_text = layout;
         this.m_bounds = bounds;
     }
@@ -23,7 +23,7 @@ class RadioGroupLabel : MoveOnly{
 
 [friend(Builder)]
 class RadioGroupFrame : MoveOnly{
-    private in IListDataSource m_source;
+    private const IListDataSource m_source;
     private mut RadioGroupState m_state;
     private Vector<RadioGroupLabel> m_labels;
     private RadioGroupChoices m_choices;
@@ -35,7 +35,7 @@ class RadioGroupFrame : MoveOnly{
     private WidgetStyle m_widgetStyle;
     private ControlToken m_token;
 
-    public RadioGroupFrame(in IListDataSource source, mut RadioGroupState state){
+    public RadioGroupFrame(const IListDataSource source, mut RadioGroupState state){
         this.m_source = source;
         this.m_state = state;
     }
@@ -51,13 +51,13 @@ class AlwaysCurrentRadioGroupGuard : IRadioGroupReconcileGuard{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsRadioGroupStateCurrent(in RadioGroupState state, in RadioGroupSnapshot snapshot, in IRadioGroupReconcileGuard guard){
+b8 IsRadioGroupStateCurrent(const RadioGroupState state, const RadioGroupSnapshot snapshot, const IRadioGroupReconcileGuard guard){
     if(state.m_reentryObserved || !state.matches(snapshot) || !guard.current())
         return false;
     return !state.m_reentryObserved && state.matches(snapshot);
 }
 
-b8 MatchesRadioGroupSource(in IListDataSource source, in RadioGroupState state, in RadioGroupSnapshot snapshot, in RadioGroupChoices choices, in IRadioGroupReconcileGuard guard){
+b8 MatchesRadioGroupSource(const IListDataSource source, const RadioGroupState state, const RadioGroupSnapshot snapshot, const RadioGroupChoices choices, const IRadioGroupReconcileGuard guard){
     if(!IsRadioGroupStateCurrent(state, snapshot, guard))
         return false;
     const u64 generation = source.instanceGeneration();
@@ -70,7 +70,7 @@ b8 MatchesRadioGroupSource(in IListDataSource source, in RadioGroupState state, 
     return IsRadioGroupStateCurrent(state, snapshot, guard) && count == choices.count;
 }
 
-Expected<RadioGroupChoices> CollectRadioGroupChoices(in IListDataSource source, in RadioGroupSnapshot snapshot, in IRadioGroupReconcileGuard guard, mut RadioGroupState state, mut RadioGroupResult result){
+Expected<RadioGroupChoices> CollectRadioGroupChoices(const IListDataSource source, const RadioGroupSnapshot snapshot, const IRadioGroupReconcileGuard guard, mut RadioGroupState state, mut RadioGroupResult result){
     RadioGroupChoices candidate;
     if(!IsRadioGroupStateCurrent(state, snapshot, guard))
         return MakeUnexpected(Failure());
@@ -134,7 +134,7 @@ Expected<RadioGroupChoices> CollectRadioGroupChoices(in IListDataSource source, 
     return candidate;
 }
 
-Expected<RadioGroupChoices> ReconcileRadioGroup(in IListDataSource source, in IRadioGroupReconcileGuard guard, mut RadioGroupState state, mut RadioGroupResult result){
+Expected<RadioGroupChoices> ReconcileRadioGroup(const IListDataSource source, const IRadioGroupReconcileGuard guard, mut RadioGroupState state, mut RadioGroupResult result){
     if(state.m_reconciling){
         state.m_reentryObserved = true;
         return MakeUnexpected(Failure());

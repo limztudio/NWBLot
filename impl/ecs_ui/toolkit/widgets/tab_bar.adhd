@@ -34,21 +34,21 @@ class TabBarItem{
         this.closable = false;
     }
 
-    public TabBarItem(in u64 inKey, in StringView inLabel){
+    public TabBarItem(const u64 inKey, const StringView inLabel){
         this.key = inKey;
         this.label = inLabel;
         this.enabled = true;
         this.closable = false;
     }
 
-    public TabBarItem(in u64 inKey, in StringView inLabel, in b8 inEnabled){
+    public TabBarItem(const u64 inKey, const StringView inLabel, const b8 inEnabled){
         this.key = inKey;
         this.label = inLabel;
         this.enabled = inEnabled;
         this.closable = false;
     }
 
-    public TabBarItem(in u64 inKey, in StringView inLabel, in b8 inEnabled, in b8 inClosable){
+    public TabBarItem(const u64 inKey, const StringView inLabel, const b8 inEnabled, const b8 inClosable){
         this.key = inKey;
         this.label = inLabel;
         this.enabled = inEnabled;
@@ -164,11 +164,11 @@ class TabBarState : NoCopy{
         return this.m_cursor;
     }
 
-    public in TabBarPlacement placement()const{
+    public const TabBarPlacement placement()const{
         return this.m_placement;
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         AdvanceNonWrappingRevision(this.m_revision);
         this.m_inputGeneration = AllocateServiceIdentity();
         this.m_selected = key;
@@ -190,16 +190,16 @@ class TabBarState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplySkinPaletteToTabBarStyle(in UiSkinPalette palette, mut TabBarStyle style){
+void ApplySkinPaletteToTabBarStyle(const UiSkinPalette palette, mut TabBarStyle style){
     ApplySkinControlStateTints(palette, style);
     style.indicatorColor = ResolveUiSkinColor(palette, UiSkinColorRole::ProgressFillTint);
 }
 
-b8 IsValidTabBarOptions(in TabBarOptions options){
+b8 IsValidTabBarOptions(const TabBarOptions options){
     return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height);
 }
 
-b8 IsValidTabBarStyle(in TabBarStyle style){
+b8 IsValidTabBarStyle(const TabBarStyle style){
     return IsValidUiPadding(style.tabPadding)
         && IsFinite(VectorSingle(style.tabGap, style.closeGap, style.closeExtent, style.minimumTabWidth))
         && IsFinite(VectorSingle(style.activeIndicatorHeight))
@@ -214,12 +214,12 @@ b8 IsValidTabBarStyle(in TabBarStyle style){
         && IsValidPaintColor(style.indicatorColor);
 }
 
-b8 ValidateAndHashTabBarItems(in Span<TabBarItem> tabs, mut u64 outContentHash){
+b8 ValidateAndHashTabBarItems(const Span<TabBarItem> tabs, mut u64 outContentHash){
     if(tabs.size() > cast<usize>(s_TabBarMaxTabs))
         return false;
     u64 hash = UpdateFnv64U64(s_Fnv64OffsetBasis, cast<u64>(tabs.size()));
     for(usize index = 0u; index < tabs.size(); ++index){
-        in TabBarItem item = tabs[index];
+        const TabBarItem item = tabs[index];
         if(item.key == 0u)
             return false;
         for(usize prev = 0u; prev < index; ++prev){
@@ -244,7 +244,7 @@ b8 ValidateAndHashTabBarItems(in Span<TabBarItem> tabs, mut u64 outContentHash){
     return true;
 }
 
-Expected<u32> TryFindTabBarItemIndex(in Span<TabBarItem> tabs, in u64 key){
+Expected<u32> TryFindTabBarItemIndex(const Span<TabBarItem> tabs, const u64 key){
     if(key == 0u)
         return MakeUnexpected(Failure());
     for(u32 index = 0u; index < cast<u32>(tabs.size()); ++index){
@@ -254,7 +254,7 @@ Expected<u32> TryFindTabBarItemIndex(in Span<TabBarItem> tabs, in u64 key){
     return MakeUnexpected(Failure());
 }
 
-u64 FindEnabledTabBarKey(in Span<TabBarItem> tabs, in u32 startIndex, in b8 reverse){
+u64 FindEnabledTabBarKey(const Span<TabBarItem> tabs, const u32 startIndex, const b8 reverse){
     const u32 count = cast<u32>(tabs.size());
     if(count == 0u || startIndex >= count)
         return 0u;
@@ -274,10 +274,10 @@ u64 FindEnabledTabBarKey(in Span<TabBarItem> tabs, in u32 startIndex, in b8 reve
     return 0u;
 }
 
-b8 IsTabBarInteractive(in Span<TabBarItem> tabs, in TabBarOptions options){
+b8 IsTabBarInteractive(const Span<TabBarItem> tabs, const TabBarOptions options){
     if(!options.enabled)
         return false;
-    for(in TabBarItem item : tabs){
+    for(const TabBarItem item : tabs){
         if(item.enabled)
             return true;
     }
@@ -285,8 +285,8 @@ b8 IsTabBarInteractive(in Span<TabBarItem> tabs, in TabBarOptions options){
 }
 
 void ReconcileTabBarState(
-    in Span<TabBarItem> tabs,
-    in u64 contentHash,
+    const Span<TabBarItem> tabs,
+    const u64 contentHash,
     mut TabBarState state,
     mut TabBarResult result
 ){
@@ -316,7 +316,7 @@ void ReconcileTabBarState(
     result.selectionChanged = previousSelected != selected;
 }
 
-u64 ResolveTabBarNavigationTarget(in Span<TabBarItem> tabs, in u64 cursor, in ControlActionKind kind){
+u64 ResolveTabBarNavigationTarget(const Span<TabBarItem> tabs, const u64 cursor, const ControlActionKind kind){
     const u32 count = cast<u32>(tabs.size());
     if(count == 0u)
         return 0u;
@@ -345,9 +345,9 @@ u64 ResolveTabBarNavigationTarget(in Span<TabBarItem> tabs, in u64 cursor, in Co
 }
 
 b8 ApplyTabBarControlAction(
-    in WidgetId hostId,
-    in Span<TabBarItem> tabs,
-    in ControlAction action,
+    const WidgetId hostId,
+    const Span<TabBarItem> tabs,
+    const ControlAction action,
     mut TabBarState state,
     mut TabBarResult result
 ){
@@ -372,7 +372,7 @@ b8 ApplyTabBarControlAction(
         const Expected<u32> index = TryFindTabBarItemIndex(tabs, action.value);
         if(!index.has_value() || !tabs[index.value()].enabled)
             return false;
-        in TabBarItem item = tabs[index.value()];
+        const TabBarItem item = tabs[index.value()];
         const Expected<WidgetId> closeGroupId = TryMakeWidgetId(hostId, s_WidgetPartTabClose);
         if(!closeGroupId.has_value())
             return false;
@@ -406,14 +406,14 @@ b8 ApplyTabBarControlAction(
 }
 
 Expected<TabBarPlacement> PlaceTabBar(
-    in Rect bounds,
-    in Rect clip,
-    in Span<TabBarItem> tabs,
-    in Span<f32> labelWidths,
-    in TabBarStyle style,
-    in TabBarMetrics metrics,
-    in u64 selectedKey,
-    in b8 equalWidths
+    const Rect bounds,
+    const Rect clip,
+    const Span<TabBarItem> tabs,
+    const Span<f32> labelWidths,
+    const TabBarStyle style,
+    const TabBarMetrics metrics,
+    const u64 selectedKey,
+    const b8 equalWidths
 ){
     if(
         !IsValidUiRect(bounds)
@@ -445,7 +445,7 @@ Expected<TabBarPlacement> PlaceTabBar(
     Array<f64, s_TabBarMaxTabs> desiredWidths;
     f64 totalDesiredWidth = 0.0;
     for(u32 index = 0u; index < count; ++index){
-        in TabBarItem item = tabs[index];
+        const TabBarItem item = tabs[index];
         f64 closeWidth = 0.0;
         if(item.closable && style.closeExtent > 0.0f)
             closeWidth = cast<f64>(style.closeGap) + cast<f64>(style.closeExtent);
@@ -463,7 +463,7 @@ Expected<TabBarPlacement> PlaceTabBar(
     if(!equalWidths && totalDesiredWidth > availableTabsWidth && totalDesiredWidth > 0.0)
         shrinkScale = availableTabsWidth / totalDesiredWidth;
     for(u32 index = 0u; index < count; ++index){
-        in TabBarItem item = tabs[index];
+        const TabBarItem item = tabs[index];
         f64 tabWidth = desiredWidths[index] * shrinkScale;
         if(equalWidths)
             tabWidth = equalTabWidth;

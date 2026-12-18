@@ -87,7 +87,7 @@ class StatisticsReservationKey{
         this.slot = 0u;
     }
 
-    public StatisticsReservationKey(in u64 inSequence, in u64 inGeneration, in u32 inSlot){
+    public StatisticsReservationKey(const u64 inSequence, const u64 inGeneration, const u32 inSlot){
         this.sequence = inSequence;
         this.generation = inGeneration;
         this.slot = inSlot;

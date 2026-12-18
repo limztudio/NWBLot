@@ -4,7 +4,7 @@
 
 [cpp_header("<tests/common/utf8_log_sink.h>"), cpp_name("::NWB::Tests::Utf8LogSink")]
 extern class Utf8LogSink{
-    void receive(in StringView text, in LogType kind);
+    void receive(const StringView text, const LogType kind);
 };
 
 
@@ -18,7 +18,7 @@ class CapturingLogger : Utf8LogSink{
     private Vector<String> m_errors;
     private LogType m_lastType = LogType::Info;
 
-    public void receive(in StringView text, in LogType kind)override{
+    public void receive(const StringView text, const LogType kind)override{
         const auto lock = AcquireFutex(this.m_mutex);
         this.m_lastType = kind;
         AppendArenaElement<String>(this.m_messages);
@@ -44,18 +44,18 @@ class CapturingLogger : Utf8LogSink{
         return this.m_lastType;
     }
 
-    public b8 sawMessageContainingUtf8(in StringView text)const{
+    public b8 sawMessageContainingUtf8(const StringView text)const{
         const auto lock = AcquireFutex(this.m_mutex);
-        for(in String message : this.m_messages){
+        for(const String message : this.m_messages){
             if(message.find(text) != usize.max)
                 return true;
         }
         return false;
     }
 
-    public b8 sawErrorContainingUtf8(in StringView text)const{
+    public b8 sawErrorContainingUtf8(const StringView text)const{
         const auto lock = AcquireFutex(this.m_mutex);
-        for(in String message : this.m_errors){
+        for(const String message : this.m_errors){
             if(message.find(text) != usize.max)
                 return true;
         }
@@ -67,11 +67,11 @@ class CapturingLogger : Utf8LogSink{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SawCapturedMessage(in CapturingLogger logger, in StringView text){
+b8 SawCapturedMessage(const CapturingLogger logger, const StringView text){
     return logger.sawMessageContainingUtf8(text);
 }
 
-b8 SawCapturedError(in CapturingLogger logger, in StringView text){
+b8 SawCapturedError(const CapturingLogger logger, const StringView text){
     return logger.sawErrorContainingUtf8(text);
 }
 

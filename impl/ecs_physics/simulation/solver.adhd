@@ -26,7 +26,7 @@ void ClearAwakeLastStepGpuSolvedFlags(mut PhysicsWorld world){
 }
 
 void MarkAwakeDynamicLastStepGpuSolvedFlags(mut PhysicsWorld world){
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const u32 setBit = cast<u32>(BodyFlags::LastStepGpuSolved);
     const usize bodyCount = world.m_bodies.size();
     for(usize i = 0u; i < awakeSet.sims.size(); ++i){
@@ -37,15 +37,15 @@ void MarkAwakeDynamicLastStepGpuSolvedFlags(mut PhysicsWorld world){
 }
 
 void EmitPostSolveContextForExtraList(
-    in PhysicsWorld world,
-    in Contact contact,
-    in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras
+    const PhysicsWorld world,
+    const Contact contact,
+    const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras
 ){
     for(usize ei = 0u; ei < extras.size(); ++ei)
         EmitPostSolveContextForManifold(world, contact, extras[ei].manifold);
 }
 
-void DispatchPostSolveCallbacksCpu(in PhysicsWorld world){
+void DispatchPostSolveCallbacksCpu(const PhysicsWorld world){
     if(!world.m_postSolveCallback.has_value())
         return;
     const u32 aliveSensorMask = cast<u32>(ContactFlags::Alive) | cast<u32>(ContactFlags::Sensor);
@@ -53,12 +53,12 @@ void DispatchPostSolveCallbacksCpu(in PhysicsWorld world){
     const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
     const b8 hasAnyExtras = !world.m_extraContactManifolds.empty();
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Vector<u32> cIds = world.m_graph.colors[c].contactIds;
+        const Vector<u32> cIds = world.m_graph.colors[c].contactIds;
         for(usize idx = 0u; idx < cIds.size(); ++idx){
             const u32 cId = cIds[idx];
             if(cast<usize>(cId) >= world.m_contacts.size())
                 continue;
-            in Contact contact = world.m_contacts[cId];
+            const Contact contact = world.m_contacts[cId];
             if((contact.flags & aliveSensorMask) != aliveOnly)
                 continue;
             EmitPostSolveContextForManifold(world, contact, contact.manifold);
@@ -71,7 +71,7 @@ void DispatchPostSolveCallbacksCpu(in PhysicsWorld world){
     }
 }
 
-void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     if(world.m_inStep || !IsFinite(VectorSingle(dt)) || dt < 0.0f)
         return;
     world.m_inStep = true;
@@ -197,7 +197,7 @@ void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
     world.m_inStep = false;
 }
 
-void StepPhysicsWorld(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+void StepPhysicsWorld(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     SolveStepCpu(world, dt, subStepCount);
 }
 

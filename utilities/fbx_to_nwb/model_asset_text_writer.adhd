@@ -9,14 +9,14 @@
 
 
 void AppendModelAssetBodyText(
-    in StringView variableName,
-    in StringView meshName,
-    in b8 hasSkeletonAndSkin,
-    in StringView skinName,
-    in StringView skeletonName,
-    in StringView skinnedMeshSkeletonName,
-    in b8 quoteAssetReferences,
-    in b8 quoteSkinnedMeshSkeletonReference,
+    const StringView variableName,
+    const StringView meshName,
+    const b8 hasSkeletonAndSkin,
+    const StringView skinName,
+    const StringView skeletonName,
+    const StringView skinnedMeshSkeletonName,
+    const b8 quoteAssetReferences,
+    const b8 quoteSkinnedMeshSkeletonReference,
     mut String out
 ){
     if(hasSkeletonAndSkin){

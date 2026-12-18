@@ -9,13 +9,13 @@
 
 
 f32 NwbPhysicsResolveContactSoftnessHertz(
-    in b8 hasDynA,
-    in b8 hasDynB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in b8 enableSoftening,
-    in f32 contactHertz,
-    in f32 h
+    const b8 hasDynA,
+    const b8 hasDynB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const b8 enableSoftening,
+    const f32 contactHertz,
+    const f32 h
 ){
     if(!hasDynA || !hasDynB || invMassA <= 0.0f || invMassB <= 0.0f)
         return 2.0f * contactHertz;
@@ -29,19 +29,19 @@ f32 NwbPhysicsResolveContactSoftnessHertz(
 }
 
 void NwbPhysicsComputeContactPointNormalMassAndRelVel(
-    in b8 hasA,
-    in b8 hasB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle n,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in f32 baseLinearKN,
-    in f32 baseVRelN,
-    in VectorSingle wA,
-    in VectorSingle wB,
+    const b8 hasA,
+    const b8 hasB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle n,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const f32 baseLinearKN,
+    const f32 baseVRelN,
+    const VectorSingle wA,
+    const VectorSingle wB,
     mut VectorSingle outRnA,
     mut VectorSingle outRnB,
     mut VectorSingle outInvIArnA,
@@ -71,12 +71,12 @@ void NwbPhysicsComputeContactPointNormalMassAndRelVel(
 }
 
 void NwbPhysicsComputeTangentLinearMass2x2(
-    in u32 flagsA,
-    in u32 flagsB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle t1,
-    in VectorSingle t2,
+    const u32 flagsA,
+    const u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle t1,
+    const VectorSingle t2,
     mut f32 outLin00,
     mut f32 outLin01,
     mut f32 outLin11
@@ -94,19 +94,19 @@ void NwbPhysicsComputeTangentLinearMass2x2(
 }
 
 void NwbPhysicsComputeTangent2x2InverseMass(
-    in b8 hasA,
-    in b8 hasB,
-    in f32 lin00,
-    in f32 lin01,
-    in f32 lin11,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle rA,
-    in VectorSingle rB,
+    const b8 hasA,
+    const b8 hasB,
+    const f32 lin00,
+    const f32 lin01,
+    const f32 lin11,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle rA,
+    const VectorSingle rB,
     mut VectorSingle outIrt1A,
     mut VectorSingle outIrt2A,
     mut VectorSingle outIrt1B,
@@ -140,12 +140,12 @@ void NwbPhysicsComputeTangent2x2InverseMass(
 }
 
 void NwbPhysicsComputeTangentPlaneRollingMass(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle t1,
-    in VectorSingle t2,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle t1,
+    const VectorSingle t2,
     mut VectorSingle outM0,
     mut VectorSingle outM1
 ){
@@ -182,15 +182,15 @@ void NwbPhysicsComputeTangentPlaneRollingMass(
 }
 
 void NwbPhysicsComputeTwistEffectiveMass(
-    in b8 hasA,
-    in b8 hasB,
-    in b8 needInvINormals,
-    in f32 maxLeverArm,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle n,
+    const b8 hasA,
+    const b8 hasB,
+    const b8 needInvINormals,
+    const f32 maxLeverArm,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle n,
     mut VectorSingle outInvIAn,
     mut VectorSingle outInvIBn,
     mut f32 outTwistMass
@@ -213,15 +213,15 @@ void NwbPhysicsComputeTwistEffectiveMass(
 }
 
 b8 NwbPhysicsSolveContactBlockLcp4(
-    in u32 eligibleMask,
-    in u32 initFreeMask,
-    in u32 initUpperMask,
-    in VectorSingle m0,
-    in VectorSingle m1,
-    in VectorSingle m2,
-    in VectorSingle m3,
-    in VectorSingle rhsAll,
-    in f32 maxNormalImpulse,
+    const u32 eligibleMask,
+    const u32 initFreeMask,
+    const u32 initUpperMask,
+    const VectorSingle m0,
+    const VectorSingle m1,
+    const VectorSingle m2,
+    const VectorSingle m3,
+    const VectorSingle rhsAll,
+    const f32 maxNormalImpulse,
     mut VectorSingle outX
 ){
     outX = VectorSingle(0.0f);
@@ -354,12 +354,12 @@ b8 NwbPhysicsSolveContactBlockLcp4(
 }
 
 f32 NwbPhysicsStepContactNormalPoint(
-    in f32 vn,
-    in f32 bias,
-    in f32 normalMass,
-    in f32 massScale,
-    in f32 impulseScale,
-    in f32 maxNormalImpulse,
+    const f32 vn,
+    const f32 bias,
+    const f32 normalMass,
+    const f32 massScale,
+    const f32 impulseScale,
+    const f32 maxNormalImpulse,
     mut f32 ioNormalImpulse
 ){
     const f32 oldImpulse = ioNormalImpulse;
@@ -370,26 +370,26 @@ f32 NwbPhysicsStepContactNormalPoint(
 }
 
 VectorSingle NwbPhysicsStepContactFriction2D(
-    in b8 hasA,
-    in b8 hasB,
-    in VectorSingle vA,
-    in VectorSingle wA,
-    in VectorSingle vB,
-    in VectorSingle wB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in f32 tangentVelocity1,
-    in f32 tangentVelocity2,
-    in f32 m00,
-    in f32 m01,
-    in f32 m11,
-    in f32 friction,
-    in f32 staticFriction,
-    in f32 frictionScale1,
-    in f32 frictionScale2,
-    in f32 normalImpulse,
+    const b8 hasA,
+    const b8 hasB,
+    const VectorSingle vA,
+    const VectorSingle wA,
+    const VectorSingle vB,
+    const VectorSingle wB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const f32 tangentVelocity1,
+    const f32 tangentVelocity2,
+    const f32 m00,
+    const f32 m01,
+    const f32 m11,
+    const f32 friction,
+    const f32 staticFriction,
+    const f32 frictionScale1,
+    const f32 frictionScale2,
+    const f32 normalImpulse,
     mut VectorSingle ioFrictionImpulse
 ){
     VectorSingle velA = VectorSingle(0.0f);
@@ -413,14 +413,14 @@ VectorSingle NwbPhysicsStepContactFriction2D(
 }
 
 f32 NwbPhysicsStepContactTwist(
-    in VectorSingle wA,
-    in VectorSingle wB,
-    in VectorSingle n,
-    in f32 twistMass,
-    in f32 maxLeverArm,
-    in f32 friction,
-    in f32 staticFriction,
-    in f32 totalNormalImpulse,
+    const VectorSingle wA,
+    const VectorSingle wB,
+    const VectorSingle n,
+    const f32 twistMass,
+    const f32 maxLeverArm,
+    const f32 friction,
+    const f32 staticFriction,
+    const f32 totalNormalImpulse,
     mut f32 ioTwistImpulse
 ){
     const f32 dwN = Dot((wB - wA).xyz, n.xyz);
@@ -441,13 +441,13 @@ f32 NwbPhysicsStepContactTwist(
 }
 
 VectorSingle NwbPhysicsStepContactRolling(
-    in VectorSingle wA,
-    in VectorSingle wB,
-    in VectorSingle n,
-    in VectorSingle rollingMass0,
-    in VectorSingle rollingMass1,
-    in f32 rollingResistance,
-    in f32 totalNormalImpulse,
+    const VectorSingle wA,
+    const VectorSingle wB,
+    const VectorSingle n,
+    const VectorSingle rollingMass0,
+    const VectorSingle rollingMass1,
+    const f32 rollingResistance,
+    const f32 totalNormalImpulse,
     mut VectorSingle ioRollingImpulse
 ){
     const VectorSingle dwRaw = VectorSingle((wB - wA).xyz, 0.0f);
@@ -466,14 +466,14 @@ VectorSingle NwbPhysicsStepContactRolling(
 }
 
 f32 NwbPhysicsComputeContactRestitutionImpulse(
-    in f32 vn,
-    in f32 relVel,
-    in f32 normalMass,
-    in f32 restitution,
-    in f32 restitutionThreshold,
-    in f32 totalNormalImpulse,
-    in f32 priorRestitutionImpulse,
-    in f32 maxNormalImpulse
+    const f32 vn,
+    const f32 relVel,
+    const f32 normalMass,
+    const f32 restitution,
+    const f32 restitutionThreshold,
+    const f32 totalNormalImpulse,
+    const f32 priorRestitutionImpulse,
+    const f32 maxNormalImpulse
 ){
     if(totalNormalImpulse <= 0.0f || relVel > -restitutionThreshold)
         return 0.0f;

@@ -21,7 +21,7 @@ class SkinCookEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSkinCookInverseBindMatrix(in MatrixSingle matrix, in StringView filePathText, in usize matrixIndex){
+b8 ValidateSkinCookInverseBindMatrix(const MatrixSingle matrix, const StringView filePathText, const usize matrixIndex){
     if(IsValidSkinInverseBindMatrix(matrix))
         return true;
 
@@ -33,7 +33,7 @@ b8 ValidateSkinCookInverseBindMatrix(in MatrixSingle matrix, in StringView fileP
     return false;
 }
 
-b8 ValidateSkinCookInverseBindMatricesNonEmpty(in usize matrixCount, in StringView filePathText){
+b8 ValidateSkinCookInverseBindMatricesNonEmpty(const usize matrixCount, const StringView filePathText){
     if(matrixCount != 0u)
         return true;
 
@@ -46,12 +46,12 @@ b8 ValidateSkinCookInverseBindMatricesNonEmpty(in usize matrixCount, in StringVi
 
 
 b8 ParseSkinInfluenceMetadataEntry(
-    in Path nwbFilePath,
-    in MetascriptValue influenceValue,
-    in StringView metaKind,
-    in StringView ownerPrefix,
-    in usize influenceIndex,
-    in b8 normalizeWeights,
+    const Path nwbFilePath,
+    const MetascriptValue influenceValue,
+    const StringView metaKind,
+    const StringView ownerPrefix,
+    const usize influenceIndex,
+    const b8 normalizeWeights,
     mut Vector<SkinInfluence4> outInfluences
 ){
     if(!influenceValue.isMap()){
@@ -63,7 +63,7 @@ b8 ParseSkinInfluenceMetadataEntry(
     }
 
     if(normalizeWeights){
-        if(!ValidateMetadataAssetFields(nwbFilePath, influenceValue, s_SkinInfluenceDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+        if(!ValidateMetadataAssetFields(nwbFilePath, influenceValue, s_SkinInfluenceDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
             return IsAllowedSkinInfluenceMetadataField(fieldName);
         }))
             return false;
@@ -74,7 +74,7 @@ b8 ParseSkinInfluenceMetadataEntry(
     Span<MetascriptValue> jointList = Span<MetascriptValue>();
     influenceValue.visitField(
         s_SkinJointsField,
-        lambda[mut foundJoints, mut jointsIsList, mut jointList](in MetascriptValue value) -> void{
+        lambda[mut foundJoints, mut jointsIsList, mut jointList](const MetascriptValue value) -> void{
             foundJoints = true;
             jointsIsList = value.isList();
             if(jointsIsList)
@@ -86,7 +86,7 @@ b8 ParseSkinInfluenceMetadataEntry(
     Span<MetascriptValue> weightList = Span<MetascriptValue>();
     influenceValue.visitField(
         s_SkinWeightsField,
-        lambda[mut foundWeights, mut weightsIsList, mut weightList](in MetascriptValue value) -> void{
+        lambda[mut foundWeights, mut weightsIsList, mut weightList](const MetascriptValue value) -> void{
             foundWeights = true;
             weightsIsList = value.isList();
             if(weightsIsList)
@@ -153,11 +153,11 @@ b8 ParseSkinInfluenceMetadataEntry(
 }
 
 b8 ParseSkinInfluenceMetadataInto(
-    in Path nwbFilePath,
-    in MetascriptValue skinAsset,
-    in StringView metaKind,
-    in StringView ownerPrefix,
-    in b8 normalizeWeights,
+    const Path nwbFilePath,
+    const MetascriptValue skinAsset,
+    const StringView metaKind,
+    const StringView ownerPrefix,
+    const b8 normalizeWeights,
     mut Vector<SkinInfluence4> outInfluences
 ){
     outInfluences.clear();
@@ -165,7 +165,7 @@ b8 ParseSkinInfluenceMetadataInto(
     Span<MetascriptValue> list = Span<MetascriptValue>();
     skinAsset.visitField(
         s_SkinInfluencesField,
-        lambda[mut listValid, mut list](in MetascriptValue value) -> void{
+        lambda[mut listValid, mut list](const MetascriptValue value) -> void{
             listValid = value.isList();
             if(listValid)
                 list = value.listView();

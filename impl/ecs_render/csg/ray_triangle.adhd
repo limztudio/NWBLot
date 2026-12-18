@@ -22,7 +22,7 @@ class NwbCsgRayTriangleIntersection{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x3u NwbCsgRayExactProduct(in f32 first, in f32 second){
+u32x3u NwbCsgRayExactProduct(const f32 first, const f32 second){
     const u32 a = AsUInt(first) & s_FloatMagnitudeBitsMask;
     const u32 b = AsUInt(second) & s_FloatMagnitudeBitsMask;
     u32 aImplicit = 0u;
@@ -64,7 +64,7 @@ u32x3u NwbCsgRayExactProduct(in f32 first, in f32 second){
     return u32x3u(normalizedLow, normalizedHigh, Max(a >> s_FloatMantissaBitCount, 1u) + Max(b >> s_FloatMantissaBitCount, 1u) + leading);
 }
 
-i32 NwbCsgRayEdgeSign(in VectorSingle first, in VectorSingle second){
+i32 NwbCsgRayEdgeSign(const VectorSingle first, const VectorSingle second){
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
     const b8 aNegative = ((AsUInt(first.x) ^ AsUInt(second.y)) >> 31u) != 0u;
@@ -89,7 +89,7 @@ i32 NwbCsgRayEdgeSign(in VectorSingle first, in VectorSingle second){
     return -1;
 }
 
-b8 NwbCsgRayOwnsEdge(in VectorSingle first, in VectorSingle second, in i32 orientation){
+b8 NwbCsgRayOwnsEdge(const VectorSingle first, const VectorSingle second, const i32 orientation){
     VectorSingle a = second;
     VectorSingle b = first;
     if(orientation > 0){
@@ -99,7 +99,7 @@ b8 NwbCsgRayOwnsEdge(in VectorSingle first, in VectorSingle second, in i32 orien
     return a.y < b.y || (a.y == b.y && a.x > b.x);
 }
 
-u32x2u NwbCsgRayShiftProduct(in u32x3u product, in u32 exponent){
+u32x2u NwbCsgRayShiftProduct(const u32x3u product, const u32 exponent){
     const u32 low = product.x << 15u;
     const u32 high = (product.y << 15u) | (product.x >> 17u);
     const u32 shift = exponent - product.z;
@@ -112,7 +112,7 @@ u32x2u NwbCsgRayShiftProduct(in u32x3u product, in u32 exponent){
     return u32x2u((low >> shift) | (high << (32u - shift)), high >> shift);
 }
 
-VectorSingle NwbCsgRayExactEdgeMagnitude(in VectorSingle first, in VectorSingle second){
+VectorSingle NwbCsgRayExactEdgeMagnitude(const VectorSingle first, const VectorSingle second){
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
     const u32 exponent = Max(a.z, b.z);
@@ -147,7 +147,7 @@ VectorSingle NwbCsgRayExactEdgeMagnitude(in VectorSingle first, in VectorSingle 
     return VectorSingle(value, resultExponent, 0.0f, 0.0f);
 }
 
-f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 direction){
+f32 NwbCsgRayEdgeDistance(const VectorSingle first, const VectorSingle second, const f32 direction){
     const b8 ordered = first.x < second.x || (first.x == second.x && (first.y < second.y || (first.y == second.y && first.z <= second.z)));
     VectorSingle a = VectorSingle(second.xyz, 0.0f);
     VectorSingle b = VectorSingle(first.xyz, 0.0f);
@@ -163,7 +163,7 @@ f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 
     return Fma(weight, b.z - a.z, a.z) / direction;
 }
 
-NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferExactTies>(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in NwbWoopRay woop, in b8 closed){
+NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferExactTies>(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const NwbWoopRay woop, const b8 closed){
     NwbCsgRayTriangleIntersection result;
     if(!woop.valid){
         result.failure = s_ShaderCsgRayFailureTopology;

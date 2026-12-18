@@ -17,7 +17,7 @@ extern class GpuPacketEnvelopeMetricScope{
 [cpp_name("::NWB::Core::GpuTimingMetricCorrelator")]
 extern class GpuTimingMetricCorrelator{
     void discardPendingRanges(...);
-    void recordTimestampRange(in Name scope, in u64 frameIndex, in GpuComparableTimestampRange range, mut auto scratch, mut auto samples);
+    void recordTimestampRange(const Name scope, const u64 frameIndex, const GpuComparableTimestampRange range, mut auto scratch, mut auto samples);
     b8 hasOutputRole(...)const;
     b8 prepareOverlapMetric(...);
     b8 preparePacketEnvelopeMetrics(...);

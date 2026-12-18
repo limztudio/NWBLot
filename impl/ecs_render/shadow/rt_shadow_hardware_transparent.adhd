@@ -24,7 +24,7 @@ static_assert(size_of<NwbHardwareTransparentShadowParams>() == 28u);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsShadowLightSlotEnabled(in u32 softShadowSlotMask, in u32 slot){
+b8 IsShadowLightSlotEnabled(const u32 softShadowSlotMask, const u32 slot){
     return (softShadowSlotMask & (1u << slot)) != 0u;
 }
 
@@ -158,7 +158,7 @@ b8 RendererRayTracingSystem::hardwareTransparentShadowReady()const{
     return this.m_shadowVisibilityHardwareSupported && this.m_rayTracingState.m_hardwareTransparentShadow.m_ready;
 }
 
-b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, in u32 frameIndex){
+b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, const u32 frameIndex){
     mut CommandList commandList = ctx.commandList();
     mut HardwareTransparentShadowState state = this.m_rayTracingState.m_hardwareTransparentShadow;
     assert(state.m_ready);
@@ -259,7 +259,7 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
     return !ctx.hasCommandRecordingFailed();
 }
 
-u32 RendererRayTracingSystem::invalidateHardwareTransparentShadowShaderPipelines(in Name shaderAssetId){
+u32 RendererRayTracingSystem::invalidateHardwareTransparentShadowShaderPipelines(const Name shaderAssetId){
     mut HardwareTransparentShadowState state = this.m_rayTracingState.m_hardwareTransparentShadow;
     if(
         shaderAssetId == GpuShaderId(HardwareTransparentGatherPipeline, "compute")

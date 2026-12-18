@@ -8,21 +8,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ComputeGuardedGlyphExtent(in u32 extent){
+u32 ComputeGuardedGlyphExtent(const u32 extent){
     return extent + s_GlyphGuardExtent;
 }
 
-u32 ComputePackedLogicalPageCount(in b8 orderEmpty, in u32 lastPage){
+u32 ComputePackedLogicalPageCount(const b8 orderEmpty, const u32 lastPage){
     if(orderEmpty)
         return 0u;
     return lastPage + 1u;
 }
 
-usize ComputeGroupPixelCapacity(in u32 extent){
+usize ComputeGroupPixelCapacity(const u32 extent){
     return cast<usize>(extent) * cast<usize>(extent) * cast<usize>(s_FontAtlasMaxChannelCount);
 }
 
-void SiftDownDrawableGlyphOrder(in Span<FontAtlasGlyph> glyphs, in usize rootIndex, in usize endIndex, mut Vector<u32> inOutOrder){
+void SiftDownDrawableGlyphOrder(const Span<FontAtlasGlyph> glyphs, const usize rootIndex, const usize endIndex, mut Vector<u32> inOutOrder){
     FontAtlasPacker packer;
     usize root = rootIndex;
     while(root * 2u + 1u < endIndex){
@@ -42,7 +42,7 @@ void SiftDownDrawableGlyphOrder(in Span<FontAtlasGlyph> glyphs, in usize rootInd
     }
 }
 
-Vector<u32> BuildSortedDrawableGlyphOrder(in Span<FontAtlasGlyph> glyphs){
+Vector<u32> BuildSortedDrawableGlyphOrder(const Span<FontAtlasGlyph> glyphs){
     Vector<u32> order;
     order.reserve(glyphs.size());
     for(usize index = 0u; index < glyphs.size(); ++index){
@@ -65,11 +65,11 @@ Vector<u32> BuildSortedDrawableGlyphOrder(in Span<FontAtlasGlyph> glyphs){
     return order;
 }
 
-void LogAtlasPackCapacityExhausted(in u32 glyphId, in u32 width, in u32 height, in u32 extent, in u32 maxGroups){
+void LogAtlasPackCapacityExhausted(const u32 glyphId, const u32 width, const u32 height, const u32 extent, const u32 maxGroups){
     error("font_builder: capacity exhausted at glyph {} footprint {}x{} in {}x{} / {} groups; increase extent or lower ppem", glyphId, width, height, extent, extent, maxGroups);
 }
 
-void LogAtlasPackSummary(in usize glyphCount, in u32 logicalPages, in usize groupCount){
+void LogAtlasPackSummary(const usize glyphCount, const u32 logicalPages, const usize groupCount){
     info("font_builder: packed {} glyphs into {} logical pages / {} compact groups", glyphCount, logicalPages, groupCount);
 }
 

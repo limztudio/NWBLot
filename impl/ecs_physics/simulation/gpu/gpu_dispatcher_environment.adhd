@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsGpuDispatcherState::packResidentBodyVolumes(in PhysicsWorld world, in u32 awakeCount){
+void PhysicsGpuDispatcherState::packResidentBodyVolumes(const PhysicsWorld world, const u32 awakeCount){
     this.m_fluidBodyVolScratch.resize(cast<usize>(awakeCount) * 2u);
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     for(u32 idx = 0u; idx < awakeCount; ++idx){
-        in BodySim sim = awakeSet.sims[idx];
-        in Body body = world.m_bodies[sim.bodyId];
+        const BodySim sim = awakeSet.sims[idx];
+        const Body body = world.m_bodies[sim.bodyId];
         f32 bodyVol = 0.0f;
         b8 hasLocalShapeBox = false;
         VectorSingle localMin(s_MaxF32);
         VectorSingle localMax(-s_MaxF32);
         u32 sId = body.headShapeId;
         while(sId != s_NullIndex){
-            in Shape sh = world.m_shapes[sId];
+            const Shape sh = world.m_shapes[sId];
             if(sh.alive() && !sh.isSensor()){
                 VectorSingle lMin(0.0f);
                 VectorSingle lMax(0.0f);
@@ -63,10 +63,10 @@ void PhysicsGpuDispatcherState::packResidentBodyVolumes(in PhysicsWorld world, i
 }
 
 b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
-    in PhysicsWorld world,
-    in u32 awakeCount,
-    in b8 needUploadInit,
-    in b8 needVolumes,
+    const PhysicsWorld world,
+    const u32 awakeCount,
+    const b8 needUploadInit,
+    const b8 needVolumes,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
@@ -111,7 +111,7 @@ b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
     return true;
 }
 
-u32 PhysicsGpuDispatcherState::beginWakeSleepingBodyStampPass(in usize bodyCount){
+u32 PhysicsGpuDispatcherState::beginWakeSleepingBodyStampPass(const usize bodyCount){
     if(this.m_envWakeBodyStampScratch.size() < bodyCount)
         this.m_envWakeBodyStampScratch.resize(bodyCount, 0u);
     ++this.m_envWakeStamp;
@@ -131,7 +131,7 @@ void PhysicsGpuDispatcherState::flushWokenSleepingBodies(mut PhysicsWorld world)
     }
 }
 
-void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorld world, in PhysicsEnvironment env){
+void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorld world, const PhysicsEnvironment env){
     if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u)
         return;
     b8 hasEnabledEnv = false;
@@ -165,12 +165,12 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
     this.m_envWakeBodyIdsScratch.clear();
     if(!hasUnboundedEnv){
         const u32 curWakeStamp = this.beginWakeSleepingBodyStampPass(world.m_bodies.size());
-        in PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         mut Vector<u32> wakeStamps = this.m_envWakeBodyStampScratch;
         mut Vector<u32> wakeBodyIds = this.m_envWakeBodyIdsScratch;
 
         for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-            in ForceField ff = env.forceFields[ffi];
+            const ForceField ff = env.forceFields[ffi];
             if(!ff.enabled)
                 continue;
             VectorSingle hoistedDir(0.0f);
@@ -179,13 +179,13 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
                 continue;
             const u64 qMask = world.broadPhaseQueryMask(ff.filter);
             const u32 qLayerMask = world.broadPhaseQueryLayerMask(ff.filter);
-            in ForceField ffRef = ff;
+            const borrow ForceField ffRef = ff;
             world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
                 ffBox,
                 qMask,
                 qLayerMask,
                 0u,
-                lambda[in worldRef, in ffRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+                lambda[const worldRef, const ffRef, const curWakeStamp, mut wakeStamps, mut wakeBodyIds](const u32 proxyId, const u32 sId) -> b8{
                     u32 bId = s_NullIndex;
                     VectorSingle bodyPos(0.0f);
                     f32 bodyMaxExt = 0.0f;
@@ -202,18 +202,18 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
         }
 
         for(usize fli = 0u; fli < env.fluids.size(); ++fli){
-            in FluidVolume fl = env.fluids[fli];
+            const FluidVolume fl = env.fluids[fli];
             if(!fl.enabled || this.m_envFluidHasQueryBoxScratch[fli] == 0u)
                 continue;
             const u64 qMask = world.broadPhaseQueryMask(fl.filter);
             const u32 qLayerMask = world.broadPhaseQueryLayerMask(fl.filter);
-            in FluidVolume flRef = fl;
+            const borrow FluidVolume flRef = fl;
             world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
                 this.m_envFluidQueryBoxesScratch[fli],
                 qMask,
                 qLayerMask,
                 s_TreeNodeHasNonSensor,
-                lambda[in worldRef, in flRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+                lambda[const worldRef, const flRef, const curWakeStamp, mut wakeStamps, mut wakeBodyIds](const u32 proxyId, const u32 sId) -> b8{
                     u32 bId = s_NullIndex;
                     VectorSingle bodyPos(0.0f);
                     f32 bodyMaxExt = 0.0f;
@@ -229,18 +229,18 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
     }
     else{
         for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
-            in SolverSet ss = world.m_solverSets[setIdx];
+            const SolverSet ss = world.m_solverSets[setIdx];
             for(usize li = 0u; li < ss.sims.size(); ++li){
-                in BodySim sim = ss.sims[li];
+                const BodySim sim = ss.sims[li];
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
-                in Body body = world.m_bodies[sim.bodyId];
+                const Body body = world.m_bodies[sim.bodyId];
                 if(!body.alive || body.type != BodyType::Dynamic || sim.invMass() <= 0.0f)
                     continue;
                 const VectorSingle pos(sim.centerInvMass, 0.0f);
                 b8 shouldWake = false;
                 for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-                    in ForceField ff = env.forceFields[ffi];
+                    const ForceField ff = env.forceFields[ffi];
                     if(ff.enabled && BodyMatchesFilter(world, sim.bodyId, ff.filter) && ff.containsPoint(pos)){
                         shouldWake = true;
                         break;
@@ -252,7 +252,7 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
                     VectorSingle bMax(-s_MaxF32);
                     u32 sId = body.headShapeId;
                     while(sId != s_NullIndex){
-                        in Shape sh = world.m_shapes[sId];
+                        const Shape sh = world.m_shapes[sId];
                         if(sh.alive() && !sh.isSensor()){
                             bMin = Min(bMin, VectorSingle(sh.aabb.lowerBound));
                             bMax = Max(bMax, VectorSingle(sh.aabb.upperBound));
@@ -285,9 +285,9 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
 
 void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
     mut PhysicsWorld world,
-    in VectorSingle origin,
-    in f32 maxRadius,
-    in Filter filter
+    const VectorSingle origin,
+    const f32 maxRadius,
+    const Filter filter
 ){
     if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u || maxRadius <= 0.0f)
         return;
@@ -298,8 +298,8 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
         const Aabb3D expBox(origin - rVec, origin + rVec);
         const u64 qMask = world.broadPhaseQueryMask(filter);
         const u32 qLayerMask = world.broadPhaseQueryLayerMask(filter);
-        in PhysicsWorld worldRef = world;
-        in Filter filterRef = filter;
+        const borrow PhysicsWorld worldRef = world;
+        const borrow Filter filterRef = filter;
         mut Vector<u32> wakeStamps = this.m_envWakeBodyStampScratch;
         mut Vector<u32> wakeBodyIds = this.m_envWakeBodyIdsScratch;
         world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
@@ -307,7 +307,7 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
             qMask,
             qLayerMask,
             0u,
-            lambda[in worldRef, in origin, in maxRadius, in filterRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+            lambda[const worldRef, const origin, const maxRadius, const filterRef, const curWakeStamp, mut wakeStamps, mut wakeBodyIds](const u32 proxyId, const u32 sId) -> b8{
                 u32 bId = s_NullIndex;
                 VectorSingle bodyPos(0.0f);
                 f32 bodyMaxExt = 0.0f;
@@ -326,12 +326,12 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
     }
     else{
         for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
-            in SolverSet ss = world.m_solverSets[setIdx];
+            const SolverSet ss = world.m_solverSets[setIdx];
             for(usize li = 0u; li < ss.sims.size(); ++li){
-                in BodySim sim = ss.sims[li];
+                const BodySim sim = ss.sims[li];
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
-                in Body body = world.m_bodies[sim.bodyId];
+                const Body body = world.m_bodies[sim.bodyId];
                 if(!body.alive || body.type != BodyType::Dynamic || sim.invMass() <= 0.0f)
                     continue;
                 if(!BodyMatchesFilter(world, sim.bodyId, filter))
@@ -348,13 +348,13 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
 }
 
 b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(
-    in b8 needUploadInit,
-    in b8 uploadFilters,
-    in b8 uploadVols,
-    in b8 uploadFields,
-    in b8 uploadVecGrid,
-    in b8 uploadFluids,
-    in b8 uploadWaves
+    const b8 needUploadInit,
+    const b8 uploadFilters,
+    const b8 uploadVols,
+    const b8 uploadFields,
+    const b8 uploadVecGrid,
+    const b8 uploadFluids,
+    const b8 uploadWaves
 ){
     b8 ok = true;
     if(needUploadInit){
@@ -380,12 +380,12 @@ b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(
 }
 
 void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
-    in PhysicsWorld world,
-    in u32 awakeCount,
-    in b8 needUploadInit,
-    in u32 bodyFilterVec4Count,
-    in b8 markEnvBodyVolValid,
-    in b8 markResidentDirtyCpu
+    const PhysicsWorld world,
+    const u32 awakeCount,
+    const b8 needUploadInit,
+    const u32 bodyFilterVec4Count,
+    const b8 markEnvBodyVolValid,
+    const b8 markResidentDirtyCpu
 ){
     this.m_gpuResidentValid = true;
     if(markResidentDirtyCpu)
@@ -413,8 +413,8 @@ void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
 
 b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
     mut PhysicsWorld world,
-    in PhysicsEnvironment env,
-    in f32 dt
+    const PhysicsEnvironment env,
+    const f32 dt
 ){
     if(!IsPositivePhysicsTimeStep(dt))
         return false;
@@ -430,7 +430,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
 
     b8 anyFieldNeedsExtent = false;
     for(usize i = 0u; i < env.forceFields.size(); ++i){
-        in ForceField fCheck = env.forceFields[i];
+        const ForceField fCheck = env.forceFields[i];
         if(!fCheck.enabled)
             continue;
         if(!CanGpuHandleGpuForceField(fCheck))
@@ -670,7 +670,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
 
 b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(
     mut PhysicsWorld world,
-    in ExplosionDef def
+    const ExplosionDef def
 ){
     const VectorSingle pos = VectorSingle(def.position);
     if(

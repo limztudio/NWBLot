@@ -11,11 +11,11 @@
 
 const b8 s_FontCookIncludePreparedPixels = false;
 
-b8 IsValidFontCookVirtualPath(in Name virtualPath){
+b8 IsValidFontCookVirtualPath(const Name virtualPath){
     return virtualPath != s_NameNone;
 }
 
-Expected<Path> ResolveFontCookSourcePath(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<Path> ResolveFontCookSourcePath(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
     if(!IsValidFontCookVirtualPath(virtualPath))
         return MakeUnexpected(Failure());
     if(!asset.isNull()){
@@ -28,7 +28,7 @@ Expected<Path> ResolveFontCookSourcePath(in Name virtualPath, in Path nwbFilePat
     return fontPath;
 }
 
-Expected<FontCookEntry> BuildFontCookEntry(in Name virtualPath, in PreparedFontSource source){
+Expected<FontCookEntry> BuildFontCookEntry(const Name virtualPath, const PreparedFontSource source){
     if(!ValidateFontSource(source.fontBytes, source.faceIndex))
         return MakeUnexpected(Failure());
 
@@ -39,7 +39,7 @@ Expected<FontCookEntry> BuildFontCookEntry(in Name virtualPath, in PreparedFontS
     return entry;
 }
 
-Expected<FontCookEntry> ParseFontCookMetadataValue(in Name virtualPath, in Path path, in MetascriptValue asset){
+Expected<FontCookEntry> ParseFontCookMetadataValue(const Name virtualPath, const Path path, const MetascriptValue asset){
     const Expected<Path> fontPath = ResolveFontCookSourcePath(virtualPath, path, asset);
     if(!fontPath.has_value())
         return MakeUnexpected(Failure());
@@ -49,7 +49,7 @@ Expected<FontCookEntry> ParseFontCookMetadataValue(in Name virtualPath, in Path 
     return BuildFontCookEntry(virtualPath, source.value());
 }
 
-b8 SerializeFontAssetPayload(in Font font, mut Vector<u8> outBinary){
+b8 SerializeFontAssetPayload(const Font font, mut Vector<u8> outBinary){
     if(!font.validatePayload()){
         outBinary.clear();
         return false;
@@ -57,7 +57,7 @@ b8 SerializeFontAssetPayload(in Font font, mut Vector<u8> outBinary){
     return FontBinaryCodec().serialize(font.faceIndex(), font.fontBytes(), outBinary);
 }
 
-Expected<Font> BuildFontAssetFromPayload(in Name virtualPath, in Vector<u8> fontBytes, in u32 faceIndex){
+Expected<Font> BuildFontAssetFromPayload(const Name virtualPath, const Vector<u8> fontBytes, const u32 faceIndex){
     Font candidate(virtualPath);
     candidate.setFontBytes(fontBytes, faceIndex);
     if(!candidate.validatePayload())
@@ -69,13 +69,13 @@ Expected<Font> BuildFontAssetFromPayload(in Name virtualPath, in Vector<u8> font
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FontCookEntry> ParseFontCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument document){
-    return ParseCookMetadataDocument<FontCookEntry>(root, virtualRoot, file, document, s_FontMetaDiagnosticPrefix, lambda[in file](in Name path, in MetascriptValue value) -> Expected<FontCookEntry>{
+Expected<FontCookEntry> ParseFontCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<FontCookEntry>(root, virtualRoot, file, document, s_FontMetaDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<FontCookEntry>{
         return ParseFontCookMetadataValue(path, file, value);
     });
 }
 
-Expected<Font> BuildFontAsset(in FontCookEntry entry){
+Expected<Font> BuildFontAsset(const FontCookEntry entry){
     return BuildFontAssetFromPayload(entry.virtualPath, entry.fontBytes, entry.faceIndex);
 }
 

@@ -12,16 +12,16 @@
 class CausticPhotonSwDeferredPipeline{
     [numthreads(s_CausticSwGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> depthTex,
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuBuffer<CausticEmissionTarget> emissionTargets,
-        in GpuConstant<NwbMeshViewBuffer> view,
-        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in GpuBuffer<NwbSceneLight> lightList,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<u32> deferredArgsRead,
-        in GpuBuffer<u32> deferredQueueRead,
-        in NwbCausticPhotonParams params,
+        const GpuTexture2D<f32x4> depthTex,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuBuffer<CausticEmissionTarget> emissionTargets,
+        const GpuConstant<NwbMeshViewBuffer> view,
+        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        const GpuBuffer<NwbSceneLight> lightList,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<u32> deferredArgsRead,
+        const GpuBuffer<u32> deferredQueueRead,
+        const NwbCausticPhotonParams params,
         mut GpuRWTexture2DArray<u32> accumulator
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

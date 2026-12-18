@@ -12,8 +12,8 @@ const FormatSupport s_CsgStorageFormatSupport = FormatSupport::Texture | FormatS
 const FormatSupport s_CsgPeelFormatSupport = s_CsgStorageFormatSupport | FormatSupport::RenderTarget;
 
 Format SelectCsgFormat(
-    in Format candidate,
-    in FormatSupport requiredSupport,
+    const Format candidate,
+    const FormatSupport requiredSupport,
     mut Device device
 ){
     Array<Format, 1u> candidates;

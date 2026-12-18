@@ -21,43 +21,43 @@ extern const b8 s_HasVirtualPages;
 extern ByteAddress WritableBytesStart(mut auto buffer);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::LoadByte")]
-extern u8 LoadByte(in ReadAddress bytes, in usize offset);
+extern u8 LoadByte(const ReadAddress bytes, const usize offset);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::StoreByte")]
-extern void StoreByte(in ByteAddress bytes, in usize offset, in u8 value);
+extern void StoreByte(const ByteAddress bytes, const usize offset, const u8 value);
 
 [cpp_header("<global/simd/memory.h>"), cpp_name("::SIMDMemoryCopy")]
-extern void CopyTestBytes(in ByteAddress destination, in usize capacity, in ReadAddress source, in usize count);
+extern void CopyTestBytes(const ByteAddress destination, const usize capacity, const ReadAddress source, const usize count);
 
 [cpp_header("<global/simd/memory.h>"), cpp_name("FOUNDATION_SIMD_MEMCPY")]
-extern void MacroCopyTestBytes(in ByteAddress destination, in usize capacity, in ReadAddress source, in usize count);
+extern void MacroCopyTestBytes(const ByteAddress destination, const usize capacity, const ReadAddress source, const usize count);
 
 [cpp_header("<cstring>"), cpp_name("::memset")]
-extern void FillTestBytes(in ByteAddress target, in u8 value, in usize count);
+extern void FillTestBytes(const ByteAddress target, const u8 value, const usize count);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::VirtualPageSize")]
 extern usize VirtualPageSize();
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::ReserveVirtualPages")]
-extern ByteAddress ReserveVirtualPages(in usize bytes);
+extern ByteAddress ReserveVirtualPages(const usize bytes);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::MakeVirtualPagesWritable")]
-extern b8 MakeVirtualPagesWritable(in ByteAddress first, in usize bytes);
+extern b8 MakeVirtualPagesWritable(const ByteAddress first, const usize bytes);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::ReleaseVirtualPages")]
-extern b8 ReleaseVirtualPages(in ByteAddress first, in usize bytes);
+extern b8 ReleaseVirtualPages(const ByteAddress first, const usize bytes);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::HasByteAddress")]
-extern b8 HasByteAddress(in ReadAddress address);
+extern b8 HasByteAddress(const ReadAddress address);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::GuardAddress")]
-extern ByteAddress GuardAddress(in ReadAddress base, in usize offset);
+extern ByteAddress GuardAddress(const ReadAddress base, const usize offset);
 
 [cpp_header("<tests/common/virtual_pages.h>"), cpp_name("::NWB::Tests::BeginByteLifetimes")]
-extern ByteAddress BeginByteLifetimes(in ByteAddress first, in usize count);
+extern ByteAddress BeginByteLifetimes(const ByteAddress first, const usize count);
 
 [cpp_header("<cstdlib>"), cpp_name("::_Exit")]
-extern void ExitImmediately(in i32 code);
+extern void ExitImmediately(const i32 code);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -103,7 +103,7 @@ class GuardedBytes : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ExitOnAbort(in i32 signalNumber){
+void ExitOnAbort(const i32 signalNumber){
     ExitImmediately(s_SIMDMemoryAbortExitCode);
 }
 

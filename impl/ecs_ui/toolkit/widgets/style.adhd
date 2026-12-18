@@ -157,18 +157,18 @@ class SeparatorOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplySkinPaletteToWidgetStyle(in UiSkinPalette palette, mut WidgetStyle style){
+void ApplySkinPaletteToWidgetStyle(const UiSkinPalette palette, mut WidgetStyle style){
     style.text = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.disabledText = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }
 
-void ApplySkinControlStateTints<TStyle>(in UiSkinPalette palette, mut TStyle style){
+void ApplySkinControlStateTints<TStyle>(const UiSkinPalette palette, mut TStyle style){
     style.hoverTint = ResolveUiSkinColor(palette, UiSkinColorRole::ControlHoverTint);
     style.pressedTint = ResolveUiSkinColor(palette, UiSkinColorRole::ControlPressedTint);
     style.disabledTint = ResolveUiSkinColor(palette, UiSkinColorRole::ControlDisabledTint);
 }
 
-Color ResolveControlStateTint<TStyle>(in TStyle style, in b8 enabled, in b8 pressed, in b8 hover){
+Color ResolveControlStateTint<TStyle>(const TStyle style, const b8 enabled, const b8 pressed, const b8 hover){
     if(!enabled)
         return style.disabledTint;
     if(pressed)
@@ -178,26 +178,26 @@ Color ResolveControlStateTint<TStyle>(in TStyle style, in b8 enabled, in b8 pres
     return Color();
 }
 
-Expected<Point> TryResolveSkinRegionMinimumSize(in UiSkinRegion region, in f32 density){
+Expected<Point> TryResolveSkinRegionMinimumSize(const UiSkinRegion region, const f32 density){
     VectorSingle minimum(0.0f);
     if(!TryLoadUiSkinMinimumSize(region, cast<f64>(density), minimum))
         return MakeUnexpected(Failure());
     return Point(minimum.x, minimum.y);
 }
 
-Point ResolveCenteredTextOrigin(in Rect bounds, in f32 xInset, in f32 lineHeight){
+Point ResolveCenteredTextOrigin(const Rect bounds, const f32 xInset, const f32 lineHeight){
     const f32 verticalOffset = Max(bounds.height - lineHeight, 0.0f) * s_RectCenterFraction;
     const VectorSingle origin = VectorSingle(bounds.x, bounds.y, bounds.x, bounds.y) + VectorSingle(xInset, verticalOffset, xInset, verticalOffset);
     return Point(origin.x, origin.y);
 }
 
-Point ResolveCenteredTextOrigin(in Rect bounds, in f32 xInset, in Rect textBounds){
+Point ResolveCenteredTextOrigin(const Rect bounds, const f32 xInset, const Rect textBounds){
     const Point origin = ResolveCenteredTextOrigin(bounds, xInset, textBounds.height);
     const VectorSingle position = VectorSingle(origin.x, origin.y, origin.x, origin.y) - VectorSingle(textBounds.x, textBounds.y, textBounds.x, textBounds.y);
     return Point(position.x, position.y);
 }
 
-Name ResolveButtonPreferredName(in WidgetStyle style, in b8 enabled, in b8 pressed, in b8 hover){
+Name ResolveButtonPreferredName(const WidgetStyle style, const b8 enabled, const b8 pressed, const b8 hover){
     if(!enabled)
         return style.buttonDisabled;
     if(pressed)
@@ -207,12 +207,12 @@ Name ResolveButtonPreferredName(in WidgetStyle style, in b8 enabled, in b8 press
     return style.button;
 }
 
-void ResolveButtonTextPlacement(in Rect bounds, in Insets padding, in Point measured, mut Rect outTextClip, mut Point outOrigin){
+void ResolveButtonTextPlacement(const Rect bounds, const Insets padding, const Point measured, mut Rect outTextClip, mut Point outOrigin){
     outTextClip = InsetUiRectBounds(bounds, padding);
     outOrigin = ResolveCenteredTextOrigin(outTextClip, Max(0.0f, (outTextClip.width - measured.x) * s_RectCenterFraction), measured.y);
 }
 
-Name ResolveCheckboxPreferredName(in WidgetStyle style, in b8 enabled, in b8 checked, in b8 hover){
+Name ResolveCheckboxPreferredName(const WidgetStyle style, const b8 enabled, const b8 checked, const b8 hover){
     if(!enabled)
         return style.checkboxDisabled;
     if(checked)
@@ -223,10 +223,10 @@ Name ResolveCheckboxPreferredName(in WidgetStyle style, in b8 enabled, in b8 che
 }
 
 void ResolveCheckboxPlacement(
-    in Rect bounds,
-    in f32 checkboxExtent,
-    in f32 gap,
-    in Point measured,
+    const Rect bounds,
+    const f32 checkboxExtent,
+    const f32 gap,
+    const Point measured,
     mut Rect outSquare,
     mut Rect outMark,
     mut Rect outTextClip,
@@ -244,25 +244,25 @@ void ResolveCheckboxPlacement(
     outTextClip = Rect(outOrigin.x, bounds.y, clipWidth, bounds.height);
 }
 
-void AccumulateButtonRegionMetrics(in UiSkinRegion skinRegion, mut Point inOutMinimum, mut Insets inOutPadding){
+void AccumulateButtonRegionMetrics(const UiSkinRegion skinRegion, mut Point inOutMinimum, mut Insets inOutPadding){
     const VectorSingle minimum = Max(VectorSingle(inOutMinimum.x, inOutMinimum.y, inOutMinimum.x, inOutMinimum.y), VectorSingle(skinRegion.minimumWidth, skinRegion.minimumHeight, skinRegion.minimumWidth, skinRegion.minimumHeight));
     inOutMinimum.x = minimum.x;
     inOutMinimum.y = minimum.y;
     inOutPadding = MaxUiPadding(inOutPadding, skinRegion.padding);
 }
 
-void AccumulateEditRegionMinimumSize(in UiSkinRegion skinRegion, mut Point inOutMinimum){
+void AccumulateEditRegionMinimumSize(const UiSkinRegion skinRegion, mut Point inOutMinimum){
     const VectorSingle minimum = Max(VectorSingle(inOutMinimum.x, inOutMinimum.y, inOutMinimum.x, inOutMinimum.y), VectorSingle(skinRegion.minimumWidth, skinRegion.minimumHeight, skinRegion.minimumWidth, skinRegion.minimumHeight));
     inOutMinimum.x = minimum.x;
     inOutMinimum.y = minimum.y;
 }
 
-Point ResolveEditIntrinsicSize(in Point minimum, in f32 visualHeight, in Insets padding){
+Point ResolveEditIntrinsicSize(const Point minimum, const f32 visualHeight, const Insets padding){
     const f32 paddedHeight = (visualHeight + padding.top) + padding.bottom;
     return Point(minimum.x, Max(minimum.y, paddedHeight));
 }
 
-Point ResolvePaddedIntrinsicSize(in Point textBounds, in Insets padding, in Point minimum){
+Point ResolvePaddedIntrinsicSize(const Point textBounds, const Insets padding, const Point minimum){
     const VectorSingle textSize(textBounds.x, textBounds.y, textBounds.x, textBounds.y);
     const VectorSingle leadingPadding(padding.left, padding.top, padding.left, padding.top);
     const VectorSingle trailingPadding(padding.right, padding.bottom, padding.right, padding.bottom);
@@ -271,16 +271,16 @@ Point ResolvePaddedIntrinsicSize(in Point textBounds, in Insets padding, in Poin
     return Point(extent.x, extent.y);
 }
 
-Point ResolveCheckboxIntrinsicSize(in Point textBounds, in f32 checkboxExtent, in f32 gap){
+Point ResolveCheckboxIntrinsicSize(const Point textBounds, const f32 checkboxExtent, const f32 gap){
     return Point(textBounds.x + checkboxExtent + gap, Max(textBounds.y, checkboxExtent));
 }
 
 void ResolveCollapsibleHeaderLayout(
-    in Rect bounds,
-    in Insets padding,
-    in f32 indicatorExtent,
-    in f32 gap,
-    in Point measured,
+    const Rect bounds,
+    const Insets padding,
+    const f32 indicatorExtent,
+    const f32 gap,
+    const Point measured,
     mut Rect outIndicator,
     mut Rect outTextClip,
     mut Point outOrigin
@@ -294,7 +294,7 @@ void ResolveCollapsibleHeaderLayout(
     outOrigin = ResolveCenteredTextOrigin(inner, offsetX, measured.y);
 }
 
-LayoutNodeDesc ResolveSeparatorNodeDesc(in UiSkinRegion skinRegion, in SeparatorOptions options){
+LayoutNodeDesc ResolveSeparatorNodeDesc(const UiSkinRegion skinRegion, const SeparatorOptions options){
     const b8 horizontal = options.direction == SeparatorDirection::Horizontal;
     f32 minimum = skinRegion.minimumWidth;
     if(horizontal)
@@ -316,7 +316,7 @@ LayoutNodeDesc ResolveSeparatorNodeDesc(in UiSkinRegion skinRegion, in Separator
     return description;
 }
 
-LayoutNodeDesc BuildWidthLeafNodeDesc(in LayoutSize width, in Point intrinsicSize, in LayoutItemOptions layout){
+LayoutNodeDesc BuildWidthLeafNodeDesc(const LayoutSize width, const Point intrinsicSize, const LayoutItemOptions layout){
     LayoutNodeDesc description;
     description.width = width;
     description.intrinsicSize = intrinsicSize;
@@ -324,7 +324,7 @@ LayoutNodeDesc BuildWidthLeafNodeDesc(in LayoutSize width, in Point intrinsicSiz
     return description;
 }
 
-LayoutNodeDesc BuildSizedLeafNodeDesc(in LayoutSize width, in LayoutSize height, in Point intrinsicSize, in LayoutItemOptions layout){
+LayoutNodeDesc BuildSizedLeafNodeDesc(const LayoutSize width, const LayoutSize height, const Point intrinsicSize, const LayoutItemOptions layout){
     LayoutNodeDesc description;
     description.width = width;
     description.height = height;

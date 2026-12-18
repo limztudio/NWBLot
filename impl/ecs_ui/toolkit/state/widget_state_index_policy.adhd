@@ -24,20 +24,20 @@ class WidgetStateAppendRollback : NoCopy{
 
 
 class WidgetStateIndexPolicy{
-    private b8 validTouchRequest(in WidgetId id, in WidgetRoot root, in WidgetKind kind, in u64 frameGeneration)const{
+    private b8 validTouchRequest(const WidgetId id, const WidgetRoot root, const WidgetKind kind, const u64 frameGeneration)const{
         return id.valid() && root.generation != 0u && frameGeneration != 0u && cast<u8>(kind) <= cast<u8>(WidgetKind::DockSpace);
     }
 
-    private b8 canTouchExisting(in WidgetState entry, in WidgetRoot root, in u64 frameGeneration)const{
+    private b8 canTouchExisting(const WidgetState entry, const WidgetRoot root, const u64 frameGeneration)const{
         return entry.root == root && entry.lastSeenFrame != frameGeneration;
     }
 
     public b8 matchesDeclaration(
-        in b8 rootActive,
-        in WidgetRoot activeRoot,
-        in u64 frameGeneration,
-        in WidgetState state,
-        in WidgetState current
+        const b8 rootActive,
+        const WidgetRoot activeRoot,
+        const u64 frameGeneration,
+        const WidgetState state,
+        const WidgetState current
     )const{
         return
             rootActive
@@ -50,7 +50,7 @@ class WidgetStateIndexPolicy{
         ;
     }
 
-    private b8 rebuildIndex(in Span<WidgetState> entries, mut HashMap<u64, usize> outIndex)const{
+    private b8 rebuildIndex(const Span<WidgetState> entries, mut HashMap<u64, usize> outIndex)const{
         outIndex.clear();
         for(usize index = 0u; index < entries.size(); ++index){
             const u64 idValue = entries[index].id.value;
@@ -60,7 +60,7 @@ class WidgetStateIndexPolicy{
         return true;
     }
 
-    public b8 refreshIndex(in Span<WidgetState> entries, mut HashMap<u64, usize> indexById, mut b8 dirty)const{
+    public b8 refreshIndex(const Span<WidgetState> entries, mut HashMap<u64, usize> indexById, mut b8 dirty)const{
         if(!dirty)
             return true;
         if(!this.rebuildIndex(entries, indexById))
@@ -69,7 +69,7 @@ class WidgetStateIndexPolicy{
         return true;
     }
 
-    public Expected<usize> lookup(in Span<WidgetState> entries, in WidgetId id, in HashMap<u64, usize> indexById)const{
+    public Expected<usize> lookup(const Span<WidgetState> entries, const WidgetId id, const HashMap<u64, usize> indexById)const{
         const auto found = indexById.find(id.value);
         if(found == indexById.end())
             return MakeUnexpected(Failure());
@@ -79,8 +79,8 @@ class WidgetStateIndexPolicy{
     }
 
     public Expected<usize> findIndex(
-        in Span<WidgetState> entries,
-        in WidgetId id,
+        const Span<WidgetState> entries,
+        const WidgetId id,
         mut HashMap<u64, usize> inOutIndex,
         mut b8 inOutIndexDirty,
         mut b8 outInvariantFailed
@@ -92,7 +92,7 @@ class WidgetStateIndexPolicy{
     }
 
     public void eraseAt(
-        in usize index,
+        const usize index,
         mut Vector<WidgetState> inOutEntries,
         mut b8 outIndexDirty
     )const{
@@ -105,7 +105,7 @@ class WidgetStateIndexPolicy{
     }
 
     public void compactRetireUnseen(
-        in u64 frameGeneration,
+        const u64 frameGeneration,
         mut Vector<WidgetState> inOutEntries,
         mut b8 outIndexDirty,
         mut Vector<WidgetId> outRetiredIds
@@ -113,7 +113,7 @@ class WidgetStateIndexPolicy{
         outRetiredIds.clear();
         usize kept = 0u;
         for(usize index = 0u; index < inOutEntries.size(); ++index){
-            in WidgetState entry = inOutEntries[index];
+            const WidgetState entry = inOutEntries[index];
             if(entry.lastSeenFrame != frameGeneration){
                 outRetiredIds.push_back(entry.id);
                 continue;
@@ -129,7 +129,7 @@ class WidgetStateIndexPolicy{
     }
 
     public void compactRetainRoots(
-        in HashSet<WidgetRoot> retainedRoots,
+        const HashSet<WidgetRoot> retainedRoots,
         mut Vector<WidgetState> inOutEntries,
         mut b8 outIndexDirty,
         mut Vector<WidgetId> outRetiredIds
@@ -137,7 +137,7 @@ class WidgetStateIndexPolicy{
         outRetiredIds.clear();
         usize kept = 0u;
         for(usize index = 0u; index < inOutEntries.size(); ++index){
-            in WidgetState entry = inOutEntries[index];
+            const WidgetState entry = inOutEntries[index];
             if(!retainedRoots.contains(entry.root)){
                 outRetiredIds.push_back(entry.id);
                 continue;
@@ -153,10 +153,10 @@ class WidgetStateIndexPolicy{
     }
 
     public Expected<usize> touch(
-        in WidgetId id,
-        in WidgetRoot root,
-        in WidgetKind kind,
-        in u64 frameGeneration,
+        const WidgetId id,
+        const WidgetRoot root,
+        const WidgetKind kind,
+        const u64 frameGeneration,
         mut Vector<WidgetState> inOutEntries,
         mut HashMap<u64, usize> inOutIndex,
         mut u64 inOutNextDeclarationGeneration,

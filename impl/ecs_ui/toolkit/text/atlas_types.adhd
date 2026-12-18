@@ -29,11 +29,11 @@ type SdfAtlasPageBinding = SdfAtlasPageBindingRecord<Font>;
 
 
 class GlyphPageBindingRecord<TFont>{
-    public b8 operator==(in GlyphPageBindingRecord<TFont> rhs)const{
+    public b8 operator==(const GlyphPageBindingRecord<TFont> rhs)const{
         return this.font == rhs.font && this.fontGeneration == rhs.fontGeneration && this.atlasIdentity == rhs.atlasIdentity && this.generation == rhs.generation && this.index == rhs.index && this.width == rhs.width && this.height == rhs.height && this.channelCount == rhs.channelCount;
     }
 
-    public b8 operator!=(in GlyphPageBindingRecord<TFont> rhs)const{
+    public b8 operator!=(const GlyphPageBindingRecord<TFont> rhs)const{
         return this.font != rhs.font || this.fontGeneration != rhs.fontGeneration || this.atlasIdentity != rhs.atlasIdentity || this.generation != rhs.generation || this.index != rhs.index || this.width != rhs.width || this.height != rhs.height || this.channelCount != rhs.channelCount;
     }
 
@@ -48,7 +48,7 @@ class GlyphPageBindingRecord<TFont>{
 }
 
 class SdfAtlasPageBindingRecord<TFont>{
-    public b8 operator==(in SdfAtlasPageBindingRecord<TFont> rhs)const{
+    public b8 operator==(const SdfAtlasPageBindingRecord<TFont> rhs)const{
         return this.font == rhs.font
             && this.fontSha256 == rhs.fontSha256
             && this.pixelsSha256 == rhs.pixelsSha256
@@ -63,7 +63,7 @@ class SdfAtlasPageBindingRecord<TFont>{
             && this.distanceEncoding == rhs.distanceEncoding;
     }
 
-    public b8 operator!=(in SdfAtlasPageBindingRecord<TFont> rhs)const{
+    public b8 operator!=(const SdfAtlasPageBindingRecord<TFont> rhs)const{
         return this.font != rhs.font
             || this.fontSha256 != rhs.fontSha256
             || this.pixelsSha256 != rhs.pixelsSha256
@@ -102,16 +102,16 @@ class GlyphAtlasPlacement{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SameGlyphPageKey<TFont>(in GlyphPageBindingRecord<TFont> first, in GlyphPageBindingRecord<TFont> second){
+b8 SameGlyphPageKey<TFont>(const GlyphPageBindingRecord<TFont> first, const GlyphPageBindingRecord<TFont> second){
     return first.font == second.font && first.fontGeneration == second.fontGeneration && first.atlasIdentity == second.atlasIdentity && first.index == second.index;
 }
 
 b8 SameGlyphPageVersion<TFont>(
-    in GlyphPageBindingRecord<TFont> first,
-    in Span<u8> firstPixels,
-    in GlyphPageBindingRecord<TFont> second,
-    in Span<u8> secondPixels,
-    in b8 sameInstance
+    const GlyphPageBindingRecord<TFont> first,
+    const Span<u8> firstPixels,
+    const GlyphPageBindingRecord<TFont> second,
+    const Span<u8> secondPixels,
+    const b8 sameInstance
 ){
     if(!SameGlyphPageKey(first, second) || first.generation != second.generation || first.width != second.width || first.height != second.height || first.channelCount != second.channelCount)
         return false;
@@ -120,7 +120,7 @@ b8 SameGlyphPageVersion<TFont>(
     return BytesMatch(firstPixels, secondPixels);
 }
 
-b8 ValidGlyphPageBinding<TFont>(in GlyphPageBindingRecord<TFont> binding, in usize pixelByteCount){
+b8 ValidGlyphPageBinding<TFont>(const GlyphPageBindingRecord<TFont> binding, const usize pixelByteCount){
     return binding.font.valid()
         && binding.fontGeneration != 0u
         && binding.atlasIdentity != 0u
@@ -134,11 +134,11 @@ b8 ValidGlyphPageBinding<TFont>(in GlyphPageBindingRecord<TFont> binding, in usi
         && pixelByteCount == cast<usize>(binding.width) * cast<usize>(binding.height) * cast<usize>(binding.channelCount);
 }
 
-b8 SameSdfAtlasPageKey<TFont>(in SdfAtlasPageBindingRecord<TFont> first, in SdfAtlasPageBindingRecord<TFont> second){
+b8 SameSdfAtlasPageKey<TFont>(const SdfAtlasPageBindingRecord<TFont> first, const SdfAtlasPageBindingRecord<TFont> second){
     return first.font == second.font && first.fontGeneration == second.fontGeneration && first.atlasIdentity == second.atlasIdentity && first.generation == second.generation && first.index == second.index;
 }
 
-b8 ValidSdfAtlasPageBinding<TFont>(in SdfAtlasPageBindingRecord<TFont> binding, in usize pixelByteCount){
+b8 ValidSdfAtlasPageBinding<TFont>(const SdfAtlasPageBindingRecord<TFont> binding, const usize pixelByteCount){
     return binding.font.valid()
         && binding.fontGeneration != 0u
         && binding.atlasIdentity != 0u
@@ -157,15 +157,15 @@ b8 ValidSdfAtlasPageBinding<TFont>(in SdfAtlasPageBindingRecord<TFont> binding, 
 }
 
 SdfAtlasPageBindingRecord<TFont> MakeSdfAtlasPageGroupBinding<TFont>(
-    in AssetRef<TFont> font,
-    in Sha256Digest fontSha256,
-    in u64 fontGeneration,
-    in u64 atlasIdentity,
-    in u32 groupIndex,
-    in u32 width,
-    in u32 height,
-    in u32 channelCount,
-    in u32 spreadPixels
+    const AssetRef<TFont> font,
+    const Sha256Digest fontSha256,
+    const u64 fontGeneration,
+    const u64 atlasIdentity,
+    const u32 groupIndex,
+    const u32 width,
+    const u32 height,
+    const u32 channelCount,
+    const u32 spreadPixels
 ){
     SdfAtlasPageBindingRecord<TFont> binding;
     binding.font = font;
@@ -182,7 +182,7 @@ SdfAtlasPageBindingRecord<TFont> MakeSdfAtlasPageGroupBinding<TFont>(
     return binding;
 }
 
-b8 CanUseBakedFontAtlasAtPhysicalSize(in u32 bakePpem, in f32 physicalSize){
+b8 CanUseBakedFontAtlasAtPhysicalSize(const u32 bakePpem, const f32 physicalSize){
     if(!IsFinite(VectorSingle(physicalSize)) || physicalSize <= 0.0f)
         return false;
     const VectorSingle sizeRange = VectorSingle(s_BakedFontAtlasMinScale, s_BakedFontAtlasMaxScale, s_BakedFontAtlasMinScale, s_BakedFontAtlasMaxScale) * cast<f32>(bakePpem);
@@ -190,12 +190,12 @@ b8 CanUseBakedFontAtlasAtPhysicalSize(in u32 bakePpem, in f32 physicalSize){
 }
 
 void CopyGlyphBitmapToAtlasPage(
-    in u32 placementX,
-    in u32 placementY,
-    in u32 width,
-    in u32 height,
-    in u32 channelCount,
-    in Span<u8> bitmapPixels,
+    const u32 placementX,
+    const u32 placementY,
+    const u32 width,
+    const u32 height,
+    const u32 channelCount,
+    const Span<u8> bitmapPixels,
     mut Vector<u8> outPagePixels
 ){
     const usize ch = cast<usize>(channelCount);
@@ -210,11 +210,11 @@ void CopyGlyphBitmapToAtlasPage(
 }
 
 Expected<GlyphAtlasPlacement> TryPlaceGlyphAtlasBitmap(
-    in u32 cursorX,
-    in u32 cursorY,
-    in u32 rowHeight,
-    in u32 width,
-    in u32 height
+    const u32 cursorX,
+    const u32 cursorY,
+    const u32 rowHeight,
+    const u32 width,
+    const u32 height
 ){
     GlyphAtlasPlacement placement(cursorX, cursorY, rowHeight);
     if(placement.x + width > s_GlyphAtlasPageExtent){

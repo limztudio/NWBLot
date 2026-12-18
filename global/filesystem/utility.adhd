@@ -3,25 +3,25 @@
 
 
 [cpp_name("::BuildCanonicalSafeCacheName<char>")]
-extern String BuildCanonicalSafeCacheName(in StringView a0);
+extern String BuildCanonicalSafeCacheName(const StringView a0);
 
 [cpp_name("::IsPathPrefixText<char>")]
-extern b8 IsPathPrefixText(in StringView a0, in StringView a1);
+extern b8 IsPathPrefixText(const StringView a0, const StringView a1);
 
 [cpp_name("::IsSingleLinePathText<char>")]
-extern b8 IsSingleLinePathText(in StringView a0);
+extern b8 IsSingleLinePathText(const StringView a0);
 
-extern b8 PathHasListedExtension(in auto path, in auto extensions);
+extern b8 PathHasListedExtension(const auto path, const auto extensions);
 
-extern void AppendOwnedPath(mut auto paths, in Path path);
+extern void AppendOwnedPath(mut auto paths, const Path path);
 
-extern String NativePathComparisonKey(in Path path);
+extern String NativePathComparisonKey(const Path path);
 
 [cpp_name("::PathToGenericString<char>")]
-extern String PathToGenericString(in auto a0);
+extern String PathToGenericString(const auto a0);
 
 [cpp_name("::PathToString<char>")]
-extern String PathToString(in auto a0);
+extern String PathToString(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

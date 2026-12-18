@@ -13,23 +13,23 @@ interface IListDataSource{
     u64 instanceGeneration()const;
     u64 revision()const;
     u64 rowCount()const;
-    u64 key(in u64 index)const;
-    Expected<u64> indexOf(in u64 key)const;
-    Expected<u64> findEnabled(in u64 start, in b8 reverse)const;
-    StringView text(in u64 index)const;
-    b8 enabled(in u64 index)const;
+    u64 key(const u64 index)const;
+    Expected<u64> indexOf(const u64 key)const;
+    Expected<u64> findEnabled(const u64 start, const b8 reverse)const;
+    StringView text(const u64 index)const;
+    b8 enabled(const u64 index)const;
 }
 
 interface IListRowHeightProvider{
     u64 rowHeightRevision()const;
-    f32 rowHeight(in u64 index, in f32 defaultRowHeight)const;
+    f32 rowHeight(const u64 index, const f32 defaultRowHeight)const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<ListKeyResolution> ResolveListKey(in IListDataSource source, in u64 count, in u64 key){
+Expected<ListKeyResolution> ResolveListKey(const IListDataSource source, const u64 count, const u64 key){
     if(key == 0u || count == 0u)
         return ListKeyResolution();
     const Expected<u64> index = source.indexOf(key);
@@ -40,15 +40,15 @@ Expected<ListKeyResolution> ResolveListKey(in IListDataSource source, in u64 cou
     return ListKeyResolution(index.value(), source.enabled(index.value()));
 }
 
-b8 MatchesListSource(in IListDataSource source, in u64 generation, in u64 revision){
+b8 MatchesListSource(const IListDataSource source, const u64 generation, const u64 revision){
     return generation != 0u && revision != 0u && source.instanceGeneration() == generation && source.revision() == revision;
 }
 
-b8 MatchesListSource(in IListDataSource source, in u64 generation, in u64 revision, in u64 count){
+b8 MatchesListSource(const IListDataSource source, const u64 generation, const u64 revision, const u64 count){
     return MatchesListSource(source, generation, revision) && source.rowCount() == count;
 }
 
-Expected<u64> FindListCursor(in IListDataSource source, in u64 count, in u64 cursor, in ControlAction action){
+Expected<u64> FindListCursor(const IListDataSource source, const u64 count, const u64 cursor, const ControlAction action){
     if(count == 0u)
         return 0u;
     const Expected<ListKeyResolution> current = ResolveListKey(source, count, cursor);
@@ -70,17 +70,17 @@ Expected<u64> FindListCursor(in IListDataSource source, in u64 count, in u64 cur
     return key;
 }
 
-b8 DidListSelectionSetChange(in HashSet<u64> previousSet, in HashSet<u64> nextSet){
+b8 DidListSelectionSetChange(const HashSet<u64> previousSet, const HashSet<u64> nextSet){
     if(previousSet.size() != nextSet.size())
         return true;
-    for(in u64 key : nextSet){
+    for(const u64 key : nextSet){
         if(previousSet.find(key) == previousSet.end())
             return true;
     }
     return false;
 }
 
-b8 CollectEnabledListRangeKeys(in IListDataSource source, in u64 count, in u64 startIndex, in u64 endIndex, mut Vector<u64> outKeys){
+b8 CollectEnabledListRangeKeys(const IListDataSource source, const u64 count, const u64 startIndex, const u64 endIndex, mut Vector<u64> outKeys){
     outKeys.clear();
     if(startIndex >= count || endIndex >= count)
         return false;
@@ -109,21 +109,21 @@ b8 CollectEnabledListRangeKeys(in IListDataSource source, in u64 count, in u64 s
     return true;
 }
 
-void CopyListSelectionContainers(in Span<u64> sourceKeys, mut Vector<u64> outKeys, mut HashSet<u64> outSet){
+void CopyListSelectionContainers(const Span<u64> sourceKeys, mut Vector<u64> outKeys, mut HashSet<u64> outSet){
     outKeys.clear();
     outKeys.reserve(sourceKeys.size());
     outSet.clear();
     outSet.reserve(sourceKeys.size());
-    for(in u64 key : sourceKeys){
+    for(const u64 key : sourceKeys){
         outKeys.push_back(key);
         outSet.insert(key);
     }
 }
 
 void ApplySingleListSelection(
-    in b8 selectOnNavigate,
-    in b8 activate,
-    in u64 candidate,
+    const b8 selectOnNavigate,
+    const b8 activate,
+    const u64 candidate,
     mut Vector<u64> inOutKeys,
     mut HashSet<u64> inOutKeySet,
     mut u64 inOutSelected,
@@ -149,14 +149,14 @@ void ApplySingleListSelection(
 }
 
 b8 ApplyIndexedMultiSelectionMutation(
-    in ListSelectionMode selectionMode,
-    in b8 selectOnNavigate,
-    in b8 activate,
-    in b8 extend,
-    in b8 toggle,
-    in u64 candidate,
-    in u64 resolvedAnchor,
-    in Span<u64> rangeKeys,
+    const ListSelectionMode selectionMode,
+    const b8 selectOnNavigate,
+    const b8 activate,
+    const b8 extend,
+    const b8 toggle,
+    const u64 candidate,
+    const u64 resolvedAnchor,
+    const Span<u64> rangeKeys,
     mut Vector<u64> inOutKeys,
     mut HashSet<u64> inOutKeySet,
     mut u64 inOutSelected,
@@ -172,7 +172,7 @@ b8 ApplyIndexedMultiSelectionMutation(
         if(toggle){
             nextKeys.reserve(inOutKeys.size() + rangeKeys.size());
             nextSet.reserve(inOutKeys.size() + rangeKeys.size());
-            for(in u64 k : inOutKeys){
+            for(const u64 k : inOutKeys){
                 nextKeys.push_back(k);
                 nextSet.insert(k);
             }
@@ -181,7 +181,7 @@ b8 ApplyIndexedMultiSelectionMutation(
             nextKeys.reserve(rangeKeys.size());
             nextSet.reserve(rangeKeys.size());
         }
-        for(in u64 key : rangeKeys){
+        for(const u64 key : rangeKeys){
             if(nextSet.find(key) == nextSet.end()){
                 nextKeys.push_back(key);
                 nextSet.insert(key);
@@ -192,7 +192,7 @@ b8 ApplyIndexedMultiSelectionMutation(
     else if(selectionMode == ListSelectionMode::Multiple || (activate && toggle)){
         nextKeys.reserve(inOutKeys.size() + 1u);
         nextSet.reserve(inOutKeys.size() + 1u);
-        for(in u64 k : inOutKeys){
+        for(const u64 k : inOutKeys){
             nextKeys.push_back(k);
             nextSet.insert(k);
         }
@@ -225,7 +225,7 @@ b8 ApplyIndexedMultiSelectionMutation(
     else if(toggle || (!activate && !selectOnNavigate)){
         nextKeys.reserve(inOutKeys.size());
         nextSet.reserve(inOutKeys.size());
-        for(in u64 k : inOutKeys){
+        for(const u64 k : inOutKeys){
             nextKeys.push_back(k);
             nextSet.insert(k);
         }
@@ -245,7 +245,7 @@ b8 ApplyIndexedMultiSelectionMutation(
     return changed;
 }
 
-b8 ReconcileListState(mut ListState state, in IListDataSource source){
+b8 ReconcileListState(mut ListState state, const IListDataSource source){
     const u64 inputGeneration = state.m_inputGeneration;
     const u64 generation = source.instanceGeneration();
     const u64 revision = source.revision();
@@ -277,10 +277,10 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
         anchor = state.m_anchor;
         Vector<u64> selectedSnapshot;
         selectedSnapshot.reserve(state.m_selectedKeys.size());
-        for(in u64 key : state.m_selectedKeys)
+        for(const u64 key : state.m_selectedKeys)
             selectedSnapshot.push_back(key);
         keptKeys.reserve(selectedSnapshot.size() + 1u);
-        for(in u64 key : selectedSnapshot){
+        for(const u64 key : selectedSnapshot){
             if(key == 0u || keptSet.find(key) != keptSet.end())
                 continue;
             const Expected<ListKeyResolution> resolution = ResolveListKey(source, count, key);
@@ -361,7 +361,7 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
     return true;
 }
 
-b8 ApplyListControlAction(in IListDataSource source, in ListOptions options, in ControlAction action, mut ListState state, mut ListResult result){
+b8 ApplyListControlAction(const IListDataSource source, const ListOptions options, const ControlAction action, mut ListState state, mut ListResult result){
     const u64 inputGeneration = state.m_inputGeneration;
     ControlToken token;
     token.instanceGeneration = inputGeneration;

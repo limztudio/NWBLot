@@ -77,7 +77,7 @@ struct DispatchCmd : DispatchStaging{
 extern class DispatchCmd{}
 
 [gpu_kernel(4), shader_define("MODE", "0", "1")]
-void Add<T>(mut GpuSpan<T> dst, in T delta){
+void Add<T>(mut GpuSpan<T> dst, const T delta){
     const u32 i = GpuIndex();
     dst[i] += delta;
 }
@@ -89,13 +89,13 @@ class VertexOut{
 }
 
 class CopyPipe{
-    public VertexOut vertex(in f32 bias){
+    public VertexOut vertex(const f32 bias){
         VertexOut v;
         v.position = f32x4(bias, 0.0f, 0.0f, 1.0f);
         return v;
     }
     [numthreads(4)]
-    public void compute(in GpuSpan<u32> src, out GpuSpan<u32> dst){
+    public void compute(const GpuSpan<u32> src, out GpuSpan<u32> dst){
         const u32 i = GpuIndex();
         if(i < dst.size())
             dst[i] = src[i];
@@ -108,7 +108,7 @@ void Fixed(mut GpuSpan<u32> dst){
 }
 
 [gpu_kernel(4), cpu_threshold(8u)]
-void RequireViews(in GpuTextureCube<f32x4> tex, in GpuAccelStruct accel){}
+void RequireViews(const GpuTextureCube<f32x4> tex, const GpuAccelStruct accel){}
 
 [gpu_kernel(32)]
 void ShaderOnly(mut GpuSpan<f32> dst){
@@ -122,37 +122,37 @@ void WaveWidth(mut GpuSpan<u32> dst){
     dst[GpuIndex()] = WaveActiveCountBits(true);
 }
 
-u32 ReadSlot(in GpuSpan<u32> data){ return data.slot; }
+u32 ReadSlot(const GpuSpan<u32> data){ return data.slot; }
 
 [gpu_kernel(1)]
-void Descriptor(in GpuSpan<u32> src, mut GpuSpan<u32> dst){
+void Descriptor(const GpuSpan<u32> src, mut GpuSpan<u32> dst){
     dst[GpuIndex()] = ReadSlot(src);
 }
 
 class Launch{
-    public b8 indirect(mut DispatchCmd cmd, in GpuSpan<u32> args, in i64 offset, mut Span<u32> values){
+    public b8 indirect(mut DispatchCmd cmd, const GpuSpan<u32> args, const i64 offset, mut Span<u32> values){
         return GpuDispatchIndirect(cmd, Fixed, args, offset, values);
     }
     public b8 directDual(mut DispatchCmd cmd, mut GpuDualSpan<u32> values){
         return GpuDispatch(cmd, Fixed, 4u, values);
     }
-    public b8 indirectDual(mut DispatchCmd cmd, in GpuDualSpan<u32> args, mut Span<u32> values){
+    public b8 indirectDual(mut DispatchCmd cmd, const GpuDualSpan<u32> args, mut Span<u32> values){
         return GpuDispatchIndirect(cmd, Fixed, args, 0u, values);
     }
-    public b8 directViews(mut DispatchCmd cmd, in GpuDualTextureCube<f32x4> tex, in GpuDualAccelStruct accel){
+    public b8 directViews(mut DispatchCmd cmd, const GpuDualTextureCube<f32x4> tex, const GpuDualAccelStruct accel){
         return GpuDispatch(cmd, RequireViews, 4u, tex, accel);
     }
-    public b8 mixedAuto(mut DispatchCmd cmd, in GpuSpan<u32> src, mut GpuDualSpan<u32> dst){
+    public b8 mixedAuto(mut DispatchCmd cmd, const GpuSpan<u32> src, mut GpuDualSpan<u32> dst){
         return GpuDispatchAuto(cmd, CopyPipe, 4u, 0.0f, src, dst);
     }
-    public void indirectLoop(mut DispatchCmd cmd, in GpuSpan<u32> args, in i64 offset, mut Span<u32> values){
+    public void indirectLoop(mut DispatchCmd cmd, const GpuSpan<u32> args, const i64 offset, mut Span<u32> values){
         gpu_for(cmd, indirect(args, offset), u32 i){ values[i] += 1u; }
     }
-    public void selectMode(mut DispatchCmd cmd, in StringView mode, in i32 threshold, mut Span<u32> values){
+    public void selectMode(mut DispatchCmd cmd, const StringView mode, const i32 threshold, mut Span<u32> values){
         [shader_define("MODE", "0", "1"), shader_variant(mode), cpu_threshold(threshold + 1)]
         gpu_for(cmd, mut u32 item : values){ item += 3u; }
     }
-    public void selectedMode(mut DispatchCmd cmd, in b8 normal, in Span<u32> thresholds, mut Span<u32> values){
+    public void selectedMode(mut DispatchCmd cmd, const b8 normal, const Span<u32> thresholds, mut Span<u32> values){
         [shader_define("MODE", "0", "1"), shader_variant(Select(normal, "MODE=0", "MODE=1")), cpu_threshold(thresholds[0u])]
         gpu_for(cmd, mut u32 item : values){ item += 4u; }
     }
@@ -166,7 +166,7 @@ class Launch{
         [cpu_threshold(1u)]
         gpu_for(cmd, mut u32 item : values){ item += 9u; }
     }
-    public void dualViews(mut DispatchCmd cmd, in GpuDualTextureCube<f32x4> tex, in GpuDualAccelStruct accel, mut Span<u32> dst){
+    public void dualViews(mut DispatchCmd cmd, const GpuDualTextureCube<f32x4> tex, const GpuDualAccelStruct accel, mut Span<u32> dst){
         gpu_for(cmd, u32 i = 0u; i < 4u; ++i){
             if(tex.valid() && accel.valid())
                 dst[i] = 9u;
@@ -175,10 +175,10 @@ class Launch{
     public void loop(mut DispatchCmd cmd, mut Span<u32> dst){
         gpu_for(cmd, mut u32 value : dst){ value += 17u; }
     }
-    public b8 add(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
+    public b8 add(mut DispatchCmd cmd, mut Span<u32> dst, const u32 count){
         return GpuDispatchAuto(cmd, Add<u32>, count, dst, 1u);
     }
-    public b8 generic<T>(mut DispatchCmd cmd, mut Span<T> dst, in T delta){
+    public b8 generic<T>(mut DispatchCmd cmd, mut Span<T> dst, const T delta){
         return GpuDispatchAuto(cmd, Add<T>, 4u, dst, delta);
     }
     public b8 defaultMode(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
@@ -187,19 +187,19 @@ class Launch{
     public b8 alternateMode(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
         return GpuDispatchAutoVariant(cmd, Add<u32>, Add<u32>::Mode::V1, 4u, dst, 2u);
     }
-    public b8 copy(mut DispatchCmd cmd, in Span<u32> src, mut Span<u32> dst){
+    public b8 copy(mut DispatchCmd cmd, const Span<u32> src, mut Span<u32> dst){
         return GpuDispatchAuto(cmd, CopyPipe, 4u, 0.0f, src, dst);
     }
-    public b8 directCopy(mut DispatchCmd cmd, in Span<u32> src, mut Span<u32> dst){
+    public b8 directCopy(mut DispatchCmd cmd, const Span<u32> src, mut Span<u32> dst){
         return GpuDispatch(cmd, CopyPipe, 4u, 0.0f, src, dst);
     }
-    public b8 deviceCopy(mut DispatchCmd cmd, in GpuSpan<u32> src, mut GpuSpan<u32> dst){
+    public b8 deviceCopy(mut DispatchCmd cmd, const GpuSpan<u32> src, mut GpuSpan<u32> dst){
         return GpuDispatch(cmd, CopyPipe, 4u, 0.0f, src, dst);
     }
-    public b8 fixed(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
+    public b8 fixed(mut DispatchCmd cmd, mut Span<u32> dst, const u32 count){
         return GpuDispatchAuto(cmd, Fixed, count, dst);
     }
-    public b8 views(mut DispatchCmd cmd, in GpuDualTextureCube<f32x4> tex, in GpuDualAccelStruct accel){
+    public b8 views(mut DispatchCmd cmd, const GpuDualTextureCube<f32x4> tex, const GpuDualAccelStruct accel){
         return GpuDispatchAuto(cmd, RequireViews, 4u, tex, accel);
     }
     public b8 gpuHandle(mut DispatchCmd cmd, mut GpuSpan<u32> dst){
@@ -239,7 +239,7 @@ class Launch{
     ):
         invalid.write_text(
             source.read_text(encoding="utf-8").replace("return data.slot;", f"return {operation};")
-            + "void Run(in Span<u32> src, mut Span<u32> dst){ GpuRunCpu(Descriptor, 1u, src, dst); }",
+            + "void Run(const Span<u32> src, mut Span<u32> dst){ GpuRunCpu(Descriptor, 1u, src, dst); }",
             encoding="utf-8",
         )
         diag = run_adhd_compiler(compiler, ["--input", invalid, "--output", out], cwd=out)
@@ -542,28 +542,28 @@ class GpuKernelCommandContext{
 void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
 
 [gpu_kernel(4)]
-void Blend(in GpuSpan<u32> src, mut GpuSpan<u32> dst){ dst[GpuIndex()] += src[GpuIndex()]; }
+void Blend(const GpuSpan<u32> src, mut GpuSpan<u32> dst){ dst[GpuIndex()] += src[GpuIndex()]; }
 
 void Stage(mut GpuGraphComputeScope graph, mut Vector<u32> data){
     GpuGraphDispatch(graph, Fill, 4u, data);
 }
 void ForwardStage(mut GpuGraphComputeScope graph, mut Vector<u32> data){ Stage(graph, data); }
-void StageCount(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 count){
+void StageCount(mut GpuGraphComputeScope graph, mut Vector<u32> data, const u32 count){
     GpuGraphDispatch(graph, Fill, count, data);
 }
-void StageLoop(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 count){
+void StageLoop(mut GpuGraphComputeScope graph, mut Vector<u32> data, const u32 count){
     gpu_for(graph, u32 i = 0u; i < count; ++i){ data[i] = i; }
 }
 mut Vector<u32> HostBuffer(mut Vector<u32> data){ return data; }
-mut Vector<u32> Choose(mut Vector<u32> left, mut Vector<u32> right, in b8 select){
+mut Vector<u32> Choose(mut Vector<u32> left, mut Vector<u32> right, const b8 select){
     if(select) return left;
     return right;
 }
-mut Vector<u32> Prepare(mut Vector<u32> data, in b8 select){
+mut Vector<u32> Prepare(mut Vector<u32> data, const b8 select){
     if(select){ const usize n = data.size(); }
     return data;
 }
-mut Vector<u32> SameStorage(mut Vector<u32> data, in b8 select){
+mut Vector<u32> SameStorage(mut Vector<u32> data, const b8 select){
     if(select) return data;
     return data;
 }
@@ -573,20 +573,20 @@ class Container{
     public mut Vector<u32> host(){ return this.data; }
 }
 mut Vector<u32> Field(mut Container storage){ return storage.data; }
-mut GpuGraphComputeScope SelectScope(mut GpuGraphComputeScope left, mut GpuGraphComputeScope right, in b8 select){
+mut GpuGraphComputeScope SelectScope(mut GpuGraphComputeScope left, mut GpuGraphComputeScope right, const b8 select){
     if(select) return left;
     return right;
 }
-mut Container SelectHost(mut Container left, mut Container right, in b8 select){
+mut Container SelectHost(mut Container left, mut Container right, const b8 select){
     if(select) return left;
     return right;
 }
 void Grow(mut Vector<u32> data){ data.resize(16u); }
 void GrowAgain(mut Vector<u32> data){ Grow(data); }
 void Drain(mut GpuGraphComputeScope graph){ graph.executeAndSync(); }
-void Consume(in Vector<u32> data){ const u32 first = data[0u]; }
-void Inspect(in Vector<u32> data){ Consume(data); }
-void ObserveStatus(in b8 status){}
+void Consume(const Vector<u32> data){ const u32 first = data[0u]; }
+void Inspect(const Vector<u32> data){ Consume(data); }
+void ObserveStatus(const b8 status){}
 void ResetStatus(mut b8 status){ status = false; }
 void OutputStatus(out b8 status){ status = false; }
 class Writer{
@@ -637,7 +637,7 @@ class Writer{
     slice_update = empty_update.replace("dst[i]", "piece[i]")
     dependent = "gpu_for consume(scope, u32 i = 0u; i < dst[0u]; ++i) : fill { caller[i] = i; }"
     reduction = "u32 total = 0u; gpu_for(scope, u32 i = 0u; i < 4u; ++i){ total += i; }"
-    capture = "auto copy = lambda[in dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
+    capture = "auto copy = lambda[const dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
     by_reference = "auto read = lambda[mut dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
     chosen = "mut Vector<u32> view = Choose(caller, dst, sync);"
     box = "Container storage; mut Container box = SelectHost(firstBox, storage, sync);"
@@ -809,7 +809,7 @@ class Writer{
         ("host size", local + auto + "const usize n = dst.size();" + sync, True),
         ("host copy", local + graph + "Vector<u32> copy = dst;" + sync, False),
         ("host assignment", local + graph + "caller = dst;" + sync, False),
-        ("host iteration", local + graph + "for(in u32 item : dst){ caller[0u] = item; }" + sync, False),
+        ("host iteration", local + graph + "for(const u32 item : dst){ caller[0u] = item; }" + sync, False),
         ("explicit CPU run", local + graph + "GpuRunCpu(Fill, 4u, dst);" + sync, False),
         ("disjoint index", half + view + "caller[0u] = dst[3u];" + sync, True),
         ("overlapping index", half + view + "caller[0u] = dst[4u];" + sync, False),
@@ -886,7 +886,7 @@ class Writer{
         source.write_text(
             common + "void Run(mut GpuGraphComputeScope scope, mut GpuGraphComputeScope other, "
             "mut GpuGraphComputePass pass, mut GpuKernelCommandContext cmd, mut Container firstBox, "
-            "mut Container secondBox, mut Vector<u32> caller, in b8 sync){\n"
+            "mut Container secondBox, mut Vector<u32> caller, const b8 sync){\n"
             + body + "\n}\n",
             encoding="utf-8",
         )
@@ -950,7 +950,7 @@ class Writer{
     ):
         source = out / (case.replace(" ", "_") + ".adhd")
         source.write_text(
-            common + "void Run(mut GpuGraphComputeScope scope, in usize offset){"
+            common + "void Run(mut GpuGraphComputeScope scope, const usize offset){"
             + half + "mut Span<u32> left = " + left + ";" + operation + sync + "}\n",
             encoding="utf-8",
         )
@@ -972,11 +972,11 @@ class GpuOwnedDualTexture2D<T>{
 }
 class Constants{ public u32 value = 0u; }
 [gpu_kernel(4)]
-void CopyTex(in GpuTexture2D<f32x4> src, mut GpuRWTexture2D<f32x4> dst){}
+void CopyTex(const GpuTexture2D<f32x4> src, mut GpuRWTexture2D<f32x4> dst){}
 [gpu_kernel(4)]
-void CopyConstants(in GpuConstant<Constants> src, mut GpuSpan<u32> dst){}
+void CopyConstants(const GpuConstant<Constants> src, mut GpuSpan<u32> dst){}
 [gpu_kernel(4)]
-void Nested(mut Outer state, in GpuSpan<u32> other){
+void Nested(mut Outer state, const GpuSpan<u32> other){
     state.inner.words[0u][GpuIndex()] = other[GpuIndex()];
 }
 [gpu_kernel(4)]
@@ -997,9 +997,9 @@ void Single(mut Outer state){ state.inner.words[0u][GpuIndex()] = 1u; }
         source = out / (case + ".adhd")
         source.write_text(
             common + resources + "void Run(mut GpuGraphComputeScope scope, mut Outer state, "
-            "in GpuTexture2D<f32x4> src, mut GpuOwnedDualTexture2D<f32x4> texture, in GpuConstant<Constants> constants, "
-            "in GpuCpuTexture2D<f32x4> cpuIn, mut GpuCpuTexture2D<f32x4> cpuOut, "
-            "in GpuSpan<u32> other, mut GpuSpan<u32> dest){" + body + "}\n",
+            "const GpuTexture2D<f32x4> src, mut GpuOwnedDualTexture2D<f32x4> texture, const GpuConstant<Constants> constants, "
+            "const GpuCpuTexture2D<f32x4> cpuIn, mut GpuCpuTexture2D<f32x4> cpuOut, "
+            "const GpuSpan<u32> other, mut GpuSpan<u32> dest){" + body + "}\n",
             encoding="utf-8",
         )
         result = run_adhd_compiler(

@@ -11,8 +11,8 @@
 
 class MaterialSurfaceBuilder{
     private void splitTypedBytes(
-        in Span<MaterialTypedLayoutBlock> blocks,
-        in Span<u8> packedTypedBytes,
+        const Span<MaterialTypedLayoutBlock> blocks,
+        const Span<u8> packedTypedBytes,
         mut Vector<u8> outConstantTypedBytes,
         mut Vector<u8> outMutableDefaultTypedBytes
     )const{
@@ -21,7 +21,7 @@ class MaterialSurfaceBuilder{
 
         usize constantByteSize = 0u;
         usize mutableByteSize = 0u;
-        for(in MaterialTypedLayoutBlock block : blocks){
+        for(const MaterialTypedLayoutBlock block : blocks){
             if(block.blockClass == MaterialBlockClass::MaterialConstant)
                 constantByteSize += cast<usize>(block.byteSize);
             else
@@ -30,7 +30,7 @@ class MaterialSurfaceBuilder{
         outConstantTypedBytes.reserve(constantByteSize);
         outMutableDefaultTypedBytes.reserve(mutableByteSize);
         usize sourceByteOffset = 0u;
-        for(in MaterialTypedLayoutBlock block : blocks){
+        for(const MaterialTypedLayoutBlock block : blocks){
             assert(IsValidMaterialBlockClass(block.blockClass));
             assert((block.byteSize & 3u) == 0u);
             const usize blockByteCount = cast<usize>(block.byteSize);
@@ -44,26 +44,26 @@ class MaterialSurfaceBuilder{
         assert(sourceByteOffset == packedTypedBytes.size());
     }
 
-    public void copyTypedBytes(in Span<u8> sourceBytes, mut Vector<u8> outBytes)const{
+    public void copyTypedBytes(const Span<u8> sourceBytes, mut Vector<u8> outBytes)const{
         AssignVector(outBytes, sourceBytes);
     }
 
     public b8 populate(
-        in Name materialPath,
-        in StringView shaderVariant,
-        in b8 hasMeshShader,
-        in b8 hasPixelShader,
-        in b8 transparent,
-        in Name materialInterface,
-        in u64 typedLayoutHash,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Span<u8> typedBlockBytes,
-        in Span<MaterialResourceReference> resourceReferences,
-        in u32 shadingModelId,
-        in u32 surfaceDispatchId,
-        in b8 twoSided,
-        in b8 refractive,
+        const Name materialPath,
+        const StringView shaderVariant,
+        const b8 hasMeshShader,
+        const b8 hasPixelShader,
+        const b8 transparent,
+        const Name materialInterface,
+        const u64 typedLayoutHash,
+        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
+        const Span<u8> typedBlockBytes,
+        const Span<MaterialResourceReference> resourceReferences,
+        const u32 shadingModelId,
+        const u32 surfaceDispatchId,
+        const b8 twoSided,
+        const b8 refractive,
         mut Name outMaterialName,
         mut String outShaderVariant,
         mut Name outMaterialInterface,
@@ -97,17 +97,17 @@ class MaterialSurfaceBuilder{
 
         outTypedLayoutBlocks.clear();
         outTypedLayoutBlocks.reserve(typedLayoutBlocks.size());
-        for(in MaterialTypedLayoutBlock block : typedLayoutBlocks)
+        for(const MaterialTypedLayoutBlock block : typedLayoutBlocks)
             outTypedLayoutBlocks.push_back(block);
 
         outTypedLayoutFields.clear();
         outTypedLayoutFields.reserve(typedLayoutFields.size());
-        for(in MaterialTypedLayoutField field : typedLayoutFields)
+        for(const MaterialTypedLayoutField field : typedLayoutFields)
             outTypedLayoutFields.push_back(field);
 
         outResourceReferences.clear();
         outResourceReferences.reserve(resourceReferences.size());
-        for(in MaterialResourceReference ref : resourceReferences)
+        for(const MaterialResourceReference ref : resourceReferences)
             outResourceReferences.push_back(ref);
 
         this.splitTypedBytes(typedLayoutBlocks, typedBlockBytes, outConstantTypedBytes, outMutableDefaultTypedBytes);

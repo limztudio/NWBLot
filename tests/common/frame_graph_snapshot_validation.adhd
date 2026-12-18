@@ -8,9 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateNormalFrameSnapshotCompletion(in FrameGraphPayload payload, in FrameGraphRuntimeStatistics statistics){
-    in auto compile = statistics.compile;
-    in auto submission = statistics.submission;
+b8 ValidateNormalFrameSnapshotCompletion(const FrameGraphPayload payload, const FrameGraphRuntimeStatistics statistics){
+    const auto compile = statistics.compile;
+    const auto submission = statistics.submission;
     const b8 allAccepted = submission.rejectedPacketCount == 0u && submission.rejectedTaskCount == 0u;
     const b8 unusedRecovery = submission.rejectedPacketCount == 1u && submission.rejectedTaskCount == 1u;
     u64 discarded = 0u;
@@ -30,7 +30,7 @@ b8 ValidateNormalFrameSnapshotCompletion(in FrameGraphPayload payload, in FrameG
 
     u64 acceptedTasksRemaining = submission.acceptedTaskCount;
     for(usize index = 0u; index < payload.packetSubmissionStatistics.size(); ++index){
-        in auto packet = payload.packetSubmissionStatistics[index];
+        const auto packet = payload.packetSubmissionStatistics[index];
         if(
             packet.packetGeneration != statistics.planGeneration
             || cast<u64>(packet.packetIndex) >= compile.packetCount
@@ -45,7 +45,7 @@ b8 ValidateNormalFrameSnapshotCompletion(in FrameGraphPayload payload, in FrameG
                 return false;
         }
         u64 compiledTasks = 0u;
-        for(in auto node : payload.nodes){
+        for(const auto node : payload.nodes){
             if(node.compiledTask.present && node.compiledTask.packetIndex == packet.packetIndex)
                 ++compiledTasks;
         }
@@ -58,14 +58,14 @@ b8 ValidateNormalFrameSnapshotCompletion(in FrameGraphPayload payload, in FrameG
 
     u64 compiledTasks = 0u;
     u64 unusedRecoveryTasks = 0u;
-    for(in auto node : payload.nodes){
+    for(const auto node : payload.nodes){
         if(!node.compiledTask.present)
             continue;
         ++compiledTasks;
         if(node.compiledTask.planGeneration != statistics.planGeneration || cast<u64>(node.compiledTask.packetIndex) >= compile.packetCount)
             return false;
         b8 accepted = false;
-        for(in auto packet : payload.packetSubmissionStatistics)
+        for(const auto packet : payload.packetSubmissionStatistics)
             accepted = accepted || packet.packetIndex == node.compiledTask.packetIndex;
         if(node.name == s_CommonCaseNameRenderFrameRecovery){
             if(!unusedRecovery || accepted)

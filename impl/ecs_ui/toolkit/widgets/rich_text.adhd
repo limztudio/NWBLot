@@ -97,11 +97,11 @@ class RichTextRun{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidHyperlinkOptions(in HyperlinkOptions options){
+b8 IsValidHyperlinkOptions(const HyperlinkOptions options){
     return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height);
 }
 
-b8 IsValidHyperlinkStyle(in HyperlinkStyle style){
+b8 IsValidHyperlinkStyle(const HyperlinkStyle style){
     return IsValidPaintColor(style.normalColor)
         && IsValidPaintColor(style.hoverColor)
         && IsValidPaintColor(style.pressedColor)
@@ -111,8 +111,8 @@ b8 IsValidHyperlinkStyle(in HyperlinkStyle style){
         && style.underlineThickness > 0.0f;
 }
 
-b8 IsValidRichTextSpans(in Span<RichTextSpan> spans, in HyperlinkStyle linkStyle){
-    for(in RichTextSpan span : spans){
+b8 IsValidRichTextSpans(const Span<RichTextSpan> spans, const HyperlinkStyle linkStyle){
+    for(const RichTextSpan span : spans){
         if(span.hasColor && !IsValidPaintColor(span.color))
             return false;
         if(span.hasBackground && !IsValidPaintColor(span.backgroundColor))
@@ -127,7 +127,7 @@ b8 IsValidRichTextSpans(in Span<RichTextSpan> spans, in HyperlinkStyle linkStyle
     return IsValidHyperlinkStyle(linkStyle);
 }
 
-b8 IsValidRichTextOptions(in RichTextOptions options){
+b8 IsValidRichTextOptions(const RichTextOptions options){
     return options.alignment <= TextAlignment::Trailing
         && options.bidiMode <= TextBidiMode::ForceRightToLeft
         && IsValidLayoutSize(options.width)
@@ -139,7 +139,7 @@ b8 IsValidRichTextOptions(in RichTextOptions options){
         && options.lineHeightMultiplier <= s_TextMaxLineHeightMultiplier;
 }
 
-void ApplySkinPaletteToHyperlinkStyle(in UiSkinPalette palette, mut HyperlinkStyle style){
+void ApplySkinPaletteToHyperlinkStyle(const UiSkinPalette palette, mut HyperlinkStyle style){
     style.disabledColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }
 

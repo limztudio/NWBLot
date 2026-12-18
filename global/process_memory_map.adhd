@@ -13,11 +13,11 @@ extern class LinuxProcessMemoryMapEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<LinuxProcessMemoryMapEntry> FindLinuxProcessMemoryMapForAddress(in auto a0, in isize a1);
+extern Expected<LinuxProcessMemoryMapEntry> FindLinuxProcessMemoryMapForAddress(const auto a0, const isize a1);
 
-extern Expected<LinuxProcessMemoryMapEntry> ParseLinuxProcessMemoryMapLine(in StringView a0);
+extern Expected<LinuxProcessMemoryMapEntry> ParseLinuxProcessMemoryMapLine(const StringView a0);
 
-extern void ParseLinuxProcessMemoryMaps(in StringView a0, mut auto a1);
+extern void ParseLinuxProcessMemoryMaps(const StringView a0, mut auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

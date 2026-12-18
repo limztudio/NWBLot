@@ -30,13 +30,13 @@ static_assert(align_of<SceneLight>() >= align_of<f32x4>(), "SceneLight must keep
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize GatherSceneLights(in VectorSingle defaultForward, in usize limit, mut World world, mut Span<SceneLight> outLights){
+usize GatherSceneLights(const VectorSingle defaultForward, const usize limit, mut World world, mut Span<SceneLight> outLights){
     const usize capacity = Min(limit, outLights.size());
     if(capacity == 0u)
         return 0u;
 
     usize count = 0u;
-    for(in auto row : world.view<TransformComponent, LightComponent>()){
+    for(const auto row : world.view<TransformComponent, LightComponent>()){
         if(count == capacity)
             break;
         const Expected<SceneLight> resolved = TryBuildSceneLight(Get<1>(row), Get<2>(row));
@@ -52,14 +52,14 @@ usize GatherSceneLights(in VectorSingle defaultForward, in usize limit, mut Worl
     return count;
 }
 
-EntityID CreateDirectionalLightEntity(mut World world, in f32 pitchRadians, in f32 yawRadians, in f32 rollRadians, in VectorSingle color, in f32 intensity){
+EntityID CreateDirectionalLightEntity(mut World world, const f32 pitchRadians, const f32 yawRadians, const f32 rollRadians, const VectorSingle color, const f32 intensity){
     Entity lightEntity = world.createEntity();
     lightEntity.addComponent<TransformComponent>() = MakeEulerTransformComponent(pitchRadians, yawRadians, rollRadians);
     lightEntity.addComponent<LightComponent>() = MakeDirectionalLightComponent(color, intensity);
     return lightEntity.id();
 }
 
-EntityID CreatePointLightEntity(mut World world, in VectorSingle position, in VectorSingle color, in f32 intensity, in f32 range){
+EntityID CreatePointLightEntity(mut World world, const VectorSingle position, const VectorSingle color, const f32 intensity, const f32 range){
     Entity lightEntity = world.createEntity();
     lightEntity.addComponent<TransformComponent>() = MakePositionTransformComponent(position);
     lightEntity.addComponent<LightComponent>() = MakePointLightComponent(color, intensity, range);
@@ -68,15 +68,15 @@ EntityID CreatePointLightEntity(mut World world, in VectorSingle position, in Ve
 
 EntityID CreateSpotLightEntity(
     mut World world,
-    in VectorSingle position,
-    in f32 pitchRadians,
-    in f32 yawRadians,
-    in f32 rollRadians,
-    in VectorSingle color,
-    in f32 intensity,
-    in f32 range,
-    in f32 innerConeCos,
-    in f32 outerConeCos
+    const VectorSingle position,
+    const f32 pitchRadians,
+    const f32 yawRadians,
+    const f32 rollRadians,
+    const VectorSingle color,
+    const f32 intensity,
+    const f32 range,
+    const f32 innerConeCos,
+    const f32 outerConeCos
 ){
     Entity lightEntity = world.createEntity();
     lightEntity.addComponent<TransformComponent>() = MakePositionEulerTransformComponent(position, pitchRadians, yawRadians, rollRadians);

@@ -27,14 +27,14 @@ class ResourceMountError{
         this.path = Path();
     }
 
-    public ResourceMountError(in ErrorCode errorCode, in StringView errorStage, in Path errorPath){
+    public ResourceMountError(const ErrorCode errorCode, const StringView errorStage, const Path errorPath){
         this.code = errorCode;
         this.stage = errorStage;
         this.path = errorPath;
     }
 }
 
-Expected<Path, ResourceMountError> ResolveResourceMountDirectory(in Func<Expected<b8, ErrorCode>(in Path, in StringView)> filesystemExists){
+Expected<Path, ResourceMountError> ResolveResourceMountDirectory(const Func<Expected<b8, ErrorCode>(const Path, const StringView)> filesystemExists){
     const Expected<Path, ErrorCode> currentDirectory = GetCurrentPath();
     if(!currentDirectory.has_value())
         return MakeUnexpected(ResourceMountError(currentDirectory.error(), s_CurrentDirectoryStage, Path()));

@@ -20,14 +20,14 @@
 
 
 f32 NwbShadowResolveCenterSigmaLum(
-    in GpuTexture2D<f32x4> geometry,
-    in GpuTexture2DArray<f32x4> inputColor,
-    in GpuTexture2DArray<f32x4> moments,
-    in i32x2u texel,
-    in u32 slot,
-    in i32 hw,
-    in i32 hh,
-    in u32 momentsValid
+    const GpuTexture2D<f32x4> geometry,
+    const GpuTexture2DArray<f32x4> inputColor,
+    const GpuTexture2DArray<f32x4> moments,
+    const i32x2u texel,
+    const u32 slot,
+    const i32 hw,
+    const i32 hh,
+    const u32 momentsValid
 ){
     if(momentsValid != 0u){
         const VectorSingle momentSample = VectorSingle(moments.load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
@@ -70,12 +70,12 @@ f32 NwbShadowResolveCenterSigmaLum(
 }
 
 f32 NwbShadowResolveCenterSigmaLumLds(
-    in GpuTexture2DArray<f32x4> moments,
-    in i32x2u texel,
-    in u32 slot,
-    in u32 momentsValid,
-    in i32 tileW,
-    in u32x3u groupThreadID
+    const GpuTexture2DArray<f32x4> moments,
+    const i32x2u texel,
+    const u32 slot,
+    const u32 momentsValid,
+    const i32 tileW,
+    const u32x3u groupThreadID
 ){
     if(momentsValid != 0u){
         const VectorSingle momentSample = VectorSingle(moments.load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
@@ -124,15 +124,15 @@ f32 NwbShadowResolveCenterSigmaLumLds(
 
 
 void NwbShadowWaveletRun(
-    in NwbShadowResolveParams params,
-    in GpuTexture2D<f32x4> geometry,
-    in GpuTexture2DArray<f32x4> inputColor,
-    in GpuTexture2DArray<f32x4> moments,
-    in u32x3u dispatchThreadID,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
-    in u32 slotStart,
-    in u32 slotEnd,
+    const NwbShadowResolveParams params,
+    const GpuTexture2D<f32x4> geometry,
+    const GpuTexture2DArray<f32x4> inputColor,
+    const GpuTexture2DArray<f32x4> moments,
+    const u32x3u dispatchThreadID,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
+    const u32 slotStart,
+    const u32 slotEnd,
     mut GpuRWTexture2DArray<f32x4> outputStorage
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

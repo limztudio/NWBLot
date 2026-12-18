@@ -22,7 +22,7 @@ static_assert(OpticalBoundaryMode::ClosedPriority == s_ShaderRtOpticalBoundaryCl
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuGraphResourceId> ImportCommonOpticalBuffer(mut GpuTaskGraph graph, in BufferHandle buffer, in StringView label){
+Expected<GpuGraphResourceId> ImportCommonOpticalBuffer(mut GpuTaskGraph graph, const BufferHandle buffer, const StringView label){
     if(!buffer.valid() || !buffer.deref().getCreationDescription().keepInitialState || buffer.deref().getCreationDescription().initialState != ResourceStates::Common)
         return MakeUnexpected(Failure());
     GpuGraphResourceDesc desc = BufferResourceDesc(buffer.deref().getCreationDescription().debugName, label);
@@ -30,7 +30,7 @@ Expected<GpuGraphResourceId> ImportCommonOpticalBuffer(mut GpuTaskGraph graph, i
     return graph.importBuffer(buffer, desc);
 }
 
-Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayTracingOpticalSceneSnapshot resources, in GpuGraphResourceId source, in borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
+Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const RayTracingOpticalSceneSnapshot resources, const GpuGraphResourceId source, const borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
     if(!resources.finalize.valid())
         return MakeUnexpected(Failure());
     if(!ValidOpticalBoundsFinalizeDeclareInputs(
@@ -73,7 +73,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     }
     if(!foundResolvedOutput)
         uses.push_back(WriteUse(result.resource, ResourceStates::UnorderedAccess));
-    for(in BufferHandle bounds : finalize.boundsBuffers){
+    for(const BufferHandle bounds : finalize.boundsBuffers){
         GpuGraphResourceId resource;
         {
             const GpuTaskGraphDeclarationReadView declarations(graph);
@@ -92,7 +92,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
         if(!resource.valid())
             return MakeUnexpected(Failure());
         b8 found = false;
-        for(in GpuTaskResourceUse use : uses){
+        for(const GpuTaskResourceUse use : uses){
             if(use.resource == resource){
                 found = true;
                 break;
@@ -132,7 +132,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     const RayTracingOpticalBoundsFinalizeHandle finalizeHandle = resources.finalize;
     GpuTaskLifecycleHooks uploadHooks;
     uploadHooks.setRecord(
-        lambda[in expectedQueue, in finalizeHandle](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+        lambda[const expectedQueue, const finalizeHandle](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
             return !context.commandIrCapture && context.queue == expectedQueue && finalizeHandle.valid();
         });
     uploadTaskDesc.setHooks(uploadHooks);
@@ -155,10 +155,10 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     const BufferHandle sourceBuffer = resources.uploadBuffer;
     const usize expectedBytes = ComputeOpticalRuntimeInputsByteSize(finalize.inputs.size(), size_of<NwbOpticalRuntimeInput>());
     const auto computeTaskResult = computePass.submitBatch(
-        lambda[in sourceBuffer, in finalizeHandle, in expectedBytes](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+        lambda[const sourceBuffer, const finalizeHandle, const expectedBytes](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
             if(!finalizeHandle.valid())
                 return false;
-            in RayTracingOpticalBoundsFinalizeSnapshot snapshot = finalizeHandle.deref();
+            const RayTracingOpticalBoundsFinalizeSnapshot snapshot = finalizeHandle.deref();
             if(!ValidOpticalBoundsFinalizeRecordState(
                 sourceBuffer.valid(),
                 true,

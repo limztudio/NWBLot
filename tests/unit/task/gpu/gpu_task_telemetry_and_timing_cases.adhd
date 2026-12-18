@@ -26,40 +26,40 @@ class GpuTelemetryTimingInput{
     }
 }
 
-Name MakeGpuTelemetryFlippedHashName(in Name base, in u32 lane){
+Name MakeGpuTelemetryFlippedHashName(const Name base, const u32 lane){
     NameHash hash = base.hash();
     hash.qwords[lane] ^= 1u;
     return Name(hash);
 }
 
 Optional<GpuPhysicalQueueInfo> FindTimingFeedbackQueueValue(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuTaskGraphAnalysis analysis,
-    in Span<GpuTaskQueueAssignment> assignments,
-    in Span<u32> assignmentIndices,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskSchedulingReachability reachability,
-    in GpuTaskQueueScoringData scoring,
-    in GpuTaskGraphTaskView task,
-    in GpuPhysicalQueueInfo incumbent,
-    in GpuTaskTimingAssignmentKey key,
-    in GpuTaskTimingHistorySnapshot snapshot,
-    in GpuTaskTimingFeedbackPolicy policy,
-    in u64 frameIndex
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuTaskGraphAnalysis analysis,
+    const Span<GpuTaskQueueAssignment> assignments,
+    const Span<u32> assignmentIndices,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskSchedulingReachability reachability,
+    const GpuTaskQueueScoringData scoring,
+    const GpuTaskGraphTaskView task,
+    const GpuPhysicalQueueInfo incumbent,
+    const GpuTaskTimingAssignmentKey key,
+    const GpuTaskTimingHistorySnapshot snapshot,
+    const GpuTaskTimingFeedbackPolicy policy,
+    const u64 frameIndex
 ){
     return CopyGpuSnapshotValue<GpuPhysicalQueueInfo>(BorrowTimingFeedbackQueue(declarations, analysis, assignments, assignmentIndices, topology, reachability,
         scoring, task, incumbent, key, snapshot, policy, frameIndex));
 }
 
-Optional<GpuTaskTimingHistory> FindStoreTimingHistoryValue(in GpuTaskTimingHistoryStore source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue){
+Optional<GpuTaskTimingHistory> FindStoreTimingHistoryValue(const GpuTaskTimingHistoryStore source, const GpuTaskTimingKey key, const GpuPhysicalQueueId queue){
     return CopyGpuSnapshotValue<GpuTaskTimingHistory>(BorrowStoreTimingHistory(source, key, queue));
 }
 
-Optional<GpuTaskTimingHistory> FindSnapshotTimingHistoryValue(in GpuTaskTimingHistorySnapshot source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue){
+Optional<GpuTaskTimingHistory> FindSnapshotTimingHistoryValue(const GpuTaskTimingHistorySnapshot source, const GpuTaskTimingKey key, const GpuPhysicalQueueId queue){
     return CopyGpuSnapshotValue<GpuTaskTimingHistory>(BorrowSnapshotTimingHistory(source, key, queue));
 }
 
-Optional<GpuTaskTimingAssignmentState> FindSnapshotTimingAssignmentValue(in GpuTaskTimingHistorySnapshot source, in GpuTaskTimingAssignmentKey key){
+Optional<GpuTaskTimingAssignmentState> FindSnapshotTimingAssignmentValue(const GpuTaskTimingHistorySnapshot source, const GpuTaskTimingAssignmentKey key){
     return CopyGpuSnapshotValue<GpuTaskTimingAssignmentState>(BorrowSnapshotTimingAssignment(source, key));
 }
 
@@ -67,7 +67,7 @@ Optional<GpuTaskTimingAssignmentState> FindSnapshotTimingAssignmentValue(in GpuT
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTelemetryTimingInput MakeGpuTelemetryTimingInputGen(in u32 index, in u16 generation){
+GpuTelemetryTimingInput MakeGpuTelemetryTimingInputGen(const u32 index, const u16 generation){
     GpuTelemetryTimingInput result = GpuTelemetryTimingInput();
     result.key.task = s_GpuTimingWork;
     result.key.variant = index;
@@ -78,11 +78,11 @@ GpuTelemetryTimingInput MakeGpuTelemetryTimingInputGen(in u32 index, in u16 gene
     return result;
 }
 
-GpuTelemetryTimingInput MakeGpuTelemetryTimingInput(in u32 index){
+GpuTelemetryTimingInput MakeGpuTelemetryTimingInput(const u32 index){
     return MakeGpuTelemetryTimingInputGen(index, 1u);
 }
 
-GpuTaskResourceUse GpuTelemetryTerminalResourceUse(in GpuGraphResourceId resource){
+GpuTaskResourceUse GpuTelemetryTerminalResourceUse(const GpuGraphResourceId resource){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.range.bufferRange = BufferRange(0u, 64u);
@@ -93,9 +93,9 @@ GpuTaskResourceUse GpuTelemetryTerminalResourceUse(in GpuGraphResourceId resourc
 }
 
 void GpuTelemetryCheckTerminalDependencies(
-    in usize readerCount,
-    in GpuTelemetryTerminalScenario scenario,
-    in b8 lateFallback
+    const usize readerCount,
+    const GpuTelemetryTerminalScenario scenario,
+    const b8 lateFallback
 ){
     ASSERT_GT(readerCount, 0u);
     if(lateFallback){
@@ -330,7 +330,7 @@ void VerifyGpuTelemetry_PreservesDuplicatePairOrderAndLateIndirectReachability()
     Array<usize, 2> readerCounts = Array<usize, 2>();
     readerCounts[0u] = 3u;
     readerCounts[1u] = 17u;
-    for(in usize readerCount : readerCounts){
+    for(const usize readerCount : readerCounts){
         GpuTelemetryCheckTerminalDependencies(readerCount, GpuTelemetryTerminalScenario::ReadPairs, true);
         ASSERT_FALSE(TestHasFatalFailure());
         GpuTelemetryCheckTerminalDependencies(readerCount, GpuTelemetryTerminalScenario::RootedStar, false);
@@ -482,7 +482,7 @@ void VerifyGpuTelemetry_TerminalFinalizationReachabilityCrossesPackedWordBoundar
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
 
-    for(in usize prefixPacketCount : prefixPacketCounts){
+    for(const usize prefixPacketCount : prefixPacketCounts){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         const GpuTaskCommandRequirements prefixCommands = GraphicsCommands();
@@ -585,12 +585,12 @@ void VerifyGpuTelemetry_TerminalFinalizationReachabilityCrossesPackedWordBoundar
 }
 
 b8 GpuTelemetryHasStateExport(
-    in GpuCompiledGraphReadView compiledPlan,
-    in GpuGraphResourceId texture,
-    in GpuTaskId task,
-    in TextureSubresourceSet range,
-    in ResourceStatesMask before,
-    in GpuPhysicalQueueId queue
+    const GpuCompiledGraphReadView compiledPlan,
+    const GpuGraphResourceId texture,
+    const GpuTaskId task,
+    const TextureSubresourceSet range,
+    const ResourceStatesMask before,
+    const GpuPhysicalQueueId queue
 ){
     const GpuCompiledTaskView taskView = compiledPlan.findTask(task);
     if(!HasTaskPlan(taskView) || !HasEpilogueBarriersPtr(taskView))
@@ -613,12 +613,12 @@ b8 GpuTelemetryHasStateExport(
 }
 
 b8 GpuTelemetryHasExternalRelease(
-    in GpuCompiledGraphReadView compiledPlan,
-    in GpuGraphResourceId texture,
-    in GpuTaskId task,
-    in TextureSubresourceSet range,
-    in GpuPhysicalQueueId sourceQueue,
-    in GpuPhysicalQueueId destinationQueue
+    const GpuCompiledGraphReadView compiledPlan,
+    const GpuGraphResourceId texture,
+    const GpuTaskId task,
+    const TextureSubresourceSet range,
+    const GpuPhysicalQueueId sourceQueue,
+    const GpuPhysicalQueueId destinationQueue
 ){
     const GpuCompiledTaskView taskView = compiledPlan.findTask(task);
     if(!HasTaskPlan(taskView) || !HasEpilogueBarriersPtr(taskView))
@@ -883,7 +883,7 @@ void VerifyGpuTelemetry_RanksEqualDurationsAfterShorterCandidateAppears(){
         reachability,
         GpuTaskGraphQueueAssignmentOptions()
     );
-    for(in auto candidateOrder : candidateOrders){
+    for(const auto candidateOrder : candidateOrders){
         const ScopedTestTrace orderTrace = ScopedTestTrace(candidateOrder[0u]);
         Array<GpuPhysicalQueueInfo, 5> reorderedQueues = Array<GpuPhysicalQueueInfo, 5>();
         reorderedQueues[0u] = queues[0u];
@@ -1182,7 +1182,7 @@ void VerifyGpuTelemetry_RejectedInputDoesNotCreateHistoryOrAssignmentState(){
     invalidDurations[0u] = 0.0;
     invalidDurations[1u] = -1.0;
     invalidDurations[2u] = f64.max;
-    for(in f64 duration : invalidDurations){
+    for(const f64 duration : invalidDurations){
         EXPECT_FALSE(store.recordSample(input.key, input.queue, duration, 1u));
         EXPECT_FALSE(store.recordNonCommittingSample(input.key, input.queue, duration));
     }
@@ -1245,10 +1245,10 @@ void VerifyGpuTelemetry_PromotesHistoryAndAssignmentCollectionsIndependentlyAndR
 
 Expected<GpuTaskId> GpuTelemetryAddTimingTaskFull(
     mut GpuTaskGraph graph,
-    in Name identity,
-    in GpuTaskId dependency,
-    in GpuTaskSchedulingHint scheduling,
-    in GpuTaskTimingMetadata timing
+    const Name identity,
+    const GpuTaskId dependency,
+    const GpuTaskSchedulingHint scheduling,
+    const GpuTaskTimingMetadata timing
 ){
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(identity);
@@ -1264,19 +1264,19 @@ Expected<GpuTaskId> GpuTelemetryAddTimingTaskFull(
     return graph.addTask(desc);
 }
 
-Expected<GpuTaskId> GpuTelemetryAddTimingTask(mut GpuTaskGraph graph, in Name identity){
+Expected<GpuTaskId> GpuTelemetryAddTimingTask(mut GpuTaskGraph graph, const Name identity){
     return GpuTelemetryAddTimingTaskFull(graph, identity, GpuTaskId(), GpuTaskSchedulingHint(), GpuTaskTimingMetadata());
 }
 
-Expected<GpuTaskId> GpuTelemetryAddTimingTaskDep(mut GpuTaskGraph graph, in Name identity, in GpuTaskId dependency){
+Expected<GpuTaskId> GpuTelemetryAddTimingTaskDep(mut GpuTaskGraph graph, const Name identity, const GpuTaskId dependency){
     return GpuTelemetryAddTimingTaskFull(graph, identity, dependency, GpuTaskSchedulingHint(), GpuTaskTimingMetadata());
 }
 
 Expected<GpuTaskId> GpuTelemetryAddTimingTaskSched(
     mut GpuTaskGraph graph,
-    in Name identity,
-    in GpuTaskId dependency,
-    in GpuTaskSchedulingHint scheduling
+    const Name identity,
+    const GpuTaskId dependency,
+    const GpuTaskSchedulingHint scheduling
 ){
     return GpuTelemetryAddTimingTaskFull(graph, identity, dependency, scheduling, GpuTaskTimingMetadata());
 }
@@ -1286,8 +1286,8 @@ b8 GpuTelemetryCompileWithOptions(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuTaskGraphCompileOptions options
+    const GpuTaskGraph graph,
+    const GpuTaskGraphCompileOptions options
 ){
     Array<GpuPhysicalQueueInfo, 1> queues = Array<GpuPhysicalQueueInfo, 1>();
     queues[0u] = GraphicsQueue();
@@ -1300,7 +1300,7 @@ b8 GpuTelemetryCompileDefault(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph
+    const GpuTaskGraph graph
 ){
     return GpuTelemetryCompileWithOptions(analysis, assignments, compiledGraph, scratch, graph, GpuTaskGraphCompileOptions());
 }

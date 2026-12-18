@@ -24,16 +24,16 @@ class EditHistoryRules{
     }
 
     public b8 prepareRecord(
-        in StringView before,
-        in usize beforeAnchor,
-        in usize beforeCaret,
-        in StringView after,
-        in usize afterAnchor,
-        in usize afterCaret,
-        in usize maxHistoryRecords,
-        in usize maxHistoryBytes,
-        in usize historyCursor,
-        in usize historyBytes,
+        const StringView before,
+        const usize beforeAnchor,
+        const usize beforeCaret,
+        const StringView after,
+        const usize afterAnchor,
+        const usize afterCaret,
+        const usize maxHistoryRecords,
+        const usize maxHistoryBytes,
+        const usize historyCursor,
+        const usize historyBytes,
         mut EditHistoryRecord inOutStaged,
         mut Vector<EditHistoryRecord> inOutHistory
     ){
@@ -67,8 +67,8 @@ class EditHistoryRules{
     }
 
     public void commitPrepared(
-        in usize maxHistoryRecords,
-        in usize maxHistoryBytes,
+        const usize maxHistoryRecords,
+        const usize maxHistoryBytes,
         mut EditHistoryRecord staged,
         mut Vector<EditHistoryRecord> inOutHistory,
         mut usize inOutHistoryCursor,
@@ -100,7 +100,7 @@ class EditHistoryRules{
         inOutHistoryCursor = inOutHistory.size();
     }
 
-    private b8 canRecord(in usize maxHistoryRecords, in usize maxHistoryBytes, in usize cost){
+    private b8 canRecord(const usize maxHistoryRecords, const usize maxHistoryBytes, const usize cost){
         return maxHistoryRecords != 0u && cost <= maxHistoryBytes;
     }
 }

@@ -9,17 +9,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LessMaterialResourceReferenceOffset(in MaterialResourceReference lhs, in MaterialResourceReference rhs){
+b8 LessMaterialResourceReferenceOffset(const MaterialResourceReference lhs, const MaterialResourceReference rhs){
     return lhs.constantByteOffset < rhs.constantByteOffset;
 }
 
 
 class MaterialTypedParameterApplication{
     public Expected<u32x4u> tryParseMaterialTypedLayoutParameterValue(
-        in Name materialName,
-        in StringView parameterName,
-        in StringView parameterValue,
-        in MaterialTypedLayoutField field
+        const Name materialName,
+        const StringView parameterName,
+        const StringView parameterValue,
+        const MaterialTypedLayoutField field
     ){
         const Expected<MaterialTypedValueData> parameter = ParseMaterialTypedValue(parameterName, parameterValue);
         if(!parameter.has_value()){
@@ -37,12 +37,12 @@ class MaterialTypedParameterApplication{
     }
 
     public b8 applyMaterialTypedLayoutParameterValueToStorage(
-        in StringView interfacePath,
-        in HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> parameterLookup,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Name materialName,
-        in CompactString parameterName,
-        in StringView parameterValue,
+        const StringView interfacePath,
+        const HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> parameterLookup,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
+        const Name materialName,
+        const CompactString parameterName,
+        const StringView parameterValue,
         mut Vector<MaterialResourceReference> outResourceReferences,
         mut Vector<u8> inOutBlockBytes
     ){
@@ -96,16 +96,16 @@ class MaterialTypedParameterApplication{
     }
 
     public b8 applyMaterialTypedLayoutParametersToStorage(
-        in StringView interfacePath,
-        in HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> parameterLookup,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Name materialName,
-        in HashMap<CompactString, CompactString> parameters,
+        const StringView interfacePath,
+        const HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> parameterLookup,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
+        const Name materialName,
+        const HashMap<CompactString, CompactString> parameters,
         mut Vector<u8> inOutBlockBytes,
         mut Vector<MaterialResourceReference> outResourceReferences
     ){
         outResourceReferences.clear();
-        for(in auto entry : parameters){
+        for(const auto entry : parameters){
             if(!this.applyMaterialTypedLayoutParameterValueToStorage(
                 interfacePath,
                 parameterLookup,

@@ -21,13 +21,13 @@
 #if NWB_REFRACTION_DIAGNOSTICS
 [groupshared] Array<u32, s_ShaderRefractionDiagnosticWordCount> g_NwbRefractionLocalDiagnostics;
 
-void NwbRefractionInitializeDiagnostics(in u32 groupIndex){
+void NwbRefractionInitializeDiagnostics(const u32 groupIndex){
     if(groupIndex < s_ShaderRefractionDiagnosticWordCount)
         g_NwbRefractionLocalDiagnostics[groupIndex] = 0u;
     GroupMemoryBarrierWithGroupSync();
 }
 
-void NwbRefractionFlushDiagnostics(mut GpuBuffer<u32> diagnostics, in u32 groupIndex){
+void NwbRefractionFlushDiagnostics(mut GpuBuffer<u32> diagnostics, const u32 groupIndex){
     GroupMemoryBarrierWithGroupSync();
     if(groupIndex >= s_ShaderRefractionDiagnosticWordCount)
         return;
@@ -48,7 +48,7 @@ void NwbRefractionFlushDiagnostics(mut GpuBuffer<u32> diagnostics, in u32 groupI
 }
 #endif
 
-void NwbRefractionCount(in u32 offset, in u32 amount){
+void NwbRefractionCount(const u32 offset, const u32 amount){
 #if NWB_REFRACTION_DIAGNOSTICS
     if(amount == 0u)
         return;
@@ -61,11 +61,11 @@ void NwbRefractionCount(in u32 offset, in u32 amount){
 #endif
 }
 
-void NwbRefractionCount(in u32 offset){
+void NwbRefractionCount(const u32 offset){
     NwbRefractionCount(offset, 1u);
 }
 
-void NwbRefractionCountQueryWork(in NwbRayTraceGeometryHit hit){
+void NwbRefractionCountQueryWork(const NwbRayTraceGeometryHit hit){
 #if NWB_REFRACTION_DIAGNOSTICS
 #if NWB_RT_CSG_ENABLED
     NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries, hit.physicalQueries);

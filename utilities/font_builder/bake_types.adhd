@@ -49,11 +49,11 @@ class RasterGlyph{
 type RasterGlyphs = Vector<RasterGlyph>;
 
 
-u64 ComputeBakePixelCapacity(in u32 extent, in u32 maxGroups){
+u64 ComputeBakePixelCapacity(const u32 extent, const u32 maxGroups){
     return cast<u64>(extent) * cast<u64>(extent) * cast<u64>(s_FontAtlasMaxChannelCount) * cast<u64>(maxGroups);
 }
 
-b8 IsValidBakeNumericOptions(in u32 ppem, in u32 spread, in u32 extent, in u32 maxGroups){
+b8 IsValidBakeNumericOptions(const u32 ppem, const u32 spread, const u32 extent, const u32 maxGroups){
     return
         ppem >= s_FontAtlasMinBakePpem
         && ppem <= s_FontAtlasMaxBakePpem
@@ -67,7 +67,7 @@ b8 IsValidBakeNumericOptions(in u32 ppem, in u32 spread, in u32 extent, in u32 m
     ;
 }
 
-b8 ValidateBakeInitialOptions(in u32 ppem, in u32 spread, in u32 extent, in u32 maxGroups, in b8 hasSource, in b8 hasOutput){
+b8 ValidateBakeInitialOptions(const u32 ppem, const u32 spread, const u32 extent, const u32 maxGroups, const b8 hasSource, const b8 hasOutput){
     if(!IsValidBakeNumericOptions(ppem, spread, extent, maxGroups) || !hasSource || !hasOutput){
         error("font_builder: invalid options; ppem16..256, spread2..32, extent32..2048, groups1..8, total capacity<=128MiB");
         return false;
@@ -75,7 +75,7 @@ b8 ValidateBakeInitialOptions(in u32 ppem, in u32 spread, in u32 extent, in u32 
     return true;
 }
 
-b8 ValidateBakePaths(in Path source, in Path output){
+b8 ValidateBakePaths(const Path source, const Path output){
     const String stem = PathToString(output.stem());
     if(PathToString(output.extension()) != ".nwb"){
         error("font_builder: --output must name a .nwb font asset bunch");
@@ -96,13 +96,13 @@ b8 ValidateBakePaths(in Path source, in Path output){
     return true;
 }
 
-b8 ValidateBakeOptionsFields(in u32 ppem, in u32 spread, in u32 extent, in u32 maxGroups, in Path source, in Path output){
+b8 ValidateBakeOptionsFields(const u32 ppem, const u32 spread, const u32 extent, const u32 maxGroups, const Path source, const Path output){
     if(!ValidateBakeInitialOptions(ppem, spread, extent, maxGroups, !source.empty(), !output.empty()))
         return false;
     return ValidateBakePaths(source, output);
 }
 
-Expected<b8> TryParseBakeRendererOutline(in StringView rendererArgument){
+Expected<b8> TryParseBakeRendererOutline(const StringView rendererArgument){
     if(rendererArgument == s_FontAtlasRasterModeBitmap)
         return false;
     if(rendererArgument == s_FontAtlasRasterModeOutline)
@@ -111,34 +111,34 @@ Expected<b8> TryParseBakeRendererOutline(in StringView rendererArgument){
     return MakeUnexpected(Failure());
 }
 
-StringView ResolveBakeFreeTypeSdfModule(in b8 outline){
+StringView ResolveBakeFreeTypeSdfModule(const b8 outline){
     if(outline)
         return "sdf";
     return "bsdf";
 }
 
-f32 ComputeBakeFontLineGapUnits(in i32 height, in i32 ascender, in i32 descender){
+f32 ComputeBakeFontLineGapUnits(const i32 height, const i32 ascender, const i32 descender){
     return cast<f32>(height - ascender + descender);
 }
 
-b8 IsValidBakeFontFaceMetrics(in i64 numGlyphs, in u16 unitsPerEm){
+b8 IsValidBakeFontFaceMetrics(const i64 numGlyphs, const u16 unitsPerEm){
     return numGlyphs > 0 && cast<u64>(numGlyphs) <= s_FontAtlasMaxGlyphCount && unitsPerEm != 0u;
 }
 
-FontAtlasRasterMode ResolveBakeFontAtlasRasterMode(in b8 outline){
+FontAtlasRasterMode ResolveBakeFontAtlasRasterMode(const b8 outline){
     if(outline)
         return FontAtlasRasterMode::Outline;
     return FontAtlasRasterMode::Bitmap;
 }
 
 b8 ValidateBakeGlyphBitmapFootprint(
-    in u32 glyphId,
-    in b8 isGrayPixelMode,
-    in u32 width,
-    in u32 rows,
-    in u32 extent,
-    in u32 maxGroups,
-    in u64 capacity,
+    const u32 glyphId,
+    const b8 isGrayPixelMode,
+    const u32 width,
+    const u32 rows,
+    const u32 extent,
+    const u32 maxGroups,
+    const u64 capacity,
     mut u64 inOutRasterBytes,
     mut usize outByteCount
 ){
@@ -157,11 +157,11 @@ b8 ValidateBakeGlyphBitmapFootprint(
 }
 
 void PopulateBakeGlyphRecord(
-    in u32 width,
-    in u32 rows,
-    in i32 bitmapLeft,
-    in i32 bitmapTop,
-    in f32 designPerPixel,
+    const u32 width,
+    const u32 rows,
+    const i32 bitmapLeft,
+    const i32 bitmapTop,
+    const f32 designPerPixel,
     mut FontAtlasGlyph inOutRecord
 ){
     inOutRecord.width = width;

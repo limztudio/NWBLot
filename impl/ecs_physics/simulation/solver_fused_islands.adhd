@@ -14,35 +14,35 @@ void SolveSingleComponentFusedCpu(
     mut Span<BodyState> states,
     mut Span<JointExtraData> jointExtraData,
     mut CpuBucketSolverScratch bucketScratch,
-    in Span<u32> compBodyIndices,
-    in u32 bodyStart,
-    in u32 bodyEnd,
-    in Span<u32> compContactIds,
-    in u32 contactStart,
-    in u32 contactEnd,
-    in Span<u32> compJointIds,
-    in u32 jointStart,
-    in u32 jointEnd,
-    in VectorSingle gravity,
-    in u32 subStepCount,
-    in f32 dt,
-    in f32 h,
-    in f32 invH,
-    in f32 maxLinVel,
-    in f32 restThresh,
-    in f32 hitThresh,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in b8 enableContactSoftening,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 jointDefaultHertz,
-    in b8 enableWarmStarting,
-    in b8 checkHitEvents,
-    in b8 checkBreakJoints,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride
+    const Span<u32> compBodyIndices,
+    const u32 bodyStart,
+    const u32 bodyEnd,
+    const Span<u32> compContactIds,
+    const u32 contactStart,
+    const u32 contactEnd,
+    const Span<u32> compJointIds,
+    const u32 jointStart,
+    const u32 jointEnd,
+    const VectorSingle gravity,
+    const u32 subStepCount,
+    const f32 dt,
+    const f32 h,
+    const f32 invH,
+    const f32 maxLinVel,
+    const f32 restThresh,
+    const f32 hitThresh,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const b8 enableContactSoftening,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 jointDefaultHertz,
+    const b8 enableWarmStarting,
+    const b8 checkHitEvents,
+    const b8 checkBreakJoints,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride
 ){
     const f32 defaultMaxAngSpeed = s_MaxRotation * invH;
     const usize conCnt = cast<usize>(contactEnd - contactStart);
@@ -197,7 +197,7 @@ void SolveSingleComponentFusedCpu(
                 mut Manifold extraM = extras[ecc.extraManifoldIndex].manifold;
                 StoreContactConstraintImpulsesToManifold(ecc, extraM);
                 if(checkHitEvents){
-                    in Contact eContact = world.m_contacts[ecc.contactId];
+                    const Contact eContact = world.m_contacts[ecc.contactId];
                     if((eContact.flags & hitEvtBit) != 0u)
                         EmitContactHitEventForManifold(world, ecc, eContact, extraM, bucketScratch.hitEvents);
                 }
@@ -242,15 +242,15 @@ void SolveSingleComponentFusedCpu(
 }
 
 b8 ResolveFusedIslandEdgeLocation(
-    in PhysicsWorld world,
-    in Span<u32> awakeBodyIslLoc,
-    in u32 bodyIdA,
-    in u32 bodyIdB,
+    const PhysicsWorld world,
+    const Span<u32> awakeBodyIslLoc,
+    const u32 bodyIdA,
+    const u32 bodyIdB,
     mut Vector<u64> crossIslandEdges,
     mut u32 outIslLoc
 ){
-    in Body bA = world.m_bodies[bodyIdA];
-    in Body bB = world.m_bodies[bodyIdB];
+    const Body bA = world.m_bodies[bodyIdA];
+    const Body bB = world.m_bodies[bodyIdB];
     u32 locA = s_NullIndex;
     u32 locB = s_NullIndex;
     if(bA.type == BodyType::Dynamic){
@@ -281,12 +281,12 @@ b8 TrySolveIslandsFusedCpu(
     mut PhysicsWorld world,
     mut Vector<u32> outBrokenJointIds,
     mut b8 outHandled,
-    in f32 dt,
-    in u32 subStepCount
+    const f32 dt,
+    const u32 subStepCount
 ){
     outHandled = false;
     const usize totalAwake = world.m_solverSets[s_AwakeSetIndex].states.size();
-    in Vector<u32> awakeIslIds = world.m_solverSets[s_AwakeSetIndex].islands;
+    const Vector<u32> awakeIslIds = world.m_solverSets[s_AwakeSetIndex].islands;
     const usize awakeIslandCount = awakeIslIds.size();
     if(totalAwake == 0u || dt <= 0.0f || subStepCount == 0u || awakeIslandCount == 0u)
         return true;
@@ -303,7 +303,7 @@ b8 TrySolveIslandsFusedCpu(
         const u32 islId = awakeIslIds[ii];
         if(islId >= world.m_islands.size())
             return true;
-        in Island isl = world.m_islands[islId];
+        const Island isl = world.m_islands[islId];
         if(!isl.alive || isl.setIndex != s_AwakeSetIndex || isl.localIndex >= awakeIslandCount)
             return true;
         islStamps[islId] = islStamp;
@@ -321,8 +321,8 @@ b8 TrySolveIslandsFusedCpu(
     }
 
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-    in Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
-    in Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
+    const Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
 
     mut Vector<u32> awakeBodyIslLoc = world.m_cpuScratch.parAwakeToLocal;
     awakeBodyIslLoc.clear();
@@ -343,13 +343,13 @@ b8 TrySolveIslandsFusedCpu(
 
     b8 anyKin = false;
     for(usize i = 0u; i < totalAwake; ++i){
-        in BodyState st = statesView[i];
+        const BodyState st = statesView[i];
         if((st.flags() & dynBit) == 0u){
             anyKin = true;
             kinAwakeIndices.push_back(cast<u32>(i));
         }
         else{
-            in Body body = world.m_bodies[simsView[i].bodyId];
+            const Body body = world.m_bodies[simsView[i].bodyId];
             const u32 islId = body.islandId;
             if(islId >= islStamps.size() || islStamps[islId] != islStamp)
                 return true;
@@ -360,15 +360,15 @@ b8 TrySolveIslandsFusedCpu(
                 while(jKey != s_NullIndex){
                     const u32 jId = DecodeJointKeyId(jKey);
                     const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-                    in Joint joint = world.m_joints[jId];
+                    const Joint joint = world.m_joints[jId];
                     jKey = joint.edges[edgeIdx].nextKey;
                     if(visitStamps[jId] == jointStamp)
                         continue;
                     visitStamps[jId] = jointStamp;
                     if(!joint.alive() || !joint.enabled())
                         continue;
-                    in Body bA = world.m_bodies[joint.edges[0u].bodyId];
-                    in Body bB = world.m_bodies[joint.edges[1u].bodyId];
+                    const Body bA = world.m_bodies[joint.edges[0u].bodyId];
+                    const Body bB = world.m_bodies[joint.edges[1u].bodyId];
                     if(!bA.alive || !bB.alive || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)
                         continue;
                     activeJointIds.push_back(jId);
@@ -379,7 +379,7 @@ b8 TrySolveIslandsFusedCpu(
     if(world.m_def.deterministicMode && activeJointIds.size() > 1u){
         SortSequence<u32>(
             activeJointIds,
-            lambda[](in u32 lhs, in u32 rhs) -> b8{
+            lambda[](const u32 lhs, const u32 rhs) -> b8{
                 return lhs < rhs;
             });
     }
@@ -408,10 +408,10 @@ b8 TrySolveIslandsFusedCpu(
     const u32 cAliveBit = cast<u32>(ContactFlags::Alive);
     const u32 cSensorBit = cast<u32>(ContactFlags::Sensor);
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Vector<u32> cIds = world.m_graph.colors[c].contactIds;
+        const Vector<u32> cIds = world.m_graph.colors[c].contactIds;
         for(usize idx = 0u; idx < cIds.size(); ++idx){
             const u32 cId = cIds[idx];
-            in Contact contact = world.m_contacts[cId];
+            const Contact contact = world.m_contacts[cId];
             const usize ptCount = contact.manifold.pointCount();
             if((contact.flags & (cAliveBit | cSensorBit)) != cAliveBit || ptCount == 0u)
                 continue;
@@ -437,7 +437,7 @@ b8 TrySolveIslandsFusedCpu(
     flatJointIslands.reserve(activeJointIds.size());
     for(usize ji = 0u; ji < activeJointIds.size(); ++ji){
         const u32 jId = activeJointIds[ji];
-        in Joint joint = world.m_joints[jId];
+        const Joint joint = world.m_joints[jId];
         u32 islLoc = s_NullIndex;
         if(joint.islandId < islStamps.size() && islStamps[joint.islandId] == islStamp)
             islLoc = islLocals[joint.islandId];
@@ -672,7 +672,7 @@ b8 TrySolveIslandsFusedCpu(
         mut Span<CpuBucketSolverScratch> bucketScratchesSpan(bucketScratches);
 
         parallel_for(usize bucketIdx = 0u; bucketIdx < bucketCount; ++bucketIdx){
-            in Vector<usize> compIds = bucketSpan[bucketIdx];
+            const Vector<usize> compIds = bucketSpan[bucketIdx];
             mut CpuBucketSolverScratch bScratch = bucketScratchesSpan[bucketIdx];
             for(usize k = 0u; k < compIds.size(); ++k){
                 const usize ci = compIds[k];
@@ -794,7 +794,7 @@ b8 TrySolveIslandsFusedCpu(
     const usize prevBreakCount = world.m_jointBreakEvents.size();
     const usize prevBrokenCount = outBrokenJointIds.size();
     for(usize b = 0u; b < usedBuckets; ++b){
-        in CpuBucketSolverScratch bs = world.m_cpuScratch.parBucketScratch[b];
+        const CpuBucketSolverScratch bs = world.m_cpuScratch.parBucketScratch[b];
         for(usize k = 0u; k < bs.hitEvents.size(); ++k)
             world.m_contactHitEvents.push_back(bs.hitEvents[k]);
         for(usize k = 0u; k < bs.breakEvents.size(); ++k)
@@ -806,7 +806,7 @@ b8 TrySolveIslandsFusedCpu(
         if(prevHitCount == 0u && world.m_contactHitEvents.size() > 1u){
             SortSequence<ContactHitEvent>(
                 world.m_contactHitEvents,
-                lambda[](in ContactHitEvent lhs, in ContactHitEvent rhs) -> b8{
+                lambda[](const ContactHitEvent lhs, const ContactHitEvent rhs) -> b8{
                     if(lhs.shapeIdA.index != rhs.shapeIdA.index)
                         return lhs.shapeIdA.index < rhs.shapeIdA.index;
                     if(lhs.shapeIdB.index != rhs.shapeIdB.index)
@@ -821,14 +821,14 @@ b8 TrySolveIslandsFusedCpu(
         if(prevBreakCount == 0u && world.m_jointBreakEvents.size() > 1u){
             SortSequence<JointBreakEvent>(
                 world.m_jointBreakEvents,
-                lambda[](in JointBreakEvent lhs, in JointBreakEvent rhs) -> b8{
+                lambda[](const JointBreakEvent lhs, const JointBreakEvent rhs) -> b8{
                     return lhs.jointId.index < rhs.jointId.index;
                 });
         }
         if(prevBrokenCount == 0u && outBrokenJointIds.size() > 1u){
             SortSequence<u32>(
                 outBrokenJointIds,
-                lambda[](in u32 lhs, in u32 rhs) -> b8{
+                lambda[](const u32 lhs, const u32 rhs) -> b8{
                     return lhs < rhs;
                 });
         }

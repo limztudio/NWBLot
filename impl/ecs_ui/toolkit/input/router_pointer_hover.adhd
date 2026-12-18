@@ -9,25 +9,25 @@
 
 
 Expected<usize> FindRouterPointerSourceIndex(
-    in PointerSourceTable pointerSources,
-    in InputSource source,
-    in PointerIntent intent
+    const PointerSourceTable pointerSources,
+    const InputSource source,
+    const PointerIntent intent
 ){
     return pointerSources.findIndex(source, intent);
 }
 
 b8 OwnsRouterPointerSource(
-    in PointerSourceTable pointerSources,
-    in InputSource source,
-    in PointerIntent intent
+    const PointerSourceTable pointerSources,
+    const InputSource source,
+    const PointerIntent intent
 ){
     const Expected<usize> found = pointerSources.findIndex(source, intent);
     return found.has_value() && pointerSources.at(found.value()).consumed;
 }
 
 void TerminateRouterPointerSource(
-    in InputSource source,
-    in InputSource hoverPointerSource,
+    const InputSource source,
+    const InputSource hoverPointerSource,
     mut PointerSourceTable pointerSources,
     mut Vector<PointerGestureRecord> pointerGestures,
     mut u64 inOutActiveGestureSequence,
@@ -69,11 +69,11 @@ void TerminateRouterPointerSource(
 }
 
 void UpdateRouterHoverTarget(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 hasHovered,
-    in HitTarget hovered,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 hasHovered,
+    const HitTarget hovered,
     mut HoverIdentity inOutHoverIdentity,
     mut WidgetId outHover,
     mut b8 outChangedOwner
@@ -126,11 +126,11 @@ void ForgetRouterHoverSource(
 }
 
 void SetRouterHoverTarget(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 hasHovered,
-    in HitTarget hovered,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 hasHovered,
+    const HitTarget hovered,
     mut u64 inOutActivityGeneration,
     mut HoverIdentity inOutHoverIdentity,
     mut WidgetId outHover
@@ -141,7 +141,7 @@ void SetRouterHoverTarget(
         AdvanceRouterHoverActivity(inOutActivityGeneration);
 }
 
-void RecordRouterWindowPress(in HitTarget hit, mut u64 inOutNextActionSequence, mut Vector<WindowPressRecord> inOutWindowPresses){
+void RecordRouterWindowPress(const HitTarget hit, mut u64 inOutNextActionSequence, mut Vector<WindowPressRecord> inOutWindowPresses){
     if(!hit.windowId.valid() || hit.windowDeclarationGeneration == 0u || inOutNextActionSequence == 0u)
         return;
     const u64 sequence = inOutNextActionSequence;
@@ -163,17 +163,17 @@ void RecordRouterWindowPress(in HitTarget hit, mut u64 inOutNextActionSequence, 
 }
 
 void RouteRouterSecondary(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in b8 windowFocused,
-    in u64 layoutGeneration,
-    in InputEvent event,
-    in b8 hasHit,
-    in HitTarget hit,
-    in b8 primaryDown,
-    in b8 pointerSequenceConsumed,
-    in Span<PopupRecord> popups,
-    in b8 canAppendPopupDismissal,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const b8 windowFocused,
+    const u64 layoutGeneration,
+    const InputEvent event,
+    const b8 hasHit,
+    const HitTarget hit,
+    const b8 primaryDown,
+    const b8 pointerSequenceConsumed,
+    const Span<PopupRecord> popups,
+    const b8 canAppendPopupDismissal,
     mut PopupDismissRequest popupDismissRequest,
     mut Vector<ContextMenuAction> contextMenuActions,
     mut Vector<WindowPressRecord> windowPresses,
@@ -258,12 +258,12 @@ void RouteRouterSecondary(
 }
 
 void ObserveRouterPointer(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in InputEvent event,
-    in b8 hasHit,
-    in HitTarget hit,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const InputEvent event,
+    const b8 hasHit,
+    const HitTarget hit,
     mut Point inOutPointer,
     mut b8 inOutPointerKnown,
     mut InputSource inOutHoverPointerSource,

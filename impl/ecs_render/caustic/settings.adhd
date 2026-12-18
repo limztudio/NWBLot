@@ -16,11 +16,11 @@ const u32 s_CausticSwCsgGroupsPerDispatch = 128u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateCausticQualitySettings(in CausticQualitySettings settings){
+b8 ValidateCausticQualitySettings(const CausticQualitySettings settings){
     return settings.photonGridDivisor == 1u || settings.photonGridDivisor == s_CausticHalfPhotonGridDivisor || settings.photonGridDivisor == s_CausticQuarterPhotonGridDivisor;
 }
 
-CausticPhotonBudget MakeCausticPhotonBudget(in CausticQualitySettings settings, in u32 baseGridSide, in u32 temporalPhaseCount){
+CausticPhotonBudget MakeCausticPhotonBudget(const CausticQualitySettings settings, const u32 baseGridSide, const u32 temporalPhaseCount){
     assert(ValidateCausticQualitySettings(settings));
     assert(baseGridSide == s_CausticReducedBaseGridSide || baseGridSide == s_CausticFullBaseGridSide);
     assert(temporalPhaseCount == s_CausticTemporalDisabledPhaseCount || temporalPhaseCount == s_CausticTemporalPhaseCount);
@@ -31,24 +31,24 @@ CausticPhotonBudget MakeCausticPhotonBudget(in CausticQualitySettings settings, 
     return budget;
 }
 
-u32 ResolveCausticSwDispatchGroups(in u32 remainingGroups, in b8 csg){
+u32 ResolveCausticSwDispatchGroups(const u32 remainingGroups, const b8 csg){
     if(csg)
         return Min(remainingGroups, s_CausticSwCsgGroupsPerDispatch);
     return remainingGroups;
 }
 
 NwbCausticPhotonParams ResolveCausticPhotonParams(
-    in u32 width,
-    in u32 height,
-    in u32 instanceCount,
-    in CausticPhotonBudget photonBudget,
-    in u32 emissionTargetCount,
-    in u32 frameIndex,
-    in u32 temporalPhaseCount,
-    in VectorSingle sceneBoundsMin,
-    in VectorSingle sceneBoundsMax,
-    in u32 sceneBoundsFlags,
-    in u32 deferredCapacity
+    const u32 width,
+    const u32 height,
+    const u32 instanceCount,
+    const CausticPhotonBudget photonBudget,
+    const u32 emissionTargetCount,
+    const u32 frameIndex,
+    const u32 temporalPhaseCount,
+    const VectorSingle sceneBoundsMin,
+    const VectorSingle sceneBoundsMax,
+    const u32 sceneBoundsFlags,
+    const u32 deferredCapacity
 ){
     NwbCausticPhotonParams params;
     params.width = width;
@@ -72,7 +72,7 @@ NwbCausticPhotonParams ResolveCausticPhotonParams(
     return params;
 }
 
-Expected<CausticResolveActivityLayout> TryResolveCausticActivityLayout(in u32 halfWidth, in u32 halfHeight){
+Expected<CausticResolveActivityLayout> TryResolveCausticActivityLayout(const u32 halfWidth, const u32 halfHeight){
     if(halfWidth == 0u || halfHeight == 0u || halfWidth > s_RtMaxI32AsU32 || halfHeight > s_RtMaxI32AsU32)
         return MakeUnexpected(Failure());
     const u32 tilesX = DivideUp(halfWidth, s_ShaderCausticResolveGroupSize);
@@ -87,19 +87,19 @@ Expected<CausticResolveActivityLayout> TryResolveCausticActivityLayout(in u32 ha
     return outLayout;
 }
 
-f32 EffectiveCausticIntensity(in f32 decay){
+f32 EffectiveCausticIntensity(const f32 decay){
     if(decay > 0.0f)
         return s_CausticIntensity * (1.0f - decay);
     return s_CausticIntensity;
 }
 
 NwbCausticResolveParams ResolveCausticResolveParams(
-    in u32 width,
-    in u32 height,
-    in f32 causticIntensity,
-    in u32 stepWidth,
-    in CausticResolveStage stage,
-    in u32 activityFlags
+    const u32 width,
+    const u32 height,
+    const f32 causticIntensity,
+    const u32 stepWidth,
+    const CausticResolveStage stage,
+    const u32 activityFlags
 ){
     NwbCausticResolveParams resolveParams;
     resolveParams.width = width;
@@ -114,12 +114,12 @@ NwbCausticResolveParams ResolveCausticResolveParams(
 }
 
 CausticResolveActivitySlots ResolveCausticActivitySlots(
-    in CausticResolveStage stage,
-    in u32 waveletPassIndex,
-    in u32 resolvePassCount,
-    in b8 usesActivity,
-    in GpuBuffer<u32> descriptor0,
-    in GpuBuffer<u32> descriptor1
+    const CausticResolveStage stage,
+    const u32 waveletPassIndex,
+    const u32 resolvePassCount,
+    const b8 usesActivity,
+    const GpuBuffer<u32> descriptor0,
+    const GpuBuffer<u32> descriptor1
 ){
     CausticResolveActivitySlots slots;
     if(!usesActivity)
@@ -147,11 +147,11 @@ CausticResolveActivitySlots ResolveCausticActivitySlots(
 }
 
 void LogCausticProducerDispatchIfNeeded(
-    in StringView routeLabel,
-    in CausticPhotonBudget photonBudget,
-    in u32 temporalPhaseCount,
-    in u32 causticLightCount,
-    in u32 causticRefractiveInstanceCount,
+    const StringView routeLabel,
+    const CausticPhotonBudget photonBudget,
+    const u32 temporalPhaseCount,
+    const u32 causticLightCount,
+    const u32 causticRefractiveInstanceCount,
     mut b8 inOutDispatchLogged
 ){
     if(inOutDispatchLogged)

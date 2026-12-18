@@ -580,7 +580,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         ASSERT_TRUE(sbCodec.serializeSoftBody(rtSb, sbPayload));
         SoftBodyAsset reloadedAsset(Name("unit/physics/wave2b2a_rt_sb"));
         ASSERT_TRUE(reloadedAsset.loadBinary(sbPayload));
-        in SoftBody binOut = reloadedAsset.softBody();
+        const SoftBody binOut = reloadedAsset.softBody();
         EXPECT_NEAR(binOut.shapeMatchingCompliance, 0.0125f, 1.0e-5f);
         ASSERT_EQ(binOut.distanceConstraints.size(), cast<usize>(1u));
         EXPECT_NEAR(binOut.distanceConstraints[0u].plasticYield, 0.06f, 1.0e-5f);
@@ -690,7 +690,7 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
         Articulation art;
         ASSERT_TRUE(art.init(mr.rootTransform, mr.fixedBase, Span<ArticulationLinkDef>(mr.links.data(), mr.links.size())));
         b8 sawMesh = false;
-        const ArticulationMeshGeomResolverCallback meshRes = lambda[mut sawMesh](in ArticulationImportedGeom g, mut MeshShape outMs, mut HullShape outHs, mut b8 outIsMesh) -> b8{
+        const ArticulationMeshGeomResolverCallback meshRes = lambda[mut sawMesh](const ArticulationImportedGeom g, mut MeshShape outMs, mut HullShape outHs, mut b8 outIsMesh) -> b8{
             if(g.meshFilename == "cube.obj"){
                 sawMesh = true;
                 outIsMesh = false;

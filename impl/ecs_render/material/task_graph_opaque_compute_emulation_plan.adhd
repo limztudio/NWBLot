@@ -19,7 +19,7 @@ class OpaqueRegularComputeEmulationGraphPlan{
         this.generated.reset();
     }
 
-    public b8 capture(in MaterialPassDrawItemsView source, in b8 requireCsg){
+    public b8 capture(const MaterialPassDrawItemsView source, const b8 requireCsg){
         this.reset();
         if(source.computeDrawItems.empty())
             return false;

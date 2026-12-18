@@ -37,7 +37,7 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
         );
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_completed)
             return true;
         return RunDepthWarpProbeProjectUpdate(

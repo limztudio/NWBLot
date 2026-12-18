@@ -159,9 +159,13 @@ b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs, const usize gpuTargetA
         usize argIndex = 0u;
         for(;;){
             if(m_cursor.check(TokenType::Identifier)){
+                if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+                    m_cursor.error(KeywordSemantics::s_RetiredInError);
+                    return false;
+                }
                 const ParamPassingMode::Enum argMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
-                if(argMode == ParamPassingMode::In || argMode == ParamPassingMode::Mut || (argMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)){
-                    m_cursor.error("do not write 'in', 'mut', or 'out' at call sites in adhd");
+                if(argMode == ParamPassingMode::Const || argMode == ParamPassingMode::Mut || (argMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)){
+                    m_cursor.error("do not write 'const', 'mut', or 'out' at call sites in adhd");
                     return false;
                 }
             }
@@ -668,14 +672,18 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
             for(;;){
                 LambdaCapture cap;
                 cap.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
+                if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+                    m_cursor.error(KeywordSemantics::s_RetiredInError);
+                    return nullptr;
+                }
                 cap.mode = MatchParamPassingMode(m_cursor);
                 if(cap.mode == ParamPassingMode::None || cap.mode == ParamPassingMode::Out){
-                    m_cursor.error("lambda capture must explicitly specify 'in' or 'mut'");
+                    m_cursor.error("lambda capture must explicitly specify 'const' or 'mut'");
                     return nullptr;
                 }
 
                 if(!m_cursor.check(TokenType::Identifier)){
-                    m_cursor.errorExpected("expected captured variable name after 'in'/'mut'");
+                    m_cursor.errorExpected("expected captured variable name after 'const'/'mut'");
                     return nullptr;
                 }
                 cap.name = m_cursor.current().text;

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> TryComputeMeshletRefDeltaByteCount(in u32 refCount, in MeshletRefDeltaWidth width){
+Expected<usize> TryComputeMeshletRefDeltaByteCount(const u32 refCount, const MeshletRefDeltaWidth width){
     if(!MeshletRefDeltaWidthValid(width))
         return MakeUnexpected(Failure());
 
@@ -20,7 +20,7 @@ Expected<usize> TryComputeMeshletRefDeltaByteCount(in u32 refCount, in MeshletRe
     return cast<usize>(refCount) * byteWidth;
 }
 
-b8 AddMeshletRefDeltaByteCount(in u32 refCount, in MeshletRefDeltaWidth width, mut usize inOutByteCount){
+b8 AddMeshletRefDeltaByteCount(const u32 refCount, const MeshletRefDeltaWidth width, mut usize inOutByteCount){
     const Expected<usize> channelBytes = TryComputeMeshletRefDeltaByteCount(refCount, width);
     if(!channelBytes.has_value())
         return false;
@@ -31,7 +31,7 @@ b8 AddMeshletRefDeltaByteCount(in u32 refCount, in MeshletRefDeltaWidth width, m
     return true;
 }
 
-Expected<usize> TryAddMeshletRefLayoutChannel(in usize baseOffset, in u32 refCount, in MeshletRefDeltaWidth width, mut usize inOutRelativeOffset){
+Expected<usize> TryAddMeshletRefLayoutChannel(const usize baseOffset, const u32 refCount, const MeshletRefDeltaWidth width, mut usize inOutRelativeOffset){
     if(baseOffset > 0xffffffffffffffffu - inOutRelativeOffset)
         return MakeUnexpected(Failure());
 
@@ -41,7 +41,7 @@ Expected<usize> TryAddMeshletRefLayoutChannel(in usize baseOffset, in u32 refCou
     return channelByteOffset;
 }
 
-Expected<MeshletPositionRefEncodingLayout> TryBuildMeshletPositionRefEncodingLayout(in MeshletDesc meshlet, in b8 skinRequired){
+Expected<MeshletPositionRefEncodingLayout> TryBuildMeshletPositionRefEncodingLayout(const MeshletDesc meshlet, const b8 skinRequired){
     MeshletPositionRefEncodingLayout layout;
     const u32 positionCount = MeshletPositionCount(meshlet);
     layout.positionWidth = MeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingPositionShift);
@@ -59,7 +59,7 @@ Expected<MeshletPositionRefEncodingLayout> TryBuildMeshletPositionRefEncodingLay
     return layout;
 }
 
-Expected<MeshletAttributeRefEncodingLayout> TryBuildMeshletAttributeRefEncodingLayout(in MeshletDesc meshlet){
+Expected<MeshletAttributeRefEncodingLayout> TryBuildMeshletAttributeRefEncodingLayout(const MeshletDesc meshlet){
     MeshletAttributeRefEncodingLayout layout;
     const u32 attributeCount = MeshletAttributeCount(meshlet);
     layout.normalWidth = MeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingNormalShift);
@@ -85,7 +85,7 @@ Expected<MeshletAttributeRefEncodingLayout> TryBuildMeshletAttributeRefEncodingL
     return layout;
 }
 
-Expected<usize> TryComputeMeshletEncodedPositionRefByteCount(in MeshletDesc meshlet, in b8 skinRequired){
+Expected<usize> TryComputeMeshletEncodedPositionRefByteCount(const MeshletDesc meshlet, const b8 skinRequired){
     const Expected<MeshletPositionRefEncodingLayout> layout = TryBuildMeshletPositionRefEncodingLayout(meshlet, skinRequired);
     if(!layout.has_value())
         return MakeUnexpected(Failure());
@@ -93,7 +93,7 @@ Expected<usize> TryComputeMeshletEncodedPositionRefByteCount(in MeshletDesc mesh
     return layout.value().byteCount;
 }
 
-Expected<usize> TryComputeMeshletEncodedAttributeRefByteCount(in MeshletDesc meshlet){
+Expected<usize> TryComputeMeshletEncodedAttributeRefByteCount(const MeshletDesc meshlet){
     const Expected<MeshletAttributeRefEncodingLayout> layout = TryBuildMeshletAttributeRefEncodingLayout(meshlet);
     if(!layout.has_value())
         return MakeUnexpected(Failure());
@@ -101,7 +101,7 @@ Expected<usize> TryComputeMeshletEncodedAttributeRefByteCount(in MeshletDesc mes
     return layout.value().byteCount;
 }
 
-Expected<u32> TryDecodeMeshletRefDelta(in Span<u8> bytes, in usize byteOffset, in MeshletRefDeltaWidth width){
+Expected<u32> TryDecodeMeshletRefDelta(const Span<u8> bytes, const usize byteOffset, const MeshletRefDeltaWidth width){
     if(!MeshletRefDeltaWidthValid(width))
         return MakeUnexpected(Failure());
 
@@ -123,11 +123,11 @@ Expected<u32> TryDecodeMeshletRefDelta(in Span<u8> bytes, in usize byteOffset, i
     return delta;
 }
 
-Expected<u32> TryDecodeMeshletRefDeltaAtIndex(in Span<u8> bytes, in usize channelByteOffset, in u32 localIndex, in MeshletRefDeltaWidth width){
+Expected<u32> TryDecodeMeshletRefDeltaAtIndex(const Span<u8> bytes, const usize channelByteOffset, const u32 localIndex, const MeshletRefDeltaWidth width){
     return TryDecodeMeshletRefDelta(bytes, channelByteOffset + cast<usize>(localIndex) * cast<usize>(MeshletRefDeltaByteWidth(width)), width);
 }
 
-Expected<u32> TryDecodeMeshletRefChannelValue(in Span<u8> bytes, in usize channelByteOffset, in MeshletRefDeltaWidth width, in u32 base, in u32 localIndex){
+Expected<u32> TryDecodeMeshletRefChannelValue(const Span<u8> bytes, const usize channelByteOffset, const MeshletRefDeltaWidth width, const u32 base, const u32 localIndex){
     const Expected<u32> delta = TryDecodeMeshletRefDeltaAtIndex(bytes, channelByteOffset, localIndex, width);
     if(!delta.has_value() || delta.value() > 0xffffffffu - base)
         return MakeUnexpected(Failure());
@@ -136,11 +136,11 @@ Expected<u32> TryDecodeMeshletRefChannelValue(in Span<u8> bytes, in usize channe
 }
 
 Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRefWithLayout(
-    in Span<u8> bytes,
-    in MeshletDesc meshlet,
-    in MeshletPositionRefEncodingLayout layout,
-    in u32 localPositionIndex,
-    in b8 skinRequired
+    const Span<u8> bytes,
+    const MeshletDesc meshlet,
+    const MeshletPositionRefEncodingLayout layout,
+    const u32 localPositionIndex,
+    const b8 skinRequired
 ){
     MeshletPositionStreamRef refValue;
     const Expected<u32> position = TryDecodeMeshletRefChannelValue(bytes, layout.positionByteOffset, layout.positionWidth, meshlet.positionBase, localPositionIndex);
@@ -161,7 +161,7 @@ Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRefWithLayout(
     return refValue;
 }
 
-Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRef(in Span<u8> bytes, in MeshletDesc meshlet, in u32 localPositionIndex, in b8 skinRequired){
+Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRef(const Span<u8> bytes, const MeshletDesc meshlet, const u32 localPositionIndex, const b8 skinRequired){
     const u32 positionCount = MeshletPositionCount(meshlet);
     if(localPositionIndex >= positionCount)
         return MakeUnexpected(Failure());
@@ -174,10 +174,10 @@ Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRef(in Span<u8> bytes
 }
 
 Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRefWithLayout(
-    in Span<u8> bytes,
-    in MeshletDesc meshlet,
-    in MeshletAttributeRefEncodingLayout layout,
-    in u32 localAttributeIndex
+    const Span<u8> bytes,
+    const MeshletDesc meshlet,
+    const MeshletAttributeRefEncodingLayout layout,
+    const u32 localAttributeIndex
 ){
     MeshletAttributeStreamRef refValue;
     const Expected<u32> normal = TryDecodeMeshletRefChannelValue(bytes, layout.normalByteOffset, layout.normalWidth, meshlet.normalBase, localAttributeIndex);
@@ -200,7 +200,7 @@ Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRefWithLayout(
     return refValue;
 }
 
-Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRef(in Span<u8> bytes, in MeshletDesc meshlet, in u32 localAttributeIndex){
+Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRef(const Span<u8> bytes, const MeshletDesc meshlet, const u32 localAttributeIndex){
     const u32 attributeCount = MeshletAttributeCount(meshlet);
     if(localAttributeIndex >= attributeCount)
         return MakeUnexpected(Failure());
@@ -215,18 +215,18 @@ Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRef(in Span<u8> byt
 static_assert(s_MeshMaxMeshletVertices <= 128u);
 
 b8 DecodeMeshletTriangleIndicesInto(
-    in Span<MeshletDesc> meshlets,
-    in Span<MeshletLocalVertexRef> localVertexRefs,
-    in Span<u8> positionRefDeltas,
-    in Span<u8> primitiveIndices,
-    in usize positionCount,
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletLocalVertexRef> localVertexRefs,
+    const Span<u8> positionRefDeltas,
+    const Span<u8> primitiveIndices,
+    const usize positionCount,
     mut Span<u32> outIndices
 ){
     if(outIndices.size() < primitiveIndices.size())
         return false;
     Array<u32, s_MeshMaxMeshletVertices> decodedPositions;
     for(usize meshletIndex = 0u; meshletIndex < meshlets.size(); ++meshletIndex){
-        in MeshletDesc meshlet = meshlets[meshletIndex];
+        const MeshletDesc meshlet = meshlets[meshletIndex];
         const b8 skinRequired = meshlet.skinBase != s_MeshMissingStreamIndex;
         const Expected<MeshletPositionRefEncodingLayout> layout = TryBuildMeshletPositionRefEncodingLayout(meshlet, skinRequired);
         if(!layout.has_value())
@@ -265,23 +265,23 @@ b8 DecodeMeshletTriangleIndicesInto(
 }
 
 b8 DecodeMeshletTriangleAttributesInto(
-    in Span<MeshletDesc> meshlets,
-    in Span<MeshletLocalVertexRef> localVertexRefs,
-    in Span<u8> attributeRefDeltas,
-    in Span<u8> primitiveIndices,
-    in Span<f16x4u> normalStream,
-    in Span<f32x2u> uv0Stream,
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletLocalVertexRef> localVertexRefs,
+    const Span<u8> attributeRefDeltas,
+    const Span<u8> primitiveIndices,
+    const Span<f16x4u> normalStream,
+    const Span<f32x2u> uv0Stream,
     mut Span<AttribGpu> outAttributes
 ){
     if(outAttributes.size() < primitiveIndices.size())
         return false;
     Array<AttribGpu, s_MeshMaxMeshletVertices> decodedAttributes;
     for(usize meshletIndex = 0u; meshletIndex < meshlets.size(); ++meshletIndex){
-        in MeshletDesc meshlet = meshlets[meshletIndex];
+        const MeshletDesc meshlet = meshlets[meshletIndex];
         const Expected<MeshletAttributeRefEncodingLayout> layout = TryBuildMeshletAttributeRefEncodingLayout(meshlet);
         if(!layout.has_value())
             return false;
-        in MeshletAttributeRefEncodingLayout attrLayout = layout.value();
+        const MeshletAttributeRefEncodingLayout attrLayout = layout.value();
         const u32 attributeCount = MeshletAttributeCount(meshlet);
         Array<u64, 2u> decodedMask;
         decodedMask[0u] = 0u;

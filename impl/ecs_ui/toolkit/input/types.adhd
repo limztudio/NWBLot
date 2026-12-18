@@ -13,7 +13,7 @@ class PointerGestureRecord{
         this.pendingUpdate = true;
     }
 
-    public PointerGestureRecord(in PointerGesture inGesture, in b8 inPendingUpdate){
+    public PointerGestureRecord(const PointerGesture inGesture, const b8 inPendingUpdate){
         this.gesture = inGesture;
         this.pendingUpdate = inPendingUpdate;
     }
@@ -28,7 +28,7 @@ class TargetLookup{
         this.index = 0u;
     }
 
-    public TargetLookup(in u64 inValue, in u32 inIndex){
+    public TargetLookup(const u64 inValue, const u32 inIndex){
         this.value = inValue;
         this.index = inIndex;
     }
@@ -43,7 +43,7 @@ class ControlCommandOwner{
         this.horizontal = false;
     }
 
-    public ControlCommandOwner(in WidgetId inHost, in u64 inDeclarationGeneration, in PopupToken inPopup, in ControlToken inControl, in b8 inHorizontal){
+    public ControlCommandOwner(const WidgetId inHost, const u64 inDeclarationGeneration, const PopupToken inPopup, const ControlToken inControl, const b8 inHorizontal){
         this.host = inHost;
         this.declarationGeneration = inDeclarationGeneration;
         this.popup = inPopup;
@@ -63,7 +63,7 @@ class TargetOwner{
         this.declarationGeneration = 0u;
     }
 
-    public TargetOwner(in WidgetId inTarget, in u64 inDeclarationGeneration, in PopupToken inPopup, in ControlToken inControl){
+    public TargetOwner(const WidgetId inTarget, const u64 inDeclarationGeneration, const PopupToken inPopup, const ControlToken inControl){
         this.target = inTarget;
         this.declarationGeneration = inDeclarationGeneration;
         this.popup = inPopup;
@@ -79,7 +79,7 @@ class TargetOwner{
 class BoundSource{
     public BoundSource(){}
 
-    public BoundSource(in InputSource inSource, in InputCommandIntent inIntent){
+    public BoundSource(const InputSource inSource, const InputCommandIntent inIntent){
         this.source = inSource;
         this.intent = inIntent;
     }
@@ -106,7 +106,7 @@ class HoverIdentity{
         this.declarationGeneration = 0u;
     }
 
-    public HoverIdentity(in WidgetId inOwner, in u64 inDeclarationGeneration, in PopupToken inPopup, in ControlToken inControl){
+    public HoverIdentity(const WidgetId inOwner, const u64 inDeclarationGeneration, const PopupToken inPopup, const ControlToken inControl){
         this.owner = inOwner;
         this.declarationGeneration = inDeclarationGeneration;
         this.popup = inPopup;
@@ -125,7 +125,7 @@ class PointerBinding{
         this.hoverCapable = false;
     }
 
-    public PointerBinding(in InputSource inSource, in PointerIntent inIntent, in b8 inHoverCapable){
+    public PointerBinding(const InputSource inSource, const PointerIntent inIntent, const b8 inHoverCapable){
         this.source = inSource;
         this.intent = inIntent;
         this.hoverCapable = inHoverCapable;
@@ -143,7 +143,7 @@ class PointerSource{
         this.inert = false;
     }
 
-    public PointerSource(in InputSource inSource, in PointerIntent inIntent, in b8 inConsumed, in b8 inInert){
+    public PointerSource(const InputSource inSource, const PointerIntent inIntent, const b8 inConsumed, const b8 inInert){
         this.source = inSource;
         this.intent = inIntent;
         this.consumed = inConsumed;
@@ -163,13 +163,13 @@ class PointerSourceKey{
         this.intent = PointerIntent::Activate;
     }
 
-    public PointerSourceKey(in InputSource inSource, in PointerIntent inIntent){
+    public PointerSourceKey(const InputSource inSource, const PointerIntent inIntent){
         this.device = inSource.device;
         this.control = inSource.control;
         this.intent = inIntent;
     }
 
-    public b8 operator==(in PointerSourceKey rhs)const{
+    public b8 operator==(const PointerSourceKey rhs)const{
         return this.device == rhs.device && this.control == rhs.control && this.intent == rhs.intent;
     }
 
@@ -185,24 +185,24 @@ class PointerSourceKey{
 }
 
 class IndexedPointerEntryTable<T> : NoCopy{
-    public void reserve(in usize capacity){
+    public void reserve(const usize capacity){
         this.m_entries.reserve(capacity);
     }
 
     public b8 empty()const{ return this.m_entries.empty(); }
     public usize size()const{ return this.m_entries.size(); }
     public Span<T> span()const{ return Span<T>(this.m_entries); }
-    public in T at(in usize index)const{ return this.m_entries[index]; }
+    public const T at(const usize index)const{ return this.m_entries[index]; }
     public b8 hasIndexedLookup()const{ return this.m_indexActive; }
 
-    public Expected<usize> findIndexedIndex(in InputSource source, in PointerIntent intent)const{
+    public Expected<usize> findIndexedIndex(const InputSource source, const PointerIntent intent)const{
         const auto found = this.m_index.find(PointerSourceKey(source, intent));
         if(found == this.m_index.end())
             return MakeUnexpected(Failure());
         return cast<usize>(found.value());
     }
 
-    public Expected<usize> findIndex(in InputSource source, in PointerIntent intent)const{
+    public Expected<usize> findIndex(const InputSource source, const PointerIntent intent)const{
         if(this.m_indexActive)
             return this.findIndexedIndex(source, intent);
         for(usize index = 0u; index < this.m_entries.size(); ++index){
@@ -212,14 +212,14 @@ class IndexedPointerEntryTable<T> : NoCopy{
         return MakeUnexpected(Failure());
     }
 
-    public void pushBack(in T entry){
+    public void pushBack(const T entry){
         const usize newIndex = this.m_entries.size();
         this.m_entries.push_back(entry);
         if(this.m_entries.size() > s_InputSourceReserve){
             if(!this.m_indexActive){
                 this.m_index.reserve(s_InputMaxSources);
                 for(usize i = 0u; i < this.m_entries.size(); ++i){
-                    in T item = this.m_entries[i];
+                    const T item = this.m_entries[i];
                     this.m_index.try_emplace(PointerSourceKey(item.source, item.intent), cast<u32>(i));
                 }
                 this.m_indexActive = true;
@@ -229,7 +229,7 @@ class IndexedPointerEntryTable<T> : NoCopy{
         }
     }
 
-    public void eraseAt(in usize index){
+    public void eraseAt(const usize index){
         if(index >= this.m_entries.size())
             return;
         if(this.m_indexActive)
@@ -249,18 +249,18 @@ class IndexedPointerEntryTable<T> : NoCopy{
         }
     }
 
-    public void retainSourceNotEqual(in InputSource source){
+    public void retainSourceNotEqual(const InputSource source){
         this.retainNotEqual(true, source, 0u);
     }
 
-    public void retainDeviceNotEqual(in u64 device){
+    public void retainDeviceNotEqual(const u64 device){
         this.retainNotEqual(false, InputSource(), device);
     }
 
-    private void retainNotEqual(in b8 matchSource, in InputSource source, in u64 device){
+    private void retainNotEqual(const b8 matchSource, const InputSource source, const u64 device){
         usize kept = 0u;
         for(usize index = 0u; index < this.m_entries.size(); ++index){
-            in T entry = this.m_entries[index];
+            const T entry = this.m_entries[index];
             b8 keep = false;
             if(matchSource)
                 keep = entry.source != source;
@@ -292,18 +292,18 @@ class IndexedPointerEntryTable<T> : NoCopy{
 }
 
 class PointerSourceTable : NoCopy{
-    public void reserve(in usize capacity){ this.m_table.reserve(capacity); }
+    public void reserve(const usize capacity){ this.m_table.reserve(capacity); }
     public b8 empty()const{ return this.m_table.empty(); }
     public usize size()const{ return this.m_table.size(); }
     public Span<PointerSource> span()const{ return this.m_table.span(); }
-    public in PointerSource at(in usize index)const{ return this.m_table.at(index); }
-    public Expected<usize> findIndex(in InputSource source, in PointerIntent intent)const{ return this.m_table.findIndex(source, intent); }
-    public void pushBack(in PointerSource entry){ this.m_table.pushBack(entry); }
-    public void eraseAt(in usize index){ this.m_table.eraseAt(index); }
-    public void retainSourceNotEqual(in InputSource source){ this.m_table.retainSourceNotEqual(source); }
-    public void retainDeviceNotEqual(in u64 device){ this.m_table.retainDeviceNotEqual(device); }
+    public const PointerSource at(const usize index)const{ return this.m_table.at(index); }
+    public Expected<usize> findIndex(const InputSource source, const PointerIntent intent)const{ return this.m_table.findIndex(source, intent); }
+    public void pushBack(const PointerSource entry){ this.m_table.pushBack(entry); }
+    public void eraseAt(const usize index){ this.m_table.eraseAt(index); }
+    public void retainSourceNotEqual(const InputSource source){ this.m_table.retainSourceNotEqual(source); }
+    public void retainDeviceNotEqual(const u64 device){ this.m_table.retainDeviceNotEqual(device); }
 
-    public b8 hasInertSource(in InputSource source)const{
+    public b8 hasInertSource(const InputSource source)const{
         if(this.m_table.hasIndexedLookup()){
             const auto activateIdx = this.m_table.findIndexedIndex(source, PointerIntent::Activate);
             if(activateIdx.has_value() && this.m_table.at(activateIdx.value()).inert)
@@ -311,7 +311,7 @@ class PointerSourceTable : NoCopy{
             const auto contextIdx = this.m_table.findIndexedIndex(source, PointerIntent::ContextMenu);
             return contextIdx.has_value() && this.m_table.at(contextIdx.value()).inert;
         }
-        for(in PointerSource held : this.m_table.span()){
+        for(const PointerSource held : this.m_table.span()){
             if(held.source == source && held.inert)
                 return true;
         }
@@ -319,45 +319,45 @@ class PointerSourceTable : NoCopy{
     }
 
     public b8 hasAnyConsumed()const{
-        for(in PointerSource held : this.m_table.span()){
+        for(const PointerSource held : this.m_table.span()){
             if(held.consumed)
                 return true;
         }
         return false;
     }
 
-    public b8 hasSource(in InputSource source)const{
+    public b8 hasSource(const InputSource source)const{
         if(this.m_table.hasIndexedLookup()){
             return this.m_table.findIndexedIndex(source, PointerIntent::Activate).has_value()
                 || this.m_table.findIndexedIndex(source, PointerIntent::ContextMenu).has_value();
         }
-        for(in PointerSource held : this.m_table.span()){
+        for(const PointerSource held : this.m_table.span()){
             if(held.source == source)
                 return true;
         }
         return false;
     }
 
-    public void querySourceFlags(in InputSource source, mut b8 outAnyInert, mut b8 outAnyConsumed)const{
+    public void querySourceFlags(const InputSource source, mut b8 outAnyInert, mut b8 outAnyConsumed)const{
         outAnyInert = false;
         outAnyConsumed = false;
         if(this.m_table.hasIndexedLookup()){
             const auto activateIdx = this.m_table.findIndexedIndex(source, PointerIntent::Activate);
             if(activateIdx.has_value()){
-                in PointerSource entry = this.m_table.at(activateIdx.value());
+                const PointerSource entry = this.m_table.at(activateIdx.value());
                 outAnyInert = entry.inert;
                 outAnyConsumed = entry.consumed;
             }
             const auto contextIdx = this.m_table.findIndexedIndex(source, PointerIntent::ContextMenu);
             if(contextIdx.has_value()){
-                in PointerSource entry = this.m_table.at(contextIdx.value());
+                const PointerSource entry = this.m_table.at(contextIdx.value());
                 outAnyInert = outAnyInert || entry.inert;
                 outAnyConsumed = outAnyConsumed || entry.consumed;
             }
             return;
         }
         u32 matchedCount = 0u;
-        for(in PointerSource held : this.m_table.span()){
+        for(const PointerSource held : this.m_table.span()){
             if(held.source != source)
                 continue;
             if(held.inert)
@@ -374,15 +374,15 @@ class PointerSourceTable : NoCopy{
 }
 
 class PointerBindingTable : NoCopy{
-    public void reserve(in usize capacity){ this.m_table.reserve(capacity); }
+    public void reserve(const usize capacity){ this.m_table.reserve(capacity); }
     public usize size()const{ return this.m_table.size(); }
-    public in PointerBinding at(in usize index)const{ return this.m_table.at(index); }
-    public void pushBack(in PointerBinding entry){ this.m_table.pushBack(entry); }
-    public void eraseAt(in usize index){ this.m_table.eraseAt(index); }
-    public void retainSourceNotEqual(in InputSource source){ this.m_table.retainSourceNotEqual(source); }
-    public void retainDeviceNotEqual(in u64 device){ this.m_table.retainDeviceNotEqual(device); }
+    public const PointerBinding at(const usize index)const{ return this.m_table.at(index); }
+    public void pushBack(const PointerBinding entry){ this.m_table.pushBack(entry); }
+    public void eraseAt(const usize index){ this.m_table.eraseAt(index); }
+    public void retainSourceNotEqual(const InputSource source){ this.m_table.retainSourceNotEqual(source); }
+    public void retainDeviceNotEqual(const u64 device){ this.m_table.retainDeviceNotEqual(device); }
 
-    public void findContactAndHeld(in InputSource source, in PointerIntent intent, in b8 needHeld, mut usize outContactIndex, mut usize outHeldIndex)const{
+    public void findContactAndHeld(const InputSource source, const PointerIntent intent, const b8 needHeld, mut usize outContactIndex, mut usize outHeldIndex)const{
         const usize entryCount = this.m_table.size();
         outContactIndex = entryCount;
         outHeldIndex = entryCount;

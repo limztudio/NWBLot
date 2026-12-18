@@ -16,82 +16,82 @@ extern class ScopedTestTrace;
 
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_TRUE")]
-extern void EXPECT_TRUE(in auto condition);
+extern void EXPECT_TRUE(const auto condition);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_FALSE")]
-extern void EXPECT_FALSE(in auto condition);
+extern void EXPECT_FALSE(const auto condition);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_EQ")]
-extern void EXPECT_EQ(in auto left, in auto right);
+extern void EXPECT_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_NE")]
-extern void EXPECT_NE(in auto left, in auto right);
+extern void EXPECT_NE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_LT")]
-extern void EXPECT_LT(in auto left, in auto right);
+extern void EXPECT_LT(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_LE")]
-extern void EXPECT_LE(in auto left, in auto right);
+extern void EXPECT_LE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_GT")]
-extern void EXPECT_GT(in auto left, in auto right);
+extern void EXPECT_GT(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_GE")]
-extern void EXPECT_GE(in auto left, in auto right);
+extern void EXPECT_GE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_FLOAT_EQ")]
-extern void EXPECT_FLOAT_EQ(in auto left, in auto right);
+extern void EXPECT_FLOAT_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_DOUBLE_EQ")]
-extern void EXPECT_DOUBLE_EQ(in auto left, in auto right);
+extern void EXPECT_DOUBLE_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_STREQ")]
-extern void EXPECT_STREQ(in auto left, in auto right);
+extern void EXPECT_STREQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_STRNE")]
-extern void EXPECT_STRNE(in auto left, in auto right);
+extern void EXPECT_STRNE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_NEAR")]
-extern void EXPECT_NEAR(in auto left, in auto right, in auto tolerance);
+extern void EXPECT_NEAR(const auto left, const auto right, const auto tolerance);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_TRUE")]
-extern void ASSERT_TRUE(in auto condition);
+extern void ASSERT_TRUE(const auto condition);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_FALSE")]
-extern void ASSERT_FALSE(in auto condition);
+extern void ASSERT_FALSE(const auto condition);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_EQ")]
-extern void ASSERT_EQ(in auto left, in auto right);
+extern void ASSERT_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_NE")]
-extern void ASSERT_NE(in auto left, in auto right);
+extern void ASSERT_NE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_LT")]
-extern void ASSERT_LT(in auto left, in auto right);
+extern void ASSERT_LT(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_LE")]
-extern void ASSERT_LE(in auto left, in auto right);
+extern void ASSERT_LE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_GT")]
-extern void ASSERT_GT(in auto left, in auto right);
+extern void ASSERT_GT(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_GE")]
-extern void ASSERT_GE(in auto left, in auto right);
+extern void ASSERT_GE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_FLOAT_EQ")]
-extern void ASSERT_FLOAT_EQ(in auto left, in auto right);
+extern void ASSERT_FLOAT_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_DOUBLE_EQ")]
-extern void ASSERT_DOUBLE_EQ(in auto left, in auto right);
+extern void ASSERT_DOUBLE_EQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_STREQ")]
-extern void ASSERT_STREQ(in auto left, in auto right);
+extern void ASSERT_STREQ(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_STRNE")]
-extern void ASSERT_STRNE(in auto left, in auto right);
+extern void ASSERT_STRNE(const auto left, const auto right);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_NEAR")]
-extern void ASSERT_NEAR(in auto left, in auto right, in auto tolerance);
+extern void ASSERT_NEAR(const auto left, const auto right, const auto tolerance);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ADD_FAILURE")]
 extern void ADD_FAILURE();
@@ -106,47 +106,47 @@ extern void SUCCEED();
 extern void GTEST_SKIP();
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_GTEST_SKIP_REASON")]
-extern void SkipTest(in StringView reason);
+extern void SkipTest(const StringView reason);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_NO_THROW")]
-extern void EXPECT_NO_THROW(in auto expression);
+extern void EXPECT_NO_THROW(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_ANY_THROW")]
-extern void EXPECT_ANY_THROW(in auto expression);
+extern void EXPECT_ANY_THROW(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_DEATH")]
-extern void EXPECT_DEATH(in auto expression, in auto pattern);
+extern void EXPECT_DEATH(const auto expression, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_DEATH_IF_SUPPORTED")]
-extern void EXPECT_DEATH_IF_SUPPORTED(in auto expression, in auto pattern);
+extern void EXPECT_DEATH_IF_SUPPORTED(const auto expression, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_EXIT")]
-extern void EXPECT_EXIT(in auto expression, in auto predicate, in auto pattern);
+extern void EXPECT_EXIT(const auto expression, const auto predicate, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("EXPECT_NO_FATAL_FAILURE")]
-extern void EXPECT_NO_FATAL_FAILURE(in auto expression);
+extern void EXPECT_NO_FATAL_FAILURE(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_NO_THROW")]
-extern void ASSERT_NO_THROW(in auto expression);
+extern void ASSERT_NO_THROW(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_ANY_THROW")]
-extern void ASSERT_ANY_THROW(in auto expression);
+extern void ASSERT_ANY_THROW(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_DEATH")]
-extern void ASSERT_DEATH(in auto expression, in auto pattern);
+extern void ASSERT_DEATH(const auto expression, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_DEATH_IF_SUPPORTED")]
-extern void ASSERT_DEATH_IF_SUPPORTED(in auto expression, in auto pattern);
+extern void ASSERT_DEATH_IF_SUPPORTED(const auto expression, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_EXIT")]
-extern void ASSERT_EXIT(in auto expression, in auto predicate, in auto pattern);
+extern void ASSERT_EXIT(const auto expression, const auto predicate, const auto pattern);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("ASSERT_NO_FATAL_FAILURE")]
-extern void ASSERT_NO_FATAL_FAILURE(in auto expression);
+extern void ASSERT_NO_FATAL_FAILURE(const auto expression);
 
 [cpp_header("<gtest/gtest.h>"), cpp_name("::testing::internal::CaptureStderr")]
 extern void BeginStderrCapture();
@@ -155,28 +155,28 @@ extern void BeginStderrCapture();
 extern void FinishStderrCapture(mut String output);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_REQUIRE_NOTHROW")]
-extern void RequireNothrowExpression(in auto expression);
+extern void RequireNothrowExpression(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_REQUIRE_THROWING")]
-extern void RequireThrowingExpression(in auto expression);
+extern void RequireThrowingExpression(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_EXPECT_ALLOCATION_SIZE_EXCEPTION")]
-extern void ExpectAllocationSizeException(in auto expression);
+extern void ExpectAllocationSizeException(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_EXPECT_RUNTIME_EXCEPTION")]
-extern void ExpectRuntimeException(in auto expression);
+extern void ExpectRuntimeException(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_EXPECT_UNSIGNED_EXCEPTION")]
-extern void ExpectUnsignedException(in auto expression);
+extern void ExpectUnsignedException(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("NWB_TEST_EXPECT_SIGNED_EXCEPTION")]
-extern void ExpectSignedException(in auto expression);
+extern void ExpectSignedException(const auto expression);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("::NWB::Tests::ThrowTestException")]
-extern void ThrowTestException<T>(in T value);
+extern void ThrowTestException<T>(const T value);
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("::NWB::Tests::ThrowsException")]
-extern b8 ThrowsException<T>(in auto action);
+extern b8 ThrowsException<T>(const auto action);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

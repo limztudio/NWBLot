@@ -9,17 +9,17 @@
 
 
 f32 VehicleController::prepareSuspensionSupport(
-    in usize i,
-    in Body gb,
-    in BodySim gsim,
-    in VectorSingle gravity,
-    in VectorSingle axis,
-    in u32 subStep,
-    in f32 dt,
+    const usize i,
+    const Body gb,
+    const BodySim gsim,
+    const VectorSingle gravity,
+    const VectorSingle axis,
+    const u32 subStep,
+    const f32 dt,
     mut VectorSingle gVel
 ){
     mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
-    in VehicleWheelState wState = this.wheelStates[i];
+    const VehicleWheelState wState = this.wheelStates[i];
     const MatrixSingle invI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
     this.m_stepHasDynGround[i] = 1u;
     this.m_stepGbCenter[i] = f32x4(gsim.center(), 0.0f);
@@ -47,11 +47,11 @@ f32 VehicleController::prepareSuspensionSupport(
     return row.ground.prepare(axis, VectorSingle(wState.contactPoint) - gsim.center(), gsim.invMass(), invI, gb.flags);
 }
 
-void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
+void VehicleController::solveSuspension(const usize wheelCount, const f32 dt){
     for(usize i = 0u; i < wheelCount; ++i){
         if(!this.wheelStates[i].isGrounded)
             continue;
-        in VehicleWheelDef wheel = this.wheelDefs[i];
+        const VehicleWheelDef wheel = this.wheelDefs[i];
         mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
         if(wheel.antiRollPairIndex >= 0){
             const usize pair = cast<usize>(wheel.antiRollPairIndex);
@@ -66,7 +66,7 @@ void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
         row.impulse = Max(0.0f, rhs / (1.0f + row.velocityScale * sharedInvMass));
     }
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+        const VehicleSuspensionConstraint row = this.m_suspensionRows[i];
         if(this.wheelStates[i].isGrounded && row.impulse > 0.0f)
             row.applyImpulse(row.impulse, this.m_suspensionBodies);
     }
@@ -114,29 +114,29 @@ void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
 }
 
 void VehicleController::finishVehicleStep(
-    in VehicleInput input,
-    in f32 dt,
-    in u32 subStep,
-    in VectorSingle chassisCenter,
-    in VectorSingle chassisLinVel,
-    in VectorSingle chassisAngVel,
-    in MatrixSingle chassisInvI,
-    in f32 chassisMass,
-    in f32 chassisInvMass,
-    in VectorSingle chassisUp,
-    in VectorSingle chassisFwd,
-    in VectorSingle chassisSide,
-    in b8 hasTrailer,
-    in VectorSingle trailerCenter,
-    in VectorSingle trailerLinVel,
-    in VectorSingle trailerAngVel,
-    in MatrixSingle trailerInvI,
-    in f32 trailerMass,
-    in f32 trailerInvMass,
-    in VectorSingle localSideAxis,
-    in VectorSingle worldUp,
-    in f32 gravMag,
-    in usize wheelCount,
+    const VehicleInput input,
+    const f32 dt,
+    const u32 subStep,
+    const VectorSingle chassisCenter,
+    const VectorSingle chassisLinVel,
+    const VectorSingle chassisAngVel,
+    const MatrixSingle chassisInvI,
+    const f32 chassisMass,
+    const f32 chassisInvMass,
+    const VectorSingle chassisUp,
+    const VectorSingle chassisFwd,
+    const VectorSingle chassisSide,
+    const b8 hasTrailer,
+    const VectorSingle trailerCenter,
+    const VectorSingle trailerLinVel,
+    const VectorSingle trailerAngVel,
+    const MatrixSingle trailerInvI,
+    const f32 trailerMass,
+    const f32 trailerInvMass,
+    const VectorSingle localSideAxis,
+    const VectorSingle worldUp,
+    const f32 gravMag,
+    const usize wheelCount,
     mut VectorSingle outSubImpLin,
     mut VectorSingle outSubImpAng,
     mut PhysicsWorld world
@@ -165,7 +165,7 @@ void VehicleController::finishVehicleStep(
     b8 anyTrailerStaticHold = false;
     const f32 slipThr = Max(0.01f, this.wheelSlipEventThreshold);
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         mut VehicleWheelCastResult castRes = this.m_castResults[i];
         mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
@@ -231,14 +231,14 @@ void VehicleController::finishVehicleStep(
             VectorSingle gVel(0.0f);
             VectorSingle gShapeRot(0.0f, 0.0f, 0.0f, 1.0f);
             if(castRes.hitShape.valid() && world.isValidShape(castRes.hitShape)){
-                in Shape gShape = world.m_shapes[castRes.hitShape.index];
+                const Shape gShape = world.m_shapes[castRes.hitShape.index];
                 if(gShape.bodyId < world.m_bodies.size() && world.m_bodies[gShape.bodyId].alive){
-                    in Body gb = world.m_bodies[gShape.bodyId];
+                    const Body gb = world.m_bodies[gShape.bodyId];
                     wState.groundBodyId = world.makeBodyId(gShape.bodyId);
                     if(gb.setIndex < world.m_solverSets.size() && gb.localIndex < world.m_solverSets[gb.setIndex].sims.size()){
-                        in SolverSet gss = world.m_solverSets[gb.setIndex];
-                        in BodySim gsim = gss.sims[gb.localIndex];
-                        in BodyState gst = gss.states[gb.localIndex];
+                        const SolverSet gss = world.m_solverSets[gb.setIndex];
+                        const BodySim gsim = gss.sims[gb.localIndex];
+                        const BodyState gst = gss.states[gb.localIndex];
                         gShapeRot = SafeNormalizeQuat(VectorSingle(gsim.transform.rotation));
                         gVel = VectorSingle(gst.linearVelocity) + Cross(VectorSingle(gst.angularVelocity), VectorSingle(wState.contactPoint) - gsim.center());
                         if(gb.type == BodyType::Dynamic && gsim.invMass() > 0.0f){
@@ -311,8 +311,8 @@ void VehicleController::finishVehicleStep(
         for(usize i = 0u; i < wheelCount; ++i){
             if(this.m_bumpPens[i] <= 0.0f)
                 continue;
-            in VehicleWheelDef wDef = this.wheelDefs[i];
-            in VehicleWheelState wState = this.wheelStates[i];
+            const VehicleWheelDef wDef = this.wheelDefs[i];
+            const VehicleWheelState wState = this.wheelStates[i];
             VectorSingle ownerCenter = chassisCenter;
             VectorSingle ownerLinVel = chassisLinVel;
             VectorSingle ownerAngVel = chassisAngVel;
@@ -349,7 +349,7 @@ void VehicleController::finishVehicleStep(
     }
 
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         if(!wState.isGrounded || this.m_stepTouchdown[i] == 0u || this.m_bumpPens[i] > 0.0f)
             continue;
@@ -406,7 +406,7 @@ void VehicleController::finishVehicleStep(
     f32 leftTrackDrivenCountF = 0.0f;
     f32 rightTrackDrivenCountF = 0.0f;
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         if(wDef.attachedToTrailer)
             continue;
         if(wDef.isDriven){
@@ -692,7 +692,7 @@ void VehicleController::finishVehicleStep(
 
     const f32 groundedShareF = Max(1.0f, cast<f32>(groundedCount));
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         if(wDef.attachedToTrailer && !hasTrailer)
             continue;
@@ -842,7 +842,7 @@ void VehicleController::finishVehicleStep(
     this.coupleTrackedBeltSpeeds(wheelCount, localSideAxis);
 
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         if(!wState.isGrounded || (wDef.attachedToTrailer && !hasTrailer))
             continue;
@@ -1022,7 +1022,7 @@ void VehicleController::finishVehicleStep(
         this.solveStaticHoldGaussSeidel(true, trailerCenter, trailerInvMass, trailerInvI, wheelCount, dt, safeDt);
 
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         if(!wState.isGrounded || (wDef.attachedToTrailer && !hasTrailer))
             continue;
@@ -1040,7 +1040,7 @@ void VehicleController::finishVehicleStep(
 
     const b8 isMoto = (this.engine.archetype == VehicleArchetype::Motorcycle);
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         const VectorSingle attachW = VectorSingle(this.m_attachW[i]);
         const VectorSingle suspDirW = VectorSingle(this.m_suspDirW[i]);
@@ -1085,7 +1085,7 @@ void VehicleController::finishVehicleStep(
                 if(hasSwOther){
                     swHit = world.rayCastClosest(
                         swRay,
-                        lambda[in swShapes, in swOtherIdx](in ShapeId sId) -> b8{
+                        lambda[const swShapes, const swOtherIdx](const ShapeId sId) -> b8{
                             return !(sId.index < swShapes.size() && swShapes[sId.index].bodyId == swOtherIdx);
                         });
                 }
@@ -1108,11 +1108,11 @@ void VehicleController::finishVehicleStep(
                 VectorSingle hitVel(0.0f);
                 BodyId hitDynBody;
                 if(bestShape.valid() && world.isValidShape(bestShape)){
-                    in Shape hs = world.m_shapes[bestShape.index];
+                    const Shape hs = world.m_shapes[bestShape.index];
                     if(hs.bodyId < world.m_bodies.size() && world.m_bodies[hs.bodyId].alive){
-                        in Body hb = world.m_bodies[hs.bodyId];
+                        const Body hb = world.m_bodies[hs.bodyId];
                         if(hb.setIndex < world.m_solverSets.size() && hb.localIndex < world.m_solverSets[hb.setIndex].sims.size()){
-                            in SolverSet hss = world.m_solverSets[hb.setIndex];
+                            const SolverSet hss = world.m_solverSets[hb.setIndex];
                             hitVel = VectorSingle(hss.states[hb.localIndex].linearVelocity) + Cross(VectorSingle(hss.states[hb.localIndex].angularVelocity), hubPosSw - hss.sims[hb.localIndex].center());
                             if(hb.type == BodyType::Dynamic && hss.sims[hb.localIndex].invMass() > 0.0f)
                                 hitDynBody = world.makeBodyId(hs.bodyId);
@@ -1235,7 +1235,7 @@ void VehicleController::finishVehicleStep(
     u32 trailerGroundedCount = 0u;
     b8 hasTrailerWheelBrakes = false;
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef twDef = this.wheelDefs[i];
+        const VehicleWheelDef twDef = this.wheelDefs[i];
         if(twDef.attachedToTrailer){
             ++trailerWheelCount;
             if(this.wheelStates[i].isGrounded)

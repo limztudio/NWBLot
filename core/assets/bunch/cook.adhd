@@ -3,13 +3,13 @@
 
 
 [cpp_name("::NWB::Core::Assets::AssetsBunchCook::ExpandAssetBunch")]
-extern Expected<ExpandedAssetMetadataVector> ExpandAssetBunch(in Path a0, in StringView a1, in Path a2, in auto a3, mut auto a4);
+extern Expected<ExpandedAssetMetadataVector> ExpandAssetBunch(const Path a0, const StringView a1, const Path a2, const auto a3, mut auto a4);
 
 [cpp_name("::NWB::Core::Assets::AssetsBunchCook::ExpandCompositeAsset")]
-extern Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(in Path a0, in StringView a1, in Path a2, in auto a3, mut auto a4);
+extern Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(const Path a0, const StringView a1, const Path a2, const auto a3, mut auto a4);
 
 [cpp_name("::NWB::Core::Assets::AssetsBunchCook::ExpandAssetBunchForAssetCook")]
-extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> ExpandAssetBunchForAssetCook(in auto a0);
+extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> ExpandAssetBunchForAssetCook(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

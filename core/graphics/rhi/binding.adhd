@@ -88,76 +88,76 @@ extern class DescriptorWriteItem{
 
 
 [cpp_name("::NWB::Core::BindingLayoutItem::ConstantBuffer")]
-extern BindingLayoutItem BindingLayoutItemConstantBuffer(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemConstantBuffer(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::PushConstants")]
-extern BindingLayoutItem BindingLayoutItemPushConstants(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemPushConstants(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::RawBufferSrv")]
-extern BindingLayoutItem BindingLayoutItemRawBufferSrv(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemRawBufferSrv(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::RawBufferUav")]
-extern BindingLayoutItem BindingLayoutItemRawBufferUav(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemRawBufferUav(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::RayTracingAccelStruct")]
-extern BindingLayoutItem BindingLayoutItemRayTracingAccelStruct(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemRayTracingAccelStruct(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::Sampler")]
-extern BindingLayoutItem BindingLayoutItemSampler(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemSampler(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferSrv")]
-extern BindingLayoutItem BindingLayoutItemStructuredBufferSrv(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemStructuredBufferSrv(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferUav")]
-extern BindingLayoutItem BindingLayoutItemStructuredBufferUav(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemStructuredBufferUav(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::TextureSrv")]
-extern BindingLayoutItem BindingLayoutItemTextureSrv(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemTextureSrv(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::TextureUav")]
-extern BindingLayoutItem BindingLayoutItemTextureUav(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemTextureUav(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferSrv")]
-extern BindingLayoutItem BindingLayoutItemTypedBufferSrv(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemTypedBufferSrv(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferUav")]
-extern BindingLayoutItem BindingLayoutItemTypedBufferUav(in isize a0, in isize a1);
+extern BindingLayoutItem BindingLayoutItemTypedBufferUav(const isize a0, const isize a1);
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::None")]
-extern DescriptorWriteItem DescriptorWriteItemNone(in auto a0 = {});
+extern DescriptorWriteItem DescriptorWriteItemNone(const auto a0 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TextureSrv")]
-extern DescriptorWriteItem DescriptorWriteItemTextureSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
+extern DescriptorWriteItem DescriptorWriteItemTextureSrv(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {}, const auto a4 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TextureUav")]
-extern DescriptorWriteItem DescriptorWriteItemTextureUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
+extern DescriptorWriteItem DescriptorWriteItemTextureUav(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {}, const auto a4 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemTypedBufferSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemTypedBufferSrv(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemTypedBufferUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemTypedBufferUav(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::ConstantBuffer")]
-extern DescriptorWriteItem DescriptorWriteItemConstantBuffer(mut auto a0, in isize a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemConstantBuffer(mut auto a0, const isize a1, const auto a2 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::Sampler")]
-extern DescriptorWriteItem DescriptorWriteItemSampler(in isize a0, mut auto a1);
+extern DescriptorWriteItem DescriptorWriteItemSampler(const isize a0, mut auto a1);
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::RayTracingAccelStruct")]
-extern DescriptorWriteItem DescriptorWriteItemRayTracingAccelStruct(in isize a0, mut auto a1);
+extern DescriptorWriteItem DescriptorWriteItemRayTracingAccelStruct(const isize a0, mut auto a1);
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemStructuredBufferSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemStructuredBufferSrv(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemStructuredBufferUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemStructuredBufferUav(mut auto a0, const isize a1, const auto a2 = {}, const auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemRawBufferSrv(mut auto a0, in isize a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemRawBufferSrv(mut auto a0, const isize a1, const auto a2 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemRawBufferUav(mut auto a0, in isize a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemRawBufferUav(mut auto a0, const isize a1, const auto a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

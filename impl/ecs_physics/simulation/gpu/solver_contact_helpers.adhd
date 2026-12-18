@@ -10,12 +10,12 @@
 
 
 GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(
-    in u32 constraintIdx,
-    in GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    in GpuBuffer<f32x4> totalImpulses,
-    in b8 hasRolling,
-    in b8 hasHitEvents,
-    in b8 skipTotalImp
+    const u32 constraintIdx,
+    const GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    const GpuBuffer<f32x4> totalImpulses,
+    const b8 hasRolling,
+    const b8 hasHitEvents,
+    const b8 skipTotalImp
 ){
     GpuPhysicsContactImpulseOut outImp;
     const GpuPhysicsContactConstraint cc = constraints[constraintIdx];
@@ -62,7 +62,7 @@ GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(
     return outImp;
 }
 
-void NwbPhysicsClearContactWarmStart(in u32 constraintIdx, mut GpuBuffer<GpuPhysicsContactConstraint> constraints){
+void NwbPhysicsClearContactWarmStart(const u32 constraintIdx, mut GpuBuffer<GpuPhysicsContactConstraint> constraints){
     GpuPhysicsContactConstraint cc = constraints[constraintIdx];
     const VectorSingle prevTmf = cc.tangentMassFriction;
     const VectorSingle prevCenterB = cc.centerBTwistImpulse;
@@ -75,8 +75,8 @@ void NwbPhysicsClearContactWarmStart(in u32 constraintIdx, mut GpuBuffer<GpuPhys
 }
 
 void NwbPhysicsApplyContactCustomScales(
-    in u32 metaW,
-    in GpuBuffer<f32x4> contactAux,
+    const u32 metaW,
+    const GpuBuffer<f32x4> contactAux,
     mut f32 invMassA,
     mut VectorSingle invIA0,
     mut VectorSingle invIA1,
@@ -106,13 +106,13 @@ void NwbPhysicsApplyContactCustomScales(
 }
 
 void NwbPhysicsLoadContactBodyPairMasses(
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> contactAux,
-    in u32 indexA,
-    in u32 indexB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in u32 customScaleFlags,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> contactAux,
+    const u32 indexA,
+    const u32 indexB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const u32 customScaleFlags,
     mut b8 outHasA,
     mut b8 outHasB,
     mut b8 outDynA,
@@ -135,11 +135,11 @@ void NwbPhysicsLoadContactBodyPairMasses(
 }
 
 void NwbPhysicsWarmStartContact(
-    in u32 constraintIdx,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> contactAux,
-    in u32 flags,
-    in b8 hasRolling,
+    const u32 constraintIdx,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> contactAux,
+    const u32 flags,
+    const b8 hasRolling,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsContactConstraint> constraints
 ){
@@ -258,11 +258,11 @@ void NwbPhysicsWarmStartContact(
 }
 
 void NwbPhysicsRestitutionContact(
-    in u32 constraintIdx,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> totalImpulses,
-    in GpuBuffer<f32x4> contactAux,
-    in f32 restitutionThreshold,
+    const u32 constraintIdx,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> totalImpulses,
+    const GpuBuffer<f32x4> contactAux,
+    const f32 restitutionThreshold,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsContactConstraint> constraints
 ){
@@ -353,30 +353,30 @@ void NwbPhysicsRestitutionContact(
 }
 
 void NwbPhysicsSetupBlockContactPoint(
-    in GpuPhysicsContactConstraint cc,
-    in u32 pointIdx,
-    in f32 oldImp,
-    in b8 useBias,
-    in f32 invH,
-    in b8 dynA,
-    in b8 dynB,
-    in b8 hasA,
-    in b8 hasB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle normal,
-    in f32 vnLin,
-    in VectorSingle wA,
-    in VectorSingle wB,
-    in f32 biasRate,
-    in f32 massScaleCfg,
-    in f32 impulseScaleCfg,
-    in f32 baseDeltaPosN,
-    in b8 hasRotDelta,
-    in VectorSingle rotDeltaNA,
-    in VectorSingle rotDeltaNB,
+    const GpuPhysicsContactConstraint cc,
+    const u32 pointIdx,
+    const f32 oldImp,
+    const b8 useBias,
+    const f32 invH,
+    const b8 dynA,
+    const b8 dynB,
+    const b8 hasA,
+    const b8 hasB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle normal,
+    const f32 vnLin,
+    const VectorSingle wA,
+    const VectorSingle wB,
+    const f32 biasRate,
+    const f32 massScaleCfg,
+    const f32 impulseScaleCfg,
+    const f32 baseDeltaPosN,
+    const b8 hasRotDelta,
+    const VectorSingle rotDeltaNA,
+    const VectorSingle rotDeltaNB,
     mut b8 outEligible,
     mut f32 outBias,
     mut f32 outSoftRatio,
@@ -425,16 +425,16 @@ void NwbPhysicsSetupBlockContactPoint(
 }
 
 void NwbPhysicsApplyBlockPointLane(
-    in u32 idx,
-    in u32 pointCount,
-    in u32 eligibleMask,
-    in f32 maxNormalImpulse,
-    in b8 useBias,
-    in f32 xVal,
-    in b8 dynA,
-    in b8 dynB,
-    in VectorSingle iRnA,
-    in VectorSingle iRnB,
+    const u32 idx,
+    const u32 pointCount,
+    const u32 eligibleMask,
+    const f32 maxNormalImpulse,
+    const b8 useBias,
+    const f32 xVal,
+    const b8 dynA,
+    const b8 dynB,
+    const VectorSingle iRnA,
+    const VectorSingle iRnB,
     mut f32 ioNormImp,
     mut f32 ioTotalImp,
     mut f32 ioTotalImpOut,
@@ -471,31 +471,31 @@ void NwbPhysicsApplyBlockPointLane(
 }
 
 b8 NwbPhysicsSolveContactNormalBlock(
-    in GpuPhysicsContactConstraint cc,
-    in u32 pointCount,
-    in b8 useBias,
-    in f32 invH,
-    in b8 dynA,
-    in b8 dynB,
-    in b8 hasA,
-    in b8 hasB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in f32 invMassA,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in f32 invMassB,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in f32 maxNormalImpulse,
-    in VectorSingle normal,
-    in f32 biasRate,
-    in f32 massScaleCfg,
-    in f32 impulseScaleCfg,
-    in f32 baseDeltaPosN,
-    in b8 hasRotDelta,
-    in VectorSingle rotDeltaNA,
-    in VectorSingle rotDeltaNB,
+    const GpuPhysicsContactConstraint cc,
+    const u32 pointCount,
+    const b8 useBias,
+    const f32 invH,
+    const b8 dynA,
+    const b8 dynB,
+    const b8 hasA,
+    const b8 hasB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const f32 invMassA,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const f32 invMassB,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const f32 maxNormalImpulse,
+    const VectorSingle normal,
+    const f32 biasRate,
+    const f32 massScaleCfg,
+    const f32 impulseScaleCfg,
+    const f32 baseDeltaPosN,
+    const b8 hasRotDelta,
+    const VectorSingle rotDeltaNA,
+    const VectorSingle rotDeltaNB,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -732,13 +732,13 @@ b8 NwbPhysicsSolveContactNormalBlock(
 }
 
 void NwbPhysicsSolveContactVelocity(
-    in u32 constraintIdx,
-    in b8 useBias,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> contactAux,
-    in f32 invH,
-    in u32 flags,
-    in b8 enableBlockSolver,
+    const u32 constraintIdx,
+    const b8 useBias,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> contactAux,
+    const f32 invH,
+    const u32 flags,
+    const b8 enableBlockSolver,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
     mut GpuBuffer<f32x4> totalImpulses
@@ -1036,15 +1036,15 @@ void NwbPhysicsSolveContactVelocity(
 }
 
 void NwbPhysicsSolveSingleContact(
-    in u32 constraintIdx,
-    in u32 mode,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> contactAux,
-    in f32 restitutionThreshold,
-    in f32 invH,
-    in u32 flags,
-    in b8 hasRolling,
-    in b8 enableBlockSolver,
+    const u32 constraintIdx,
+    const u32 mode,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> contactAux,
+    const f32 restitutionThreshold,
+    const f32 invH,
+    const u32 flags,
+    const b8 hasRolling,
+    const b8 enableBlockSolver,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
     mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,

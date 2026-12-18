@@ -88,7 +88,7 @@ class PositionAlignedSkinnedMesh{
     public Vector<MeshSkinInfluence> skin;
 }
 
-SourceMeshStreamCounts CountSourceMeshStreams(in SourceMeshStreams mesh){
+SourceMeshStreamCounts CountSourceMeshStreams(const SourceMeshStreams mesh){
     return MakeSourceMeshStreamCounts(
         mesh.positions.size(),
         mesh.normals.size(),
@@ -101,7 +101,7 @@ SourceMeshStreamCounts CountSourceMeshStreams(in SourceMeshStreams mesh){
     );
 }
 
-void ReserveSourceMeshStreamsCapacity(in usize estimatedTriangleCorners, in b8 wantsSkinning, mut SourceMeshStreams outMesh){
+void ReserveSourceMeshStreamsCapacity(const usize estimatedTriangleCorners, const b8 wantsSkinning, mut SourceMeshStreams outMesh){
     outMesh.positions.reserve(estimatedTriangleCorners);
     outMesh.normals.reserve(estimatedTriangleCorners);
     outMesh.uv0.reserve(estimatedTriangleCorners);

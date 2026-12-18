@@ -57,7 +57,7 @@ class WidgetFixture{
     }
 
     public void configureSkin(){ this.configureSkin(""); }
-    public void configureSkin(in StringView omitted){
+    public void configureSkin(const StringView omitted){
         Vector<UiSkinRegion> regions;
         const Array<StringView, 11u> names("window.normal", "window.title", "window.collapse", "white", "separator", "panel.normal",
             "button.normal", "button.hover", "button.pressed", "button.disabled", "focus.overlay");
@@ -89,7 +89,7 @@ class WidgetFixture{
         this.m_skin.setAtlas(AssetRef<Texture>("tests/ui/texture"), 128u, 16u, 1.0f, regions);
     }
 
-    public b8 begin(in u64 generation){
+    public b8 begin(const u64 generation){
         DisplayMetrics display;
         display.logicalWidth = 800.0f;
         display.logicalHeight = 600.0f;
@@ -97,29 +97,29 @@ class WidgetFixture{
         display.pixelScaleY = 1.0f;
         return this.begin(generation, display);
     }
-    public b8 begin(in u64 generation, in DisplayMetrics display){ return BeginWidgetFixtureFrame(this, generation, display); }
+    public b8 begin(const u64 generation, const DisplayMetrics display){ return BeginWidgetFixtureFrame(this, generation, display); }
     public b8 finishWindow(){ return this.m_builder.endWindow() && this.m_context.endRoot() && this.m_context.finishFrame(); }
-    public b8 panel(in u64 generation){ return this.panel(generation, "panel"); }
-    public b8 panel(in u64 generation, in StringView key){ return this.panel(generation, key, Rect(10.0f, 10.0f, 360.0f, 400.0f)); }
-    public b8 panel(in u64 generation, in StringView key, in Rect bounds){ return this.begin(generation) && this.m_builder.beginPanel(key, bounds); }
+    public b8 panel(const u64 generation){ return this.panel(generation, "panel"); }
+    public b8 panel(const u64 generation, const StringView key){ return this.panel(generation, key, Rect(10.0f, 10.0f, 360.0f, 400.0f)); }
+    public b8 panel(const u64 generation, const StringView key, const Rect bounds){ return this.begin(generation) && this.m_builder.beginPanel(key, bounds); }
     public b8 finishRoot(){ return this.m_context.endRoot() && this.m_context.finishFrame(); }
     public b8 finishPanel(){ return this.m_builder.endPanel() && this.finishRoot(); }
     public WidgetId parentId()const{ return RequireUiWidgetId(RequireUiRootId(this.m_root), s_ParentPopupKey); }
     public WidgetId childId()const{ return RequireUiWidgetId(this.parentId(), s_ChildPopupKey); }
-    public WidgetId id(in StringView child)const{ return this.id(child, "window"); }
-    public WidgetId id(in StringView child, in StringView parent)const{ return RequireUiWidgetId(RequireUiWidgetId(RequireUiRootId(this.m_root), parent), child); }
-    public Optional<in HitTarget> target(in WidgetId widget)const{ return FindHitTarget(this.m_context.input().targets(), widget); }
-    public b8 hasTarget(in WidgetId widget)const{ return this.target(widget).has_value(); }
-    public Expected<HitTarget> tryTarget(in WidgetId widget)const{ return TryFindHitTarget(this.m_context.input().targets(), widget); }
+    public WidgetId id(const StringView child)const{ return this.id(child, "window"); }
+    public WidgetId id(const StringView child, const StringView parent)const{ return RequireUiWidgetId(RequireUiWidgetId(RequireUiRootId(this.m_root), parent), child); }
+    public Optional<const HitTarget> target(const WidgetId widget)const{ return FindHitTarget(this.m_context.input().targets(), widget); }
+    public b8 hasTarget(const WidgetId widget)const{ return this.target(widget).has_value(); }
+    public Expected<HitTarget> tryTarget(const WidgetId widget)const{ return TryFindHitTarget(this.m_context.input().targets(), widget); }
     public void setEditHost(mut IEditBoxHost host){ this.m_builder.setEditHost(host); }
     public void clearEditHost(){ this.m_builder.clearEditHost(); }
-    public InputRoutingResult send(in InputEvent event){ return SendWidgetFixtureEvent(this, event); }
-    public void click(in Point point){ ClickWidgetFixturePoint(this, point); }
-    public void drag(in Point origin, in Point destination){ DragWidgetFixturePoints(this, origin, destination); }
-    public void press(in KeyEnum value){ this.press(value, false, false); }
-    public void press(in KeyEnum value, in b8 repeat){ this.press(value, repeat, false); }
-    public void press(in KeyEnum value, in b8 repeat, in b8 shift){ PressWidgetFixtureKey(this, value, repeat, shift); }
-    public Expected<UiFixtureSkinPaintSample> sampleSkinPaint(in DrawSnapshot snapshot, in Name name)const{
+    public InputRoutingResult send(const InputEvent event){ return SendWidgetFixtureEvent(this, event); }
+    public void click(const Point point){ ClickWidgetFixturePoint(this, point); }
+    public void drag(const Point origin, const Point destination){ DragWidgetFixturePoints(this, origin, destination); }
+    public void press(const KeyEnum value){ this.press(value, false, false); }
+    public void press(const KeyEnum value, const b8 repeat){ this.press(value, repeat, false); }
+    public void press(const KeyEnum value, const b8 repeat, const b8 shift){ PressWidgetFixtureKey(this, value, repeat, shift); }
+    public Expected<UiFixtureSkinPaintSample> sampleSkinPaint(const DrawSnapshot snapshot, const Name name)const{
         const Expected<UiSkinRegion> region = this.m_skin.tryFindRegion(name);
         if(!region.has_value())
             return MakeUnexpected(region.error());
@@ -132,11 +132,11 @@ class WidgetFixture{
         const Array<FontSource, 2u> sources(FontSource(MakeUiFixtureAssetRef<Font>(s_TestLatinFontPath), this.m_font, 1u), FontSource(MakeUiFixtureAssetRef<Font>(s_TestKoreanFontPath), korean, 1u));
         return this.m_text.setFonts(sources);
     }
-    public Expected<Rect> skinQuad(in DrawSnapshot snapshot, in u32 slot)const{ return FindUiSkinSlotQuad(snapshot, slot); }
-    public void expectAccepted<const usize Capacity>(in UiFixtureAcceptedInputState<Capacity> saved)const{
+    public Expected<Rect> skinQuad(const DrawSnapshot snapshot, const u32 slot)const{ return FindUiSkinSlotQuad(snapshot, slot); }
+    public void expectAccepted<const usize Capacity>(const UiFixtureAcceptedInputState<Capacity> saved)const{
         ExpectAcceptedInput<Capacity>(this.m_context.input(), saved, true, false, false, true);
     }
-    public Point partCenter(in WidgetId parent, in StringView partGroup, in u64 key){
+    public Point partCenter(const WidgetId parent, const StringView partGroup, const u64 key){
         const auto root = TryMakeWidgetId(parent, partGroup);
         EXPECT_TRUE(root.has_value());
         if(!root.has_value())
@@ -157,13 +157,13 @@ class WidgetFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PopulateBakedFontTables(in Span<u8> bytes, mut FontAtlasPayload payload){
+void PopulateBakedFontTables(const Span<u8> bytes, mut FontAtlasPayload payload){
     HarfBuzzFont face;
     ASSERT_TRUE(face.open(bytes, 0u));
     payload.unitsPerEm = face.unitsPerEm();
     payload.sourceGlyphCount = face.glyphCount();
     const Array<u32, 3u> tags(s_FontAtlasGdefTag, s_FontAtlasGposTag, s_FontAtlasKernTag);
-    for(in u32 tag : tags){
+    for(const u32 tag : tags){
         const u32 size = face.tableLength(tag);
         if(size == 0u)
             continue;
@@ -176,7 +176,7 @@ void PopulateBakedFontTables(in Span<u8> bytes, mut FontAtlasPayload payload){
     }
 }
 
-Expected<SharedImageSource> MakeSeededImage(in StringView path, in u8 seed, in u32 width, in u32 height, in SharedPool pool){
+Expected<SharedImageSource> MakeSeededImage(const StringView path, const u8 seed, const u32 width, const u32 height, const SharedPool pool){
     const auto count = ComputeCompleteMipCount(TexturePayloadDimension::Texture2D, width, height, 1u);
     if(!count.has_value())
         return MakeUnexpected(count.error());
@@ -216,59 +216,59 @@ Expected<SharedImageSource> MakeSeededImage(in StringView path, in u8 seed, in u
     return MakeImageSource(pool, texture);
 }
 
-in AssetRef<Texture> ImageSourceIdentity(in SharedImageSource source){ return source.deref().identity(); }
+const AssetRef<Texture> ImageSourceIdentity(const SharedImageSource source){ return source.deref().identity(); }
 
-u64 ImageSourceGeneration(in SharedImageSource source){ return source.deref().generation(); }
+u64 ImageSourceGeneration(const SharedImageSource source){ return source.deref().generation(); }
 
-in Texture ImageSourceTexture(in SharedImageSource source){ return source.deref().texture(); }
+const Texture ImageSourceTexture(const SharedImageSource source){ return source.deref().texture(); }
 
-in GlyphPageBinding GlyphPageBindingOf(in SharedGlyphPage page){ return page.deref().binding(); }
+const GlyphPageBinding GlyphPageBindingOf(const SharedGlyphPage page){ return page.deref().binding(); }
 
-Span<u8> GlyphPagePixelsOf(in SharedGlyphPage page){ return page.deref().pixels(); }
+Span<u8> GlyphPagePixelsOf(const SharedGlyphPage page){ return page.deref().pixels(); }
 
-in SdfAtlasPageBinding SdfPageBindingOf(in SharedSdfAtlasPage page){ return page.deref().binding(); }
+const SdfAtlasPageBinding SdfPageBindingOf(const SharedSdfAtlasPage page){ return page.deref().binding(); }
 
-Span<u8> SdfPagePixelsOf(in SharedSdfAtlasPage page){ return page.deref().pixels(); }
+Span<u8> SdfPagePixelsOf(const SharedSdfAtlasPage page){ return page.deref().pixels(); }
 
-Name FontFaceIdentityName(in SharedFontFace face){ return face.deref().identity().name(); }
+Name FontFaceIdentityName(const SharedFontFace face){ return face.deref().identity().name(); }
 
-u64 FontFaceGeneration(in SharedFontFace face){ return face.deref().generation(); }
+u64 FontFaceGeneration(const SharedFontFace face){ return face.deref().generation(); }
 
-b8 FontFaceValid(in SharedFontFace face){ return face.deref().valid(); }
+b8 FontFaceValid(const SharedFontFace face){ return face.deref().valid(); }
 
-b8 FontFaceCoverageInkReliable(in SharedFontFace face){ return face.deref().coverageInkReliable(); }
+b8 FontFaceCoverageInkReliable(const SharedFontFace face){ return face.deref().coverageInkReliable(); }
 
-b8 FontFaceHasBakedAtlas(in SharedFontFace face){ return cast<b8>(face.deref().bakedAtlas()); }
+b8 FontFaceHasBakedAtlas(const SharedFontFace face){ return cast<b8>(face.deref().bakedAtlas()); }
 
-in SharedBakedFontAtlas FontFaceBakedAtlas(in SharedFontFace face){ return face.deref().bakedAtlas(); }
+const SharedBakedFontAtlas FontFaceBakedAtlas(const SharedFontFace face){ return face.deref().bakedAtlas(); }
 
-u32 FontFaceBakedUnitsPerEm(in SharedFontFace face){ return face.deref().bakedAtlas().deref().unitsPerEm(); }
+u32 FontFaceBakedUnitsPerEm(const SharedFontFace face){ return face.deref().bakedAtlas().deref().unitsPerEm(); }
 
-FontAtlasGlyph FontFaceBakedGlyph(in SharedFontFace face, in u32 glyph){ return face.deref().bakedAtlas().deref().glyph(glyph); }
+FontAtlasGlyph FontFaceBakedGlyph(const SharedFontFace face, const u32 glyph){ return face.deref().bakedAtlas().deref().glyph(glyph); }
 
-in SharedSdfAtlasPage FontFaceBakedPage(in SharedFontFace face, in u32 group){ return face.deref().bakedAtlas().deref().page(group); }
+const SharedSdfAtlasPage FontFaceBakedPage(const SharedFontFace face, const u32 group){ return face.deref().bakedAtlas().deref().page(group); }
 
-b8 FontFaceRasterize(in SharedFontFace face, in u32 glyph, in u32 size, mut GlyphBitmap bitmap){ return face.deref().rasterize(glyph, size, bitmap); }
+b8 FontFaceRasterize(const SharedFontFace face, const u32 glyph, const u32 size, mut GlyphBitmap bitmap){ return face.deref().rasterize(glyph, size, bitmap); }
 
-Expected<Rect> FontFaceRasterBounds(in SharedFontFace face, in u32 glyph, in u32 size){ return face.deref().rasterBounds(glyph, size); }
+Expected<Rect> FontFaceRasterBounds(const SharedFontFace face, const u32 glyph, const u32 size){ return face.deref().rasterBounds(glyph, size); }
 
-b8 HasAtlasGlyph(in GlyphAtlas atlas, in SharedFontFace face, in u32 glyph, in u32 size){ return atlas.find(face, glyph, size).has_value(); }
+b8 HasAtlasGlyph(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){ return atlas.find(face, glyph, size).has_value(); }
 
-usize AtlasGlyphSlotId(in GlyphAtlas atlas, in SharedFontFace face, in u32 glyph, in u32 size){
+usize AtlasGlyphSlotId(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){
     const auto slot = atlas.find(face, glyph, size);
     if(slot.has_value())
         return TestValueAddress<AtlasGlyph>(slot.value());
     return 0u;
 }
 
-Expected<AtlasGlyph> TryFindAtlasGlyph(in GlyphAtlas atlas, in SharedFontFace face, in u32 glyph, in u32 size){
+Expected<AtlasGlyph> TryFindAtlasGlyph(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){
     const auto slot = atlas.find(face, glyph, size);
     if(slot.has_value())
         return slot.value();
     return MakeUnexpected(Failure());
 }
 
-UiFixtureAcceptedInputState<Capacity> CaptureAcceptedInput<const usize Capacity>(in InputRouter input){
+UiFixtureAcceptedInputState<Capacity> CaptureAcceptedInput<const usize Capacity>(const InputRouter input){
     UiFixtureAcceptedInputState<Capacity> saved;
     saved.count = input.targets().size();
     saved.popupCount = input.popupCount();
@@ -280,7 +280,7 @@ UiFixtureAcceptedInputState<Capacity> CaptureAcceptedInput<const usize Capacity>
     return saved;
 }
 
-void ExpectAcceptedTargets(in InputRouter input, in Span<HitTarget> targets, in usize count, in b8 checkOwnerDeclaration){
+void ExpectAcceptedTargets(const InputRouter input, const Span<HitTarget> targets, const usize count, const b8 checkOwnerDeclaration){
     ASSERT_EQ(input.targets().size(), count);
     ASSERT_LE(count, targets.size());
     for(usize index = 0u; index < count; ++index)
@@ -288,12 +288,12 @@ void ExpectAcceptedTargets(in InputRouter input, in Span<HitTarget> targets, in 
 }
 
 void ExpectAcceptedInput<const usize Capacity>(
-    in InputRouter input,
-    in UiFixtureAcceptedInputState<Capacity> saved,
-    in b8 checkOwner,
-    in b8 checkFocus,
-    in b8 checkPopups,
-    in b8 checkCapture
+    const InputRouter input,
+    const UiFixtureAcceptedInputState<Capacity> saved,
+    const b8 checkOwner,
+    const b8 checkFocus,
+    const b8 checkPopups,
+    const b8 checkCapture
 ){
     EXPECT_EQ(input.layoutGeneration(), saved.layoutGeneration);
     if(checkPopups)
@@ -305,9 +305,9 @@ void ExpectAcceptedInput<const usize Capacity>(
     ExpectAcceptedTargets(input, saved.targets, saved.count, checkOwner);
 }
 
-void CopyGlyphVertices(in DrawSnapshot snapshot, mut Vector<Vertex> vertices){
+void CopyGlyphVertices(const DrawSnapshot snapshot, mut Vector<Vertex> vertices){
     vertices.reserve(snapshot.indices().size());
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material != PaintMaterial::Glyph && command.material != PaintMaterial::SdfGlyph)
             continue;
         for(u32 index = command.firstIndex; index < command.firstIndex + command.indexCount; ++index)
@@ -315,7 +315,7 @@ void CopyGlyphVertices(in DrawSnapshot snapshot, mut Vector<Vertex> vertices){
     }
 }
 
-b8 LoadBundledFixtureFont(in StringView filename, mut Font font){ return LoadBundledFont(font, Path(s_UiTestFontDirectory), filename); }
+b8 LoadBundledFixtureFont(const StringView filename, mut Font font){ return LoadBundledFont(font, Path(s_UiTestFontDirectory), filename); }
 
 b8 InstallLatinFixtureFont(mut Font font, mut TextService text){
     if(!LoadBundledFixtureFont("latin.font", font))
@@ -324,7 +324,7 @@ b8 InstallLatinFixtureFont(mut Font font, mut TextService text){
     return text.setFonts(sources);
 }
 
-UiSkinInsets MakeFixtureSkinInsets(in f32 left, in f32 top, in f32 right, in f32 bottom){
+UiSkinInsets MakeFixtureSkinInsets(const f32 left, const f32 top, const f32 right, const f32 bottom){
     UiSkinInsets result;
     result.left = left;
     result.top = top;
@@ -333,7 +333,7 @@ UiSkinInsets MakeFixtureSkinInsets(in f32 left, in f32 top, in f32 right, in f32
     return result;
 }
 
-void ExpectUiSamePaintSnapshots(in DrawSnapshot actual, in DrawSnapshot expected){
+void ExpectUiSamePaintSnapshots(const DrawSnapshot actual, const DrawSnapshot expected){
     ASSERT_EQ(actual.glyphPages().size(), expected.glyphPages().size());
     ASSERT_EQ(actual.sdfPages().size(), expected.sdfPages().size());
     ASSERT_EQ(actual.vertices().size(), expected.vertices().size());
@@ -373,14 +373,14 @@ void ExpectUiSamePaintSnapshots(in DrawSnapshot actual, in DrawSnapshot expected
     ExpectUiSameDrawCommands(actual, expected);
 }
 
-b8 BeginWidgetFixtureFrame(mut WidgetFixture self, in u64 generation, in DisplayMetrics display){
+b8 BeginWidgetFixtureFrame(mut WidgetFixture self, const u64 generation, const DisplayMetrics display){
     if(!self.m_context.beginFrame(generation))
         return false;
     self.m_paint.begin(display, generation, self.m_skinGeneration, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
     return self.m_context.beginRoot(self.m_root);
 }
 
-InputRoutingResult SendWidgetFixtureEvent(mut WidgetFixture self, in InputEvent event){
+InputRoutingResult SendWidgetFixtureEvent(mut WidgetFixture self, const InputEvent event){
     const b8 queued = self.m_context.input().queue(NativeInput(event)).has_value();
     EXPECT_TRUE(queued);
     if(!queued)
@@ -388,7 +388,7 @@ InputRoutingResult SendWidgetFixtureEvent(mut WidgetFixture self, in InputEvent 
     return self.m_context.input().process();
 }
 
-void ClickWidgetFixturePoint(mut WidgetFixture self, in Point point){
+void ClickWidgetFixturePoint(mut WidgetFixture self, const Point point){
     InputEvent down = InputEvent();
     down.position = point;
     down.type = InputEventType::PrimaryDown;
@@ -399,7 +399,7 @@ void ClickWidgetFixturePoint(mut WidgetFixture self, in Point point){
     EXPECT_TRUE(self.send(up).pointerConsumed);
 }
 
-void DragWidgetFixturePoints(mut WidgetFixture self, in Point origin, in Point destination){
+void DragWidgetFixturePoints(mut WidgetFixture self, const Point origin, const Point destination){
     InputEvent down = InputEvent();
     down.position = origin;
     down.type = InputEventType::PrimaryDown;
@@ -414,7 +414,7 @@ void DragWidgetFixturePoints(mut WidgetFixture self, in Point origin, in Point d
     EXPECT_TRUE(self.send(up).pointerConsumed);
 }
 
-void PressWidgetFixtureKey(mut WidgetFixture self, in KeyEnum value, in b8 repeat, in b8 shift){
+void PressWidgetFixtureKey(mut WidgetFixture self, const KeyEnum value, const b8 repeat, const b8 shift){
     InputEvent event = InputEvent();
     event.type = InputEventType::KeyDown;
     event.key = value;

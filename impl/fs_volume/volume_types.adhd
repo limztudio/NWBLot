@@ -79,12 +79,12 @@ class VolumeStorage : NoCopy{
         return cast<u64>(this.paths.size()) * this.segmentSize;
     }
 
-    public b8 fail(in StringView operation, in StringView reason)const{
+    public b8 fail(const StringView operation, const StringView reason)const{
         warning("Filesystem('{}'): {} failed: {}", this.name.view(), operation, reason);
         return false;
     }
 
-    public b8 fileError(in StringView operation, in Path path, in ErrorCode code)const{
+    public b8 fileError(const StringView operation, const Path path, const ErrorCode code)const{
         warning("Filesystem('{}'): {} failed on '{}': [{}] {}", this.name.view(), operation, path, code.value(), code.message());
         return false;
     }
@@ -94,7 +94,7 @@ class VolumeStorage : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u64> ComputeVolumeMetadataRequirement(in u64 fileCount){
+Expected<u64> ComputeVolumeMetadataRequirement(const u64 fileCount){
     const u64 headerBytes = size_of<VolumeHeaderDisk>();
     const u64 entryBytes = size_of<VolumeIndexEntryDisk>();
     if(fileCount > (u64.max - headerBytes) / entryBytes)
@@ -102,7 +102,7 @@ Expected<u64> ComputeVolumeMetadataRequirement(in u64 fileCount){
     return headerBytes + fileCount * entryBytes;
 }
 
-u64 DefaultMetadataBytes(in u64 segmentSize){
+u64 DefaultMetadataBytes(const u64 segmentSize){
     if(segmentSize > s_DefaultMetadataBytes)
         return s_DefaultMetadataBytes;
     return Max(s_MinimumMetadataBytes, segmentSize / 8u);

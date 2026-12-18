@@ -86,7 +86,7 @@ extern class GpuDescriptorHeapLifecycleStatistics{
 extern GpuDescriptorHandle GpuDescriptorHandleInvalid();
 
 [cpp_name("::NWB::Core::GpuDescriptorHandle::Make")]
-extern GpuDescriptorHandle GpuDescriptorHandleMake(in auto a0, in isize a1);
+extern GpuDescriptorHandle GpuDescriptorHandleMake(const auto a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -23,26 +23,26 @@ const f32 s_ShadowVisibilityAllLitChannel = 1.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 SelectShadowTraceGroupSize(in b8 hardwareShadowSupported, in u32 hardwareGroupSize, in u32 softwareGroupSize){
+u32 SelectShadowTraceGroupSize(const b8 hardwareShadowSupported, const u32 hardwareGroupSize, const u32 softwareGroupSize){
     if(hardwareShadowSupported)
         return hardwareGroupSize;
     return softwareGroupSize;
 }
 
-b8 IsSoftShadowActive(in b8 softShadowReady, in u32 softShadowSlotMask){
+b8 IsSoftShadowActive(const b8 softShadowReady, const u32 softShadowSlotMask){
     return softShadowReady && softShadowSlotMask != 0u;
 }
 
-b8 CanRenderSplitSoftOpaqueShadow(in b8 softShadowReady, in b8 softTransparentReady, in u32 softShadowSlotMask){
+b8 CanRenderSplitSoftOpaqueShadow(const b8 softShadowReady, const b8 softTransparentReady, const u32 softShadowSlotMask){
     return IsSoftShadowActive(softShadowReady, softShadowSlotMask) && softTransparentReady;
 }
 
 b8 CanRenderSoftOpaqueShadowResolvePhase(
-    in b8 softShadowReady,
-    in b8 softTransparentReady,
-    in u32 softShadowSlotMask,
-    in b8 softShadowTemporalReady,
-    in SoftShadowOpaqueResolvePhase phase
+    const b8 softShadowReady,
+    const b8 softTransparentReady,
+    const u32 softShadowSlotMask,
+    const b8 softShadowTemporalReady,
+    const SoftShadowOpaqueResolvePhase phase
 ){
     if(!CanRenderSplitSoftOpaqueShadow(softShadowReady, softTransparentReady, softShadowSlotMask))
         return false;
@@ -50,13 +50,13 @@ b8 CanRenderSoftOpaqueShadowResolvePhase(
 }
 
 b8 CanPrepareSoftTransparentShadowFold(
-    in b8 softShadowReady,
-    in u32 softShadowSlotMask,
-    in b8 softTransparentShadowReady,
-    in b8 transparentSceneReady,
-    in b8 hasInstanceMaterialBuffer,
-    in b8 hasMaterialTypedBuffer,
-    in b8 hasInstanceBuffer
+    const b8 softShadowReady,
+    const u32 softShadowSlotMask,
+    const b8 softTransparentShadowReady,
+    const b8 transparentSceneReady,
+    const b8 hasInstanceMaterialBuffer,
+    const b8 hasMaterialTypedBuffer,
+    const b8 hasInstanceBuffer
 ){
     return IsSoftShadowActive(softShadowReady, softShadowSlotMask)
         && softTransparentShadowReady
@@ -67,10 +67,10 @@ b8 CanPrepareSoftTransparentShadowFold(
 }
 
 GraphOwnedAdaptiveShadowPlan ResolveGraphOwnedAdaptiveShadowPlan(
-    in b8 softTransparentShadowReady,
-    in b8 hardwareShadowSupported,
-    in b8 softwareResourcesPreflighted,
-    in b8 hasEdgeCounterBuffer
+    const b8 softTransparentShadowReady,
+    const b8 hardwareShadowSupported,
+    const b8 softwareResourcesPreflighted,
+    const b8 hasEdgeCounterBuffer
 ){
     GraphOwnedAdaptiveShadowPlan adaptivePlan;
     if(!softTransparentShadowReady && !hardwareShadowSupported && softwareResourcesPreflighted && hasEdgeCounterBuffer){
@@ -81,10 +81,10 @@ GraphOwnedAdaptiveShadowPlan ResolveGraphOwnedAdaptiveShadowPlan(
 }
 
 b8 CanUseCombinedSoftShadowUpsample(
-    in b8 softTransparentFoldReady,
-    in b8 hasCombinedUpsamplePipeline,
-    in u32 opaquePassCount,
-    in u32 transparentPassCount
+    const b8 softTransparentFoldReady,
+    const b8 hasCombinedUpsamplePipeline,
+    const u32 opaquePassCount,
+    const u32 transparentPassCount
 ){
     return softTransparentFoldReady && hasCombinedUpsamplePipeline && opaquePassCount == 1u && transparentPassCount == 1u;
 }
@@ -93,8 +93,8 @@ b8 CanUseCombinedSoftShadowUpsample(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotShadowVisibilityGraphPlan(in b8 hardwareShadowSupported)const{
-    in RendererRayTracingState state = this.m_rayTracingState;
+RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotShadowVisibilityGraphPlan(const b8 hardwareShadowSupported)const{
+    const RendererRayTracingState state = this.m_rayTracingState;
     const b8 hardwareTransparentTrace = hardwareShadowSupported && state.softShadow.m_softTransparentReady && this.hardwareTransparentShadowReady();
     b8 transparentSceneReady = state.sceneBvh.m_sceneBvhNodes.owned.buffer.valid() && state.sceneBvh.m_sceneInstances.owned.buffer.valid();
     if(hardwareTransparentTrace)
@@ -146,7 +146,7 @@ RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotSh
     return snapshot;
 }
 
-b8 RendererRayTracingSystem::setShadowQualitySettings(in ShadowQualitySettings settings){
+b8 RendererRayTracingSystem::setShadowQualitySettings(const ShadowQualitySettings settings){
     if(!ValidateShadowQualitySettings(settings))
         return false;
     if(SameShadowQualitySettings(this.m_shadowQualitySettings, settings))
@@ -174,14 +174,14 @@ void RendererRayTracingSystem::clearShadowVisibility(mut CommandList commandList
 Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
     mut GpuKernelCommandContext cmdCtx,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in ShadowVisibilityRenderOptions options
+    const DeferredLightingGraphResources deferredLightingResources,
+    const ShadowVisibilityRenderOptions options
 ){
     mut CommandList commandList = cmdCtx.commandList();
     const b8 splitSoftTransparentFold = options.splitSoftTransparentFold;
     const b8 splitOpaqueSoftResolve = options.splitOpaqueSoftResolve;
-    in Optional<in GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan = options.graphOwnedAdaptivePlan;
-    in Optional<in LightSpaceShadowSnapshot> lightSpace = options.lightSpace;
+    const Optional<const GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan = options.graphOwnedAdaptivePlan;
+    const Optional<const LightSpaceShadowSnapshot> lightSpace = options.lightSpace;
     u32 producedFrameIndex = 0u;
     assert(!splitOpaqueSoftResolve || splitSoftTransparentFold);
     if(!targets.shadowVisibility.valid())
@@ -322,8 +322,8 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
 Expected<u32> RendererRayTracingSystem::renderShadowVisibilityOpaque(
     mut GpuKernelCommandContext cmdCtx,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in Optional<in LightSpaceShadowSnapshot> lightSpace
+    const DeferredLightingGraphResources deferredLightingResources,
+    const Optional<const LightSpaceShadowSnapshot> lightSpace
 ){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return MakeUnexpected(Failure());
@@ -333,10 +333,10 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibilityOpaque(
 b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
     mut GpuKernelCommandContext cmdCtx,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in u32 frameIndex,
-    in b8 hardwareShadowSupported,
-    in SoftShadowOpaqueResolvePhase phase
+    const DeferredLightingGraphResources deferredLightingResources,
+    const u32 frameIndex,
+    const b8 hardwareShadowSupported,
+    const SoftShadowOpaqueResolvePhase phase
 ){
     if(!CanRenderSoftOpaqueShadowResolvePhase(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask,
         this.m_rayTracingState.softShadow.m_softShadowTemporalReady, phase))
@@ -349,7 +349,7 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
     return this.dispatchSoftShadowDenoiseAndTransparentFold(cmdCtx, targets, deferredLightingResources, frameIndex, softGrid.groupsX, softGrid.groupsY, denoiseOptions);
 }
 
-b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolveTail(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 hardwareShadowSupported){
+b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolveTail(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const u32 frameIndex, const b8 hardwareShadowSupported){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return false;
     const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShaderShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
@@ -362,8 +362,8 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolveTail(mut GpuKernelComm
 Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibilityOpaque(
     mut GpuKernelCommandContext cmdCtx,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in Optional<in LightSpaceShadowSnapshot> lightSpace
+    const DeferredLightingGraphResources deferredLightingResources,
+    const Optional<const LightSpaceShadowSnapshot> lightSpace
 ){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return MakeUnexpected(Failure());
@@ -377,12 +377,12 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibilityOpaque(
 b8 RendererRayTracingSystem::dispatchPrimarySoftShadowResolve(
     mut GpuKernelCommandContext ctx,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in u32 frameIndex,
-    in u32 softGroupsX,
-    in u32 softGroupsY,
-    in b8 splitOpaqueSoftResolve,
-    in b8 splitSoftTransparentFold
+    const DeferredLightingGraphResources deferredLightingResources,
+    const u32 frameIndex,
+    const u32 softGroupsX,
+    const u32 softGroupsY,
+    const b8 splitOpaqueSoftResolve,
+    const b8 splitSoftTransparentFold
 ){
     SoftShadowDenoiseDispatchOptions denoiseOptions;
     denoiseOptions.dispatchOpaqueGeometry = true;
@@ -399,7 +399,7 @@ u32 RendererRayTracingSystem::transparentShadowSampleCount()const{
     return ResolveTransparentShadowSampleCount(this.m_shadowQualitySettings, historyUsable);
 }
 
-void RendererRayTracingSystem::reportTransparentShadowSampling(in u32 sampleCount){
+void RendererRayTracingSystem::reportTransparentShadowSampling(const u32 sampleCount){
     LogTransparentShadowSamplingIfNeeded(sampleCount, this.hardwareTransparentShadowReady(), this.m_temporalOneShadowSamplingLogged);
 }
 

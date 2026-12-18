@@ -46,11 +46,11 @@ class PopupState : NoCopy{
         return this.m_openGeneration;
     }
 
-    public in PopupPlacement placement()const{
+    public const PopupPlacement placement()const{
         return this.m_placement;
     }
 
-    public void bindParent(in PopupToken parent){
+    public void bindParent(const PopupToken parent){
         BindPopupParentState(
             parent,
             this.m_openGeneration,

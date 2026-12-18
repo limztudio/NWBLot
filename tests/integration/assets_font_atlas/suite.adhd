@@ -22,7 +22,7 @@
 
 
 [cpp_header("<tests/integration/assets_font_atlas/font_atlas_unwind_probe.h>"), cpp_name("::NWB::Tests::FontAtlasCases::VerifyFontAtlasOomUnwindPreservesExistingAtlas")]
-extern b8 VerifyFontAtlasOomUnwindPreservesExistingAtlas(in FontAtlasPayload baselinePayload, in Span<u8> replacementBinary, in Span<u8> fontBytes, in u32 sourceGlyphCount);
+extern b8 VerifyFontAtlasOomUnwindPreservesExistingAtlas(const FontAtlasPayload baselinePayload, const Span<u8> replacementBinary, const Span<u8> fontBytes, const u32 sourceGlyphCount);
 
 const f32 s_InfinityF32 = BitCast<f32>(0x7f800000u);
 const f64 s_InfinityF64 = BitCast<f64>(0x7ff0000000000000ul);
@@ -51,7 +51,7 @@ class InvalidFieldCase{
     public usize m_offset;
     public u32 m_value;
 
-    public InvalidFieldCase(in usize offset, in u32 value){
+    public InvalidFieldCase(const usize offset, const u32 value){
         this.m_offset = offset;
         this.m_value = value;
     }
@@ -59,7 +59,7 @@ class InvalidFieldCase{
 
 class AtlasBuilder : NoCopy{
     [owner_result]
-    public Expected<FontAtlas> build(in FontAtlasCookEntry entry){
+    public Expected<FontAtlas> build(const FontAtlasCookEntry entry){
         return BuildFontAtlasAsset(entry);
     }
 }
@@ -121,15 +121,15 @@ FontAtlasPayload MakePayload(){
     return payload;
 }
 
-b8 SerializePayloadInto(in FontAtlasPayload payload, mut Vector<u8> outBinary){
+b8 SerializePayloadInto(const FontAtlasPayload payload, mut Vector<u8> outBinary){
     return SerializeFontAtlasPayloadInto(payload, outBinary);
 }
 
-b8 CanSerializePayload(in FontAtlasPayload payload){
+b8 CanSerializePayload(const FontAtlasPayload payload){
     return SerializeFontAtlasPayload(payload).has_value();
 }
 
-b8 DeserializePayloadInto(in Vector<u8> binary, mut FontAtlasPayload outPayload){
+b8 DeserializePayloadInto(const Vector<u8> binary, mut FontAtlasPayload outPayload){
     Expected<FontAtlasPayload> result = DeserializeFontAtlasPayload(binary);
     if(!result.has_value())
         return false;
@@ -137,7 +137,7 @@ b8 DeserializePayloadInto(in Vector<u8> binary, mut FontAtlasPayload outPayload)
     return true;
 }
 
-b8 CanDeserializePayload(in Vector<u8> binary){
+b8 CanDeserializePayload(const Vector<u8> binary){
     return DeserializeFontAtlasPayload(binary).has_value();
 }
 
@@ -151,31 +151,31 @@ Optional<ArenaMemoryStats> AtlasValidationMemory(){
     return Optional<ArenaMemoryStats>();
 }
 
-b8 CopyDocumentVariable(in StringView name, mut MetascriptDocument document, mut MetascriptValue outValue){
+b8 CopyDocumentVariable(const StringView name, mut MetascriptDocument document, mut MetascriptValue outValue){
     return document.visitVariable(name, lambda[mut outValue](mut MetascriptValue variable) -> b8{
         outValue = variable;
         return true;
     });
 }
 
-b8 MakeDocumentVariableEmptyMap(mut MetascriptDocument document, in StringView name){
+b8 MakeDocumentVariableEmptyMap(mut MetascriptDocument document, const StringView name){
     return document.visitVariable(name, lambda[](mut MetascriptValue variable) -> b8{
         variable.makeMap();
-        return variable.forEachMapEntry(lambda[](in StringView key, in MetascriptValue entry) -> b8{
+        return variable.forEachMapEntry(lambda[](const StringView key, const MetascriptValue entry) -> b8{
             return false;
         });
     });
 }
 
-b8 HasValueField(in MetascriptValue value, in StringView field){
+b8 HasValueField(const MetascriptValue value, const StringView field){
     return value.hasField(field);
 }
 
-Path ScratchRoot(in StringView subDir){
+Path ScratchRoot(const StringView subDir){
     return Path(s_CookTestRepoRoot) / "__artifacts" / "font_metadata_tests" / subDir;
 }
 
-b8 PrepareFiles(in Path directory){
+b8 PrepareFiles(const Path directory){
     if(!EnsureDirectories(directory).has_value())
         return false;
     Vector<u8> bytes;
@@ -192,8 +192,8 @@ b8 LoadMetadata(mut MetascriptDocument document){
 }
 
 void RunBunchMetadataChecks(
-    in Path directory,
-    in MetascriptDocument document,
+    const Path directory,
+    const MetascriptDocument document,
     mut HeapStorage testArena,
     mut ScratchStorage scratch,
     mut CookEntryRegistry registry,
@@ -204,7 +204,7 @@ void RunBunchMetadataChecks(
     const Path filePath = directory / s_LatinMetadataFilename;
     const Expected<ExpandedAssetMetadataVector> expandedResult = ExpandAssetBunch(directory, s_FontVirtualRoot, filePath, document, scratch);
     ASSERT_TRUE(expandedResult.has_value());
-    in ExpandedAssetMetadataVector expanded = expandedResult.value();
+    const ExpandedAssetMetadataVector expanded = expandedResult.value();
     ASSERT_EQ(expanded.size(), 2u);
     CookEntryParseContext parseContext(testArena, scheduler, scratch, parsedPaths);
     const Name atlasAssetType = FontAtlas::AssetTypeName();
@@ -253,11 +253,11 @@ void VerifyAssetsFontAtlas_EmptyGlyphRetainsAdvanceAndFirstOutOfRangeLookupMisse
     EXPECT_FALSE(loaded.tryGlyph(5u).has_value());
 }
 
-void CheckBuiltAtlas(in Expected<FontAtlas> result, in HeapStorage resultArena, in Vector<u8> expected, mut FontAtlasCookEntry entry){
+void CheckBuiltAtlas(const Expected<FontAtlas> result, const HeapStorage resultArena, const Vector<u8> expected, mut FontAtlasCookEntry entry){
     ASSERT_TRUE(result.has_value());
-    in FontAtlas built = result.value();
+    const FontAtlas built = result.value();
     EXPECT_EQ(built.virtualPath(), entry.virtualPath);
-    in FontAtlasPayload payload = built.payload();
+    const FontAtlasPayload payload = built.payload();
     EXPECT_TRUE(TestUsesStorage(payload.glyphs, resultArena));
     EXPECT_TRUE(TestUsesStorage(payload.groups, resultArena));
     EXPECT_TRUE(TestUsesStorage(payload.positioningTables, resultArena));

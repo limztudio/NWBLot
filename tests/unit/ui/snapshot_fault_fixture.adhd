@@ -13,7 +13,7 @@ class TextLayoutFaultFixture{
     public void invalidateGlyphPosition(mut TextLayout layout)const{
         layout.m_glyphs[1u].position.x = bit_cast<f32>(0x7f800000u);
     }
-    public void invalidateLineRecord(mut TextLayout layout, in u32 mutation)const{
+    public void invalidateLineRecord(mut TextLayout layout, const u32 mutation)const{
         mut TextLine line = layout.m_lines[1u];
         switch(mutation){
         case 0u: line.byteBegin = 0u; break;
@@ -36,7 +36,7 @@ class TextLayoutFaultFixture{
 }
 
 class DrawSnapshotFaultFixture{
-    public mut DrawCommand command(mut DrawSnapshot snapshot, in usize index)const{ return snapshot.m_commands[index]; }
+    public mut DrawCommand command(mut DrawSnapshot snapshot, const usize index)const{ return snapshot.m_commands[index]; }
     public mut Vector<SharedImageSource> images(mut DrawSnapshot snapshot)const{ return snapshot.m_images.m_textureImages; }
 }
 

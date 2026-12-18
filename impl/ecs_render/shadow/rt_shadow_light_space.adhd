@@ -36,7 +36,7 @@ const usize s_LightSpaceFallbackSlotCount = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldPreflightLightSpaceShadows(in b8 hasCsg, in b8 hardwareSupported, in SoftwareShadowBackend backend, in b8 sceneEligible){
+b8 ShouldPreflightLightSpaceShadows(const b8 hasCsg, const b8 hardwareSupported, const SoftwareShadowBackend backend, const b8 sceneEligible){
     if(hasCsg)
         return true;
     if(hardwareSupported || backend == SoftwareShadowBackend::SoftwareTrace || !sceneEligible)
@@ -45,16 +45,16 @@ b8 ShouldPreflightLightSpaceShadows(in b8 hasCsg, in b8 hardwareSupported, in So
 }
 
 b8 CanBuildLightSpaceShadowPlan(
-    in b8 hasCsg,
-    in b8 hardwareSupported,
-    in SoftwareShadowBackend backend,
-    in b8 sceneEligible,
-    in b8 hasPreparedTargets,
-    in b8 swBvhTraversalReady,
-    in b8 softShadowReady,
-    in b8 softTransparentReady,
-    in usize casterCount,
-    in usize lightCount
+    const b8 hasCsg,
+    const b8 hardwareSupported,
+    const SoftwareShadowBackend backend,
+    const b8 sceneEligible,
+    const b8 hasPreparedTargets,
+    const b8 swBvhTraversalReady,
+    const b8 softShadowReady,
+    const b8 softTransparentReady,
+    const usize casterCount,
+    const usize lightCount
 ){
     if(!hasCsg && (hardwareSupported || backend == SoftwareShadowBackend::SoftwareTrace))
         return false;
@@ -65,7 +65,7 @@ b8 CanBuildLightSpaceShadowPlan(
     return true;
 }
 
-b8 IsLightSpaceCsgFallbackPipelineIndex(in u32 index, in b8 hardwareCsg){
+b8 IsLightSpaceCsgFallbackPipelineIndex(const u32 index, const b8 hardwareCsg){
     if(!hardwareCsg)
         return false;
     return (index >= s_LightSpaceFirstCsgFallbackPipelineIndex && index <= s_LightSpaceLastCsgFallbackPipelineIndex)
@@ -73,7 +73,7 @@ b8 IsLightSpaceCsgFallbackPipelineIndex(in u32 index, in b8 hardwareCsg){
         || (index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex);
 }
 
-b8 AreLightSpaceFallbackSlotsValid(in LightSpaceShadowSnapshot snapshot){
+b8 AreLightSpaceFallbackSlotsValid(const LightSpaceShadowSnapshot snapshot){
     for(u32 index = 0u; index < s_LightSpaceFallbackSlotCount; ++index){
         if(
             !snapshot.fallbackLists[index].valid()
@@ -86,18 +86,18 @@ b8 AreLightSpaceFallbackSlotsValid(in LightSpaceShadowSnapshot snapshot){
     return true;
 }
 
-b8 IsValidLightSpaceStorageByteSize(in u64 byteSize, in u64 maximumRange){
+b8 IsValidLightSpaceStorageByteSize(const u64 byteSize, const u64 maximumRange){
     return byteSize != 0u && byteSize <= maximumRange && byteSize <= cast<u64>(u32.max);
 }
 
 b8 LightSpaceExactStorageMatches(
-    in LightSpacePlan plan,
-    in u64 countByteSize,
-    in u64 eventByteSize,
-    in u64 viewByteSize,
-    in u64 drawArgumentByteSize,
-    in u32 depthWidth,
-    in u32 depthArraySize
+    const LightSpacePlan plan,
+    const u64 countByteSize,
+    const u64 eventByteSize,
+    const u64 viewByteSize,
+    const u64 drawArgumentByteSize,
+    const u32 depthWidth,
+    const u32 depthArraySize
 ){
     return countByteSize == plan.countByteSize
         && eventByteSize == plan.eventByteSize
@@ -108,18 +108,18 @@ b8 LightSpaceExactStorageMatches(
 }
 
 b8 NeedsLightSpaceCsgStorageReallocation(
-    in b8 hasCsgContext,
-    in u64 currentContextBytes,
-    in u64 requiredContextBytes,
-    in b8 hasCsgOpaqueDepth,
-    in u64 currentOpaqueDepthBytes,
-    in u64 requiredOpaqueDepthBytes,
-    in b8 hasCutShadeTexels,
-    in u64 currentCutShadeTexelsBytes,
-    in u64 requiredCutShadeTexelsBytes,
-    in b8 hasCutShadeArgs,
-    in u64 currentCutShadeArgsBytes,
-    in u64 requiredCutShadeArgsBytes
+    const b8 hasCsgContext,
+    const u64 currentContextBytes,
+    const u64 requiredContextBytes,
+    const b8 hasCsgOpaqueDepth,
+    const u64 currentOpaqueDepthBytes,
+    const u64 requiredOpaqueDepthBytes,
+    const b8 hasCutShadeTexels,
+    const u64 currentCutShadeTexelsBytes,
+    const u64 requiredCutShadeTexelsBytes,
+    const b8 hasCutShadeArgs,
+    const u64 currentCutShadeArgsBytes,
+    const u64 requiredCutShadeArgsBytes
 ){
     return !hasCsgContext
         || currentContextBytes < requiredContextBytes
@@ -131,17 +131,17 @@ b8 NeedsLightSpaceCsgStorageReallocation(
         || currentCutShadeArgsBytes < requiredCutShadeArgsBytes;
 }
 
-b8 HasAnyOrdinaryTransparentLightSpaceCaster(in b8 hasCsg, in Span<LightSpaceShadowCaster> casters){
+b8 HasAnyOrdinaryTransparentLightSpaceCaster(const b8 hasCsg, const Span<LightSpaceShadowCaster> casters){
     if(!hasCsg)
         return false;
-    for(in LightSpaceShadowCaster caster : casters){
+    for(const LightSpaceShadowCaster caster : casters){
         if(caster.transparent && !caster.csg)
             return true;
     }
     return false;
 }
 
-b8 CanScheduleLightSpaceDiagnosticReadback(in b8 hasCsg, in b8 hasReadbackBuffer, in b8 submissionValid, in u32 frameIndex, in u32 acceptedFrame){
+b8 CanScheduleLightSpaceDiagnosticReadback(const b8 hasCsg, const b8 hasReadbackBuffer, const b8 submissionValid, const u32 frameIndex, const u32 acceptedFrame){
     return CanEnableDebugRuntime() && hasCsg && hasReadbackBuffer && !submissionValid && IsLightSpaceDiagnosticIntervalDue(frameIndex, acceptedFrame);
 }
 
@@ -149,7 +149,7 @@ b8 CanScheduleLightSpaceDiagnosticReadback(in b8 hasCsg, in b8 hasReadbackBuffer
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AssetRef<ComputeShader> SelectLightSpaceComputeShader(in u32 stage, in b8 hardwareCsg){
+AssetRef<ComputeShader> SelectLightSpaceComputeShader(const u32 stage, const b8 hardwareCsg){
     switch(stage){
         case 0u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceViewPipeline, "compute"));
@@ -203,7 +203,7 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(in u32 stage, in b8 hardwa
     }
 }
 
-StringView SelectLightSpaceComputeVariant(in u32 stage, in b8 hardwareCsg){
+StringView SelectLightSpaceComputeVariant(const u32 stage, const b8 hardwareCsg){
     switch(stage){
         case 1u:
         case 3u:
@@ -244,7 +244,7 @@ StringView SelectLightSpaceComputeVariant(in u32 stage, in b8 hardwareCsg){
     }
 }
 
-b8 AreLightSpaceComputePipelinesReady(in GpuKernelPipelineCache cache, in b8 csg, in b8 hardwareCsg){
+b8 AreLightSpaceComputePipelinesReady(const GpuKernelPipelineCache cache, const b8 csg, const b8 hardwareCsg){
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;
@@ -254,13 +254,13 @@ b8 AreLightSpaceComputePipelinesReady(in GpuKernelPipelineCache cache, in b8 csg
     return true;
 }
 
-u64 LightSpaceBufferCapacity(in BufferHandle buffer){
+u64 LightSpaceBufferCapacity(const BufferHandle buffer){
     if(buffer.valid())
         return buffer.deref().getCreationDescription().byteSize;
     return 0u;
 }
 
-b8 LightSpacePlanInputsMatch(in Span<NwbSceneLight> a, in Span<NwbSceneLight> b){
+b8 LightSpacePlanInputsMatch(const Span<NwbSceneLight> a, const Span<NwbSceneLight> b){
     if(a.size() != b.size())
         return false;
     for(usize i = 0u; i < a.size(); ++i){
@@ -270,7 +270,7 @@ b8 LightSpacePlanInputsMatch(in Span<NwbSceneLight> a, in Span<NwbSceneLight> b)
     return true;
 }
 
-b8 RendererRayTracingSystem::setSoftwareShadowSettings(in SoftwareShadowSettings settings){
+b8 RendererRayTracingSystem::setSoftwareShadowSettings(const SoftwareShadowSettings settings){
     if(!ValidateSoftwareShadowSettings(settings))
         return false;
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
@@ -293,7 +293,7 @@ b8 RendererRayTracingSystem::setSoftwareShadowSettings(in SoftwareShadowSettings
 }
 
 PreflightedSceneLightsView RendererRayTracingSystem::preflightedSceneLights()const{
-    in LightSpaceShadowState state = this.m_lightSpaceShadow;
+    const LightSpaceShadowState state = this.m_lightSpaceShadow;
     PreflightedSceneLightsView view;
     if(!state.m_preflightedLightsValid)
         return view;
@@ -310,7 +310,7 @@ PreflightedSceneLightsView RendererRayTracingSystem::preflightedSceneLights()con
     return view;
 }
 
-void RendererRayTracingSystem::acceptLightSpaceShadowCapture(in LightSpaceCaptureTicket ticket, in b8 prepared){
+void RendererRayTracingSystem::acceptLightSpaceShadowCapture(const LightSpaceCaptureTicket ticket, const b8 prepared){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
     if(!prepared || !state.m_captureHistory.accept(ticket))
         return;
@@ -350,20 +350,20 @@ void RendererRayTracingSystem::preflightLightSpaceShadowResources(){
     const auto planResult = this.buildLightSpaceShadowPlan(activeLights, drawCount);
     if(!planResult.has_value())
         return;
-    in LightSpacePlan plan = planResult.value();
+    const LightSpacePlan plan = planResult.value();
     state.m_preflightedPlan = plan;
     state.m_preflightedDrawCount = drawCount;
     state.m_preflightedPlanValid = true;
     LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_graphicsPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
-    in DeferredFrameTargets targets = this.m_shadowVisibilityPreparedTargets.value();
+    const DeferredFrameTargets targets = this.m_shadowVisibilityPreparedTargets.value();
     const u32 halfWidth = DivideUp(targets.width, targets.shadowReceiverFactor);
     const u32 halfHeight = DivideUp(targets.height, targets.shadowReceiverFactor);
     const u64 fallbackPixels = Max(cast<u64>(halfWidth) * cast<u64>(halfHeight), cast<u64>(1u));
     state.m_resourcesPrepared = resources.ensureLightSpaceShadowPipelines() && resources.ensureLightSpaceShadowStorage(plan, fallbackPixels);
 }
 
-Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in Span<NwbSceneLight> lights, mut u32 outDrawCount)const{
-    in LightSpaceShadowState state = this.m_lightSpaceShadow;
+Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(const Span<NwbSceneLight> lights, mut u32 outDrawCount)const{
+    const LightSpaceShadowState state = this.m_lightSpaceShadow;
     const usize lightCount = lights.size();
     if(!CanBuildLightSpaceShadowPlan(
         state.m_csg.snapshot.hasCsg,
@@ -394,7 +394,7 @@ Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in 
     );
 }
 
-void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> lights){
+void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight> lights){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
     mut LightSpaceShadowSnapshot snapshot = state.m_snapshot;
     snapshot.ready = false;
@@ -502,7 +502,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
         snapshot.diagnosticFrame = diagnostics.frameIndex;
     }
     FrozenLightSpaceShadowHandle frozen;
-    for(in FrozenLightSpaceShadowHandle cached : state.m_frozenSnapshots){
+    for(const FrozenLightSpaceShadowHandle cached : state.m_frozenSnapshots){
         if(cached.referenceCount() == 1u){
             AtomicThreadFence(MemoryOrder::acquire);
             frozen = cached;
@@ -518,7 +518,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
     }
     snapshot.casters = state.m_casters;
     b8 allExactBoxes = state.m_csg.snapshot.hasCsg;
-    for(in NwbCsgCutter cutter : state.m_csg.snapshot.cutters){
+    for(const NwbCsgCutter cutter : state.m_csg.snapshot.cutters){
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
             allExactBoxes = false;
             break;
@@ -540,13 +540,13 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
     for(usize i = 0u; i < state.m_casters.size(); ++i){
         if(placed[i] != 0u)
             continue;
-        in LightSpaceShadowCaster head = state.m_casters[i];
+        const LightSpaceShadowCaster head = state.m_casters[i];
         placed[i] = 1u;
         target.casters.push_back(head);
         for(usize j = i + 1u; j < state.m_casters.size(); ++j){
             if(placed[j] != 0u)
                 continue;
-            in LightSpaceShadowCaster candidate = state.m_casters[j];
+            const LightSpaceShadowCaster candidate = state.m_casters[j];
             if(
                 candidate.transparent == head.transparent
                 && candidate.csg == head.csg
@@ -571,7 +571,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
 static_assert(GpuParamsByteSize(LightSpaceFallbackHwPipeline) == GpuParamsByteSize(LightSpaceFallbackPipeline) + size_of<GpuAccelStruct>());
 static_assert(GpuParamsByteSize(LightSpaceFallbackHwFastPipeline) == GpuParamsByteSize(LightSpaceFallbackSwFastPipeline) + size_of<GpuAccelStruct>());
 
-b8 AreLightSpaceCapturePipelinesReady(in GpuGraphicsPipelineCache graphicsPipelineCache){
+b8 AreLightSpaceCapturePipelinesReady(const GpuGraphicsPipelineCache graphicsPipelineCache){
     const FramebufferInfo fbInfo = GpuBuildFramebufferInfo(LightSpaceCaptureVertexPipeline);
     const Name opaqueVsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
     const Name transparentVsId = GpuShaderId(LightSpaceCapturePixelPipeline, "vertex");
@@ -663,7 +663,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     return true;
 }
 
-b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, in u64 fallbackPixels){
+b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(const LightSpacePlan plan, const u64 fallbackPixels){
     mut LightSpaceShadowSnapshot snapshot = this.m_state.m_snapshot;
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -1124,7 +1124,7 @@ void LightSpaceResourceSet::releaseLightSpaceShadowResources(){
     state.m_csg.bytes.clear();
 }
 
-u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(in Name shaderAssetId){
+u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(const Name shaderAssetId){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
     if(
         shaderAssetId == GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex")

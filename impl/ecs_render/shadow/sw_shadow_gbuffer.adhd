@@ -12,27 +12,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-DeferredBindlessResourceSlots NwbSwShadowDeferredResources(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+DeferredBindlessResourceSlots NwbSwShadowDeferredResources(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
     return NwbLoadDeferredBindlessResources(deferredResourcesSlot);
 }
 
-u32 NwbSwShadowSceneLightCount(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+u32 NwbSwShadowSceneLightCount(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
     return NwbSceneLightCount(NwbSwShadowDeferredResources(deferredResourcesSlot).sceneShading);
 }
 
-GpuBuffer<NwbSceneLight> NwbSwShadowSceneLights(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+GpuBuffer<NwbSceneLight> NwbSwShadowSceneLights(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
     return NwbSwShadowDeferredResources(deferredResourcesSlot).lightList;
 }
 
-b8 NwbSwShadowIsBackground(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+b8 NwbSwShadowIsBackground(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, const i32x3u texel){
     return NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferDepth.load(texel).x >= s_SceneBackgroundDepth;
 }
 
-VectorSingle NwbSwShadowLoadWorldPosition(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+VectorSingle NwbSwShadowLoadWorldPosition(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, const i32x3u texel){
     return NwbGBufferQuantizeSampleXYZ(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel)));
 }
 
-VectorSingle NwbSwShadowLoadNormal(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+VectorSingle NwbSwShadowLoadNormal(const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, const i32x3u texel){
     return NwbGBufferDecodeNormalSample(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferNormal.load(texel)));
 }
 

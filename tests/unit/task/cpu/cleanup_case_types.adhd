@@ -5,7 +5,7 @@
 class TerminalTaskError{
     public i32 code;
     public TerminalTaskError(){ this.code = 0; }
-    public TerminalTaskError(in i32 value){ this.code = value; }
+    public TerminalTaskError(const i32 value){ this.code = value; }
 }
 
 

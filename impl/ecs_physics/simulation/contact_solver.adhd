@@ -74,7 +74,7 @@ class ContactConstraint{
         return this.centerBTwistImpulse.w;
     }
 
-    public void setTwistImpulse(in f32 v){
+    public void setTwistImpulse(const f32 v){
         this.centerBTwistImpulse.w = v;
     }
 }
@@ -117,12 +117,12 @@ class ContactConstraintStepCache{
 
 void ApplyVelocityImpulseToBody(
     mut Span<BodyState> states,
-    in u32 index,
-    in f32 invMass,
-    in MatrixSingle invI,
-    in VectorSingle r,
-    in VectorSingle impulse,
-    in f32 sign
+    const u32 index,
+    const f32 invMass,
+    const MatrixSingle invI,
+    const VectorSingle r,
+    const VectorSingle impulse,
+    const f32 sign
 ){
     if(index == s_NullIndex)
         return;
@@ -143,10 +143,10 @@ void ApplyVelocityImpulseToBody(
 
 void ApplyAngularImpulseToBody(
     mut Span<BodyState> states,
-    in u32 index,
-    in MatrixSingle invI,
-    in VectorSingle angularImpulse,
-    in f32 sign
+    const u32 index,
+    const MatrixSingle invI,
+    const VectorSingle angularImpulse,
+    const f32 sign
 ){
     if(index == s_NullIndex)
         return;
@@ -160,36 +160,36 @@ void ApplyAngularImpulseToBody(
     s.angularVelocity = f32x4(w, 0.0f);
 }
 
-f32 LinearInvMassDot(in VectorSingle d1, in VectorSingle d2, in f32 invMass, in u32 bodyFlags){
+f32 LinearInvMassDot(const VectorSingle d1, const VectorSingle d2, const f32 invMass, const u32 bodyFlags){
     return NwbPhysicsLinearInvMassDot(d1, d2, invMass, bodyFlags);
 }
 
-ContactSolverMaterialParams MakeContactSolverMaterialParamsFromContact(in Contact c){
+ContactSolverMaterialParams MakeContactSolverMaterialParamsFromContact(const Contact c){
     ContactSolverMaterialParams p = c.material;
     p.flags = c.flags;
     return p;
 }
 
-ContactSolverMaterialParams MakeContactSolverMaterialParamsFromExtraRecord(in Contact c, in ExtraManifoldRecord rec){
+ContactSolverMaterialParams MakeContactSolverMaterialParamsFromExtraRecord(const Contact c, const ExtraManifoldRecord rec){
     if(!rec.hasMaterialOverride)
         return MakeContactSolverMaterialParamsFromContact(c);
     return rec.material;
 }
 
 b8 PrepareContactConstraintSetup(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Contact contact,
-    in ContactSolverMaterialParams mat,
-    in Manifold manifold,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
-    in b8 enablePerPointFriction,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Contact contact,
+    const ContactSolverMaterialParams mat,
+    const Manifold manifold,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
+    const b8 enablePerPointFriction,
     mut ContactConstraint outConstraint,
     mut VectorSingle outN,
     mut VectorSingle outT1,
@@ -218,8 +218,8 @@ b8 PrepareContactConstraintSetup(
     const u32 bodyIdA = contact.edges[0u].bodyId;
     const u32 bodyIdB = contact.edges[1u].bodyId;
 
-    in Body bA = bodies[bodyIdA];
-    in Body bB = bodies[bodyIdB];
+    const Body bA = bodies[bodyIdA];
+    const Body bB = bodies[bodyIdB];
     if(
         bA.setIndex >= sets.size() || bA.localIndex >= sets[bA.setIndex].sims.size()
         || bB.setIndex >= sets.size() || bB.localIndex >= sets[bB.setIndex].sims.size()
@@ -229,8 +229,8 @@ b8 PrepareContactConstraintSetup(
         return false;
     }
 
-    in BodySim simA = sets[bA.setIndex].sims[bA.localIndex];
-    in BodySim simB = sets[bB.setIndex].sims[bB.localIndex];
+    const BodySim simA = sets[bA.setIndex].sims[bA.localIndex];
+    const BodySim simB = sets[bB.setIndex].sims[bB.localIndex];
 
     u32 indexA = s_NullIndex;
     if(bA.setIndex == s_AwakeSetIndex)
@@ -243,7 +243,7 @@ b8 PrepareContactConstraintSetup(
     outVA = VectorSingle(0.0f);
     outWA = VectorSingle(0.0f);
     if(indexA != s_NullIndex){
-        in BodyState stateA = sets[s_AwakeSetIndex].states[indexA];
+        const BodyState stateA = sets[s_AwakeSetIndex].states[indexA];
         outFlagsA = stateA.deltaPositionFlags.w;
         outVA = VectorSingle(stateA.linearVelocity);
         outWA = VectorSingle(stateA.angularVelocity);
@@ -252,7 +252,7 @@ b8 PrepareContactConstraintSetup(
     outVB = VectorSingle(0.0f);
     outWB = VectorSingle(0.0f);
     if(indexB != s_NullIndex){
-        in BodyState stateB = sets[s_AwakeSetIndex].states[indexB];
+        const BodyState stateB = sets[s_AwakeSetIndex].states[indexB];
         outFlagsB = stateB.deltaPositionFlags.w;
         outVB = VectorSingle(stateB.linearVelocity);
         outWB = VectorSingle(stateB.angularVelocity);
@@ -349,19 +349,19 @@ b8 PrepareContactConstraintSetup(
 }
 
 void PrepareContactConstraintPoint(
-    in ManifoldPoint mp,
-    in VectorSingle n,
-    in MatrixSingle effInvIAMat,
-    in MatrixSingle effInvIBMat,
-    in b8 hasA,
-    in b8 hasB,
-    in b8 enableWarmStarting,
-    in VectorSingle wA,
-    in VectorSingle wB,
-    in f32 baseVRelN,
-    in VectorSingle originToComA,
-    in VectorSingle originToComB,
-    in f32 baseLinearKN,
+    const ManifoldPoint mp,
+    const VectorSingle n,
+    const MatrixSingle effInvIAMat,
+    const MatrixSingle effInvIBMat,
+    const b8 hasA,
+    const b8 hasB,
+    const b8 enableWarmStarting,
+    const VectorSingle wA,
+    const VectorSingle wB,
+    const f32 baseVRelN,
+    const VectorSingle originToComA,
+    const VectorSingle originToComB,
+    const f32 baseLinearKN,
     mut ManifoldConstraintPoint outMcp,
     mut VectorSingle outRnA,
     mut VectorSingle outRnB,
@@ -408,22 +408,22 @@ void PrepareContactConstraintPoint(
 }
 
 void FinalizeContactConstraintFrame(
-    in b8 hasA,
-    in b8 hasB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in MatrixSingle effInvIAMat,
-    in MatrixSingle effInvIBMat,
-    in VectorSingle n,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle sumCenterA,
-    in VectorSingle sumCenterB,
-    in f32 totalWeight,
-    in f32 warmTwistImpulse,
-    in b8 needNormalsEvenWithoutLever,
+    const b8 hasA,
+    const b8 hasB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const MatrixSingle effInvIAMat,
+    const MatrixSingle effInvIBMat,
+    const VectorSingle n,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle sumCenterA,
+    const VectorSingle sumCenterB,
+    const f32 totalWeight,
+    const f32 warmTwistImpulse,
+    const b8 needNormalsEvenWithoutLever,
     mut ContactConstraint outConstraint,
     mut VectorSingle outInvIAn,
     mut VectorSingle outInvIBn,
@@ -508,10 +508,10 @@ void FinalizeContactConstraintFrame(
 }
 
 SymMat3 ComputeTangentPlaneRollingMass(
-    in SymMat3 invIA,
-    in SymMat3 invIB,
-    in VectorSingle t1,
-    in VectorSingle t2
+    const SymMat3 invIA,
+    const SymMat3 invIB,
+    const VectorSingle t1,
+    const VectorSingle t2
 ){
     VectorSingle m0(0.0f);
     VectorSingle m1(0.0f);
@@ -529,20 +529,20 @@ SymMat3 ComputeTangentPlaneRollingMass(
 }
 
 void PrepareContactConstraintCore(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Contact contact,
-    in ContactSolverMaterialParams mat,
-    in Manifold manifold,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
-    in b8 enablePerPointFriction,
-    in b8 writeCache,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Contact contact,
+    const ContactSolverMaterialParams mat,
+    const Manifold manifold,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
+    const b8 enablePerPointFriction,
+    const b8 writeCache,
     mut ContactConstraint outConstraint,
     mut ContactConstraintStepCache outCache
 ){
@@ -763,18 +763,18 @@ void PrepareContactConstraintCore(
 }
 
 void PrepareContactConstraintWithCacheForManifold(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Contact contact,
-    in Manifold manifold,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
-    in b8 enablePerPointFriction,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Contact contact,
+    const Manifold manifold,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
+    const b8 enablePerPointFriction,
     mut ContactConstraint outConstraint,
     mut ContactConstraintStepCache outCache
 ){
@@ -799,18 +799,18 @@ void PrepareContactConstraintWithCacheForManifold(
 }
 
 void PrepareContactConstraintWithCacheForExtraRecord(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Contact contact,
-    in ExtraManifoldRecord extraRecord,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
-    in b8 enablePerPointFriction,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Contact contact,
+    const ExtraManifoldRecord extraRecord,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
+    const b8 enablePerPointFriction,
     mut ContactConstraint outConstraint,
     mut ContactConstraintStepCache outCache
 ){
@@ -835,17 +835,17 @@ void PrepareContactConstraintWithCacheForExtraRecord(
 }
 
 void PrepareContactConstraintWithCache(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Contact contact,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
-    in b8 enablePerPointFriction,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Contact contact,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
+    const b8 enablePerPointFriction,
     mut ContactConstraint outConstraint,
     mut ContactConstraintStepCache outCache
 ){
@@ -867,7 +867,7 @@ void PrepareContactConstraintWithCache(
     );
 }
 
-void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstraintStepCache outCache){
+void BuildContactConstraintStepCache(const ContactConstraint c, mut ContactConstraintStepCache outCache){
     const VectorSingle n = VectorSingle(c.normalFriction, 0.0f);
     const VectorSingle t1 = VectorSingle(c.tangent1Restitution, 0.0f);
     const VectorSingle t2 = Cross(n, t1);
@@ -912,7 +912,7 @@ void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstrai
         outCache.rollingMass = SymMat3();
 
     for(u32 i = 0u; i < count; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
         mut ContactPointStepCache ptCache = outCache.points[i];
         if(hasA){
             const VectorSingle rA = VectorSingle(pt.rABaseSep, 0.0f);
@@ -957,7 +957,7 @@ void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstrai
     }
 }
 
-void WarmStartContactConstraintCached(mut Span<BodyState> states, in ContactConstraint c, in ContactConstraintStepCache cache){
+void WarmStartContactConstraintCached(mut Span<BodyState> states, const ContactConstraint c, const ContactConstraintStepCache cache){
     if(c.pointCount == 0u)
         return;
 
@@ -970,13 +970,13 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, in ContactCons
     VectorSingle vB(0.0f);
     VectorSingle wB(0.0f);
     if(hasA){
-        in BodyState sA = states[c.indexA];
+        const BodyState sA = states[c.indexA];
         flagsA = sA.deltaPositionFlags.w;
         vA = VectorSingle(sA.linearVelocity);
         wA = VectorSingle(sA.angularVelocity);
     }
     if(hasB){
-        in BodyState sB = states[c.indexB];
+        const BodyState sB = states[c.indexB];
         flagsB = sB.deltaPositionFlags.w;
         vB = VectorSingle(sB.linearVelocity);
         wB = VectorSingle(sB.angularVelocity);
@@ -993,11 +993,11 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, in ContactCons
     f32 sumNormalImp = 0.0f;
 
     for(u32 i = 0u; i < c.pointCount; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
         const f32 ni = pt.normalImpulse;
         if(ni == 0.0f)
             continue;
-        in ContactPointStepCache ptCache = cache.points[i];
+        const ContactPointStepCache ptCache = cache.points[i];
         anyWarmApplied = true;
         sumNormalImp += ni;
         if(dynA)
@@ -1017,12 +1017,12 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, in ContactCons
     const VectorSingle t2 = VectorSingle(cache.tangent2, 0.0f);
     if(c.usePerPointFriction){
         for(u32 i = 0u; i < c.pointCount; ++i){
-            in ManifoldConstraintPoint pt = c.points[i];
+            const ManifoldConstraintPoint pt = c.points[i];
             const f32 fx = pt.pointFrictionImpulse.x;
             const f32 fy = pt.pointFrictionImpulse.y;
             if(fx == 0.0f && fy == 0.0f)
                 continue;
-            in ContactPointTangentCache ptTan = cache.pointTangents[i];
+            const ContactPointTangentCache ptTan = cache.pointTangents[i];
             anyWarmApplied = true;
             const VectorSingle fP = t1 * fx + t2 * fy;
             if(dynA){
@@ -1101,11 +1101,11 @@ void ResetContactConstraintSubStepImpulses(mut ContactConstraint c){
 }
 
 void ResolveKinematicSubstepDelta(
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage,
-    in u32 awakeIdx,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage,
+    const u32 awakeIdx,
     mut VectorSingle outDeltaPos,
     mut VectorSingle outDeltaRot
 ){
@@ -1114,14 +1114,14 @@ void ResolveKinematicSubstepDelta(
     const u32 slot = movingKinSlots[awakeIdx];
     if(slot == s_NullIndex)
         return;
-    in BodyState ks = movingKinStates[cast<usize>(slot) * cast<usize>(kinStride) + cast<usize>(kinStage)];
+    const BodyState ks = movingKinStates[cast<usize>(slot) * cast<usize>(kinStride) + cast<usize>(kinStage)];
     outDeltaPos = VectorSingle(ks.deltaPositionFlags, 0.0f);
     outDeltaRot = VectorSingle(ks.deltaRotation);
 }
 
 b8 FactorSymCholeskyPacked(
-    in u32 n,
-    in Array<f32, 16u> a,
+    const u32 n,
+    const Array<f32, 16u> a,
     mut Array<f32, 10u> outInvL
 ){
     if(n < 2u || n > 4u)
@@ -1173,9 +1173,9 @@ b8 FactorSymCholeskyPacked(
 }
 
 void SolveSymCholeskyPacked(
-    in u32 n,
-    in Array<f32, 10u> invL,
-    in Array<f32, 4u> b,
+    const u32 n,
+    const Array<f32, 10u> invL,
+    const Array<f32, 4u> b,
     mut Array<f32, 4u> outX
 ){
     const f32 invL00 = invL[0u];
@@ -1219,23 +1219,23 @@ void SolveSymCholeskyPacked(
 }
 
 b8 SolveContactNormalBlock(
-    in b8 dynA,
-    in b8 dynB,
-    in f32 stepInvMassSum,
-    in VectorSingle n,
-    in f32 vnLin,
-    in VectorSingle wA,
-    in VectorSingle wB,
-    in b8 hasA,
-    in b8 hasB,
-    in b8 useBias,
-    in f32 invH,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in Array<f32, 4u> pointSeps,
-    in u32 flagsA,
-    in u32 flagsB,
+    const b8 dynA,
+    const b8 dynB,
+    const f32 stepInvMassSum,
+    const VectorSingle n,
+    const f32 vnLin,
+    const VectorSingle wA,
+    const VectorSingle wB,
+    const b8 hasA,
+    const b8 hasB,
+    const b8 useBias,
+    const f32 invH,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const Array<f32, 4u> pointSeps,
+    const u32 flagsA,
+    const u32 flagsB,
     mut ContactConstraintStepCache cache,
     mut ContactConstraint c,
     mut VectorSingle vA,
@@ -1257,7 +1257,7 @@ b8 SolveContactNormalBlock(
     u32 eligibleCount = 0u;
 
     for(u32 i = 0u; i < pc; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
         const f32 sep = pointSeps[i];
         oldImpArr[i] = pt.normalImpulse;
         f32 bias = 0.0f;
@@ -1483,17 +1483,17 @@ void SolveContactConstraintCachedWithKinematics(
     mut Span<BodyState> states,
     mut ContactConstraint c,
     mut ContactConstraintStepCache cache,
-    in f32 invH,
-    in b8 useBias,
-    in b8 reuseCachedSep,
-    in b8 enableBlockSolver,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage
+    const f32 invH,
+    const b8 useBias,
+    const b8 reuseCachedSep,
+    const b8 enableBlockSolver,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage
 ){
     if(c.pointCount == 0u)
         return;
@@ -1516,7 +1516,7 @@ void SolveContactConstraintCachedWithKinematics(
     VectorSingle wB(0.0f);
 
     if(hasA){
-        in BodyState stateA = states[c.indexA];
+        const BodyState stateA = states[c.indexA];
         flagsA = stateA.deltaPositionFlags.w;
         vA = VectorSingle(stateA.linearVelocity);
         wA = VectorSingle(stateA.angularVelocity);
@@ -1528,7 +1528,7 @@ void SolveContactConstraintCachedWithKinematics(
         }
     }
     if(hasB){
-        in BodyState stateB = states[c.indexB];
+        const BodyState stateB = states[c.indexB];
         flagsB = stateB.deltaPositionFlags.w;
         vB = VectorSingle(stateB.linearVelocity);
         wB = VectorSingle(stateB.angularVelocity);
@@ -1576,7 +1576,7 @@ void SolveContactConstraintCachedWithKinematics(
     for(u32 i = 0u; i < 4u; ++i)
         pointSeps[i] = 0.0f;
     for(u32 i = 0u; i < c.pointCount; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
         mut ContactPointStepCache ptCache = cache.points[i];
         f32 currentSep = 0.0f;
         if(reuseCachedSep){
@@ -1601,7 +1601,7 @@ void SolveContactConstraintCachedWithKinematics(
     if(!blockSolved){
         for(u32 i = 0u; i < c.pointCount; ++i){
             mut ManifoldConstraintPoint pt = c.points[i];
-            in ContactPointStepCache ptCache = cache.points[i];
+            const ContactPointStepCache ptCache = cache.points[i];
             const f32 currentSep = pointSeps[i];
 
             f32 bias = 0.0f;
@@ -1680,7 +1680,7 @@ void SolveContactConstraintCachedWithKinematics(
                 sumFy += pt.pointFrictionImpulse.y;
                 continue;
             }
-            in ContactPointTangentCache ptTan = cache.pointTangents[i];
+            const ContactPointTangentCache ptTan = cache.pointTangents[i];
             VectorSingle pointFric(pt.pointFrictionImpulse, 0.0f, 0.0f);
             const VectorSingle applied = NwbPhysicsStepContactFriction2D(
                 hasA,
@@ -1854,22 +1854,22 @@ void SolveContactConstraintCachedWithKinematics(
 }
 
 void ApplyFrictionVelocityDelta(
-    in b8 dynA,
-    in b8 dynB,
-    in b8 lockedA,
-    in b8 lockedB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle irt1A,
-    in VectorSingle irt2A,
-    in VectorSingle irt1B,
-    in VectorSingle irt2B,
-    in f32 appliedFx,
-    in f32 appliedFy,
+    const b8 dynA,
+    const b8 dynB,
+    const b8 lockedA,
+    const b8 lockedB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle irt1A,
+    const VectorSingle irt2A,
+    const VectorSingle irt1B,
+    const VectorSingle irt2B,
+    const f32 appliedFx,
+    const f32 appliedFy,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -1898,27 +1898,27 @@ void SolveContactConstraintCachedWithMode(
     mut Span<BodyState> states,
     mut ContactConstraint c,
     mut ContactConstraintStepCache cache,
-    in f32 invH,
-    in b8 useBias,
-    in b8 reuseCachedSep,
-    in b8 enableBlockSolver,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha
+    const f32 invH,
+    const b8 useBias,
+    const b8 reuseCachedSep,
+    const b8 enableBlockSolver,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha
 ){
     SolveContactConstraintCachedWithKinematics(states, c, cache, invH, useBias, reuseCachedSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, Span<u32>(), Span<BodyState>(), 0u, 0u);
 }
 
 b8 ProjectContactConstraintPositionWithKinematics(
     mut Span<BodyState> states,
-    in ContactConstraint c,
-    in ContactConstraintStepCache cache,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage
+    const ContactConstraint c,
+    const ContactConstraintStepCache cache,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage
 ){
     if(c.pointCount == 0u)
         return false;
@@ -1934,7 +1934,7 @@ b8 ProjectContactConstraintPositionWithKinematics(
     VectorSingle deltaRotB(0.0f, 0.0f, 0.0f, 1.0f);
 
     if(hasA){
-        in BodyState stA = states[c.indexA];
+        const BodyState stA = states[c.indexA];
         flagsA = stA.deltaPositionFlags.w;
         deltaPosA = VectorSingle(stA.deltaPositionFlags, 0.0f);
         deltaRotA = VectorSingle(stA.deltaRotation);
@@ -1942,7 +1942,7 @@ b8 ProjectContactConstraintPositionWithKinematics(
             ResolveKinematicSubstepDelta(movingKinSlots, movingKinStates, kinStride, kinStage, c.indexA, deltaPosA, deltaRotA);
     }
     if(hasB){
-        in BodyState stB = states[c.indexB];
+        const BodyState stB = states[c.indexB];
         flagsB = stB.deltaPositionFlags.w;
         deltaPosB = VectorSingle(stB.deltaPositionFlags, 0.0f);
         deltaRotB = VectorSingle(stB.deltaRotation);
@@ -1973,8 +1973,8 @@ b8 ProjectContactConstraintPositionWithKinematics(
     b8 anyProj = false;
 
     for(u32 i = 0u; i < c.pointCount; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
-        in ContactPointStepCache ptCache = cache.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
+        const ContactPointStepCache ptCache = cache.points[i];
         f32 currentSep = pt.rABaseSep.w + baseDeltaPosN;
         if(hasRotDeltaA)
             currentSep -= Dot(VectorSingle(pt.rABaseSep, 0.0f).xyz, rotDeltaNA.xyz);
@@ -2046,10 +2046,10 @@ b8 ProjectContactConstraintPositionWithKinematics(
 
 b8 ProjectContactConstraintPosition(
     mut Span<BodyState> states,
-    in ContactConstraint c,
-    in ContactConstraintStepCache cache,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha
+    const ContactConstraint c,
+    const ContactConstraintStepCache cache,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha
 ){
     return ProjectContactConstraintPositionWithKinematics(states, c, cache, enableXpbdContacts, xpbdAlpha, Span<u32>(), Span<BodyState>(), 0u, 0u);
 }
@@ -2057,8 +2057,8 @@ b8 ProjectContactConstraintPosition(
 void ApplyRestitutionContactConstraintCached(
     mut Span<BodyState> states,
     mut ContactConstraint c,
-    in ContactConstraintStepCache cache,
-    in f32 restitutionThreshold
+    const ContactConstraintStepCache cache,
+    const f32 restitutionThreshold
 ){
     const f32 restitution = c.tangent1Restitution.w;
     if(restitution <= 0.0f || c.pointCount == 0u)
@@ -2066,7 +2066,7 @@ void ApplyRestitutionContactConstraintCached(
 
     b8 anyCandidate = false;
     for(u32 i = 0u; i < c.pointCount; ++i){
-        in ManifoldConstraintPoint pt = c.points[i];
+        const ManifoldConstraintPoint pt = c.points[i];
         if(pt.totalNormalImpulse > 0.0f && pt.rBRelVel.w <= -restitutionThreshold){
             anyCandidate = true;
             break;
@@ -2084,13 +2084,13 @@ void ApplyRestitutionContactConstraintCached(
     VectorSingle vB(0.0f);
     VectorSingle wB(0.0f);
     if(hasA){
-        in BodyState stateA = states[c.indexA];
+        const BodyState stateA = states[c.indexA];
         flagsA = stateA.deltaPositionFlags.w;
         vA = VectorSingle(stateA.linearVelocity);
         wA = VectorSingle(stateA.angularVelocity);
     }
     if(hasB){
-        in BodyState stateB = states[c.indexB];
+        const BodyState stateB = states[c.indexB];
         flagsB = stateB.deltaPositionFlags.w;
         vB = VectorSingle(stateB.linearVelocity);
         wB = VectorSingle(stateB.angularVelocity);
@@ -2119,7 +2119,7 @@ void ApplyRestitutionContactConstraintCached(
         const f32 relVel = pt.rBRelVel.w;
         if(pt.totalNormalImpulse <= 0.0f || relVel > -restitutionThreshold)
             continue;
-        in ContactPointStepCache ptCache = cache.points[i];
+        const ContactPointStepCache ptCache = cache.points[i];
         f32 angRel = 0.0f;
         if(hasB)
             angRel += Dot(wB.xyz, VectorSingle(ptCache.rnB).xyz);
@@ -2168,7 +2168,7 @@ void ApplyRestitutionContactConstraintCached(
     }
 }
 
-void StoreContactConstraintImpulsesToManifold(in ContactConstraint c, mut Manifold manifold){
+void StoreContactConstraintImpulsesToManifold(const ContactConstraint c, mut Manifold manifold){
     if(c.pointCount == 0u)
         return;
     b8 anyRestitution = false;

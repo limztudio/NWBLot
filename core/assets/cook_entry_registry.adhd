@@ -40,8 +40,8 @@ extern class CookEntryWriteContext{
 [cpp_name("::NWB::Core::Assets::ICookEntryBucket")]
 extern class ICookEntryBucket{
     usize size()const;
-    b8 parseDocument(in GlobalPath root, in StringView virtualRoot, in GlobalPath path, in MetascriptDocument document, mut CookEntryParseContext context);
-    b8 parseValue(in Name path, in GlobalPath file, in MetascriptValue value, mut CookEntryParseContext context);
+    b8 parseDocument(const GlobalPath root, const StringView virtualRoot, const GlobalPath path, const MetascriptDocument document, mut CookEntryParseContext context);
+    b8 parseValue(const Name path, const GlobalPath file, const MetascriptValue value, mut CookEntryParseContext context);
     b8 writeCookedAssets(mut CookEntryWriteContext context);
 };
 

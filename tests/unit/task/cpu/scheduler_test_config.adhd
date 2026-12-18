@@ -24,7 +24,7 @@ const Name s_CpuProfilingNameTestsCpuCanceledScope = "tests.cpu.canceled_scope";
 class InlineRangeFailure{
     public i32 code;
     public InlineRangeFailure(){ this.code = 0; }
-    public InlineRangeFailure(in i32 value){ this.code = value; }
+    public InlineRangeFailure(const i32 value){ this.code = value; }
 }
 
 class TaskGate{
@@ -45,7 +45,7 @@ class TaskGate{
 }
 
 
-b8 WaitUntil(in Atomic<b8> condition, in u32 timeoutMS){
+b8 WaitUntil(const Atomic<b8> condition, const u32 timeoutMS){
     const Timer begin = TimerNow();
     while(!condition.load(MemoryOrder::acquire)){
         if(DurationInMS<u64>(TimerNow(), begin) >= cast<u64>(timeoutMS)){
@@ -56,7 +56,7 @@ b8 WaitUntil(in Atomic<b8> condition, in u32 timeoutMS){
     return true;
 }
 
-b8 WaitUntilCount(in Atomic<u32> counter, in u32 expected, in u32 timeoutMS){
+b8 WaitUntilCount(const Atomic<u32> counter, const u32 expected, const u32 timeoutMS){
     const Timer begin = TimerNow();
     while(counter.load(MemoryOrder::acquire) != expected){
         if(DurationInMS<u64>(TimerNow(), begin) >= cast<u64>(timeoutMS)){
@@ -67,7 +67,7 @@ b8 WaitUntilCount(in Atomic<u32> counter, in u32 expected, in u32 timeoutMS){
     return true;
 }
 
-TestSchedulerConfig HomogeneousWorkers(in u32 count){
+TestSchedulerConfig HomogeneousWorkers(const u32 count){
     TestSchedulerConfig config = TestSchedulerConfig();
     config.workerCount = count;
     config.heterogeneous = false;

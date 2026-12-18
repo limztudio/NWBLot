@@ -56,7 +56,7 @@ class FocusHandler : IInputEventHandler{
         }
     }
 
-    public void windowFocusUpdate(in b8 focused)override{
+    public void windowFocusUpdate(const b8 focused)override{
         ASSERT_LT(this.m_focusCount, this.m_focusValues.size());
         this.m_focusValues[this.m_focusCount] = focused;
         ++this.m_focusCount;
@@ -67,7 +67,7 @@ class FocusHandler : IInputEventHandler{
         }
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers)override{
         if(action == InputAction::Release){
             ++this.m_keyReleases;
         }
@@ -103,7 +103,7 @@ class SelfDestroyingKeyHandler : IInputEventHandler{
         this.m_owner = owner;
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers)override{
         this.m_dispatcher.removeHandler(this);
         this.m_owner.reset();
         return KeyboardInputResult(true, true);
@@ -119,7 +119,7 @@ class DestroyOtherKeyHandler : IInputEventHandler{
         this.m_victim = victim;
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers)override{
         if(this.m_victim.has_value()){
             this.m_dispatcher.removeHandler(this.m_victim.value());
             this.m_victim.reset();
@@ -138,14 +138,14 @@ class ReplacingKeyHandler : IInputEventHandler{
     private mut usize m_calls;
     private b8 m_replace;
 
-    public ReplacingKeyHandler(mut InputDispatcher dispatcher, mut Optional<ReplacingKeyHandler> slot, mut usize calls, in b8 replace){
+    public ReplacingKeyHandler(mut InputDispatcher dispatcher, mut Optional<ReplacingKeyHandler> slot, mut usize calls, const b8 replace){
         this.m_dispatcher = dispatcher;
         this.m_slot = slot;
         this.m_calls = calls;
         this.m_replace = replace;
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers)override{
         ++this.m_calls;
         if(!this.m_replace)
             return KeyboardInputResult(true, false);
@@ -168,12 +168,12 @@ class ThrowingHandler : IInputEventHandler{
     private b8 m_nestedDispatch;
     public usize m_keyUpdates = 0u;
 
-    public ThrowingHandler(mut InputDispatcher dispatcher, in b8 nestedDispatch){
+    public ThrowingHandler(mut InputDispatcher dispatcher, const b8 nestedDispatch){
         this.m_dispatcher = dispatcher;
         this.m_nestedDispatch = nestedDispatch;
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers)override{
         ++this.m_keyUpdates;
         if(this.m_nestedDispatch)
             this.m_dispatcher.pointerLeave();
@@ -392,7 +392,7 @@ void VerifyInputDispatcher_HandlerExceptionsRestoreDirectAndNestedDispatchDepth(
     Array<b8, 2> modes = Array<b8, 2>();
     modes[0u] = false;
     modes[1u] = true;
-    for(in b8 nestedDispatch : modes){
+    for(const b8 nestedDispatch : modes){
         InputDispatcher dispatcher = InputDispatcher();
         ThrowingHandler throwing(dispatcher, nestedDispatch);
         FocusHandler added(dispatcher);
@@ -437,13 +437,13 @@ class GamepadTestHandler : IInputEventHandler{
     public i32 m_lastAxis = -1;
     public f32 m_lastAxisValue = 0.0f;
 
-    public void gamepadConnectionUpdate(in u32 gamepadIndex, in b8 connected)override{
+    public void gamepadConnectionUpdate(const u32 gamepadIndex, const b8 connected)override{
         ++this.m_connections;
         this.m_lastGamepad = gamepadIndex;
         this.m_lastConnected = connected;
     }
 
-    public b8 gamepadButtonUpdate(in u32 gamepadIndex, in i32 button, in i32 action)override{
+    public b8 gamepadButtonUpdate(const u32 gamepadIndex, const i32 button, const i32 action)override{
         ++this.m_buttons;
         this.m_lastGamepad = gamepadIndex;
         this.m_lastButton = button;
@@ -451,7 +451,7 @@ class GamepadTestHandler : IInputEventHandler{
         return this.m_consume;
     }
 
-    public b8 gamepadAxisUpdate(in u32 gamepadIndex, in i32 axis, in f32 value)override{
+    public b8 gamepadAxisUpdate(const u32 gamepadIndex, const i32 axis, const f32 value)override{
         ++this.m_axes;
         this.m_lastGamepad = gamepadIndex;
         this.m_lastAxis = axis;

@@ -22,12 +22,12 @@ class AvboitDepthWarpStageInputs{
     public b8 hasTransparentRenderers;
 
     public AvboitDepthWarpStageInputs(
-        in GpuGraphResourceId coverage,
-        in GpuGraphResourceId depthWarp,
-        in GpuGraphResourceId control,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuTaskId occupancyTask,
-        in b8 hasTransparentRenderers,
+        const GpuGraphResourceId coverage,
+        const GpuGraphResourceId depthWarp,
+        const GpuGraphResourceId control,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuTaskId occupancyTask,
+        const b8 hasTransparentRenderers,
         mut AvboitFrameTargets targets,
         mut GpuTimingSubmissionTicket depthWarpTimingTicket,
         mut RendererTaskTimingFeedback timingFeedback
@@ -59,15 +59,15 @@ class AvboitIntegrationStageInputs{
     public mut RendererTaskTimingFeedback timingFeedback;
 
     public AvboitIntegrationStageInputs(
-        in GpuGraphResourceId coverage,
-        in GpuGraphResourceId depthWarp,
-        in GpuGraphResourceId extinction,
-        in GpuGraphResourceId control,
-        in GpuGraphResourceId extinctionOverflow,
-        in GpuGraphResourceId transmittanceDirtyStart,
-        in GpuGraphResourceId transmittance,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuTaskId depthWarpTask,
+        const GpuGraphResourceId coverage,
+        const GpuGraphResourceId depthWarp,
+        const GpuGraphResourceId extinction,
+        const GpuGraphResourceId control,
+        const GpuGraphResourceId extinctionOverflow,
+        const GpuGraphResourceId transmittanceDirtyStart,
+        const GpuGraphResourceId transmittance,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuTaskId depthWarpTask,
         mut AvboitFrameTargets targets,
         mut GpuTimingSubmissionTicket integrationTimingTicket,
         mut RendererTaskTimingFeedback timingFeedback

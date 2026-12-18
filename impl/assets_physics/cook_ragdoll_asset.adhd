@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseRigRagdollJointPresetValue(in Path file, in MetascriptValue fieldVal, in StringView prefix, mut RagdollJointPreset outPreset){
+b8 ParseRigRagdollJointPresetValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, mut RagdollJointPreset outPreset){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "preset");
     if(!text.has_value())
         return false;
@@ -31,10 +31,10 @@ b8 ParseRigRagdollJointPresetValue(in Path file, in MetascriptValue fieldVal, in
 }
 
 b8 ApplyRigRagdollShapeField(
-    in Path file,
-    in StringView key,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
     mut RagdollBoneShapeType outShapeType,
     mut CapsuleShape outCapsule,
     mut SphereShape outSphere,
@@ -81,7 +81,7 @@ b8 ApplyRigRagdollShapeField(
             error("{} '{}': field 'sphere' must be a map", prefix, PathToString(file));
             return false;
         }
-        return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut outSphere](in StringView sKey, in MetascriptValue sVal) -> b8{
+        return fieldVal.forEachMapEntry(lambda[const file, const prefix, mut outSphere](const StringView sKey, const MetascriptValue sVal) -> b8{
             if(sKey == "center"){
                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, sVal, prefix, sKey, outSphere.radius());
                 if(!v.has_value()) return false;
@@ -122,8 +122,8 @@ b8 ApplyRigRagdollShapeField(
     return true;
 }
 
-b8 ParseRigRagdollBoneMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut RagdollBoneDef outBone){
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outBone](in StringView key, in MetascriptValue fieldVal) -> b8{
+b8 ParseRigRagdollBoneMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut RagdollBoneDef outBone){
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outBone](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "parent_index") return ReadPhysicsU32Value(file, fieldVal, prefix, key, outBone.parentIndex);
         if(key == "body_def") return ParseRigPhysicsBodyDefMap(file, fieldVal, prefix, outBone.bodyDef);
         b8 shapeHandled = false;
@@ -153,7 +153,7 @@ b8 ParseRigRagdollBoneMap(in Path file, in MetascriptValue mapVal, in StringView
                 }
                 RagdollExtraShapeDef ex;
                 u32 rotFieldCount = 0u;
-                if(!items[ei].forEachMapEntry(lambda[in file, in prefix, mut ex, mut rotFieldCount](in StringView eKey, in MetascriptValue eVal) -> b8{
+                if(!items[ei].forEachMapEntry(lambda[const file, const prefix, mut ex, mut rotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
                     b8 handled = false;
                     VectorSingle bhe(ex.boxHalfExtents);
                     if(!ApplyRigRagdollShapeField(
@@ -214,12 +214,12 @@ b8 ParseRigRagdollBoneMap(in Path file, in MetascriptValue mapVal, in StringView
     });
 }
 
-b8 ParseRigRagdollAutoGenParamsMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut RagdollAutoGenParams outParams){
+b8 ParseRigRagdollAutoGenParamsMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut RagdollAutoGenParams outParams){
     if(!mapVal.isMap()){
         error("{} '{}': field 'auto_gen_params' must be a map", prefix, PathToString(file));
         return false;
     }
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outParams](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outParams](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "min_bone_length") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minBoneLength);
         if(key == "default_radius_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultRadiusRatio);
         if(key == "min_capsule_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minCapsuleRadius);
@@ -233,10 +233,10 @@ b8 ParseRigRagdollAutoGenParamsMap(in Path file, in MetascriptValue mapVal, in S
 }
 
 b8 ParseRigRagdollDataFromMapWithExtra(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const Func<64u, b8(const StringView, const MetascriptValue, mut b8)> onExtraField,
     mut RagdollAssetData outData
 ){
     b8 hasSourceSkeleton = false;
@@ -249,11 +249,11 @@ b8 ParseRigRagdollDataFromMapWithExtra(
     b8 hasExplicitBoneJointIndices = false;
 
     if(!mapVal.forEachMapEntry(lambda[
-        in file, in prefix, mut outData,
+        const file, const prefix, mut outData,
         mut hasSourceSkeleton, mut sourceSkeleton, mut hasBonesList,
         mut rootPos, mut rootRot, mut rootRotCount, mut hasRootTransformFields, mut hasExplicitBoneJointIndices,
-        in onExtraField
-    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+        const onExtraField
+    ](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "mode"){
             const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!text.has_value()) return false;
@@ -308,7 +308,7 @@ b8 ParseRigRagdollDataFromMapWithExtra(
             outData.disabledSelfCollisionPairs.resize(items.size());
             for(usize pi = 0u; pi < items.size(); ++pi){
                 mut RagdollSelfCollisionPair pair = outData.disabledSelfCollisionPairs[pi];
-                in MetascriptValue pVal = items[pi];
+                const MetascriptValue pVal = items[pi];
                 if(!pVal.isList() || pVal.listView().size() != 2u){
                     error("{} '{}': 'disabled_self_collision_pairs[{}]' must be [a, b]", prefix, PathToString(file), pi);
                     return false;
@@ -355,7 +355,7 @@ b8 ParseRigRagdollDataFromMapWithExtra(
         error("{} '{}': 'source_skeleton' cannot be combined with explicit 'bones'", prefix, PathToString(file));
         return false;
     }
-    const Optional<in MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
+    const Optional<const MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
     if(!ValidateRigSourceSkeletonRequirements(file, prefix, hasSourceSkeleton, hasRootTransformFields, overridesOpt.has_value()))
         return false;
 
@@ -370,12 +370,12 @@ b8 ParseRigRagdollDataFromMapWithExtra(
             skelInputs[ji].localBindPose = skel.joints[ji].localBindPose;
         }
         if(overridesOpt.has_value()){
-            if(!overridesOpt.value().forEachMapEntry(lambda[in file, in prefix, in skel, mut skelInputs](in StringView jKey, in MetascriptValue jVal) -> b8{
+            if(!overridesOpt.value().forEachMapEntry(lambda[const file, const prefix, const skel, mut skelInputs](const StringView jKey, const MetascriptValue jVal) -> b8{
                 usize ji = 0u;
                 if(!ResolveSkeletonJointOverrideIndex(file, prefix, jKey, jVal, skel, ji))
                     return false;
                 mut RagdollSkeletonJointInput inp = skelInputs[ji];
-                return jVal.forEachMapEntry(lambda[in file, in prefix, mut inp](in StringView oKey, in MetascriptValue oVal) -> b8{
+                return jVal.forEachMapEntry(lambda[const file, const prefix, mut inp](const StringView oKey, const MetascriptValue oVal) -> b8{
                     if(oKey == "capsule_radius") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.capsuleRadius);
                     if(oKey == "density") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.density);
                     if(oKey == "swing_limit") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.swingLimit);
@@ -406,7 +406,7 @@ b8 ParseRigRagdollDataFromMapWithExtra(
     return true;
 }
 
-Expected<RagdollCookEntry> ParseRagdollCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<RagdollCookEntry> ParseRagdollCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     RagdollCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_RagdollDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_RagdollDiagnosticPrefix, entry))
@@ -416,7 +416,7 @@ Expected<RagdollCookEntry> ParseRagdollCookMetadata(in Name virtualPath, in Path
         file,
         value,
         s_RagdollDiagnosticPrefix,
-        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+        lambda[](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
         },
@@ -430,7 +430,7 @@ Expected<RagdollCookEntry> ParseRagdollCookMetadata(in Name virtualPath, in Path
     return entry;
 }
 
-Expected<RagdollAsset> BuildRagdollAsset(in RagdollCookEntry entry){
+Expected<RagdollAsset> BuildRagdollAsset(const RagdollCookEntry entry){
     RagdollAsset asset(entry.virtualPath);
     asset.setRagdoll(entry.ragdoll);
     if(!entry.validated && !asset.validatePayload())

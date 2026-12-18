@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidatePlainRefreshMeshNoSkin(in Span<SourceVertexRef> vertexRefs){
+b8 ValidatePlainRefreshMeshNoSkin(const Span<SourceVertexRef> vertexRefs){
     return SourceVertexRefsHaveNoSkin(vertexRefs);
 }
 

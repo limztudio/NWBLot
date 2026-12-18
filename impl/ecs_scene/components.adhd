@@ -14,7 +14,7 @@ const f32 s_SceneMatrixDecomposeEpsilon = 0.0001f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidSceneLightRotation(in VectorSingle rotation){
+b8 IsValidSceneLightRotation(const VectorSingle rotation){
     if(!IsFinite(rotation))
         return false;
     const f32 rotationLengthSquared = LengthSq(rotation);
@@ -22,8 +22,8 @@ b8 IsValidSceneLightRotation(in VectorSingle rotation){
 }
 
 b8 TryBuildSceneLightVectors(
-    in TransformComponent transform,
-    in LightComponent light,
+    const TransformComponent transform,
+    const LightComponent light,
     mut VectorSingle outPosition,
     mut VectorSingle outDirection
 ){
@@ -74,7 +74,7 @@ b8 TryBuildSceneLightVectors(
     }
 }
 
-Expected<SceneLight> TryBuildSceneLight(in TransformComponent transform, in LightComponent light){
+Expected<SceneLight> TryBuildSceneLight(const TransformComponent transform, const LightComponent light){
     VectorSingle position(0.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle direction(0.0f, 0.0f, 0.0f, 0.0f);
     if(!TryBuildSceneLightVectors(transform, light, position, direction))
@@ -82,7 +82,7 @@ Expected<SceneLight> TryBuildSceneLight(in TransformComponent transform, in Ligh
     return MakeSceneLight(light, position, direction);
 }
 
-SceneLight MakeDefaultSceneLightFromForward(in VectorSingle defaultForward){
+SceneLight MakeDefaultSceneLightFromForward(const VectorSingle defaultForward){
     const VectorSingle negatedForward = VectorSingle(-defaultForward, 0.0f);
     const VectorSingle direction = NormalizeSceneVector3Or(
         negatedForward,
@@ -93,9 +93,9 @@ SceneLight MakeDefaultSceneLightFromForward(in VectorSingle defaultForward){
 }
 
 Expected<CameraProjection> TryResolveCameraComponentProjection(
-    in TransformComponent transform,
-    in CameraComponent camera,
-    in f32 fallbackAspectRatio
+    const TransformComponent transform,
+    const CameraComponent camera,
+    const f32 fallbackAspectRatio
 ){
     if(!IsValidCameraTransformVectors(VectorSingle(transform.position), VectorSingle(transform.rotation), VectorSingle(transform.scale)))
         return MakeUnexpected(Failure());
@@ -108,7 +108,7 @@ Expected<CameraProjection> TryResolveCameraComponentProjection(
     );
 }
 
-Expected<CameraProjection> TryResolveEntityCameraProjection(in World world, in EntityID entity, in f32 fallbackAspectRatio){
+Expected<CameraProjection> TryResolveEntityCameraProjection(const World world, const EntityID entity, const f32 fallbackAspectRatio){
     if(!entity.valid() || !world.hasComponent<TransformComponent>(entity) || !world.hasComponent<CameraComponent>(entity))
         return MakeUnexpected(Failure());
     return TryResolveCameraComponentProjection(
@@ -118,7 +118,7 @@ Expected<CameraProjection> TryResolveEntityCameraProjection(in World world, in E
     );
 }
 
-MatrixSingle LoadTransformMatrix(in TransformComponent transform){
+MatrixSingle LoadTransformMatrix(const TransformComponent transform){
     return MatrixAffineTransformation(
         VectorSingle(transform.scale),
         VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
@@ -127,7 +127,7 @@ MatrixSingle LoadTransformMatrix(in TransformComponent transform){
     );
 }
 
-b8 TryDecomposeAndAssignTransformComponent(in MatrixSingle matrix, mut TransformComponent outTransform){
+b8 TryDecomposeAndAssignTransformComponent(const MatrixSingle matrix, mut TransformComponent outTransform){
     MatrixSingle value = MatrixSingle();
     if(!MatrixDecompose(matrix, value))
         return false;

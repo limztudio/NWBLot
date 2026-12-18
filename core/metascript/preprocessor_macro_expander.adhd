@@ -12,7 +12,7 @@ extern class MetascriptPreprocessorMacroExpander{
 
 
 [cpp_name("::NWB::Core::Metascript::PreprocessorMacroExpander::AppendDefinedOperand")]
-extern usize MetascriptPreprocessorMacroExpanderAppendDefinedOperand(in StringView a0, in isize a1, mut String a2);
+extern usize MetascriptPreprocessorMacroExpanderAppendDefinedOperand(const StringView a0, const isize a1, mut String a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

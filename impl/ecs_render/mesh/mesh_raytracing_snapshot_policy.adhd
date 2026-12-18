@@ -9,7 +9,7 @@
 
 
 class MeshRayTracingSnapshotPolicy{
-    private b8 boundsReady(in MeshResources mesh)const{
+    private b8 boundsReady(const MeshResources mesh)const{
         const GpuDescriptorHandle descriptor = mesh.geometryHeapHandles[s_ShaderMeshBindingMeshletDesc];
         const GpuDescriptorHandle bounds = mesh.runtimeMeshletLocalBoundsHeapHandle;
         return HasReadyRuntimeMeshletBoundsState(
@@ -23,7 +23,7 @@ class MeshRayTracingSnapshotPolicy{
         );
     }
 
-    private b8 meshletMatches(in MeshResources mesh, in MeshRayTracingResourceSnapshot snapshot)const{
+    private b8 meshletMatches(const MeshResources mesh, const MeshRayTracingResourceSnapshot snapshot)const{
         if(!this.boundsReady(mesh))
             return snapshot.meshletCount == 0u && !snapshot.meshletDescBuffer.valid() && !snapshot.meshletLocalBoundsBuffer.valid() && !snapshot.meshletDescHeapHandle.valid() && !snapshot.meshletLocalBoundsHeapHandle.valid();
         return
@@ -35,7 +35,7 @@ class MeshRayTracingSnapshotPolicy{
         ;
     }
 
-    public MeshRayTracingResourceSnapshot capture(in MeshResources mesh)const{
+    public MeshRayTracingResourceSnapshot capture(const MeshResources mesh)const{
         MeshRayTracingResourceSnapshot snapshot;
         snapshot.meshName = mesh.meshName;
         snapshot.runtimeMeshVersion = mesh.runtimeMeshVersion;
@@ -81,7 +81,7 @@ class MeshRayTracingSnapshotPolicy{
         return snapshot;
     }
 
-    public b8 matches(in MeshResources mesh, in MeshRayTracingResourceSnapshot snapshot)const{
+    public b8 matches(const MeshResources mesh, const MeshRayTracingResourceSnapshot snapshot)const{
         return
             mesh.meshName == snapshot.meshName
             && mesh.buffers.positionBuffer == snapshot.positionBuffer
@@ -123,13 +123,13 @@ class MeshRayTracingSnapshotPolicy{
 
 
 b8 HasReadyRuntimeMeshletBoundsState(
-    in b8 runtimeMesh,
-    in u64 runtimeGeometryContentRevision,
-    in u32 meshletCount,
-    in b8 hasMeshletDescBuffer,
-    in b8 hasRuntimeMeshletBoundsBuffer,
-    in b8 descriptorStorageReady,
-    in b8 boundsStorageReady
+    const b8 runtimeMesh,
+    const u64 runtimeGeometryContentRevision,
+    const u32 meshletCount,
+    const b8 hasMeshletDescBuffer,
+    const b8 hasRuntimeMeshletBoundsBuffer,
+    const b8 descriptorStorageReady,
+    const b8 boundsStorageReady
 ){
     return runtimeMesh && runtimeGeometryContentRevision != 0u && meshletCount != 0u && hasMeshletDescBuffer && hasRuntimeMeshletBoundsBuffer && descriptorStorageReady && boundsStorageReady;
 }

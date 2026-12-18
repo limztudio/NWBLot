@@ -38,16 +38,16 @@
 
 class AvboitRasterRecordInputs{
     public mut DeferredFrameTargets targets;
-    public in DeferredGraphResourceImportResult resources;
-    public in FrameGraphAvboitMaterialUploadResult upload;
+    public const DeferredGraphResourceImportResult resources;
+    public const FrameGraphAvboitMaterialUploadResult upload;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> computeEmulationTiming;
     public GpuTaskId predecessor;
 
     public AvboitRasterRecordInputs(
-        in DeferredGraphResourceImportResult resources,
-        in FrameGraphAvboitMaterialUploadResult upload,
-        in GpuTaskId predecessor,
+        const DeferredGraphResourceImportResult resources,
+        const FrameGraphAvboitMaterialUploadResult upload,
+        const GpuTaskId predecessor,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket ticket,
         mut Optional<GpuTimingMeasure> timing
@@ -87,15 +87,15 @@ class AvboitRasterRecordStageOutputs{
 
 class AvboitPassUploadReadinessPolicy{
     public b8 isCsgPassReady(
-        in b8 hasCsgDrawItems,
-        in b8 csgHasWork,
-        in b8 receiverRangesValid,
-        in b8 cuttersValid,
-        in b8 clipContextSlotsValid,
-        in b8 requiresIntervalSampleState,
-        in b8 intervalSampleStateValid,
-        in b8 csgFrameReady,
-        in b8 csgDrawResourcesReady
+        const b8 hasCsgDrawItems,
+        const b8 csgHasWork,
+        const b8 receiverRangesValid,
+        const b8 cuttersValid,
+        const b8 clipContextSlotsValid,
+        const b8 requiresIntervalSampleState,
+        const b8 intervalSampleStateValid,
+        const b8 csgFrameReady,
+        const b8 csgDrawResourcesReady
     )const{
         if(!hasCsgDrawItems)
             return true;
@@ -109,11 +109,11 @@ class AvboitPassUploadReadinessPolicy{
     }
 
     public b8 arePassResourcesReady(
-        in b8 materialInstancesValid,
-        in b8 materialTypedValid,
-        in b8 frameBindingsReady,
-        in b8 regularDrawResourcesReady,
-        in b8 csgReady
+        const b8 materialInstancesValid,
+        const b8 materialTypedValid,
+        const b8 frameBindingsReady,
+        const b8 regularDrawResourcesReady,
+        const b8 csgReady
     )const{
         return materialInstancesValid
             && materialTypedValid

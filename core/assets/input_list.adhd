@@ -3,13 +3,13 @@
 
 
 [cpp_name("::NWB::Core::Assets::EncodeAssetInputList")]
-extern Expected<String> EncodeAssetInputList(in auto a0, mut auto a1);
+extern Expected<String> EncodeAssetInputList(const auto a0, mut auto a1);
 
 [cpp_name("::NWB::Core::Assets::ReadAssetInputList")]
-extern b8 ReadAssetInputList(mut auto a0, mut auto a1, in Path a2, in auto a3 = {});
+extern b8 ReadAssetInputList(mut auto a0, mut auto a1, const Path a2, const auto a3 = {});
 
 [cpp_name("::NWB::Core::Assets::ReadAssetInputList")]
-extern b8 ReadAssetInputPaths(mut Vector<String> inputs, in Path path, in b8 resolveRelativePaths);
+extern b8 ReadAssetInputPaths(mut Vector<String> inputs, const Path path, const b8 resolveRelativePaths);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -2,94 +2,94 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<T> ParseOptionText<T>(in StringView value, in Span<T> options, in auto optionText);
+extern Expected<T> ParseOptionText<T>(const StringView value, const Span<T> options, const auto optionText);
 
-extern void AppendAsciiUpperIdentifier(in StringView text, in auto fallback, mut auto output);
+extern void AppendAsciiUpperIdentifier(const StringView text, const auto fallback, mut auto output);
 
-extern void AppendUnderscoreSeparatedPascalIdentifier(in StringView text, in auto fallback, mut auto output);
+extern void AppendUnderscoreSeparatedPascalIdentifier(const StringView text, const auto fallback, mut auto output);
 
-extern void AppendCamelToSnakeCase(mut String a0, in StringView a1);
+extern void AppendCamelToSnakeCase(mut String a0, const StringView a1);
 
-extern void AppendDepfileEscapedPath(in StringView a0, mut String a1);
+extern void AppendDepfileEscapedPath(const StringView a0, mut String a1);
 
-extern void AppendPascalCaseIdentifierSegment(in StringView a0, mut String a1);
+extern void AppendPascalCaseIdentifierSegment(const StringView a0, mut String a1);
 
-extern void AppendTextDiscardCrAndExpandLf(mut String a0, in StringView a1);
+extern void AppendTextDiscardCrAndExpandLf(mut String a0, const StringView a1);
 
-extern StringView BoolToYesNoText(in b8 a0);
+extern StringView BoolToYesNoText(const b8 a0);
 
 extern void CanonicalizeTextInPlace(mut String a0);
 
 extern void CollapseCrLfInPlace(mut String a0);
 
 [cpp_name("::ContainsAsciiIgnoreCase<char>")]
-extern b8 ContainsAsciiIgnoreCase(in StringView a0, in StringView a1);
+extern b8 ContainsAsciiIgnoreCase(const StringView a0, const StringView a1);
 
 [cpp_name("::CountBareLineFeeds<char>")]
-extern usize CountBareLineFeeds(in StringView a0);
+extern usize CountBareLineFeeds(const StringView a0);
 
 [cpp_name("::EqualsAsciiIgnoreCase<char>")]
-extern b8 EqualsAsciiIgnoreCase(in StringView a0, in StringView a1);
+extern b8 EqualsAsciiIgnoreCase(const StringView a0, const StringView a1);
 
-extern StringView ErrorCodeCategoryName(in ErrorCode error);
+extern StringView ErrorCodeCategoryName(const ErrorCode error);
 
-extern String ErrorCodeMessage(in ErrorCode a0);
+extern String ErrorCodeMessage(const ErrorCode a0);
 
-extern StringView ExtractLeadingIdentifier(in StringView a0);
+extern StringView ExtractLeadingIdentifier(const StringView a0);
 
-extern b8 FitsFixedText(in StringView a0, in isize a1);
+extern b8 FitsFixedText(const StringView a0, const isize a1);
 
-extern b8 HasEmbeddedNull(in StringView a0);
+extern b8 HasEmbeddedNull(const StringView a0);
 
 [cpp_name("::HasLineBreak<char>")]
-extern b8 HasLineBreak(in StringView a0);
+extern b8 HasLineBreak(const StringView a0);
 
-extern u32 HexDigitValue(in isize a0);
+extern u32 HexDigitValue(const isize a0);
 
-extern b8 IsAsciiAlpha(in isize a0);
+extern b8 IsAsciiAlpha(const isize a0);
 
-extern b8 IsAsciiAlphaNumeric(in isize a0);
+extern b8 IsAsciiAlphaNumeric(const isize a0);
 
-extern b8 IsAsciiDigit(in isize a0);
+extern b8 IsAsciiDigit(const isize a0);
 
 [cpp_name("::IsAsciiIdentifier<char>")]
-extern b8 IsAsciiIdentifier(in StringView a0);
+extern b8 IsAsciiIdentifier(const StringView a0);
 
-extern b8 IsAsciiIdentifierChar(in isize a0);
+extern b8 IsAsciiIdentifierChar(const isize a0);
 
-extern b8 IsAsciiIdentifierStart(in isize a0);
+extern b8 IsAsciiIdentifierStart(const isize a0);
 
-extern b8 IsAsciiLower(in isize a0);
+extern b8 IsAsciiLower(const isize a0);
 
-extern b8 IsAsciiPunctuation(in isize a0);
+extern b8 IsAsciiPunctuation(const isize a0);
 
-extern b8 IsAsciiUpper(in isize a0);
+extern b8 IsAsciiUpper(const isize a0);
 
-extern b8 IsBinaryDigit(in isize a0);
+extern b8 IsBinaryDigit(const isize a0);
 
-extern b8 IsEscapedQuoteAt(in StringView a0, in isize a1);
+extern b8 IsEscapedQuoteAt(const StringView a0, const isize a1);
 
-extern b8 IsHexDigit(in isize a0);
+extern b8 IsHexDigit(const isize a0);
 
-extern b8 IsOctalDigit(in isize a0);
+extern b8 IsOctalDigit(const isize a0);
 
-extern b8 IsRelativeSlashPathWithoutDotSegments(in StringView a0);
+extern b8 IsRelativeSlashPathWithoutDotSegments(const StringView a0);
 
-extern b8 IsUnicodeWhitespace(in isize a0);
+extern b8 IsUnicodeWhitespace(const isize a0);
 
-extern String JoinWithSingleSlash(in StringView a0, in StringView a1);
+extern String JoinWithSingleSlash(const StringView a0, const StringView a1);
 
-extern Expected<StringView> ReadCommaOrSpaceDelimitedToken(in StringView a0, mut usize a1);
+extern Expected<StringView> ReadCommaOrSpaceDelimitedToken(const StringView a0, mut usize a1);
 
-extern StringView StripMatchingTrailingByte(in StringView a0, in isize a1, in isize a2);
+extern StringView StripMatchingTrailingByte(const StringView a0, const isize a1, const isize a2);
 
-extern u8 ToAsciiLowerByte(in isize a0);
+extern u8 ToAsciiLowerByte(const isize a0);
 
 [cpp_name("::TruncateView<char>")]
-extern StringView TruncateView(in StringView a0, in isize a1);
+extern StringView TruncateView(const StringView a0, const isize a1);
 
 
-extern usize TextSubviewOffset(in StringView text, in StringView part);
+extern usize TextSubviewOffset(const StringView text, const StringView part);
 
 [cpp_header("<global/text_replacements.h>"), cpp_name("::ApplyTextReplacements")]
 extern void ApplyTextReplacements<T>(mut Vector<T> replacements, mut String source);

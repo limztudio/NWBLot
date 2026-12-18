@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-DeferredBindlessResourceSlots NwbLoadDeferredBindlessResources(in GpuConstant<DeferredBindlessResourceSlots> slots){
+DeferredBindlessResourceSlots NwbLoadDeferredBindlessResources(const GpuConstant<DeferredBindlessResourceSlots> slots){
     return slots.loadUniform();
 }
 

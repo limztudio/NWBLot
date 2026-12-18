@@ -10,11 +10,11 @@
 
 
 void ComputeRangeSolverIterations(
-    in PhysicsWorld world,
-    in Span<BodySim> sims,
-    in Span<u32> bodyIndices,
-    in usize bodyStart,
-    in usize bodyEnd,
+    const PhysicsWorld world,
+    const Span<BodySim> sims,
+    const Span<u32> bodyIndices,
+    const usize bodyStart,
+    const usize bodyEnd,
     mut u32 outVelIters,
     mut u32 outProjIters,
     mut u32 outContactPosIters
@@ -27,7 +27,7 @@ void ComputeRangeSolverIterations(
     for(usize bi = bodyStart; bi < bodyEnd; ++bi){
         const u32 awakeIdx = bodyIndices[bi];
         const u32 bodyId = sims[awakeIdx].bodyId;
-        in Body b = world.m_bodies[bodyId];
+        const Body b = world.m_bodies[bodyId];
         if(cast<u32>(b.minVelocityIterations) > outVelIters)
             outVelIters = cast<u32>(b.minVelocityIterations);
         if(cast<u32>(b.minPositionIterations) > outProjIters)
@@ -47,30 +47,30 @@ void SolveSingleComponentBatchCpu(
     mut Span<JointConstraintStepCache> jointCaches,
     mut Span<JointExtraData> jointExtraData,
     mut CpuBucketSolverScratch bucketScratch,
-    in Span<u32> compBodyIndices,
-    in u32 bodyStart,
-    in u32 bodyEnd,
-    in Span<CpuContactSlotRef> compContactSlots,
-    in u32 contactStart,
-    in u32 contactEnd,
-    in Span<u32> compJointIndices,
-    in u32 jointStart,
-    in u32 jointEnd,
-    in VectorSingle gravity,
-    in u32 subStepCount,
-    in f32 dt,
-    in f32 h,
-    in f32 invH,
-    in f32 maxLinVel,
-    in f32 restThresh,
-    in f32 hitThresh,
-    in b8 enableWarmStarting,
-    in b8 contactCachesPrebuilt,
-    in b8 checkHitEvents,
-    in b8 checkBreakJoints,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride
+    const Span<u32> compBodyIndices,
+    const u32 bodyStart,
+    const u32 bodyEnd,
+    const Span<CpuContactSlotRef> compContactSlots,
+    const u32 contactStart,
+    const u32 contactEnd,
+    const Span<u32> compJointIndices,
+    const u32 jointStart,
+    const u32 jointEnd,
+    const VectorSingle gravity,
+    const u32 subStepCount,
+    const f32 dt,
+    const f32 h,
+    const f32 invH,
+    const f32 maxLinVel,
+    const f32 restThresh,
+    const f32 hitThresh,
+    const b8 enableWarmStarting,
+    const b8 contactCachesPrebuilt,
+    const b8 checkHitEvents,
+    const b8 checkBreakJoints,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride
 ){
     if(!contactCachesPrebuilt){
         for(u32 ci = contactStart; ci < contactEnd; ++ci){
@@ -255,9 +255,9 @@ void SolveSingleComponentBatchCpu(
 }
 
 void GatherJointAwakeDynamicIndices(
-    in JointConstraint jc,
-    in Span<BodyState> statesView,
-    in u32 dynBit,
+    const JointConstraint jc,
+    const Span<BodyState> statesView,
+    const u32 dynBit,
     mut Array<u32, 4u> outIndices,
     mut u32 outCount
 ){
@@ -292,13 +292,13 @@ void GatherJointAwakeDynamicIndices(
 }
 
 void RecordComponentCrossIslandEdge(
-    in PhysicsWorld world,
-    in Span<BodySim> simsView,
-    in Span<BodyState> statesView,
-    in u32 dynBit,
-    in u32 idxA,
-    in u32 idxB,
-    in usize awakeIslandCount,
+    const PhysicsWorld world,
+    const Span<BodySim> simsView,
+    const Span<BodyState> statesView,
+    const u32 dynBit,
+    const u32 idxA,
+    const u32 idxB,
+    const usize awakeIslandCount,
     mut b8 canTryIslandFastPath,
     mut Vector<u64> crossIslandEdges
 ){
@@ -312,14 +312,14 @@ void RecordComponentCrossIslandEdge(
         dynB = (statesView[idxB].flags() & dynBit) != 0u;
     if(!(dynA && dynB))
         return;
-    in Body bA = world.m_bodies[simsView[idxA].bodyId];
-    in Body bB = world.m_bodies[simsView[idxB].bodyId];
+    const Body bA = world.m_bodies[simsView[idxA].bodyId];
+    const Body bB = world.m_bodies[simsView[idxB].bodyId];
     if(bA.islandId >= world.m_islands.size() || bB.islandId >= world.m_islands.size()){
         canTryIslandFastPath = false;
     }
     else if(bA.islandId != bB.islandId){
-        in Island islA = world.m_islands[bA.islandId];
-        in Island islB = world.m_islands[bB.islandId];
+        const Island islA = world.m_islands[bA.islandId];
+        const Island islB = world.m_islands[bB.islandId];
         if(
             !islA.alive || islA.setIndex != s_AwakeSetIndex || islA.localIndex >= awakeIslandCount
             || !islB.alive || islB.setIndex != s_AwakeSetIndex || islB.localIndex >= awakeIslandCount
@@ -331,18 +331,18 @@ void RecordComponentCrossIslandEdge(
 }
 
 b8 DispatchComponentBatchBucketsCpu(
-    in Span<u32> bodyOffSpan,
-    in Span<u32> bodyIdxSpan,
-    in Span<u32> contactOffSpan,
-    in Span<CpuContactSlotRef> contactSlotSpan,
-    in Span<u32> jointOffSpan,
-    in Span<u32> jointIdxSpan,
-    in Span<u32> kinAwakeSpan,
-    in Vector<Vector<usize>> buckets,
-    in usize bucketCount,
-    in f32 dt,
-    in u32 subStepCount,
-    in b8 contactCachesPrebuilt,
+    const Span<u32> bodyOffSpan,
+    const Span<u32> bodyIdxSpan,
+    const Span<u32> contactOffSpan,
+    const Span<CpuContactSlotRef> contactSlotSpan,
+    const Span<u32> jointOffSpan,
+    const Span<u32> jointIdxSpan,
+    const Span<u32> kinAwakeSpan,
+    const Vector<Vector<usize>> buckets,
+    const usize bucketCount,
+    const f32 dt,
+    const u32 subStepCount,
+    const b8 contactCachesPrebuilt,
     mut PhysicsWorld world,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
     mut Vector<JointConstraint> jointConstraints
@@ -387,7 +387,7 @@ b8 DispatchComponentBatchBucketsCpu(
     mut Span<JointExtraData> jointExtraSpan(world.m_jointExtraData);
     mut Span<CpuBucketSolverScratch> bucketScratchesSpan(bucketScratches);
     parallel_for(usize bucketIdx = 0u; bucketIdx < bucketCount; ++bucketIdx){
-        in Vector<usize> compIds = bucketSpan[bucketIdx];
+        const Vector<usize> compIds = bucketSpan[bucketIdx];
         mut CpuBucketSolverScratch bScratch = bucketScratchesSpan[bucketIdx];
         for(usize k = 0u; k < compIds.size(); ++k){
             const usize ci = compIds[k];
@@ -437,10 +437,10 @@ b8 DispatchComponentBatchBucketsCpu(
 }
 
 b8 TrySolvePartitionComponentsParallelCpu(
-    in Vector<u32> awakeIndices,
-    in f32 dt,
-    in u32 subStepCount,
-    in b8 contactCachesPrebuilt,
+    const Vector<u32> awakeIndices,
+    const f32 dt,
+    const u32 subStepCount,
+    const b8 contactCachesPrebuilt,
     mut PhysicsWorld world,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
     mut Vector<JointConstraint> jointConstraints
@@ -459,7 +459,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     if(bodyCount == totalAwake && awakeIslandCount == 1u){
         const u32 singleIslandId = world.m_solverSets[s_AwakeSetIndex].islands[0u];
         if(singleIslandId < world.m_islands.size()){
-            in Island singleIsl = world.m_islands[singleIslandId];
+            const Island singleIsl = world.m_islands[singleIslandId];
             if(singleIsl.alive && singleIsl.setIndex == s_AwakeSetIndex && singleIsl.bodies.size() == totalAwake && singleIsl.constraintRemoveCount == 0u)
                 return false;
         }
@@ -475,7 +475,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     dynAwakeIndices.reserve(bodyCount);
 
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-    in Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
+    const Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
     for(usize i = 0u; i < bodyCount; ++i){
         const u32 awakeIdx = awakeIndices[i];
         if(awakeIdx >= totalAwake)
@@ -493,16 +493,16 @@ b8 TrySolvePartitionComponentsParallelCpu(
     if(dynCount < 2u)
         return false;
 
-    in Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
     b8 canTryIslandFastPath = (bodyCount == totalAwake && awakeIslandCount >= 2u);
     mut Vector<u64> crossIslandEdges = world.m_cpuScratch.parCrossIslandEdges;
     crossIslandEdges.clear();
     usize totalContacts = 0u;
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Vector<ContactConstraint> cons = colorConstraints[c];
+        const Vector<ContactConstraint> cons = colorConstraints[c];
         totalContacts += cons.size();
         for(usize idx = 0u; idx < cons.size(); ++idx){
-            in ContactConstraint cc = cons[idx];
+            const ContactConstraint cc = cons[idx];
             if(cc.pointCount == 0u)
                 continue;
             RecordComponentCrossIslandEdge(world, simsView, statesView, dynBit, cc.indexA, cc.indexB, awakeIslandCount, canTryIslandFastPath, crossIslandEdges);
@@ -510,7 +510,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     }
 
     for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
-        in JointConstraint jc = jointConstraints[ji];
+        const JointConstraint jc = jointConstraints[ji];
         Array<u32, 4u> jIndices;
         u32 jIdxCount = 0u;
         GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
@@ -552,7 +552,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
                 canTryIslandFastPath = false;
                 break;
             }
-            in Island isl = world.m_islands[islId];
+            const Island isl = world.m_islands[islId];
             if(!isl.alive || isl.setIndex != s_AwakeSetIndex || isl.localIndex >= awakeIslandCount){
                 canTryIslandFastPath = false;
                 break;
@@ -580,9 +580,9 @@ b8 TrySolvePartitionComponentsParallelCpu(
             dsuParents[i] = cast<u32>(i);
 
         for(usize c = 0u; c < s_GraphColorCount; ++c){
-            in Vector<ContactConstraint> cons = colorConstraints[c];
+            const Vector<ContactConstraint> cons = colorConstraints[c];
             for(usize idx = 0u; idx < cons.size(); ++idx){
-                in ContactConstraint cc = cons[idx];
+                const ContactConstraint cc = cons[idx];
                 if(cc.pointCount == 0u)
                     continue;
                 const u32 idxA = cc.indexA;
@@ -597,7 +597,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
         }
 
         for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
-            in JointConstraint jc = jointConstraints[ji];
+            const JointConstraint jc = jointConstraints[ji];
             Array<u32, 4u> jIndices;
             u32 jIdxCount = 0u;
             GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
@@ -662,9 +662,9 @@ b8 TrySolvePartitionComponentsParallelCpu(
     compContactOffsets.clear();
     compContactOffsets.resize(compCount + 1u, 0u);
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Vector<ContactConstraint> cons = colorConstraints[c];
+        const Vector<ContactConstraint> cons = colorConstraints[c];
         for(usize idx = 0u; idx < cons.size(); ++idx){
-            in ContactConstraint cc = cons[idx];
+            const ContactConstraint cc = cons[idx];
             if(cc.pointCount == 0u)
                 continue;
             u32 loc = s_NullIndex;
@@ -708,7 +708,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     compJointOffsets.clear();
     compJointOffsets.resize(compCount + 1u, 0u);
     for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
-        in JointConstraint jc = jointConstraints[ji];
+        const JointConstraint jc = jointConstraints[ji];
         Array<u32, 4u> jIndices;
         u32 jIdxCount = 0u;
         GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
@@ -780,10 +780,10 @@ b8 TrySolvePartitionComponentsParallelCpu(
 }
 
 b8 SolvePartitionSubStepsCpuImpl(
-    in Vector<u32> awakeIndices,
-    in f32 dt,
-    in u32 subStepCount,
-    in b8 contactCachesPrebuilt,
+    const Vector<u32> awakeIndices,
+    const f32 dt,
+    const u32 subStepCount,
+    const b8 contactCachesPrebuilt,
     mut PhysicsWorld world,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
     mut Vector<JointConstraint> jointConstraints

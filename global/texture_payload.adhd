@@ -98,51 +98,51 @@ extern class TexturePayloadMipLevelBinary{
 
 
 [cpp_name("::TextureFormat::AlphaModeText")]
-extern StringView AlphaModeText(in TextureAlphaMode a0);
+extern StringView AlphaModeText(const TextureAlphaMode a0);
 
 [cpp_name("::TextureFormat::CollectMipChainLayout")]
-extern b8 CollectMipChainLayout(in TexturePayloadFormat format, in TexturePayloadDimension dimension, in u32 width, in u32 height, in u32 depth, mut Vector<TextureMipLevelLayout> output, mut TextureMipChainLayoutError error);
+extern b8 CollectMipChainLayout(const TexturePayloadFormat format, const TexturePayloadDimension dimension, const u32 width, const u32 height, const u32 depth, mut Vector<TextureMipLevelLayout> output, mut TextureMipChainLayoutError error);
 
 [cpp_name("::TextureFormat::ComputeCompleteMipCount")]
-extern Expected<u32> ComputeCompleteMipCount(in TexturePayloadDimension a0, in isize a1, in isize a2, in isize a3);
+extern Expected<u32> ComputeCompleteMipCount(const TexturePayloadDimension a0, const isize a1, const isize a2, const isize a3);
 
 [cpp_name("::TextureFormat::ComputeExpectedPayloadByteCount")]
-extern Expected<u64> ComputeExpectedPayloadByteCount(in isize a0, in auto a1);
+extern Expected<u64> ComputeExpectedPayloadByteCount(const isize a0, const auto a1);
 
 [cpp_name("::TextureFormat::ComputeMipPlaneBlockLayout")]
-extern Expected<TextureMipPlaneBlockLayout> ComputeMipPlaneBlockLayout(in auto a0, in isize a1, in isize a2);
+extern Expected<TextureMipPlaneBlockLayout> ComputeMipPlaneBlockLayout(const auto a0, const isize a1, const isize a2);
 
 [cpp_name("::TextureFormat::ComputeMipSliceCount")]
-extern Expected<u32> ComputeMipSliceCount(in TexturePayloadDimension a0, in isize a1);
+extern Expected<u32> ComputeMipSliceCount(const TexturePayloadDimension a0, const isize a1);
 
 [cpp_name("::TextureFormat::DimensionText")]
-extern StringView DimensionText(in TexturePayloadDimension a0);
+extern StringView DimensionText(const TexturePayloadDimension a0);
 
-extern b8 IsHdrTexturePayloadFormat(in TexturePayloadFormat a0);
+extern b8 IsHdrTexturePayloadFormat(const TexturePayloadFormat a0);
 
 [cpp_name("::TextureFormat::IsValidTextureAlphaConstant")]
-extern b8 IsValidTextureAlphaConstant(in auto a0, in isize a1);
+extern b8 IsValidTextureAlphaConstant(const auto a0, const isize a1);
 
-extern b8 IsValidTextureAlphaMode(in TextureAlphaMode a0);
+extern b8 IsValidTextureAlphaMode(const TextureAlphaMode a0);
 
 [cpp_name("::TextureFormat::IsValidTextureAlphaTransport")]
-extern b8 IsValidTextureAlphaTransport(in auto a0, in auto a1);
+extern b8 IsValidTextureAlphaTransport(const auto a0, const auto a1);
 
 [cpp_name("::TextureFormat::IsValidTextureDescriptor")]
-extern b8 IsValidTextureDescriptor(in TexturePayloadFormat a0, in TexturePayloadDimension a1, in isize a2, in isize a3, in isize a4, in TextureAlphaMode a5, in isize a6);
+extern b8 IsValidTextureDescriptor(const TexturePayloadFormat a0, const TexturePayloadDimension a1, const isize a2, const isize a3, const isize a4, const TextureAlphaMode a5, const isize a6);
 
-extern b8 IsValidTextureDimension(in TexturePayloadDimension a0);
+extern b8 IsValidTextureDimension(const TexturePayloadDimension a0);
 
-extern b8 IsValidTexturePayloadFormat(in TexturePayloadFormat a0);
+extern b8 IsValidTexturePayloadFormat(const TexturePayloadFormat a0);
 
 [cpp_name("::TextureFormat::IsValidTextureResolution")]
-extern b8 IsValidTextureResolution(in TexturePayloadDimension a0, in isize a1, in isize a2, in isize a3);
+extern b8 IsValidTextureResolution(const TexturePayloadDimension a0, const isize a1, const isize a2, const isize a3);
 
 [cpp_name("::TextureFormat::NextMipExtent")]
-extern u32 NextMipExtent(in isize a0);
+extern u32 NextMipExtent(const isize a0);
 
 [cpp_name("::TextureFormat::PayloadFormatText")]
-extern StringView PayloadFormatText(in TexturePayloadFormat a0);
+extern StringView PayloadFormatText(const TexturePayloadFormat a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

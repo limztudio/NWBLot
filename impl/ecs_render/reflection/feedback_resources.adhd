@@ -33,10 +33,10 @@ class RendererReflectionFeedback : NoCopy{
 
     public RendererReflectionFeedback(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
     public void invalidateResources();
-    public b8 prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, in b8 enabled);
-    public ReflectionFeedbackSnapshot snapshot(in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in b8 enabled, in u64 graphicsFrameIndex)const;
+    public b8 prepareResources(const u32 width, const u32 height, const ReflectionSettings settings, const b8 enabled);
+    public ReflectionFeedbackSnapshot snapshot(const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const b8 enabled, const u64 graphicsFrameIndex)const;
     private void releaseBuffers();
-    private Expected<ReflectionFeedbackBinding> prepareBank(mut GpuDescriptorTracker descriptors, in u32 byteCount, in Name name);
+    private Expected<ReflectionFeedbackBinding> prepareBank(mut GpuDescriptorTracker descriptors, const u32 byteCount, const Name name);
 }
 
 

@@ -37,11 +37,11 @@ const u32 s_ShadowUpsampleMaxTileTexels = s_ShadowUpsampleMaxTileSide * s_Shadow
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbShadowUpsampleAnyNonLit(in VectorHalf vis){
+b8 NwbShadowUpsampleAnyNonLit(const VectorHalf vis){
     return Any(vis != VectorHalf(1.0h));
 }
 
-i32x2u NwbShadowUpsampleTileTap(in u32 index, in i32x2u tileExtent, in i32x2u minGroupBase, in i32 maxHw, in i32 maxHh){
+i32x2u NwbShadowUpsampleTileTap(const u32 index, const i32x2u tileExtent, const i32x2u minGroupBase, const i32 maxHw, const i32 maxHh){
     const i32 tileOffX = cast<i32>(index % cast<u32>(tileExtent.x));
     const i32 tileOffY = cast<i32>(index / cast<u32>(tileExtent.x));
     return i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
@@ -49,9 +49,9 @@ i32x2u NwbShadowUpsampleTileTap(in u32 index, in i32x2u tileExtent, in i32x2u mi
 
 void NwbShadowUpsampleStoreLit(
     mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    in u32x2u pixel,
-    in u32 slot,
-    in u32 fold
+    const u32x2u pixel,
+    const u32 slot,
+    const u32 fold
 ){
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
     if(fold == 0u)
@@ -61,10 +61,10 @@ void NwbShadowUpsampleStoreLit(
 
 void NwbShadowUpsampleStore(
     mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    in u32x2u pixel,
-    in u32 slot,
-    in u32 fold,
-    in VectorSingle result
+    const u32x2u pixel,
+    const u32 slot,
+    const u32 fold,
+    const VectorSingle result
 ){
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
     if(fold == 0u){
@@ -87,18 +87,18 @@ void NwbShadowUpsampleStore(
 
 #if NWB_SHADOW_RESOLVE_CHANNELS == 4
 void NwbShadowUpsampleLoadCombinedSlot(
-    in GpuTexture2DArray<f32x4> inputColor,
-    in GpuTexture2DArray<f32x4> opaqueInputColor,
-    in u32 slot,
-    in u32 visBase,
-    in i32x2u tileExtent,
-    in i32x2u minGroupBase,
-    in i32 maxHw,
-    in i32 maxHh,
-    in u32 tileTexels,
-    in u32 lane,
-    in u32 threadCount,
-    in b8 singleWaveTile,
+    const GpuTexture2DArray<f32x4> inputColor,
+    const GpuTexture2DArray<f32x4> opaqueInputColor,
+    const u32 slot,
+    const u32 visBase,
+    const i32x2u tileExtent,
+    const i32x2u minGroupBase,
+    const i32 maxHw,
+    const i32 maxHh,
+    const u32 tileTexels,
+    const u32 lane,
+    const u32 threadCount,
+    const b8 singleWaveTile,
     mut VectorHalf resolvedAnchor,
     mut b8 nonUniform
 ){
@@ -189,12 +189,12 @@ void NwbShadowUpsampleLoadCombinedSlot(
 }
 
 VectorSingle NwbShadowUpsampleEvalGuidedCombined(
-    in u32 visBase,
-    in i32x2u relBase,
-    in i32 tileWidth,
-    in u32 tapMask,
-    in b8 hasGuidedTaps,
-    in Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients
+    const u32 visBase,
+    const i32x2u relBase,
+    const i32 tileWidth,
+    const u32 tapMask,
+    const b8 hasGuidedTaps,
+    const Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients
 ){
     VectorSingle result = VectorSingle(1.0f);
     if(tapMask != 0u){
@@ -223,19 +223,19 @@ VectorSingle NwbShadowUpsampleEvalGuidedCombined(
 }
 
 void NwbShadowGuidedUpsampleRun(
-    in NwbShadowResolveParams params,
-    in GpuTexture2D<f32x4> geometry,
-    in GpuTexture2D<f32x4> depth,
-    in GpuTexture2D<f32x4> worldPosition,
-    in GpuTexture2D<f32x4> normal,
-    in GpuTexture2DArray<f32x4> inputColor,
-    in GpuTexture2DArray<f32x4> opaqueInputColor,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in u32x3u dispatchThreadID,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
-    in u32 slotStart,
-    in u32 slotEnd,
+    const NwbShadowResolveParams params,
+    const GpuTexture2D<f32x4> geometry,
+    const GpuTexture2D<f32x4> depth,
+    const GpuTexture2D<f32x4> worldPosition,
+    const GpuTexture2D<f32x4> normal,
+    const GpuTexture2DArray<f32x4> inputColor,
+    const GpuTexture2DArray<f32x4> opaqueInputColor,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const u32x3u dispatchThreadID,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
+    const u32 slotStart,
+    const u32 slotEnd,
     mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
     const u32 groupSpan = s_ShaderShadowResolveGroupSize * 2u;
@@ -601,18 +601,18 @@ void NwbShadowGuidedUpsampleRun(
 }
 #else
 void NwbShadowGuidedUpsampleRun(
-    in NwbShadowResolveParams params,
-    in GpuTexture2D<f32x4> geometry,
-    in GpuTexture2D<f32x4> depth,
-    in GpuTexture2D<f32x4> worldPosition,
-    in GpuTexture2D<f32x4> normal,
-    in GpuTexture2DArray<f32x4> inputColor,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in u32x3u dispatchThreadID,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
-    in u32 slotStart,
-    in u32 slotEnd,
+    const NwbShadowResolveParams params,
+    const GpuTexture2D<f32x4> geometry,
+    const GpuTexture2D<f32x4> depth,
+    const GpuTexture2D<f32x4> worldPosition,
+    const GpuTexture2D<f32x4> normal,
+    const GpuTexture2DArray<f32x4> inputColor,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const u32x3u dispatchThreadID,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
+    const u32 slotStart,
+    const u32 slotEnd,
     mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

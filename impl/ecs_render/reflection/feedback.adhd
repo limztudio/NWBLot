@@ -29,9 +29,9 @@ class ReflectionFeedbackState : NoCopy{
     private b8 m_resourcesChanged = false;
     private b8 m_quarantined = false;
 
-    public ReflectionFeedbackState(in u16 deviceGeneration){ this.m_deviceGeneration = deviceGeneration; }
+    public ReflectionFeedbackState(const u16 deviceGeneration){ this.m_deviceGeneration = deviceGeneration; }
 
-    public void reset(in u16 deviceGeneration){
+    public void reset(const u16 deviceGeneration){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         ++this.m_generation;
@@ -48,7 +48,7 @@ class ReflectionFeedbackState : NoCopy{
         this.m_resourcesChanged = true;
         this.m_quarantined = false;
     }
-    public ReflectionFeedbackPlan plan(in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in b8 enabled, in u64 graphicsFrameIndex){
+    public ReflectionFeedbackPlan plan(const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const b8 enabled, const u64 graphicsFrameIndex){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         const u64 sequence = this.m_nextSequence;
@@ -74,7 +74,7 @@ class ReflectionFeedbackState : NoCopy{
             this.m_quarantined
         );
     }
-    public b8 reserve(in ReflectionFeedbackPlan plan){
+    public b8 reserve(const ReflectionFeedbackPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(!CanReserveReflectionFeedbackPlan(this.m_quarantined, this.m_deviceGeneration, this.m_reservedSequence, this.m_generation, this.m_acceptedSequence, plan))
@@ -82,13 +82,13 @@ class ReflectionFeedbackState : NoCopy{
         this.m_reservedSequence = plan.sequence;
         return true;
     }
-    public void discard(in ReflectionFeedbackPlan plan){
+    public void discard(const ReflectionFeedbackPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(plan.generation == this.m_generation && plan.sequence == this.m_reservedSequence)
             this.m_reservedSequence = 0u;
     }
-    public b8 accept(in ReflectionFeedbackPlan plan, in QueueSubmissionToken token, in b8 hardwareReady){
+    public b8 accept(const ReflectionFeedbackPlan plan, const QueueSubmissionToken token, const b8 hardwareReady){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(plan.generation != this.m_generation || plan.sequence != this.m_reservedSequence)
@@ -124,14 +124,14 @@ class ReflectionFeedbackReservation : MoveOnly{
     private PlanReservation<ReflectionFeedbackControlHandle, ReflectionFeedbackPlan> m_lease;
 
     public ReflectionFeedbackReservation(){}
-    public ReflectionFeedbackReservation(in ReflectionFeedbackControlHandle control, in ReflectionFeedbackPlan plan){
+    public ReflectionFeedbackReservation(const ReflectionFeedbackControlHandle control, const ReflectionFeedbackPlan plan){
         this.m_lease = PlanReservation<ReflectionFeedbackControlHandle, ReflectionFeedbackPlan>(control, plan);
     }
 
     public b8 valid()const{ return this.m_lease.valid(); }
     public void discard(){ this.m_lease.discard(); }
 
-    public void accept(in QueueSubmissionToken token, in b8 hardwareReady){
+    public void accept(const QueueSubmissionToken token, const b8 hardwareReady){
         if(!this.m_lease.valid())
             return;
         const ReflectionFeedbackControlHandle control = this.m_lease.control();

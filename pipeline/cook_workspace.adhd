@@ -32,21 +32,21 @@ extern class CookInputSelectionError{
 };
 
 [cpp_name("::NWB::Pipeline::ResolveCookRootEntries")]
-extern Expected<Vector<T>> ResolveCookRootEntries<T>(in Path repo, in Vector<String> inputs, in b8 infer, in AssetRootDuplicatePolicy policy, in Func<64u, void(in StringView, in b8)> onError);
+extern Expected<Vector<T>> ResolveCookRootEntries<T>(const Path repo, const Vector<String> inputs, const b8 infer, const AssetRootDuplicatePolicy policy, const Func<64u, void(const StringView, const b8)> onError);
 
 [cpp_name("::NWB::Pipeline::CookFileCatalog")]
 extern class CookFileCatalog{
     CookResolvedPaths paths;
     Vector<DiscoveredNwbFile> files;
-    void setRepoRoot(in Path repo);
-    void setOutputDirectory(in Path directory);
-    void setCacheDirectory(in Path directory);
-    void appendRoot(in Path path, in StringView name);
-    b8 discover(in StringView extension);
-    b8 select(in Vector<String> inputs, in Func<64u, void(in CookInputSelectionError)> onError, mut Vector<u8> selected, mut Vector<usize> order)const;
-    b8 selectMask(in Vector<String> inputs, in Func<64u, void(in CookInputSelectionError)> onError, mut Vector<u8> selected)const;
+    void setRepoRoot(const Path repo);
+    void setOutputDirectory(const Path directory);
+    void setCacheDirectory(const Path directory);
+    void appendRoot(const Path path, const StringView name);
+    b8 discover(const StringView extension);
+    b8 select(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected, mut Vector<usize> order)const;
+    b8 selectMask(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected)const;
     void replace(mut CookFileCatalog source);
-    void compact(in Span<u8> selected);
+    void compact(const Span<u8> selected);
 };
 
 

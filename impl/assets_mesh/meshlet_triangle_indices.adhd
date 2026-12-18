@@ -19,7 +19,7 @@ class DecodedMeshletTriangle{
     public Array<u32, 3u> colors;
 }
 
-void ForEachDecodedMeshletTriangle<Fn>(in Mesh payload, mut copy Fn onTriangle){
+void ForEachDecodedMeshletTriangle<Fn>(const Mesh payload, mut copy Fn onTriangle){
     const usize srcPosCount = payload.positionStream().size();
     const Span<MeshletDesc> meshlets(payload.meshlets());
     const Span<MeshletLocalVertexRef> localVertRefs(payload.meshletLocalVertexRefs());
@@ -30,7 +30,7 @@ void ForEachDecodedMeshletTriangle<Fn>(in Mesh payload, mut copy Fn onTriangle){
         return;
 
     for(usize mIdx = 0u; mIdx < meshlets.size(); ++mIdx){
-        in MeshletDesc m = meshlets[mIdx];
+        const MeshletDesc m = meshlets[mIdx];
         const Expected<MeshletPositionRefEncodingLayout> posLayout = TryBuildMeshletPositionRefEncodingLayout(m, false);
         if(!posLayout.has_value())
             continue;
@@ -91,9 +91,9 @@ void ForEachDecodedMeshletTriangle<Fn>(in Mesh payload, mut copy Fn onTriangle){
 }
 
 u32 CountMeshletTriangleMissingVertices(
-    in MeshletTriangleData triangle,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp
+    const MeshletTriangleData triangle,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp
 ){
     const u32 v0 = triangle.vertexRefs[0u];
     const u32 v1 = triangle.vertexRefs[1u];
@@ -137,13 +137,13 @@ class RuntimeMeshletBuildScratch{
 }
 
 b8 BuildIndexedRuntimeMeshlets(
-    in StringView metaKind,
-    in StringView contextName,
-    in StringView logLabel,
-    in Span<f32x3u> positions,
-    in Span<f16x4u> normals,
-    in Span<f32x2u> uv0,
-    in Span<u32> indices,
+    const StringView metaKind,
+    const StringView contextName,
+    const StringView logLabel,
+    const Span<f32x3u> positions,
+    const Span<f16x4u> normals,
+    const Span<f32x2u> uv0,
+    const Span<u32> indices,
     mut RuntimeMeshletBuildScratch scratch,
     mut Vector<MeshletDesc> outMeshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
@@ -358,7 +358,7 @@ b8 BuildIndexedRuntimeMeshlets(
         scratch.meshletAttributeStreamRefs,
         false,
         unpackedMeshlets,
-        lambda[in logLabel](in usize meshletIndex, in auto reason) -> b8{
+        lambda[const logLabel](const usize meshletIndex, const auto reason) -> b8{
             error("{}: runtime meshlet {} {}", logLabel, meshletIndex, reason);
             return false;
         },
@@ -372,7 +372,7 @@ b8 BuildIndexedRuntimeMeshlets(
     outTriangleIndices.resize(cornerTotal);
     outTriangleAttributes.resize(cornerTotal);
     for(usize meshletIndex = 0u; meshletIndex < outMeshlets.size(); ++meshletIndex){
-        in MeshletDesc meshlet = outMeshlets[meshletIndex];
+        const MeshletDesc meshlet = outMeshlets[meshletIndex];
         const usize posRefBase = cast<usize>(outPositionRefElementOffsets[meshletIndex]);
         const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
         for(u32 primitive = 0u; primitive < primitiveCount; ++primitive){
@@ -401,11 +401,11 @@ b8 BuildIndexedRuntimeMeshlets(
 
 
 Expected<Vector<u32>> BuildMeshletTriangleIndices(
-    in Span<MeshletDesc> meshlets,
-    in Span<MeshletLocalVertexRef> localVertexRefs,
-    in Span<u8> positionRefDeltas,
-    in Span<u8> primitiveIndices,
-    in usize positionCount
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletLocalVertexRef> localVertexRefs,
+    const Span<u8> positionRefDeltas,
+    const Span<u8> primitiveIndices,
+    const usize positionCount
 ){
     Vector<u32> outIndices;
     outIndices.resize(primitiveIndices.size());
@@ -414,7 +414,7 @@ Expected<Vector<u32>> BuildMeshletTriangleIndices(
     return outIndices;
 }
 
-Expected<Vector<u32>> BuildMeshletTriangleIndices(in Mesh payload){
+Expected<Vector<u32>> BuildMeshletTriangleIndices(const Mesh payload){
     return BuildMeshletTriangleIndices(
         payload.meshlets(),
         payload.meshletLocalVertexRefs(),

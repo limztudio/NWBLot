@@ -17,13 +17,13 @@
 class ShadowReprojectMergePipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        in GpuTexture2DArray<f32x4> softTrace,
-        in GpuTexture2DArray<f32x4> historyIn,
-        in GpuTexture2DArray<f32x4> momentsIn,
-        in GpuTexture2D<f32x4> geometryCurr,
-        in GpuTexture2D<f32x4> geometryPrev,
-        in GpuTexture2D<f32x4> worldPosition,
-        in NwbShadowReprojectMergeParams params,
+        const GpuTexture2DArray<f32x4> softTrace,
+        const GpuTexture2DArray<f32x4> historyIn,
+        const GpuTexture2DArray<f32x4> momentsIn,
+        const GpuTexture2D<f32x4> geometryCurr,
+        const GpuTexture2D<f32x4> geometryPrev,
+        const GpuTexture2D<f32x4> worldPosition,
+        const NwbShadowReprojectMergeParams params,
         mut GpuRWTexture2DArray<f32x4> historyOut,
         mut GpuRWTexture2DArray<f32x4> momentsOut
     ){

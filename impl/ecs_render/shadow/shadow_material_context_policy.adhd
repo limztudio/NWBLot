@@ -9,12 +9,12 @@
 
 
 b8 MatchesPreparedShadowMaterialContextHash(
-    in PreparedShadowMaterialContextRoute route,
-    in b8 hwHashValid,
-    in u64 hwHash,
-    in b8 swHashValid,
-    in u64 swHash,
-    in u64 expectedHash
+    const PreparedShadowMaterialContextRoute route,
+    const b8 hwHashValid,
+    const u64 hwHash,
+    const b8 swHashValid,
+    const u64 swHash,
+    const u64 expectedHash
 ){
     if(route == PreparedShadowMaterialContextRoute::Hardware)
         return hwHashValid && hwHash == expectedHash;
@@ -25,9 +25,9 @@ b8 MatchesPreparedShadowMaterialContextHash(
 
 class ShadowMaterialContextPolicy{
     public void captureBytes(
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> instances,
-        in Span<u8> materialTypedBytes,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> instances,
+        const Span<u8> materialTypedBytes,
         mut Vector<u8> outInstanceMaterialBytes,
         mut Vector<u8> outInstanceBytes,
         mut Vector<u8> outMaterialTypedBytes
@@ -42,11 +42,11 @@ class ShadowMaterialContextPolicy{
     }
 
     public b8 publishAcceptedUpload(
-        in b8 ready,
-        in b8 uploadRequired,
-        in PreparedShadowMaterialContextRoute route,
-        in u64 hash,
-        in b8 staticScene,
+        const b8 ready,
+        const b8 uploadRequired,
+        const PreparedShadowMaterialContextRoute route,
+        const u64 hash,
+        const b8 staticScene,
         mut u64 inOutHwHash,
         mut b8 inOutHwHashValid,
         mut u64 inOutSwHash,
@@ -69,11 +69,11 @@ class ShadowMaterialContextPolicy{
     }
 
     public b8 softwareSnapshotCovers(
-        in b8 ready,
-        in PreparedShadowMaterialContextRoute route,
-        in usize instanceMaterialCount,
-        in usize instanceCount,
-        in usize sceneInstanceCount
+        const b8 ready,
+        const PreparedShadowMaterialContextRoute route,
+        const usize instanceMaterialCount,
+        const usize instanceCount,
+        const usize sceneInstanceCount
     )const{
         return ready
             && route == PreparedShadowMaterialContextRoute::Software
@@ -82,42 +82,42 @@ class ShadowMaterialContextPolicy{
     }
 
     public b8 softwareSnapshotAccepted(
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in b8 swHashValid,
-        in u64 swHash,
-        in u64 expectedHash,
-        in usize sceneBvhInstanceCount,
-        in usize expectedInstanceCount
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const b8 swHashValid,
+        const u64 swHash,
+        const u64 expectedHash,
+        const usize sceneBvhInstanceCount,
+        const usize expectedInstanceCount
     )const{
         return uploadRequired
             || (staticScene && swHashValid && swHash == expectedHash && sceneBvhInstanceCount == expectedInstanceCount);
     }
 
     public b8 validateRetainStateForRoute(
-        in PreparedShadowMaterialContextRoute route,
-        in usize instanceMaterialCount,
-        in usize instanceCount,
-        in usize materialTypedUploadBytes,
-        in b8 storageMatches,
-        in usize stateInstanceMaterialCapacity,
-        in usize expectedInstanceMaterialCapacity,
-        in usize stateInstanceCapacity,
-        in usize expectedInstanceCapacity,
-        in usize stateMaterialTypedCapacity,
-        in usize expectedMaterialTypedCapacity,
-        in b8 storageReady,
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in b8 hwHashValid,
-        in u64 hwHash,
-        in b8 swHashValid,
-        in u64 swHash,
-        in u64 expectedHash,
-        in usize sceneBvhInstanceCount,
-        in usize instanceMaterialByteCount,
-        in usize instanceByteCount,
-        in usize materialTypedByteCount
+        const PreparedShadowMaterialContextRoute route,
+        const usize instanceMaterialCount,
+        const usize instanceCount,
+        const usize materialTypedUploadBytes,
+        const b8 storageMatches,
+        const usize stateInstanceMaterialCapacity,
+        const usize expectedInstanceMaterialCapacity,
+        const usize stateInstanceCapacity,
+        const usize expectedInstanceCapacity,
+        const usize stateMaterialTypedCapacity,
+        const usize expectedMaterialTypedCapacity,
+        const b8 storageReady,
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const b8 hwHashValid,
+        const u64 hwHash,
+        const b8 swHashValid,
+        const u64 swHash,
+        const u64 expectedHash,
+        const usize sceneBvhInstanceCount,
+        const usize instanceMaterialByteCount,
+        const usize instanceByteCount,
+        const usize materialTypedByteCount
     )const{
         if(
             route == PreparedShadowMaterialContextRoute::None
@@ -182,27 +182,27 @@ class ShadowMaterialContextPolicy{
     }
 
     public b8 validateRetainState(
-        in PreparedShadowMaterialContextRoute route,
-        in usize instanceMaterialCount,
-        in usize instanceCount,
-        in usize materialTypedUploadBytes,
-        in b8 storageMatches,
-        in usize stateInstanceMaterialCapacity,
-        in usize expectedInstanceMaterialCapacity,
-        in usize stateInstanceCapacity,
-        in usize expectedInstanceCapacity,
-        in usize stateMaterialTypedCapacity,
-        in usize expectedMaterialTypedCapacity,
-        in b8 storageReady,
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in b8 swHashValid,
-        in u64 swHash,
-        in u64 expectedHash,
-        in usize sceneBvhInstanceCount,
-        in usize instanceMaterialByteCount,
-        in usize instanceByteCount,
-        in usize materialTypedByteCount
+        const PreparedShadowMaterialContextRoute route,
+        const usize instanceMaterialCount,
+        const usize instanceCount,
+        const usize materialTypedUploadBytes,
+        const b8 storageMatches,
+        const usize stateInstanceMaterialCapacity,
+        const usize expectedInstanceMaterialCapacity,
+        const usize stateInstanceCapacity,
+        const usize expectedInstanceCapacity,
+        const usize stateMaterialTypedCapacity,
+        const usize expectedMaterialTypedCapacity,
+        const b8 storageReady,
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const b8 swHashValid,
+        const u64 swHash,
+        const u64 expectedHash,
+        const usize sceneBvhInstanceCount,
+        const usize instanceMaterialByteCount,
+        const usize instanceByteCount,
+        const usize materialTypedByteCount
     )const{
         return this.validateRetainStateForRoute(
             route,

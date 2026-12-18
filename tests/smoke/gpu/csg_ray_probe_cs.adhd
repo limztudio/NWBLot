@@ -17,17 +17,17 @@ const u32 s_CsgRayProbeCaseCount = 32u;
 
 
 class CsgRayProbePipeline{
-    private u32 boolToU32(in b8 value)const{
+    private u32 boolToU32(const b8 value)const{
         if(value)
             return 1u;
         return 0u;
     }
 
-    private NwbCsgRayTriangleIntersection probeTriangle(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in VectorSingle origin, in VectorSingle direction, in b8 closed)const{
+    private NwbCsgRayTriangleIntersection probeTriangle(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const VectorSingle origin, const VectorSingle direction, const b8 closed)const{
         return NwbCsgRayTriangleIntersectionWoop<false>(v0, v1, v2, NwbMakeWoopRay(origin, direction), closed);
     }
 
-    private b8 probePair(in VectorSingle opposite, in VectorSingle origin, in VectorSingle direction, in b8 tangent)const{
+    private b8 probePair(const VectorSingle opposite, const VectorSingle origin, const VectorSingle direction, const b8 tangent)const{
         const VectorSingle a = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
         const VectorSingle b = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         const NwbCsgRayTriangleIntersection first = this.probeTriangle(a, b, VectorSingle(-1.0f, 0.0f, 1.0f, 0.0f), origin, direction, true);
@@ -44,7 +44,7 @@ class CsgRayProbePipeline{
         return Abs(winding) == 1;
     }
 
-    private b8 probeVertex(in b8 reversed)const{
+    private b8 probeVertex(const b8 reversed)const{
         const Array<f32x3u, 8u> positions(
             f32x3u(-1.0f, -1.0f, -1.0f),
             f32x3u(1.0f, -1.0f, -1.0f),
@@ -96,7 +96,7 @@ class CsgRayProbePipeline{
         return winding == 0 && entryCount == 1u && exitCount == 1u;
     }
 
-    private b8 probeSpans(in b8 cavity)const{
+    private b8 probeSpans(const b8 cavity)const{
         Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
         u32 count = 2u;
         if(cavity)
@@ -160,7 +160,7 @@ class CsgRayProbePipeline{
         return !NwbCsgRaySubtractSpan(nearBoundary, farBoundary, cuts, 1u, minimum, 5.0f, boundary);
     }
 
-    private b8 probeWitness(in b8 ambiguous)const{
+    private b8 probeWitness(const b8 ambiguous)const{
         Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
         for(u32 i = 0u; i < 3u; ++i)
             crossings[i] = NwbCsgRayCrossing();

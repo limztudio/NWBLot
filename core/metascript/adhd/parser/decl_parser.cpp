@@ -376,6 +376,107 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
     return true;
 }
 
+b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfterParenForDefinition){
+    if(!m_cursor.check(TokenType::LeftParen))
+        return false;
+
+    const ParserCursor::Checkpoint cp = m_cursor.save();
+    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+    m_cursor.advance();
+
+    b8 isCallable = m_cursor.check(TokenType::RightParen)
+        && (!checkAfterParenForDefinition || isExtern);
+    b8 okSpeculativeAttrs = true;
+    if(!isCallable){
+        if(m_cursor.check(TokenType::LeftBracket)){
+            MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
+            okSpeculativeAttrs = AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
+        }
+        if(okSpeculativeAttrs){
+            if(m_cursor.check(TokenType::Identifier)){
+                const MStringView firstText = m_cursor.current().text;
+                const ParamPassingMode::Enum mode = KeywordSemantics::ParseParamPassingModeKeyword(firstText);
+                if(mode == ParamPassingMode::Const || mode == ParamPassingMode::Mut
+                    || (mode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)
+                    || firstText == KeywordSemantics::s_RetiredIn){
+                    isCallable = true;
+                }
+            }
+            else if(isExtern && m_cursor.check(TokenType::Dot)){
+                isCallable = true;
+            }
+        }
+    }
+    if(!isCallable && okSpeculativeAttrs && m_cursor.check(TokenType::Identifier)){
+        if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
+            isCallable = true;
+        }
+        else{
+            TypeRef* maybeParamType = m_typeParser.parseType(false, isExtern);
+            if(maybeParamType && !m_typeParser.hasPendingRightAngles() && m_cursor.check(TokenType::Identifier))
+                isCallable = true;
+            else if(!maybeParamType && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))){
+                while(m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))
+                    m_cursor.advance();
+                if(m_cursor.check(TokenType::Identifier))
+                    isCallable = true;
+            }
+            m_typeParser.resetPendingRightAngles();
+        }
+    }
+    if(!isCallable && checkAfterParenForDefinition){
+        m_cursor.restore(cp);
+        m_typeParser.resetPendingRightAngles();
+        m_cursor.advance();
+        u32 parenDepth = 1u;
+        while(parenDepth > 0u && !m_cursor.check(TokenType::EndOfFile)){
+            if(m_cursor.check(TokenType::LeftParen))
+                ++parenDepth;
+            else if(m_cursor.check(TokenType::RightParen))
+                --parenDepth;
+            m_cursor.advance();
+        }
+        if(parenDepth == 0u){
+            if(m_cursor.check(TokenType::LeftBrace)
+                || (m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text))){
+                isCallable = true;
+            }
+        }
+    }
+
+    m_cursor.restore(cp);
+    m_typeParser.resetPendingRightAngles();
+    return isCallable;
+}
+
+b8 DeclParser::looksTopLevelConstCallable(const b8 isExtern){
+    if(!m_cursor.checkIdentifier(KeywordSemantics::s_Const))
+        return false;
+
+    const ParserCursor::Checkpoint cp = m_cursor.save();
+    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+    m_cursor.advance();
+
+    b8 looksCallable = false;
+    TypeRef* maybeType = m_typeParser.parseType(false, true);
+    if(maybeType && !m_typeParser.hasPendingRightAngles()){
+        if(m_cursor.checkIdentifier(KeywordSemantics::s_Operator)){
+            looksCallable = true;
+        }
+        else if(m_cursor.check(TokenType::Identifier)){
+            m_cursor.advance();
+            if(m_cursor.check(TokenType::ColonColon) || m_cursor.check(TokenType::Less))
+                looksCallable = true;
+            else if(m_cursor.check(TokenType::LeftParen))
+                looksCallable = looksLikeCallableParamList(isExtern, true);
+        }
+    }
+
+    m_cursor.restore(cp);
+    m_typeParser.resetPendingRightAngles();
+    return looksCallable;
+}
+
 b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     const ImportedTokenOrigin importOrigin = currentTokenImportOrigin();
     const b8 isImported = importOrigin.isImported;
@@ -592,7 +693,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         }
     }
 
-    if(m_cursor.matchIdentifier(KeywordSemantics::s_Const)){
+    if(m_cursor.checkIdentifier(KeywordSemantics::s_Const) && !looksTopLevelConstCallable(isExtern)){
+        m_cursor.advance();
         ExternBindingAttrs extAttrs;
         b8 isSpecConst = false;
         for(const ParsedAttribute& attr : attributes){
@@ -622,7 +724,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
                 return false;
             }
         }
-        Stmt* stmt = m_stmtParser.parseConstDeclaration(span, isExtern);
+        Stmt* stmt = m_stmtParser.parseConstDeclaration(span, isExtern, false);
         if(!stmt)
             return false;
         stmt->isSpecConst = isSpecConst;

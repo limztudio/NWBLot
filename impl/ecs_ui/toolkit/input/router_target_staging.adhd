@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LessTargetLookup(in TargetLookup lhs, in TargetLookup rhs){
+b8 LessTargetLookup(const TargetLookup lhs, const TargetLookup rhs){
     return lhs.value < rhs.value;
 }
 
@@ -26,7 +26,7 @@ void SortTargetLookupVector(mut Vector<TargetLookup> inOutLookup){
     SortSequence<TargetLookup>(inOutLookup, LessTargetLookup);
 }
 
-void RebuildRouterTargetLookup(in Span<HitTarget> targets, mut Vector<TargetLookup> outLookup){
+void RebuildRouterTargetLookup(const Span<HitTarget> targets, mut Vector<TargetLookup> outLookup){
     outLookup.clear();
     b8 needsSort = false;
     u64 previousIdValue = 0u;
@@ -44,8 +44,8 @@ void RebuildRouterTargetLookup(in Span<HitTarget> targets, mut Vector<TargetLook
 }
 
 b8 StageRouterHitTargets(
-    in Span<HitTarget> targets,
-    in Span<PopupRecord> stagedPopups,
+    const Span<HitTarget> targets,
+    const Span<PopupRecord> stagedPopups,
     mut Vector<HitTarget> stagedTargets,
     mut Vector<TargetLookup> stagedLookup,
     mut b8 outHasOwners,
@@ -65,7 +65,7 @@ b8 StageRouterHitTargets(
     b8 needsSort = false;
     u64 previousIdValue = 0u;
     for(usize index = 0u; index < targets.size(); ++index){
-        in HitTarget target = targets[index];
+        const HitTarget target = targets[index];
         const b8 validRect = target.rectangle.width >= 0.0f
             && target.rectangle.height >= 0.0f
             && IsFinite(VectorSingle(target.rectangle.x, target.rectangle.y, 0.0f, 0.0f) + VectorSingle(target.rectangle.width, target.rectangle.height, 0.0f, 0.0f));
@@ -135,13 +135,13 @@ b8 StageRouterHitTargets(
 }
 
 b8 ValidateSortedStagedRouterTargetsAndPopups(
-    in Span<HitTarget> stagedTargets,
-    in Span<TargetLookup> stagedLookup,
-    in Span<PopupRecord> stagedPopups,
-    in b8 hasOwners,
-    in b8 hasCommandOwners,
-    in b8 hasScrollOwners,
-    in b8 checkDuplicates
+    const Span<HitTarget> stagedTargets,
+    const Span<TargetLookup> stagedLookup,
+    const Span<PopupRecord> stagedPopups,
+    const b8 hasOwners,
+    const b8 hasCommandOwners,
+    const b8 hasScrollOwners,
+    const b8 checkDuplicates
 ){
     if(checkDuplicates){
         for(usize index = 1u; index < stagedLookup.size(); ++index){
@@ -150,12 +150,12 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
         }
     }
     if(hasOwners || hasCommandOwners || hasScrollOwners){
-        for(in HitTarget target : stagedTargets){
+        for(const HitTarget target : stagedTargets){
             if(target.owner.valid()){
                 const Expected<usize> hostIndex = FindTargetIndexInTable(stagedTargets, stagedLookup, target.owner, target.ownerDeclarationGeneration);
                 if(!hostIndex.has_value())
                     return false;
-                in HitTarget host = stagedTargets[hostIndex.value()];
+                const HitTarget host = stagedTargets[hostIndex.value()];
                 if(!host.enabled || !host.focusable || host.owner.valid() || host.control != target.control || host.popup != target.popup || host.layer != target.layer || host.zOrder != target.zOrder || host.windowId != target.windowId || host.windowDeclarationGeneration != target.windowDeclarationGeneration)
                     return false;
             }
@@ -163,7 +163,7 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
                 const Expected<usize> hostIndex = FindTargetIndexInTable(stagedTargets, stagedLookup, target.commandOwner, target.commandOwnerDeclarationGeneration);
                 if(!hostIndex.has_value())
                     return false;
-                in HitTarget host = stagedTargets[hostIndex.value()];
+                const HitTarget host = stagedTargets[hostIndex.value()];
                 if(!host.enabled || !host.focusable || !host.navigable || host.owner.valid() || host.control != target.commandControl || host.popup != target.popup || host.layer != target.layer || host.zOrder != target.zOrder || host.windowId != target.windowId || host.windowDeclarationGeneration != target.windowDeclarationGeneration)
                     return false;
             }
@@ -171,24 +171,24 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
                 const Expected<usize> scrollHostIndex = FindTargetIndexInTable(stagedTargets, stagedLookup, target.scrollOwner, target.scrollOwnerDeclarationGeneration);
                 if(!scrollHostIndex.has_value())
                     return false;
-                in HitTarget scrollHost = stagedTargets[scrollHostIndex.value()];
+                const HitTarget scrollHost = stagedTargets[scrollHostIndex.value()];
                 if(scrollHost.owner.valid() || scrollHost.popup != target.popup || scrollHost.layer != target.layer || scrollHost.zOrder != target.zOrder || scrollHost.windowId != target.windowId || scrollHost.windowDeclarationGeneration != target.windowDeclarationGeneration)
                     return false;
             }
         }
     }
-    for(in PopupRecord popup : stagedPopups){
+    for(const PopupRecord popup : stagedPopups){
         const Expected<usize> ownerIndex = FindTargetIndexInTable(stagedTargets, stagedLookup, popup.scope.token.widget, popup.scope.token.declarationGeneration);
         if(!ownerIndex.has_value())
             return false;
-        in HitTarget ownerTarget = stagedTargets[ownerIndex.value()];
+        const HitTarget ownerTarget = stagedTargets[ownerIndex.value()];
         if(ownerTarget.popup != popup.scope.token || !ownerTarget.enabled)
             return false;
         if(popup.scope.dismissFocusTraversal){
             const Expected<usize> anchorIndex = FindTargetIndexInTable(stagedTargets, stagedLookup, popup.scope.focusAnchor, popup.scope.focusAnchorDeclarationGeneration);
             if(!anchorIndex.has_value())
                 return false;
-            in HitTarget anchorTarget = stagedTargets[anchorIndex.value()];
+            const HitTarget anchorTarget = stagedTargets[anchorIndex.value()];
             if(anchorTarget.popup != popup.scope.parent || !anchorTarget.focusable || !anchorTarget.enabled || anchorTarget.owner.valid())
                 return false;
         }
@@ -197,20 +197,20 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
 }
 
 void ApplyRouterFocusOnCommit(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
-    in u64 focusLossGeneration,
-    in u64 expectedFocusLossGeneration,
-    in b8 hasFocusOnCommit,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
+    const u64 focusLossGeneration,
+    const u64 expectedFocusLossGeneration,
+    const b8 hasFocusOnCommit,
     mut WidgetId inOutFocus,
     mut u64 inOutFocusDeclaration,
     mut ControlToken inOutFocusControl
 ){
     if(!hasFocusOnCommit || inOutFocus.valid() || !windowFocused || (expectedFocusLossGeneration != u64.max && expectedFocusLossGeneration != focusLossGeneration))
         return;
-    for(in HitTarget target : targets){
+    for(const HitTarget target : targets){
         if(target.focusOnCommit && target.focusable && IsRouterTargetInteractive(targets, lookup, popups, target)){
             inOutFocus = target.id;
             inOutFocusDeclaration = target.declarationGeneration;
@@ -220,7 +220,7 @@ void ApplyRouterFocusOnCommit(
     }
 }
 
-b8 EraseInvalidatedRouterTargets(in WidgetId id, in Span<TargetLookup> lookup, mut Vector<HitTarget> targets){
+b8 EraseInvalidatedRouterTargets(const WidgetId id, const Span<TargetLookup> lookup, mut Vector<HitTarget> targets){
     if(!FindTargetIndexInTable(targets, lookup, id, 0u).has_value())
         return false;
     usize keptTargets = 0u;
@@ -236,12 +236,12 @@ b8 EraseInvalidatedRouterTargets(in WidgetId id, in Span<TargetLookup> lookup, m
 }
 
 b8 EraseInvalidatedRouterTargetsBatch(
-    in Span<WidgetId> ids,
-    in Span<TargetLookup> lookup,
+    const Span<WidgetId> ids,
+    const Span<TargetLookup> lookup,
     mut Vector<HitTarget> targets
 ){
     HashSet<u64> invalidatedIds;
-    for(in WidgetId id : ids){
+    for(const WidgetId id : ids){
         if(FindTargetIndexInTable(targets, lookup, id, 0u).has_value())
             invalidatedIds.insert(id.value);
     }

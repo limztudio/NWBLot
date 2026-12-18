@@ -9,7 +9,7 @@
 
 
 class UiEditGeometry{
-    public TextInputRect nativeCaretBounds(in Rect caret, in DisplayMetrics display)const{
+    public TextInputRect nativeCaretBounds(const Rect caret, const DisplayMetrics display)const{
         const VectorSingle physical = VectorSingle(caret.x, caret.y, caret.width, caret.height) * VectorSingle(display.pixelScaleX, display.pixelScaleY, display.pixelScaleX, display.pixelScaleY);
         const VectorSingle origin = Floor(VectorSingle(physical.x, physical.y, 0.0f, 0.0f));
         const VectorSingle size = Ceil(VectorSingle(physical.z, physical.w, 0.0f, 0.0f));
@@ -25,16 +25,16 @@ class UiEditGeometry{
     }
 
     private Expected<Point> localTextPosition(
-        in u64 generation,
-        in Span<EditBoxCaretStop> stops,
-        in Span<EditCaretLine> lines,
-        in u64 geometryModelGeneration,
-        in PopupToken geometryPopup,
-        in EditTextMode textMode,
-        in EditBoxPlacement placement,
-        in UiTextEditOwner owner,
-        in PopupToken popup,
-        in Point position
+        const u64 generation,
+        const Span<EditBoxCaretStop> stops,
+        const Span<EditCaretLine> lines,
+        const u64 geometryModelGeneration,
+        const PopupToken geometryPopup,
+        const EditTextMode textMode,
+        const EditBoxPlacement placement,
+        const UiTextEditOwner owner,
+        const PopupToken popup,
+        const Point position
     )const{
         if(
             generation == 0u || stops.empty() || lines.empty()
@@ -48,14 +48,14 @@ class UiEditGeometry{
     }
 
     private Expected<Point> resolveLocalStopTablePosition(
-        in UiEditBoxGeometry geometry,
-        in UiTextEditOwner owner,
-        in PopupToken popup,
-        in Point position
+        const UiEditBoxGeometry geometry,
+        const UiTextEditOwner owner,
+        const PopupToken popup,
+        const Point position
     )const{
         if(!geometry.stopTable.valid())
             return MakeUnexpected(Failure());
-        in EditCaretStopTable stopTable = geometry.stopTable.deref();
+        const EditCaretStopTable stopTable = geometry.stopTable.deref();
         return this.localTextPosition(
             geometry.generation,
             stopTable.stops,
@@ -71,41 +71,41 @@ class UiEditGeometry{
     }
 
     public Expected<usize> hitCaret(
-        in UiEditBoxGeometry geometry,
-        in UiTextEditOwner owner,
-        in PopupToken popup,
-        in Point position
+        const UiEditBoxGeometry geometry,
+        const UiTextEditOwner owner,
+        const PopupToken popup,
+        const Point position
     )const{
         const Expected<Point> local = this.resolveLocalStopTablePosition(geometry, owner, popup, position);
         if(!local.has_value())
             return MakeUnexpected(Failure());
-        in EditCaretStopTable stopTable = geometry.stopTable.deref();
+        const EditCaretStopTable stopTable = geometry.stopTable.deref();
         return HitEditCaretGeometry(stopTable.lines, stopTable.stops, local.value());
     }
 
     public Expected<usize> hitWord(
-        in UiEditBoxGeometry geometry,
-        in UiTextEditOwner owner,
-        in PopupToken popup,
-        in Point position
+        const UiEditBoxGeometry geometry,
+        const UiTextEditOwner owner,
+        const PopupToken popup,
+        const Point position
     )const{
         const Expected<Point> local = this.resolveLocalStopTablePosition(geometry, owner, popup, position);
         if(!local.has_value())
             return MakeUnexpected(Failure());
-        in EditCaretStopTable stopTable = geometry.stopTable.deref();
+        const EditCaretStopTable stopTable = geometry.stopTable.deref();
         return TryHitEditWordCaretGeometry(stopTable.lines, stopTable.stops, local.value());
     }
 
     public void publish(
-        in PopupToken popup,
-        in EditBoxPlacement placement,
-        in SharedEditCaretStopTable stopTable,
-        in EditTextMode textMode,
-        in EditBoxOptions options,
-        in u64 generation,
-        in u64 revision,
-        in u64 externalRevision,
-        in u64 modelGeneration,
+        const PopupToken popup,
+        const EditBoxPlacement placement,
+        const SharedEditCaretStopTable stopTable,
+        const EditTextMode textMode,
+        const EditBoxOptions options,
+        const u64 generation,
+        const u64 revision,
+        const u64 externalRevision,
+        const u64 modelGeneration,
         mut UiEditBoxGeometry outCandidate
     )const{
         outCandidate.popup = popup;
@@ -120,7 +120,7 @@ class UiEditGeometry{
         outCandidate.modelGeneration = modelGeneration;
     }
 
-    public b8 commit(in u64 generation, mut UiEditBoxGeometry inOutCandidate, mut UiEditBoxGeometry inOutDisplayed)const{
+    public b8 commit(const u64 generation, mut UiEditBoxGeometry inOutCandidate, mut UiEditBoxGeometry inOutDisplayed)const{
         if(inOutCandidate.generation == generation){
             inOutDisplayed.options = inOutCandidate.options;
             inOutDisplayed.placement = inOutCandidate.placement;
@@ -139,21 +139,21 @@ class UiEditGeometry{
         return false;
     }
 
-    public b8 focusedReady(in UiEditBoxGeometry displayed, in UiTextEditOwner owner, in PopupToken popup)const{
+    public b8 focusedReady(const UiEditBoxGeometry displayed, const UiTextEditOwner owner, const PopupToken popup)const{
         return displayed.generation != 0u
             && displayed.options.enabled
             && displayed.modelGeneration == owner.modelGeneration
             && displayed.popup == popup;
     }
 
-    public b8 sessionReady(in UiEditBoxGeometry displayed, in UiTextEditOwner owner, in PopupToken popup)const{
+    public b8 sessionReady(const UiEditBoxGeometry displayed, const UiTextEditOwner owner, const PopupToken popup)const{
         return displayed.generation != 0u
             && displayed.modelGeneration == owner.modelGeneration
             && displayed.popup == popup;
     }
 };
 
-TextInputRect MakeUiEditNativeCaretRect(in UiEditBoxGeometry geometry, in DisplayMetrics display){
+TextInputRect MakeUiEditNativeCaretRect(const UiEditBoxGeometry geometry, const DisplayMetrics display){
     return UiEditGeometry().nativeCaretBounds(geometry.placement.caret, display);
 }
 

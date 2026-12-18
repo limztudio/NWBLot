@@ -56,13 +56,13 @@ class AvboitIntegrationPhaseState{
     public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices;
     public u32 activeSlices = s_AvboitIntegrationProbeSliceCount;
 
-    public void setExtinction(in u32 pixel, in u32 slice, in u32 value){
+    public void setExtinction(const u32 pixel, const u32 slice, const u32 value){
         const u32 wordIndex = (slice / s_AvboitIntegrationSlicesPerWord) * s_AvboitIntegrationProbePixelCount + pixel;
         const u32 shift = (slice % s_AvboitIntegrationSlicesPerWord) * s_AvboitIntegrationByteBits;
         this.words[wordIndex] |= value << shift;
     }
 
-    public void prepare(in u32 phase){
+    public void prepare(const u32 phase){
         for(u32 i = 0u; i < s_AvboitIntegrationProbeWordCount; ++i)
             this.words[i] = 0u;
         for(u32 i = 0u; i < s_AvboitIntegrationProbePixelCount; ++i)
@@ -136,7 +136,7 @@ class AvboitIntegrationInitTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         this.progress.stage = "buffer uploads and volume clear";
         if(context.hasCommandIrCapture())
             return false;
@@ -164,7 +164,7 @@ class AvboitIntegrationReadbackTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         this.progress.stage = "volume readback copy";
         if(context.hasCommandIrCapture())
             return false;
@@ -217,7 +217,7 @@ class RefractionTileProbeInitTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         this.progress.stage = "resource initialization";
         if(context.hasCommandIrCapture())
             return false;
@@ -227,7 +227,7 @@ class RefractionTileProbeInitTask{
         commands.clearTextureFloat(this.depth.deref(), TextureSubresourceSet(), Color(depth));
         if(this.phase == 2u){
             const Array<u32, 6u> sparseTiles(0u, s_RefractionTileProbeTilesX - 1u, (s_RefractionTileProbeTilesY - 1u) * s_RefractionTileProbeTilesX, s_RefractionTileProbeTileCount - 1u, 65534u, 65535u);
-            for(in u32 tile : sparseTiles){
+            for(const u32 tile : sparseTiles){
                 const i32 x = cast<i32>((tile % s_RefractionTileProbeTilesX) * s_RefractionTileProbeGroupSize);
                 const i32 y = cast<i32>((tile / s_RefractionTileProbeTilesX) * s_RefractionTileProbeGroupSize);
                 commands.clearTextureRectFloat(this.depth.deref(), TextureSubresourceSet(), Rect(x, x + 1, y, y + 1), Color(0.5f));
@@ -275,13 +275,13 @@ class RefractionTileProbeReadbackTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         this.progress.stage = "counter and queue readback";
         if(context.hasCommandIrCapture())
             return false;
         const Array<BufferHandle, 3u> buffers(this.arguments, this.queue, this.visits);
         u64 offset = 0u;
-        for(in BufferHandle buffer : buffers){
+        for(const BufferHandle buffer : buffers){
             const u64 bytes = buffer.deref().getCreationDescription().byteSize;
             commands.copyBuffer(this.readback.deref(), buffer.deref(), offset, 0u, bytes);
             offset += bytes;
@@ -325,11 +325,11 @@ static_assert(s_ShaderRefractionTileArgumentBytes == 32u && s_ShaderRefractionTi
 
 
 b8 VerifyAvboitIntegrationSliceValues(
-    in AvboitIntegrationPhaseState state,
-    in u32 phase,
-    in u32 slice,
-    in Span<f32> observedPixels,
-    in Span<f32> expectedPixels,
+    const AvboitIntegrationPhaseState state,
+    const u32 phase,
+    const u32 slice,
+    const Span<f32> observedPixels,
+    const Span<f32> expectedPixels,
     mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed
 ){
     for(u32 pixel = 0u; pixel < s_AvboitIntegrationProbePixelCount; ++pixel){
@@ -372,11 +372,11 @@ b8 VerifyAvboitIntegrationSliceValues(
 }
 
 Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
-    in Name probeName,
-    in StringView label,
-    in Span<GpuTaskResourceUse> uses,
-    in TaskT payload,
-    in Optional<GpuTaskId> dependency,
+    const Name probeName,
+    const StringView label,
+    const Span<GpuTaskResourceUse> uses,
+    const TaskT payload,
+    const Optional<GpuTaskId> dependency,
     mut GpuTaskGraph graph,
     mut GpuProbeProgress progress
 ){
@@ -392,7 +392,7 @@ Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
     return task;
 }
 
-Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask payload, mut GpuTaskGraph graph){
+Expected<GpuTaskId> DeclareAvboitIntegrationProbe(const AvboitIntegrationProbeTask payload, mut GpuTaskGraph graph){
     const Name probeName = s_SmokeNameAvboitIntegrationProbe;
     payload.progress.stage = "buffer imports";
     const Array<ProbeBufferImport, 6u> buffers(
@@ -631,8 +631,8 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
 }
 
 Expected<BufferHandle> CreateProbeSlots(
-    in Name name,
-    in DeferredBindlessResourceSlots slots,
+    const Name name,
+    const DeferredBindlessResourceSlots slots,
     mut GraphicsRuntime graphics,
     mut GpuProbeDescriptors descriptors,
     mut GpuConstant<DeferredBindlessResourceSlots> outConstant
@@ -655,7 +655,7 @@ Expected<BufferHandle> CreateProbeSlots(
     return buffer;
 }
 
-b8 CompareIntegrationSlice(in StagingTextureMapping mapping, in AvboitIntegrationPhaseState phaseState, in u32 phase, in u32 slice, mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed){
+b8 CompareIntegrationSlice(const StagingTextureMapping mapping, const AvboitIntegrationPhaseState phaseState, const u32 phase, const u32 slice, mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed){
     const Span<u8> bytes = mapping.readBytes();
     const usize rowBytes = s_AvboitIntegrationProbeWidth * size_of<u16>();
     if(!ContainsSmokeImageRows(bytes.size(), mapping.rowPitch, rowBytes, s_AvboitIntegrationProbeHeight))
@@ -672,7 +672,7 @@ b8 CompareIntegrationSlice(in StagingTextureMapping mapping, in AvboitIntegratio
     return VerifyAvboitIntegrationSliceValues(phaseState, phase, slice, Span<f32>(observedPixels), Span<f32>(expectedPixels), extinctionFixed);
 }
 
-b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
+b8 RunAvboitIntegrationProbe(const ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
     AvboitIntegrationPhaseState phaseState = AvboitIntegrationPhaseState();
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
@@ -805,12 +805,12 @@ void BuildRefractionProbeReversedTiles(mut Vector<u32> outTiles){
 }
 
 b8 VerifyRefractionTileProbeReadback(
-    in u32 phase,
-    in Span<u32> words,
-    in u64 argBytes,
-    in u64 queueBytes,
-    in u64 visitBytes,
-    in u64 readbackBytes
+    const u32 phase,
+    const Span<u32> words,
+    const u64 argBytes,
+    const u64 queueBytes,
+    const u64 visitBytes,
+    const u64 readbackBytes
 ){
     const u32 count = ExpectedRefractionProbeTileCount(phase);
     const b8 dense = count == s_RefractionTileProbeTileCount;
@@ -991,7 +991,7 @@ b8 VerifyRefractionTileProbeReadback(
     return true;
 }
 
-b8 RunRefractionTileProbe(in ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
+b8 RunRefractionTileProbe(const ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
     Vector<u32> reversedTiles;
     BuildRefractionProbeReversedTiles(reversedTiles);
 

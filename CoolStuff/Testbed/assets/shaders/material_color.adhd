@@ -17,11 +17,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbMaterialVertexColor(in VectorHalf color){
+VectorHalf NwbMaterialVertexColor(const VectorHalf color){
     return Clamp(color, VectorHalf(0.0h), VectorHalf(1.0h));
 }
 
-VectorHalf NwbMaterialSurfaceBaseColor(in NwbMeshMaterialContext material){
+VectorHalf NwbMaterialSurfaceBaseColor(const NwbMeshMaterialContext material){
     const NwbSurfaceInterface mat = GpuLoadMaterial<NwbSurfaceInterface>(material);
     const VectorHalf base = VectorHalf(mat.surface.base_color);
     const VectorHalf tint = VectorHalf(mat.runtime.color_tint);

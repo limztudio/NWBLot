@@ -19,7 +19,7 @@ class NumericEditDraft : NoCopy{
         this.m_accepted.reserve(s_NumericEditMaxBytes);
     }
 
-    public in EditModel model()const{ return this.m_model; }
+    public const EditModel model()const{ return this.m_model; }
 
     public mut EditModel lend(){ return this.m_model; }
 
@@ -27,11 +27,11 @@ class NumericEditDraft : NoCopy{
 
     public u64 revision()const{ return this.m_revision; }
 
-    public b8 setText(in StringView text){
+    public b8 setText(const StringView text){
         return FinalizeNumericDraftTextUpdate(this.m_model.setText(text), this.m_revision);
     }
 
-    public Expected<b8, ErrorCode> canonicalize(in StringView formatted){
+    public Expected<b8, ErrorCode> canonicalize(const StringView formatted){
         const b8 changed = HasCanonicalDraftChanged(formatted, this.m_model.text());
         const b8 updated = this.m_model.setText(formatted);
         return FinalizeCanonicalNumericDraft(formatted, changed, updated, this.m_accepted);
@@ -39,7 +39,7 @@ class NumericEditDraft : NoCopy{
 
     public void advance(){ AdvanceNonWrappingRevision(this.m_revision); }
 
-    public NumericEditResult restore(in Expected<b8, ErrorCode> restored, in b8 cancelled){
+    public NumericEditResult restore(const Expected<b8, ErrorCode> restored, const b8 cancelled){
         NumericEditResult result;
         if(restored.has_value()){
             result.restored = restored.value();
@@ -51,11 +51,11 @@ class NumericEditDraft : NoCopy{
     }
 
     public NumericEditResult commit(
-        in b8 canonical,
-        in b8 accepted,
-        in b8 clamped,
-        in b8 changed,
-        in Expected<b8, ErrorCode> canonicalized
+        const b8 canonical,
+        const b8 accepted,
+        const b8 clamped,
+        const b8 changed,
+        const Expected<b8, ErrorCode> canonicalized
     ){
         NumericEditResult result;
         if(canonical || clamped){
@@ -93,31 +93,31 @@ EditLimits MakeNumericDraftLimits(){
     return limits;
 }
 
-Expected<void, ErrorCode> FormatNumericEditValueInto(in i64 value, mut CompactString outText){
+Expected<void, ErrorCode> FormatNumericEditValueInto(const i64 value, mut CompactString outText){
     return FormatI64Into(value, outText);
 }
 
-Expected<void, ErrorCode> FormatNumericEditValueInto(in f64 value, mut CompactString outText){
+Expected<void, ErrorCode> FormatNumericEditValueInto(const f64 value, mut CompactString outText){
     return FormatF64Into(value, outText);
 }
 
-b8 ValidateNumericEditBounds(in IntegerBounds bounds){
+b8 ValidateNumericEditBounds(const IntegerBounds bounds){
     return ValidateIntegerBounds(bounds);
 }
 
-b8 ValidateNumericEditBounds(in FloatBounds bounds){
+b8 ValidateNumericEditBounds(const FloatBounds bounds){
     return ValidateFloatBounds(bounds);
 }
 
-b8 HasNumericEditValueChanged(in i64 candidate, in i64 value){
+b8 HasNumericEditValueChanged(const i64 candidate, const i64 value){
     return HasIntegerEditValueChanged(candidate, value);
 }
 
-b8 HasNumericEditValueChanged(in f64 candidate, in f64 value){
+b8 HasNumericEditValueChanged(const f64 candidate, const f64 value){
     return HasFloatEditBitsChanged(candidate, value);
 }
 
-Expected<b8, ErrorCode> CanonicalizeNumericEditDraft<ValueT>(in ValueT value, mut NumericEditDraft inOutDraft){
+Expected<b8, ErrorCode> CanonicalizeNumericEditDraft<ValueT>(const ValueT value, mut NumericEditDraft inOutDraft){
     CompactString text;
     const Expected<void, ErrorCode> formatted = FormatNumericEditValueInto(value, text);
     if(!formatted.has_value())
@@ -126,9 +126,9 @@ Expected<b8, ErrorCode> CanonicalizeNumericEditDraft<ValueT>(in ValueT value, mu
 }
 
 NumericEditResult CommitNumericEdit<ValueT, BoundsT>(
-    in BoundsT bounds,
-    in Expected<ValueT, NumericParseStatus> parsed,
-    in b8 canonical,
+    const BoundsT bounds,
+    const Expected<ValueT, NumericParseStatus> parsed,
+    const b8 canonical,
     mut NumericEditDraft inOutDraft,
     mut ValueT inOutValue
 ){
@@ -154,10 +154,10 @@ NumericEditResult CommitNumericEdit<ValueT, BoundsT>(
 }
 
 NumericEditResult ApplyNumericEditModelAction<ValueT, BoundsT>(
-    in BoundsT bounds,
-    in Expected<ValueT, NumericParseStatus> parsed,
-    in EditAction action,
-    in b8 readOnly,
+    const BoundsT bounds,
+    const Expected<ValueT, NumericParseStatus> parsed,
+    const EditAction action,
+    const b8 readOnly,
     mut NumericEditDraft inOutDraft,
     mut ValueT inOutValue
 ){

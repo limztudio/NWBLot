@@ -21,7 +21,7 @@ const u64 s_OwnerTransferAllocationCount = 64u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void WaitForFlag(in TestAtomic<b8> flag){
+void WaitForFlag(const TestAtomic<b8> flag){
     AtomicBackOff backoff;
     while(!flag.load(MemoryOrder::acquire))
         backoff.pause();
@@ -48,7 +48,7 @@ void VerifyAllocationOwnerConcurrency_CapturesLiveAndRetiringArenasWithoutLosing
         Array<Optional<JoiningThread>, 4u> workers;
 
         for(mut Optional<JoiningThread> worker : workers){
-            worker.emplace(lambda[in owner, mut failed, mut releaseFirstAllocations, mut completed, mut firstAllocationsReady, in poolBytes]() -> void{
+            worker.emplace(lambda[const owner, mut failed, mut releaseFirstAllocations, mut completed, mut firstAllocationsReady, const poolBytes]() -> void{
                 for(usize iteration = 0u; iteration < s_OwnerConcurrentIterations; ++iteration){
                     {
                         HeapStorage arena(owner);

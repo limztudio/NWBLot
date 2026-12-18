@@ -21,13 +21,13 @@ void ReportPaintLineInvalidColor(){
 
 
 b8 ComputeLiangBarskyClipT(
-    in f32 minX,
-    in f32 maxX,
-    in f32 minY,
-    in f32 maxY,
-    in Point p0,
-    in f32 dx,
-    in f32 dy,
+    const f32 minX,
+    const f32 maxX,
+    const f32 minY,
+    const f32 maxY,
+    const Point p0,
+    const f32 dx,
+    const f32 dy,
     mut f32 outT0,
     mut f32 outT1
 ){
@@ -52,10 +52,10 @@ b8 ComputeLiangBarskyClipT(
 }
 
 b8 ClipPaintLineSegmentToPaddedBounds(
-    in f32 minX,
-    in f32 maxX,
-    in f32 minY,
-    in f32 maxY,
+    const f32 minX,
+    const f32 maxX,
+    const f32 minY,
+    const f32 maxY,
     mut Point p0,
     mut Point p1
 ){
@@ -75,14 +75,14 @@ b8 ClipPaintLineSegmentToPaddedBounds(
 }
 
 b8 PushSolidQuadToBuffers(
-    in Point a,
-    in Point b,
-    in Point c,
-    in Point d,
-    in Color ca,
-    in Color cb,
-    in Color cc,
-    in Color cd,
+    const Point a,
+    const Point b,
+    const Point c,
+    const Point d,
+    const Color ca,
+    const Color cb,
+    const Color cc,
+    const Color cd,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -107,10 +107,10 @@ b8 PushSolidQuadToBuffers(
 }
 
 b8 PushSolidTriToBuffers(
-    in Point a,
-    in Point b,
-    in Point c,
-    in Color color,
+    const Point a,
+    const Point b,
+    const Point c,
+    const Color color,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -130,7 +130,7 @@ b8 PushSolidTriToBuffers(
     return true;
 }
 
-Point NormalizePaintVec2(in Point v, in Point fallback){
+Point NormalizePaintVec2(const Point v, const Point fallback){
     const VectorSingle vVec(v.x, v.y, 0.0f, 0.0f);
     const VectorSingle lenSqVec(LengthSq(vVec.xy));
     if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-12f)
@@ -144,16 +144,16 @@ Point NormalizePaintVec2(in Point v, in Point fallback){
 
 
 b8 EmitPaintStrokeQuadAndAA(
-    in Point p0,
-    in Point p1,
-    in f32 ux,
-    in f32 uy,
-    in f32 halfW,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in b8 aaCapStart,
-    in b8 aaCapEnd,
-    in f32 aaWidth,
+    const Point p0,
+    const Point p1,
+    const f32 ux,
+    const f32 uy,
+    const f32 halfW,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const b8 aaCapStart,
+    const b8 aaCapEnd,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -234,21 +234,21 @@ b8 EmitPaintStrokeQuadAndAA(
 }
 
 b8 EmitPaintStrokeSegmentPreNormalized(
-    in PaintClipEntry clipEntry,
-    in f32 minX,
-    in f32 maxX,
-    in f32 minY,
-    in f32 maxY,
-    in Point inStart,
-    in Point inEnd,
-    in f32 ux,
-    in f32 uy,
-    in f32 halfW,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in b8 aaCapStart,
-    in b8 aaCapEnd,
-    in f32 aaWidth,
+    const PaintClipEntry clipEntry,
+    const f32 minX,
+    const f32 maxX,
+    const f32 minY,
+    const f32 maxY,
+    const Point inStart,
+    const Point inEnd,
+    const f32 ux,
+    const f32 uy,
+    const f32 halfW,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const b8 aaCapStart,
+    const b8 aaCapEnd,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -282,12 +282,12 @@ b8 EmitPaintStrokeSegmentPreNormalized(
 }
 
 b8 EmitPaintClippedStrokeSegment(
-    in PaintClipEntry clipEntry,
-    in Point inStart,
-    in Point inEnd,
-    in f32 thickness,
-    in Color premultiplied,
-    in b8 antiAlias,
+    const PaintClipEntry clipEntry,
+    const Point inStart,
+    const Point inEnd,
+    const f32 thickness,
+    const Color premultiplied,
+    const b8 antiAlias,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -335,7 +335,7 @@ b8 EmitPaintClippedStrokeSegment(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 WrapPaintDashPhase(in f32 value, in f32 cycle){
+f32 WrapPaintDashPhase(const f32 value, const f32 cycle){
     if(!IsFinite(VectorSingle(value)) || !(cycle > 1.0e-5f))
         return 0.0f;
     f32 p = value - Floor(VectorSingle(value / cycle)).x * cycle;
@@ -347,17 +347,17 @@ f32 WrapPaintDashPhase(in f32 value, in f32 cycle){
 }
 
 b8 EmitPaintArcWedgeSpanPrecomputed(
-    in Point center,
-    in Point basisU,
-    in Point basisV,
-    in u32 segs,
-    in f32 dc,
-    in f32 ds,
-    in f32 radiusStart,
-    in f32 radiusEnd,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in f32 aaWidth,
+    const Point center,
+    const Point basisU,
+    const Point basisV,
+    const u32 segs,
+    const f32 dc,
+    const f32 ds,
+    const f32 radiusStart,
+    const f32 radiusEnd,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -437,15 +437,15 @@ b8 EmitPaintArcWedgeSpanPrecomputed(
 }
 
 b8 EmitPaintArcWedgeSpan(
-    in Point center,
-    in Point basisU,
-    in Point basisV,
-    in f32 totalAngle,
-    in f32 radiusStart,
-    in f32 radiusEnd,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in f32 aaWidth,
+    const Point center,
+    const Point basisU,
+    const Point basisV,
+    const f32 totalAngle,
+    const f32 radiusStart,
+    const f32 radiusEnd,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -464,14 +464,14 @@ b8 EmitPaintArcWedgeSpan(
 }
 
 b8 EmitPaintRoundCapWedges(
-    in PaintClipEntry clipEntry,
-    in Point center,
-    in Point u0,
-    in Point u2,
-    in f32 radius,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in f32 aaWidth,
+    const PaintClipEntry clipEntry,
+    const Point center,
+    const Point u0,
+    const Point u2,
+    const f32 radius,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -506,16 +506,16 @@ b8 EmitPaintRoundCapWedges(
 }
 
 b8 EmitPaintArcWedgesNormalized(
-    in PaintClipEntry clipEntry,
-    in Point center,
-    in Point u0,
-    in Point u4,
-    in Point midHintRaw,
-    in f32 radiusStart,
-    in f32 radiusEnd,
-    in Color premultiplied,
-    in b8 antiAlias,
-    in f32 aaWidth,
+    const PaintClipEntry clipEntry,
+    const Point center,
+    const Point u0,
+    const Point u4,
+    const Point midHintRaw,
+    const f32 radiusStart,
+    const f32 radiusEnd,
+    const Color premultiplied,
+    const b8 antiAlias,
+    const f32 aaWidth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -595,17 +595,17 @@ b8 EmitPaintArcWedgesNormalized(
 
 
 b8 EmitPaintStrokeWithCapsPreNormalized(
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in f32 ux,
-    in f32 uy,
-    in PaintLineStyle style,
-    in f32 capHalfLen,
-    in f32 aaWidth,
-    in b8 capStart,
-    in b8 capEnd,
-    in Color premultiplied,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const f32 ux,
+    const f32 uy,
+    const PaintLineStyle style,
+    const f32 capHalfLen,
+    const f32 aaWidth,
+    const b8 capStart,
+    const b8 capEnd,
+    const Color premultiplied,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -670,15 +670,15 @@ b8 EmitPaintStrokeWithCapsPreNormalized(
 }
 
 b8 EmitPaintStrokeWithCaps(
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in PaintLineStyle style,
-    in f32 capHalfLen,
-    in f32 aaWidth,
-    in b8 capStart,
-    in b8 capEnd,
-    in Color premultiplied,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const PaintLineStyle style,
+    const f32 capHalfLen,
+    const f32 aaWidth,
+    const b8 capStart,
+    const b8 capEnd,
+    const Color premultiplied,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -696,19 +696,19 @@ b8 EmitPaintStrokeWithCaps(
 }
 
 b8 EmitPaintDashedSegmentPreNormalized(
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in f32 segLen,
-    in f32 ux,
-    in f32 uy,
-    in PaintLineStyle style,
-    in f32 capHalfLen,
-    in f32 aaWidth,
-    in b8 suppressStartCap,
-    in b8 suppressEndCap,
-    in Color premultiplied,
-    in f32 origPhase,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const f32 segLen,
+    const f32 ux,
+    const f32 uy,
+    const PaintLineStyle style,
+    const f32 capHalfLen,
+    const f32 aaWidth,
+    const b8 suppressStartCap,
+    const b8 suppressEndCap,
+    const Color premultiplied,
+    const f32 origPhase,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -807,15 +807,15 @@ b8 EmitPaintDashedSegmentPreNormalized(
 }
 
 b8 EmitPaintDashedSegment(
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in PaintLineStyle style,
-    in f32 capHalfLen,
-    in f32 aaWidth,
-    in b8 suppressStartCap,
-    in b8 suppressEndCap,
-    in Color premultiplied,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const PaintLineStyle style,
+    const f32 capHalfLen,
+    const f32 aaWidth,
+    const b8 suppressStartCap,
+    const b8 suppressEndCap,
+    const Color premultiplied,
     mut f32 inOutPhase,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
@@ -843,13 +843,13 @@ b8 EmitPaintDashedSegment(
 
 
 void EmitPaintLine(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in f32 thickness,
-    in Color color,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const f32 thickness,
+    const Color color,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -880,7 +880,7 @@ void EmitPaintLine(
     );
 }
 
-f32 ComputePaintTransformedPerpScale(in PaintTransform2D xf, in f32 lx, in f32 ly){
+f32 ComputePaintTransformedPerpScale(const PaintTransform2D xf, const f32 lx, const f32 ly){
     const VectorSingle col0(xf.m00, xf.m10, 0.0f, 0.0f);
     const VectorSingle col1(xf.m01, xf.m11, 0.0f, 0.0f);
     const VectorSingle a = col0 * VectorSingle(lx) + col1 * VectorSingle(ly);
@@ -892,9 +892,9 @@ f32 ComputePaintTransformedPerpScale(in PaintTransform2D xf, in f32 lx, in f32 l
 }
 
 void ComputePaintTransformedSegmentScales(
-    in PaintTransform2D xf,
-    in f32 lx,
-    in f32 ly,
+    const PaintTransform2D xf,
+    const f32 lx,
+    const f32 ly,
     mut f32 outPerpScale,
     mut f32 outAlongScale
 ){
@@ -914,15 +914,15 @@ void ComputePaintTransformedSegmentScales(
 }
 
 void EmitPaintLineStyledCore(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Point start,
-    in Point end,
-    in PaintLineStyle style,
-    in f32 capHalfLen,
-    in f32 aaWidth,
-    in Color color,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Point start,
+    const Point end,
+    const PaintLineStyle style,
+    const f32 capHalfLen,
+    const f32 aaWidth,
+    const Color color,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,

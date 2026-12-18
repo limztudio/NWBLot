@@ -12,7 +12,7 @@
 
 
 class HardwareTransparentGatherPipeline{
-    private b8 rayOutsideTransparentBounds(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray)const{
+    private b8 rayOutsideTransparentBounds(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray)const{
         if(!contextSlots.opticalScene.valid())
             return false;
         const NwbOpticalSceneHeader header = contextSlots.opticalScene.load<NwbOpticalSceneHeader>(0u);
@@ -37,10 +37,10 @@ class HardwareTransparentGatherPipeline{
 
     [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize)]
     public void compute(
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in NwbHardwareTransparentShadowParams params,
-        in GpuAccelStruct tlas,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const NwbHardwareTransparentShadowParams params,
+        const GpuAccelStruct tlas,
         mut GpuBuffer<u32> crossings,
         mut GpuBuffer<u32> overflowList,
         mut GpuBuffer<u32> overflowArgs

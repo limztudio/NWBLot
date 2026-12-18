@@ -17,17 +17,17 @@ const StringView s_TextureValidatePayloadContext = "Texture::validatePayload";
 
 
 b8 ValidateTextureRuntimePayload(
-    in b8 hasValidVirtualPath,
-    in Name virtualPath,
-    in TexturePayloadFormat payloadFormat,
-    in TexturePayloadDimension dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in TextureAlphaMode alphaMode,
-    in u8 alphaConstantUnorm8,
-    in Span<TextureMipLevel> mipLevels,
-    in Span<u8> payloadBytes
+    const b8 hasValidVirtualPath,
+    const Name virtualPath,
+    const TexturePayloadFormat payloadFormat,
+    const TexturePayloadDimension dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const TextureAlphaMode alphaMode,
+    const u8 alphaConstantUnorm8,
+    const Span<TextureMipLevel> mipLevels,
+    const Span<u8> payloadBytes
 ){
     if(!hasValidVirtualPath)
         return false;
@@ -46,9 +46,9 @@ b8 ValidateTextureRuntimePayload(
 }
 
 Expected<usize> TryResolveSeparateAlphaUastcByteOffset(
-    in b8 hasSeparateAlpha,
-    in Span<TextureMipLevel> mipLevels,
-    in usize totalPayloadByteCount
+    const b8 hasSeparateAlpha,
+    const Span<TextureMipLevel> mipLevels,
+    const usize totalPayloadByteCount
 ){
     if(!hasSeparateAlpha)
         return MakeUnexpected(Failure());
@@ -74,7 +74,7 @@ b8 Texture::validatePayload()const{
     );
 }
 
-b8 Texture::loadBinary(in Span<u8> binary){
+b8 Texture::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath(s_TextureLoadBinaryContext))
         return false;
 

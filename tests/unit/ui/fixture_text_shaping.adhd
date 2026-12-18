@@ -9,7 +9,7 @@
 
 
 class FixtureShaper : ITextShaper{
-    public Expected<ShapedRun, TextLayoutStatus> shape(in ShapeRequest request)override{
+    public Expected<ShapedRun, TextLayoutStatus> shape(const ShapeRequest request)override{
         ShapedRun run;
         if(!PopulateFixtureShapedRun(request, run))
             return MakeUnexpected(TextLayoutStatus::MissingGlyph);
@@ -21,7 +21,7 @@ class FixtureShaper : ITextShaper{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendCodePointGlyphs(in StringView text, in Rect ink, mut ShapedRun run){
+void AppendCodePointGlyphs(const StringView text, const Rect ink, mut ShapedRun run){
     usize begin = 0u;
     while(begin < text.size()){
         usize end = begin + 1u;
@@ -37,7 +37,7 @@ void ReverseGlyphs(mut ShapedRun run){
         Swap(run.glyphs[index], run.glyphs[run.glyphs.size() - index - 1u]);
 }
 
-b8 PopulateFixtureShapedRun(in ShapeRequest request, mut ShapedRun run){
+b8 PopulateFixtureShapedRun(const ShapeRequest request, mut ShapedRun run){
     if(request.text == "FAIL")
         return false;
     run.metrics.ascender = 8.0f;

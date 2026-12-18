@@ -56,11 +56,11 @@ class BenchmarkTextInput : QueuedTextInputService{
 class BenchmarkClipboard : QueuedClipboardService{
     public BenchmarkClipboard(mut HeapStorage storage){}
 
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const override{
         return ClipboardCapabilities();
     }
 
-    public void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView text)override{
+    public void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView text)override{
         if(!this.completeNativeRequest(token, ClipboardStatus::Unsupported, ""))
             TerminateInvariant();
     }
@@ -70,7 +70,7 @@ class BenchmarkShaper : ITextShaper{
     public BenchmarkShaper(){
     }
 
-    public Expected<ShapedRun, TextLayoutStatus> shape(in ShapeRequest request)override{
+    public Expected<ShapedRun, TextLayoutStatus> shape(const ShapeRequest request)override{
         ShapedRun run;
         run.metrics.ascender = 8.0f;
         run.metrics.descender = 2.0f;
@@ -99,7 +99,7 @@ class PublicationCase : IUiBenchmarkCase{
         mut BenchmarkTextInput textInput,
         mut BenchmarkClipboard clipboard,
         mut BenchmarkShaper shaper,
-        in usize stops
+        const usize stops
     ){
         this.m_context = context;
         this.m_host = UiEditBoxHost(context, textInput, clipboard);
@@ -182,7 +182,7 @@ class EmptySelectionCase : IUiBenchmarkCase{
     private DrawSnapshot m_snapshot;
     private usize m_lines;
 
-    public EmptySelectionCase(mut BenchmarkShaper shaper, in usize lines){
+    public EmptySelectionCase(mut BenchmarkShaper shaper, const usize lines){
         this.m_skin = UiSkin(Name(s_SkinPath));
         this.m_model = EditModel(MakeBenchmarkEditLimits(lines), EditTextMode::Multiline);
         this.m_layoutBuilder = TextLayoutBuilder(shaper);
@@ -204,7 +204,7 @@ class EmptySelectionCase : IUiBenchmarkCase{
 
     public b8 operation()override{
         this.m_paint.begin(MakeDisplayMetrics(500.0f, 200.0f), 1u, 1u, AssetRef<UiSkin>(s_SkinPath), this.m_skin);
-        if(!this.m_view.paint(this.m_text, this.m_paint, this.m_skin, this.m_placement, s_DefaultEditBoxStyle, s_DefaultEditBoxPaintFlags, Optional<in TextLayout>()))
+        if(!this.m_view.paint(this.m_text, this.m_paint, this.m_skin, this.m_placement, s_DefaultEditBoxStyle, s_DefaultEditBoxPaintFlags, Optional<const TextLayout>()))
             return false;
         this.m_snapshot = this.m_paint.freeze();
         return this.m_snapshot.commands().size() == 1u && this.m_snapshot.indices().size() == 6u;
@@ -232,7 +232,7 @@ class PaintCase : IUiBenchmarkCase{
     private u32 m_commands;
     private b8 m_descending;
 
-    public PaintCase(in u32 commands, in b8 descending){
+    public PaintCase(const u32 commands, const b8 descending){
         this.m_skin = UiSkin(Name(s_SkinPath));
         this.m_snapshot = DrawSnapshot();
         this.m_commands = commands;
@@ -302,7 +302,7 @@ class PointerWorkload : IUiBenchmarkCase{
     private PointerWorkloadKind m_kind;
     private b8 m_hoverCapable;
 
-    public PointerWorkload(in usize targetCount, in PointerWorkloadKind kind, in usize contactCount){
+    public PointerWorkload(const usize targetCount, const PointerWorkloadKind kind, const usize contactCount){
         this.m_targets = Vector<HitTarget>();
         this.m_contactCount = contactCount;
         this.m_kind = kind;
@@ -421,7 +421,7 @@ class PointerWorkload : IUiBenchmarkCase{
         return hash;
     }
 
-    private b8 movePointer(in Point position){
+    private b8 movePointer(const Point position){
         const InputSource firstSource = MakeInputSource(s_FirstPointerDevice, 1u);
         PointerInput input = PointerInput();
         input.source = firstSource;
@@ -464,7 +464,7 @@ class PublicationContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PrepareBenchmarkTextLayout(in usize characterCount, in u8 character, mut EditModel model, mut EditBoxView view, mut TextLayoutBuilder builder){
+b8 PrepareBenchmarkTextLayout(const usize characterCount, const u8 character, mut EditModel model, mut EditBoxView view, mut TextLayoutBuilder builder){
     String text;
     text.assign(characterCount, character);
     if(!model.setText(text) || !model.setSelection(0u, 0u) || !view.snapshot(model))
@@ -475,22 +475,22 @@ b8 PrepareBenchmarkTextLayout(in usize characterCount, in u8 character, mut Edit
     return layout.has_value() && view.adoptLayout(layout.value());
 }
 
-b8 HasCommittedTargetWithWidth(in Context context, in WidgetId id, in u64 generation, in f32 width){
+b8 HasCommittedTargetWithWidth(const Context context, const WidgetId id, const u64 generation, const f32 width){
     const auto target = context.input().findTarget(id, generation);
     return target.has_value() && target.value().rectangle.width == width;
 }
 
-u64 MixChecksum(in u64 hash, in u64 value){
+u64 MixChecksum(const u64 hash, const u64 value){
     return (hash ^ value) * 1099511628211u;
 }
 
-u64 BoolToU64(in b8 value){
+u64 BoolToU64(const b8 value){
     if(value)
         return 1u;
     return 0u;
 }
 
-EditLimits MakeBenchmarkEditLimits(in usize maxBytes){
+EditLimits MakeBenchmarkEditLimits(const usize maxBytes){
     EditLimits limits = EditLimits();
     limits.maxBytes = maxBytes;
     limits.maxHistoryRecords = 0u;
@@ -498,20 +498,20 @@ EditLimits MakeBenchmarkEditLimits(in usize maxBytes){
     return limits;
 }
 
-WidgetId MakeWidgetId(in u64 idValue){
+WidgetId MakeWidgetId(const u64 idValue){
     WidgetId id = WidgetId();
     id.value = idValue;
     return id;
 }
 
-InputSource MakeInputSource(in u64 deviceId, in u64 sourceId){
+InputSource MakeInputSource(const u64 deviceId, const u64 sourceId){
     InputSource source = InputSource();
     source.device = deviceId;
     source.control = sourceId;
     return source;
 }
 
-DisplayMetrics MakeDisplayMetrics(in f32 width, in f32 height){
+DisplayMetrics MakeDisplayMetrics(const f32 width, const f32 height){
     DisplayMetrics metrics = DisplayMetrics();
     metrics.logicalWidth = width;
     metrics.logicalHeight = height;
@@ -523,7 +523,7 @@ void ConfigureBenchmarkSkinAtlas(mut UiSkin skin){
     skin.setAtlas(AssetRef<Texture>(Name(s_TexturePath)), 8u, 8u, 1.0f, regions);
 }
 
-StringView ResolvePointerWorkloadName(in PointerWorkloadKind kind){
+StringView ResolvePointerWorkloadName(const PointerWorkloadKind kind){
     switch(kind){
     case PointerWorkloadKind::CursorHover: return "cursor_hover";
     case PointerWorkloadKind::TouchGesture: return "touch_gesture";
@@ -547,7 +547,7 @@ void SortBenchmarkSamples(mut Array<f64, s_BenchmarkSamples> values){
     }
 }
 
-Expected<f64> MeasureBatch<CaseT : IUiBenchmarkCase>(mut CaseT benchmark, in usize iterations, in u64 expectedChecksum){
+Expected<f64> MeasureBatch<CaseT : IUiBenchmarkCase>(mut CaseT benchmark, const usize iterations, const u64 expectedChecksum){
     const Timer begin = TimerNow();
     for(usize iteration = 0u; iteration < iterations; ++iteration){
         if(!benchmark.operation())
@@ -560,7 +560,7 @@ Expected<f64> MeasureBatch<CaseT : IUiBenchmarkCase>(mut CaseT benchmark, in usi
     return elapsed;
 }
 
-b8 Measure<CaseT : IUiBenchmarkCase>(in StringView name, in u64 setupChecksum, mut CaseT benchmark){
+b8 Measure<CaseT : IUiBenchmarkCase>(const StringView name, const u64 setupChecksum, mut CaseT benchmark){
     for(usize warmup = 0u; warmup < s_BenchmarkWarmupIterations; ++warmup){
         if(!benchmark.operation())
             return false;
@@ -623,7 +623,7 @@ b8 MeasurePointerWorkload(mut PointerWorkload workload){
     return Measure(name, workload.setupChecksum(), workload);
 }
 
-b8 RunPointerCase(in usize targetCount, in PointerWorkloadKind kind, in usize contactCount){
+b8 RunPointerCase(const usize targetCount, const PointerWorkloadKind kind, const usize contactCount){
     PointerWorkload workload = PointerWorkload(targetCount, kind, contactCount);
     return MeasurePointerWorkload(workload);
 }
@@ -656,7 +656,7 @@ b8 RunPointerBenchmarks(){
     return RunPointerCase(1024u, PointerWorkloadKind::CommitTargets, 1u);
 }
 
-StringView ResolvePaintBenchmarkName(in usize index, in b8 descending){
+StringView ResolvePaintBenchmarkName(const usize index, const b8 descending){
     if(descending){
         switch(index){
         case 0u: return "paint.descending.64";
@@ -671,7 +671,7 @@ StringView ResolvePaintBenchmarkName(in usize index, in b8 descending){
     }
 }
 
-b8 RunPaintCase(in u32 commandCount, in b8 descending, in StringView benchmarkName){
+b8 RunPaintCase(const u32 commandCount, const b8 descending, const StringView benchmarkName){
     PaintCase benchmark = PaintCase(commandCount, descending);
     if(!benchmark.operation() || !benchmark.checksum().has_value())
         return false;
@@ -693,7 +693,7 @@ b8 RunPaintBenchmarks(){
     return true;
 }
 
-StringView ResolvePublicationBenchmarkName(in usize index){
+StringView ResolvePublicationBenchmarkName(const usize index){
     switch(index){
     case 0u: return "editor.publish.256";
     case 1u: return "editor.publish.4096";
@@ -701,7 +701,7 @@ StringView ResolvePublicationBenchmarkName(in usize index){
     }
 }
 
-StringView ResolveSelectionBenchmarkName(in usize index){
+StringView ResolveSelectionBenchmarkName(const usize index){
     switch(index){
     case 0u: return "editor.empty_selection.100";
     case 1u: return "editor.empty_selection.1000";
@@ -709,7 +709,7 @@ StringView ResolveSelectionBenchmarkName(in usize index){
     }
 }
 
-b8 RunPublicationCase(in usize stops, in StringView benchmarkName){
+b8 RunPublicationCase(const usize stops, const StringView benchmarkName){
     HeapStorage storage(s_UiBenchmarkNameTestsPerformanceUiInputPublication);
     PublicationContext fixture();
     BenchmarkTextInput textInput(storage);
@@ -721,7 +721,7 @@ b8 RunPublicationCase(in usize stops, in StringView benchmarkName){
     return Measure(benchmarkName, cast<u64>(stops), publication);
 }
 
-b8 RunEmptySelectionCase(in usize lines, in StringView benchmarkName){
+b8 RunEmptySelectionCase(const usize lines, const StringView benchmarkName){
     BenchmarkShaper shaper = BenchmarkShaper();
     EmptySelectionCase selection = EmptySelectionCase(shaper, lines);
     if(!selection.setup() || !selection.operation() || !selection.checksum().has_value())

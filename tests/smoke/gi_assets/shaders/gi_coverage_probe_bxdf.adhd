@@ -15,7 +15,7 @@ const f32 s_SmokeGiCoverageProbeFaceNormalThreshold = -0.7f;
 
 
 class NwbSmokeGiCoverageProbeBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
         const VectorSingle resolvedSample = VectorSingle(resources.surfelIrradiance.load(i32x3u(pixel.x, pixel.y, 0)));
         const f16 coverage = Saturate(cast<f16>(resolvedSample.w));

@@ -118,43 +118,43 @@ class CsgDeformTriangleClipPlan{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgDeformFailure MakeCsgDeformFailure(in CsgDeformViabilityReason reason, in CsgDeformStats stats){
+CsgDeformFailure MakeCsgDeformFailure(const CsgDeformViabilityReason reason, const CsgDeformStats stats){
     CsgDeformFailure out;
     out.reason = reason;
     out.stats = stats;
     return out;
 }
 
-CsgDeformViability MakeCsgDeformViability(in b8 viable, in CsgDeformViabilityReason reason){
+CsgDeformViability MakeCsgDeformViability(const b8 viable, const CsgDeformViabilityReason reason){
     CsgDeformViability out;
     out.viable = viable;
     out.reason = reason;
     return out;
 }
 
-CsgDeformCutLoopEdge MakeCsgDeformCutLoopEdge(in u32 first, in u32 second){
+CsgDeformCutLoopEdge MakeCsgDeformCutLoopEdge(const u32 first, const u32 second){
     CsgDeformCutLoopEdge out;
     out.first = first;
     out.second = second;
     return out;
 }
 
-usize NextLoopVertexIndex(in usize vertexIndex, in usize loopSize){
+usize NextLoopVertexIndex(const usize vertexIndex, const usize loopSize){
     return (vertexIndex + 1u) % loopSize;
 }
 
-Expected<f32> TryComputeCsgDeformEdgeSplitBlend(in f32 firstDistance, in f32 secondDistance){
+Expected<f32> TryComputeCsgDeformEdgeSplitBlend(const f32 firstDistance, const f32 secondDistance){
     const VectorSingle denom(firstDistance - secondDistance);
     if(!IsFinite(denom) || Abs(denom).x < s_SplitDenominatorEpsilon)
         return MakeUnexpected(Failure());
     return Saturate(Abs(VectorSingle(secondDistance) / denom)).x;
 }
 
-b8 CsgDeformValidOptions(in CsgDeformBuildOptions options){
+b8 CsgDeformValidOptions(const CsgDeformBuildOptions options){
     return options.distanceEpsilon > s_OptionEpsilonLow && options.distanceEpsilon < s_OptionEpsilonHigh;
 }
 
-b8 IsFiniteCsgDeformVertex(in CsgDeformVertex vertex){
+b8 IsFiniteCsgDeformVertex(const CsgDeformVertex vertex){
     return
         IsFinite(VectorSingle(vertex.position.x, vertex.position.y, vertex.position.z, 0.0f))
         && IsFinite(VectorSingle(vertex.normal.x, vertex.normal.y, vertex.normal.z, vertex.normal.w))
@@ -164,14 +164,14 @@ b8 IsFiniteCsgDeformVertex(in CsgDeformVertex vertex){
     ;
 }
 
-b8 IsFiniteCsgDeformVertices(in Span<CsgDeformVertex> vertices){
+b8 IsFiniteCsgDeformVertices(const Span<CsgDeformVertex> vertices){
     for(usize vertexIndex = 0u; vertexIndex < vertices.size(); ++vertexIndex)
         if(!IsFiniteCsgDeformVertex(vertices[vertexIndex]))
             return false;
     return true;
 }
 
-CsgDeformTriangle MakeCsgDeformTriangle(in u32 first, in u32 second, in u32 third){
+CsgDeformTriangle MakeCsgDeformTriangle(const u32 first, const u32 second, const u32 third){
     CsgDeformTriangle out;
     out.indices[0u] = first;
     out.indices[1u] = second;
@@ -179,7 +179,7 @@ CsgDeformTriangle MakeCsgDeformTriangle(in u32 first, in u32 second, in u32 thir
     return out;
 }
 
-b8 CsgDeformValidTopology(in Span<CsgDeformTriangle> triangles, in usize vertexCount){
+b8 CsgDeformValidTopology(const Span<CsgDeformTriangle> triangles, const usize vertexCount){
     for(usize triangleIndex = 0u; triangleIndex < triangles.size(); ++triangleIndex){
         const CsgDeformTriangle triangle = triangles[triangleIndex];
         for(usize corner = 0u; corner < s_TriangleCornerCount; ++corner)
@@ -189,7 +189,7 @@ b8 CsgDeformValidTopology(in Span<CsgDeformTriangle> triangles, in usize vertexC
     return true;
 }
 
-VectorSingle NormalizeCsgDeformNormal(in VectorSingle normal){
+VectorSingle NormalizeCsgDeformNormal(const VectorSingle normal){
     if(LengthSq(normal.xyz) > s_CsgDeformNormalizeEpsilonSq){
         const VectorSingle normalized = Normalize(normal.xyz);
         return VectorSingle(normalized, normal.w);
@@ -197,7 +197,7 @@ VectorSingle NormalizeCsgDeformNormal(in VectorSingle normal){
     return VectorSingle(0.0f, 1.0f, 0.0f, normal.w);
 }
 
-VectorSingle NormalizeCsgDeformTangent(in VectorSingle tangent){
+VectorSingle NormalizeCsgDeformTangent(const VectorSingle tangent){
     if(LengthSq(tangent.xyz) > s_CsgDeformNormalizeEpsilonSq){
         const VectorSingle normalized = Normalize(tangent.xyz);
         f32 sign = s_OneWeight;
@@ -209,10 +209,10 @@ VectorSingle NormalizeCsgDeformTangent(in VectorSingle tangent){
 }
 
 Expected<CsgDeformVertex> TryBuildInterpolatedCsgDeformVertex(
-    in CsgDeformVertex firstVertex,
-    in CsgDeformVertex secondVertex,
-    in f32 firstDistance,
-    in f32 secondDistance
+    const CsgDeformVertex firstVertex,
+    const CsgDeformVertex secondVertex,
+    const f32 firstDistance,
+    const f32 secondDistance
 ){
     const Expected<f32> blendResult = TryComputeCsgDeformEdgeSplitBlend(firstDistance, secondDistance);
     if(!blendResult.has_value())

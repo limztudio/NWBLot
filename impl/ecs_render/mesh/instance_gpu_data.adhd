@@ -57,12 +57,12 @@ class MeshViewBufferUpload{
 
 
 NwbMeshInstanceData BuildInstanceGpuData(
-    in EntityID entity,
-    in b8 hasTransform,
-    in VectorSingle position,
-    in VectorSingle rotation,
-    in VectorSingle scale,
-    in u32 mutableByteOffset
+    const EntityID entity,
+    const b8 hasTransform,
+    const VectorSingle position,
+    const VectorSingle rotation,
+    const VectorSingle scale,
+    const u32 mutableByteOffset
 ){
     NwbMeshInstanceData data;
     if(hasTransform){
@@ -77,9 +77,9 @@ NwbMeshInstanceData BuildInstanceGpuData(
 
 
 b8 ValidateRuntimeMeshPrimitiveIndexCount(
-    in Name meshName,
-    in u32 primitiveIndexCount,
-    in u32 triangleIndexCount
+    const Name meshName,
+    const u32 primitiveIndexCount,
+    const u32 triangleIndexCount
 ){
     if(triangleIndexCount == 0u || (primitiveIndexCount % triangleIndexCount) != 0u){
         error(

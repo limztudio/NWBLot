@@ -16,7 +16,7 @@ type SharedTextLayout = Shared<TextLayout>;
 
 
 interface ITextRunShaperSink : NoCopy{
-    TextLayoutStatus shapeInto(in ShapeRequest request, mut ShapedRun outRun);
+    TextLayoutStatus shapeInto(const ShapeRequest request, mut ShapedRun outRun);
 }
 
 class InterfaceTextRunShaperSink : ITextRunShaperSink{
@@ -26,7 +26,7 @@ class InterfaceTextRunShaperSink : ITextRunShaperSink{
         this.m_shaper = shaper;
     }
 
-    public TextLayoutStatus shapeInto(in ShapeRequest request, mut ShapedRun outRun)override{
+    public TextLayoutStatus shapeInto(const ShapeRequest request, mut ShapedRun outRun)override{
         Expected<ShapedRun, TextLayoutStatus> shaped = this.m_shaper.shape(request);
         if(!shaped.has_value())
             return shaped.error();
@@ -43,7 +43,7 @@ class DirectTextRunShaperSink : ITextRunShaperSink{
         this.m_shaper = shaper;
     }
 
-    public TextLayoutStatus shapeInto(in ShapeRequest request, mut ShapedRun outRun)override{
+    public TextLayoutStatus shapeInto(const ShapeRequest request, mut ShapedRun outRun)override{
         return this.m_shaper.shapeInto(request, outRun);
     }
 }
@@ -54,7 +54,7 @@ class BidiWrapCluster{
     public f32 advance = 0.0f;
 }
 
-usize FindMatchingLogicalRunIndex(in Vector<BidiVisualRun> logicalRuns, in BidiVisualRun vrun){
+usize FindMatchingLogicalRunIndex(const Vector<BidiVisualRun> logicalRuns, const BidiVisualRun vrun){
     usize lo = 0u;
     usize hi = logicalRuns.size();
     while(lo < hi){
@@ -65,7 +65,7 @@ usize FindMatchingLogicalRunIndex(in Vector<BidiVisualRun> logicalRuns, in BidiV
             hi = mid;
     }
     if(lo < logicalRuns.size()){
-        in BidiVisualRun lrun = logicalRuns[lo];
+        const BidiVisualRun lrun = logicalRuns[lo];
         if(lrun.byteBegin == vrun.byteBegin && lrun.byteEnd == vrun.byteEnd && lrun.direction == vrun.direction)
             return lo;
     }
@@ -73,12 +73,12 @@ usize FindMatchingLogicalRunIndex(in Vector<BidiVisualRun> logicalRuns, in BidiV
 }
 
 void ResolveNextWrappedBidiSegment(
-    in StringView fullText,
-    in usize segBegin,
-    in usize lineEnd,
-    in usize hardBreakEnd,
-    in ShapeRequest request,
-    in Span<BidiWrapCluster> wrapClusters,
+    const StringView fullText,
+    const usize segBegin,
+    const usize lineEnd,
+    const usize hardBreakEnd,
+    const ShapeRequest request,
+    const Span<BidiWrapCluster> wrapClusters,
     mut usize inOutClusterCursor,
     mut usize outVisualEnd,
     mut usize outBreakEnd,
@@ -100,7 +100,7 @@ void ResolveNextWrappedBidiSegment(
     b8 overflowed = false;
     usize cur = inOutClusterCursor;
     while(cur < wrapClusters.size()){
-        in BidiWrapCluster wc = wrapClusters[cur];
+        const BidiWrapCluster wc = wrapClusters[cur];
         const usize absEnd = cast<usize>(wc.byteEnd);
         const usize relEnd = absEnd - segBegin;
         if(firstClusterEnd == 0u){
@@ -169,7 +169,7 @@ void ResolveNextWrappedBidiSegment(
         outBreakEnd = nextBegin;
 }
 
-void AppendLogicalRunWrapClusters(in BidiVisualRun lrun, in Vector<ShapedGlyph> rGlyphs, mut Vector<BidiWrapCluster> wrapClusters){
+void AppendLogicalRunWrapClusters(const BidiVisualRun lrun, const Vector<ShapedGlyph> rGlyphs, mut Vector<BidiWrapCluster> wrapClusters){
     const usize gCount = rGlyphs.size();
     if(gCount == 0u)
         return;
@@ -227,25 +227,25 @@ class TextLayout : MoveOnly{
     public b8 hasBidiRuns()const{ return this.m_hasBidiRuns; }
     public Point measure()const{ return this.m_measure; }
     public Rect inkBounds()const{ return this.m_inkBounds; }
-    public in Vector<PlacedGlyph> glyphs()const{ return this.m_glyphs; }
-    public in Vector<TextCluster> clusters()const{ return this.m_clusters; }
-    public in Vector<TextLine> lines()const{ return this.m_lines; }
+    public const Vector<PlacedGlyph> glyphs()const{ return this.m_glyphs; }
+    public const Vector<TextCluster> clusters()const{ return this.m_clusters; }
+    public const Vector<TextLine> lines()const{ return this.m_lines; }
 
-    public TextHit hitTest(in Point point)const{
+    public TextHit hitTest(const Point point)const{
         return HitTestTextLayout(Span<TextLine>(this.m_lines), Span<TextCluster>(this.m_clusters), point);
     }
-    public Expected<Rect> caretRect(in u32 byteOffset, in TextCaretEdge edge)const{
+    public Expected<Rect> caretRect(const u32 byteOffset, const TextCaretEdge edge)const{
         return TryResolveTextCaretRect(Span<TextLine>(this.m_lines), Span<TextCluster>(this.m_clusters), this.m_direction, this.m_hasBidiRuns, byteOffset, edge);
     }
 
     private TextLayoutStatus placeBidiVisualSegment(
-        in ShapeRequest request,
-        in BidiParagraph bidiPara,
-        in usize segBegin,
-        in usize visualEnd,
-        in usize segBreakEnd,
-        in Vector<BidiVisualRun> logicalRuns,
-        in Vector<ShapedRun> logicalShaped,
+        const ShapeRequest request,
+        const BidiParagraph bidiPara,
+        const usize segBegin,
+        const usize visualEnd,
+        const usize segBreakEnd,
+        const Vector<BidiVisualRun> logicalRuns,
+        const Vector<ShapedRun> logicalShaped,
         mut ITextRunShaperSink shaper,
         mut BidiScratch bidiScratch,
         mut b8 inOutHasEmptyMetrics,
@@ -284,7 +284,7 @@ class TextLayout : MoveOnly{
         runSourceIdx.clear();
         runSourceIdx.resize(visualRuns.size(), 0);
         for(usize vi = 0u; vi < visualRuns.size(); ++vi){
-            in BidiVisualRun vrun = visualRuns[vi];
+            const BidiVisualRun vrun = visualRuns[vi];
             const usize matchLi = FindMatchingLogicalRunIndex(logicalRuns, vrun);
             if(matchLi != usize.max){
                 runSourceIdx[vi] = cast<i32>(matchLi);
@@ -303,16 +303,16 @@ class TextLayout : MoveOnly{
         lineRuns.clear();
         lineRuns.reserve(visualRuns.size());
         for(usize vi = 0u; vi < visualRuns.size(); ++vi){
-            in BidiVisualRun vrun = visualRuns[vi];
+            const BidiVisualRun vrun = visualRuns[vi];
             const i32 src = runSourceIdx[vi];
             ShapedBidiLineRun<SharedFontFace> lineRun;
             if(src >= 0){
-                in ShapedRun sr = logicalShaped[cast<usize>(src)];
+                const ShapedRun sr = logicalShaped[cast<usize>(src)];
                 lineRun.metrics = sr.metrics;
                 lineRun.glyphs = Span<ShapedGlyph>(sr.glyphs);
             }
             else{
-                in ShapedRun sr = splitShaped[cast<usize>(-(src + 1))];
+                const ShapedRun sr = splitShaped[cast<usize>(-(src + 1))];
                 lineRun.metrics = sr.metrics;
                 lineRun.glyphs = Span<ShapedGlyph>(sr.glyphs);
             }
@@ -329,10 +329,10 @@ class TextLayout : MoveOnly{
     }
 
     private TextLayoutStatus shapeBidiLogicalRuns(
-        in ShapeRequest request,
-        in BidiParagraph bidiPara,
-        in usize rangeBegin,
-        in usize rangeEnd,
+        const ShapeRequest request,
+        const BidiParagraph bidiPara,
+        const usize rangeBegin,
+        const usize rangeEnd,
         mut Vector<BidiVisualRun> logicalRuns,
         mut Vector<ShapedRun> logicalShaped,
         mut ITextRunShaperSink shaper,
@@ -343,7 +343,7 @@ class TextLayout : MoveOnly{
             logicalShaped.resize(logicalRuns.size());
         wrapClusters.clear();
         for(usize li = 0u; li < logicalRuns.size(); ++li){
-            in BidiVisualRun lrun = logicalRuns[li];
+            const BidiVisualRun lrun = logicalRuns[li];
             const ShapeRequest runReq = MakeTextBidiRunShapeRequest(request, lrun.byteBegin, lrun.byteEnd, lrun.direction);
             const TextLayoutStatus runStatus = shaper.shapeInto(runReq, logicalShaped[li]);
             if(runStatus != TextLayoutStatus::Success)
@@ -353,7 +353,7 @@ class TextLayout : MoveOnly{
         return TextLayoutStatus::Success;
     }
 
-    private TextLayoutStatus shapeBidiInto(in ShapeRequest request, mut ITextRunShaperSink shaper){
+    private TextLayoutStatus shapeBidiInto(const ShapeRequest request, mut ITextRunShaperSink shaper){
         BidiScratch bidiScratch;
         BidiParagraph bidiPara;
         if(!ResolveBidiParagraph(request.text, request.bidiMode, bidiScratch, bidiPara))
@@ -439,7 +439,7 @@ class TextLayout : MoveOnly{
         return TextLayoutStatus::Success;
     }
 
-    private TextLayoutStatus shapeHardLinesNonBidi(in ShapeRequest request, mut ITextRunShaperSink shaper){
+    private TextLayoutStatus shapeHardLinesNonBidi(const ShapeRequest request, mut ITextRunShaperSink shaper){
         b8 hasInk = false;
         VectorDouble inkBounds = VectorDoubleZero();
         usize byteBegin = 0u;
@@ -612,7 +612,7 @@ class TextLayout : MoveOnly{
         return TextLayoutStatus::Success;
     }
 
-    private TextLayoutStatus shapeIntoWithSink(in ShapeRequest request, mut ITextRunShaperSink sink){
+    private TextLayoutStatus shapeIntoWithSink(const ShapeRequest request, mut ITextRunShaperSink sink){
         const TextLayoutStatus validation = ValidateTextRequest(request, true);
         if(validation != TextLayoutStatus::Success)
             return validation;
@@ -633,18 +633,18 @@ class TextLayout : MoveOnly{
         return this.shapeHardLinesNonBidi(request, sink);
     }
 
-    public TextLayoutStatus shapeInto(in ShapeRequest request, mut ITextShaper shaper){
+    public TextLayoutStatus shapeInto(const ShapeRequest request, mut ITextShaper shaper){
         InterfaceTextRunShaperSink sink(shaper);
         return this.shapeIntoWithSink(request, sink);
     }
 
-    public TextLayoutStatus shapeIntoDirect(in ShapeRequest request, mut TextShaper shaper){
+    public TextLayoutStatus shapeIntoDirect(const ShapeRequest request, mut TextShaper shaper){
         DirectTextRunShaperSink sink(shaper);
         return this.shapeIntoWithSink(request, sink);
     }
 
     [owner_result]
-    public Expected<TextLayout, TextLayoutStatus> shape(in ShapeRequest request, mut ITextShaper shaper)const{
+    public Expected<TextLayout, TextLayoutStatus> shape(const ShapeRequest request, mut ITextShaper shaper)const{
         TextLayout result;
         const TextLayoutStatus status = result.shapeInto(request, shaper);
         if(status != TextLayoutStatus::Success)
@@ -661,7 +661,7 @@ class TextLayoutBuilder : NoCopy{
     }
 
     [owner_result]
-    public Expected<TextLayout, TextLayoutStatus> layout(in ShapeRequest request){
+    public Expected<TextLayout, TextLayoutStatus> layout(const ShapeRequest request){
         TextLayout target;
         const TextLayoutStatus status = target.shapeInto(request, this.m_shaper);
         if(status != TextLayoutStatus::Success)
@@ -674,7 +674,7 @@ class TextLayoutBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShapeRequest MakeTextLineShapeRequest(in ShapeRequest request, in usize byteBegin, in usize byteEnd){
+ShapeRequest MakeTextLineShapeRequest(const ShapeRequest request, const usize byteBegin, const usize byteEnd){
     ShapeRequest lineRequest = request;
     lineRequest.text = request.text.substr(byteBegin, byteEnd - byteBegin);
     lineRequest.maxWidth = 0.0f;
@@ -701,7 +701,7 @@ ShapeRequest MakeTextLineShapeRequest(in ShapeRequest request, in usize byteBegi
     return lineRequest;
 }
 
-ShapeRequest MakeTextBidiRunShapeRequest(in ShapeRequest request, in u32 runBegin, in u32 runEnd, in TextDirection dir){
+ShapeRequest MakeTextBidiRunShapeRequest(const ShapeRequest request, const u32 runBegin, const u32 runEnd, const TextDirection dir){
     ShapeRequest runRequest = MakeTextLineShapeRequest(request, cast<usize>(runBegin), cast<usize>(runEnd));
     runRequest.direction = dir;
     return runRequest;

@@ -20,7 +20,7 @@ const StringView s_SamplerAssetKindLabel = "sampler";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogMaterialResourceLoadFailed(in Name materialName, in StringView resourceKindLabel, in Name assetName){
+void LogMaterialResourceLoadFailed(const Name materialName, const StringView resourceKindLabel, const Name assetName){
     error(
         "RendererSystem: material '{}' failed to load {} asset '{}'"
         , materialName.resolvedText()
@@ -37,7 +37,7 @@ void LogMaterialResourceDescriptorHeapMissing(){
     error("RendererSystem: cannot resolve material resources without an initialized descriptor heap");
 }
 
-void LogIncompatibleTexture2dDimension(in Name assetPath){
+void LogIncompatibleTexture2dDimension(const Name assetPath){
     error("RendererSystem: Texture2D asset '{}' has an incompatible texture dimension", assetPath.resolvedText());
 }
 
@@ -45,7 +45,7 @@ void LogIncompatibleTexture2dDimension(in Name assetPath){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u32> ResolveTextureAssetSlot(in AssetRef<Texture> asset, in AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
+Expected<u32> ResolveTextureAssetSlot(const AssetRef<Texture> asset, const AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
     assert(asset.valid());
     const Name path = asset.name();
     const auto existing = resources.textureAssetCache.find(path);
@@ -67,12 +67,12 @@ Expected<u32> ResolveTextureAssetSlot(in AssetRef<Texture> asset, in AssetManage
     loading.release();
     if(TryEmplaceOwned<UniquePtr<TextureGpuResource>>(path, resources.textureAssetCache, candidate))
         unpublished.release();
-    in TextureGpuResource resource = resources.textureAssetCache.at(path).deref();
+    const TextureGpuResource resource = resources.textureAssetCache.at(path).deref();
     assert(resource.valid() && resource.sampledImageHeapHandle.descriptorClass() == GpuDescriptorClass::SampledImage);
     return resource.sampledImageHeapHandle.slot();
 }
 
-Expected<u32> ResolveSamplerAssetSlot(in AssetRef<Sampler> asset, in AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
+Expected<u32> ResolveSamplerAssetSlot(const AssetRef<Sampler> asset, const AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
     assert(asset.valid());
     const Name path = asset.name();
     const auto existing = resources.samplerAssetCache.find(path);
@@ -90,12 +90,12 @@ Expected<u32> ResolveSamplerAssetSlot(in AssetRef<Sampler> asset, in AssetManage
     loading.release();
     if(TryEmplaceOwned<UniquePtr<SamplerGpuResource>>(path, resources.samplerAssetCache, candidate))
         unpublished.release();
-    in SamplerGpuResource resource = resources.samplerAssetCache.at(path).deref();
+    const SamplerGpuResource resource = resources.samplerAssetCache.at(path).deref();
     assert(resource.valid() && resource.samplerHeapHandle.descriptorClass() == GpuDescriptorClass::Sampler);
     return resource.samplerHeapHandle.slot();
 }
 
-b8 ResolveMaterialResourceReferences(mut MaterialSurfaceInfo materialInfo, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphicsModule, in AssetManager assetManager){
+b8 ResolveMaterialResourceReferences(mut MaterialSurfaceInfo materialInfo, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphicsModule, const AssetManager assetManager){
     if(materialInfo.resourceReferencesResolved)
         return true;
 
@@ -111,7 +111,7 @@ b8 ResolveMaterialResourceReferences(mut MaterialSurfaceInfo materialInfo, mut R
         return false;
     }
 
-    for(in MaterialResourceReference resourceReference : materialInfo.resourceReferences){
+    for(const MaterialResourceReference resourceReference : materialInfo.resourceReferences){
         Expected<u32> heapSlot = MakeUnexpected(Failure());
         switch(resourceReference.resourceKind){
         case MaterialResourceKind::SampledImage2D:
@@ -140,7 +140,7 @@ b8 ResolveMaterialResourceReferences(mut MaterialSurfaceInfo materialInfo, mut R
     return true;
 }
 
-Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceInfo(in AssetRef<Material> materialAsset){
+Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceInfo(const AssetRef<Material> materialAsset){
     const Name materialPath = materialAsset.name();
     if(materialPath == s_NameNone){
         LogEmptyRendererMaterial();
@@ -159,7 +159,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
     if(!loadedAsset.has_value())
         return MakeUnexpected(Failure());
 
-    in Material material = loadedAsset.value().deref();
+    const Material material = loadedAsset.value().deref();
 
     MaterialSurfaceInfo createdInfo = this.m_materialState.emptySurface();
     assert(!material.shaderVariant().empty());
@@ -235,7 +235,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
     return Expected<mut MaterialSurfaceInfo>(stored);
 }
 
-Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::findMaterialSurfaceInfo(in AssetRef<Material> materialAsset){
+Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::findMaterialSurfaceInfo(const AssetRef<Material> materialAsset){
     const Name path = materialAsset.name();
     if(path == s_NameNone || this.m_materialState.m_surfaceInfos.find(path) == this.m_materialState.m_surfaceInfos.end())
         return MakeUnexpected(Failure());
@@ -247,23 +247,23 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::findMaterialSurfaceInf
 
 void PrepareVisibleMaterialInstanceMutableCacheRow(
     mut RendererMaterialSystem system,
-    in EntityID entity,
-    in RendererComponent renderer,
-    in MaterialInstanceComponent instance
+    const EntityID entity,
+    const RendererComponent renderer,
+    const MaterialInstanceComponent instance
 ){
     if(!renderer.visible || !instance.hasMutableOverrides())
         return;
     const auto surfaceInfo = system.findMaterialSurfaceInfo(renderer.material);
     if(!surfaceInfo.has_value())
         return;
-    if(!system.prepareMaterialInstanceMutableTypedBytes(entity, surfaceInfo.value(), Optional<in MaterialInstanceComponent>(instance)).has_value())
+    if(!system.prepareMaterialInstanceMutableTypedBytes(entity, surfaceInfo.value(), Optional<const MaterialInstanceComponent>(instance)).has_value())
         return;
 }
 
 b8 RendererMaterialSystem::prepareVisibleMaterialSurfaceInfos(){
     b8 transparent = false;
     b8 refractive = false;
-    for(in auto row : this.m_world.view<RendererComponent>()){
+    for(const auto row : this.m_world.view<RendererComponent>()){
         if(!Get<1>(row).visible)
             continue;
         const auto surfaceInfo = this.createMaterialSurfaceInfo(Get<1>(row).material);
@@ -290,12 +290,12 @@ b8 RendererMaterialSystem::hasNoVisibleRefractiveRenderers()const{
 
 void RendererMaterialSystem::prepareVisibleMaterialInstanceMutableCache(){
     this.m_materialState.m_instanceMutableCache.prune(this.m_world);
-    for(in auto row : this.m_world.view<RendererComponent, MaterialInstanceComponent>())
+    for(const auto row : this.m_world.view<RendererComponent, MaterialInstanceComponent>())
         PrepareVisibleMaterialInstanceMutableCacheRow(this, Get<0>(row), Get<1>(row), Get<2>(row));
 }
 
-b8 RendererMaterialSystem::hasTransparentRenderers(in RendererResourceLookupMode lookupMode){
-    for(in auto row : this.m_world.view<RendererComponent>()){
+b8 RendererMaterialSystem::hasTransparentRenderers(const RendererResourceLookupMode lookupMode){
+    for(const auto row : this.m_world.view<RendererComponent>()){
         if(!Get<1>(row).visible)
             continue;
         Expected<mut MaterialSurfaceInfo> surfaceInfo = MakeUnexpected(Failure());
@@ -309,11 +309,11 @@ b8 RendererMaterialSystem::hasTransparentRenderers(in RendererResourceLookupMode
     return false;
 }
 
-Expected<Span<u8>> RendererMaterialSystem::prepareMaterialInstanceMutableTypedBytes(in EntityID entity, in MaterialSurfaceInfo materialInfo, in Optional<in MaterialInstanceComponent> materialInstance){
+Expected<Span<u8>> RendererMaterialSystem::prepareMaterialInstanceMutableTypedBytes(const EntityID entity, const MaterialSurfaceInfo materialInfo, const Optional<const MaterialInstanceComponent> materialInstance){
     return this.m_materialState.m_instanceMutableCache.prepare(this.m_world, entity, materialInfo, materialInstance);
 }
 
-Expected<Span<u8>> RendererMaterialSystem::findPreparedMaterialInstanceMutableTypedBytes(in EntityID entity, in MaterialSurfaceInfo materialInfo, in Optional<in MaterialInstanceComponent> materialInstance)const{
+Expected<Span<u8>> RendererMaterialSystem::findPreparedMaterialInstanceMutableTypedBytes(const EntityID entity, const MaterialSurfaceInfo materialInfo, const Optional<const MaterialInstanceComponent> materialInstance)const{
     return this.m_materialState.m_instanceMutableCache.find(entity, materialInfo, materialInstance);
 }
 

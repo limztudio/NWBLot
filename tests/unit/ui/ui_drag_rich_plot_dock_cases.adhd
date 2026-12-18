@@ -20,7 +20,7 @@ class TestCanvasPainter : ICanvasPainter{
     public u32 m_paintCalls = 0u;
     public Rect m_lastBounds;
 
-    public b8 paint(mut PaintBuilder paint, mut TextService text, in Rect bounds, in Rect clip)override{
+    public b8 paint(mut PaintBuilder paint, mut TextService text, const Rect bounds, const Rect clip)override{
         ++this.m_paintCalls;
         this.m_lastBounds = bounds;
         paint.fillRect(bounds, Color(0.12f, 0.22f, 0.34f, 1.0f));
@@ -37,7 +37,7 @@ class DragDropTests : WidgetFixture{
     public DragDropResult m_dstAny;
     public DragDropResult m_dstWrong;
 
-    public b8 renderFrame(in u64 generation, in DragDropOptions srcOpts){
+    public b8 renderFrame(const u64 generation, const DragDropOptions srcOpts){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 360.0f)))
             return false;
 
@@ -81,7 +81,7 @@ class DragDropTests : WidgetFixture{
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
-    public Point targetCenter(in StringView key){
+    public Point targetCenter(const StringView key){
         const auto tgt = this.tryTarget(this.id(key, "panel"));
         EXPECT_TRUE(tgt.has_value());
         if(!tgt.has_value())
@@ -96,7 +96,7 @@ class HyperlinkRichTextTests : WidgetFixture{
     public RichTextResult m_richResult;
     public RichTextResult m_trailingResult;
 
-    public b8 renderFrame(in u64 generation, in b8 link1Visited){
+    public b8 renderFrame(const u64 generation, const b8 link1Visited){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 360.0f)))
             return false;
 
@@ -148,10 +148,10 @@ class HyperlinkRichTextTests : WidgetFixture{
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
-    public Vector<HitTarget> collectLinkTargets(in u64 linkKey)const{
+    public Vector<HitTarget> collectLinkTargets(const u64 linkKey)const{
         Vector<HitTarget> outTargets;
         const WidgetId richId = this.id("rich", "panel");
-        for(in HitTarget tgt : this.m_context.input().targets()){
+        for(const HitTarget tgt : this.m_context.input().targets()){
             if(tgt.owner == richId && tgt.value == linkKey)
                 outTargets.push_back(tgt);
         }
@@ -166,7 +166,7 @@ class PlotAndCanvasTests : WidgetFixture{
     public CanvasResult m_canvasResult;
     public TestCanvasPainter m_painter;
 
-    public b8 renderPlots(in u64 generation){
+    public b8 renderPlots(const u64 generation){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 380.0f)))
             return false;
 
@@ -202,7 +202,7 @@ class PlotAndCanvasTests : WidgetFixture{
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
-    public b8 renderCanvas(in u64 generation, in b8 interactive){
+    public b8 renderCanvas(const u64 generation, const b8 interactive){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 360.0f, 260.0f)))
             return false;
 
@@ -217,7 +217,7 @@ class PlotAndCanvasTests : WidgetFixture{
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
-    public b8 renderDenseDecimatedPlot(in u64 generation, in Span<f32> denseValues){
+    public b8 renderDenseDecimatedPlot(const u64 generation, const Span<f32> denseValues){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 380.0f)))
             return false;
 
@@ -245,7 +245,7 @@ class DockSpaceTests : WidgetFixture{
     public u32 m_b1Clicks = 0u;
     public u32 m_b2Clicks = 0u;
 
-    public b8 renderTwoPanels(in u64 generation, in DockSpaceOptions opts){
+    public b8 renderTwoPanels(const u64 generation, const DockSpaceOptions opts){
         this.m_p1Visible = false;
         this.m_p2Visible = false;
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 420.0f, 320.0f)))
@@ -277,19 +277,19 @@ class DockSpaceTests : WidgetFixture{
     }
 
     public WidgetId dockId()const{ return this.id("dock", "panel"); }
-    public WidgetId tabPartId(in u64 panelKey)const{
+    public WidgetId tabPartId(const u64 panelKey)const{
         const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockTab);
         return TryMakeWidgetPartId(root, panelKey).value();
     }
-    public WidgetId closePartId(in u64 panelKey)const{
+    public WidgetId closePartId(const u64 panelKey)const{
         const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockClose);
         return TryMakeWidgetPartId(root, panelKey).value();
     }
-    public WidgetId splitPartId(in u32 splitNodeId)const{
+    public WidgetId splitPartId(const u32 splitNodeId)const{
         const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockSplit);
         return TryMakeWidgetPartId(root, cast<u64>(splitNodeId)).value();
     }
-    public WidgetId dockedButtonId(in StringView panelScope, in StringView btnKey)const{
+    public WidgetId dockedButtonId(const StringView panelScope, const StringView btnKey)const{
         return RequireUiWidgetId(RequireUiWidgetId(this.dockId(), panelScope), btnKey);
     }
 }

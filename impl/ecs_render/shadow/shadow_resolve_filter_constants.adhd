@@ -30,7 +30,7 @@ const f16 s_ShadowResolveBSplineCenterBase = 0.75h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f16 NwbShadowResolveKernelWeight(in i32 offset){
+f16 NwbShadowResolveKernelWeight(const i32 offset){
     const i32 absOffset = Abs(offset);
     if(absOffset == 0)
         return s_ShadowResolveKernelWeightCenter / s_ShadowResolveKernelWeightDenominator;

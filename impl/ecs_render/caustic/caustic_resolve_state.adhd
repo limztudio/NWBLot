@@ -28,7 +28,7 @@ class CausticResolveActivityIdentity{
             this.bufferIdentities[index] = 0u;
     }
 
-    public b8 matches(in CausticResolveActivitySnapshot other)const{
+    public b8 matches(const CausticResolveActivitySnapshot other)const{
         if(this.halfWidth != other.halfWidth || this.halfHeight != other.halfHeight)
             return false;
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
@@ -80,7 +80,7 @@ class CausticResolveState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name CausticResolveActivityBufferName(in u32 index){
+Name CausticResolveActivityBufferName(const u32 index){
     if(index == 0u)
         return s_CausticResolveActivityBufferAName;
     return s_CausticResolveActivityBufferBName;

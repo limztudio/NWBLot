@@ -38,7 +38,7 @@ const f32 s_LightSpaceReceiverRoundoffEpsilons = 64.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbLightSpacePositionQuantization(in VectorSingle position){
+VectorSingle NwbLightSpacePositionQuantization(const VectorSingle position){
     const VectorSingle absPos = Abs(VectorSingle(position.xyz, 0.0f));
     const u32 ex = Max((AsUInt(absPos.x) >> s_FloatMantissaBitCount) & s_FloatExponentMask, s_LightSpaceQuantizationMinExponent);
     const u32 ey = Max((AsUInt(absPos.y) >> s_FloatMantissaBitCount) & s_FloatExponentMask, s_LightSpaceQuantizationMinExponent);
@@ -53,15 +53,15 @@ VectorSingle NwbLightSpacePositionQuantization(in VectorSingle position){
 
 #if NWB_LIGHT_SPACE_CSG_ENABLED
 b8 NwbLightSpaceReceiverPositionWithHeader<const b8 highPrecisionPositionError>(
-    in DeferredBindlessResourceSlots deferred,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbCsgRayContextHeader csgHeader,
-    in u32 width,
-    in u32 height,
-    in u32 csgFlags,
-    in u32x2u pixel,
-    in f32 depth,
+    const DeferredBindlessResourceSlots deferred,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 width,
+    const u32 height,
+    const u32 csgFlags,
+    const u32x2u pixel,
+    const f32 depth,
     mut VectorSingle position,
     mut VectorSingle positionError
 ){
@@ -132,15 +132,15 @@ b8 NwbLightSpaceReceiverPositionWithHeader<const b8 highPrecisionPositionError>(
 }
 
 b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
-    in DeferredBindlessResourceSlots deferred,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in u32 csgContextSlot,
-    in u32 width,
-    in u32 height,
-    in u32 csgFlags,
-    in u32x2u pixel,
-    in f32 depth,
+    const DeferredBindlessResourceSlots deferred,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const u32 csgContextSlot,
+    const u32 width,
+    const u32 height,
+    const u32 csgFlags,
+    const u32x2u pixel,
+    const f32 depth,
     mut VectorSingle position,
     mut VectorSingle positionError
 ){
@@ -163,16 +163,16 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
 }
 
 b8 NwbLightSpaceLoadReceiverWithHeader<const b8 allowBackground, const b8 highPrecisionPositionError>(
-    in DeferredBindlessResourceSlots deferred,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbCsgRayContextHeader csgHeader,
-    in u32 width,
-    in u32 height,
-    in u32 receiverFactor,
-    in u32 csgFlags,
-    in u32x2u pixel,
-    in u32x2u fullExtent,
+    const DeferredBindlessResourceSlots deferred,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 width,
+    const u32 height,
+    const u32 receiverFactor,
+    const u32 csgFlags,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
     mut b8 outBackground,
     mut VectorSingle outPosition,
     mut VectorSingle outNormal,
@@ -198,16 +198,16 @@ b8 NwbLightSpaceLoadReceiverWithHeader<const b8 allowBackground, const b8 highPr
 #endif
 
 b8 NwbLightSpaceLoadReceiver<const b8 allowBackground, const b8 highPrecisionPositionError>(
-    in DeferredBindlessResourceSlots deferred,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in u32 csgContextSlot,
-    in u32 width,
-    in u32 height,
-    in u32 receiverFactor,
-    in u32 csgFlags,
-    in u32x2u pixel,
-    in u32x2u fullExtent,
+    const DeferredBindlessResourceSlots deferred,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const u32 csgContextSlot,
+    const u32 width,
+    const u32 height,
+    const u32 receiverFactor,
+    const u32 csgFlags,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
     mut b8 outBackground,
     mut VectorSingle outPosition,
     mut VectorSingle outNormal,
@@ -235,7 +235,7 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground, const b8 highPrecisionPos
     return receiverValid;
 }
 
-VectorSingle NwbLightSpaceSampleJitter(in u32 frameIndex, in u32x2u pixel, in u32 sampleIndex){
+VectorSingle NwbLightSpaceSampleJitter(const u32 frameIndex, const u32x2u pixel, const u32 sampleIndex){
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
     const u32 salt = s_ShaderSwShadowTransparentJitterSalt;
 #else

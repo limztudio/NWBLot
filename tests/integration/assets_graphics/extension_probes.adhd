@@ -30,7 +30,7 @@ class AlignedExtension{
     private mut MetadataExtensionState m_state;
     public usize identity;
 
-    public AlignedExtension(mut MetadataExtensionState state, in b8 fail){
+    public AlignedExtension(mut MetadataExtensionState state, const b8 fail){
         this.m_member = ExtensionMember(state);
         this.m_state = state;
         this.identity = ++state.constructions;
@@ -57,7 +57,7 @@ class ReentrantExtension{
     public usize identity;
     public usize nested;
 
-    public ReentrantExtension(in Name name, in b8 recurse, mut ParsedAssetMetadata metadata, mut MetadataExtensionState state){
+    public ReentrantExtension(const Name name, const b8 recurse, mut ParsedAssetMetadata metadata, mut MetadataExtensionState state){
         this.m_state = state;
         this.identity = ++state.constructions;
         this.nested = 0u;
@@ -71,7 +71,7 @@ class ReentrantExtension{
 
 class ThrowingExtensionHasher{
     public b8 fail = false;
-    public usize hash(in Name key){
+    public usize hash(const Name key){
         if(this.fail)
             ThrowTestException(ExtensionInsertionFailure());
         return HashExtensionKey(key);
@@ -79,9 +79,9 @@ class ThrowingExtensionHasher{
 }
 
 class RegistryBorrowingExtension{
-    public in CookEntryRegistry registry;
+    public const CookEntryRegistry registry;
     private mut usize m_observed;
-    public RegistryBorrowingExtension(in CookEntryRegistry registry, mut usize observed){
+    public RegistryBorrowingExtension(const CookEntryRegistry registry, mut usize observed){
         this.registry = registry;
         this.m_observed = observed;
     }

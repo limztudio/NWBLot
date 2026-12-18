@@ -9,7 +9,7 @@ extern class HeldFile{
 };
 
 [cpp_name("::NWB::Tests::WindowsSymlink")]
-extern i32 WindowsSymlink(in Path link, in Path target, in b8 directory);
+extern i32 WindowsSymlink(const Path link, const Path target, const b8 directory);
 
 [cpp_name("::NWB::Tests::s_NoLinkPrivilege")]
 extern const i32 s_NoLinkPrivilege;
@@ -24,16 +24,16 @@ extern const i32 s_LinkLoop;
 extern const usize s_PathMax;
 
 [cpp_name("::NWB::Tests::OpenDirectoryFd")]
-extern i32 OpenDirectoryFd(in Path path);
+extern i32 OpenDirectoryFd(const Path path);
 
 [cpp_name("::NWB::Tests::MakeDirectoryAt")]
-extern i32 MakeDirectoryAt(in i32 parent, in auto child);
+extern i32 MakeDirectoryAt(const i32 parent, const auto child);
 
 [cpp_name("::NWB::Tests::OpenChildDirectory")]
-extern i32 OpenChildDirectory(in i32 parent, in auto child);
+extern i32 OpenChildDirectory(const i32 parent, const auto child);
 
 [cpp_name("::NWB::Tests::CreateChildFile")]
-extern i32 CreateChildFile(in i32 parent, in auto child);
+extern i32 CreateChildFile(const i32 parent, const auto child);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

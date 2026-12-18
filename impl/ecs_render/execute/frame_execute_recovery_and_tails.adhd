@@ -17,7 +17,7 @@ class SurfelCounterReadbackAcceptance{
         this.raytracingSystem = raytracingSystem;
     }
 
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         this.raytracingSystem.confirmSurfelCountReadbackSubmission(token);
         return true;
     }
@@ -27,17 +27,17 @@ class SurfelCounterReadbackAcceptance{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldExecuteFrameRecoveryTask(in b8 hasAcceptedPackets, in b8 timingNeedsRetirement){
+b8 ShouldExecuteFrameRecoveryTask(const b8 hasAcceptedPackets, const b8 timingNeedsRetirement){
     return hasAcceptedPackets || timingNeedsRetirement;
 }
 
 b8 IsDeferredTransferTailAvailable(
-    in b8 finalPresentationValid,
-    in b8 deferredGraphScheduled,
-    in b8 tailTaskValid,
-    in b8 tailTaskCompiled,
-    in b8 queuePresent,
-    in b8 queueSupportsTransfer
+    const b8 finalPresentationValid,
+    const b8 deferredGraphScheduled,
+    const b8 tailTaskValid,
+    const b8 tailTaskCompiled,
+    const b8 queuePresent,
+    const b8 queueSupportsTransfer
 ){
     return finalPresentationValid && deferredGraphScheduled && tailTaskValid && tailTaskCompiled && queuePresent && queueSupportsTransfer;
 }
@@ -48,8 +48,8 @@ void RestorePrefixCpuState(mut RendererMeshSystem meshSystem, mut RendererDeferr
 }
 
 void RestorePostGbufferPacketCpuState(
-    in FrameExecuteCpuSnapshot snapshot,
-    in b8 restoreBindlessSlots,
+    const FrameExecuteCpuSnapshot snapshot,
+    const b8 restoreBindlessSlots,
     mut RendererMeshSystem meshSystem,
     mut RendererDeferredSystem deferredSystem,
     mut RendererRayTracingState rayTracingState,
@@ -95,7 +95,7 @@ b8 FrameExecuteRecovery::executeFrameRecoveryTask(){
     }
     renderer.m_deferredFrameRecoveryArmed = true;
     renderer.m_deferredFrameRecoveryRetiresTiming = retireTiming;
-    in GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
+    const GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
     const b8 recoveryAccepted = scheduler.executeAcceptedFrontierTask(
         renderer.m_deferredLightingCompiledGraph,
         renderer.m_deferredFrameRecoveryTask,
@@ -131,7 +131,7 @@ void FrameExecuteRecovery::failFrameRenderRecovery(){
     renderer.m_graphics.requestDeviceRecreation();
 }
 
-b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue){
+b8 FrameExecutePresentTails::executeSurfelCounterReadback(const Optional<GpuPhysicalQueueInfo> readbackQueue){
     mut RendererFramePipeline renderer = this.m_renderer;
     if(!renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask.valid())
         return true;
@@ -156,7 +156,7 @@ b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysica
     else{
         SurfelCounterReadbackAcceptance readbackContext(renderer.m_raytracingSystem);
         const GpuTaskGraphTaskAcceptedCallback readbackAcceptedCallback = MakeGpuTaskAcceptedCallback(renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask, readbackContext);
-        in GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
+        const GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
         const b8 readbackAccepted = scheduler.executeTask(
             renderer.m_deferredLightingCompiledGraph,
             renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask,
@@ -181,7 +181,7 @@ b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysica
     return true;
 }
 
-void FrameExecutePresentTails::executeLaggedLightingHistoryCapture(mut DeferredFrameTargets targets, in Optional<GpuPhysicalQueueInfo> historyQueue, in b8 requestsCapture, in b8 captureDeclared, in b8 laggedAsyncLightingSchedule){
+void FrameExecutePresentTails::executeLaggedLightingHistoryCapture(mut DeferredFrameTargets targets, const Optional<GpuPhysicalQueueInfo> historyQueue, const b8 requestsCapture, const b8 captureDeclared, const b8 laggedAsyncLightingSchedule){
     mut RendererFramePipeline renderer = this.m_renderer;
     if(requestsCapture && !captureDeclared){
         warning("RendererSystem: deferred lagged lighting-history tail was unavailable; reverting to current-frame lighting");
@@ -204,7 +204,7 @@ void FrameExecutePresentTails::executeLaggedLightingHistoryCapture(mut DeferredF
             renderer.invalidateLaggedLightingHistorySubmission();
         }
         else{
-            in GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
+            const GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
             const b8 historyCopyAccepted = scheduler.executeTask(
                 renderer.m_deferredLightingCompiledGraph,
                 renderer.m_deferredLaggedLightingHistoryTask,

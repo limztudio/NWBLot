@@ -283,7 +283,7 @@ b8 TypeChecker::checkTemplateArgTypes(MVector<ParseError>& errors, const Span<Ty
             const MStringView argBaseName = m_symbols.resolveBaseTypeName(targ.type->name);
             const InterfaceDecl* argIface = m_symbols.findInterface(argBaseName);
             if(!allowInterfaceArgs && argRefMode == ParamPassingMode::None && ((argIface && argIface->assetTypeName.empty()) || m_symbols.isAbstractBuiltinType(argBaseName))){
-                reportError(errors, targ.type->span.line > 0u ? targ.type->span : fallbackSpan, "template type argument of 'interface' type must specify 'in' or 'mut'; interfaces cannot be stored or instantiated by value");
+                reportError(errors, targ.type->span.line > 0u ? targ.type->span : fallbackSpan, "template type argument of 'interface' type must specify 'const' or 'mut'; interfaces cannot be stored or instantiated by value");
                 ok = false;
             }
         }
@@ -304,7 +304,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
     const b8 isVoid = IsVoidTypeRef(&typeRef) || IsVoidTypeRef(unwrapped);
     if(isVoid){
         if(typeRef.refMode != ParamPassingMode::None || (unwrapped && unwrapped->refMode != ParamPassingMode::None)){
-            reportError(errors, typeRef.span, "'void' cannot be qualified with 'in' or 'mut'");
+            reportError(errors, typeRef.span, "'void' cannot be qualified with 'const' or 'mut'");
             ok = false;
         }
         else if(!allowVoid){
@@ -314,7 +314,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
     }
     else if(typeRef.refMode != ParamPassingMode::None && targetAlias){
         if(m_symbols.resolveRefMode(targetAlias->aliasedType) != ParamPassingMode::None){
-            reportError(errors, typeRef.span, "cannot apply 'in' or 'mut' to a 'type' alias that already specifies a reference mode");
+            reportError(errors, typeRef.span, "cannot apply 'const' or 'mut' to a 'type' alias that already specifies a reference mode");
             ok = false;
         }
     }

@@ -66,7 +66,7 @@ class NwbLightSpaceViewSet{
     public f32x3u origin = f32x3u(0.0f);
 }
 
-NwbLightSpaceViewSet NwbLightSpaceFindViewSet(in GpuBuffer<LightSpaceViewGpu> views, in u32 viewCount, in u32 lightIndex, in NwbSceneLight light){
+NwbLightSpaceViewSet NwbLightSpaceFindViewSet(const GpuBuffer<LightSpaceViewGpu> views, const u32 viewCount, const u32 lightIndex, const NwbSceneLight light){
     NwbLightSpaceViewSet result = NwbLightSpaceViewSet();
     for(u32 index = 0u; index < viewCount; ++index){
         const LightSpaceViewGpu candidate = views[index];
@@ -87,7 +87,7 @@ NwbLightSpaceViewSet NwbLightSpaceFindViewSet(in GpuBuffer<LightSpaceViewGpu> vi
     return result;
 }
 
-u32 NwbLightSpaceCubeFace(in VectorSingle direction){
+u32 NwbLightSpaceCubeFace(const VectorSingle direction){
     const VectorSingle magnitude = Abs(direction);
     if(magnitude.x >= Max(magnitude.y, magnitude.z)){
         if(direction.x >= 0.0f)
@@ -104,7 +104,7 @@ u32 NwbLightSpaceCubeFace(in VectorSingle direction){
     return 5u;
 }
 
-b8 NwbLightSpaceSelectView(in GpuBuffer<LightSpaceViewGpu> views, in NwbLightSpaceViewSet viewSet, in VectorSingle world, mut LightSpaceViewGpu view){
+b8 NwbLightSpaceSelectView(const GpuBuffer<LightSpaceViewGpu> views, const NwbLightSpaceViewSet viewSet, const VectorSingle world, mut LightSpaceViewGpu view){
     view = LightSpaceViewGpu();
     u32 face = 0u;
     if(viewSet.count == s_ShaderLightSpaceCubeFaceCount)
@@ -116,7 +116,7 @@ b8 NwbLightSpaceSelectView(in GpuBuffer<LightSpaceViewGpu> views, in NwbLightSpa
         && (view.light.w & s_ShaderLightSpaceFlagEligible) != 0u;
 }
 
-u32 NwbLightSpaceAddress(in LightSpaceViewGpu view, in VectorSingle world, mut u32x2u pixel, mut f32 projectedDepth){
+u32 NwbLightSpaceAddress(const LightSpaceViewGpu view, const VectorSingle world, mut u32x2u pixel, mut f32 projectedDepth){
     pixel = u32x2u(0u);
     projectedDepth = 0.0f;
     const VectorSingle clip = NwbLightSpaceProject(view, world);
@@ -145,7 +145,7 @@ u32 NwbLightSpaceAddress(in LightSpaceViewGpu view, in VectorSingle world, mut u
     return s_LightSpaceAddressSample;
 }
 
-f32 NwbLightSpaceOpaqueDepth(in GpuTexture2DArray<f32x4> depthTex, in LightSpaceViewGpu view, in u32x2u pixel){
+f32 NwbLightSpaceOpaqueDepth(const GpuTexture2DArray<f32x4> depthTex, const LightSpaceViewGpu view, const u32x2u pixel){
     const f32 depth = depthTex.load(i32x4u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(view.map.w), 0)).x;
     if(depth >= 1.0f)
         return AsFloat(s_FloatMaxBits);
@@ -163,17 +163,17 @@ f32 NwbLightSpaceOpaqueDepth(in GpuTexture2DArray<f32x4> depthTex, in LightSpace
 }
 
 b8 NwbLightSpaceNearestBlocker(
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuTexture2DArray<f32x4> depthTex,
-    in GpuBuffer<u32> csgOpaqueDepth,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in f32 receiverDepth,
-    in f32 receiverDepthError,
-    in b8 receiverHighError,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuTexture2DArray<f32x4> depthTex,
+    const GpuBuffer<u32> csgOpaqueDepth,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const f32 receiverDepth,
+    const f32 receiverDepthError,
+    const b8 receiverHighError,
     mut f32 blocker
 ){
     blocker = AsFloat(s_FloatMaxBits);
@@ -229,22 +229,22 @@ b8 NwbLightSpaceNearestBlocker(
 }
 
 b8 NwbLightSpaceSample(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuTexture2DArray<f32x4> depthTex,
-    in GpuBuffer<u32> csgContext,
-    in NwbCsgRayContextHeader csgHeader,
-    in GpuBuffer<u32> csgOpaqueDepth,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in f32 receiverDepth,
-    in f32 projectedDepth,
-    in f32 originProjectedDepth,
-    in f32 receiverDepthError,
-    in b8 receiverHighError,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuTexture2DArray<f32x4> depthTex,
+    const GpuBuffer<u32> csgContext,
+    const NwbCsgRayContextHeader csgHeader,
+    const GpuBuffer<u32> csgOpaqueDepth,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const f32 receiverDepth,
+    const f32 projectedDepth,
+    const f32 originProjectedDepth,
+    const f32 receiverDepthError,
+    const b8 receiverHighError,
     mut VectorHalf visibility
 ){
     visibility = VectorHalf(1.0h);
@@ -433,22 +433,22 @@ b8 NwbLightSpaceSample(
 }
 
 b8 NwbLightSpaceBlockerDistance(
-    in GpuBuffer<LightSpaceViewGpu> views,
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuTexture2DArray<f32x4> depthTex,
-    in GpuBuffer<u32> csgContext,
-    in NwbCsgRayContextHeader csgHeader,
-    in GpuBuffer<u32> csgOpaqueDepth,
-    in NwbLightSpaceViewSet viewSet,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle receiverNormal,
-    in VectorSingle receiverPositionError,
-    in NwbSceneLight light,
-    in LightSpaceViewGpu centerView,
+    const GpuBuffer<LightSpaceViewGpu> views,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuTexture2DArray<f32x4> depthTex,
+    const GpuBuffer<u32> csgContext,
+    const NwbCsgRayContextHeader csgHeader,
+    const GpuBuffer<u32> csgOpaqueDepth,
+    const NwbLightSpaceViewSet viewSet,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle receiverNormal,
+    const VectorSingle receiverPositionError,
+    const NwbSceneLight light,
+    const LightSpaceViewGpu centerView,
     mut f32 distance,
     mut b8 outHasCenterVisibility,
     mut VectorHalf outCenterVisibility
@@ -590,22 +590,22 @@ b8 NwbLightSpaceBlockerDistance(
 }
 
 b8 NwbLightSpaceEvaluate(
-    in GpuBuffer<LightSpaceViewGpu> views,
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuTexture2DArray<f32x4> depthTex,
-    in GpuBuffer<u32> csgContext,
-    in NwbCsgRayContextHeader csgHeader,
-    in GpuBuffer<u32> csgOpaqueDepth,
-    in NwbLightSpaceViewSet viewSet,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle receiverNormal,
-    in VectorSingle receiverPositionError,
-    in VectorSingle direction,
-    in f32 blockerDistance,
+    const GpuBuffer<LightSpaceViewGpu> views,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuTexture2DArray<f32x4> depthTex,
+    const GpuBuffer<u32> csgContext,
+    const NwbCsgRayContextHeader csgHeader,
+    const GpuBuffer<u32> csgOpaqueDepth,
+    const NwbLightSpaceViewSet viewSet,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle receiverNormal,
+    const VectorSingle receiverPositionError,
+    const VectorSingle direction,
+    const f32 blockerDistance,
     mut VectorHalf visibility
 ){
     visibility = VectorHalf(1.0h);
@@ -642,18 +642,18 @@ b8 NwbLightSpaceEvaluate(
 }
 
 void NwbLightSpaceResolveDispatch(
-    in u32x3u dispatchThreadID,
-    in u32 groupIndex,
-    in GpuBuffer<LightSpaceViewGpu> views,
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuTexture2DArray<f32x4> depthTex,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuBuffer<u32> csgOpaqueDepth,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbLightSpaceResolveParams params,
+    const u32x3u dispatchThreadID,
+    const u32 groupIndex,
+    const GpuBuffer<LightSpaceViewGpu> views,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuTexture2DArray<f32x4> depthTex,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuBuffer<u32> csgOpaqueDepth,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbLightSpaceResolveParams params,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext,
     mut GpuBuffer<u32> fallbackList,

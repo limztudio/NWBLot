@@ -25,9 +25,9 @@ class PayloadBuildFailure{}
 type GenericScopeOwners = Span<BorrowedScopePointer<GenericScopeRecord>>;
 type GenericScopeReferences = Span<ScopeNonNull<GenericScopeRecord>>;
 type ThrowingScopeReferences = Span<ScopeNonNull<ThrowingScopeRecord>>;
-static_assert(is_nothrow_call<in GenericScopeOwners, TimingScopeId>(FindScopeAddress));
-static_assert(is_nothrow_call<in GenericScopeReferences, usize>(TestScopeNameAt));
-static_assert(!is_nothrow_call<in ThrowingScopeReferences, usize>(TestScopeNameAt));
+static_assert(is_nothrow_call<const GenericScopeOwners, TimingScopeId>(FindScopeAddress));
+static_assert(is_nothrow_call<const GenericScopeReferences, usize>(TestScopeNameAt));
+static_assert(!is_nothrow_call<const ThrowingScopeReferences, usize>(TestScopeNameAt));
 static_assert(s_ExplicitScopeConversionIsNothrow);
 static_assert(!s_ImplicitScopeConversionIsNothrow);
 
@@ -35,7 +35,7 @@ static_assert(!s_ImplicitScopeConversionIsNothrow);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MemorySnapshot RecorderReport_MakeCounterSnapshot(in Name scopeName, in u64 counter, in u64 frame){
+MemorySnapshot RecorderReport_MakeCounterSnapshot(const Name scopeName, const u64 counter, const u64 frame){
     MemorySnapshot snapshot = MemorySnapshot();
     snapshot.scopeName = scopeName;
     snapshot.frameIndex = frame;
@@ -48,7 +48,7 @@ MemorySnapshot RecorderReport_MakeCounterSnapshot(in Name scopeName, in u64 coun
     return snapshot;
 }
 
-MemoryDifferenceCase RecorderReport_MakeDiffCase(in u64 current, in u64 previous, in i64 expected){
+MemoryDifferenceCase RecorderReport_MakeDiffCase(const u64 current, const u64 previous, const i64 expected){
     MemoryDifferenceCase item = MemoryDifferenceCase();
     item.current = current;
     item.previous = previous;
@@ -56,14 +56,14 @@ MemoryDifferenceCase RecorderReport_MakeDiffCase(in u64 current, in u64 previous
     return item;
 }
 
-MemoryUnrepresentableCase RecorderReport_MakeUnrepresentableCase(in u64 current, in u64 previous){
+MemoryUnrepresentableCase RecorderReport_MakeUnrepresentableCase(const u64 current, const u64 previous){
     MemoryUnrepresentableCase item = MemoryUnrepresentableCase();
     item.current = current;
     item.previous = previous;
     return item;
 }
 
-MemoryDeltaCase RecorderReport_MakeDeltaCase(in i64 first, in i64 second, in i64 expected, in b8 valid){
+MemoryDeltaCase RecorderReport_MakeDeltaCase(const i64 first, const i64 second, const i64 expected, const b8 valid){
     MemoryDeltaCase item = MemoryDeltaCase();
     item.first = first;
     item.second = second;
@@ -72,7 +72,7 @@ MemoryDeltaCase RecorderReport_MakeDeltaCase(in i64 first, in i64 second, in i64
     return item;
 }
 
-void RecorderReport_SetSnapshotCounterByField(mut MemorySnapshot snapshot, in usize fieldIndex, in u64 value){
+void RecorderReport_SetSnapshotCounterByField(mut MemorySnapshot snapshot, const usize fieldIndex, const u64 value){
     switch(fieldIndex){
     case 0u:
         snapshot.reservedBytes = value;
@@ -97,7 +97,7 @@ void RecorderReport_SetSnapshotCounterByField(mut MemorySnapshot snapshot, in us
     }
 }
 
-u64 RecorderReport_GetSnapshotCounterByField(in MemorySnapshot snapshot, in usize fieldIndex){
+u64 RecorderReport_GetSnapshotCounterByField(const MemorySnapshot snapshot, const usize fieldIndex){
     switch(fieldIndex){
     case 0u:
         return snapshot.reservedBytes;
@@ -116,7 +116,7 @@ u64 RecorderReport_GetSnapshotCounterByField(in MemorySnapshot snapshot, in usiz
     }
 }
 
-void RecorderReport_SetTimingField(mut TimingStats stats, in usize fieldIndex, in f64 value){
+void RecorderReport_SetTimingField(mut TimingStats stats, const usize fieldIndex, const f64 value){
     switch(fieldIndex){
     case 0u:
         stats.seconds = value;
@@ -135,7 +135,7 @@ void RecorderReport_SetTimingField(mut TimingStats stats, in usize fieldIndex, i
     }
 }
 
-void RecorderReport_SetEncodedTimingField(mut EncodedPerfTimingPayloadHeader header, in usize fieldIndex, in f64 value){
+void RecorderReport_SetEncodedTimingField(mut EncodedPerfTimingPayloadHeader header, const usize fieldIndex, const f64 value){
     switch(fieldIndex){
     case 0u:
         header.seconds = value;
@@ -154,10 +154,10 @@ void RecorderReport_SetEncodedTimingField(mut EncodedPerfTimingPayloadHeader hea
     }
 }
 
-b8 RecorderReport_RecordBuiltFilledPayload(mut TelemetryRecorder recorder, in usize byteCount, in u8 value){
+b8 RecorderReport_RecordBuiltFilledPayload(mut TelemetryRecorder recorder, const usize byteCount, const u8 value){
     b8 recorded = false;
     {
-        recorded = recorder.recordBuiltPayload(EventKind::PerfFrame, 1u, 0u, lambda[in byteCount, in value](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
+        recorded = recorder.recordBuiltPayload(EventKind::PerfFrame, 1u, 0u, lambda[const byteCount, const value](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
             EXPECT_TRUE(payload.empty());
             payload.resize(byteCount, value);
             return true;
@@ -166,7 +166,7 @@ b8 RecorderReport_RecordBuiltFilledPayload(mut TelemetryRecorder recorder, in us
     return recorded;
 }
 
-StringView RecorderReport_SeedAliasedText(in StringView text, mut TelemetryBytes payload){
+StringView RecorderReport_SeedAliasedText(const StringView text, mut TelemetryBytes payload){
     StringView aliased = "";
     {
         payload.clear();
@@ -179,7 +179,7 @@ StringView RecorderReport_SeedAliasedText(in StringView text, mut TelemetryBytes
     return aliased;
 }
 
-void CheckTextLogPayload(in TelemetryBytes payload, in Span<u8> expected){
+void CheckTextLogPayload(const TelemetryBytes payload, const Span<u8> expected){
     ASSERT_EQ(payload.size(), s_EncodedTextLogPayloadHeaderByteSize + expected.size());
     EncodedTextLogPayloadHeader header = EncodedTextLogPayloadHeader();
     ReadTelemetryPod(payload, 0u, header);
@@ -188,14 +188,14 @@ void CheckTextLogPayload(in TelemetryBytes payload, in Span<u8> expected){
         EXPECT_EQ(payload[s_EncodedTextLogPayloadHeaderByteSize + index], expected[index]);
 }
 
-void CheckTextLogPayload(in TelemetryBytes payload){
+void CheckTextLogPayload(const TelemetryBytes payload){
     ASSERT_EQ(payload.size(), s_EncodedTextLogPayloadHeaderByteSize);
     EncodedTextLogPayloadHeader header = EncodedTextLogPayloadHeader();
     ReadTelemetryPod(payload, 0u, header);
     EXPECT_EQ(header.messageBytes, 0u);
 }
 
-void RunConcurrentReset(in b8 disableCapture){
+void RunConcurrentReset(const b8 disableCapture){
     const usize s_WorkerCount = 4u;
     TelemetryTestArena testArena = TelemetryTestArena();
     const ArenaMemoryStats initial = testArena.arena.memoryStats();
@@ -213,14 +213,14 @@ void RunConcurrentReset(in b8 disableCapture){
             Latch releasePayloads(1u);
             Array<Optional<JoiningThread>, 4u> workers;
             for(usize index = 0u; index < kWorkerCount; ++index){
-                workers[index].emplace(lambda[in index, mut recorder, mut payloadsReady, mut releasePayloads, mut accepted, mut damagedPayloads]() -> void{
+                workers[index].emplace(lambda[const index, mut recorder, mut payloadsReady, mut releasePayloads, mut accepted, mut damagedPayloads]() -> void{
                     b8 enteredBuilder = false;
-                    const b8 recorded = recorder.recordBuiltPayload(EventKind::PerfFrame, 42u, cast<u32>(index), lambda[mut enteredBuilder, in index, mut payloadsReady, mut releasePayloads, mut damagedPayloads](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
+                    const b8 recorded = recorder.recordBuiltPayload(EventKind::PerfFrame, 42u, cast<u32>(index), lambda[mut enteredBuilder, const index, mut payloadsReady, mut releasePayloads, mut damagedPayloads](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
                         enteredBuilder = true;
                         payload.resize(256u, cast<u8>(index + 1u));
                         payloadsReady.count_down();
                         releasePayloads.wait();
-                        for(in u8 value : payload){
+                        for(const u8 value : payload){
                             if(value != index + 1u){
                                 damagedPayloads.fetch_add(1u, MemoryOrder::relaxed);
                                 break;
@@ -276,7 +276,7 @@ void RunConcurrentReset(in b8 disableCapture){
                 EXPECT_EQ(payloadFront.value(), cast<u8>(streamId + 1u));
                 EXPECT_EQ(payloadBack.value(), cast<u8>(streamId + 1u));
             }
-            for(in b8 recorded : seen)
+            for(const b8 recorded : seen)
                 EXPECT_TRUE(recorded);
         }
     }
@@ -319,7 +319,7 @@ void VerifyTelemetry_MemoryDifferencePreservesSignedLimitsAndLargeUnsignedCounte
     cases[9u] = RecorderReport_MakeDiffCase(0u, 128u, -128);
 
     const Name scopeName = Name(s_TelemetryMemoryProjectArena);
-    for(in MemoryDifferenceCase test : cases){
+    for(const MemoryDifferenceCase test : cases){
         ScopedTestTrace traceCurrent = ScopedTestTrace(test.current);
         ScopedTestTrace tracePrevious = ScopedTestTrace(test.previous);
         const MemoryDelta delta = Difference(RecorderReport_MakeCounterSnapshot(scopeName, test.current, 2u), RecorderReport_MakeCounterSnapshot(scopeName, test.previous, 1u));
@@ -347,7 +347,7 @@ void VerifyTelemetry_MemoryDifferenceOmitsUnrepresentableCountersFromTelemetry()
     cases[3u] = RecorderReport_MakeUnrepresentableCase(0u, u64.max);
 
     for(usize fieldIndex = 0u; fieldIndex < 6u; ++fieldIndex){
-        for(in MemoryUnrepresentableCase test : cases){
+        for(const MemoryUnrepresentableCase test : cases){
             ScopedTestTrace traceCurrent = ScopedTestTrace(test.current);
             ScopedTestTrace tracePrevious = ScopedTestTrace(test.previous);
             MemorySnapshot previous = MemorySnapshot();
@@ -381,7 +381,7 @@ void VerifyTelemetry_MemoryReportMarksUnrepresentableTotalsWithoutChangingIndivi
 
     TelemetryTestArena testArena = TelemetryTestArena();
     const Name scopeName = Name(s_TelemetryMemoryProjectArena);
-    for(in MemoryDeltaCase test : cases){
+    for(const MemoryDeltaCase test : cases){
         ScopedTestTrace traceFirst = ScopedTestTrace(test.first);
         ScopedTestTrace traceSecond = ScopedTestTrace(test.second);
         TelemetryRecorder recorder = TelemetryRecorder(testArena.arena);
@@ -426,7 +426,7 @@ void VerifyTelemetry_MemoryReportMarksUnrepresentableTotalsWithoutChangingIndivi
         Array<i64, 2> deltaValues = Array<i64, 2>();
         deltaValues[0u] = test.first;
         deltaValues[1u] = test.second;
-        for(in i64 value : deltaValues){
+        for(const i64 value : deltaValues){
             const String expected = StringFormat("\"usedBytes\": {}", value);
             EXPECT_NE(json.find(StringView(expected)), usize.max);
         }
@@ -456,7 +456,7 @@ void VerifyTelemetry_PerfTimingPayloadRejectsNonCurrentVersionsAndCorruptMagicAf
     unsupportedVersions[0u] = 0u;
     unsupportedVersions[1u] = cast<u16>(s_PerfTimingPayloadVersion + 1u);
     unsupportedVersions[2u] = u16.max;
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         EncodedPerfTimingPayloadHeader header = EncodedPerfTimingPayloadHeader();
         ReadTelemetryPod(current, 0u, header);
@@ -526,7 +526,7 @@ void VerifyTelemetry_PerfTimingRejectsNonfiniteDurationsAtBuildAndWireAdmission(
     nonfiniteBits[1u] = 0xFFF0000000000000uLL;
     nonfiniteBits[2u] = 0x7FF8000000000001uLL;
     for(usize fieldIndex = 0u; fieldIndex < 4u; ++fieldIndex){
-        for(in u64 bits : nonfiniteBits){
+        for(const u64 bits : nonfiniteBits){
             ScopedTestTrace traceField = ScopedTestTrace(fieldIndex);
             ScopedTestTrace traceBits = ScopedTestTrace(bits);
             const f64 invalidValue = bit_cast<f64>(bits);
@@ -547,7 +547,7 @@ void VerifyTelemetry_PerfTimingRejectsNonfiniteDurationsAtBuildAndWireAdmission(
     }
 }
 
-TimingScopeId RecorderReport_MakeTimingScopeId(in u32 index, in u32 generation){
+TimingScopeId RecorderReport_MakeTimingScopeId(const u32 index, const u32 generation){
     TimingScopeId scope = TimingScopeId();
     scope.index = index;
     scope.generation = generation;
@@ -580,7 +580,7 @@ void VerifyTelemetry_GenericScopeHelpersPreserveBorrowedPointerValuesAndImplicit
         throwing.name.failure = 0x5c0feu;
         const Array<ScopeNonNull<ThrowingScopeRecord>, 1u> throwingStorage(MakeScopeNonNull<ThrowingScopeRecord>(throwing));
         const ThrowingScopeReferences throwingRecords(throwingStorage);
-        EXPECT_TRUE(ThrowsException<u32>(lambda[in throwingRecords]() -> void{ EXPECT_EQ(TestScopeNameAt(throwingRecords, 0u), s_NameNone); }));
+        EXPECT_TRUE(ThrowsException<u32>(lambda[const throwingRecords]() -> void{ EXPECT_EQ(TestScopeNameAt(throwingRecords, 0u), s_NameNone); }));
     }
 
     EXPECT_EQ(foundAddress, recordAddress);
@@ -682,8 +682,8 @@ void VerifyTelemetry_EventCodecPreservesAliasedPayloadAcrossCapacityGrowthAndSub
     {
         const Array<u8, 5u> s_Expected(17u, 29u, 43u, 71u, 113u);
         const Array<usize, 2u> prefixes(0u, s_EncodedEventHeaderByteSize + 3u);
-        for(in usize prefix : prefixes){
-            for(in b8 spareCapacity : Array<b8, 2u>(false, true)){
+        for(const usize prefix : prefixes){
+            for(const b8 spareCapacity : Array<b8, 2u>(false, true)){
                 ScopedTestTrace tracePrefix(prefix);
                 ScopedTestTrace traceCapacity(spareCapacity);
                 EventRecord event(testArena.arena);
@@ -746,7 +746,7 @@ void VerifyTelemetry_EventStreamCanDecodeBytesBorrowedFromDestinationRecorder(){
         wrapped.resize(encoded.size() + 3u);
         for(usize i = 0u; i < encoded.size(); ++i)
             wrapped[3u + i] = encoded[i];
-        for(in b8 captureEnabled : Array<b8, 2u>(false, true)){
+        for(const b8 captureEnabled : Array<b8, 2u>(false, true)){
             ScopedTestTrace trace(captureEnabled);
             TelemetryRecorder destination(testArena.arena);
             if(captureEnabled)
@@ -820,7 +820,7 @@ void VerifyTelemetry_EventCodecRejectsNonCurrentVersionsAndRecovers(){
         CopyTelemetryBytes(encoded, current);
 
         const Array<u16, 3u> unsupportedVersions(0u, cast<u16>(s_TelemetryFormatVersion + 1u), u16.max);
-        for(in u16 version : unsupportedVersions){
+        for(const u16 version : unsupportedVersions){
             ScopedTestTrace trace(version);
             header.version = version;
             EXPECT_FALSE(EncodeTelemetryData(header, TestArrayData<u8>(payload), payload.size(), encoded));
@@ -866,7 +866,7 @@ void VerifyTelemetry_EventStreamRejectsNonCurrentStreamAndNestedEventVersionsAnd
     unsupportedVersions[0u] = 0u;
     unsupportedVersions[1u] = cast<u16>(s_TelemetryFormatVersion + 1u);
     unsupportedVersions[2u] = u16.max;
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         EncodedStreamHeader streamHeader = EncodedStreamHeader();
         ReadTelemetryPod(current, 0u, streamHeader);
@@ -910,7 +910,7 @@ void VerifyTelemetry_DiagnosticPayloadRejectsNonCurrentVersionsAndRecovers(){
     unsupportedVersions[0u] = 0u;
     unsupportedVersions[1u] = cast<u16>(s_DiagnosticPayloadVersion + 1u);
     unsupportedVersions[2u] = u16.max;
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         ASSERT_TRUE(ParseDiagnosticBytes(current).has_value());
         EncodedDiagnosticPayloadHeader header = EncodedDiagnosticPayloadHeader();
@@ -934,7 +934,7 @@ void VerifyTelemetry_RecorderAcceptsConcurrentRecords(){
         const u32 kThreads = 4u;
         Array<Optional<JoiningThread>, 4u> threads;
         for(u32 threadIndex = 0u; threadIndex < kThreads; ++threadIndex){
-            threads[threadIndex].emplace(lambda[mut recorder, in threadIndex]() -> void{
+            threads[threadIndex].emplace(lambda[mut recorder, const threadIndex]() -> void{
                 for(u32 eventIndex = 0u; eventIndex < s_ConcurrentEventsPerThread; ++eventIndex){
                     if(!RecordPlatformText(recorder, LogType::Info, PlatformTextLiteral("concurrent telemetry record"), eventIndex, threadIndex))
                         return;
@@ -988,7 +988,7 @@ void VerifyTelemetry_RecorderBuilderCanClearAndReenterWhileItsPayloadIsLeased(){
             const b8 nested = recorder.recordBinary(EventKind::PerfFrame, 1u, TestArrayData<u8>(payload), payload.size(), 5u);
             EXPECT_TRUE(nested);
             EXPECT_EQ(TestDataAddress(payload), leasedData);
-            for(in u8 value : payload)
+            for(const u8 value : payload)
                 EXPECT_EQ(value, 42u);
             return nested;
         }));
@@ -1167,7 +1167,7 @@ void VerifyTelemetry_RecorderRejectsInvalidInputsWithoutConsumingPayloadsOrReuse
         const usize payloadData = TestDataAddress(payload);
         const Array<EventKind, 2u> invalidKinds(EventKind::Unknown, cast<EventKind>(0xffffu));
         b8 builderCalled = false;
-        for(in auto kind : invalidKinds){
+        for(const auto kind : invalidKinds){
             EXPECT_FALSE(recorder.recordBuiltPayload(kind, 1u, 0u, lambda[mut builderCalled](mut TelemetryPayloadStorage storage, mut TelemetryBytes destination) -> b8{ builderCalled = true; return true; }));
             EventHeader header;
             header.kind = kind;
@@ -1247,7 +1247,7 @@ void VerifyTelemetry_RecorderExplicitForeignBuilderStorageIsCopiedOrReleasedOnEv
                     {
                         TelemetryBytes foreignPayload(foreignArena.arena);
                         foreignPayload.resize(64u, 37u);
-                        const auto buildPayload = lambda[mut foreignPayload, mut foreignArena, in outcome, mut recorder](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
+                        const auto buildPayload = lambda[mut foreignPayload, mut foreignArena, const outcome, mut recorder](mut TelemetryPayloadStorage storage, mut TelemetryBytes payload) -> b8{
                             TestReplaceWithMovedPayload(payload, foreignPayload);
                             EXPECT_TRUE(TestUsesStorage(payload, foreignArena.arena));
                             if(outcome == 2u)
@@ -1257,7 +1257,7 @@ void VerifyTelemetry_RecorderExplicitForeignBuilderStorageIsCopiedOrReleasedOnEv
                             return outcome != 1u;
                         };
                         if(outcome == 2u)
-                            EXPECT_TRUE(ThrowsException<PayloadBuildFailure>(lambda[mut recorder, in buildPayload]() -> void{ EXPECT_TRUE(recorder.recordBuiltPayload(EventKind::PerfFrame, 1u, 0u, buildPayload)); }));
+                            EXPECT_TRUE(ThrowsException<PayloadBuildFailure>(lambda[mut recorder, const buildPayload]() -> void{ EXPECT_TRUE(recorder.recordBuiltPayload(EventKind::PerfFrame, 1u, 0u, buildPayload)); }));
                         else
                             EXPECT_EQ(recorder.recordBuiltPayload(EventKind::PerfFrame, 1u, 0u, buildPayload), outcome == 0u);
                     }
@@ -1372,7 +1372,7 @@ void VerifyTelemetry_TelemetryReportRejectsNonCurrentFrameGraphPayloads(){
     const usize unsupportedCount = unsupportedVersions.size();
     EncodedFrameGraphPayloadHeader header = EncodedFrameGraphPayloadHeader();
     ReadTelemetryPod(payload, 0u, header);
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         header.version = version;
         WriteTelemetryPod(payload, 0u, header);
@@ -1410,7 +1410,7 @@ void VerifyTelemetry_TelemetryReportRetainsFiniteRecordsWhenTimingTotalsOverflow
     Array<PerfTimingSourceEnum, 2> sources = Array<PerfTimingSourceEnum, 2>();
     sources[0u] = PerfTimingSource::Cpu;
     sources[1u] = PerfTimingSource::Gpu;
-    for(in PerfTimingSourceEnum source : sources){
+    for(const PerfTimingSourceEnum source : sources){
         ASSERT_TRUE(RecordTestPerfTiming(recorder, source, s_TelemetryCaseLargeFirst, "large_first", timing));
         ASSERT_TRUE(RecordTestPerfTiming(recorder, source, s_TelemetryCaseLargeSecond, "large_second", timing));
     }
@@ -1529,7 +1529,7 @@ void VerifyTelemetry_TextLogPayloadRejectsNonCurrentVersionsAndRecovers(){
     unsupportedVersions[0u] = 0u;
     unsupportedVersions[1u] = cast<u16>(s_TextLogPayloadVersion + 1u);
     unsupportedVersions[2u] = u16.max;
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         ASSERT_TRUE(ParseTextLogBytes(current).has_value());
         EncodedTextLogPayloadHeader header = EncodedTextLogPayloadHeader();

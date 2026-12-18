@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MeshletBounds NwbMeshLoadMeshletBounds(in u32 meshletIndex){
+MeshletBounds NwbMeshLoadMeshletBounds(const u32 meshletIndex){
     return NwbHeapMeshletBounds(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletBounds))[meshletIndex];
 }
 

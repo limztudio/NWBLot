@@ -10,8 +10,8 @@
 
 class SceneBvhUploadPolicy{
     public void captureBytes(
-        in Span<NwbBvhNode> nodes,
-        in Span<NwbSwBvhInstance> instances,
+        const Span<NwbBvhNode> nodes,
+        const Span<NwbSwBvhInstance> instances,
         mut Vector<u8> outNodeBytes,
         mut Vector<u8> outInstanceBytes
     )const{
@@ -23,10 +23,10 @@ class SceneBvhUploadPolicy{
     }
 
     public b8 publishAcceptedUpload(
-        in b8 ready,
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in u64 staticSceneHash,
+        const b8 ready,
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const u64 staticSceneHash,
         mut u64 inOutStaticSceneHash,
         mut b8 inOutStaticSceneHashValid
     )const{
@@ -43,31 +43,31 @@ class SceneBvhUploadPolicy{
     }
 
     public b8 snapshotAccepted(
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in b8 staticSceneHashValid,
-        in u64 currentStaticSceneHash,
-        in u64 expectedStaticSceneHash,
-        in usize currentInstanceCount,
-        in usize expectedInstanceCount
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const b8 staticSceneHashValid,
+        const u64 currentStaticSceneHash,
+        const u64 expectedStaticSceneHash,
+        const usize currentInstanceCount,
+        const usize expectedInstanceCount
     )const{
         return uploadRequired
             || (staticScene && staticSceneHashValid && currentStaticSceneHash == expectedStaticSceneHash && currentInstanceCount == expectedInstanceCount);
     }
 
     public b8 validateRetainState(
-        in b8 storageMatches,
-        in b8 storageReady,
-        in b8 uploadRequired,
-        in b8 staticScene,
-        in b8 staticSceneHashValid,
-        in u64 currentStaticSceneHash,
-        in u64 expectedStaticSceneHash,
-        in usize currentInstanceCount,
-        in usize expectedInstanceCount,
-        in usize nodeByteCount,
-        in usize expectedNodeCount,
-        in usize instanceByteCount
+        const b8 storageMatches,
+        const b8 storageReady,
+        const b8 uploadRequired,
+        const b8 staticScene,
+        const b8 staticSceneHashValid,
+        const u64 currentStaticSceneHash,
+        const u64 expectedStaticSceneHash,
+        const usize currentInstanceCount,
+        const usize expectedInstanceCount,
+        const usize nodeByteCount,
+        const usize expectedNodeCount,
+        const usize instanceByteCount
     )const{
         if(!storageMatches || !storageReady){
             error("RendererSystem: frozen software scene-BVH identity no longer matches preflight storage");

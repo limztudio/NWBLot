@@ -10,11 +10,11 @@
 
 
 void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in Aabb3D localAabb,
-    in VectorSingle scale,
-    in VectorSingle color,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const Aabb3D localAabb,
+    const VectorSingle scale,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -30,13 +30,13 @@ void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID entity,
-    in CharacterControllerComponent cc,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
+    const EntityID entity,
+    const CharacterControllerComponent cc,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -81,7 +81,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     else if(cc.controller.def.shapeType == CharacterShapeType::ConvexHull && physicsWorld.isHullGeometryValid(cc.controller.def.customHullGeometryId)){
         validCustomHull = true;
-        in Aabb3D la = physicsWorld.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
+        const Aabb3D la = physicsWorld.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
         const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
         const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
         shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
@@ -89,7 +89,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     else if(cc.controller.def.shapeType == CharacterShapeType::Compound && physicsWorld.isCompoundGeometryValid(cc.controller.def.customCompoundGeometryId)){
         validCustomCompound = true;
-        in Aabb3D la = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
+        const Aabb3D la = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
         const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
         const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
         shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
@@ -167,7 +167,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         AppendPhysicsDebugHullWithSkin(pos, rot, physicsWorld.m_hullShapes[hIdx], customScale, charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
     }
     else if(validCustomCompound){
-        in CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
+        const CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
         AppendPhysicsDebugScaledLocalAabbObb(pos, rot, comp.localAabb, customScale, VectorSingle(charCol.x, charCol.y, charCol.z, 0.35f), sink, budget);
         AppendPhysicsDebugShapeGeomScaled(physicsWorld, ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), cc.controller.def.customCompoundGeometryId.index, pos, rot, customScale, 0u, projector, useProjector, true, false, false, charCol, scratch, sink, budget);
     }
@@ -200,7 +200,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         AppendPhysicsDebugLine(ceilPt - VectorSingle(0.0f, 0.0f, 0.08f, 0.0f), ceilPt + VectorSingle(0.0f, 0.0f, 0.08f, 0.0f), ceilCol, sink, budget);
     }
     for(usize ci = 0u; ci < cc.controller.activeContacts.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
-        in CharacterContactInfo cInfo = cc.controller.activeContacts[ci];
+        const CharacterContactInfo cInfo = cc.controller.activeContacts[ci];
         const VectorSingle cp = VectorSingle(cInfo.point);
         const VectorSingle cn = SafeNormalizeVec3(VectorSingle(cInfo.normal), up);
         VectorSingle cCol(0.98f, 0.45f, 0.18f, 0.90f);
@@ -217,14 +217,14 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in VehicleComponent vc,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in VectorSingle suspCol,
-    in VectorSingle wheelCol,
+    const VehicleComponent vc,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const VectorSingle suspCol,
+    const VectorSingle wheelCol,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -234,7 +234,7 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const u32 chIdx = vc.controller.chassisBodyId.index;
     if(chIdx >= physicsWorld.m_bodies.size())
         return;
-    in Body chBody = physicsWorld.m_bodies[chIdx];
+    const Body chBody = physicsWorld.m_bodies[chIdx];
     if(!chBody.alive || chBody.generation != vc.controller.chassisBodyId.generation || (!options.drawDisabledBodies && chBody.setIndex == s_DisabledSetIndex))
         return;
     VectorSingle chassisPos(0.0f);
@@ -248,7 +248,7 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
     if(vc.controller.trailerBodyId.valid()){
         const u32 trIdx = vc.controller.trailerBodyId.index;
         if(trIdx < physicsWorld.m_bodies.size()){
-            in Body trBody = physicsWorld.m_bodies[trIdx];
+            const Body trBody = physicsWorld.m_bodies[trIdx];
             if(trBody.alive && trBody.generation == vc.controller.trailerBodyId.generation && trBody.setIndex < physicsWorld.m_solverSets.size() && trBody.localIndex < physicsWorld.m_solverSets[trBody.setIndex].sims.size() && (options.drawDisabledBodies || trBody.setIndex != s_DisabledSetIndex)){
                 ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, trIdx, trBody, scratch, trailerPos, trailerRot);
                 hasTrailer = true;
@@ -271,7 +271,7 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const usize wCount = Min(vc.controller.wheelDefs.size(), vc.controller.wheelStates.size());
     const VectorSingle wheelContactCol(0.25f, 0.98f, 0.45f, 0.95f);
     for(usize wi = 0u; wi < wCount; ++wi){
-        in VehicleWheelDef wd = vc.controller.wheelDefs[wi];
+        const VehicleWheelDef wd = vc.controller.wheelDefs[wi];
         VehicleWheelState interpState = vc.controller.wheelStates[wi];
         interpState.suspensionLength = Lerp(VectorSingle(interpState.prevSuspensionLength), VectorSingle(interpState.suspensionLength), VectorSingle(interpAlpha)).x;
         Transform3D ownerXf = chassisXf;
@@ -353,16 +353,16 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID entity,
-    in RagdollComponent rc,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in EcsScopedEntityNames scopedNames,
-    in VectorSingle boneCol,
-    in VectorSingle jointCol,
+    const EntityID entity,
+    const RagdollComponent rc,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const EcsScopedEntityNames scopedNames,
+    const VectorSingle boneCol,
+    const VectorSingle jointCol,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
@@ -376,7 +376,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const BodyId bId = rc.instance.boneBodies[bi];
         if(!bId.valid() || bId.index >= physicsWorld.m_bodies.size())
             continue;
-        in Body body = physicsWorld.m_bodies[bId.index];
+        const Body body = physicsWorld.m_bodies[bId.index];
         if(!body.alive || body.generation != bId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
             continue;
         if(body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
@@ -392,7 +392,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
             if(pIdx != s_NullIndex && cast<usize>(pIdx) < boneCount){
                 const BodyId pId = rc.instance.boneBodies[pIdx];
                 if(pId.valid() && pId.index < physicsWorld.m_bodies.size()){
-                    in Body pBody = physicsWorld.m_bodies[pId.index];
+                    const Body pBody = physicsWorld.m_bodies[pId.index];
                     if(pBody.alive && pBody.generation == pId.generation && pBody.setIndex < physicsWorld.m_solverSets.size() && pBody.localIndex < physicsWorld.m_solverSets[pBody.setIndex].sims.size()){
                         VectorSingle pRot(0.0f, 0.0f, 0.0f, 1.0f);
                         ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, pId.index, pBody, scratch, pPos, pRot);
@@ -423,7 +423,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
             const VectorSingle shapeCol(activeBoneCol.x, activeBoneCol.y, activeBoneCol.z, 0.55f);
             u32 sId = body.headShapeId;
             while(sId != s_NullIndex && cast<usize>(sId) < physicsWorld.m_shapes.size() && !IsPhysicsDebugPhaseFull(sink, budget)){
-                in Shape bShape = physicsWorld.m_shapes[sId];
+                const Shape bShape = physicsWorld.m_shapes[sId];
                 if(bShape.alive())
                     AppendPhysicsDebugSingleShape(physicsWorld, bShape, bPos, bRot, projector, useProjector, true, false, options.deduplicateMeshEdges, shapeCol, scratch, sink, budget);
                 sId = bShape.nextShapeId;
@@ -478,7 +478,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
             }
             const BodyId bId = rc.instance.boneBodies[bi];
             if(bId.valid() && bId.index < physicsWorld.m_bodies.size()){
-                in Body body = physicsWorld.m_bodies[bId.index];
+                const Body body = physicsWorld.m_bodies[bId.index];
                 if(body.alive && body.generation == bId.generation && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
                     VectorSingle bPos(0.0f);
                     VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
@@ -491,14 +491,14 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID entity,
-    in SoftBodyComponent sbc,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in VectorSingle softCol,
+    const EntityID entity,
+    const SoftBodyComponent sbc,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const VectorSingle softCol,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -516,7 +516,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const usize pCount = sbc.softBody.particles.size();
     const b8 hasTearThresh = sbc.softBody.tearStrainThreshold > 1.0f;
     for(usize ci = 0u; ci < sbc.softBody.distanceConstraints.size(); ++ci){
-        in SoftBodyDistanceConstraint dc = sbc.softBody.distanceConstraints[ci];
+        const SoftBodyDistanceConstraint dc = sbc.softBody.distanceConstraints[ci];
         if(dc.p0 >= pCount || dc.p1 >= pCount)
             continue;
         if(!scratch.seenMeshEdges.tryInsertPairU32(dc.p0, dc.p1))
@@ -542,7 +542,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         }
         AppendPhysicsDebugLine(pA, pB, edgeCol, sink, budget);
     }
-    for(in SoftBodyRodElement rod : sbc.softBody.rodElements){
+    for(const SoftBodyRodElement rod : sbc.softBody.rodElements){
         if(rod.p0 >= pCount || rod.p1 >= pCount || rod.p0 == rod.p1)
             continue;
         if(!scratch.seenMeshEdges.tryInsertPairU32(rod.p0, rod.p1))
@@ -566,7 +566,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle bendCol(softCol.x * 0.85f, softCol.y * 0.90f, softCol.z, softCol.w * 0.65f);
     for(usize bi = 0u; bi < sbc.softBody.bendingConstraints.size(); ++bi){
-        in SoftBodyBendingConstraint bc = sbc.softBody.bendingConstraints[bi];
+        const SoftBodyBendingConstraint bc = sbc.softBody.bendingConstraints[bi];
         if(bc.p0 >= pCount || bc.p1 >= pCount)
             continue;
         if(!scratch.seenMeshEdges.tryInsertPairU32(bc.p0, bc.p1))
@@ -579,7 +579,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle dihedralCol(0.78f, 0.58f, 0.98f, 0.72f);
     for(usize di = 0u; di < sbc.softBody.dihedralBendingConstraints.size(); ++di){
-        in SoftBodyDihedralBendingConstraint dbc = sbc.softBody.dihedralBendingConstraints[di];
+        const SoftBodyDihedralBendingConstraint dbc = sbc.softBody.dihedralBendingConstraints[di];
         if(dbc.p2 >= pCount || dbc.p3 >= pCount)
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -592,7 +592,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const VectorSingle normCol(0.35f, 0.95f, 0.65f, 0.85f);
     const usize normStride = Max(cast<usize>(1u), sbc.softBody.surfaceTriangles.size() / 64u);
     for(usize ti = 0u; ti < sbc.softBody.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle st = sbc.softBody.surfaceTriangles[ti];
+        const SoftBodyTriangle st = sbc.softBody.surfaceTriangles[ti];
         if(st.p0 >= pCount || st.p1 >= pCount || st.p2 >= pCount)
             continue;
         const b8 draw01 = scratch.seenMeshEdges.tryInsertPairU32(st.p0, st.p1);
@@ -622,7 +622,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle volCol(0.45f, 0.88f, 0.95f, softCol.w * 0.65f);
     for(usize vi = 0u; vi < sbc.softBody.volumeConstraints.size(); ++vi){
-        in SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[vi];
+        const SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[vi];
         if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
             continue;
         const b8 draw01 = scratch.seenMeshEdges.tryInsertPairU32(vc.p0, vc.p1);
@@ -656,13 +656,13 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle attCol(0.98f, 0.88f, 0.25f, 0.95f);
     for(usize ai = 0u; ai < sbc.softBody.attachments.size(); ++ai){
-        in SoftBodyAttachment att = sbc.softBody.attachments[ai];
+        const SoftBodyAttachment att = sbc.softBody.attachments[ai];
         if(att.particleIndex >= pCount || !att.bodyId.valid())
             continue;
         const u32 bIdx = att.bodyId.index;
         if(bIdx >= physicsWorld.m_bodies.size())
             continue;
-        in Body body = physicsWorld.m_bodies[bIdx];
+        const Body body = physicsWorld.m_bodies[bIdx];
         if(!body.alive || body.generation != att.bodyId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -678,7 +678,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle goalCol(0.30f, 0.96f, 0.45f, 0.90f);
     for(usize gi = 0u; gi < sbc.softBody.goalConstraints.size(); ++gi){
-        in SoftBodyGoalConstraint gc = sbc.softBody.goalConstraints[gi];
+        const SoftBodyGoalConstraint gc = sbc.softBody.goalConstraints[gi];
         if(gc.particleIndex >= pCount)
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -693,7 +693,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle backCol(0.98f, 0.48f, 0.20f, 0.90f);
     for(usize bsi = 0u; bsi < sbc.softBody.backstopConstraints.size(); ++bsi){
-        in SoftBodyBackstopConstraint bs = sbc.softBody.backstopConstraints[bsi];
+        const SoftBodyBackstopConstraint bs = sbc.softBody.backstopConstraints[bsi];
         if(bs.particleIndex >= pCount)
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -716,7 +716,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const VectorSingle tetherNormCol(0.95f, 0.72f, 0.18f, 0.75f);
     const VectorSingle tetherTautCol(1.0f, 0.25f, 0.18f, 0.95f);
     for(usize ti = 0u; ti < sbc.softBody.tetherConstraints.size(); ++ti){
-        in SoftBodyTetherConstraint tc = sbc.softBody.tetherConstraints[ti];
+        const SoftBodyTetherConstraint tc = sbc.softBody.tetherConstraints[ti];
         if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount)
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -735,7 +735,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle warpCol(0.98f, 0.28f, 0.78f, 0.92f);
         const VectorSingle weftCol(0.25f, 0.92f, 0.98f, 0.92f);
         for(usize ai = 0u; ai < sbc.softBody.anisotropicConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ai += anisoStep){
-            in SoftBodyAnisotropicClothConstraint ac = sbc.softBody.anisotropicConstraints[ai];
+            const SoftBodyAnisotropicClothConstraint ac = sbc.softBody.anisotropicConstraints[ai];
             if(ac.p0 >= pCount || ac.p1 >= pCount || ac.p2 >= pCount)
                 continue;
             const VectorSingle v0 = VectorSingle(sbc.softBody.particles[ac.p0].position);
@@ -756,10 +756,10 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const usize bindStep = Max(cast<usize>(1u), bindCount / 48u);
         const VectorSingle cageCol(0.65f, 0.98f, 0.45f, 0.72f);
         for(usize bi = 0u; bi < bindCount && !IsPhysicsDebugPhaseFull(sink, budget); bi += bindStep){
-            in SoftBodyTetBindWeight bw = sbc.softBody.cageBinding.bindings[bi];
+            const SoftBodyTetBindWeight bw = sbc.softBody.cageBinding.bindings[bi];
             if(cast<usize>(bw.tetIndex) >= tetCount)
                 continue;
-            in SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[bw.tetIndex];
+            const SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[bw.tetIndex];
             if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
                 continue;
             const VectorSingle q0 = VectorSingle(sbc.softBody.particles[vc.p0].position);
@@ -785,7 +785,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle pinCol(0.25f, 0.95f, 0.95f, 0.95f);
     for(usize pi = 0u; pi < pCount; ++pi){
-        in SoftBodyParticle pt = sbc.softBody.particles[pi];
+        const SoftBodyParticle pt = sbc.softBody.particles[pi];
         if(!pt.isFixed && pt.invMass > 0.0f)
             continue;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
@@ -824,14 +824,14 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID entity,
-    in ArticulationComponent ac,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in VectorSingle boneCol,
+    const EntityID entity,
+    const ArticulationComponent ac,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const VectorSingle boneCol,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -863,9 +863,9 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
 
     for(usize li = 0u; li < linkCount; ++li){
-        in ArticulationLinkDef def = ac.articulation.linkDefs[li];
-        in ArticulationLinkState st = ac.articulation.linkStates[li];
-        in Transform3D linkXf = scratch.resolvedLinkXfsScratch[li];
+        const ArticulationLinkDef def = ac.articulation.linkDefs[li];
+        const ArticulationLinkState st = ac.articulation.linkStates[li];
+        const Transform3D linkXf = scratch.resolvedLinkXfsScratch[li];
         const VectorSingle linkPos = VectorSingle(linkXf.position);
         Transform3D parentXf = baseXf;
         if(def.parentIndex != s_NullIndex && cast<usize>(def.parentIndex) < linkCount)
@@ -968,14 +968,14 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
 
     const VectorSingle mimicCol(0.25f, 0.92f, 0.95f, 0.90f);
     for(usize mi = 0u; mi < ac.articulation.mimicConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++mi){
-        in ArticulationMimicConstraint mc = ac.articulation.mimicConstraints[mi];
+        const ArticulationMimicConstraint mc = ac.articulation.mimicConstraints[mi];
         if(!mc.enabled || mc.linkIndex >= linkCount || mc.targetLinkIndex >= linkCount)
             continue;
         AppendPhysicsDebugLine(VectorSingle(scratch.resolvedLinkXfsScratch[mc.linkIndex].position), VectorSingle(scratch.resolvedLinkXfsScratch[mc.targetLinkIndex].position), mimicCol, sink, budget);
     }
     const VectorSingle tendonCol(0.95f, 0.35f, 0.92f, 0.92f);
     for(usize ti = 0u; ti < ac.articulation.tendonConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ti){
-        in ArticulationTendonConstraint tc = ac.articulation.tendonConstraints[ti];
+        const ArticulationTendonConstraint tc = ac.articulation.tendonConstraints[ti];
         if(!tc.enabled || tc.linkIndices.size() < 2u)
             continue;
         for(usize k = 1u; k < tc.linkIndices.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++k){
@@ -987,15 +987,15 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     const VectorSingle spatialTendonCol(0.98f, 0.65f, 0.25f, 0.92f);
     for(usize sti = 0u; sti < ac.articulation.spatialTendons.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++sti){
-        in ArticulationSpatialTendon stn = ac.articulation.spatialTendons[sti];
+        const ArticulationSpatialTendon stn = ac.articulation.spatialTendons[sti];
         if(!stn.enabled || stn.attachments.size() < 2u)
             continue;
         for(usize k = 1u; k < stn.attachments.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++k){
-            in ArticulationSpatialTendonAttachment a0 = stn.attachments[k - 1u];
-            in ArticulationSpatialTendonAttachment a1 = stn.attachments[k];
+            const ArticulationSpatialTendonAttachment a0 = stn.attachments[k - 1u];
+            const ArticulationSpatialTendonAttachment a1 = stn.attachments[k];
             if(a0.linkIndex < linkCount && a1.linkIndex < linkCount){
-                in Transform3D xf0 = scratch.resolvedLinkXfsScratch[a0.linkIndex];
-                in Transform3D xf1 = scratch.resolvedLinkXfsScratch[a1.linkIndex];
+                const Transform3D xf0 = scratch.resolvedLinkXfsScratch[a0.linkIndex];
+                const Transform3D xf1 = scratch.resolvedLinkXfsScratch[a1.linkIndex];
                 const VectorSingle w0 = TransformPointValues(VectorSingle(xf0.position), SafeNormalizeQuat(VectorSingle(xf0.rotation)), VectorSingle(a0.localPoint));
                 const VectorSingle w1 = TransformPointValues(VectorSingle(xf1.position), SafeNormalizeQuat(VectorSingle(xf1.rotation)), VectorSingle(a1.localPoint));
                 AppendPhysicsDebugLine(w0, w1, spatialTendonCol, sink, budget);
@@ -1003,11 +1003,11 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
         }
     }
     for(usize lci = 0u; lci < ac.articulation.loopConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++lci){
-        in ArticulationLoopConstraint lc = ac.articulation.loopConstraints[lci];
+        const ArticulationLoopConstraint lc = ac.articulation.loopConstraints[lci];
         if(!lc.enabled || lc.linkIndexA >= linkCount || lc.linkIndexB >= linkCount)
             continue;
-        in Transform3D xfA = scratch.resolvedLinkXfsScratch[lc.linkIndexA];
-        in Transform3D xfB = scratch.resolvedLinkXfsScratch[lc.linkIndexB];
+        const Transform3D xfA = scratch.resolvedLinkXfsScratch[lc.linkIndexA];
+        const Transform3D xfB = scratch.resolvedLinkXfsScratch[lc.linkIndexB];
         const VectorSingle wA = TransformPointValues(VectorSingle(xfA.position), SafeNormalizeQuat(VectorSingle(xfA.rotation)), VectorSingle(lc.localAnchorA));
         const VectorSingle wB = TransformPointValues(VectorSingle(xfB.position), SafeNormalizeQuat(VectorSingle(xfB.rotation)), VectorSingle(lc.localAnchorB));
         const f32 gap = Length(VectorSingle(wB - wA, 0.0f).xyz);
@@ -1019,16 +1019,16 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
         AppendPhysicsDebugLine(wA, wB, loopCol, sink, budget);
     }
     for(usize rbi = 0u; rbi < ac.articulation.rigidBodyConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++rbi){
-        in ArticulationRigidBodyConstraint rc = ac.articulation.rigidBodyConstraints[rbi];
+        const ArticulationRigidBodyConstraint rc = ac.articulation.rigidBodyConstraints[rbi];
         if(!rc.enabled || rc.linkIndex >= linkCount || !rc.bodyId.valid() || !physicsWorld.isValidBody(rc.bodyId))
             continue;
-        in Body body = physicsWorld.m_bodies[rc.bodyId.index];
+        const Body body = physicsWorld.m_bodies[rc.bodyId.index];
         if(!body.alive || body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
             continue;
         VectorSingle bodyPos(0.0f);
         VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
         ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, rc.bodyId.index, body, scratch, bodyPos, bodyRot);
-        in Transform3D xfL = scratch.resolvedLinkXfsScratch[rc.linkIndex];
+        const Transform3D xfL = scratch.resolvedLinkXfsScratch[rc.linkIndex];
         const VectorSingle wLink = TransformPointValues(VectorSingle(xfL.position), SafeNormalizeQuat(VectorSingle(xfL.rotation)), VectorSingle(rc.localAnchorLink));
         const VectorSingle wBody = TransformPointValues(bodyPos, bodyRot, VectorSingle(rc.localAnchorBody));
         const f32 gap = Length(VectorSingle(wBody - wLink, 0.0f).xyz);
@@ -1042,15 +1042,15 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsFractureExtraBodyGroup<TSink : IPhysicsDebugLineSink>(
-    in Span<BodyId> bodyIds,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in b8 hasValidRoot,
-    in VectorSingle rootPos,
-    in VectorSingle groupCol,
+    const Span<BodyId> bodyIds,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const b8 hasValidRoot,
+    const VectorSingle rootPos,
+    const VectorSingle groupCol,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -1060,7 +1060,7 @@ void AppendEcsFractureExtraBodyGroup<TSink : IPhysicsDebugLineSink>(
         const BodyId bId = bodyIds[bi];
         if(!bId.valid() || !physicsWorld.isValidBody(bId))
             continue;
-        in Body body = physicsWorld.m_bodies[bId.index];
+        const Body body = physicsWorld.m_bodies[bId.index];
         if(!body.alive || body.generation != bId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
             continue;
         if(body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
@@ -1073,7 +1073,7 @@ void AppendEcsFractureExtraBodyGroup<TSink : IPhysicsDebugLineSink>(
         if(!options.drawShapes){
             u32 sId = body.headShapeId;
             while(sId != s_NullIndex && cast<usize>(sId) < physicsWorld.m_shapes.size() && !IsPhysicsDebugPhaseFull(sink, budget)){
-                in Shape bShape = physicsWorld.m_shapes[sId];
+                const Shape bShape = physicsWorld.m_shapes[sId];
                 if(bShape.alive())
                     AppendPhysicsDebugSingleShape(physicsWorld, bShape, bPos, bRot, projector, useProjector, true, false, options.deduplicateMeshEdges, shapeCol, scratch, sink, budget);
                 sId = bShape.nextShapeId;
@@ -1083,12 +1083,12 @@ void AppendEcsFractureExtraBodyGroup<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in FractureComponent fc,
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
+    const FractureComponent fc,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -1101,7 +1101,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
     b8 hasValidRoot = false;
     if(physicsWorld.isValidBody(fc.cluster.rootBodyId)){
         const u32 bIdx = fc.cluster.rootBodyId.index;
-        in Body body = physicsWorld.m_bodies[bIdx];
+        const Body body = physicsWorld.m_bodies[bIdx];
         if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
             ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bIdx, body, scratch, rootPos, rootRot);
             rootRot = SafeNormalizeQuat(rootRot);
@@ -1116,7 +1116,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
         for(usize ci = 0u; ci < fc.cluster.chunks.size(); ++ci){
             if(fc.cluster.chunkActive.size() > ci && fc.cluster.chunkActive[ci] == 0u)
                 continue;
-            in FractureChunkSpec ch = fc.cluster.chunks[ci];
+            const FractureChunkSpec ch = fc.cluster.chunks[ci];
             const VectorSingle minL(ch.localAabbMin);
             const VectorSingle maxL(ch.localAabbMax);
             const VectorSingle midL = (minL + maxL) * 0.5f;
@@ -1141,7 +1141,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
         for(usize di = 0u; di < fc.cluster.detachedBodies.size(); ++di){
             const BodyId dBody = fc.cluster.detachedBodies[di];
             if(physicsWorld.isValidBody(dBody)){
-                in Body body = physicsWorld.m_bodies[dBody.index];
+                const Body body = physicsWorld.m_bodies[dBody.index];
                 if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
                     VectorSingle bPos(0.0f);
                     VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1161,7 +1161,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
         for(usize ai = 0u; ai < fc.cluster.anchoredBodies.size(); ++ai){
             const BodyId aBody = fc.cluster.anchoredBodies[ai];
             if(physicsWorld.isValidBody(aBody)){
-                in Body body = physicsWorld.m_bodies[aBody.index];
+                const Body body = physicsWorld.m_bodies[aBody.index];
                 if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
                     VectorSingle bPos(0.0f);
                     VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1187,7 +1187,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
     const VectorSingle detachedCol(0.98f, 0.55f, 0.22f, 0.85f);
 
     for(usize ci = 0u; ci < fc.cluster.chunks.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
-        in FractureChunkSpec ch = fc.cluster.chunks[ci];
+        const FractureChunkSpec ch = fc.cluster.chunks[ci];
         if(fc.cluster.chunkActive.size() > ci && fc.cluster.chunkActive[ci] == 0u)
             continue;
         VectorSingle col = activeCol;
@@ -1201,7 +1201,7 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
 
     for(usize bi = 0u; bi < fc.cluster.bonds.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++bi){
-        in FractureClusterBond b = fc.cluster.bonds[bi];
+        const FractureClusterBond b = fc.cluster.bonds[bi];
         if(b.chunkA >= fc.cluster.chunks.size() || b.chunkB >= fc.cluster.chunks.size())
             continue;
         const VectorSingle pA = TransformPointValues(rootPos, rootRot, VectorSingle(fc.cluster.chunks[b.chunkA].localCentroid));

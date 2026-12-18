@@ -428,7 +428,7 @@ void ParallelStatementEmitter::emitParallelStmt(MString& out, const Stmt& stmt, 
         if(stmt.usesScratchArena)
             m_emitter.emitScratchArenaPrologue(out, indent + 1u, "parallel");
         m_emitter.emitIndent(out, indent + 1u);
-        if(stmt.rangeMode == ParamPassingMode::In)
+        if(stmt.rangeMode == ParamPassingMode::Const)
             out.append("const ");
         if(stmt.varType)
             m_emitter.m_typeEmitter.emitTypeCpp(out, *stmt.varType);

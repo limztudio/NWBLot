@@ -10,10 +10,10 @@
 
 
 u32 PackPaintGradientRecord(
-    in PaintGradient gradient,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in f32 transformScale,
+    const PaintGradient gradient,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const f32 transformScale,
     mut Vector<UiGradientRecord> outRecords
 ){
     Array<PaintGradientStop, s_PaintMaxGradientStops> sorted;
@@ -92,11 +92,11 @@ u32 PackPaintGradientRecord(
 }
 
 u32 PackPaintDropShadowRecord(
-    in Point center,
-    in Point halfSize,
-    in f32 cornerRadius,
-    in f32 sigma,
-    in b8 inset,
+    const Point center,
+    const Point halfSize,
+    const f32 cornerRadius,
+    const f32 sigma,
+    const b8 inset,
     mut Vector<UiDropShadowRecord> outRecords
 ){
     f32 insetFloat = 0.0f;
@@ -119,15 +119,15 @@ u32 PackPaintDropShadowRecord(
 }
 
 u32 PackPaintAnalyticClipRecord(
-    in PaintClipShapeKind kind,
-    in u32 parentClipIndex,
-    in Point center,
-    in Point halfSize,
-    in f32 cornerRadius,
-    in f32 invM00,
-    in f32 invM01,
-    in f32 invM10,
-    in f32 invM11,
+    const PaintClipShapeKind kind,
+    const u32 parentClipIndex,
+    const Point center,
+    const Point halfSize,
+    const f32 cornerRadius,
+    const f32 invM00,
+    const f32 invM01,
+    const f32 invM10,
+    const f32 invM11,
     mut Vector<UiAnalyticClipRecord> outRecords
 ){
     UiAnalyticClipRecord record;
@@ -144,10 +144,10 @@ u32 PackPaintAnalyticClipRecord(
 }
 
 u32 PackPaintBlurRecord(
-    in f32 texelStepX,
-    in f32 texelStepY,
-    in f32 sigma,
-    in Rect uvBounds,
+    const f32 texelStepX,
+    const f32 texelStepY,
+    const f32 sigma,
+    const Rect uvBounds,
     mut Vector<UiBlurRecord> outRecords
 ){
     const f32 clampedSigma = Max(sigma, 0.25f);
@@ -232,7 +232,7 @@ u32 PackPaintBlurRecord(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IntersectsPaintClipRect(in PaintClipEntry clipEntry, in Rect rectangle){
+b8 IntersectsPaintClipRect(const PaintClipEntry clipEntry, const Rect rectangle){
     if(!(rectangle.width > 0.0f) || !(rectangle.height > 0.0f) || !(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f))
         return false;
     const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
@@ -247,12 +247,12 @@ b8 IntersectsPaintClipRect(in PaintClipEntry clipEntry, in Rect rectangle){
     return visSize.x > 0.0f && visSize.y > 0.0f && IsFinite(visSize.xy);
 }
 
-b8 IntersectsPaintClipPoints(in PaintClipEntry clipEntry, in Span<Point> pts, in f32 pad){
+b8 IntersectsPaintClipPoints(const PaintClipEntry clipEntry, const Span<Point> pts, const f32 pad){
     if(pts.empty() || !(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy))
         return false;
     VectorSingle minXY(s_UiMaxFloat, s_UiMaxFloat, 0.0f, 0.0f);
     VectorSingle maxXY(-s_UiMaxFloat, -s_UiMaxFloat, 0.0f, 0.0f);
-    for(in Point pt : pts){
+    for(const Point pt : pts){
         const VectorSingle p(pt.x, pt.y, 0.0f, 0.0f);
         if(!IsFinite(p.xy))
             return false;
@@ -272,16 +272,16 @@ b8 IntersectsPaintClipPoints(in PaintClipEntry clipEntry, in Span<Point> pts, in
 
 
 void EmitPaintTriangulatedMesh(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<Point> triVerts,
-    in Span<u32> triIndices,
-    in Span<PaintPathSubpath> fringeContours,
-    in Color color,
-    in PaintMaterial material,
-    in u32 effectIndex,
-    in f32 aaWidth,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<Point> triVerts,
+    const Span<u32> triIndices,
+    const Span<PaintPathSubpath> fringeContours,
+    const Color color,
+    const PaintMaterial material,
+    const u32 effectIndex,
+    const f32 aaWidth,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -303,7 +303,7 @@ void EmitPaintTriangulatedMesh(
 
     VectorSingle minXY(s_UiMaxFloat, s_UiMaxFloat, 0.0f, 0.0f);
     VectorSingle maxXY(-s_UiMaxFloat, -s_UiMaxFloat, 0.0f, 0.0f);
-    for(in Point pt : triVerts){
+    for(const Point pt : triVerts){
         const VectorSingle p(pt.x, pt.y, 0.0f, 0.0f);
         if(!IsFinite(p.xy))
             return;
@@ -321,7 +321,7 @@ void EmitPaintTriangulatedMesh(
 
     usize fringeEdgeCount = 0u;
     if(aaWidth > 0.0f){
-        for(in PaintPathSubpath sub : fringeContours){
+        for(const PaintPathSubpath sub : fringeContours){
             if(sub.closed && sub.pointEnd - sub.pointBegin >= 3u)
                 fringeEdgeCount += sub.pointEnd - sub.pointBegin;
         }
@@ -346,15 +346,15 @@ void EmitPaintTriangulatedMesh(
     const u32 firstIndex = cast<u32>(indices.size());
     usize emittedIndices = 0u;
 
-    for(in Point pt : triVerts)
+    for(const Point pt : triVerts)
         vertices.push_back(Vertex(pt, zeroUv, premultiplied));
-    for(in u32 idx : triIndices){
+    for(const u32 idx : triIndices){
         indices.push_back(coreBase + idx);
         ++emittedIndices;
     }
 
     if(aaWidth > 0.0f && fringeEdgeCount > 0u){
-        for(in PaintPathSubpath sub : fringeContours){
+        for(const PaintPathSubpath sub : fringeContours){
             const usize count = sub.pointEnd - sub.pointBegin;
             if(!sub.closed || count < 3u)
                 continue;
@@ -372,8 +372,8 @@ void EmitPaintTriangulatedMesh(
                     nextI = 0u;
                 const u32 core0 = coreBase + cast<u32>(sub.pointBegin + i);
                 const u32 core1 = coreBase + cast<u32>(sub.pointBegin + nextI);
-                in Point p0 = triVerts[sub.pointBegin + i];
-                in Point p1 = triVerts[sub.pointBegin + nextI];
+                const Point p0 = triVerts[sub.pointBegin + i];
+                const Point p1 = triVerts[sub.pointBegin + nextI];
                 const VectorSingle p0Vec(p0.x, p0.y, 0.0f, 0.0f);
                 const VectorSingle p1Vec(p1.x, p1.y, 0.0f, 0.0f);
                 const VectorSingle dVec = p1Vec - p0Vec;

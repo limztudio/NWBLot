@@ -26,14 +26,14 @@ GpuPhysicsNarrowphaseManifold NwbPhysicsMakeEmptyManifold(){
 }
 
 void NwbPhysicsFillGpuManifoldFromPrimitive(
-    in VectorSingle bodyPosA,
-    in VectorSingle bodyPosB,
-    in VectorSingle normal,
-    in u32 count,
-    in Array<f32x4, 4u> worldASep,
-    in Array<f32x4, 4u> worldB,
-    in Array<u32, 4u> features,
-    in b8 swapAB,
+    const VectorSingle bodyPosA,
+    const VectorSingle bodyPosB,
+    const VectorSingle normal,
+    const u32 count,
+    const Array<f32x4, 4u> worldASep,
+    const Array<f32x4, 4u> worldB,
+    const Array<u32, 4u> features,
+    const b8 swapAB,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     if(count == 0u)
@@ -63,15 +63,15 @@ void NwbPhysicsFillGpuManifoldFromPrimitive(
 }
 
 void NwbPhysicsCollideBoxes(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const VectorSingle localCenterRadA = proxyA.localCenterRadius;
@@ -101,20 +101,20 @@ void NwbPhysicsCollideBoxes(
 
 
 void NwbPhysicsReduceManifoldTo4(
-    in VectorSingle worldOriginA,
-    in VectorSingle worldRotA,
-    in VectorSingle clipRefNLocal,
-    in VectorSingle clipRefNWorld,
-    in Array<f32x4, s_GpuMaxMeshCandidates> candPos,
-    in Array<f32, s_GpuMaxMeshCandidates> candSep,
-    in Array<u32, s_GpuMaxMeshCandidates> candFeat,
-    in u32 candCount,
-    in b8 refIsA,
-    in f32 refR,
-    in f32 incR,
-    in f32 totalR,
-    in VectorSingle bodyPosA,
-    in VectorSingle bodyPosB,
+    const VectorSingle worldOriginA,
+    const VectorSingle worldRotA,
+    const VectorSingle clipRefNLocal,
+    const VectorSingle clipRefNWorld,
+    const Array<f32x4, s_GpuMaxMeshCandidates> candPos,
+    const Array<f32, s_GpuMaxMeshCandidates> candSep,
+    const Array<u32, s_GpuMaxMeshCandidates> candFeat,
+    const u32 candCount,
+    const b8 refIsA,
+    const f32 refR,
+    const f32 incR,
+    const f32 totalR,
+    const VectorSingle bodyPosA,
+    const VectorSingle bodyPosB,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const VectorSingle wOriginA3 = VectorSingle(worldOriginA.xyz, 0.0f);
@@ -146,13 +146,13 @@ void NwbPhysicsReduceManifoldTo4(
     result.pairInfo.z = outCount;
 }
 
-u32 NwbPhysicsHullEdgeCount(in GpuPhysicsShapeProxy proxy){
+u32 NwbPhysicsHullEdgeCount(const GpuPhysicsShapeProxy proxy){
     if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u)
         return 12u;
     return proxy.geomMeta >> 16u;
 }
 
-VectorSingle NwbPhysicsHullLocalVertex(in GpuPhysicsShapeProxy proxy, in GpuRawBuffer geomArena, in u32 vIdx){
+VectorSingle NwbPhysicsHullLocalVertex(const GpuPhysicsShapeProxy proxy, const GpuRawBuffer geomArena, const u32 vIdx){
     if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u){
         const VectorSingle h = proxy.localExtentOrP1;
         const VectorSingle lc = proxy.localCenterRadius;
@@ -174,7 +174,7 @@ VectorSingle NwbPhysicsHullLocalVertex(in GpuPhysicsShapeProxy proxy, in GpuRawB
     return VectorSingle(vRaw.xyz, 0.0f);
 }
 
-u32 NwbPhysicsHullEdgePacked(in GpuPhysicsShapeProxy proxy, in GpuRawBuffer geomArena, in u32 edgeIdx){
+u32 NwbPhysicsHullEdgePacked(const GpuPhysicsShapeProxy proxy, const GpuRawBuffer geomArena, const u32 edgeIdx){
     if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u){
         const Array<u32, 12u> kBoxEdges(
             0u | (1u << 8u) | (3u << 16u) | (5u << 24u),
@@ -200,11 +200,11 @@ u32 NwbPhysicsHullEdgePacked(in GpuPhysicsShapeProxy proxy, in GpuRawBuffer geom
 }
 
 u32 NwbPhysicsGatherHullWorldFacePoly(
-    in GpuPhysicsShapeProxy proxy,
-    in VectorSingle origin,
-    in VectorSingle rot,
-    in GpuRawBuffer geomArena,
-    in u32 faceIdx,
+    const GpuPhysicsShapeProxy proxy,
+    const VectorSingle origin,
+    const VectorSingle rot,
+    const GpuRawBuffer geomArena,
+    const u32 faceIdx,
     mut Array<f32x4, s_GpuMaxClipPoints> outVerts,
     mut Array<u32, s_GpuMaxClipPoints> outFeats,
     mut VectorSingle outWorldNormal,
@@ -350,11 +350,11 @@ u32 NwbPhysicsGatherHullWorldFacePoly(
 }
 
 void NwbPhysicsClipPolyAgainstHullFace(
-    in GpuPhysicsShapeProxy refProxy,
-    in VectorSingle origin,
-    in VectorSingle rot,
-    in GpuRawBuffer geomArena,
-    in u32 faceIdx,
+    const GpuPhysicsShapeProxy refProxy,
+    const VectorSingle origin,
+    const VectorSingle rot,
+    const GpuRawBuffer geomArena,
+    const u32 faceIdx,
     mut Array<f32x4, s_GpuMaxClipPoints> poly0,
     mut Array<u32, s_GpuMaxClipPoints> feats0,
     mut Array<f32x4, s_GpuMaxClipPoints> poly1,
@@ -480,16 +480,16 @@ void NwbPhysicsClipPolyAgainstHullFace(
 }
 
 void NwbPhysicsSolveSphereHullDeep(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const f32 rA = proxyA.localCenterRadius.w;
@@ -561,22 +561,22 @@ void NwbPhysicsSolveSphereHullDeep(
 }
 
 b8 NwbPhysicsTryClipCapsuleAgainstHullFace(
-    in b8 capIsA,
-    in GpuPhysicsShapeProxy pH,
-    in VectorSingle origH,
-    in VectorSingle qH,
-    in VectorSingle bodyPosA,
-    in VectorSingle bodyPosB,
-    in VectorSingle l0,
-    in VectorSingle l1,
-    in f32 rC,
-    in f32 rH,
-    in f32 totalR,
-    in u32 bestFace,
-    in VectorSingle bestLocalN,
-    in f32 bestFaceOff,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const b8 capIsA,
+    const GpuPhysicsShapeProxy pH,
+    const VectorSingle origH,
+    const VectorSingle qH,
+    const VectorSingle bodyPosA,
+    const VectorSingle bodyPosB,
+    const VectorSingle l0,
+    const VectorSingle l1,
+    const f32 rC,
+    const f32 rH,
+    const f32 totalR,
+    const u32 bestFace,
+    const VectorSingle bestLocalN,
+    const f32 bestFaceOff,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     Array<f32x4, s_GpuMaxClipPoints> faceVerts;
@@ -688,16 +688,16 @@ b8 NwbPhysicsTryClipCapsuleAgainstHullFace(
 }
 
 void NwbPhysicsSolveCapsuleHullDeep(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const f32 rA = proxyA.localCenterRadius.w;
@@ -932,16 +932,16 @@ void NwbPhysicsSolveCapsuleHullDeep(
 }
 
 void NwbPhysicsSolveHullHullDeep(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const VectorSingle originA3 = VectorSingle(originA.xyz, 0.0f);

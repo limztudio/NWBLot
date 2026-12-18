@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Texture> CookTextureVolumeEntry(in TextureCookEntry entry){
+Expected<Texture> CookTextureVolumeEntry(const TextureCookEntry entry){
     return BuildTextureAsset(entry);
 }
 

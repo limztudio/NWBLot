@@ -2,44 +2,44 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern u32 ComputeFnv32TextHash(in StringView a0);
+extern u32 ComputeFnv32TextHash(const StringView a0);
 
-extern u64 ComputeFnv64AsciiLowerText(in StringView a0);
+extern u64 ComputeFnv64AsciiLowerText(const StringView a0);
 
 [cpp_name("::ComputeFnv64Text<char>")]
-extern u64 ComputeFnv64Text(in StringView a0);
+extern u64 ComputeFnv64Text(const StringView a0);
 
-extern void Fnv64AppendBool(mut u64 a0, in b8 a1);
+extern void Fnv64AppendBool(mut u64 a0, const b8 a1);
 
-extern void Fnv64AppendValue(mut u64 a0, in auto a1);
+extern void Fnv64AppendValue(mut u64 a0, const auto a1);
 
-extern void HashCombine(mut usize a0, in auto a1);
+extern void HashCombine(mut usize a0, const auto a1);
 
-extern void HashCombineHash(mut auto a0, in isize a1, in isize a2 = {});
+extern void HashCombineHash(mut auto a0, const isize a1, const isize a2 = {});
 
-extern usize HashCombineValue(in auto a0, in auto a1);
+extern usize HashCombineValue(const auto a0, const auto a1);
 
-extern usize HashValue(in auto a0);
+extern usize HashValue(const auto a0);
 
-extern u64 MixMurmur64Finalizer(in isize a0);
+extern u64 MixMurmur64Finalizer(const isize a0);
 
-extern u32 UpdateFnv32Byte(in isize a0, in isize a1);
+extern u32 UpdateFnv32Byte(const isize a0, const isize a1);
 
-extern u64 UpdateFnv64(in isize a0, in auto a1);
+extern u64 UpdateFnv64(const isize a0, const auto a1);
 
-extern u64 UpdateFnv64Byte(in isize a0, in isize a1);
+extern u64 UpdateFnv64Byte(const isize a0, const isize a1);
 
 [cpp_name("::UpdateFnv64TextCanonical<char>")]
-extern u64 UpdateFnv64TextCanonical(in isize a0, in StringView a1);
+extern u64 UpdateFnv64TextCanonical(const isize a0, const StringView a1);
 
 [cpp_name("::UpdateFnv64TextExact<char>")]
-extern u64 UpdateFnv64TextExact(in isize a0, in StringView a1);
+extern u64 UpdateFnv64TextExact(const isize a0, const StringView a1);
 
 [cpp_name("::UpdateFnv64U32LittleEndian")]
-extern u64 UpdateFnv64U32(in isize a0, in isize a1);
+extern u64 UpdateFnv64U32(const isize a0, const isize a1);
 
 [cpp_name("::UpdateFnv64U64LittleEndian")]
-extern u64 UpdateFnv64U64(in isize a0, in isize a1);
+extern u64 UpdateFnv64U64(const isize a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

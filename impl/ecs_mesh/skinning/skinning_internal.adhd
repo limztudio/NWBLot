@@ -19,7 +19,7 @@ class MeshSkinningFrameResourceImports : NoCopy{
         this.m_graph = graph;
     }
 
-    public b8 import(in MeshSkinningRuntimeInstance instance, in MeshSkinningRuntimeResources resources, mut MeshSkinningGraphDispatchPlan plan){
+    public b8 import(const MeshSkinningRuntimeInstance instance, const MeshSkinningRuntimeResources resources, mut MeshSkinningGraphDispatchPlan plan){
         const b8 hasActiveSkin = plan.hasActiveSkin;
         const b8 copiesRestStreams = plan.copiedRestStreams;
         const b8 updatesMeshletBounds = plan.updatesMeshletBounds;
@@ -124,24 +124,24 @@ class MeshSkinningFrameResourceImports : NoCopy{
         return true;
     }
 
-    private void importBufferIfNeeded(mut Expected<GpuGraphResourceId> slot, in BufferHandle buffer, in StringView label){
+    private void importBufferIfNeeded(mut Expected<GpuGraphResourceId> slot, const BufferHandle buffer, const StringView label){
         if(!slot.has_value())
             slot = this.importBuffer(buffer, label);
     }
 
-    private void assignResource(in Expected<GpuGraphResourceId> result, mut GpuGraphResourceId outResource){
+    private void assignResource(const Expected<GpuGraphResourceId> result, mut GpuGraphResourceId outResource){
         if(result.has_value())
             outResource = result.value();
     }
 
-    private Expected<GpuGraphResourceId> importBuffer(in BufferHandle buffer, in StringView label){
+    private Expected<GpuGraphResourceId> importBuffer(const BufferHandle buffer, const StringView label){
         return this.importBufferWithFinalState(buffer, label, ResourceStates::Unknown);
     }
 
-    private Expected<GpuGraphResourceId> importBufferWithFinalState(in BufferHandle buffer, in StringView label, in ResourceStates externalFinalState){
+    private Expected<GpuGraphResourceId> importBufferWithFinalState(const BufferHandle buffer, const StringView label, const ResourceStates externalFinalState){
         if(!buffer.valid())
             return MakeUnexpected(Failure());
-        in BufferDesc description = buffer.deref().getCreationDescription();
+        const BufferDesc description = buffer.deref().getCreationDescription();
         return ImportRuntimeMeshGraphBuffer(
             this.m_graph,
             buffer,
@@ -171,24 +171,24 @@ class MeshSkinningFramePlanBuilder : NoCopy{
     public b8 declare(mut MeshSkinningGraphDispatchPlan plan);
 
     private b8 declareUploadTask(
-        in MeshSkinningRuntimeInstance instance,
-        in StringView identitySuffix,
-        in StringView markerLabel,
-        in Expected<GpuUploadBlobId> uploadSource,
-        in GpuGraphResourceId destination,
-        in ResourceStates finalState,
-        in StringView retainErrorLabel,
-        in StringView declareErrorLabel
+        const MeshSkinningRuntimeInstance instance,
+        const StringView identitySuffix,
+        const StringView markerLabel,
+        const Expected<GpuUploadBlobId> uploadSource,
+        const GpuGraphResourceId destination,
+        const ResourceStates finalState,
+        const StringView retainErrorLabel,
+        const StringView declareErrorLabel
     );
-    private b8 declareRestToSkinnedCopy(in MeshSkinningRuntimeInstance instance, in MeshSkinningGraphDispatchPlan plan);
-    private b8 declareJointPaletteUpload(in MeshSkinningRuntimeInstance instance, in Span<SkeletonJointMatrix> jointPaletteUpload, in MeshSkinningGraphDispatchPlan plan);
+    private b8 declareRestToSkinnedCopy(const MeshSkinningRuntimeInstance instance, const MeshSkinningGraphDispatchPlan plan);
+    private b8 declareJointPaletteUpload(const MeshSkinningRuntimeInstance instance, const Span<SkeletonJointMatrix> jointPaletteUpload, const MeshSkinningGraphDispatchPlan plan);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(in MeshSkinningRuntimeInstance instance){
+Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(const MeshSkinningRuntimeInstance instance){
     const usize indexCount = instance.meshletPrimitiveIndices.size();
     const Expected<Vector<u32>> triangleIndices = BuildMeshletTriangleIndices(
         instance.meshlets,
@@ -206,7 +206,7 @@ Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(in MeshSkinningRuntimeIns
     return triangleIndices.value();
 }
 
-Expected<Vector<AttribGpu>> TryBuildMeshSkinningTraceAttributes(in MeshSkinningRuntimeInstance instance){
+Expected<Vector<AttribGpu>> TryBuildMeshSkinningTraceAttributes(const MeshSkinningRuntimeInstance instance){
     const Expected<Vector<AttribGpu>> triangleAttributes = BuildMeshletTriangleAttributes(
         instance.meshlets,
         instance.meshletLocalVertexRefs,
@@ -222,7 +222,7 @@ Expected<Vector<AttribGpu>> TryBuildMeshSkinningTraceAttributes(in MeshSkinningR
     return triangleAttributes.value();
 }
 
-GpuTaskSchedulingHint MakeSkinningSerialMergeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
+GpuTaskSchedulingHint MakeSkinningSerialMergeScheduling(const GpuTaskCostHint cost, const b8 mergeWithPrevious){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.cost = cost;
     scheduling.overlapPreferred = false;
@@ -234,11 +234,11 @@ GpuTaskSchedulingHint MakeSkinningSerialMergeScheduling(in GpuTaskCostHint cost,
     return scheduling;
 }
 
-GpuTaskSchedulingHint MakeJointPaletteUploadScheduling(in b8 mergeWithPrevious){
+GpuTaskSchedulingHint MakeJointPaletteUploadScheduling(const b8 mergeWithPrevious){
     return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Tiny, mergeWithPrevious);
 }
 
-GpuTaskSchedulingHint MakeSkinningDispatchScheduling(in b8 mergeWithPrevious){
+GpuTaskSchedulingHint MakeSkinningDispatchScheduling(const b8 mergeWithPrevious){
     return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Small, mergeWithPrevious);
 }
 

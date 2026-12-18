@@ -44,17 +44,17 @@ const StringView s_SurfelSnapshotCopyMarkerLabel = "Surfel GI Snapshot Copy";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeSurfelWordBufferByteSize(in u32 wordCount){
+u64 ComputeSurfelWordBufferByteSize(const u32 wordCount){
     return ComputeSurfelBufferByteSize(4u, wordCount);
 }
 
 b8 HasCompleteSurfelGiLifecycleGraphResources(
-    in b8 hasPool,
-    in b8 hasCellHead,
-    in b8 hasCounter,
-    in b8 hasFreeList,
-    in b8 hasPoolSnapshot,
-    in b8 hasCellHeadSnapshot
+    const b8 hasPool,
+    const b8 hasCellHead,
+    const b8 hasCounter,
+    const b8 hasFreeList,
+    const b8 hasPoolSnapshot,
+    const b8 hasCellHeadSnapshot
 ){
     return hasPool
         && hasCellHead
@@ -65,14 +65,14 @@ b8 HasCompleteSurfelGiLifecycleGraphResources(
     ;
 }
 
-GpuClearBufferTaskDesc SurfelBufferClear(in GpuGraphResourceId destination, in u32 value){
+GpuClearBufferTaskDesc SurfelBufferClear(const GpuGraphResourceId destination, const u32 value){
     GpuClearBufferTaskDesc clear;
     clear.destination = destination;
     clear.clearValue = value;
     return clear;
 }
 
-GpuCopyBufferTaskRegion SurfelBufferCopy(in GpuGraphResourceId source, in GpuGraphResourceId destination, in u64 bytes){
+GpuCopyBufferTaskRegion SurfelBufferCopy(const GpuGraphResourceId source, const GpuGraphResourceId destination, const u64 bytes){
     GpuCopyBufferTaskRegion region;
     region.source = source;
     region.destination = destination;
@@ -81,11 +81,11 @@ GpuCopyBufferTaskRegion SurfelBufferCopy(in GpuGraphResourceId source, in GpuGra
 }
 
 Expected<GpuTaskId> AddSurfelInitializationClear(
-    in GpuTaskSchedulingHint scheduling,
-    in Name identity,
-    in StringView label,
-    in GpuGraphResourceId destination,
-    in u32 value,
+    const GpuTaskSchedulingHint scheduling,
+    const Name identity,
+    const StringView label,
+    const GpuGraphResourceId destination,
+    const u32 value,
     mut GpuTaskGraph graph,
     mut GpuTaskId dependency
 ){
@@ -98,24 +98,24 @@ Expected<GpuTaskId> AddSurfelInitializationClear(
 }
 
 b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
-    in SurfelGiGraphContext context,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources,
-    in GpuGraphResourceId worldPosition,
-    in GpuGraphResourceId normal,
-    in GpuGraphResourceId surfelIrradiance,
-    in GpuGraphResourceId currentBindlessSlots,
-    in GpuGraphResourceId sceneShading,
-    in GpuGraphResourceId lights,
-    in GpuGraphResourceId materialContextSlots,
-    in Span<GpuGraphResourceId> traceGeometryResources,
-    in GpuGraphResourceSetId traceGeometrySet,
-    in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-    in GpuTaskId effectsTask,
-    in b8 useLaggedLightingHistory,
-    in b8 capturesLaggedLightingHistory,
-    in GpuExternalCompletionId surfelCounterReadbackCompletion,
+    const SurfelGiGraphContext context,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources,
+    const GpuGraphResourceId worldPosition,
+    const GpuGraphResourceId normal,
+    const GpuGraphResourceId surfelIrradiance,
+    const GpuGraphResourceId currentBindlessSlots,
+    const GpuGraphResourceId sceneShading,
+    const GpuGraphResourceId lights,
+    const GpuGraphResourceId materialContextSlots,
+    const Span<GpuGraphResourceId> traceGeometryResources,
+    const GpuGraphResourceSetId traceGeometrySet,
+    const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+    const GpuTaskId effectsTask,
+    const b8 useLaggedLightingHistory,
+    const b8 capturesLaggedLightingHistory,
+    const GpuExternalCompletionId surfelCounterReadbackCompletion,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> asyncTiming
@@ -469,12 +469,12 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     return true;
 }
 
-void SurfelGiGraphCoordinator::declareDeferredSurfelCountReadbackTask(in SurfelGiGraphContext context, in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources){
+void SurfelGiGraphCoordinator::declareDeferredSurfelCountReadbackTask(const SurfelGiGraphContext context, const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources){
     SurfelGiCounterReadbackBuilder builder(context.graph, context.rayTracing);
     builder.declare(rayTracingSurfelResources, this.m_deferredSurfelGiTask, context.frameTimingEndTask, this.m_deferredSurfelGiCounterReadbackTask);
 }
 
-void SurfelGiCounterReadbackBuilder::declare(in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources, in GpuTaskId surfelTask, in GpuTaskId timingEndTask, mut GpuTaskId outTask){
+void SurfelGiCounterReadbackBuilder::declare(const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources, const GpuTaskId surfelTask, const GpuTaskId timingEndTask, mut GpuTaskId outTask){
     outTask = GpuTaskId();
     if(!surfelTask.valid() || !timingEndTask.valid() || !this.m_raytracingSystem.shouldCaptureSurfelCountReadback())
         return;
@@ -506,7 +506,7 @@ void SurfelGiCounterReadbackBuilder::declare(in RayTracingSurfelPersistentResour
     this.m_raytracingSystem.markSurfelCountReadbackScheduled();
 }
 
-Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(in SurfelGiLifecycleInputs inputs){
+Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(const SurfelGiLifecycleInputs inputs){
     SurfelGiLifecycleResult result;
     if(!inputs.targets.has_value())
         return MakeUnexpected(Failure());

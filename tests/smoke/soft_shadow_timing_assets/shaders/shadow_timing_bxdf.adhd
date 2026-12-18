@@ -9,7 +9,7 @@
 
 
 class NwbSmokeShadowTimingBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
         NwbBxdfSurface localSurface = surface;
         const VectorHalf ambient = NwbGiHemiAmbient(VectorSingle(localSurface.normal));
         localSurface.indirectIrradiance = f16x4(ambient.x, ambient.y, ambient.z, 0.0h);

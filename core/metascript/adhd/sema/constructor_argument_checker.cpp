@@ -25,15 +25,15 @@ b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, co
         if(IsThisMemberSimpleAssignStmt(*stmt)){
             const FieldDecl* field = SymbolTable::FindClassField(owner, stmt->expr->lhs->text);
             const Expr* source = stmt->expr->rhs;
-            if(field && m_checker.m_symbols.resolveRefMode(field->type) == ParamPassingMode::In){
+            if(field && m_checker.m_symbols.resolveRefMode(field->type) == ParamPassingMode::Const){
                 while(source && (source->kind == ExprKind::MemberAccess || source->kind == ExprKind::Index))
                     source = source->lhs;
                 if(source && source->kind == ExprKind::Identifier){
                     for(ParamDecl& param : ctor.params){
-                        if(param.name != source->text || param.mode != ParamPassingMode::In || param.retainsBorrow)
+                        if(param.name != source->text || param.mode != ParamPassingMode::Const || param.retainsBorrow)
                             continue;
                         if(ctor.isOutOfLine){
-                            m_checker.reportError(errors, param.span, "declare the retained constructor parameter as 'in borrow' on the class declaration");
+                            m_checker.reportError(errors, param.span, "declare the retained constructor parameter as 'const borrow' on the class declaration");
                             ok = false;
                         }
                         else

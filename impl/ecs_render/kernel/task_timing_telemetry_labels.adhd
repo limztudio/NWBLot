@@ -31,15 +31,15 @@ class CompiledPacketQueueInspection{
 }
 
 b8 ShouldAppendPhysicalQueueRuntimeTelemetry(
-    in u64 acceptedPacketCount,
-    in u64 rejectedPacketCount,
-    in u64 incomingLogicalOwnershipTransferCount,
-    in u64 outgoingLogicalOwnershipTransferCount,
-    in u64 incomingLogicalOwnershipTransferSignatureCount,
-    in u64 outgoingLogicalOwnershipTransferSignatureCount,
-    in u64 incomingRepeatedOwnershipTransferSignatureCount,
-    in u64 outgoingRepeatedOwnershipTransferSignatureCount,
-    in u64 concurrentSharingAdviceResourceCount
+    const u64 acceptedPacketCount,
+    const u64 rejectedPacketCount,
+    const u64 incomingLogicalOwnershipTransferCount,
+    const u64 outgoingLogicalOwnershipTransferCount,
+    const u64 incomingLogicalOwnershipTransferSignatureCount,
+    const u64 outgoingLogicalOwnershipTransferSignatureCount,
+    const u64 incomingRepeatedOwnershipTransferSignatureCount,
+    const u64 outgoingRepeatedOwnershipTransferSignatureCount,
+    const u64 concurrentSharingAdviceResourceCount
 ){
     if(acceptedPacketCount != 0u || rejectedPacketCount != 0u)
         return true;
@@ -54,7 +54,7 @@ b8 ShouldAppendPhysicalQueueRuntimeTelemetry(
     ;
 }
 
-void AppendCommandArenaWorkerStatistics(in GpuCommandArenaWorkerStatistics statistics, mut String label){
+void AppendCommandArenaWorkerStatistics(const GpuCommandArenaWorkerStatistics statistics, mut String label){
     StringAppendFormat(
         label,
         "\n    Worker arena domain={} index={}: epochs={} pending epochs={} command buffers current/high-water={}/{} reusable={} leased={} pending={} growth={} resets={} native handle storage lower bound={} bytes",
@@ -74,9 +74,9 @@ void AppendCommandArenaWorkerStatistics(in GpuCommandArenaWorkerStatistics stati
 }
 
 void AppendGraphSummaryTelemetry(
-    in GpuTaskGraphCompileStatistics compileStatistics,
-    in GpuTaskGraphRecordingStatistics recordingStatistics,
-    in GpuTaskGraphSubmissionStatistics submissionStatistics,
+    const GpuTaskGraphCompileStatistics compileStatistics,
+    const GpuTaskGraphRecordingStatistics recordingStatistics,
+    const GpuTaskGraphSubmissionStatistics submissionStatistics,
     mut String label
 ){
     const VectorDouble millisecondsScale = VectorDouble(s_MillisecondsPerSecondTelemetry);
@@ -187,12 +187,12 @@ void AppendGraphSummaryTelemetry(
 }
 
 void AppendPhysicalQueueSummaryTelemetry(
-    in GpuPhysicalQueueInfo queueInfo,
-    in FrameGraphPhysicalQueueRuntimeStatistics queueRuntimeStatistics,
-    in FrameGraphPhysicalQueueSubmissionRuntimeStatistics queueStatistics,
-    in FrameGraphPhysicalQueueCompileRuntimeStatistics queueCompileStatistics,
-    in FrameGraphPhysicalQueueRecordingRuntimeStatistics queueRecordingStatistics,
-    in GpuCommandArenaStatistics commandArenaStatistics,
+    const GpuPhysicalQueueInfo queueInfo,
+    const FrameGraphPhysicalQueueRuntimeStatistics queueRuntimeStatistics,
+    const FrameGraphPhysicalQueueSubmissionRuntimeStatistics queueStatistics,
+    const FrameGraphPhysicalQueueCompileRuntimeStatistics queueCompileStatistics,
+    const FrameGraphPhysicalQueueRecordingRuntimeStatistics queueRecordingStatistics,
+    const GpuCommandArenaStatistics commandArenaStatistics,
     mut String label
 ){
     const VectorDouble millisecondsScale = VectorDouble(s_MillisecondsPerSecondTelemetry);
@@ -266,10 +266,10 @@ void AppendPhysicalQueueSummaryTelemetry(
 }
 
 Expected<CompiledPacketQueueInspection> InspectCompiledPacketForQueue(
-    in GpuCompiledGraphReadView plan,
-    in GpuRecordedGraph recordedGraph,
-    in usize packetIndex,
-    in GpuPhysicalQueueId queueId
+    const GpuCompiledGraphReadView plan,
+    const GpuRecordedGraph recordedGraph,
+    const usize packetIndex,
+    const GpuPhysicalQueueId queueId
 ){
     CompiledPacketQueueInspection result;
     const GpuSubmissionPacketId packet = plan.packetIdAt(packetIndex);
@@ -292,13 +292,13 @@ Expected<CompiledPacketQueueInspection> InspectCompiledPacketForQueue(
 }
 
 b8 AppendPhysicalQueueRuntimeTelemetryEntry(
-    in GpuPhysicalQueueInfo queueInfo,
-    in FrameGraphPhysicalQueueRuntimeStatistics queueRuntimeStatistics,
-    in FrameGraphPhysicalQueueSubmissionRuntimeStatistics queueStatistics,
-    in FrameGraphPhysicalQueueCompileRuntimeStatistics queueCompileStatistics,
-    in FrameGraphPhysicalQueueRecordingRuntimeStatistics queueRecordingStatistics,
-    in GpuCompiledGraphReadView deferredCompiledPlan,
-    in GpuRecordedGraph recordedGraph,
+    const GpuPhysicalQueueInfo queueInfo,
+    const FrameGraphPhysicalQueueRuntimeStatistics queueRuntimeStatistics,
+    const FrameGraphPhysicalQueueSubmissionRuntimeStatistics queueStatistics,
+    const FrameGraphPhysicalQueueCompileRuntimeStatistics queueCompileStatistics,
+    const FrameGraphPhysicalQueueRecordingRuntimeStatistics queueRecordingStatistics,
+    const GpuCompiledGraphReadView deferredCompiledPlan,
+    const GpuRecordedGraph recordedGraph,
     mut Device device,
     mut String label
 ){
@@ -355,8 +355,8 @@ b8 AppendPhysicalQueueRuntimeTelemetryEntry(
 }
 
 void AppendLogicalOwnershipTransferTelemetryEntry(
-    in usize transferIndex,
-    in GpuCompiledOwnershipTransfer transfer,
+    const usize transferIndex,
+    const GpuCompiledOwnershipTransfer transfer,
     mut String label
 ){
     assert(transfer.valid());
@@ -383,8 +383,8 @@ void AppendLogicalOwnershipTransferTelemetryEntry(
 
 
 usize FindRendererTaskTimingPendingSample(
-    in Span<RendererTaskTimingPendingSample> pendingSamples,
-    in GpuTimingSampleAttribution attribution
+    const Span<RendererTaskTimingPendingSample> pendingSamples,
+    const GpuTimingSampleAttribution attribution
 ){
     for(usize pendingIndex = 0u; pendingIndex < pendingSamples.size(); ++pendingIndex){
         if(pendingSamples[pendingIndex].attribution == attribution)
@@ -394,12 +394,12 @@ usize FindRendererTaskTimingPendingSample(
 }
 
 b8 TrackRendererTaskTimingSample(
-    in GpuTimingSampleAttribution attribution,
-    in Name scopeName,
-    in GpuTaskTimingKey key,
-    in GpuPhysicalQueueId expectedQueue,
-    in u64 sourceFrameIndex,
-    in b8 recordsNonCommittingTimingSample,
+    const GpuTimingSampleAttribution attribution,
+    const Name scopeName,
+    const GpuTaskTimingKey key,
+    const GpuPhysicalQueueId expectedQueue,
+    const u64 sourceFrameIndex,
+    const b8 recordsNonCommittingTimingSample,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
     if(!attribution.valid() || scopeName == Name() || !key.valid() || !expectedQueue.valid())
@@ -419,10 +419,10 @@ b8 TrackRendererTaskTimingSample(
 }
 
 void AcceptRendererTaskTimingSubmission(
-    in GpuTimingSampleAttribution attribution,
-    in QueueSubmissionToken token,
-    in b8 feedbackActive,
-    in b8 submissionAccepted,
+    const GpuTimingSampleAttribution attribution,
+    const QueueSubmissionToken token,
+    const b8 feedbackActive,
+    const b8 submissionAccepted,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, attribution);
@@ -447,7 +447,7 @@ void AcceptRendererTaskTimingSubmission(
 }
 
 void DiscardRendererTaskTimingRecording(
-    in GpuTimingSampleAttribution attribution,
+    const GpuTimingSampleAttribution attribution,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, attribution);
@@ -461,8 +461,8 @@ void DiscardRendererTaskTimingRecording(
 }
 
 void CompleteRendererTaskTimingSample(
-    in GpuTimingSample sample,
-    in b8 feedbackActive,
+    const GpuTimingSample sample,
+    const b8 feedbackActive,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, sample.attribution);
@@ -489,7 +489,7 @@ void CompleteRendererTaskTimingSample(
 }
 
 RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
-    in u16 deviceGeneration,
+    const u16 deviceGeneration,
     mut GpuTaskTimingHistoryStore history,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
@@ -548,7 +548,7 @@ RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
     return result;
 }
 
-void ConfigureComputeEffectRoutingHint(in b8 preserveDirectDependency, in b8 allowAsyncCompute, mut GpuTaskSchedulingHint scheduling){
+void ConfigureComputeEffectRoutingHint(const b8 preserveDirectDependency, const b8 allowAsyncCompute, mut GpuTaskSchedulingHint scheduling){
     if(allowAsyncCompute){
         scheduling.overlapPreferred = true;
         scheduling.avoidQueueCrossing = false;
@@ -566,23 +566,23 @@ void ConfigureComputeEffectRoutingHint(in b8 preserveDirectDependency, in b8 all
     scheduling.allowCrossFamilySameClassQueueRouting = false;
 }
 
-b8 CanBeginGraphClearTimingState(in b8 hasGraphics, in b8 hasTiming, in b8 hasTicket, in b8 timingAlreadyActive){
+b8 CanBeginGraphClearTimingState(const b8 hasGraphics, const b8 hasTiming, const b8 hasTicket, const b8 timingAlreadyActive){
     return hasGraphics && hasTiming && hasTicket && !timingAlreadyActive;
 }
 
-b8 CanEndGraphClearTimingState(in b8 hasTiming, in b8 timingActive, in b8 hasTicket){
+b8 CanEndGraphClearTimingState(const b8 hasTiming, const b8 timingActive, const b8 hasTicket){
     return hasTiming && timingActive && hasTicket;
 }
 
-b8 CanBuildPacketSubmissionTelemetry(in b8 statisticsValid, in u32 ownerNodeIndex){
+b8 CanBuildPacketSubmissionTelemetry(const b8 statisticsValid, const u32 ownerNodeIndex){
     return statisticsValid && ownerNodeIndex != u32.max;
 }
 
 b8 CanBeginRendererTaskTimingFeedbackSample(
-    in Name scopeName,
-    in Span<Name> feedbackCollectionScopes,
-    in b8 keyValid,
-    in b8 expectedQueueValid
+    const Name scopeName,
+    const Span<Name> feedbackCollectionScopes,
+    const b8 keyValid,
+    const b8 expectedQueueValid
 ){
     return scopeName != Name()
         && ContainsRendererTaskTimingFeedbackScope(feedbackCollectionScopes, scopeName)
@@ -590,7 +590,7 @@ b8 CanBeginRendererTaskTimingFeedbackSample(
         && expectedQueueValid;
 }
 
-b8 CanPublishRendererTaskTimingFeedbackSnapshot(in b8 active, in b8 subscriptionValid, in b8 policyEnabled){
+b8 CanPublishRendererTaskTimingFeedbackSnapshot(const b8 active, const b8 subscriptionValid, const b8 policyEnabled){
     return active && subscriptionValid && policyEnabled;
 }
 
@@ -602,7 +602,7 @@ void LogRendererTaskTimingFeedbackScopeCollectionFailure(){
     warning("Renderer task timing feedback failed to enable GPU sample collection.");
 }
 
-void LogRendererTaskTimingFeedbackRejections(in u64 rejectedAssignmentCount, in u64 rejectedSampleCount){
+void LogRendererTaskTimingFeedbackRejections(const u64 rejectedAssignmentCount, const u64 rejectedSampleCount){
     if(rejectedAssignmentCount != 0u || rejectedSampleCount != 0u)
         warning("Renderer task timing feedback rejected {} assignment(s) and {} terminal sample(s).", rejectedAssignmentCount, rejectedSampleCount);
 }

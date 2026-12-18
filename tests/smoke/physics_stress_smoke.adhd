@@ -61,7 +61,7 @@ class PhysicsStressProject : IProjectEntryCallbacks{
         return true;
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_completed)
             return true;
 
@@ -129,7 +129,7 @@ class PhysicsStressProject : IProjectEntryCallbacks{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveBackendLabel(in ExecutionBackendUsed backend){
+StringView ResolveBackendLabel(const ExecutionBackendUsed backend){
     if(backend == ExecutionBackendUsed::Cpu)
         return "Cpu";
     if(backend == ExecutionBackendUsed::Gpu)
@@ -138,10 +138,10 @@ StringView ResolveBackendLabel(in ExecutionBackendUsed backend){
 }
 
 b8 VerifyExpectedPhysicsBackend(
-    in StringView caseName,
-    in b8 useGpuDispatcher,
-    in PhysicsBackendMode backendMode,
-    in WorldStepStats stats
+    const StringView caseName,
+    const b8 useGpuDispatcher,
+    const PhysicsBackendMode backendMode,
+    const WorldStepStats stats
 ){
     if(stats.awakeBodyCount == 0u){
         error("PhysicsStressSmoke: case '{}' has 0 awake bodies", caseName);
@@ -176,13 +176,13 @@ b8 VerifyExpectedPhysicsBackend(
 }
 
 b8 RunPhysicsStressCase(
-    in StringView caseName,
-    in u32 dynamicCount,
-    in u32 warmupSteps,
-    in u32 measureSteps,
-    in b8 useGpuDispatcher,
-    in PhysicsBackendMode backendMode,
-    in b8 enableCpuParallel,
+    const StringView caseName,
+    const u32 dynamicCount,
+    const u32 warmupSteps,
+    const u32 measureSteps,
+    const b8 useGpuDispatcher,
+    const PhysicsBackendMode backendMode,
+    const b8 enableCpuParallel,
     mut PhysicsGpuDispatcher gpuDispatcher
 ){
     if(measureSteps == 0u)
@@ -252,7 +252,7 @@ b8 RunPhysicsStressCase(
     if(avgMs > 0.0)
         stepsPerSec = 1000.0 / avgMs;
 
-    in WorldStepStats stats = physWorld.lastStepStats();
+    const WorldStepStats stats = physWorld.lastStepStats();
     [essential] info(
         "PhysicsStressSmoke: case={} dyn_bodies={} total_bodies={} awake={} contacts={} pairs={} joints={} islands={} backend={} cpu_bodies={} gpu_bodies={} cpu_islands={} gpu_islands={} avg_ms={:.3f} p50_ms={:.3f} p95_ms={:.3f} max_ms={:.3f} steps_per_sec={:.1f}"
         , caseName
@@ -281,7 +281,7 @@ b8 RunPhysicsGpuParitySmoke(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
     mut ProjectRuntimeContext context,
-    in ActiveSceneSubsystemsRef activeSubsystems
+    const ActiveSceneSubsystemsRef activeSubsystems
 ){
     f32 hullY = 0.0f;
     if(!RunGpuParityCoreSubtest(gpuDispatcher, hullY))
@@ -315,10 +315,10 @@ b8 RunPhysicsGpuParitySmoke(
 }
 
 b8 RunPhysicsStressTier(
-    in u32 dynamicCount,
-    in u32 warmupSteps,
-    in u32 measureSteps,
-    in b8 includeSingleThread,
+    const u32 dynamicCount,
+    const u32 warmupSteps,
+    const u32 measureSteps,
+    const b8 includeSingleThread,
     mut PhysicsGpuDispatcher gpuDispatcher,
     mut u32 inOutCaseCount
 ){

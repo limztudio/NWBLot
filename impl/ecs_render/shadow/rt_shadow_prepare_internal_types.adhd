@@ -44,18 +44,18 @@ class ShadowPrepareGeometryInputs{
 }
 
 class ShadowPrepareUploadInputs{
-    public in DeferredFrameTargets targets;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
+    public const DeferredFrameTargets targets;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
     public GpuGraphResourceId currentBindlessSlots;
     public GpuGraphResourceId materialContextSlots;
 
     public ShadowPrepareUploadInputs(
-        in borrow DeferredFrameTargets targets,
-        in borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId materialContextSlots
+        const borrow DeferredFrameTargets targets,
+        const borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId materialContextSlots
     ){
         this.targets = targets;
         this.rayTracingResources = rayTracingResources;
@@ -66,8 +66,8 @@ class ShadowPrepareUploadInputs{
 }
 
 class ShadowPrepareResourceInputs{
-    public in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
-    public in ShadowPrepareUploadChain uploads;
+    public const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
+    public const ShadowPrepareUploadChain uploads;
     public GpuGraphResourceId currentBindlessSlots;
     public GpuGraphResourceId materialContextSlots;
     public Span<GpuGraphResourceId> shadowTraceGeometryResources;
@@ -78,16 +78,16 @@ class ShadowPrepareResourceInputs{
     public b8 meshBlasGeometryBuildInputStatesGraphOwned;
 
     public ShadowPrepareResourceInputs(
-        in borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-        in borrow ShadowPrepareUploadChain uploads,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId materialContextSlots,
-        in Span<GpuGraphResourceId> shadowTraceGeometryResources,
-        in Span<GpuGraphResourceId> softwareBvhBuildStateResources,
-        in Span<PreparedMeshBlasBuild> preparedMeshBlasBuilds,
-        in b8 sceneTlasBuildGraphOwned,
-        in b8 meshBlasBuildsGraphOwned,
-        in b8 meshBlasGeometryBuildInputStatesGraphOwned
+        const borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+        const borrow ShadowPrepareUploadChain uploads,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId materialContextSlots,
+        const Span<GpuGraphResourceId> shadowTraceGeometryResources,
+        const Span<GpuGraphResourceId> softwareBvhBuildStateResources,
+        const Span<PreparedMeshBlasBuild> preparedMeshBlasBuilds,
+        const b8 sceneTlasBuildGraphOwned,
+        const b8 meshBlasBuildsGraphOwned,
+        const b8 meshBlasGeometryBuildInputStatesGraphOwned
     ){
         this.rayTracingShadowResources = rayTracingShadowResources;
         this.uploads = uploads;
@@ -121,7 +121,7 @@ class ShadowPrepareUploadChainBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public b8 declare(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+    public b8 declare(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
         chain = ShadowPrepareUploadChain();
         if(
             !this.declareSelectorAndContextUploads(inputs, chain)
@@ -136,15 +136,15 @@ class ShadowPrepareUploadChainBuilder : NoCopy{
         return true;
     }
 
-    private b8 declareSelectorAndContextUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
+    private b8 declareSelectorAndContextUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
 
-    private b8 declareSurfelFrameConstantsUpload(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
+    private b8 declareSurfelFrameConstantsUpload(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
 
-    private b8 declareShadowMaterialContextUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
+    private b8 declareShadowMaterialContextUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
 
-    private b8 declareSceneBvhUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
+    private b8 declareSceneBvhUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
 
-    private b8 declareSceneTlasInstanceUpload(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
+    private b8 declareSceneTlasInstanceUpload(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain);
 }
 
 class ShadowPrepareResourcePlanner : NoCopy{
@@ -158,7 +158,7 @@ class ShadowPrepareResourcePlanner : NoCopy{
         this.m_meshSystem = meshSystem;
     }
 
-    public b8 prepare(in ShadowPrepareResourceInputs inputs, mut ShadowPrepareResourcePlan result);
+    public b8 prepare(const ShadowPrepareResourceInputs inputs, mut ShadowPrepareResourcePlan result);
 }
 
 class ShadowSoftwareBvhBuildChain : NoCopy{
@@ -171,7 +171,7 @@ class ShadowSoftwareBvhBuildChain : NoCopy{
     }
 
     public b8 declare(
-        in Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources,
+        const Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources,
         mut GpuTimingSubmissionTicket timingTicket,
         mut GpuTaskId shadowPrepareDependency,
         mut GpuTaskId firstTask,
@@ -187,11 +187,11 @@ class ShadowAccelerationFinalizeBuilder : NoCopy{
     }
 
     public Expected<GpuTaskId> declare(
-        in b8 sceneTlasBuildGraphOwned,
-        in GpuGraphResourceId sceneTlas,
-        in usize preparedMeshBlasBuildCount,
-        in Span<GpuTaskResourceUse> accelStructFinalizeResourceUses,
-        in borrow GpuTaskId prepareTask
+        const b8 sceneTlasBuildGraphOwned,
+        const GpuGraphResourceId sceneTlas,
+        const usize preparedMeshBlasBuildCount,
+        const Span<GpuTaskResourceUse> accelStructFinalizeResourceUses,
+        const borrow GpuTaskId prepareTask
     );
 }
 
@@ -199,7 +199,7 @@ class ShadowAccelerationFinalizeBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ResolveExpectedAccelStructFinalizeResourceUseCount(in b8 sceneTlasBuildGraphOwned, in usize preparedMeshBlasBuildCount){
+usize ResolveExpectedAccelStructFinalizeResourceUseCount(const b8 sceneTlasBuildGraphOwned, const usize preparedMeshBlasBuildCount){
     usize tlasCount = 0u;
     if(sceneTlasBuildGraphOwned)
         tlasCount = 1u;
@@ -207,10 +207,10 @@ usize ResolveExpectedAccelStructFinalizeResourceUseCount(in b8 sceneTlasBuildGra
 }
 
 b8 ValidateAccelStructFinalizeResourceUses(
-    in b8 sceneTlasBuildGraphOwned,
-    in b8 sceneTlasValid,
-    in usize preparedMeshBlasBuildCount,
-    in usize actualUseCount
+    const b8 sceneTlasBuildGraphOwned,
+    const b8 sceneTlasValid,
+    const usize preparedMeshBlasBuildCount,
+    const usize actualUseCount
 ){
     const usize expectedCount = ResolveExpectedAccelStructFinalizeResourceUseCount(sceneTlasBuildGraphOwned, preparedMeshBlasBuildCount);
     if((sceneTlasBuildGraphOwned && !sceneTlasValid) || actualUseCount != expectedCount){
@@ -221,12 +221,12 @@ b8 ValidateAccelStructFinalizeResourceUses(
 }
 
 usize ResolveShadowPrepareResourceUseReserveCount(
-    in b8 hasCsgTraceContext,
-    in b8 hasTlasInstanceBuffer,
-    in usize shadowTraceGeometryCount,
-    in usize softwareBvhBuildStateCount,
-    in usize liveMeshBlasGraphStateCount,
-    in usize preparedMeshBlasBuildCount
+    const b8 hasCsgTraceContext,
+    const b8 hasTlasInstanceBuffer,
+    const usize shadowTraceGeometryCount,
+    const usize softwareBvhBuildStateCount,
+    const usize liveMeshBlasGraphStateCount,
+    const usize preparedMeshBlasBuildCount
 ){
     usize csgCount = 0u;
     if(hasCsgTraceContext)

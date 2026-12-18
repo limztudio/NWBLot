@@ -18,19 +18,19 @@ class RendererMaterialResourceState : NoCopy{
 }
 
 class MaterialTextureIdentity{
-    private Optional<in RhiTexture> m_texture;
+    private Optional<const RhiTexture> m_texture;
 
     public MaterialTextureIdentity(){}
-    public MaterialTextureIdentity(in borrow TextureHandle texture){
+    public MaterialTextureIdentity(const borrow TextureHandle texture){
         if(texture.valid())
-            this.m_texture = Optional<in RhiTexture>(texture.deref());
+            this.m_texture = Optional<const RhiTexture>(texture.deref());
     }
     public usize hash()const{
         if(this.m_texture.has_value())
             return HashValue(AddressOf(this.m_texture.value()));
         return 0u;
     }
-    public b8 operator==(in MaterialTextureIdentity rhs)const{
+    public b8 operator==(const MaterialTextureIdentity rhs)const{
         if(!this.m_texture.has_value())
             return !rhs.m_texture.has_value();
         return rhs.m_texture.has_value() && SameAddress(this.m_texture.value(), rhs.m_texture.value());
@@ -42,7 +42,7 @@ class MaterialTextureInsertion : NoCopy{
     private MaterialTextureIdentity m_key;
     private b8 m_pending = true;
 
-    public MaterialTextureInsertion(mut HashSet<MaterialTextureIdentity> index, in MaterialTextureIdentity key){
+    public MaterialTextureInsertion(mut HashSet<MaterialTextureIdentity> index, const MaterialTextureIdentity key){
         this.m_index = index;
         this.m_key = key;
     }
@@ -64,7 +64,7 @@ class MaterialSampledTextureCollector : NoCopy{
         this.m_textures = textures;
     }
 
-    private b8 containsInline(in MaterialTextureIdentity key)const{
+    private b8 containsInline(const MaterialTextureIdentity key)const{
         for(usize i = 0u; i < this.m_inlineCount; ++i){
             if(this.m_inline[i] == key)
                 return true;
@@ -73,13 +73,13 @@ class MaterialSampledTextureCollector : NoCopy{
     }
     private void promote(){
         this.m_index.reserve(s_PromotedInlineIndexCapacity);
-        for(in MaterialTextureIdentity key : this.m_inline)
+        for(const MaterialTextureIdentity key : this.m_inline)
             this.m_index.insert(key);
         this.m_promoted = true;
     }
 
     public void indexExisting(){
-        for(in TextureHandle texture : this.m_textures){
+        for(const TextureHandle texture : this.m_textures){
             const MaterialTextureIdentity key(texture);
             if(!this.m_promoted){
                 if(this.containsInline(key))
@@ -95,7 +95,7 @@ class MaterialSampledTextureCollector : NoCopy{
         }
     }
 
-    public void append(in borrow TextureHandle texture){
+    public void append(const borrow TextureHandle texture){
         const MaterialTextureIdentity key(texture);
         if(!this.m_promoted){
             if(this.containsInline(key))
@@ -125,19 +125,19 @@ class MaterialSampledTextureCollector : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EqualEmulationOutputIdentity(in Name left, in Name right){
+b8 EqualEmulationOutputIdentity(const Name left, const Name right){
     return left == right;
 }
 
-void AppendPreparedTextureResource(in TextureGpuResource resource, mut MaterialSampledTextureCollector collector){
+void AppendPreparedTextureResource(const TextureGpuResource resource, mut MaterialSampledTextureCollector collector){
     assert(resource.valid() && resource.sampledImageHeapHandle.descriptorClass() == GpuDescriptorClass::SampledImage);
     collector.append(resource.texture);
 }
 
-b8 AppendPreparedMaterialSurfaceSampledTextures(in MaterialSurfaceInfo materialInfo, in RendererMaterialResourceState resources, mut MaterialSampledTextureCollector collector){
+b8 AppendPreparedMaterialSurfaceSampledTextures(const MaterialSurfaceInfo materialInfo, const RendererMaterialResourceState resources, mut MaterialSampledTextureCollector collector){
     if(!materialInfo.resourceReferencesResolved)
         return false;
-    for(in MaterialResourceReference reference : materialInfo.resourceReferences){
+    for(const MaterialResourceReference reference : materialInfo.resourceReferences){
         switch(reference.resourceKind){
         case MaterialResourceKind::SampledImage2D:{
             assert(reference.textureAsset.valid());
@@ -157,13 +157,13 @@ b8 AppendPreparedMaterialSurfaceSampledTextures(in MaterialSurfaceInfo materialI
 }
 
 b8 AppendPreparedDrawSampledTextures(
-    in HashMap<Name, MaterialSurfaceInfo> materials,
-    in RendererMaterialResourceState resources,
-    in Span<MaterialPassDrawItem> draws,
+    const HashMap<Name, MaterialSurfaceInfo> materials,
+    const RendererMaterialResourceState resources,
+    const Span<MaterialPassDrawItem> draws,
     mut MaterialPassEmulationOutputIndex<Name> seenMaterials,
     mut MaterialSampledTextureCollector collector
 ){
-    for(in MaterialPassDrawItem draw : draws){
+    for(const MaterialPassDrawItem draw : draws){
         if(!seenMaterials.insert(draw.pipelineKey.material))
             continue;
         const auto material = materials.find(draw.pipelineKey.material);
@@ -174,14 +174,14 @@ b8 AppendPreparedDrawSampledTextures(
 }
 
 Expected<Vector<TextureHandle>> GatherPreparedMaterialPassSampledTextures(
-    in HashMap<Name, MaterialSurfaceInfo> materials,
-    in RendererMaterialResourceState resources,
-    in Span<MaterialPassDrawItemsView> drawItemSets
+    const HashMap<Name, MaterialSurfaceInfo> materials,
+    const RendererMaterialResourceState resources,
+    const Span<MaterialPassDrawItemsView> drawItemSets
 ){
     Vector<TextureHandle> textures;
     MaterialPassEmulationOutputIndex<Name> seenMaterials;
     MaterialSampledTextureCollector collector(textures);
-    for(in MaterialPassDrawItemsView draws : drawItemSets){
+    for(const MaterialPassDrawItemsView draws : drawItemSets){
         if(!AppendPreparedDrawSampledTextures(materials, resources, draws.meshDrawItems, seenMaterials, collector)
             || !AppendPreparedDrawSampledTextures(materials, resources, draws.indexedDrawItems, seenMaterials, collector)
             || !AppendPreparedDrawSampledTextures(materials, resources, draws.computeDrawItems, seenMaterials, collector))

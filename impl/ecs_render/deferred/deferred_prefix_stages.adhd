@@ -9,14 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuGraphResourceSetId> GatherOpaqueGbufferGeometrySet(in MaterialPassDrawItemPartitions drawItems, mut GpuTaskGraph graph){
+Expected<GpuGraphResourceSetId> GatherOpaqueGbufferGeometrySet(const MaterialPassDrawItemPartitions drawItems, mut GpuTaskGraph graph){
     const Array<MaterialPassDrawItemsView, 2u> drawSets(MaterialPassDrawItemsView(drawItems.regular), MaterialPassDrawItemsView(drawItems.csgReceiverSurface));
     return GatherPreparedMaterialGeometryResourceSet(drawSets, s_GbufferMaterialGeometrySet, "Opaque Material Geometry", graph);
 }
 
 Expected<GpuGraphResourceSetId> GatherOpaqueGbufferSampledTextureSet(
-    in MaterialPassDrawItemPartitions drawItems,
-    in RendererMaterialSystem materialSystem,
+    const MaterialPassDrawItemPartitions drawItems,
+    const RendererMaterialSystem materialSystem,
     mut GpuTaskGraph graph
 ){
     const Array<MaterialPassDrawItemsView, 2u> drawSets(MaterialPassDrawItemsView(drawItems.regular), MaterialPassDrawItemsView(drawItems.csgReceiverSurface));

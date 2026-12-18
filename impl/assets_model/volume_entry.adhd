@@ -8,26 +8,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldCollectOptionalModelDependency(in b8 hasDependency, in Name dependencyName){
+b8 ShouldCollectOptionalModelDependency(const b8 hasDependency, const Name dependencyName){
     return hasDependency && dependencyName != s_NameNone;
 }
 
-b8 ExtractModelDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractModelDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<ModelCookEntry> modelEntry = ParseModelCookMetadata(context.virtualPath, context.nwbFilePath, context.asset);
     if(!modelEntry.has_value())
         return false;
 
-    for(in ModelSkeletonObject skeletonObject : modelEntry.value().skeletonObjects){
+    for(const ModelSkeletonObject skeletonObject : modelEntry.value().skeletonObjects){
         if(!collector.addAssetDependency(skeletonObject.skeleton.name(), Skeleton::AssetTypeName()))
             return false;
     }
-    for(in ModelStaticMeshObject staticMeshObject : modelEntry.value().staticMeshObjects){
+    for(const ModelStaticMeshObject staticMeshObject : modelEntry.value().staticMeshObjects){
         if(!collector.addAssetDependency(staticMeshObject.mesh.name(), Mesh::AssetTypeName()))
             return false;
         if(ShouldCollectOptionalModelDependency(staticMeshObject.material.valid(), staticMeshObject.material.name()) && !collector.addAssetDependency(staticMeshObject.material.name(), Material::AssetTypeName()))
             return false;
     }
-    for(in ModelSkinnedMeshObject skinnedMeshObject : modelEntry.value().skinnedMeshObjects){
+    for(const ModelSkinnedMeshObject skinnedMeshObject : modelEntry.value().skinnedMeshObjects){
         if(!collector.addAssetDependency(skinnedMeshObject.skin.name(), Skin::AssetTypeName()))
             return false;
         if(ShouldCollectOptionalModelDependency(skinnedMeshObject.material.valid(), skinnedMeshObject.material.name()) && !collector.addAssetDependency(skinnedMeshObject.material.name(), Material::AssetTypeName()))
@@ -40,7 +40,7 @@ b8 ExtractModelDependencies(in CookDependencyItemContext context, mut ICookDepen
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Model> CookModelVolumeEntry(in ModelCookEntry entry){
+Expected<Model> CookModelVolumeEntry(const ModelCookEntry entry){
     return BuildModelAsset(entry);
 }
 

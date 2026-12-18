@@ -14,7 +14,7 @@
 
 
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::WorkspaceAddress")]
-extern usize WorkspaceAddress(in StandaloneGraphWorkspaceLease lease);
+extern usize WorkspaceAddress(const StandaloneGraphWorkspaceLease lease);
 
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyReadOnlyDepthRejectsDestructiveActions")]
 extern b8 VerifyReadOnlyDepthRejectsDestructiveActions();
@@ -32,7 +32,7 @@ extern b8 VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard();
 extern b8 VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait();
 
 [cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::BytePrefixText")]
-extern StringView BytePrefixText(in Span<u8> bytes, in usize count);
+extern StringView BytePrefixText(const Span<u8> bytes, const usize count);
 
 [cpp_header("<core/graphics/runtime/runtime_standalone_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::StandaloneGraphWorkspacePool")]
 extern class StandaloneGraphWorkspacePool{
@@ -46,7 +46,7 @@ extern class StandaloneGraphWorkspaceLease;
 extern class WorkspaceTestException;
 
 [cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::Scheduling")]
-extern GpuTaskSchedulingHint SetupUploadSchedulingHint(in usize bytes, in b8 multiQueue, in b8 crossFamily);
+extern GpuTaskSchedulingHint SetupUploadSchedulingHint(const usize bytes, const b8 multiQueue, const b8 crossFamily);
 
 [cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::s_LargeMinimumBytes")]
 extern const usize s_LargeUploadMinimumBytes;
@@ -71,13 +71,13 @@ EmbeddedNullMarkerHashes PushTruncatedAndEmbeddedNullMarkers(mut GpuCrashMarkerT
     return hashes;
 }
 
-b8 MatchesEmbeddedNullNestedMarker(in StringView actual){
+b8 MatchesEmbeddedNullNestedMarker(const StringView actual){
     const Array<u8, 9> expected(79u, 117u, 116u, 101u, 114u, 47u, 73u, 0u, 110u);
     return actual == BytePrefixText(expected, expected.size());
 }
 
 void InsertCrashMarkers(
-    in Span<StringView> names,
+    const Span<StringView> names,
     mut GpuCrashTracker tracker,
     mut HeapStorage arena,
     mut Latch start,
@@ -103,7 +103,7 @@ void InsertCrashMarkers(
         invalid.store(true, MemoryOrder::release);
 }
 
-b8 RunConcurrentCrashMarkerGrowthCheck(mut GpuCrashTracker tracker, mut HeapStorage arena, in usize hash, in ResolvedMarker retained, in StringView label){
+b8 RunConcurrentCrashMarkerGrowthCheck(mut GpuCrashTracker tracker, mut HeapStorage arena, const usize hash, const ResolvedMarker retained, const StringView label){
     const Array<StringView, 16> firstNames(
         "Concurrent writer A marker 00", "Concurrent writer A marker 01",
         "Concurrent writer A marker 02", "Concurrent writer A marker 03",
@@ -126,14 +126,14 @@ b8 RunConcurrentCrashMarkerGrowthCheck(mut GpuCrashTracker tracker, mut HeapStor
     Latch midpoint(3u);
     TestAtomic<u32> writers(2u);
     TestAtomic<b8> invalid(false);
-    JoiningThread first(lambda[mut tracker, mut arena, in firstNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
+    JoiningThread first(lambda[mut tracker, mut arena, const firstNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
         InsertCrashMarkers(firstNames, tracker, arena, start, midpoint, invalid, writers);
     });
-    JoiningThread second(lambda[mut tracker, mut arena, in secondNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
+    JoiningThread second(lambda[mut tracker, mut arena, const secondNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
         InsertCrashMarkers(secondNames, tracker, arena, start, midpoint, invalid, writers);
     });
     start.arrive_and_wait();
-    auto valid = lambda[mut tracker, in hash, in retained, in label]() -> b8{
+    auto valid = lambda[mut tracker, const hash, const retained, const label]() -> b8{
         const ResolvedMarker marker = tracker.resolveMarker(hash);
         return retained.second() == label && marker.first() && marker.second() == label;
     };
@@ -158,9 +158,9 @@ EmbeddedNullMarkerHashes PushTruncatedAndEmbeddedNullEvents(mut GpuCrashMarkerTr
 b8 CheckConcurrentCrashMarkerGrowth(
     mut GpuCrashTracker crashTracker,
     mut GpuCrashMarkerTestArena testArena,
-    in usize retainedHash,
-    in ResolvedMarker retained,
-    in StringView retainedLabel
+    const usize retainedHash,
+    const ResolvedMarker retained,
+    const StringView retainedLabel
 ){
     return RunConcurrentCrashMarkerGrowthCheck(crashTracker, testArena, retainedHash, retained, retainedLabel);
 }
@@ -210,14 +210,14 @@ void VerifyGpuCrashMarkerTracker_DestroyedCommandListTrackersLeaveAllDeviceHisto
     Array<usize, 6> markerHashes = Array<usize, 6>();
 
     usize markerIndex = 0u;
-    for(in StringView markerName : markerNames){
+    for(const StringView markerName : markerNames){
         GpuCrashMarkerTracker commandListTracker = GpuCrashMarkerTracker(crashTracker, testArena);
         markerHashes[markerIndex] = commandListTracker.pushEvent(markerName);
         ++markerIndex;
     }
 
     markerIndex = 0u;
-    for(in StringView markerName : markerNames){
+    for(const StringView markerName : markerNames){
         const ResolvedMarker resolved = crashTracker.resolveMarker(markerHashes[markerIndex]);
         ASSERT_TRUE(resolved.first());
         EXPECT_EQ(resolved.second(), markerName);
@@ -261,7 +261,7 @@ void VerifySetupUploadGraph_LargeThresholdKeepsQueueRoutingAndSubmissionBoundary
     Array<SetupUploadScheduling, 2> hints = Array<SetupUploadScheduling, 2>();
     hints[0u] = below;
     hints[1u] = at;
-    for(in SetupUploadScheduling hint : hints){
+    for(const SetupUploadScheduling hint : hints){
         EXPECT_TRUE(hint.forceSubmissionBoundary);
         EXPECT_FALSE(hint.allowPacketMerge);
         EXPECT_TRUE(hint.allowSameClassQueueRouting);

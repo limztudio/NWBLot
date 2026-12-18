@@ -53,19 +53,19 @@ class SamplerBinaryHeader{
 }
 
 SamplerBinaryHeader MakeSamplerBinaryHeader(
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias,
-    in b8 minFilter,
-    in b8 magFilter,
-    in b8 mipFilter,
-    in u32 addressU,
-    in u32 addressV,
-    in u32 addressW,
-    in u32 reductionType
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias,
+    const b8 minFilter,
+    const b8 magFilter,
+    const b8 mipFilter,
+    const u32 addressU,
+    const u32 addressV,
+    const u32 addressW,
+    const u32 reductionType
 ){
     SamplerBinaryHeader header;
     header.borderColorR = borderColorR;
@@ -93,7 +93,7 @@ SamplerBinaryHeader MakeSamplerBinaryHeader(
     return header;
 }
 
-b8 IsValidSamplerBinaryHeader(in SamplerBinaryHeader header){
+b8 IsValidSamplerBinaryHeader(const SamplerBinaryHeader header){
     return
         header.reserved == 0u
         && header.minFilter <= s_SamplerMaxFilterFlag
@@ -106,7 +106,7 @@ b8 IsValidSamplerBinaryHeader(in SamplerBinaryHeader header){
     ;
 }
 
-b8 IsAllowedSamplerMetadataField(in StringView fieldName){
+b8 IsAllowedSamplerMetadataField(const StringView fieldName){
     return
         fieldName == s_SamplerMinFilterField
         || fieldName == s_SamplerMagFilterField
@@ -121,12 +121,12 @@ b8 IsAllowedSamplerMetadataField(in StringView fieldName){
 }
 
 b8 IsValidSamplerScalarParameters(
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias
 ){
     return
         borderColorR == 0.0f
@@ -138,25 +138,25 @@ b8 IsValidSamplerScalarParameters(
     ;
 }
 
-b8 IsValidSamplerAddressModeValue(in u32 addressMode){
+b8 IsValidSamplerAddressModeValue(const u32 addressMode){
     return addressMode <= s_SamplerMaxAddressMode;
 }
 
-b8 IsValidSamplerReductionTypeValue(in u32 reductionType){
+b8 IsValidSamplerReductionTypeValue(const u32 reductionType){
     return reductionType <= s_SamplerMaxReductionType;
 }
 
 b8 IsValidSamplerDescriptionParameters(
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias,
-    in u32 addressU,
-    in u32 addressV,
-    in u32 addressW,
-    in u32 reductionType
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias,
+    const u32 addressU,
+    const u32 addressV,
+    const u32 addressW,
+    const u32 reductionType
 ){
     return
         IsValidSamplerScalarParameters(
@@ -175,17 +175,17 @@ b8 IsValidSamplerDescriptionParameters(
 }
 
 b8 ValidateSamplerDescriptionPayload(
-    in Name virtualPath,
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias,
-    in u32 addressU,
-    in u32 addressV,
-    in u32 addressW,
-    in u32 reductionType
+    const Name virtualPath,
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias,
+    const u32 addressU,
+    const u32 addressV,
+    const u32 addressW,
+    const u32 reductionType
 ){
     if(IsValidSamplerDescriptionParameters(
         borderColorR,
@@ -206,19 +206,19 @@ b8 ValidateSamplerDescriptionPayload(
 }
 
 void SerializeSamplerBinaryPayload(
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias,
-    in b8 minFilter,
-    in b8 magFilter,
-    in b8 mipFilter,
-    in u32 addressU,
-    in u32 addressV,
-    in u32 addressW,
-    in u32 reductionType,
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias,
+    const b8 minFilter,
+    const b8 magFilter,
+    const b8 mipFilter,
+    const u32 addressU,
+    const u32 addressV,
+    const u32 addressW,
+    const u32 reductionType,
     mut Vector<u8> outBinary
 ){
     const SamplerBinaryHeader header = MakeSamplerBinaryHeader(
@@ -242,7 +242,7 @@ void SerializeSamplerBinaryPayload(
     AppendPOD(outBinary, header);
 }
 
-Expected<SamplerBinaryHeader> DeserializeSamplerBinaryHeader(in Span<u8> binary){
+Expected<SamplerBinaryHeader> DeserializeSamplerBinaryHeader(const Span<u8> binary){
     usize cursor = 0u;
     const Expected<SamplerBinaryHeader> headerResult = ReadMagicVersionHeaderPayload<SamplerBinaryHeader>(
         binary, s_SamplerBinaryMagic, s_SamplerBinaryVersion, "Sampler::loadBinary", "sampler", cursor

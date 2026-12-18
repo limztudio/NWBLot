@@ -10,27 +10,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuBuffer<NwbMeshPosition> NwbHeapMeshPositions(in u32 slot){
+GpuBuffer<NwbMeshPosition> NwbHeapMeshPositions(const u32 slot){
     return GpuBuffer<NwbMeshPosition>(slot);
 }
 
-GpuBuffer<NwbMeshHalf4> NwbHeapMeshHalf4s(in u32 slot){
+GpuBuffer<NwbMeshHalf4> NwbHeapMeshHalf4s(const u32 slot){
     return GpuBuffer<NwbMeshHalf4>(slot);
 }
 
-GpuBuffer<NwbMeshUv0> NwbHeapMeshUv0s(in u32 slot){
+GpuBuffer<NwbMeshUv0> NwbHeapMeshUv0s(const u32 slot){
     return GpuBuffer<NwbMeshUv0>(slot);
 }
 
-GpuBuffer<MeshletDesc> NwbHeapMeshletDescs(in u32 slot){
+GpuBuffer<MeshletDesc> NwbHeapMeshletDescs(const u32 slot){
     return GpuBuffer<MeshletDesc>(slot);
 }
 
-GpuBuffer<MeshletBounds> NwbHeapMeshletBounds(in u32 slot){
+GpuBuffer<MeshletBounds> NwbHeapMeshletBounds(const u32 slot){
     return GpuBuffer<MeshletBounds>(slot);
 }
 
-GpuBuffer<NwbMeshletLocalVertexRef> NwbHeapMeshletLocalVertexRefs(in u32 slot){
+GpuBuffer<NwbMeshletLocalVertexRef> NwbHeapMeshletLocalVertexRefs(const u32 slot){
     return GpuBuffer<NwbMeshletLocalVertexRef>(slot);
 }
 

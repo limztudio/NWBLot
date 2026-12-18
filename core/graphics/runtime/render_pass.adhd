@@ -13,10 +13,10 @@ extern class IRenderPass{
     void displayScaleChanged(...);
     mut GraphicsRuntime getGraphics(...)const;
     void invalidateResources();
-    b8 prepareResources(in FramebufferPtr framebuffer);
+    b8 prepareResources(const FramebufferPtr framebuffer);
     void render(...);
     b8 shouldRenderUnfocused();
-    b8 validateResources(in u32 width, in u32 height, in u32 samples);
+    b8 validateResources(const u32 width, const u32 height, const u32 samples);
 };
 
 [cpp_name("::NWB::Core::TexturePtr")]
@@ -27,16 +27,16 @@ extern class TexturePtr;
 
 
 [cpp_name("::NWB::Core::DerefFramebufferPtr")]
-extern mut Framebuffer DerefFramebufferPtr(in auto a0);
+extern mut Framebuffer DerefFramebufferPtr(const auto a0);
 
 [cpp_name("::NWB::Core::DerefTexturePtr")]
-extern mut RhiTexture DerefTexturePtr(in auto a0);
+extern mut RhiTexture DerefTexturePtr(const auto a0);
 
 [cpp_name("::NWB::Core::IsValidFramebufferPtr")]
-extern b8 IsValidFramebufferPtr(in auto a0);
+extern b8 IsValidFramebufferPtr(const auto a0);
 
 [cpp_name("::NWB::Core::IsValidTexturePtr")]
-extern b8 IsValidTexturePtr(in auto a0);
+extern b8 IsValidTexturePtr(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

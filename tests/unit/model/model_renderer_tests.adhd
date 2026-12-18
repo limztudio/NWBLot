@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize MaterialInstanceComponentAddress(mut World world, in EntityID entity){
+usize MaterialInstanceComponentAddress(mut World world, const EntityID entity){
     if(!world.hasComponent<MaterialInstanceComponent>(entity))
         return 0u;
     return ObjectAddressKey(world.getComponent<MaterialInstanceComponent>(entity));

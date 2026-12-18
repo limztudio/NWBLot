@@ -17,11 +17,11 @@ extern class AlternateStack{
 
 [cpp_name("::NWB::Tests::PosixSignals::SignalAction")]
 extern class SignalAction{
-    b8 read(in i32 number);
-    b8 install(in i32 number)const;
+    b8 read(const i32 number);
+    b8 install(const i32 number)const;
     b8 clearMask();
-    void setHandler(in auto handler);
-    b8 matches(in auto handler)const;
+    void setHandler(const auto handler);
+    b8 matches(const auto handler)const;
 };
 
 [cpp_name("::TerminateHandler")]
@@ -30,9 +30,9 @@ extern class TerminationHandler;
 [cpp_name("::QueryTerminateHandler")]
 extern TerminationHandler ReadTerminationHandler();
 [cpp_name("::ExchangeTerminateHandler")]
-extern TerminationHandler ExchangeTerminationHandler(in auto handler);
+extern TerminationHandler ExchangeTerminationHandler(const auto handler);
 [cpp_name("::NWB::Tests::PosixSignals::TerminateMatches")]
-extern b8 TerminationHandlerMatches(in auto handler);
+extern b8 TerminationHandlerMatches(const auto handler);
 [cpp_header("<signal.h>"), cpp_name("SIGILL")]
 extern const i32 s_IllegalInstruction;
 

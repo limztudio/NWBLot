@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateFontAtlasGdefTableBytes(in Span<u8> bytes, in u32 glyphCount){
+b8 ValidateFontAtlasGdefTableBytes(const Span<u8> bytes, const u32 glyphCount){
     FontAtlasOtTableReader reader(bytes, glyphCount);
     if(!reader.range(0u, s_FontAtlasGdefHeaderBytes) || reader.u16At(0u) != 1u || cast<u32>(reader.u16At(s_FontAtlasOtMinorVersionOffset)) > s_FontAtlasGdefItemVarStoreMinorVersion || reader.u16At(s_FontAtlasOtMinorVersionOffset) == 1u)
         return false;

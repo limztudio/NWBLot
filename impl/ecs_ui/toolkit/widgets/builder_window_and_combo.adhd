@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect ResolveWindowFirstUseViewport(in Rect bounds, in DisplayMetrics display){
+Rect ResolveWindowFirstUseViewport(const Rect bounds, const DisplayMetrics display){
     const VectorSingle dispDim(display.logicalWidth, display.logicalHeight, 0.0f, 0.0f);
     const VectorSingle boundDim(bounds.width, bounds.height, 0.0f, 0.0f);
     const VectorSingle size = VectorSelect(boundDim, dispDim, VectorGreater(dispDim, boundDim));
@@ -31,7 +31,7 @@ const Array<StringView, 7u> s_WindowResizeEdgeKeys(
     s_WindowChromeResizeBottomLeftKey
 );
 
-WindowResizeEdge ResolveWindowResizeEdgeBySlot(in usize slot){
+WindowResizeEdge ResolveWindowResizeEdgeBySlot(const usize slot){
     switch(slot){
     case 0u: return WindowResizeEdge::Left;
     case 1u: return WindowResizeEdge::Right;
@@ -45,11 +45,11 @@ WindowResizeEdge ResolveWindowResizeEdgeBySlot(in usize slot){
 }
 
 b8 ApplyWindowEdgeResizeGestures(
-    in WidgetState target,
-    in b8 enabled,
-    in Point minimumSize,
-    in Point maximumSize,
-    in WindowResizeEdge edge,
+    const WidgetState target,
+    const b8 enabled,
+    const Point minimumSize,
+    const Point maximumSize,
+    const WindowResizeEdge edge,
     mut Context context,
     mut WindowState candidate
 ){
@@ -64,11 +64,11 @@ b8 ApplyWindowEdgeResizeGestures(
 }
 
 b8 AddWindowResizeEdgeTarget(
-    in WidgetState target,
-    in WindowState state,
-    in WindowMetrics metrics,
-    in WindowResizeEdge edge,
-    in Rect clip,
+    const WidgetState target,
+    const WindowState state,
+    const WindowMetrics metrics,
+    const WindowResizeEdge edge,
+    const Rect clip,
     mut Context context
 ){
     const Rect handle = ResolveWindowResizeEdgeBounds(state, metrics, edge);
@@ -78,29 +78,29 @@ b8 AddWindowResizeEdgeTarget(
     return context.addTarget(target, targets.makeWindowResizeHitTarget(handle, clip, state.bounds, edge));
 }
 
-Rect ResolveWindowHeaderBounds(in Rect windowBounds, in f32 titleHeight){
+Rect ResolveWindowHeaderBounds(const Rect windowBounds, const f32 titleHeight){
     return Rect(windowBounds.x, windowBounds.y, windowBounds.width, titleHeight);
 }
 
-b8 ShouldFocusComboFieldOnCommit(in b8 enabled, in b8 previouslyFocused, in WidgetId currentFocus, in WidgetId fieldId, in b8 open){
+b8 ShouldFocusComboFieldOnCommit(const b8 enabled, const b8 previouslyFocused, const WidgetId currentFocus, const WidgetId fieldId, const b8 open){
     return enabled && previouslyFocused && currentFocus != fieldId && !open;
 }
 
-b8 ShouldFocusComboRowsOnCommit(in b8 enabled, in b8 previouslyListFocused, in WidgetId currentFocus, in WidgetId rowsId){
+b8 ShouldFocusComboRowsOnCommit(const b8 enabled, const b8 previouslyListFocused, const WidgetId currentFocus, const WidgetId rowsId){
     return enabled && previouslyListFocused && currentFocus != rowsId;
 }
 
-b8 IsComboVisibleFieldNonEmpty(in Rect visibleField){
+b8 IsComboVisibleFieldNonEmpty(const Rect visibleField){
     return visibleField.width > 0.0f && visibleField.height > 0.0f;
 }
 
-b8 IsComboResultFocused(in b8 enabled, in WidgetId focusId, in WidgetId fieldId, in WidgetId rowsId, in b8 hasEditor, in WidgetId editorId){
+b8 IsComboResultFocused(const b8 enabled, const WidgetId focusId, const WidgetId fieldId, const WidgetId rowsId, const b8 hasEditor, const WidgetId editorId){
     if(!enabled)
         return false;
     return focusId == fieldId || focusId == rowsId || (hasEditor && focusId == editorId);
 }
 
-PopupOptions BuildComboPopupOptions(in Rect anchor, in f32 popupHeight){
+PopupOptions BuildComboPopupOptions(const Rect anchor, const f32 popupHeight){
     PopupOptions options;
     options.anchor = anchor;
     options.size = Point(anchor.width, popupHeight);
@@ -111,7 +111,7 @@ PopupOptions BuildComboPopupOptions(in Rect anchor, in f32 popupHeight){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginWindow(in StringView stableKey, in StringView title, in WindowOptions options, mut WindowState state){
+b8 Builder::beginWindow(const StringView stableKey, const StringView title, const WindowOptions options, mut WindowState state){
     if(this.declarationBlocked() || this.m_scope.value().m_panelActive || this.m_scope.value().m_windowActive || !this.m_skin.has_value() || this.m_context.failed()){
         this.m_context.fail();
         return false;
@@ -255,7 +255,7 @@ b8 Builder::endWindow(){
     b8 painted = true;
     if(state.open){
         if(!state.collapsed){
-            in DisplayMetrics display = this.m_paint.displayMetrics();
+            const DisplayMetrics display = this.m_paint.displayMetrics();
             const b8 needsContentProbe =
                 this.m_scope.value().m_window.firstUse
                 && (this.m_scope.value().m_window.options.contentWidthFirstUse || this.m_scope.value().m_window.options.contentHeightFirstUse);
@@ -308,9 +308,9 @@ b8 Builder::endWindow(){
 
 b8 Builder::paintWindow(){
     HitTargetFactory targets;
-    in WindowState state = this.m_scope.value().m_window.state.value();
-    in WidgetStyle style = this.m_scope.value().m_window.style;
-    in WindowMetrics metrics = this.m_scope.value().m_window.metrics;
+    const WindowState state = this.m_scope.value().m_window.state.value();
+    const WidgetStyle style = this.m_scope.value().m_window.style;
+    const WindowMetrics metrics = this.m_scope.value().m_window.metrics;
     const Rect bounds = ResolveVisibleWindowBounds(state, metrics);
     const Rect clip = this.visibleClip(bounds);
     this.m_paint.pushClip(clip);
@@ -349,7 +349,7 @@ b8 Builder::paintWindow(){
     }
     if(this.m_scope.value().m_window.options.resizable){
         const Array<usize, 4u> bodySlots(0u, 1u, 3u, 6u);
-        for(in usize slot : bodySlots){
+        for(const usize slot : bodySlots){
             if(!AddWindowResizeEdgeTarget(this.m_scope.value().m_window.resizeEdgeStates[slot], state, metrics, ResolveWindowResizeEdgeBySlot(slot), clip, this.m_context)){
                 if(pushedParent)
                     this.m_context.popAccessibleParent();
@@ -366,13 +366,13 @@ b8 Builder::paintWindow(){
 b8 Builder::paintWindowTitle(){
     ControlVisualPainter painter;
     HitTargetFactory targets;
-    in WindowState state = this.m_scope.value().m_window.state.value();
-    in WidgetStyle style = this.m_scope.value().m_window.style;
-    in WindowMetrics metrics = this.m_scope.value().m_window.metrics;
-    in WindowOptions options = this.m_scope.value().m_window.options;
+    const WindowState state = this.m_scope.value().m_window.state.value();
+    const WidgetStyle style = this.m_scope.value().m_window.style;
+    const WindowMetrics metrics = this.m_scope.value().m_window.metrics;
+    const WindowOptions options = this.m_scope.value().m_window.options;
     const Rect header = ResolveWindowHeaderBounds(state.bounds, metrics.titleHeight);
     const Rect clip = this.visibleClip(header);
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const b8 collapseHovered = input.hover() == this.m_scope.value().m_window.collapseState.id;
     const b8 collapsePressed = input.pressed(this.m_scope.value().m_window.collapseState.id);
     const b8 collapseFocused = input.focus() == this.m_scope.value().m_window.collapseState.id;
@@ -406,7 +406,7 @@ b8 Builder::paintWindowTitle(){
         return false;
     if(options.resizable && !state.collapsed){
         const Array<usize, 3u> headerSlots(4u, 5u, 2u);
-        for(in usize slot : headerSlots){
+        for(const usize slot : headerSlots){
             if(!AddWindowResizeEdgeTarget(this.m_scope.value().m_window.resizeEdgeStates[slot], state, metrics, ResolveWindowResizeEdgeBySlot(slot), clip, this.m_context))
                 return false;
         }
@@ -454,8 +454,8 @@ b8 Builder::paintWindowResize(){
     HitTargetFactory targets;
     if(!this.m_scope.value().m_window.options.resizable)
         return true;
-    in WindowState state = this.m_scope.value().m_window.state.value();
-    in WidgetStyle style = this.m_scope.value().m_window.style;
+    const WindowState state = this.m_scope.value().m_window.state.value();
+    const WidgetStyle style = this.m_scope.value().m_window.style;
     const Rect corner = ResolveWindowResizeBounds(state, this.m_scope.value().m_window.metrics);
     const Rect clip = this.visibleClip(ResolveVisibleWindowBounds(state, this.m_scope.value().m_window.metrics));
     const b8 painted = painter.paintWindowResizeCorner(this.m_paint, style, corner, clip);
@@ -468,12 +468,12 @@ b8 Builder::paintWindowResize(){
 
 
 ComboResult Builder::declareCombo(
-    in StringView stableKey,
-    in borrow IListDataSource source,
-    in ComboOptions options,
-    in Optional<in SearchComboOptions> searchOptions,
-    in Optional<mut SearchComboState> search,
-    in Optional<mut ISearchableListDataSource> searchSource,
+    const StringView stableKey,
+    const borrow IListDataSource source,
+    const ComboOptions options,
+    const Optional<const SearchComboOptions> searchOptions,
+    const Optional<mut SearchComboState> search,
+    const Optional<mut ISearchableListDataSource> searchSource,
     mut ComboState state
 ){
     ComboResult result;
@@ -513,17 +513,17 @@ ComboResult Builder::declareCombo(
         this.m_context.fail();
         return result;
     }
-    Optional<in IListDataSource> resultsLoan(source);
+    Optional<const IListDataSource> resultsLoan(source);
     if(search.has_value())
-        resultsLoan = Optional<in IListDataSource>(searchSource.value().filtered());
-    in IListDataSource results = resultsLoan.value();
+        resultsLoan = Optional<const IListDataSource>(searchSource.value().filtered());
+    const IListDataSource results = resultsLoan.value();
     if(!ReconcileListState(state.m_list, results) || (search.has_value() && !search.value().query().matchesStamp(queryStamp))){
         this.m_context.fail();
         return result;
     }
     BuilderComboFrame frame;
     frame.parentToken = this.m_context.popupToken();
-    frame.source = Optional<in IListDataSource>(source);
+    frame.source = Optional<const IListDataSource>(source);
     frame.results = resultsLoan;
     frame.searchSource = searchSource;
     frame.search = search;
@@ -651,20 +651,20 @@ ComboResult Builder::declareCombo(
     return result;
 }
 
-SearchComboResult Builder::searchComboBox(in StringView stableKey, in SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state){
+SearchComboResult Builder::searchComboBox(const StringView stableKey, const SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state){
     if(this.declarationBlocked() || !IsValidSearchComboDeclarationOptions(options)){
         this.m_context.fail();
         return SearchComboResult();
     }
     const usize previousCount = this.m_scope.value().m_combos.size();
     SearchComboResult result;
-    result.combo = this.declareCombo(stableKey, source, options.combo, Optional<in SearchComboOptions>(options), Optional<mut SearchComboState>(state), Optional<mut ISearchableListDataSource>(source), state.combo());
+    result.combo = this.declareCombo(stableKey, source, options.combo, Optional<const SearchComboOptions>(options), Optional<mut SearchComboState>(state), Optional<mut ISearchableListDataSource>(source), state.combo());
     if(result.combo.valid && this.m_scope.value().m_combos.size() > previousCount)
         result.queryChanged = this.m_scope.value().m_combos.back().queryChanged;
     return result;
 }
 
-b8 Builder::prepareComboSearch(in WidgetState field, mut BuilderComboFrame frame){
+b8 Builder::prepareComboSearch(const WidgetState field, mut BuilderComboFrame frame){
     mut SearchComboState state = frame.search.value();
     mut EditModel query = state.query();
     if(!frame.open){
@@ -701,7 +701,7 @@ b8 Builder::prepareComboSearch(in WidgetState field, mut BuilderComboFrame frame
     this.snapshotComboQuery(frame);
     if(!FilterSearchCombo(state, frame.searchSource.value()))
         return false;
-    frame.results = Optional<in IListDataSource>(frame.searchSource.value().filtered());
+    frame.results = Optional<const IListDataSource>(frame.searchSource.value().filtered());
     if(!ReconcileListState(frame.state.value().m_list, frame.results.value()))
         return false;
     frame.listToken.instanceGeneration = frame.state.value().m_list.inputGeneration();
@@ -732,23 +732,23 @@ b8 Builder::paintComboQuery(mut BuilderComboFrame frame, mut LayoutBox content){
     HitTargetFactory targets;
     if(frame.editor >= this.m_scope.value().m_comboEditors.size() || !this.comboMatches(frame))
         return false;
-    in BuilderItem item = this.m_scope.value().m_comboEditors[frame.editor];
+    const BuilderItem item = this.m_scope.value().m_comboEditors[frame.editor];
     if(item.editBox >= this.m_scope.value().m_editBoxes.size())
         return false;
-    in BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
-    in EditBoxView view = this.editViewForFrame(editFrame);
+    const BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
+    const EditBoxView view = this.editViewForFrame(editFrame);
     const f32 measuredHeight = view.visualBounds().height + item.padding.top + item.padding.bottom;
     Rect nextContentRect = content.rectangle;
     LayoutBox box = content;
     box.rectangle = ResolveComboQueryBoxAndAdvanceContent(measuredHeight, frame.queryHeight, frame.queryGap, nextContentRect);
     const HitTarget navigation = targets.makeComboQueryNavigationTarget(frame.options.enabled, view.composing(), frame.rows.id, frame.rows.declarationGeneration, frame.listToken);
-    if(!this.paintEditBox(item, box, Optional<in HitTarget>(navigation)))
+    if(!this.paintEditBox(item, box, Optional<const HitTarget>(navigation)))
         return false;
     content.rectangle = nextContentRect;
     return this.comboMatches(frame);
 }
 
-b8 Builder::comboStateMatches(in BuilderComboFrame frame)const{
+b8 Builder::comboStateMatches(const BuilderComboFrame frame)const{
     if(!frame.state.has_value())
         return false;
     return MatchesComboFrameStateValues(
@@ -769,7 +769,7 @@ b8 Builder::comboStateMatches(in BuilderComboFrame frame)const{
     );
 }
 
-b8 Builder::comboMatches(in BuilderComboFrame frame)const{
+b8 Builder::comboMatches(const BuilderComboFrame frame)const{
     return
         frame.source.has_value() && this.comboStateMatches(frame) && (!frame.searchSource.has_value() || (frame.results.has_value() && SameAddress(frame.searchSource.value().filtered(), frame.results.value()))) && this.comboStateMatches(frame)
         && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.comboStateMatches(frame)
@@ -785,7 +785,7 @@ b8 Builder::comboMatches(in BuilderComboFrame frame)const{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::applyComboInput(in WidgetState field, mut BuilderComboFrame frame, mut ComboResult result){
+b8 Builder::applyComboInput(const WidgetState field, mut BuilderComboFrame frame, mut ComboResult result){
     mut InputRouter input = this.m_context.input();
     mut ComboState state = frame.state.value();
     input.fenceControl(field.id, field.declarationGeneration, frame.token);
@@ -848,10 +848,10 @@ b8 Builder::applyComboListInput(mut BuilderComboFrame frame, mut ComboResult res
     ListOptions options;
     options.wheelRows = frame.options.wheelRows;
     options.selectOnNavigate = false;
-    in ListOptions optionsRef = options;
+    const borrow ListOptions optionsRef = options;
     ListInput inputs(this.m_context);
-    const ListInputMatches matches = lambda[in this, mut frame]() -> b8{ return this.comboMatches(frame); };
-    const ListInputApplyAction apply = lambda[mut this, mut frame, in optionsRef, mut state, mut result](in ControlAction action) -> ListActionOutcome{
+    const ListInputMatches matches = lambda[const this, mut frame]() -> b8{ return this.comboMatches(frame); };
+    const ListInputApplyAction apply = lambda[mut this, mut frame, const optionsRef, mut state, mut result](const ControlAction action) -> ListActionOutcome{
         const b8 fromEditor = frame.editor != s_LayoutNoParent && action.source == this.m_scope.value().m_comboEditors[frame.editor].state.id;
         const b8 composing = frame.search.has_value() && frame.search.value().query().composition().active;
         if(ShouldIgnoreComboEditorAction(fromEditor, composing, action.kind, frame.editorSubmitted))
@@ -882,7 +882,7 @@ b8 Builder::applyComboListInput(mut BuilderComboFrame frame, mut ComboResult res
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::paintCombo(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintCombo(const BuilderItem item, const LayoutBox box){
     ControlVisualPainter painter;
     HitTargetFactory targets;
     if(item.combo >= this.m_scope.value().m_combos.size())
@@ -890,7 +890,7 @@ b8 Builder::paintCombo(in BuilderItem item, in LayoutBox box){
     mut BuilderComboFrame frame = this.m_scope.value().m_combos[item.combo];
     if(!this.comboMatches(frame) || !item.text.valid())
         return false;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const b8 focused = input.focus() == item.state.id;
     const b8 hovered = input.hover() == item.state.id;
     const Rect clip = this.visibleClip(box.clip);
@@ -955,7 +955,7 @@ b8 Builder::paintComboPopup(mut BuilderComboFrame frame){
     const auto background = this.region(frame.popupStyle.background, frame.popupStyle.fallback);
     if(!background.has_value() || !this.comboMatches(frame))
         return false;
-    in Rect anchor = frame.state.value().bounds();
+    const Rect anchor = frame.state.value().bounds();
     if(!IsComboVisibleFieldNonEmpty(frame.visibleField)){
         this.m_context.discardPopupScope(frame.popupToken);
         CloseComboState(frame.state.value());

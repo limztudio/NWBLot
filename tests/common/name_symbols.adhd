@@ -4,10 +4,10 @@
 
 [cpp_name("::NWB::Tests::SymbolBuffer")]
 extern class SymbolBuffer<const usize Capacity>{
-    void format(in NameHash hash);
-    b8 resolve(in NameHash hash);
+    void format(const NameHash hash);
+    b8 resolve(const NameHash hash);
     StringView view()const;
-    void setByte(in usize index, in u8 value);
+    void setByte(const usize index, const u8 value);
 };
 
 [cpp_name("::NWB::Tests::s_SymbolsEnabled")]

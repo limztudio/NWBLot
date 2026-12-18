@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsUnknownLinuxSymbolLine(in StringView line){
+b8 IsUnknownLinuxSymbolLine(const StringView line){
     const StringView trimmed = TrimView(line);
     if(trimmed.empty())
         return true;
@@ -17,13 +17,13 @@ b8 IsUnknownLinuxSymbolLine(in StringView line){
     return trimmed.starts_with(s_CrashSymbolicateLinuxUnknownLocationPrefix);
 }
 
-b8 IsRejectedLinuxModulePath(in StringView modulePathText){
+b8 IsRejectedLinuxModulePath(const StringView modulePathText){
     if(modulePathText.empty())
         return true;
     return modulePathText == s_CrashSymbolicateLinuxAnonymousModulePath;
 }
 
-Expected<String> ExtractLinuxSymbolizerResult(in StringView outputText){
+Expected<String> ExtractLinuxSymbolizerResult(const StringView outputText){
     String outSymbol;
     outSymbol.reserve(outputText.size());
 

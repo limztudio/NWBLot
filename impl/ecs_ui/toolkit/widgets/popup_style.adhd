@@ -67,7 +67,7 @@ class ContextMenuResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidPopupOptions(in PopupOptions options, in DisplayMetrics display){
+b8 IsValidPopupOptions(const PopupOptions options, const DisplayMetrics display){
     return IsValidUiRect(options.anchor)
         && IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
         && options.size.x > 0.0f
@@ -85,7 +85,7 @@ b8 IsValidPopupOptions(in PopupOptions options, in DisplayMetrics display){
         && display.pixelScaleY > 0.0f;
 }
 
-PopupPlacementSide OppositePopupPlacementSide(in PopupPlacementSide side){
+PopupPlacementSide OppositePopupPlacementSide(const PopupPlacementSide side){
     switch(side){
     case PopupPlacementSide::Below:
         return PopupPlacementSide::Above;
@@ -100,11 +100,11 @@ PopupPlacementSide OppositePopupPlacementSide(in PopupPlacementSide side){
     }
 }
 
-void ApplySkinPaletteToPopupStyle(in UiSkinPalette palette, mut PopupStyle style){
+void ApplySkinPaletteToPopupStyle(const UiSkinPalette palette, mut PopupStyle style){
     style.backdrop = ResolveUiSkinColor(palette, UiSkinColorRole::PopupBackdrop);
 }
 
-Expected<PopupPlacement> PlacePopup(in PopupOptions options, in DisplayMetrics display){
+Expected<PopupPlacement> PlacePopup(const PopupOptions options, const DisplayMetrics display){
     PopupPlacement outPlacement;
     if(!IsValidPopupOptions(options, display))
         return MakeUnexpected(Failure());
@@ -177,7 +177,7 @@ Expected<PopupPlacement> PlacePopup(in PopupOptions options, in DisplayMetrics d
     return outPlacement;
 }
 
-b8 IsValidContextMenuDeclarationOptions(in ContextMenuOptions options, in usize currentMenuCount, in usize maxPopups){
+b8 IsValidContextMenuDeclarationOptions(const ContextMenuOptions options, const usize currentMenuCount, const usize maxPopups){
     return
         IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
         && options.size.x > 0.0f && options.size.y > 0.0f
@@ -186,7 +186,7 @@ b8 IsValidContextMenuDeclarationOptions(in ContextMenuOptions options, in usize 
     ;
 }
 
-b8 IsContextMenuAnchorVisible(in Rect anchorRect, in Rect clip, in b8 anchorEnabled){
+b8 IsContextMenuAnchorVisible(const Rect anchorRect, const Rect clip, const b8 anchorEnabled){
     const VectorSingle ends = VectorSingle(anchorRect.x, anchorRect.y, clip.x, clip.y) + VectorSingle(anchorRect.width, anchorRect.height, clip.width, clip.height);
     return
         anchorEnabled

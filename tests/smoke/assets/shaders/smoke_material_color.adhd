@@ -21,15 +21,15 @@ const f16x4 s_SmokeMaterialVertexTint = f16x4(1.0h, 0.92h, 0.85h, 0.0h);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbSmokeMaterialApplyColorTransform(in VectorHalf color){
+VectorHalf NwbSmokeMaterialApplyColorTransform(const VectorHalf color){
     return Sqrt(Max(color, VectorHalf(0.0h)));
 }
 
-VectorHalf NwbSmokeMaterialApplyVertexTint(in VectorHalf color){
+VectorHalf NwbSmokeMaterialApplyVertexTint(const VectorHalf color){
     return color * VectorHalf(s_SmokeMaterialVertexTint);
 }
 
-VectorHalf NwbSmokeMaterialVertexColor(in VectorHalf color){
+VectorHalf NwbSmokeMaterialVertexColor(const VectorHalf color){
     return Clamp(NwbSmokeMaterialApplyVertexTint(NwbSmokeMaterialApplyColorTransform(color)), VectorHalf(0.0h), VectorHalf(1.0h));
 }
 

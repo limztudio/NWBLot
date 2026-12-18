@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CharacterController::isRotationalSweepRelevant(in VectorSingle startRot, in VectorSingle endRot)const{
+b8 CharacterController::isRotationalSweepRelevant(const VectorSingle startRot, const VectorSingle endRot)const{
     if(!this.def.enableRotationalSweep)
         return false;
     if(this.def.shapeType == CharacterShapeType::Sphere)
@@ -27,7 +27,7 @@ b8 CharacterController::isRotationalSweepRelevant(in VectorSingle startRot, in V
     return true;
 }
 
-ShapeProxyView CharacterController::makePrimitiveProxyViewForDef(in CharacterControllerDef inDef, in f32 extraRadius, mut Array<f32x3u, 8u> outPts)const{
+ShapeProxyView CharacterController::makePrimitiveProxyViewForDef(const CharacterControllerDef inDef, const f32 extraRadius, mut Array<f32x3u, 8u> outPts)const{
     const f32 extra = Max(0.0f, extraRadius);
     if(inDef.shapeType == CharacterShapeType::Sphere){
         outPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
@@ -65,7 +65,7 @@ ShapeProxyView CharacterController::makePrimitiveProxyViewForDef(in CharacterCon
     return MakeSpanProxyView(Span<f32x3u>(outPts.data(), 2u), inDef.radius + extra);
 }
 
-b8 CharacterController::ensureCompoundLeavesCached(in PhysicsWorld world){
+b8 CharacterController::ensureCompoundLeavesCached(const PhysicsWorld world){
     if(this.def.shapeType != CharacterShapeType::Compound || !world.isCompoundGeometryValid(this.def.customCompoundGeometryId)){
         this.m_hasCachedCompoundLeaves = false;
         this.m_cachedCompoundLeafProxies.clear();
@@ -102,7 +102,7 @@ b8 CharacterController::ensureCompoundLeavesCached(in PhysicsWorld world){
     return complete;
 }
 
-void CharacterController::ensureCustomLocalBounds(in PhysicsWorld world){
+void CharacterController::ensureCustomLocalBounds(const PhysicsWorld world){
     if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound){
         this.m_hasCustomLocalBounds = false;
         return;
@@ -142,7 +142,7 @@ void CharacterController::ensureCustomLocalBounds(in PhysicsWorld world){
         for(usize li = 0u; li < leafProxies.size(); ++li){
             VectorSingle lMin(0.0f);
             VectorSingle lMax(0.0f);
-            in Transform3D lxf = leafTransforms[li];
+            const Transform3D lxf = leafTransforms[li];
             ComputeShapeProxyViewWorldAabbValues(MakeShapeProxyView(leafProxies[li]), VectorSingle(lxf.position), SafeNormalizeQuat(VectorSingle(lxf.rotation)), 0.0f, lMin, lMax);
             bMin = Min(bMin, lMin);
             bMax = Max(bMax, lMax);
@@ -166,7 +166,7 @@ void CharacterController::ensureCustomLocalBounds(in PhysicsWorld world){
     }
 }
 
-VectorSingle CharacterController::computeLocalHalfExtent(in b8 useMulti, in ShapeProxyView skinView, in Span<ShapeProxy> leafSkins, in Span<Transform3D> leafXfs, in VectorSingle effRot)const{
+VectorSingle CharacterController::computeLocalHalfExtent(const b8 useMulti, const ShapeProxyView skinView, const Span<ShapeProxy> leafSkins, const Span<Transform3D> leafXfs, const VectorSingle effRot)const{
     VectorSingle bMin(s_MaxF32);
     VectorSingle bMax(-s_MaxF32);
     if(useMulti){
@@ -190,12 +190,12 @@ VectorSingle CharacterController::computeLocalHalfExtent(in b8 useMulti, in Shap
 }
 
 b8 CharacterController::validateContactHit(
-    in PhysicsWorld world,
-    in ShapeId shapeId,
-    in u32 triIdx,
-    in VectorSingle point,
-    in VectorSingle outNormal,
-    in f32 penDepth
+    const PhysicsWorld world,
+    const ShapeId shapeId,
+    const u32 triIdx,
+    const VectorSingle point,
+    const VectorSingle outNormal,
+    const f32 penDepth
 )const{
     if(!this.m_onContactValidateCallback.has_value())
         return true;
@@ -213,9 +213,9 @@ b8 CharacterController::validateContactHit(
 }
 
 void CharacterController::ensureCandidateCacheForAabb(
-    in PhysicsWorld world,
-    in VectorSingle qMin,
-    in VectorSingle qMax,
+    const PhysicsWorld world,
+    const VectorSingle qMin,
+    const VectorSingle qMax,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
     mut VectorSingle ioCandMax
@@ -240,14 +240,14 @@ void CharacterController::ensureCandidateCacheForAabb(
 }
 
 void CharacterController::gatherOverlapsWithCache(
-    in PhysicsWorld world,
-    in b8 useMulti,
-    in ShapeProxyView skinView,
-    in Span<ShapeProxy> leafSkins,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle effRot,
-    in VectorSingle halfExt,
-    in VectorSingle testPos,
+    const PhysicsWorld world,
+    const b8 useMulti,
+    const ShapeProxyView skinView,
+    const Span<ShapeProxy> leafSkins,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle effRot,
+    const VectorSingle halfExt,
+    const VectorSingle testPos,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
     mut VectorSingle ioCandMax
@@ -270,10 +270,10 @@ void CharacterController::gatherOverlapsWithCache(
 }
 
 f32 CharacterController::computeRotationalQueryBound(
-    in b8 useMulti,
-    in ShapeProxyView baseView,
-    in Span<ShapeProxy> leafBases,
-    in Span<Transform3D> leafXfs
+    const b8 useMulti,
+    const ShapeProxyView baseView,
+    const Span<ShapeProxy> leafBases,
+    const Span<Transform3D> leafXfs
 )const{
     if(!useMulti)
         return ComputeProxyViewBoundingRadius(baseView, VectorSingle(0.0f)) + this.def.skinWidth + 0.02f;
@@ -287,18 +287,18 @@ f32 CharacterController::computeRotationalQueryBound(
 }
 
 ShapeCastHit CharacterController::castWithCache(
-    in PhysicsWorld world,
-    in b8 useMulti,
-    in ShapeProxyView baseView,
-    in Span<ShapeProxy> leafBases,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle startRot,
-    in VectorSingle endRot,
-    in b8 requestRotation,
-    in VectorSingle halfExt,
-    in VectorSingle fromPos,
-    in VectorSingle delta,
-    in Span<u32> excludedShapeIndices,
+    const PhysicsWorld world,
+    const b8 useMulti,
+    const ShapeProxyView baseView,
+    const Span<ShapeProxy> leafBases,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle startRot,
+    const VectorSingle endRot,
+    const b8 requestRotation,
+    const VectorSingle halfExt,
+    const VectorSingle fromPos,
+    const VectorSingle delta,
+    const Span<u32> excludedShapeIndices,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
     mut VectorSingle ioCandMax
@@ -341,17 +341,17 @@ ShapeCastHit CharacterController::castWithCache(
 }
 
 ShapeCastHit CharacterController::castValidatedWithCache(
-    in PhysicsWorld world,
-    in b8 useMulti,
-    in ShapeProxyView baseView,
-    in Span<ShapeProxy> leafBases,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle startRot,
-    in VectorSingle endRot,
-    in b8 requestRotation,
-    in VectorSingle halfExt,
-    in VectorSingle fromPos,
-    in VectorSingle delta,
+    const PhysicsWorld world,
+    const b8 useMulti,
+    const ShapeProxyView baseView,
+    const Span<ShapeProxy> leafBases,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle startRot,
+    const VectorSingle endRot,
+    const b8 requestRotation,
+    const VectorSingle halfExt,
+    const VectorSingle fromPos,
+    const VectorSingle delta,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
     mut VectorSingle ioCandMax
@@ -385,13 +385,13 @@ ShapeCastHit CharacterController::castValidatedWithCache(
 }
 
 b8 CharacterController::detectLedgeInternal(
-    in PhysicsWorld world,
-    in VectorSingle moveDir,
-    in f32 forwardOffset,
-    in f32 dropThreshold,
-    in b8 useCandCache,
-    in VectorSingle candMin,
-    in VectorSingle candMax,
+    const PhysicsWorld world,
+    const VectorSingle moveDir,
+    const f32 forwardOffset,
+    const f32 dropThreshold,
+    const b8 useCandCache,
+    const VectorSingle candMin,
+    const VectorSingle candMax,
     mut f32 outDropDistance
 )const{
     outDropDistance = 0.0f;

@@ -11,11 +11,11 @@
 
 
 b8 AreOpaqueCsgComputeEmulationResourcesReady(
-    in b8 materialDrawBuffersUploaded,
-    in b8 frameBindingsReady,
-    in b8 csgFrameBuffersUploaded,
-    in b8 hasCsgFrameWork,
-    in b8 csgResourcesFrameReady
+    const b8 materialDrawBuffersUploaded,
+    const b8 frameBindingsReady,
+    const b8 csgFrameBuffersUploaded,
+    const b8 hasCsgFrameWork,
+    const b8 csgResourcesFrameReady
 ){
     return materialDrawBuffersUploaded
         && frameBindingsReady
@@ -30,14 +30,14 @@ b8 AreOpaqueCsgComputeEmulationResourcesReady(
 
 
 b8 AreOpaqueCsgComputeEmulationTaskResourcesReady(
-    in CsgFrameGpuDataView csgFrameData,
-    in MaterialPassDrawItemsView drawItems,
-    in b8 materialDrawBuffersUploaded,
-    in b8 csgFrameBuffersUploaded,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in MeshFrameBindingSnapshot frameBindings,
-    in CsgGraphResourceSnapshot csgResources,
+    const CsgFrameGpuDataView csgFrameData,
+    const MaterialPassDrawItemsView drawItems,
+    const b8 materialDrawBuffersUploaded,
+    const b8 csgFrameBuffersUploaded,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const MeshFrameBindingSnapshot frameBindings,
+    const CsgGraphResourceSnapshot csgResources,
     mut RendererMaterialSystem materialSystem
 ){
     const b8 csgResourcesReady = AreOpaqueCsgComputeEmulationResourcesReady(
@@ -51,12 +51,12 @@ b8 AreOpaqueCsgComputeEmulationTaskResourcesReady(
 }
 
 void RecordOpaqueCsgComputeEmulationDrawItems(
-    in ViewportState viewportState,
-    in MeshFrameBindingSnapshot frameBindings,
-    in MaterialPipelinePass pass,
-    in CsgGraphResourceSnapshot csgResources,
-    in FramebufferHandle framebuffer,
-    in Span<MaterialPassDrawItem> computeDrawItems,
+    const ViewportState viewportState,
+    const MeshFrameBindingSnapshot frameBindings,
+    const MaterialPipelinePass pass,
+    const CsgGraphResourceSnapshot csgResources,
+    const FramebufferHandle framebuffer,
+    const Span<MaterialPassDrawItem> computeDrawItems,
     mut CommandList commands,
     mut RendererMaterialSystem materialSystem
 ){

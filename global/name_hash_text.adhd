@@ -9,7 +9,7 @@ extern class NameHashTextCodec;
 
 
 [cpp_name("::NameHashTextCodec::Decode")]
-extern Expected<NameHash> NameHashTextCodecDecode(in StringView a0);
+extern Expected<NameHash> NameHashTextCodecDecode(const StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

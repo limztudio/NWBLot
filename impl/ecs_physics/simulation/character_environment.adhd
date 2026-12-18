@@ -9,15 +9,15 @@
 
 
 void CharacterController::computeCharacterFluidSubmersion(
-    in PhysicsWorld world,
-    in FluidVolume fv,
-    in VectorSingle pos,
-    in VectorSingle effRot,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
+    const PhysicsWorld world,
+    const FluidVolume fv,
+    const VectorSingle pos,
+    const VectorSingle effRot,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const b8 trustPreparedCache,
     mut f32 outTotalVol,
     mut f32 outSubVol,
     mut VectorSingle outCob,
@@ -111,7 +111,7 @@ void CharacterController::computeCharacterFluidSubmersion(
         testShape.type = ShapeType::Hull;
         testShape.geometryIndex = this.def.customHullGeometryId.index;
         hasCustomWorldShape = true;
-        in HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
+        const HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
         f32 rawHullVol = hull.cachedBuoyancyVolume;
         if(rawHullVol < 0.0f)
             rawHullVol = ComputeHullBuoyancyVolume(hull);
@@ -125,7 +125,7 @@ void CharacterController::computeCharacterFluidSubmersion(
         testShape.type = ShapeType::Compound;
         testShape.geometryIndex = this.def.customCompoundGeometryId.index;
         hasCustomWorldShape = true;
-        in CompoundShape comp = world.m_compoundShapes[this.def.customCompoundGeometryId.index];
+        const CompoundShape comp = world.m_compoundShapes[this.def.customCompoundGeometryId.index];
         f32 rawCompVol = comp.cachedBuoyancyVolume;
         if(rawCompVol < 0.0f)
             rawCompVol = ComputeCompoundGeometricVolume(comp, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_sdfShapes, world.m_chainShapes);
@@ -212,7 +212,7 @@ void CharacterController::computeCharacterFluidSubmersion(
     }
 }
 
-void CharacterController::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
+void CharacterController::applyEnvironment(const PhysicsWorld world, const f32 dt, mut PhysicsEnvironment env){
     if(!IsPositivePhysicsTimeStep(dt))
         return;
     this.ensureCustomLocalBounds(world);
@@ -263,7 +263,7 @@ void CharacterController::applyEnvironment(in PhysicsWorld world, in f32 dt, mut
     const VectorSingle charMax = charCenterW + charHeW;
 
     for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-        in FluidVolume fv = env.fluids[fi];
+        const FluidVolume fv = env.fluids[fi];
         if(!fv.enabled || !ShouldCollideFilters(this.def.filter, fv.filter))
             continue;
         const VectorSingle n = fv.normalizedSurfaceNormal();
@@ -347,7 +347,7 @@ void CharacterController::applyEnvironment(in PhysicsWorld world, in f32 dt, mut
     const u32 envEpoch = env.gravOverrideEpoch();
     b8 localGravSubtracted = false;
     for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-        in ForceField ff = env.forceFields[ffi];
+        const ForceField ff = env.forceFields[ffi];
         if(!ff.enabled || !ShouldCollideFilters(this.def.filter, ff.filter))
             continue;
         if(ff.useBounds && !ff.containsPoint(pos))

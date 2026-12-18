@@ -45,14 +45,14 @@ class NwbGiTraceHit{
 }
 
 interface INwbGiTraceBackend{
-    NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, in b8 primaryKnownCertified);
-    b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter);
+    NwbGiTraceHit traceClosest(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, const b8 primaryKnownCertified);
+    b8 traceOccluded(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter);
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear);
+    b8 traceOccludedFast(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear);
 #endif
 #if NWB_GI_CSG_STREAM
-    void setFastPrimaryHint(in b8 hit, in u32 instanceIndex, in f32 t, in u32 primitive, in f32x2u bary);
-    void setShadowNonCsgClear(in b8 clear);
+    void setFastPrimaryHint(const b8 hit, const u32 instanceIndex, const f32 t, const u32 primitive, const f32x2u bary);
+    void setShadowNonCsgClear(const b8 clear);
 #endif
 }
 
@@ -62,11 +62,11 @@ interface INwbGiTraceBackend{
 
 VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     mut T backend,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lights,
-    in NwbRayTraceMaterialContextSlots materialSlots,
-    in NwbGiTraceHit hit,
-    in VectorSingle rayDir,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lights,
+    const NwbRayTraceMaterialContextSlots materialSlots,
+    const NwbGiTraceHit hit,
+    const VectorSingle rayDir,
     mut GpuBuffer<u32> counter
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     , mut b8 outAmbiguous,

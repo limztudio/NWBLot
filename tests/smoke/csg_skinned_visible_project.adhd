@@ -118,7 +118,7 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
         [essential] info("CsgSkinnedVisibleSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
         if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
             SuspendSmokeCapture(this.m_context.graphics, this.m_rendererBaselineCapturePaused, "CsgSkinnedVisibleSmokeProject", this.m_rendererBaselineRenderedFrameCount, "rendered frames");
@@ -143,7 +143,7 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
         DestroySmokeSkinnedRenderWorld(this.m_context, this.m_world);
     }
 
-    private EntityID createSkinnedReceiverInstance(in VectorSingle position, in VectorSingle colorTint){
+    private EntityID createSkinnedReceiverInstance(const VectorSingle position, const VectorSingle colorTint){
         const SmokeTintedModelEntityResult modelResult = CreateTintedModelEntity(
             s_CsgSkinnedModel,
             s_CsgSkinnedReceiverMaterial,
@@ -189,7 +189,7 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
             return fallback;
         }
         assert(loadedModel.value().valid());
-        const Optional<in Model> model = BorrowTypedAsset<Model>(loadedModel.value().deref());
+        const Optional<const Model> model = BorrowTypedAsset<Model>(loadedModel.value().deref());
         if(!model.has_value() || model.value().skeletonObjects().empty())
             return fallback;
         const auto loadedSkeleton = assets.loadSync(Skeleton::AssetTypeName(), model.value().skeletonObjects().front().skeleton.name());
@@ -198,7 +198,7 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
             return fallback;
         }
         assert(loadedSkeleton.value().valid());
-        const Optional<in Skeleton> skeleton = BorrowTypedAsset<Skeleton>(loadedSkeleton.value().deref());
+        const Optional<const Skeleton> skeleton = BorrowTypedAsset<Skeleton>(loadedSkeleton.value().deref());
         if(!skeleton.has_value())
             return fallback;
         const u32 count = skeleton.value().jointCount();
@@ -207,14 +207,14 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
             error("CsgSkinnedVisibleSmokeProject: skeleton has no '{}' bone for cutter anchor", s_CsgSkinnedCutterAnchorBoneName.resolvedText());
             return fallback;
         }
-        in JointVector joints = skeleton.value().joints();
+        const JointVector joints = skeleton.value().joints();
         MatrixSingle boneToModel = MatrixSingle(joints[anchor].localBindPose);
         for(u32 parent = joints[anchor].parentIndex; parent != s_SkeletonInvalidJointIndex && parent < count; parent = joints[parent].parentIndex)
             boneToModel = MatrixSingle(joints[parent].localBindPose) * boneToModel;
         return VectorSingle(boneToModel[0u].w, boneToModel[1u].w, boneToModel[2u].w, 0.0f);
     }
 
-    private void createCutter(in VectorSingle cutterLocalCenter){
+    private void createCutter(const VectorSingle cutterLocalCenter){
         mut World world = SmokeWorldRef(this.m_world);
         const VectorSingle receiverRotation = BuildCsgSkinnedReceiverRotation(0.0f);
         const VectorSingle worldCenter = BuildCsgSkinnedCutterWorldCenter(cutterLocalCenter, receiverRotation);
@@ -242,7 +242,7 @@ class CsgSkinnedVisibleSmokeProject : IProjectEntryCallbacks{
         );
     }
 
-    private void updateSceneTransforms(in VectorSingle receiverRotation, in VectorSingle cutterLocalCenter){
+    private void updateSceneTransforms(const VectorSingle receiverRotation, const VectorSingle cutterLocalCenter){
         const f32x4 storedReceiverRotation = f32x4(receiverRotation);
         const VectorSingle cutterCenter = BuildCsgSkinnedCutterWorldCenter(cutterLocalCenter, receiverRotation);
         const VectorSingle cutterRotation = BuildCsgSkinnedCutterWorldRotation(this.m_animationTime, receiverRotation);
@@ -300,7 +300,7 @@ PlatformStringView CsgSkinnedStartupSummary(){
 #endif
 }
 
-VectorSingle BuildCsgSkinnedReceiverRotation(in f32 animationTime){
+VectorSingle BuildCsgSkinnedReceiverRotation(const f32 animationTime){
     return QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, animationTime, 0.0f, 0.0f) * s_CsgSkinnedReceiverYawSpeed);
 }
 
@@ -308,17 +308,17 @@ VectorSingle BuildCsgSkinnedReceiverPosition(){
     return VectorSingle(s_CsgSkinnedReceiverOffsetX, 0.0f, 0.0f, 0.0f);
 }
 
-VectorSingle BuildCsgSkinnedCutterLocalRotation(in f32 animationTime){
+VectorSingle BuildCsgSkinnedCutterLocalRotation(const f32 animationTime){
     const VectorSingle horizontalCapsule = QuaternionRotationRollPitchYawFromVector(VectorSingle(s_HalfPi, s_HalfPi, 0.0f, 0.0f));
     const VectorSingle gentleRoll = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, animationTime, 0.0f, 0.0f) * s_CsgSkinnedCutterGentleRollSpeed);
     return QuaternionNormalize(QuaternionMultiply(horizontalCapsule, gentleRoll));
 }
 
-VectorSingle BuildCsgSkinnedCutterWorldCenter(in VectorSingle cutterLocalCenter, in VectorSingle receiverRotation){
+VectorSingle BuildCsgSkinnedCutterWorldCenter(const VectorSingle cutterLocalCenter, const VectorSingle receiverRotation){
     return BuildCsgSkinnedReceiverPosition() + Vector3Rotate(cutterLocalCenter, receiverRotation);
 }
 
-VectorSingle BuildCsgSkinnedCutterWorldRotation(in f32 animationTime, in VectorSingle receiverRotation){
+VectorSingle BuildCsgSkinnedCutterWorldRotation(const f32 animationTime, const VectorSingle receiverRotation){
     return QuaternionNormalize(QuaternionMultiply(receiverRotation, BuildCsgSkinnedCutterLocalRotation(animationTime)));
 }
 

@@ -29,7 +29,7 @@ extern class GpuQueuePacketEnvelopeMetrics{
 
 
 [cpp_name("::NWB::Core::TryComputeGpuTimestampOverlap")]
-extern Expected<u64> TryComputeGpuTimestampOverlap(in auto a0, in auto a1);
+extern Expected<u64> TryComputeGpuTimestampOverlap(const auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

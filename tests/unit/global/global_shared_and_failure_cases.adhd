@@ -124,7 +124,7 @@ void VerifyGlobal_BinarySharedHelpersPreserveEdgeCases(){
         EXPECT_EQ(repeated, cleared);
         const Array<u8, 2u> fillWord(255u, 255u);
         FillCaseBytes(repeated, repeated.size(), fillWord);
-        for(in u8 byte : repeated)
+        for(const u8 byte : repeated)
             EXPECT_EQ(byte, 255u);
         const Array<u8, 4u> differentTail(0u, 0u, 0u, 1u);
         FillCaseBytes(repeated, repeated.size(), differentTail);
@@ -151,15 +151,15 @@ void VerifyGlobal_BinarySharedHelpersPreserveEdgeCases(){
     }
 }
 
-VectorSingle EvalVectorQuantizeSNorm(in VectorSingle value, in VectorSingle scale){
+VectorSingle EvalVectorQuantizeSNorm(const VectorSingle value, const VectorSingle scale){
     return VectorQuantizeSNorm(value, scale);
 }
 
-VectorSingle EvalVectorQuantizeUNorm(in VectorSingle value, in VectorSingle scale){
+VectorSingle EvalVectorQuantizeUNorm(const VectorSingle value, const VectorSingle scale){
     return VectorQuantizeUNorm(value, scale);
 }
 
-VectorSingle EvalVectorLinearToSRGB(in VectorSingle value){
+VectorSingle EvalVectorLinearToSRGB(const VectorSingle value){
     return VectorLinearToSRGB(value);
 }
 
@@ -371,9 +371,9 @@ void VerifyGlobal_CollectionSharedHelpersPreserveEdgeCases(){
         cachedValues.push_back(2u);
         cachedValues.push_back(4u);
         const Array<u32, 3u> requestedValues = Array<u32, 3u>(2u, 3u, 3u);
-        const auto sameValue = lambda[](in u32 cached, in u32 requested) -> b8{ return cached == requested; };
+        const auto sameValue = lambda[](const u32 cached, const u32 requested) -> b8{ return cached == requested; };
         EXPECT_EQ(CountMissingCacheEntries(cachedValues, requestedValues, sameValue), 2u);
-        const auto throwingKey = lambda[](in u32 lhs, in u32 rhs) -> b8{ ThrowTestRuntime("predicate failure"); return false; };
+        const auto throwingKey = lambda[](const u32 lhs, const u32 rhs) -> b8{ ThrowTestRuntime("predicate failure"); return false; };
         ExpectRuntimeException(CountMissingCacheEntries(cachedValues, requestedValues, throwingKey));
         ExpectRuntimeException(RetainReferencedCacheEntries(requestedValues, throwingKey, cachedValues));
         RetainReferencedCacheEntries(requestedValues, sameValue, cachedValues);

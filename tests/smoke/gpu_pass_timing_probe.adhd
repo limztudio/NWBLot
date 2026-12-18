@@ -40,11 +40,11 @@ class GpuPassTimingProbe{
         this.m_label = "";
     }
 
-    public GpuPassTimingProbe(in StringView label){
+    public GpuPassTimingProbe(const StringView label){
         this.m_label = label;
     }
 
-    public void recordFrame(in f32 delta, in TimingView gpuTiming){
+    public void recordFrame(const f32 delta, const TimingView gpuTiming){
         f64 safeDelta = 0.0;
         if(IsFinite(VectorSingle(delta))){
             const VectorDouble deltaVec(cast<f64>(delta));
@@ -71,7 +71,7 @@ class GpuPassTimingProbe{
         this.resetInterval();
     }
 
-    private void accumulate(in TimingView gpuTiming){
+    private void accumulate(const TimingView gpuTiming){
         const usize scopeCount = gpuTiming.scopeCount();
         if(this.m_scopes.size() < scopeCount)
             this.m_scopes.resize(scopeCount);
@@ -101,7 +101,7 @@ class GpuPassTimingProbe{
         }
     }
 
-    private void report(in TimingView gpuTiming){
+    private void report(const TimingView gpuTiming){
         [essential] info("{}: gpu per-pass timing over {} frames / {}s", this.m_label, this.m_intervalFrames, this.m_intervalSeconds);
 
         Vector<GpuPassTimingScopeReportLine> lines;
@@ -143,7 +143,7 @@ class GpuPassTimingProbe{
             return;
 
         String reportBlock = StringFormat("=== interval: {} frames / {:.4f}s ===\n", this.m_intervalFrames, this.m_intervalSeconds);
-        for(in GpuPassTimingScopeReportLine line : lines){
+        for(const GpuPassTimingScopeReportLine line : lines){
             StringAppendFormat(
                 reportBlock,
                 "  {}: window_avg_ms={:.4f} window_min_ms={:.4f} window_max_ms={:.4f} published_windows={} total_ms={:.4f} gpu_samples={} sample_avg_ms={:.4f}\n",

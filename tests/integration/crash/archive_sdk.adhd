@@ -22,11 +22,11 @@ extern class PersistentCrashConfig{
 [cpp_header("<core/crash/package_archive.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::CrashBytesT<::NWB::Core::Alloc::GlobalArena>")]
 extern class ObservationArchiveBytes{
     usize size()const;
-    u8 operator[](in usize index)const;
+    u8 operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Tests::CrashArchiveSdk::Build")]
-extern Expected<ObservationArchiveBytes, ErrorCode> BuildObservationArchive(mut HeapStorage storage, mut ScratchStorage scratch, in Path directory);
+extern Expected<ObservationArchiveBytes, ErrorCode> BuildObservationArchive(mut HeapStorage storage, mut ScratchStorage scratch, const Path directory);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

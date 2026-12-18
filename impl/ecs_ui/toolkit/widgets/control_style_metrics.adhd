@@ -33,10 +33,10 @@ class ImageResolvedMetrics{
 }
 
 class ControlStyleMetrics{
-    public Insets skinRegionsMaxPadding(in UiSkin skin, in Insets initial, in Span<Name> names, in Name fallback)const{
+    public Insets skinRegionsMaxPadding(const UiSkin skin, const Insets initial, const Span<Name> names, const Name fallback)const{
         Insets result = initial;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, fallback);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, fallback);
             if(found.has_value()){
                 const Insets regionPadding(
                     found.value().padding.left,
@@ -50,21 +50,21 @@ class ControlStyleMetrics{
         return result;
     }
 
-    public void buttonMetrics(in UiSkin skin, in WidgetStyle style, mut Point outSize, mut Insets outPadding)const{
+    public void buttonMetrics(const UiSkin skin, const WidgetStyle style, mut Point outSize, mut Insets outPadding)const{
         Array<Name, 4> names;
         names[0u] = style.button;
         names[1u] = style.buttonHover;
         names[2u] = style.buttonPressed;
         names[3u] = style.buttonDisabled;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, style.button);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, style.button);
             if(!found.has_value())
                 continue;
             AccumulateButtonRegionMetrics(found.value(), outSize, outPadding);
         }
     }
 
-    public Expected<f32> checkboxExtent(in UiSkin skin, in WidgetStyle style)const{
+    public Expected<f32> checkboxExtent(const UiSkin skin, const WidgetStyle style)const{
         if(!skin.hasRegion(style.checkbox))
             return MakeUnexpected(Failure());
         Array<Name, 4> names;
@@ -73,8 +73,8 @@ class ControlStyleMetrics{
         names[2u] = style.checkboxChecked;
         names[3u] = style.checkboxDisabled;
         f32 checkboxExtent = style.checkboxExtent;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, style.checkbox);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, style.checkbox);
             if(!found.has_value())
                 return MakeUnexpected(Failure());
             checkboxExtent = ResolveUiSkinSquareExtent(checkboxExtent, found.value());
@@ -82,22 +82,22 @@ class ControlStyleMetrics{
         return checkboxExtent;
     }
 
-    public Point editMinimumSize(in UiSkin skin, in EditBoxStyle editStyle)const{
+    public Point editMinimumSize(const UiSkin skin, const EditBoxStyle editStyle)const{
         Point minimum = Point(s_StyleMinimumFieldWidth, 0.0f);
         Array<Name, 4> names;
         names[0u] = editStyle.normal;
         names[1u] = editStyle.hover;
         names[2u] = editStyle.focused;
         names[3u] = editStyle.disabled;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, editStyle.fallback);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, editStyle.fallback);
             if(found.has_value())
                 AccumulateEditRegionMinimumSize(found.value(), minimum);
         }
         return minimum;
     }
 
-    public Insets editPadding(in UiSkin skin, in EditBoxStyle editStyle)const{
+    public Insets editPadding(const UiSkin skin, const EditBoxStyle editStyle)const{
         Array<Name, 4> names;
         names[0u] = editStyle.normal;
         names[1u] = editStyle.hover;
@@ -110,8 +110,8 @@ class ControlStyleMetrics{
     }
 
     public Expected<ComboResolvedMetrics> comboMetrics(
-        in UiSkin skin,
-        in ComboStyle style
+        const UiSkin skin,
+        const ComboStyle style
     )const{
         Point minimumSize;
         Insets padding = style.padding;
@@ -121,15 +121,15 @@ class ControlStyleMetrics{
         names[2u] = style.open;
         names[3u] = style.focused;
         names[4u] = style.disabled;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> skinRegion = TryResolveSelectableStateRegion(skin, name, style.fallback);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> skinRegion = TryResolveSelectableStateRegion(skin, name, style.fallback);
             if(!skinRegion.has_value())
                 return MakeUnexpected(Failure());
             const VectorSingle minimum = Max(VectorSingle(minimumSize.x, minimumSize.y, minimumSize.x, minimumSize.y), VectorSingle(skinRegion.value().minimumWidth, skinRegion.value().minimumHeight, skinRegion.value().minimumWidth, skinRegion.value().minimumHeight));
             minimumSize = Point(minimum.x, minimum.y);
             padding = MaxUiPadding(padding, skinRegion.value().padding);
         }
-        const Optional<in UiSkinRegion> arrow = TryResolveSelectableStateRegion(skin, style.arrow, style.arrowFallback);
+        const Optional<const UiSkinRegion> arrow = TryResolveSelectableStateRegion(skin, style.arrow, style.arrowFallback);
         if(!arrow.has_value())
             return MakeUnexpected(Failure());
         ComboResolvedMetrics result = ComboResolvedMetrics();
@@ -140,9 +140,9 @@ class ControlStyleMetrics{
     }
 
     private b8 accumulateRadioIndicator(
-        in UiSkin skin,
-        in Name regionName,
-        in f32 referenceDensity,
+        const UiSkin skin,
+        const Name regionName,
+        const f32 referenceDensity,
         mut f32 inOutIndicatorExtent
     )const{
         const Expected<UiSkinRegion> skinRegion = skin.tryFindRegion(regionName);
@@ -156,15 +156,15 @@ class ControlStyleMetrics{
     }
 
     public Expected<RadioGroupMetrics> radioGroupMetrics(
-        in UiSkin skin,
-        in u32 choiceCount,
-        in Point maximumLabel,
-        in RadioGroupOptions options,
+        const UiSkin skin,
+        const u32 choiceCount,
+        const Point maximumLabel,
+        const RadioGroupOptions options,
         mut RadioGroupStyle inOutStyle
     )const{
-        const Optional<in UiSkinRegion> normal = TryResolveSelectableStateRegion(skin, inOutStyle.normal, inOutStyle.fallback);
-        const Optional<in UiSkinRegion> checked = TryResolveSelectableStateRegion(skin, inOutStyle.checked, inOutStyle.checkedFallback);
-        const Optional<in UiSkinRegion> mark = TryResolveSelectableStateRegion(skin, inOutStyle.mark, inOutStyle.markFallback);
+        const Optional<const UiSkinRegion> normal = TryResolveSelectableStateRegion(skin, inOutStyle.normal, inOutStyle.fallback);
+        const Optional<const UiSkinRegion> checked = TryResolveSelectableStateRegion(skin, inOutStyle.checked, inOutStyle.checkedFallback);
+        const Optional<const UiSkinRegion> mark = TryResolveSelectableStateRegion(skin, inOutStyle.mark, inOutStyle.markFallback);
         const f32 referenceDensity = skin.referenceDensity();
         if(!normal.has_value() || !checked.has_value() || !mark.has_value() || !IsFinite(VectorSingle(referenceDensity)) || referenceDensity <= 0.0f)
             return MakeUnexpected(Failure());
@@ -189,9 +189,9 @@ class ControlStyleMetrics{
     }
 
     private b8 accumulateSliderThumb(
-        in UiSkin skin,
-        in Name regionName,
-        in f32 referenceDensity,
+        const UiSkin skin,
+        const Name regionName,
+        const f32 referenceDensity,
         mut Point inOutThumbExtent
     )const{
         const Expected<UiSkinRegion> thumb = skin.tryFindRegion(regionName);
@@ -206,15 +206,15 @@ class ControlStyleMetrics{
     }
 
     public Expected<SliderMetrics> sliderMetrics(
-        in UiSkin skin,
-        in SliderOptions options,
+        const UiSkin skin,
+        const SliderOptions options,
         mut SliderStyle inOutStyle
     )const{
         const f32 referenceDensity = skin.referenceDensity();
         if(!IsFinite(VectorSingle(referenceDensity)) || referenceDensity <= 0.0f)
             return MakeUnexpected(Failure());
-        const Optional<in UiSkinRegion> track = TryResolveSelectableStateRegion(skin, inOutStyle.track, inOutStyle.trackFallback);
-        const Optional<in UiSkinRegion> normal = TryResolveSelectableStateRegion(skin, inOutStyle.normal, inOutStyle.thumbFallback);
+        const Optional<const UiSkinRegion> track = TryResolveSelectableStateRegion(skin, inOutStyle.track, inOutStyle.trackFallback);
+        const Optional<const UiSkinRegion> normal = TryResolveSelectableStateRegion(skin, inOutStyle.normal, inOutStyle.thumbFallback);
         if(!track.has_value() || !normal.has_value())
             return MakeUnexpected(Failure());
         const Expected<Point> trackMinimum = TryResolveSkinRegionMinimumSize(track.value(), referenceDensity);
@@ -254,15 +254,15 @@ class ControlStyleMetrics{
     }
 
     public Expected<ProgressMetrics> progressMetrics(
-        in UiSkin skin,
-        in f64 fraction,
-        in ProgressOptions options,
+        const UiSkin skin,
+        const f64 fraction,
+        const ProgressOptions options,
         mut ProgressStyle inOutStyle
     )const{
         if(!IsFinite(VectorDouble(fraction)))
             return MakeUnexpected(Failure());
-        const Optional<in UiSkinRegion> track = TryResolveSelectableStateRegion(skin, inOutStyle.track, inOutStyle.trackFallback);
-        const Optional<in UiSkinRegion> fill = TryResolveSelectableStateRegion(skin, inOutStyle.fill, inOutStyle.fillFallback);
+        const Optional<const UiSkinRegion> track = TryResolveSelectableStateRegion(skin, inOutStyle.track, inOutStyle.trackFallback);
+        const Optional<const UiSkinRegion> fill = TryResolveSelectableStateRegion(skin, inOutStyle.fill, inOutStyle.fillFallback);
         if(!track.has_value() || !fill.has_value())
             return MakeUnexpected(Failure());
         const Expected<ProgressMetrics> metrics = MeasureProgress(options, inOutStyle, track.value(), fill.value(), skin.referenceDensity());
@@ -274,9 +274,9 @@ class ControlStyleMetrics{
     }
 
     public Expected<ImageResolvedMetrics> imageMetrics(
-        in UiSkin skin,
-        in Name regionName,
-        in ImageOptions options
+        const UiSkin skin,
+        const Name regionName,
+        const ImageOptions options
     )const{
         const Expected<UiSkinRegion> skinRegion = skin.tryFindRegion(regionName);
         if(!skinRegion.has_value())
@@ -291,10 +291,10 @@ class ControlStyleMetrics{
     }
 
     public Expected<WindowMetrics> windowMetrics(
-        in UiSkin skin,
-        in WidgetStyle style,
-        in WindowOptions options,
-        in Point titleExtent
+        const UiSkin skin,
+        const WidgetStyle style,
+        const WindowOptions options,
+        const Point titleExtent
     )const{
         const Expected<UiSkinRegion> frame = skin.tryFindRegion(style.window);
         if(!frame.has_value())
@@ -327,15 +327,15 @@ class ControlStyleMetrics{
     }
 
     public b8 collapsibleHeaderMetrics(
-        in UiSkin skin,
-        in WidgetStyle style,
+        const UiSkin skin,
+        const WidgetStyle style,
         mut Point outMinimum,
         mut Insets outPadding,
         mut f32 outIndicatorExtent
     )const{
         if(!IsFinite(VectorSingle(style.headerIndicatorExtent, style.gap, 0.0f, 0.0f)) || style.headerIndicatorExtent <= 0.0f || style.gap < 0.0f)
             return false;
-        Optional<in UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.header, style.windowTitle);
+        Optional<const UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.header, style.windowTitle);
         if(!base.has_value())
             base = TryResolveSelectableStateRegion(skin, style.button, style.button);
         if(!base.has_value())
@@ -345,8 +345,8 @@ class ControlStyleMetrics{
         names[1u] = style.headerHover;
         names[2u] = style.headerPressed;
         names[3u] = style.headerDisabled;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, base.value().name);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, base.value().name);
             if(found.has_value())
                 AccumulateButtonRegionMetrics(found.value(), outMinimum, outPadding);
         }
@@ -366,12 +366,12 @@ class ControlStyleMetrics{
     }
 
     public Expected<TabBarMetrics> tabBarMetrics(
-        in UiSkin skin,
-        in TabBarStyle style,
-        in Span<TabBarItem> tabs,
-        in Span<f32> labelWidths,
-        in f32 maxLabelHeight,
-        in TabBarOptions options
+        const UiSkin skin,
+        const TabBarStyle style,
+        const Span<TabBarItem> tabs,
+        const Span<f32> labelWidths,
+        const f32 maxLabelHeight,
+        const TabBarOptions options
     )const{
         if(
             !IsValidTabBarOptions(options)
@@ -381,10 +381,10 @@ class ControlStyleMetrics{
             || maxLabelHeight < 0.0f
         )
             return MakeUnexpected(Failure());
-        const Optional<in UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.normal, style.fallback);
+        const Optional<const UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.normal, style.fallback);
         if(!base.has_value())
             return MakeUnexpected(Failure());
-        const Optional<in UiSkinRegion> trackRegion = TryResolveSelectableStateRegion(skin, style.track, style.trackFallback);
+        const Optional<const UiSkinRegion> trackRegion = TryResolveSelectableStateRegion(skin, style.track, style.trackFallback);
         if(!trackRegion.has_value())
             return MakeUnexpected(Failure());
         Point tabMinimum;
@@ -395,8 +395,8 @@ class ControlStyleMetrics{
         names[2u] = style.active;
         names[3u] = style.pressed;
         names[4u] = style.disabled;
-        for(in Name name : names){
-            const Optional<in UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, base.value().name);
+        for(const Name name : names){
+            const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, base.value().name);
             if(found.has_value())
                 AccumulateButtonRegionMetrics(found.value(), tabMinimum, padding);
         }

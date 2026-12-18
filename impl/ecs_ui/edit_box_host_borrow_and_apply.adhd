@@ -11,14 +11,14 @@
 
 
 b8 HasUiEditModelGenerationsChanged(
-    in u64 beforeRevision,
-    in u64 beforeExternalRevision,
-    in u64 beforeSelectionGeneration,
-    in u64 beforeCompositionGeneration,
-    in u64 afterRevision,
-    in u64 afterExternalRevision,
-    in u64 afterSelectionGeneration,
-    in u64 afterCompositionGeneration
+    const u64 beforeRevision,
+    const u64 beforeExternalRevision,
+    const u64 beforeSelectionGeneration,
+    const u64 beforeCompositionGeneration,
+    const u64 afterRevision,
+    const u64 afterExternalRevision,
+    const u64 afterSelectionGeneration,
+    const u64 afterCompositionGeneration
 ){
     return afterRevision != beforeRevision
         || afterExternalRevision != beforeExternalRevision
@@ -27,14 +27,14 @@ b8 HasUiEditModelGenerationsChanged(
 }
 
 b8 IsUiEditEntryRebound(
-    in UiTextEditOwner currentOwner,
-    in UiTextEditOwner nextOwner,
-    in PopupToken currentPopup,
-    in PopupToken nextPopup,
-    in b8 currentActionCapable,
-    in b8 nextActionCapable,
-    in u64 currentNavigationInstance,
-    in u64 nextNavigationInstance
+    const UiTextEditOwner currentOwner,
+    const UiTextEditOwner nextOwner,
+    const PopupToken currentPopup,
+    const PopupToken nextPopup,
+    const b8 currentActionCapable,
+    const b8 nextActionCapable,
+    const u64 currentNavigationInstance,
+    const u64 nextNavigationInstance
 ){
     return currentOwner != nextOwner
         || currentPopup != nextPopup
@@ -42,18 +42,18 @@ b8 IsUiEditEntryRebound(
         || currentNavigationInstance != nextNavigationInstance;
 }
 
-b8 IsMutatingUiEditClipboardAction(in EditClipboardAction action){
+b8 IsMutatingUiEditClipboardAction(const EditClipboardAction action){
     return action == EditClipboardAction::Cut || action == EditClipboardAction::Paste;
 }
 
 void SynchronizeUiEditBoxSession(
-    in EditBoxOptions options,
-    in b8 inputMethod,
-    in b8 entryFocused,
-    in DisplayMetrics display,
-    in UiEditBoxGeometry displayed,
-    in UiTextEditOwner owner,
-    in PopupToken popup,
+    const EditBoxOptions options,
+    const b8 inputMethod,
+    const b8 entryFocused,
+    const DisplayMetrics display,
+    const UiEditBoxGeometry displayed,
+    const UiTextEditOwner owner,
+    const PopupToken popup,
     mut UiTextEditSession session,
     mut EditModel model,
     mut u64 inOutLastNativeSequence,
@@ -96,7 +96,7 @@ void SynchronizeUiEditBoxSession(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model){
+EditBoxResult UiEditBoxHost::editBorrowed(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, const Optional<mut IEditActionSink> actions, const Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model){
     if(this.rejectBorrowedMutation())
         return EditBoxResult();
     if(navigation.has_value() && model.textMode() != EditTextMode::Multiline)
@@ -252,7 +252,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
     return result;
 }
 
-b8 UiEditBoxHost::apply(in EditBoxOptions options, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result){
+b8 UiEditBoxHost::apply(const EditBoxOptions options, const Optional<mut IEditActionSink> actions, const Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result){
     const u64 revision = model.revision();
     const u64 externalRevision = model.externalRevision();
     const u64 selectionGeneration = model.selectionGeneration();
@@ -420,7 +420,7 @@ b8 UiEditBoxHost::apply(in EditBoxOptions options, in Optional<mut IEditActionSi
     return true;
 }
 
-b8 UiEditBoxHost::applyNavigation(in UiEditBoxEvent event, in EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation){
+b8 UiEditBoxHost::applyNavigation(const UiEditBoxEvent event, const EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation){
     if(this.m_borrowRejected || this.m_context.failed())
         return false;
     if(model.textMode() != EditTextMode::Multiline || model.composition().active)
@@ -444,7 +444,7 @@ b8 UiEditBoxHost::applyNavigation(in UiEditBoxEvent event, in EditNavigationDire
     return true;
 }
 
-b8 UiEditBoxHost::applyAction(in EditBoxOptions options, in EditAction action, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions){
+b8 UiEditBoxHost::applyAction(const EditBoxOptions options, const EditAction action, const Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions){
     const u64 revision = model.revision();
     const u64 selectionGeneration = model.selectionGeneration();
     const u64 compositionGeneration = model.compositionGeneration();
@@ -480,7 +480,7 @@ b8 UiEditBoxHost::applyAction(in EditBoxOptions options, in EditAction action, i
     return !this.m_borrowRejected;
 }
 
-void UiEditBoxHost::synchronizeSession(in EditBoxOptions options, in b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model){
+void UiEditBoxHost::synchronizeSession(const EditBoxOptions options, const b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model){
     SynchronizeUiEditBoxSession(
         options,
         inputMethod,

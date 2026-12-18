@@ -60,7 +60,7 @@ class NwbRefractionPendingHit{
     public f32x4 geometricNormal = f32x4(0.0f);
 }
 
-NwbRefractionPendingHit NwbRefractionToPendingHit(in NwbRayTraceGeometryHit geometry){
+NwbRefractionPendingHit NwbRefractionToPendingHit(const NwbRayTraceGeometryHit geometry){
     NwbRefractionPendingHit pending;
     pending.frontFace = geometry.frontFace;
     pending.instance = geometry.instance;
@@ -74,10 +74,10 @@ NwbRefractionPendingHit NwbRefractionToPendingHit(in NwbRayTraceGeometryHit geom
 }
 
 void NwbRefractionPackShadeOutcome(
-    in VectorSingle position,
-    in VectorSingle rayDirection,
-    in NwbRefractionPendingHit geometry,
-    in VectorHalf contAtten,
+    const VectorSingle position,
+    const VectorSingle rayDirection,
+    const NwbRefractionPendingHit geometry,
+    const VectorHalf contAtten,
     out NwbRefractionOutputWords outWords,
     out u32 outOutcome
 ){
@@ -102,17 +102,17 @@ void NwbRefractionPackShadeOutcome(
 
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
 void NwbRefractionPopulateStreamState(
-    in u32 mode,
-    in u32 queryIndex,
-    in u32 internalBounce,
-    in b8 assocValid,
-    in u32 primaryInstance,
-    in b8 volumeExited,
-    in VectorSingle segmentOrigin,
-    in VectorSingle direction,
-    in f32 pathLength,
-    in VectorHalf contAtten,
-    in NwbRayTraceGeometryHit geometry,
+    const u32 mode,
+    const u32 queryIndex,
+    const u32 internalBounce,
+    const b8 assocValid,
+    const u32 primaryInstance,
+    const b8 volumeExited,
+    const VectorSingle segmentOrigin,
+    const VectorSingle direction,
+    const f32 pathLength,
+    const VectorHalf contAtten,
+    const NwbRayTraceGeometryHit geometry,
     out NwbRefractionStreamState outState
 ){
     outState = NwbRefractionStreamState();
@@ -137,12 +137,12 @@ void NwbRefractionPopulateStreamState(
 
 #if NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_ANALYTIC_ONLY
 b8 NwbRefractionAssignStreamingBoundaryHit(
-    in u32 csgContextSlot,
-    in u32 instanceMaterialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbCsgRayBoundary boundary,
+    const u32 csgContextSlot,
+    const u32 instanceMaterialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbCsgRayBoundary boundary,
     mut NwbRayTraceGeometryHit outGeometry
 ){
     const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
@@ -178,16 +178,16 @@ b8 NwbRefractionAssignStreamingBoundaryHit(
 
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
 b8 NwbRefractionLoadStreamOrCachedEntry(
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in NwbRayTraceMaterialContextSlots materialContext,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionNormalIor,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> refractionTintCoverage,
-    in u32 width,
-    in u32 height,
-    in u32x2u pixel,
-    in NwbRefractionStreamState streamState,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const NwbRayTraceMaterialContextSlots materialContext,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionNormalIor,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+    const u32 width,
+    const u32 height,
+    const u32x2u pixel,
+    const NwbRefractionStreamState streamState,
     mut NwbRefractionEntry outEntry
 ){
     if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.volumeExited && streamState.assocValid){
@@ -202,29 +202,29 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
 #endif
 
 b8 NwbRefractionTryResolveHardware(
-    in GpuAccelStruct tlas,
-    in GpuConstant<NwbMeshViewBuffer> viewBuffer,
-    in u32 viewHeapSlot,
-    in NwbRayTraceMaterialContextSlots materialContext,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitAccumExtinction,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in GpuTexture2D<f32x4> gbufferDepth,
-    in GpuTexture2D<f32x4> gbufferWorldPosition,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in u32 width,
-    in u32 height,
-    in u32 flags,
-    in u32 certifiedInstanceIndex,
-    in u32x2u pixel,
-    in NwbRefractionEntry entry,
+    const GpuAccelStruct tlas,
+    const GpuConstant<NwbMeshViewBuffer> viewBuffer,
+    const u32 viewHeapSlot,
+    const NwbRayTraceMaterialContextSlots materialContext,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuTexture2D<f32x4> gbufferWorldPosition,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const u32 width,
+    const u32 height,
+    const u32 flags,
+    const u32 certifiedInstanceIndex,
+    const u32x2u pixel,
+    const NwbRefractionEntry entry,
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
-    in NwbRefractionStreamState resumeState,
+    const NwbRefractionStreamState resumeState,
 #endif
     mut VectorHalf outRadiance,
     mut VectorSingle outContinuationOrigin,
@@ -1151,29 +1151,29 @@ b8 NwbRefractionTryResolveHardware(
 }
 
 VectorHalf NwbRefractionResolveHardware(
-    in GpuAccelStruct tlas,
-    in GpuConstant<NwbMeshViewBuffer> viewBuffer,
-    in u32 viewHeapSlot,
-    in NwbRayTraceMaterialContextSlots materialContext,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitAccumExtinction,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in GpuTexture2D<f32x4> gbufferDepth,
-    in GpuTexture2D<f32x4> gbufferWorldPosition,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in u32 width,
-    in u32 height,
-    in u32 flags,
-    in u32 certifiedInstanceIndex,
-    in u32x2u pixel,
-    in NwbRefractionEntry entry
+    const GpuAccelStruct tlas,
+    const GpuConstant<NwbMeshViewBuffer> viewBuffer,
+    const u32 viewHeapSlot,
+    const NwbRayTraceMaterialContextSlots materialContext,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuTexture2D<f32x4> gbufferWorldPosition,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const u32 width,
+    const u32 height,
+    const u32 flags,
+    const u32 certifiedInstanceIndex,
+    const u32x2u pixel,
+    const NwbRefractionEntry entry
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
-    , in NwbRefractionStreamState resumeState
+    , const NwbRefractionStreamState resumeState
 #endif
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     , out NwbRefractionOutputWords outWords,

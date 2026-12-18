@@ -9,11 +9,11 @@
 
 
 Expected<usize> ValidateScenePayloadSlice(
-    in Span<u8> binary,
-    in u64 rawCount,
-    in usize strideBytes,
-    in StringView context,
-    in StringView label,
+    const Span<u8> binary,
+    const u64 rawCount,
+    const usize strideBytes,
+    const StringView context,
+    const StringView label,
     mut usize inOutOffset
 ){
     if(rawCount > cast<u64>(usize.max / strideBytes)){
@@ -31,10 +31,10 @@ Expected<usize> ValidateScenePayloadSlice(
 }
 
 b8 ReadSceneAssetRefList<TAsset>(
-    in Span<u8> binary,
-    in usize count,
-    in StringView context,
-    in StringView label,
+    const Span<u8> binary,
+    const usize count,
+    const StringView context,
+    const StringView label,
     mut usize cursor,
     mut Vector<AssetRef<TAsset>> outRefs
 ){
@@ -54,20 +54,20 @@ b8 ReadSceneAssetRefList<TAsset>(
 }
 
 class SceneAssetBinaryCodec{
-    private ProjectHeaderBinary makeProjectHeader(in NameHash startSceneHash)const{
+    private ProjectHeaderBinary makeProjectHeader(const NameHash startSceneHash)const{
         ProjectHeaderBinary header;
         header.startSceneHash = startSceneHash;
         return header;
     }
 
-    private EntityHeaderBinary makeEntityHeader(in u64 componentCount, in NameHash entityNameHash)const{
+    private EntityHeaderBinary makeEntityHeader(const u64 componentCount, const NameHash entityNameHash)const{
         EntityHeaderBinary header;
         header.componentCount = componentCount;
         header.entityNameHash = entityNameHash;
         return header;
     }
 
-    private SceneHeaderBinary makeSceneHeader(in u64 subsystemCount, in u64 entityCount, in u64 assetCount)const{
+    private SceneHeaderBinary makeSceneHeader(const u64 subsystemCount, const u64 entityCount, const u64 assetCount)const{
         SceneHeaderBinary header;
         header.subsystemCount = subsystemCount;
         header.entityCount = entityCount;
@@ -76,19 +76,19 @@ class SceneAssetBinaryCodec{
     }
 
     private void collectSortedAssetEntries<TAsset>(
-        in HashMap<Name, AssetRef<TAsset>> assets,
+        const HashMap<Name, AssetRef<TAsset>> assets,
         mut Vector<SceneAssetEntryBinary> outEntries
     )const{
         outEntries.clear();
         outEntries.reserve(assets.size());
-        for(in auto entry : assets)
+        for(const auto entry : assets)
             outEntries.push_back(SceneAssetEntryBinary(entry.first.hash(), entry.second.name().hash()));
-        SortSequence<SceneAssetEntryBinary>(outEntries, lambda[](in SceneAssetEntryBinary lhs, in SceneAssetEntryBinary rhs) -> b8{
+        SortSequence<SceneAssetEntryBinary>(outEntries, lambda[](const SceneAssetEntryBinary lhs, const SceneAssetEntryBinary rhs) -> b8{
             return LessSceneAssetEntryBinary(lhs, rhs);
         });
     }
 
-    public b8 serializeEntity<TComponent>(in Span<AssetRef<TComponent>> components, in NameHash entityNameHash, mut Vector<u8> outBinary)const{
+    public b8 serializeEntity<TComponent>(const Span<AssetRef<TComponent>> components, const NameHash entityNameHash, mut Vector<u8> outBinary)const{
         static_assert(size_of<EntityHeaderBinary>() == s_EntityHeaderBinaryBytes);
         usize reserveBytes = s_EntityHeaderBinaryBytes;
         if(!AddBinaryRepeatedReserveBytes(reserveBytes, components.size(), s_NameHashBinaryBytes) || !CanStoreValueCount(outBinary, reserveBytes)){
@@ -98,12 +98,12 @@ class SceneAssetBinaryCodec{
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, this.makeEntityHeader(cast<u64>(components.size()), entityNameHash));
-        for(in AssetRef<TComponent> component : components)
+        for(const AssetRef<TComponent> component : components)
             AppendPOD(outBinary, component.name().hash());
         return true;
     }
 
-    public b8 serializeProject(in NameHash startSceneHash, mut Vector<u8> outBinary)const{
+    public b8 serializeProject(const NameHash startSceneHash, mut Vector<u8> outBinary)const{
         const ProjectHeaderBinary header = this.makeProjectHeader(startSceneHash);
         outBinary.clear();
         outBinary.reserve(s_ProjectHeaderBinaryBytes);
@@ -112,9 +112,9 @@ class SceneAssetBinaryCodec{
     }
 
     public b8 serializeScene<TSubsystem, TEntity, TAsset>(
-        in Span<AssetRef<TSubsystem>> subsystems,
-        in Span<AssetRef<TEntity>> entities,
-        in HashMap<Name, AssetRef<TAsset>> assets,
+        const Span<AssetRef<TSubsystem>> subsystems,
+        const Span<AssetRef<TEntity>> entities,
+        const HashMap<Name, AssetRef<TAsset>> assets,
         mut Vector<u8> outBinary
     )const{
         Vector<SceneAssetEntryBinary> scratchAssetEntries;
@@ -135,14 +135,14 @@ class SceneAssetBinaryCodec{
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, this.makeSceneHeader(cast<u64>(subsystems.size()), cast<u64>(entities.size()), cast<u64>(scratchAssetEntries.size())));
-        for(in AssetRef<TSubsystem> subsystem : subsystems)
+        for(const AssetRef<TSubsystem> subsystem : subsystems)
             AppendPOD(outBinary, subsystem.name().hash());
-        for(in AssetRef<TEntity> entity : entities)
+        for(const AssetRef<TEntity> entity : entities)
             AppendPOD(outBinary, entity.name().hash());
         return AppendBinaryVectorPayload(outBinary, scratchAssetEntries).has_value();
     }
 
-    public Expected<NameHash> deserializeProject(in Span<u8> binary)const{
+    public Expected<NameHash> deserializeProject(const Span<u8> binary)const{
         usize cursor = 0u;
         const Expected<ProjectHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<ProjectHeaderBinary>(
             binary,
@@ -160,7 +160,7 @@ class SceneAssetBinaryCodec{
     }
 
     public b8 deserializeEntity<TComponent>(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut Vector<AssetRef<TComponent>> outComponents,
         mut Name outEntityName
     )const{
@@ -206,7 +206,7 @@ class SceneAssetBinaryCodec{
     }
 
     public b8 deserializeScene<TSubsystem, TEntity, TAsset>(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut Vector<AssetRef<TSubsystem>> outSubsystems,
         mut Vector<AssetRef<TEntity>> outEntities,
         mut HashMap<Name, AssetRef<TAsset>> outAssets

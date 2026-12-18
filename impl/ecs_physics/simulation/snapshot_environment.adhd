@@ -35,11 +35,11 @@ class PhysicsSubsystemsBundle{
     }
 }
 
-b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env, mut TSink w){
+b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(const PhysicsEnvironment env, mut TSink w){
     if(!w.writeCount(env.fluids.size()))
         return false;
     for(usize i = 0u; i < env.fluids.size(); ++i){
-        in FluidVolume fv = env.fluids[i];
+        const FluidVolume fv = env.fluids[i];
         w.writeU8(cast<u8>(fv.shape));
         SnapWriteVec4(w, VectorSingle(fv.surfaceNormalOffset));
         SnapWriteAabb3D(w, fv.bounds);
@@ -61,7 +61,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env,
         if(!w.writeCount(fv.gerstnerWaves.size()))
             return false;
         for(usize wi = 0u; wi < fv.gerstnerWaves.size(); ++wi){
-            in FluidGerstnerWave gw = fv.gerstnerWaves[wi];
+            const FluidGerstnerWave gw = fv.gerstnerWaves[wi];
             SnapWriteVec4(w, VectorSingle(gw.directionAndSteepness));
             w.writeF32(gw.amplitude);
             w.writeF32(gw.wavelength);
@@ -103,7 +103,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env,
     if(!w.writeCount(env.forceFields.size()))
         return false;
     for(usize i = 0u; i < env.forceFields.size(); ++i){
-        in ForceField ff = env.forceFields[i];
+        const ForceField ff = env.forceFields[i];
         w.writeU8(cast<u8>(ff.type));
         w.writeU8(cast<u8>(ff.shape));
         w.writeU8(cast<u8>(ff.falloffMode));
@@ -140,7 +140,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env,
     if(!w.writeCount(immersions.size()))
         return false;
     for(usize i = 0u; i < immersions.size(); ++i){
-        in FluidImmersionRecord rec = immersions[i];
+        const FluidImmersionRecord rec = immersions[i];
         w.writeU32(rec.fluidIndex);
         SnapWriteBodyId(w, rec.bodyId);
         w.writeF32(rec.submergedFraction);
@@ -150,7 +150,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env,
     return true;
 }
 
-b8 SnapReadPhysicsEnvironment(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsEnvironment outEnv){
+b8 SnapReadPhysicsEnvironment(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsEnvironment outEnv){
     u32 fluidCount = 0u;
     if(!r.readCount(bytes, 32u, fluidCount))
         return false;

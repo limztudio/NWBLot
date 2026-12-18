@@ -29,7 +29,7 @@ class ExternalFinalReadPair{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<TransferOwnershipPair> AddTransferOwnershipPair(mut GpuTaskGraph graph, in ResourceQueueSharingMask queueSharing){
+Expected<TransferOwnershipPair> AddTransferOwnershipPair(mut GpuTaskGraph graph, const ResourceQueueSharingMask queueSharing){
     const Expected<GpuGraphResourceId> textureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, Name(s_GpuCaseTaskGraphTransferOwnershipTexture),
         "Transfer Ownership Texture",
         ResourceStates::Common,
@@ -84,15 +84,15 @@ Expected<TransferOwnershipPair> AddTransferOwnershipPair(mut GpuTaskGraph graph,
 
 Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
     mut GpuTaskGraph graph,
-    in GpuGraphResourceTypeEnum resourceType,
-    in GpuTaskResourceRange earlierRange,
-    in GpuTaskResourceRange finalizingRange,
-    in ResourceStatesMask readState,
-    in ResourceStatesMask externalFinalState,
-    in ResourceQueueSharingMask queueSharing,
-    in b8 samePacket,
-    in b8 finalizerDependsOnEarlier,
-    in GpuPhysicalQueueId externalFinalReleaseDestinationQueue
+    const GpuGraphResourceTypeEnum resourceType,
+    const GpuTaskResourceRange earlierRange,
+    const GpuTaskResourceRange finalizingRange,
+    const ResourceStatesMask readState,
+    const ResourceStatesMask externalFinalState,
+    const ResourceQueueSharingMask queueSharing,
+    const b8 samePacket,
+    const b8 finalizerDependsOnEarlier,
+    const GpuPhysicalQueueId externalFinalReleaseDestinationQueue
 ){
     GpuGraphResourceDesc resourceDesc = GpuGraphResourceDesc();
     resourceDesc.setIdentity(Name(s_GpuCaseTaskGraphExternalFinalReadPairResource));
@@ -165,7 +165,7 @@ Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
     return out;
 }
 
-Expected<GpuTaskId> AddGpuEmptyTask(in Name identity, in StringView label, mut GpuTaskGraph graph){
+Expected<GpuTaskId> AddGpuEmptyTask(const Name identity, const StringView label, mut GpuTaskGraph graph){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
@@ -174,7 +174,7 @@ Expected<GpuTaskId> AddGpuEmptyTask(in Name identity, in StringView label, mut G
     return AddTask(identity, label, emptyDeps, emptyUses, emptySets, emptyVersions, emptyExternals, graph);
 }
 
-Expected<GpuTaskId> AddGpuDepTask(in Name identity, in StringView label, in Span<GpuTaskId> deps, mut GpuTaskGraph graph){
+Expected<GpuTaskId> AddGpuDepTask(const Name identity, const StringView label, const Span<GpuTaskId> deps, mut GpuTaskGraph graph){
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();
@@ -182,7 +182,7 @@ Expected<GpuTaskId> AddGpuDepTask(in Name identity, in StringView label, in Span
     return AddTask(identity, label, deps, emptyUses, emptySets, emptyVersions, emptyExternals, graph);
 }
 
-Expected<GpuTaskId> AddGpuUseTask(in Name identity, in StringView label, in Span<GpuTaskResourceUse> uses, mut GpuTaskGraph graph){
+Expected<GpuTaskId> AddGpuUseTask(const Name identity, const StringView label, const Span<GpuTaskResourceUse> uses, mut GpuTaskGraph graph){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();

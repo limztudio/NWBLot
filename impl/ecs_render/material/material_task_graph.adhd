@@ -31,17 +31,17 @@ b8 OpaqueRegularComputeEmulationGraphTaskPayload::record(mut CommandList command
 }
 
 b8 OpaqueRegularSharedComputeEmulation::record(
-    in DeferredFrameTargets targets,
-    in b8 meshViewSetupReady,
-    in b8 sceneShadingSetupReady,
-    in MeshFrameBindingSnapshot frameBindings,
-    in RegularSharedComputeEmulationGraphPlan plan,
-    in usize drawIndex,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 materialDrawBuffersUploaded,
-    in b8 finishTiming,
-    in SharedComputeEmulationPhase phase,
+    const DeferredFrameTargets targets,
+    const b8 meshViewSetupReady,
+    const b8 sceneShadingSetupReady,
+    const MeshFrameBindingSnapshot frameBindings,
+    const RegularSharedComputeEmulationGraphPlan plan,
+    const usize drawIndex,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 materialDrawBuffersUploaded,
+    const b8 finishTiming,
+    const SharedComputeEmulationPhase phase,
     mut RendererMaterialSystem materialSystem,
     mut Optional<GpuTimingMeasure> opaqueRegularTiming,
     mut CommandList commands

@@ -26,7 +26,7 @@ class CollectionTestPass : IRenderPass{
 
     public CollectionTestPass(mut GraphicsRuntime graphics){}
 
-    public b8 validateResources(in u32 width, in u32 height, in u32 samples)override{
+    public b8 validateResources(const u32 width, const u32 height, const u32 samples)override{
         ++this.validationCount;
         return this.valid;
     }
@@ -39,7 +39,7 @@ class ClampObserverFailure{}
 class ThrowingClampLogger : Utf8LogSink{
     public u32 clampCount = 0u;
 
-    public void receive(in StringView text, in LogType kind)override{
+    public void receive(const StringView text, const LogType kind)override{
         if(text.find("Frame Win32 client size clamped") == usize.max)
             return;
         ++this.clampCount;
@@ -48,7 +48,7 @@ class ThrowingClampLogger : Utf8LogSink{
 }
 
 class LoopLogger : Utf8LogSink{
-    public void receive(in StringView text, in LogType kind)override{
+    public void receive(const StringView text, const LogType kind)override{
         if(kind >= LogType::Warning)
             PrintFrameLog(text);
     }
@@ -59,7 +59,7 @@ class FrameUpdateObserver{
     public u32 callbacks = 0u;
 
     public FrameUpdateObserver(mut Frame target){ this.frame = target; }
-    public b8 update(in f32 delta){
+    public b8 update(const f32 delta){
         ++this.callbacks;
         this.frame.requestQuit();
         return true;
@@ -76,7 +76,7 @@ class ScopedUnfocusedPass : NoCopy{
     private mut IRenderPass m_pass;
     private b8 m_registered;
 
-    public ScopedUnfocusedPass(mut GraphicsRuntime graphics, mut IRenderPass pass, in b8 enabled){
+    public ScopedUnfocusedPass(mut GraphicsRuntime graphics, mut IRenderPass pass, const b8 enabled){
         this.m_graphics = graphics;
         this.m_pass = pass;
         this.m_registered = enabled;
@@ -97,7 +97,7 @@ void DrainQuitMessages(){
     while(RemoveQuitMessage()){}
 }
 
-String NativeFailure(in StringView message, in u32 code){
+String NativeFailure(const StringView message, const u32 code){
     String reason;
     StringAppendFormat(reason, "{}; native_code={}", message, code);
     return reason;
@@ -149,7 +149,7 @@ void CheckRenderPassCollection(mut GraphicsRuntime graphics){
     EXPECT_EQ(RenderPassCount(passes), 1u);
 }
 
-void CheckInactiveLoop(in b8 renderUnfocused){
+void CheckInactiveLoop(const b8 renderUnfocused){
     const GpuDescriptorHeapAbi heapAbi = MakeShaderlessHeapAbi();
     CpuTaskSchedulerConfig cpuTasks = CpuTaskSchedulerConfig();
     cpuTasks.workerCount = 1u;
@@ -185,7 +185,7 @@ void CheckInactiveLoop(in b8 renderUnfocused){
     const u32 mainThread = NativeThreadId();
     TestAtomic<b8> watchdogFired(false);
     TestAtomic<u32> watchdogPostError(0u);
-    JoiningThread watchdog(lambda[in mainThread, in window, mut watchdogFired, mut watchdogPostError](in StopToken stop) -> void{
+    JoiningThread watchdog(lambda[const mainThread, const window, mut watchdogFired, mut watchdogPostError](const StopToken stop) -> void{
         const u64 deadline = TickMilliseconds() + s_FrameTestInactiveLoopWatchdogMS;
         while(!stop.stop_requested() && TickMilliseconds() < deadline)
             SleepMS(s_FrameTestWatchdogPollMS);
@@ -239,13 +239,13 @@ void VerifyFrameWin32Lifecycle_ThrowingClampObserverReleasesNativeClassBeforeLat
         ASSERT_FALSE(before.registered);
         ASSERT_EQ(before.error, s_ClassDoesNotExist);
         const i32 result = InvokeTerminalEntry<ClampObserverFailure>(
-            lambda[in instance, in cpuTasks]() -> i32{
+            lambda[const instance, const cpuTasks]() -> i32{
                 Frame frame(instance, u16.max, u16.max, cpuTasks);
                 if(frame.init())
                     return 0;
                 return 1;
             },
-            lambda[](in ClampObserverFailure failure) -> i32{ return s_FrameTestClampObserverFailure; },
+            lambda[](const ClampObserverFailure failure) -> i32{ return s_FrameTestClampObserverFailure; },
             lambda[]() -> i32{ return s_FrameTestUnexpectedFailure; }
         );
         ASSERT_EQ(result, s_FrameTestClampObserverFailure);

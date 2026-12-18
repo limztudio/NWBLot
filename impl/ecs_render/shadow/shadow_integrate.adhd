@@ -64,10 +64,10 @@ void NwbShadowInstanceOpticsBegin(mut NwbShadowInstanceOptics optics){
 void NwbShadowInstanceIntegrateCrossing(
     mut NwbShadowInstanceOptics optics,
     mut b8 hasAbsorption,
-    in f16 ior,
-    in VectorHalf transmission,
-    in f16 cosI,
-    in f32 t
+    const f16 ior,
+    const VectorHalf transmission,
+    const f16 cosI,
+    const f32 t
 ){
     for(u32 i = 0u; i < optics.crossingCount; ++i){
         if(NwbShadowCrossingMatchesEndpoint(t, optics.crossingT[i]))
@@ -96,7 +96,7 @@ void NwbShadowInstanceIntegrateCrossing(
     }
 }
 
-f32 NwbShadowInstanceChordLength(in NwbShadowInstanceOptics optics){
+f32 NwbShadowInstanceChordLength(const NwbShadowInstanceOptics optics){
     Array<f32, s_ShadowMaxCrossingsPerOccluder> sortedT;
     const u32 crossingCount = Min(optics.crossingCount, s_ShadowMaxCrossingsPerOccluder);
     for(u32 j = 0u; j < crossingCount; ++j)
@@ -121,7 +121,7 @@ f32 NwbShadowInstanceChordLength(in NwbShadowInstanceOptics optics){
     return chordLength;
 }
 
-f16 NwbShadowCosineToRay(in VectorSingle normal, in VectorSingle rayDirection){
+f16 NwbShadowCosineToRay(const VectorSingle normal, const VectorSingle rayDirection){
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
     return cast<f16>(Saturate(
@@ -131,7 +131,7 @@ f16 NwbShadowCosineToRay(in VectorSingle normal, in VectorSingle rayDirection){
     ));
 }
 
-f16 NwbShadowSmoothNormalWeight(in VectorSingle n0, in VectorSingle n1, in VectorSingle n2){
+f16 NwbShadowSmoothNormalWeight(const VectorSingle n0, const VectorSingle n1, const VectorSingle n2){
     const VectorSingle d01 = VectorSingle(n0.xyz, 0.0f) - VectorSingle(n1.xyz, 0.0f);
     const VectorSingle d12 = VectorSingle(n1.xyz, 0.0f) - VectorSingle(n2.xyz, 0.0f);
     const VectorSingle d20 = VectorSingle(n2.xyz, 0.0f) - VectorSingle(n0.xyz, 0.0f);
@@ -141,9 +141,9 @@ f16 NwbShadowSmoothNormalWeight(in VectorSingle n0, in VectorSingle n1, in Vecto
 
 void NwbShadowAccumulateChord(
     mut NwbShadowVisibilityAccumulator acc,
-    in f32 chordLength,
-    in VectorSingle absorptionCoeff,
-    in f16 interfaceTransmittance
+    const f32 chordLength,
+    const VectorSingle absorptionCoeff,
+    const f16 interfaceTransmittance
 ){
     const f16 interfaceWeight = cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chordLength));
     acc.interfaceTransmittance = acc.interfaceTransmittance * Lerp(1.0h, interfaceTransmittance, interfaceWeight);
@@ -152,14 +152,14 @@ void NwbShadowAccumulateChord(
     acc.opticalDepth = f16x3(totalDepth.x, totalDepth.y, totalDepth.z);
 }
 
-void NwbShadowAccumulateInstance(mut NwbShadowVisibilityAccumulator acc, in NwbShadowInstanceOptics optics){
+void NwbShadowAccumulateInstance(mut NwbShadowVisibilityAccumulator acc, const NwbShadowInstanceOptics optics){
     const f32 pairedChord = NwbShadowInstanceChordLength(optics);
     const f32 endpoint = optics.tMin + pairedChord;
     const f32 chordLength = Max(endpoint - optics.tMin, 0.0f);
     NwbShadowAccumulateChord(acc, chordLength, VectorSingle(optics.absorptionCoeff, 0.0f), optics.interfaceTransmittance);
 }
 
-VectorHalf NwbShadowFinalizeVisibility(in NwbShadowVisibilityAccumulator acc){
+VectorHalf NwbShadowFinalizeVisibility(const NwbShadowVisibilityAccumulator acc){
     const VectorHalf transmittance = VectorHalf(acc.transmittance, 0.0h);
     const VectorHalf opticalDepth = Max(VectorHalf(acc.opticalDepth, 0.0h), VectorHalf(0.0h));
     const VectorHalf result = Saturate(transmittance * acc.interfaceTransmittance * Exp(-opticalDepth));

@@ -10,41 +10,41 @@
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::AlignedProbeBytes")]
 extern class AlignedProbeBytes{
-    AlignedProbeBytes(in usize size);
+    AlignedProbeBytes(const usize size);
     ByteAddress data()const;
 };
 
 
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::Address")]
-extern usize ProbeAddress(in ReadAddress ptr);
+extern usize ProbeAddress(const ReadAddress ptr);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::AssumeAligned")]
-extern ByteAddress AssumeProbeAlignment(in ByteAddress ptr);
+extern ByteAddress AssumeProbeAlignment(const ByteAddress ptr);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::AssumeAlignedRead")]
-extern ReadAddress AssumeProbeReadAlignment(in ReadAddress ptr);
+extern ReadAddress AssumeProbeReadAlignment(const ReadAddress ptr);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::BeginWords")]
-extern ByteAddress BeginProbeWords(in ByteAddress ptr, in usize count);
+extern ByteAddress BeginProbeWords(const ByteAddress ptr, const usize count);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::Word")]
-extern mut u64 ProbeWord(in ByteAddress ptr, in usize lane);
+extern mut u64 ProbeWord(const ByteAddress ptr, const usize lane);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::ByteSpan")]
-extern Span<u8> ProbeByteSpan(in ByteAddress ptr, in usize count);
+extern Span<u8> ProbeByteSpan(const ByteAddress ptr, const usize count);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::CopyPacket")]
-extern void CopyProbePacket<const usize Count>(in ByteAddress dst, in ReadAddress src);
+extern void CopyProbePacket<const usize Count>(const ByteAddress dst, const ReadAddress src);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::CompareWords")]
-extern b8 BaselineEqual<const usize Words>(in ByteAddress lhs, in ByteAddress rhs);
+extern b8 BaselineEqual<const usize Words>(const ByteAddress lhs, const ByteAddress rhs);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::TestWordBits")]
-extern b8 CandidateEqual<const usize Words>(in ByteAddress lhs, in ByteAddress rhs);
+extern b8 CandidateEqual<const usize Words>(const ByteAddress lhs, const ByteAddress rhs);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::OpaqueEquality")]
-extern b8 OpaqueProbeEquality(in auto callback, in ByteAddress left, in ByteAddress right);
+extern b8 OpaqueProbeEquality(const auto callback, const ByteAddress left, const ByteAddress right);
 
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::FlushProbeStdout")]
 extern void FlushProbeStdout();
@@ -53,7 +53,7 @@ extern void FlushProbeStdout();
 extern void AbortMemoryProbe();
 
 [cpp_header("<cstring>"), cpp_name("__builtin_memcpy")]
-extern void CopyProbeBytes(in ByteAddress dst, in ReadAddress src, in usize count);
+extern void CopyProbeBytes(const ByteAddress dst, const ReadAddress src, const usize count);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -9,12 +9,12 @@
 
 
 b8 TryRefitEcsInlineMeshShapeInPlace(
-    in ShapeId shapeId,
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in u64 curTopologySig,
+    const ShapeId shapeId,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const u64 curTopologySig,
     mut PhysicsWorld physicsWorld
 ){
     if(
@@ -28,7 +28,7 @@ b8 TryRefitEcsInlineMeshShapeInPlace(
         || meshIndices.size() < 3u
     )
         return false;
-    in Shape curShape = physicsWorld.m_shapes[shapeId.index];
+    const Shape curShape = physicsWorld.m_shapes[shapeId.index];
     if(curShape.type != ShapeType::Mesh)
         return false;
     const u32 slot = curShape.geometryIndex;
@@ -63,19 +63,19 @@ b8 TryRefitEcsInlineMeshShapeInPlace(
 }
 
 b8 ApplyEcsColliderPropertiesInPlace(
-    in ShapeId shapeId,
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<f32x4> chainPoints,
-    in VectorSingle signedScale,
-    in Transform3D localTransform,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in Optional<mut AssetManager> assetManager,
+    const ShapeId shapeId,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<f32x4> chainPoints,
+    const VectorSingle signedScale,
+    const Transform3D localTransform,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut PhysicsWorld physicsWorld,
     mut u64 inOutMeshTopologySig,
@@ -84,7 +84,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
     outMassNeedsUpdate = false;
     if(!physicsWorld.isValidShape(shapeId))
         return false;
-    in Shape curShape = physicsWorld.m_shapes[shapeId.index];
+    const Shape curShape = physicsWorld.m_shapes[shapeId.index];
     const ShapeType curType = curShape.type;
     const u32 curGeomIdx = curShape.geometryIndex;
     const f32x4 curGeom0 = curShape.geom0;
@@ -137,7 +137,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
         const Expected<CylinderShape> cylRes = BuildEcsCylinderShape(entry, signedScale, rotateInLocal);
         if(!cylRes.has_value())
             return false;
-        in CylinderShape cyl = cylRes.value();
+        const CylinderShape cyl = cylRes.value();
         if(
             curType != ShapeType::Cylinder
             || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(cyl.centerRadius))
@@ -152,7 +152,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
         const Expected<ConeShape> coneRes = BuildEcsConeShape(entry, signedScale, rotateInLocal);
         if(!coneRes.has_value())
             return false;
-        in ConeShape cone = coneRes.value();
+        const ConeShape cone = coneRes.value();
         if(
             curType != ShapeType::Cone
             || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(cone.centerRadius))
@@ -167,7 +167,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
         const Expected<TaperedCapsuleShape> tcRes = BuildEcsTaperedCapsuleShape(entry, signedScale);
         if(!tcRes.has_value())
             return false;
-        in TaperedCapsuleShape tc = tcRes.value();
+        const TaperedCapsuleShape tc = tcRes.value();
         if(
             curType != ShapeType::TaperedCapsule
             || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(tc.center1Radius1))
@@ -182,7 +182,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
         const Expected<PlaneShape> plRes = BuildEcsPlaneShape(entry, signedScale);
         if(!plRes.has_value())
             return false;
-        in PlaneShape pl = plRes.value();
+        const PlaneShape pl = plRes.value();
         const VectorSingle nrm = pl.normal();
         const b8 validPlaneNrm = IsFinite(nrm.xyz) && LengthSq(nrm.xyz) > s_NormalizeEpsilonSq && IsFinite(VectorSingle(pl.offset())) && Abs(VectorSingle(pl.offset())).x <= s_HugeCoordinate;
         b8 samePlane = false;
@@ -212,7 +212,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
             const Expected<ChainShape> chainRes = BuildEcsInlineChainShapeWithMaterials(entry, chainPoints, signedScale, mat, assetManager, assetCache);
             if(!chainRes.has_value())
                 return false;
-            in ChainShape newChain = chainRes.value();
+            const ChainShape newChain = chainRes.value();
             b8 chainMatches = (curType == ShapeType::Chain) && (curGeomIdx < cast<u32>(physicsWorld.m_chainShapes.size()));
             if(chainMatches && !EcsChainShapesBitEqual(physicsWorld.m_chainShapes[curGeomIdx], newChain))
                 chainMatches = false;
@@ -227,7 +227,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
         const Expected<SegmentShape> segRes = BuildEcsSegmentShape(entry, signedScale);
         if(!segRes.has_value())
             return false;
-        in SegmentShape seg = segRes.value();
+        const SegmentShape seg = segRes.value();
         if(
             curType != ShapeType::Segment
             || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(seg.point1Radius))
@@ -265,7 +265,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
                 const b8 nonUniform = (scaleDiff.x > 1.0e-5f || scaleDiff.y > 1.0e-5f);
                 const b8 hasNegativeScale = (signedScale.x < 0.0f || signedScale.y < 0.0f || signedScale.z < 0.0f);
                 if(!(hasRot && (nonUniform || hasNegativeScale))){
-                    in HullShape curHull = physicsWorld.m_hullShapes[curGeomIdx];
+                    const HullShape curHull = physicsWorld.m_hullShapes[curGeomIdx];
                     if(curHull.isBox()){
                         const VectorSingle hExt = Max(VectorSingle(entry.halfExtents) * VectorSingle(sx, sy, sz, 0.0f), VectorSingle(1.0e-3f));
                         const f32 hx = hExt.x;
@@ -351,7 +351,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
             );
             if(!hfRes.has_value())
                 return false;
-            in HeightfieldShape newHf = hfRes.value();
+            const HeightfieldShape newHf = hfRes.value();
             b8 hfMatches = (curType == ShapeType::Heightfield) && (curGeomIdx < cast<u32>(physicsWorld.m_heightfieldShapes.size()));
             if(hfMatches && !EcsHeightfieldShapesBitEqual(physicsWorld.m_heightfieldShapes[curGeomIdx], newHf))
                 hfMatches = false;
@@ -427,7 +427,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
             const Expected<SdfShape> sdfRes = BuildEcsSdfShape(entry, meshVertices, meshIndices, signedScale, assetManager);
             if(!sdfRes.has_value())
                 return false;
-            in SdfShape newSdf = sdfRes.value();
+            const SdfShape newSdf = sdfRes.value();
             b8 sdfMatches = (curType == ShapeType::Sdf) && (curGeomIdx < cast<u32>(physicsWorld.m_sdfShapes.size()));
             if(sdfMatches && !EcsSdfShapesBitEqual(physicsWorld.m_sdfShapes[curGeomIdx], newSdf))
                 sdfMatches = false;
@@ -498,19 +498,19 @@ b8 ApplyEcsColliderPropertiesInPlace(
 }
 
 b8 AttachEcsColliderEntryMulti(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<f32x4> chainPoints,
-    in BodyId bodyId,
-    in VectorSingle scale,
-    in Transform3D localTransform,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<f32x4> chainPoints,
+    const BodyId bodyId,
+    const VectorSingle scale,
+    const Transform3D localTransform,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut PhysicsWorld physicsWorld,
     mut Vector<ShapeId> outCreatedShapes

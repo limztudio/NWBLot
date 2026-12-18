@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle PackedSinglePow(in VectorSingle x, in VectorSingle y){
+VectorSingle PackedSinglePow(const VectorSingle x, const VectorSingle y){
     return VectorExp2(VectorMultiply(VectorLog2(x), y));
 }
 

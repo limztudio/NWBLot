@@ -159,6 +159,17 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
             m_cursor.error(prohibitedErr);
             return nullptr;
         }
+        const ParamPassingMode::Enum extraMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
+        if(extraMode == ParamPassingMode::Const || extraMode == ParamPassingMode::Mut){
+            m_cursor.error(allowRefMode
+                ? MStringView("duplicate or conflicting reference qualifier ('const'/'mut') in type")
+                : MStringView("reference qualifier ('const' or 'mut') is not permitted in this type position"));
+            return nullptr;
+        }
+        if(extraMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier){
+            m_cursor.error("'out' is only permitted on callable parameters");
+            return nullptr;
+        }
     }
 
     if(allowAuto && m_cursor.matchIdentifier(KeywordSemantics::s_Auto)){
@@ -215,10 +226,14 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
 
         if(!m_cursor.check(TokenType::RightParen)){
             for(;;){
+                if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+                    m_cursor.error(KeywordSemantics::s_RetiredInError);
+                    return nullptr;
+                }
                 FuncParamType param;
                 param.mode = MatchParamPassingMode(m_cursor);
                 if(param.mode == ParamPassingMode::None){
-                    m_cursor.error("Func parameter must explicitly specify 'in', 'mut', or 'out'");
+                    m_cursor.error("Func parameter must explicitly specify 'const', 'mut', or 'out'");
                     return nullptr;
                 }
 
@@ -279,7 +294,7 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
                 return nullptr;
             }
             if(m_cursor.check(TokenType::Ampersand)){
-                m_cursor.error("C++ reference syntax ('&') is prohibited in adhd; use 'in' or 'mut'");
+                m_cursor.error("C++ reference syntax ('&') is prohibited in adhd; use 'const' or 'mut'");
                 return nullptr;
             }
         }
@@ -473,12 +488,16 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCou
                 }
             }
 
+            if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+                m_cursor.error(KeywordSemantics::s_RetiredInError);
+                return false;
+            }
             param.mode = MatchParamPassingMode(m_cursor);
             if(param.mode == ParamPassingMode::None){
                 if(isExtern)
-                    param.mode = ParamPassingMode::In;
+                    param.mode = ParamPassingMode::Const;
                 else{
-                    m_cursor.error("every parameter in adhd must explicitly specify 'in', 'mut', or 'out'");
+                    m_cursor.error("every parameter in adhd must explicitly specify 'const', 'mut', or 'out'");
                     return false;
                 }
             }
@@ -498,8 +517,8 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCou
                 param.copiesArgument = true;
             }
             if(m_cursor.matchIdentifier(KeywordSemantics::s_Borrow)){
-                if(param.mode != ParamPassingMode::In || (allowAuto && !isExtern)){
-                    m_cursor.error("'borrow' requires an 'in' parameter on a callable declaration");
+                if(param.mode != ParamPassingMode::Const || (allowAuto && !isExtern)){
+                    m_cursor.error("'borrow' requires a 'const' parameter on a callable declaration");
                     return false;
                 }
                 param.retainsBorrow = true;

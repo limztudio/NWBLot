@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ComputeZoneFieldFalloff(in ForceField field, in VectorSingle pos, mut b8 outOutside){
+f32 ComputeZoneFieldFalloff(const ForceField field, const VectorSingle pos, mut b8 outOutside){
     return NwbPhysicsZoneFieldFalloffValues(
         cast<u32>(field.falloffMode),
         field.minDistance,
@@ -21,12 +21,12 @@ f32 ComputeZoneFieldFalloff(in ForceField field, in VectorSingle pos, mut b8 out
 }
 
 b8 IsForceFieldPointOccluded(
-    in PhysicsWorld world,
-    in ForceField field,
-    in VectorSingle hoistedDir,
-    in VectorSingle pos,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId
+    const PhysicsWorld world,
+    const ForceField field,
+    const VectorSingle hoistedDir,
+    const VectorSingle pos,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId
 ){
     if(!field.enableOcclusion)
         return false;
@@ -84,14 +84,14 @@ b8 IsForceFieldPointOccluded(
 }
 
 b8 ComputeForceFieldBodyForceDirectWithGravFlag(
-    in PhysicsWorld world,
-    in BodySim sim,
-    in BodyState state,
-    in ForceField field,
-    in VectorSingle hoistedDir,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 applyWorldGravOverrideSub,
+    const PhysicsWorld world,
+    const BodySim sim,
+    const BodyState state,
+    const ForceField field,
+    const VectorSingle hoistedDir,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 applyWorldGravOverrideSub,
     mut VectorSingle outForce,
     mut VectorSingle outTorque
 ){
@@ -171,13 +171,13 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
 const usize s_BuoyancyParallelThreshold = 64u;
 
 void FlushEnvironmentWakeQueue(mut PhysicsWorld world){
-    in Vector<u32> wakeQueue = world.m_cpuScratch.envWakeQueue;
-    in Vector<f32x4> wakeForces = world.m_cpuScratch.envWakeForces;
-    in Vector<f32x4> wakeTorques = world.m_cpuScratch.envWakeTorques;
+    const Vector<u32> wakeQueue = world.m_cpuScratch.envWakeQueue;
+    const Vector<f32x4> wakeForces = world.m_cpuScratch.envWakeForces;
+    const Vector<f32x4> wakeTorques = world.m_cpuScratch.envWakeTorques;
     for(usize wi = 0u; wi < wakeQueue.size(); ++wi)
         world.wakeBody(world.makeBodyId(wakeQueue[wi]));
     for(usize wi = 0u; wi < wakeQueue.size(); ++wi){
-        in Body wb = world.m_bodies[wakeQueue[wi]];
+        const Body wb = world.m_bodies[wakeQueue[wi]];
         if(wb.alive && wb.setIndex == s_AwakeSetIndex){
             mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[wb.localIndex];
             sim.setForce(sim.force() + VectorSingle(wakeForces[wi]));
@@ -196,7 +196,7 @@ class FluidReconcileScratch{
     public BuoyancySubmersionScratch submersionScratch;
 }
 
-VectorSingle ComputeClosestBoxFaceNormal(in VectorSingle pL, in VectorSingle bMin, in VectorSingle bMax){
+VectorSingle ComputeClosestBoxFaceNormal(const VectorSingle pL, const VectorSingle bMin, const VectorSingle bMax){
     const VectorSingle dNeg = Abs(pL - bMin);
     const VectorSingle dPos = Abs(bMax - pL);
     f32 minD = dPos.y;
@@ -222,7 +222,7 @@ VectorSingle ComputeClosestBoxFaceNormal(in VectorSingle pL, in VectorSingle bMi
     return best;
 }
 
-VectorSingle ComputeFluidSplashNormal(in FluidVolume fluid, in VectorSingle surfNorm, in VectorSingle point, in f32 timeSec){
+VectorSingle ComputeFluidSplashNormal(const FluidVolume fluid, const VectorSingle surfNorm, const VectorSingle point, const f32 timeSec){
     if(fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid())
         return fluid.surfaceNormalAt(point, surfNorm, timeSec);
     if(fluid.shape == FluidVolumeShape::Sphere)
@@ -249,13 +249,13 @@ VectorSingle ComputeFluidSplashNormal(in FluidVolume fluid, in VectorSingle surf
     return fluid.surfaceNormalAt(point, surfNorm, timeSec);
 }
 
-VectorSingle ResolveFluidSampleImpactNormal(in FluidVolume fluid, in VectorSingle surfNorm, in FluidSubmersionResult sub, in f32 timeSec){
+VectorSingle ResolveFluidSampleImpactNormal(const FluidVolume fluid, const VectorSingle surfNorm, const FluidSubmersionResult sub, const f32 timeSec){
     if(sub.hasSurfaceNormal)
         return SafeNormalizeVec3(VectorSingle(sub.surfaceNormal), surfNorm);
     return ComputeFluidSplashNormal(fluid, surfNorm, VectorSingle(sub.centerOfBuoyancy), timeSec);
 }
 
-u64 ComputeFluidStaticEnvSignature(in FluidVolume fluid, in VectorSingle grav){
+u64 ComputeFluidStaticEnvSignature(const FluidVolume fluid, const VectorSingle grav){
     if(!fluid.enabled || fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid() || fluid.shape == FluidVolumeShape::GerstnerOcean || fluid.waveAmplitude != 0.0f)
         return 0u;
     u64 h = PhysicsHashMixU64(cast<u64>(0x243f6a8885a308d3u), cast<u64>(fluid.shape) + 1u);
@@ -285,7 +285,7 @@ u64 ComputeFluidStaticEnvSignature(in FluidVolume fluid, in VectorSingle grav){
     return h;
 }
 
-u64 ComputeSleepingBodyFluidPoseSig(in Body body, in BodySim sim, in BodyState state){
+u64 ComputeSleepingBodyFluidPoseSig(const Body body, const BodySim sim, const BodyState state){
     u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(body.headShapeId));
     h = PhysicsHashMixU64(h, cast<u64>(body.shapeCount));
     h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.position));
@@ -299,10 +299,10 @@ u64 ComputeSleepingBodyFluidPoseSig(in Body body, in BodySim sim, in BodyState s
 }
 
 f32 ComputeFluidSubBudgetWeight(
-    in b8 useSubBudget,
-    in Span<f32> prevClaimed,
-    in u32 bIdx,
-    in f32 subFrac
+    const b8 useSubBudget,
+    const Span<f32> prevClaimed,
+    const u32 bIdx,
+    const f32 subFrac
 ){
     if(!useSubBudget || bIdx >= prevClaimed.size())
         return 1.0f;
@@ -313,25 +313,25 @@ f32 ComputeFluidSubBudgetWeight(
 }
 
 void TryWakeFluidSleepingBody(
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in f32 tol,
-    in b8 collectWokenSamples,
-    in b8 trustPreparedCache,
-    in u64 staticSig,
-    in Body body,
-    in BodySim sSim,
-    in BodyState sSt,
-    in u32 bIdx,
-    in PhysicsWorld world,
-    in u32 fluidIndex,
-    in b8 useSubBudget,
-    in Span<f32> prevClaimed,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const f32 tol,
+    const b8 collectWokenSamples,
+    const b8 trustPreparedCache,
+    const u64 staticSig,
+    const Body body,
+    const BodySim sSim,
+    const BodyState sSt,
+    const u32 bIdx,
+    const PhysicsWorld world,
+    const u32 fluidIndex,
+    const b8 useSubBudget,
+    const Span<f32> prevClaimed,
     mut BuoyancySubmersionScratch scratch,
     mut Vector<u32> wakeQueue,
     mut Vector<f32x4> wakeForces,
@@ -393,7 +393,7 @@ void TryWakeFluidSleepingBody(
 }
 
 void FlushAndCompactAwakeEnvironmentCandidates(
-    in usize preAwakeCount,
+    const usize preAwakeCount,
     mut PhysicsWorld world,
     mut usize outWorkCount
 ){
@@ -411,21 +411,21 @@ void FlushAndCompactAwakeEnvironmentCandidates(
 }
 
 void PrepareFluidEnvironmentCandidatesInternal(
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in Aabb3D queryBox,
-    in b8 useBroadphase,
-    in b8 collectWokenSamples,
-    in b8 useSettledSleepCache,
-    in b8 trustPreparedCache,
-    in u32 fluidIndex,
-    in b8 useSubBudget,
-    in Span<f32> prevClaimed,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const Aabb3D queryBox,
+    const b8 useBroadphase,
+    const b8 collectWokenSamples,
+    const b8 useSettledSleepCache,
+    const b8 trustPreparedCache,
+    const u32 fluidIndex,
+    const b8 useSubBudget,
+    const Span<f32> prevClaimed,
     mut PhysicsWorld world,
     mut BuoyancySubmersionScratch scratch,
     mut Vector<FluidCandidateSample> outWokenSamples,
@@ -473,13 +473,13 @@ void PrepareFluidEnvironmentCandidatesInternal(
         usize preAwakeCount = 0u;
         for(usize ci = 0u; ci < candCount; ++ci){
             const u32 bIdx = world.m_cpuScratch.envCandidateBodies[ci];
-            in Body b = world.m_bodies[bIdx];
+            const Body b = world.m_bodies[bIdx];
             if(b.setIndex == s_AwakeSetIndex){
                 world.m_cpuScratch.envCandidateBodies[preAwakeCount] = bIdx;
                 ++preAwakeCount;
             }
             else if(b.setIndex > s_AwakeSetIndex){
-                in SolverSet ss = world.m_solverSets[b.setIndex];
+                const SolverSet ss = world.m_solverSets[b.setIndex];
                 TryWakeFluidSleepingBody(
                     fluid,
                     surfNorm,
@@ -515,9 +515,9 @@ void PrepareFluidEnvironmentCandidatesInternal(
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     for(usize sIdx = cast<usize>(s_AwakeSetIndex) + 1u; sIdx < world.m_solverSets.size(); ++sIdx){
-        in SolverSet ss = world.m_solverSets[sIdx];
+        const SolverSet ss = world.m_solverSets[sIdx];
         for(usize li = 0u; li < ss.sims.size(); ++li){
-            in BodySim sSim = ss.sims[li];
+            const BodySim sSim = ss.sims[li];
             const u32 bIdx = sSim.bodyId;
             TryWakeFluidSleepingBody(
                 fluid,
@@ -553,13 +553,13 @@ void PrepareFluidEnvironmentCandidatesInternal(
 }
 
 void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
-    in ForceField field,
-    in VectorSingle hoistedDir,
-    in f32 timeSec,
-    in f32 invDt,
-    in Aabb3D queryBox,
-    in b8 useBroadphase,
-    in u32 gravEpoch,
+    const ForceField field,
+    const VectorSingle hoistedDir,
+    const f32 timeSec,
+    const f32 invDt,
+    const Aabb3D queryBox,
+    const b8 useBroadphase,
+    const u32 gravEpoch,
     mut PhysicsWorld world,
     mut Vector<u32> gravStamps,
     mut usize outWorkCount
@@ -586,7 +586,7 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
         usize preAwakeCount = 0u;
         for(usize ci = 0u; ci < candCount; ++ci){
             const u32 bIdx = world.m_cpuScratch.envCandidateBodies[ci];
-            in Body b = world.m_bodies[bIdx];
+            const Body b = world.m_bodies[bIdx];
             if(b.setIndex == s_AwakeSetIndex){
                 world.m_cpuScratch.envCandidateBodies[preAwakeCount] = bIdx;
                 ++preAwakeCount;
@@ -597,7 +597,7 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
                     subWorldGrav = true;
                 VectorSingle wf(0.0f);
                 VectorSingle wt(0.0f);
-                in SolverSet ss = world.m_solverSets[b.setIndex];
+                const SolverSet ss = world.m_solverSets[b.setIndex];
                 if(ComputeForceFieldBodyForceDirectWithGravFlag(world, ss.sims[b.localIndex], ss.states[b.localIndex], field, hoistedDir, timeSec, invDt, subWorldGrav, wf, wt)){
                     if(subWorldGrav)
                         gravStamps[bIdx] = gravEpoch;
@@ -613,7 +613,7 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     for(usize sIdx = cast<usize>(s_AwakeSetIndex) + 1u; sIdx < world.m_solverSets.size(); ++sIdx){
-        in SolverSet ss = world.m_solverSets[sIdx];
+        const SolverSet ss = world.m_solverSets[sIdx];
         for(usize li = 0u; li < ss.sims.size(); ++li){
             const u32 bIdx = ss.sims[li].bodyId;
             b8 subWorldGrav = false;
@@ -634,13 +634,13 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
     outWorkCount = origAwakeCount;
 }
 
-void InjectFluidDynamicWaveDisturbancesFromSamples(mut FluidVolume fluid, in Span<FluidCandidateSample> samples){
+void InjectFluidDynamicWaveDisturbancesFromSamples(mut FluidVolume fluid, const Span<FluidCandidateSample> samples){
     const f32 impScale = Max(0.0f, fluid.waveImpulseScale);
     if(impScale <= 0.0f)
         return;
     const f32 maxDelta = Max(0.25f, fluid.waveMaxAmplitude) * 8.0f;
     for(usize si = 0u; si < samples.size(); ++si){
-        in FluidCandidateSample s = samples[si];
+        const FluidCandidateSample s = samples[si];
         if(!s.bodyId.valid() || s.submergedFraction <= 1.0e-5f || s.impactSpeed <= 0.05f)
             continue;
         const f32 radius = Max(fluid.waveGridCellSize * 1.25f, 0.35f + s.submergedFraction * 0.65f);
@@ -649,7 +649,7 @@ void InjectFluidDynamicWaveDisturbancesFromSamples(mut FluidVolume fluid, in Spa
     }
 }
 
-void StepFluidDynamicWaveGridFromSamples(mut FluidVolume fluid, in Span<FluidCandidateSample> samples, in f32 dt){
+void StepFluidDynamicWaveGridFromSamples(mut FluidVolume fluid, const Span<FluidCandidateSample> samples, const f32 dt){
     if(!fluid.hasDynamicWaveGrid() || !IsPositivePhysicsTimeStep(dt))
         return;
     InjectFluidDynamicWaveDisturbancesFromSamples(fluid, samples);
@@ -657,12 +657,12 @@ void StepFluidDynamicWaveGridFromSamples(mut FluidVolume fluid, in Span<FluidCan
 }
 
 void ReconcileFluidImmersionRecords(
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in u32 fluidIndex,
-    in f32 timeSec,
-    in f32 splashThreshold,
-    in Span<FluidCandidateSample> samples,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const u32 fluidIndex,
+    const f32 timeSec,
+    const f32 splashThreshold,
+    const Span<FluidCandidateSample> samples,
     mut Vector<FluidImmersionRecord> immersionState,
     mut Vector<FluidSplashEvent> outEvents,
     mut FluidReconcileScratch reconcileScratch
@@ -674,7 +674,7 @@ void ReconcileFluidImmersionRecords(
     if(useLookupMap){
         reconcileScratch.recordLookup.clear();
         for(usize ri = 0u; ri < prevCount; ++ri){
-            in FluidImmersionRecord rec = immersionState[ri];
+            const FluidImmersionRecord rec = immersionState[ri];
             if(rec.fluidIndex == fluidIndex){
                 const u64 recKey = (cast<u64>(rec.bodyId.index) << 32u) | cast<u64>(rec.bodyId.generation);
                 reconcileScratch.recordLookup.try_emplace(recKey, ri);
@@ -683,7 +683,7 @@ void ReconcileFluidImmersionRecords(
     }
 
     for(usize si = 0u; si < samples.size(); ++si){
-        in FluidCandidateSample sample = samples[si];
+        const FluidCandidateSample sample = samples[si];
         if(!sample.bodyId.valid() || sample.submergedFraction <= 1.0e-5f)
             continue;
         VectorSingle evNormal(sample.localSurfNorm);
@@ -698,7 +698,7 @@ void ReconcileFluidImmersionRecords(
         }
         else{
             for(usize ri = 0u; ri < prevCount; ++ri){
-                in FluidImmersionRecord rec = immersionState[ri];
+                const FluidImmersionRecord rec = immersionState[ri];
                 if(rec.fluidIndex == fluidIndex && rec.bodyId.index == sample.bodyId.index && rec.bodyId.generation == sample.bodyId.generation){
                     matchIdx = ri;
                     break;
@@ -752,7 +752,7 @@ void ReconcileFluidImmersionRecords(
     usize writeIdx = 0u;
     for(usize ri = 0u; ri < immersionState.size(); ++ri){
         if(ri < prevCount && immersionState[ri].fluidIndex == fluidIndex && reconcileScratch.seenPrev[ri] == 0u){
-            in FluidImmersionRecord exRec = immersionState[ri];
+            const FluidImmersionRecord exRec = immersionState[ri];
             FluidSplashEvent exitEv;
             exitEv.type = FluidSplashEventType::ExitedFluid;
             exitEv.bodyId = exRec.bodyId;
@@ -772,15 +772,15 @@ void ReconcileFluidImmersionRecords(
 }
 
 void AccumulateFluidClaimedSubmersion(
-    in Span<FluidCandidateSample> samples,
-    in b8 useSubBudget,
+    const Span<FluidCandidateSample> samples,
+    const b8 useSubBudget,
     mut Vector<f32> ioBodyClaimedSubmersion,
     mut Vector<u32> ioBodyClaimedDirtyIndices
 ){
     if(!useSubBudget)
         return;
     for(usize i = 0u; i < samples.size(); ++i){
-        in FluidCandidateSample cs = samples[i];
+        const FluidCandidateSample cs = samples[i];
         if(cs.bodyId.valid() && cs.submergedFraction > 1.0e-5f){
             const usize idx = cast<usize>(cs.bodyId.index);
             if(idx < ioBodyClaimedSubmersion.size()){
@@ -793,18 +793,18 @@ void AccumulateFluidClaimedSubmersion(
 }
 
 void ApplyFluidSampleForAwakeBody(
-    in PhysicsWorld worldRef,
-    in FluidVolume fluidRef,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 trustPreparedCache,
-    in b8 useSubBudget,
-    in Span<f32> prevClaimed,
-    in BodyState st,
+    const PhysicsWorld worldRef,
+    const FluidVolume fluidRef,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 trustPreparedCache,
+    const b8 useSubBudget,
+    const Span<f32> prevClaimed,
+    const BodyState st,
     mut BodySim sim,
     mut BuoyancySubmersionScratch scratch,
     mut FluidCandidateSample cs
@@ -833,18 +833,18 @@ void ApplyFluidSampleForAwakeBody(
 }
 
 void ApplyFluidVolumeAndSampleRange(
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 useBroadphase,
-    in b8 trustPreparedCache,
-    in usize workCount,
-    in b8 useSubBudget,
-    in Span<f32> prevClaimed,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 useBroadphase,
+    const b8 trustPreparedCache,
+    const usize workCount,
+    const b8 useSubBudget,
+    const Span<f32> prevClaimed,
     mut PhysicsWorld world,
     mut BuoyancySubmersionScratch scratch,
     mut Vector<FluidCandidateSample> outSamples
@@ -860,18 +860,18 @@ void ApplyFluidVolumeAndSampleRange(
     }
 }
 
-void AppendPrecomputedWokenSamples(in Vector<FluidCandidateSample> wokenSamples, mut Vector<FluidCandidateSample> outSamples){
+void AppendPrecomputedWokenSamples(const Vector<FluidCandidateSample> wokenSamples, mut Vector<FluidCandidateSample> outSamples){
     for(usize i = 0u; i < wokenSamples.size(); ++i)
         outSamples.push_back(wokenSamples[i]);
 }
 
 void PrepareFluidStepCandidates(
-    in u32 fluidIndex,
-    in VectorSingle surfNorm,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 useSubBudget,
-    in Span<f32> prevClaimedSpan,
+    const u32 fluidIndex,
+    const VectorSingle surfNorm,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 useSubBudget,
+    const Span<f32> prevClaimedSpan,
     mut PhysicsWorld world,
     mut FluidVolume fluid,
     mut FluidReconcileScratch reconcileScratch,
@@ -896,12 +896,12 @@ void PrepareFluidStepCandidates(
 }
 
 void FinalizeFluidStepSamplesAndEvents(
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in u32 fluidIndex,
-    in f32 timeSec,
-    in f32 splashThreshold,
-    in b8 useSubBudget,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const u32 fluidIndex,
+    const f32 timeSec,
+    const f32 splashThreshold,
+    const b8 useSubBudget,
     mut Vector<f32> ioBodyClaimedSubmersion,
     mut Vector<u32> ioBodyClaimedDirtyIndices,
     mut Vector<FluidCandidateSample> scratchSamples,
@@ -925,11 +925,11 @@ void FinalizeFluidStepSamplesAndEvents(
 }
 
 void StepFluidVolumeWithEventsBudget(
-    in u32 fluidIndex,
-    in f32 timeSec,
-    in f32 dt,
-    in f32 splashThreshold,
-    in b8 useSubBudget,
+    const u32 fluidIndex,
+    const f32 timeSec,
+    const f32 dt,
+    const f32 splashThreshold,
+    const b8 useSubBudget,
     mut PhysicsWorld world,
     mut FluidVolume fluid,
     mut Vector<f32> ioBodyClaimedSubmersion,
@@ -986,10 +986,10 @@ void StepFluidVolumeWithEventsBudget(
 }
 
 void StepFluidVolumeWithEvents(
-    in u32 fluidIndex,
-    in f32 timeSec,
-    in f32 dt,
-    in f32 splashThreshold,
+    const u32 fluidIndex,
+    const f32 timeSec,
+    const f32 dt,
+    const f32 splashThreshold,
     mut PhysicsWorld world,
     mut FluidVolume fluid,
     mut Vector<FluidCandidateSample> scratchSamples,
@@ -1002,7 +1002,7 @@ void StepFluidVolumeWithEvents(
     StepFluidVolumeWithEventsBudget(fluidIndex, timeSec, dt, splashThreshold, false, world, fluid, dummyClaimed, dummyDirty, scratchSamples, immersionState, outEvents, reconcileScratch);
 }
 
-Aabb3D ComputeForceFieldObbAabb(in ForceField field){
+Aabb3D ComputeForceFieldObbAabb(const ForceField field){
     const VectorSingle c = VectorSingle(field.obbCenter, 0.0f);
     const VectorSingle r = SafeNormalizeQuat(VectorSingle(field.obbRotation));
     const VectorSingle he = Max(VectorSingle(field.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
@@ -1013,7 +1013,7 @@ Aabb3D ComputeForceFieldObbAabb(in ForceField field){
     return Aabb3D(c - wHe, c + wHe);
 }
 
-b8 ResolveForceFieldDirectionAndQueryBox(in ForceField field, mut VectorSingle outHoistedDir, mut Aabb3D outQueryBox){
+b8 ResolveForceFieldDirectionAndQueryBox(const ForceField field, mut VectorSingle outHoistedDir, mut Aabb3D outQueryBox){
     outHoistedDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     if(field.type == ForceFieldType::GlobalGravity || field.type == ForceFieldType::LocalGravityOverride)
         outHoistedDir = SafeNormalizeVec3(VectorSingle(field.originOrDirection), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
@@ -1095,13 +1095,13 @@ b8 ResolveForceFieldDirectionAndQueryBox(in ForceField field, mut VectorSingle o
 }
 
 void ApplyForceFieldRangeWithGravStamps(
-    in ForceField field,
-    in VectorSingle hoistedDir,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 useBroadphase,
-    in usize workCount,
-    in u32 gravEpoch,
+    const ForceField field,
+    const VectorSingle hoistedDir,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 useBroadphase,
+    const usize workCount,
+    const u32 gravEpoch,
     mut PhysicsWorld world,
     mut Vector<u32> gravStamps
 ){
@@ -1128,10 +1128,10 @@ void ApplyForceFieldRangeWithGravStamps(
 }
 
 void ApplyForceFieldInternal(
-    in ForceField field,
-    in f32 timeSec,
-    in f32 dt,
-    in u32 gravEpoch,
+    const ForceField field,
+    const f32 timeSec,
+    const f32 dt,
+    const u32 gravEpoch,
     mut PhysicsWorld world,
     mut Vector<u32> gravStamps
 ){
@@ -1188,14 +1188,14 @@ u32 ResetWorldForceFieldGravityOverrideEpoch(mut PhysicsWorld world){
     return BumpEnvSingleFieldGravEpoch(world);
 }
 
-void ApplyForceField(mut PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt){
+void ApplyForceField(mut PhysicsWorld world, const ForceField field, const f32 timeSec, const f32 dt){
     u32 epoch = 0u;
     if(field.type == ForceFieldType::LocalGravityOverride)
         epoch = BumpEnvSingleFieldGravEpoch(world);
     ApplyForceFieldInternal(field, timeSec, dt, epoch, world, world.m_cpuScratch.envSingleFieldGravStamps);
 }
 
-void ApplyForceFieldEpoch(mut PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt, in u32 gravEpoch){
+void ApplyForceFieldEpoch(mut PhysicsWorld world, const ForceField field, const f32 timeSec, const f32 dt, const u32 gravEpoch){
     u32 effEpoch = 0u;
     if(field.type == ForceFieldType::LocalGravityOverride)
         effEpoch = gravEpoch;
@@ -1203,29 +1203,29 @@ void ApplyForceFieldEpoch(mut PhysicsWorld world, in ForceField field, in f32 ti
 }
 
 b8 ApplyFluidVolumeToSingleBodyPrepared(
-    in BodyId bodyId,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in VectorSingle grav,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 trustPreparedCache,
+    const BodyId bodyId,
+    const FluidVolume fluid,
+    const VectorSingle surfNorm,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const VectorSingle grav,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 trustPreparedCache,
     mut PhysicsWorld world,
     mut BuoyancySubmersionScratch scratch
 ){
     if(!fluid.enabled || invDt <= 0.0f || !world.isValidBody(bodyId))
         return false;
     const u32 bIdx = bodyId.index;
-    in Body b = world.m_bodies[bIdx];
+    const Body b = world.m_bodies[bIdx];
     if(!b.alive || b.type != BodyType::Dynamic || b.setIndex >= world.m_solverSets.size())
         return false;
     if(!BodyMatchesFilter(world, bIdx, fluid.filter))
         return false;
 
-    in BodySim sSim = world.m_solverSets[b.setIndex].sims[b.localIndex];
-    in BodyState sSt = world.m_solverSets[b.setIndex].states[b.localIndex];
+    const BodySim sSim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+    const BodyState sSt = world.m_solverSets[b.setIndex].states[b.localIndex];
     VectorSingle f(0.0f);
     VectorSingle t(0.0f);
     FluidSubmersionResult sub;
@@ -1242,7 +1242,7 @@ b8 ApplyFluidVolumeToSingleBodyPrepared(
         world.wakeBody(bodyId);
     }
 
-    in Body bAfter = world.m_bodies[bIdx];
+    const Body bAfter = world.m_bodies[bIdx];
     if(bAfter.alive && bAfter.setIndex == s_AwakeSetIndex){
         mut BodySim aSim = world.m_solverSets[s_AwakeSetIndex].sims[bAfter.localIndex];
         aSim.setForce(aSim.force() + f);
@@ -1253,22 +1253,22 @@ b8 ApplyFluidVolumeToSingleBodyPrepared(
 
 b8 ApplyForceFieldToSingleBodyPrepared(
     mut PhysicsWorld world,
-    in BodyId bodyId,
-    in ForceField field,
-    in VectorSingle hoistedDir,
-    in f32 timeSec,
-    in f32 invDt,
-    in b8 applyWorldGravOverrideSub
+    const BodyId bodyId,
+    const ForceField field,
+    const VectorSingle hoistedDir,
+    const f32 timeSec,
+    const f32 invDt,
+    const b8 applyWorldGravOverrideSub
 ){
     if(!field.enabled || invDt <= 0.0f || !world.isValidBody(bodyId))
         return false;
     const u32 bIdx = bodyId.index;
-    in Body b = world.m_bodies[bIdx];
+    const Body b = world.m_bodies[bIdx];
     if(!b.alive || b.type != BodyType::Dynamic || b.setIndex >= world.m_solverSets.size())
         return false;
 
-    in BodySim sSim = world.m_solverSets[b.setIndex].sims[b.localIndex];
-    in BodyState sSt = world.m_solverSets[b.setIndex].states[b.localIndex];
+    const BodySim sSim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+    const BodyState sSt = world.m_solverSets[b.setIndex].states[b.localIndex];
     VectorSingle f(0.0f);
     VectorSingle t(0.0f);
     if(!ComputeForceFieldBodyForceDirectWithGravFlag(world, sSim, sSt, field, hoistedDir, timeSec, invDt, applyWorldGravOverrideSub, f, t))
@@ -1277,7 +1277,7 @@ b8 ApplyForceFieldToSingleBodyPrepared(
     if(b.setIndex != s_AwakeSetIndex)
         world.wakeBody(bodyId);
 
-    in Body bAfter = world.m_bodies[bIdx];
+    const Body bAfter = world.m_bodies[bIdx];
     if(bAfter.alive && bAfter.setIndex == s_AwakeSetIndex){
         mut BodySim aSim = world.m_solverSets[s_AwakeSetIndex].sims[bAfter.localIndex];
         aSim.setForce(aSim.force() + f);
@@ -1324,21 +1324,21 @@ class PhysicsEnvironment{
         return this.m_gravOverrideEpoch;
     }
 
-    public void finalizeSnapshotRestore(in Span<FluidImmersionRecord> immersions){
+    public void finalizeSnapshotRestore(const Span<FluidImmersionRecord> immersions){
         this.resetTracking();
         this.m_immersionState.reserve(immersions.size());
         for(usize i = 0u; i < immersions.size(); ++i)
             this.m_immersionState.push_back(immersions[i]);
     }
 
-    public void remapWorldIndex(in u16 targetWorldIndex){
+    public void remapWorldIndex(const u16 targetWorldIndex){
         for(usize i = 0u; i < this.m_immersionState.size(); ++i){
             if(this.m_immersionState[i].bodyId.valid())
                 this.m_immersionState[i].bodyId.worldIndex = targetWorldIndex;
         }
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         const VectorSingle d(negDelta, 0.0f);
         for(usize i = 0u; i < this.fluids.size(); ++i)
             this.fluids[i].shiftOrigin(d);
@@ -1365,7 +1365,7 @@ class PhysicsEnvironment{
         const u32 activeFluidCount = cast<u32>(this.fluids.size());
         usize writeIdx = 0u;
         for(usize i = 0u; i < this.m_immersionState.size(); ++i){
-            in FluidImmersionRecord rec = this.m_immersionState[i];
+            const FluidImmersionRecord rec = this.m_immersionState[i];
             if(rec.fluidIndex >= activeFluidCount){
                 FluidSplashEvent exitEv;
                 exitEv.type = FluidSplashEventType::ExitedFluid;
@@ -1385,7 +1385,7 @@ class PhysicsEnvironment{
         this.m_immersionState.resize(writeIdx);
     }
 
-    public void disturbSingleFluidAndEmitSplash(in usize fluidIdx, in VectorSingle worldPos, in VectorSingle velocity, in f32 radius, in f32 mass, in f32 dt){
+    public void disturbSingleFluidAndEmitSplash(const usize fluidIdx, const VectorSingle worldPos, const VectorSingle velocity, const f32 radius, const f32 mass, const f32 dt){
         if(fluidIdx >= this.fluids.size() || !IsPositivePhysicsTimeStep(dt))
             return;
         mut FluidVolume fl = this.fluids[fluidIdx];
@@ -1421,14 +1421,14 @@ class PhysicsEnvironment{
         }
     }
 
-    public void disturbFluidAndEmitSplash(in VectorSingle worldPos, in VectorSingle velocity, in f32 radius, in f32 mass, in f32 dt){
+    public void disturbFluidAndEmitSplash(const VectorSingle worldPos, const VectorSingle velocity, const f32 radius, const f32 mass, const f32 dt){
         if(this.fluids.empty() || !IsPositivePhysicsTimeStep(dt))
             return;
         for(usize fi = 0u; fi < this.fluids.size(); ++fi)
             this.disturbSingleFluidAndEmitSplash(fi, worldPos, velocity, radius, mass, dt);
     }
 
-    private void prepareFluidStepPriorityOrderAndBudget(in usize bodyCount, mut b8 outUseBudget){
+    private void prepareFluidStepPriorityOrderAndBudget(const usize bodyCount, mut b8 outUseBudget){
         const usize fluidCount = this.fluids.size();
         outUseBudget = (fluidCount > 1u);
         this.m_sortedFluidOrder.resize(fluidCount);
@@ -1460,7 +1460,7 @@ class PhysicsEnvironment{
         }
     }
 
-    public void step(mut PhysicsWorld world, in f32 dt){
+    public void step(mut PhysicsWorld world, const f32 dt){
         this.stepSplashEvents.clear();
         if(!IsPositivePhysicsTimeStep(dt))
             return;

@@ -75,7 +75,7 @@ class MeshSoftwareBvhParentBuildState{
         this.identity = s_NameNone;
     }
 
-    public MeshSoftwareBvhParentBuildState(in BufferHandle inBuffer, in Name inIdentity){
+    public MeshSoftwareBvhParentBuildState(const BufferHandle inBuffer, const Name inIdentity){
         this.buffer = inBuffer;
         this.identity = inIdentity;
     }
@@ -93,7 +93,7 @@ class MeshBlasGraphState{
         this.nativeBuildsBlas = false;
     }
 
-    public MeshBlasGraphState(in Name inMeshName, in RayTracingAccelStructHandle inBlas, in b8 inBackingFresh, in b8 inNativeBuildsBlas){
+    public MeshBlasGraphState(const Name inMeshName, const RayTracingAccelStructHandle inBlas, const b8 inBackingFresh, const b8 inNativeBuildsBlas){
         this.meshName = inMeshName;
         this.blas = inBlas;
         this.backingFresh = inBackingFresh;
@@ -168,7 +168,7 @@ void ForEachMeshSourceBindingSlot<BindingHandler>(mut forward BindingHandler han
     handler(cast<i32>(s_ShaderMeshBindingMeshletPrimitiveIndices), true);
 }
 
-b8 AcceptObjectGeometryCacheWrite(mut MeshResources mesh, in RuntimeMeshBuffers sourceBuffers, in ObjectGeometryCacheSnapshot expected, in b8 runtimeMesh){
+b8 AcceptObjectGeometryCacheWrite(mut MeshResources mesh, const RuntimeMeshBuffers sourceBuffers, const ObjectGeometryCacheSnapshot expected, const b8 runtimeMesh){
     mut ObjectGeometryCacheState cache = mesh.objectGeometryCache;
     if(!expected.valid() || cache.buffer != expected.buffer)
         return false;
@@ -190,11 +190,11 @@ b8 AcceptObjectGeometryCacheWrite(mut MeshResources mesh, in RuntimeMeshBuffers 
     );
 }
 
-b8 IsStorageBufferGeometryHeapHandle(in GpuDescriptorHandle handle){
+b8 IsStorageBufferGeometryHeapHandle(const GpuDescriptorHandle handle){
     return handle.valid() && handle.descriptorClass() == GpuDescriptorClass::StorageBuffer;
 }
 
-b8 GeometryHeapHandlesReady(in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
+b8 GeometryHeapHandlesReady(const Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
     return IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingPosition])
         && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingNormal])
         && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingTangent])
@@ -209,7 +209,7 @@ b8 GeometryHeapHandlesReady(in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGe
     ;
 }
 
-b8 MatchesMeshRayTracingSnapshotIdentity(in MeshRayTracingResourceSnapshot lhs, in MeshRayTracingResourceSnapshot rhs){
+b8 MatchesMeshRayTracingSnapshotIdentity(const MeshRayTracingResourceSnapshot lhs, const MeshRayTracingResourceSnapshot rhs){
     return
         lhs.meshName == rhs.meshName
         && lhs.positionBuffer == rhs.positionBuffer
@@ -235,7 +235,7 @@ b8 MatchesMeshRayTracingSnapshotIdentity(in MeshRayTracingResourceSnapshot lhs, 
     ;
 }
 
-void AppendLightSpaceSceneBuffers(in MeshRayTracingResourceSnapshot meshResources, in b8 includeCsgBuffers, mut Vector<BufferHandle> outBuffers){
+void AppendLightSpaceSceneBuffers(const MeshRayTracingResourceSnapshot meshResources, const b8 includeCsgBuffers, mut Vector<BufferHandle> outBuffers){
     outBuffers.push_back(meshResources.positionBuffer);
     outBuffers.push_back(meshResources.triangleIndexBuffer);
     outBuffers.push_back(meshResources.attributeBuffer);
@@ -251,8 +251,8 @@ void AppendLightSpaceSceneBuffers(in MeshRayTracingResourceSnapshot meshResource
     }
 }
 
-ObjectGeometryCacheSnapshot CaptureObjectGeometryCache(in MeshResources mesh){
-    in ObjectGeometryCacheState cache = mesh.objectGeometryCache;
+ObjectGeometryCacheSnapshot CaptureObjectGeometryCache(const MeshResources mesh){
+    const ObjectGeometryCacheState cache = mesh.objectGeometryCache;
     ObjectGeometryCacheSnapshot snapshot;
     snapshot.buffer = cache.buffer;
     snapshot.decoderPipeline = cache.decoderPipeline;
@@ -265,7 +265,7 @@ ObjectGeometryCacheSnapshot CaptureObjectGeometryCache(in MeshResources mesh){
     return snapshot;
 }
 
-in BufferHandle MeshSourceBuffer(in MeshResources mesh, in u32 bindingSlot){
+const BufferHandle MeshSourceBuffer(const MeshResources mesh, const u32 bindingSlot){
     switch(bindingSlot){
     case s_ShaderMeshBindingPosition: return mesh.buffers.positionBuffer;
     case s_ShaderMeshBindingNormal: return mesh.buffers.normalBuffer;

@@ -28,15 +28,15 @@ class NwbRefractionCapturedEntryAssociation{
 }
 
 NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
-    in NwbMeshViewBuffer view,
-    in NwbRayTraceMaterialContextSlots materialContext,
-    in u32 certifiedInstanceIndex,
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in NwbRefractionEntry entry,
-    in VectorSingle camera,
-    in f32 entryDistance,
-    in f32 associationTolerance
+    const NwbMeshViewBuffer view,
+    const NwbRayTraceMaterialContextSlots materialContext,
+    const u32 certifiedInstanceIndex,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const NwbRefractionEntry entry,
+    const VectorSingle camera,
+    const f32 entryDistance,
+    const f32 associationTolerance
 ){
     NwbRefractionCapturedEntryAssociation result;
 #if NWB_RT_CSG_ENABLED
@@ -63,8 +63,8 @@ NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
 }
 
 VectorSingle NwbRefractionExitNormal(
-    in NwbRayTraceGeometryHit geometry,
-    in GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes
+    const NwbRayTraceGeometryHit geometry,
+    const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes
 ){
 #if NWB_RT_CSG_ENABLED || NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
     if(geometry.cutter != s_ShaderCsgRayInvalidIndex)

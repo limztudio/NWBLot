@@ -14,7 +14,7 @@
 
 
 type OsServiceHook = Func<128u, void()>;
-type OsSessionHook = Func<128u, void(in TextInputSessionToken)>;
+type OsSessionHook = Func<128u, void(const TextInputSessionToken)>;
 type ClipboardChannelEnum = ClipboardChannel;
 type ClipboardAdmissionEnum = ClipboardAdmission;
 type TextInputAdmissionEnum = TextInputAdmission;
@@ -29,11 +29,11 @@ class SelectionTextInput : QueuedTextInputService{
     public SelectionTextInput(mut HeapStorage storage){}
     public TextInputCapabilities capabilities()const override{ return FullTestTextInputCapabilities(); }
 
-    public TextInputAdmission sendCommit(in TextInputSessionToken token, in StringView text){ return this.emitCommit(token, text); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret){ return this.emitPreedit(token, text, anchor, caret); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret, in b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret, in b8 visible, in Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
-    public TextInputAdmission sendDeletion(in TextInputSessionToken token, in usize before, in usize after, in u64 revision, in TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
+    public TextInputAdmission sendCommit(const TextInputSessionToken token, const StringView text){ return this.emitCommit(token, text); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret){ return this.emitPreedit(token, text, anchor, caret); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
+    public TextInputAdmission sendDeletion(const TextInputSessionToken token, const usize before, const usize after, const u64 revision, const TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
 }
 
 class FakeClipboardService : QueuedClipboardService{
@@ -46,8 +46,8 @@ class FakeClipboardService : QueuedClipboardService{
     public usize m_writeCount = 0u;
     private ClipboardRequestToken m_nativeToken;
 
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
-    public void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView input)override{
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
+    public void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView input)override{
         this.m_nativeToken = token;
         if(operation == ClipboardOperation::ReadText){
             ++this.m_readCount;
@@ -67,7 +67,7 @@ class FakeClipboardService : QueuedClipboardService{
                 TerminateInvariant();
         }
     }
-    public void cancelNativeRequest(in ClipboardRequestToken token)override{
+    public void cancelNativeRequest(const ClipboardRequestToken token)override{
         if(this.m_nativeToken == token)
             this.m_nativeToken = ClipboardRequestToken();
     }
@@ -84,15 +84,15 @@ class DelayedClipboardService : QueuedClipboardService{
     public usize m_startCount = 0u;
     public usize m_cancelCount = 0u;
 
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
-    public b8 deliver(in ClipboardRequestToken token, in ClipboardStatus status){ return this.deliver(token, status, ""); }
-    public b8 deliver(in ClipboardRequestToken token, in ClipboardStatus status, in StringView text){
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
+    public b8 deliver(const ClipboardRequestToken token, const ClipboardStatus status){ return this.deliver(token, status, ""); }
+    public b8 deliver(const ClipboardRequestToken token, const ClipboardStatus status, const StringView text){
         const b8 completed = this.completeNativeRequest(token, status, text);
         if(completed && token == this.m_nativeToken)
             this.m_nativeToken = ClipboardRequestToken();
         return completed;
     }
-    public void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView text)override{
+    public void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView text)override{
         this.m_nativeToken = token;
         this.m_nativeOperation = operation;
         this.m_startedText.assign(text);
@@ -100,7 +100,7 @@ class DelayedClipboardService : QueuedClipboardService{
         if(this.m_onStart)
             this.m_onStart();
     }
-    public void cancelNativeRequest(in ClipboardRequestToken token)override{
+    public void cancelNativeRequest(const ClipboardRequestToken token)override{
         ++this.m_cancelCount;
         if(this.m_nativeToken == token)
             this.m_nativeToken = ClipboardRequestToken();
@@ -112,11 +112,11 @@ class DelayedClipboardService : QueuedClipboardService{
 class FakeTextInputService : QueuedTextInputService{
     public FakeTextInputService(mut HeapStorage storage){}
 
-    public TextInputAdmission sendCommit(in TextInputSessionToken token, in StringView text){ return this.emitCommit(token, text); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret){ return this.emitPreedit(token, text, anchor, caret); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret, in b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
-    public TextInputAdmission sendPreedit(in TextInputSessionToken token, in StringView text, in usize anchor, in usize caret, in b8 visible, in Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
-    public TextInputAdmission sendDeletion(in TextInputSessionToken token, in usize before, in usize after, in u64 revision, in TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
+    public TextInputAdmission sendCommit(const TextInputSessionToken token, const StringView text){ return this.emitCommit(token, text); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret){ return this.emitPreedit(token, text, anchor, caret); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
+    public TextInputAdmission sendDeletion(const TextInputSessionToken token, const usize before, const usize after, const u64 revision, const TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
 
     public String m_nativeSurrounding;
     public OsServiceHook m_onStart;
@@ -134,30 +134,30 @@ class FakeTextInputService : QueuedTextInputService{
             return FullTestTextInputCapabilities();
         return TextInputCapabilities();
     }
-    public b8 sendCancel(in TextInputSessionToken token, in TextInputCancelReason reason){ return this.cancelSession(token, reason); }
+    public b8 sendCancel(const TextInputSessionToken token, const TextInputCancelReason reason){ return this.cancelSession(token, reason); }
     public StringView currentText()const{ return this.surroundingText(); }
     public usize currentCaretByte()const{ return this.surroundingCaretByte(); }
     public TextInputRect currentRectangle()const{ return this.caretRect(); }
-    public TextInputAdmission startNativeSession(in TextInputSessionToken token, in TextInputSessionDesc desc)override{
+    public TextInputAdmission startNativeSession(const TextInputSessionToken token, const TextInputSessionDesc desc)override{
         this.m_nativeToken = token;
         this.m_nativeSurrounding.assign(desc.surrounding);
         if(this.m_onStart)
             this.m_onStart();
         return this.m_startAdmission;
     }
-    public void endNativeSession(in TextInputSessionToken token)override{
+    public void endNativeSession(const TextInputSessionToken token)override{
         EXPECT_FALSE(this.activeSession().valid());
         this.m_nativeToken = TextInputSessionToken();
         ++this.m_endCount;
         if(this.m_onEnd)
             this.m_onEnd(token);
     }
-    public TextInputAdmission updateNativeCaret(in TextInputRect rectangle)override{
+    public TextInputAdmission updateNativeCaret(const TextInputRect rectangle)override{
         if(this.m_onCaret)
             this.m_onCaret();
         return TextInputAdmission::Accepted;
     }
-    public void updateNativeSurrounding(in StringView text, in usize anchor, in usize caret, in u64 revision, in TextInputChangeCause cause)override{
+    public void updateNativeSurrounding(const StringView text, const usize anchor, const usize caret, const u64 revision, const TextInputChangeCause cause)override{
         this.m_nativeSurrounding.assign(text);
         this.m_nativeCause = cause;
         if(this.m_onSurrounding)
@@ -229,8 +229,8 @@ class ClipboardTextTestContext{
 
 class EncodedCodePointBuffer{
     private EncodedOsCodePoint m_bytes;
-    public Expected<usize, TextInputAdmission> encode(in u32 codePoint){ return EncodeOsTextInputCodePoint(codePoint, this.m_bytes); }
-    public StringView view(in usize length)const{ return EncodedBytesView(this.m_bytes, length); }
+    public Expected<usize, TextInputAdmission> encode(const u32 codePoint){ return EncodeOsTextInputCodePoint(codePoint, this.m_bytes); }
+    public StringView view(const usize length)const{ return EncodedBytesView(this.m_bytes, length); }
 }
 
 class UnsupportedClipboardContext{
@@ -248,10 +248,10 @@ class UnsupportedClipboardContext{
     public b8 hasService()const{ return this.service.valid(); }
 
     public ClipboardCompletion completion = ClipboardCompletion();
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const{ return this.service.deref().capabilities(channel); }
-    public Expected<ClipboardRequestToken, ClipboardAdmission> requestWriteText(in ClipboardChannel channel, in StringView text){ return this.service.deref().requestWriteText(channel, text); }
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const{ return this.service.deref().capabilities(channel); }
+    public Expected<ClipboardRequestToken, ClipboardAdmission> requestWriteText(const ClipboardChannel channel, const StringView text){ return this.service.deref().requestWriteText(channel, text); }
     public b8 pump(){ return this.service.deref().pump(); }
-    public ClipboardPollResult poll(in ClipboardRequestToken token){ return this.service.deref().poll(token, this.completion); }
+    public ClipboardPollResult poll(const ClipboardRequestToken token){ return this.service.deref().poll(token, this.completion); }
 }
 
 class UnsupportedTextInputContext{
@@ -269,7 +269,7 @@ class UnsupportedTextInputContext{
     public b8 hasService()const{ return this.service.valid(); }
 
     public TextInputCapabilities capabilities()const{ return this.service.deref().capabilities(); }
-    public b8 setFocused(in b8 focused){ return this.service.deref().setFocused(focused); }
+    public b8 setFocused(const b8 focused){ return this.service.deref().setFocused(focused); }
     public Expected<TextInputSessionToken, TextInputAdmission> beginEmpty(){ return this.service.deref().begin(TextInputSessionDesc()); }
 }
 
@@ -277,7 +277,7 @@ class UnsupportedTextInputContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TextInputSessionDesc MakeSessionDesc(in StringView text, in usize anchor, in usize caret){
+TextInputSessionDesc MakeSessionDesc(const StringView text, const usize anchor, const usize caret){
     return TextInputSessionDesc(TextInputRect(), text, anchor, caret);
 }
 
@@ -285,9 +285,9 @@ TextInputDeletionBasis MakeInvalidDeletionBasis(){ return cast<TextInputDeletion
 
 TextInputChangeCause MakeInvalidChangeCause(){ return cast<TextInputChangeCause>(255u); }
 
-void FillGlobalString(mut String target, in usize count, in u8 byteValue){ target.assign(count, cast<u8>(byteValue)); }
+void FillGlobalString(mut String target, const usize count, const u8 byteValue){ target.assign(count, cast<u8>(byteValue)); }
 
-void AssignGlobalString(mut String target, in StringView value){ target.assign(value); }
+void AssignGlobalString(mut String target, const StringView value){ target.assign(value); }
 
 void VerifyTextInputSelection_ReverseSelectionHasTheSameOuterByteLimits(){
     SelectionTextInputContext ctx = SelectionTextInputContext();
@@ -435,7 +435,7 @@ void VerifyClipboard_CanceledNativeCompletionCannotReachNewRequest(){
     ASSERT_TRUE(oldAdmission.has_value());
     const ClipboardRequestToken old = oldAdmission.value();
     ClipboardRequestToken current = ClipboardRequestToken();
-    ctx.service.m_onRead = lambda[mut ctx, in old, mut current]() -> void{
+    ctx.service.m_onRead = lambda[mut ctx, const old, mut current]() -> void{
         EXPECT_TRUE(ctx.service.cancel(old));
         const auto currentAdmission = ctx.service.requestReadText(ClipboardChannel::Clipboard);
         ASSERT_TRUE(currentAdmission.has_value());
@@ -500,7 +500,7 @@ void VerifyClipboard_AdmissionBoundsOutstandingRequestsAndText(){
     const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> queueFullRead = ctx.service.requestReadText(ClipboardChannel::Clipboard);
     ASSERT_FALSE(queueFullRead.has_value());
     EXPECT_EQ(queueFullRead.error(), ClipboardAdmission::QueueFull);
-    for(in ClipboardRequestToken token : tokens){
+    for(const ClipboardRequestToken token : tokens){
         ASSERT_TRUE(ctx.service.cancel(token));
     }
     const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> invalidAdmission = ctx.service.requestWriteText(ClipboardChannel::Clipboard, StringView("a\0b", 3u));
@@ -522,7 +522,7 @@ void VerifyClipboard_WrongThreadCallsNeverTouchRequestStorage(){
     const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> tokenAdmission = ctx.service.requestReadText(ClipboardChannel::Clipboard);
     ASSERT_TRUE(tokenAdmission.has_value());
     const ClipboardRequestToken token = tokenAdmission.value();
-    JoiningThread worker = JoiningThread(lambda[mut ctx, in token]() -> void{
+    JoiningThread worker = JoiningThread(lambda[mut ctx, const token]() -> void{
         EXPECT_FALSE(ctx.service.isOwnerThread());
         const auto wrongThreadRead = ctx.service.requestReadText(ClipboardChannel::Clipboard);
         ASSERT_FALSE(wrongThreadRead.has_value());
@@ -592,7 +592,7 @@ void VerifyClipboardAsync_CancellationInvalidatesTokenBeforeReentrantNativeClean
     ASSERT_TRUE(ctx.service.pump());
     ClipboardRequestToken replacement = ClipboardRequestToken();
     b8 observedCancellation = false;
-    ctx.service.m_onCancel = lambda[mut ctx, in old, mut replacement, mut observedCancellation]() -> void{
+    ctx.service.m_onCancel = lambda[mut ctx, const old, mut replacement, mut observedCancellation]() -> void{
         if(observedCancellation)
             return;
         observedCancellation = true;
@@ -623,7 +623,7 @@ void VerifyClipboardAsync_ReentrantStartCancellationDefersNewGenerationToNextPum
     ASSERT_TRUE(oldAdmission.has_value());
     const ClipboardRequestToken old = oldAdmission.value();
     ClipboardRequestToken replacement = ClipboardRequestToken();
-    ctx.service.m_onStart = lambda[mut ctx, in old, mut replacement]() -> void{
+    ctx.service.m_onStart = lambda[mut ctx, const old, mut replacement]() -> void{
         if(ctx.service.m_nativeToken != old)
             return;
         ASSERT_TRUE(ctx.service.cancel(old));
@@ -681,7 +681,7 @@ void VerifyClipboardText_Utf8RejectsMalformedUnicodeAndEmbeddedNull(){
     invalid.push_back("\xF4\x90\x80\x80");
     invalid.push_back("\xF0\x9F");
     invalid.push_back(StringView("before\0after", 12u));
-    for(in StringView text : invalid){
+    for(const StringView text : invalid){
         EXPECT_EQ(ValidateClipboardUtf8Text(text), ClipboardStatus::InvalidText);
     }
 }
@@ -986,7 +986,7 @@ void VerifyTextInput_CancellationInvalidatesBeforeNativeCleanupAndRejectsReentry
     const Expected<TextInputSessionToken, TextInputAdmissionEnum> tokenAdmission = ctx.service.begin(TextInputSessionDesc());
     ASSERT_TRUE(tokenAdmission.has_value());
     const TextInputSessionToken token = tokenAdmission.value();
-    ctx.service.m_onEnd = lambda[mut ctx, in token](in TextInputSessionToken ended) -> void{
+    ctx.service.m_onEnd = lambda[mut ctx, const token](const TextInputSessionToken ended) -> void{
         EXPECT_EQ(ended, token);
         EXPECT_EQ(ctx.service.sendCommit(ended, "reentrant late"), TextInputAdmission::InvalidSession);
         const auto busyBegin = ctx.service.begin(TextInputSessionDesc());
@@ -1026,7 +1026,7 @@ void VerifyTextInput_WrongThreadCannotMutateOrPollOwnerSession(){
     const Expected<TextInputSessionToken, TextInputAdmissionEnum> tokenAdmission = ctx.service.begin(TextInputSessionDesc());
     ASSERT_TRUE(tokenAdmission.has_value());
     const TextInputSessionToken token = tokenAdmission.value();
-    JoiningThread worker = JoiningThread(lambda[mut ctx, in token]() -> void{
+    JoiningThread worker = JoiningThread(lambda[mut ctx, const token]() -> void{
         TextInputEvent threadEvent = TextInputEvent();
         EXPECT_FALSE(ctx.service.isOwnerThread());
         EXPECT_FALSE(ctx.service.activeSession().valid());
@@ -1067,7 +1067,7 @@ void VerifyTextInput_ReentrantNativeCaretCancellationReturnsFailureAndRetainsTer
     const Expected<TextInputSessionToken, TextInputAdmissionEnum> tokenAdmission = ctx.service.begin(TextInputSessionDesc());
     ASSERT_TRUE(tokenAdmission.has_value());
     const TextInputSessionToken token = tokenAdmission.value();
-    ctx.service.m_onCaret = lambda[mut ctx, in token]() -> void{
+    ctx.service.m_onCaret = lambda[mut ctx, const token]() -> void{
         EXPECT_TRUE(ctx.service.sendCancel(token, TextInputCancelReason::NativeFailure));
     };
     EXPECT_EQ(ctx.service.updateCaret(token, TextInputRect(20, 30, 2, 18)), TextInputAdmission::NativeFailure);
@@ -1083,7 +1083,7 @@ void VerifyTextInput_ReentrantNativeSurroundingCancellationReturnsFailureAndReta
     const Expected<TextInputSessionToken, TextInputAdmissionEnum> tokenAdmission = ctx.service.begin(TextInputSessionDesc());
     ASSERT_TRUE(tokenAdmission.has_value());
     const TextInputSessionToken token = tokenAdmission.value();
-    ctx.service.m_onSurrounding = lambda[mut ctx, in token]() -> void{
+    ctx.service.m_onSurrounding = lambda[mut ctx, const token]() -> void{
         EXPECT_TRUE(ctx.service.sendCancel(token, TextInputCancelReason::NativeFailure));
     };
     EXPECT_EQ(ctx.service.updateSurrounding(token, "replacement", 2u, 4u), TextInputAdmission::NativeFailure);
@@ -1127,7 +1127,7 @@ void VerifyTextInputText_BoundariesUseBytesForBmpAndSupplementaryScalars(){
     validIndices.push_back(1u);
     validIndices.push_back(4u);
     validIndices.push_back(8u);
-    for(in usize index : validIndices){
+    for(const usize index : validIndices){
         EXPECT_TRUE(IsUtf8ScalarBoundary(text, index));
     }
 
@@ -1138,7 +1138,7 @@ void VerifyTextInputText_BoundariesUseBytesForBmpAndSupplementaryScalars(){
     invalidIndices.push_back(6u);
     invalidIndices.push_back(7u);
     invalidIndices.push_back(9u);
-    for(in usize index : invalidIndices){
+    for(const usize index : invalidIndices){
         EXPECT_FALSE(IsUtf8ScalarBoundary(text, index));
     }
 }

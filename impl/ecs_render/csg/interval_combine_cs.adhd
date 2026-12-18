@@ -32,19 +32,19 @@ class NwbCsgClippedInterval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x2u NwbCsgIntervalCombineFrameExtent(in u32 csgContextHeapSlot){
+u32x2u NwbCsgIntervalCombineFrameExtent(const u32 csgContextHeapSlot){
     const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalCount.getDimensions();
     return u32x2u(dims.x, dims.y);
 }
 
-u32 NwbCsgIntervalCombineIdReceiverIndex(in u32 id){
+u32 NwbCsgIntervalCombineIdReceiverIndex(const u32 id){
     const u32 receiverBits = id & s_ShaderCsgReceiverIndexMask;
     if(receiverBits == 0u)
         return s_ShaderCsgInvalidReceiverIndex;
     return receiverBits - 1u;
 }
 
-u32 NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(in u32 spanFlags){
+u32 NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(const u32 spanFlags){
     u32 flags = 0u;
     if((spanFlags & s_ShaderCsgReceiverSpanAmbiguousFlag) != 0u)
         flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
@@ -56,8 +56,8 @@ u32 NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(in u32 spanFlags){
 }
 
 void NwbCsgIntervalCombineInsertEntry<const u32 capacity>(
-    in NwbCsgRemovedIntervalCandidate candidate,
-    in u32 removedIntervalLayerCount,
+    const NwbCsgRemovedIntervalCandidate candidate,
+    const u32 removedIntervalLayerCount,
     mut Array<NwbCsgRemovedIntervalCandidate, capacity> entries,
     mut u32 inOutRemovedIntervalCount,
     mut u32 inOutFlags
@@ -85,20 +85,20 @@ void NwbCsgIntervalCombineInsertEntry<const u32 capacity>(
     }
 }
 
-b8 NwbCsgIntervalCombineBackCapVisible(in f32 spanEnterLinearDepth, in f32 spanExitLinearDepth, in f32 cutterExitLinearDepth, in f16x4 backCapNormal){
+b8 NwbCsgIntervalCombineBackCapVisible(const f32 spanEnterLinearDepth, const f32 spanExitLinearDepth, const f32 cutterExitLinearDepth, const f16x4 backCapNormal){
     return backCapNormal.w > 0.0h
         && cutterExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon >= spanEnterLinearDepth
         && cutterExitLinearDepth <= spanExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon;
 }
 
 void NwbCsgIntervalCombineAppendUnionFromPeel<const u32 capacity>(
-    in f32 spanEnterLinearDepth,
-    in f32 spanExitLinearDepth,
-    in u32 spanIndex,
-    in u32 firstInterval,
-    in u32 lastInterval,
-    in u32 removedIntervalLayerCount,
-    in Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
+    const f32 spanEnterLinearDepth,
+    const f32 spanExitLinearDepth,
+    const u32 spanIndex,
+    const u32 firstInterval,
+    const u32 lastInterval,
+    const u32 removedIntervalLayerCount,
+    const Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
     mut Array<NwbCsgRemovedIntervalCandidate, capacity> entries,
     mut u32 inOutRemovedIntervalCount,
     mut u32 inOutFlags
@@ -119,13 +119,13 @@ void NwbCsgIntervalCombineAppendUnionFromPeel<const u32 capacity>(
 }
 
 void NwbCsgIntervalCombineClipSpanFromPeel<const u32 capacity>(
-    in u32 spanReceiverIndex,
-    in f32 spanEnterLinearDepth,
-    in f32 spanExitLinearDepth,
-    in u32 spanIndex,
-    in u32 intervalLayerCount,
-    in u32 removedIntervalLayerCount,
-    in Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
+    const u32 spanReceiverIndex,
+    const f32 spanEnterLinearDepth,
+    const f32 spanExitLinearDepth,
+    const u32 spanIndex,
+    const u32 intervalLayerCount,
+    const u32 removedIntervalLayerCount,
+    const Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
     mut Array<NwbCsgRemovedIntervalCandidate, capacity> entries,
     mut u32 inOutRemovedIntervalCount,
     mut u32 inOutFlags
@@ -185,14 +185,14 @@ void NwbCsgIntervalCombineStoreEntry(
     mut GpuRWTexture2DArray<f32x4> removedIntervalDepthTex,
     mut GpuRWTexture2DArray<f32x4> removedIntervalCapNormalTex,
     mut GpuRWTexture2DArray<u32x4> removedIntervalDataTex,
-    in u32x3u texel,
-    in u32 spanReceiverIndex,
-    in f32 spanEnterLinearDepth,
-    in f32 spanExitLinearDepth,
-    in u32 spanIndex,
-    in u32 firstInterval,
-    in u32 lastInterval,
-    in Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries
+    const u32x3u texel,
+    const u32 spanReceiverIndex,
+    const f32 spanEnterLinearDepth,
+    const f32 spanExitLinearDepth,
+    const u32 spanIndex,
+    const u32 firstInterval,
+    const u32 lastInterval,
+    const Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries
 ){
     const NwbCsgIntervalPeelEntry firstEntry = peelEntries[firstInterval];
     const NwbCsgIntervalPeelEntry lastEntry = peelEntries[lastInterval];
@@ -210,14 +210,14 @@ void NwbCsgIntervalCombineStoreEntry(
 }
 
 void NwbCsgIntervalCombineSingleSpanDirect(
-    in CsgClipContextSlots csgSlots,
-    in u32x2u pixel,
-    in u32 receiverIndex,
-    in f32 enterDepth,
-    in f32 exitDepth,
-    in u32 loadedIntervalCount,
-    in Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
-    in u32 initialFlags
+    const CsgClipContextSlots csgSlots,
+    const u32x2u pixel,
+    const u32 receiverIndex,
+    const f32 enterDepth,
+    const f32 exitDepth,
+    const u32 loadedIntervalCount,
+    const Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries,
+    const u32 initialFlags
 ){
     const u32 removedIntervalLayerCount = Min(csgSlots.removedIntervalDepth.getDimensions().z, s_ShaderCsgRemovedIntervalLayerCount);
     Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgPeelLayerCount> entries;
@@ -279,9 +279,9 @@ void NwbCsgIntervalCombineSingleSpanDirect(
 }
 
 void NwbCsgReceiverSpanPairEventsToArray(
-    in u32 spanLayerCount,
-    in Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
-    in u32 eventCount,
+    const u32 spanLayerCount,
+    const Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
+    const u32 eventCount,
     mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> outSpans,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
@@ -338,15 +338,15 @@ void NwbCsgReceiverSpanPairEventsToArray(
 }
 
 void NwbCsgFusedCombineGeneral(
-    in CsgIntervalDispatchPushConstants push,
-    in u32 csgContextHeapSlot,
-    in CsgClipContextSlots csgSlots,
-    in DeferredBindlessResourceSlots resources,
-    in u32x2u pixel,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in u32 eventCount,
-    in u32 initialSpanFlags
+    const CsgIntervalDispatchPushConstants push,
+    const u32 csgContextHeapSlot,
+    const CsgClipContextSlots csgSlots,
+    const DeferredBindlessResourceSlots resources,
+    const u32x2u pixel,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const u32 eventCount,
+    const u32 initialSpanFlags
 ){
     GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
     const GpuRWTexture2DArray<u32x2u> eventDataTex = resources.csgReceiverEventData;
@@ -494,7 +494,7 @@ void NwbCsgFusedCombineGeneral(
 [shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
 class CsgIntervalCombinePipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
-    public void compute(in CsgIntervalDispatchPushConstants push){
+    public void compute(const CsgIntervalDispatchPushConstants push){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 frameWidth = NwbCsgIntervalPeelFrameWidth(push);
         const u32 frameHeight = NwbCsgIntervalPeelFrameHeight(push);

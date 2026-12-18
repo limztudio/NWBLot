@@ -24,7 +24,7 @@ void ReportPaintQuadInvalidColor(){
     error("PaintSystem: paint quad color is invalid");
 }
 
-void ReservePaintVectorGeometric<T>(in usize required, mut Vector<T> vec){
+void ReservePaintVectorGeometric<T>(const usize required, mut Vector<T> vec){
     if(required <= vec.capacity())
         return;
     const usize cap = vec.capacity();
@@ -34,7 +34,7 @@ void ReservePaintVectorGeometric<T>(in usize required, mut Vector<T> vec){
     vec.reserve(grown);
 }
 
-Color PremultiplyPaintColor(in Color color){
+Color PremultiplyPaintColor(const Color color){
     if(color.a == 1.0f)
         return color;
     const VectorSingle premul = VectorSingle(color.r, color.g, color.b, 1.0f) * VectorSingle(color.a);
@@ -42,8 +42,8 @@ Color PremultiplyPaintColor(in Color color){
 }
 
 void ReservePaintSnapshot(
-    in usize quadCount,
-    in usize clipDepth,
+    const usize quadCount,
+    const usize clipDepth,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -63,7 +63,7 @@ void ReservePaintSnapshot(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-PaintClipEntry ComputeIntersectedPaintClipEntry(in PaintClipEntry parent, in Rect clip){
+PaintClipEntry ComputeIntersectedPaintClipEntry(const PaintClipEntry parent, const Rect clip){
     PaintClipEntry next;
     if(parent.rect.width < 0.0f || parent.rect.height < 0.0f || clip.width < 0.0f || clip.height < 0.0f)
         return next;
@@ -93,7 +93,7 @@ PaintClipEntry ComputeIntersectedPaintClipEntry(in PaintClipEntry parent, in Rec
     return next;
 }
 
-void PushPaintClipValidatedParent(in b8 recording, in Rect clip, mut Vector<PaintClipEntry> clips){
+void PushPaintClipValidatedParent(const b8 recording, const Rect clip, mut Vector<PaintClipEntry> clips){
     if(!recording){
         ReportPaintClipRecordingOff();
         return;
@@ -102,9 +102,9 @@ void PushPaintClipValidatedParent(in b8 recording, in Rect clip, mut Vector<Pain
 }
 
 b8 PopPaintClip(
-    in b8 recording,
-    in usize overlayDepth,
-    in Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
+    const b8 recording,
+    const usize overlayDepth,
+    const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
     mut Vector<PaintClipEntry> clips
 ){
     if(!recording){
@@ -118,9 +118,9 @@ b8 PopPaintClip(
 }
 
 b8 BeginPaintOverlay(
-    in b8 recording,
-    in u32 layer,
-    in DisplayMetrics display,
+    const b8 recording,
+    const u32 layer,
+    const DisplayMetrics display,
     mut Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
     mut usize inOutOverlayDepth,
     mut u32 inOutLayer,
@@ -143,8 +143,8 @@ b8 BeginPaintOverlay(
 }
 
 b8 EndPaintOverlay(
-    in b8 recording,
-    in Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
+    const b8 recording,
+    const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
     mut usize inOutOverlayDepth,
     mut u32 outLayer,
     mut Vector<PaintClipEntry> clips
@@ -157,13 +157,13 @@ b8 EndPaintOverlay(
     return true;
 }
 
-Rect ScaleAxisAlignedPaintRect(in PaintTransform2D xf, in Rect rectangle){
+Rect ScaleAxisAlignedPaintRect(const PaintTransform2D xf, const Rect rectangle){
     return Rect(rectangle.x * xf.m00 + xf.tx, rectangle.y * xf.m11 + xf.ty, rectangle.width * xf.m00, rectangle.height * xf.m11);
 }
 
 void TransformPaintRectQuad(
-    in PaintTransform2D xf,
-    in Rect rectangle,
+    const PaintTransform2D xf,
+    const Rect rectangle,
     mut Point outP00,
     mut Point outP10,
     mut Point outP11,
@@ -177,7 +177,7 @@ void TransformPaintRectQuad(
     outP11 = Point(outP10.x + ey.x, outP10.y + ey.y);
 }
 
-b8 IntersectsPaintClipQuadBounds(in PaintClipEntry clipEntry, in Point p00, in Point p10, in Point p11, in Point p01){
+b8 IntersectsPaintClipQuadBounds(const PaintClipEntry clipEntry, const Point p00, const Point p10, const Point p11, const Point p01){
     const VectorSingle qV0(p00.x, p00.y, p10.x, p10.y);
     const VectorSingle qV1(p11.x, p11.y, p01.x, p01.y);
     if(!IsFinite(qV0) || !IsFinite(qV1))
@@ -189,7 +189,7 @@ b8 IntersectsPaintClipQuadBounds(in PaintClipEntry clipEntry, in Point p00, in P
     return qMax.x > clipEntry.rect.x && qMax.y > clipEntry.rect.y && qMin.x < clipEntry.right && qMin.y < clipEntry.bottom;
 }
 
-b8 IntersectsPaintClipQuad(in PaintClipEntry clipEntry, in Point p00, in Point p10, in Point p11, in Point p01){
+b8 IntersectsPaintClipQuad(const PaintClipEntry clipEntry, const Point p00, const Point p10, const Point p11, const Point p01){
     if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy))
         return false;
     return IntersectsPaintClipQuadBounds(clipEntry, p00, p10, p11, p01);
@@ -200,16 +200,16 @@ b8 IntersectsPaintClipQuad(in PaintClipEntry clipEntry, in Point p00, in Point p
 
 
 usize AppendPaintCommand(
-    in PaintClipEntry clipEntry,
-    in u32 firstIndex,
-    in u32 indexCount,
-    in u32 layer,
-    in PaintMaterial material,
-    in u32 glyphPageIndex,
-    in u32 sdfPageIndex,
-    in u32 sdfChannel,
-    in u32 textureImageIndex,
-    in u32 effectIndex,
+    const PaintClipEntry clipEntry,
+    const u32 firstIndex,
+    const u32 indexCount,
+    const u32 layer,
+    const PaintMaterial material,
+    const u32 glyphPageIndex,
+    const u32 sdfPageIndex,
+    const u32 sdfChannel,
+    const u32 textureImageIndex,
+    const u32 effectIndex,
     mut Vector<DrawCommand> commands,
     mut b8 inOutCommandsOrdered,
     mut b8 inOutCommandsStrictlyDescending
@@ -218,7 +218,7 @@ usize AppendPaintCommand(
         return usize.max;
     if(!commands.empty()){
         const usize lastIndex = commands.size() - 1u;
-        in DrawCommand previous = commands[lastIndex];
+        const DrawCommand previous = commands[lastIndex];
         const b8 sameMaterial =
             previous.material == material
             && (
@@ -268,18 +268,18 @@ usize AppendPaintCommand(
 }
 
 void EmitPaintQuadValidated(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Rect rectangle,
-    in Rect uv,
-    in Color color,
-    in PaintMaterial material,
-    in u32 layer,
-    in u32 glyphPageIndex,
-    in u32 sdfPageIndex,
-    in u32 sdfChannel,
-    in u32 textureImageIndex,
-    in u32 effectIndex,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Rect rectangle,
+    const Rect uv,
+    const Color color,
+    const PaintMaterial material,
+    const u32 layer,
+    const u32 glyphPageIndex,
+    const u32 sdfPageIndex,
+    const u32 sdfChannel,
+    const u32 textureImageIndex,
+    const u32 effectIndex,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -361,21 +361,21 @@ void EmitPaintQuadValidated(
 
 
 void EmitPaintTransformedQuad(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Point p00,
-    in Point p10,
-    in Point p11,
-    in Point p01,
-    in Rect uv,
-    in Color color,
-    in PaintMaterial material,
-    in u32 layer,
-    in u32 glyphPageIndex,
-    in u32 sdfPageIndex,
-    in u32 sdfChannel,
-    in u32 textureImageIndex,
-    in u32 effectIndex,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Point p00,
+    const Point p10,
+    const Point p11,
+    const Point p01,
+    const Rect uv,
+    const Color color,
+    const PaintMaterial material,
+    const u32 layer,
+    const u32 glyphPageIndex,
+    const u32 sdfPageIndex,
+    const u32 sdfChannel,
+    const u32 textureImageIndex,
+    const u32 effectIndex,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -431,12 +431,12 @@ void EmitPaintTransformedQuad(
 }
 
 void EmitPaintFilledConvexPolygon(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<Point> points,
-    in Color color,
-    in f32 aaWidth,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<Point> points,
+    const Color color,
+    const f32 aaWidth,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -456,11 +456,11 @@ void EmitPaintFilledConvexPolygon(
     f64 signedArea2 = 0.0;
     b8 allValidEdges = true;
     for(usize i = 0u; i < pointCount; ++i){
-        in Point p0 = points[i];
+        const Point p0 = points[i];
         usize nextIdx = i + 1u;
         if(nextIdx == pointCount)
             nextIdx = 0u;
-        in Point p1 = points[nextIdx];
+        const Point p1 = points[nextIdx];
         if(i + 1u < pointCount && !IsFinite(VectorSingle(p1.x, p1.y, 0.0f, 0.0f).xy))
             return;
         const VectorSingle pv(p0.x, p0.y, 0.0f, 0.0f);
@@ -524,14 +524,14 @@ void EmitPaintFilledConvexPolygon(
         const u32 outerBase = cast<u32>(vertices.size());
         usize i = 0u;
         while(i + 4u <= pointCount){
-            in Point a0 = points[i];
-            in Point a1 = points[i + 1u];
-            in Point a2 = points[i + 2u];
-            in Point a3 = points[i + 3u];
+            const Point a0 = points[i];
+            const Point a1 = points[i + 1u];
+            const Point a2 = points[i + 2u];
+            const Point a3 = points[i + 3u];
             usize n3 = i + 4u;
             if(n3 == pointCount)
                 n3 = 0u;
-            in Point b3 = points[n3];
+            const Point b3 = points[n3];
             const VectorSingle p0x(a0.x, a1.x, a2.x, a3.x);
             const VectorSingle p0y(a0.y, a1.y, a2.y, a3.y);
             const VectorSingle p1x(a1.x, a2.x, a3.x, b3.x);
@@ -545,11 +545,11 @@ void EmitPaintFilledConvexPolygon(
             const Array<f32, 4u> nyA(ny4.x, ny4.y, ny4.z, ny4.w);
             for(u32 k = 0u; k < 4u; ++k){
                 const usize ei = i + cast<usize>(k);
-                in Point p0 = points[ei];
+                const Point p0 = points[ei];
                 usize nextIdx = ei + 1u;
                 if(nextIdx == pointCount)
                     nextIdx = 0u;
-                in Point p1 = points[nextIdx];
+                const Point p1 = points[nextIdx];
                 const f32 nx = nxA[k];
                 const f32 ny = nyA[k];
                 const u32 idx0 = coreBase + cast<u32>(ei);
@@ -569,11 +569,11 @@ void EmitPaintFilledConvexPolygon(
             i += 4u;
         }
         while(i < pointCount){
-            in Point p0 = points[i];
+            const Point p0 = points[i];
             usize nextIdx = i + 1u;
             if(nextIdx == pointCount)
                 nextIdx = 0u;
-            in Point p1 = points[nextIdx];
+            const Point p1 = points[nextIdx];
             const VectorSingle dVec = VectorSingle(p1.x, p1.y, 0.0f, 0.0f) - VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
             const VectorSingle invLen = Rsqrt(VectorSingle(LengthSq(dVec.xy))) * VectorSingle(outScale);
             const VectorSingle nVec = VectorSingle(dVec.y, -dVec.x, 0.0f, 0.0f) * invLen;
@@ -618,7 +618,7 @@ void EmitPaintFilledConvexPolygon(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Color LerpPremultipliedColor(in Color a, in Color b, in f32 t){
+Color LerpPremultipliedColor(const Color a, const Color b, const f32 t){
     const VectorSingle va(a.r, a.g, a.b, a.a);
     const VectorSingle vb(b.r, b.g, b.b, b.a);
     const VectorSingle res = va + (vb - va) * VectorSingle(t);
@@ -626,16 +626,16 @@ Color LerpPremultipliedColor(in Color a, in Color b, in f32 t){
 }
 
 void EmitPaintGradientQuadRaw(
-    in PaintClipEntry clipEntry,
-    in Point p00,
-    in Point p10,
-    in Point p11,
-    in Point p01,
-    in Color c00Premul,
-    in Color c10Premul,
-    in Color c11Premul,
-    in Color c01Premul,
-    in u32 layer,
+    const PaintClipEntry clipEntry,
+    const Point p00,
+    const Point p10,
+    const Point p11,
+    const Point p01,
+    const Color c00Premul,
+    const Color c10Premul,
+    const Color c11Premul,
+    const Color c01Premul,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -667,14 +667,14 @@ void EmitPaintGradientQuadRaw(
 }
 
 void EmitPaintGradientRect(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Rect rectangle,
-    in Color topLeftColor,
-    in Color topRightColor,
-    in Color bottomRightColor,
-    in Color bottomLeftColor,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Rect rectangle,
+    const Color topLeftColor,
+    const Color topRightColor,
+    const Color bottomRightColor,
+    const Color bottomLeftColor,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -735,15 +735,15 @@ void EmitPaintGradientRect(
 }
 
 void EmitPaintTransformedGradientRect(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in PaintTransform2D xf,
-    in Rect rectangle,
-    in Color topLeftColor,
-    in Color topRightColor,
-    in Color bottomRightColor,
-    in Color bottomLeftColor,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const PaintTransform2D xf,
+    const Rect rectangle,
+    const Color topLeftColor,
+    const Color topRightColor,
+    const Color bottomRightColor,
+    const Color bottomLeftColor,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,

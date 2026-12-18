@@ -88,7 +88,7 @@ class JointConstraint{
         return this.baseCenterDeltaLength.w;
     }
 
-    public void setLength(in f32 v){
+    public void setLength(const f32 v){
         this.baseCenterDeltaLength.w = v;
     }
 
@@ -96,7 +96,7 @@ class JointConstraint{
         return VectorSingle(this.localAxisAMinLength, 0.0f);
     }
 
-    public void setLocalAxisA(in VectorSingle v){
+    public void setLocalAxisA(const VectorSingle v){
         this.localAxisAMinLength = f32x4(v, this.localAxisAMinLength.w);
     }
 
@@ -104,7 +104,7 @@ class JointConstraint{
         return this.localAxisAMinLength.w;
     }
 
-    public void setMinLength(in f32 v){
+    public void setMinLength(const f32 v){
         this.localAxisAMinLength.w = v;
     }
 
@@ -112,7 +112,7 @@ class JointConstraint{
         return VectorSingle(this.localAxisBMaxLength, 0.0f);
     }
 
-    public void setLocalAxisB(in VectorSingle v){
+    public void setLocalAxisB(const VectorSingle v){
         this.localAxisBMaxLength = f32x4(v, this.localAxisBMaxLength.w);
     }
 
@@ -120,7 +120,7 @@ class JointConstraint{
         return this.localAxisBMaxLength.w;
     }
 
-    public void setMaxLength(in f32 v){
+    public void setMaxLength(const f32 v){
         this.localAxisBMaxLength.w = v;
     }
 
@@ -128,7 +128,7 @@ class JointConstraint{
         return VectorSingle(this.linearOffsetCorrection, 0.0f);
     }
 
-    public void setLinearOffset(in VectorSingle v){
+    public void setLinearOffset(const VectorSingle v){
         this.linearOffsetCorrection = f32x4(v, this.linearOffsetCorrection.w);
     }
 
@@ -140,7 +140,7 @@ class JointConstraint{
         return VectorSingle(this.linearImpulseMax, 0.0f);
     }
 
-    public void setLinearImpulse(in VectorSingle v){
+    public void setLinearImpulse(const VectorSingle v){
         this.linearImpulseMax = f32x4(v, this.linearImpulseMax.w);
     }
 
@@ -148,7 +148,7 @@ class JointConstraint{
         return this.linearImpulseMax.w;
     }
 
-    public void setMaxLinearImpulseMag(in f32 v){
+    public void setMaxLinearImpulseMag(const f32 v){
         this.linearImpulseMax.w = v;
     }
 
@@ -156,7 +156,7 @@ class JointConstraint{
         return VectorSingle(this.angularImpulseMax, 0.0f);
     }
 
-    public void setAngularImpulse(in VectorSingle v){
+    public void setAngularImpulse(const VectorSingle v){
         this.angularImpulseMax = f32x4(v, this.angularImpulseMax.w);
     }
 
@@ -164,15 +164,15 @@ class JointConstraint{
         return this.angularImpulseMax.w;
     }
 
-    public void setMaxAngularImpulseMag(in f32 v){
+    public void setMaxAngularImpulseMag(const f32 v){
         this.angularImpulseMax.w = v;
     }
 
-    public b8 hasFlag(in JointFlags flagBit)const{
+    public b8 hasFlag(const JointFlags flagBit)const{
         return HasJointFlag(this.flags, flagBit);
     }
 
-    public void setFlag(in JointFlags flagBit, in b8 enabled){
+    public void setFlag(const JointFlags flagBit, const b8 enabled){
         SetJointFlag(this.flags, flagBit, enabled);
     }
 
@@ -228,14 +228,14 @@ class JointConstraintStepCache{
 
 
 MatrixSingle ComputePointEffectiveMass(
-    in f32 invMassA,
-    in f32 invMassB,
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in u32 flagsA,
-    in u32 flagsB
+    const f32 invMassA,
+    const f32 invMassB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const u32 flagsA,
+    const u32 flagsB
 ){
     VectorSingle kInv0 = VectorSingle(0.0f);
     VectorSingle kInv1 = VectorSingle(0.0f);
@@ -257,15 +257,15 @@ MatrixSingle ComputePointEffectiveMass(
 }
 
 void ApplyLinearImpulsePair(
-    in f32 invMassA,
-    in f32 invMassB,
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle p,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle p,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -296,7 +296,7 @@ void ApplyLinearImpulsePair(
         wB = ApplyAngularLocks(wB, flagsB);
 }
 
-VectorSingle ComputePathTargetRelativeRotation(in JointConstraint jc, in VectorSingle tanLocal){
+VectorSingle ComputePathTargetRelativeRotation(const JointConstraint jc, const VectorSingle tanLocal){
     const VectorSingle qRef = SafeNormalizeQuat(VectorSingle(jc.referenceRotation));
     const VectorSingle baseB = SafeNormalizeVec3(jc.localAxisB(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle dir0 = SafeNormalizeVec3(Vector3Rotate(baseB, qRef), baseB);
@@ -318,15 +318,15 @@ VectorSingle ComputePathTargetRelativeRotation(in JointConstraint jc, in VectorS
     return SafeNormalizeQuat(QuaternionMultiply(qAlign, qRef));
 }
 
-VectorSingle ComputeWheelSteeredAxle(in JointConstraint jc, in VectorSingle qA, in VectorSingle suspAxis){
+VectorSingle ComputeWheelSteeredAxle(const JointConstraint jc, const VectorSingle qA, const VectorSingle suspAxis){
     return NwbPhysicsComputeWheelSteeredAxle(jc.localAxisB(), VectorSingle(jc.referenceRotation), qA, suspAxis, jc.steeringAngle);
 }
 
 void ComputeSphericalConeSwingAxisAndViolation(
-    in JointConstraint jc,
-    in VectorSingle qA,
-    in VectorSingle axisA,
-    in VectorSingle axisB,
+    const JointConstraint jc,
+    const VectorSingle qA,
+    const VectorSingle axisA,
+    const VectorSingle axisB,
     mut VectorSingle outSwingAxis,
     mut f32 outViolation
 ){
@@ -334,8 +334,8 @@ void ComputeSphericalConeSwingAxisAndViolation(
 }
 
 void EvaluatePathClosestPoint(
-    in JointExtraData extra,
-    in VectorSingle localPt,
+    const JointExtraData extra,
+    const VectorSingle localPt,
     mut VectorSingle outClosest,
     mut VectorSingle outTangent,
     mut f32 outArcPos,
@@ -380,25 +380,25 @@ void EvaluatePathClosestPoint(
 }
 
 void SolveSixDofAxisConstraint(
-    in JointMotion motion,
-    in f32 lowLim,
-    in f32 highLim,
-    in b8 enableMotor,
-    in f32 motorTargetVel,
-    in b8 enableSpring,
-    in f32 springTargetPos,
-    in f32 maxMotForce,
-    in f32 springHertz,
-    in Softness springSoft,
-    in Softness lockSoft,
-    in Softness limitSoft,
-    in f32 limitRest,
-    in f32 restitutionThreshold,
-    in f32 posErr,
-    in f32 vRel,
-    in f32 effMass,
-    in f32 h,
-    in b8 useBias,
+    const JointMotion motion,
+    const f32 lowLim,
+    const f32 highLim,
+    const b8 enableMotor,
+    const f32 motorTargetVel,
+    const b8 enableSpring,
+    const f32 springTargetPos,
+    const f32 maxMotForce,
+    const f32 springHertz,
+    const Softness springSoft,
+    const Softness lockSoft,
+    const Softness limitSoft,
+    const f32 limitRest,
+    const f32 restitutionThreshold,
+    const f32 posErr,
+    const f32 vRel,
+    const f32 effMass,
+    const f32 h,
+    const b8 useBias,
     mut f32 inOutLockImp,
     mut f32 inOutLowImp,
     mut f32 inOutHighImp,
@@ -436,20 +436,20 @@ void SolveSixDofAxisConstraint(
 }
 
 void Solve2DLinearPlaneRows(
-    in f32 invMassA,
-    in f32 invMassB,
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle u1,
-    in VectorSingle u2,
-    in f32 c1,
-    in f32 c2,
-    in Softness soft,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle u1,
+    const VectorSingle u2,
+    const f32 c1,
+    const f32 c2,
+    const Softness soft,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle inOutImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -486,16 +486,16 @@ void Solve2DLinearPlaneRows(
 }
 
 void Solve3DAngularLockRow(
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in SymMat3 kAngInv,
-    in VectorSingle qA,
-    in VectorSingle qB,
-    in VectorSingle refQ,
-    in Softness soft,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const SymMat3 kAngInv,
+    const VectorSingle qA,
+    const VectorSingle qB,
+    const VectorSingle refQ,
+    const Softness soft,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle inOutImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -531,13 +531,13 @@ void Solve3DAngularLockRow(
         wB = ApplyAngularLocks(wB, flagsB);
 }
 
-f32 WrapAnglePi(in f32 angle){
+f32 WrapAnglePi(const f32 angle){
     return NwbPhysicsWrapAnglePi(angle);
 }
 
 void DecomposeSwingTwist(
-    in VectorSingle qIn,
-    in VectorSingle twistAxisUnit,
+    const VectorSingle qIn,
+    const VectorSingle twistAxisUnit,
     mut VectorSingle outSwing,
     mut VectorSingle outTwist
 ){
@@ -545,17 +545,17 @@ void DecomposeSwingTwist(
 }
 
 void SolveSlerpAngularDrive(
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in SymMat3 kAngInv,
-    in VectorSingle qA,
-    in VectorSingle qB,
-    in VectorSingle refQ,
-    in Softness slerpSoft,
-    in b8 useBias,
-    in f32 h,
-    in u32 flagsA,
-    in u32 flagsB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const SymMat3 kAngInv,
+    const VectorSingle qA,
+    const VectorSingle qB,
+    const VectorSingle refQ,
+    const Softness slerpSoft,
+    const b8 useBias,
+    const f32 h,
+    const u32 flagsA,
+    const u32 flagsB,
     mut JointExtraData extra,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -588,9 +588,9 @@ void SolveSlerpAngularDrive(
 }
 
 void ResolveSixDofSwingAxisLimits(
-    in SixDofAxisConfig cfg,
-    in SixDofSwingLimitMode swingMode,
-    in f32 swingLim,
+    const SixDofAxisConfig cfg,
+    const SixDofSwingLimitMode swingMode,
+    const f32 swingLim,
     mut JointMotion outMotion,
     mut f32 outLo,
     mut f32 outHi
@@ -603,12 +603,12 @@ void ResolveSixDofSwingAxisLimits(
 }
 
 b8 ComputeSixDofConeSwingAxisAndViolation(
-    in VectorSingle e1,
-    in VectorSingle e2,
-    in VectorSingle swingVec,
-    in f32 swingY,
-    in f32 swingZ,
-    in JointExtraData extra,
+    const VectorSingle e1,
+    const VectorSingle e2,
+    const VectorSingle swingVec,
+    const f32 swingY,
+    const f32 swingZ,
+    const JointExtraData extra,
     mut VectorSingle outSwingDir,
     mut f32 outViolation
 ){
@@ -653,11 +653,11 @@ class GearRackSlotTerm{
 }
 
 void AppendGearRackBodyTerm(
-    in u32 stateIdx,
-    in f32 invMass,
-    in MatrixSingle invI,
-    in VectorSingle fVec,
-    in VectorSingle tVec,
+    const u32 stateIdx,
+    const f32 invMass,
+    const MatrixSingle invI,
+    const VectorSingle fVec,
+    const VectorSingle tVec,
     mut Array<GearRackSlotTerm, 4u> outTerms,
     mut u32 outCount
 ){
@@ -681,13 +681,13 @@ void AppendGearRackBodyTerm(
 }
 
 void ResolveGearReferenceJoint(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Vector<Joint> joints,
-    in Joint selfJoint,
-    in JointId refJointId,
-    in u32 primaryBodyId,
-    in VectorSingle primaryWorldAnchor,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Vector<Joint> joints,
+    const Joint selfJoint,
+    const JointId refJointId,
+    const u32 primaryBodyId,
+    const VectorSingle primaryWorldAnchor,
     mut u32 outIndexRef,
     mut f32 outInvMassRef,
     mut MatrixSingle outInvIRef,
@@ -704,10 +704,10 @@ void ResolveGearReferenceJoint(
     const u32 carrierBodyId = ResolveJointCarrierBody(joints, refJointId, primaryBodyId);
     if(carrierBodyId >= bodies.size())
         return;
-    in Body cBody = bodies[carrierBodyId];
+    const Body cBody = bodies[carrierBodyId];
     if(cBody.setIndex >= sets.size() || cBody.localIndex >= sets[cBody.setIndex].sims.size())
         return;
-    in BodySim cSim = sets[cBody.setIndex].sims[cBody.localIndex];
+    const BodySim cSim = sets[cBody.setIndex].sims[cBody.localIndex];
     const u32 cFlags = cBody.flags;
     if(cBody.setIndex == s_AwakeSetIndex){
         outIndexRef = cBody.localIndex;
@@ -720,12 +720,12 @@ void ResolveGearReferenceJoint(
 }
 
 void ReadCarrierBodyState(
-    in Span<BodyState> states,
-    in u32 stateIdx,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage,
+    const Span<BodyState> states,
+    const u32 stateIdx,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage,
     mut VectorSingle outVel,
     mut VectorSingle outAngVel,
     mut VectorSingle outDeltaPos,
@@ -737,7 +737,7 @@ void ReadCarrierBodyState(
     outDeltaRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     if(stateIdx == s_NullIndex)
         return;
-    in BodyState st = states[stateIdx];
+    const BodyState st = states[stateIdx];
     outVel = VectorSingle(st.linearVelocity);
     outAngVel = VectorSingle(st.angularVelocity);
     outDeltaPos = st.deltaPosition();
@@ -748,18 +748,18 @@ void ReadCarrierBodyState(
 }
 
 f32 ComputeGearOrRackStepPhaseFromRefs(
-    in JointConstraint jc,
-    in VectorSingle axisA,
-    in VectorSingle axisB,
-    in VectorSingle deltaPosA,
-    in VectorSingle deltaRotA,
-    in VectorSingle deltaPosB,
-    in VectorSingle deltaRotB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle dPosRefA,
-    in VectorSingle dRotRefA,
-    in VectorSingle dRotRefB
+    const JointConstraint jc,
+    const VectorSingle axisA,
+    const VectorSingle axisB,
+    const VectorSingle deltaPosA,
+    const VectorSingle deltaRotA,
+    const VectorSingle deltaPosB,
+    const VectorSingle deltaRotB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle dPosRefA,
+    const VectorSingle dRotRefA,
+    const VectorSingle dRotRefB
 ){
     const VectorSingle thetaDeltaB = ExtractRotationAngleVec(deltaRotB);
     if(jc.type == JointType::Gear){
@@ -799,20 +799,20 @@ f32 ComputeGearOrRackStepPhaseFromRefs(
 }
 
 f32 ComputeGearOrRackStepPhase(
-    in JointConstraint jc,
-    in Span<BodyState> states,
-    in VectorSingle deltaPosA,
-    in VectorSingle deltaRotA,
-    in VectorSingle deltaPosB,
-    in VectorSingle deltaRotB,
-    in VectorSingle rA,
-    in VectorSingle qA,
-    in VectorSingle rB,
-    in VectorSingle qB,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage
+    const JointConstraint jc,
+    const Span<BodyState> states,
+    const VectorSingle deltaPosA,
+    const VectorSingle deltaRotA,
+    const VectorSingle deltaPosB,
+    const VectorSingle deltaRotB,
+    const VectorSingle rA,
+    const VectorSingle qA,
+    const VectorSingle rB,
+    const VectorSingle qB,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage
 ){
     VectorSingle vDummy(0.0f);
     VectorSingle wDummy(0.0f);
@@ -845,25 +845,25 @@ f32 ComputeGearOrRackStepPhase(
 }
 
 void BuildGearOrRackSlotTerms(
-    in JointConstraint jc,
-    in Span<BodyState> states,
-    in VectorSingle vA,
-    in VectorSingle wA,
-    in VectorSingle vB,
-    in VectorSingle wB,
-    in VectorSingle deltaPosA,
-    in VectorSingle deltaRotA,
-    in VectorSingle deltaPosB,
-    in VectorSingle deltaRotB,
-    in VectorSingle rA,
-    in VectorSingle qA,
-    in VectorSingle rB,
-    in VectorSingle qB,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage,
-    in b8 needStepPhase,
+    const JointConstraint jc,
+    const Span<BodyState> states,
+    const VectorSingle vA,
+    const VectorSingle wA,
+    const VectorSingle vB,
+    const VectorSingle wB,
+    const VectorSingle deltaPosA,
+    const VectorSingle deltaRotA,
+    const VectorSingle deltaPosB,
+    const VectorSingle deltaRotB,
+    const VectorSingle rA,
+    const VectorSingle qA,
+    const VectorSingle rB,
+    const VectorSingle qB,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage,
+    const b8 needStepPhase,
     mut Array<GearRackSlotTerm, 4u> outTerms,
     mut u32 outTermCount,
     mut f32 outCDot,
@@ -952,15 +952,15 @@ void BuildGearOrRackSlotTerms(
 }
 
 void PrepareJointConstraintWithExtra(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Vector<Joint> joints,
-    in Joint joint,
-    in f32 defaultHertz,
-    in f32 h,
-    in b8 enableWarmStarting,
-    in f32 restitutionThreshold,
-    in Vector<JointExtraData> jointExtraData,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Vector<Joint> joints,
+    const Joint joint,
+    const f32 defaultHertz,
+    const f32 h,
+    const b8 enableWarmStarting,
+    const f32 restitutionThreshold,
+    const Vector<JointExtraData> jointExtraData,
     mut JointConstraint outConstraint
 ){
     outConstraint = JointConstraint();
@@ -974,16 +974,16 @@ void PrepareJointConstraintWithExtra(
     if(bodyIdA >= bodies.size() || bodyIdB >= bodies.size())
         return;
 
-    in Body bodyA = bodies[bodyIdA];
-    in Body bodyB = bodies[bodyIdB];
+    const Body bodyA = bodies[bodyIdA];
+    const Body bodyB = bodies[bodyIdB];
     if(
         bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size()
         || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()
     )
         return;
 
-    in BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
-    in BodySim simB = sets[bodyB.setIndex].sims[bodyB.localIndex];
+    const BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
+    const BodySim simB = sets[bodyB.setIndex].sims[bodyB.localIndex];
 
     u32 indexA = s_NullIndex;
     if(bodyA.setIndex == s_AwakeSetIndex)
@@ -1076,7 +1076,7 @@ void PrepareJointConstraintWithExtra(
     outConstraint.localAxisAMinLength = f32x4(joint.localAxisA(), joint.minLength());
     outConstraint.localAxisBMaxLength = f32x4(joint.localAxisB(), joint.maxLength());
     if(joint.type == JointType::Pulley && joint.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+        const JointExtraData extra = jointExtraData[joint.extraDataIndex];
         outConstraint.setLocalAxisA(simA.center() - VectorSingle(extra.groundAnchorA));
         outConstraint.setLocalAxisB(simB.center() - VectorSingle(extra.groundAnchorB));
         outConstraint.setLength(extra.pulleyConstant);
@@ -1188,11 +1188,11 @@ void PrepareJointConstraintWithExtra(
     }
 }
 
-VectorSingle ExtractRotationAngleVec(in VectorSingle qIn){
+VectorSingle ExtractRotationAngleVec(const VectorSingle qIn){
     return NwbPhysicsExtractRotationAngleVec(qIn);
 }
 
-void ComputeSixDofBasis(in JointConstraint jc, in VectorSingle qA, mut VectorSingle outE0, mut VectorSingle outE1, mut VectorSingle outE2){
+void ComputeSixDofBasis(const JointConstraint jc, const VectorSingle qA, mut VectorSingle outE0, mut VectorSingle outE1, mut VectorSingle outE2){
     NwbPhysicsComputeSixDofBasis(jc.localAxisA(), jc.localAxisB(), qA, outE0, outE1, outE2);
 }
 

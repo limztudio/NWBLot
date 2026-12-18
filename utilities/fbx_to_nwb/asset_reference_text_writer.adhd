@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendAssetReferenceText(in StringView value, in b8 quote, mut String out){
+void AppendAssetReferenceText(const StringView value, const b8 quote, mut String out){
     if(quote)
         AppendJsonQuotedText(out, value);
     else

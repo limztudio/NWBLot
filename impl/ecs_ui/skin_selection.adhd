@@ -14,7 +14,7 @@ class UiSkinSelectionState{
     public u64 generation = 1u;
 }
 
-UiSkinSelectionState MakeUiSkinSelectionState(in AssetRef<UiSkin> requested){
+UiSkinSelectionState MakeUiSkinSelectionState(const AssetRef<UiSkin> requested){
     UiSkinSelectionState state;
     state.requested = requested;
     return state;
@@ -22,8 +22,8 @@ UiSkinSelectionState MakeUiSkinSelectionState(in AssetRef<UiSkin> requested){
 
 UiSkinSelectionResult EnsureUiSkinSelection<TTryBind>(
     mut UiSkinSelectionState state,
-    in AssetRef<UiSkin> basicSkin,
-    in TTryBind tryBind
+    const AssetRef<UiSkin> basicSkin,
+    const TTryBind tryBind
 ){
     if(state.selected.valid()){
         if(tryBind(state.selected))

@@ -262,7 +262,7 @@ class SmokeBoxBounds{
         this.maximum = f32x3u(0.0f, 0.0f, 0.0f);
     }
 
-    public SmokeBoxBounds(in f32x3u minVal, in f32x3u maxVal){
+    public SmokeBoxBounds(const f32x3u minVal, const f32x3u maxVal){
         this.minimum = minVal;
         this.maximum = maxVal;
     }
@@ -274,11 +274,11 @@ class AvboitDepthWarpCase{
     public u32 physicalCount = 1u;
     public u32 scenario = 0u;
 
-    public b8 occupied(in u32 slice)const{
+    public b8 occupied(const u32 slice)const{
         return (this.coverage[slice / 32u] & (1u << (slice % 32u))) != 0u;
     }
 
-    public void setOccupied(in u32 slice){
+    public void setOccupied(const u32 slice){
         if(slice < this.virtualCount)
             this.coverage[slice / 32u] |= 1u << (slice % 32u);
     }
@@ -303,17 +303,17 @@ class CsgShadowMode{
     public b8 openAtlas = false;
 
     public b8 applyEnvironmentValues(
-        in StringView armText,
-        in b8 hasArm,
-        in StringView lightText,
-        in b8 hasLight,
-        in StringView sourceText,
-        in b8 hasSource,
-        in StringView atlasText,
-        in b8 hasAtlas,
-        in StringView openCaseText,
-        in b8 hasOpenCase,
-        in b8 caustic
+        const StringView armText,
+        const b8 hasArm,
+        const StringView lightText,
+        const b8 hasLight,
+        const StringView sourceText,
+        const b8 hasSource,
+        const StringView atlasText,
+        const b8 hasAtlas,
+        const StringView openCaseText,
+        const b8 hasOpenCase,
+        const b8 caustic
     ){
         if(hasArm){
             const Expected<CsgShadowArm> parsedArm = ParseCsgShadowArm(armText);
@@ -348,7 +348,7 @@ class CsgShadowMode{
         return !this.analyticAtlas || (!this.pointLight && (this.arm == CsgShadowArm::Cut || this.arm == CsgShadowArm::Uncut));
     }
 
-    public b8 read(in b8 caustic){
+    public b8 read(const b8 caustic){
         const Expected<String> arm = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_ARM");
         const Expected<String> light = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_LIGHT");
         const Expected<String> source = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_LIGHT_SOURCE");
@@ -381,7 +381,7 @@ class CsgShadowMode{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveCsgShadowOpenCaseName(in CsgShadowOpenCase openCase){
+StringView ResolveCsgShadowOpenCaseName(const CsgShadowOpenCase openCase){
     switch(openCase){
     case CsgShadowOpenCase::Reference: return s_ShadowSmokeOpenCaseReference;
     case CsgShadowOpenCase::Retained: return s_ShadowSmokeOpenCaseRetained;
@@ -393,7 +393,7 @@ StringView ResolveCsgShadowOpenCaseName(in CsgShadowOpenCase openCase){
     return s_ShadowSmokeOpenCaseRetained;
 }
 
-Expected<CsgShadowArm> ParseCsgShadowArm(in StringView text){
+Expected<CsgShadowArm> ParseCsgShadowArm(const StringView text){
     if(text == "reference")
         return CsgShadowArm::Reference;
     if(text == "cut")
@@ -407,7 +407,7 @@ Expected<CsgShadowArm> ParseCsgShadowArm(in StringView text){
     return MakeUnexpected(Failure());
 }
 
-Expected<CsgShadowOpenCase> ParseCsgShadowOpenCase(in StringView text){
+Expected<CsgShadowOpenCase> ParseCsgShadowOpenCase(const StringView text){
     if(text == s_ShadowSmokeOpenCaseReference)
         return CsgShadowOpenCase::Reference;
     if(text == s_ShadowSmokeOpenCaseRetained)
@@ -423,13 +423,13 @@ Expected<CsgShadowOpenCase> ParseCsgShadowOpenCase(in StringView text){
     return MakeUnexpected(Failure());
 }
 
-u32 ComputeSkinningBenchmarkJointSeed(in u32 jointIndex, in u32 characterIndex){
+u32 ComputeSkinningBenchmarkJointSeed(const u32 jointIndex, const u32 characterIndex){
     u32 seed = jointIndex * 747796405u + characterIndex * 2891336453u + 277803737u;
     seed = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
     return (seed >> 22u) ^ seed;
 }
 
-b8 ShouldAnimateSkinningBenchmarkJoint(in u32 jointIndex, in u32 characterIndex, in b8 staticPreview){
+b8 ShouldAnimateSkinningBenchmarkJoint(const u32 jointIndex, const u32 characterIndex, const b8 staticPreview){
     u32 modulo = s_SkinningBenchmarkAnimatedJointModulo;
     if(staticPreview)
         modulo = s_SkinningBenchmarkStaticPreviewAnimatedJointModulo;
@@ -437,11 +437,11 @@ b8 ShouldAnimateSkinningBenchmarkJoint(in u32 jointIndex, in u32 characterIndex,
 }
 
 MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(
-    in MatrixSingle bindJoint,
-    in u32 jointIndex,
-    in u32 characterIndex,
-    in f32 timeSeconds,
-    in b8 staticPreview
+    const MatrixSingle bindJoint,
+    const u32 jointIndex,
+    const u32 characterIndex,
+    const f32 timeSeconds,
+    const b8 staticPreview
 ){
     if(!ShouldAnimateSkinningBenchmarkJoint(jointIndex, characterIndex, staticPreview))
         return bindJoint;
@@ -496,18 +496,18 @@ MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(
     return matrix;
 }
 
-VectorSingle BuildTransparentSceneRotation(in f32 yaw){
+VectorSingle BuildTransparentSceneRotation(const f32 yaw){
     return QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, yaw, 0.0f, 0.0f));
 }
 
-VectorSingle BuildTransparentCsgRotation(in f32 yaw){
+VectorSingle BuildTransparentCsgRotation(const f32 yaw){
     return QuaternionRotationRollPitchYawFromVector(VectorSingle(yaw * 0.32f, yaw, yaw * 0.16f, 0.0f));
 }
 
 void ComputeTransparentSceneTransform(
-    in VectorSingle basePosition,
-    in VectorSingle sceneRotation,
-    in VectorSingle localRotation,
+    const VectorSingle basePosition,
+    const VectorSingle sceneRotation,
+    const VectorSingle localRotation,
     mut VectorSingle outPosition,
     mut VectorSingle outRotation
 ){
@@ -516,8 +516,8 @@ void ComputeTransparentSceneTransform(
 }
 
 void ComputeCsgCutterTransforms(
-    in VectorSingle center,
-    in VectorSingle rotation,
+    const VectorSingle center,
+    const VectorSingle rotation,
     mut MatrixSingle outWorldToShape,
     mut MatrixSingle outShapeToWorld
 ){
@@ -531,11 +531,11 @@ void ComputeCsgCutterTransforms(
     outShapeToWorld = shapeToWorld;
 }
 
-b8 SmokeBoxBoundsValid(in SmokeBoxBounds box){
+b8 SmokeBoxBoundsValid(const SmokeBoxBounds box){
     return box.minimum.x < box.maximum.x && box.minimum.y < box.maximum.y && box.minimum.z < box.maximum.z;
 }
 
-b8 BuildSmokeBoxSubtractionPieces(in SmokeBoxBounds box, in SmokeBoxBounds cutter, mut Array<SmokeBoxBounds, 6u> outPieces){
+b8 BuildSmokeBoxSubtractionPieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, mut Array<SmokeBoxBounds, 6u> outPieces){
     const VectorSingle minVec = Max(VectorSingle(box.minimum, 0.0f), VectorSingle(cutter.minimum, 0.0f));
     const VectorSingle maxVec = Min(VectorSingle(box.maximum, 0.0f), VectorSingle(cutter.maximum, 0.0f));
     const f32x3u lower = f32x3u(minVec);
@@ -550,7 +550,7 @@ b8 BuildSmokeBoxSubtractionPieces(in SmokeBoxBounds box, in SmokeBoxBounds cutte
     return SmokeBoxBoundsValid(intersection);
 }
 
-AvboitDepthWarpResult BuildAvboitDepthWarpOracle(in AvboitDepthWarpCase probe, in Array<u32, 4u> frame){
+AvboitDepthWarpResult BuildAvboitDepthWarpOracle(const AvboitDepthWarpCase probe, const Array<u32, 4u> frame){
     Array<u32, s_AvboitMaxVirtualCount> occupiedSlices;
     u32 occupiedCount = 0u;
     for(u32 slice = 0u; slice < probe.virtualCount; ++slice){
@@ -600,7 +600,7 @@ AvboitDepthWarpResult BuildAvboitDepthWarpOracle(in AvboitDepthWarpCase probe, i
     return oracle;
 }
 
-u32 AvboitVirtualCount(in u32 index){
+u32 AvboitVirtualCount(const u32 index){
     switch(index){
     case 0u: return 1u;
     case 1u: return 2u;
@@ -626,7 +626,7 @@ u32 AvboitVirtualCount(in u32 index){
     return 257u;
 }
 
-u32 AvboitPhysicalCount(in u32 index){
+u32 AvboitPhysicalCount(const u32 index){
     switch(index){
     case 0u: return 1u;
     case 1u: return 2u;
@@ -696,12 +696,12 @@ void BuildAvboitDepthWarpCases(mut Vector<AvboitDepthWarpCase> cases){
     }
 }
 
-VectorSingle BuildCsgVisibleCubeRotation(in f32 time, in f32 phase){
+VectorSingle BuildCsgVisibleCubeRotation(const f32 time, const f32 phase){
     const VectorSingle angles = VectorSingle(time * 0.35f, time + phase, time * 0.18f, 0.0f);
     return QuaternionRotationRollPitchYawFromVector(angles);
 }
 
-VectorSingle CsgVisibleShapePosition(in usize shapeSlot){
+VectorSingle CsgVisibleShapePosition(const usize shapeSlot){
     const VectorSingle offsetY = VectorSingle(0.0f, s_CsgVisibleShapeGridHalfSpacing.y, 0.0f, 0.0f);
     const VectorSingle left = VectorSingle(-s_CsgVisibleShapeGridHalfSpacing.x, s_CsgVisibleCameraTargetY, 0.0f, 0.0f);
     const VectorSingle right = VectorSingle(s_CsgVisibleShapeGridHalfSpacing.x, s_CsgVisibleCameraTargetY, 0.0f, 0.0f);
@@ -712,7 +712,7 @@ VectorSingle CsgVisibleShapePosition(in usize shapeSlot){
     return VectorSingle(0.0f, s_CsgVisibleCameraTargetY, 0.0f, 0.0f);
 }
 
-f32x4 CsgVisibleShapeColor(in usize shapeSlot){
+f32x4 CsgVisibleShapeColor(const usize shapeSlot){
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Plane)) return f32x4(0.24f, 0.56f, 0.86f, 1.0f);
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Box)) return f32x4(0.72f, 0.40f, 0.20f, 1.0f);
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Sphere)) return f32x4(0.34f, 0.70f, 0.42f, 1.0f);
@@ -720,7 +720,7 @@ f32x4 CsgVisibleShapeColor(in usize shapeSlot){
     return f32x4(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
-VectorSingle CsgVisibleCutterLocalOffset(in usize shapeSlot){
+VectorSingle CsgVisibleCutterLocalOffset(const usize shapeSlot){
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Plane)) return VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Box)) return VectorSingle(0.0f, 0.0f, -0.30f * s_CsgVisibleCutterScale, 0.0f);
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Sphere)) return VectorSingle(0.0f, 0.0f, -0.32f * s_CsgVisibleCutterScale, 0.0f);
@@ -728,7 +728,7 @@ VectorSingle CsgVisibleCutterLocalOffset(in usize shapeSlot){
     return VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-b8 IsRefractionProbeTileActive(in u32 phase, in u32 tile){
+b8 IsRefractionProbeTileActive(const u32 phase, const u32 tile){
     if(phase == 0u)
         return true;
     if(phase == 1u)
@@ -748,7 +748,7 @@ b8 IsRefractionProbeTileActive(in u32 phase, in u32 tile){
     return tile < s_RefractionTileProbeMaxGroupCountX + 1u;
 }
 
-u32 ExpectedRefractionProbeTileCount(in u32 phase){
+u32 ExpectedRefractionProbeTileCount(const u32 phase){
     if(phase == 0u) return s_RefractionTileProbeTileCount;
     if(phase == 1u) return 0u;
     if(phase == 2u) return 6u;
@@ -757,7 +757,7 @@ u32 ExpectedRefractionProbeTileCount(in u32 phase){
     return s_RefractionTileProbeTileCount - 1u;
 }
 
-Expected<String> TryReadNonEmptySmokeEnvVar(in StringView name){
+Expected<String> TryReadNonEmptySmokeEnvVar(const StringView name){
     const Expected<Optional<String>, ErrorCode> result = ReadEnvironmentVariable(name);
     if(!result.has_value())
         return MakeUnexpected(Failure());
@@ -767,10 +767,10 @@ Expected<String> TryReadNonEmptySmokeEnvVar(in StringView name){
 }
 
 void AnimateSkinningBenchmarkPoseJoints(
-    in Span<f32x3x4> bindJoints,
-    in u32 entityIndex,
-    in f32 timeSeconds,
-    in b8 staticPreview,
+    const Span<f32x3x4> bindJoints,
+    const u32 entityIndex,
+    const f32 timeSeconds,
+    const b8 staticPreview,
     mut Vector<f32x3x4> outLocalJoints
 ){
     const usize count = Min(bindJoints.size(), outLocalJoints.size());

@@ -6,7 +6,7 @@
 #include "impl/ecs_physics/simulation/shared/subsystems_common.adhd"
 
 
-b8 NwbPhysicsSubsysBodyMatchesFilter(in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters, in u32 bodyIdx, in u32 targetCat, in u32 targetMask, in i32 targetGroup){
+b8 NwbPhysicsSubsysBodyMatchesFilter(const GpuBuffer<GpuPhysicsBodyFilter> bodyFilters, const u32 bodyIdx, const u32 targetCat, const u32 targetMask, const i32 targetGroup){
     if(!bodyFilters.valid())
         return true;
     const GpuPhysicsBodyFilter bf = bodyFilters[bodyIdx];
@@ -22,7 +22,7 @@ b8 NwbPhysicsSubsysBodyMatchesFilter(in GpuBuffer<GpuPhysicsBodyFilter> bodyFilt
     return false;
 }
 
-VectorSingle NwbPhysicsSubsysResolveFieldRefCenter(in GpuPhysicsForceField f, in u32 fieldShape){
+VectorSingle NwbPhysicsSubsysResolveFieldRefCenter(const GpuPhysicsForceField f, const u32 fieldShape){
     const VectorSingle centerOrCapA = f.shapeCenterOrCapA;
     if(fieldShape == cast<u32>(ForceFieldShape::Capsule)){
         return VectorSingle(f.shapeHalfExtents, 0.0f);
@@ -30,7 +30,7 @@ VectorSingle NwbPhysicsSubsysResolveFieldRefCenter(in GpuPhysicsForceField f, in
     return VectorSingle(centerOrCapA.xyz, 0.0f);
 }
 
-b8 NwbPhysicsSubsysForceFieldContains(in GpuPhysicsForceField f, in u32 fieldShape, in VectorSingle pos){
+b8 NwbPhysicsSubsysForceFieldContains(const GpuPhysicsForceField f, const u32 fieldShape, const VectorSingle pos){
     const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
     return NwbPhysicsForceFieldContainsValues(
         true,
@@ -45,10 +45,10 @@ b8 NwbPhysicsSubsysForceFieldContains(in GpuPhysicsForceField f, in u32 fieldSha
 }
 
 f32 NwbPhysicsSubsysZoneFieldFalloff(
-    in GpuPhysicsForceField f,
-    in u32 fieldShape,
-    in u32 falloffMode,
-    in VectorSingle pos,
+    const GpuPhysicsForceField f,
+    const u32 fieldShape,
+    const u32 falloffMode,
+    const VectorSingle pos,
     mut b8 outOutside
 ){
     const VectorSingle refPt = NwbPhysicsSubsysResolveFieldRefCenter(f, fieldShape);
@@ -65,11 +65,11 @@ f32 NwbPhysicsSubsysZoneFieldFalloff(
 }
 
 b8 NwbPhysicsSubsysSampleVectorField(
-    in GpuPhysicsForceField f,
-    in u32 fieldShape,
-    in GpuBuffer<f32x4> vecGrids,
-    in VectorSingle pos,
-    in b8 computeCurl,
+    const GpuPhysicsForceField f,
+    const u32 fieldShape,
+    const GpuBuffer<f32x4> vecGrids,
+    const VectorSingle pos,
+    const b8 computeCurl,
     mut VectorSingle outVel,
     mut VectorSingle outCurl
 ){
@@ -168,21 +168,21 @@ b8 NwbPhysicsSubsysSampleVectorField(
 }
 
 VectorSingle NwbPhysicsSubsysEvalForceField(
-    in GpuPhysicsForceField f,
-    in GpuBuffer<f32x4> vecGrids,
-    in VectorSingle pos,
-    in VectorSingle linVel,
-    in VectorSingle angVel,
-    in f32 bodyMass,
-    in f32 maxExtent,
-    in VectorSingle invI0,
-    in VectorSingle invI1,
-    in f32 softParticleRadius,
-    in b8 hasInertia,
-    in f32 timeSec,
-    in f32 invDt,
-    in VectorSingle worldGrav,
-    in f32 gravScale,
+    const GpuPhysicsForceField f,
+    const GpuBuffer<f32x4> vecGrids,
+    const VectorSingle pos,
+    const VectorSingle linVel,
+    const VectorSingle angVel,
+    const f32 bodyMass,
+    const f32 maxExtent,
+    const VectorSingle invI0,
+    const VectorSingle invI1,
+    const f32 softParticleRadius,
+    const b8 hasInertia,
+    const f32 timeSec,
+    const f32 invDt,
+    const VectorSingle worldGrav,
+    const f32 gravScale,
     mut VectorSingle inoutTorque,
     mut b8 inoutLocalGravSubApplied
 ){
@@ -276,11 +276,11 @@ VectorSingle NwbPhysicsSubsysEvalForceField(
 }
 
 f32 NwbPhysicsSubsysFluidWaveOffset(
-    in GpuPhysicsFluidVolume fl,
-    in VectorSingle pos,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in f32 timeSec,
+    const GpuPhysicsFluidVolume fl,
+    const VectorSingle pos,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const f32 timeSec,
     mut VectorSingle outSlope
 ){
     const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
@@ -288,13 +288,13 @@ f32 NwbPhysicsSubsysFluidWaveOffset(
 }
 
 void NwbPhysicsSubsysFluidEvalSurfaceWithBasis(
-    in GpuPhysicsFluidVolume fl,
-    in GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves,
-    in VectorSingle pos,
-    in VectorSingle surfN,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
+    const GpuPhysicsFluidVolume fl,
+    const GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves,
+    const VectorSingle pos,
+    const VectorSingle surfN,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
     mut f32 outDepth,
     mut VectorSingle outFlowVel,
     mut VectorSingle outSurfNormal
@@ -414,17 +414,17 @@ void NwbPhysicsSubsysFluidEvalSurfaceWithBasis(
 }
 
 void NwbPhysicsSubsysComputeFluidDragLiftForce(
-    in GpuPhysicsFluidVolume fl,
-    in f32 bodyMass,
-    in f32 subFrac,
-    in f32 subArea,
-    in f32 dispMass,
-    in f32 invDt,
-    in VectorSingle grav,
-    in f32 gravScale,
-    in VectorSingle flowVel,
-    in VectorSingle pointVel,
-    in VectorSingle localSurfN,
+    const GpuPhysicsFluidVolume fl,
+    const f32 bodyMass,
+    const f32 subFrac,
+    const f32 subArea,
+    const f32 dispMass,
+    const f32 invDt,
+    const VectorSingle grav,
+    const f32 gravScale,
+    const VectorSingle flowVel,
+    const VectorSingle pointVel,
+    const VectorSingle localSurfN,
     mut VectorSingle outTotalForce,
     mut VectorSingle outForceAtCob
 ){
@@ -453,10 +453,10 @@ void NwbPhysicsSubsysComputeFluidDragLiftForce(
 }
 
 b8 NwbPhysicsSubsysFluidCoarseMayOverlap(
-    in GpuPhysicsFluidVolume fl,
-    in VectorSingle center,
-    in VectorSingle surfN,
-    in f32 boundRadius
+    const GpuPhysicsFluidVolume fl,
+    const VectorSingle center,
+    const VectorSingle surfN,
+    const f32 boundRadius
 ){
     const VectorSingle surfaceNormalOffset = fl.surfaceNormalOffset;
     const VectorSingle boundsMaxDensity = fl.boundsMaxDensity;
@@ -486,10 +486,10 @@ b8 NwbPhysicsSubsysFluidCoarseMayOverlap(
 }
 
 void NwbPhysicsSubsysCommitResidentForceTorque(
-    in u32 maxEvents,
-    in u32 tid,
-    in VectorSingle addForce,
-    in VectorSingle addTorque,
+    const u32 maxEvents,
+    const u32 tid,
+    const VectorSingle addForce,
+    const VectorSingle addTorque,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer prepCounters,

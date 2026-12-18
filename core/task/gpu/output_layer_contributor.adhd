@@ -14,9 +14,9 @@ extern class GpuTaskGraphOutputLayer{
 
 [cpp_name("::NWB::Core::IGpuTaskGraphOutputLayerContributor")]
 extern class IGpuTaskGraphOutputLayerContributor{
-    void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken submissionToken);
+    void acceptTaskGraphOutputLayer(const u64 generation, const QueueSubmissionToken submissionToken);
     Expected<GpuTaskGraphOutputLayer> declareTaskGraphOutputLayer(mut GpuTaskGraph graph);
-    b8 prepareTaskGraphOutputLayer(in AcquiredPresentationFrame frame);
+    b8 prepareTaskGraphOutputLayer(const AcquiredPresentationFrame frame);
 };
 
 

@@ -126,13 +126,13 @@ class SlangStageMapping{
         this.stage = "";
         this.slangStage = "";
     }
-    public SlangStageMapping(in StringView archive, in StringView compiler){
+    public SlangStageMapping(const StringView archive, const StringView compiler){
         this.stage = archive;
         this.slangStage = compiler;
     }
 }
 
-StringView SlangStageTextFromShaderType(in ShaderType stage){
+StringView SlangStageTextFromShaderType(const ShaderType stage){
     switch(stage){
     case ShaderType::VertexStage: return s_SlangStageVertex;
     case ShaderType::HullStage: return s_SlangStageHull;

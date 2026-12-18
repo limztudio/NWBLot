@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogMissingMaterialInstanceComponent(in EntityID entity){
+void LogMissingMaterialInstanceComponent(const EntityID entity){
     error("MaterialInstanceComponent: entity {} has no material instance component", entity.id);
 }
 
-b8 ValidateMaterialInstanceInterfaceMatch(in MaterialInstanceComponent component, in Name materialInterface){
+b8 ValidateMaterialInstanceInterfaceMatch(const MaterialInstanceComponent component, const Name materialInterface){
     if(materialInterface == s_NameNone){
         error("MaterialInstanceComponent: typed material override requires a material interface");
         return false;
@@ -34,8 +34,8 @@ b8 ValidateMaterialInstanceInterfaceMatch(in MaterialInstanceComponent component
 
 b8 SetMaterialMutable<TMaterial>(
     mut MaterialInstanceComponent component,
-    in Name materialInterface,
-    in TMaterial value
+    const Name materialInterface,
+    const TMaterial value
 ){
     if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
         return false;
@@ -60,9 +60,9 @@ b8 SetMaterialMutable<TMaterial>(
 
 b8 SetMaterialMutable<TMaterial>(
     mut World world,
-    in EntityID entity,
-    in Name materialInterface,
-    in TMaterial value
+    const EntityID entity,
+    const Name materialInterface,
+    const TMaterial value
 ){
     if(!world.hasComponent<MaterialInstanceComponent>(entity)){
         LogMissingMaterialInstanceComponent(entity);
@@ -75,8 +75,8 @@ b8 SetMaterialMutable<TMaterial>(
 
 b8 PatchMaterialMutable<TPatch>(
     mut MaterialInstanceComponent component,
-    in Name materialInterface,
-    in TPatch patch
+    const Name materialInterface,
+    const TPatch patch
 ){
     if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
         return false;
@@ -124,9 +124,9 @@ b8 PatchMaterialMutable<TPatch>(
 
 b8 PatchMaterialMutable<TPatch>(
     mut World world,
-    in EntityID entity,
-    in Name materialInterface,
-    in TPatch patch
+    const EntityID entity,
+    const Name materialInterface,
+    const TPatch patch
 ){
     if(!world.hasComponent<MaterialInstanceComponent>(entity)){
         LogMissingMaterialInstanceComponent(entity);

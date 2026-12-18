@@ -60,25 +60,25 @@ class Win32TextInputFixture{
     }
 
     public TextInputSessionToken activeSession()const{ return this.m_service.deref().activeSession(); }
-    public b8 setFocused(in b8 focused){ return this.m_service.deref().setFocused(focused); }
+    public b8 setFocused(const b8 focused){ return this.m_service.deref().setFocused(focused); }
     public Expected<TextInputSessionToken, TextInputAdmission> beginEmpty(){ return this.m_service.deref().begin(TextInputSessionDesc()); }
-    public b8 endSession(in TextInputSessionToken token){ return this.m_service.deref().end(token); }
-    public TextInputPollResult poll(in TextInputSessionToken token, mut TextInputEvent event){ return this.m_service.deref().poll(token, event); }
-    public b8 dispatchDirectChar(in u32 unit){ return DispatchWin32TextInputMessage(this.m_service.deref(), s_Win32Char, unit, 0); }
-    public Expected<u32> decodeFallbackChar(in u32 unit){ return DecodeWin32FallbackCharInput(this.m_service.deref(), unit); }
+    public b8 endSession(const TextInputSessionToken token){ return this.m_service.deref().end(token); }
+    public TextInputPollResult poll(const TextInputSessionToken token, mut TextInputEvent event){ return this.m_service.deref().poll(token, event); }
+    public b8 dispatchDirectChar(const u32 unit){ return DispatchWin32TextInputMessage(this.m_service.deref(), s_Win32Char, unit, 0); }
+    public Expected<u32> decodeFallbackChar(const u32 unit){ return DecodeWin32FallbackCharInput(this.m_service.deref(), unit); }
     public b8 resetFallbackChar(){ return ResetWin32FallbackCharInput(this.m_service.deref()); }
-    public isize sendChar(in u32 ch, in isize flags){ return SendWindowMessage(this.m_window, s_Win32Char, ch, flags); }
-    public isize sendSysChar(in u32 ch, in isize flags){ return SendWindowMessage(this.m_window, s_Win32Syschar, ch, flags); }
-    public isize sendUniChar(in u32 ch, in isize flags){ return SendWindowMessage(this.m_window, s_Win32Unichar, ch, flags); }
+    public isize sendChar(const u32 ch, const isize flags){ return SendWindowMessage(this.m_window, s_Win32Char, ch, flags); }
+    public isize sendSysChar(const u32 ch, const isize flags){ return SendWindowMessage(this.m_window, s_Win32Syschar, ch, flags); }
+    public isize sendUniChar(const u32 ch, const isize flags){ return SendWindowMessage(this.m_window, s_Win32Unichar, ch, flags); }
     public isize sendImeStartComposition(){ return SendWindowMessage(this.m_window, s_Win32ImeStartcomposition, 0u, 0); }
     public isize sendImeEndComposition(){ return SendWindowMessage(this.m_window, s_Win32ImeEndcomposition, 0u, 0); }
-    public isize sendImeChar(in u32 ch){ return SendWindowMessage(this.m_window, s_Win32ImeChar, ch, 0); }
-    public isize sendImeComposition(in u32 ch, in isize flags){ return SendWindowMessage(this.m_window, s_Win32ImeComposition, ch, flags); }
-    public isize sendImeSetContext(in b8 active, in isize flags){ return SendWindowMessage(this.m_window, s_Win32ImeSetcontext, cast<usize>(active), flags); }
+    public isize sendImeChar(const u32 ch){ return SendWindowMessage(this.m_window, s_Win32ImeChar, ch, 0); }
+    public isize sendImeComposition(const u32 ch, const isize flags){ return SendWindowMessage(this.m_window, s_Win32ImeComposition, ch, flags); }
+    public isize sendImeSetContext(const b8 active, const isize flags){ return SendWindowMessage(this.m_window, s_Win32ImeSetcontext, cast<usize>(active), flags); }
     public isize sendKillFocus(){ return SendWindowMessage(this.m_window, s_Win32Killfocus, 0u, 0); }
     public isize sendSetFocus(){ return SendWindowMessage(this.m_window, s_Win32Setfocus, 0u, 0); }
 
-    public isize message(in Win32Window window, in u32 message, in usize wParam, in isize lParam){
+    public isize message(const Win32Window window, const u32 message, const usize wParam, const isize lParam){
         if(this.m_service.valid()){
             const auto forwarded = ResolveWin32TextInputContextMessage(this.m_service.deref(), message, wParam, lParam);
             if(forwarded.has_value()){
@@ -270,7 +270,7 @@ void VerifyWin32TextInputFixture_ControlCharactersStayOutOfCommittedDocumentText
     controlChars[2u] = 0x0du;
     controlChars[3u] = 0x1bu;
     controlChars[4u] = 0x7fu;
-    for(in u32 ch : controlChars)
+    for(const u32 ch : controlChars)
         EXPECT_EQ(self.sendChar(ch, 0), 0);
 
     StandaloneTextInputEvent out = StandaloneTextInputEvent();

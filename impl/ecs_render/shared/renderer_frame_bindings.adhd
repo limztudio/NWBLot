@@ -24,10 +24,10 @@ class MaterialPassBufferSnapshot{
     }
 
     public MaterialPassBufferSnapshot(
-        in BufferHandle instanceBufferIn,
-        in BufferHandle materialTypedBufferIn,
-        in usize instanceBufferCapacityIn,
-        in usize materialTypedBufferCapacityIn
+        const BufferHandle instanceBufferIn,
+        const BufferHandle materialTypedBufferIn,
+        const usize instanceBufferCapacityIn,
+        const usize materialTypedBufferCapacityIn
     ){
         this.instanceBuffer = instanceBufferIn;
         this.materialTypedBuffer = materialTypedBufferIn;
@@ -49,7 +49,7 @@ class MeshViewBufferSnapshot{
         this.heapHandle = GpuTypedDescriptor<GpuConstant<NwbMeshViewBuffer>>();
     }
 
-    public MeshViewBufferSnapshot(in BufferHandle bufferIn, in GpuTypedDescriptor<GpuConstant<NwbMeshViewBuffer>> heapHandleIn){
+    public MeshViewBufferSnapshot(const BufferHandle bufferIn, const GpuTypedDescriptor<GpuConstant<NwbMeshViewBuffer>> heapHandleIn){
         this.buffer = bufferIn;
         this.heapHandle = heapHandleIn;
     }
@@ -85,14 +85,14 @@ class MeshFrameBindingSnapshot{
     }
 
     public MeshFrameBindingSnapshot(
-        in BufferHandle instanceBufferIn,
-        in BufferHandle materialTypedBufferIn,
-        in MeshViewBufferSnapshot meshViewIn,
-        in GpuDescriptorHandle instanceHeapHandleIn,
-        in GpuDescriptorHandle instanceUavHeapHandleIn,
-        in GpuDescriptorHandle materialTypedHeapHandleIn,
-        in usize instanceBufferCapacityIn,
-        in usize materialTypedBufferCapacityIn
+        const BufferHandle instanceBufferIn,
+        const BufferHandle materialTypedBufferIn,
+        const MeshViewBufferSnapshot meshViewIn,
+        const GpuDescriptorHandle instanceHeapHandleIn,
+        const GpuDescriptorHandle instanceUavHeapHandleIn,
+        const GpuDescriptorHandle materialTypedHeapHandleIn,
+        const usize instanceBufferCapacityIn,
+        const usize materialTypedBufferCapacityIn
     ){
         this.instanceBuffer = instanceBufferIn;
         this.materialTypedBuffer = materialTypedBufferIn;
@@ -118,7 +118,7 @@ class MeshFrameBindingSnapshot{
         ;
     }
 
-    public b8 matches(in MaterialPassBufferSnapshot materialBuffers, in BufferHandle meshViewBuffer)const{
+    public b8 matches(const MaterialPassBufferSnapshot materialBuffers, const BufferHandle meshViewBuffer)const{
         return
             this.bindingValid()
             && this.instanceBuffer == materialBuffers.instanceBuffer
@@ -129,7 +129,7 @@ class MeshFrameBindingSnapshot{
         ;
     }
 
-    public b8 frameReady(in usize instanceCount, in usize materialTypedByteCount)const{
+    public b8 frameReady(const usize instanceCount, const usize materialTypedByteCount)const{
         return CanAcceptMeshFrameBindingCapacities(this.bindingValid(), this.instanceBufferCapacity, this.materialTypedBufferCapacity, instanceCount, materialTypedByteCount);
     }
 }

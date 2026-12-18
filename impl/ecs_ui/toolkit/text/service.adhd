@@ -25,7 +25,7 @@ class SdfSupportCacheKey{
     public u32 pixelScaleXBits;
     public u32 pixelScaleYBits;
 
-    public SdfSupportCacheKey(in u64 atlasIdentity, in u32 glyphId, in u32 fontSizeBits, in u32 pixelScaleXBits, in u32 pixelScaleYBits){
+    public SdfSupportCacheKey(const u64 atlasIdentity, const u32 glyphId, const u32 fontSizeBits, const u32 pixelScaleXBits, const u32 pixelScaleYBits){
         this.atlasIdentity = atlasIdentity;
         this.glyphId = glyphId;
         this.fontSizeBits = fontSizeBits;
@@ -33,7 +33,7 @@ class SdfSupportCacheKey{
         this.pixelScaleYBits = pixelScaleYBits;
     }
 
-    public b8 operator==(in SdfSupportCacheKey other)const{
+    public b8 operator==(const SdfSupportCacheKey other)const{
         return this.atlasIdentity == other.atlasIdentity
             && this.glyphId == other.glyphId
             && this.fontSizeBits == other.fontSizeBits
@@ -84,7 +84,7 @@ class CachedTextLayout{
     public b8 hasMeasured = false;
     public b8 measuredNeedsAtlasRecheck = false;
 
-    public b8 matches(in ShapeRequest request)const{
+    public b8 matches(const ShapeRequest request)const{
         if(
             this.font != request.font
             || this.fontSizeBits != bit_cast<u32>(request.fontSize)
@@ -139,7 +139,7 @@ class TextService : NoCopy{
     public u64 atlasIdentity()const{ return this.m_atlas.identity(); }
     public usize atlasGlyphCount()const{ return this.m_atlas.glyphCount(); }
 
-    public b8 setFonts(in Span<FontSource> sources){
+    public b8 setFonts(const Span<FontSource> sources){
         if(this.m_generation == u64.max || !this.m_shaper.setFonts(sources))
             return false;
         this.m_pages.clear();
@@ -152,7 +152,7 @@ class TextService : NoCopy{
         return true;
     }
 
-    public b8 registerFont(in FontSource source){
+    public b8 registerFont(const FontSource source){
         if(this.m_generation == u64.max || !this.m_shaper.registerFont(source))
             return false;
         this.m_layoutCacheHead.clear();
@@ -161,7 +161,7 @@ class TextService : NoCopy{
         return true;
     }
 
-    public void setDefaultFamily(in Name family){
+    public void setDefaultFamily(const Name family){
         if(this.m_shaper.defaultFamily() == family)
             return;
         this.m_shaper.setDefaultFamily(family);
@@ -173,10 +173,10 @@ class TextService : NoCopy{
 
     public Name defaultFamily()const{ return this.m_shaper.defaultFamily(); }
     public usize fontCount()const{ return this.m_shaper.fontCount(); }
-    public Optional<SharedFontFace> resolveFace(in FontDescriptor descriptor)const{ return this.m_shaper.resolveFace(descriptor); }
+    public Optional<SharedFontFace> resolveFace(const FontDescriptor descriptor)const{ return this.m_shaper.resolveFace(descriptor); }
 
     [owner_result]
-    public Expected<TextLayout, TextLayoutStatus> layout(in ShapeRequest request){
+    public Expected<TextLayout, TextLayoutStatus> layout(const ShapeRequest request){
         TextLayout target;
         const TextLayoutStatus status = target.shapeIntoDirect(request, this.m_shaper);
         if(status != TextLayoutStatus::Success)
@@ -184,7 +184,7 @@ class TextService : NoCopy{
         return target;
     }
 
-    private Expected<SharedTextLayout, TextLayoutStatus> layoutSharedUncached(in ShapeRequest request){
+    private Expected<SharedTextLayout, TextLayoutStatus> layoutSharedUncached(const ShapeRequest request){
         Expected<SharedTextLayout> created = this.m_layoutPool.make<TextLayout>();
         if(!created.has_value())
             return MakeUnexpected(TextLayoutStatus::FontFailure);
@@ -194,13 +194,13 @@ class TextService : NoCopy{
         return created.value();
     }
 
-    private Expected<usize, TextLayoutStatus> resolveCachedLayoutEntry(in ShapeRequest request){
+    private Expected<usize, TextLayoutStatus> resolveCachedLayoutEntry(const ShapeRequest request){
         const usize hash = ComputeTextLayoutCacheHash(request);
         const auto headIt = this.m_layoutCacheHead.find(hash);
         if(headIt != this.m_layoutCacheHead.end()){
             u32 entryIndex = headIt.value();
             while(entryIndex != u32.max){
-                in CachedTextLayout entry = this.m_layoutCacheEntries[entryIndex];
+                const CachedTextLayout entry = this.m_layoutCacheEntries[entryIndex];
                 if(entry.matches(request))
                     return cast<usize>(entryIndex);
                 entryIndex = entry.next;
@@ -248,7 +248,7 @@ class TextService : NoCopy{
         return cast<usize>(newIndex);
     }
 
-    public Expected<SharedTextLayout, TextLayoutStatus> layoutShared(in ShapeRequest request){
+    public Expected<SharedTextLayout, TextLayoutStatus> layoutShared(const ShapeRequest request){
         if(request.text.size() > s_TextLayoutCacheMaxTextBytes)
             return this.layoutSharedUncached(request);
         const Expected<usize, TextLayoutStatus> entryIndex = this.resolveCachedLayoutEntry(request);
@@ -257,7 +257,7 @@ class TextService : NoCopy{
         return this.m_layoutCacheEntries[entryIndex.value()].layout;
     }
 
-    public Expected<CachedMeasuredText> layoutAndMeasureShared(in ShapeRequest request, in DisplayMetrics display){
+    public Expected<CachedMeasuredText> layoutAndMeasureShared(const ShapeRequest request, const DisplayMetrics display){
         if(request.text.size() > s_TextLayoutCacheMaxTextBytes){
             Expected<SharedTextLayout, TextLayoutStatus> shaped = this.layoutSharedUncached(request);
             if(!shaped.has_value())
@@ -303,7 +303,7 @@ class TextService : NoCopy{
         return result;
     }
 
-    private b8 loadSdfSupportCached(in PlacedGlyph placed, in BakedFontAtlas atlas, in f32 fontSize, in DisplayMetrics display, mut VectorDouble outBounds){
+    private b8 loadSdfSupportCached(const PlacedGlyph placed, const BakedFontAtlas atlas, const f32 fontSize, const DisplayMetrics display, mut VectorDouble outBounds){
         VectorDouble rectangle(0.0);
         if(!LoadAtlasRectangle(placed, atlas, fontSize, Point(), rectangle))
             return false;
@@ -315,9 +315,9 @@ class TextService : NoCopy{
         const auto found = this.m_sdfSupportCache.find(key);
         if(found != this.m_sdfSupportCache.end())
             return ResolveSdfGlyphSupportBounds(rectangle, found.value(), outBounds);
-        in FontAtlasGlyph glyph = atlas.glyph(placed.glyphId);
-        in SdfAtlasPage page = atlas.page(glyph.group).deref();
-        in SdfAtlasPageBindingRecord<Font> binding = page.binding();
+        const FontAtlasGlyph glyph = atlas.glyph(placed.glyphId);
+        const SdfAtlasPage page = atlas.page(glyph.group).deref();
+        const SdfAtlasPageBindingRecord<Font> binding = page.binding();
         const Expected<SdfGlyphSupportOffset> offset = TryComputeSdfGlyphSupportOffset(rectangle.z, rectangle.w, glyph, binding.width, binding.height, binding.channelCount, binding.spreadPixels, Span<u8>(page.pixels()), display);
         if(!offset.has_value())
             return false;
@@ -327,7 +327,7 @@ class TextService : NoCopy{
         return ResolveSdfGlyphSupportBounds(rectangle, offset.value(), outBounds);
     }
 
-    public Expected<Rect> measureTracked(in TextLayout layout, in DisplayMetrics display, mut b8 outMissingCoverageAtlasEntry){
+    public Expected<Rect> measureTracked(const TextLayout layout, const DisplayMetrics display, mut b8 outMissingCoverageAtlasEntry){
         outMissingCoverageAtlasEntry = false;
         if(layout.lines().empty())
             return MakeUnexpected(Failure());
@@ -336,8 +336,8 @@ class TextService : NoCopy{
             return MakeUnexpected(Failure());
         const TextRasterMetrics raster = rasterMetrics.value();
         VectorDouble bounds = ComputeInitialMeasuredTextBounds(layout.measure(), layout.inkBounds());
-        for(in PlacedGlyph glyph : layout.glyphs()){
-            const Optional<in BakedFontAtlas> atlas = BorrowSelectedAtlas(glyph, raster.physicalSize);
+        for(const PlacedGlyph glyph : layout.glyphs()){
+            const Optional<const BakedFontAtlas> atlas = BorrowSelectedAtlas(glyph, raster.physicalSize);
             if(atlas.has_value()){
                 VectorDouble support(0.0);
                 if(!this.loadSdfSupportCached(glyph, atlas.value(), layout.fontSize(), display, support))
@@ -349,7 +349,7 @@ class TextService : NoCopy{
                 continue;
             if(!glyph.face.valid() || !glyph.face.deref().valid())
                 return MakeUnexpected(Failure());
-            const Optional<in AtlasGlyph> cached = this.m_atlas.find(glyph.face, glyph.glyphId, raster.pixelSize);
+            const Optional<const AtlasGlyph> cached = this.m_atlas.find(glyph.face, glyph.glyphId, raster.pixelSize);
             Rect rectangle = Rect();
             if(cached.has_value())
                 rectangle = MakeCachedCoverageGlyphBounds(cached.value().bearingX, cached.value().bearingY, cached.value().pixels);
@@ -365,12 +365,12 @@ class TextService : NoCopy{
         return TryMakeMeasuredTextRect(bounds.x, bounds.y, bounds.z, bounds.w);
     }
 
-    public Expected<Rect> measure(in TextLayout layout, in DisplayMetrics display){
+    public Expected<Rect> measure(const TextLayout layout, const DisplayMetrics display){
         b8 missingCoverage = false;
         return this.measureTracked(layout, display, missingCoverage);
     }
 
-    public b8 paint(mut PaintBuilder paint, in TextLayout layout, in Point topLeft, in Color color){
+    public b8 paint(mut PaintBuilder paint, const TextLayout layout, const Point topLeft, const Color color){
         const DisplayMetrics display = paint.displayMetrics();
         const Expected<TextRasterMetrics> baseRasterMetrics = TryResolveTextRasterMetrics(layout.fontSize(), display);
         if(layout.lines().empty() || !baseRasterMetrics.has_value() || !IsValidTextPaintOriginAndColor(topLeft, color))
@@ -381,7 +381,7 @@ class TextService : NoCopy{
             return false;
         if(clipStatus == TextGlyphIntersection::Invisible || color.a == 0.0f)
             return true;
-        in Vector<PlacedGlyph> glyphs = layout.glyphs();
+        const Vector<PlacedGlyph> glyphs = layout.glyphs();
         if(glyphs.empty())
             return true;
 
@@ -501,10 +501,10 @@ class TextService : NoCopy{
         f32 lastSdfInvH = 0.0f;
 
         for(usize index = 0u; index < glyphs.size(); ++index){
-            in PlacedGlyph glyph = glyphs[index];
+            const PlacedGlyph glyph = glyphs[index];
             if(!glyph.face.valid())
                 return false;
-            in FontFace faceRef = glyph.face.deref();
+            const FontFace faceRef = glyph.face.deref();
             const u64 faceId = faceRef.faceIdentity();
             if(!lastFaceHasCache || faceId != lastFaceId){
                 lastFaceId = faceId;
@@ -517,7 +517,7 @@ class TextService : NoCopy{
                 lastFaceUnknownMarginVec = VectorDouble(covUnknownMarginBaseScalar + (fontSizeF64 / cast<f64>(faceUnitsPerEm))) + covHalfPixVec;
                 lastFaceHasUsableBaked = false;
                 if(!faceRef.hasColor() && faceRef.bakedAtlas().valid()){
-                    in BakedFontAtlas candidateBaked = faceRef.bakedAtlas().deref();
+                    const BakedFontAtlas candidateBaked = faceRef.bakedAtlas().deref();
                     if(candidateBaked.valid() && CanUseBakedFontAtlasAtPhysicalSize(candidateBaked.bakePpem(), raster.physicalSize) && candidateBaked.unitsPerEm() != 0u){
                         lastFaceHasUsableBaked = true;
                         lastFaceBakedUnitsPerEm = candidateBaked.unitsPerEm();
@@ -529,8 +529,8 @@ class TextService : NoCopy{
             if(lastFaceHasUsableBaked && faceRef.bakedAtlas().deref().hasGlyph(glyph.glyphId)){
                 if(!IsFinite(VectorSingle(glyph.position.x, glyph.position.y, 0.0f, 0.0f)))
                     return false;
-                in BakedFontAtlas baked = faceRef.bakedAtlas().deref();
-                in FontAtlasGlyph record = baked.glyph(glyph.glyphId);
+                const BakedFontAtlas baked = faceRef.bakedAtlas().deref();
+                const FontAtlasGlyph record = baked.glyph(glyph.glyphId);
                 Rect localRect;
                 VectorDouble rawRectangle(0.0);
                 if(record.drawable != 0u){
@@ -604,8 +604,8 @@ class TextService : NoCopy{
                         item.pageIndex = lastSdfInternedIndex;
                     }
                     else{
-                        in SharedSdfAtlasPage sdfPage = baked.page(record.group);
-                        in SdfAtlasPageBindingRecord<Font> binding = sdfPage.deref().binding();
+                        const SharedSdfAtlasPage sdfPage = baked.page(record.group);
+                        const SdfAtlasPageBindingRecord<Font> binding = sdfPage.deref().binding();
                         lastSdfInvW = 1.0f / cast<f32>(binding.width);
                         lastSdfInvH = 1.0f / cast<f32>(binding.height);
                         item.pageIndex = InternPreparedPage<SdfAtlasPage>(this.m_sdfPages, sdfPage);
@@ -681,16 +681,16 @@ class TextService : NoCopy{
             const VectorDouble covInvScaleVec(1.0 / cast<f64>(deviceScale.x), 1.0 / cast<f64>(deviceScale.y), 1.0 / cast<f64>(deviceScale.x), 1.0 / cast<f64>(deviceScale.y));
             const VectorSingle covInvAtlasExtentVec(1.0f / cast<f32>(s_GlyphAtlasPageExtent));
             const VectorDouble halfPixelVec(s_TextHalfPixel);
-            for(in u32 slotIndex : this.m_coverageCandidateSlots){
+            for(const u32 slotIndex : this.m_coverageCandidateSlots){
                 mut ResolvedGlyphDraw item = this.m_preparedGlyphs[slotIndex];
-                in PlacedGlyph glyph = glyphs[item.pageIndex];
+                const PlacedGlyph glyph = glyphs[item.pageIndex];
                 if(glyph.face.valid()){
                     const u64 faceId = glyph.face.deref().faceIdentity();
                     if(faceId != lastCovFaceId || glyph.glyphId != lastCovGlyphId){
-                        const Optional<in AtlasGlyph> preparedSlot = this.m_atlas.prepareAndFind(glyph.face, glyph.glyphId, raster.pixelSize);
+                        const Optional<const AtlasGlyph> preparedSlot = this.m_atlas.prepareAndFind(glyph.face, glyph.glyphId, raster.pixelSize);
                         if(!preparedSlot.has_value())
                             return false;
-                        in AtlasGlyph foundRec = preparedSlot.value();
+                        const AtlasGlyph foundRec = preparedSlot.value();
                         lastCovFaceId = faceId;
                         lastCovGlyphId = glyph.glyphId;
                         lastCovPageIndex = foundRec.pageIndex;
@@ -740,7 +740,7 @@ class TextService : NoCopy{
             Array<u32, s_GlyphAtlasMaxPages> resolvedCoveragePages;
             for(usize pageSlot = 0u; pageSlot < s_GlyphAtlasMaxPages; ++pageSlot)
                 resolvedCoveragePages[pageSlot] = u32.max;
-            for(in u32 slotIndex : this.m_coverageCandidateSlots){
+            for(const u32 slotIndex : this.m_coverageCandidateSlots){
                 mut ResolvedGlyphDraw item = this.m_preparedGlyphs[slotIndex];
                 if(item.pageIndex == u32.max)
                     continue;
@@ -782,23 +782,23 @@ class TextService : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect MakeCachedCoverageGlyphBounds(in i32 bearingX, in i32 bearingY, in Rect pixels){
+Rect MakeCachedCoverageGlyphBounds(const i32 bearingX, const i32 bearingY, const Rect pixels){
     return Rect(cast<f32>(bearingX), -cast<f32>(bearingY), pixels.width, pixels.height);
 }
 
-b8 IsValidTextPaintOriginAndColor(in Point topLeft, in Color color){
+b8 IsValidTextPaintOriginAndColor(const Point topLeft, const Color color){
     return IsFinite(VectorSingle(topLeft.x, topLeft.y, 0.0f, 0.0f)) && IsValidPaintColor(color);
 }
 
-Point MakeDisplayPixelScalePoint(in DisplayMetrics metrics){
+Point MakeDisplayPixelScalePoint(const DisplayMetrics metrics){
     return Point(metrics.pixelScaleX, metrics.pixelScaleY);
 }
 
-b8 HasPositivePreparedGlyphExtent(in Rect rectangle){
+b8 HasPositivePreparedGlyphExtent(const Rect rectangle){
     return rectangle.width > 0.0f && rectangle.height > 0.0f;
 }
 
-usize ComputeTextLayoutCacheHash(in ShapeRequest request){
+usize ComputeTextLayoutCacheHash(const ShapeRequest request){
     usize seed = HashValue(request.text);
     seed = HashCombineValue(seed, request.language);
     seed = HashCombineValue(seed, request.font.hash());
@@ -822,7 +822,7 @@ usize ComputeTextLayoutCacheHash(in ShapeRequest request){
 }
 
 
-u32 InternPreparedPage<TPage>(mut Vector<Shared<TPage>> pages, in Shared<TPage> page){
+u32 InternPreparedPage<TPage>(mut Vector<Shared<TPage>> pages, const Shared<TPage> page){
     for(usize index = 0u; index < pages.size(); ++index){
         if(pages[index] == page)
             return cast<u32>(index);

@@ -14,38 +14,38 @@
 
 class LightSpaceShadowSceneGather : NoCopy{
     private mut LightSpaceShadowState m_state;
-    private in CsgShapeRegistry m_registry;
+    private const CsgShapeRegistry m_registry;
     private mut World m_world;
     private Vector<LightSpaceShadowCaster> m_softwareCasters;
     private u64 m_captureSceneIdentity = s_Fnv64OffsetBasis;
     private b8 m_captureSceneTrusted = true;
 
-    public LightSpaceShadowSceneGather(in CsgShapeRegistry registry, mut LightSpaceShadowState state, mut World world){
+    public LightSpaceShadowSceneGather(const CsgShapeRegistry registry, mut LightSpaceShadowState state, mut World world){
         this.m_state = state;
         this.m_registry = registry;
         this.m_world = world;
     }
 
-    public void begin(in usize capacity, in b8 hardware){
+    public void begin(const usize capacity, const b8 hardware){
         BeginLightSpaceCsgGather(this.m_state.m_csg, this.m_world, capacity, hardware);
         if(!hardware)
             this.m_state.m_sceneBuffers.reserve(ResolveLightSpaceSceneBufferReserveCount(capacity, this.m_state.m_csg.gathering));
     }
 
-    public void reserveSoftwareCasters(in usize capacity){
+    public void reserveSoftwareCasters(const usize capacity){
         this.m_softwareCasters.reserve(capacity);
     }
 
     public void appendSoftwareReceiver(
-        in EntityID entity,
-        in b8 transparent,
-        in MatrixSingle objectToWorld,
-        in MatrixSingle worldToObject,
-        in VectorSingle localMin,
-        in VectorSingle localMax,
-        in VectorSingle precomputedWorldMin,
-        in VectorSingle precomputedWorldMax,
-        in MeshRayTracingResourceSnapshot mesh
+        const EntityID entity,
+        const b8 transparent,
+        const MatrixSingle objectToWorld,
+        const MatrixSingle worldToObject,
+        const VectorSingle localMin,
+        const VectorSingle localMax,
+        const VectorSingle precomputedWorldMin,
+        const VectorSingle precomputedWorldMax,
+        const MeshRayTracingResourceSnapshot mesh
     ){
         AppendLightSpaceSceneBuffers(mesh, this.m_state.m_csg.gathering, this.m_state.m_sceneBuffers);
         if(this.m_state.m_csg.gathering)
@@ -53,20 +53,20 @@ class LightSpaceShadowSceneGather : NoCopy{
     }
 
     public void appendSoftwareReceiver(
-        in EntityID entity,
-        in b8 transparent,
-        in MatrixSingle objectToWorld,
-        in MatrixSingle worldToObject,
-        in VectorSingle localMin,
-        in VectorSingle localMax,
-        in MeshRayTracingResourceSnapshot mesh
+        const EntityID entity,
+        const b8 transparent,
+        const MatrixSingle objectToWorld,
+        const MatrixSingle worldToObject,
+        const VectorSingle localMin,
+        const VectorSingle localMax,
+        const MeshRayTracingResourceSnapshot mesh
     ){
         AppendLightSpaceSceneBuffers(mesh, this.m_state.m_csg.gathering, this.m_state.m_sceneBuffers);
         if(this.m_state.m_csg.gathering)
             AppendLightSpaceCsgReceiver(this.m_state.m_csg, entity, transparent, objectToWorld, worldToObject, localMin, localMax, mesh);
     }
 
-    public void appendSoftwareCaster(in MeshRayTracingResourceSnapshot mesh){
+    public void appendSoftwareCaster(const MeshRayTracingResourceSnapshot mesh){
         LightSpaceShadowCaster caster;
         caster.triangleIndexBuffer = mesh.triangleIndexBuffer;
         caster.meshletDescBuffer = mesh.meshletDescBuffer;
@@ -80,13 +80,13 @@ class LightSpaceShadowSceneGather : NoCopy{
     }
 
     public void appendHardwareReceiver(
-        in EntityID entity,
-        in b8 transparent,
-        in u32 instanceIndex,
-        in MatrixSingle objectToWorld,
-        in VectorSingle localMin,
-        in VectorSingle localMax,
-        in MeshRayTracingResourceSnapshot mesh
+        const EntityID entity,
+        const b8 transparent,
+        const u32 instanceIndex,
+        const MatrixSingle objectToWorld,
+        const VectorSingle localMin,
+        const VectorSingle localMax,
+        const MeshRayTracingResourceSnapshot mesh
     ){
         if(!this.m_state.m_csg.gathering)
             return;
@@ -109,10 +109,10 @@ class LightSpaceShadowSceneGather : NoCopy{
         AppendLightSpaceSceneBuffers(mesh, true, this.m_state.m_sceneBuffers);
     }
 
-    public b8 finishSoftware(in Span<NwbSwBvhInstance> instances, in b8 contentComplete, mut Span<NwbRtInstanceMaterial> materials){
+    public b8 finishSoftware(const Span<NwbSwBvhInstance> instances, const b8 contentComplete, mut Span<NwbRtInstanceMaterial> materials){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
-        in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
+        const CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
         const u32 instanceCount = cast<u32>(instances.size());
         this.m_state.m_sceneEligible = contentComplete && instanceCount <= s_ShaderLightSpaceEventInstanceMask;
         this.m_state.m_casters.clear();
@@ -120,7 +120,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         for(u32 index = 0u; index < instanceCount; ++index){
             const u64 indexCount = cast<u64>(instances[index].primitiveCount) * s_RayTracingTriangleIndexCount;
             mut LightSpaceShadowCaster caster = this.m_softwareCasters[index];
-            in BufferHandle indexBuffer = caster.triangleIndexBuffer;
+            const BufferHandle indexBuffer = caster.triangleIndexBuffer;
             b8 isIndexBuffer = false;
             u64 bytes = 0u;
             if(indexBuffer){
@@ -146,10 +146,10 @@ class LightSpaceShadowSceneGather : NoCopy{
         return true;
     }
 
-    public b8 finishHardware(in b8 contentComplete, mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterial> materials, mut b8 sceneHasTransparentOccluder){
+    public b8 finishHardware(const b8 contentComplete, mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterial> materials, mut b8 sceneHasTransparentOccluder){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
-        in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
+        const CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
         if(csg.hasCsg){
             if(csg.receiverRanges.size() != instances.size())
                 return false;
@@ -172,12 +172,12 @@ class LightSpaceShadowSceneGather : NoCopy{
     }
 
     public void appendSoftwareCaptureIdentity(
-        in EntityID entity,
-        in b8 runtimeMesh,
-        in MeshRayTracingResourceSnapshot mesh,
-        in NwbRtInstanceMaterial material,
-        in NwbMeshInstanceData instance,
-        in NwbOpticalInstance opticalInstance
+        const EntityID entity,
+        const b8 runtimeMesh,
+        const MeshRayTracingResourceSnapshot mesh,
+        const NwbRtInstanceMaterial material,
+        const NwbMeshInstanceData instance,
+        const NwbOpticalInstance opticalInstance
     ){
         Fnv64AppendValue(this.m_captureSceneIdentity, entity.id);
         Fnv64AppendValue(this.m_captureSceneIdentity, mesh.positionBuffer.get());
@@ -203,23 +203,23 @@ class LightSpaceShadowSceneGather : NoCopy{
     }
 
     public void publishSoftwareCaptureIdentity(
-        in u32 instanceCount,
-        in Span<NwbRtInstanceMaterial> materials,
-        in Span<NwbMeshInstanceData> instances,
-        in usize materialByteCount,
-        in u64 materialTypedHash,
-        in Span<TextureHandle> textures,
-        in b8 contentComplete
+        const u32 instanceCount,
+        const Span<NwbRtInstanceMaterial> materials,
+        const Span<NwbMeshInstanceData> instances,
+        const usize materialByteCount,
+        const u64 materialTypedHash,
+        const Span<TextureHandle> textures,
+        const b8 contentComplete
     ){
         this.m_state.m_sceneTextures.assign(textures.begin(), textures.end());
-        in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
+        const CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
         if(csg.hasCsg && UsesLightSpaceCaptureReuseCadence(this.m_state.m_settings.captureCadence)){
             this.m_state.m_captureSceneIdentity = BuildLightSpaceCsgCaptureIdentityWithMaterialHash(this.m_state.m_csg, materials, instances, materialByteCount, materialTypedHash, textures);
             this.m_state.m_captureSceneTrusted = this.m_state.m_csg.captureGeometryTrusted && contentComplete;
             return;
         }
         RayTracingSceneIdentityBuilder().appendMaterialBytesHash(instanceCount, materialByteCount, materialTypedHash, this.m_captureSceneIdentity);
-        for(in TextureHandle texture : textures)
+        for(const TextureHandle texture : textures)
             Fnv64AppendValue(this.m_captureSceneIdentity, texture.get());
         if(csg.hasCsg)
             Fnv64AppendValue(this.m_captureSceneIdentity, csg.identity);
@@ -228,17 +228,17 @@ class LightSpaceShadowSceneGather : NoCopy{
     }
 
     public void publishHardwareCaptureIdentity(
-        in u64 materialHash,
-        in u64 tlasHash,
-        in b8 staticScene,
-        in b8 contentComplete,
-        in Span<NwbRtInstanceMaterial> materials,
-        in Span<NwbMeshInstanceData> instances,
-        in usize materialByteCount,
-        in u64 materialTypedHash,
-        in Span<TextureHandle> textures
+        const u64 materialHash,
+        const u64 tlasHash,
+        const b8 staticScene,
+        const b8 contentComplete,
+        const Span<NwbRtInstanceMaterial> materials,
+        const Span<NwbMeshInstanceData> instances,
+        const usize materialByteCount,
+        const u64 materialTypedHash,
+        const Span<TextureHandle> textures
     ){
-        in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
+        const CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
         if(!csg.hasCsg)
             return;
         this.m_state.m_sceneTextures.assign(textures.begin(), textures.end());
@@ -250,9 +250,9 @@ class LightSpaceShadowSceneGather : NoCopy{
         u64 captureIdentity = materialHash;
         Fnv64AppendValue(captureIdentity, tlasHash);
         Fnv64AppendValue(captureIdentity, csg.identity);
-        for(in BufferHandle buffer : this.m_state.m_sceneBuffers)
+        for(const BufferHandle buffer : this.m_state.m_sceneBuffers)
             Fnv64AppendValue(captureIdentity, buffer.get());
-        for(in LightSpaceShadowCaster caster : this.m_state.m_casters)
+        for(const LightSpaceShadowCaster caster : this.m_state.m_casters)
             RayTracingSceneIdentityBuilder().updateHardwareCaster(caster.meshletCount, caster.meshletDescs.slot, caster.meshletBounds.slot, captureIdentity);
         this.m_state.m_captureSceneIdentity = captureIdentity;
         this.m_state.m_captureSceneTrusted = staticScene && contentComplete;
@@ -263,17 +263,17 @@ class LightSpaceShadowSceneGather : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ResolveLightSpaceSceneBufferReserveCount(in usize capacity, in b8 csgGathering){
+usize ResolveLightSpaceSceneBufferReserveCount(const usize capacity, const b8 csgGathering){
     if(csgGathering)
         return capacity * s_SceneBuffersPerCsgCandidate;
     return capacity * s_SceneBuffersPerCandidate;
 }
 
-b8 IsValidSoftwareLightSpaceCasterIndexBuffer(in u64 indexCount, in b8 hasIndexBuffer, in b8 isIndexBufferUsage, in u64 bufferByteSize){
+b8 IsValidSoftwareLightSpaceCasterIndexBuffer(const u64 indexCount, const b8 hasIndexBuffer, const b8 isIndexBufferUsage, const u64 bufferByteSize){
     return indexCount != 0u && indexCount <= cast<u64>(u32.max) && hasIndexBuffer && isIndexBufferUsage && bufferByteSize >= indexCount * 4ull;
 }
 
-b8 UsesLightSpaceCaptureReuseCadence(in SoftwareShadowCaptureCadence cadence){
+b8 UsesLightSpaceCaptureReuseCadence(const SoftwareShadowCaptureCadence cadence){
     return cadence == SoftwareShadowCaptureCadence::ReuseOneFrame || cadence == SoftwareShadowCaptureCadence::ReuseTwoFrames;
 }
 

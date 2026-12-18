@@ -22,7 +22,7 @@ const u32 s_TransparentMultiQuietNaNBits = 0x7fc00000u;
 
 
 class FrameLaggedAsyncLightingToggleInputHandler : IInputEventHandler{
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
         if(key != Key::F1)
             return false;
         if(action == InputAction::Press)
@@ -142,7 +142,7 @@ class TransparentMultiSmokeProjectImpl : IProjectEntryCallbacks{
         [essential] info("TransparentMultiSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
         if(s_TransparentMultiCausticSphere){
             UpdateSmokeFramebufferCapture(this.m_framebufferCapture);

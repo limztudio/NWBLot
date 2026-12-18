@@ -72,13 +72,13 @@ class DragDropState : NoCopy{
     public u64 instanceGeneration()const{ return this.m_instanceGeneration; }
     public u64 revision()const{ return this.m_revision; }
     public b8 isActive()const{ return this.m_active; }
-    public b8 isDraggingType(in Name type)const{
+    public b8 isDraggingType(const Name type)const{
         if(!this.m_active)
             return false;
         return type == s_NameNone || this.m_payload.type == type;
     }
-    public in DragDropPayload payload()const{ return this.m_payload; }
-    public in WidgetId sourceWidget()const{ return this.m_sourceWidget; }
+    public const DragDropPayload payload()const{ return this.m_payload; }
+    public const WidgetId sourceWidget()const{ return this.m_sourceWidget; }
 
     public void cancel(){
         this.m_active = false;
@@ -89,7 +89,7 @@ class DragDropState : NoCopy{
         AdvanceNonWrappingRevision(this.m_revision);
     }
 
-    public void setTargetRect(in WidgetId id, in Rect rect){
+    public void setTargetRect(const WidgetId id, const Rect rect){
         for(usize idx = 0u; idx < this.m_targetIds.size(); ++idx){
             if(this.m_targetIds[idx] == id){
                 this.m_targetRects[idx] = rect;
@@ -100,7 +100,7 @@ class DragDropState : NoCopy{
         this.m_targetRects.push_back(rect);
     }
 
-    public Optional<Rect> findTargetRect(in WidgetId id)const{
+    public Optional<Rect> findTargetRect(const WidgetId id)const{
         for(usize idx = 0u; idx < this.m_targetIds.size() && idx < this.m_targetRects.size(); ++idx){
             if(this.m_targetIds[idx] == id)
                 return Optional<Rect>(this.m_targetRects[idx]);
@@ -113,11 +113,11 @@ class DragDropState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidDragDropOptions(in DragDropOptions options){
+b8 IsValidDragDropOptions(const DragDropOptions options){
     return IsFinite(VectorSingle(options.dragThreshold)) && options.dragThreshold >= 0.0f;
 }
 
-b8 IsValidDragDropStyle(in DragDropStyle style){
+b8 IsValidDragDropStyle(const DragDropStyle style){
     return IsValidPaintColor(style.highlightBorderColor)
         && IsValidPaintColor(style.highlightFillColor)
         && IsValidPaintColor(style.previewBgColor)
@@ -129,14 +129,14 @@ b8 IsValidDragDropStyle(in DragDropStyle style){
         && style.previewCornerRadius >= 0.0f;
 }
 
-b8 DragDistanceExceedsThreshold(in Point origin, in Point current, in f32 threshold){
+b8 DragDistanceExceedsThreshold(const Point origin, const Point current, const f32 threshold){
     if(!IsFinite(VectorSingle(origin.x, origin.y, current.x, current.y)) || !IsFinite(VectorSingle(threshold)))
         return false;
     const VectorSingle delta = VectorSingle(current.x, current.y, 0.0f, 0.0f) - VectorSingle(origin.x, origin.y, 0.0f, 0.0f);
     return LengthSq(delta.xy) >= (threshold * threshold);
 }
 
-void ApplySkinPaletteToDragDropStyle(in UiSkinPalette palette, mut DragDropStyle style){
+void ApplySkinPaletteToDragDropStyle(const UiSkinPalette palette, mut DragDropStyle style){
     style.previewTextColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextTooltip);
     style.previewBorderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }

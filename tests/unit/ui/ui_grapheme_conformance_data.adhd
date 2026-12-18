@@ -1547,7 +1547,7 @@ const Array<StringView, 266u> s_GraphemeOffsets1 = Array<StringView, 266u>(
     "0,9,15,18"
 );
 
-StringView GetUiGraphemeText(in usize index){
+StringView GetUiGraphemeText(const usize index){
     if(index < 500u)
         return s_GraphemeText0[index - 0u];
     if(index < 766u)
@@ -1555,7 +1555,7 @@ StringView GetUiGraphemeText(in usize index){
     return "";
 }
 
-StringView GetUiGraphemeOffsets(in usize index){
+StringView GetUiGraphemeOffsets(const usize index){
     if(index < 500u)
         return s_GraphemeOffsets0[index - 0u];
     if(index < 766u)

@@ -32,18 +32,18 @@ class Texture{
     private Vector<u8> m_payloadBytes;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
     public void setPayload(
-        in u32 width,
-        in u32 height,
-        in MipLevelVector mipLevels,
-        in Vector<u8> payloadBytes,
-        in TexturePayloadDimension dimension,
-        in u32 depth,
-        in TexturePayloadFormat payloadFormat,
-        in TextureAlphaMode alphaMode,
-        in u8 alphaConstantUnorm8
+        const u32 width,
+        const u32 height,
+        const MipLevelVector mipLevels,
+        const Vector<u8> payloadBytes,
+        const TexturePayloadDimension dimension,
+        const u32 depth,
+        const TexturePayloadFormat payloadFormat,
+        const TextureAlphaMode alphaMode,
+        const u8 alphaConstantUnorm8
     ){
         this.m_width = width;
         this.m_height = height;
@@ -63,8 +63,8 @@ class Texture{
     public TexturePayloadFormat payloadFormat()const{ return this.m_payloadFormat; }
     public TextureAlphaMode alphaMode()const{ return this.m_alphaMode; }
     public u8 alphaConstantUnorm8()const{ return this.m_alphaConstantUnorm8; }
-    public in MipLevelVector mipLevels()const{ return this.m_mipLevels; }
-    public in Vector<u8> payloadBytes()const{ return this.m_payloadBytes; }
+    public const MipLevelVector mipLevels()const{ return this.m_mipLevels; }
+    public const Vector<u8> payloadBytes()const{ return this.m_payloadBytes; }
     public u64 primaryPayloadByteCount()const;
     public Span<u8> alphaUastcBlocks()const;
 }

@@ -2,29 +2,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 Vector2GreaterOrEqual(in VectorSingle a0, in VectorSingle a1);
+extern b8 Vector2GreaterOrEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern b8 Vector2LessOrEqual(in VectorSingle a0, in VectorSingle a1);
+extern b8 Vector2LessOrEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle Vector2RefractV(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorSingle Vector2RefractV(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
-extern VectorDouble VectorDouble2AngleBetweenNormals(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDouble2AngleBetweenNormals(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDouble2AngleBetweenNormalsEst(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDouble2AngleBetweenNormalsEst(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDouble2AngleBetweenVectors(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDouble2AngleBetweenVectors(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDouble2ClampLength(in VectorDouble a0, in auto a1, in auto a2);
+extern VectorDouble VectorDouble2ClampLength(const VectorDouble a0, const auto a1, const auto a2);
 
-extern VectorDouble VectorDouble2ClampLengthV(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern VectorDouble VectorDouble2ClampLengthV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
-extern b8 VectorDouble2GreaterOrEqual(in VectorDouble a0, in VectorDouble a1);
+extern b8 VectorDouble2GreaterOrEqual(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDouble2NormalizeOr(in VectorDouble a0, in VectorDouble a1, in auto a2);
+extern VectorDouble VectorDouble2NormalizeOr(const VectorDouble a0, const VectorDouble a1, const auto a2);
 
-extern VectorDouble VectorDouble2ReciprocalLength(in VectorDouble a0);
+extern VectorDouble VectorDouble2ReciprocalLength(const VectorDouble a0);
 
-extern VectorDouble VectorDouble2ReciprocalLengthEst(in VectorDouble a0);
+extern VectorDouble VectorDouble2ReciprocalLengthEst(const VectorDouble a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

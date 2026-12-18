@@ -12,53 +12,53 @@ extern class DecodedUtf8CodePoint{
 
 
 [cpp_name("::Contains")]
-extern b8 ContainsText(in StringView a0, in StringView a1);
+extern b8 ContainsText(const StringView a0, const StringView a1);
 
-extern Expected<DecodedUtf8CodePoint> DecodeUtf8CodePoint(in StringView a0);
+extern Expected<DecodedUtf8CodePoint> DecodeUtf8CodePoint(const StringView a0);
 
-extern Expected<DecodedUtf8CodePoint> DecodeUtf8Scalar(in StringView a0);
+extern Expected<DecodedUtf8CodePoint> DecodeUtf8Scalar(const StringView a0);
 
-extern b8 EncodeUtf8CodePoint(in u32 codePoint, mut String outText);
+extern b8 EncodeUtf8CodePoint(const u32 codePoint, mut String outText);
 
-extern Expected<StringView> FindLineKeyValue(in StringView a0, in StringView a1);
+extern Expected<StringView> FindLineKeyValue(const StringView a0, const StringView a1);
 
-extern Expected<u64> FindLineKeyValueU64(in StringView a0, in StringView a1);
+extern Expected<u64> FindLineKeyValueU64(const StringView a0, const StringView a1);
 
 [cpp_name("::HasCrlfLineEndings<char>")]
-extern b8 HasCrlfLineEndings(in StringView a0);
+extern b8 HasCrlfLineEndings(const StringView a0);
 
-extern b8 HasUtf8Bom(in auto a0);
+extern b8 HasUtf8Bom(const auto a0);
 
-extern b8 IsAsciiSpace(in isize a0);
+extern b8 IsAsciiSpace(const isize a0);
 
-extern b8 IsTextInputCodePoint(in isize a0);
+extern b8 IsTextInputCodePoint(const isize a0);
 
-extern b8 IsUtf8ScalarBoundary(in StringView a0, in isize a1);
+extern b8 IsUtf8ScalarBoundary(const StringView a0, const isize a1);
 
-extern Expected<StringView> NextLfByteLine(in auto a0, mut usize a1);
+extern Expected<StringView> NextLfByteLine(const auto a0, mut usize a1);
 
 [cpp_name("::NextTextLine<char>")]
-extern Expected<StringView> NextTextLine(in StringView a0, mut usize a1);
+extern Expected<StringView> NextTextLine(const StringView a0, mut usize a1);
 
 [cpp_name("::NextTrimmedTextLine<char>")]
-extern Expected<StringView> NextTrimmedTextLine(in StringView a0, mut usize a1);
+extern Expected<StringView> NextTrimmedTextLine(const StringView a0, mut usize a1);
 
-extern void NormalizeLineEndingsInPlace(mut String a0, in b8 a1);
+extern void NormalizeLineEndingsInPlace(mut String a0, const b8 a1);
 
 [cpp_name("::StartsWith<char>")]
-extern b8 StartsWith(in StringView a0, in StringView a1);
+extern b8 StartsWith(const StringView a0, const StringView a1);
 
 extern void StripUtf8Bom(mut String a0);
 
 extern void TrimInPlace(mut String a0);
 
-extern StringView TrimLeftView(in StringView a0);
+extern StringView TrimLeftView(const StringView a0);
 
-extern StringView TrimView(in StringView a0);
+extern StringView TrimView(const StringView a0);
 
-extern b8 TryDecodeUtf8CodePoint(in StringView a0, mut u32 a1, mut usize a2);
+extern b8 TryDecodeUtf8CodePoint(const StringView a0, mut u32 a1, mut usize a2);
 
-extern b8 TryDecodeUtf8Scalar(in StringView a0, mut u32 a1, mut usize a2);
+extern b8 TryDecodeUtf8Scalar(const StringView a0, mut u32 a1, mut usize a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

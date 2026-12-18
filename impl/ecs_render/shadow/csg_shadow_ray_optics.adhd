@@ -15,14 +15,14 @@
 
 
 b8 NwbCsgShadowRayBoundaryOptics(
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 instanceIndex,
-    in NwbCsgRayBoundary boundary,
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 instanceIndex,
+    const NwbCsgRayBoundary boundary,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut VectorHalf absorption,
     mut f16 transmission
 ){
@@ -101,17 +101,17 @@ class NwbCsgShadowClosedOptics{
 }
 
 b8 NwbCsgShadowIntegrateRetainedSpan(
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 instanceIndex,
-    in NwbCsgRayBoundary nearBoundary,
-    in NwbCsgRayBoundary farBoundary,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 instanceIndex,
+    const NwbCsgRayBoundary nearBoundary,
+    const NwbCsgRayBoundary farBoundary,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbCsgShadowClosedOptics optics
 ){
     const f32 lower = Max(nearBoundary.distance, minimum);
@@ -157,7 +157,7 @@ class NwbCsgShadowOpenOptics{
     public Array<f32, s_ShaderCsgRayCrossingCapacity> crossingT;
 }
 
-void NwbCsgShadowAccumulateOpenOptics(mut NwbShadowVisibilityAccumulator accumulator, in NwbCsgShadowOpenOptics optics){
+void NwbCsgShadowAccumulateOpenOptics(mut NwbShadowVisibilityAccumulator accumulator, const NwbCsgShadowOpenOptics optics){
     const u32 count = optics.crossingCount;
     if(count == 0u)
         return;
@@ -183,7 +183,7 @@ class NwbCsgShadowRayOpenVisitor : NwbCsgRayOpenVisitor{
     public f32x3u direction = f32x3u(0.0f);
     public NwbCsgShadowOpenOptics optics;
 
-    public u32 visit(in u32 primitive, in f32 distance, in f32x2u barycentrics, in f32 minimum, in f32 maximum, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount)override{
+    public u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount)override{
         if(!NwbCsgRayOpenBoundaryVisible(distance, minimum, maximum, cuts, cutCount))
             return 0u;
 

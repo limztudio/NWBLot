@@ -27,16 +27,16 @@ class UiTextAreaOrdinaryHost : IEditBoxHost{
     public usize ordinaryLoans = 0u;
     public usize publishes = 0u;
 
-    public EditBoxResult edit(in WidgetState arg0, in EditBoxOptions arg1, mut EditModel arg2)override{
+    public EditBoxResult edit(const WidgetState arg0, const EditBoxOptions arg1, mut EditModel arg2)override{
         ++this.ordinaryLoans;
         EditBoxResult result;
         result.valid = true;
         return result;
     }
-    public EditBoxResult editInPopup(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
-    public EditBoxResult editActions(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
-    public EditBoxResult editNavigated(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
-    public b8 publish(in WidgetState arg0, in EditBoxView arg1, in EditBoxPlacement arg2, in EditBoxOptions arg3)override{
+    public EditBoxResult editInPopup(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
+    public EditBoxResult editActions(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
+    public EditBoxResult editNavigated(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
+    public b8 publish(const WidgetState arg0, const EditBoxView arg1, const EditBoxPlacement arg2, const EditBoxOptions arg3)override{
         ++this.publishes;
         return true;
     }
@@ -58,24 +58,24 @@ class UiTextAreaInputScrollTests : TextAreaFixture{
         return StringView(this.m_document);
     }
     public b8 prepareDocument(){ return this.prepareDocument(Point()); }
-    public b8 prepareDocument(in Point scroll){
+    public b8 prepareDocument(const Point scroll){
         return PrepareUiTextAreaScrollDocument(this, scroll);
     }
     public b8 prepareScroll(){ return this.prepareScroll(MakeUiTextAreaScrollOptions()); }
-    public b8 prepareScroll(in TextAreaOptions options){ return this.prepareScroll(options, Point()); }
-    public b8 prepareScroll(in TextAreaOptions options, in Point scroll){
+    public b8 prepareScroll(const TextAreaOptions options){ return this.prepareScroll(options, Point()); }
+    public b8 prepareScroll(const TextAreaOptions options, const Point scroll){
         return PrepareUiTextAreaScroll(this, options, scroll);
     }
-    public b8 wheel(in f64 x, in f64 y, in Point position){
+    public b8 wheel(const f64 x, const f64 y, const Point position){
         return SendUiTextAreaWheelAt(this, x, y, position);
     }
-    public b8 wheel(in f64 x, in f64 y){
+    public b8 wheel(const f64 x, const f64 y){
         return SendUiTextAreaWheel(this, x, y);
     }
-    public WidgetId part(in StringView key)const{
+    public WidgetId part(const StringView key)const{
         return GetUiTextAreaInputPart(this, key);
     }
-    public b8 framePopup(in u64 generation, mut PopupState popup){
+    public b8 framePopup(const u64 generation, mut PopupState popup){
         return FrameUiTextAreaPopup(generation, this, popup);
     }
 }
@@ -92,7 +92,7 @@ class UiTextAreaMutationSource : ComboSource{
     public TestObserved<usize> arms;
 
     public UiTextAreaMutationSource(){ this.generation = 4301u; this.count = 5u; }
-    public UiTextAreaMutationSource(in u64 instance){ this.generation = instance; this.count = 5u; }
+    public UiTextAreaMutationSource(const u64 instance){ this.generation = instance; this.count = 5u; }
     public u64 instanceGeneration()const override{ ++this.metadataCalls.value(); return this.generation; }
     public u64 revision()const override{
         ++this.metadataCalls.value();
@@ -105,7 +105,7 @@ class UiTextAreaMutationSource : ComboSource{
         return this.contentRevision;
     }
     public u64 rowCount()const override{ ++this.metadataCalls.value(); return this.count; }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView value = this.baseText(index);
         if(this.rowHook.value()){
             UiFixtureHook hook = this.rowHook.value();
@@ -137,8 +137,8 @@ class UiTextAreaNavigationTests : WidgetFixture{
         request.fontSize = 14.0f;
         return this.m_view.snapshot(this.m_model) && this.m_view.shape(this.m_text, request) == TextLayoutStatus::Success;
     }
-    public Expected<EditNavigationResult> resolve(in EditNavigationDirection direction){ return this.resolve(direction, 0.0f); }
-    public Expected<EditNavigationResult> resolve(in EditNavigationDirection direction, in f32 viewportHeight){
+    public Expected<EditNavigationResult> resolve(const EditNavigationDirection direction){ return this.resolve(direction, 0.0f); }
+    public Expected<EditNavigationResult> resolve(const EditNavigationDirection direction, const f32 viewportHeight){
         TextAreaNavigationResolver resolver = TextAreaNavigationResolver(this.m_text, this.m_context, this.m_state, 14.0f);
         return resolver.resolve(this.m_model, direction, this.m_state.navigation().snapshot(), viewportHeight);
     }
@@ -151,7 +151,7 @@ class UiTextAreaReentrySource : ComboSource{
     public TestObserved<usize> callbacksAfterAttempt;
 
     public UiTextAreaReentrySource(){ this.generation = 4401u; this.count = 5u; }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView value = this.baseText(index);
         if(this.rowHook.value()){
             UiFixtureHook hook = this.rowHook.value();
@@ -180,7 +180,7 @@ TextAreaOptions MakeUiTextAreaScrollOptions(){
     return options;
 }
 
-b8 PrepareUiTextAreaScrollDocument(mut UiTextAreaInputScrollTests self, in Point scroll){
+b8 PrepareUiTextAreaScrollDocument(mut UiTextAreaInputScrollTests self, const Point scroll){
     return self.m_model.setText(self.documentView())
         && self.m_model.setSelection(1u, 1u)
         && self.m_model.replaceSelection("b")
@@ -188,11 +188,11 @@ b8 PrepareUiTextAreaScrollDocument(mut UiTextAreaInputScrollTests self, in Point
         && self.m_state.scrollTo(scroll);
 }
 
-b8 PrepareUiTextAreaScroll(mut UiTextAreaInputScrollTests self, in TextAreaOptions options, in Point scroll){
+b8 PrepareUiTextAreaScroll(mut UiTextAreaInputScrollTests self, const TextAreaOptions options, const Point scroll){
     return PrepareUiTextAreaScrollDocument(self, scroll) && self.frameArea(1u, options);
 }
 
-b8 SendUiTextAreaWheelAt(mut UiTextAreaInputScrollTests self, in f64 x, in f64 y, in Point position){
+b8 SendUiTextAreaWheelAt(mut UiTextAreaInputScrollTests self, const f64 x, const f64 y, const Point position){
     InputEvent event = InputEvent();
     event.type = InputEventType::PointerWheel;
     event.position = position;
@@ -201,15 +201,15 @@ b8 SendUiTextAreaWheelAt(mut UiTextAreaInputScrollTests self, in f64 x, in f64 y
     return self.send(event).pointerConsumed;
 }
 
-b8 SendUiTextAreaWheel(mut UiTextAreaInputScrollTests self, in f64 x, in f64 y){
+b8 SendUiTextAreaWheel(mut UiTextAreaInputScrollTests self, const f64 x, const f64 y){
     return SendUiTextAreaWheelAt(self, x, y, CenterUiRect(self.m_state.placement().content));
 }
 
-WidgetId GetUiTextAreaInputPart(in UiTextAreaInputScrollTests self, in StringView key){
+WidgetId GetUiTextAreaInputPart(const UiTextAreaInputScrollTests self, const StringView key){
     return RequireUiWidgetId(self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPanelKey), key);
 }
 
-b8 FrameUiTextAreaPopup(in u64 generation, mut UiTextAreaInputScrollTests self, mut PopupState popup){
+b8 FrameUiTextAreaPopup(const u64 generation, mut UiTextAreaInputScrollTests self, mut PopupState popup){
     PopupOptions options = PopupOptions();
     options.anchor.x = 20.0f;
     options.anchor.y = 20.0f;
@@ -228,7 +228,7 @@ b8 FrameUiTextAreaPopup(in u64 generation, mut UiTextAreaInputScrollTests self, 
 }
 
 
-ShapeRequest MakeUiTextAreaFontSizeShapeRequest(in f32 fontSize){
+ShapeRequest MakeUiTextAreaFontSizeShapeRequest(const f32 fontSize){
     ShapeRequest request = ShapeRequest();
     request.fontSize = fontSize;
     return request;
@@ -318,7 +318,7 @@ void VerifyUiTextAreaInputScrollTests_InvalidWheelLinesRejectTheCandidateBeforeB
     invalid[1u] = -1.0f;
     invalid[2u] = bit_cast<f32>(s_UiTextAreaQuietNaNF32Bits);
     u64 generation = 1u;
-    for(in f32 wheelLines : invalid){
+    for(const f32 wheelLines : invalid){
         ASSERT_TRUE(self.frameArea(generation, MakeUiTextAreaScrollOptions()));
         ++generation;
         const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
@@ -696,7 +696,7 @@ void VerifyUiTextAreaNavigationTests_EmptyDocumentResolvesEveryDirectionWithoutM
     directions[1u] = EditNavigationDirection::Down;
     directions[2u] = EditNavigationDirection::PageUp;
     directions[3u] = EditNavigationDirection::PageDown;
-    for(in EditNavigationDirection direction : directions){
+    for(const EditNavigationDirection direction : directions){
         const auto result = self.resolve(direction, 160.0f);
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result.value().committedByte, 0u);
@@ -723,7 +723,7 @@ void VerifyUiTextAreaNavigationTests_InvalidViewportValuesPreserveTheBorrowedMod
     heights[1u] = bit_cast<f32>(s_UiTextAreaPosInfF32Bits);
     heights[2u] = bit_cast<f32>(s_UiTextAreaNegInfF32Bits);
     heights[3u] = bit_cast<f32>(s_UiTextAreaQuietNaNF32Bits);
-    for(in f32 height : heights){
+    for(const f32 height : heights){
         EXPECT_FALSE(self.resolve(EditNavigationDirection::Down, height).has_value());
         EXPECT_FALSE(self.resolve(EditNavigationDirection::PageUp, height).has_value());
     }
@@ -741,7 +741,7 @@ void VerifyUiTextAreaNavigationTests_InvalidDirectionAndFontParametersFailClosed
     sizes[1u] = -1.0f;
     sizes[2u] = bit_cast<f32>(s_UiTextAreaPosInfF32Bits);
     sizes[3u] = bit_cast<f32>(s_UiTextAreaQuietNaNF32Bits);
-    for(in f32 size : sizes){
+    for(const f32 size : sizes){
         TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, size);
         EXPECT_FALSE(resolver.resolve(self.m_model, EditNavigationDirection::Down, self.m_state.navigation().snapshot(), 0.0f).has_value());
     }
@@ -988,7 +988,7 @@ void VerifyUiTextAreaBuilderTests_PlaceholderRendersOnlyWhenEmptyAndNotComposing
     ASSERT_TRUE(self.frameArea(1u, options));
     const DrawSnapshot emptySnapshot = self.m_paint.freeze();
     usize emptyGlyphs = 0u;
-    for(in DrawCommand command : emptySnapshot.commands()){
+    for(const DrawCommand command : emptySnapshot.commands()){
         if(command.material == PaintMaterial::Glyph || command.material == PaintMaterial::SdfGlyph)
             ++emptyGlyphs;
     }
@@ -1001,7 +1001,7 @@ void VerifyUiTextAreaBuilderTests_PlaceholderRendersOnlyWhenEmptyAndNotComposing
     ASSERT_TRUE(self.frameArea(3u, options));
     const DrawSnapshot filledSnapshot = self.m_paint.freeze();
     usize filledGlyphs = 0u;
-    for(in DrawCommand command : filledSnapshot.commands()){
+    for(const DrawCommand command : filledSnapshot.commands()){
         if(command.material == PaintMaterial::Glyph || command.material == PaintMaterial::SdfGlyph)
             ++filledGlyphs;
     }

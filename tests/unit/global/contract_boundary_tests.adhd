@@ -32,7 +32,7 @@ class ReferenceProbeDerived : ReferenceProbeBase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifySignedLowerSaturation<T>(in T minimum, in T nearMinimum, in T maximum){
+void VerifySignedLowerSaturation<T>(const T minimum, const T nearMinimum, const T maximum){
     const T minusOne = cast<T>(-1);
     const T plusOne = cast<T>(1);
     EXPECT_EQ(AddSaturating<T>(minimum, minusOne), minimum);
@@ -110,7 +110,7 @@ void VerifyGlobalContractBoundaries_Utf8OffsetRejectsMalformedPrefixesWithoutRea
     EXPECT_EQ(emptyBoundary.value(), 0u);
 }
 
-usize CollidingHash(in u32 key){ return 1u; }
+usize CollidingHash(const u32 key){ return 1u; }
 
 void VerifyGlobalContractBoundaries_FixedIndexMapCollisionWrapAndCapacityFailurePreserveExistingEntries(){
     ScratchStorage storage(s_GlobalContractNameTestsGlobalFixedIndexCollision);
@@ -135,14 +135,14 @@ void VerifyGlobalContractBoundaries_FixedIndexMapCollisionWrapAndCapacityFailure
     EXPECT_FALSE(FindIndex(overflow, 0u).has_value());
 }
 
-void CloseSelectedDescriptors(in u32 mask, in i32 failure){
+void CloseSelectedDescriptors(const u32 mask, const i32 failure){
     for(i32 descriptor = 0; descriptor < 3; ++descriptor){
         if((mask & (1u << descriptor)) != 0u && !CloseTestDescriptor(descriptor))
             ExitTestChild(failure);
     }
 }
 
-void VerifyRedirectedFileWithClosedDescriptors(in u32 mask, in StringView outputPath){
+void VerifyRedirectedFileWithClosedDescriptors(const u32 mask, const StringView outputPath){
     CloseSelectedDescriptors(mask, 10);
     const Array<StringView, 3u> arguments = Array<StringView, 3u>("/bin/sh", "-c", "printf 'stdout\\n'; printf 'stderr\\n' >&2; exit 23");
     const auto code = RunProcessRedirectedToFile(arguments, outputPath);
@@ -154,7 +154,7 @@ void VerifyRedirectedFileWithClosedDescriptors(in u32 mask, in StringView output
     ExitTestChild(0);
 }
 
-void VerifyCapturedOutputWithClosedDescriptors(in u32 mask){
+void VerifyCapturedOutputWithClosedDescriptors(const u32 mask){
     HeapStorage storage;
     CloseSelectedDescriptors(mask, 20);
     String output;

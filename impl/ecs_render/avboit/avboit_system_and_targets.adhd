@@ -42,7 +42,7 @@ class AvboitTargetAllocationBytes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AvboitTargetAllocationBytes ResolveAvboitTargetAllocationBytes(in AvboitTargetLayout layout){
+AvboitTargetAllocationBytes ResolveAvboitTargetAllocationBytes(const AvboitTargetLayout layout){
     AvboitTargetAllocationBytes bytes;
     bytes.coverageBytes = layout.coverageWordCount * 4u;
     bytes.depthWarpBytes = layout.depthWarpWordCount * 4u;
@@ -189,7 +189,7 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
         error("RendererSystem: invalid AVBOIT target layout dimensions");
         return false;
     }
-    in AvboitTargetLayout layout = layoutResult.value();
+    const AvboitTargetLayout layout = layoutResult.value();
 
     AvboitFrameTargets avboitTargets;
     avboitTargets.fullWidth = createdTargets.width;
@@ -248,7 +248,7 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     accumulationAttachments[s_ShaderAvboitAccumForegroundExtinctionLocation].setTexture(avboitTargets.foregroundAccumExtinction.deref()).setSubresources(s_FramebufferSubresources);
 
     FramebufferDesc accumulationFramebufferDesc = FramebufferDesc();
-    for(in FramebufferAttachment attachment : accumulationAttachments)
+    for(const FramebufferAttachment attachment : accumulationAttachments)
         accumulationFramebufferDesc.addColorAttachment(attachment);
     FramebufferAttachment depthAttachment = FramebufferAttachment();
     depthAttachment.setTexture(createdTargets.depth.deref()).setSubresources(s_FramebufferSubresources).setIsReadOnly(true);

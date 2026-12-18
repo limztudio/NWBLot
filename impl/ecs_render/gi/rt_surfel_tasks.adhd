@@ -18,18 +18,18 @@ static_assert(size_of<NwbSurfelConstants>() == size_of<f32x4>() * s_ShaderSurfel
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RequiresActiveSurfelAsyncTiming(in b8 isComputeQueue, in b8 hasAsyncTimingValue){
+b8 RequiresActiveSurfelAsyncTiming(const b8 isComputeQueue, const b8 hasAsyncTimingValue){
     return isComputeQueue && !hasAsyncTimingValue;
 }
 
-Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem system, mut GpuTaskGraph graph, in GpuTaskDesc desc){
+Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem system, mut GpuTaskGraph graph, const GpuTaskDesc desc){
     mut RendererRayTracingSystem systemRef = system;
     GpuTaskLifecycleHooks hooks;
     hooks
-        .setRecord(lambda[mut systemRef](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+        .setRecord(lambda[mut systemRef](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
             return systemRef.recordSurfelResourceInitializationLifecycle();
         })
-        .setAccepted(lambda[mut systemRef](in QueueSubmissionToken token) -> void{
+        .setAccepted(lambda[mut systemRef](const QueueSubmissionToken token) -> void{
             systemRef.finalizeSurfelResourceInitialization();
         })
         .setDiscarded(lambda[mut systemRef]() -> void{
@@ -40,10 +40,10 @@ Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem
 }
 
 Expected<GpuTaskId> DeclareSurfelPhaseTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources lighting,
-    in SurfelGraphPhase phase,
-    in Optional<mut Optional<GpuTimingMeasure>> timingOpt,
+    const GpuTaskDesc desc,
+    const DeferredLightingGraphResources lighting,
+    const SurfelGraphPhase phase,
+    const Optional<mut Optional<GpuTimingMeasure>> timingOpt,
     mut GpuTaskGraph graph,
     mut RendererRayTracingSystem system,
     mut DeferredFrameTargets targets,
@@ -55,7 +55,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
     phasePass.setTimingTicket(timingTicket);
     if(phase == SurfelGraphPhase::Trace || phase == SurfelGraphPhase::TraceStream || phase == SurfelGraphPhase::TraceDeferred){
         phasePass.setAccepted(
-            lambda[mut systemRef](in QueueSubmissionToken token) -> void{
+            lambda[mut systemRef](const QueueSubmissionToken token) -> void{
                 systemRef.confirmRayTraceContextReadSubmission(token);
             });
     }
@@ -67,7 +67,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
             });
     }
     return phasePass.submitBatch(
-        lambda[mut systemRef, mut targetsRef, in lighting, in timingOpt, in phase](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+        lambda[mut systemRef, mut targetsRef, const lighting, const timingOpt, const phase](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
             if(!lighting.valid())
                 return false;
             const auto queue = context.compiledPlan.findQueueInfo(context.queue);
@@ -104,9 +104,9 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in SurfelGraphPhase phase,
+    const GpuTaskDesc desc,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const SurfelGraphPhase phase,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
@@ -114,9 +114,9 @@ Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in SurfelGraphPhase phase,
+    const GpuTaskDesc desc,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const SurfelGraphPhase phase,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> asyncTiming

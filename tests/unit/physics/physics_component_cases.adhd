@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyComponentPaddingRejection(in IComponent asset, in usize expectedSize, in usize padOffset, mut IComponent badAsset){
+void VerifyComponentPaddingRejection(const IComponent asset, const usize expectedSize, const usize padOffset, mut IComponent badAsset){
     Vector<u8> bytes0;
     Vector<u8> bytes1;
     ASSERT_TRUE(asset.serializeComponentPayload(bytes0));
@@ -29,7 +29,7 @@ void VerifyComponentPaddingRejection(in IComponent asset, in usize expectedSize,
     EXPECT_FALSE(badAsset.loadComponentPayload(corrupt));
 }
 
-b8 BuildPhysicsComponentTestEnvelope(in IComponent source, mut Vector<u8> binary){
+b8 BuildPhysicsComponentTestEnvelope(const IComponent source, mut Vector<u8> binary){
     Vector<u8> payload = Vector<u8>();
     if(!source.serializeComponentPayload(payload))
         return false;
@@ -246,7 +246,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
         jc.primaryJoint.settings.maxMotorForce = 100.0f;
 
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
-        in JointComponent syncedBefore = motorEnt.getComponent<JointComponent>();
+        const JointComponent syncedBefore = motorEnt.getComponent<JointComponent>();
         const JointId initialJointId = syncedBefore.runtimeJointId;
         ASSERT_TRUE(initialJointId.valid());
         ASSERT_LT(cast<usize>(initialJointId.index), physSys.physicsWorld().m_joints.size());
@@ -257,7 +257,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
         ASSERT_FALSE(motorEnt.getComponent<JointComponent>().dirty);
 
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
-        in JointComponent syncedAfter = motorEnt.getComponent<JointComponent>();
+        const JointComponent syncedAfter = motorEnt.getComponent<JointComponent>();
         EXPECT_TRUE(syncedAfter.runtimeJointId == initialJointId);
         EXPECT_NEAR(physSys.physicsWorld().m_joints[initialJointId.index].linearOffset().x, 3.0f, 1.0e-4f);
     }
@@ -288,7 +288,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
         u64 trackedPairKey = 0u;
         f32 trackedImpulse = 0.0f;
         for(usize ci = 0u; ci < sleepWorld.m_contacts.size(); ++ci){
-            in Contact c = sleepWorld.m_contacts[ci];
+            const Contact c = sleepWorld.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
                 continue;
             ++contactCountBefore;

@@ -64,7 +64,7 @@ class ColorPickerResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 WrapHueDegrees(in f32 hue){
+f32 WrapHueDegrees(const f32 hue){
     if(!IsFinite(VectorSingle(hue)))
         return 0.0f;
     f32 wrapped = hue - VectorFloor(VectorSingle(hue / 360.0f)).x * 360.0f;
@@ -73,7 +73,7 @@ f32 WrapHueDegrees(in f32 hue){
     return wrapped;
 }
 
-ColorHsv RgbToHsv(in Color rgb){
+ColorHsv RgbToHsv(const Color rgb){
     const VectorSingle clamped = Max(VectorSingle(0.0f), Min(VectorSingle(1.0f), VectorSingle(rgb.r, rgb.g, rgb.b, rgb.a)));
     const f32 r = clamped.x;
     const f32 g = clamped.y;
@@ -103,7 +103,7 @@ ColorHsv RgbToHsv(in Color rgb){
     return out;
 }
 
-Color HsvToRgb(in ColorHsv hsv){
+Color HsvToRgb(const ColorHsv hsv){
     const f32 h = WrapHueDegrees(hsv.h);
     const VectorSingle svA = Max(VectorSingle(0.0f), Min(VectorSingle(1.0f), VectorSingle(hsv.s, hsv.v, hsv.a, 0.0f)));
     const f32 s = svA.x;
@@ -133,7 +133,7 @@ Color HsvToRgb(in ColorHsv hsv){
     }
 }
 
-void AppendHexByte(in u8 value, mut String outHex){
+void AppendHexByte(const u8 value, mut String outHex){
     const StringView digits = "0123456789ABCDEF";
     const usize hi = cast<usize>((value >> 4u) & 0x0fu);
     const usize lo = cast<usize>(value & 0x0fu);
@@ -141,7 +141,7 @@ void AppendHexByte(in u8 value, mut String outHex){
     outHex.push_back(digits[lo]);
 }
 
-b8 FormatColorHex(in Color color, in b8 includeAlpha, mut String outHex){
+b8 FormatColorHex(const Color color, const b8 includeAlpha, mut String outHex){
     if(!IsValidPaintColor(color))
         return false;
     const VectorSingle clamped = Max(VectorSingle(0.0f), Min(VectorSingle(1.0f), VectorSingle(color.r, color.g, color.b, color.a)));
@@ -157,7 +157,7 @@ b8 FormatColorHex(in Color color, in b8 includeAlpha, mut String outHex){
     return true;
 }
 
-Expected<u8> ParseHexNibble(in u8 ch){
+Expected<u8> ParseHexNibble(const u8 ch){
     if(ch >= cast<u8>('0') && ch <= cast<u8>('9'))
         return cast<u8>(ch - cast<u8>('0'));
     if(ch >= cast<u8>('a') && ch <= cast<u8>('f'))
@@ -167,7 +167,7 @@ Expected<u8> ParseHexNibble(in u8 ch){
     return MakeUnexpected(Failure());
 }
 
-Expected<u8> ParseHexByte(in u8 hiCh, in u8 loCh){
+Expected<u8> ParseHexByte(const u8 hiCh, const u8 loCh){
     const Expected<u8> hi = ParseHexNibble(hiCh);
     const Expected<u8> lo = ParseHexNibble(loCh);
     if(!hi.has_value() || !lo.has_value())
@@ -175,7 +175,7 @@ Expected<u8> ParseHexByte(in u8 hiCh, in u8 loCh){
     return cast<u8>((hi.value() << 4u) | lo.value());
 }
 
-Expected<Color> TryParseColorHex(in StringView text){
+Expected<Color> TryParseColorHex(const StringView text){
     if(text.empty())
         return MakeUnexpected(Failure());
     usize start = 0u;
@@ -260,14 +260,14 @@ class ColorPickerState : NoCopy{
     public u64 instanceGeneration()const{ return this.m_instanceGeneration; }
     public u64 inputGeneration()const{ return this.m_inputGeneration; }
     public u64 revision()const{ return this.m_revision; }
-    public in Color color()const{ return this.m_color; }
-    public in ColorHsv hsv()const{ return this.m_hsv; }
-    public in Color originalColor()const{ return this.m_originalColor; }
-    public in Rect svRect()const{ return this.m_svRect; }
-    public in Rect hueRect()const{ return this.m_hueRect; }
-    public in Rect alphaRect()const{ return this.m_alphaRect; }
+    public const Color color()const{ return this.m_color; }
+    public const ColorHsv hsv()const{ return this.m_hsv; }
+    public const Color originalColor()const{ return this.m_originalColor; }
+    public const Rect svRect()const{ return this.m_svRect; }
+    public const Rect hueRect()const{ return this.m_hueRect; }
+    public const Rect alphaRect()const{ return this.m_alphaRect; }
 
-    public b8 setColor(in Color color){
+    public b8 setColor(const Color color){
         if(!IsValidPaintColor(color))
             return false;
         ColorHsv nextHsv = RgbToHsv(color);
@@ -281,7 +281,7 @@ class ColorPickerState : NoCopy{
         return true;
     }
 
-    public b8 setHsv(in ColorHsv hsv){
+    public b8 setHsv(const ColorHsv hsv){
         if(!IsFinite(VectorSingle(hsv.h, hsv.s, hsv.v, hsv.a)))
             return false;
         const VectorSingle svA = Max(VectorSingle(0.0f), Min(VectorSingle(1.0f), VectorSingle(hsv.s, hsv.v, hsv.a, 0.0f)));
@@ -295,7 +295,7 @@ class ColorPickerState : NoCopy{
         return true;
     }
 
-    public b8 setOriginalColor(in Color color){
+    public b8 setOriginalColor(const Color color){
         if(!IsValidPaintColor(color))
             return false;
         const VectorSingle clamped = Max(VectorSingle(0.0f), Min(VectorSingle(1.0f), VectorSingle(color.r, color.g, color.b, color.a)));
@@ -309,11 +309,11 @@ class ColorPickerState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidColorPickerOptions(in ColorPickerOptions options){
+b8 IsValidColorPickerOptions(const ColorPickerOptions options){
     return IsValidLayoutSize(options.width);
 }
 
-b8 IsValidColorPickerStyle(in ColorPickerStyle style){
+b8 IsValidColorPickerStyle(const ColorPickerStyle style){
     return IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.checkerLight)
         && IsValidPaintColor(style.checkerDark)
@@ -326,7 +326,7 @@ b8 IsValidColorPickerStyle(in ColorPickerStyle style){
         && style.reticleRadius > 0.0f;
 }
 
-f32 ComputeColorPickerIntrinsicHeight(in ColorPickerOptions options, in ColorPickerStyle style){
+f32 ComputeColorPickerIntrinsicHeight(const ColorPickerOptions options, const ColorPickerStyle style){
     f32 h = style.svHeight + style.gap + style.barHeight;
     if(options.showAlpha)
         h += style.gap + style.barHeight;
@@ -335,11 +335,11 @@ f32 ComputeColorPickerIntrinsicHeight(in ColorPickerOptions options, in ColorPic
     return h;
 }
 
-b8 ColorsEqualExact(in Color lhs, in Color rhs){
+b8 ColorsEqualExact(const Color lhs, const Color rhs){
     return lhs.r == rhs.r && lhs.g == rhs.g && lhs.b == rhs.b && lhs.a == rhs.a;
 }
 
-b8 ApplyColorPickerSvGesture(in PointerGesture gesture, mut ColorPickerState state, mut b8 outChanged){
+b8 ApplyColorPickerSvGesture(const PointerGesture gesture, mut ColorPickerState state, mut b8 outChanged){
     if(
         !gesture.id.valid()
         || !IsValidUiRect(gesture.referenceRectangle)
@@ -366,7 +366,7 @@ b8 ApplyColorPickerSvGesture(in PointerGesture gesture, mut ColorPickerState sta
     return true;
 }
 
-b8 ApplyColorPickerBarGesture(in PointerGesture gesture, in b8 isAlpha, mut ColorPickerState state, mut b8 outChanged){
+b8 ApplyColorPickerBarGesture(const PointerGesture gesture, const b8 isAlpha, mut ColorPickerState state, mut b8 outChanged){
     if(
         !gesture.id.valid()
         || !IsValidUiRect(gesture.referenceRectangle)
@@ -394,7 +394,7 @@ b8 ApplyColorPickerBarGesture(in PointerGesture gesture, in b8 isAlpha, mut Colo
     return true;
 }
 
-b8 ApplyColorPickerKeyboardAction(in ControlAction action, mut ColorPickerState state, mut b8 outChanged){
+b8 ApplyColorPickerKeyboardAction(const ControlAction action, mut ColorPickerState state, mut b8 outChanged){
     const Color prevColor = state.m_color;
     b8 paramChanged = false;
     f32 hueStep = s_ColorPickerHueKeyboardStep;
@@ -436,7 +436,7 @@ b8 ApplyColorPickerKeyboardAction(in ControlAction action, mut ColorPickerState 
     return true;
 }
 
-void ApplySkinPaletteToColorPickerStyle(in UiSkinPalette palette, mut ColorPickerStyle style){
+void ApplySkinPaletteToColorPickerStyle(const UiSkinPalette palette, mut ColorPickerStyle style){
     style.borderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }
 

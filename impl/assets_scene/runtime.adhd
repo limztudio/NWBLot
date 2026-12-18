@@ -13,15 +13,15 @@
 
 const StringView s_ActiveSceneSubsystemsDiagnosticOwner = "ActiveSceneSubsystems";
 
-void LogSceneSubsystemLoadFailed(in Name subsystemName){
+void LogSceneSubsystemLoadFailed(const Name subsystemName){
     error("{}: failed to load subsystem asset '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemName.resolvedText());
 }
 
-void LogSceneAssetNotSubsystem(in Name subsystemName){
+void LogSceneAssetNotSubsystem(const Name subsystemName){
     error("{}: asset '{}' is not a subsystem", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemName.resolvedText());
 }
 
-void LogSceneDuplicateSubsystemType(in Name subsystemType, in Name sceneName){
+void LogSceneDuplicateSubsystemType(const Name subsystemType, const Name sceneName){
     error(
         "{}: duplicate subsystem type '{}' in scene '{}'"
         , s_ActiveSceneSubsystemsDiagnosticOwner
@@ -30,7 +30,7 @@ void LogSceneDuplicateSubsystemType(in Name subsystemType, in Name sceneName){
     );
 }
 
-void LogSceneComponentLoadFailed(in Name componentName, in Name entityName){
+void LogSceneComponentLoadFailed(const Name componentName, const Name entityName){
     error(
         "{}: failed to load component asset '{}' for entity '{}'"
         , s_ActiveSceneSubsystemsDiagnosticOwner
@@ -39,11 +39,11 @@ void LogSceneComponentLoadFailed(in Name componentName, in Name entityName){
     );
 }
 
-void LogSceneAssetNotComponent(in Name componentName){
+void LogSceneAssetNotComponent(const Name componentName){
     error("{}: asset '{}' is not a component", s_ActiveSceneSubsystemsDiagnosticOwner, componentName.resolvedText());
 }
 
-void LogSceneDuplicateComponentType(in Name componentType, in Name entityName){
+void LogSceneDuplicateComponentType(const Name componentType, const Name entityName){
     error(
         "{}: duplicate component type '{}' on entity '{}'"
         , s_ActiveSceneSubsystemsDiagnosticOwner
@@ -52,7 +52,7 @@ void LogSceneDuplicateComponentType(in Name componentType, in Name entityName){
     );
 }
 
-b8 ValidateSceneEntityInstantiationReady(in b8 sceneValid){
+b8 ValidateSceneEntityInstantiationReady(const b8 sceneValid){
     if(sceneValid)
         return true;
 
@@ -60,7 +60,7 @@ b8 ValidateSceneEntityInstantiationReady(in b8 sceneValid){
     return false;
 }
 
-b8 ValidateSceneLoadedEntityHasComponents(in b8 hasComponents, in Name entityName){
+b8 ValidateSceneLoadedEntityHasComponents(const b8 hasComponents, const Name entityName){
     if(hasComponents)
         return true;
 
@@ -68,7 +68,7 @@ b8 ValidateSceneLoadedEntityHasComponents(in b8 hasComponents, in Name entityNam
     return false;
 }
 
-b8 ValidateCreatedSceneEcsEntity(in EntityID entityId, in Name entityName){
+b8 ValidateCreatedSceneEcsEntity(const EntityID entityId, const Name entityName){
     if(entityId.valid())
         return true;
 
@@ -86,7 +86,7 @@ b8 EntityAsset::validatePayload()const{
     return true;
 }
 
-b8 EntityAsset::loadBinary(in Span<u8> binary){
+b8 EntityAsset::loadBinary(const Span<u8> binary){
     EntityAsset candidate(this.virtualPath());
     if(!SceneAssetBinaryCodec().deserializeEntity(binary, candidate.m_components, candidate.m_name))
         return false;
@@ -102,7 +102,7 @@ b8 ProjectAsset::validatePayload()const{
     return ValidateProjectAssetPayload(this.m_startScene.valid());
 }
 
-b8 ProjectAsset::loadBinary(in Span<u8> binary){
+b8 ProjectAsset::loadBinary(const Span<u8> binary){
     const Expected<NameHash> startSceneHash = SceneAssetBinaryCodec().deserializeProject(binary);
     if(!startSceneHash.has_value())
         return false;
@@ -129,7 +129,7 @@ b8 SceneAsset::validatePayload()const{
     return true;
 }
 
-b8 SceneAsset::loadBinary(in Span<u8> binary){
+b8 SceneAsset::loadBinary(const Span<u8> binary){
     SceneAsset candidate(this.virtualPath());
     if(!SceneAssetBinaryCodec().deserializeScene(binary, candidate.m_subsystems, candidate.m_entities, candidate.m_assets))
         return false;
@@ -145,7 +145,7 @@ b8 SceneAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 TransformComponentAsset::loadBinary(in Span<u8> binary){
+b8 TransformComponentAsset::loadBinary(const Span<u8> binary){
     TransformComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -153,7 +153,7 @@ b8 TransformComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 TransformComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 TransformComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<TransformComponent> component = ComponentAssetBinaryCodec().deserializeTransform(payload);
     if(!component.has_value())
         return false;
@@ -175,7 +175,7 @@ b8 TransformComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBi
     return ComponentAssetBinaryCodec().appendTransform(this.component, outBinary);
 }
 
-b8 CameraComponentAsset::loadBinary(in Span<u8> binary){
+b8 CameraComponentAsset::loadBinary(const Span<u8> binary){
     CameraComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -183,7 +183,7 @@ b8 CameraComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 CameraComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 CameraComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<CameraComponent> component = ComponentAssetBinaryCodec().deserializeCamera(payload);
     if(!component.has_value())
         return false;
@@ -205,7 +205,7 @@ b8 CameraComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinar
     return ComponentAssetBinaryCodec().appendCamera(this.component, outBinary);
 }
 
-b8 LightComponentAsset::loadBinary(in Span<u8> binary){
+b8 LightComponentAsset::loadBinary(const Span<u8> binary){
     LightComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -213,7 +213,7 @@ b8 LightComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 LightComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 LightComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<LightComponent> component = ComponentAssetBinaryCodec().deserializeLight(payload);
     if(!component.has_value())
         return false;
@@ -235,12 +235,12 @@ b8 LightComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary
     return ComponentAssetBinaryCodec().appendLight(this.component, outBinary);
 }
 
-b8 ActiveCameraComponentAsset::loadBinary(in Span<u8> binary){
+b8 ActiveCameraComponentAsset::loadBinary(const Span<u8> binary){
     ActiveCameraComponentAsset candidate(this.virtualPath());
     return ComponentAssetBinaryCodec().loadBinary(binary, candidate);
 }
 
-b8 ActiveCameraComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 ActiveCameraComponentAsset::loadComponentPayload(const Span<u8> payload){
     if(!payload.empty()){
         error("ActiveCameraComponentAsset::loadComponentPayload failed: unexpected non-empty payload");
         return false;
@@ -261,7 +261,7 @@ b8 ActiveCameraComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
     return true;
 }
 
-b8 LocalTransformComponentAsset::loadBinary(in Span<u8> binary){
+b8 LocalTransformComponentAsset::loadBinary(const Span<u8> binary){
     LocalTransformComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -269,7 +269,7 @@ b8 LocalTransformComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 LocalTransformComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 LocalTransformComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<LocalTransformComponent> component = ComponentAssetBinaryCodec().deserializeLocalTransform(payload);
     if(!component.has_value())
         return false;
@@ -291,7 +291,7 @@ b8 LocalTransformComponentAsset::appendValidatedComponentPayload(mut Vector<u8> 
     return ComponentAssetBinaryCodec().appendLocalTransform(this.component, outBinary);
 }
 
-b8 SceneParentComponentAsset::loadBinary(in Span<u8> binary){
+b8 SceneParentComponentAsset::loadBinary(const Span<u8> binary){
     SceneParentComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -299,7 +299,7 @@ b8 SceneParentComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 SceneParentComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 SceneParentComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<SceneParentComponent> component = ComponentAssetBinaryCodec().deserializeSceneParent(payload);
     if(!component.has_value())
         return false;
@@ -321,7 +321,7 @@ b8 SceneParentComponentAsset::appendValidatedComponentPayload(mut Vector<u8> out
     return ComponentAssetBinaryCodec().appendSceneParent(this.component, outBinary);
 }
 
-EntityID InstantiateSceneLoadedEntityWithResult(in Name entityName, in Span<UniquePtr<IComponent>> components, mut World world){
+EntityID InstantiateSceneLoadedEntityWithResult(const Name entityName, const Span<UniquePtr<IComponent>> components, mut World world){
     if(!ValidateSceneLoadedEntityHasComponents(!components.empty(), entityName))
         return s_InvalidEntityId;
     Entity entity = world.createEntity();
@@ -353,12 +353,12 @@ register_asset ActiveCameraComponentAsset using TypedComponentAutoRegistrar<Acti
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EnqueueSceneSubsystem(in SubsystemRef subsystem, mut HashSet<NameHash> seen, mut Vector<SubsystemRef> pending){
+void EnqueueSceneSubsystem(const SubsystemRef subsystem, mut HashSet<NameHash> seen, mut Vector<SubsystemRef> pending){
     if(subsystem.valid() && seen.insert(subsystem.name().hash()).second)
         pending.push_back(subsystem);
 }
 
-b8 ActiveSceneSubsystems::loadProjectStartScene(in AssetManager assetManager, in ProjectRef project){
+b8 ActiveSceneSubsystems::loadProjectStartScene(const AssetManager assetManager, const ProjectRef project){
     const auto loaded = LoadTypedAssetSync<ProjectAsset>(assetManager, project.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
     if(!loaded.has_value())
         return false;
@@ -373,11 +373,11 @@ void ActiveSceneSubsystems::unloadScene(){
     this.m_contents.namedEntityCount = 0u;
 }
 
-b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetManager){
+b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager assetManager){
     const auto loadedScene = LoadTypedAssetSync<SceneAsset>(assetManager, scene.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
     if(!loadedScene.has_value())
         return false;
-    in SceneAsset sceneAsset = loadedScene.value().deref();
+    const SceneAsset sceneAsset = loadedScene.value().deref();
     LoadedSceneContents next;
     next.scene = scene;
     next.assets = sceneAsset.assets();
@@ -386,7 +386,7 @@ b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetMana
     seen.reserve(sceneAsset.subsystems().size());
     Vector<SubsystemRef> pending;
     pending.reserve(sceneAsset.subsystems().size());
-    for(in SubsystemRef subsystem : sceneAsset.subsystems())
+    for(const SubsystemRef subsystem : sceneAsset.subsystems())
         EnqueueSceneSubsystem(subsystem, seen, pending);
 
     next.subsystems.reserve(pending.size());
@@ -402,13 +402,13 @@ b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetMana
             LogSceneAssetNotSubsystem(path);
             return false;
         }
-        for(in UniquePtr<ISubsystem> existing : next.subsystems){
+        for(const UniquePtr<ISubsystem> existing : next.subsystems){
             if(existing.deref().assetType() == subsystem.deref().assetType()){
                 LogSceneDuplicateSubsystemType(subsystem.deref().assetType(), scene.name());
                 return false;
             }
         }
-        for(in SubsystemRef parent : subsystem.deref().parentRefs())
+        for(const SubsystemRef parent : subsystem.deref().parentRefs())
             EnqueueSceneSubsystem(parent, seen, pending);
         next.subsystems.push_back(subsystem);
     }
@@ -416,11 +416,11 @@ b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetMana
     HashSet<NameHash> seenEntityNames;
     seenEntityNames.reserve(sceneAsset.entities().size());
     next.entities.reserve(sceneAsset.entities().size());
-    for(in EntityRef ref : sceneAsset.entities()){
+    for(const EntityRef ref : sceneAsset.entities()){
         const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, ref.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
         if(!loadedEntity.has_value())
             return false;
-        in EntityAsset entity = loadedEntity.value().deref();
+        const EntityAsset entity = loadedEntity.value().deref();
         if(entity.name() != s_NameNone){
             if(!seenEntityNames.insert(entity.name().hash()).second){
                 error("{}: duplicate entity name '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, entity.name().resolvedText(), scene.name().resolvedText());
@@ -433,7 +433,7 @@ b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetMana
         nextEntity.name = entity.name();
         nextEntity.entity = ref;
         nextEntity.components.reserve(entity.components().size());
-        for(in ComponentRef componentRef : entity.components()){
+        for(const ComponentRef componentRef : entity.components()){
             auto loaded = assetManager.loadSync(IComponent::AssetTypeName(), componentRef.name());
             if(!loaded.has_value()){
                 LogSceneComponentLoadFailed(componentRef.name(), ref.name());
@@ -444,7 +444,7 @@ b8 ActiveSceneSubsystems::loadScene(in SceneRef scene, in AssetManager assetMana
                 LogSceneAssetNotComponent(componentRef.name());
                 return false;
             }
-            for(in UniquePtr<IComponent> existing : nextEntity.components){
+            for(const UniquePtr<IComponent> existing : nextEntity.components){
                 if(existing.deref().assetType() == component.deref().assetType()){
                     LogSceneDuplicateComponentType(component.deref().assetType(), ref.name());
                     return false;
@@ -463,7 +463,7 @@ void InstantiatedSceneEntities::clear(){
     this.namedEntities.clear();
 }
 
-EntityID InstantiatedSceneEntities::findByName(in Name name)const{
+EntityID InstantiatedSceneEntities::findByName(const Name name)const{
     if(name == s_NameNone)
         return s_InvalidEntityId;
     const auto found = this.namedEntities.find(name);
@@ -472,7 +472,7 @@ EntityID InstantiatedSceneEntities::findByName(in Name name)const{
     return found.value();
 }
 
-void DestroyInstantiatedSceneEntities(mut World world, in InstantiatedSceneEntities instantiated){
+void DestroyInstantiatedSceneEntities(mut World world, const InstantiatedSceneEntities instantiated){
     for(isize i = cast<isize>(instantiated.entities.size()) - 1; i >= 0; --i){
         const EntityID ent = instantiated.entities[cast<usize>(i)];
         if(ent.valid() && world.alive(ent))
@@ -480,7 +480,7 @@ void DestroyInstantiatedSceneEntities(mut World world, in InstantiatedSceneEntit
     }
 }
 
-void ActiveSceneSubsystems::destroyEntities(mut World world, in InstantiatedSceneEntities instantiated)const{
+void ActiveSceneSubsystems::destroyEntities(mut World world, const InstantiatedSceneEntities instantiated)const{
     DestroyInstantiatedSceneEntities(world, instantiated);
 }
 
@@ -500,7 +500,7 @@ b8 ActiveSceneSubsystems::instantiateEntities(mut World world, mut InstantiatedS
         outInstantiated.namedEntities.reserve(this.m_contents.namedEntityCount);
         sceneScopeId = AllocateSceneNameScopeId(world);
     }
-    for(in LoadedSceneEntity entity : this.m_contents.entities){
+    for(const LoadedSceneEntity entity : this.m_contents.entities){
         const EntityID createdId = InstantiateSceneLoadedEntityWithResult(entity.entity.name(), Span<UniquePtr<IComponent>>(entity.components), world);
         if(!createdId.valid()){
             this.destroyEntities(world, outInstantiated);
@@ -517,7 +517,7 @@ b8 ActiveSceneSubsystems::instantiateEntities(mut World world, mut InstantiatedS
             outInstantiated.namedEntities.insert_or_assign(entity.name, createdId);
     }
     Vector<EntityID> crossScenePending;
-    for(in EntityID createdId : outInstantiated.entities){
+    for(const EntityID createdId : outInstantiated.entities){
         const Optional<mut SceneParentComponent> spOpt = world.borrowComponent<SceneParentComponent>(createdId);
         if(!spOpt.has_value())
             continue;
@@ -538,7 +538,7 @@ b8 ActiveSceneSubsystems::instantiateEntities(mut World world, mut InstantiatedS
     if(!crossScenePending.empty()){
         SceneEntityNameIndex nameIndex;
         nameIndex.build(world);
-        for(in EntityID createdId : crossScenePending){
+        for(const EntityID createdId : crossScenePending){
             const Optional<mut SceneParentComponent> spOpt = world.borrowComponent<SceneParentComponent>(createdId);
             if(!spOpt.has_value())
                 continue;

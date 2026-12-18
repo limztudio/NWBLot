@@ -20,14 +20,14 @@ type SubsystemCookRegistration<T> = FamilyCookRegistration<ISubsystem, T, TypedS
 class SubsystemCookPolicy{
     public StringView prefix()const{ return s_SubsystemDiagnosticPrefix; }
     public StringView kind()const{ return s_SubsystemAssetKindLabel; }
-    public void registerType(in Name assetType)const{ RegisterCompositeRootAssetType(assetType); }
+    public void registerType(const Name assetType)const{ RegisterCompositeRootAssetType(assetType); }
 
-    public b8 read(in Path file, in MetascriptValue value, mut ISubsystem subsystem)const;
+    public b8 read(const Path file, const MetascriptValue value, mut ISubsystem subsystem)const;
 
-    public b8 validate(in ISubsystem subsystem)const{ return subsystem.validatePayload(); }
+    public b8 validate(const ISubsystem subsystem)const{ return subsystem.validatePayload(); }
 
-    public b8 collect(in ISubsystem subsystem, mut ICookDependencyCollector collector)const{
-        for(in AssetRef<ISubsystem> ref : subsystem.parentRefs()){
+    public b8 collect(const ISubsystem subsystem, mut ICookDependencyCollector collector)const{
+        for(const AssetRef<ISubsystem> ref : subsystem.parentRefs()){
             if(!collector.addAssetDependency(ref.name(), ISubsystem::AssetTypeName()))
                 return false;
         }
@@ -47,19 +47,19 @@ class SubsystemCookPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsReservedSubsystemFieldName(in StringView fieldName){
+b8 IsReservedSubsystemFieldName(const StringView fieldName){
     return fieldName == s_SubsystemSubsystemsFieldName;
 }
 
-b8 IsSelfSubsystemReference(in Name subsystemVirtualPath, in Name referencedName){
+b8 IsSelfSubsystemReference(const Name subsystemVirtualPath, const Name referencedName){
     return referencedName == subsystemVirtualPath;
 }
 
-void ReportSubsystemSubsystemsFieldIsList(in Path nwbFilePath){
+void ReportSubsystemSubsystemsFieldIsList(const Path nwbFilePath){
     error("{} '{}': '{}' must be a list of strings", s_SubsystemDiagnosticPrefix, nwbFilePath, s_SubsystemSubsystemsFieldName);
 }
 
-b8 ValidateSubsystemSubsystemsFieldIsList(in Path nwbFilePath, in b8 isList){
+b8 ValidateSubsystemSubsystemsFieldIsList(const Path nwbFilePath, const b8 isList){
     if(isList)
         return true;
 
@@ -67,7 +67,7 @@ b8 ValidateSubsystemSubsystemsFieldIsList(in Path nwbFilePath, in b8 isList){
     return false;
 }
 
-void ReportSelfSubsystemReference(in Path nwbFilePath, in Name subsystemVirtualPath){
+void ReportSelfSubsystemReference(const Path nwbFilePath, const Name subsystemVirtualPath){
     error(
         "{} '{}': '{}' cannot reference subsystem '{}' itself"
         , s_SubsystemDiagnosticPrefix
@@ -77,7 +77,7 @@ void ReportSelfSubsystemReference(in Path nwbFilePath, in Name subsystemVirtualP
     );
 }
 
-b8 ValidateNotSelfSubsystemReference(in Path nwbFilePath, in Name subsystemVirtualPath, in Name referencedName){
+b8 ValidateNotSelfSubsystemReference(const Path nwbFilePath, const Name subsystemVirtualPath, const Name referencedName){
     if(!IsSelfSubsystemReference(subsystemVirtualPath, referencedName))
         return true;
 
@@ -85,7 +85,7 @@ b8 ValidateNotSelfSubsystemReference(in Path nwbFilePath, in Name subsystemVirtu
     return false;
 }
 
-void ReportRequiredSubsystemFieldMissing(in Path nwbFilePath, in StringView fieldName, in Name assetType){
+void ReportRequiredSubsystemFieldMissing(const Path nwbFilePath, const StringView fieldName, const Name assetType){
     error(
         "{} '{}': required field '{}' is missing for '{}'"
         , s_SubsystemDiagnosticPrefix
@@ -95,7 +95,7 @@ void ReportRequiredSubsystemFieldMissing(in Path nwbFilePath, in StringView fiel
     );
 }
 
-b8 ValidateRequiredSubsystemFieldPresent(in Path nwbFilePath, in StringView fieldName, in Name assetType, in b8 present){
+b8 ValidateRequiredSubsystemFieldPresent(const Path nwbFilePath, const StringView fieldName, const Name assetType, const b8 present){
     if(present)
         return true;
 
@@ -103,11 +103,11 @@ b8 ValidateRequiredSubsystemFieldPresent(in Path nwbFilePath, in StringView fiel
     return false;
 }
 
-void ReportEmptySubsystemArrayField(in Path nwbFilePath, in StringView fieldName){
+void ReportEmptySubsystemArrayField(const Path nwbFilePath, const StringView fieldName){
     error("{} '{}': '{}' must be a non-empty list of strings", s_SubsystemDiagnosticPrefix, nwbFilePath, fieldName);
 }
 
-b8 ValidateNonEmptySubsystemArrayField(in Path nwbFilePath, in StringView fieldName, in b8 validList){
+b8 ValidateNonEmptySubsystemArrayField(const Path nwbFilePath, const StringView fieldName, const b8 validList){
     if(validList)
         return true;
 
@@ -115,7 +115,7 @@ b8 ValidateNonEmptySubsystemArrayField(in Path nwbFilePath, in StringView fieldN
     return false;
 }
 
-void ReportDuplicateSubsystemArrayFieldEntry(in Path nwbFilePath, in StringView fieldName, in Name entryName){
+void ReportDuplicateSubsystemArrayFieldEntry(const Path nwbFilePath, const StringView fieldName, const Name entryName){
     error(
         "{} '{}': '{}' contains duplicate entry '{}'"
         , s_SubsystemDiagnosticPrefix
@@ -125,7 +125,7 @@ void ReportDuplicateSubsystemArrayFieldEntry(in Path nwbFilePath, in StringView 
     );
 }
 
-b8 ValidateUniqueSubsystemArrayFieldEntry(in Path nwbFilePath, in StringView fieldName, in Name entryName, in b8 isDuplicate){
+b8 ValidateUniqueSubsystemArrayFieldEntry(const Path nwbFilePath, const StringView fieldName, const Name entryName, const b8 isDuplicate){
     if(!isDuplicate)
         return true;
 
@@ -133,12 +133,12 @@ b8 ValidateUniqueSubsystemArrayFieldEntry(in Path nwbFilePath, in StringView fie
     return false;
 }
 
-b8 ReadSubsystemParents(in Path file, in MetascriptValue value, mut ISubsystem subsystem){
+b8 ReadSubsystemParents(const Path file, const MetascriptValue value, mut ISubsystem subsystem){
     if(!ValidateSubsystemSubsystemsFieldIsList(file, value.isList()))
         return false;
     const Span<MetascriptValue> parents = value.listView();
     subsystem.editParentRefs().reserve(parents.size());
-    for(in MetascriptValue parent : parents){
+    for(const MetascriptValue parent : parents){
         const Expected<AssetRef<ISubsystem>> ref = ParseReservedAssetRefValue<ISubsystem>(
             file, s_SubsystemDiagnosticPrefix, s_SubsystemSubsystemsFieldName, parent, s_SubsystemStringValueRequirement
         );
@@ -151,10 +151,10 @@ b8 ReadSubsystemParents(in Path file, in MetascriptValue value, mut ISubsystem s
 }
 
 b8 ReadSubsystemAssetField(
-    in Path file,
-    in MetascriptValue value,
-    in usize index,
-    in SubsystemFieldValueDescriptor descriptor,
+    const Path file,
+    const MetascriptValue value,
+    const usize index,
+    const SubsystemFieldValueDescriptor descriptor,
     mut ISubsystem subsystem
 ){
     subsystem.clearFieldValues(index);
@@ -170,7 +170,7 @@ b8 ReadSubsystemAssetField(
     if(!ValidateNonEmptySubsystemArrayField(file, descriptor.fieldName, value.isList() && !value.listView().empty()))
         return false;
 
-    for(in MetascriptValue item : value.listView()){
+    for(const MetascriptValue item : value.listView()){
         const Expected<AssetRef<IAsset>> ref = ParseReservedAssetRefValue<IAsset>(
             file, s_SubsystemDiagnosticPrefix, descriptor.fieldName, item, s_SubsystemStringValueRequirement
         );
@@ -187,7 +187,7 @@ b8 ReadSubsystemAssetField(
     return true;
 }
 
-b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISubsystem subsystem){
+b8 ParseSubsystemMetadataFields(const Path file, const MetascriptValue asset, mut ISubsystem subsystem){
     const usize count = subsystem.fieldCount();
     if(asset.isNull() && count == 0u){
         subsystem.editParentRefs().clear();
@@ -195,7 +195,7 @@ b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISub
     }
     if(!CheckMetadataAssetMap(file, asset, s_SubsystemDiagnosticPrefix))
         return false;
-    if(!ValidateMetadataAssetFields(file, asset, s_SubsystemDiagnosticPrefix, lambda[mut subsystem, in count](in StringView field) -> b8{
+    if(!ValidateMetadataAssetFields(file, asset, s_SubsystemDiagnosticPrefix, lambda[mut subsystem, const count](const StringView field) -> b8{
         if(IsReservedSubsystemFieldName(field))
             return true;
         for(usize i = 0u; i < count; ++i){
@@ -208,7 +208,7 @@ b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISub
 
     subsystem.editParentRefs().clear();
     b8 valid = true;
-    asset.visitField(s_SubsystemSubsystemsFieldName, lambda[in file, mut subsystem, mut valid](in MetascriptValue value) -> void{
+    asset.visitField(s_SubsystemSubsystemsFieldName, lambda[const file, mut subsystem, mut valid](const MetascriptValue value) -> void{
         valid = ReadSubsystemParents(file, value, subsystem);
     });
     if(!valid)
@@ -216,7 +216,7 @@ b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISub
 
     for(usize i = 0u; i < count; ++i){
         const SubsystemFieldValueDescriptor descriptor = subsystem.fieldDescriptor(i);
-        const b8 found = asset.visitField(descriptor.fieldName, lambda[in file, in i, in descriptor, mut subsystem, mut valid](in MetascriptValue value) -> void{
+        const b8 found = asset.visitField(descriptor.fieldName, lambda[const file, const i, const descriptor, mut subsystem, mut valid](const MetascriptValue value) -> void{
             valid = ReadSubsystemAssetField(file, value, i, descriptor, subsystem);
         });
         if(!ValidateRequiredSubsystemFieldPresent(file, descriptor.fieldName, subsystem.assetType(), found) || !valid)
@@ -225,7 +225,7 @@ b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISub
     return subsystem.validatePayload();
 }
 
-b8 SubsystemCookPolicy::read(in Path file, in MetascriptValue value, mut ISubsystem subsystem)const{
+b8 SubsystemCookPolicy::read(const Path file, const MetascriptValue value, mut ISubsystem subsystem)const{
     return ParseSubsystemMetadataFields(file, value, subsystem);
 }
 

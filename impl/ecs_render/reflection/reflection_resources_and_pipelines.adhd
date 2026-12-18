@@ -15,43 +15,43 @@ const u64 s_ReflectionRayQueueElementBytes = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ReflectionDepthPyramidTimingQueryCount(in u32 queriesPerRange, in u32 maxDepthMips){
+u32 ReflectionDepthPyramidTimingQueryCount(const u32 queriesPerRange, const u32 maxDepthMips){
     return queriesPerRange * maxDepthMips;
 }
 
-u64 ReflectionRayQueueByteSize(in u32 capacity){
+u64 ReflectionRayQueueByteSize(const u32 capacity){
     return cast<u64>(capacity) * s_ReflectionRayQueueElementBytes;
 }
 
-u64 ReflectionRayQueueBufferByteSize(in u32 capacity){
+u64 ReflectionRayQueueBufferByteSize(const u32 capacity){
     return ReflectionRayQueueByteSize(capacity) * 4u;
 }
 
-u64 ReflectionOpticalInitialHitsByteSize(in u32 capacity){
+u64 ReflectionOpticalInitialHitsByteSize(const u32 capacity){
     return cast<u64>(capacity) * 2u * cast<u64>(s_ShaderReflectionInitialHitWords) * s_ReflectionRayQueueElementBytes;
 }
 
-u64 ReflectionShadeRecordsByteSize(in u32 capacity){
+u64 ReflectionShadeRecordsByteSize(const u32 capacity){
     return cast<u64>(capacity) * cast<u64>(s_ShaderReflectionShadeRecordWords) * s_ReflectionRayQueueElementBytes;
 }
 
-u64 ReflectionIndirectArgumentsByteSize(in u32 argumentCount, in u32 argumentStrideBytes){
+u64 ReflectionIndirectArgumentsByteSize(const u32 argumentCount, const u32 argumentStrideBytes){
     return cast<u64>(argumentCount) * cast<u64>(argumentStrideBytes);
 }
 
-b8 ReflectionRequiresOpticalTransport(in b8 boundsComplete, in u32 transparentCount){
+b8 ReflectionRequiresOpticalTransport(const b8 boundsComplete, const u32 transparentCount){
     return !boundsComplete || transparentCount != 0u;
 }
 
-b8 IsReflectionCsgHardwareWorkRequested(in b8 prepareCsgHardware, in u32 maxHardwareRaysPerFrame, in b8 hardwareOrHybridTraceMode){
+b8 IsReflectionCsgHardwareWorkRequested(const b8 prepareCsgHardware, const u32 maxHardwareRaysPerFrame, const b8 hardwareOrHybridTraceMode){
     return prepareCsgHardware && maxHardwareRaysPerFrame > 0u && hardwareOrHybridTraceMode;
 }
 
-b8 HasPreparedReflectionQueueCapacity(in b8 hasQueueBuffer, in u32 currentCapacity, in u32 requiredCapacity){
+b8 HasPreparedReflectionQueueCapacity(const b8 hasQueueBuffer, const u32 currentCapacity, const u32 requiredCapacity){
     return hasQueueBuffer && currentCapacity >= requiredCapacity;
 }
 
-Expected<BufferHandle> CreateReflectionScratchBuffer(mut GraphicsRuntime graphics, in Name name, in u64 byteSize, in u32 structStride, in b8 uniform, in b8 indirect){
+Expected<BufferHandle> CreateReflectionScratchBuffer(mut GraphicsRuntime graphics, const Name name, const u64 byteSize, const u32 structStride, const b8 uniform, const b8 indirect){
     BufferDesc desc;
     desc
         .setByteSize(byteSize)
@@ -80,7 +80,7 @@ void RendererReflectionSystem::invalidateResources(){
     ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaders);
 }
 
-b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in u32 csgOpticalMode, in ReflectionSettings settings){
+b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height, const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, const ReflectionSettings settings){
     const Expected<u32> capacityResult = TryResolveReflectionQueueCapacity(width, height, settings.maxHardwareRaysPerFrame);
     if(!capacityResult.has_value())
         return false;
@@ -110,7 +110,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         s_TimingScopeReflectionHardwareDeferred.identity,
         s_TimingScopeReflectionHardwareShade.identity
     );
-    for(in Name scope : splitScopes){
+    for(const Name scope : splitScopes){
         if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, s_ReflectionGpuTimingQueriesPerRange * 2u, device))
             return false;
     }
@@ -129,7 +129,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         ;
     this.releaseTargets();
 
-    auto createOutput = lambda[mut device, in width, in height](in Name name) -> Expected<GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>>>{
+    auto createOutput = lambda[mut device, const width, const height](const Name name) -> Expected<GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>>>{
         TextureDesc desc;
         desc.setWidth(width).setHeight(height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
         return CreateOwnedGpuRwTexture2D<f32x4>(device, desc);
@@ -328,13 +328,13 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
 }
 
 ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
-    in DeferredFrameTargets targets,
-    in MeshViewBufferSnapshot view,
-    in RayTracingSceneGraphResources scene,
-    in ReflectionSettings settings,
-    in ReflectionDebugOptions debugOptions,
-    in u32 frameIndex,
-    in ReflectionSceneContentStamp stamp
+    const DeferredFrameTargets targets,
+    const MeshViewBufferSnapshot view,
+    const RayTracingSceneGraphResources scene,
+    const ReflectionSettings settings,
+    const ReflectionDebugOptions debugOptions,
+    const u32 frameIndex,
+    const ReflectionSceneContentStamp stamp
 )const{
     if(
         !this.m_resources.valid() || !view.bindingValid() || !ValidateReflectionSettings(settings) || !ValidateReflectionDebugOptions(debugOptions)
@@ -541,7 +541,7 @@ void RendererReflectionSystem::releaseTargets(){
         mip = ReflectionDepthPyramidMip();
 }
 
-b8 RendererReflectionSystem::prepareQueue(in u32 capacity){
+b8 RendererReflectionSystem::prepareQueue(const u32 capacity){
     if(
         HasPreparedReflectionQueueCapacity(this.m_resources.queue.valid(), this.m_resources.parameters.queueCapacity, capacity)
         && HasPreparedReflectionQueueCapacity(this.m_resources.glassQueue.valid(), this.m_resources.glassParameters.queueCapacity, capacity)

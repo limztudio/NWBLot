@@ -101,7 +101,7 @@ class CsgCausticTimingProbe{
         this.m_registered = false;
     }
 
-    public b8 initialize(in b8 diagnostic, in b8 csg, in b8 hardware, in StringView outputPath, in StringView cpuOutputPath, in StringView startPath){
+    public b8 initialize(const b8 diagnostic, const b8 csg, const b8 hardware, const StringView outputPath, const StringView cpuOutputPath, const StringView startPath){
         if(!this.m_context.requestQuit || outputPath.empty() || startPath.empty() || diagnostic != !cpuOutputPath.empty()){
             error("CsgCausticTiming: explicit outputs, focus gate and quit callback are required");
             return false;
@@ -253,7 +253,7 @@ class CsgCausticTimingProbe{
             error("CsgCausticTiming: shutdown before measurement completion");
     }
 
-    private b8 capture(in TimingView view, in u64 sourceFrame, in b8 cpu){
+    private b8 capture(const TimingView view, const u64 sourceFrame, const b8 cpu){
         if(!view.valid()){
             error("CsgCausticTiming: timing view is invalid");
             return false;
@@ -390,7 +390,7 @@ class CsgCausticTimingProbe{
         return true;
     }
 
-    private b8 write(in u64 collectionEndSource){
+    private b8 write(const u64 collectionEndSource){
         const PresentationFpsSample total = this.m_commonPresentation;
         const PresentationFpsSample collection = this.m_presentation.total();
         const u64 firstSource = this.m_native[this.m_commonBegin].source;
@@ -423,7 +423,7 @@ class CsgCausticTimingProbe{
         );
         for(usize scope = 0u; scope < s_CsgCausticGpuScopeCount; ++scope)
             StringAppendFormat(output, "scope {} {}\n", scope, CsgCausticGpuTimingScopeName(scope).resolvedText());
-        for(in CsgCausticTimingInterval interval : this.m_intervals){
+        for(const CsgCausticTimingInterval interval : this.m_intervals){
             StringAppendFormat(
                 output,
                 "interval {} {} {} {} {:.17g}\n",
@@ -435,7 +435,7 @@ class CsgCausticTimingProbe{
             );
         }
         usize recordCount = 0u;
-        for(in CsgCausticTimingRecord row : this.m_records){
+        for(const CsgCausticTimingRecord row : this.m_records){
             const TimingStats stats = row.stats;
             if(row.scope >= s_CsgCausticGpuScopeCount || stats.firstSampleFrameIndex < firstSource || stats.lastSampleFrameIndex >= endSource)
                 continue;
@@ -489,7 +489,7 @@ class CsgCausticTimingProbe{
 }
 
 class CsgShadowAtlas{
-    public b8 create(in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    public b8 create(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         if(mode.openAtlas)
             return this.createOpenAtlas(mode, opaqueMaterial, world);
         if(mode.analyticAtlas)
@@ -510,7 +510,7 @@ class CsgShadowAtlas{
         }
     }
 
-    private EntityID createBox(in SmokeBoxBounds box, in b8 transparent, in SmokeMeshRef mesh, in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const SmokeMeshRef mesh, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         const VectorSingle minimum = VectorSingle(box.minimum, 0.0f);
         const VectorSingle maximum = VectorSingle(box.maximum, 0.0f);
         const VectorSingle center = (minimum + maximum) * 0.5f;
@@ -550,23 +550,23 @@ class CsgShadowAtlas{
         return entity;
     }
 
-    private EntityID createBox(in SmokeBoxBounds box, in b8 transparent, in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         return this.createBox(box, transparent, s_CsgShadowCubeMesh, mode, opaqueMaterial, world);
     }
 
-    private void createReferencePieces(in SmokeBoxBounds box, in SmokeBoxBounds cutter, in b8 transparent, in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private void createReferencePieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const b8 transparent, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         Array<SmokeBoxBounds, 6u> pieces = Array<SmokeBoxBounds, 6u>();
         if(!BuildSmokeBoxSubtractionPieces(box, cutter, pieces)){
             this.createBox(box, transparent, mode, opaqueMaterial, world);
             return;
         }
-        for(in SmokeBoxBounds piece : pieces){
+        for(const SmokeBoxBounds piece : pieces){
             if(SmokeBoxBoundsValid(piece))
                 this.createBox(piece, transparent, mode, opaqueMaterial, world);
         }
     }
 
-    private void addCaster(in SmokeBoxBounds box, in SmokeBoxBounds cutterBox, in u32 groupIndex, in b8 transparent, in b8 moving, in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private void addCaster(const SmokeBoxBounds box, const SmokeBoxBounds cutterBox, const u32 groupIndex, const b8 transparent, const b8 moving, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         if(mode.arm == CsgShadowArm::Reference){
             this.createReferencePieces(box, cutterBox, transparent, mode, opaqueMaterial, world);
             return;
@@ -599,7 +599,7 @@ class CsgShadowAtlas{
         }
     }
 
-    private void createAtlas(in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private void createAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         if(s_CsgCausticSmokeEnabled){
             const SmokeBoxBounds split = SmokeBoxBounds(f32x3u(-2.0f, -0.7f, -7.0f), f32x3u(-0.6f, 0.7f, -5.0f));
             const SmokeBoxBounds cavity = SmokeBoxBounds(f32x3u(-2.2f, -0.9f, -6.5f), f32x3u(-0.4f, 0.9f, -5.5f));
@@ -650,7 +650,7 @@ class CsgShadowAtlas{
         }
     }
 
-    private void createAnalyticAtlas(in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private void createAnalyticAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         for(u32 slot = 0u; slot < 6u; ++slot){
             const f32 centerX = (cast<f32>(slot % 3u) - 1.0f) * 2.0f;
             f32 centerY = -1.0f;
@@ -681,7 +681,7 @@ class CsgShadowAtlas{
         [essential] info("CsgShadowSmokeProject: analytic atlas tiles=6 shapes=plane,sphere,capsule");
     }
 
-    private b8 createOpenAtlas(in CsgShadowMode mode, in SmokeMaterialRef opaqueMaterial, mut World world){
+    private b8 createOpenAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
         const b8 clipped = mode.openCase == CsgShadowOpenCase::Clipped || mode.openCase == CsgShadowOpenCase::ClippedReference;
         if(mode.openCase == CsgShadowOpenCase::Reference){
             if(!this.createBox(SmokeBoxBounds(f32x3u(-1.9f, -0.7f, -7.0f), f32x3u(-0.5f, 0.7f, -5.0f)), true, s_CsgShadowOpenFiveMesh, mode, opaqueMaterial, world).valid())
@@ -760,7 +760,7 @@ StringView CsgCausticProbeOwnerLabel(){
     return "csg_caustic";
 }
 
-Name CsgCausticGpuTimingScopeName(in usize index){
+Name CsgCausticGpuTimingScopeName(const usize index){
     if(index == 0u)
         return s_TimingScopeFrame.identity;
     if(index == 1u)
@@ -774,7 +774,7 @@ Name CsgCausticGpuTimingScopeName(in usize index){
     return s_TimingScopeDeferredPresent.identity;
 }
 
-Name CsgCausticCpuTimingScopeName(in usize index){
+Name CsgCausticCpuTimingScopeName(const usize index){
     if(index == 0u)
         return s_SmokeTimingNameGraphicsFrame;
     if(index == 1u)
@@ -786,7 +786,7 @@ Name CsgCausticCpuTimingScopeName(in usize index){
     return s_SmokeTimingNameGraphicsPresent;
 }
 
-Name CsgShadowGroupName(in u32 index){
+Name CsgShadowGroupName(const u32 index){
     if(index == 0u) return s_SmokeSceneNameCsgShadowOpaqueHole;
     if(index == 1u) return s_SmokeSceneNameCsgShadowOpaqueCap;
     if(index == 2u) return s_SmokeSceneNameCsgShadowGlassDepth;
@@ -796,7 +796,7 @@ Name CsgShadowGroupName(in u32 index){
     return s_SmokeSceneNameCsgShadowGlassControl;
 }
 
-Name CsgShadowAnalyticGroupName(in u32 index){
+Name CsgShadowAnalyticGroupName(const u32 index){
     if(index == 0u) return s_SmokeSceneNameCsgShadowAnalyticPlane;
     if(index == 1u) return s_SmokeSceneNameCsgShadowAnalyticSphere;
     if(index == 2u) return s_SmokeSceneNameCsgShadowAnalyticCapsule;
@@ -805,7 +805,7 @@ Name CsgShadowAnalyticGroupName(in u32 index){
     return s_SmokeSceneNameCsgShadowAnalyticControl;
 }
 
-Name CsgShadowOpenGroupName(in u32 index){
+Name CsgShadowOpenGroupName(const u32 index){
     if(index == 0u)
         return s_SmokeSceneNameCsgShadowOpenFive;
     return s_SmokeSceneNameCsgShadowOpenSix;

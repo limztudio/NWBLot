@@ -73,7 +73,7 @@ class UiNestedPopupSmokeScene : IUiSmokeInputScene{
     public UiNestedPopupSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private b8 paintRoot(mut Builder ui);
     private b8 paintParent(mut Builder ui);
@@ -81,7 +81,7 @@ class UiNestedPopupSmokeScene : IUiSmokeInputScene{
     private void observeState(mut UiPaintContext context);
     private void paintMarkers(mut UiPaintContext context)const;
     private Array<u64, 29u> values()const;
-    private Rect rowBounds(in ListState state, in Expected<u64> index)const;
+    private Rect rowBounds(const ListState state, const Expected<u64> index)const;
 }
 
 
@@ -104,13 +104,13 @@ class UiNumericEditSmokeScene : IUiSmokeInputScene{
     public UiNumericEditSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private void resetModels();
     private Array<u64, 30u> values()const;
-    private void observeState(in DisplayMetrics display, mut TextService text);
+    private void observeState(const DisplayMetrics display, mut TextService text);
     private void paintMarkers(mut UiPaintContext context)const;
-    private void count(in NumericEditResult result);
+    private void count(const NumericEditResult result);
     private FloatBounds floatBounds()const;
 }
 
@@ -140,7 +140,7 @@ class UiPopupSmokeScene : IUiSmokeInputScene{
 
     public b8 paint(mut UiPaintContext context)override;
     public b8 paintLaterRoot(mut UiPaintContext context)const;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private Array<u32, 12u> values()const;
     private void observeState();
@@ -173,10 +173,10 @@ class UiPopupToolsSmokeScene : IUiSmokeInputScene{
     public UiPopupToolsSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private Array<u64, 15u> values()const;
-    private Rect rowBounds(in u64 key)const;
+    private Rect rowBounds(const u64 key)const;
     private void observeState();
 }
 
@@ -184,7 +184,7 @@ class UiPopupToolsSmokeScene : IUiSmokeInputScene{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsCoherentNumericSmokeEdit(in EditModel model, in EditBoxState state){
+b8 IsCoherentNumericSmokeEdit(const EditModel model, const EditBoxState state){
     return state.modelGeneration == model.instanceGeneration()
         && state.revision == model.revision()
         && state.selectionGeneration == model.selectionGeneration()
@@ -193,9 +193,9 @@ b8 IsCoherentNumericSmokeEdit(in EditModel model, in EditBoxState state){
 }
 
 void CaptureNumericSmokeFieldGeometry(
-    in EditModel model,
-    in EditBoxPlacement placement,
-    in usize baseIndex,
+    const EditModel model,
+    const EditBoxPlacement placement,
+    const usize baseIndex,
     mut EditBoxView view,
     mut TextService text,
     mut Array<SnapshotRect, 12u> rectangles
@@ -208,10 +208,10 @@ void CaptureNumericSmokeFieldGeometry(
 
 
 void ObserveNestedPopupSmokeTargets(
-    in InputRouter input,
-    in u64 parentGen,
-    in u64 childGen,
-    in Span<Rect> rectangles,
+    const InputRouter input,
+    const u64 parentGen,
+    const u64 childGen,
+    const Span<Rect> rectangles,
     mut u32 outPopupCount,
     mut u32 outPopupTargets,
     mut b8 outChildParentScope,
@@ -223,7 +223,7 @@ void ObserveNestedPopupSmokeTargets(
     outPopupTargets = 0u;
     outPopupCount = cast<u32>(input.popupCount());
     outChildParentScope = false;
-    for(in HitTarget target : input.targets()){
+    for(const HitTarget target : input.targets()){
         if(target.popup.valid())
             ++outPopupTargets;
         if(target.popup.instanceGeneration == childGen)
@@ -277,7 +277,7 @@ b8 UiNestedPopupSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiNestedPopupSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiNestedPopupSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key != s_SmokeKeyF8)
         return false;
     if(action == s_SmokeActionPress)
@@ -486,7 +486,7 @@ Array<u64, 29u> UiNestedPopupSmokeScene::values()const{
     return out;
 }
 
-Rect UiNestedPopupSmokeScene::rowBounds(in ListState state, in Expected<u64> index)const{
+Rect UiNestedPopupSmokeScene::rowBounds(const ListState state, const Expected<u64> index)const{
     const ScrollPlacement placement = state.placement();
     return VisibleSmokeListRow(placement, index);
 }
@@ -549,7 +549,7 @@ b8 UiNumericEditSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiNumericEditSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiNumericEditSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key < s_SmokeKeyF5 || key > s_SmokeKeyF9)
         return false;
     if(action == s_SmokeActionPress){
@@ -581,7 +581,7 @@ void UiNumericEditSmokeScene::resetModels(){
     this.m_clamp = true;
 }
 
-void UiNumericEditSmokeScene::count(in NumericEditResult result){
+void UiNumericEditSmokeScene::count(const NumericEditResult result){
     if(result.committed)
         ++this.m_commits;
     if(result.cancelled)
@@ -643,7 +643,7 @@ Array<u64, 30u> UiNumericEditSmokeScene::values()const{
     return out;
 }
 
-void UiNumericEditSmokeScene::observeState(in DisplayMetrics display, mut TextService text){
+void UiNumericEditSmokeScene::observeState(const DisplayMetrics display, mut TextService text){
     UiNumericEditSnapshot current();
     current.values = this.values();
     current.display = display;
@@ -788,7 +788,7 @@ b8 UiPopupSmokeScene::paintLaterRoot(mut UiPaintContext context)const{
     return true;
 }
 
-b8 UiPopupSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiPopupSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key != s_SmokeKeyF5 && key != s_SmokeKeyF6 && key != s_SmokeKeyF7)
         return false;
     if(action == s_SmokeActionPress){
@@ -923,7 +923,7 @@ b8 UiPopupToolsSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiPopupToolsSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiPopupToolsSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key != s_SmokeKeyF5 && key != s_SmokeKeyF6 && key != s_SmokeKeyF9)
         return false;
     if(action == s_SmokeActionPress){
@@ -957,7 +957,7 @@ Array<u64, 15u> UiPopupToolsSmokeScene::values()const{
     return out;
 }
 
-Rect UiPopupToolsSmokeScene::rowBounds(in u64 key)const{
+Rect UiPopupToolsSmokeScene::rowBounds(const u64 key)const{
     const ScrollPlacement placement = this.m_menu.listState().placement();
     if(!this.m_menu.isOpen())
         return Rect();

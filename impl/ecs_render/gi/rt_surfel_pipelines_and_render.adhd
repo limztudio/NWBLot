@@ -48,7 +48,7 @@ const StringView s_SurfelTraceFinalizePassLabel = "trace finalize";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSurfelPipelineDescriptorHeap(in b8 heapInitialized, in b8 includeAccelStruct, in b8 hasAccelStructLayout, in StringView passLabel){
+b8 ValidateSurfelPipelineDescriptorHeap(const b8 heapInitialized, const b8 includeAccelStruct, const b8 hasAccelStructLayout, const StringView passLabel){
     if(heapInitialized && (!includeAccelStruct || hasAccelStructLayout))
         return true;
 
@@ -56,16 +56,16 @@ b8 ValidateSurfelPipelineDescriptorHeap(in b8 heapInitialized, in b8 includeAcce
     return false;
 }
 
-void LogSurfelPipelineCreateFailed(in StringView passLabel){
+void LogSurfelPipelineCreateFailed(const StringView passLabel){
     error("RendererSystem: failed to create surfel {} compute pipeline", passLabel);
 }
 
-void LogSurfelPipelineCreated(in StringView passLabel){
+void LogSurfelPipelineCreated(const StringView passLabel){
     [essential]
     info("RendererSystem: created surfel {} compute pipeline", passLabel);
 }
 
-Name ResolveSurfelTraceShaderId(in RtSurfelGiState surfelGi){
+Name ResolveSurfelTraceShaderId(const RtSurfelGiState surfelGi){
     if(surfelGi.m_surfelUseHwTrace){
         if(surfelGi.m_surfelUseCsgTrace)
             return GpuShaderId(SurfelTraceHwFastCsgPipeline, "compute");
@@ -77,8 +77,8 @@ Name ResolveSurfelTraceShaderId(in RtSurfelGiState surfelGi){
 }
 
 b8 IsSurfelTraceDeferredReady(
-    in GpuKernelPipelineCache kernelPipelineCache,
-    in RtSurfelGiState surfelGi
+    const GpuKernelPipelineCache kernelPipelineCache,
+    const RtSurfelGiState surfelGi
 ){
     if(!surfelGi.m_surfelUseCsgTrace)
         return true;
@@ -93,8 +93,8 @@ b8 IsSurfelTraceDeferredReady(
 }
 
 b8 AreAllSurfelGiPhasePipelinesReady(
-    in GpuKernelPipelineCache kernelPipelineCache,
-    in RtSurfelGiState surfelGi
+    const GpuKernelPipelineCache kernelPipelineCache,
+    const RtSurfelGiState surfelGi
 ){
     return kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
@@ -116,10 +116,10 @@ b8 RendererRayTracingSystem::surfelSplitGraphPipelinesReady()const{
 
 
 b8 EnsureCachedSurfelComputePipelineVariant(
-    in Name shaderId,
-    in StringView variantName,
-    in b8 includeAccelStruct,
-    in StringView passLabel,
+    const Name shaderId,
+    const StringView variantName,
+    const b8 includeAccelStruct,
+    const StringView passLabel,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
     mut GpuKernelPipelineCache kernelPipelineCache,
@@ -130,7 +130,7 @@ b8 EnsureCachedSurfelComputePipelineVariant(
     if(inOutFailed)
         return false;
 
-    in GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!ValidateSurfelPipelineDescriptorHeap(heap.isInitialized(), includeAccelStruct, heap.hasAccelStructLayout(), passLabel)){
         inOutFailed = true;
         return false;
@@ -152,8 +152,8 @@ b8 EnsureCachedSurfelComputePipelineVariant(
 }
 
 b8 EnsureCachedSurfelComputePipeline(
-    in Name shaderId,
-    in StringView passLabel,
+    const Name shaderId,
+    const StringView passLabel,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
     mut GpuKernelPipelineCache kernelPipelineCache,
@@ -362,8 +362,8 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceBuildArgsPipeline(){
 b8 RendererRayTracingSystem::renderSurfelGiPhases(
     mut GpuKernelCommandContext cmdContext,
     mut DeferredFrameTargets targets,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in SurfelGraphPhase phase
+    const DeferredLightingGraphResources deferredLightingResources,
+    const SurfelGraphPhase phase
 ){
     if(!this.hasSurfelWork())
         return true;
@@ -810,7 +810,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     return true;
 }
 
-u32 RendererRayTracingSystem::invalidateSurfelShaderPipelines(in Name shaderAssetId){
+u32 RendererRayTracingSystem::invalidateSurfelShaderPipelines(const Name shaderAssetId){
     mut RtSurfelGiState surfel = this.m_rayTracingState.surfelGi;
     u32 cleared = 0u;
     if(shaderAssetId == GpuShaderId(SurfelSpawnPipeline, "compute") && surfel.m_surfelSpawnPipelineFailed){

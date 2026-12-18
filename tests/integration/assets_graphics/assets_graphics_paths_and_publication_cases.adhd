@@ -18,7 +18,7 @@ class StemExtensionCase{
     public StringView stem;
     public StringView extension;
 
-    public StemExtensionCase(in StringView inInput, in StringView inStem, in StringView inExtension){
+    public StemExtensionCase(const StringView inInput, const StringView inStem, const StringView inExtension){
         this.input = inInput;
         this.stem = inStem;
         this.extension = inExtension;
@@ -30,7 +30,7 @@ class RelativeAssetPathCase{
     public StringView expected;
     public b8 accepted;
 
-    public RelativeAssetPathCase(in StringView inInput, in StringView inExpected, in b8 inAccepted){
+    public RelativeAssetPathCase(const StringView inInput, const StringView inExpected, const b8 inAccepted){
         this.input = inInput;
         this.expected = inExpected;
         this.accepted = inAccepted;
@@ -38,28 +38,28 @@ class RelativeAssetPathCase{
 }
 
 class NamedRegistryAsset : IAsset{
-    public NamedRegistryAsset(in borrow Name type, in borrow Name path){}
+    public NamedRegistryAsset(const borrow Name type, const borrow Name path){}
 }
 
 class LeafProbe : IAssetCodec{
-    public LeafProbe(in borrow Name type){}
+    public LeafProbe(const borrow Name type){}
 
-    public Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut GlobalAllocator storage)const override{
+    public Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> bytes, mut GlobalAllocator storage)const override{
         UniquePtr<IAsset> result = MakeUnique<NamedRegistryAsset>(ProbeAssetType(this), path);
         return result;
     }
-    public b8 serialize(in IAsset asset, mut AssetByteBuffer bytes)const override{ return true; }
+    public b8 serialize(const IAsset asset, mut AssetByteBuffer bytes)const override{ return true; }
 }
 
 class BlockingProbe : IAssetCodec{
-    private in AssetRegistry m_registry;
+    private const AssetRegistry m_registry;
     private Name m_leafType;
     private mut TestAtomic<b8> m_entered;
     private mut TestAtomic<b8> m_release;
     private mut TestAtomic<b8> m_destroyedWhileActive;
     private mut TestAtomic<b8> m_inFlight;
 
-    public BlockingProbe(in borrow Name type, in AssetRegistry registry, in Name leafType, mut TestAtomic<b8> entered, mut TestAtomic<b8> release, mut TestAtomic<b8> destroyedWhileActive, mut TestAtomic<b8> inFlight){
+    public BlockingProbe(const borrow Name type, const AssetRegistry registry, const Name leafType, mut TestAtomic<b8> entered, mut TestAtomic<b8> release, mut TestAtomic<b8> destroyedWhileActive, mut TestAtomic<b8> inFlight){
         this.m_registry = registry;
         this.m_leafType = leafType;
         this.m_entered = entered;
@@ -68,7 +68,7 @@ class BlockingProbe : IAssetCodec{
         this.m_inFlight = inFlight;
     }
 
-    public Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut GlobalAllocator storage)const override{
+    public Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> bytes, mut GlobalAllocator storage)const override{
         this.m_inFlight.store(true, MemoryOrder::seq_cst);
         const auto nested = this.m_registry.deserializeAsset(this.m_leafType, s_AssetCaseProjectProbeLeaf, bytes);
         if(!nested.has_value()){
@@ -87,40 +87,40 @@ class BlockingProbe : IAssetCodec{
         if(this.m_inFlight.load(MemoryOrder::seq_cst))
             this.m_destroyedWhileActive.store(true, MemoryOrder::seq_cst);
     }
-    public b8 serialize(in IAsset asset, mut AssetByteBuffer bytes)const override{ return true; }
+    public b8 serialize(const IAsset asset, mut AssetByteBuffer bytes)const override{ return true; }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeserializeNullAllocatedCodec(in Name virtualPath, in AssetBytes bytes, mut TestArena testArena){
+b8 DeserializeNullAllocatedCodec(const Name virtualPath, const AssetBytes bytes, mut TestArena testArena){
     NullAllocatedCodec codec = NullAllocatedCodec();
     return DeserializeTestCodec(codec, virtualPath, bytes, testArena).has_value();
 }
 
-Expected<ScratchString> BuildDerivedScratchPath(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath source, mut GraphicsScratchArena scratch){
+Expected<ScratchString> BuildDerivedScratchPath(const GraphicsTestPath assetRoot, const StringView virtualRoot, const GraphicsTestPath source, mut GraphicsScratchArena scratch){
     return DeriveGraphicsScratchPath(assetRoot, virtualRoot, source, scratch.arena, scratch.arena);
 }
 
-Expected<AssetString> BuildDerivedOwnedFromScratchSource(in ScratchPath source, mut PathFixture fixture, mut GraphicsScratchArena scratch){
+Expected<AssetString> BuildDerivedOwnedFromScratchSource(const ScratchPath source, mut PathFixture fixture, mut GraphicsScratchArena scratch){
     return DeriveOwnedPathText(fixture.assetRoot, s_ProjectVirtualRoot, source, fixture.storage, scratch.arena);
 }
 
-b8 CanBuildDerivedVirtualPath(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath source, mut GraphicsScratchArena scratch){
+b8 CanBuildDerivedVirtualPath(const GraphicsTestPath assetRoot, const StringView virtualRoot, const GraphicsTestPath source, mut GraphicsScratchArena scratch){
     return DeriveTestAssetPath(assetRoot, virtualRoot, source, scratch.arena).has_value();
 }
 
-b8 VerifyDerivedFixturePath(in PathFixture fixture, mut GraphicsScratchArena scratch){
+b8 VerifyDerivedFixturePath(const PathFixture fixture, mut GraphicsScratchArena scratch){
     const auto output = BuildDerivedScratchPath(fixture.assetRoot, s_ProjectVirtualRoot, fixture.sourcePath, scratch);
     return output.has_value() && StringView(output.value()) == fixture.expectedDerived;
 }
 
-b8 WriteBuiltManifestHelper(in GraphicsTestPath directory, in AssetVolumePackManifest manifest, mut GraphicsScratchArena scratch){
+b8 WriteBuiltManifestHelper(const GraphicsTestPath directory, const AssetVolumePackManifest manifest, mut GraphicsScratchArena scratch){
     return WriteGraphicsBuiltAssets(directory, Span<NwbFileAssetCacheRecord>(), manifest, scratch.arena);
 }
 
-b8 ReadManifestArtifactPaths(in GraphicsTestPath manifestPath, mut GraphicsScratchArena scratch, mut AssetTestVector<AssetString> outPaths){
+b8 ReadManifestArtifactPaths(const GraphicsTestPath manifestPath, mut GraphicsScratchArena scratch, mut AssetTestVector<AssetString> outPaths){
     return ReadGraphicsInputList(outPaths, scratch.arena, manifestPath, true);
 }
 
@@ -192,7 +192,7 @@ void VerifyAssetPaths_RelativeComponentsPreserveDotsAndCanonicalizeOnlyAsciiText
     cases.push_back(RelativeAssetPathCase("/Rooted/After", "", false));
 
     ScratchString output(scratch.arena);
-    for(in RelativeAssetPathCase testCase : cases){
+    for(const RelativeAssetPathCase testCase : cases){
         const ScopedTestTrace trace(testCase.input);
         output.assign(s_StaleRelativeOutput);
         const GraphicsTestPath path(inputArena.arena, testCase.input);
@@ -364,7 +364,7 @@ void VerifyAssetPaths_StemAndExtensionPreserveTrailingSeparatorsDotsAndRoots(){
     cases.push_back(StemExtensionCase("/", "", ""));
     cases.push_back(StemExtensionCase("", "", ""));
 
-    for(in StemExtensionCase testCase : cases){
+    for(const StemExtensionCase testCase : cases){
         const ScratchPath path(scratch.arena, testCase.input);
         const ScratchPath stem = path.stem();
         const ScratchPath extension = path.extension();
@@ -381,7 +381,7 @@ void VerifyAssetPaths_ConvertedPathByteCountingRejectsOverflowWithoutWrapping(){
     EXPECT_EQ(counter.byteCount, usize.max);
 }
 
-b8 PublishImmutableGraphicsBytes(in GraphicsTestPath destination, in u8 fill, in Latch start, mut Latch ready){
+b8 PublishImmutableGraphicsBytes(const GraphicsTestPath destination, const u8 fill, const Latch start, mut Latch ready){
     ScratchStorage storage(s_CodecScratchArena);
     TestValueSlot<ScratchPath> pathSlot;
     mut ScratchPath path = pathSlot.constructIn(storage, destination);
@@ -406,10 +406,10 @@ void VerifyAssetsGraphics_ConcurrentImmutablePublicationPreservesTheWinner(){
     b8 secondWon = false;
     Latch ready(2);
     Latch start(1);
-    JoiningThread first(lambda[in destination, mut ready, mut start, mut firstWon]() -> void{
+    JoiningThread first(lambda[const destination, mut ready, mut start, mut firstWon]() -> void{
         firstWon = PublishImmutableGraphicsBytes(destination, 1u, start, ready);
     });
-    JoiningThread second(lambda[in destination, mut ready, mut start, mut secondWon]() -> void{
+    JoiningThread second(lambda[const destination, mut ready, mut start, mut secondWon]() -> void{
         secondWon = PublishImmutableGraphicsBytes(destination, 2u, start, ready);
     });
     ready.wait();
@@ -423,7 +423,7 @@ void VerifyAssetsGraphics_ConcurrentImmutablePublicationPreservesTheWinner(){
     u8 expected = 2u;
     if(firstWon)
         expected = 1u;
-    for(in u8 byte : stored)
+    for(const u8 byte : stored)
         ASSERT_EQ(byte, expected);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
@@ -500,7 +500,7 @@ void VerifyAssetsGraphics_SharedCodecPayloadsKeepDistinctVirtualPathsUnderLongBu
     Array<Name, 2> virtualPaths = Array<Name, 2>();
     virtualPaths[0u] = Name(s_FirstSamplerPath);
     virtualPaths[1u] = Name(s_SecondSamplerPath);
-    for(in Name virtualPath : virtualPaths){
+    for(const Name virtualPath : virtualPaths){
         const Expected<SamplerAsset> asset = LoadCookedSamplerAsset(outputDirectory, virtualPath, 2u, testArena);
         ASSERT_TRUE(asset.has_value());
         EXPECT_EQ(asset.value().virtualPath(), virtualPath);
@@ -576,7 +576,7 @@ void VerifyAssetsGraphics_FailedReorderedSharedPayloadBuildPreservesPublishedVir
     Array<Name, 2> virtualPaths = Array<Name, 2>();
     virtualPaths[0u] = firstPath;
     virtualPaths[1u] = secondPath;
-    for(in Name virtualPath : virtualPaths){
+    for(const Name virtualPath : virtualPaths){
         const Expected<SamplerAsset> asset = LoadCookedSamplerAsset(prepared.outputDirectory, virtualPath, 2u, testArena);
         ASSERT_TRUE(asset.has_value());
         EXPECT_EQ(asset.value().virtualPath(), virtualPath);
@@ -585,7 +585,7 @@ void VerifyAssetsGraphics_FailedReorderedSharedPayloadBuildPreservesPublishedVir
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 
-Name ProbeAssetType(in IAssetCodec codec){ return codec.assetType(); }
+Name ProbeAssetType(const IAssetCodec codec){ return codec.assetType(); }
 
 void VerifyAssetsGraphics_AssetRegistrySupportsReentrantDeserializeAndDrainsBeforeUnregister(){
     HeapStorage arena;

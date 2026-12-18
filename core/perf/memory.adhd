@@ -80,10 +80,10 @@ extern class MemoryView{
 
 
 [cpp_name("::NWB::Core::Perf::MakeMemorySnapshot")]
-extern MemorySnapshot MakeMemorySnapshot(in Name a0, in isize a1, in auto a2);
+extern MemorySnapshot MakeMemorySnapshot(const Name a0, const isize a1, const auto a2);
 
 [cpp_name("::NWB::Core::Perf::Difference")]
-extern MemoryDelta Difference(in auto a0, in auto a1);
+extern MemoryDelta Difference(const auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

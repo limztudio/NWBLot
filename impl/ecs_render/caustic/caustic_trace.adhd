@@ -45,21 +45,21 @@ class NwbCausticSplat{
 }
 
 interface INwbCausticBoundaryVisitor{
-    b8 visit(in u32 instance, in u32 primitive, in f32 distance, in VectorSingle normal, mut NwbOpticalTraceResult result);
+    b8 visit(const u32 instance, const u32 primitive, const f32 distance, const VectorSingle normal, mut NwbOpticalTraceResult result);
 }
 
 interface INwbCausticTraceBackend{
-    NwbCausticHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
+    NwbCausticHit traceClosest(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax)const;
 #if !NWB_RT_CSG_ENABLED
-    NwbCausticHit traceBounceZero(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
+    NwbCausticHit traceBounceZero(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax)const;
 #endif
     b8 collectRefractiveEvents(
-        in NwbOpticalTraceConfig config,
-        in VectorSingle origin,
-        in VectorSingle direction,
-        in f32 minimum,
-        in f32 maximum,
-        in b8 reverse,
+        const NwbOpticalTraceConfig config,
+        const VectorSingle origin,
+        const VectorSingle direction,
+        const f32 minimum,
+        const f32 maximum,
+        const b8 reverse,
         mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
         mut u32 eventCount,
         mut NwbCausticBoundary boundary,
@@ -67,12 +67,12 @@ interface INwbCausticTraceBackend{
         mut NwbOpticalTraceResult result
     )const;
     b8 checkRefractiveBoundary(
-        in NwbOpticalTraceConfig config,
-        in VectorSingle origin,
-        in VectorSingle direction,
-        in f32 minimum,
-        in f32 maximum,
-        in u32 expectedInstance,
+        const NwbOpticalTraceConfig config,
+        const VectorSingle origin,
+        const VectorSingle direction,
+        const f32 minimum,
+        const f32 maximum,
+        const u32 expectedInstance,
         mut b8 hasFirst,
         mut NwbOpticalBootstrapEvent firstEvent,
         mut u32 candidateCount,
@@ -86,7 +86,7 @@ interface INwbCausticTraceBackend{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbOpticalTraceConfig NwbCausticOpticalConfig(in NwbRayTraceMaterialContextSlots slots){
+NwbOpticalTraceConfig NwbCausticOpticalConfig(const NwbRayTraceMaterialContextSlots slots){
     NwbOpticalTraceConfig config;
     config.instanceMaterials = slots.instanceMaterial;
     config.instances = slots.meshInstances;
@@ -101,13 +101,13 @@ NwbOpticalTraceConfig NwbCausticOpticalConfig(in NwbRayTraceMaterialContextSlots
 }
 
 b8 NwbCausticValidateBoundaryCandidate(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 distance,
-    in u32 instance,
-    in VectorSingle normal,
-    in u32 currentCount,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 distance,
+    const u32 instance,
+    const VectorSingle normal,
+    const u32 currentCount,
     mut NwbOpticalInstance outOptical,
     mut VectorSingle outPosition,
     mut f32 outFacing,
@@ -138,14 +138,14 @@ b8 NwbCausticValidateBoundaryCandidate(
 }
 
 b8 NwbCausticAppendBoundary(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 distance,
-    in u32 instance,
-    in u32 primitive,
-    in VectorSingle normal,
-    in b8 reverse,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 distance,
+    const u32 instance,
+    const u32 primitive,
+    const VectorSingle normal,
+    const b8 reverse,
     mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
     mut u32 count,
     mut NwbCausticBoundary boundary,
@@ -183,14 +183,14 @@ b8 NwbCausticAppendBoundary(
 }
 
 b8 NwbCausticVisitBoundaryCandidate(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 distance,
-    in u32 instance,
-    in u32 primitive,
-    in VectorSingle normal,
-    in u32 expectedInstance,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 distance,
+    const u32 instance,
+    const u32 primitive,
+    const VectorSingle normal,
+    const u32 expectedInstance,
     mut b8 hasFirst,
     mut NwbOpticalBootstrapEvent firstEvent,
     mut u32 candidateCount,
@@ -246,7 +246,7 @@ class NwbCausticCollectVisitor : INwbCausticBoundaryVisitor{
     public NwbCausticBoundary boundary;
     public f32 tolerance = 0.0f;
 
-    public b8 visit(in u32 instance, in u32 primitive, in f32 distance, in VectorSingle normal, mut NwbOpticalTraceResult result)override{
+    public b8 visit(const u32 instance, const u32 primitive, const f32 distance, const VectorSingle normal, mut NwbOpticalTraceResult result)override{
         return NwbCausticAppendBoundary(
             this.config,
             VectorSingle(this.origin, 0.0f),
@@ -276,7 +276,7 @@ class NwbCausticCheckBoundaryVisitor : INwbCausticBoundaryVisitor{
     public NwbCausticBoundary boundary;
     public NwbOpticalInstance optical;
 
-    public b8 visit(in u32 instance, in u32 primitive, in f32 distance, in VectorSingle normal, mut NwbOpticalTraceResult result)override{
+    public b8 visit(const u32 instance, const u32 primitive, const f32 distance, const VectorSingle normal, mut NwbOpticalTraceResult result)override{
         return NwbCausticVisitBoundaryCandidate(
             this.config,
             VectorSingle(this.origin, 0.0f),
@@ -297,11 +297,11 @@ class NwbCausticCheckBoundaryVisitor : INwbCausticBoundaryVisitor{
 }
 
 NwbCausticCollectVisitor NwbCausticMakeCollectVisitor(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in b8 reverse,
-    in f32 tolerance
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const b8 reverse,
+    const f32 tolerance
 ){
     NwbCausticCollectVisitor visitor;
     visitor.config = config;
@@ -313,7 +313,7 @@ NwbCausticCollectVisitor NwbCausticMakeCollectVisitor(
 }
 
 void NwbCausticStoreCollectResults(
-    in NwbCausticCollectVisitor visitor,
+    const NwbCausticCollectVisitor visitor,
     mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
     mut u32 eventCount,
     mut NwbCausticBoundary boundary,
@@ -326,15 +326,15 @@ void NwbCausticStoreCollectResults(
 }
 
 NwbCausticCheckBoundaryVisitor NwbCausticMakeCheckBoundaryVisitor(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in u32 expectedInstance,
-    in b8 hasFirst,
-    in NwbOpticalBootstrapEvent firstEvent,
-    in u32 candidateCount,
-    in NwbCausticBoundary boundary,
-    in NwbOpticalInstance optical
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const u32 expectedInstance,
+    const b8 hasFirst,
+    const NwbOpticalBootstrapEvent firstEvent,
+    const u32 candidateCount,
+    const NwbCausticBoundary boundary,
+    const NwbOpticalInstance optical
 ){
     NwbCausticCheckBoundaryVisitor visitor;
     visitor.config = config;
@@ -350,7 +350,7 @@ NwbCausticCheckBoundaryVisitor NwbCausticMakeCheckBoundaryVisitor(
 }
 
 void NwbCausticStoreCheckBoundaryResults(
-    in NwbCausticCheckBoundaryVisitor visitor,
+    const NwbCausticCheckBoundaryVisitor visitor,
     mut b8 hasFirst,
     mut NwbOpticalBootstrapEvent firstEvent,
     mut u32 candidateCount,
@@ -365,11 +365,11 @@ void NwbCausticStoreCheckBoundaryResults(
 }
 
 b8 NwbCausticCheckBoundary<TBackend : INwbCausticTraceBackend>(
-    in TBackend backend,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbCausticHit hit,
+    const TBackend backend,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbCausticHit hit,
     mut NwbCausticBoundary boundary,
     mut NwbOpticalInstance optical,
     mut NwbOpticalTraceResult result
@@ -406,10 +406,10 @@ b8 NwbCausticCheckBoundary<TBackend : INwbCausticTraceBackend>(
 }
 
 b8 NwbCausticBootstrapFiniteOrigin<TBackend : INwbCausticTraceBackend>(
-    in TBackend backend,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const TBackend backend,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut NwbOpticalMedia media,
     mut NwbOpticalTraceResult result
 ){
@@ -443,7 +443,7 @@ b8 NwbCausticBootstrapFiniteOrigin<TBackend : INwbCausticTraceBackend>(
     return NwbOpticalReplayBootstrap(config, origin, direction, tolerance, events, count, media, result);
 }
 
-NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(in TBackend backend, in NwbRayTraceMaterialContextSlots materialContext, in NwbCausticPhotonParams params, in NwbCausticPhoton photon){
+NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(const TBackend backend, const NwbRayTraceMaterialContextSlots materialContext, const NwbCausticPhotonParams params, const NwbCausticPhoton photon){
     NwbCausticSplat splat;
     splat.termination = s_ShaderOpticalTerminationUnsupported;
     NwbOpticalTraceResult result;

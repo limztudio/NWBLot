@@ -16,7 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbBxdfSurface NwbRayTraceBuildBxdfSurface(in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection){
+NwbBxdfSurface NwbRayTraceBuildBxdfSurface(const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection){
     const VectorSingle geometricNormal = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
     const VectorSingle rawNormal = VectorSingle(hit.surface.normal.x, hit.surface.normal.y, hit.surface.normal.z, 0.0f);
     VectorSingle shadingNormal = NwbSafeNormalize(rawNormal, geometricNormal);
@@ -40,7 +40,7 @@ NwbBxdfSurface NwbRayTraceBuildBxdfSurface(in NwbRayTraceSurfaceHit hit, in Vect
     return surface;
 }
 
-VectorHalf NwbRayTraceSurfaceRadiance(in DeferredBindlessResourceSlots resources, in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection){
+VectorHalf NwbRayTraceSurfaceRadiance(const DeferredBindlessResourceSlots resources, const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection){
     if(!hit.hit)
         return VectorHalf(0.0h);
 

@@ -10,15 +10,15 @@
 
 
 void NwbPhysicsComputeBulletSweepLocalAabb(
-    in GpuPhysicsToiBodySweep bodyA,
-    in GpuPhysicsToiBodySweep bodyB,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle staticOB,
-    in VectorSingle staticRB,
-    in b8 bMoved,
-    in f32 maxSweepT,
-    in f32 totalRad,
-    in f32 linearSlop,
+    const GpuPhysicsToiBodySweep bodyA,
+    const GpuPhysicsToiBodySweep bodyB,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle staticOB,
+    const VectorSingle staticRB,
+    const b8 bMoved,
+    const f32 maxSweepT,
+    const f32 totalRad,
+    const f32 linearSlop,
     mut VectorSingle outQueryMin,
     mut VectorSingle outQueryMax
 ){
@@ -69,27 +69,27 @@ void NwbPhysicsComputeBulletSweepLocalAabb(
 }
 
 void NwbPhysicsSweepBulletConvexVsTri(
-    in GpuPhysicsToiBodySweep bodyA,
-    in GpuPhysicsShapeProxy proxyA,
-    in f32 rA,
-    in GpuPhysicsToiBodySweep bodyB,
-    in GpuPhysicsShapeProxy proxyB,
-    in f32 bRad,
-    in f32 totalRadius,
-    in f32 targetDist,
-    in f32 tolerance,
-    in f32 linearSlop,
-    in VectorSingle linDisp,
-    in f32 angSpeedBound,
-    in VectorSingle staticOB,
-    in VectorSingle staticRB,
-    in b8 bMoved,
-    in GpuRawBuffer geomArena,
-    in VectorSingle tv0,
-    in VectorSingle tv1,
-    in VectorSingle tv2,
-    in u32 featureIdx,
-    in NwbPhysicsGpuSupportCache dummyTriCache,
+    const GpuPhysicsToiBodySweep bodyA,
+    const GpuPhysicsShapeProxy proxyA,
+    const f32 rA,
+    const GpuPhysicsToiBodySweep bodyB,
+    const GpuPhysicsShapeProxy proxyB,
+    const f32 bRad,
+    const f32 totalRadius,
+    const f32 targetDist,
+    const f32 tolerance,
+    const f32 linearSlop,
+    const VectorSingle linDisp,
+    const f32 angSpeedBound,
+    const VectorSingle staticOB,
+    const VectorSingle staticRB,
+    const b8 bMoved,
+    const GpuRawBuffer geomArena,
+    const VectorSingle tv0,
+    const VectorSingle tv1,
+    const VectorSingle tv2,
+    const u32 featureIdx,
+    const NwbPhysicsGpuSupportCache dummyTriCache,
     mut f32 curMax,
     mut b8 hasHit,
     mut VectorSingle queryMin,
@@ -178,14 +178,14 @@ void NwbPhysicsSweepBulletConvexVsTri(
 }
 
 void NwbPhysicsSolveBulletToi(
-    in u32 pairIdx,
-    in GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-    in GpuRawBuffer geomArena,
-    in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-    in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-    in f32 linearSlop,
+    const u32 pairIdx,
+    const GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
+    const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    const GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    const GpuRawBuffer geomArena,
+    const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+    const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+    const f32 linearSlop,
     mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds
 ){
     const GpuPhysicsBroadphasePair pair = pairs[pairIdx];
@@ -568,7 +568,7 @@ void NwbPhysicsSolveBulletToi(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbPhysicsWriteManifoldSlot(mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds, in u32 slotIdx, in GpuPhysicsNarrowphaseManifold m){
+void NwbPhysicsWriteManifoldSlot(mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds, const u32 slotIdx, const GpuPhysicsNarrowphaseManifold m){
     manifolds[slotIdx] = m;
 }
 

@@ -65,7 +65,7 @@ class DialogState : NoCopy{
         return this.m_closedThisFrame;
     }
 
-    public in PopupPlacement placement()const{
+    public const PopupPlacement placement()const{
         return this.m_popup.placement();
     }
 
@@ -78,13 +78,13 @@ class DialogState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidDialogOptions(in DialogOptions options){
+b8 IsValidDialogOptions(const DialogOptions options){
     return IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
         && options.size.x > 0.0f
         && options.size.y > 0.0f;
 }
 
-b8 IsValidDialogStyle(in DialogStyle style){
+b8 IsValidDialogStyle(const DialogStyle style){
     return IsValidPaintColor(style.headerDividerColor)
         && IsValidPaintColor(style.closeIconColor)
         && IsBoundedUiPadding(style.bodyPadding)
@@ -93,7 +93,7 @@ b8 IsValidDialogStyle(in DialogStyle style){
         && style.closeButtonSize > 0.0f;
 }
 
-void ApplySkinPaletteToDialogStyle(in UiSkinPalette palette, mut DialogStyle style){
+void ApplySkinPaletteToDialogStyle(const UiSkinPalette palette, mut DialogStyle style){
     style.headerDividerColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
     style.closeIconColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
 }

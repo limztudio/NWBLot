@@ -9,24 +9,24 @@
 
 
 ReflectionFeedbackPlan ResolveReflectionFeedbackPlan(
-    in ReflectionSceneContentStamp stamp,
-    in ReflectionSettings settings,
-    in b8 enabled,
-    in u64 graphicsFrameIndex,
-    in ReflectionSceneContentStamp previousStamp,
-    in ReflectionSettings previousSettings,
-    in u64 generation,
-    in u64 sequence,
-    in u64 acceptedSequence,
-    in u64 epoch,
-    in u64 startGraphicsFrame,
-    in u32 nextProbeIndex,
-    in u32 acceptedBank,
-    in b8 previousEnabled,
-    in b8 previousEligible,
-    in b8 previousHardwareReady,
-    in b8 resourcesChanged,
-    in b8 quarantined
+    const ReflectionSceneContentStamp stamp,
+    const ReflectionSettings settings,
+    const b8 enabled,
+    const u64 graphicsFrameIndex,
+    const ReflectionSceneContentStamp previousStamp,
+    const ReflectionSettings previousSettings,
+    const u64 generation,
+    const u64 sequence,
+    const u64 acceptedSequence,
+    const u64 epoch,
+    const u64 startGraphicsFrame,
+    const u32 nextProbeIndex,
+    const u32 acceptedBank,
+    const b8 previousEnabled,
+    const b8 previousEligible,
+    const b8 previousHardwareReady,
+    const b8 resourcesChanged,
+    const b8 quarantined
 ){
     ReflectionFeedbackPlan result;
     result.stamp = stamp;
@@ -79,7 +79,7 @@ ReflectionFeedbackPlan ResolveReflectionFeedbackPlan(
     return result;
 }
 
-ReflectionFeedbackOutcome ResolveReflectionFeedbackOutcome(in ReflectionFeedbackPlan plan, in b8 hardwareReady){
+ReflectionFeedbackOutcome ResolveReflectionFeedbackOutcome(const ReflectionFeedbackPlan plan, const b8 hardwareReady){
     const b8 hardwareChanged = !plan.reset && plan.acceptedSequence != 0u && plan.previousHardwareReady != hardwareReady;
     ReflectionFeedbackOutcome result;
     if(hardwareChanged){
@@ -103,12 +103,12 @@ ReflectionFeedbackOutcome ResolveReflectionFeedbackOutcome(in ReflectionFeedback
 }
 
 b8 CanReserveReflectionFeedbackPlan(
-    in b8 quarantined,
-    in u16 deviceGeneration,
-    in u64 reservedSequence,
-    in u64 currentGeneration,
-    in u64 currentAcceptedSequence,
-    in ReflectionFeedbackPlan plan
+    const b8 quarantined,
+    const u16 deviceGeneration,
+    const u64 reservedSequence,
+    const u64 currentGeneration,
+    const u64 currentAcceptedSequence,
+    const ReflectionFeedbackPlan plan
 ){
     return !quarantined
         && deviceGeneration != 0u
@@ -119,8 +119,8 @@ b8 CanReserveReflectionFeedbackPlan(
 }
 
 void ApplyAcceptedReflectionFeedbackPlan(
-    in ReflectionFeedbackPlan plan,
-    in b8 hardwareReady,
+    const ReflectionFeedbackPlan plan,
+    const b8 hardwareReady,
     mut ReflectionSceneContentStamp outStamp,
     mut ReflectionSettings outSettings,
     mut u64 outAcceptedSequence,
@@ -152,7 +152,7 @@ void ApplyAcceptedReflectionFeedbackPlan(
 }
 
 void ApplyReflectionStatisticsFeedbackOutcome(
-    in ReflectionFeedbackOutcome feedback,
+    const ReflectionFeedbackOutcome feedback,
     mut ReflectionStatistics inOutMetadata
 ){
     inOutMetadata.feedbackEpoch = feedback.epoch;
@@ -164,7 +164,7 @@ void ApplyReflectionStatisticsFeedbackOutcome(
     inOutMetadata.feedbackResetReason = feedback.resetReason;
 }
 
-b8 IsValidAcceptedReflectionFeedbackToken(in QueueSubmissionToken token, in u16 deviceGeneration, in QueueSubmissionToken acceptedToken){
+b8 IsValidAcceptedReflectionFeedbackToken(const QueueSubmissionToken token, const u16 deviceGeneration, const QueueSubmissionToken acceptedToken){
     if(!token.valid() || !token.hasPhysicalQueueIdentity() || token.deviceGeneration != deviceGeneration || token.queue != CommandQueue::Graphics)
         return false;
     if(acceptedToken.valid() && (!token.matchesPhysicalQueue(acceptedToken.physicalQueueIndex, acceptedToken.deviceGeneration) || token.value <= acceptedToken.value))

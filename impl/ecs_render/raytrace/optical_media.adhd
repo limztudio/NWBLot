@@ -117,7 +117,7 @@ class NwbOpticalMedia{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbOpticalMedium NwbOpticalDominantMedium(in NwbOpticalMedia media){
+NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
     NwbOpticalMedium result;
     result.ior = 1.0f;
     if(media.count == 0u)
@@ -138,7 +138,7 @@ NwbOpticalMedium NwbOpticalDominantMedium(in NwbOpticalMedia media){
 }
 
 #if NWB_OPTICAL_CLOSED_MEDIA
-b8 NwbOpticalApplyBoundary(in NwbOpticalMedium medium, in b8 entering, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
+b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
     u32 existing = s_ShaderOpticalMaxMedia;
     [unroll] for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
         if(index < media.count && media.entries[index].instance == medium.instance)
@@ -182,7 +182,7 @@ b8 NwbOpticalApplyBoundary(in NwbOpticalMedium medium, in b8 entering, mut NwbOp
 }
 #endif
 
-b8 NwbOpticalConsumeQuery(in NwbOpticalTraceConfig config, mut NwbOpticalTraceResult result){
+b8 NwbOpticalConsumeQuery(const NwbOpticalTraceConfig config, mut NwbOpticalTraceResult result){
     if(result.queryBudgetUnits >= Min(config.maxQueries, s_ShaderOpticalMaxQueries)){
         result.termination = s_ShaderOpticalTerminationQueryLimit;
         return false;

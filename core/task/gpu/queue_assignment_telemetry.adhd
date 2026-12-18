@@ -17,9 +17,9 @@ extern enum GpuTaskQueueAssignmentAcceptance : u8{
 
 [cpp_name("::NWB::Core::GpuTaskGraphQueueAssignmentTelemetryTracker")]
 extern class GpuTaskGraphQueueAssignmentTelemetryTracker{
-    b8 update(in GpuTaskGraphDeclarationReadView declarations, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuGraphSubmissionTransaction transaction, in Name allocationLog);
-    b8 updateWithScratch(in GpuTaskGraphDeclarationReadView declarations, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuGraphSubmissionTransaction transaction, mut auto scratch);
-    b8 updateForFrameGraph(in GpuTaskGraphDeclarationReadView declarations, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuGraphSubmissionTransaction transaction, mut FrameGraphBuilder builder);
+    b8 update(const GpuTaskGraphDeclarationReadView declarations, const GpuTaskGraphQueueAssignments assignments, const GpuCompiledGraphReadView compiledPlan, const GpuGraphSubmissionTransaction transaction, const Name allocationLog);
+    b8 updateWithScratch(const GpuTaskGraphDeclarationReadView declarations, const GpuTaskGraphQueueAssignments assignments, const GpuCompiledGraphReadView compiledPlan, const GpuGraphSubmissionTransaction transaction, mut auto scratch);
+    b8 updateForFrameGraph(const GpuTaskGraphDeclarationReadView declarations, const GpuTaskGraphQueueAssignments assignments, const GpuCompiledGraphReadView compiledPlan, const GpuGraphSubmissionTransaction transaction, mut FrameGraphBuilder builder);
     void reset(...);
 };
 
@@ -33,7 +33,7 @@ extern class GpuTaskQueueAssignmentTelemetry{
 
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskGraphQueueAssignmentTelemetryTracker::find>")]
-extern Optional<in GpuTaskQueueAssignmentTelemetry> BorrowTrackedQueueTelemetry(in borrow GpuTaskGraphQueueAssignmentTelemetryTracker tracker, in GpuTaskId task);
+extern Optional<const GpuTaskQueueAssignmentTelemetry> BorrowTrackedQueueTelemetry(const borrow GpuTaskGraphQueueAssignmentTelemetryTracker tracker, const GpuTaskId task);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

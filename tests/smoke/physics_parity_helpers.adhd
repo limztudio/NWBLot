@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ConfigureGpuParityWorld(mut PhysicsWorld w, in b8 useLbvh, in b8 residentMode){
+void ConfigureGpuParityWorld(mut PhysicsWorld w, const b8 useLbvh, const b8 residentMode){
     w.setBackendMode(PhysicsBackendMode::GpuPreferred);
     w.setGpuDispatchThreshold(1u);
     w.setEnableGpuCollision(true);
@@ -18,12 +18,12 @@ void ConfigureGpuParityWorld(mut PhysicsWorld w, in b8 useLbvh, in b8 residentMo
     w.setGpuResidentMode(residentMode);
 }
 
-f32 ComputeVec3MaxDiff(in VectorSingle a, in VectorSingle b){
+f32 ComputeVec3MaxDiff(const VectorSingle a, const VectorSingle b){
     const VectorSingle d = Abs(a - b);
     return Vector3MaxComponent(d).x;
 }
 
-f32 ComputeQuatAbsDot(in VectorSingle a, in VectorSingle b){
+f32 ComputeQuatAbsDot(const VectorSingle a, const VectorSingle b){
     return Abs(Dot(a, b));
 }
 
@@ -47,8 +47,8 @@ b8 BuildNonBoxTaperedHull(mut HullShape outHull){
 b8 ConfigureSmokeGpuResidentEcsWorld(
     mut World world,
     mut PhysicsSystem physSys,
-    in ActiveSceneSubsystemsRef activeSubsystems,
-    in StringView label
+    const ActiveSceneSubsystemsRef activeSubsystems,
+    const StringView label
 ){
     physSys.setActiveSceneSubsystems(activeSubsystems);
     if(!physSys.validateResources()){
@@ -71,12 +71,12 @@ b8 ConfigureSmokeGpuResidentEcsWorld(
 
 Entity SpawnSmokeGpuResidentBodyEntity(
     mut World world,
-    in VectorSingle pos,
-    in VectorSingle linVel,
-    in b8 isBox,
-    in VectorSingle boxHalfExtents,
-    in f32 sphereRadius,
-    in VectorSingle localScale
+    const VectorSingle pos,
+    const VectorSingle linVel,
+    const b8 isBox,
+    const VectorSingle boxHalfExtents,
+    const f32 sphereRadius,
+    const VectorSingle localScale
 ){
     Entity ent = world.createEntity();
     mut TransformComponent xf = ent.addComponent<TransformComponent>();
@@ -107,14 +107,14 @@ Entity SpawnSmokeGpuResidentBodyEntity(
 }
 
 b8 AddSmokeBufferUploadTask(
-    in BufferHandle buf,
-    in Span<u32> initWords,
-    in Name resId,
-    in StringView resLabel,
-    in Name taskId,
-    in StringView taskLabel,
-    in borrow GpuTaskId depTask,
-    in b8 mergeWithPrev,
+    const BufferHandle buf,
+    const Span<u32> initWords,
+    const Name resId,
+    const StringView resLabel,
+    const Name taskId,
+    const StringView taskLabel,
+    const borrow GpuTaskId depTask,
+    const b8 mergeWithPrev,
     mut GpuTaskGraph graph,
     mut GpuGraphResourceId outRes,
     mut GpuTaskId outTask

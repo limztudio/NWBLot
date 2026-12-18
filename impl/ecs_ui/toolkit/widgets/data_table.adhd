@@ -44,10 +44,10 @@ interface ITableDataSource{
     u64 instanceGeneration()const;
     u64 revision()const;
     u64 rowCount()const;
-    u64 rowKey(in u64 rowIndex)const;
-    b8 rowEnabled(in u64 rowIndex)const;
-    StringView cellText(in u64 rowIndex, in u64 columnKey)const;
-    i32 compareRows(in u64 lhsRowIndex, in u64 rhsRowIndex, in u64 columnKey)const;
+    u64 rowKey(const u64 rowIndex)const;
+    b8 rowEnabled(const u64 rowIndex)const;
+    StringView cellText(const u64 rowIndex, const u64 columnKey)const;
+    i32 compareRows(const u64 lhsRowIndex, const u64 rhsRowIndex, const u64 columnKey)const;
 }
 
 class TableStyle{
@@ -136,31 +136,31 @@ class TableState : NoCopy{
     public u64 selectedKey()const{ return this.m_selected; }
     public u64 cursorKey()const{ return this.m_cursor; }
     public u64 anchorKey()const{ return this.m_anchor; }
-    public in Vector<u64> selectedKeys()const{ return this.m_selectedKeys; }
+    public const Vector<u64> selectedKeys()const{ return this.m_selectedKeys; }
     public usize selectedCount()const{ return this.m_selectedKeys.size(); }
-    public b8 isSelected(in u64 key)const{ return key != 0u && (this.m_selected == key || this.m_selectedKeySet.find(key) != this.m_selectedKeySet.end()); }
+    public b8 isSelected(const u64 key)const{ return key != 0u && (this.m_selected == key || this.m_selectedKeySet.find(key) != this.m_selectedKeySet.end()); }
     public f64 scrollOffset()const{ return this.m_scroll.offset(); }
     public f64 scrollOffsetX()const{ return this.m_scrollX.offset(); }
     public u64 visibleFirstRow()const{ return this.m_visibleFirstRow; }
     public u64 visibleEndRow()const{ return this.m_visibleEndRow; }
-    public in ScrollPlacement placement()const{ return this.m_placement; }
-    public in ScrollViewportPlacement scrollbars()const{ return this.m_scrollbars; }
+    public const ScrollPlacement placement()const{ return this.m_placement; }
+    public const ScrollViewportPlacement scrollbars()const{ return this.m_scrollbars; }
     public u64 sortedRowCount()const{ return cast<u64>(this.m_sortedOrder.size()); }
 
-    public u64 displayRowSourceIndex(in u64 displayRow)const{
+    public u64 displayRowSourceIndex(const u64 displayRow)const{
         if(cast<usize>(displayRow) >= this.m_sortedOrder.size())
             return displayRow;
         return this.m_sortedOrder[cast<usize>(displayRow)];
     }
 
-    public f32 columnWidth(in u64 columnKey, in f32 defaultWidth)const{
+    public f32 columnWidth(const u64 columnKey, const f32 defaultWidth)const{
         const auto found = this.m_columnWidthByKey.find(columnKey);
         if(found != this.m_columnWidthByKey.end())
             return found.value();
         return defaultWidth;
     }
 
-    public void setColumnWidth(in u64 columnKey, in f32 width){
+    public void setColumnWidth(const u64 columnKey, const f32 width){
         if(columnKey == 0u || !IsFinite(VectorSingle(width)) || width <= 0.0f)
             return;
         const auto found = this.m_columnWidthByKey.find(columnKey);
@@ -172,7 +172,7 @@ class TableState : NoCopy{
         this.m_columnWidthByKey.try_emplace(columnKey, width);
     }
 
-    public b8 setSort(in u64 columnKey, in TableSortDirection direction){
+    public b8 setSort(const u64 columnKey, const TableSortDirection direction){
         if(direction >= TableSortDirection::kCount)
             return false;
         if(direction == TableSortDirection::None){
@@ -190,7 +190,7 @@ class TableState : NoCopy{
         return true;
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         SelectListKey(
             key,
             this.m_inputGeneration,
@@ -212,7 +212,7 @@ class TableState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTableOptions(in TableOptions options){
+b8 IsValidTableOptions(const TableOptions options){
     return IsValidScrollableSelectionOptions(
         options.width,
         options.height,
@@ -224,7 +224,7 @@ b8 IsValidTableOptions(in TableOptions options){
     );
 }
 
-b8 IsValidTableStyle(in TableStyle style){
+b8 IsValidTableStyle(const TableStyle style){
     return IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
         && IsValidUiPadding(style.cellPadding)
@@ -239,14 +239,14 @@ b8 IsValidTableStyle(in TableStyle style){
         && IsValidPaintColor(style.sortIndicatorColor);
 }
 
-b8 IsValidTableColumns(in Span<TableColumn> columns){
+b8 IsValidTableColumns(const Span<TableColumn> columns){
     if(columns.empty())
         return false;
     HashSet<u64> seen;
     if(columns.size() > 16u)
         seen.reserve(columns.size());
     for(usize idx = 0u; idx < columns.size(); ++idx){
-        in TableColumn col = columns[idx];
+        const TableColumn col = columns[idx];
         if(
             col.key == 0u
             || col.alignment > TextAlignment::Trailing
@@ -271,7 +271,7 @@ b8 IsValidTableColumns(in Span<TableColumn> columns){
     return true;
 }
 
-f32 ClampTableColumnWidth(in f32 width, in f32 minWidth, in f32 maxWidth){
+f32 ClampTableColumnWidth(const f32 width, const f32 minWidth, const f32 maxWidth){
     if(!IsFinite(VectorSingle(width, minWidth, maxWidth, 0.0f)))
         return minWidth;
     f32 clamped = Max(minWidth, width);
@@ -280,7 +280,7 @@ f32 ClampTableColumnWidth(in f32 width, in f32 minWidth, in f32 maxWidth){
     return clamped;
 }
 
-TableSortDirection CycleTableSortDirection(in TableSortDirection current, in b8 allowUnsorted){
+TableSortDirection CycleTableSortDirection(const TableSortDirection current, const b8 allowUnsorted){
     if(current == TableSortDirection::None)
         return TableSortDirection::Ascending;
     if(current == TableSortDirection::Ascending)
@@ -290,18 +290,18 @@ TableSortDirection CycleTableSortDirection(in TableSortDirection current, in b8 
     return TableSortDirection::Ascending;
 }
 
-f64 ComputeTableTotalWidth(in Span<TableColumn> columns, in TableState state){
+f64 ComputeTableTotalWidth(const Span<TableColumn> columns, const TableState state){
     f64 total = 0.0;
-    for(in TableColumn col : columns)
+    for(const TableColumn col : columns)
         total += cast<f64>(ClampTableColumnWidth(state.columnWidth(col.key, col.width), col.minWidth, col.maxWidth));
     return total;
 }
 
-b8 MatchesTableSource(in ITableDataSource source, in u64 generation, in u64 revision){
+b8 MatchesTableSource(const ITableDataSource source, const u64 generation, const u64 revision){
     return source.instanceGeneration() == generation && source.revision() == revision;
 }
 
-b8 SyncTableColumnsAndSortValidated(in Span<TableColumn> columns, in ITableDataSource source, mut TableState state){
+b8 SyncTableColumnsAndSortValidated(const Span<TableColumn> columns, const ITableDataSource source, mut TableState state){
     const u64 generation = source.instanceGeneration();
     const u64 revision = source.revision();
     if(generation == 0u || revision == 0u)
@@ -316,7 +316,7 @@ b8 SyncTableColumnsAndSortValidated(in Span<TableColumn> columns, in ITableDataS
         }
     }
     if(columnsMatch){
-        for(in TableColumn col : columns){
+        for(const TableColumn col : columns){
             const auto found = state.m_columnWidthByKey.find(col.key);
             if(found != state.m_columnWidthByKey.end())
                 found.value() = ClampTableColumnWidth(found.value(), col.minWidth, col.maxWidth);
@@ -329,7 +329,7 @@ b8 SyncTableColumnsAndSortValidated(in Span<TableColumn> columns, in ITableDataS
         Vector<f32> syncedWidths;
         syncedKeys.reserve(columns.size());
         syncedWidths.reserve(columns.size());
-        for(in TableColumn col : columns){
+        for(const TableColumn col : columns){
             syncedKeys.push_back(col.key);
             syncedWidths.push_back(ClampTableColumnWidth(state.columnWidth(col.key, col.width), col.minWidth, col.maxWidth));
         }
@@ -341,7 +341,7 @@ b8 SyncTableColumnsAndSortValidated(in Span<TableColumn> columns, in ITableDataS
     }
     if(state.m_sortColumnKey != 0u){
         b8 sortColValid = false;
-        for(in TableColumn col : columns){
+        for(const TableColumn col : columns){
             if(col.key == state.m_sortColumnKey && col.sortable){
                 sortColValid = true;
                 break;
@@ -437,7 +437,7 @@ b8 SyncTableColumnsAndSortValidated(in Span<TableColumn> columns, in ITableDataS
     return true;
 }
 
-b8 ReconcileTableStateValidated(mut TableState state, in Span<TableColumn> columns, in ITableDataSource source){
+b8 ReconcileTableStateValidated(mut TableState state, const Span<TableColumn> columns, const ITableDataSource source){
     const u64 inputGeneration = state.m_inputGeneration;
     const u64 generation = source.instanceGeneration();
     const u64 revision = source.revision();
@@ -482,10 +482,10 @@ b8 ReconcileTableStateValidated(mut TableState state, in Span<TableColumn> colum
         anchor = state.m_anchor;
         Vector<u64> selectedSnapshot;
         selectedSnapshot.reserve(state.m_selectedKeys.size());
-        for(in u64 key : state.m_selectedKeys)
+        for(const u64 key : state.m_selectedKeys)
             selectedSnapshot.push_back(key);
         keptKeys.reserve(selectedSnapshot.size() + 1u);
-        for(in u64 key : selectedSnapshot){
+        for(const u64 key : selectedSnapshot){
             if(key == 0u || keptSet.find(key) != keptSet.end())
                 continue;
             const auto found = state.m_displayIndexByKey.find(key);
@@ -559,7 +559,7 @@ b8 ReconcileTableStateValidated(mut TableState state, in Span<TableColumn> colum
     return true;
 }
 
-Expected<u64> FindEnabledTableRowKey(in TableState state, in ITableDataSource source, in u64 startDisplayIdx, in b8 reverse){
+Expected<u64> FindEnabledTableRowKey(const TableState state, const ITableDataSource source, const u64 startDisplayIdx, const b8 reverse){
     const u64 count = cast<u64>(state.m_sortedOrder.size());
     if(count == 0u || startDisplayIdx >= count)
         return MakeUnexpected(Failure());
@@ -581,7 +581,7 @@ Expected<u64> FindEnabledTableRowKey(in TableState state, in ITableDataSource so
     }
 }
 
-void CollectEnabledTableRangeKeys(in TableState state, in ITableDataSource source, in u64 startDisplayIdx, in u64 endDisplayIdx, mut Vector<u64> outKeys){
+void CollectEnabledTableRangeKeys(const TableState state, const ITableDataSource source, const u64 startDisplayIdx, const u64 endDisplayIdx, mut Vector<u64> outKeys){
     outKeys.clear();
     const u64 count = cast<u64>(state.m_sortedOrder.size());
     if(startDisplayIdx >= count || endDisplayIdx >= count)
@@ -598,14 +598,14 @@ void CollectEnabledTableRangeKeys(in TableState state, in ITableDataSource sourc
     }
 }
 
-b8 ApplyTableColumnResizeGesture(in PointerGesture gesture, in u64 columnKey, in Span<TableColumn> columns, mut TableState state){
+b8 ApplyTableColumnResizeGesture(const PointerGesture gesture, const u64 columnKey, const Span<TableColumn> columns, mut TableState state){
     if(
         !gesture.id.valid()
         || !IsFinite(VectorSingle(gesture.origin.x, gesture.position.x, 0.0f, 0.0f))
         || gesture.state > PointerGestureState::Completed
     )
         return false;
-    for(in TableColumn col : columns){
+    for(const TableColumn col : columns){
         if(col.key != columnKey)
             continue;
         if(!col.resizable)
@@ -624,11 +624,11 @@ b8 ApplyTableColumnResizeGesture(in PointerGesture gesture, in u64 columnKey, in
 }
 
 b8 ApplyTableControlAction(
-    in Span<TableColumn> columns,
-    in ITableDataSource source,
-    in TableOptions options,
-    in ControlAction action,
-    in b8 isHeaderAction,
+    const Span<TableColumn> columns,
+    const ITableDataSource source,
+    const TableOptions options,
+    const ControlAction action,
+    const b8 isHeaderAction,
     mut TableState state,
     mut TableResult result
 ){
@@ -656,7 +656,7 @@ b8 ApplyTableControlAction(
         return true;
     }
     if(isHeaderAction && action.kind == ControlActionKind::Activate){
-        for(in TableColumn col : columns){
+        for(const TableColumn col : columns){
             if(col.key != action.value)
                 continue;
             if(!col.sortable){
@@ -806,7 +806,7 @@ b8 ApplyTableControlAction(
     return true;
 }
 
-void ApplySkinPaletteToTableStyle(in UiSkinPalette palette, mut TableStyle style){
+void ApplySkinPaletteToTableStyle(const UiSkinPalette palette, mut TableStyle style){
     style.headerDividerColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
     style.gridLineColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
     style.sortIndicatorColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);

@@ -21,11 +21,11 @@ type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasNonEmptyCsgMetadataText(in StringView text){
+b8 HasNonEmptyCsgMetadataText(const StringView text){
     return !TrimView(text).empty();
 }
 
-b8 HasCsgBackslashPathSeparator(in StringView includePath){
+b8 HasCsgBackslashPathSeparator(const StringView includePath){
     for(usize i = 0u; i < includePath.size(); ++i){
         if(includePath[i] == '\\')
             return true;
@@ -33,7 +33,7 @@ b8 HasCsgBackslashPathSeparator(in StringView includePath){
     return false;
 }
 
-b8 ValidateCsgNonEmptyMetadataField(in Path nwbFilePath, in StringView fieldName, in StringView text){
+b8 ValidateCsgNonEmptyMetadataField(const Path nwbFilePath, const StringView fieldName, const StringView text){
     if(HasNonEmptyCsgMetadataText(text))
         return true;
 
@@ -41,7 +41,7 @@ b8 ValidateCsgNonEmptyMetadataField(in Path nwbFilePath, in StringView fieldName
     return false;
 }
 
-b8 ValidateCsgIncludePath(in Path nwbFilePath, in StringView fieldName, in StringView includePath, in b8 isAbsoluteOrEmpty, in b8 isCleanRelative){
+b8 ValidateCsgIncludePath(const Path nwbFilePath, const StringView fieldName, const StringView includePath, const b8 isAbsoluteOrEmpty, const b8 isCleanRelative){
     if(includePath.empty()){
         error("{} '{}': field '{}' must not be empty", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
         return false;
@@ -61,7 +61,7 @@ b8 ValidateCsgIncludePath(in Path nwbFilePath, in StringView fieldName, in Strin
     return true;
 }
 
-b8 ValidateCsgIncludeExtension(in Path nwbFilePath, in StringView fieldName, in b8 hasIncludeExtension){
+b8 ValidateCsgIncludeExtension(const Path nwbFilePath, const StringView fieldName, const b8 hasIncludeExtension){
     if(hasIncludeExtension)
         return true;
 
@@ -69,7 +69,7 @@ b8 ValidateCsgIncludeExtension(in Path nwbFilePath, in StringView fieldName, in 
     return false;
 }
 
-b8 ValidateCsgReservedVirtualRoot(in Path nwbFilePath, in StringView fieldName, in b8 hasReservedVirtualRoot){
+b8 ValidateCsgReservedVirtualRoot(const Path nwbFilePath, const StringView fieldName, const b8 hasReservedVirtualRoot){
     if(hasReservedVirtualRoot)
         return true;
 
@@ -77,7 +77,7 @@ b8 ValidateCsgReservedVirtualRoot(in Path nwbFilePath, in StringView fieldName, 
     return false;
 }
 
-Expected<StringView> ParseCsgStringField(in Path nwbFilePath, in MetascriptValue asset, in StringView fieldName){
+Expected<StringView> ParseCsgStringField(const Path nwbFilePath, const MetascriptValue asset, const StringView fieldName){
     const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, true);
     if(!textResult.has_value())
         return MakeUnexpected(Failure());
@@ -86,7 +86,7 @@ Expected<StringView> ParseCsgStringField(in Path nwbFilePath, in MetascriptValue
     return textResult.value().text;
 }
 
-b8 ValidateCsgIncludePathValue(in Path nwbFilePath, in StringView fieldName, in StringView includePath){
+b8 ValidateCsgIncludePathValue(const Path nwbFilePath, const StringView fieldName, const StringView includePath){
     const Path includePathValue = Path(includePath);
     return ValidateCsgIncludePath(
         nwbFilePath,
@@ -97,14 +97,14 @@ b8 ValidateCsgIncludePathValue(in Path nwbFilePath, in StringView fieldName, in 
     );
 }
 
-b8 HasCsgIncludeExtension(in StringView includePath){
+b8 HasCsgIncludeExtension(const StringView includePath){
     const Path includePathValue = Path(includePath);
     Array<StringView, 1u> includeExtensions;
     includeExtensions[0u] = s_CsgIncludeExtension;
     return PathHasListedExtension(includePathValue, includeExtensions);
 }
 
-b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldName, in StringView includePath){
+b8 ValidateCsgReservedVirtualRootPath(const Path nwbFilePath, const StringView fieldName, const StringView includePath){
     return ValidateCsgReservedVirtualRoot(nwbFilePath, fieldName, HasReservedAssetVirtualRoot(includePath));
 }
 
@@ -112,7 +112,7 @@ b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldNa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCookEntry entry){
+b8 ReadCsgShapeMetadata(const Path file, const MetascriptValue asset, mut CsgShapeCookEntry entry){
     if(!ValidateMetadataAssetFields(file, asset, s_CsgShapeMetaDiagnosticPrefix, IsAllowedCsgShapeAssetField))
         return false;
     const auto shape = ReadMetadataNameField(file, asset, s_CsgShapeMetaDiagnosticPrefix, s_CsgShapeField, true);
@@ -128,9 +128,9 @@ b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCook
         && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude);
 }
 
-Expected<CsgShapeCookEntry> ParseCsgShapeCookMetadata(in Path file, in MetascriptDocument doc){
+Expected<CsgShapeCookEntry> ParseCsgShapeCookMetadata(const Path file, const MetascriptDocument doc){
     CsgShapeCookEntry entry;
-    if(!VisitMetadataAssetMap(file, doc, s_CsgShapeMetaDiagnosticPrefix, lambda[in file, mut entry](in MetascriptValue value) -> b8{
+    if(!VisitMetadataAssetMap(file, doc, s_CsgShapeMetaDiagnosticPrefix, lambda[const file, mut entry](const MetascriptValue value) -> b8{
         return ReadCsgShapeMetadata(file, value, entry);
     }))
         return MakeUnexpected(Failure());
@@ -138,7 +138,7 @@ Expected<CsgShapeCookEntry> ParseCsgShapeCookMetadata(in Path file, in Metascrip
 }
 
 b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
-    SortSequence<CsgShapeCookEntry>(entries, lambda[](in CsgShapeCookEntry lhs, in CsgShapeCookEntry rhs) -> b8{
+    SortSequence<CsgShapeCookEntry>(entries, lambda[](const CsgShapeCookEntry lhs, const CsgShapeCookEntry rhs) -> b8{
         return IsBeforeCsgShapeCookName(lhs.shapeName, rhs.shapeName);
     });
     HashMap<CsgShapeTypeId, Name> names;
@@ -152,14 +152,14 @@ b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
     return true;
 }
 
-Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(in Span<CsgShapeCookEntry> entries){
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries){
     ShaderInterfaceDispatchTable table;
     table.interfaceName.assign("INwbCsgShapeEvaluator");
     table.entries.reserve(entries.size());
 
     String className;
     String errMsg;
-    for(in CsgShapeCookEntry entry : entries){
+    for(const CsgShapeCookEntry entry : entries){
         if(entry.evalInclude.empty()){
             error("CSG shape dispatch: shape '{}' is missing an eval source path", entry.shapeName.resolvedText());
             return MakeUnexpected(Failure());

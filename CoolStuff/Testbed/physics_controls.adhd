@@ -15,7 +15,7 @@ enum<u8> TestbedControlMode{
     kCount
 }
 
-b8 IsTestbedControlTarget(in World world, in EntityID entity, in TestbedControlMode mode){
+b8 IsTestbedControlTarget(const World world, const EntityID entity, const TestbedControlMode mode){
     if(mode == TestbedControlMode::Camera)
         return true;
     if(!entity.valid() || !world.alive(entity))
@@ -24,7 +24,7 @@ b8 IsTestbedControlTarget(in World world, in EntityID entity, in TestbedControlM
         return world.hasComponent<CharacterControllerComponent>(entity) && world.getComponent<CharacterControllerComponent>(entity).enabled;
     if(mode != TestbedControlMode::Vehicle || !world.hasComponent<VehicleComponent>(entity) || !world.getComponent<VehicleComponent>(entity).enabled || !world.hasComponent<RigidBodyComponent>(entity))
         return false;
-    in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+    const RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
     return rb.isEnabled && rb.type == BodyType::Dynamic;
 }
 
@@ -35,7 +35,7 @@ class TestbedShowcaseRefs{
     public f32 kinematicPhase = 0.0f;
     public f32x4 kinematicBasePos(0.0f, 0.0f, 0.0f, 0.0f);
 
-    public EntityID controlTarget(in TestbedControlMode mode)const{
+    public EntityID controlTarget(const TestbedControlMode mode)const{
         if(mode == TestbedControlMode::Character)
             return this.characterEntity;
         if(mode == TestbedControlMode::Vehicle)
@@ -43,11 +43,11 @@ class TestbedShowcaseRefs{
         return s_InvalidEntityId;
     }
 
-    public b8 canControl(in World world, in TestbedControlMode mode)const{
+    public b8 canControl(const World world, const TestbedControlMode mode)const{
         return IsTestbedControlTarget(world, this.controlTarget(mode), mode);
     }
 
-    public TestbedControlMode nextControlMode(in World world, in TestbedControlMode mode)const{
+    public TestbedControlMode nextControlMode(const World world, const TestbedControlMode mode)const{
         if(mode == TestbedControlMode::Camera && this.canControl(world, TestbedControlMode::Character))
             return TestbedControlMode::Character;
         if(mode != TestbedControlMode::Vehicle && this.canControl(world, TestbedControlMode::Vehicle))
@@ -56,7 +56,7 @@ class TestbedShowcaseRefs{
     }
 }
 
-void ReleaseTestbedControl(mut World world, in EntityID entity){
+void ReleaseTestbedControl(mut World world, const EntityID entity){
     if(!entity.valid() || !world.alive(entity))
         return;
     const Optional<mut CharacterControllerComponent> cc = world.borrowComponent<CharacterControllerComponent>(entity);
@@ -78,10 +78,10 @@ void ConfigureTestbedCharacter(mut CharacterControllerComponent cc){
 
 void ApplyTestbedCharacterInput(
     mut CharacterControllerComponent cc,
-    in VectorSingle controlAxes,
-    in b8 actionPressed,
-    in VectorSingle camForward,
-    in VectorSingle camRight
+    const VectorSingle controlAxes,
+    const b8 actionPressed,
+    const VectorSingle camForward,
+    const VectorSingle camRight
 ){
     VectorSingle fwdH = VectorSingle(camForward.x, 0.0f, camForward.z, 0.0f);
     fwdH = SafeNormalizeVec3(fwdH, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
@@ -125,7 +125,7 @@ void ConfigureTestbedVehicle(mut ColliderComponent col, mut VehicleComponent vc)
     vc.dirty = true;
 }
 
-VehicleInput BuildTestbedVehicleInput(in VehicleController controller, in VectorSingle controlAxes, in b8 actionPressed){
+VehicleInput BuildTestbedVehicleInput(const VehicleController controller, const VectorSingle controlAxes, const b8 actionPressed){
     VehicleInput input;
     input.requestedGear = controller.currentGear;
     if(controlAxes.y > 0.05f){

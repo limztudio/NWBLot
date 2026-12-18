@@ -13,22 +13,22 @@ extern class ResolvedAssetRoot{
 
 
 [cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildRelativeAssetPathText")]
-extern b8 WriteRelativeAssetPathText(in Path relative, mut String output);
+extern b8 WriteRelativeAssetPathText(const Path relative, mut String output);
 
 [cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPathText")]
-extern Expected<String> DeriveAssetVirtualPathText(in Path root, in StringView virtualRoot, in Path source);
+extern Expected<String> DeriveAssetVirtualPathText(const Path root, const StringView virtualRoot, const Path source);
 
 [cpp_name("::NWB::Core::Assets::ExtractAssetVirtualRoot")]
-extern Expected<CompactString> ExtractAssetVirtualRoot(in StringView path);
+extern Expected<CompactString> ExtractAssetVirtualRoot(const StringView path);
 
 [cpp_name("::NWB::Core::Assets::AssetPathHasExtension")]
-extern b8 AssetPathHasExtension(in Path path, in StringView extension);
+extern b8 AssetPathHasExtension(const Path path, const StringView extension);
 
 [cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPath")]
-extern Expected<Name> BuildDerivedAssetVirtualPath(in Path a0, in StringView a1, in Path a2);
+extern Expected<Name> BuildDerivedAssetVirtualPath(const Path a0, const StringView a1, const Path a2);
 
 [cpp_name("::NWB::Core::Assets::HasReservedAssetVirtualRoot")]
-extern b8 HasReservedAssetVirtualRoot(in StringView a0);
+extern b8 HasReservedAssetVirtualRoot(const StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

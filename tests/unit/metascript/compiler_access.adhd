@@ -133,7 +133,7 @@ extern class AstPointerList<T>{
 };
 
 [cpp_name("::NWB::Tests::Metascript::BorrowAstNode")]
-extern Optional<in T> BorrowAstNode<T>(in AstPointerList<T> list, in usize index);
+extern Optional<const T> BorrowAstNode<T>(const AstPointerList<T> list, const usize index);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::CompiledSlangMetadata")]
 extern class CompilerSlangMetadata{
@@ -165,13 +165,13 @@ extern class CompilerOptions{
 extern void SetCompilerResolver(mut CompilerOptions options, mut MetascriptIIncludeResolver resolver);
 
 [cpp_name("::NWB::Tests::Metascript::SetEmitOnlyProgrammaticGpuEntrypoints")]
-extern void SetEmitOnlyProgrammaticGpuEntrypoints(mut CompilerOptions options, in b8 enabled);
+extern void SetEmitOnlyProgrammaticGpuEntrypoints(mut CompilerOptions options, const b8 enabled);
 
 [cpp_name("::NWB::Tests::Metascript::CompilerDispatchConfig")]
 extern class CompilerDispatchConfig{
-    CompilerDispatchConfig(in HeapStorage arena);
-    void addInterfaceDispatchEntry(in StringView interfaceName, in u32 dispatchId, in StringView className, in StringView sourceFilePath);
-    void addProgrammaticGpuInstantiation(in StringView targetName, in HeapStorageVector<GlobalString> templateArgs, in HeapStorageVector<GlobalString> extraModulePaths, in StringView shaderCustomName);
+    CompilerDispatchConfig(const HeapStorage arena);
+    void addInterfaceDispatchEntry(const StringView interfaceName, const u32 dispatchId, const StringView className, const StringView sourceFilePath);
+    void addProgrammaticGpuInstantiation(const StringView targetName, const HeapStorageVector<GlobalString> templateArgs, const HeapStorageVector<GlobalString> extraModulePaths, const StringView shaderCustomName);
     void attachToOptions(mut CompilerOptions options);
 };
 
@@ -188,34 +188,34 @@ extern void SetImplNamespacePreambles(mut CompilerOptions options);
 extern void SetImplReservedShaderDefines(mut CompilerOptions options);
 
 [cpp_name("::NWB::Tests::Metascript::SetSlangImportDirsAndOutput")]
-extern void SetSlangImportDirsAndOutput(in HeapStorageVector<GlobalString> cppIncludeDirs, in HeapStorageVector<GlobalString> slangIncludeDirs, mut CompilerOptions options, mut GlobalString emittedSlangExterns);
+extern void SetSlangImportDirsAndOutput(const HeapStorageVector<GlobalString> cppIncludeDirs, const HeapStorageVector<GlobalString> slangIncludeDirs, mut CompilerOptions options, mut GlobalString emittedSlangExterns);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
-extern b8 Compile(in StringView source, in StringView path, mut HeapStorage arena, mut CompileResult result);
+extern b8 Compile(const StringView source, const StringView path, mut HeapStorage arena, mut CompileResult result);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
-extern b8 CompileOptionsResult(in CompilerOptions options, mut HeapStorage arena, mut CompileResult result);
+extern b8 CompileOptionsResult(const CompilerOptions options, mut HeapStorage arena, mut CompileResult result);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::Compiler::DeriveNamespaceFromPath")]
-extern GlobalString DeriveNamespaceFromPath(in StringView path, mut HeapStorage arena);
+extern GlobalString DeriveNamespaceFromPath(const StringView path, mut HeapStorage arena);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::CppHeaderImporter::ImportHeaders")]
-extern b8 ImportCompilerHeaders(in CompilerCppHeaderImportOptions options, mut HeapStorage arena, mut CompilerTranslationUnit unit, mut HeapStorageVector<MetascriptParseError> errors);
+extern b8 ImportCompilerHeaders(const CompilerCppHeaderImportOptions options, mut HeapStorage arena, mut CompilerTranslationUnit unit, mut HeapStorageVector<MetascriptParseError> errors);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::CppHeaderImporter::FormatExternAdhd")]
-extern GlobalString FormatExternAdhd(mut HeapStorage arena, in CompilerTranslationUnit unit);
+extern GlobalString FormatExternAdhd(mut HeapStorage arena, const CompilerTranslationUnit unit);
 
 [cpp_name("::NWB::Tests::Metascript::SetConstantType")]
 extern void SetConstantType(mut CompilerTemplateParam param, mut CompilerTypeRef type);
 
 [cpp_name("::NWB::Tests::Metascript::BorrowSubstitutedType")]
-extern Optional<in CompilerTypeRef> BorrowSubstitutedType(in CompilerSymbolTable symbols, in CompilerTypeRef original, in CompilerTemplateParam param, in CompilerTypeArg argument);
+extern Optional<const CompilerTypeRef> BorrowSubstitutedType(const CompilerSymbolTable symbols, const CompilerTypeRef original, const CompilerTemplateParam param, const CompilerTypeArg argument);
 
 [cpp_name("::NWB::Tests::Metascript::MakeConstantExprTypeArg")]
-extern CompilerTypeArg MakeConstantExprTypeArg(in StringView exprText, mut HeapStorage arena);
+extern CompilerTypeArg MakeConstantExprTypeArg(const StringView exprText, mut HeapStorage arena);
 
 [cpp_name("::NWB::Tests::Metascript::FormatTypeArgConstant")]
-extern GlobalString FormatTypeArgConstant(in CompilerTypeArg arg, mut HeapStorage arena);
+extern GlobalString FormatTypeArgConstant(const CompilerTypeArg arg, mut HeapStorage arena);
 
 [cpp_name("::NWB::Tests::Metascript::ShaderMetadataTestResult")]
 extern class CompilerShaderMetadataTestResult{
@@ -226,16 +226,16 @@ extern class CompilerShaderMetadataTestResult{
 };
 
 [cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadata")]
-extern void RunExtractShaderMetadata(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
+extern void RunExtractShaderMetadata(const HeapStorageVector<GlobalString> sources, const HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
 
 [cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadataWithResolver")]
-extern void RunExtractShaderMetadataWithResolver(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut MetascriptIIncludeResolver resolver, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
+extern void RunExtractShaderMetadataWithResolver(const HeapStorageVector<GlobalString> sources, const HeapStorageVector<GlobalString> relPaths, mut MetascriptIIncludeResolver resolver, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
 
 [cpp_name("::NWB::Tests::Metascript::RunScanInterfaceDispatchUsages")]
-extern void RunScanInterfaceDispatchUsages(in StringView source, mut HeapStorage arena, mut GlobalString outJoined);
+extern void RunScanInterfaceDispatchUsages(const StringView source, mut HeapStorage arena, mut GlobalString outJoined);
 
 [cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadataShadows")]
-extern void RunExtractShaderMetadataShadows(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
+extern void RunExtractShaderMetadataShadows(const HeapStorageVector<GlobalString> sources, const HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
 
 [cpp_name("::NWB::Tests::Metascript::MaterialMetadataTestResult")]
 extern class CompilerMaterialMetadataTestResult{
@@ -247,15 +247,15 @@ extern class CompilerMaterialMetadataTestResult{
 };
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MaterialMetadataExtractor::MayDeclareMaterialInterface")]
-extern b8 MayDeclareMaterialInterface(in StringView source, mut HeapStorage arena);
+extern b8 MayDeclareMaterialInterface(const StringView source, mut HeapStorage arena);
 
 [cpp_name("::NWB::Tests::Metascript::RunExtractMaterialMetadata")]
-extern void RunExtractMaterialMetadata(in StringView source, in StringView virtualPath, mut HeapStorage arena, mut CompilerMaterialMetadataTestResult result);
+extern void RunExtractMaterialMetadata(const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerMaterialMetadataTestResult result);
 
 [cpp_name("::NWB::Tests::Metascript::MacroMap")]
 extern class CompilerMacroMap{
     void store(mut GlobalString key, mut MetascriptPreprocessorMacro macro);
-    Optional<mut MetascriptPreprocessorMacro> borrow(in StringView name);
+    Optional<mut MetascriptPreprocessorMacro> borrow(const StringView name);
 };
 
 

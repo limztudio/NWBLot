@@ -9,14 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ManifestContainsStringValue(in StringView manifest, in StringView key, in StringView value){
+b8 ManifestContainsStringValue(const StringView manifest, const StringView key, const StringView value){
     if(value.empty())
         return true;
     const String needle = StringFormat("\"{}\": \"{}\"", key, value);
     return Contains(manifest, StringView(needle));
 }
 
-b8 TriggerPackageContains(in Path directory, in StringView category, in StringView expression, in StringView message, in StringView file){
+b8 TriggerPackageContains(const Path directory, const StringView category, const StringView expression, const StringView message, const StringView file){
     String manifest;
     if(!ReadTextFile(directory / s_ManifestFileName, manifest).has_value())
         return false;
@@ -26,11 +26,11 @@ b8 TriggerPackageContains(in Path directory, in StringView category, in StringVi
         && (file.empty() || Contains(StringView(manifest), file));
 }
 
-Expected<Path> FindTriggerPackage(in Path pending, in StringView category, in StringView expression, in StringView message, in StringView file){
+Expected<Path> FindTriggerPackage(const Path pending, const StringView category, const StringView expression, const StringView message, const StringView file){
     const auto entries = DirectoryIteratorCreate(pending);
     if(!entries.has_value())
         return MakeUnexpected(Failure());
-    for(in DirectoryEntry entry : entries.value()){
+    for(const DirectoryEntry entry : entries.value()){
         const Path path = entry.path();
         const auto isDirectory = IsDirectory(path);
         if(isDirectory.has_value() && isDirectory.value() && TriggerPackageContains(path, category, expression, message, file))
@@ -39,7 +39,7 @@ Expected<Path> FindTriggerPackage(in Path pending, in StringView category, in St
     return MakeUnexpected(Failure());
 }
 
-Expected<Path, ErrorCode> WaitForTriggerPackage(in Path pending, in StringView category, in StringView expression, in StringView message, in StringView file){
+Expected<Path, ErrorCode> WaitForTriggerPackage(const Path pending, const StringView category, const StringView expression, const StringView message, const StringView file){
     const Timer deadline = TimerAddMS(TimerNow(), 3000);
     while(true){
         const auto directory = IsDirectory(pending);
@@ -59,14 +59,14 @@ Expected<Path, ErrorCode> WaitForTriggerPackage(in Path pending, in StringView c
     return MakeUnexpected(MakeErrorCode(ErrorCondition::timed_out));
 }
 
-Path ObservedReportPath(in Path base, in StringView suffix){
+Path ObservedReportPath(const Path base, const StringView suffix){
     if(suffix.empty())
         return base;
     const String filename = StringFormat("{}.{}{}", PathToString(base.stem()), suffix, PathToString(base.extension()));
     return base.parentPath() / StringView(filename);
 }
 
-void PreserveObservedReport(in StringView report, in StringView suffix){
+void PreserveObservedReport(const StringView report, const StringView suffix){
     const auto output = ReadEnvironmentVariable("NWB_LOGSERVER_CRASH_TEST_OBSERVE_PATH");
     EXPECT_TRUE(output.has_value());
     if(!output.has_value() || !output.value().has_value() || output.value().value().empty())
@@ -76,11 +76,11 @@ void PreserveObservedReport(in StringView report, in StringView suffix){
     EXPECT_TRUE(WriteTextFile(path, report));
 }
 
-b8 PendingDirectoryContainsManifestTexts(in Path pending, in StringView first, in StringView second){
+b8 PendingDirectoryContainsManifestTexts(const Path pending, const StringView first, const StringView second){
     const auto entries = DirectoryIteratorCreate(pending);
     if(!entries.has_value())
         return false;
-    for(in DirectoryEntry entry : entries.value()){
+    for(const DirectoryEntry entry : entries.value()){
         const Path path = entry.path();
         const auto directory = IsDirectory(path);
         if(!directory.has_value() || !directory.value())

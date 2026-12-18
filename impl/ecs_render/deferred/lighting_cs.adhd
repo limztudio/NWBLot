@@ -23,7 +23,7 @@ const u32 s_DeferredLightingFullWorldTexels = s_DeferredLightingFullWorldSide * 
 
 class DeferredLightingPipeline{
     [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize)]
-    public void compute(in GpuConstant<DeferredBindlessResourceSlots> resourceSlots, in GpuTexture2D<f32x4> halfIrradiance, in u32 surfelUpsampleFactor){
+    public void compute(const GpuConstant<DeferredBindlessResourceSlots> resourceSlots, const GpuTexture2D<f32x4> halfIrradiance, const u32 surfelUpsampleFactor){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupId = GpuGroupId3();

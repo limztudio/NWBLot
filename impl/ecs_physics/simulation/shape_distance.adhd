@@ -105,7 +105,7 @@ class SimplexVertex{
         return this.wU.w;
     }
 
-    public void setU(in f32 val){
+    public void setU(const f32 val){
         this.wU.w = val;
     }
 }
@@ -180,14 +180,14 @@ class EpaFace{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShapeProxy MakeSphereProxy(in SphereShape s){
+ShapeProxy MakeSphereProxy(const SphereShape s){
     ShapeProxy p;
     p.points.push_back(f32x3u(s.centerRadius.x, s.centerRadius.y, s.centerRadius.z));
     p.radius = s.centerRadius.w;
     return p;
 }
 
-ShapeProxy MakeCapsuleProxy(in CapsuleShape c){
+ShapeProxy MakeCapsuleProxy(const CapsuleShape c){
     ShapeProxy p;
     p.points.push_back(f32x3u(c.center1Radius.x, c.center1Radius.y, c.center1Radius.z));
     p.points.push_back(f32x3u(c.center2.x, c.center2.y, c.center2.z));
@@ -195,7 +195,7 @@ ShapeProxy MakeCapsuleProxy(in CapsuleShape c){
     return p;
 }
 
-ShapeProxy MakeHullProxy(in HullShape hull){
+ShapeProxy MakeHullProxy(const HullShape hull){
     ShapeProxy p;
     for(usize i = 0u; i < hull.vertices.size(); ++i)
         p.points.push_back(hull.vertices[i]);
@@ -203,14 +203,14 @@ ShapeProxy MakeHullProxy(in HullShape hull){
     return p;
 }
 
-ShapeProxy MakePointProxy(in VectorSingle point, in f32 radius){
+ShapeProxy MakePointProxy(const VectorSingle point, const f32 radius){
     ShapeProxy p;
     p.points.push_back(f32x3u(point.x, point.y, point.z));
     p.radius = radius;
     return p;
 }
 
-ShapeProxy MakeCylinderProxy(in CylinderShape cyl){
+ShapeProxy MakeCylinderProxy(const CylinderShape cyl){
     ShapeProxy p;
     p.kind = ProxyKind::Cylinder;
     p.param0 = f32x4(cyl.center(), cyl.radius());
@@ -219,7 +219,7 @@ ShapeProxy MakeCylinderProxy(in CylinderShape cyl){
     return p;
 }
 
-ShapeProxy MakeConeProxy(in ConeShape cone){
+ShapeProxy MakeConeProxy(const ConeShape cone){
     ShapeProxy p;
     p.kind = ProxyKind::Cone;
     p.param0 = f32x4(cone.center(), cone.radius());
@@ -228,7 +228,7 @@ ShapeProxy MakeConeProxy(in ConeShape cone){
     return p;
 }
 
-ShapeProxy MakeTaperedCapsuleProxy(in TaperedCapsuleShape tc){
+ShapeProxy MakeTaperedCapsuleProxy(const TaperedCapsuleShape tc){
     ShapeProxy p;
     const f32 r1 = tc.radius1();
     const f32 r2 = tc.radius2();
@@ -240,7 +240,7 @@ ShapeProxy MakeTaperedCapsuleProxy(in TaperedCapsuleShape tc){
     return p;
 }
 
-ShapeProxy MakeSegmentProxy(in SegmentShape seg){
+ShapeProxy MakeSegmentProxy(const SegmentShape seg){
     ShapeProxy p;
     const VectorSingle sp1 = seg.point1();
     const VectorSingle sp2 = seg.point2();
@@ -250,7 +250,7 @@ ShapeProxy MakeSegmentProxy(in SegmentShape seg){
     return p;
 }
 
-ShapeProxyView MakeSpanProxyView(in Span<f32x3u> points, in f32 radius){
+ShapeProxyView MakeSpanProxyView(const Span<f32x3u> points, const f32 radius){
     ShapeProxyView v;
     v.points = points;
     v.radius = radius;
@@ -258,7 +258,7 @@ ShapeProxyView MakeSpanProxyView(in Span<f32x3u> points, in f32 radius){
     return v;
 }
 
-ShapeProxyView MakeShapeProxyView(in ShapeProxy p){
+ShapeProxyView MakeShapeProxyView(const ShapeProxy p){
     ShapeProxyView v;
     v.points = Span<f32x3u>(p.points);
     v.param0 = p.param0;
@@ -269,7 +269,7 @@ ShapeProxyView MakeShapeProxyView(in ShapeProxy p){
     return v;
 }
 
-ShapeProxyView MakeScaledProxyView(in ShapeProxyView child, in VectorSingle scale){
+ShapeProxyView MakeScaledProxyView(const ShapeProxyView child, const VectorSingle scale){
     ShapeProxyView v = child;
     const VectorSingle sRaw = VectorSingle(scale, 0.0f);
     const VectorSingle sMag = Max(Abs(sRaw), VectorSingle(1.0e-4f));
@@ -282,7 +282,7 @@ ShapeProxyView MakeScaledProxyView(in ShapeProxyView child, in VectorSingle scal
     return v;
 }
 
-ShapeProxyView MakeHullProxyView(in HullShape hull){
+ShapeProxyView MakeHullProxyView(const HullShape hull){
     ShapeProxyView v;
     v.points = Span<f32x3u>(hull.vertices);
     v.radius = hull.centroidRadius.w;
@@ -290,7 +290,7 @@ ShapeProxyView MakeHullProxyView(in HullShape hull){
     return v;
 }
 
-ShapeProxyView MakeFinitePlaneQuadProxyView(in PlaneShape pl, mut Array<f32x3u, 4u> outPts){
+ShapeProxyView MakeFinitePlaneQuadProxyView(const PlaneShape pl, mut Array<f32x3u, 4u> outPts){
     const VectorSingle nLocal = SafeNormalizeVec3(pl.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     VectorSingle t1(0.0f);
     VectorSingle t2(0.0f);
@@ -305,11 +305,11 @@ ShapeProxyView MakeFinitePlaneQuadProxyView(in PlaneShape pl, mut Array<f32x3u, 
     return MakeSpanProxyView(Span<f32x3u>(outPts), 0.0f);
 }
 
-b8 IsProxyViewEmpty(in ShapeProxyView p){
+b8 IsProxyViewEmpty(const ShapeProxyView p){
     return p.kind == ProxyKind::PointCloud && p.points.empty();
 }
 
-VectorSingle ComputeProxyViewInitialPoint(in ShapeProxyView proxy){
+VectorSingle ComputeProxyViewInitialPoint(const ShapeProxyView proxy){
     VectorSingle pt(0.0f);
     if(proxy.kind == ProxyKind::PointCloud){
         if(proxy.points.empty())
@@ -328,7 +328,7 @@ VectorSingle ComputeProxyViewInitialPoint(in ShapeProxyView proxy){
     return pt;
 }
 
-VectorSingle ComputeProxyViewCenter(in ShapeProxyView proxy){
+VectorSingle ComputeProxyViewCenter(const ShapeProxyView proxy){
     VectorSingle c(0.0f);
     if(proxy.kind == ProxyKind::PointCloud){
         if(proxy.points.empty())
@@ -351,7 +351,7 @@ VectorSingle ComputeProxyViewCenter(in ShapeProxyView proxy){
     return c;
 }
 
-void ComputeProxyViewLocalBounds(in ShapeProxyView proxy, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeProxyViewLocalBounds(const ShapeProxyView proxy, mut VectorSingle outMin, mut VectorSingle outMax){
     VectorSingle bMin(0.0f);
     VectorSingle bMax(0.0f);
     if(proxy.kind == ProxyKind::PointCloud){
@@ -398,7 +398,7 @@ void ComputeProxyViewLocalBounds(in ShapeProxyView proxy, mut VectorSingle outMi
     outMax = bMax;
 }
 
-VectorSingle ComputeUnscaledProxyViewSupport(in ShapeProxyView proxy, in VectorSingle localDir, mut u8 outIdx){
+VectorSingle ComputeUnscaledProxyViewSupport(const ShapeProxyView proxy, const VectorSingle localDir, mut u8 outIdx){
     if(proxy.kind == ProxyKind::PointCloud){
         outIdx = FindSupportVertexIndexView(proxy, localDir);
         const f32x3u pt = proxy.points[outIdx];
@@ -422,7 +422,7 @@ VectorSingle ComputeUnscaledProxyViewSupport(in ShapeProxyView proxy, in VectorS
     );
 }
 
-VectorSingle ComputeProxyViewSupport(in ShapeProxyView proxy, in VectorSingle localDir, mut u8 outIdx){
+VectorSingle ComputeProxyViewSupport(const ShapeProxyView proxy, const VectorSingle localDir, mut u8 outIdx){
     if(proxy.scaleMinMargin.w >= 0.0f){
         const VectorSingle s(proxy.scaleMinMargin, 0.0f);
         const VectorSingle scaledDir = VectorSingle(localDir, 0.0f) * s;
@@ -436,7 +436,7 @@ VectorSingle ComputeProxyViewSupport(in ShapeProxyView proxy, in VectorSingle lo
     return ComputeUnscaledProxyViewSupport(proxy, localDir, outIdx);
 }
 
-u8 FindSupportVertexIndexView(in ShapeProxyView proxy, in VectorSingle dir){
+u8 FindSupportVertexIndexView(const ShapeProxyView proxy, const VectorSingle dir){
     if(proxy.points.empty())
         return 0u;
 
@@ -455,7 +455,7 @@ u8 FindSupportVertexIndexView(in ShapeProxyView proxy, in VectorSingle dir){
     return bestIdx;
 }
 
-VectorSingle ComputeSimplexClosestPoint(in Simplex s){
+VectorSingle ComputeSimplexClosestPoint(const Simplex s){
     if(s.count == 1u)
         return s.v[0u].w();
     if(s.count == 2u)
@@ -465,7 +465,7 @@ VectorSingle ComputeSimplexClosestPoint(in Simplex s){
     return VectorSingle(0.0f);
 }
 
-void GetSimplexWitnessPoints(in Simplex s, mut VectorSingle outA, mut VectorSingle outB){
+void GetSimplexWitnessPoints(const Simplex s, mut VectorSingle outA, mut VectorSingle outB){
     if(s.count == 1u){
         outA = s.v[0u].wA();
         outB = s.v[0u].wB();
@@ -485,7 +485,7 @@ void GetSimplexWitnessPoints(in Simplex s, mut VectorSingle outA, mut VectorSing
     outB = outA;
 }
 
-void ApplySimplexSlotSolution(mut Simplex s, in Array<u32, 4u> slots, in Array<f32, 4u> weights, in u32 count){
+void ApplySimplexSlotSolution(mut Simplex s, const Array<u32, 4u> slots, const Array<f32, 4u> weights, const u32 count){
     Array<SimplexVertex, 4u> prev = s.v;
     for(u32 k = 0u; k < count; ++k){
         s.v[k] = prev[slots[k]];
@@ -522,14 +522,14 @@ void SolveSimplex4(mut Simplex s){
 }
 
 DistanceOutput ShapeDistanceCoreWithSimplexViews(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in b8 applyTransforms,
-    in b8 useRadii,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const b8 applyTransforms,
+    const b8 useRadii,
     mut SimplexCache cache,
     mut Simplex outSimplex
 ){
@@ -725,13 +725,13 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
 }
 
 DistanceOutput ShapeDistanceWithSimplexViews(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in b8 useRadii,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const b8 useRadii,
     mut SimplexCache cache,
     mut Simplex outSimplex
 ){
@@ -739,13 +739,13 @@ DistanceOutput ShapeDistanceWithSimplexViews(
 }
 
 DistanceOutput ShapeDistanceProxyViews(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in b8 useRadii,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const b8 useRadii,
     mut SimplexCache cache
 ){
     Simplex unusedSimplex;
@@ -753,9 +753,9 @@ DistanceOutput ShapeDistanceProxyViews(
 }
 
 DistanceOutput ShapeDistanceLocalWithSimplexViews(
-    in ShapeProxyView proxyA,
-    in ShapeProxyView proxyB,
-    in b8 useRadii,
+    const ShapeProxyView proxyA,
+    const ShapeProxyView proxyB,
+    const b8 useRadii,
     mut SimplexCache cache,
     mut Simplex outSimplex
 ){
@@ -765,16 +765,16 @@ DistanceOutput ShapeDistanceLocalWithSimplexViews(
 }
 
 DistanceOutput ShapeDistanceLocalProxyViews(
-    in ShapeProxyView proxyA,
-    in ShapeProxyView proxyB,
-    in b8 useRadii,
+    const ShapeProxyView proxyA,
+    const ShapeProxyView proxyB,
+    const b8 useRadii,
     mut SimplexCache cache
 ){
     Simplex unusedSimplex;
     return ShapeDistanceLocalWithSimplexViews(proxyA, proxyB, useRadii, cache, unusedSimplex);
 }
 
-DistanceOutput ShapeDistance(in DistanceInput input, mut SimplexCache cache){
+DistanceOutput ShapeDistance(const DistanceInput input, mut SimplexCache cache){
     return ShapeDistanceProxyViews(
         MakeShapeProxyView(input.proxyA),
         VectorSingle(input.transformA.position),

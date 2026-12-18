@@ -29,25 +29,25 @@ extern class PathComponent{
 extern void NextComponent(mut PathComponent cursor);
 
 [cpp_name("::NWB::Tests::GlobalCases::OwnedComponent")]
-extern MeasuredPath OwnedComponent(in PathComponent cursor);
+extern MeasuredPath OwnedComponent(const PathComponent cursor);
 
 [cpp_name("::NWB::Tests::GlobalCases::SameComponent")]
-extern b8 SameComponent(in PathComponent lhs, in PathComponent rhs);
+extern b8 SameComponent(const PathComponent lhs, const PathComponent rhs);
 
 [cpp_name("::NWB::Tests::GlobalCases::AppendPathText")]
-extern void AppendPathText(mut MeasuredPath path, in PlatformStringView text);
+extern void AppendPathText(mut MeasuredPath path, const PlatformStringView text);
 
 [cpp_name("::NWB::Tests::GlobalCases::AppendSubpath")]
-extern void AppendSubpath(mut MeasuredPath path, in PlatformStringView text);
+extern void AppendSubpath(mut MeasuredPath path, const PlatformStringView text);
 
 [cpp_name("::NWB::Tests::GlobalCases::OversizedBinarySource")]
 extern class OversizedBinarySource;
 
 [cpp_name("::NWB::Tests::GlobalCases::CreateTestHardLink")]
-extern b8 CreateTestHardLink(in Path target, in Path linkPath);
+extern b8 CreateTestHardLink(const Path target, const Path linkPath);
 
 [cpp_name("::NWB::Tests::GlobalCases::CreateTestSymlink")]
-extern i32 CreateTestSymlink(in auto target, in Path linkPath);
+extern i32 CreateTestSymlink(const auto target, const Path linkPath);
 
 [cpp_name("::NWB::Tests::GlobalCases::ChildPoll")]
 extern class ChildPoll{
@@ -56,10 +56,10 @@ extern class ChildPoll{
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::PollChild")]
-extern ChildPoll PollChild(in i64 pid);
+extern ChildPoll PollChild(const i64 pid);
 
 [cpp_name("::NWB::Tests::GlobalCases::RetireTestChild")]
-extern void RetireTestChild(in i64 pid);
+extern void RetireTestChild(const i64 pid);
 
 [cpp_name("::NWB::Tests::GlobalCases::ProcessMilliseconds")]
 extern Expected<u64, ErrorCondition> ProcessMilliseconds();
@@ -71,26 +71,26 @@ extern const u64 s_MaxChildPid;
 extern class ProcessIdFunction;
 
 [cpp_name("::NWB::Tests::GlobalCases::CallProcessId")]
-extern u32 CallProcessId(in ProcessIdFunction function);
+extern u32 CallProcessId(const ProcessIdFunction function);
 
 [cpp_name("::NWB::Tests::GlobalCases::OpenTestLibrary")]
-extern Expected<void, SharedLibraryFailure> OpenTestLibrary(mut SharedLibrary library, mut HeapStorage storage, in PlatformStringView name);
+extern Expected<void, SharedLibraryFailure> OpenTestLibrary(mut SharedLibrary library, mut HeapStorage storage, const PlatformStringView name);
 
 [cpp_name("::NWB::Tests::GlobalCases::ResolveProcessId")]
-extern Expected<ProcessIdFunction, SharedLibraryFailure> ResolveProcessId(mut SharedLibrary library, mut HeapStorage storage, in StringView name);
+extern Expected<ProcessIdFunction, SharedLibraryFailure> ResolveProcessId(mut SharedLibrary library, mut HeapStorage storage, const StringView name);
 
 
 [cpp_name("::NWB::Tests::GlobalCases::ThrowCaptureError")]
-extern void ThrowCaptureError(in auto message);
+extern void ThrowCaptureError(const auto message);
 
 [cpp_name("::NWB::Tests::GlobalCases::CreateStagedFile")]
-extern Expected<void, ErrorCode> CreateStagedFile(in Path path, in Span<u8> bytes, mut b8 created);
+extern Expected<void, ErrorCode> CreateStagedFile(const Path path, const Span<u8> bytes, mut b8 created);
 
 [cpp_name("::NWB::Tests::GlobalCases::ReserveStagedPath")]
-extern Expected<Path, ErrorCode> ReserveStagedPath(in Path path);
+extern Expected<Path, ErrorCode> ReserveStagedPath(const Path path);
 
 [cpp_header("<global/filesystem/file_staging.h>"), cpp_name("::GlobalFilesystemStagingDetail::AcceptPreCommitValidation")]
-extern b8 AcceptPreCommitValidation(in StagedFilePairResult check, mut StagedFilePairResult state);
+extern b8 AcceptPreCommitValidation(const StagedFilePairResult check, mut StagedFilePairResult state);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

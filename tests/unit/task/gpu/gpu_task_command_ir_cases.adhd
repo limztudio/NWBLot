@@ -62,21 +62,21 @@ class GpuCmdIrOwnerReleaseProbe : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuSubmissionPacketId GpuCmdIr_MakePacketId(in u64 generation, in u32 index){
+GpuSubmissionPacketId GpuCmdIr_MakePacketId(const u64 generation, const u32 index){
     GpuSubmissionPacketId id = GpuSubmissionPacketId();
     id.generation = generation;
     id.index = index;
     return id;
 }
 
-GpuGraphPipelineId GpuCmdIr_MakePipelineId(in u64 generation, in u32 index){
+GpuGraphPipelineId GpuCmdIr_MakePipelineId(const u64 generation, const u32 index){
     GpuGraphPipelineId id = GpuGraphPipelineId();
     id.generation = generation;
     id.index = index;
     return id;
 }
 
-GpuUploadBlobId GpuCmdIr_MakeBlobId(in u64 generation, in u32 index){
+GpuUploadBlobId GpuCmdIr_MakeBlobId(const u64 generation, const u32 index){
     GpuUploadBlobId id = GpuUploadBlobId();
     id.generation = generation;
     id.index = index;
@@ -302,9 +302,9 @@ void VerifyGpuCmdIr_DrawWithoutHeapBindingRejectsWholePacket(){
     Array<b8, 2> boolCases = Array<b8, 2>();
     boolCases[0u] = false;
     boolCases[1u] = true;
-    for(in b8 vertical : boolCases){
-        for(in b8 overLimit : boolCases){
-            for(in b8 explicitScissor : boolCases){
+    for(const b8 vertical : boolCases){
+        for(const b8 overLimit : boolCases){
+            for(const b8 explicitScissor : boolCases){
                 GpuCommandIrRasterStateDesc boundary = state;
                 f32 maximum = 2147483520.0f;
                 if(overLimit)
@@ -513,7 +513,7 @@ void VerifyGpuCmdIr_EmptyAndExhaustedStreamsReportEndWithoutProducingARecord(){
     EXPECT_EQ(reader.validation().recordIndex, 4u);
 }
 
-void GpuCmdIr_AssertHeaderError(in GraphicsBytes corruptedBytes, in GpuCommandIrStreamValidationError expectedError){
+void GpuCmdIr_AssertHeaderError(const GraphicsBytes corruptedBytes, const GpuCommandIrStreamValidationError expectedError){
     const GpuCommandIrStreamValidationResult result = ValidateGpuCommandIrStream(MakeGraphicsByteView(corruptedBytes));
     EXPECT_EQ(result.error, expectedError);
     EXPECT_TRUE(result.complete);
@@ -588,10 +588,10 @@ void VerifyGpuCmdIr_RejectsMalformedHeadersBeforeReadingRecords(){
 }
 
 void GpuCmdIr_AssertRecordError(
-    in GraphicsBytes corruptedBytes,
-    in usize validPrefixCount,
-    in usize expectedByteOffset,
-    in GpuCommandIrStreamValidationError expectedError
+    const GraphicsBytes corruptedBytes,
+    const usize validPrefixCount,
+    const usize expectedByteOffset,
+    const GpuCommandIrStreamValidationError expectedError
 ){
     GpuCommandIrStreamReader reader = GpuCommandIrStreamReader(MakeGraphicsByteView(corruptedBytes));
     for(usize recordIndex = 0u; recordIndex < validPrefixCount; ++recordIndex)
@@ -835,7 +835,7 @@ void VerifyGpuCmdIr_PreflightsTheWholeStreamAgainstTheCompiledPacketBeforeLoweri
     EXPECT_EQ(malformed.streamValidation.error, GpuCommandIrStreamValidationError::TruncatedStreamHeader);
 }
 
-b8 GpuCmdIr_AppendMixedRecords(mut GpuCommandIrCapture capture, in usize begin, in usize end){
+b8 GpuCmdIr_AppendMixedRecords(mut GpuCommandIrCapture capture, const usize begin, const usize end){
     for(usize index = begin; index < end; ++index){
         const GpuTaskId task = MakeGpuTaskId(s_CommandIrTask.generation, cast<u32>(index));
         const GpuSubmissionPacketId packet = GpuCmdIr_MakePacketId(s_CommandIrPacket.generation, cast<u32>(index / 64u));
@@ -850,7 +850,7 @@ b8 GpuCmdIr_AppendMixedRecords(mut GpuCommandIrCapture capture, in usize begin, 
     return true;
 }
 
-void GpuCmdIr_VerifyMixedRecords(in GpuCommandIrCapture capture, in usize count){
+void GpuCmdIr_VerifyMixedRecords(const GpuCommandIrCapture capture, const usize count){
     ASSERT_EQ(capture.recordCount(), count);
     GpuCommandIrStreamReader reader = GpuCommandIrStreamReader(capture.commandBytes());
     EXPECT_EQ(reader.recordCount(), count);
@@ -993,7 +993,7 @@ void VerifyGpuCmdIr_CapturesBorrowedCommandBytesAcrossGrowthForUploadAndPushCons
     Array<b8, 2> pushConstantModes = Array<b8, 2>();
     pushConstantModes[0u] = false;
     pushConstantModes[1u] = true;
-    for(in b8 pushConstants : pushConstantModes){
+    for(const b8 pushConstants : pushConstantModes){
         GpuCommandIrCapture capture = GpuCommandIrCapture(testArena.arena);
         const BinaryByteView commands = capture.commandBytes();
         ASSERT_EQ(commands.size(), s_GpuCmdIrStreamHeaderBytes);
@@ -1150,7 +1150,7 @@ void VerifyGpuCmdIr_RejectedInputsAndForeignOrStaleCheckpointsPreserveAcceptedBy
     EXPECT_TRUE(ValidateGpuCommandIrStream(before.value().bytes()).valid());
 }
 
-b8 GpuCmdIr_CaptureTwoUploads(in BinaryByteView bufferBytes, in BinaryByteView textureBytes, mut GpuCommandIrCapture capture){
+b8 GpuCmdIr_CaptureTwoUploads(const BinaryByteView bufferBytes, const BinaryByteView textureBytes, mut GpuCommandIrCapture capture){
     const GpuUploadBlobId bufferBlob = GpuCmdIr_MakeBlobId(s_CommandIrTask.generation, 7u);
     const GpuUploadBlobId textureBlob = GpuCmdIr_MakeBlobId(s_CommandIrTask.generation, 8u);
     TextureSlice slice = TextureSlice();

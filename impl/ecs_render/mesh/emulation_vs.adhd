@@ -24,7 +24,7 @@ class NwbMeshEmulationVertexInput{
 
 [gpu_pipeline]
 class MeshEmulationVertexPipeline{
-    public NwbMeshRasterVertex vertex(in NwbMeshEmulationVertexInput input){
+    public NwbMeshRasterVertex vertex(const NwbMeshEmulationVertexInput input){
         return NwbMeshBuildRasterVertex(
             VectorSingle(input.position),
             VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),

@@ -17,13 +17,13 @@ void ResidentContactClearKernel(
     out GpuBuffer<u32> colorIndirect,
     out GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
     out GpuBuffer<GpuPhysicsWarmCacheEntry> warmNext,
-    in GpuBuffer<GpuPhysicsBroadphaseCounters> bpCounters,
-    in u32 residentBodyCount,
-    in u32 warmTableCapacity,
-    in u32 jointCount,
-    in u32 maxPairs,
-    in u32 prevWarmGen,
-    in u32 curWarmGen
+    const GpuBuffer<GpuPhysicsBroadphaseCounters> bpCounters,
+    const u32 residentBodyCount,
+    const u32 warmTableCapacity,
+    const u32 jointCount,
+    const u32 maxPairs,
+    const u32 prevWarmGen,
+    const u32 curWarmGen
 ){
     const u32 tid = GpuIndex();
     if(tid == 0u){
@@ -83,20 +83,20 @@ void ResidentContactClearKernel(
 class ResidentContactBuildPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 residentBodyCount,
-        in u32 flags,
-        in u32 maxPairs,
-        in u32 maxEvents,
-        in u32 warmTableCapacity,
-        in f32 deltaTime,
-        in f32 contactDampingRatio,
-        in f32 contactHertz,
-        in GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
-        in GpuBuffer<GpuPhysicsBroadphaseCounters> bpCounters,
-        in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-        in GpuBuffer<GpuPhysicsBodySim> bodySims,
-        in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-        in GpuBuffer<GpuPhysicsWarmCacheEntry> warmPrev,
+        const u32 residentBodyCount,
+        const u32 flags,
+        const u32 maxPairs,
+        const u32 maxEvents,
+        const u32 warmTableCapacity,
+        const f32 deltaTime,
+        const f32 contactDampingRatio,
+        const f32 contactHertz,
+        const GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
+        const GpuBuffer<GpuPhysicsBroadphaseCounters> bpCounters,
+        const GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+        const GpuBuffer<GpuPhysicsBodySim> bodySims,
+        const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+        const GpuBuffer<GpuPhysicsWarmCacheEntry> warmPrev,
         mut GpuRWRawBuffer prepCounters,
         mut GpuRWRawBuffer bodyMaskWake,
         out GpuBuffer<GpuPhysicsContactConstraint> rawConstraints,
@@ -596,9 +596,9 @@ void ResidentContactPrefixColorsKernel(
     mut GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     mut GpuBuffer<u32> colorMeta,
     out GpuBuffer<u32> colorIndirect,
-    in u32 residentBodyCount,
-    in u32 maxConstraints,
-    in u32 jointCount
+    const u32 residentBodyCount,
+    const u32 maxConstraints,
+    const u32 jointCount
 ){
     const u32 tid = GpuIndex();
     if(tid != 0u)

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TextSliceContainsTab(in StringView text, in usize byteBegin, in usize byteEnd){
+b8 TextSliceContainsTab(const StringView text, const usize byteBegin, const usize byteEnd){
     for(usize i = byteBegin; i < byteEnd; ++i){
         if(text[i] == '\t')
             return true;
@@ -18,8 +18,8 @@ b8 TextSliceContainsTab(in StringView text, in usize byteBegin, in usize byteEnd
 }
 
 void ResolveNextTextLineRange(
-    in StringView text,
-    in usize byteBegin,
+    const StringView text,
+    const usize byteBegin,
     mut usize outByteEnd,
     mut usize outBreakEnd
 ){
@@ -38,16 +38,16 @@ void ResolveNextTextLineRange(
 }
 
 Expected<TextLine> TryBuildInitialTextLine(
-    in usize byteBegin,
-    in usize byteEnd,
-    in usize breakEnd,
-    in usize firstGlyph,
-    in usize glyphCount,
-    in usize firstCluster,
-    in f32 top,
-    in FontMetrics metrics,
-    in f32 lineHeightMultiplier,
-    in f32 lineHeightOverride
+    const usize byteBegin,
+    const usize byteEnd,
+    const usize breakEnd,
+    const usize firstGlyph,
+    const usize glyphCount,
+    const usize firstCluster,
+    const f32 top,
+    const FontMetrics metrics,
+    const f32 lineHeightMultiplier,
+    const f32 lineHeightOverride
 ){
     const f64 baseHeight = (cast<f64>(metrics.ascender) + cast<f64>(metrics.descender)) + cast<f64>(metrics.lineGap);
     f64 targetHeight = baseHeight * cast<f64>(lineHeightMultiplier);
@@ -70,11 +70,11 @@ Expected<TextLine> TryBuildInitialTextLine(
 }
 
 Expected<Point> TryAdvanceTextGlyphPosition(
-    in f32 baseline,
-    in Point offset,
-    in Point advance,
-    in Rect ink,
-    in GlyphCoverageBounds coverage,
+    const f32 baseline,
+    const Point offset,
+    const Point advance,
+    const Rect ink,
+    const GlyphCoverageBounds coverage,
     mut f32 inOutPen,
     mut VectorDouble inOutInkBounds,
     mut b8 inOutHasInk
@@ -93,15 +93,15 @@ Expected<Point> TryAdvanceTextGlyphPosition(
 }
 
 TextCluster MakeTextCluster(
-    in u32 lineByteBegin,
-    in u32 glyphByteBegin,
-    in u32 glyphByteEnd,
-    in u32 firstGlyph,
-    in u32 glyphCount,
-    in u32 lineIndex,
-    in TextDirection direction,
-    in f32 clusterLeft,
-    in f32 pen
+    const u32 lineByteBegin,
+    const u32 glyphByteBegin,
+    const u32 glyphByteEnd,
+    const u32 firstGlyph,
+    const u32 glyphCount,
+    const u32 lineIndex,
+    const TextDirection direction,
+    const f32 clusterLeft,
+    const f32 pen
 ){
     TextCluster cluster;
     cluster.byteBegin = lineByteBegin + glyphByteBegin;
@@ -120,7 +120,7 @@ TextCluster MakeTextCluster(
     return cluster;
 }
 
-VectorDouble ComputeInitialMeasuredTextBounds(in Point logical, in Rect ink){
+VectorDouble ComputeInitialMeasuredTextBounds(const Point logical, const Rect ink){
     const VectorDouble inkOrigin(cast<f64>(ink.x), cast<f64>(ink.y), cast<f64>(ink.x), cast<f64>(ink.y));
     const VectorDouble inkEnd = inkOrigin + VectorDouble(cast<f64>(ink.width), cast<f64>(ink.height), cast<f64>(ink.width), cast<f64>(ink.height));
     const VectorDouble minXY = Min(VectorDouble(0.0, 0.0, 0.0, 0.0), inkOrigin);
@@ -128,7 +128,7 @@ VectorDouble ComputeInitialMeasuredTextBounds(in Point logical, in Rect ink){
     return VectorDouble(minXY.x, minXY.y, maxXY.x, maxXY.y);
 }
 
-void ExpandMeasuredTextBoundsWithSdfSupport(in VectorDouble support, mut VectorDouble inOutBounds){
+void ExpandMeasuredTextBoundsWithSdfSupport(const VectorDouble support, mut VectorDouble inOutBounds){
     if(support.z <= 0.0 || support.w <= 0.0)
         return;
     const VectorDouble first(support.x, support.y, support.x, support.y);
@@ -139,10 +139,10 @@ void ExpandMeasuredTextBoundsWithSdfSupport(in VectorDouble support, mut VectorD
 }
 
 void ExpandMeasuredTextBoundsWithRaster(
-    in Point glyphPosition,
-    in Rect raster,
-    in f32 rasterScale,
-    in DisplayMetrics display,
+    const Point glyphPosition,
+    const Rect raster,
+    const f32 rasterScale,
+    const DisplayMetrics display,
     mut VectorDouble inOutBounds
 ){
     if(raster.width <= 0.0f || raster.height <= 0.0f)
@@ -168,11 +168,11 @@ class ShapedBidiLineRun<TFace>{
 }
 
 b8 PlaceShapedRunClustersInto<TFace>(
-    in u32 originByte,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
-    in TextDirection direction,
-    in f32 baseline,
-    in u32 lineIndex,
+    const u32 originByte,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const TextDirection direction,
+    const f32 baseline,
+    const u32 lineIndex,
     mut f32 inOutPen,
     mut Vector<PlacedGlyphRecord<TFace>> inOutGlyphs,
     mut Vector<TextCluster> inOutClusters,
@@ -227,8 +227,8 @@ b8 PlaceShapedRunClustersInto<TFace>(
 }
 
 TextLayoutStatus FinalizePlacedShapedLine(
-    in f32 pen,
-    in usize clusterCount,
+    const f32 pen,
+    const usize clusterCount,
     mut TextLine line,
     mut Vector<TextLine> inOutLines,
     mut Point inOutMeasure
@@ -244,15 +244,15 @@ TextLayoutStatus FinalizePlacedShapedLine(
 }
 
 TextLayoutStatus PlaceValidatedShapedLineInto<TFace>(
-    in usize byteBegin,
-    in usize byteEnd,
-    in usize breakEnd,
-    in usize glyphByteOrigin,
-    in FontMetrics runMetrics,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
-    in TextDirection direction,
-    in f32 lineHeightMultiplier,
-    in f32 lineHeightOverride,
+    const usize byteBegin,
+    const usize byteEnd,
+    const usize breakEnd,
+    const usize glyphByteOrigin,
+    const FontMetrics runMetrics,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const TextDirection direction,
+    const f32 lineHeightMultiplier,
+    const f32 lineHeightOverride,
     mut Vector<PlacedGlyphRecord<TFace>> inOutGlyphs,
     mut Vector<TextCluster> inOutClusters,
     mut Vector<TextLine> inOutLines,
@@ -293,15 +293,15 @@ TextLayoutStatus PlaceValidatedShapedLineInto<TFace>(
 }
 
 TextLayoutStatus PlaceShapedLineInto<TFace>(
-    in usize byteBegin,
-    in usize byteEnd,
-    in usize breakEnd,
-    in FontMetrics runMetrics,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
-    in StringView lineText,
-    in TextDirection direction,
-    in f32 lineHeightMultiplier,
-    in f32 lineHeightOverride,
+    const usize byteBegin,
+    const usize byteEnd,
+    const usize breakEnd,
+    const FontMetrics runMetrics,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const StringView lineText,
+    const TextDirection direction,
+    const f32 lineHeightMultiplier,
+    const f32 lineHeightOverride,
     mut Vector<PlacedGlyphRecord<TFace>> inOutGlyphs,
     mut Vector<TextCluster> inOutClusters,
     mut Vector<TextLine> inOutLines,
@@ -331,12 +331,12 @@ TextLayoutStatus PlaceShapedLineInto<TFace>(
 }
 
 TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
-    in usize byteBegin,
-    in usize byteEnd,
-    in usize breakEnd,
-    in Span<ShapedBidiLineRun<TFace>> runs,
-    in f32 lineHeightMultiplier,
-    in f32 lineHeightOverride,
+    const usize byteBegin,
+    const usize byteEnd,
+    const usize breakEnd,
+    const Span<ShapedBidiLineRun<TFace>> runs,
+    const f32 lineHeightMultiplier,
+    const f32 lineHeightOverride,
     mut Vector<PlacedGlyphRecord<TFace>> inOutGlyphs,
     mut Vector<TextCluster> inOutClusters,
     mut Vector<TextLine> inOutLines,
@@ -348,7 +348,7 @@ TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
         return TextLayoutStatus::FontFailure;
     FontMetrics mergedMetrics = runs[0u].metrics;
     usize totalGlyphs = 0u;
-    for(in ShapedBidiLineRun<TFace> run : runs){
+    for(const ShapedBidiLineRun<TFace> run : runs){
         if(!ValidateShapedRun(run.metrics, run.glyphs, run.runText, run.direction))
             return TextLayoutStatus::FontFailure;
         mergedMetrics = MaxFontMetrics(mergedMetrics, run.metrics);
@@ -370,7 +370,7 @@ TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
         return TextLayoutStatus::InvalidParameters;
     TextLine line = lineResult.value();
     f32 pen = 0.0f;
-    for(in ShapedBidiLineRun<TFace> run : runs){
+    for(const ShapedBidiLineRun<TFace> run : runs){
         if(!PlaceShapedRunClustersInto<TFace>(
             run.runByteOffset,
             run.glyphs,
@@ -388,11 +388,11 @@ TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
     return FinalizePlacedShapedLine(pen, inOutClusters.size(), line, inOutLines, inOutMeasure);
 }
 
-Rect StoreTextLayoutInkBounds(in VectorDouble inkBounds){
+Rect StoreTextLayoutInkBounds(const VectorDouble inkBounds){
     return Rect(cast<f32>(inkBounds.x), cast<f32>(inkBounds.y), cast<f32>(inkBounds.z), cast<f32>(inkBounds.w));
 }
 
-f32 SumShapedGlyphRangeWidth<TFace>(in Span<ShapedGlyphRecord<TFace>> runGlyphs, in usize first, in usize last){
+f32 SumShapedGlyphRangeWidth<TFace>(const Span<ShapedGlyphRecord<TFace>> runGlyphs, const usize first, const usize last){
     f32 width = 0.0f;
     for(usize i = first; i < last; ++i)
         width += runGlyphs[i].advance.x;
@@ -400,12 +400,12 @@ f32 SumShapedGlyphRangeWidth<TFace>(in Span<ShapedGlyphRecord<TFace>> runGlyphs,
 }
 
 b8 AccumulateWrappedGlyphCluster<TFace>(
-    in StringView fullText,
-    in usize segBegin,
-    in ShapeRequest request,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
-    in usize cFirst,
-    in usize cLast,
+    const StringView fullText,
+    const usize segBegin,
+    const ShapeRequest request,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const usize cFirst,
+    const usize cLast,
     mut f32 inOutAccumWidth,
     mut usize inOutFirstClusterEnd,
     mut usize outFitEnd,
@@ -428,12 +428,12 @@ b8 AccumulateWrappedGlyphCluster<TFace>(
 }
 
 b8 TryResolveNextWrappedTextSegment<TFace>(
-    in StringView fullText,
-    in usize segBegin,
-    in usize lineEnd,
-    in usize hardBreakEnd,
-    in ShapeRequest request,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const StringView fullText,
+    const usize segBegin,
+    const usize lineEnd,
+    const usize hardBreakEnd,
+    const ShapeRequest request,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
     mut usize outVisualEnd,
     mut usize outBreakEnd,
     mut usize outNextSegBegin
@@ -505,13 +505,13 @@ b8 TryResolveNextWrappedTextSegment<TFace>(
 }
 
 void ResolveNextWrappedSliceLtr<TFace>(
-    in StringView fullText,
-    in usize hardLineBegin,
-    in usize segBegin,
-    in usize lineEnd,
-    in usize hardBreakEnd,
-    in ShapeRequest request,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const StringView fullText,
+    const usize hardLineBegin,
+    const usize segBegin,
+    const usize lineEnd,
+    const usize hardBreakEnd,
+    const ShapeRequest request,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
     mut usize inOutGlyphCursor,
     mut usize outLineGlyphBegin,
     mut usize outLineGlyphEnd,
@@ -615,13 +615,13 @@ void ResolveNextWrappedSliceLtr<TFace>(
 }
 
 void ResolveNextWrappedRangeRtl<TFace>(
-    in StringView fullText,
-    in usize hardLineBegin,
-    in usize segBegin,
-    in usize lineEnd,
-    in usize hardBreakEnd,
-    in ShapeRequest request,
-    in Span<ShapedGlyphRecord<TFace>> runGlyphs,
+    const StringView fullText,
+    const usize hardLineBegin,
+    const usize segBegin,
+    const usize lineEnd,
+    const usize hardBreakEnd,
+    const ShapeRequest request,
+    const Span<ShapedGlyphRecord<TFace>> runGlyphs,
     mut usize inOutGlyphCursor,
     mut usize outVisualEnd,
     mut usize outBreakEnd,
@@ -725,8 +725,8 @@ void ResolveNextWrappedRangeRtl<TFace>(
 }
 
 void ApplyTextLayoutAlignment<TFace>(
-    in TextAlignment alignment,
-    in Point measure,
+    const TextAlignment alignment,
+    const Point measure,
     mut Vector<TextLine> lines,
     mut Vector<PlacedGlyphRecord<TFace>> glyphs,
     mut Vector<TextCluster> clusters,
@@ -745,7 +745,7 @@ void ApplyTextLayoutAlignment<TFace>(
         if(dx == 0.0f)
             continue;
         anyShifted = true;
-        in TextLine line = lines[lineIndex];
+        const TextLine line = lines[lineIndex];
         const usize gEnd = cast<usize>(line.firstGlyph) + cast<usize>(line.glyphCount);
         for(usize g = cast<usize>(line.firstGlyph); g < gEnd; ++g){
             mut PlacedGlyphRecord<TFace> placed = glyphs[g];
@@ -763,7 +763,7 @@ void ApplyTextLayoutAlignment<TFace>(
     VectorDouble inkBounds = VectorDoubleZero();
     b8 hasInk = false;
     for(usize g = 0u; g < glyphs.size(); ++g){
-        in PlacedGlyphRecord<TFace> placed = glyphs[g];
+        const PlacedGlyphRecord<TFace> placed = glyphs[g];
         VectorDouble translated(0.0);
         if(TryTranslateTextInk(placed.position, placed.ink, translated))
             TryIncludeTextInk(translated, inkBounds, hasInk);
@@ -773,7 +773,7 @@ void ApplyTextLayoutAlignment<TFace>(
 }
 
 TextLayoutStatus SetLabelTextRequest(
-    in ShapeRequest request,
+    const ShapeRequest request,
     mut String inOutText,
     mut String inOutLanguage,
     mut f32 inOutFontSize,

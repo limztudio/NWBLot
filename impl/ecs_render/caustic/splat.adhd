@@ -19,7 +19,7 @@ const f32 s_CausticSplatRejectMinDistance = 0.05f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCausticAccumulate(mut GpuRWTexture2DArray<u32> accumulator, in u32 width, in u32 height, in i32x2u pixel, in u32 channel, in u32 value){
+void NwbCausticAccumulate(mut GpuRWTexture2DArray<u32> accumulator, const u32 width, const u32 height, const i32x2u pixel, const u32 channel, const u32 value){
     if(value == 0u)
         return;
     if(pixel.x < 0 || pixel.y < 0 || pixel.x >= cast<i32>(width) || pixel.y >= cast<i32>(height))
@@ -28,13 +28,13 @@ void NwbCausticAccumulate(mut GpuRWTexture2DArray<u32> accumulator, in u32 width
 }
 
 void NwbCausticSplatWrite(
-    in MatrixSingle worldToClip,
-    in u32 width,
-    in u32 height,
-    in GpuTexture2D<f32x4> depthTex,
-    in GpuTexture2D<f32x4> worldPositionTex,
-    in VectorSingle worldPos,
-    in VectorHalf flux,
+    const MatrixSingle worldToClip,
+    const u32 width,
+    const u32 height,
+    const GpuTexture2D<f32x4> depthTex,
+    const GpuTexture2D<f32x4> worldPositionTex,
+    const VectorSingle worldPos,
+    const VectorHalf flux,
     mut GpuRWTexture2DArray<u32> accumulator
 ){
     const VectorSingle worldPos3 = VectorSingle(worldPos.xyz, 0.0f);

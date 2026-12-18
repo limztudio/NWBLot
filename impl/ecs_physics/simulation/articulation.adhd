@@ -75,7 +75,7 @@ class MjcfBodyInertiaAccum{
     public SymMat3 inertiaOriginSum;
 }
 
-VectorSingle QuatFromMjcfTagAttributes(in StringView tag, in f32 angleScale){
+VectorSingle QuatFromMjcfTagAttributes(const StringView tag, const f32 angleScale){
     StringView vs = "";
     if(UrdfExtractAttributeValue(tag, "quat", vs)){
         Array<f32, 6u> qv;
@@ -101,10 +101,10 @@ VectorSingle QuatFromMjcfTagAttributes(in StringView tag, in f32 angleScale){
 
 void MjcfAccumulateSteinerInertia(
     mut SymMat3 accumI,
-    in SymMat3 localI,
-    in VectorSingle offsetPos,
-    in f32 mass,
-    in f32 sign
+    const SymMat3 localI,
+    const VectorSingle offsetPos,
+    const f32 mass,
+    const f32 sign
 ){
     const f32 x = offsetPos.x;
     const f32 y = offsetPos.y;
@@ -119,8 +119,8 @@ void MjcfAccumulateSteinerInertia(
 }
 
 void MjcfComputeGeomMassAndDiagInertia(
-    in ArticulationImportedGeom g,
-    in StringView tag,
+    const ArticulationImportedGeom g,
+    const StringView tag,
     mut f32 outMass,
     mut SymMat3 outDiagI
 ){
@@ -222,7 +222,7 @@ void MjcfComputeGeomMassAndDiagInertia(
     outDiagI = SymMat3(diag.x, 0.0f, 0.0f, diag.y, 0.0f, diag.z);
 }
 
-f32 MjcfParseSolrefCompliance(in StringView tag){
+f32 MjcfParseSolrefCompliance(const StringView tag){
     StringView sr = "";
     if(!UrdfExtractAttributeValue(tag, "solref", sr)){
         if(!UrdfExtractAttributeValue(tag, "solreflimit", sr))
@@ -235,7 +235,7 @@ f32 MjcfParseSolrefCompliance(in StringView tag){
     return 0.0f;
 }
 
-usize MjcfFindLinkByBodyName(in Vector<StringView> bodyNames, in StringView targetName){
+usize MjcfFindLinkByBodyName(const Vector<StringView> bodyNames, const StringView targetName){
     if(targetName.empty())
         return s_NullIndex;
     for(usize i = 0u; i < bodyNames.size(); ++i){
@@ -245,7 +245,7 @@ usize MjcfFindLinkByBodyName(in Vector<StringView> bodyNames, in StringView targ
     return s_NullIndex;
 }
 
-usize MjcfFindNamedJoint(in Vector<MjcfNamedJoint> namedJoints, in StringView targetName){
+usize MjcfFindNamedJoint(const Vector<MjcfNamedJoint> namedJoints, const StringView targetName){
     if(targetName.empty())
         return s_NullIndex;
     for(usize i = 0u; i < namedJoints.size(); ++i){
@@ -256,7 +256,7 @@ usize MjcfFindNamedJoint(in Vector<MjcfNamedJoint> namedJoints, in StringView ta
 }
 
 b8 ParseMjcfArticulation(
-    in StringView mjcfXml,
+    const StringView mjcfXml,
     mut ArticulationImportResult outResult
 ){
     outResult.links.clear();
@@ -999,7 +999,7 @@ b8 ParseMjcfArticulation(
         return false;
 
     for(usize bi = 0u; bi < outResult.links.size(); ++bi){
-        in MjcfBodyInertiaAccum accum = bodyInertias[bi];
+        const MjcfBodyInertiaAccum accum = bodyInertias[bi];
         if(!accum.hasExplicitInertial && accum.massSum > 1.0e-5f){
             mut ArticulationLinkDef d = outResult.links[bi];
             const f32 mTotal = Max(1.0e-3f, accum.massSum);
@@ -1018,7 +1018,7 @@ b8 ParseMjcfArticulation(
     }
 
     for(usize ai = 0u; ai < actuatorRecords.size(); ++ai){
-        in MjcfActuatorRecord rec = actuatorRecords[ai];
+        const MjcfActuatorRecord rec = actuatorRecords[ai];
         const usize jIdx = MjcfFindNamedJoint(namedJoints, rec.jointName);
         if(jIdx == s_NullIndex)
             continue;
@@ -1048,7 +1048,7 @@ b8 ParseMjcfArticulation(
     }
 
     for(usize fti = 0u; fti < fixedTendonRecords.size(); ++fti){
-        in MjcfFixedTendonRecord ftr = fixedTendonRecords[fti];
+        const MjcfFixedTendonRecord ftr = fixedTendonRecords[fti];
         ArticulationTendonConstraint tc;
         tc.lowerLimit = ftr.lowerLimit;
         tc.upperLimit = ftr.upperLimit;
@@ -1067,7 +1067,7 @@ b8 ParseMjcfArticulation(
     }
 
     for(usize sti = 0u; sti < spatialTendonRecords.size(); ++sti){
-        in MjcfSpatialTendonRecord str = spatialTendonRecords[sti];
+        const MjcfSpatialTendonRecord str = spatialTendonRecords[sti];
         ArticulationSpatialTendon st;
         st.lowerLimit = str.lowerLimit;
         st.upperLimit = str.upperLimit;
@@ -1093,7 +1093,7 @@ b8 ParseMjcfArticulation(
     Vector<Transform3D> bindWorldXfs;
     bindWorldXfs.resize(outResult.links.size());
     for(usize li = 0u; li < outResult.links.size(); ++li){
-        in ArticulationLinkDef d = outResult.links[li];
+        const ArticulationLinkDef d = outResult.links[li];
         Transform3D pXf;
         if(li == 0u)
             pXf = outResult.rootTransform;
@@ -1103,7 +1103,7 @@ b8 ParseMjcfArticulation(
     }
 
     for(usize ei = 0u; ei < equalityRecords.size(); ++ei){
-        in MjcfEqualityRecord eq = equalityRecords[ei];
+        const MjcfEqualityRecord eq = equalityRecords[ei];
         if(eq.kind == 2u){
             const usize j1 = MjcfFindNamedJoint(namedJoints, eq.nameA);
             const usize j2 = MjcfFindNamedJoint(namedJoints, eq.nameB);
@@ -1157,8 +1157,8 @@ b8 ParseMjcfArticulation(
 }
 
 u32 AttachImportedArticulationProxyShapesWithMeshResolver(
-    in ArticulationImportResult imported,
-    in Optional<ArticulationMeshGeomResolverCallback> meshResolver,
+    const ArticulationImportResult imported,
+    const Optional<ArticulationMeshGeomResolverCallback> meshResolver,
     mut PhysicsWorld world,
     mut Articulation art
 ){
@@ -1182,7 +1182,7 @@ u32 AttachImportedArticulationProxyShapesWithMeshResolver(
     u32 attachedCount = 0u;
     const VectorSingle cylYToZ = QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), s_Pi * 0.5f);
     for(usize gi = 0u; gi < imported.collisionGeoms.size(); ++gi){
-        in ArticulationImportedGeom g = imported.collisionGeoms[gi];
+        const ArticulationImportedGeom g = imported.collisionGeoms[gi];
         if(cast<usize>(g.linkIndex) >= n)
             continue;
         const BodyId bId = art.linkDefs[g.linkIndex].proxyBodyId;

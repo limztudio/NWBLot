@@ -55,7 +55,7 @@ class ReflectionSceneContentStamp{
         this.trusted = false;
     }
 
-    public ReflectionSceneContentStamp(in u64 inGeometry, in u64 inMaterial, in u64 inLighting, in u64 inView, in b8 inTrusted){
+    public ReflectionSceneContentStamp(const u64 inGeometry, const u64 inMaterial, const u64 inLighting, const u64 inView, const b8 inTrusted){
         this.geometry = inGeometry;
         this.material = inMaterial;
         this.lighting = inLighting;
@@ -63,7 +63,7 @@ class ReflectionSceneContentStamp{
         this.trusted = inTrusted;
     }
 
-    public b8 matchesScene(in ReflectionSceneContentStamp other)const{
+    public b8 matchesScene(const ReflectionSceneContentStamp other)const{
         return this.geometry == other.geometry && this.material == other.material && this.lighting == other.lighting && this.trusted == other.trusted;
     }
 

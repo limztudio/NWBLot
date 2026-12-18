@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push, out f16 outAlpha){
+b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(const TProvider provider, const NwbMeshPixelInput input, const NwbAvboitDrawPushConstants push, out f16 outAlpha){
     outAlpha = 0.0h;
 
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);

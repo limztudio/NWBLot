@@ -9,17 +9,17 @@
 
 
 b8 EmitPaintPolylineJoinPreNormalized(
-    in PaintClipEntry clipEntry,
-    in Point currPt,
-    in f32 ux0,
-    in f32 uy0,
-    in f32 ux1,
-    in f32 uy1,
-    in f32 thickness0,
-    in f32 thickness1,
-    in PaintLineStyle style,
-    in f32 aaWidth,
-    in Color premultiplied,
+    const PaintClipEntry clipEntry,
+    const Point currPt,
+    const f32 ux0,
+    const f32 uy0,
+    const f32 ux1,
+    const f32 uy1,
+    const f32 thickness0,
+    const f32 thickness1,
+    const PaintLineStyle style,
+    const f32 aaWidth,
+    const Color premultiplied,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
@@ -162,29 +162,29 @@ b8 EmitPaintPolylineJoinPreNormalized(
 
 
 void ResolvePolylineValidEndpoints(
-    in Span<Point> points,
-    in Span<Point> transformedPoints,
-    in usize segCount,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 uniformScale,
-    in b8 uniformThicknessValid,
-    in f32 styleThickness,
+    const Span<Point> points,
+    const Span<Point> transformedPoints,
+    const usize segCount,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 uniformScale,
+    const b8 uniformThicknessValid,
+    const f32 styleThickness,
     mut usize outFirstValidSeg,
     mut usize outLastValidSeg
 ){
     outFirstValidSeg = segCount;
     outLastValidSeg = 0u;
     for(usize pi = 0u; pi < segCount; ++pi){
-        in Point pa = points[pi];
-        in Point pb = points[pi + 1u];
+        const Point pa = points[pi];
+        const Point pb = points[pi + 1u];
         const VectorSingle lDVec = VectorSingle(pb.x, pb.y, 0.0f, 0.0f) - VectorSingle(pa.x, pa.y, 0.0f, 0.0f);
         const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
         if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
             b8 segDrawable = true;
             if(hasTransform){
-                in Point ta = transformedPoints[pi];
-                in Point tb = transformedPoints[pi + 1u];
+                const Point ta = transformedPoints[pi];
+                const Point tb = transformedPoints[pi + 1u];
                 const VectorSingle tDVec = VectorSingle(tb.x, tb.y, 0.0f, 0.0f) - VectorSingle(ta.x, ta.y, 0.0f, 0.0f);
                 const VectorSingle tLenSqVec(LengthSq(tDVec.xy));
                 if(uniformScale){
@@ -208,15 +208,15 @@ void ResolvePolylineValidEndpoints(
     usize rev = segCount;
     while(rev > outFirstValidSeg + 1u){
         --rev;
-        in Point pa = points[rev];
-        in Point pb = points[rev + 1u];
+        const Point pa = points[rev];
+        const Point pb = points[rev + 1u];
         const VectorSingle lDVec = VectorSingle(pb.x, pb.y, 0.0f, 0.0f) - VectorSingle(pa.x, pa.y, 0.0f, 0.0f);
         const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
         if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
             b8 segDrawable = true;
             if(hasTransform){
-                in Point ta = transformedPoints[rev];
-                in Point tb = transformedPoints[rev + 1u];
+                const Point ta = transformedPoints[rev];
+                const Point tb = transformedPoints[rev + 1u];
                 const VectorSingle tDVec = VectorSingle(tb.x, tb.y, 0.0f, 0.0f) - VectorSingle(ta.x, ta.y, 0.0f, 0.0f);
                 const VectorSingle tLenSqVec(LengthSq(tDVec.xy));
                 if(uniformScale){
@@ -237,18 +237,18 @@ void ResolvePolylineValidEndpoints(
 }
 
 void EmitPaintPolylineCore(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<Point> points,
-    in b8 closed,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 uniformScale,
-    in f32 xfScale,
-    in PaintLineStyle style,
-    in f32 aaWidth,
-    in Color color,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<Point> points,
+    const b8 closed,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 uniformScale,
+    const f32 xfScale,
+    const PaintLineStyle style,
+    const f32 aaWidth,
+    const Color color,
+    const u32 layer,
     mut Vector<Point> transformedPointsScratch,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
@@ -286,8 +286,8 @@ void EmitPaintPolylineCore(
         const VectorSingle tyv(xf.ty);
         usize pi = 0u;
         while(pi + 2u <= points.size()){
-            in Point p0 = points[pi];
-            in Point p1 = points[pi + 1u];
+            const Point p0 = points[pi];
+            const Point p1 = points[pi + 1u];
             if(!IsFinite(VectorSingle(p0.x, p0.y, p1.x, p1.y)))
                 return;
             const VectorSingle pxVec(p0.x, p1.x, 0.0f, 0.0f);
@@ -301,7 +301,7 @@ void EmitPaintPolylineCore(
             pi += 2u;
         }
         while(pi < points.size()){
-            in Point p0 = points[pi];
+            const Point p0 = points[pi];
             if(!IsFinite(VectorSingle(p0.x, p0.y, 0.0f, 0.0f).xy))
                 return;
             const Point tp = ApplyPaintTransform(xf, p0);
@@ -376,8 +376,8 @@ void EmitPaintPolylineCore(
 
         usize nextIdx = 1u;
         for(usize si = 0u; si < segCount; ++si){
-            in Point la = points[si];
-            in Point lb = points[nextIdx];
+            const Point la = points[si];
+            const Point lb = points[nextIdx];
             const VectorSingle lDVec = VectorSingle(lb.x, lb.y, 0.0f, 0.0f) - VectorSingle(la.x, la.y, 0.0f, 0.0f);
             const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
             if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
@@ -595,8 +595,8 @@ void EmitPaintPolylineCore(
         b8 brokeEarly = false;
         usize nextIdx = 1u;
         for(usize si = 0u; si < segCount; ++si){
-            in Point la = points[si];
-            in Point lb = points[nextIdx];
+            const Point la = points[si];
+            const Point lb = points[nextIdx];
             const VectorSingle lDVec = VectorSingle(lb.x, lb.y, 0.0f, 0.0f) - VectorSingle(la.x, la.y, 0.0f, 0.0f);
             const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
             if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
@@ -671,14 +671,14 @@ void EmitPaintPolylineCore(
 }
 
 void EmitPaintPolyline(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<Point> points,
-    in b8 closed,
-    in PaintLineStyle style,
-    in f32 aaWidth,
-    in Color color,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<Point> points,
+    const b8 closed,
+    const PaintLineStyle style,
+    const f32 aaWidth,
+    const Color color,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -693,17 +693,17 @@ void EmitPaintPolyline(
 }
 
 void EmitPaintPolylineTransformed(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<Point> points,
-    in b8 closed,
-    in PaintTransform2D xf,
-    in b8 uniformScale,
-    in f32 xfScale,
-    in PaintLineStyle style,
-    in f32 aaWidth,
-    in Color color,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<Point> points,
+    const b8 closed,
+    const PaintTransform2D xf,
+    const b8 uniformScale,
+    const f32 xfScale,
+    const PaintLineStyle style,
+    const f32 aaWidth,
+    const Color color,
+    const u32 layer,
     mut Vector<Point> transformedPointsScratch,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,

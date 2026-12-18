@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FontAtlasRasterMode> TryParseFontAtlasRasterMode(in StringView text){
+Expected<FontAtlasRasterMode> TryParseFontAtlasRasterMode(const StringView text){
     if(text == s_FontAtlasRasterModeBitmap)
         return FontAtlasRasterMode::Bitmap;
     if(text == s_FontAtlasRasterModeOutline)
@@ -16,7 +16,7 @@ Expected<FontAtlasRasterMode> TryParseFontAtlasRasterMode(in StringView text){
     return MakeUnexpected(Failure());
 }
 
-b8 IsAllowedFontAtlasGlyphField(in StringView field, in b8 hasBitmap){
+b8 IsAllowedFontAtlasGlyphField(const StringView field, const b8 hasBitmap){
     return
         field == s_FontAtlasGlyphAdvanceUnitsField
         || (
@@ -35,11 +35,11 @@ b8 IsAllowedFontAtlasGlyphField(in StringView field, in b8 hasBitmap){
     ;
 }
 
-b8 IsValidFontAtlasMetrics(in f32 ascenderUnits, in f32 descenderUnits, in f32 lineGapUnits){
+b8 IsValidFontAtlasMetrics(const f32 ascenderUnits, const f32 descenderUnits, const f32 lineGapUnits){
     return IsFinite(VectorSingle(ascenderUnits, descenderUnits, lineGapUnits, 0.0f)) && ascenderUnits > descenderUnits && lineGapUnits >= 0.0f;
 }
 
-b8 IsValidFontAtlasGlyphGroupRect(in FontAtlasGlyph glyph, in u32 groupWidth, in u32 groupHeight, in u32 groupChannelCount, in u32 guardTexels){
+b8 IsValidFontAtlasGlyphGroupRect(const FontAtlasGlyph glyph, const u32 groupWidth, const u32 groupHeight, const u32 groupChannelCount, const u32 guardTexels){
     return
         glyph.channel < groupChannelCount
         && glyph.x >= guardTexels
@@ -51,19 +51,19 @@ b8 IsValidFontAtlasGlyphGroupRect(in FontAtlasGlyph glyph, in u32 groupWidth, in
     ;
 }
 
-u64 PackFontAtlasQword(in u32 low, in u32 high){
+u64 PackFontAtlasQword(const u32 low, const u32 high){
     return cast<u64>(low) | (cast<u64>(high) << s_FontAtlasQwordHighWordShift);
 }
 
-u32 UnpackFontAtlasLowWord(in u64 qword){
+u32 UnpackFontAtlasLowWord(const u64 qword){
     return cast<u32>(qword);
 }
 
-u32 UnpackFontAtlasHighWord(in u64 qword){
+u32 UnpackFontAtlasHighWord(const u64 qword){
     return cast<u32>(qword >> s_FontAtlasQwordHighWordShift);
 }
 
-b8 IsValidNondrawableFontAtlasGlyph(in FontAtlasGlyph glyph){
+b8 IsValidNondrawableFontAtlasGlyph(const FontAtlasGlyph glyph){
     return
         glyph.group == 0u
         && glyph.channel == 0u
@@ -78,12 +78,12 @@ b8 IsValidNondrawableFontAtlasGlyph(in FontAtlasGlyph glyph){
     ;
 }
 
-f32 ComputeFontAtlasUnitsPerPixel(in u32 unitsPerEm, in u32 bakePpem){
+f32 ComputeFontAtlasUnitsPerPixel(const u32 unitsPerEm, const u32 bakePpem){
     const VectorSingle ratio = VectorSingle(cast<f32>(unitsPerEm)) / VectorSingle(cast<f32>(bakePpem));
     return ratio.x;
 }
 
-void ComputeFontAtlasGlyphPlaneBounds(in f32 unitsPerPixel, mut FontAtlasGlyph inOutGlyph){
+void ComputeFontAtlasGlyphPlaneBounds(const f32 unitsPerPixel, mut FontAtlasGlyph inOutGlyph){
     const f32 width = cast<f32>(inOutGlyph.width);
     const f32 height = cast<f32>(inOutGlyph.height);
     const VectorSingle origin(inOutGlyph.planeLeft, inOutGlyph.planeTop, inOutGlyph.planeLeft, inOutGlyph.planeTop);
@@ -94,7 +94,7 @@ void ComputeFontAtlasGlyphPlaneBounds(in f32 unitsPerPixel, mut FontAtlasGlyph i
     inOutGlyph.drawable = 1u;
 }
 
-b8 IsValidFontAtlasGlyphPlaneBounds(in FontAtlasGlyph glyph, in f32 unitsPerPixel){
+b8 IsValidFontAtlasGlyphPlaneBounds(const FontAtlasGlyph glyph, const f32 unitsPerPixel){
     const f32 width = cast<f32>(glyph.width);
     const f32 height = cast<f32>(glyph.height);
     const VectorSingle expectedSize = VectorSingle(width, height, width, height) * unitsPerPixel;
@@ -112,7 +112,7 @@ b8 IsValidFontAtlasGlyphPlaneBounds(in FontAtlasGlyph glyph, in f32 unitsPerPixe
     return magnitudeY.x <= toleranceY.x;
 }
 
-b8 IsValidFontAtlasGroupDimensions(in u32 width, in u32 height, in u32 channelCount){
+b8 IsValidFontAtlasGroupDimensions(const u32 width, const u32 height, const u32 channelCount){
     return
         width > 0u
         && width <= s_FontAtlasMaxExtent
@@ -123,7 +123,7 @@ b8 IsValidFontAtlasGroupDimensions(in u32 width, in u32 height, in u32 channelCo
     ;
 }
 
-b8 IsValidFontAtlasBakeParameters(in u32 bakePpem, in u32 spreadPixels, in u32 guardTexels, in FontAtlasRasterMode rasterMode){
+b8 IsValidFontAtlasBakeParameters(const u32 bakePpem, const u32 spreadPixels, const u32 guardTexels, const FontAtlasRasterMode rasterMode){
     return
         bakePpem >= s_FontAtlasMinBakePpem
         && bakePpem <= s_FontAtlasMaxBakePpem
@@ -134,7 +134,7 @@ b8 IsValidFontAtlasBakeParameters(in u32 bakePpem, in u32 spreadPixels, in u32 g
     ;
 }
 
-b8 IsAllowedFontAtlasMetadataField(in StringView field){
+b8 IsAllowedFontAtlasMetadataField(const StringView field){
     return
         field == s_FontAtlasMetaFontField
         || field == s_FontAtlasBakePpemField
@@ -147,11 +147,11 @@ b8 IsAllowedFontAtlasMetadataField(in StringView field){
     ;
 }
 
-b8 IsFontAtlasPositioningTableTag(in u32 tag){
+b8 IsFontAtlasPositioningTableTag(const u32 tag){
     return tag == s_FontAtlasKernTag || tag == s_FontAtlasGposTag || tag == s_FontAtlasGdefTag;
 }
 
-Expected<FontFaceSfntMetrics> TryReadFontFaceMetricsFromSfnt(in Span<u8> fontBytes){
+Expected<FontFaceSfntMetrics> TryReadFontFaceMetricsFromSfnt(const Span<u8> fontBytes){
     const Expected<FontSfntDirectory> directory = ReadFontSfntDirectory(fontBytes);
     if(!directory.has_value())
         return MakeUnexpected(Failure());
@@ -190,15 +190,15 @@ Expected<FontFaceSfntMetrics> TryReadFontFaceMetricsFromSfnt(in Span<u8> fontByt
     return out;
 }
 
-b8 IsFontAtlasDigestNonZero(in Span<u8> digestBytes){
-    for(in u8 b : digestBytes){
+b8 IsFontAtlasDigestNonZero(const Span<u8> digestBytes){
+    for(const u8 b : digestBytes){
         if(b != 0u)
             return true;
     }
     return false;
 }
 
-b8 DoesFontAtlasDigestMatchBytes(in Span<u8> dataBytes, in Span<u8> expectedSha256Bytes){
+b8 DoesFontAtlasDigestMatchBytes(const Span<u8> dataBytes, const Span<u8> expectedSha256Bytes){
     const Array<u8, 32> computed = ComputeFontSha256Bytes(dataBytes);
     return BytesMatch(Span<u8>(computed), expectedSha256Bytes);
 }

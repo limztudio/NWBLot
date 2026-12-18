@@ -21,12 +21,12 @@ const StringView s_TelemetryEventKindMemoryFrame = "memoryFrame";
 
 
 usize ComputeTelemetryGraphJsonReserveBytes(
-    in usize nodeCount,
-    in usize edgeCount,
-    in usize labelBytes,
-    in usize runtimeStatisticsNodes,
-    in usize physicalQueueCount,
-    in usize packetSubmissionCount
+    const usize nodeCount,
+    const usize edgeCount,
+    const usize labelBytes,
+    const usize runtimeStatisticsNodes,
+    const usize physicalQueueCount,
+    const usize packetSubmissionCount
 ){
     return s_LogTelemetryReportJsonJsonReportBytesPerGraph
         + nodeCount * s_LogTelemetryReportJsonJsonReportBytesPerNode
@@ -37,7 +37,7 @@ usize ComputeTelemetryGraphJsonReserveBytes(
         + packetSubmissionCount * s_LogTelemetryReportJsonJsonReportPacketSubmissionStatisticsBytes;
 }
 
-StringView SelectTelemetryEventKindText(in usize kindIndex){
+StringView SelectTelemetryEventKindText(const usize kindIndex){
     switch(kindIndex){
     case 1u:
         return s_TelemetryEventKindTextLog;
@@ -54,25 +54,25 @@ StringView SelectTelemetryEventKindText(in usize kindIndex){
     }
 }
 
-StringView SelectJsonTrailingComma(in b8 isFinalItem){
+StringView SelectJsonTrailingComma(const b8 isFinalItem){
     if(isFinalItem)
         return "";
     return ",";
 }
 
-StringView SelectJsonFieldTerminator(in b8 isFinalField){
+StringView SelectJsonFieldTerminator(const b8 isFinalField){
     if(isFinalField)
         return s_LogTelemetryReportJsonJsonLastFieldEnd;
     return s_LogTelemetryReportJsonJsonFieldEnd;
 }
 
-StringView SelectJsonBoolLiteral(in b8 flagValue){
+StringView SelectJsonBoolLiteral(const b8 flagValue){
     if(flagValue)
         return "true";
     return "false";
 }
 
-void AppendPhysicalQueueJsonText(in b8 valid, in u32 index, in u32 deviceGeneration, mut String out){
+void AppendPhysicalQueueJsonText(const b8 valid, const u32 index, const u32 deviceGeneration, mut String out){
     if(!valid){
         out.append(s_LogTelemetryMemoryReportJsonNullText);
         return;
@@ -80,7 +80,7 @@ void AppendPhysicalQueueJsonText(in b8 valid, in u32 index, in u32 deviceGenerat
     StringAppendFormat(out, s_LogTelemetryReportJsonJsonQueueIndexFormat, index, deviceGeneration);
 }
 
-void AppendCompiledTaskJsonText(in b8 present, in u64 planGeneration, in u32 packetIndex, in u32 decisionIndex, mut String out){
+void AppendCompiledTaskJsonText(const b8 present, const u64 planGeneration, const u32 packetIndex, const u32 decisionIndex, mut String out){
     if(!present){
         out.append(s_LogTelemetryMemoryReportJsonNullText);
         return;
@@ -90,7 +90,7 @@ void AppendCompiledTaskJsonText(in b8 present, in u64 planGeneration, in u32 pac
     out.append("}");
 }
 
-void AppendTelemetrySummaryJsonPrefix(in TelemetryReportSummary summary, in StringView memoryRecords, mut String out){
+void AppendTelemetrySummaryJsonPrefix(const TelemetryReportSummary summary, const StringView memoryRecords, mut String out){
     out.append(s_LogTelemetryReportJsonJsonDocumentOpen);
     StringAppendFormat(out, "  \"eventCount\": {},\n", summary.eventCount);
     out.append("  \"frameRange\": {");

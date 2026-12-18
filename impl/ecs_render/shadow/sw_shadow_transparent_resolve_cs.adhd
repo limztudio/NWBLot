@@ -15,10 +15,10 @@
 class SwShadowTransparentResolvePipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuRWTexture2DArray<f32x4> coarseStorage,
-        in NwbSwShadowTransparentResolveParams params,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuRWTexture2DArray<f32x4> coarseStorage,
+        const NwbSwShadowTransparentResolveParams params,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

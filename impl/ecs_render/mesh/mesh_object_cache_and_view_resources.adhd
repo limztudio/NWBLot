@@ -14,15 +14,15 @@
 
 const StringView s_MeshObjectGeometryBufferSuffix = ":object_geometry";
 
-b8 IsObjectGeometryCacheReady(in b8 hasBuffer, in b8 heapHandleValid){
+b8 IsObjectGeometryCacheReady(const b8 hasBuffer, const b8 heapHandleValid){
     return hasBuffer && heapHandleValid;
 }
 
-b8 ShouldRecordMeshGraphicsFrameMarker(in b8 shadowVisibilityRunsOnCompute, in b8 frameScopeValid){
+b8 ShouldRecordMeshGraphicsFrameMarker(const b8 shadowVisibilityRunsOnCompute, const b8 frameScopeValid){
     return !shadowVisibilityRunsOnCompute && frameScopeValid;
 }
 
-b8 ShouldRecordMeshSplitAsyncPrefixTiming(in b8 shadowVisibilityRunsOnCompute, in b8 asyncPrefixTimingSpansOnePacket){
+b8 ShouldRecordMeshSplitAsyncPrefixTiming(const b8 shadowVisibilityRunsOnCompute, const b8 asyncPrefixTimingSpansOnePacket){
     return shadowVisibilityRunsOnCompute && asyncPrefixTimingSpansOnePacket;
 }
 
@@ -32,7 +32,7 @@ void RendererMeshSystem::invalidateResources(){
     this.m_meshState.invalidateResources();
 }
 
-b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in ComputePipelineHandle decoderPipeline){
+b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, const ComputePipelineHandle decoderPipeline){
     if(!decoderPipeline.valid())
         return false;
     mut ObjectGeometryCacheState cache = mesh.objectGeometryCache;
@@ -48,7 +48,7 @@ b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in Com
         const Expected<ObjectGeometryCacheLayout> layoutResult = MeshGeometryBufferPolicy().resolveObjectCacheLayout(mesh.buffers.meshletLocalVertexRefBuffer.deref().getCreationDescription().byteSize, mesh.meshletPrimitiveIndexCount);
         if(!layoutResult.has_value())
             return false;
-        in ObjectGeometryCacheLayout layout = layoutResult.value();
+        const ObjectGeometryCacheLayout layout = layoutResult.value();
         const auto bufferName = DeriveName(mesh.meshName, s_MeshObjectGeometryBufferSuffix);
         if(!bufferName.has_value())
             return false;
@@ -87,7 +87,7 @@ b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in Com
     return true;
 }
 
-b8 RendererMeshSystem::confirmObjectGeometryCache(in Name meshKey, in RuntimeMeshBuffers sourceBuffers, in ObjectGeometryCacheSnapshot expected, in b8 runtimeMesh){
+b8 RendererMeshSystem::confirmObjectGeometryCache(const Name meshKey, const RuntimeMeshBuffers sourceBuffers, const ObjectGeometryCacheSnapshot expected, const b8 runtimeMesh){
     const auto mesh = this.findMeshResources(meshKey);
     if(!mesh.has_value())
         return false;
@@ -128,11 +128,11 @@ Expected<f32x4x4> RendererMeshSystem::snapshotAcceptedMeshViewWorldToClip()const
     return acceptedView.value().worldToClip;
 }
 
-NwbMeshViewBuffer RendererMeshSystem::resolveMeshViewState(in f32 fallbackAspectRatio)const{
+NwbMeshViewBuffer RendererMeshSystem::resolveMeshViewState(const f32 fallbackAspectRatio)const{
     return ResolveMeshViewState(fallbackAspectRatio, this.m_world);
 }
 
-MeshViewBufferUpload RendererMeshSystem::prepareMeshViewBufferUpload(in f32 fallbackAspectRatio)const{
+MeshViewBufferUpload RendererMeshSystem::prepareMeshViewBufferUpload(const f32 fallbackAspectRatio)const{
     assert(this.m_meshState.m_meshViewBuffer.valid());
 
     MeshViewBufferUpload upload;
@@ -141,7 +141,7 @@ MeshViewBufferUpload RendererMeshSystem::prepareMeshViewBufferUpload(in f32 fall
     return upload;
 }
 
-void RendererMeshSystem::confirmMeshViewBufferUpload(in NwbMeshViewBuffer viewState){
+void RendererMeshSystem::confirmMeshViewBufferUpload(const NwbMeshViewBuffer viewState){
     MeshViewStatePolicy().storeConfirmed(viewState, this.m_meshState.m_meshViewGpuData, this.m_meshState.m_meshViewGpuDataValid);
 }
 

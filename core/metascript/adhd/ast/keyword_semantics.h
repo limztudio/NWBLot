@@ -200,6 +200,8 @@ public:
     inline static constexpr MStringView s_NamespaceWrapper = "namespace_wrapper";
     inline static constexpr MStringView s_StaticAssert = "static_assert";
     inline static constexpr MStringView s_Const = "const";
+    inline static constexpr MStringView s_RetiredIn = "in";
+    inline static constexpr MStringView s_RetiredInError = "'in' is retired in adhd; use 'const' instead";
     inline static constexpr MStringView s_Static = "static";
     inline static constexpr MStringView s_Operator = "operator";
     inline static constexpr MStringView s_Auto = "auto";
@@ -231,7 +233,7 @@ public:
 
 private:
     inline static constexpr Array<ProhibitedKeywordEntry, 20> s_ProhibitedTypeKeywords = {{
-        { .keyword = "const",           .errorMessage = "C++-style 'const' type qualifier is prohibited in adhd; use 'in' for read-only parameters" },
+        { .keyword = s_RetiredIn,       .errorMessage = s_RetiredInError },
         { .keyword = "bool",            .errorMessage = "'bool' is prohibited in adhd; use 'b8'" },
         { .keyword = "int",             .errorMessage = "'int' is prohibited in adhd; use 'i32'" },
         { .keyword = "float",           .errorMessage = "'float' is prohibited in adhd; use 'f32'" },
@@ -241,7 +243,7 @@ private:
         { .keyword = "long",            .errorMessage = "'long' is prohibited in adhd; use 'i64'" },
         { .keyword = "unsigned",        .errorMessage = "'unsigned' is prohibited in adhd; use 'u32' or 'u64'" },
         { .keyword = "signed",          .errorMessage = "'signed' is prohibited in adhd; use 'i32' or 'i64'" },
-        { .keyword = "NotNull",         .errorMessage = "'NotNull' is prohibited in adhd; use 'in T' or 'mut T'" },
+        { .keyword = "NotNull",         .errorMessage = "'NotNull' is prohibited in adhd; use 'const T' or 'mut T'" },
         { .keyword = "ArenaBase",       .errorMessage = "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler" },
         { .keyword = "AssetArena",      .errorMessage = "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler" },
         { .keyword = "CookArena",       .errorMessage = "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler" },
@@ -258,36 +260,39 @@ private:
         { .keyword = "nullptr",          .errorMessage = "'null' and 'nullptr' are prohibited in adhd; use Optional<T>" },
         { .keyword = "new",              .errorMessage = "'new' and 'delete' are prohibited in adhd; use arena-backed containers" },
         { .keyword = "delete",           .errorMessage = "'new' and 'delete' are prohibited in adhd; use arena-backed containers" },
-        { .keyword = "Move",             .errorMessage = "'Move' is prohibited in adhd; parameters borrow with 'in'/'mut' and last-use moves are automatic" },
+        { .keyword = "Move",             .errorMessage = "'Move' is prohibited in adhd; parameters borrow with 'const'/'mut' and last-use moves are automatic" },
         { .keyword = "dynamic_cast",     .errorMessage = "C++ cast keywords are prohibited in adhd; use 'cast<T>(x)' or 'bit_cast<T>(x)'" },
         { .keyword = "static_cast",      .errorMessage = "C++ cast keywords are prohibited in adhd; use 'cast<T>(x)' or 'bit_cast<T>(x)'" },
         { .keyword = "reinterpret_cast", .errorMessage = "C++ cast keywords are prohibited in adhd; use 'cast<T>(x)' or 'bit_cast<T>(x)'" },
         { .keyword = "const_cast",       .errorMessage = "C++ cast keywords are prohibited in adhd; use 'cast<T>(x)' or 'bit_cast<T>(x)'" },
     }};
 
-    inline static constexpr Array<ProhibitedKeywordEntry, 6> s_ProhibitedStmtKeywords = {{
-        { .keyword = "try",    .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
-        { .keyword = "catch",  .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
-        { .keyword = "throw",  .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
-        { .keyword = "goto",   .errorMessage = "'goto' is prohibited in adhd" },
-        { .keyword = "static", .errorMessage = "'static' variables are prohibited in adhd" },
-        { .keyword = "native", .errorMessage = "'native' blocks are prohibited in adhd; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files" },
-    }};
-
-    inline static constexpr Array<ProhibitedKeywordEntry, 8> s_ProhibitedTopLevelKeywords = {{
-        { .keyword = "namespace", .errorMessage = "explicit 'namespace' declarations are prohibited in adhd; namespaces are derived from file paths" },
-        { .keyword = "struct",    .errorMessage = "'struct' is prohibited in adhd; use 'class' (or '[serialize] class' for 1-byte packed binary layout)" },
-        { .keyword = "union",     .errorMessage = "'union' is prohibited in adhd" },
-        { .keyword = "static",    .errorMessage = "'static' is prohibited in adhd" },
-        { .keyword = "template",  .errorMessage = "C++ 'template' keyword is prohibited in adhd; write '<T>' directly on declarations" },
-        { .keyword = "inline",    .errorMessage = "'inline' is prohibited in adhd; inlining is decided automatically by the adhd compiler" },
-        { .keyword = "noinline",  .errorMessage = "'noinline' is prohibited in adhd; inlining is decided automatically by the adhd compiler" },
+    inline static constexpr Array<ProhibitedKeywordEntry, 7> s_ProhibitedStmtKeywords = {{
+        { .keyword = s_RetiredIn, .errorMessage = s_RetiredInError },
+        { .keyword = "try",       .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
+        { .keyword = "catch",     .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
+        { .keyword = "throw",     .errorMessage = "C++ exceptions ('try'/'catch'/'throw') are prohibited in adhd; use Optional<T> or Expected<T, E>" },
+        { .keyword = "goto",      .errorMessage = "'goto' is prohibited in adhd" },
+        { .keyword = "static",    .errorMessage = "'static' variables are prohibited in adhd" },
         { .keyword = "native",    .errorMessage = "'native' blocks are prohibited in adhd; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files" },
     }};
 
-    inline static constexpr Array<ProhibitedKeywordEntry, 2> s_ProhibitedTemplateParamKeywords = {{
-        { .keyword = "typename", .errorMessage = "do not write 'typename' or 'class' inside '<...>' template parameters in adhd" },
-        { .keyword = "class",    .errorMessage = "do not write 'typename' or 'class' inside '<...>' template parameters in adhd" },
+    inline static constexpr Array<ProhibitedKeywordEntry, 9> s_ProhibitedTopLevelKeywords = {{
+        { .keyword = s_RetiredIn,  .errorMessage = s_RetiredInError },
+        { .keyword = "namespace",  .errorMessage = "explicit 'namespace' declarations are prohibited in adhd; namespaces are derived from file paths" },
+        { .keyword = "struct",     .errorMessage = "'struct' is prohibited in adhd; use 'class' (or '[serialize] class' for 1-byte packed binary layout)" },
+        { .keyword = "union",      .errorMessage = "'union' is prohibited in adhd" },
+        { .keyword = "static",     .errorMessage = "'static' is prohibited in adhd" },
+        { .keyword = "template",   .errorMessage = "C++ 'template' keyword is prohibited in adhd; write '<T>' directly on declarations" },
+        { .keyword = "inline",     .errorMessage = "'inline' is prohibited in adhd; inlining is decided automatically by the adhd compiler" },
+        { .keyword = "noinline",   .errorMessage = "'noinline' is prohibited in adhd; inlining is decided automatically by the adhd compiler" },
+        { .keyword = "native",     .errorMessage = "'native' blocks are prohibited in adhd; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files" },
+    }};
+
+    inline static constexpr Array<ProhibitedKeywordEntry, 3> s_ProhibitedTemplateParamKeywords = {{
+        { .keyword = s_RetiredIn, .errorMessage = s_RetiredInError },
+        { .keyword = "typename",  .errorMessage = "do not write 'typename' or 'class' inside '<...>' template parameters in adhd" },
+        { .keyword = "class",     .errorMessage = "do not write 'typename' or 'class' inside '<...>' template parameters in adhd" },
     }};
 
     inline static constexpr Array<ProhibitedKeywordEntry, 1> s_ProhibitedPostfixKeywords = {{
@@ -308,9 +313,9 @@ private:
     }};
 
     inline static constexpr Array<ParamPassingModeInfo, 3> s_ParamPassingModes = {{
-        { .adhdKeyword = "in",  .mode = ParamPassingMode::In  },
-        { .adhdKeyword = "mut", .mode = ParamPassingMode::Mut },
-        { .adhdKeyword = "out", .mode = ParamPassingMode::Out },
+        { .adhdKeyword = "const", .mode = ParamPassingMode::Const },
+        { .adhdKeyword = "mut",   .mode = ParamPassingMode::Mut   },
+        { .adhdKeyword = "out",   .mode = ParamPassingMode::Out   },
     }};
 
     inline static constexpr Array<MethodQualifierInfo, 2> s_MethodQualifiers = {{

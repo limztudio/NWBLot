@@ -38,7 +38,7 @@ class SolidTopologyScratch{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TriangleEdge MakeTriangleEdge(in u32 first, in u32 second, in u32 triangle){
+TriangleEdge MakeTriangleEdge(const u32 first, const u32 second, const u32 triangle){
     TriangleEdge edge;
     edge.positions = PackUnorderedU32Pair(first, second);
     edge.triangle = triangle;
@@ -46,12 +46,12 @@ TriangleEdge MakeTriangleEdge(in u32 first, in u32 second, in u32 triangle){
     return edge;
 }
 
-b8 EqualDoubleLaneProducts(in VectorDouble lhs, in VectorDouble rhs){
+b8 EqualDoubleLaneProducts(const VectorDouble lhs, const VectorDouble rhs){
     const VectorDouble products = lhs * rhs;
     return products.x == products.y;
 }
 
-b8 DegenerateTriangle(in VectorDouble a, in VectorDouble b, in VectorDouble c){
+b8 DegenerateTriangle(const VectorDouble a, const VectorDouble b, const VectorDouble c){
     const VectorDouble ab = b - a;
     const VectorDouble ac = c - a;
     return
@@ -61,19 +61,19 @@ b8 DegenerateTriangle(in VectorDouble a, in VectorDouble b, in VectorDouble c){
     ;
 }
 
-f64 RelativeTriangleVolume(in VectorDouble a, in VectorDouble b, in VectorDouble c, in VectorDouble origin){
+f64 RelativeTriangleVolume(const VectorDouble a, const VectorDouble b, const VectorDouble c, const VectorDouble origin){
     return Dot((a - origin).xyz, Cross((b - origin).xyz, (c - origin).xyz));
 }
 
-b8 AreAllMeshPositionsFinite(in Span<f32x3u> positions){
-    for(in f32x3u position : positions){
+b8 AreAllMeshPositionsFinite(const Span<f32x3u> positions){
+    for(const f32x3u position : positions){
         if(!IsFinite(VectorSingle(position)))
             return false;
     }
     return true;
 }
 
-u32 FindMeshTopologyComponent(in u32 triangle, mut Vector<u32> inOutParents){
+u32 FindMeshTopologyComponent(const u32 triangle, mut Vector<u32> inOutParents){
     u32 current = triangle;
     while(inOutParents[cast<usize>(current)] != current){
         const u32 parent = inOutParents[cast<usize>(current)];
@@ -84,8 +84,8 @@ u32 FindMeshTopologyComponent(in u32 triangle, mut Vector<u32> inOutParents){
 }
 
 void JoinMeshTopologyComponents(
-    in u32 first,
-    in u32 second,
+    const u32 first,
+    const u32 second,
     mut Vector<u32> inOutParents,
     mut Vector<u8> inOutRanks
 ){
@@ -117,7 +117,7 @@ void CompressMeshTopologyParents(mut Vector<u32> inOutParents){
     }
 }
 
-void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, in u64 xorDiff){
+void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, const u64 xorDiff){
     const usize count = inOutEdges.size();
     Vector<TriangleEdge> scratch;
     scratch.resize(count);
@@ -130,11 +130,11 @@ void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, in u64 xorDiff)
         for(usize bucket = 0u; bucket < 256u; ++bucket)
             counts[bucket] = 0u;
         if(!inScratch){
-            for(in TriangleEdge edge : inOutEdges)
+            for(const TriangleEdge edge : inOutEdges)
                 ++counts[cast<usize>((edge.positions >> shift) & 0xffu)];
         }
         else{
-            for(in TriangleEdge edge : scratch)
+            for(const TriangleEdge edge : scratch)
                 ++counts[cast<usize>((edge.positions >> shift) & 0xffu)];
         }
         usize runningOffset = 0u;
@@ -144,13 +144,13 @@ void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, in u64 xorDiff)
             runningOffset += c;
         }
         if(!inScratch){
-            for(in TriangleEdge edge : inOutEdges){
+            for(const TriangleEdge edge : inOutEdges){
                 const usize bucket = cast<usize>((edge.positions >> shift) & 0xffu);
                 scratch[counts[bucket]++] = edge;
             }
         }
         else{
-            for(in TriangleEdge edge : scratch){
+            for(const TriangleEdge edge : scratch){
                 const usize bucket = cast<usize>((edge.positions >> shift) & 0xffu);
                 inOutEdges[counts[bucket]++] = edge;
             }
@@ -164,7 +164,7 @@ void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, in u64 xorDiff)
 void SortTriangleEdgesByPositions(mut Vector<TriangleEdge> inOutEdges){
     const usize count = inOutEdges.size();
     if(count < 256u){
-        SortSequence<TriangleEdge>(inOutEdges, lambda[](in TriangleEdge lhs, in TriangleEdge rhs) -> b8{
+        SortSequence<TriangleEdge>(inOutEdges, lambda[](const TriangleEdge lhs, const TriangleEdge rhs) -> b8{
             return lhs.positions < rhs.positions;
         });
         return;
@@ -172,7 +172,7 @@ void SortTriangleEdgesByPositions(mut Vector<TriangleEdge> inOutEdges){
 
     u64 xorDiff = 0u;
     const u64 firstKey = inOutEdges[0u].positions;
-    for(in TriangleEdge edge : inOutEdges)
+    for(const TriangleEdge edge : inOutEdges)
         xorDiff |= edge.positions ^ firstKey;
     if(xorDiff == 0u)
         return;
@@ -181,8 +181,8 @@ void SortTriangleEdgesByPositions(mut Vector<TriangleEdge> inOutEdges){
 }
 
 b8 PrepareSolidTopologyCache(
-    in usize vertexCount,
-    in Span<u32> triangleIndices,
+    const usize vertexCount,
+    const Span<u32> triangleIndices,
     mut SolidTopologyCache outCache
 ){
     outCache.valid = false;
@@ -260,9 +260,9 @@ b8 PrepareSolidTopologyCache(
 }
 
 b8 FinalizeMeshSolidTriangleWordsWithCache(
-    in Span<f32x3u> positions,
-    in Span<u32> triangleIndices,
-    in SolidTopologyCache cache,
+    const Span<f32x3u> positions,
+    const Span<u32> triangleIndices,
+    const SolidTopologyCache cache,
     mut SolidTopologyScratch scratch,
     mut Vector<u32> outWords
 ){
@@ -319,8 +319,8 @@ b8 FinalizeMeshSolidTriangleWordsWithCache(
 }
 
 b8 BuildSolidTriangleWordsInto(
-    in Span<f32x3u> positions,
-    in Span<u32> triangleIndices,
+    const Span<f32x3u> positions,
+    const Span<u32> triangleIndices,
     mut Vector<u32> outWords
 ){
     SolidTopologyCache cache;

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<RendererComponent> TryResolveModelObjectRendererComponent(in AssetRef<Material> objectMaterial, in b8 hasOwnerRenderer, in RendererComponent ownerRenderer){
+Expected<RendererComponent> TryResolveModelObjectRendererComponent(const AssetRef<Material> objectMaterial, const b8 hasOwnerRenderer, const RendererComponent ownerRenderer){
     AssetRef<Material> resolvedMaterial = objectMaterial;
     b8 visible = true;
     if(hasOwnerRenderer){
@@ -32,7 +32,7 @@ Expected<RendererComponent> TryResolveModelObjectRendererComponent(in AssetRef<M
     return renderer;
 }
 
-b8 ModelObjectRendererComponentsEqual(in RendererComponent lhs, in RendererComponent rhs){
+b8 ModelObjectRendererComponentsEqual(const RendererComponent lhs, const RendererComponent rhs){
     return
         lhs.material.name() == rhs.material.name()
         && lhs.visible == rhs.visible
@@ -44,7 +44,7 @@ b8 ModelObjectRendererComponentsEqual(in RendererComponent lhs, in RendererCompo
     ;
 }
 
-b8 ModelObjectMaterialInstancesEqual(in MaterialInstanceComponent lhs, in MaterialInstanceComponent rhs){
+b8 ModelObjectMaterialInstancesEqual(const MaterialInstanceComponent lhs, const MaterialInstanceComponent rhs){
     const Span<u8> lhsBytes = lhs.mutableOverrideBytes();
     const Span<u8> rhsBytes = rhs.mutableOverrideBytes();
     const Span<u8> lhsMask = lhs.mutableOverrideMask();
@@ -66,7 +66,7 @@ b8 ModelObjectMaterialInstancesEqual(in MaterialInstanceComponent lhs, in Materi
     return true;
 }
 
-void CopyModelObjectMaterialInstance(in MaterialInstanceComponent ownerMaterialInstance, mut MaterialInstanceComponent outMaterialInstance){
+void CopyModelObjectMaterialInstance(const MaterialInstanceComponent ownerMaterialInstance, mut MaterialInstanceComponent outMaterialInstance){
     outMaterialInstance.materialInterface = ownerMaterialInstance.materialInterface;
     outMaterialInstance.copyMutableOverridesFrom(ownerMaterialInstance);
 }

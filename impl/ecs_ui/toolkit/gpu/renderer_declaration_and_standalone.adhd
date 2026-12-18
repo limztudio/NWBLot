@@ -11,13 +11,13 @@
 
 
 b8 DeclareUiTypedBufferUpload<T>(
-    in GpuTaskSchedulingHint scheduling,
-    in Span<T> elements,
-    in GpuVersion<GpuTypedBufferVersion<T>> version,
-    in Name bufferName,
-    in StringView bufferLabel,
-    in Name taskName,
-    in StringView uploadLabel,
+    const GpuTaskSchedulingHint scheduling,
+    const Span<T> elements,
+    const GpuVersion<GpuTypedBufferVersion<T>> version,
+    const Name bufferName,
+    const StringView bufferLabel,
+    const Name taskName,
+    const StringView uploadLabel,
     mut GpuTaskGraph graph,
     mut QueueSubmissionToken outToken,
     mut GpuGraphResourceId outResource,
@@ -57,20 +57,20 @@ b8 DeclareUiTypedBufferUpload<T>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsGpuPendingFrameReadyToDeclare(in b8 hasPending, in b8 framePrepared, in b8 readyToDeclare){
+b8 IsGpuPendingFrameReadyToDeclare(const b8 hasPending, const b8 framePrepared, const b8 readyToDeclare){
     return hasPending && framePrepared && readyToDeclare;
 }
 
 b8 CanReuseDeclaredGpuOutputLayer(
-    in b8 claimed,
-    in b8 sameGraph,
-    in u64 declaredGraphGeneration,
-    in u64 currentGraphGeneration
+    const b8 claimed,
+    const b8 sameGraph,
+    const u64 declaredGraphGeneration,
+    const u64 currentGraphGeneration
 ){
     return claimed && sameGraph && declaredGraphGeneration == currentGraphGeneration;
 }
 
-GpuTaskResourceUse GpuLayerResourceUse(in GpuGraphResourceId resource, in ResourceStates required, in GpuTaskResourceAccess access){
+GpuTaskResourceUse GpuLayerResourceUse(const GpuGraphResourceId resource, const ResourceStates required, const GpuTaskResourceAccess access){
     GpuTaskResourceUse use;
     use.resource = resource;
     use.requiredState = required;
@@ -78,14 +78,14 @@ GpuTaskResourceUse GpuLayerResourceUse(in GpuGraphResourceId resource, in Resour
     return use;
 }
 
-GpuTaskTimingMetadata GpuLayerTiming(in u32 resolutionClass, in GpuTaskTimingPolicy policy){
+GpuTaskTimingMetadata GpuLayerTiming(const u32 resolutionClass, const GpuTaskTimingPolicy policy){
     GpuTaskTimingMetadata timing;
     timing.resolutionClass = resolutionClass;
     timing.policy = policy;
     return timing;
 }
 
-Name ResolveGpuRasterPipelineName(in usize modeIndex){
+Name ResolveGpuRasterPipelineName(const usize modeIndex){
     if(modeIndex == cast<usize>(PaintBlendMode::Additive))
         return s_GpuRasterPipelineAdditiveName;
     if(modeIndex == cast<usize>(PaintBlendMode::Multiply))
@@ -99,7 +99,7 @@ Name ResolveGpuRasterPipelineName(in usize modeIndex){
     return s_GpuRasterPipelineName;
 }
 
-Expected<Name> MakeGpuIndexedTaskName(in Name prefix, in usize index){
+Expected<Name> MakeGpuIndexedTaskName(const Name prefix, const usize index){
     CompactString suffix = CompactString("");
     AppendUnsignedU64Text(suffix, cast<u64>(index));
     return DeriveName(prefix, suffix.view());
@@ -107,12 +107,12 @@ Expected<Name> MakeGpuIndexedTaskName(in Name prefix, in usize index){
 
 Expected<GpuGraphResourceId> ImportGpuReadyTexture(
     mut GpuTaskGraph graph,
-    in TextureHandle texture,
-    in QueueSubmissionToken readinessToken,
-    in Name readyIdentity,
-    in StringView readyLabel,
-    in Name textureIdentity,
-    in StringView textureLabel
+    const TextureHandle texture,
+    const QueueSubmissionToken readinessToken,
+    const Name readyIdentity,
+    const StringView readyLabel,
+    const Name textureIdentity,
+    const StringView textureLabel
 ){
     GpuExternalCompletionDesc readyDesc;
     readyDesc.setIdentity(readyIdentity);
@@ -135,10 +135,10 @@ Expected<GpuGraphResourceId> ImportGpuReadyTexture(
 
 Expected<GpuTaskId> DeclareUiScratchClear(
     mut GpuTaskGraph graph,
-    in Name taskName,
-    in GpuTaskSchedulingHint scheduling,
-    in GpuTaskId dependency,
-    in GpuGraphResourceId destination
+    const Name taskName,
+    const GpuTaskSchedulingHint scheduling,
+    const GpuTaskId dependency,
+    const GpuGraphResourceId destination
 ){
     const Array<GpuTaskId, 1u> deps(dependency);
     GpuClearTextureTaskDesc clearDesc;
@@ -150,7 +150,7 @@ Expected<GpuTaskId> DeclareUiScratchClear(
     return graph.addClearTextureTask(clearTaskDesc, clearDesc);
 }
 
-DrawCommand MakeUiBlurDrawCommand(in PaintEffectLayer effectLayer, in u32 blurEffectIndex){
+DrawCommand MakeUiBlurDrawCommand(const PaintEffectLayer effectLayer, const u32 blurEffectIndex){
     DrawCommand cmd;
     cmd.clip = effectLayer.expandedBounds;
     cmd.firstIndex = effectLayer.blurFirstIndex;
@@ -197,7 +197,7 @@ class UiRasterPassArgs{
     public UiRasterPassMode passMode = UiRasterPassMode::MainCommands;
 }
 
-Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, in UiRasterPassContext ctx, in UiRasterPassArgs args){
+Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, const UiRasterPassContext ctx, const UiRasterPassArgs args){
     FixedVector<GpuTaskId, s_GpuRasterDependencyCapacity> dependencies = ctx.uploadDeps;
     if(args.depA.valid())
         dependencies.push_back(args.depA);
@@ -208,7 +208,7 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRunt
     uses.push_back(GpuLayerResourceUse(args.targetColor, ResourceStates::RenderTarget, GpuTaskResourceAccess::Write));
     if(args.sampledScratch.valid())
         uses.push_back(GpuLayerResourceUse(args.sampledScratch, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read));
-    for(in GpuTaskResourceUse u : ctx.commonUses)
+    for(const GpuTaskResourceUse u : ctx.commonUses)
         uses.push_back(u);
 
     UiRasterPassParams payload;
@@ -246,20 +246,20 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRunt
     GpuGraphGraphicsPass pass(desc, graph, graphics, ctx.frame.deref().m_resources.deref().m_pipelineCache);
     const GpuFrame frame = ctx.frame;
     const usize tokenSlotIndex = args.tokenSlotIndex;
-    pass.setAccepted(lambda[in frame, in tokenSlotIndex](in QueueSubmissionToken token) -> void{
+    pass.setAccepted(lambda[const frame, const tokenSlotIndex](const QueueSubmissionToken token) -> void{
         AcceptUiRasterSubmission(frame, tokenSlotIndex, token);
     });
-    return pass.submitBatch(lambda[in payload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+    return pass.submitBatch(lambda[const payload](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
         return RecordGpuRaster(payload, recordCtx, cmdCtx);
     });
 }
 
-Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph graph, in b8 allowEmptySceneLayer){
+Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph graph, const b8 allowEmptySceneLayer){
     mut GraphicsRuntime graphics = this.m_graphics;
     GpuTaskGraphOutputLayer layer;
     if(!IsGpuPendingFrameReadyToDeclare(this.m_pending.valid(), this.m_pending.valid() && this.m_pending.deref().m_prepared, this.m_readyToDeclare))
         return layer;
-    in AcquiredPresentationFrame prepared = this.m_pending.deref().m_acquired;
+    const AcquiredPresentationFrame prepared = this.m_pending.deref().m_acquired;
     if(!MatchesGpuAcquiredPresentationFrame(graphics.acquiredPresentationFrame(), prepared))
         return layer;
     u64 generation = 0u;
@@ -285,7 +285,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     data.m_clear = QueueSubmissionToken();
     data.m_raster = QueueSubmissionToken();
     data.m_extraTokens.clear();
-    in DrawSnapshot snapshot = data.m_snapshot;
+    const DrawSnapshot snapshot = data.m_snapshot;
     if(
         allowEmptySceneLayer
         && IsEmptyGpuSceneSnapshot(snapshot.commands().size(), snapshot.vertices().size(), snapshot.indices().size(), snapshot.glyphPages().size(), snapshot.sdfPages().size(), snapshot.textureImages().size())
@@ -294,7 +294,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     ){
         layer.frameGeneration = snapshot.generation();
         this.m_declaredLayer = layer;
-        this.m_declaredGraph = Optional<in GpuTaskGraph>(graph);
+        this.m_declaredGraph = Optional<const GpuTaskGraph>(graph);
         this.m_graphGeneration = generation;
         this.m_claimed = true;
         return layer;
@@ -496,8 +496,8 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
         const GpuGraphResourceId scratchA = scratchAResult.value();
         const GpuGraphResourceId scratchB = scratchBResult.value();
 
-        in Vector<DrawCommand> mainCmds = snapshot.commands();
-        in Vector<PaintEffectLayer> effectLayers = snapshot.effectLayers();
+        const Vector<DrawCommand> mainCmds = snapshot.commands();
+        const Vector<PaintEffectLayer> effectLayers = snapshot.effectLayers();
         const usize extraPassCount = CountExtraUiRasterPasses(snapshot);
         if(data.m_extraCommandIrCaptures.size() < extraPassCount)
             return MakeUnexpected(Failure());
@@ -566,7 +566,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
                 const usize layerIdx = cast<usize>(mainCmds[cmdIdx].effectIndex);
                 if(layerIdx >= effectLayers.size())
                     return MakeUnexpected(Failure());
-                in PaintEffectLayer effectLayer = effectLayers[layerIdx];
+                const PaintEffectLayer effectLayer = effectLayers[layerIdx];
 
                 const auto clearAName = MakeGpuIndexedTaskName(s_GpuEffectClearPrefix, layerSeq);
                 const auto capName = MakeGpuIndexedTaskName(s_GpuEffectCapturePrefix, layerSeq);
@@ -670,7 +670,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     layer.sampledImage = data.m_target.deref().m_color.descriptor.descriptor;
     layer.frameGeneration = snapshot.generation();
     this.m_declaredLayer = layer;
-    this.m_declaredGraph = Optional<in GpuTaskGraph>(graph);
+    this.m_declaredGraph = Optional<const GpuTaskGraph>(graph);
     this.m_graphGeneration = generation;
     this.m_claimed = true;
     return layer;
@@ -756,10 +756,10 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
         .setTiming(GpuLayerTiming(ComputeGpuTimingResolutionHash(this.m_width, this.m_height), GpuTaskTimingPolicy::Task));
     GpuGraphGraphicsPass outputPass(outputDesc, graph, graphics, frame.deref().m_resources.deref().m_pipelineCache);
     outputPass.setRequiresPrimaryGraphicsQueue(true);
-    outputPass.setAccepted(lambda[in frame](in QueueSubmissionToken token) -> void{
+    outputPass.setAccepted(lambda[const frame](const QueueSubmissionToken token) -> void{
         AcceptUiOutputSubmission(frame, token);
     });
-    const auto outputResult = outputPass.submitBatch(lambda[in outputPayload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+    const auto outputResult = outputPass.submitBatch(lambda[const outputPayload](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
         return RecordGpuOutput(outputPayload, recordCtx, cmdCtx);
     });
     if(!outputResult.has_value())
@@ -793,7 +793,7 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
     return terminalResult.value();
 }
 
-void GpuRendererState::acceptOutputLayer(in u64 frameGeneration, in QueueSubmissionToken submissionToken){
+void GpuRendererState::acceptOutputLayer(const u64 frameGeneration, const QueueSubmissionToken submissionToken){
     GpuFrame frame = this.m_pending;
     if(!frame.valid() || !MatchesPendingGpuFrameGeneration(true, frame.deref().m_snapshot.generation(), frameGeneration))
         return;
@@ -810,7 +810,7 @@ void GpuRendererState::acceptOutputLayer(in u64 frameGeneration, in QueueSubmiss
     this.m_readyToDeclare = false;
 }
 
-b8 GpuRendererState::renderStandalone(in AcquiredPresentationFrame frame){
+b8 GpuRendererState::renderStandalone(const AcquiredPresentationFrame frame){
     mut GraphicsRuntime graphics = this.m_graphics;
     if(!MatchesGpuAcquiredPresentationFrame(graphics.acquiredPresentationFrame(), frame))
         return false;
@@ -818,7 +818,7 @@ b8 GpuRendererState::renderStandalone(in AcquiredPresentationFrame frame){
         return true;
     if(!this.m_pending.valid())
         return false;
-    in AcquiredPresentationFrame prepared = this.m_pending.deref().m_acquired;
+    const AcquiredPresentationFrame prepared = this.m_pending.deref().m_acquired;
     if(this.m_claimed && MatchesGpuAcquiredPresentationFrame(prepared, frame))
         return true;
     if(!this.prepare(frame))

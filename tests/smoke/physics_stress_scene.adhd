@@ -13,13 +13,13 @@ u32 NextStressRandU32(mut u32 state){
     return state;
 }
 
-f32 NextStressRandRange(in f32 minVal, in f32 maxVal, mut u32 state){
+f32 NextStressRandRange(const f32 minVal, const f32 maxVal, mut u32 state){
     const u32 r = NextStressRandU32(state);
     const f32 t = cast<f32>(r >> 8u) / 16777216.0f;
     return minVal + (maxVal - minVal) * t;
 }
 
-b8 BuildPhysicsStressScene(in u32 targetDynamicBodies, in u32 seed, mut PhysicsWorld world, mut Vector<BodyId> outDynamicBodies){
+b8 BuildPhysicsStressScene(const u32 targetDynamicBodies, const u32 seed, mut PhysicsWorld world, mut Vector<BodyId> outDynamicBodies){
     world.clear();
     outDynamicBodies.clear();
 
@@ -232,7 +232,7 @@ b8 BuildPhysicsStressScene(in u32 targetDynamicBodies, in u32 seed, mut PhysicsW
     return true;
 }
 
-b8 VerifyPhysicsStressWorldState(in PhysicsWorld world, in Span<BodyId> dynamicBodies){
+b8 VerifyPhysicsStressWorldState(const PhysicsWorld world, const Span<BodyId> dynamicBodies){
     for(usize i = 0u; i < dynamicBodies.size(); ++i){
         const BodyId bId = dynamicBodies[i];
         if(!world.isValidBody(bId))

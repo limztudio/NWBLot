@@ -30,7 +30,7 @@ class RefractionTargetFrames{
     public ProjectFrameClientSize extent;
     public u64 currentFrame;
     public u64 startFrame;
-    public RefractionTargetFrames(in ProjectFrameClientSize extent, in u64 currentFrame, in u64 startFrame){
+    public RefractionTargetFrames(const ProjectFrameClientSize extent, const u64 currentFrame, const u64 startFrame){
         this.extent = extent;
         this.currentFrame = currentFrame;
         this.startFrame = startFrame;
@@ -42,7 +42,7 @@ class RefractionQueryDiagnostics : ISmokeCapturePredicate{
         this.m_context = context;
     }
 
-    public b8 configure(in b8 densityEnabled, in b8 lifecycleEnabled, in b8 timingEnabled, mut World world){
+    public b8 configure(const b8 densityEnabled, const b8 lifecycleEnabled, const b8 timingEnabled, mut World world){
         const Expected<Optional<String>, ErrorCode> configured = ReadEnvironmentVariable("NWB_REFRACTION_SMOKE_DIAGNOSTICS");
         if(!configured.has_value()){
             error("RefractionSmokeProject: diagnostics must be absent, 0, or 1");
@@ -112,11 +112,11 @@ class RefractionQueryDiagnostics : ISmokeCapturePredicate{
         return this.m_enabled;
     }
 
-    public b8 shouldCapture(in u64 graphicsFrame)const{
+    public b8 shouldCapture(const u64 graphicsFrame)const{
         return ShouldCaptureRefractionQueryDiagnostics(this.m_reported, graphicsFrame, this.m_sourceFrame);
     }
 
-    public b8 shouldCaptureFrame(in u64 graphicsFrame)const override{
+    public b8 shouldCaptureFrame(const u64 graphicsFrame)const override{
         return this.shouldCapture(graphicsFrame);
     }
 
@@ -260,7 +260,7 @@ class RefractionSmokeProjectImpl : IProjectEntryCallbacks{
         [essential] info("RefractionSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         this.m_queryDiagnostics.update(SmokeWorldRef(this.m_world));
         UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
         if(!this.advanceLifecycleCapture())
@@ -446,14 +446,14 @@ class RefractionSmokeProjectImpl : IProjectEntryCallbacks{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogRefractionQueryCounter(in RefractionStatistics statistics, in StringView name, in u32 value){
+void LogRefractionQueryCounter(const RefractionStatistics statistics, const StringView name, const u32 value){
     [essential] info("RefractionQueryCounter: sequence={} generation={} name={} value={}", statistics.sequence, statistics.generation, name, value);
 }
 
 void LogRefractionQueryDiagnosticsCounters(
-    in RefractionStatistics statistics,
-    in u64 currentFrame,
-    in u64 targetStart
+    const RefractionStatistics statistics,
+    const u64 currentFrame,
+    const u64 targetStart
 ){
     [essential] info("RefractionQueryDiagnostics: sequence={} generation={} graphics_frame={} observed_frame={} target_start_frame={} completed_target_frames={} frame_index={} width={} height={} hardware_requested={} hardware_available={} hardware_ready={} csg_enabled={} token_valid={} physical_valid={} token_queue={} token_value={} physical_queue={} device_generation={}"
         , statistics.sequence
@@ -512,7 +512,7 @@ AStringView RefractionSmokeProjectName(){
     return "RefractionSmokeProject";
 }
 
-ProjectFrameClientSize MakeRefractionFrameClientSize(in u32 width, in u32 height){
+ProjectFrameClientSize MakeRefractionFrameClientSize(const u32 width, const u32 height){
     ProjectFrameClientSize size = ProjectFrameClientSize();
     size.width = width;
     size.height = height;
@@ -558,7 +558,7 @@ Expected<NotNullUniquePtr<World>> CreateRefractionSmokeWorld(mut ProjectRuntimeC
     return TakeSmokeWorld(world);
 }
 
-RefractionLifecyclePhase RefractionLifecyclePhaseAt(in usize phase){
+RefractionLifecyclePhase RefractionLifecyclePhaseAt(const usize phase){
     switch(phase){
     case 0u: return RefractionLifecyclePhase("baseline", 0.0f, false);
     case 1u: return RefractionLifecyclePhase("active", 0.0f, true);
@@ -570,7 +570,7 @@ RefractionLifecyclePhase RefractionLifecyclePhaseAt(in usize phase){
     return RefractionLifecyclePhase("reenabled", 0.0f, true);
 }
 
-Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(in u64 requiredFrames, mut GraphicsRuntime graphics, mut Optional<u64> targetStart){
+Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(const u64 requiredFrames, mut GraphicsRuntime graphics, mut Optional<u64> targetStart){
     i32 width = 0;
     i32 height = 0;
     graphics.getWindowDimensions(width, height);
@@ -591,10 +591,10 @@ Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(in u64 requiredFr
 }
 
 EntityID CreateRefractionScenePanel(
-    in SmokeMaterialRef material,
-    in VectorSingle tint,
-    in VectorSingle position,
-    in VectorSingle scale,
+    const SmokeMaterialRef material,
+    const VectorSingle tint,
+    const VectorSingle position,
+    const VectorSingle scale,
     mut World world
 ){
     const EntityID entity = CreateTintedStaticMeshEntity(
@@ -613,7 +613,7 @@ EntityID CreateRefractionScenePanel(
     return entity;
 }
 
-Expected<EntityID> CreateRefractionDensityScene(in u32 percent, mut World world, mut ProjectRuntimeContext context){
+Expected<EntityID> CreateRefractionDensityScene(const u32 percent, mut World world, mut ProjectRuntimeContext context){
     const Expected<String> configuredExtent = ReadSmokeEnvironmentString("NWB_REFRACTION_SMOKE_EXTENT");
     if(!configuredExtent.has_value()){
         error("RefractionSmokeProject: density requires explicit extent 960x720, 1600x900, or 1920x1080");

@@ -341,6 +341,7 @@ struct BuiltinReceiverMethodInfo{
     b8 synthesizeTypeRef = false;
     b8 isMutating = false;
     b8 returnsReference = false;
+    ParamPassingMode::Enum returnRefMode = ParamPassingMode::None;
     ParamPassingMode::Enum returnTypeArgRefMode = ParamPassingMode::None;
     b8 allowsCppUnwind = false;
     b8 returnsFirstTypeArg = false;

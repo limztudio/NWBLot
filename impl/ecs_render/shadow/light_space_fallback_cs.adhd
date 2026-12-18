@@ -48,13 +48,13 @@
 class LightSpaceFallbackPipeline{
     [numthreads(s_ShaderLightSpaceFallbackGroupSize)]
     public void compute(
-        in GpuBuffer<u32> fallbackArgs,
-        in GpuBuffer<u32> fallbackList,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuConstant<NwbMeshViewBuffer> receiverView,
-        in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-        in NwbLightSpaceFallbackParams params,
+        const GpuBuffer<u32> fallbackArgs,
+        const GpuBuffer<u32> fallbackList,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbMeshViewBuffer> receiverView,
+        const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        const NwbLightSpaceFallbackParams params,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext
     ){

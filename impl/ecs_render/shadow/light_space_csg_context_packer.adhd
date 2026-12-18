@@ -24,23 +24,23 @@ static_assert(is_trivially_copyable<NwbCsgRayInstance>());
 
 class LightSpaceCsgContextPacker{
     public b8 pack(
-        in Span<CsgShadowReceiverRangeGpu> receiverRanges,
-        in Span<NwbCsgCutter> cutters,
-        in Span<NwbCsgRayInstance> instances,
-        in Span<Span<u32>> solidTriangleMasks,
-        in u32 headerFlags,
-        in VectorSingle globalCutterMin,
-        in VectorSingle globalCutterMax,
-        in VectorSingle globalReceiverMin,
-        in VectorSingle globalReceiverMax,
-        in VectorSingle opaqueCutterMin,
-        in VectorSingle opaqueCutterMax,
-        in VectorSingle transparentCutterMin,
-        in VectorSingle transparentCutterMax,
-        in VectorSingle opaqueReceiverMin,
-        in VectorSingle opaqueReceiverMax,
-        in VectorSingle transparentReceiverMin,
-        in VectorSingle transparentReceiverMax,
+        const Span<CsgShadowReceiverRangeGpu> receiverRanges,
+        const Span<NwbCsgCutter> cutters,
+        const Span<NwbCsgRayInstance> instances,
+        const Span<Span<u32>> solidTriangleMasks,
+        const u32 headerFlags,
+        const VectorSingle globalCutterMin,
+        const VectorSingle globalCutterMax,
+        const VectorSingle globalReceiverMin,
+        const VectorSingle globalReceiverMax,
+        const VectorSingle opaqueCutterMin,
+        const VectorSingle opaqueCutterMax,
+        const VectorSingle transparentCutterMin,
+        const VectorSingle transparentCutterMax,
+        const VectorSingle opaqueReceiverMin,
+        const VectorSingle opaqueReceiverMax,
+        const VectorSingle transparentReceiverMin,
+        const VectorSingle transparentReceiverMax,
         mut Vector<u8> outBytes,
         mut u32 outCutterByteOffset,
         mut u32 outInstanceByteOffset
@@ -91,7 +91,7 @@ class LightSpaceCsgContextPacker{
         b8 sharedOpaqueCutterOk = true;
         u32 refOpaqueCutterIndex = 0u;
         for(usize index = 0u; index < instances.size(); ++index){
-            in CsgShadowReceiverRangeGpu r = receiverRanges[index];
+            const CsgShadowReceiverRangeGpu r = receiverRanges[index];
             if((r.flags & s_ShaderCsgRayReceiverActive) == 0u)
                 continue;
             const Span<u32> words = solidTriangleMasks[index];
@@ -132,7 +132,7 @@ class LightSpaceCsgContextPacker{
                     sharedOpaqueCutterOk = false;
                 }
                 else{
-                    in NwbCsgCutter cutter = cutters[cast<usize>(r.firstCutter)];
+                    const NwbCsgCutter cutter = cutters[cast<usize>(r.firstCutter)];
                     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
                         sharedOpaqueCutterOk = false;
                     }
@@ -141,7 +141,7 @@ class LightSpaceCsgContextPacker{
                         refOpaqueCutterIndex = r.firstCutter;
                     }
                     else{
-                        in NwbCsgCutter refCutter = cutters[cast<usize>(refOpaqueCutterIndex)];
+                        const NwbCsgCutter refCutter = cutters[cast<usize>(refOpaqueCutterIndex)];
                         const b8 sameCutter =
                             cutter.shapeType == refCutter.shapeType
                             && cutter.worldToShapeScaleBound == refCutter.worldToShapeScaleBound
@@ -219,7 +219,7 @@ class LightSpaceCsgContextPacker{
             return false;
         if(!AppendBinaryVectorPayload(outBytes, instances).has_value())
             return false;
-        for(in u32 orderedInstanceIndex : orderedActiveReceivers)
+        for(const u32 orderedInstanceIndex : orderedActiveReceivers)
             AppendPOD(outBytes, orderedInstanceIndex);
         AppendPOD(outBytes, opaqueActiveReceiverCount);
         outBytes.resize(membershipOffset, 0u);
@@ -233,26 +233,26 @@ class LightSpaceCsgContextPacker{
     }
 
     private NwbCsgRayContextHeader buildHeader(
-        in usize instanceCount,
-        in usize cutterOffset,
-        in usize cutterCount,
-        in usize instanceOffset,
-        in usize activeReceiverOffset,
-        in u32 activeReceiverCount,
-        in usize activeReceiverWorldBoundsOffset,
-        in u32 headerFlags,
-        in VectorSingle globalCutterMin,
-        in VectorSingle globalCutterMax,
-        in VectorSingle globalReceiverMin,
-        in VectorSingle globalReceiverMax,
-        in VectorSingle opaqueCutterMin,
-        in VectorSingle opaqueCutterMax,
-        in VectorSingle transparentCutterMin,
-        in VectorSingle transparentCutterMax,
-        in VectorSingle opaqueReceiverMin,
-        in VectorSingle opaqueReceiverMax,
-        in VectorSingle transparentReceiverMin,
-        in VectorSingle transparentReceiverMax
+        const usize instanceCount,
+        const usize cutterOffset,
+        const usize cutterCount,
+        const usize instanceOffset,
+        const usize activeReceiverOffset,
+        const u32 activeReceiverCount,
+        const usize activeReceiverWorldBoundsOffset,
+        const u32 headerFlags,
+        const VectorSingle globalCutterMin,
+        const VectorSingle globalCutterMax,
+        const VectorSingle globalReceiverMin,
+        const VectorSingle globalReceiverMax,
+        const VectorSingle opaqueCutterMin,
+        const VectorSingle opaqueCutterMax,
+        const VectorSingle transparentCutterMin,
+        const VectorSingle transparentCutterMax,
+        const VectorSingle opaqueReceiverMin,
+        const VectorSingle opaqueReceiverMax,
+        const VectorSingle transparentReceiverMin,
+        const VectorSingle transparentReceiverMax
     )const{
         NwbCsgRayContextHeader header;
         header.instanceCount = cast<u32>(instanceCount);

@@ -149,19 +149,19 @@ class CachedEditBoxView : MoveOnly{
     public b8 valid = false;
 
     public b8 matchesShape(
-        in TextAreaModelStamp stamp,
-        in u64 textId,
-        in u64 textGen,
-        in u32 sizeBits,
-        in u32 script,
-        in StringView lang,
-        in TextDirection dir,
-        in b8 pass,
-        in u32 mask,
-        in TextWrapMode mode,
-        in u32 wrapBits,
-        in u32 tabSpaces,
-        in b8 keepWrapSpaces
+        const TextAreaModelStamp stamp,
+        const u64 textId,
+        const u64 textGen,
+        const u32 sizeBits,
+        const u32 script,
+        const StringView lang,
+        const TextDirection dir,
+        const b8 pass,
+        const u32 mask,
+        const TextWrapMode mode,
+        const u32 wrapBits,
+        const u32 tabSpaces,
+        const b8 keepWrapSpaces
     )const{
         return this.valid
             && this.modelStamp == stamp
@@ -179,7 +179,7 @@ class CachedEditBoxView : MoveOnly{
             && StringView(this.language) == lang;
     }
 
-    public b8 matchesMeasure(in u32 scaleXBits, in u32 scaleYBits, in u64 atlasId, in usize atlasGlyphs)const{
+    public b8 matchesMeasure(const u32 scaleXBits, const u32 scaleYBits, const u64 atlasId, const usize atlasGlyphs)const{
         return this.pixelScaleXBits == scaleXBits
             && this.pixelScaleYBits == scaleYBits
             && this.atlasIdentity == atlasId
@@ -206,7 +206,7 @@ class BuilderTextAreaFrame{
     public f32 wheelLines = s_StyleScrollWheelStep;
     public TextWrapMode wrapMode = TextWrapMode::None;
     public u32 tabStopSpaces = s_TextDefaultTabStopSpaces;
-    public Optional<in EditModel> model;
+    public Optional<const EditModel> model;
     public Optional<mut TextAreaState> state;
     public EditNavigationSnapshot navigation;
     public TextAreaModelStamp modelStamp;
@@ -219,7 +219,7 @@ class BuilderNumericEditFrame<Model>{
     public TextAreaModelStamp draftStamp;
     public u64 revision = 0u;
     public b8 focused = false;
-    public Optional<in Model> model;
+    public Optional<const Model> model;
 }
 
 type BuilderIntegerEditFrame = BuilderNumericEditFrame<IntegerEditModel>;
@@ -244,8 +244,8 @@ class BuilderListFrame{
     public Vector<BuilderCustomListRow> customRows;
     public HashSet<u64> customRowKeys;
     public HashSet<u64> customRowIndices;
-    public Optional<in IListDataSource> source;
-    public Optional<in IListRowHeightProvider> rowHeights;
+    public Optional<const IListDataSource> source;
+    public Optional<const IListRowHeightProvider> rowHeights;
     public Optional<mut ListState> state;
     public WidgetStyle widgetStyle;
     public ListStyle style;
@@ -270,8 +270,8 @@ class BuilderListFrame{
 }
 
 class BuilderComboFrame{
-    public Optional<in IListDataSource> source;
-    public Optional<in IListDataSource> results;
+    public Optional<const IListDataSource> source;
+    public Optional<const IListDataSource> results;
     public Optional<mut ISearchableListDataSource> searchSource;
     public Optional<mut SearchComboState> search;
     public Optional<mut ComboState> state;
@@ -318,7 +318,7 @@ class BuilderContextMenuFrame{
     public WidgetState anchor;
     public WidgetState popup;
     public WidgetState rows;
-    public Optional<in IListDataSource> source;
+    public Optional<const IListDataSource> source;
     public Optional<mut ContextMenuState> state;
     public PopupStyle popupStyle;
     public ContextMenuOptions options;
@@ -343,7 +343,7 @@ class BuilderMenuBarFrame{
     public WidgetState widget;
     public WidgetState popup;
     public WidgetState rows;
-    public Optional<in IListDataSource> source;
+    public Optional<const IListDataSource> source;
     public Optional<mut MenuBarState> state;
     public MenuBarStyle style;
     public PopupStyle popupStyle;
@@ -558,7 +558,7 @@ class BuilderSpinBoxFrame{
 
 class BuilderTreeFrame{
     public WidgetState widget;
-    public Optional<in ITreeDataSource> source;
+    public Optional<const ITreeDataSource> source;
     public Optional<mut TreeState> state;
     public WidgetStyle widgetStyle;
     public TreeStyle style;
@@ -580,7 +580,7 @@ class BuilderTableFrame{
     public WidgetState widget;
     public Vector<TableColumn> columns;
     public Vector<String> columnTitles;
-    public Optional<in ITableDataSource> source;
+    public Optional<const ITableDataSource> source;
     public Optional<mut TableState> state;
     public WidgetStyle widgetStyle;
     public TableStyle style;
@@ -680,7 +680,7 @@ class BuilderScopeFrame : NoCopy{
             && this.m_popupState.value().openGeneration() == this.m_popupToken.openGeneration;
     }
 
-    private b8 popupAncestorsVisible(in Context context)const{
+    private b8 popupAncestorsVisible(const Context context)const{
         if(context.failed())
             return false;
         if(this.m_popupState.has_value() && !this.popupVisible())
@@ -694,15 +694,15 @@ class BuilderScopeFrame : NoCopy{
         return true;
     }
 
-    private b8 popupStateTokenMatches(in Context context, in u64 currentToken, in u64 expectedToken)const{
+    private b8 popupStateTokenMatches(const Context context, const u64 currentToken, const u64 expectedToken)const{
         return currentToken == expectedToken && this.popupAncestorsVisible(context);
     }
 
-    private b8 listStateMatches(in Context context, in BuilderListFrame frame)const{
+    private b8 listStateMatches(const Context context, const BuilderListFrame frame)const{
         return frame.state.has_value() && this.popupStateTokenMatches(context, frame.state.value().inputGeneration(), frame.token.instanceGeneration);
     }
 
-    private b8 listMatches(in Context context, in BuilderListFrame frame)const{
+    private b8 listMatches(const Context context, const BuilderListFrame frame)const{
         return frame.source.has_value() && this.listStateMatches(context, frame)
             && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.listStateMatches(context, frame)
             && frame.source.value().revision() == frame.token.contentRevision && this.listStateMatches(context, frame)
@@ -710,29 +710,29 @@ class BuilderScopeFrame : NoCopy{
             && (!frame.rowHeights.has_value() || !frame.measureKey.variableRowHeights || (frame.rowHeights.value().rowHeightRevision() == frame.measureKey.rowHeightRevision && this.listStateMatches(context, frame)));
     }
 
-    private b8 treeStateMatches(in Context context, in BuilderTreeFrame frame)const{
+    private b8 treeStateMatches(const Context context, const BuilderTreeFrame frame)const{
         return frame.state.has_value() && this.popupStateTokenMatches(context, frame.state.value().inputGeneration(), frame.token.instanceGeneration);
     }
 
-    private b8 treeMatches(in Context context, in BuilderTreeFrame frame)const{
+    private b8 treeMatches(const Context context, const BuilderTreeFrame frame)const{
         return frame.source.has_value() && this.treeStateMatches(context, frame)
             && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.treeStateMatches(context, frame)
             && frame.source.value().revision() == frame.token.contentRevision && this.treeStateMatches(context, frame)
             && frame.state.value().visibleCount() == frame.visibleCount;
     }
 
-    private b8 tableStateMatches(in Context context, in BuilderTableFrame frame)const{
+    private b8 tableStateMatches(const Context context, const BuilderTableFrame frame)const{
         return frame.state.has_value() && this.popupStateTokenMatches(context, frame.state.value().inputGeneration(), frame.token.instanceGeneration);
     }
 
-    private b8 tableMatches(in Context context, in BuilderTableFrame frame)const{
+    private b8 tableMatches(const Context context, const BuilderTableFrame frame)const{
         return frame.source.has_value() && this.tableStateMatches(context, frame)
             && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.tableStateMatches(context, frame)
             && frame.source.value().revision() == frame.token.contentRevision && this.tableStateMatches(context, frame)
             && frame.source.value().rowCount() == frame.rowCount && this.tableStateMatches(context, frame);
     }
 
-    public b8 canPopChildScope(in BuilderScopeKind expectedKind)const{
+    public b8 canPopChildScope(const BuilderScopeKind expectedKind)const{
         return this.m_panelActive
             && this.m_stack.size() > 1u
             && this.m_scrollAreaStack.size() == this.m_stack.size()

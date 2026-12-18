@@ -21,7 +21,7 @@ const f16x4 s_SmokeGiCsgMixedRetainedColor = f16x4(1.0h, 0.02h, 0.02h, 0.0h);
 
 
 class NwbSmokeGiCsgMixedSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         const b8 openSurface = Abs(inputs.worldPosition.z + s_SmokeGiCsgMixedOpenPlaneZOffset) < s_SmokeGiCsgMixedOpenPlaneZTolerance && Abs(inputs.normal.z) > s_SmokeGiCsgMixedNormalZMin;
         VectorHalf albedo = VectorHalf(0.0h);
         if(openSurface){

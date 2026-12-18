@@ -20,11 +20,11 @@ class FractureCollection{
     }
 
     public b8 buildHierarchy(
-        in HullShape rootHull,
-        in FracturePatternParams level1Params,
-        in u32 childSiteCountPerChunk,
-        in u32 maxDepth,
-        in u32 seedOffset
+        const HullShape rootHull,
+        const FracturePatternParams level1Params,
+        const u32 childSiteCountPerChunk,
+        const u32 maxDepth,
+        const u32 seedOffset
     ){
         this.clear();
         const f32 rootVol = Max(ComputeHullBuoyancyVolume(rootHull), 1.0e-6f);
@@ -44,13 +44,13 @@ class FractureCollection{
         const Expected<FractureResult> lvl1Res = GenerateVoronoiFractureChunks(rootHull, level1Params);
         if(!lvl1Res.has_value())
             return false;
-        in FractureResult lvl1 = lvl1Res.value();
+        const FractureResult lvl1 = lvl1Res.value();
 
         Vector<u32> curFrontier;
         Vector<u32> nextFrontier;
         curFrontier.reserve(lvl1.chunks.size());
         for(usize c1 = 0u; c1 < lvl1.chunks.size(); ++c1){
-            in FractureChunkSpec ch1 = lvl1.chunks[c1];
+            const FractureChunkSpec ch1 = lvl1.chunks[c1];
             const u32 n1Idx = cast<u32>(this.nodes.size());
             FractureCollectionNode n1;
             n1.parentIndex = 0u;
@@ -78,7 +78,7 @@ class FractureCollection{
                     const Expected<FractureResult> subRes = GenerateVoronoiFractureChunks(pChunk.hull, subParams);
                     if(!subRes.has_value() || subRes.value().chunks.size() < 2u)
                         continue;
-                    in FractureResult subFr = subRes.value();
+                    const FractureResult subFr = subRes.value();
                     this.nodes[pNodeIdx].isLeaf = false;
                     const VectorSingle pCent(pChunk.localCentroid);
                     for(usize ci = 0u; ci < subFr.chunks.size(); ++ci){
@@ -112,9 +112,9 @@ class FractureCollection{
         const usize leafCount = leafNodeIndices.size();
         if(leafCount <= 16u){
             for(usize li = 0u; li < leafCount; ++li){
-                in FractureChunkSpec spA = this.nodes[leafNodeIndices[li]].chunk;
+                const FractureChunkSpec spA = this.nodes[leafNodeIndices[li]].chunk;
                 for(usize lj = li + 1u; lj < leafCount; ++lj){
-                    in FractureChunkSpec spB = this.nodes[leafNodeIndices[lj]].chunk;
+                    const FractureChunkSpec spB = this.nodes[leafNodeIndices[lj]].chunk;
                     FractureNeighborPair pair;
                     if(TryComputeChunkPairAdjacency(spA, spB, pair)){
                         pair.chunkA = cast<u32>(li);
@@ -150,11 +150,11 @@ class FractureCollection{
         return this.nodes.size() > 1u;
     }
 
-    public void collectChunksAtLevel(in u32 targetLevel, mut Vector<FractureChunkSpec> outChunks, mut Vector<u32> outNodeIndices)const{
+    public void collectChunksAtLevel(const u32 targetLevel, mut Vector<FractureChunkSpec> outChunks, mut Vector<u32> outNodeIndices)const{
         outChunks.clear();
         outNodeIndices.clear();
         for(usize i = 1u; i < this.nodes.size(); ++i){
-            in FractureCollectionNode n = this.nodes[i];
+            const FractureCollectionNode n = this.nodes[i];
             if(n.level == targetLevel || (n.level < targetLevel && n.isLeaf)){
                 outChunks.push_back(n.chunk);
                 outNodeIndices.push_back(cast<u32>(i));
@@ -162,12 +162,12 @@ class FractureCollection{
         }
     }
 
-    public void collectChildChunks(in u32 parentNodeIndex, mut Vector<FractureChunkSpec> outChunks, mut Vector<u32> outNodeIndices)const{
+    public void collectChildChunks(const u32 parentNodeIndex, mut Vector<FractureChunkSpec> outChunks, mut Vector<u32> outNodeIndices)const{
         outChunks.clear();
         outNodeIndices.clear();
         if(cast<usize>(parentNodeIndex) >= this.nodes.size())
             return;
-        in Vector<u32> ch = this.nodes[parentNodeIndex].childIndices;
+        const Vector<u32> ch = this.nodes[parentNodeIndex].childIndices;
         outChunks.reserve(ch.size());
         outNodeIndices.reserve(ch.size());
         for(usize i = 0u; i < ch.size(); ++i){
@@ -232,16 +232,16 @@ class FractureSubCluster{
 }
 
 void PropagateFractureBondStressHop(
-    in Vector<FractureClusterBond> bonds,
-    in Vector<u8> groupMask,
-    in f32 decay,
-    in Vector<f32> srcStress,
+    const Vector<FractureClusterBond> bonds,
+    const Vector<u8> groupMask,
+    const f32 decay,
+    const Vector<f32> srcStress,
     mut Vector<f32> dstStress
 ){
     for(usize i = 0u; i < srcStress.size(); ++i)
         dstStress[i] = srcStress[i];
     for(usize bi = 0u; bi < bonds.size(); ++bi){
-        in FractureClusterBond b = bonds[bi];
+        const FractureClusterBond b = bonds[bi];
         if(b.broken || groupMask[b.chunkA] == 0u || groupMask[b.chunkB] == 0u)
             continue;
         const f32 sA = srcStress[b.chunkA] * decay;
@@ -253,17 +253,17 @@ void PropagateFractureBondStressHop(
     }
 }
 
-u64 PackFractureShapeIdKey(in ShapeId id){
+u64 PackFractureShapeIdKey(const ShapeId id){
     return (cast<u64>(id.index) << 32u) | (cast<u64>(id.worldIndex) << 16u) | cast<u64>(id.generation);
 }
 
-u64 PackFractureBodyIdKey(in BodyId id){
+u64 PackFractureBodyIdKey(const BodyId id){
     return (cast<u64>(id.index) << 32u) | (cast<u64>(id.worldIndex) << 16u) | cast<u64>(id.generation);
 }
 
 void MergeFractureChunkMeshes(
-    in Vector<FractureChunkMesh> chunkVisualMeshes,
-    in Span<u32> compChunks,
+    const Vector<FractureChunkMesh> chunkVisualMeshes,
+    const Span<u32> compChunks,
     mut FractureChunkMesh outMerged
 ){
     outMerged = FractureChunkMesh();
@@ -271,7 +271,7 @@ void MergeFractureChunkMeshes(
         const u32 cIdx = compChunks[ki];
         if(cast<usize>(cIdx) >= chunkVisualMeshes.size())
             continue;
-        in FractureChunkMesh src = chunkVisualMeshes[cIdx];
+        const FractureChunkMesh src = chunkVisualMeshes[cIdx];
         if(src.positions.empty() || src.indices.size() < 3u)
             continue;
         const u32 baseV = cast<u32>(outMerged.positions.size());
@@ -314,16 +314,16 @@ void MergeFractureChunkMeshes(
 }
 
 void ClipVisualMeshToChildHullWithScratch(
-    in FractureChunkMesh srcVisMesh,
-    in VectorSingle srcMin,
-    in VectorSingle srcMax,
-    in VectorSingle srcBodyPos,
-    in VectorSingle srcBodyRot,
-    in VectorSingle childBodyPos,
-    in VectorSingle childBodyRot,
-    in VectorSingle childShapePos,
-    in VectorSingle childShapeRot,
-    in HullShape childHull,
+    const FractureChunkMesh srcVisMesh,
+    const VectorSingle srcMin,
+    const VectorSingle srcMax,
+    const VectorSingle srcBodyPos,
+    const VectorSingle srcBodyRot,
+    const VectorSingle childBodyPos,
+    const VectorSingle childBodyRot,
+    const VectorSingle childShapePos,
+    const VectorSingle childShapeRot,
+    const HullShape childHull,
     mut FractureMeshClipScratch scratch,
     mut FractureChunkMesh workA,
     mut FractureChunkMesh workB,
@@ -344,7 +344,7 @@ void ClipVisualMeshToChildHullWithScratch(
     b8 useA = true;
     b8 rejected = false;
     for(usize fi = 0u; fi < childHull.facePlanes.size(); ++fi){
-        in Plane3D pl = childHull.facePlanes[fi];
+        const Plane3D pl = childHull.facePlanes[fi];
         const VectorSingle nHull = SafeNormalizeVec3(VectorSingle(pl.normalOffset, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle nSrc = SafeNormalizeVec3(Vector3Rotate(nHull, relHullRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const f32 dSrc = pl.normalOffset.w + Dot(nSrc.xyz, relHullPos.xyz) + 1.0e-4f;
@@ -386,8 +386,8 @@ void ClipVisualMeshToChildHullWithScratch(
 
 void TransferExternalJointsFromBrokenBody(
     mut PhysicsWorld world,
-    in BodyId oldBody,
-    in Span<BodyId> candidateBodies
+    const BodyId oldBody,
+    const Span<BodyId> candidateBodies
 ){
     if(!world.isValidBody(oldBody) || candidateBodies.empty())
         return;
@@ -433,7 +433,7 @@ void TransferExternalJointsFromBrokenBody(
         const JointId oldJId = attachedJoints[aj];
         if(!world.isValidJoint(oldJId))
             continue;
-        in Joint j = world.m_joints[oldJId.index];
+        const Joint j = world.m_joints[oldJId.index];
         const b8 oldIsA = (j.edges[0u].bodyId == oldBody.index);
         BodyId bodyIdA = world.makeBodyId(j.edges[0u].bodyId);
         BodyId bodyIdB = world.makeBodyId(j.edges[1u].bodyId);
@@ -465,7 +465,7 @@ void TransferExternalJointsFromBrokenBody(
             const b8 cIsDyn = (candIsDyn[ci] != 0u);
             if(!otherIsDyn && !cIsDyn)
                 continue;
-            in Transform3D cXf = candXfs[ci];
+            const Transform3D cXf = candXfs[ci];
             const f32 dSq = LengthSq(VectorSingle(VectorSingle(cXf.position) - oldAnchorW, 0.0f).xyz);
             if(dSq < bestDistSq){
                 bestDistSq = dSq;
@@ -549,7 +549,7 @@ void TransferExternalJointsFromBrokenBody(
         ds.ratio = j.ratio;
 
         if(j.extraDataIndex != s_NullIndex && cast<usize>(j.extraDataIndex) < world.m_jointExtraData.size()){
-            in JointExtraData extra = world.m_jointExtraData[j.extraDataIndex];
+            const JointExtraData extra = world.m_jointExtraData[j.extraDataIndex];
             for(usize k = 0u; k < 6u; ++k)
                 ds.sixDofAxes[k] = extra.sixDofAxes[k];
             ds.sixDofSwingLimitMode = extra.sixDofSwingLimitMode;
@@ -648,7 +648,7 @@ class FractureClusterBody{
             this.m_targetShapeToBody.try_emplace(sKey, this.anchoredBodies[i]);
         }
         for(usize i = 0u; i < this.subClusters.size(); ++i){
-            in FractureSubCluster sc = this.subClusters[i];
+            const FractureSubCluster sc = this.subClusters[i];
             const u64 sKey = PackFractureShapeIdKey(sc.shapeId);
             this.m_targetShapeToBody.try_emplace(sKey, sc.bodyId);
             this.m_subClusterBodySetScratch.insert_or_assign(PackFractureBodyIdKey(sc.bodyId), 1u);
@@ -679,28 +679,28 @@ class FractureClusterBody{
             && this.m_cachedSubClusterCount == this.subClusters.size();
     }
 
-    public BodyId findCachedTargetBodyForShape(in ShapeId shapeId)const{
+    public BodyId findCachedTargetBodyForShape(const ShapeId shapeId)const{
         const auto it = this.m_targetShapeToBody.find(PackFractureShapeIdKey(shapeId));
         if(it != this.m_targetShapeToBody.end())
             return it.value();
         return BodyId();
     }
 
-    public BodyId findCachedDetachedBodyForShape(in ShapeId shapeId)const{
+    public BodyId findCachedDetachedBodyForShape(const ShapeId shapeId)const{
         const auto it = this.m_detachedShapeToBody.find(PackFractureShapeIdKey(shapeId));
         if(it != this.m_detachedShapeToBody.end())
             return it.value();
         return BodyId();
     }
 
-    public Optional<usize> findCachedDetachedBodyIndex(in BodyId bodyId)const{
+    public Optional<usize> findCachedDetachedBodyIndex(const BodyId bodyId)const{
         const auto it = this.m_detachedBodyToIndex.find(PackFractureBodyIdKey(bodyId));
         if(it != this.m_detachedBodyToIndex.end())
             return Optional<usize>(it.value());
         return Optional<usize>();
     }
 
-    public Optional<usize> resolveDetachedBodyIndex(in BodyId bodyId)const{
+    public Optional<usize> resolveDetachedBodyIndex(const BodyId bodyId)const{
         if(this.hasValidShapeLookupCache())
             return this.findCachedDetachedBodyIndex(bodyId);
         for(usize i = 0u; i < this.detachedBodies.size(); ++i){
@@ -710,7 +710,7 @@ class FractureClusterBody{
         return Optional<usize>();
     }
 
-    public void remapCachedHullWorldIndex(in u16 targetWorldIndex){
+    public void remapCachedHullWorldIndex(const u16 targetWorldIndex){
         for(usize i = 0u; i < this.m_cachedChunkHullIds.size(); ++i){
             if(this.m_cachedChunkHullIds[i].valid())
                 this.m_cachedChunkHullIds[i].worldIndex = targetWorldIndex;
@@ -718,7 +718,7 @@ class FractureClusterBody{
         this.rebuildShapeLookupCache();
     }
 
-    public void finalizeSnapshotRestore(in Span<HullGeometryId> cachedChunkHullIds){
+    public void finalizeSnapshotRestore(const Span<HullGeometryId> cachedChunkHullIds){
         this.m_cachedChunkHullIds.clear();
         this.m_cachedChunkHullIds.reserve(cachedChunkHullIds.size());
         for(usize i = 0u; i < cachedChunkHullIds.size(); ++i)
@@ -770,7 +770,7 @@ class FractureClusterBody{
         this.finalizeSnapshotRestore(Span<HullGeometryId>());
     }
 
-    public void attachChunkVisualMeshes(in Span<FractureChunkMesh> meshes){
+    public void attachChunkVisualMeshes(const Span<FractureChunkMesh> meshes){
         this.chunkVisualMeshes.clear();
         this.chunkVisualMeshes.reserve(meshes.size());
         for(usize i = 0u; i < meshes.size(); ++i)
@@ -780,13 +780,13 @@ class FractureClusterBody{
 
     public b8 initHierarchicalCluster(
         mut PhysicsWorld world,
-        in Transform3D worldXf,
-        in FractureCollection collection,
-        in Span<u8> level1AnchoredFlags,
-        in f32 bondStrengthPerArea,
-        in f32 inTotalMass,
-        in Filter filter,
-        in SurfaceMaterial mat
+        const Transform3D worldXf,
+        const FractureCollection collection,
+        const Span<u8> level1AnchoredFlags,
+        const f32 bondStrengthPerArea,
+        const f32 inTotalMass,
+        const Filter filter,
+        const SurfaceMaterial mat
     ){
         Vector<FractureChunkSpec> l1Chunks;
         Vector<u32> l1NodeIndices;
@@ -848,7 +848,7 @@ class FractureClusterBody{
         return true;
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         this.initialWorldTransform.position = f32x4(VectorSingle(this.initialWorldTransform.position) + negDelta, 0.0f);
     }
 
@@ -870,7 +870,7 @@ class FractureClusterBody{
         this.clear();
     }
 
-    public b8 isRootStatic(in PhysicsWorld world)const{
+    public b8 isRootStatic(const PhysicsWorld world)const{
         if(!world.isValidBody(this.rootBodyId))
             return false;
         const Expected<BodyType> btRes = world.tryGetBodyType(this.rootBodyId);
@@ -886,7 +886,7 @@ class FractureClusterBody{
         return cnt;
     }
 
-    public void markBottomChunksAnchored(in f32 heightBandFraction){
+    public void markBottomChunksAnchored(const f32 heightBandFraction){
         if(this.chunks.empty())
             return;
         f32 minY = s_MaxF32;
@@ -904,7 +904,7 @@ class FractureClusterBody{
         }
     }
 
-    private b8 ensureChunkHullGeometry(in usize chunkIdx, mut PhysicsWorld world, mut HullGeometryId outId){
+    private b8 ensureChunkHullGeometry(const usize chunkIdx, mut PhysicsWorld world, mut HullGeometryId outId){
         if(chunkIdx >= this.chunks.size())
             return false;
         if(this.m_cachedChunkHullIds.size() < this.chunks.size())
@@ -926,7 +926,7 @@ class FractureClusterBody{
             return;
         this.m_bondGravArmFactors.resize(this.bonds.size(), 0.0f);
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
-            in FractureClusterBond b = this.bonds[bi];
+            const FractureClusterBond b = this.bonds[bi];
             if(cast<usize>(b.chunkA) >= this.chunks.size() || cast<usize>(b.chunkB) >= this.chunks.size()){
                 this.m_bondGravArmFactors[bi] = 0.0f;
                 continue;
@@ -939,14 +939,14 @@ class FractureClusterBody{
     }
 
     private b8 buildCompoundShapeForClusterIndices(
-        in Span<u32> chunkIndices,
-        in Filter filter,
-        in SurfaceMaterial mat,
-        in f32 totalClusterMass,
-        in b8 isStaticBody,
-        in Transform3D bodyXf,
-        in VectorSingle linVel,
-        in VectorSingle angVel,
+        const Span<u32> chunkIndices,
+        const Filter filter,
+        const SurfaceMaterial mat,
+        const f32 totalClusterMass,
+        const b8 isStaticBody,
+        const Transform3D bodyXf,
+        const VectorSingle linVel,
+        const VectorSingle angVel,
         mut PhysicsWorld world,
         mut BodyId outBodyId,
         mut ShapeId outShapeId
@@ -1000,7 +1000,7 @@ class FractureClusterBody{
                     world.destroyBody(newBody);
                     return false;
                 }
-                in FractureChunkSpec ch = this.chunks[cIdx];
+                const FractureChunkSpec ch = this.chunks[cIdx];
                 CompoundSubShape sub;
                 sub.type = ShapeType::Hull;
                 sub.geometryIndex = hullId.index;
@@ -1035,14 +1035,14 @@ class FractureClusterBody{
 
     public b8 initCluster(
         mut PhysicsWorld world,
-        in Transform3D worldXf,
-        in Span<FractureChunkSpec> inChunks,
-        in Span<FractureNeighborPair> inNeighbors,
-        in Span<u8> anchoredMask,
-        in f32 bondStrengthPerArea,
-        in f32 inTotalMass,
-        in Filter filter,
-        in SurfaceMaterial mat
+        const Transform3D worldXf,
+        const Span<FractureChunkSpec> inChunks,
+        const Span<FractureNeighborPair> inNeighbors,
+        const Span<u8> anchoredMask,
+        const f32 bondStrengthPerArea,
+        const f32 inTotalMass,
+        const Filter filter,
+        const SurfaceMaterial mat
     ){
         this.destroy(world);
         if(inChunks.empty())
@@ -1073,7 +1073,7 @@ class FractureClusterBody{
 
         this.bonds.reserve(inNeighbors.size());
         for(usize ni = 0u; ni < inNeighbors.size(); ++ni){
-            in FractureNeighborPair p = inNeighbors[ni];
+            const FractureNeighborPair p = inNeighbors[ni];
             if(cast<usize>(p.chunkA) >= this.chunks.size() || cast<usize>(p.chunkB) >= this.chunks.size() || p.chunkA == p.chunkB)
                 continue;
             FractureClusterBond cb;
@@ -1114,11 +1114,11 @@ class FractureClusterBody{
         return true;
     }
 
-    private void buildGroupAdjacencyCsr(in Vector<u8> groupMask){
+    private void buildGroupAdjacencyCsr(const Vector<u8> groupMask){
         const usize n = this.chunks.size();
         this.m_bfsDeg.assign(n, 0u);
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
-            in FractureClusterBond b = this.bonds[bi];
+            const FractureClusterBond b = this.bonds[bi];
             if(b.broken)
                 continue;
             if(cast<usize>(b.chunkA) < n && cast<usize>(b.chunkB) < n && groupMask[b.chunkA] != 0u && groupMask[b.chunkB] != 0u){
@@ -1133,7 +1133,7 @@ class FractureClusterBody{
         this.m_bfsCursor = this.m_bfsOffsets;
         this.m_bfsTargets.resize(this.m_bfsOffsets[n]);
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
-            in FractureClusterBond b = this.bonds[bi];
+            const FractureClusterBond b = this.bonds[bi];
             if(b.broken)
                 continue;
             if(cast<usize>(b.chunkA) < n && cast<usize>(b.chunkB) < n && groupMask[b.chunkA] != 0u && groupMask[b.chunkB] != 0u){
@@ -1145,7 +1145,7 @@ class FractureClusterBody{
         }
     }
 
-    private void computeGroupConnectedComponents(in Vector<u8> groupMask, mut u32 outCompCount){
+    private void computeGroupConnectedComponents(const Vector<u8> groupMask, mut u32 outCompCount){
         const usize n = this.chunks.size();
         this.m_compIds.assign(n, s_NullIndex);
         outCompCount = 0u;
@@ -1177,7 +1177,7 @@ class FractureClusterBody{
         }
     }
 
-    private void computeGroupAnchorDistances(in Vector<u8> groupMask){
+    private void computeGroupAnchorDistances(const Vector<u8> groupMask){
         const usize n = this.chunks.size();
         this.m_anchorDist.assign(n, s_NullIndex);
         if(n == 0u)
@@ -1205,7 +1205,7 @@ class FractureClusterBody{
         }
     }
 
-    private void eraseDetachedTrackedBodyAt(in usize i){
+    private void eraseDetachedTrackedBodyAt(const usize i){
         if(i >= this.detachedBodies.size())
             return;
         const usize last = this.detachedBodies.size() - 1u;
@@ -1239,13 +1239,13 @@ class FractureClusterBody{
         this.m_shapeLookupCacheValid = false;
     }
 
-    private void eraseDetachedTrackedBody(in BodyId bodyId){
+    private void eraseDetachedTrackedBody(const BodyId bodyId){
         const Optional<usize> idxOpt = this.resolveDetachedBodyIndex(bodyId);
         if(idxOpt.has_value())
             this.eraseDetachedTrackedBodyAt(idxOpt.value());
     }
 
-    private void eraseTrackedBodyAndShape(in BodyId bodyId, mut Vector<BodyId> bodies, mut Vector<ShapeId> shapes){
+    private void eraseTrackedBodyAndShape(const BodyId bodyId, mut Vector<BodyId> bodies, mut Vector<ShapeId> shapes){
         for(usize i = 0u; i < bodies.size(); ++i){
             if(bodies[i] == bodyId){
                 const usize last = bodies.size() - 1u;
@@ -1264,10 +1264,10 @@ class FractureClusterBody{
     }
 
     public u32 applyImpactDamageToBody(
-        in BodyId targetBodyId,
-        in VectorSingle worldPoint,
-        in f32 impulseMagnitude,
-        in f32 damageRadius,
+        const BodyId targetBodyId,
+        const VectorSingle worldPoint,
+        const f32 impulseMagnitude,
+        const f32 damageRadius,
         mut PhysicsWorld world,
         mut Vector<FractureSplitEvent> outEvents
     ){
@@ -1301,7 +1301,7 @@ class FractureClusterBody{
             }
         }
         else{
-            in Vector<u32> scChunks = this.subClusters[subClusterIdx].chunkIndices;
+            const Vector<u32> scChunks = this.subClusters[subClusterIdx].chunkIndices;
             for(usize si = 0u; si < scChunks.size(); ++si){
                 const u32 cIdx = scChunks[si];
                 if(cast<usize>(cIdx) < n && this.m_workGroupMask[cIdx] == 0u){
@@ -1594,9 +1594,9 @@ class FractureClusterBody{
     }
 
     public u32 applyImpactDamage(
-        in VectorSingle worldPoint,
-        in f32 impulseMagnitude,
-        in f32 damageRadius,
+        const VectorSingle worldPoint,
+        const f32 impulseMagnitude,
+        const f32 damageRadius,
         mut PhysicsWorld world,
         mut Vector<FractureSplitEvent> outEvents
     ){
@@ -1627,11 +1627,11 @@ class FractureClusterBody{
     }
 
     public b8 fractureDetachedBody(
-        in BodyId targetBodyId,
-        in VectorSingle worldPoint,
-        in f32 impulseMagnitude,
-        in FracturePatternParams secondaryParams,
-        in f32 outwardBurstSpeed,
+        const BodyId targetBodyId,
+        const VectorSingle worldPoint,
+        const f32 impulseMagnitude,
+        const FracturePatternParams secondaryParams,
+        const f32 outwardBurstSpeed,
         mut PhysicsWorld world,
         mut Vector<FractureSplitEvent> outEvents
     ){
@@ -1650,15 +1650,15 @@ class FractureClusterBody{
         const ShapeId oldShapeId = this.detachedShapes[detIdx];
         if(!oldShapeId.valid() || !world.isValidShape(oldShapeId) || oldShapeId.index >= cast<u32>(world.m_shapes.size()))
             return false;
-        in Shape oldShape = world.m_shapes[oldShapeId.index];
+        const Shape oldShape = world.m_shapes[oldShapeId.index];
         if(oldShape.type != ShapeType::Hull || oldShape.geometryIndex >= cast<u32>(world.m_hullShapes.size()))
             return false;
         const HullShape srcHull = world.m_hullShapes[oldShape.geometryIndex];
         const Expected<Transform3D> xfRes = world.tryGetBodyTransform(targetBodyId);
         if(!xfRes.has_value())
             return false;
-        in Transform3D bodyXf = xfRes.value();
-        in Transform3D shapeLocalXf = oldShape.localTransform;
+        const Transform3D bodyXf = xfRes.value();
+        const Transform3D shapeLocalXf = oldShape.localTransform;
         const VectorSingle bodyPos(bodyXf.position);
         const VectorSingle bodyRot = SafeNormalizeQuat(VectorSingle(bodyXf.rotation));
         const VectorSingle bodyLocalPt = InverseTransformPointValues(bodyPos, bodyRot, worldPoint);
@@ -1687,7 +1687,7 @@ class FractureClusterBody{
         if(this.enableProgressiveHierarchy && cast<usize>(srcChunkIdx) < this.chunkToCollectionNode.size()){
             const u32 colNodeIdx = this.chunkToCollectionNode[srcChunkIdx];
             if(cast<usize>(colNodeIdx) < this.hierarchyCollection.nodes.size() && !this.hierarchyCollection.nodes[colNodeIdx].isLeaf){
-                in FractureCollectionNode parNode = this.hierarchyCollection.nodes[colNodeIdx];
+                const FractureCollectionNode parNode = this.hierarchyCollection.nodes[colNodeIdx];
                 if(parNode.childIndices.size() >= 2u){
                     f32 parMass = this.totalMass * Max(1.0e-4f, parNode.chunk.massFraction);
                     const Expected<f32> curMRes = world.tryGetBodyMass(targetBodyId);
@@ -1713,7 +1713,7 @@ class FractureClusterBody{
                         const u32 childNodeIdx = parNode.childIndices[ci];
                         if(cast<usize>(childNodeIdx) >= this.hierarchyCollection.nodes.size())
                             continue;
-                        in FractureChunkSpec childSpec = this.hierarchyCollection.nodes[childNodeIdx].chunk;
+                        const FractureChunkSpec childSpec = this.hierarchyCollection.nodes[childNodeIdx].chunk;
                         const VectorSingle relLocal = VectorSingle(childSpec.localCentroid) - parCentLocal;
                         const VectorSingle shapeRelPos = TransformPointValues(shPos, shRot, relLocal);
                         const VectorSingle childWorldPos = TransformPointValues(bodyPos, bodyRot, shapeRelPos);
@@ -1792,7 +1792,7 @@ class FractureClusterBody{
             );
             if(!spawnRes.has_value() || spawnRes.value().chunkBodies.empty())
                 return false;
-            in FractureSpawnResult spawned = spawnRes.value();
+            const FractureSpawnResult spawned = spawnRes.value();
             const usize spawnedCnt = Min(spawned.chunkBodies.size(), spawned.chunkShapes.size());
             for(usize ci = 0u; ci < spawnedCnt; ++ci){
                 spawnedBodies.push_back(spawned.chunkBodies[ci]);
@@ -1866,7 +1866,7 @@ class FractureClusterBody{
         return true;
     }
 
-    public u32 updateDebrisLifecycle(mut PhysicsWorld world, in f32 dt){
+    public u32 updateDebrisLifecycle(mut PhysicsWorld world, const f32 dt){
         this.detachedAges.resize(this.detachedBodies.size(), 0.0f);
         const f32 stepDt = Max(0.0f, dt);
         for(usize i = 0u; i < this.detachedAges.size(); ++i)
@@ -1886,7 +1886,7 @@ class FractureClusterBody{
             const f32 age = this.detachedAges[i];
             const b8 hitLifetime = (this.debrisPolicy.maxLifetimeSec > 0.0f && age >= this.debrisPolicy.maxLifetimeSec);
             b8 isSleepingDyn = false;
-            in Body wb = world.m_bodies[bId.index];
+            const Body wb = world.m_bodies[bId.index];
             if(wb.type == BodyType::Dynamic && wb.setIndex != s_AwakeSetIndex && wb.setIndex != s_DisabledSetIndex)
                 isSleepingDyn = true;
             const b8 hitSleepFreeze = (this.debrisPolicy.sleepFreezeAgeSec > 0.0f && age >= this.debrisPolicy.sleepFreezeAgeSec && isSleepingDyn);
@@ -1937,7 +1937,7 @@ class FractureClusterBody{
                     for(usize k = 0u; k < order.size(); ++k)
                         order[k] = k;
                     const Span<f32> agesRef(this.detachedAges.data(), this.detachedAges.size());
-                    SortSequence<usize>(order, lambda[in agesRef](in usize a, in usize b) -> b8{
+                    SortSequence<usize>(order, lambda[const agesRef](const usize a, const usize b) -> b8{
                         const f32 aa = agesRef[a];
                         const f32 ab = agesRef[b];
                         if(aa != ab)
@@ -1945,7 +1945,7 @@ class FractureClusterBody{
                         return a < b;
                     });
                     order.resize(excess);
-                    SortSequence<usize>(order, lambda[](in usize a, in usize b) -> b8{
+                    SortSequence<usize>(order, lambda[](const usize a, const usize b) -> b8{
                         return a > b;
                     });
                     for(usize oi = 0u; oi < order.size(); ++oi){
@@ -1971,7 +1971,7 @@ class FractureClusterBody{
     }
 }
 
-BodyId ResolveClusterTargetBodyForShape(in FractureClusterBody cluster, in ShapeId shapeId){
+BodyId ResolveClusterTargetBodyForShape(const FractureClusterBody cluster, const ShapeId shapeId){
     if(shapeId == cluster.rootShapeId)
         return cluster.rootBodyId;
     if(cluster.hasValidShapeLookupCache())
@@ -1987,7 +1987,7 @@ BodyId ResolveClusterTargetBodyForShape(in FractureClusterBody cluster, in Shape
     return BodyId();
 }
 
-BodyId ResolveClusterDetachedBodyForShape(in FractureClusterBody cluster, in ShapeId shapeId){
+BodyId ResolveClusterDetachedBodyForShape(const FractureClusterBody cluster, const ShapeId shapeId){
     if(cluster.hasValidShapeLookupCache())
         return cluster.findCachedDetachedBodyForShape(shapeId);
     for(usize i = 0u; i < cluster.detachedShapes.size() && i < cluster.detachedBodies.size(); ++i){
@@ -2013,11 +2013,11 @@ BodyId ResolveClusterDetachedBodyForShape(in FractureClusterBody cluster, in Sha
 
 
 b8 EvaluateImpactFracture(
-    in f32 impulseMagnitude,
-    in f32 approachSpeed,
-    in f32 bodyMass,
-    in f32 fractureImpulseThreshold,
-    in f32 fractureEnergyThreshold
+    const f32 impulseMagnitude,
+    const f32 approachSpeed,
+    const f32 bodyMass,
+    const f32 fractureImpulseThreshold,
+    const f32 fractureEnergyThreshold
 ){
     if(fractureImpulseThreshold > 0.0f && impulseMagnitude >= fractureImpulseThreshold)
         return true;
@@ -2029,13 +2029,13 @@ b8 EvaluateImpactFracture(
     return false;
 }
 
-Transform3D ResolveSourceHullShapeLocalTransform(in PhysicsWorld world, in BodyId sourceBodyId){
+Transform3D ResolveSourceHullShapeLocalTransform(const PhysicsWorld world, const BodyId sourceBodyId){
     Vector<ShapeId> bodyShapeIds;
     world.bodyShapes(sourceBodyId, bodyShapeIds);
     for(usize i = 0u; i < bodyShapeIds.size(); ++i){
         const ShapeId sid = bodyShapeIds[i];
         if(world.isValidShape(sid) && sid.index < cast<u32>(world.m_shapes.size())){
-            in Shape sh = world.m_shapes[sid.index];
+            const Shape sh = world.m_shapes[sid.index];
             if(sh.type == ShapeType::Hull || i == 0u)
                 return sh.localTransform;
         }
@@ -2044,12 +2044,12 @@ Transform3D ResolveSourceHullShapeLocalTransform(in PhysicsWorld world, in BodyI
 }
 
 Expected<FractureSpawnResult> SpawnFracturedHullBody(
-    in BodyId sourceBodyId,
-    in HullShape sourceHull,
-    in ShapeDef chunkShapeDef,
-    in FracturePatternParams params,
-    in f32 outwardBurstSpeed,
-    in b8 destroySourceBody,
+    const BodyId sourceBodyId,
+    const HullShape sourceHull,
+    const ShapeDef chunkShapeDef,
+    const FracturePatternParams params,
+    const f32 outwardBurstSpeed,
+    const b8 destroySourceBody,
     mut PhysicsWorld world
 ){
     if(!world.isValidBody(sourceBodyId))
@@ -2081,7 +2081,7 @@ Expected<FractureSpawnResult> SpawnFracturedHullBody(
     const Expected<FractureResult> fracRes = GenerateVoronoiFractureChunks(sourceHull, params);
     if(!fracRes.has_value())
         return MakeUnexpected(Failure());
-    in FractureResult fracture = fracRes.value();
+    const FractureResult fracture = fracRes.value();
 
     f32 resolvedTotalMass = srcMass;
     if(resolvedTotalMass <= 0.0f){
@@ -2104,7 +2104,7 @@ Expected<FractureSpawnResult> SpawnFracturedHullBody(
     cleanChunkShapeDef.localTransform = Transform3D();
 
     for(usize ci = 0u; ci < fracture.chunks.size(); ++ci){
-        in FractureChunkSpec ch = fracture.chunks[ci];
+        const FractureChunkSpec ch = fracture.chunks[ci];
         const VectorSingle worldCenter = TransformPointValues(srcPos, srcRot, VectorSingle(ch.localCentroid));
         const VectorSingle relArm = worldCenter - srcComW;
         const VectorSingle outDir = SafeNormalizeVec3(worldCenter - burstOriginW, SafeNormalizeVec3(relArm, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));

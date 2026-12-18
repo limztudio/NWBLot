@@ -12,7 +12,7 @@ extern class CookResolvedPaths{
 };
 
 [cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
-extern Expected<Path> ResolveCookVirtualAssetPath(in CookResolvedPaths paths, in StringView name);
+extern Expected<Path> ResolveCookVirtualAssetPath(const CookResolvedPaths paths, const StringView name);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -26,15 +26,15 @@
 
 
 b8 CanEnableRefractionHardwareTracing(
-    in b8 hardwareTracingEnabled,
-    in b8 shadowVisibilityHardwareSupported,
-    in b8 traceResourcesPreflighted,
-    in b8 backendPipelinePreflighted,
-    in b8 rayQuerySupported,
-    in b8 hasAccelStructLayout,
-    in b8 hasTlas,
-    in b8 tlasHandleValid,
-    in b8 hasMaterialContextSlotsBuffer
+    const b8 hardwareTracingEnabled,
+    const b8 shadowVisibilityHardwareSupported,
+    const b8 traceResourcesPreflighted,
+    const b8 backendPipelinePreflighted,
+    const b8 rayQuerySupported,
+    const b8 hasAccelStructLayout,
+    const b8 hasTlas,
+    const b8 tlasHandleValid,
+    const b8 hasMaterialContextSlotsBuffer
 ){
     return hardwareTracingEnabled
         && shadowVisibilityHardwareSupported
@@ -51,7 +51,7 @@ b8 CanEnableRefractionHardwareTracing(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveRefractionVariant(in b8 hardware, in b8 diagnostics, in b8 csg, in b8 dense){
+StringView ResolveRefractionVariant(const b8 hardware, const b8 diagnostics, const b8 csg, const b8 dense){
     if(!hardware){
         RefractionResolveScreenPipeline::NwbRefractionDenseGrid denseAxis = RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V0;
         if(dense)
@@ -256,13 +256,13 @@ b8 RefractionRenderer::prepareRefractionResources(){
     return true;
 }
 
-RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphResources(in u32 width, in u32 height, in u32 frameIndex)const{
+RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphResources(const u32 width, const u32 height, const u32 frameIndex)const{
     RayTracingRefractionGraphResources resources;
     const MeshViewBufferSnapshot view = this.m_system.m_meshSystem.meshViewBufferSnapshot();
     if(!view.bindingValid())
         return resources;
-    in RtRefractionState refractionState = this.m_system.m_rayTracingState.m_refraction;
-    in GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
+    const RtRefractionState refractionState = this.m_system.m_rayTracingState.m_refraction;
+    const GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
     resources.viewBuffer = view.buffer;
     resources.tilePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
@@ -278,7 +278,7 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     resources.diagnosticsEnabled = diagnosticsEnabled;
     resources.csgEnabled = csg;
     b8 allExactBoxes = csg;
-    for(in NwbCsgCutter cutter : this.m_system.m_lightSpaceShadow.m_csg.snapshot.cutters){
+    for(const NwbCsgCutter cutter : this.m_system.m_lightSpaceShadow.m_csg.snapshot.cutters){
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
             allExactBoxes = false;
             break;
@@ -326,7 +326,7 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     return resources;
 }
 
-b8 RefractionRenderer::recordRefractionTileClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionTileClassification(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !targets.avboit.refractionTileListDescriptor.valid() || !targets.avboit.refractionTileArgumentsDescriptor.valid())
         return false;
     const GpuTexture2D<f32x4> refractionDepth = targets.bindless.slots.refractionDepth;
@@ -350,7 +350,7 @@ b8 RefractionRenderer::recordRefractionTileClassification(mut GpuKernelCommandCo
     return GpuDispatchGroups(ctx, RefractionFinalizeTilesPipeline, 1u, 1u, 1u, tileArguments, targets.width, targets.height);
 }
 
-b8 RefractionRenderer::recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !targets.avboit.refractionTileListDescriptor.valid() || !targets.avboit.refractionTileArgumentsDescriptor.valid())
         return false;
     const GpuTexture2D<f32x4> refractionDepth = targets.bindless.slots.refractionDepth;
@@ -375,26 +375,26 @@ b8 RefractionRenderer::recordRefractionPixelClassification(mut GpuKernelCommandC
 
 b8 DispatchRefractionResolveScreen(
     mut GpuKernelCommandContext ctx,
-    in RefractionResolveScreenPipeline::NwbRefractionDenseGrid denseAxis,
-    in BufferHandle tileArguments,
-    in u32 argumentByteOffset,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionNormalIor,
-    in GpuTexture2D<f32x4> refractionTintCoverage,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitAccumExtinction,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in GpuTexture2D<f32x4> gbufferDepth,
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in GpuBuffer<u32> tileList,
-    in GpuBuffer<u32> tileListArguments,
-    in GpuRWTexture2D<f32x4> resolveStorage,
-    in u32 width,
-    in u32 height,
-    in u32 flags
+    const RefractionResolveScreenPipeline::NwbRefractionDenseGrid denseAxis,
+    const BufferHandle tileArguments,
+    const u32 argumentByteOffset,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionNormalIor,
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const GpuBuffer<u32> tileList,
+    const GpuBuffer<u32> tileListArguments,
+    const GpuRWTexture2D<f32x4> resolveStorage,
+    const u32 width,
+    const u32 height,
+    const u32 flags
 ){
     return GpuDispatchIndirectVariant(
         ctx,
@@ -424,35 +424,35 @@ b8 DispatchRefractionResolveScreen(
 
 b8 DispatchRefractionResolveHw(
     mut GpuKernelCommandContext ctx,
-    in RefractionResolveHwPipeline::NwbRefractionDenseGrid denseAxis,
-    in RefractionResolveHwPipeline::NwbRefractionDiagnostics diagAxis,
-    in RefractionResolveHwPipeline::NwbRtCsgEnabled csgAxis,
-    in BufferHandle tileArguments,
-    in u32 argumentByteOffset,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionNormalIor,
-    in GpuTexture2D<f32x4> refractionTintCoverage,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitAccumExtinction,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in GpuTexture2D<f32x4> gbufferDepth,
-    in GpuTexture2D<f32x4> gbufferWorldPosition,
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in GpuBuffer<u32> tileList,
-    in GpuBuffer<u32> tileListArguments,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuRWTexture2D<f32x4> resolveStorage,
-    in GpuBuffer<u32> diagnosticsCounter,
-    in u32 width,
-    in u32 height,
-    in u32 flags,
-    in u32 certifiedInstanceIndex,
-    in GpuAccelStruct tlas
+    const RefractionResolveHwPipeline::NwbRefractionDenseGrid denseAxis,
+    const RefractionResolveHwPipeline::NwbRefractionDiagnostics diagAxis,
+    const RefractionResolveHwPipeline::NwbRtCsgEnabled csgAxis,
+    const BufferHandle tileArguments,
+    const u32 argumentByteOffset,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionNormalIor,
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuTexture2D<f32x4> gbufferWorldPosition,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const GpuBuffer<u32> tileList,
+    const GpuBuffer<u32> tileListArguments,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuRWTexture2D<f32x4> resolveStorage,
+    const GpuBuffer<u32> diagnosticsCounter,
+    const u32 width,
+    const u32 height,
+    const u32 flags,
+    const u32 certifiedInstanceIndex,
+    const GpuAccelStruct tlas
 ){
     return GpuDispatchIndirectVariant(
         ctx,
@@ -489,7 +489,7 @@ b8 DispatchRefractionResolveHw(
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height))
         return false;
 
@@ -641,7 +641,7 @@ b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, 
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionTileListDescriptor.valid() || !targets.avboit.refractionTileArgumentsDescriptor.valid() || !targets.avboit.refractionCsgStreamArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
         return false;
 
@@ -695,7 +695,7 @@ b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContex
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveFastTirCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveFastTirCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(
         !CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height)
         || !resources.usesHardwareTrace
@@ -748,7 +748,7 @@ b8 RefractionRenderer::recordRefractionResolveFastTirCsg(mut GpuKernelCommandCon
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveAnalyticCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveAnalyticCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(
         !CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height)
         || !resources.usesHardwareTrace
@@ -808,7 +808,7 @@ b8 RefractionRenderer::recordRefractionResolveAnalyticCsg(mut GpuKernelCommandCo
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(
         !CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height)
         || !resources.usesHardwareTrace
@@ -868,7 +868,7 @@ b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandCont
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
         return false;
 
@@ -926,7 +926,7 @@ b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandCont
     );
 }
 
-b8 RefractionRenderer::recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+b8 RefractionRenderer::recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
     if(
         !CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height)
         || !resources.usesHardwareTrace

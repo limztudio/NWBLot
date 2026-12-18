@@ -23,11 +23,11 @@ class NwbCsgShadowInterval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u viewPixel, in u32 index, in NwbLightSpaceEvent event){
+void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u viewPixel, const u32 index, const NwbLightSpaceEvent event){
     NwbLightSpaceStoreEvent(events, view, viewPixel, index, event);
 }
 
-void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32> csgOpaqueDepth, in u32 pixel, in b8 clearOpaqueDepth, in b8 hasTransparent){
+void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32> csgOpaqueDepth, const u32 pixel, const b8 clearOpaqueDepth, const b8 hasTransparent){
     if(hasTransparent)
         counts[pixel] = s_ShaderCsgShadowConservativeCount;
     else
@@ -37,14 +37,14 @@ void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32>
 }
 
 b8 NwbCsgShadowCapEvent(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> csgContext,
-    in u32 instance,
-    in u32 cutterIndex,
-    in f32 depth,
-    in b8 entering,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> csgContext,
+    const u32 instance,
+    const u32 cutterIndex,
+    const f32 depth,
+    const b8 entering,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
     mut NwbLightSpaceEvent event
 ){
     event = NwbLightSpaceEvent();
@@ -84,19 +84,19 @@ b8 NwbCsgShadowCapEvent(
 }
 
 b8 NwbCsgShadowEmitSpan(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> csgContext,
-    in b8 transparent,
-    in u32 instance,
-    in NwbLightSpaceEvent farEvent,
-    in NwbLightSpaceEvent nearEvent,
-    in u32 farCutter,
-    in u32 nearCutter,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> csgContext,
+    const b8 transparent,
+    const u32 instance,
+    const NwbLightSpaceEvent farEvent,
+    const NwbLightSpaceEvent nearEvent,
+    const u32 farCutter,
+    const u32 nearCutter,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
     mut GpuBuffer<u32> events,
-    in LightSpaceViewGpu view,
-    in u32x2u viewPixel,
+    const LightSpaceViewGpu view,
+    const u32x2u viewPixel,
     mut u32 outputCount,
     mut f32 opaqueDepth
 ){
@@ -124,19 +124,19 @@ b8 NwbCsgShadowEmitSpan(
 }
 
 b8 NwbCsgShadowSubtractSpan(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> csgContext,
-    in b8 transparent,
-    in u32 instance,
-    in NwbLightSpaceEvent farEvent,
-    in NwbLightSpaceEvent nearEvent,
-    in Array<NwbCsgShadowInterval, s_ShaderCsgRayMaxCutters> intervals,
-    in u32 intervalCount,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> csgContext,
+    const b8 transparent,
+    const u32 instance,
+    const NwbLightSpaceEvent farEvent,
+    const NwbLightSpaceEvent nearEvent,
+    const Array<NwbCsgShadowInterval, s_ShaderCsgRayMaxCutters> intervals,
+    const u32 intervalCount,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
     mut GpuBuffer<u32> events,
-    in LightSpaceViewGpu view,
-    in u32x2u viewPixel,
+    const LightSpaceViewGpu view,
+    const u32x2u viewPixel,
     mut u32 outputCount,
     mut f32 opaqueDepth
 ){
@@ -163,14 +163,14 @@ b8 NwbCsgShadowSubtractSpan(
 }
 
 b8 NwbCsgShadowConvertEvents(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> csgContext,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in u32 pixel,
-    in LightSpaceViewGpu view,
-    in u32x2u viewPixel,
-    in u32 count,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> csgContext,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const u32 pixel,
+    const LightSpaceViewGpu view,
+    const u32x2u viewPixel,
+    const u32 count,
     mut GpuBuffer<u32> counts,
     mut GpuBuffer<u32> events,
     mut GpuBuffer<u32> csgOpaqueDepth,

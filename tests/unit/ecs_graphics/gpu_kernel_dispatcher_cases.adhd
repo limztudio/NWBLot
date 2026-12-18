@@ -36,11 +36,11 @@ extern class TestDispatchCost{
     b8 requiresGpu;
     mut TestDispatchCost host(...);
     mut TestDispatchCost dual(...);
-    b8 shouldRunCpu(in u64 count)const;
+    b8 shouldRunCpu(const u64 count)const;
 };
 
 Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
-    in GpuResourceBindings<1> bindings,
+    const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache
@@ -49,14 +49,14 @@ Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
     GpuGraphComputePass pass(desc, graph, graphics, pipelineCache);
-    return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, in StringView variantName) -> void{
+    return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, const StringView variantName) -> void{
         ctx.bindKernel(Name("unit.wave4.kernel"), variantName, 0u);
     });
 }
 
 b8 TryCollectBindlessResourceUsesForCompilation(
-    in GpuDescriptorHeap heap,
-    in GpuResourceBindings<2> bindings,
+    const GpuDescriptorHeap heap,
+    const GpuResourceBindings<2> bindings,
     mut GpuTaskGraph graph,
     mut Vector<GpuTaskResourceUse> outUses
 ){
@@ -64,7 +64,7 @@ b8 TryCollectBindlessResourceUsesForCompilation(
 }
 
 Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
-    in GpuResourceBindings<1> bindings,
+    const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache pipelineCache
@@ -73,7 +73,7 @@ Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave5.graphics");
     GpuGraphGraphicsPass pass(desc, graph, graphics, pipelineCache);
-    return pass.submit(bindings, "default", lambda[](mut GpuGraphicsCommandContext ctx, in StringView variantName) -> void{
+    return pass.submit(bindings, "default", lambda[](mut GpuGraphicsCommandContext ctx, const StringView variantName) -> void{
         ctx.setStateKey(42u);
         ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
         ctx.clearScissorRect();
@@ -121,8 +121,8 @@ NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorRingAndCapacityInvariants, VerifyGp
 Expected<b8> TryCompileUnifiedGraphImports(
     mut Device device,
     mut GpuTaskGraph graph,
-    in GpuGraphResourceDesc desc,
-    in RayTracingAccelStructDesc accelDesc
+    const GpuGraphResourceDesc desc,
+    const RayTracingAccelStructDesc accelDesc
 ){
     GpuOwnedBuffer<GpuRawBuffer> ownedBuf;
     GpuOwnedTexture<GpuTexture2D<f32x4>> ownedTex;
@@ -142,7 +142,7 @@ Expected<b8> TryCompileUnifiedGraphImports(
 
 
 Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
-    in GpuResourceBindings<1> bindings,
+    const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache gfxCache
@@ -155,7 +155,7 @@ Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
     return pass.submit(
         bindings,
         "default",
-        lambda[](mut GpuGraphicsCommandContext ctx, in StringView variantName) -> void{
+        lambda[](mut GpuGraphicsCommandContext ctx, const StringView variantName) -> void{
             BufferHandle indirectBuf;
             ctx.bindMeshletPipeline(Name(), Name("unit.mesh"), Name("unit.frag"), variantName, 0ull);
             ctx.dispatchMeshIndirect(indirectBuf, 0u, 1u);
@@ -182,10 +182,10 @@ void TryRecordWave6RayTracingContextForCompilation(
 
 [gpu_kernel(4)]
 void Wave1OwnedCoherentTestKernel(
-    in GpuSpan<u32> roSpan,
-    in GpuBuffer<u32> roBuf,
-    in GpuRawBuffer roRaw,
-    in GpuConstant<u32> cfg,
+    const GpuSpan<u32> roSpan,
+    const GpuBuffer<u32> roBuf,
+    const GpuRawBuffer roRaw,
+    const GpuConstant<u32> cfg,
     out GpuSpan<u32> outSpan,
     mut GpuRWRawBuffer rwRaw
 ){
@@ -200,8 +200,8 @@ void Wave1OwnedCoherentTestKernel(
 b8 TryWave1OwnedDualAndUploadForCompilation(
     mut Device device,
     mut GpuKernelCommandContext cmdCtx,
-    in Span<u32> hostData,
-    in Span<u8> hostBytes
+    const Span<u32> hostData,
+    const Span<u8> hostBytes
 ){
     const GpuSpan<u32> uploadedSpan = cmdCtx.uploadReadOnlySpan<u32>(hostData);
     const GpuBuffer<u32> uploadedBuf = cmdCtx.uploadReadOnlyBuffer<u32>(hostData);
@@ -215,7 +215,7 @@ b8 TryWave1OwnedDualAndUploadForCompilation(
     if(!dualInRes.has_value() || !dualOutRes.has_value() || !dualRawRes.has_value())
         return false;
 
-    in GpuOwnedDualBuffer<u32> inDual = dualInRes.value();
+    const GpuOwnedDualBuffer<u32> inDual = dualInRes.value();
     mut GpuOwnedDualBuffer<u32> outDual = dualOutRes.value();
     mut GpuOwnedDualRawBuffer outRaw = dualRawRes.value();
     GpuDispatch(cmdCtx, Wave1OwnedCoherentTestKernel, cast<u32>(hostData.size()), inDual, hostData, hostBytes, cfgVal, outDual, outRaw);
@@ -279,11 +279,11 @@ b8 TryCompileDispatcherRuntimeFixes(
     mut GraphicsRuntime graphics,
     mut Device device,
     mut CommandList cmd,
-    in BufferDesc bufDesc,
-    in GpuDescriptorHandle accelHandle
+    const BufferDesc bufDesc,
+    const GpuDescriptorHandle accelHandle
 ){
     GpuKernelPipelineCache kernelCache(graphics);
-    kernelCache.setAutoAcquire(lambda[mut graphics](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+    kernelCache.setAutoAcquire(lambda[mut graphics](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
         if(graphics.getDevice().getDescriptorHeap().isInitialized())
             return MakeUnexpected(Failure());
         return MakeUnexpected(Failure());
@@ -325,7 +325,7 @@ void VerifyGraphicsRuntimeShaderInvalidationBus(){
     u32 observerCalls = 0u;
     Name lastObservedShader = s_NameNone;
     const u64 probeId = graphics.registerShaderInvalidationListener(
-        lambda[mut observerCalls, mut lastObservedShader](in Name shaderAssetId) -> u32{
+        lambda[mut observerCalls, mut lastObservedShader](const Name shaderAssetId) -> u32{
             ++observerCalls;
             lastObservedShader = shaderAssetId;
             return 0u;
@@ -585,8 +585,8 @@ NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadback
 class WaveAGraphDispatchPipe{
     [numthreads(8)]
     public void compute(
-        in GpuSpan<u32> src,
-        in u32 addend,
+        const GpuSpan<u32> src,
+        const u32 addend,
         mut GpuSpan<u32> dst
     ){
         const u32x3u tid = GpuIndex3();
@@ -628,7 +628,7 @@ Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings
     pass.endRenderPassBeforeLaunch();
     pass.setRequiresPrimaryGraphicsQueue(true);
     pass.setAccelStructHandle(GpuDescriptorHandleInvalid());
-    pass.setRecordGuard(lambda[](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+    pass.setRecordGuard(lambda[](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
@@ -638,7 +638,7 @@ Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings
     });
     pass.setAfterLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{
     });
-    pass.setAccepted(lambda[](in QueueSubmissionToken token) -> void{
+    pass.setAccepted(lambda[](const QueueSubmissionToken token) -> void{
     });
     pass.setDiscarded(lambda[]() -> void{
     });
@@ -653,10 +653,10 @@ Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache gfxCache,
     mut GpuRayTracingPipelineCache rtCache,
-    in GpuGraphResourceId bufRes,
-    in GpuGraphResourceId texRes
+    const GpuGraphResourceId bufRes,
+    const GpuGraphResourceId texRes
 ){
-    gfxCache.setAutoAcquireMeshlet(lambda[](in Name asId, in Name msId, in Name psId, in StringView variant, in u64 stateKey, in b8 includeAccelStruct, in GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
+    gfxCache.setAutoAcquireMeshlet(lambda[](const Name asId, const Name msId, const Name psId, const StringView variant, const u64 stateKey, const b8 includeAccelStruct, const GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
         return MakeUnexpected(Failure());
     });
 
@@ -702,12 +702,12 @@ Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
     rtTaskDesc.setIdentity(Name("unit.wave3.rt_pass"));
     GpuGraphRayTracingPass rtPass(rtTaskDesc, graph, graphics, rtCache);
     rtPass.setAccelStructHandle(GpuDescriptorHandleInvalid());
-    return rtPass.submit(rtBindings, "", lambda[](mut GpuRayTracingCommandContext cmdCtx, in StringView effectiveVariant) -> void{
+    return rtPass.submit(rtBindings, "", lambda[](mut GpuRayTracingCommandContext cmdCtx, const StringView effectiveVariant) -> void{
     });
 }
 
 
-Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device, in GpuHostSignalToken hostSignal){
+Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device, const GpuHostSignalToken hostSignal){
     CommandListParameters cmdParams;
     cmdParams.setQueueType(CommandQueue::Graphics)
         .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
@@ -787,18 +787,18 @@ void VerifyGpuSpillAllocatorTimelineGuardedRecycling(){
 }
 
 void VerifyConstDualAutoSyncReads(
-    in GpuOwnedDualBuffer<u32> dualBuf,
-    in GpuOwnedDualRawBuffer dualRaw,
-    in GpuOwnedDualTexture2D<f32x4> dualTex
+    const GpuOwnedDualBuffer<u32> dualBuf,
+    const GpuOwnedDualRawBuffer dualRaw,
+    const GpuOwnedDualTexture2D<f32x4> dualTex
 ){
-    in Vector<u32> words = dualBuf.acquireCpuRead();
+    const Vector<u32> words = dualBuf.acquireCpuRead();
     ASSERT_EQ(words.size(), 4u);
     EXPECT_EQ(words[0u], 100u);
     EXPECT_EQ(words[1u], 200u);
     EXPECT_EQ(words[2u], 300u);
     EXPECT_EQ(words[3u], 400u);
 
-    in Vector<u8> bytes = dualRaw.acquireCpuRead();
+    const Vector<u8> bytes = dualRaw.acquireCpuRead();
     ASSERT_EQ(bytes.size(), 16u);
     EXPECT_EQ(bytes[0u], 0x5au);
     EXPECT_EQ(bytes[1u], 0xa5u);
@@ -891,7 +891,7 @@ void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
         ASSERT_TRUE(gfxCache.registerMeshlet(Name(), msId, fsId, "default", defaultMeshKey, testCtx.makeMeshletPipelineHandle()));
 
         u64 observedGfxKey = 0u;
-        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxKey](in Name vs, in Name hs, in Name ds, in Name gs, in Name fs, in StringView v, in u64 sk, in b8 includeAccelStruct, in GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
+        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxKey](const Name vs, const Name hs, const Name ds, const Name gs, const Name fs, const StringView v, const u64 sk, const b8 includeAccelStruct, const GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
             observedGfxKey = sk;
             return MakeUnexpected(Failure());
         });
@@ -907,7 +907,7 @@ void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
         EXPECT_EQ(observedGfxKey, defaultGfxKey);
 
         u64 observedMeshKey = 0u;
-        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshKey](in Name asId, in Name ms, in Name fs, in StringView v, in u64 sk, in b8 includeAccelStruct, in GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
+        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshKey](const Name asId, const Name ms, const Name fs, const StringView v, const u64 sk, const b8 includeAccelStruct, const GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
             observedMeshKey = sk;
             return MakeUnexpected(Failure());
         });
@@ -919,7 +919,7 @@ void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
         const u64 defaultRtKey = 0x1122334455667788ull;
         const u64 overrideRtKey = 0x8877665544332211ull;
         u64 observedRtKey = 0u;
-        rtCache.setAutoAcquire(lambda[mut observedRtKey](in Name rg, in Name mi, in Name ch, in Name ah, in Name isect, in Name cb, in StringView v, in u64 sk, in GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
+        rtCache.setAutoAcquire(lambda[mut observedRtKey](const Name rg, const Name mi, const Name ch, const Name ah, const Name isect, const Name cb, const StringView v, const u64 sk, const GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
             observedRtKey = sk;
             return MakeUnexpected(Failure());
         });
@@ -1494,7 +1494,7 @@ void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
         u32 observedAutoWave = 0u;
         u64 observedAutoSpecKey = 0u;
         const Name missingComputeId("unit/w5c/missing_compute");
-        kernelCache.setAutoAcquire(lambda[mut observedAutoWave, mut observedAutoSpecKey](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        kernelCache.setAutoAcquire(lambda[mut observedAutoWave, mut observedAutoSpecKey](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             observedAutoWave = loadOptions.requiredWaveSize;
             observedAutoSpecKey = loadOptions.specializationKey();
             return MakeUnexpected(Failure());
@@ -1517,7 +1517,7 @@ void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
         EXPECT_NE(gfxCache.findGraphics(vsId, psId, "default", 11u, false, 0u).value().identity(), gfxCache.findGraphics(vsId, psId, "default", 11u, false, gfxOptsA.cacheKey()).value().identity());
 
         u64 observedGfxOptKey = 0u;
-        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxOptKey](in Name vs, in Name hs, in Name ds, in Name gs, in Name fs, in StringView v, in u64 sk, in b8 includeAs, in GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
+        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxOptKey](const Name vs, const Name hs, const Name ds, const Name gs, const Name fs, const StringView v, const u64 sk, const b8 includeAs, const GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
             observedGfxOptKey = loadOptions.cacheKey();
             return MakeUnexpected(Failure());
         });
@@ -1533,7 +1533,7 @@ void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
         EXPECT_NE(gfxCache.findMeshlet(asId, msId, psId, "default", 13u, false, 0u).value().identity(), gfxCache.findMeshlet(asId, msId, psId, "default", 13u, false, meshOptsA.cacheKey()).value().identity());
 
         u64 observedMeshOptKey = 0u;
-        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshOptKey](in Name aId, in Name mId, in Name fId, in StringView v, in u64 sk, in b8 includeAs, in GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
+        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshOptKey](const Name aId, const Name mId, const Name fId, const StringView v, const u64 sk, const b8 includeAs, const GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
             observedMeshOptKey = loadOptions.cacheKey();
             return MakeUnexpected(Failure());
         });
@@ -1544,7 +1544,7 @@ void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
         GpuRayTracingPipelineCache rtCache(graphics);
         const Name rgenId("unit/w5c/rgen");
         u64 observedRtOptKey = 0u;
-        rtCache.setAutoAcquire(lambda[mut observedRtOptKey](in Name rg, in Name mi, in Name ch, in Name ah, in Name isect, in Name cb, in StringView v, in u64 sk, in GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
+        rtCache.setAutoAcquire(lambda[mut observedRtOptKey](const Name rg, const Name mi, const Name ch, const Name ah, const Name isect, const Name cb, const StringView v, const u64 sk, const GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
             observedRtOptKey = loadOptions.cacheKey();
             return MakeUnexpected(Failure());
         });
@@ -1607,7 +1607,7 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
                 gPass.commitWriteBackSpan<u32>(h);
                 batch = gPass.writeBackBatch();
                 const Expected<GpuTaskId> subRes = gPass.submitBatch(
-                    lambda[](mut GpuKernelCommandContext kctx, in GpuTaskRecordContext recCtx) -> b8{
+                    lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{
                         return true;
                     });
                 ASSERT_TRUE(subRes.has_value());
@@ -1723,7 +1723,7 @@ NWB_ADHD_GTEST(EcsGraphics, Wave4ADispatcherAndReadbackGuards, VerifyWave4ADispa
 
 [gpu_kernel(4)]
 void Group2Stage5RuntimeKernel(
-    in Ptr<u32> roPtr,
+    const Ptr<u32> roPtr,
     mut GpuSpan<u32> mutSpan,
     out GpuSpan<u32> outSpan
 ){
@@ -1738,8 +1738,8 @@ void Group2Stage5RuntimeKernel(
 
 class Group2CpuGpuRuntimeRunner{
     public void runUnifiedDagPipeline(
-        in Vector<u32> hostSeed,
-        in GpuOwnedDualBuffer<u32> indDual,
+        const Vector<u32> hostSeed,
+        const GpuOwnedDualBuffer<u32> indDual,
         mut GpuGraphComputeScope scope,
         mut Vector<u32> hostMid,
         mut Vector<u32> hostOut,
@@ -1813,8 +1813,8 @@ class Group2CpuGpuRuntimeRunner{
         mut Vector<u32> other,
         mut Vector<u32> continued,
         mut Vector<u32> joined,
-        in u32 middleCount,
-        in u32 finalCount
+        const u32 middleCount,
+        const u32 finalCount
     ){
         [numthreads(4), cpu_threshold(1u)]
         gpu_for seedStage(scope, u32 i = 0u; i < 4u; ++i){
@@ -1947,8 +1947,8 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             EXPECT_EQ(thrDual.readCpu()[3u], 153u);
 
             const Array<u32, 3u> counts(0u, 2u, 4u);
-            for(in u32 middleCount : counts){
-                for(in u32 finalCount : counts){
+            for(const u32 middleCount : counts){
+                for(const u32 finalCount : counts){
                     Vector<u32> values(4u, 0u);
                     Vector<u32> other(4u, 0u);
                     Vector<u32> continued(4u, 0u);
@@ -1991,7 +1991,7 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 wbBindings[0u].slot = wbH.span.slot;
                 wbBindings[0u].kind = GpuResourceKind::Buffer;
                 wbBindings[0u].access = GpuResourceAccess::ReadWrite;
-                const Expected<GpuTaskId> subRes = wbScope.submitBatch(wbBindings, lambda[](mut GpuKernelCommandContext kctx, in GpuTaskRecordContext recCtx) -> b8{
+                const Expected<GpuTaskId> subRes = wbScope.submitBatch(wbBindings, lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{
                     return true;
                 });
                 ASSERT_TRUE(subRes.has_value());
@@ -2001,10 +2001,10 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 const u32 wbIdx = wbH.entryIndex;
                 b8 appliedInAsyncContinuation = false;
                 ASSERT_TRUE(ExecuteAsyncExternalCompletionTest(
-                    lambda[mut wbScope, in wbTaskId](in CpuTaskHandle extHandle, mut CpuTaskScheduler cpuSched) -> b8{
+                    lambda[mut wbScope, const wbTaskId](const CpuTaskHandle extHandle, mut CpuTaskScheduler cpuSched) -> b8{
                         return wbScope.bindTaskCompletion(wbTaskId, extHandle, cpuSched);
                     },
-                    lambda[in batch, in wbIdx, mut appliedInAsyncContinuation]() -> void{
+                    lambda[const batch, const wbIdx, mut appliedInAsyncContinuation]() -> void{
                         appliedInAsyncContinuation = batch.applyEntry(wbIdx);
                     },
                     lambda[mut wbScope]() -> b8{
@@ -2123,14 +2123,14 @@ void Group4WaveWidth(mut GpuSpan<u32> values){
 }
 
 [gpu_kernel(16), cpu_threshold(8u)]
-void Group4AutoAddKernel(mut GpuSpan<u32> vals, in u32 delta){
+void Group4AutoAddKernel(mut GpuSpan<u32> vals, const u32 delta){
     const u32 idx = GpuIndex();
     if(idx < vals.size())
         vals[idx] = vals[idx] + delta;
 }
 
 [gpu_kernel(16)]
-void Group4BindlessTableKernel(in GpuConstant<Group4OuterSlots> tbl, in u32 slotNum){
+void Group4BindlessTableKernel(const GpuConstant<Group4OuterSlots> tbl, const u32 slotNum){
     const u32 idx = GpuIndex();
     Group4TableSlots t = tbl.loadUniform().inner.loadUniform();
     const GpuBuffer<u32> extra = GpuBuffer<u32>(slotNum);
@@ -2141,7 +2141,7 @@ void Group4BindlessTableKernel(in GpuConstant<Group4OuterSlots> tbl, in u32 slot
 }
 
 class Group4RuntimeRunner{
-    public void runDirectLoop(mut GpuKernelCommandContext cmd, mut Vector<u32> values, in u32 count){
+    public void runDirectLoop(mut GpuKernelCommandContext cmd, mut Vector<u32> values, const u32 count){
         gpu_for(cmd, u32 i = 0u; i < count; ++i){
             values[i] = i;
         }
@@ -2576,7 +2576,7 @@ void BorrowedBufferStep(mut GpuSpan<u32> values, mut GpuBuffer<u32> totals, mut 
 }
 
 [gpu_kernel(4)]
-void FillDualTexture(out GpuRWTexture2D<f32x4> dst, in f32 value){
+void FillDualTexture(out GpuRWTexture2D<f32x4> dst, const f32 value){
     const u32 i = GpuIndex();
     dst[u32x2u(i, 0u)] = f32x4(value, 0.0f, 0.0f, 1.0f);
 }
@@ -2634,7 +2634,7 @@ NWB_ADHD_GTEST(EcsGraphics, DualTextureReadbackRevision, VerifyDualTextureReadba
 
 
 [gpu_kernel(4)]
-void CopyDualValues(in GpuSpan<u32> src, out GpuSpan<u32> dst){
+void CopyDualValues(const GpuSpan<u32> src, out GpuSpan<u32> dst){
     const u32 i = GpuIndex();
     dst[i] = src[i];
 }
@@ -2929,7 +2929,7 @@ NWB_ADHD_GTEST(EcsGraphics, BorrowedDualCpuGpuTransitions, VerifyBorrowedDualCpu
 const u32 s_SharedIntegerRows = 63u;
 
 [gpu_kernel(8), cpu_threshold(1u)]
-void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in i16 bias, in u16 mask){
+void SharedIntegerParityKernel(mut GpuSpan<u64> rows, const i8 sign, const u8 tag, const i16 bias, const u16 mask){
     const u32 base = GpuIndex() * s_SharedIntegerRows;
     const u64 bits = rows[base];
     rows[base] = bits + cast<u64>(cast<i32>(sign) + cast<i32>(tag) + cast<i32>(bias) + cast<i32>(mask));
@@ -3009,7 +3009,7 @@ class SharedSpillRow{
 }
 
 [gpu_kernel(8)]
-void SharedSpillParityKernel(in Array<SharedSpillRow, 15u> records, mut GpuSpan<i32> dst){
+void SharedSpillParityKernel(const Array<SharedSpillRow, 15u> records, mut GpuSpan<i32> dst){
     const u32 i = GpuIndex();
     dst[i] = cast<i32>(records[i].value) + cast<i32>(records[i].bias) + cast<i32>(records[i].delta) + cast<i32>(records[i].tag);
 }
@@ -3155,7 +3155,7 @@ NWB_ADHD_GTEST(EcsGraphics, SharedIntegerCpuGpuParity, VerifySharedIntegerCpuGpu
 
 
 [gpu_kernel(1)]
-void SharedSimdSwizzles(in GpuSpan<f32x4> inputs, mut GpuSpan<f32> results){
+void SharedSimdSwizzles(const GpuSpan<f32x4> inputs, mut GpuSpan<f32> results){
     const VectorSingle a = VectorSingle(inputs[0u]);
     const VectorSingle b = VectorSingle(inputs[1u]);
     const VectorSingle normal = Normalize(a.xy);

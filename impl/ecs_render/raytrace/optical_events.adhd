@@ -21,12 +21,12 @@ class NwbOpticalBootstrapEvent{
 
 #if NWB_OPTICAL_CLOSED_MEDIA
 b8 NwbOpticalReplayBootstrap(
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tolerance,
-    in Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
-    in u32 eventCount,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tolerance,
+    const Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
+    const u32 eventCount,
     mut NwbOpticalMedia media,
     mut NwbOpticalTraceResult result
 ){

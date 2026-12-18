@@ -141,15 +141,15 @@ class LightSpaceShadowState : NoCopy{
 }
 
 class LightSpaceShadowRecorder{
-    public b8 cull(in LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const;
-    public b8 captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut GpuGraphicsCommandContext ctx)const;
+    public b8 cull(const LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const;
+    public b8 captureAllViews(const LightSpaceShadowSnapshot snapshot, const b8 transparent, mut GpuGraphicsCommandContext ctx)const;
     public b8 resolve(
-        in LightSpaceShadowSnapshot snapshot,
-        in u32 frameIndex,
-        in u32 sampleCount,
-        in TextureHandle outputTexture,
-        in GpuRWTexture2DArray<f32x4> outputStorage,
-        in b8 transparent,
+        const LightSpaceShadowSnapshot snapshot,
+        const u32 frameIndex,
+        const u32 sampleCount,
+        const TextureHandle outputTexture,
+        const GpuRWTexture2DArray<f32x4> outputStorage,
+        const b8 transparent,
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache kernelPipelineCache,
         mut CommandList commandList,
@@ -158,7 +158,7 @@ class LightSpaceShadowRecorder{
 }
 
 
-Expected<u32> LightSpaceShadowDrawCount(in Span<LightSpaceShadowCaster> casters){
+Expected<u32> LightSpaceShadowDrawCount(const Span<LightSpaceShadowCaster> casters){
     u64 drawCount = 0u;
     for(usize i = 0u; i < casters.size(); ++i){
         drawCount += LightSpaceCasterDrawCount(casters[i].meshletCount);

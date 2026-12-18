@@ -12,33 +12,33 @@
 const StringView s_SimdSpecInvalidNestedSerializeSource =
     "[serialize]\r\nclass BadBinaryPacket {\r\n    public Array<String, 4> names = Array<String, 4>();\r\n}\r\n";
 const StringView s_SimdSpecMismatchedTemplatedInterfaceSource =
-    "interface ISink<T> {\r\n    void send(in T item);\r\n}\r\nclass BadSink : ISink<i32> {\r\n    public void send(in f32 item)override {}\r\n}\r\n";
+    "interface ISink<T> {\r\n    void send(const T item);\r\n}\r\nclass BadSink : ISink<i32> {\r\n    public void send(const f32 item)override {}\r\n}\r\n";
 const StringView s_SimdSpecVariadicMacroSource =
-    "[cpp_header(\"<tests/unit/sample_check.h>\"), cpp_name(\"EXPECT_EQ\")]\r\nextern void ExpectEq(in usize a0, in u32 a1);\r\n[cpp_header(\"<tests/unit/sample_check.h>\"), cpp_name(\"EXPECT_NEAR\")]\r\nextern void ExpectNear(in f32 a0, in f32 a1, in f32 a2);\r\n#define EXPECTED_COUNT 1u\r\n#define EXPECT_EQ(...) ExpectEq(__VA_ARGS__)\r\n#define EXPECT_NEAR_VAL(val, ...) ExpectNear(val, __VA_ARGS__)\r\nvoid FillBytes(mut Span<u8> bytes) {\r\n    for(usize i = 0u; i < bytes.size(); ++i)\r\n        bytes[i] = cast<u8>(i);\r\n}\r\nvoid ConsumeVec(in Vector<i32> items) {}\r\nvoid VerifyItems(in f32 sample) {\r\n    Vector<i32> items;\r\n    items.push_back(42);\r\n    ConsumeVec(items);\r\n    if(!items.empty())\r\n        EXPECT_EQ(items.size(), EXPECTED_COUNT);\r\n    else\r\n        EXPECT_NEAR_VAL(sample, 0.0f, 1e-4f);\r\n}\r\n";
+    "[cpp_header(\"<tests/unit/sample_check.h>\"), cpp_name(\"EXPECT_EQ\")]\r\nextern void ExpectEq(const usize a0, const u32 a1);\r\n[cpp_header(\"<tests/unit/sample_check.h>\"), cpp_name(\"EXPECT_NEAR\")]\r\nextern void ExpectNear(const f32 a0, const f32 a1, const f32 a2);\r\n#define EXPECTED_COUNT 1u\r\n#define EXPECT_EQ(...) ExpectEq(__VA_ARGS__)\r\n#define EXPECT_NEAR_VAL(val, ...) ExpectNear(val, __VA_ARGS__)\r\nvoid FillBytes(mut Span<u8> bytes) {\r\n    for(usize i = 0u; i < bytes.size(); ++i)\r\n        bytes[i] = cast<u8>(i);\r\n}\r\nvoid ConsumeVec(const Vector<i32> items) {}\r\nvoid VerifyItems(const f32 sample) {\r\n    Vector<i32> items;\r\n    items.push_back(42);\r\n    ConsumeVec(items);\r\n    if(!items.empty())\r\n        EXPECT_EQ(items.size(), EXPECTED_COUNT);\r\n    else\r\n        EXPECT_NEAR_VAL(sample, 0.0f, 1e-4f);\r\n}\r\n";
 const StringView s_SimdSpecCtorMemberLiftSource =
     "class Child {\r\n    private mut i32 m_target;\r\n    public Child(mut i32 target) {\r\n        this.m_target = target;\r\n    }\r\n}\r\nclass Parent {\r\n    private Child m_child;\r\n    public Parent(mut i32 target) {\r\n        this.m_child = Child(target);\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecExternalIfaceSource =
-    "[cpp_header(\"<ext/callback.h>\")]\r\nextern enum ExternalEnum : u32{\r\n    Active\r\n};\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern interface IExternalCallback{\r\n    b8 onTick(in f32 a0);\r\n};\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern void RegisterSelf(in IExternalCallback a0);\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern ExternalEnum CurrentState();\r\nclass CallbackRunner : IExternalCallback {\r\n    public ~CallbackRunner() {}\r\n    public b8 onTick(in f32 dt)override {\r\n        RegisterSelf(this);\r\n        return dt > 0.0f && CurrentState() == ExternalEnum::Active;\r\n    }\r\n}\r\n";
+    "[cpp_header(\"<ext/callback.h>\")]\r\nextern enum ExternalEnum : u32{\r\n    Active\r\n};\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern interface IExternalCallback{\r\n    b8 onTick(const f32 a0);\r\n};\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern void RegisterSelf(const IExternalCallback a0);\r\n[cpp_header(\"<ext/callback.h>\")]\r\nextern ExternalEnum CurrentState();\r\nclass CallbackRunner : IExternalCallback {\r\n    public ~CallbackRunner() {}\r\n    public b8 onTick(const f32 dt)override {\r\n        RegisterSelf(this);\r\n        return dt > 0.0f && CurrentState() == ExternalEnum::Active;\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecStorageOnlySimdParamSource =
-    "VectorSingle CombinePlane(in VectorSingle rawNormal, in VectorSingle cameraPosition) {\r\n    return rawNormal + cameraPosition;\r\n}\r\nVectorSingle BuildSidePlane(in VectorSingle forward, in VectorSingle side, in VectorSingle tanHalfAngle, in VectorSingle cameraPosition) {\r\n    const VectorSingle rawNormal = forward * tanHalfAngle + side;\r\n    return CombinePlane(VectorSingle(rawNormal.x, rawNormal.y, rawNormal.z, 0.0f), cameraPosition);\r\n}\r\n";
+    "VectorSingle CombinePlane(const VectorSingle rawNormal, const VectorSingle cameraPosition) {\r\n    return rawNormal + cameraPosition;\r\n}\r\nVectorSingle BuildSidePlane(const VectorSingle forward, const VectorSingle side, const VectorSingle tanHalfAngle, const VectorSingle cameraPosition) {\r\n    const VectorSingle rawNormal = forward * tanHalfAngle + side;\r\n    return CombinePlane(VectorSingle(rawNormal.x, rawNormal.y, rawNormal.z, 0.0f), cameraPosition);\r\n}\r\n";
 const StringView s_SimdSpecBadMutThisLambdaInParSource =
-    "class Collector {\r\n    public Vector<i32> items;\r\n    public void runParallel() {\r\n        auto addFn = lambda[mut this](in i32 v) -> void {\r\n            this.items.push_back(v);\r\n        };\r\n        parallel_for(usize i = 0u; i < 4u; ++i) {\r\n            addFn(cast<i32>(i));\r\n        }\r\n    }\r\n}\r\n";
+    "class Collector {\r\n    public Vector<i32> items;\r\n    public void runParallel() {\r\n        auto addFn = lambda[mut this](const i32 v) -> void {\r\n            this.items.push_back(v);\r\n        };\r\n        parallel_for(usize i = 0u; i < 4u; ++i) {\r\n            addFn(cast<i32>(i));\r\n        }\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecMutCondSaturateMatRowSource =
-    "b8 TryLoadVec(mut VectorSingle outVec) {\r\n    outVec = VectorSingle(1.0f, 2.0f, 3.0f, 4.0f);\r\n    return true;\r\n}\r\nf32 ComputeFromCondAndMat(in MatrixSingle mat) {\r\n    VectorSingle trackMin = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);\r\n    if(!TryLoadVec(trackMin))\r\n        return 0.0f;\r\n    const VectorSingle clamped = Saturate(trackMin);\r\n    return clamped.x + mat[0].x;\r\n}\r\n";
+    "b8 TryLoadVec(mut VectorSingle outVec) {\r\n    outVec = VectorSingle(1.0f, 2.0f, 3.0f, 4.0f);\r\n    return true;\r\n}\r\nf32 ComputeFromCondAndMat(const MatrixSingle mat) {\r\n    VectorSingle trackMin = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);\r\n    if(!TryLoadVec(trackMin))\r\n        return 0.0f;\r\n    const VectorSingle clamped = Saturate(trackMin);\r\n    return clamped.x + mat[0].x;\r\n}\r\n";
 const StringView s_SimdSpecLaneInsertAndPermuteSource =
-    "VectorSingle NormalizeTangentWithSign(in VectorSingle tangent, in VectorSingle normal, in f32x3u posIn, mut f32x3u outPos) {\r\n    const VectorSingle loadedPos = VectorSingle(posIn.x, posIn.y, posIn.z, 0.0f);\r\n    outPos = f32x3u(loadedPos.x, loadedPos.y, loadedPos.z);\r\n    if(LengthSq(tangent.xyz) > 0.0001f) {\r\n        const VectorSingle normalized = Normalize(tangent.xyz);\r\n        f32 sign = 1.0f;\r\n        if(tangent.w < 0.0f)\r\n            sign = -1.0f;\r\n        return VectorSingle(normalized.x, normalized.y, normalized.z, sign);\r\n    }\r\n    const VectorSingle fallback = Normalize(normal.xyz);\r\n    return VectorSingle(fallback.x, fallback.y, fallback.z, normal.w);\r\n}\r\n";
+    "VectorSingle NormalizeTangentWithSign(const VectorSingle tangent, const VectorSingle normal, const f32x3u posIn, mut f32x3u outPos) {\r\n    const VectorSingle loadedPos = VectorSingle(posIn.x, posIn.y, posIn.z, 0.0f);\r\n    outPos = f32x3u(loadedPos.x, loadedPos.y, loadedPos.z);\r\n    if(LengthSq(tangent.xyz) > 0.0001f) {\r\n        const VectorSingle normalized = Normalize(tangent.xyz);\r\n        f32 sign = 1.0f;\r\n        if(tangent.w < 0.0f)\r\n            sign = -1.0f;\r\n        return VectorSingle(normalized.x, normalized.y, normalized.z, sign);\r\n    }\r\n    const VectorSingle fallback = Normalize(normal.xyz);\r\n    return VectorSingle(fallback.x, fallback.y, fallback.z, normal.w);\r\n}\r\n";
 const StringView s_SimdSpecOptSource =
-    "const f32 s_AffineW = 1.0f;\r\nconst f32x4 s_ZeroVec(0.0f, 0.0f, 0.0f, 0.0f);\r\nconst f32x4 s_AxisY(0.0f, 1.0f, 0.0f, 0.0f);\r\nclass BoxData {\r\n    public f32x3u minPt = f32x3u(0.0f, 0.0f, 0.0f);\r\n    public f32x4 extent4 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);\r\n}\r\nVectorSingle OptimizeSimdOps(in VectorSingle a, in VectorSingle b, in VectorDouble d, in MatrixSingle m, in BoxData box, in f32 scale, mut BoxData outBox) {\r\n    const MatrixSingle idMat = MatrixSingle(\r\n        1.0f, 0.0f, 0.0f, 0.0f,\r\n        0.0f, 1.0f, 0.0f, 0.0f,\r\n        0.0f, 0.0f, 1.0f, 0.0f,\r\n        0.0f, 0.0f, 0.0f, 1.0f\r\n    );\r\n    const MatrixSingle scaledMat = idMat * scale;\r\n    const MatrixSingle projMat = MatrixSingle(\r\n        a.x, 0.0f, 0.0f, 0.0f,\r\n        0.0f, a.y, 0.0f, 0.0f,\r\n        0.0f, 0.0f, a.z, a.w,\r\n        0.0f, 0.0f, 1.0f, 0.0f\r\n    );\r\n    const VectorSingle unitMul = (a * 1.0f) + (b * -1.0f);\r\n    const VectorSingle negFma = (-a) * b + unitMul;\r\n    const VectorSingle splatMul = VectorSingle(scale) * 2.0f;\r\n    const VectorSingle pad3 = VectorSingle(scale, scale, scale, 0.0f);\r\n    const VectorSingle signFlipSplat = VectorSingle(scale, -scale, scale, -scale);\r\n    const f32 dot3ZeroW = Dot(a, VectorSingle(1.0f, 2.0f, 3.0f, 0.0f));\r\n    const f32 sumAll = Dot(a, VectorSingle(1.0f));\r\n    const VectorSingle satClamp = Clamp(a, 0.0f, 1.0f);\r\n    const VectorSingle satMinMax = Min(Max(b, 0.0f), 1.0f);\r\n    const VectorSingle storageSwiz = VectorSingle(box.minPt.z, box.minPt.y, box.minPt.x, 0.0f);\r\n    const VectorSingle storageBinOp = VectorSingle(box.minPt.x + box.extent4.x, box.minPt.y + box.extent4.y, box.minPt.z + box.extent4.z, 0.0f);\r\n    const VectorSingle storageNeg3 = VectorSingle(-box.minPt.x, -box.minPt.y, -box.minPt.z, 0.0f);\r\n    const VectorSingle laneMathMin = VectorSingle(Min(a.x, b.x), Min(a.y, b.y), Min(a.z, b.z), Min(a.w, b.w));\r\n    const VectorSingle altMaskSplat = VectorSingle(scale, 0.0f, scale, 0.0f);\r\n    const VectorSingle zeroSubAdd = (0.0f - a) + (b - 0.0f);\r\n    const VectorSingle lerpZero = Lerp(a, b, 0.0f);\r\n    const f32 swizGetX = (a.zyx).x;\r\n    const f32 max3 = Max(a.x, Max(a.y, a.z));\r\n    const VectorSingle max4Splat = VectorSingle(Max(Max(a.x, a.y), Max(a.z, a.w)));\r\n    const u32 bitsY = bit_cast<u32>(a.y);\r\n    const VectorSingle swizFromDouble = VectorSingle(cast<f32>(d.z), cast<f32>(d.y), cast<f32>(d.x), cast<f32>(d.w));\r\n    const MatrixSingle mulTrans = Transpose(m * scaledMat);\r\n    const f32x4 zeroStorageVec = f32x4(0.0f);\r\n    const f32x4x4 zeroStorageMat = f32x4x4(0.0f);\r\n    const VectorSingle unitVec = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);\r\n    const VectorSingle halfVec = VectorSingle(0.5f);\r\n    const VectorSingle axisW = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);\r\n    const VectorSingle constZero = VectorSingle(s_ZeroVec);\r\n    const VectorSingle constAxisY = VectorSingle(s_AxisY);\r\n    const VectorSingle negRep = VectorSingle(-scale, -scale, -scale, -scale);\r\n    const VectorSingle masked3 = VectorSingle(a.x, a.y, a.z, 0.0f);\r\n    const VectorSingle clearX = VectorSingle(0.0f, a.y, a.z, a.w);\r\n    const VectorSingle flipYW = VectorSingle(a.x, -a.y, a.z, -a.w);\r\n    const VectorSingle storageMaskXY = VectorSingle(box.extent4.x, box.extent4.y, 0.0f, 0.0f);\r\n    const VectorSingle neg3KeepW = VectorSingle(-a.x, -a.y, -a.z, a.w);\r\n    const VectorSingle laneBinOp = VectorSingle(a.x * scale, a.y * scale, a.z * scale, 0.0f);\r\n    const VectorSingle axisYWithW = VectorSingle(0.0f, 1.0f, 0.0f, a.w);\r\n    const VectorDouble xyUnitZW = VectorDouble(d.x, d.y, 1.0, 1.0);\r\n    const VectorSingle splatZ = a.zzzz;\r\n    const VectorSingle foldedSwiz = (a.yzxw).wxyz;\r\n    const VectorSingle identitySwiz = (a.yzxw).zxyw;\r\n    const VectorSingle fromDouble = VectorSingle(cast<f32>(d.x), cast<f32>(d.y), cast<f32>(d.z), cast<f32>(d.w));\r\n    const VectorSingle proj = a * Dot(a.xyz, b.xyz);\r\n    const VectorSingle scaled = b * VectorSingle(scale);\r\n    const VectorSingle invLen = a * Rsqrt(LengthSq(a.xyz));\r\n    const VectorSingle pt = Mul(VectorSingle(box.minPt, s_AffineW), scaledMat);\r\n    const VectorSingle pt2 = Mul(VectorSingle(a.x, a.y, 0.0f, 1.0f), projMat);\r\n    const VectorSingle nrm = Mul(VectorSingle(b, 0.0f), m) + unitMul;\r\n    const MatrixSingle transposed = Transpose(m);\r\n    const VectorSingle transRow0 = Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), transposed);\r\n    const VectorSingle transRow2 = Mul(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), Transpose(m));\r\n    const VectorSingle matCol0 = Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), m);\r\n    const VectorSingle norm3 = Normalize(a.xyz);\r\n    const VectorSingle norm3ZeroW = VectorSingle(norm3, 0.0f);\r\n    const VectorSingle scaledNorm3 = norm3 * 2.0f;\r\n    const VectorSingle scaledNorm3Swiz = VectorSingle(scaledNorm3.y, scaledNorm3.z, scaledNorm3.x, 0.0f);\r\n    const VectorDouble mixedBounds = VectorDouble(Min(d.x, 1.0), Min(d.y, 2.0), Max(d.z, 3.0), Max(d.w, 4.0));\r\n    const VectorSingle nonUniformAdd = VectorSingle(a.x + scale, a.y + 1.0f, a.z + 2.0f, a.w + 3.0f);\r\n    const VectorSingle mixedAddSub = VectorSingle(a.x + b.x, a.y - b.y, a.z + b.z, a.w - b.w);\r\n    const VectorSingle uniformLaneMul = VectorSingle(a.x * b.y, a.y * b.y, a.z * b.y, a.w * b.y);\r\n    const VectorSingle planeEq = VectorSingle(norm3, -Dot(norm3.xyz, b.xyz));\r\n    const VectorSingle negNorm3ZeroW = VectorSingle(-norm3, 0.0f);\r\n    const VectorSingle negScaleFma = a * (-scale) + b;\r\n    const VectorDouble minD(cast<f64>(a.x), cast<f64>(a.y), 0.0, 0.0);\r\n    const VectorDouble divD = VectorDouble(d.x, d.y, 0.0, 0.0) / xyUnitZW;\r\n    const VectorDouble maxD = Max(minD, divD);\r\n    const VectorSingle narrowXY = VectorSingle(cast<f32>(maxD.x), cast<f32>(maxD.y), 0.0f, 0.0f);\r\n    const VectorSingle negAxisZ = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);\r\n    const VectorSingle unitXW = VectorSingle(1.0f, 0.0f, 0.0f, 1.0f);\r\n    const VectorSingle negZPosW = VectorSingle(0.0f, 0.0f, -1.0f, 1.0f);\r\n    const VectorSingle withUnitW = VectorSingle(a, 1.0f);\r\n    const f32 idxGetZ = a[2u];\r\n    outBox.extent4 = f32x4(box.minPt.x, box.minPt.y, box.minPt.z, 0.0f);\r\n    outBox.extent4 = f32x4(a, b.w);\r\n    if(!IsFinite(box.extent4[0u]) || !IsFinite(box.extent4[1u]) || !IsFinite(box.extent4[2u]) || !IsFinite(box.extent4[3u]))\r\n        return negAxisZ;\r\n    if(!IsFinite(d.x) || d.x > 10.0 || !IsFinite(d.y) || d.y > 10.0)\r\n        return constZero;\r\n    if(Abs(box.minPt.x) > 1.0f || Abs(box.minPt.y) > 1.0f || Abs(box.minPt.z) > 1.0f)\r\n        return constAxisY;\r\n    if(!IsFinite(a.x) || !IsFinite(a.y) || !IsFinite(a.z) || !IsFinite(a.w) || !IsFinite(a.x + a.z) || !IsFinite(a.y + a.w) || a.x < 0.0f || a.y < 0.0f || a.z < 0.0f || a.w < 0.0f)\r\n        return unitVec;\r\n    if(scale >= a.x && 2.0f >= a.y && scale < a.z && 2.0f < a.w)\r\n        return planeEq;\r\n    if(a.x <= a.z && a.y <= a.w && IsFinite(b.xyz) && a.x == b.x && a.y == b.y && a.z == b.z)\r\n        return halfVec + axisW + VectorSingle(xyUnitZW) + VectorSingle(mixedBounds);\r\n    return masked3 + clearX + flipYW + storageMaskXY + negRep + neg3KeepW + laneBinOp + axisYWithW + splatZ + foldedSwiz + identitySwiz + fromDouble + swizFromDouble + max4Splat + proj + scaled + invLen + pt + pt2 + nrm + transRow0 + transRow2 + matCol0 + norm3ZeroW + scaledNorm3Swiz + nonUniformAdd + mixedAddSub + uniformLaneMul + planeEq + negNorm3ZeroW + negScaleFma + narrowXY + negAxisZ + unitXW + negZPosW + withUnitW + negFma + splatMul + pad3 + signFlipSplat + satClamp + satMinMax + storageSwiz + storageBinOp + storageNeg3 + laneMathMin + altMaskSplat + zeroSubAdd + lerpZero + Mul(a, mulTrans) + VectorSingle(dot3ZeroW + sumAll + swizGetX + idxGetZ + max3 + cast<f32>(bitsY) + zeroStorageVec.x + zeroStorageMat[0][0]);\r\n}\r\n";
+    "const f32 s_AffineW = 1.0f;\r\nconst f32x4 s_ZeroVec(0.0f, 0.0f, 0.0f, 0.0f);\r\nconst f32x4 s_AxisY(0.0f, 1.0f, 0.0f, 0.0f);\r\nclass BoxData {\r\n    public f32x3u minPt = f32x3u(0.0f, 0.0f, 0.0f);\r\n    public f32x4 extent4 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);\r\n}\r\nVectorSingle OptimizeSimdOps(const VectorSingle a, const VectorSingle b, const VectorDouble d, const MatrixSingle m, const BoxData box, const f32 scale, mut BoxData outBox) {\r\n    const MatrixSingle idMat = MatrixSingle(\r\n        1.0f, 0.0f, 0.0f, 0.0f,\r\n        0.0f, 1.0f, 0.0f, 0.0f,\r\n        0.0f, 0.0f, 1.0f, 0.0f,\r\n        0.0f, 0.0f, 0.0f, 1.0f\r\n    );\r\n    const MatrixSingle scaledMat = idMat * scale;\r\n    const MatrixSingle projMat = MatrixSingle(\r\n        a.x, 0.0f, 0.0f, 0.0f,\r\n        0.0f, a.y, 0.0f, 0.0f,\r\n        0.0f, 0.0f, a.z, a.w,\r\n        0.0f, 0.0f, 1.0f, 0.0f\r\n    );\r\n    const VectorSingle unitMul = (a * 1.0f) + (b * -1.0f);\r\n    const VectorSingle negFma = (-a) * b + unitMul;\r\n    const VectorSingle splatMul = VectorSingle(scale) * 2.0f;\r\n    const VectorSingle pad3 = VectorSingle(scale, scale, scale, 0.0f);\r\n    const VectorSingle signFlipSplat = VectorSingle(scale, -scale, scale, -scale);\r\n    const f32 dot3ZeroW = Dot(a, VectorSingle(1.0f, 2.0f, 3.0f, 0.0f));\r\n    const f32 sumAll = Dot(a, VectorSingle(1.0f));\r\n    const VectorSingle satClamp = Clamp(a, 0.0f, 1.0f);\r\n    const VectorSingle satMinMax = Min(Max(b, 0.0f), 1.0f);\r\n    const VectorSingle storageSwiz = VectorSingle(box.minPt.z, box.minPt.y, box.minPt.x, 0.0f);\r\n    const VectorSingle storageBinOp = VectorSingle(box.minPt.x + box.extent4.x, box.minPt.y + box.extent4.y, box.minPt.z + box.extent4.z, 0.0f);\r\n    const VectorSingle storageNeg3 = VectorSingle(-box.minPt.x, -box.minPt.y, -box.minPt.z, 0.0f);\r\n    const VectorSingle laneMathMin = VectorSingle(Min(a.x, b.x), Min(a.y, b.y), Min(a.z, b.z), Min(a.w, b.w));\r\n    const VectorSingle altMaskSplat = VectorSingle(scale, 0.0f, scale, 0.0f);\r\n    const VectorSingle zeroSubAdd = (0.0f - a) + (b - 0.0f);\r\n    const VectorSingle lerpZero = Lerp(a, b, 0.0f);\r\n    const f32 swizGetX = (a.zyx).x;\r\n    const f32 max3 = Max(a.x, Max(a.y, a.z));\r\n    const VectorSingle max4Splat = VectorSingle(Max(Max(a.x, a.y), Max(a.z, a.w)));\r\n    const u32 bitsY = bit_cast<u32>(a.y);\r\n    const VectorSingle swizFromDouble = VectorSingle(cast<f32>(d.z), cast<f32>(d.y), cast<f32>(d.x), cast<f32>(d.w));\r\n    const MatrixSingle mulTrans = Transpose(m * scaledMat);\r\n    const f32x4 zeroStorageVec = f32x4(0.0f);\r\n    const f32x4x4 zeroStorageMat = f32x4x4(0.0f);\r\n    const VectorSingle unitVec = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);\r\n    const VectorSingle halfVec = VectorSingle(0.5f);\r\n    const VectorSingle axisW = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);\r\n    const VectorSingle constZero = VectorSingle(s_ZeroVec);\r\n    const VectorSingle constAxisY = VectorSingle(s_AxisY);\r\n    const VectorSingle negRep = VectorSingle(-scale, -scale, -scale, -scale);\r\n    const VectorSingle masked3 = VectorSingle(a.x, a.y, a.z, 0.0f);\r\n    const VectorSingle clearX = VectorSingle(0.0f, a.y, a.z, a.w);\r\n    const VectorSingle flipYW = VectorSingle(a.x, -a.y, a.z, -a.w);\r\n    const VectorSingle storageMaskXY = VectorSingle(box.extent4.x, box.extent4.y, 0.0f, 0.0f);\r\n    const VectorSingle neg3KeepW = VectorSingle(-a.x, -a.y, -a.z, a.w);\r\n    const VectorSingle laneBinOp = VectorSingle(a.x * scale, a.y * scale, a.z * scale, 0.0f);\r\n    const VectorSingle axisYWithW = VectorSingle(0.0f, 1.0f, 0.0f, a.w);\r\n    const VectorDouble xyUnitZW = VectorDouble(d.x, d.y, 1.0, 1.0);\r\n    const VectorSingle splatZ = a.zzzz;\r\n    const VectorSingle foldedSwiz = (a.yzxw).wxyz;\r\n    const VectorSingle identitySwiz = (a.yzxw).zxyw;\r\n    const VectorSingle fromDouble = VectorSingle(cast<f32>(d.x), cast<f32>(d.y), cast<f32>(d.z), cast<f32>(d.w));\r\n    const VectorSingle proj = a * Dot(a.xyz, b.xyz);\r\n    const VectorSingle scaled = b * VectorSingle(scale);\r\n    const VectorSingle invLen = a * Rsqrt(LengthSq(a.xyz));\r\n    const VectorSingle pt = Mul(VectorSingle(box.minPt, s_AffineW), scaledMat);\r\n    const VectorSingle pt2 = Mul(VectorSingle(a.x, a.y, 0.0f, 1.0f), projMat);\r\n    const VectorSingle nrm = Mul(VectorSingle(b, 0.0f), m) + unitMul;\r\n    const MatrixSingle transposed = Transpose(m);\r\n    const VectorSingle transRow0 = Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), transposed);\r\n    const VectorSingle transRow2 = Mul(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), Transpose(m));\r\n    const VectorSingle matCol0 = Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), m);\r\n    const VectorSingle norm3 = Normalize(a.xyz);\r\n    const VectorSingle norm3ZeroW = VectorSingle(norm3, 0.0f);\r\n    const VectorSingle scaledNorm3 = norm3 * 2.0f;\r\n    const VectorSingle scaledNorm3Swiz = VectorSingle(scaledNorm3.y, scaledNorm3.z, scaledNorm3.x, 0.0f);\r\n    const VectorDouble mixedBounds = VectorDouble(Min(d.x, 1.0), Min(d.y, 2.0), Max(d.z, 3.0), Max(d.w, 4.0));\r\n    const VectorSingle nonUniformAdd = VectorSingle(a.x + scale, a.y + 1.0f, a.z + 2.0f, a.w + 3.0f);\r\n    const VectorSingle mixedAddSub = VectorSingle(a.x + b.x, a.y - b.y, a.z + b.z, a.w - b.w);\r\n    const VectorSingle uniformLaneMul = VectorSingle(a.x * b.y, a.y * b.y, a.z * b.y, a.w * b.y);\r\n    const VectorSingle planeEq = VectorSingle(norm3, -Dot(norm3.xyz, b.xyz));\r\n    const VectorSingle negNorm3ZeroW = VectorSingle(-norm3, 0.0f);\r\n    const VectorSingle negScaleFma = a * (-scale) + b;\r\n    const VectorDouble minD(cast<f64>(a.x), cast<f64>(a.y), 0.0, 0.0);\r\n    const VectorDouble divD = VectorDouble(d.x, d.y, 0.0, 0.0) / xyUnitZW;\r\n    const VectorDouble maxD = Max(minD, divD);\r\n    const VectorSingle narrowXY = VectorSingle(cast<f32>(maxD.x), cast<f32>(maxD.y), 0.0f, 0.0f);\r\n    const VectorSingle negAxisZ = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);\r\n    const VectorSingle unitXW = VectorSingle(1.0f, 0.0f, 0.0f, 1.0f);\r\n    const VectorSingle negZPosW = VectorSingle(0.0f, 0.0f, -1.0f, 1.0f);\r\n    const VectorSingle withUnitW = VectorSingle(a, 1.0f);\r\n    const f32 idxGetZ = a[2u];\r\n    outBox.extent4 = f32x4(box.minPt.x, box.minPt.y, box.minPt.z, 0.0f);\r\n    outBox.extent4 = f32x4(a, b.w);\r\n    if(!IsFinite(box.extent4[0u]) || !IsFinite(box.extent4[1u]) || !IsFinite(box.extent4[2u]) || !IsFinite(box.extent4[3u]))\r\n        return negAxisZ;\r\n    if(!IsFinite(d.x) || d.x > 10.0 || !IsFinite(d.y) || d.y > 10.0)\r\n        return constZero;\r\n    if(Abs(box.minPt.x) > 1.0f || Abs(box.minPt.y) > 1.0f || Abs(box.minPt.z) > 1.0f)\r\n        return constAxisY;\r\n    if(!IsFinite(a.x) || !IsFinite(a.y) || !IsFinite(a.z) || !IsFinite(a.w) || !IsFinite(a.x + a.z) || !IsFinite(a.y + a.w) || a.x < 0.0f || a.y < 0.0f || a.z < 0.0f || a.w < 0.0f)\r\n        return unitVec;\r\n    if(scale >= a.x && 2.0f >= a.y && scale < a.z && 2.0f < a.w)\r\n        return planeEq;\r\n    if(a.x <= a.z && a.y <= a.w && IsFinite(b.xyz) && a.x == b.x && a.y == b.y && a.z == b.z)\r\n        return halfVec + axisW + VectorSingle(xyUnitZW) + VectorSingle(mixedBounds);\r\n    return masked3 + clearX + flipYW + storageMaskXY + negRep + neg3KeepW + laneBinOp + axisYWithW + splatZ + foldedSwiz + identitySwiz + fromDouble + swizFromDouble + max4Splat + proj + scaled + invLen + pt + pt2 + nrm + transRow0 + transRow2 + matCol0 + norm3ZeroW + scaledNorm3Swiz + nonUniformAdd + mixedAddSub + uniformLaneMul + planeEq + negNorm3ZeroW + negScaleFma + narrowXY + negAxisZ + unitXW + negZPosW + withUnitW + negFma + splatMul + pad3 + signFlipSplat + satClamp + satMinMax + storageSwiz + storageBinOp + storageNeg3 + laneMathMin + altMaskSplat + zeroSubAdd + lerpZero + Mul(a, mulTrans) + VectorSingle(dot3ZeroW + sumAll + swizGetX + idxGetZ + max3 + cast<f32>(bitsY) + zeroStorageVec.x + zeroStorageMat[0][0]);\r\n}\r\n";
 const StringView s_SimdSpecJobNodeReflectionSource =
     "class JobNode {\r\n    public i32 visibleId = 1;\r\n    private i32 hiddenState = 2;\r\n    [reflect]\r\n    private i32 reflectedSecret = 3;\r\n    private void internalHelper() {}\r\n    [reflect]\r\n    private void reflectedHelper() {}\r\n    public void run() {}\r\n}\r\n";
 const StringView s_SimdSpecUncapturedThisInLambdaSource =
     "class BadNode {\r\n    public i32 x = 1;\r\n    public i32 test()const {\r\n        auto fn = lambda() -> i32 {\r\n            return this.x;\r\n        };\r\n        return fn();\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecMutateInThisLambdaSource =
-    "class BadConstThis {\r\n    public i32 x = 1;\r\n    public void test() {\r\n        auto fn = lambda[in this]() -> void {\r\n            this.x = 2;\r\n        };\r\n        fn();\r\n    }\r\n}\r\n";
+    "class BadConstThis {\r\n    public i32 x = 1;\r\n    public void test() {\r\n        auto fn = lambda[const this]() -> void {\r\n            this.x = 2;\r\n        };\r\n        fn();\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecDuplicateDefaultSwitchSource =
-    "void BadSwitch(in u32 x) {\r\n    switch (x) {\r\n    default:\r\n        break;\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
+    "void BadSwitch(const u32 x) {\r\n    switch (x) {\r\n    default:\r\n        break;\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecNumericGrammarValidSource =
-    "u8 Integer(in StringView s){ return ClassifyIntegerGrammar(s); }\nb8 Incomplete(in StringView s){ return ClassifyFloatGrammar(s) == s_NumericGrammarIncomplete; }\nf32 Bound(in f64 v, in b8 upper){ return RoundF64ToF32Bound(v, upper); }\nf64 Step(in f64 v, in f64 lo, in f64 hi, in f64 delta, in b8 up){ return StepF64Bounded(v, lo, hi, delta, up); }\nvoid Advance(mut u64 value){ AdvanceWrappingNonzeroU64(value); }\nu32 Width(in u32 value){ return BitWidthLowU32(value, 8u); }\n";
+    "u8 Integer(const StringView s){ return ClassifyIntegerGrammar(s); }\nb8 Incomplete(const StringView s){ return ClassifyFloatGrammar(s) == s_NumericGrammarIncomplete; }\nf32 Bound(const f64 v, const b8 upper){ return RoundF64ToF32Bound(v, upper); }\nf64 Step(const f64 v, const f64 lo, const f64 hi, const f64 delta, const b8 up){ return StepF64Bounded(v, lo, hi, delta, up); }\nvoid Advance(mut u64 value){ AdvanceWrappingNonzeroU64(value); }\nu32 Width(const u32 value){ return BitWidthLowU32(value, 8u); }\n";
 const Array<StringView, 7u> s_SimdSpecNumericExpectedTokens = Array<StringView, 7u>(
     MStringView("::ClassifyIntegerGrammar("),
     MStringView("::ClassifyFloatGrammar("),
@@ -49,40 +49,40 @@ const Array<StringView, 7u> s_SimdSpecNumericExpectedTokens = Array<StringView, 
     MStringView("::s_NumericGrammarIncomplete")
 );
 const Array<StringView, 8u> s_SimdSpecNumericInvalidSources = Array<StringView, 8u>(
-    MStringView("u8 F(in u32 value){ return ClassifyIntegerGrammar(value); }"),
-    MStringView("f32 F(in f32 value, in b8 upper){ return RoundF64ToF32Bound(value, upper); }"),
-    MStringView("f32 F(in f64 value, in u32 upper){ return RoundF64ToF32Bound(value, upper); }"),
-    MStringView("f64 F(in f64 v, in b8 up){ return StepF64Bounded(v, v, v, v); }"),
-    MStringView("f64 F(in f64 v, in u32 up){ return StepF64Bounded(v, v, v, v, up); }"),
-    MStringView("void F(in u64 v){ AdvanceWrappingNonzeroU64(v); }"),
+    MStringView("u8 F(const u32 value){ return ClassifyIntegerGrammar(value); }"),
+    MStringView("f32 F(const f32 value, const b8 upper){ return RoundF64ToF32Bound(value, upper); }"),
+    MStringView("f32 F(const f64 value, const u32 upper){ return RoundF64ToF32Bound(value, upper); }"),
+    MStringView("f64 F(const f64 v, const b8 up){ return StepF64Bounded(v, v, v, v); }"),
+    MStringView("f64 F(const f64 v, const u32 up){ return StepF64Bounded(v, v, v, v, up); }"),
+    MStringView("void F(const u64 v){ AdvanceWrappingNonzeroU64(v); }"),
     MStringView("void F(mut u32 v){ AdvanceWrappingNonzeroU64(v); }"),
-    MStringView("u32 F(in u64 v){ return BitWidthLowU32(v, 8u); }")
+    MStringView("u32 F(const u64 v){ return BitWidthLowU32(v, 8u); }")
 );
 const StringView s_SimdSpecRectValidSource =
-    "type RectVec = VectorSingle;\nVectorSingle Combine(in RectVec a, in RectVec b){ return IntersectRectVec(IntersectRectBoundsVec(a, b), b); }\nb8 Visible(in RectVec a, in RectVec b){ return HasVisibleRectIntersectionVec(a, b); }\nVectorSingle Inset(in RectVec a, in RectVec b){ return InsetRectVec(a, b); }\nvoid Take(in RectVec v){} void Call(in RectVec a, in RectVec b){ Take(IntersectRectVec(a, b)); }\n";
+    "type RectVec = VectorSingle;\nVectorSingle Combine(const RectVec a, const RectVec b){ return IntersectRectVec(IntersectRectBoundsVec(a, b), b); }\nb8 Visible(const RectVec a, const RectVec b){ return HasVisibleRectIntersectionVec(a, b); }\nVectorSingle Inset(const RectVec a, const RectVec b){ return InsetRectVec(a, b); }\nvoid Take(const RectVec v){} void Call(const RectVec a, const RectVec b){ Take(IntersectRectVec(a, b)); }\n";
 const Array<StringView, 3u> s_SimdSpecRectInvalidSources = Array<StringView, 3u>(
-    MStringView("VectorSingle F(in VectorSingle a){ return IntersectRectVec(a, 1.0f); }"),
-    MStringView("VectorSingle F(in VectorDouble a, in VectorSingle b){ return IntersectRectVec(a, b); }"),
-    MStringView("VectorSingle F(in MatrixSingle a, in VectorSingle b){ return IntersectRectVec(a, b); }")
+    MStringView("VectorSingle F(const VectorSingle a){ return IntersectRectVec(a, 1.0f); }"),
+    MStringView("VectorSingle F(const VectorDouble a, const VectorSingle b){ return IntersectRectVec(a, b); }"),
+    MStringView("VectorSingle F(const MatrixSingle a, const VectorSingle b){ return IntersectRectVec(a, b); }")
 );
 const Array<StringView, 2u> s_SimdSpecRectMutationSources = Array<StringView, 2u>(
-    MStringView("void Take(mut VectorSingle v){} void F(in VectorSingle a){ Take(IntersectRectVec(a, a)); }"),
-    MStringView("void Take(mut b8 v){} void F(in VectorSingle a){ Take(HasVisibleRectIntersectionVec(a, a)); }")
+    MStringView("void Take(mut VectorSingle v){} void F(const VectorSingle a){ Take(IntersectRectVec(a, a)); }"),
+    MStringView("void Take(mut b8 v){} void F(const VectorSingle a){ Take(HasVisibleRectIntersectionVec(a, a)); }")
 );
 const StringView s_SimdSpecInvalidBoundArgSource =
-    "interface ITask {\r\n    void execute(in f32 dt);\r\n}\r\nclass PlainData {\r\n    public u32 value = 0;\r\n}\r\nclass TaskRunner<T : ITask> {\r\n    public T task = T();\r\n}\r\nvoid BadUse() {\r\n    TaskRunner<PlainData> runner = TaskRunner<PlainData>();\r\n}\r\n";
+    "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass PlainData {\r\n    public u32 value = 0;\r\n}\r\nclass TaskRunner<T : ITask> {\r\n    public T task = T();\r\n}\r\nvoid BadUse() {\r\n    TaskRunner<PlainData> runner = TaskRunner<PlainData>();\r\n}\r\n";
 const StringView s_SimdSpecDowncastInterfaceSource =
-    "interface ITask {\r\n    void execute(in f32 dt);\r\n}\r\nclass PhysicsTask : ITask {\r\n    public void execute(in f32 dt) override {}\r\n}\r\nvoid BadDowncast(in ITask task) {\r\n    PhysicsTask p = cast<PhysicsTask>(task);\r\n}\r\n";
+    "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass PhysicsTask : ITask {\r\n    public void execute(const f32 dt) override {}\r\n}\r\nvoid BadDowncast(const ITask task) {\r\n    PhysicsTask p = cast<PhysicsTask>(task);\r\n}\r\n";
 const StringView s_SimdSpecConstViolationSource =
-    "class Counter {\r\n    private u32 count = 0;\r\n    public void bump() {\r\n        this.count += 1;\r\n    }\r\n}\r\nvoid BadConstCall(in Counter c) {\r\n    c.bump();\r\n}\r\n";
+    "class Counter {\r\n    private u32 count = 0;\r\n    public void bump() {\r\n        this.count += 1;\r\n    }\r\n}\r\nvoid BadConstCall(const Counter c) {\r\n    c.bump();\r\n}\r\n";
 const StringView s_SimdSpecByValueInterfaceVarSource =
-    "interface IComponent {\r\n    void step(in f32 dt);\r\n}\r\nclass Comp : IComponent {\r\n    public void step(in f32 dt) override {}\r\n}\r\nvoid BadByValue() {\r\n    Comp c = Comp();\r\n    IComponent val = c;\r\n}\r\n";
+    "interface IComponent {\r\n    void step(const f32 dt);\r\n}\r\nclass Comp : IComponent {\r\n    public void step(const f32 dt) override {}\r\n}\r\nvoid BadByValue() {\r\n    Comp c = Comp();\r\n    IComponent val = c;\r\n}\r\n";
 const StringView s_SimdSpecMismatchedOverrideConstSource =
     "interface IComponent {\r\n    u32 id()const;\r\n}\r\nclass BadComp : IComponent {\r\n    public u32 id() override {\r\n        return 0;\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecSplitImplSource =
-    "#include \"shared_service.adhd\"\r\ni32 SharedService::accumulate(in i32 delta) {\r\n    this.m_total += delta;\r\n    return this.m_total;\r\n}\r\n";
+    "#include \"shared_service.adhd\"\r\ni32 SharedService::accumulate(const i32 delta) {\r\n    this.m_total += delta;\r\n    return this.m_total;\r\n}\r\n";
 const StringView s_SimdSpecTransitiveImplSource =
-    "#include \"split_decl.adhd\"\r\ni32 ComputeCrossFile(in i32 x) {\r\n    return x + s_LeafBias;\r\n}\r\nT CrossBox<T>::fetch()const {\r\n    return this.m_item;\r\n}\r\n";
+    "#include \"split_decl.adhd\"\r\ni32 ComputeCrossFile(const i32 x) {\r\n    return x + s_LeafBias;\r\n}\r\nT CrossBox<T>::fetch()const {\r\n    return this.m_item;\r\n}\r\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -90,16 +90,16 @@ const StringView s_SimdSpecTransitiveImplSource =
 
 class TransitiveSplitResolver : MetascriptIIncludeResolver{
     public u32 popCount = 0u;
-    public b8 resolveInclude(in StringView includePath, in b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
+    public b8 resolveInclude(const StringView includePath, const b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
         if(includePath == "visitor_decl.adhd"){
             outResolvedKey = GlobalString("/abs/visitor_decl.adhd", rArena);
-            outContent = GlobalString("b8 ForeignVisit(in MetascriptValue value){return value.isNull();}", rArena);
+            outContent = GlobalString("b8 ForeignVisit(const MetascriptValue value){return value.isNull();}", rArena);
             return true;
         }
         if(includePath == "split_decl.adhd"){
             outResolvedKey = GlobalString("/abs/split_decl.adhd", rArena);
             const StringView s_DeclCode =
-                "#include \"sub/leaf.adhd\"\r\ni32 ComputeCrossFile(in i32 x);\r\nclass CrossBox<T> {\r\n    public T m_item;\r\n    public T fetch()const;\r\n}\r\n";
+                "#include \"sub/leaf.adhd\"\r\ni32 ComputeCrossFile(const i32 x);\r\nclass CrossBox<T> {\r\n    public T m_item;\r\n    public T fetch()const;\r\n}\r\n";
             outContent = GlobalString(s_DeclCode, rArena);
             return true;
         }
@@ -112,7 +112,7 @@ class TransitiveSplitResolver : MetascriptIIncludeResolver{
         }
         return false;
     }
-    public StringView resolveIncludeNamespace(in StringView resolvedKey)const override{
+    public StringView resolveIncludeNamespace(const StringView resolvedKey)const override{
         if(resolvedKey == "/abs/visitor_decl.adhd")
             return "NWB::MockVisitor";
         return StringView();
@@ -170,15 +170,15 @@ void VerifyAdhdCompiler_ExpandsVariadicMacrosLiftsCtorsAndRejectsDuplicateSignat
     EXPECT_NE(extIfaceSrcView.find("ExternalEnum::Active"), usize.max);
 
     ExpectCompileFails(arena, "#define BAD_VARIADIC(..., x) (x)\r\nconst i32 kVal = 1;\r\n", "impl/data/bad_variadic.adhd");
-    ExpectCompileFails(arena, "i32 DupFn(in i32 x) { return x; }\r\ni32 DupFn(in i32 x) { return x + 1; }\r\n", "impl/data/dup_fn.adhd");
-    ExpectCompileFails(arena, "class DupMethod {\r\n    public i32 calc(in i32 x)const { return x; }\r\n    public i32 calc(in i32 y)const { return y; }\r\n}\r\n", "impl/data/dup_method.adhd");
+    ExpectCompileFails(arena, "i32 DupFn(const i32 x) { return x; }\r\ni32 DupFn(const i32 x) { return x + 1; }\r\n", "impl/data/dup_fn.adhd");
+    ExpectCompileFails(arena, "class DupMethod {\r\n    public i32 calc(const i32 x)const { return x; }\r\n    public i32 calc(const i32 y)const { return y; }\r\n}\r\n", "impl/data/dup_method.adhd");
 }
 
 void VerifyAdhdCompiler_RejectsMixedSimdSplatAndIndexInvalidVectorArityAndNonCanonicalParallelFor(){
     AdhdTestArena arena = AdhdTestArena();
 
     CompileResult validMatRes = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("MatrixSingle MakeSplatMatrix(in f32 s) {\r\n    MatrixSingle m = MatrixSingle(s);\r\n    return m;\r\n}\r\n", "impl/sim/mat_splat.adhd", arena.arena, validMatRes));
+    ASSERT_TRUE(Compile("MatrixSingle MakeSplatMatrix(const f32 s) {\r\n    MatrixSingle m = MatrixSingle(s);\r\n    return m;\r\n}\r\n", "impl/sim/mat_splat.adhd", arena.arena, validMatRes));
     EXPECT_NE(GeneratedSourceView(validMatRes).find("::VectorReplicate(s)"), usize.max);
 
     CompileResult storageOnlyRes = CompileResult(arena.arena);
@@ -188,7 +188,7 @@ void VerifyAdhdCompiler_RejectsMixedSimdSplatAndIndexInvalidVectorArityAndNonCan
     ASSERT_NE(buildSidePos, usize.max);
     EXPECT_EQ(storageOnlyView.substr(buildSidePos).find("::LoadFloat(cameraPosition)"), usize.max);
 
-    ExpectCompileFails(arena, "void BadStorageParam(in f32x4 v) {\r\n}\r\n", "impl/sim/bad_storage_param.adhd");
+    ExpectCompileFails(arena, "void BadStorageParam(const f32x4 v) {\r\n}\r\n", "impl/sim/bad_storage_param.adhd");
     ExpectCompileFails(arena, "class BadCalcField {\r\n    public VectorSingle centroid(0.0f, 0.0f, 0.0f, 0.0f);\r\n}\r\n", "impl/sim/bad_calc_field.adhd");
     ExpectCompileFails(arena, "void BadCalcContainer() {\r\n    Array<VectorSingle, 3u> positions;\r\n}\r\n", "impl/sim/bad_calc_container.adhd");
     ExpectCompileFails(arena, "const VectorSingle s_DefaultVec(0.0f, 0.0f, 0.0f, 0.0f);\r\n", "impl/sim/bad_calc_const.adhd");
@@ -327,7 +327,7 @@ void VerifyAdhdCompiler_ExcludesUnannotatedPrivateMembersFromReflection(){
 void VerifyAdhdCompiler_RejectsUninitializedLocalReferencesAndUnknownLambdaCaptures(){
     AdhdTestArena arena = AdhdTestArena();
     ExpectCompileFails(arena, "void BadUninitRef() {\r\n    mut String s;\r\n}\r\n", "impl/sim/bad_ref.adhd");
-    ExpectCompileFails(arena, "void BadCapture() {\r\n    auto fn = lambda[in missingVar]() -> void {\r\n    };\r\n}\r\n", "impl/sim/bad_cap.adhd");
+    ExpectCompileFails(arena, "void BadCapture() {\r\n    auto fn = lambda[const missingVar]() -> void {\r\n    };\r\n}\r\n", "impl/sim/bad_cap.adhd");
 }
 
 void VerifyAdhdCompiler_RejectsUncapturedOrConstThisLambdaMutationsDuplicateSwitchDefaultsAndBodylessOolMethods(){
@@ -341,33 +341,33 @@ void VerifyAdhdCompiler_RejectsUncapturedOrConstThisLambdaMutationsDuplicateSwit
 void VerifyAdhdCompiler_RejectsOutOfBoundsSwizzleAndWrongBuiltinArity(){
     AdhdTestArena arena = AdhdTestArena();
     ExpectCompileFails(arena, "void BadSwizzle() {\r\n    f32x3_i32 v(1.0f, 2.0f, 3.0f, 4);\r\n    f32x3_i32 s = v.xyzw;\r\n}\r\n", "impl/sim/bad_mixed_swizzle.adhd");
-    ExpectCompileFails(arena, "f32 BadDot(in VectorSingle a) {\r\n    return Dot(a);\r\n}\r\n", "impl/sim/bad_builtin_arity.adhd");
+    ExpectCompileFails(arena, "f32 BadDot(const VectorSingle a) {\r\n    return Dot(a);\r\n}\r\n", "impl/sim/bad_builtin_arity.adhd");
 }
 
 void VerifyAdhdCompiler_LowerBoundRejectsNonUsizeSpanArguments(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult valid = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("usize F(in Span<usize> b){ return LowerBoundIndex(b.subspan(0u, b.size()), 0u); }", "valid.adhd", arena.arena, valid));
+    ASSERT_TRUE(Compile("usize F(const Span<usize> b){ return LowerBoundIndex(b.subspan(0u, b.size()), 0u); }", "valid.adhd", arena.arena, valid));
     const StringView validHdr = GeneratedHeaderView(valid);
     const StringView validSrc = GeneratedSourceView(valid);
     EXPECT_TRUE(validHdr.find("::LowerBoundIndex(") != usize.max || validSrc.find("::LowerBoundIndex(") != usize.max);
 
     ExpectCompileFailsWithMessage(arena, "usize F(){ return LowerBoundIndex(3u, 0u); }", "invalid.adhd", "built-in function argument must be Span<usize>");
-    ExpectCompileFailsWithMessage(arena, "usize F(in Span<u32> b){ return LowerBoundIndex(b, 0u); }", "invalid.adhd", "built-in function argument must be Span<usize>");
+    ExpectCompileFailsWithMessage(arena, "usize F(const Span<u32> b){ return LowerBoundIndex(b, 0u); }", "invalid.adhd", "built-in function argument must be Span<usize>");
 }
 
 void VerifyAdhdCompiler_ByteBuiltinsCheckContainerTypesAndAlignmentUsesSize(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult valid = CompileResult(arena.arena);
-    const StringView s_Valid = "Expected<usize> Align(in usize value){ return AlignUpChecked(value, 4u); }\nvoid Store(in f32 value, mut FixedVector<u8, 8u> bytes){ WriteF32LittleEndianAt(value, 0u, bytes); }\n";
+    const StringView s_Valid = "Expected<usize> Align(const usize value){ return AlignUpChecked(value, 4u); }\nvoid Store(const f32 value, mut FixedVector<u8, 8u> bytes){ WriteF32LittleEndianAt(value, 0u, bytes); }\n";
     ASSERT_TRUE(Compile(s_Valid, "byte_builtins.adhd", arena.arena, valid));
     const StringView validHdr = GeneratedHeaderView(valid);
     const StringView validSrc = GeneratedSourceView(valid);
     EXPECT_TRUE(validHdr.find("::AlignUpChecked(") != usize.max || validSrc.find("::AlignUpChecked(") != usize.max);
 
-    ExpectCompileFails(arena, "u32 F(in Span<u32> b){ return ReadPartialU32LittleEndian(b, 0u); }", "bad_byte_builtins.adhd");
-    ExpectCompileFails(arena, "void F(in f32 v, mut FixedVector<u32, 8u> b){ WriteF32LittleEndianAt(v, 0u, b); }", "bad_byte_builtins.adhd");
-    ExpectCompileFails(arena, "void F(in f32 v, in FixedVector<u8, 8u> b){ WriteF32LittleEndianAt(v, 0u, b); }", "bad_byte_builtins.adhd");
+    ExpectCompileFails(arena, "u32 F(const Span<u32> b){ return ReadPartialU32LittleEndian(b, 0u); }", "bad_byte_builtins.adhd");
+    ExpectCompileFails(arena, "void F(const f32 v, mut FixedVector<u32, 8u> b){ WriteF32LittleEndianAt(v, 0u, b); }", "bad_byte_builtins.adhd");
+    ExpectCompileFails(arena, "void F(const f32 v, const FixedVector<u8, 8u> b){ WriteF32LittleEndianAt(v, 0u, b); }", "bad_byte_builtins.adhd");
 }
 
 void VerifyAdhdCompiler_NumericGrammarAndBoundBuiltinsCheckArguments(){
@@ -379,16 +379,16 @@ void VerifyAdhdCompiler_NumericGrammarAndBoundBuiltinsCheckArguments(){
     EXPECT_NE(header.find("#include <global/binary_big_endian.h>"), usize.max);
     EXPECT_NE(header.find("#include <global/binary_little_endian.h>"), usize.max);
     EXPECT_NE(header.find("#include <global/numeric_range.h>"), usize.max);
-    for(in StringView token : s_SimdSpecNumericExpectedTokens)
+    for(const StringView token : s_SimdSpecNumericExpectedTokens)
         EXPECT_TRUE(source.find(token) != usize.max || header.find(token) != usize.max);
-    for(in StringView text : s_SimdSpecNumericInvalidSources)
+    for(const StringView text : s_SimdSpecNumericInvalidSources)
         ExpectCompileFails(arena, text, "bad_numeric_builtins.adhd");
 }
 
 void VerifyAdhdCompiler_RawSimdHashKeepsRegisterAndMutableSeed(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult valid = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("void F(in VectorSingle v, mut usize seed){ HashCombineF32x4(v, seed); } b8 Eq(in VectorSingle a, in VectorSingle b){ return EqualF32x4Bits(a, b); }", "hash.adhd", arena.arena, valid));
+    ASSERT_TRUE(Compile("void F(const VectorSingle v, mut usize seed){ HashCombineF32x4(v, seed); } b8 Eq(const VectorSingle a, const VectorSingle b){ return EqualF32x4Bits(a, b); }", "hash.adhd", arena.arena, valid));
     const StringView header = GeneratedHeaderView(valid);
     const StringView source = GeneratedSourceView(valid);
     StringView generated = header;
@@ -397,12 +397,12 @@ void VerifyAdhdCompiler_RawSimdHashKeepsRegisterAndMutableSeed(){
     EXPECT_NE(generated.find("::HashCombineF32x4(v, seed)"), usize.max);
     EXPECT_EQ(generated.find("::LoadFloat("), usize.max);
 
-    ExpectCompileFails(arena, "void F(in VectorSingle v){ HashCombineF32x4(v, 1u); }", "bad_hash.adhd");
-    ExpectCompileFails(arena, "void F(in VectorSingle v, in usize seed){ HashCombineF32x4(v, seed); }", "bad_hash.adhd");
-    ExpectCompileFails(arena, "void F(in VectorDouble v, mut usize seed){ HashCombineF32x4(v, seed); }", "bad_hash.adhd");
+    ExpectCompileFails(arena, "void F(const VectorSingle v){ HashCombineF32x4(v, 1u); }", "bad_hash.adhd");
+    ExpectCompileFails(arena, "void F(const VectorSingle v, const usize seed){ HashCombineF32x4(v, seed); }", "bad_hash.adhd");
+    ExpectCompileFails(arena, "void F(const VectorDouble v, mut usize seed){ HashCombineF32x4(v, seed); }", "bad_hash.adhd");
 
     CompileResult shadowed = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("void HashCombineF32x4(in u32 v, mut usize seed){ seed = cast<usize>(v); } void F(in u32 v, mut usize seed){ HashCombineF32x4(v, seed); }", "shadow_hash.adhd", arena.arena, shadowed));
+    ASSERT_TRUE(Compile("void HashCombineF32x4(const u32 v, mut usize seed){ seed = cast<usize>(v); } void F(const u32 v, mut usize seed){ HashCombineF32x4(v, seed); }", "shadow_hash.adhd", arena.arena, shadowed));
 }
 
 void VerifyAdhdCompiler_RectangleIntrinsicsKeepRegistersAndRejectWrongTypes(){
@@ -420,13 +420,13 @@ void VerifyAdhdCompiler_RectangleIntrinsicsKeepRegistersAndRejectWrongTypes(){
     EXPECT_TRUE(source.find("::HasVisibleRectIntersection(") != usize.max || header.find("::HasVisibleRectIntersection(") != usize.max);
     EXPECT_TRUE(source.find("::InsetRectValuePreservingExtent(") != usize.max || header.find("::InsetRectValuePreservingExtent(") != usize.max);
 
-    for(in StringView text : s_SimdSpecRectInvalidSources)
+    for(const StringView text : s_SimdSpecRectInvalidSources)
         ExpectCompileFailsWithMessage(arena, text, "invalid_rect.adhd", "built-in function argument must be VectorSingle");
-    for(in StringView text : s_SimdSpecRectMutationSources)
+    for(const StringView text : s_SimdSpecRectMutationSources)
         ExpectCompileFailsWithMessage(arena, text, "mut_rect.adhd", "cannot mutate or pass temporary rvalue return value to a 'mut' target");
 
     CompileResult shadowed = CompileResult(arena.arena);
-    const StringView s_Shadow = "VectorSingle IntersectRectVec(in VectorSingle a, in VectorSingle b){ return a; } VectorSingle F(in VectorSingle a, in VectorSingle b){ return IntersectRectVec(a, b); }";
+    const StringView s_Shadow = "VectorSingle IntersectRectVec(const VectorSingle a, const VectorSingle b){ return a; } VectorSingle F(const VectorSingle a, const VectorSingle b){ return IntersectRectVec(a, b); }";
     ASSERT_TRUE(Compile(s_Shadow, "shadow_rect.adhd", arena.arena, shadowed));
     EXPECT_EQ(GeneratedHeaderView(shadowed).find("::IntersectRectValuePreservingExtent("), usize.max);
     EXPECT_EQ(GeneratedSourceView(shadowed).find("::IntersectRectValuePreservingExtent("), usize.max);
@@ -465,14 +465,14 @@ void VerifyAdhdCompiler_OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsIn
     EXPECT_EQ(cppView.find("SharedService::reflectedFieldCount"), usize.max);
 
     ExpectCompileFails(arena, "enum<u8> Mode {\r\n    Idle = 0,\r\n    Active = 1,\r\n}\r\nMode BadBitwise() {\r\n    return Mode::Idle | Mode::Active;\r\n}\r\n", "impl/bad_enum_bitwise.adhd");
-    ExpectCompileFails(arena, "class Mask {\r\n    public u32 bits = 0;\r\n    public Mask operator~(in Mask other)const {\r\n        return Mask();\r\n    }\r\n}\r\n", "impl/bad_op_arity.adhd");
-    ExpectCompileFails(arena, "interface IBatch {\r\n    void process(in Span<i32> items);\r\n}\r\nclass BadBatch : IBatch {\r\n    public void process(in Span<f32> items) override {}\r\n}\r\n", "impl/bad_tpl_override.adhd");
+    ExpectCompileFails(arena, "class Mask {\r\n    public u32 bits = 0;\r\n    public Mask operator~(const Mask other)const {\r\n        return Mask();\r\n    }\r\n}\r\n", "impl/bad_op_arity.adhd");
+    ExpectCompileFails(arena, "interface IBatch {\r\n    void process(const Span<i32> items);\r\n}\r\nclass BadBatch : IBatch {\r\n    public void process(const Span<f32> items) override {}\r\n}\r\n", "impl/bad_tpl_override.adhd");
     ExpectCompileFails(arena, "class DupClass {\r\n    public u32 value = 0;\r\n    private u32 value = 1;\r\n}\r\n", "impl/dup_field.adhd");
     ExpectCompileFails(arena, "class KnownClass {\r\n    public u32 count = 0;\r\n    public u32 readBad()const {\r\n        return this.missingField;\r\n    }\r\n}\r\n", "impl/unknown_this.adhd");
     ExpectCompileFails(arena, "interface IFactory {\r\n    IFactory cloneSelf();\r\n}\r\n", "impl/bad_iface_ret.adhd");
     ExpectCompileFails(arena, "class Pair<T, U> {\r\n    public T first = 0;\r\n    public U second = 0;\r\n}\r\nvoid BadPairUse() {\r\n    Pair<u8> p;\r\n}\r\n", "impl/bad_tpl_arity.adhd");
     ExpectCompileFails(arena, "enum<u8> DupMode {\r\n    Alpha,\r\n    Alpha\r\n}\r\n", "impl/dup_enum.adhd");
-    ExpectCompileFails(arena, "void BadScope(in u32 x) {\r\n    u32 x = 1u;\r\n}\r\n", "impl/dup_local.adhd");
+    ExpectCompileFails(arena, "void BadScope(const u32 x) {\r\n    u32 x = 1u;\r\n}\r\n", "impl/dup_local.adhd");
     ExpectCompileFails(arena, "void BadBreak() {\r\n    break;\r\n}\r\n", "impl/bad_break.adhd");
     ExpectCompileFails(arena, "u32 BadParReturn() {\r\n    parallel_for (u32 i = 0u; i < 4u; ++i) {\r\n        return i;\r\n    }\r\n    return 0u;\r\n}\r\n", "impl/bad_par_ret.adhd");
     ExpectCompileFails(arena, "void BadVoidRet() {\r\n    return 42;\r\n}\r\n", "impl/bad_void_ret.adhd");
@@ -500,37 +500,37 @@ void VerifyAdhdCompiler_PopsIncludeScopesAndOmitsTransitiveHeaderReemission(){
 void VerifyAdhdCompiler_VisitorContractsRejectMutableOrWrongCallbacks(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("b8 Read(in MetascriptValue value){ return value.isNull(); }\r\nb8 Valid(in MetascriptDocument frozen, mut MetascriptDocument live, in Func<b8(in MetascriptValue)> callback){\r\n    const auto first = lambda[](in MetascriptValue value) -> b8{ return value.isNull(); };\r\n    const auto second = first;\r\n    const b8 a = frozen.visitVariable(\"x\", second);\r\n    const b8 b = frozen.visitVariable(\"x\", callback);\r\n    const b8 c = frozen.visitVariable(\"x\", Read);\r\n    auto fnAlias = Read;\r\n    fnAlias = fnAlias;\r\n    const auto fnAlias2 = fnAlias;\r\n    const b8 e = frozen.visitVariable(\"x\", fnAlias2);\r\n    const b8 d = live.visitVariable(\"x\", lambda[](mut MetascriptValue value) -> b8{ value.makeMap(); return true; });\r\n    const b8 g = frozen.visitVariable(\"x\", lambda[](in auto value) -> b8{ return true; });\r\n    const b8 h = live.visitVariable(\"x\", lambda[](mut auto value) -> b8{ value.makeMap(); return true; });\r\n    return a || b || c || d || e || g || h;\r\n}\r\nb8 Map(in MetascriptValue value){return value.forEachMapEntry(lambda[](in auto key, in auto entry)->b8{return true;});}\r\n", "impl/visitor_valid.adhd", arena.arena, result));
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](mut MetascriptValue v) -> b8{ v.makeMap(); return true; }); }\r\n", "impl/visitor_const_direct.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "in MetascriptDocument Read(in MetascriptDocument d){return d;} b8 Bad(in MetascriptDocument d){return Read(d).visitVariable(\"x\", lambda[](mut MetascriptValue v)->b8{v.makeMap(); return true;});}", "impl/visitor_const_return.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "class Box{public in MetascriptDocument document; public Box(in MetascriptDocument d){this.document = d;}} b8 Bad(in Box box){return box.document.visitVariable(\"x\", lambda[](mut MetascriptValue v)->b8{v.makeMap(); return true;});}", "impl/visitor_const_member.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ const auto first = lambda[](mut MetascriptValue v) -> b8{ v.makeMap(); return true; }; const auto second = first; return d.visitVariable(\"x\", second); }\r\n", "impl/visitor_const_alias.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d, in Func<b8(mut MetascriptValue)> cb){ return d.visitVariable(\"x\", cb); }\r\n", "impl/visitor_const_func.adhd", "visitor cannot mutate a read-only value");
+    ASSERT_TRUE(Compile("b8 Read(const MetascriptValue value){ return value.isNull(); }\r\nb8 Valid(const MetascriptDocument frozen, mut MetascriptDocument live, const Func<b8(const MetascriptValue)> callback){\r\n    const auto first = lambda[](const MetascriptValue value) -> b8{ return value.isNull(); };\r\n    const auto second = first;\r\n    const b8 a = frozen.visitVariable(\"x\", second);\r\n    const b8 b = frozen.visitVariable(\"x\", callback);\r\n    const b8 c = frozen.visitVariable(\"x\", Read);\r\n    auto fnAlias = Read;\r\n    fnAlias = fnAlias;\r\n    const auto fnAlias2 = fnAlias;\r\n    const b8 e = frozen.visitVariable(\"x\", fnAlias2);\r\n    const b8 d = live.visitVariable(\"x\", lambda[](mut MetascriptValue value) -> b8{ value.makeMap(); return true; });\r\n    const b8 g = frozen.visitVariable(\"x\", lambda[](const auto value) -> b8{ return true; });\r\n    const b8 h = live.visitVariable(\"x\", lambda[](mut auto value) -> b8{ value.makeMap(); return true; });\r\n    return a || b || c || d || e || g || h;\r\n}\r\nb8 Map(const MetascriptValue value){return value.forEachMapEntry(lambda[](const auto key, const auto entry)->b8{return true;});}\r\n", "impl/visitor_valid.adhd", arena.arena, result));
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](mut MetascriptValue v) -> b8{ v.makeMap(); return true; }); }\r\n", "impl/visitor_const_direct.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "const MetascriptDocument Read(const MetascriptDocument d){return d;} b8 Bad(const MetascriptDocument d){return Read(d).visitVariable(\"x\", lambda[](mut MetascriptValue v)->b8{v.makeMap(); return true;});}", "impl/visitor_const_return.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "class Box{public const MetascriptDocument document; public Box(const MetascriptDocument d){this.document = d;}} b8 Bad(const Box box){return box.document.visitVariable(\"x\", lambda[](mut MetascriptValue v)->b8{v.makeMap(); return true;});}", "impl/visitor_const_member.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ const auto first = lambda[](mut MetascriptValue v) -> b8{ v.makeMap(); return true; }; const auto second = first; return d.visitVariable(\"x\", second); }\r\n", "impl/visitor_const_alias.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d, const Func<b8(mut MetascriptValue)> cb){ return d.visitVariable(\"x\", cb); }\r\n", "impl/visitor_const_func.adhd", "visitor cannot mutate a read-only value");
     ExpectCompileFailsWithMessage(arena, "b8 Bad(mut MetascriptValue v){ return v.visitField(\"x\", lambda[](mut MetascriptValue x) -> b8{ x.makeMap(); return true; }); }\r\n", "impl/visitor_field_mut.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptValue v){ return v.forEachMapEntry(lambda[](mut StringView k, in MetascriptValue x) -> b8{ return true; }); }\r\n", "impl/visitor_map_key_mut.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptValue v){ return v.forEachMapEntry(lambda[](in StringView k, mut MetascriptValue x) -> b8{ return true; }); }\r\n", "impl/visitor_map_value_mut.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](in u32 x) -> b8{ return true; }); }\r\n", "impl/visitor_wrong_type.adhd", "visitor parameter has the wrong type");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ return d.visitVariable(\"x\", lambda[]() -> b8{ return true; }); }\r\n", "impl/visitor_wrong_arity.adhd", "visitor has the wrong number of parameters");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ return d.visitVariable(\"x\", 7u); }\r\n", "impl/visitor_not_callable.adhd", "visitor must have a known callable signature");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](in MetascriptValue v) -> String{ return \"x\"; }); }\r\n", "impl/visitor_arena_return.adhd", "visitor return value cannot require a caller arena");
-    ExpectCompileFailsWithMessage(arena, "b8 Read(in MetascriptValue v){return true;} b8 Read(in u32 v){return true;} b8 Bad(in MetascriptDocument d){return d.visitVariable(\"x\", Read);}\r\n", "impl/visitor_overloaded.adhd", "visitor must have an unambiguous callable signature");
-    ExpectCompileFailsWithMessage(arena, "type MutVisitor = Func<b8(mut MetascriptValue)>; b8 Bad(in MetascriptDocument d, in MutVisitor v){return d.visitVariable(\"x\", v);}\r\n", "impl/visitor_func_alias.adhd", "visitor cannot mutate a read-only value");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(mut MetascriptValue v, in Func<b8(mut MetascriptValue)> cb){return v.visitField(\"x\", cb);}\r\n", "impl/visitor_field_func.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptValue v){ return v.forEachMapEntry(lambda[](mut StringView k, const MetascriptValue x) -> b8{ return true; }); }\r\n", "impl/visitor_map_key_mut.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptValue v){ return v.forEachMapEntry(lambda[](const StringView k, mut MetascriptValue x) -> b8{ return true; }); }\r\n", "impl/visitor_map_value_mut.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](const u32 x) -> b8{ return true; }); }\r\n", "impl/visitor_wrong_type.adhd", "visitor parameter has the wrong type");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ return d.visitVariable(\"x\", lambda[]() -> b8{ return true; }); }\r\n", "impl/visitor_wrong_arity.adhd", "visitor has the wrong number of parameters");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ return d.visitVariable(\"x\", 7u); }\r\n", "impl/visitor_not_callable.adhd", "visitor must have a known callable signature");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){ return d.visitVariable(\"x\", lambda[](const MetascriptValue v) -> String{ return \"x\"; }); }\r\n", "impl/visitor_arena_return.adhd", "visitor return value cannot require a caller arena");
+    ExpectCompileFailsWithMessage(arena, "b8 Read(const MetascriptValue v){return true;} b8 Read(const u32 v){return true;} b8 Bad(const MetascriptDocument d){return d.visitVariable(\"x\", Read);}\r\n", "impl/visitor_overloaded.adhd", "visitor must have an unambiguous callable signature");
+    ExpectCompileFailsWithMessage(arena, "type MutVisitor = Func<b8(mut MetascriptValue)>; b8 Bad(const MetascriptDocument d, const MutVisitor v){return d.visitVariable(\"x\", v);}\r\n", "impl/visitor_func_alias.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(mut MetascriptValue v, const Func<b8(mut MetascriptValue)> cb){return v.visitField(\"x\", cb);}\r\n", "impl/visitor_field_func.adhd", "visitor cannot mutate a read-only value");
     CompileResult declared = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("b8 Read(in MetascriptValue v);\r\nb8 Read(in MetascriptValue v){return true;}\r\nb8 Probe(in MetascriptDocument d){return d.visitVariable(\"x\", Read);}", "impl/visitor_declared.adhd", arena.arena, declared));
+    ASSERT_TRUE(Compile("b8 Read(const MetascriptValue v);\r\nb8 Read(const MetascriptValue v){return true;}\r\nb8 Probe(const MetascriptDocument d){return d.visitVariable(\"x\", Read);}", "impl/visitor_declared.adhd", arena.arena, declared));
     TransitiveSplitResolver resolver = TransitiveSplitResolver();
     CompileResult imported = CompileResult(arena.arena);
-    ASSERT_TRUE(CompileWithResolver("#include \"visitor_decl.adhd\"\r\nb8 Probe(in MetascriptDocument d){return d.visitVariable(\"x\", ForeignVisit);}", "impl/visitor_import.adhd", resolver, arena.arena, imported));
+    ASSERT_TRUE(CompileWithResolver("#include \"visitor_decl.adhd\"\r\nb8 Probe(const MetascriptDocument d){return d.visitVariable(\"x\", ForeignVisit);}", "impl/visitor_import.adhd", resolver, arena.arena, imported));
     EXPECT_NE(GeneratedHeaderView(imported).find("::NWB::MockVisitor::ForeignVisit"), usize.max);
-    ExpectCompileFailsWithMessage(arena, "class MetascriptValue{} b8 Bad(in MetascriptDocument d){return d.visitVariable(\"x\", lambda[](in MetascriptValue v)->b8{return true;});}", "impl/visitor_shadowed_value.adhd", "visitor parameter has the wrong type");
-    ExpectCompileFailsWithMessage(arena, "b8 Change(mut MetascriptValue v){v.makeMap(); return true;} b8 Bad(in MetascriptDocument d){const auto cb = Change; const auto alias = cb; return d.visitVariable(\"x\", alias);}", "impl/visitor_function_alias.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "class MetascriptValue{} b8 Bad(const MetascriptDocument d){return d.visitVariable(\"x\", lambda[](const MetascriptValue v)->b8{return true;});}", "impl/visitor_shadowed_value.adhd", "visitor parameter has the wrong type");
+    ExpectCompileFailsWithMessage(arena, "b8 Change(mut MetascriptValue v){v.makeMap(); return true;} b8 Bad(const MetascriptDocument d){const auto cb = Change; const auto alias = cb; return d.visitVariable(\"x\", alias);}", "impl/visitor_function_alias.adhd", "visitor cannot mutate a read-only value");
     CompileResult importedAlias = CompileResult(arena.arena);
-    ASSERT_TRUE(CompileWithResolver("#include \"visitor_decl.adhd\"\r\nb8 Probe(in MetascriptDocument d){const auto cb = ForeignVisit; return d.visitVariable(\"x\", cb);}", "impl/visitor_import_alias.adhd", resolver, arena.arena, importedAlias));
+    ASSERT_TRUE(CompileWithResolver("#include \"visitor_decl.adhd\"\r\nb8 Probe(const MetascriptDocument d){const auto cb = ForeignVisit; return d.visitVariable(\"x\", cb);}", "impl/visitor_import_alias.adhd", resolver, arena.arena, importedAlias));
     EXPECT_NE(GeneratedSourceView(importedAlias).find("::NWB::MockVisitor::ForeignVisit"), usize.max);
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d, in Func<String(in MetascriptValue)> cb){return d.visitVariable(\"x\", cb);}", "impl/visitor_func_arena.adhd", "visitor return value cannot require a caller arena");
-    ExpectCompileFailsWithMessage(arena, "b8 Bad(in MetascriptDocument d){return d.visitVariable(\"x\", lambda[](mut auto v)->b8{return true;});}", "impl/visitor_generic_mut.adhd", "visitor cannot mutate a read-only value");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d, const Func<String(const MetascriptValue)> cb){return d.visitVariable(\"x\", cb);}", "impl/visitor_func_arena.adhd", "visitor return value cannot require a caller arena");
+    ExpectCompileFailsWithMessage(arena, "b8 Bad(const MetascriptDocument d){return d.visitVariable(\"x\", lambda[](mut auto v)->b8{return true;});}", "impl/visitor_generic_mut.adhd", "visitor cannot mutate a read-only value");
     CompileResult shadowed = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("class MetascriptDocument{public b8 visitVariable(in u32 x)const{return true;}} b8 Ok(in MetascriptDocument d){return d.visitVariable(7u);}", "impl/visitor_shadowed.adhd", arena.arena, shadowed));
+    ASSERT_TRUE(Compile("class MetascriptDocument{public b8 visitVariable(const u32 x)const{return true;}} b8 Ok(const MetascriptDocument d){return d.visitVariable(7u);}", "impl/visitor_shadowed.adhd", arena.arena, shadowed));
 }
 
 
@@ -539,7 +539,7 @@ void VerifyAdhdCompiler_VisitorContractsRejectMutableOrWrongCallbacks(){
 
 void VerifyAdhdCompiler_SupportsLocalMutableSpanViews(){
     AdhdTestArena arena = AdhdTestArena();
-    const StringView src = "void WriteSlot(mut Span<u32> dst, in usize idx, in u32 val){\r\n    dst[idx] = val;\r\n}\r\nvoid Run(mut Vector<u32> items){\r\n    mut Span<u32> view(items);\r\n    mut Span<u32> view2 = items;\r\n    Span<u32> roView(items);\r\n    Vector<u32> localItems;\r\n    mut Span<u32> localView(localItems);\r\n    if(localView.size() > 0u){\r\n        localView[0u] = 1u;\r\n    }\r\n    parallel_for(usize i = 0u; i < view.size(); ++i){\r\n        WriteSlot(view, i, cast<u32>(i) + 1u);\r\n        view2[i] = view2[i] + 1u;\r\n    }\r\n    if(roView.size() > 0u){}\r\n}\r\n";
+    const StringView src = "void WriteSlot(mut Span<u32> dst, const usize idx, const u32 val){\r\n    dst[idx] = val;\r\n}\r\nvoid Run(mut Vector<u32> items){\r\n    mut Span<u32> view(items);\r\n    mut Span<u32> view2 = items;\r\n    Span<u32> roView(items);\r\n    Vector<u32> localItems;\r\n    mut Span<u32> localView(localItems);\r\n    if(localView.size() > 0u){\r\n        localView[0u] = 1u;\r\n    }\r\n    parallel_for(usize i = 0u; i < view.size(); ++i){\r\n        WriteSlot(view, i, cast<u32>(i) + 1u);\r\n        view2[i] = view2[i] + 1u;\r\n    }\r\n    if(roView.size() > 0u){}\r\n}\r\n";
     CompileResult okRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(src, "impl/sim/local_mut_span.adhd", arena.arena, okRes));
     const StringView genHdr = GeneratedHeaderView(okRes);
@@ -551,9 +551,9 @@ void VerifyAdhdCompiler_SupportsLocalMutableSpanViews(){
     EXPECT_EQ(genHdr.find("NotNull<Span"), usize.max);
     EXPECT_EQ(genSrc.find("NotNull<Span"), usize.max);
 
-    ExpectCompileFails(arena, "void Bad(in Vector<u32> constItems){\r\n    mut Span<u32> bad(constItems);\r\n}\r\n", "impl/sim/bad_mut_span_ctor.adhd");
-    ExpectCompileFails(arena, "void Bad2(in Vector<u32> constItems){\r\n    mut Span<u32> bad2 = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_assign.adhd");
-    ExpectCompileFails(arena, "void BadReassign(mut Vector<u32> items, in Vector<u32> constItems){\r\n    mut Span<u32> v(items);\r\n    v = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_reassign.adhd");
+    ExpectCompileFails(arena, "void Bad(const Vector<u32> constItems){\r\n    mut Span<u32> bad(constItems);\r\n}\r\n", "impl/sim/bad_mut_span_ctor.adhd");
+    ExpectCompileFails(arena, "void Bad2(const Vector<u32> constItems){\r\n    mut Span<u32> bad2 = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_assign.adhd");
+    ExpectCompileFails(arena, "void BadReassign(mut Vector<u32> items, const Vector<u32> constItems){\r\n    mut Span<u32> v(items);\r\n    v = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_reassign.adhd");
 }
 
 

@@ -13,11 +13,11 @@
 
 class UiEditClipboardPolicy{
     public Expected<b8, UiEditClipboardStatus> validateAction(
-        in EditClipboardAction action,
-        in b8 validChannel,
-        in b8 readOnly,
-        in b8 compositionActive,
-        in b8 hasSelection
+        const EditClipboardAction action,
+        const b8 validChannel,
+        const b8 readOnly,
+        const b8 compositionActive,
+        const b8 hasSelection
     )const{
         if(action == EditClipboardAction::None || cast<u8>(action) > cast<u8>(EditClipboardAction::PublishSelection))
             return MakeUnexpected(UiEditClipboardStatus::InvalidAction);
@@ -35,14 +35,14 @@ class UiEditClipboardPolicy{
     }
 
     public UiEditClipboardStatus prepareInsertText(
-        in EditClipboardAction action,
-        in b8 readOnly,
-        in EditTextMode textMode,
-        in usize textLength,
-        in usize selectionStart,
-        in usize selectionEnd,
-        in usize maxModelBytes,
-        in StringView completionText,
+        const EditClipboardAction action,
+        const b8 readOnly,
+        const EditTextMode textMode,
+        const usize textLength,
+        const usize selectionStart,
+        const usize selectionEnd,
+        const usize maxModelBytes,
+        const StringView completionText,
         mut String inOutInsertText
     )const{
         if(action != EditClipboardAction::Paste && action != EditClipboardAction::Cut)
@@ -91,7 +91,7 @@ class UiEditClipboardController : NoCopy{
             TerminateInvariant();
     }
 
-    public UiEditClipboardResult request(in UiTextEditOwner owner, in EditModel model, in EditClipboardAction action, in ClipboardChannel channel, in b8 readOnly){
+    public UiEditClipboardResult request(const UiTextEditOwner owner, const EditModel model, const EditClipboardAction action, const ClipboardChannel channel, const b8 readOnly){
         if(!this.m_service.isOwnerThread())
             return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::WrongThread);
         if(!owner.valid())
@@ -139,7 +139,7 @@ class UiEditClipboardController : NoCopy{
         return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::Pending);
     }
 
-    public UiEditClipboardResult drain(in UiTextEditOwner owner, in b8 readOnly, mut EditModel model){
+    public UiEditClipboardResult drain(const UiTextEditOwner owner, const b8 readOnly, mut EditModel model){
         if(!this.m_service.isOwnerThread())
             return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::WrongThread);
         if(!this.m_token.valid())
@@ -198,7 +198,7 @@ class UiEditClipboardController : NoCopy{
         this.m_insertText.clear();
     }
 
-    private UiEditClipboardResult applyCompletion(mut EditModel model, in b8 readOnly){
+    private UiEditClipboardResult applyCompletion(mut EditModel model, const b8 readOnly){
         if(this.m_completion.status != ClipboardStatus::Success){
             switch(this.m_completion.status){
             case ClipboardStatus::Unsupported: return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::Unsupported);
@@ -233,7 +233,7 @@ class UiEditClipboardController : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiEditClipboardStatus ResolveStaleUiEditClipboardStatus(in b8 sameOwner, in b8 cancelledCleanly){
+UiEditClipboardStatus ResolveStaleUiEditClipboardStatus(const b8 sameOwner, const b8 cancelledCleanly){
     if(!cancelledCleanly)
         return UiEditClipboardStatus::NativeFailure;
     if(sameOwner)
@@ -241,19 +241,19 @@ UiEditClipboardStatus ResolveStaleUiEditClipboardStatus(in b8 sameOwner, in b8 c
     return UiEditClipboardStatus::StaleOwner;
 }
 
-UiEditClipboardResult MakeUiEditClipboardStatusResult(in UiEditClipboardStatus status){
+UiEditClipboardResult MakeUiEditClipboardStatusResult(const UiEditClipboardStatus status){
     UiEditClipboardResult outResult;
     outResult.status = status;
     return outResult;
 }
 
 UiEditClipboardResult MakeAppliedUiEditClipboardResult(
-    in u64 previousRevision,
-    in u64 currentRevision,
-    in usize previousAnchor,
-    in usize currentAnchor,
-    in usize previousCaret,
-    in usize currentCaret
+    const u64 previousRevision,
+    const u64 currentRevision,
+    const usize previousAnchor,
+    const usize currentAnchor,
+    const usize previousCaret,
+    const usize currentCaret
 ){
     UiEditClipboardResult outResult;
     outResult.status = UiEditClipboardStatus::Applied;

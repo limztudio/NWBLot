@@ -19,7 +19,7 @@
 
 
 class TraceGeometryImportPolicy{
-    public b8 hasHardwareRole(in u8 roles)const{
+    public b8 hasHardwareRole(const u8 roles)const{
         const PreparedShadowTraceGeometryRole hardwareMask =
             PreparedShadowTraceGeometryRole::HardwarePosition
             | PreparedShadowTraceGeometryRole::HardwareIndex
@@ -27,7 +27,7 @@ class TraceGeometryImportPolicy{
         return (roles & cast<u8>(hardwareMask)) != 0u;
     }
 
-    public b8 hasSoftwareRole(in u8 roles)const{
+    public b8 hasSoftwareRole(const u8 roles)const{
         const PreparedShadowTraceGeometryRole softwareMask =
             PreparedShadowTraceGeometryRole::SoftwareNode
             | PreparedShadowTraceGeometryRole::SoftwarePosition
@@ -36,7 +36,7 @@ class TraceGeometryImportPolicy{
         return (roles & cast<u8>(softwareMask)) != 0u;
     }
 
-    public usize computeBuildStateReserveCapacity(in usize parentStateCount)const{
+    public usize computeBuildStateReserveCapacity(const usize parentStateCount)const{
         return parentStateCount + s_SortBuildStateCapacity;
     }
 
@@ -46,7 +46,7 @@ class TraceGeometryImportPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendSoftwareBvhBuildState(in BufferHandle buffer, in Name identity, in StringView label, mut GpuTaskGraph graph, mut HashSet<usize> seen, mut Vector<GpuGraphResourceId> resources){
+b8 AppendSoftwareBvhBuildState(const BufferHandle buffer, const Name identity, const StringView label, mut GpuTaskGraph graph, mut HashSet<usize> seen, mut Vector<GpuGraphResourceId> resources){
     if(!buffer.valid() || identity == Name())
         return false;
     const usize key = buffer.identity();
@@ -64,10 +64,10 @@ b8 AppendSoftwareBvhBuildState(in BufferHandle buffer, in Name identity, in Stri
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FrameGraphSoftwareBvhBuildStateResult> FrameGraphSoftwareBvhBuildStateImporter::declare(in FrameGraphSoftwareBvhBuildStateInputs inputs){
+Expected<FrameGraphSoftwareBvhBuildStateResult> FrameGraphSoftwareBvhBuildStateImporter::declare(const FrameGraphSoftwareBvhBuildStateInputs inputs){
     FrameGraphSoftwareBvhBuildStateResult result;
     const TraceGeometryImportPolicy importPolicy();
-    in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources = inputs.rayTracingShadowResources;
+    const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources = inputs.rayTracingShadowResources;
     HashSet<usize> softwareBvhBuildStateBuffers;
     if(inputs.softwareTraceResourcesPrepared){
         const auto meshSoftwareBvhParentBuildStates = this.m_meshSystem.collectSoftwareBvhParentBuildStates();
@@ -76,7 +76,7 @@ Expected<FrameGraphSoftwareBvhBuildStateResult> FrameGraphSoftwareBvhBuildStateI
         const usize reserveCapacity = importPolicy.computeBuildStateReserveCapacity(meshSoftwareBvhParentBuildStates.value().size());
         result.buildStateResources.reserve(reserveCapacity);
         softwareBvhBuildStateBuffers.reserve(reserveCapacity);
-        for(in MeshSoftwareBvhParentBuildState state : meshSoftwareBvhParentBuildStates.value()){
+        for(const MeshSoftwareBvhParentBuildState state : meshSoftwareBvhParentBuildStates.value()){
             if(!AppendSoftwareBvhBuildState(state.buffer, state.identity, "Software BVH Parent", this.m_graph, softwareBvhBuildStateBuffers, result.buildStateResources)){
                 warning("RendererSystem: could not import software BVH parent build state");
                 return MakeUnexpected(Failure());
@@ -97,7 +97,7 @@ Expected<FrameGraphSoftwareBvhBuildStateResult> FrameGraphSoftwareBvhBuildStateI
     return result;
 }
 
-Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare(in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources){
+Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare(const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources){
     const TraceGeometryImportPolicy importPolicy();
 
     if(!this.m_raytracingSystem.freezePreparedShadowTraceGeometryBuffers()){
@@ -111,7 +111,7 @@ Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare
     result.traceGeometry.reserve(preparedTraceGeometry.size());
     result.hardwareTraceGeometry.reserve(preparedTraceGeometry.size());
     result.softwareTraceGeometry.reserve(preparedTraceGeometry.size());
-    for(in PreparedShadowTraceGeometryBuffer preparedBuffer : preparedTraceGeometry){
+    for(const PreparedShadowTraceGeometryBuffer preparedBuffer : preparedTraceGeometry){
         GpuGraphResourceId resource;
         {
             const GpuTaskGraphDeclarationReadView declView = GpuTaskGraphDeclarationReadViewTryAcquire(this.m_graph);
@@ -175,7 +175,7 @@ Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare
     return result;
 }
 
-GpuGraphResourceSetId FrameGraphTraceGeometryImporter::importSet(in Span<GpuGraphResourceId> members, in Name identity, in StringView markerLabel){
+GpuGraphResourceSetId FrameGraphTraceGeometryImporter::importSet(const Span<GpuGraphResourceId> members, const Name identity, const StringView markerLabel){
     if(members.empty())
         return GpuGraphResourceSetId();
 

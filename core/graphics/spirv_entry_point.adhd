@@ -22,17 +22,17 @@ extern class SpirvShaderFeatures{
     b8 storagePushConstant8;
     b8 storagePushConstant16;
 
-    StringView missingFrom(in SpirvShaderFeatures enabled)const;
+    StringView missingFrom(const SpirvShaderFeatures enabled)const;
 };
 
 [cpp_name("::NWB::Core::IsValidSpirvModuleWords")]
-extern b8 IsValidSpirvModuleWords(in auto a0);
+extern b8 IsValidSpirvModuleWords(const auto a0);
 
 [cpp_name("::NWB::Core::ValidateAndNormalizeSpirvModule")]
 extern b8 ValidateAndNormalizeSpirvModule(mut auto words, out SpirvShaderFeatures required);
 
 [cpp_name("::NWB::Core::ResolveSpirvEntryPointName")]
-extern Expected<StringView, SpirvEntryPointLookupResult> ResolveSpirvEntryPointName(in auto a0, in StringView a1, in auto a2);
+extern Expected<StringView, SpirvEntryPointLookupResult> ResolveSpirvEntryPointName(const auto a0, const StringView a1, const auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

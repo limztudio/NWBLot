@@ -37,10 +37,10 @@ void NwbPhysicsStepPointHullSimplex(
 }
 
 void NwbPhysicsClosestPointOnHullGjk(
-    in GpuRawBuffer geomArena,
-    in u32 vOffset,
-    in u32 vCount,
-    in VectorSingle localP,
+    const GpuRawBuffer geomArena,
+    const u32 vOffset,
+    const u32 vCount,
+    const VectorSingle localP,
     mut VectorSingle outClosestPt,
     mut b8 outInside
 ){
@@ -185,9 +185,9 @@ class NwbPhysicsGpuSupportCache{
 }
 
 NwbPhysicsGpuSupportCache NwbPhysicsBuildSupportCache(
-    in GpuPhysicsShapeProxy proxy,
-    in VectorSingle origin,
-    in VectorSingle rot
+    const GpuPhysicsShapeProxy proxy,
+    const VectorSingle origin,
+    const VectorSingle rot
 ){
     NwbPhysicsGpuSupportCache cache;
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
@@ -262,9 +262,9 @@ NwbPhysicsGpuSupportCache NwbPhysicsBuildSupportCache(
 }
 
 VectorSingle NwbPhysicsSupportCached(
-    in NwbPhysicsGpuSupportCache cache,
-    in GpuRawBuffer geomArena,
-    in VectorSingle worldDir,
+    const NwbPhysicsGpuSupportCache cache,
+    const GpuRawBuffer geomArena,
+    const VectorSingle worldDir,
     mut u32 outIdx
 ){
     const VectorSingle dir3 = VectorSingle(worldDir.xyz, 0.0f);
@@ -345,9 +345,9 @@ VectorSingle NwbPhysicsSupportCached(
 }
 
 void NwbPhysicsSupportMinMaxCached(
-    in NwbPhysicsGpuSupportCache cache,
-    in GpuRawBuffer geomArena,
-    in VectorSingle axis,
+    const NwbPhysicsGpuSupportCache cache,
+    const GpuRawBuffer geomArena,
+    const VectorSingle axis,
     mut f32 outMin,
     mut f32 outMax
 ){
@@ -444,10 +444,10 @@ void NwbPhysicsSupportMinMaxCached(
 }
 
 void NwbPhysicsComputeSupportWorldRelAabb(
-    in NwbPhysicsGpuSupportCache cache,
-    in GpuRawBuffer geomArena,
-    in f32 skinR,
-    in VectorSingle refOrigin,
+    const NwbPhysicsGpuSupportCache cache,
+    const GpuRawBuffer geomArena,
+    const f32 skinR,
+    const VectorSingle refOrigin,
     mut VectorSingle outRelMin,
     mut VectorSingle outRelMax
 ){
@@ -467,13 +467,13 @@ void NwbPhysicsComputeSupportWorldRelAabb(
 }
 
 void NwbPhysicsSupportCachedOrTri(
-    in NwbPhysicsGpuSupportCache cache,
-    in GpuRawBuffer geomArena,
-    in b8 useTri,
-    in VectorSingle tv0,
-    in VectorSingle tv1,
-    in VectorSingle tv2,
-    in VectorSingle worldDir,
+    const NwbPhysicsGpuSupportCache cache,
+    const GpuRawBuffer geomArena,
+    const b8 useTri,
+    const VectorSingle tv0,
+    const VectorSingle tv1,
+    const VectorSingle tv2,
+    const VectorSingle worldDir,
     mut u32 outIdx,
     mut VectorSingle outPt
 ){
@@ -518,17 +518,17 @@ NwbPhysicsGpuSupportCache NwbPhysicsMakeEmptySupportCache(){
 }
 
 void NwbPhysicsRunGjkDistanceCached(
-    in NwbPhysicsGpuSupportCache cacheA,
-    in b8 triA,
-    in VectorSingle av0,
-    in VectorSingle av1,
-    in VectorSingle av2,
-    in NwbPhysicsGpuSupportCache cacheB,
-    in b8 triB,
-    in VectorSingle bv0,
-    in VectorSingle bv1,
-    in VectorSingle bv2,
-    in GpuRawBuffer geomArena,
+    const NwbPhysicsGpuSupportCache cacheA,
+    const b8 triA,
+    const VectorSingle av0,
+    const VectorSingle av1,
+    const VectorSingle av2,
+    const NwbPhysicsGpuSupportCache cacheB,
+    const b8 triB,
+    const VectorSingle bv0,
+    const VectorSingle bv1,
+    const VectorSingle bv2,
+    const GpuRawBuffer geomArena,
     mut VectorSingle outPtA,
     mut VectorSingle outPtB,
     mut f32 outDist,
@@ -638,39 +638,39 @@ const u32 s_NwbPhysicsEpaMaxVerts = 16u;
 const u32 s_NwbPhysicsEpaMaxFaces = 28u;
 const u32 s_NwbPhysicsEpaMaxIters = 12u;
 
-u32 NwbPhysicsEpaPackFaceIdxAlive(in u32 i0, in u32 i1, in u32 i2, in u32 alive){
+u32 NwbPhysicsEpaPackFaceIdxAlive(const u32 i0, const u32 i1, const u32 i2, const u32 alive){
     return (i0 & 0xffu) | ((i1 & 0xffu) << 8u) | ((i2 & 0xffu) << 16u) | ((alive & 0xffu) << 24u);
 }
 
-u32 NwbPhysicsEpaFaceI0(in u32 packed){
+u32 NwbPhysicsEpaFaceI0(const u32 packed){
     return packed & 0xffu;
 }
 
-u32 NwbPhysicsEpaFaceI1(in u32 packed){
+u32 NwbPhysicsEpaFaceI1(const u32 packed){
     return (packed >> 8u) & 0xffu;
 }
 
-u32 NwbPhysicsEpaFaceI2(in u32 packed){
+u32 NwbPhysicsEpaFaceI2(const u32 packed){
     return (packed >> 16u) & 0xffu;
 }
 
-b8 NwbPhysicsEpaFaceAlive(in u32 packed){
+b8 NwbPhysicsEpaFaceAlive(const u32 packed){
     return (packed >> 24u) != 0u;
 }
 
 VectorSingle NwbPhysicsEpaSupportPair(
-    in NwbPhysicsGpuSupportCache cacheA,
-    in b8 triA,
-    in VectorSingle av0,
-    in VectorSingle av1,
-    in VectorSingle av2,
-    in NwbPhysicsGpuSupportCache cacheB,
-    in b8 triB,
-    in VectorSingle bv0,
-    in VectorSingle bv1,
-    in VectorSingle bv2,
-    in GpuRawBuffer geomArena,
-    in VectorSingle dir,
+    const NwbPhysicsGpuSupportCache cacheA,
+    const b8 triA,
+    const VectorSingle av0,
+    const VectorSingle av1,
+    const VectorSingle av2,
+    const NwbPhysicsGpuSupportCache cacheB,
+    const b8 triB,
+    const VectorSingle bv0,
+    const VectorSingle bv1,
+    const VectorSingle bv2,
+    const GpuRawBuffer geomArena,
+    const VectorSingle dir,
     mut VectorSingle outWA
 ){
     u32 idxA = 0u;
@@ -684,11 +684,11 @@ VectorSingle NwbPhysicsEpaSupportPair(
 }
 
 b8 NwbPhysicsEpaMakeFace(
-    in Array<f32x4, s_NwbPhysicsEpaMaxVerts> verts,
-    in u32 i0In,
-    in u32 i1In,
-    in u32 i2In,
-    in VectorSingle interior,
+    const Array<f32x4, s_NwbPhysicsEpaMaxVerts> verts,
+    const u32 i0In,
+    const u32 i1In,
+    const u32 i2In,
+    const VectorSingle interior,
     mut u32 outPackedIdxAlive,
     mut VectorSingle outNormalDist
 ){
@@ -709,18 +709,18 @@ b8 NwbPhysicsEpaMakeFace(
 }
 
 b8 NwbPhysicsRunEpaCached(
-    in NwbPhysicsGpuSupportCache cacheA,
-    in b8 triA,
-    in VectorSingle av0,
-    in VectorSingle av1,
-    in VectorSingle av2,
-    in NwbPhysicsGpuSupportCache cacheB,
-    in b8 triB,
-    in VectorSingle bv0,
-    in VectorSingle bv1,
-    in VectorSingle bv2,
-    in GpuRawBuffer geomArena,
-    in VectorSingle hintNormalAtoB,
+    const NwbPhysicsGpuSupportCache cacheA,
+    const b8 triA,
+    const VectorSingle av0,
+    const VectorSingle av1,
+    const VectorSingle av2,
+    const NwbPhysicsGpuSupportCache cacheB,
+    const b8 triB,
+    const VectorSingle bv0,
+    const VectorSingle bv1,
+    const VectorSingle bv2,
+    const GpuRawBuffer geomArena,
+    const VectorSingle hintNormalAtoB,
     mut VectorSingle outNormalAtoB,
     mut VectorSingle outPtA,
     mut VectorSingle outPtB,

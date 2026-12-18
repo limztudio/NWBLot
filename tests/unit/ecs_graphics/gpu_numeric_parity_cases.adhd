@@ -18,23 +18,23 @@ const u32 s_SharedNumericRows = 35u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-T RoundedMagnitude<T>(in T value){
+T RoundedMagnitude<T>(const T value){
     return Round(Abs(value));
 }
 
-f32 PrecisionMarker(in VectorHalf v){
+f32 PrecisionMarker(const VectorHalf v){
     return cast<f32>(v.x) + 1.0f;
 }
 
-f32 PrecisionMarker(in VectorSingle v){
+f32 PrecisionMarker(const VectorSingle v){
     return v.x + 2.0f;
 }
 
-VectorHalf NarrowSample(in VectorSingle value){
+VectorHalf NarrowSample(const VectorSingle value){
     return value;
 }
 
-f32 FirstHalfLane(in VectorHalf value){
+f32 FirstHalfLane(const VectorHalf value){
     return cast<f32>(value.x);
 }
 
@@ -59,7 +59,7 @@ class WeightedSample<T>{
 
 const ArrayRow s_DefaultRow();
 
-f32 DoubleResidual(in u32 i){
+f32 DoubleResidual(const u32 i){
     const f64 high = 16777216.0;
     return cast<f32>(Remainder(high + cast<f64>(i), 4.0));
 }
@@ -71,21 +71,21 @@ void SharedDoubleKernel(mut GpuSpan<f32> values){
 }
 
 [gpu_kernel(4), cpu_threshold(1u)]
-void ByteStorageKernel(in GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
+void ByteStorageKernel(const GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
     const u32 i = GpuIndex();
     const VectorSingle value = VectorSingle(pairs[i]);
     sums[i] = value.x + value.y;
 }
 
 [gpu_kernel(4), cpu_threshold(1u)]
-void ByteDoubleKernel(in GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
+void ByteDoubleKernel(const GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
     const u32 i = GpuIndex();
     const VectorDouble value = VectorDouble(pairs[i]);
     sums[i] = cast<f32>((16777216.0 + value.x) - 16777216.0 + value.y);
 }
 
 [gpu_kernel(64)]
-void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
+void HalfBoundaryKernel(const GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
     const u32 i = GpuIndex();
     const f32 value = values[i];
     const f16 narrowed = value;
@@ -102,8 +102,8 @@ void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
 
 [gpu_kernel(8)]
 void SharedNumericParityKernel(
-    in GpuSpan<f32x4> inputs,
-    in GpuSpan<f16x4> halfInputs,
+    const GpuSpan<f32x4> inputs,
+    const GpuSpan<f16x4> halfInputs,
     mut GpuSpan<u32x4> bits,
     mut GpuSpan<f32x4> results,
     mut GpuSpan<f16x4> halfResults

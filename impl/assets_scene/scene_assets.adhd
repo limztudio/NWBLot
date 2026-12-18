@@ -46,7 +46,7 @@ class SceneHeaderBinary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LessSceneAssetEntryBinary(in SceneAssetEntryBinary lhs, in SceneAssetEntryBinary rhs){
+b8 LessSceneAssetEntryBinary(const SceneAssetEntryBinary lhs, const SceneAssetEntryBinary rhs){
     for(usize i = 0u; i < 8u; ++i){
         if(lhs.nicknameHash.qwords[i] < rhs.nicknameHash.qwords[i])
             return true;
@@ -56,18 +56,18 @@ b8 LessSceneAssetEntryBinary(in SceneAssetEntryBinary lhs, in SceneAssetEntryBin
     return false;
 }
 
-b8 IsAllowedEntityAssetField(in StringView fieldName){
+b8 IsAllowedEntityAssetField(const StringView fieldName){
     return
         fieldName == s_EntityComponentsField
         || fieldName == s_EntityNameField
     ;
 }
 
-b8 IsAllowedProjectAssetField(in StringView fieldName){
+b8 IsAllowedProjectAssetField(const StringView fieldName){
     return fieldName == s_SceneStartSceneField;
 }
 
-b8 IsAllowedSceneAssetField(in StringView fieldName){
+b8 IsAllowedSceneAssetField(const StringView fieldName){
     return
         fieldName == s_SceneSubsystemsField
         || fieldName == s_SceneEntitiesField
@@ -75,7 +75,7 @@ b8 IsAllowedSceneAssetField(in StringView fieldName){
     ;
 }
 
-b8 ValidateSceneAssetMapEntry(in Name nickname, in b8 hasValidRef){
+b8 ValidateSceneAssetMapEntry(const Name nickname, const b8 hasValidRef){
     if(nickname == s_NameNone){
         error("SceneAsset::validatePayload failed: asset entry has an empty nickname");
         return false;
@@ -87,7 +87,7 @@ b8 ValidateSceneAssetMapEntry(in Name nickname, in b8 hasValidRef){
     return true;
 }
 
-b8 ValidateSceneAssetBinaryEntry(in Name nickname, in b8 hasValidRef, in usize index){
+b8 ValidateSceneAssetBinaryEntry(const Name nickname, const b8 hasValidRef, const usize index){
     if(nickname != s_NameNone && hasValidRef)
         return true;
 
@@ -95,7 +95,7 @@ b8 ValidateSceneAssetBinaryEntry(in Name nickname, in b8 hasValidRef, in usize i
     return false;
 }
 
-b8 ValidateProjectAssetPayload(in b8 hasStartScene){
+b8 ValidateProjectAssetPayload(const b8 hasStartScene){
     if(hasStartScene)
         return true;
 
@@ -103,7 +103,7 @@ b8 ValidateProjectAssetPayload(in b8 hasStartScene){
     return false;
 }
 
-b8 ValidateEntityAssetComponentCount(in usize componentCount){
+b8 ValidateEntityAssetComponentCount(const usize componentCount){
     if(componentCount != 0u)
         return true;
 
@@ -111,7 +111,7 @@ b8 ValidateEntityAssetComponentCount(in usize componentCount){
     return false;
 }
 
-b8 ValidateSceneAssetSubsystemCount(in usize subsystemCount){
+b8 ValidateSceneAssetSubsystemCount(const usize subsystemCount){
     if(subsystemCount != 0u)
         return true;
 
@@ -119,15 +119,15 @@ b8 ValidateSceneAssetSubsystemCount(in usize subsystemCount){
     return false;
 }
 
-b8 IsValidSceneAssetNicknameText(in StringView nicknameView){
+b8 IsValidSceneAssetNicknameText(const StringView nicknameView){
     const StringView trimmed = TrimView(nicknameView);
     return !trimmed.empty() && nicknameView == trimmed;
 }
 
 b8 ValidateUniqueAssetRefs<TAsset>(
-    in Span<AssetRef<TAsset>> references,
-    in StringView contextPrefix,
-    in StringView contextLabel
+    const Span<AssetRef<TAsset>> references,
+    const StringView contextPrefix,
+    const StringView contextLabel
 ){
     if(references.size() <= 16u){
         for(usize i = 0u; i < references.size(); ++i){
@@ -162,8 +162,8 @@ b8 ValidateUniqueAssetRefs<TAsset>(
     return true;
 }
 
-b8 ValidateSceneAssetMap<TAsset>(in HashMap<Name, AssetRef<TAsset>> assets){
-    for(in auto entry : assets){
+b8 ValidateSceneAssetMap<TAsset>(const HashMap<Name, AssetRef<TAsset>> assets){
+    for(const auto entry : assets){
         if(!ValidateSceneAssetMapEntry(entry.first, entry.second.valid()))
             return false;
     }

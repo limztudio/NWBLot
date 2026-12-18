@@ -4,15 +4,15 @@
 
 [cpp_header("<global/atomic.h>"), cpp_name("::Atomic")]
 extern class TestAtomic<T>{
-    T load(in MemoryOrder order)const;
-    void store(in T value, in MemoryOrder order);
-    T exchange(in T value, in MemoryOrder order);
-    void wait(in T value, in MemoryOrder order)const;
+    T load(const MemoryOrder order)const;
+    void store(const T value, const MemoryOrder order);
+    T exchange(const T value, const MemoryOrder order);
+    void wait(const T value, const MemoryOrder order)const;
     void notify_all();
     void notify_one();
-    T fetch_add(in T value, in MemoryOrder order);
-    T fetch_sub(in T value, in MemoryOrder order);
-    b8 compare_exchange_weak(mut T expected, in T value, in MemoryOrder order);
+    T fetch_add(const T value, const MemoryOrder order);
+    T fetch_sub(const T value, const MemoryOrder order);
+    b8 compare_exchange_weak(mut T expected, const T value, const MemoryOrder order);
 };
 
 

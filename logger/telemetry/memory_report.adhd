@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView SelectTelemetryMemorySourceText(in usize sourceIndex){
+StringView SelectTelemetryMemorySourceText(const usize sourceIndex){
     switch(sourceIndex){
     case 1u:
         return s_LogTelemetryMemoryReportArenaSourceText;
@@ -20,7 +20,7 @@ StringView SelectTelemetryMemorySourceText(in usize sourceIndex){
     }
 }
 
-StringView SelectTelemetryMemoryPeakBasisText(in usize sourceIndex){
+StringView SelectTelemetryMemoryPeakBasisText(const usize sourceIndex){
     switch(sourceIndex){
     case 1u:
         return s_LogTelemetryMemoryReportLargestArenaPeakBasis;
@@ -32,10 +32,10 @@ StringView SelectTelemetryMemoryPeakBasisText(in usize sourceIndex){
 }
 
 void AccumulateTelemetryMemorySourceSummary(
-    in u64 snapshotUsedBytes,
-    in u64 snapshotPeakUsedBytes,
-    in b8 deltaHasSamples,
-    in i64 deltaUsedBytes,
+    const u64 snapshotUsedBytes,
+    const u64 snapshotPeakUsedBytes,
+    const b8 deltaHasSamples,
+    const i64 deltaUsedBytes,
     mut TelemetryMemorySummary source
 ){
     ++source.eventCount;
@@ -53,7 +53,7 @@ void AccumulateTelemetryMemorySourceSummary(
     }
 }
 
-void AppendTelemetryMemorySourcesJsonText(in TelemetryReportSummary summary, mut String out){
+void AppendTelemetryMemorySourcesJsonText(const TelemetryReportSummary summary, mut String out){
     out.append(s_LogTelemetryMemoryReportMemorySourcesSectionHeader);
     for(usize sourceIndex = 0u; sourceIndex < s_TelemetryMemorySourceCount; ++sourceIndex){
         out.append(s_LogTelemetryMemoryReportMemorySourceEntryIndent);

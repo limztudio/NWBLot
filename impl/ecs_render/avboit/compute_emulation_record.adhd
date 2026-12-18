@@ -28,8 +28,8 @@ class AvboitComputeEmulationRecordTrait{
     public AvboitTargetFramebufferKind framebufferKind;
 
     public AvboitComputeEmulationRecordTrait(
-        in GpuTimingScopeDefinition inTimingScope,
-        in AvboitTargetFramebufferKind inFramebufferKind
+        const GpuTimingScopeDefinition inTimingScope,
+        const AvboitTargetFramebufferKind inFramebufferKind
     ){
         this.timingScope = inTimingScope;
         this.framebufferKind = inFramebufferKind;
@@ -59,7 +59,7 @@ class AvboitComputeEmulationTaskPayload{
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> timing,
-        in MaterialPipelinePass pass
+        const MaterialPipelinePass pass
     ){
         this.graphics = graphics;
         this.materialSystem = materialSystem;
@@ -92,7 +92,7 @@ class AvboitRasterPassTaskPayload{
         mut RendererAvboitSystem avboitSystem,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
-        in MaterialPipelinePass pass
+        const MaterialPipelinePass pass
     ){
         this.avboitSystem = avboitSystem;
         this.targets = targets;
@@ -105,17 +105,17 @@ class AvboitRasterPassTaskPayload{
 
 class AvboitSharedComputeEmulation{
     public b8 record(
-        in DeferredFrameTargets targets,
-        in MaterialPipelinePass pass,
-        in MeshFrameBindingSnapshot frameBindings,
-        in usize instanceCount,
-        in usize materialTypedByteCount,
-        in b8 materialDrawBuffersUploaded,
-        in RegularSharedComputeEmulationGraphPlan plan,
-        in usize drawIndex,
-        in b8 beginTiming,
-        in b8 finishTiming,
-        in SharedComputeEmulationPhase phase,
+        const DeferredFrameTargets targets,
+        const MaterialPipelinePass pass,
+        const MeshFrameBindingSnapshot frameBindings,
+        const usize instanceCount,
+        const usize materialTypedByteCount,
+        const b8 materialDrawBuffersUploaded,
+        const RegularSharedComputeEmulationGraphPlan plan,
+        const usize drawIndex,
+        const b8 beginTiming,
+        const b8 finishTiming,
+        const SharedComputeEmulationPhase phase,
         mut GraphicsRuntime graphics,
         mut RendererMaterialSystem materialSystem,
         mut Optional<GpuTimingMeasure> timing,
@@ -127,24 +127,24 @@ class AvboitSharedComputeEmulation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-FramebufferHandle SelectAvboitTargetFramebuffer(in AvboitFrameTargets targets, in AvboitTargetFramebufferKind kind){
+FramebufferHandle SelectAvboitTargetFramebuffer(const AvboitFrameTargets targets, const AvboitTargetFramebufferKind kind){
     if(kind == AvboitTargetFramebufferKind::Accumulation)
         return targets.accumulationFramebuffer;
     return targets.lowFramebuffer;
 }
 
-AvboitComputeEmulationRecordTrait GetAvboitComputeEmulationRecordTrait(in MaterialPipelinePass pass){
+AvboitComputeEmulationRecordTrait GetAvboitComputeEmulationRecordTrait(const MaterialPipelinePass pass){
     if(pass == MaterialPipelinePass::AvboitAccumulate)
         return AvboitComputeEmulationRecordTrait(s_TimingScopeAvboitAccumulate, AvboitTargetFramebufferKind::Accumulation);
     assert(pass == MaterialPipelinePass::AvboitOccupancy);
     return AvboitComputeEmulationRecordTrait(s_TimingScopeAvboitOccupancy, AvboitTargetFramebufferKind::Low);
 }
 
-b8 HasValidAvboitComputeEmulationRecordInputs(in b8 hasFramebufferMember, in b8 regularCaptured, in b8 csgCaptured){
+b8 HasValidAvboitComputeEmulationRecordInputs(const b8 hasFramebufferMember, const b8 regularCaptured, const b8 csgCaptured){
     return hasFramebufferMember && regularCaptured != csgCaptured;
 }
 
-b8 HasValidAvboitSharedComputeEmulationRecordInputs(in b8 hasFramebuffer, in b8 planCaptured, in usize drawIndex, in usize drawCount){
+b8 HasValidAvboitSharedComputeEmulationRecordInputs(const b8 hasFramebuffer, const b8 planCaptured, const usize drawIndex, const usize drawCount){
     return hasFramebuffer && planCaptured && drawIndex < drawCount;
 }
 

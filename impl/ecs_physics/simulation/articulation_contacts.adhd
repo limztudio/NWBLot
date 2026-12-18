@@ -15,7 +15,7 @@ b8 Articulation::hasExternalPoseChange()const{
     if(this.baseTransformChangedSinceSync())
         return true;
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkState s = this.linkStates[i];
+        const ArticulationLinkState s = this.linkStates[i];
         if(
             s.q3.x != this.m_syncedQ3[i].x
             || s.q3.y != this.m_syncedQ3[i].y
@@ -30,7 +30,7 @@ b8 Articulation::hasExternalPoseChange()const{
     return false;
 }
 
-void Articulation::ensureLinkShapeCache(in PhysicsWorld world){
+void Articulation::ensureLinkShapeCache(const PhysicsWorld world){
     const usize n = this.linkDefs.size();
     if(this.m_linkShapeCacheValid && !this.m_fkDirty && this.m_selfColShapeCountsScratch.size() == n && this.m_cachedLinkPosScratch.size() == n)
         return;
@@ -55,8 +55,8 @@ void Articulation::ensureLinkShapeCache(in PhysicsWorld world){
     for(usize li = 0u; li < n; ++li){
         if(this.isLinkDetached(li))
             continue;
-        in ArticulationLinkDef dL = this.linkDefs[li];
-        in Transform3D linkXf = this.linkStates[li].worldTransform;
+        const ArticulationLinkDef dL = this.linkDefs[li];
+        const Transform3D linkXf = this.linkStates[li].worldTransform;
         const VectorSingle posL = VectorSingle(linkXf.position);
         const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(linkXf.rotation));
         this.m_cachedLinkPosScratch[li] = f32x4(posL, 0.0f);
@@ -97,7 +97,7 @@ void Articulation::ensureLinkShapeCache(in PhysicsWorld world){
             const ShapeId sId = this.m_proxyShapesScratch[si];
             if(!world.isValidShape(sId))
                 continue;
-            in Shape s = world.m_shapes[sId.index];
+            const Shape s = world.m_shapes[sId.index];
             if(s.isSensor())
                 continue;
             VectorSingle sMin(0.0f);
@@ -159,11 +159,11 @@ void Articulation::ensureLinkShapeCache(in PhysicsWorld world){
 }
 
 void Articulation::warmStartContactImpulses(
-    in f32 maxNormalImp,
-    in VectorSingle nOut,
-    in f32 muLim,
-    in b8 useAniso,
-    in VectorSingle anisoFriction,
+    const f32 maxNormalImp,
+    const VectorSingle nOut,
+    const f32 muLim,
+    const b8 useAniso,
+    const VectorSingle anisoFriction,
     mut ArticulationContactConstraint c
 )const{
     const auto wIt = this.m_warmContactLambdaN.find(c.warmKey);
@@ -188,24 +188,24 @@ void Articulation::warmStartContactImpulses(
 }
 
 void Articulation::collideSelfLinkPair(
-    in PhysicsWorld world,
-    in usize i,
-    in usize j,
-    in f32 margin,
-    in VectorSingle padVec,
-    in f32 baseFriction,
-    in f32 baseRest
+    const PhysicsWorld world,
+    const usize i,
+    const usize j,
+    const f32 margin,
+    const VectorSingle padVec,
+    const f32 baseFriction,
+    const f32 baseRest
 ){
-    in ArticulationLinkDef dA = this.linkDefs[i];
-    in ArticulationLinkDef dB = this.linkDefs[j];
+    const ArticulationLinkDef dA = this.linkDefs[i];
+    const ArticulationLinkDef dB = this.linkDefs[j];
     if(dB.parentIndex == cast<u32>(i) || dA.parentIndex == cast<u32>(j))
         return;
     if(dB.proxyBodyId == dA.proxyBodyId)
         return;
     if(world.isBodyPairIgnoredInternal(dA.proxyBodyId.index, dB.proxyBodyId.index))
         return;
-    in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
-    in Aabb3D linkBoxB = this.m_selfColLinkAabbsScratch[j];
+    const Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+    const Aabb3D linkBoxB = this.m_selfColLinkAabbsScratch[j];
     const VectorSingle linkAMinPad = VectorSingle(linkBoxA.lowerBound) - padVec;
     const VectorSingle linkAMaxPad = VectorSingle(linkBoxA.upperBound) + padVec;
     if(!AabbOverlapsValues(linkAMinPad, linkAMaxPad, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
@@ -225,8 +225,8 @@ void Articulation::collideSelfLinkPair(
         if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
             continue;
         const ShapeId sIdA = this.m_selfColAllShapesScratch[slotA];
-        in Shape sA = world.m_shapes[sIdA.index];
-        in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
+        const Shape sA = world.m_shapes[sIdA.index];
+        const Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
         const VectorSingle sAMinPad = VectorSingle(sBoxA.lowerBound) - padVec;
         const VectorSingle sAMaxPad = VectorSingle(sBoxA.upperBound) + padVec;
         for(usize sbi = 0u; sbi < countB; ++sbi){
@@ -234,10 +234,10 @@ void Articulation::collideSelfLinkPair(
             if(this.m_selfColShapeFilterOkScratch[slotB] == 0u)
                 continue;
             const ShapeId sIdB = this.m_selfColAllShapesScratch[slotB];
-            in Shape sB = world.m_shapes[sIdB.index];
+            const Shape sB = world.m_shapes[sIdB.index];
             if(!ShouldCollideFilters(sA.filter, sB.filter))
                 continue;
-            in Aabb3D sBoxB = this.m_selfColShapeAabbsScratch[slotB];
+            const Aabb3D sBoxB = this.m_selfColShapeAabbsScratch[slotB];
             if(!AabbOverlapsValues(sAMinPad, sAMaxPad, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
                 continue;
             const Manifold m = CollideShapePair(sA, posA, rotA, sB, posB, rotB, margin, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
@@ -301,7 +301,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
             for(usize i = 0u; i < n; ++i){
                 if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
                     continue;
-                in Aabb3D lb = this.m_selfColLinkAabbsScratch[i];
+                const Aabb3D lb = this.m_selfColLinkAabbsScratch[i];
                 this.m_selfColBvhLinksScratch.push_back(cast<u32>(i));
                 this.m_selfColBvhMinsScratch.push_back(lb.lowerBound);
                 this.m_selfColBvhMaxsScratch.push_back(lb.upperBound);
@@ -313,14 +313,14 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                     BvhSpillStack<u32, 64u> bvhStack;
                     for(usize ai = 0u; ai < actCnt; ++ai){
                         const usize i = cast<usize>(this.m_selfColBvhLinksScratch[ai]);
-                        in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+                        const Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
                         const VectorSingle qMin = VectorSingle(linkBoxA.lowerBound) - padVec;
                         const VectorSingle qMax = VectorSingle(linkBoxA.upperBound) + padVec;
                         bvhStack.clear();
                         bvhStack.push(0u);
                         u32 nodeIdx = 0u;
                         while(bvhStack.pop(nodeIdx)){
-                            in FlatBvhNode node = this.m_selfColBvhNodesScratch[nodeIdx];
+                            const FlatBvhNode node = this.m_selfColBvhNodesScratch[nodeIdx];
                             if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                                 continue;
                             if(node.left == s_NullIndex){
@@ -366,7 +366,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
     for(usize i = 0u; i < n; ++i){
         if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 1u) == 0u)
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         const VectorSingle linkPos(this.m_cachedLinkPosScratch[i]);
         const VectorSingle linkRot(this.m_cachedLinkRotScratch[i]);
         const usize offsetA = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
@@ -375,8 +375,8 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
         for(usize si = 0u; si < countA; ++si){
             const usize slotA = offsetA + si;
             const ShapeId sId = this.m_selfColAllShapesScratch[slotA];
-            in Shape linkShape = world.m_shapes[sId.index];
-            in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slotA];
+            const Shape linkShape = world.m_shapes[sId.index];
+            const Aabb3D sBox = this.m_selfColShapeAabbsScratch[slotA];
             const VectorSingle qMin = VectorSingle(sBox.lowerBound) - pad;
             const VectorSingle qMax = VectorSingle(sBox.upperBound) + pad;
 
@@ -389,7 +389,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 const ShapeId hitShapeId = world.makeShapeId(hitIdx);
                 if(!world.isValidShape(hitShapeId))
                     continue;
-                in Shape hitShape = world.m_shapes[hitIdx];
+                const Shape hitShape = world.m_shapes[hitIdx];
                 if(hitShape.isSensor() || !ShouldCollideFilters(linkShape.filter, hitShape.filter) || !ShouldCollideFilters(this.contactFilter, hitShape.filter))
                     continue;
                 const BodyId hitBodyId = world.makeBodyId(hitShape.bodyId);
@@ -398,11 +398,11 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 if(world.isBodyPairIgnoredInternal(d.proxyBodyId.index, hitBodyId.index))
                     continue;
 
-                in Body bHit = world.m_bodies[hitBodyId.index];
+                const Body bHit = world.m_bodies[hitBodyId.index];
                 if(bHit.setIndex >= world.m_solverSets.size() || bHit.localIndex >= world.m_solverSets[bHit.setIndex].sims.size())
                     continue;
-                in SolverSet ssHit = world.m_solverSets[bHit.setIndex];
-                in BodySim simHit = ssHit.sims[bHit.localIndex];
+                const SolverSet ssHit = world.m_solverSets[bHit.setIndex];
+                const BodySim simHit = ssHit.sims[bHit.localIndex];
                 const VectorSingle posB = VectorSingle(simHit.transform.position);
                 const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simHit.transform.rotation));
 
@@ -507,7 +507,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 VectorSingle angVelHit(0.0f);
                 const VectorSingle comHit = simHit.center();
                 if(hitCanMove){
-                    in BodyState stHit = ssHit.states[bHit.localIndex];
+                    const BodyState stHit = ssHit.states[bHit.localIndex];
                     linVelHit = VectorSingle(stHit.linearVelocity);
                     angVelHit = VectorSingle(stHit.angularVelocity);
                     if(hitIsDynamic){
@@ -585,7 +585,7 @@ b8 Articulation::prepareForPairwiseCoupling(){
     return true;
 }
 
-void Articulation::applyWorldContactImpulse(in usize linkIdx, in VectorSingle worldPoint, in VectorSingle worldImpulse, in f32 invSubDt){
+void Articulation::applyWorldContactImpulse(const usize linkIdx, const VectorSingle worldPoint, const VectorSingle worldImpulse, const f32 invSubDt){
     const usize n = this.linkDefs.size();
     if(linkIdx >= n)
         return;
@@ -595,10 +595,10 @@ void Articulation::applyWorldContactImpulse(in usize linkIdx, in VectorSingle wo
     }
 }
 
-b8 Articulation::clampLinkVelocityLimits(in usize i){
+b8 Articulation::clampLinkVelocityLimits(const usize i){
     if(this.isRootLink(i) || i >= this.linkDefs.size() || i >= this.linkStates.size())
         return false;
-    in ArticulationLinkDef d = this.linkDefs[i];
+    const ArticulationLinkDef d = this.linkDefs[i];
     mut ArticulationLinkState s = this.linkStates[i];
     if(s.isKinematic || i >= this.m_linkSubspaces.size())
         return false;
@@ -617,7 +617,7 @@ b8 Articulation::clampLinkVelocityLimits(in usize i){
     return anyClamped;
 }
 
-void Articulation::solvePairwiseContactsWith(mut Articulation other, mut PhysicsWorld world, in f32 subDt){
+void Articulation::solvePairwiseContactsWith(mut Articulation other, mut PhysicsWorld world, const f32 subDt){
     if(subDt <= 0.0f || !this.enableContactCoupling || !other.enableContactCoupling)
         return;
     if(this.isSleeping && other.isSleeping)
@@ -651,10 +651,10 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
     for(usize ia = 0u; ia < nA; ++ia){
         if(this.isLinkDetached(ia) || (this.m_selfColLinkHasShapesScratch[ia] & 2u) == 0u)
             continue;
-        in ArticulationLinkDef dA = this.linkDefs[ia];
+        const ArticulationLinkDef dA = this.linkDefs[ia];
         const VectorSingle posA(this.m_cachedLinkPosScratch[ia]);
         const VectorSingle rotA(this.m_cachedLinkRotScratch[ia]);
-        in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[ia];
+        const Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[ia];
         const VectorSingle linkAMin(linkBoxA.lowerBound);
         const VectorSingle linkAMax(linkBoxA.upperBound);
         const usize offA = cast<usize>(this.m_selfColShapeOffsetsScratch[ia]);
@@ -663,10 +663,10 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
         for(usize ib = 0u; ib < nB; ++ib){
             if(other.isLinkDetached(ib) || (other.m_selfColLinkHasShapesScratch[ib] & 2u) == 0u)
                 continue;
-            in ArticulationLinkDef dB = other.linkDefs[ib];
+            const ArticulationLinkDef dB = other.linkDefs[ib];
             if(world.isBodyPairIgnoredInternal(dA.proxyBodyId.index, dB.proxyBodyId.index))
                 continue;
-            in Aabb3D linkBoxB = other.m_selfColLinkAabbsScratch[ib];
+            const Aabb3D linkBoxB = other.m_selfColLinkAabbsScratch[ib];
             if(!AabbOverlapsValues(linkAMin, linkAMax, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
                 continue;
             const VectorSingle posB(other.m_cachedLinkPosScratch[ib]);
@@ -679,8 +679,8 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
                 if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
                     continue;
                 const ShapeId sidA = this.m_selfColAllShapesScratch[slotA];
-                in Shape sA = world.m_shapes[sidA.index];
-                in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
+                const Shape sA = world.m_shapes[sidA.index];
+                const Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
                 const VectorSingle sAMin(sBoxA.lowerBound);
                 const VectorSingle sAMax(sBoxA.upperBound);
 
@@ -689,10 +689,10 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
                     if(other.m_selfColShapeFilterOkScratch[slotB] == 0u)
                         continue;
                     const ShapeId sidB = other.m_selfColAllShapesScratch[slotB];
-                    in Shape sB = world.m_shapes[sidB.index];
+                    const Shape sB = world.m_shapes[sidB.index];
                     if(!ShouldCollideFilters(sA.filter, sB.filter))
                         continue;
-                    in Aabb3D sBoxB = other.m_selfColShapeAabbsScratch[slotB];
+                    const Aabb3D sBoxB = other.m_selfColShapeAabbsScratch[slotB];
                     if(!AabbOverlapsValues(sAMin, sAMax, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
                         continue;
 
@@ -899,7 +899,7 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
         b8 anyPairCorr = false;
         for(u32 pIter = 0u; pIter < 2u; ++pIter){
             for(usize ci = 0u; ci < this.m_pairContactsScratch.size(); ++ci){
-                in ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
+                const ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
                 if(c.depth <= 0.002f || c.effInvN <= 1.0e-8f)
                     continue;
                 const VectorSingle nOut(c.normalOut);

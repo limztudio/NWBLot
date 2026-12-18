@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
+b8 SnapWriteSoftBody<TSink : ISnapshotSink>(const SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.particles.size()))
         return false;
     for(usize i = 0u; i < sb.particles.size(); ++i){
-        in SoftBodyParticle pt = sb.particles[i];
+        const SoftBodyParticle pt = sb.particles[i];
         SnapWriteVec4(w, VectorSingle(pt.position));
         SnapWriteVec4(w, VectorSingle(pt.prevPosition));
         SnapWriteVec4(w, VectorSingle(pt.velocity));
@@ -23,7 +23,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.distanceConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint c = sb.distanceConstraints[i];
+        const SoftBodyDistanceConstraint c = sb.distanceConstraints[i];
         w.writeU32(c.p0);
         w.writeU32(c.p1);
         w.writeF32(c.restLength);
@@ -37,7 +37,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.bendingConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.bendingConstraints.size(); ++i){
-        in SoftBodyBendingConstraint c = sb.bendingConstraints[i];
+        const SoftBodyBendingConstraint c = sb.bendingConstraints[i];
         w.writeU32(c.p0);
         w.writeU32(c.p1);
         w.writeF32(c.restLength);
@@ -51,7 +51,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.dihedralBendingConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.dihedralBendingConstraints.size(); ++i){
-        in SoftBodyDihedralBendingConstraint c = sb.dihedralBendingConstraints[i];
+        const SoftBodyDihedralBendingConstraint c = sb.dihedralBendingConstraints[i];
         w.writeU32(c.p0);
         w.writeU32(c.p1);
         w.writeU32(c.p2);
@@ -68,7 +68,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.volumeConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.volumeConstraints.size(); ++i){
-        in SoftBodyVolumeConstraint c = sb.volumeConstraints[i];
+        const SoftBodyVolumeConstraint c = sb.volumeConstraints[i];
         w.writeU32(c.p0);
         w.writeU32(c.p1);
         w.writeU32(c.p2);
@@ -93,7 +93,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.surfaceTriangles.size()))
         return false;
     for(usize i = 0u; i < sb.surfaceTriangles.size(); ++i){
-        in SoftBodyTriangle t = sb.surfaceTriangles[i];
+        const SoftBodyTriangle t = sb.surfaceTriangles[i];
         w.writeU32(t.p0);
         w.writeU32(t.p1);
         w.writeU32(t.p2);
@@ -101,7 +101,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.attachments.size()))
         return false;
     for(usize i = 0u; i < sb.attachments.size(); ++i){
-        in SoftBodyAttachment a = sb.attachments[i];
+        const SoftBodyAttachment a = sb.attachments[i];
         w.writeU32(a.particleIndex);
         SnapWriteBodyId(w, a.bodyId);
         SnapWriteVec4(w, VectorSingle(a.localAnchor));
@@ -110,7 +110,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.backstopConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.backstopConstraints.size(); ++i){
-        in SoftBodyBackstopConstraint c = sb.backstopConstraints[i];
+        const SoftBodyBackstopConstraint c = sb.backstopConstraints[i];
         w.writeU32(c.particleIndex);
         SnapWriteVec4(w, VectorSingle(c.center));
         SnapWriteVec4(w, VectorSingle(c.normal));
@@ -120,7 +120,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.goalConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.goalConstraints.size(); ++i){
-        in SoftBodyGoalConstraint c = sb.goalConstraints[i];
+        const SoftBodyGoalConstraint c = sb.goalConstraints[i];
         w.writeU32(c.particleIndex);
         SnapWriteVec4(w, VectorSingle(c.targetPosition));
         w.writeF32(c.stiffness);
@@ -129,7 +129,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.anisotropicConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.anisotropicConstraints.size(); ++i){
-        in SoftBodyAnisotropicClothConstraint c = sb.anisotropicConstraints[i];
+        const SoftBodyAnisotropicClothConstraint c = sb.anisotropicConstraints[i];
         w.writeU32(c.p0);
         w.writeU32(c.p1);
         w.writeU32(c.p2);
@@ -150,7 +150,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.tetherConstraints.size()))
         return false;
     for(usize i = 0u; i < sb.tetherConstraints.size(); ++i){
-        in SoftBodyTetherConstraint c = sb.tetherConstraints[i];
+        const SoftBodyTetherConstraint c = sb.tetherConstraints[i];
         w.writeU32(c.anchorIndex);
         w.writeU32(c.particleIndex);
         w.writeF32(c.maxDistance);
@@ -160,7 +160,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.cageBinding.bindings.size()))
         return false;
     for(usize i = 0u; i < sb.cageBinding.bindings.size(); ++i){
-        in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[i];
+        const SoftBodyTetBindWeight bw = sb.cageBinding.bindings[i];
         w.writeU32(bw.tetIndex);
         SnapWriteVec4(w, VectorSingle(bw.baryWeights));
     }
@@ -203,7 +203,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.shapeMatchClusters.size()))
         return false;
     for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
-        in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+        const SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
         if(!SnapshotWriteU32Vec(w, cl.particleIndices))
             return false;
         if(!SnapshotWriteVec4Vec(cl.restLocalPositions, w))
@@ -215,7 +215,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.rodElements.size()))
         return false;
     for(usize ri = 0u; ri < sb.rodElements.size(); ++ri){
-        in SoftBodyRodElement el = sb.rodElements[ri];
+        const SoftBodyRodElement el = sb.rodElements[ri];
         w.writeU32(el.p0);
         w.writeU32(el.p1);
         SnapWriteVec4(w, VectorSingle(el.orientation));
@@ -228,7 +228,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     if(!w.writeCount(sb.rodBendTwistConstraints.size()))
         return false;
     for(usize bi = 0u; bi < sb.rodBendTwistConstraints.size(); ++bi){
-        in SoftBodyRodBendTwistConstraint bt = sb.rodBendTwistConstraints[bi];
+        const SoftBodyRodBendTwistConstraint bt = sb.rodBendTwistConstraints[bi];
         w.writeU32(bt.rodA);
         w.writeU32(bt.rodB);
         SnapWriteVec4(w, VectorSingle(bt.restDarboux));
@@ -249,7 +249,7 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
     return true;
 }
 
-b8 SnapReadSoftBody(in Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody outSb){
+b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody outSb){
     u32 ptCount = 0u;
     if(!r.readCount(bytes, 32u, ptCount))
         return false;

@@ -9,15 +9,15 @@
 
 
 void EmitPaintSkinQuadWithTransform(
-    in b8 recording,
-    in PaintClipEntry clip,
-    in Rect rectangle,
-    in Rect uv,
-    in Color tint,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 axisAlignedPositive,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clip,
+    const Rect rectangle,
+    const Rect uv,
+    const Color tint,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 axisAlignedPositive,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -55,18 +55,18 @@ void EmitPaintSkinQuadWithTransform(
 }
 
 void EmitPaintNineSliceCore(
-    in b8 recording,
-    in PaintClipEntry clip,
-    in UiSkinRegion region,
-    in Rect rectangle,
-    in Color tint,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in f32 referenceDensity,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 axisAlignedPositive,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clip,
+    const UiSkinRegion region,
+    const Rect rectangle,
+    const Color tint,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const f32 referenceDensity,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 axisAlignedPositive,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -293,10 +293,10 @@ void EmitPaintNineSliceCore(
         for(usize c = 0u; c < 3u; ++c){
             if(!(x[c + 1u] > x[c]) || !IsFinite(VectorSingle(x[c + 1u])))
                 continue;
-            in Point p00 = gridPts[r * 4u + c];
-            in Point p10 = gridPts[r * 4u + c + 1u];
-            in Point p11 = gridPts[(r + 1u) * 4u + c + 1u];
-            in Point p01 = gridPts[(r + 1u) * 4u + c];
+            const Point p00 = gridPts[r * 4u + c];
+            const Point p10 = gridPts[r * 4u + c + 1u];
+            const Point p11 = gridPts[(r + 1u) * 4u + c + 1u];
+            const Point p01 = gridPts[(r + 1u) * 4u + c];
             if(!IntersectsPaintClipQuadBounds(clip, p00, p10, p11, p01))
                 continue;
             emitRows[emitCount] = r;
@@ -319,10 +319,10 @@ void EmitPaintNineSliceCore(
     for(usize qi = 0u; qi < emitCount; ++qi){
         const usize r = emitRows[qi];
         const usize c = emitCols[qi];
-        in Point p00 = gridPts[r * 4u + c];
-        in Point p10 = gridPts[r * 4u + c + 1u];
-        in Point p11 = gridPts[(r + 1u) * 4u + c + 1u];
-        in Point p01 = gridPts[(r + 1u) * 4u + c];
+        const Point p00 = gridPts[r * 4u + c];
+        const Point p10 = gridPts[r * 4u + c + 1u];
+        const Point p11 = gridPts[(r + 1u) * 4u + c + 1u];
+        const Point p01 = gridPts[(r + 1u) * 4u + c];
         const f32 u0 = u[c];
         const f32 u1 = u[c + 1u];
         const f32 v0 = v[r];
@@ -347,18 +347,18 @@ void EmitPaintNineSliceCore(
 }
 
 void EmitPaintSkinRegionCore(
-    in b8 recording,
-    in PaintClipEntry clip,
-    in UiSkinRegion region,
-    in Rect rectangle,
-    in Color tint,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in f32 referenceDensity,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 axisAlignedPositive,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clip,
+    const UiSkinRegion region,
+    const Rect rectangle,
+    const Color tint,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const f32 referenceDensity,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 axisAlignedPositive,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -408,18 +408,18 @@ void EmitPaintSkinRegionCore(
 }
 
 void EmitPaintSkinRegionSubRectCore(
-    in b8 recording,
-    in PaintClipEntry clip,
-    in UiSkinRegion region,
-    in Rect rectangle,
-    in Rect uvSubRect,
-    in Color tint,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in b8 axisAlignedPositive,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clip,
+    const UiSkinRegion region,
+    const Rect rectangle,
+    const Rect uvSubRect,
+    const Color tint,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const b8 axisAlignedPositive,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -449,11 +449,11 @@ void EmitPaintSkinRegionSubRectCore(
     );
 }
 
-u64 MakePaintCommandSortKey(in DrawCommand command){
+u64 MakePaintCommandSortKey(const DrawCommand command){
     return (cast<u64>(command.layer) << 32u) | cast<u64>(command.zOrder);
 }
 
-b8 IsPaintDrawCommandBefore(in DrawCommand lhs, in DrawCommand rhs){
+b8 IsPaintDrawCommandBefore(const DrawCommand lhs, const DrawCommand rhs){
     if(lhs.layer != rhs.layer)
         return lhs.layer < rhs.layer;
     if(lhs.zOrder != rhs.zOrder)
@@ -461,13 +461,13 @@ b8 IsPaintDrawCommandBefore(in DrawCommand lhs, in DrawCommand rhs){
     return lhs.firstIndex < rhs.firstIndex;
 }
 
-b8 IsValidPaintImageDrawRequest(in Rect rectangle, in Rect uv, in Color tint){
+b8 IsValidPaintImageDrawRequest(const Rect rectangle, const Rect uv, const Color tint){
     return IsValidUiRect(rectangle)
         && IsValidPaintUvRect(uv)
         && IsValidPaintColor(tint);
 }
 
-b8 IsPaintImageInvisible(in Rect rectangle, in Rect clip, in Color tint){
+b8 IsPaintImageInvisible(const Rect rectangle, const Rect clip, const Color tint){
     return !HasUiRectArea(rectangle)
         || !HasUiRectArea(clip)
         || tint.a == 0.0f
@@ -475,7 +475,7 @@ b8 IsPaintImageInvisible(in Rect rectangle, in Rect clip, in Color tint){
 }
 
 void RefreshPaintBuilderSkinRegions(
-    in Span<UiSkinRegion> skinRegions,
+    const Span<UiSkinRegion> skinRegions,
     mut Vector<UiSkinRegion> outRegions,
     mut HashMap<Name, usize> outRegionLookup
 ){
@@ -490,7 +490,7 @@ void RefreshPaintBuilderSkinRegions(
 }
 
 void BeginPaintBuilderRecordingCached(
-    in DisplayMetrics metrics,
+    const DisplayMetrics metrics,
     mut Vector<Vertex> outVertices,
     mut Vector<u32> outIndices,
     mut Vector<DrawCommand> outCommands,
@@ -525,7 +525,7 @@ void BeginPaintBuilderRecordingCached(
     outRecording = true;
 }
 
-void RadixSortPaintCommands(in u64 orDiff, mut Vector<DrawCommand> inOutCommands, mut Vector<DrawCommand> scratch){
+void RadixSortPaintCommands(const u64 orDiff, mut Vector<DrawCommand> inOutCommands, mut Vector<DrawCommand> scratch){
     const usize count = inOutCommands.size();
     scratch.resize(count);
     b8 inScratch = false;
@@ -552,7 +552,7 @@ void RadixSortPaintCommands(in u64 orDiff, mut Vector<DrawCommand> inOutCommands
         }
         if(!inScratch){
             for(usize index = 0u; index < count; ++index){
-                in DrawCommand command = inOutCommands[index];
+                const DrawCommand command = inOutCommands[index];
                 const usize bucket = cast<usize>((MakePaintCommandSortKey(command) >> shift) & mask);
                 scratch[cast<usize>(counts[bucket])] = command;
                 ++counts[bucket];
@@ -560,7 +560,7 @@ void RadixSortPaintCommands(in u64 orDiff, mut Vector<DrawCommand> inOutCommands
         }
         else{
             for(usize index = 0u; index < count; ++index){
-                in DrawCommand command = scratch[index];
+                const DrawCommand command = scratch[index];
                 const usize bucket = cast<usize>((MakePaintCommandSortKey(command) >> shift) & mask);
                 inOutCommands[cast<usize>(counts[bucket])] = command;
                 ++counts[bucket];
@@ -573,10 +573,10 @@ void RadixSortPaintCommands(in u64 orDiff, mut Vector<DrawCommand> inOutCommands
 }
 
 void FinalizePaintBuilderRecording(
-    in b8 commandsOrdered,
-    in b8 commandsStrictlyDescending,
-    in usize overlayDepth,
-    in b8 zOrderActive,
+    const b8 commandsOrdered,
+    const b8 commandsStrictlyDescending,
+    const usize overlayDepth,
+    const b8 zOrderActive,
     mut Vector<DrawCommand> inOutCommands,
     mut Vector<PaintClipEntry> inOutClips,
     mut Vector<DrawCommand> sortScratch,
@@ -598,8 +598,8 @@ void FinalizePaintBuilderRecording(
             u64 orDiff = 0u;
             const u64 firstKey = MakePaintCommandSortKey(inOutCommands[0u]);
             for(usize index = 1u; index < count; ++index){
-                in DrawCommand prev = inOutCommands[index - 1u];
-                in DrawCommand cur = inOutCommands[index];
+                const DrawCommand prev = inOutCommands[index - 1u];
+                const DrawCommand cur = inOutCommands[index];
                 if(!(prev.firstIndex < cur.firstIndex))
                     firstIndexMonotonic = false;
                 orDiff |= (MakePaintCommandSortKey(cur) ^ firstKey);

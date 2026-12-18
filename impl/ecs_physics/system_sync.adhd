@@ -12,8 +12,8 @@
 
 
 void SyncEcsEntitiesToPhysicsWorld(
-    in Optional<mut AssetManager> assetManager,
-    in CollisionLayerMatrix collisionLayerMatrix,
+    const Optional<mut AssetManager> assetManager,
+    const CollisionLayerMatrix collisionLayerMatrix,
     mut EcsPhysicsAssetCache assetCache,
     mut World world,
     mut PhysicsWorld physicsWorld,
@@ -82,7 +82,7 @@ void SyncEcsEntitiesToPhysicsWorld(
         if(hasPhysicsParentCandidates){
             parentView.each(
                 lambda[mut world, mut scratch, mut hasNamedPhysicsParents, mut needNamedParentResolve, mut parentLinksChanged](
-                    in EntityID entity,
+                    const EntityID entity,
                     mut PhysicsParentComponent pp
                 ) -> void{
                     if(pp.parentEntityName != s_NameNone){
@@ -124,7 +124,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 scratch.unresolvedNamedSceneParents.clear();
                 sceneParentView.each(
                     lambda[mut world, mut scratch, mut spHasNamed, mut needNamedParentResolve, mut parentLinksChanged](
-                        in EntityID entity,
+                        const EntityID entity,
                         mut SceneParentComponent sp
                     ) -> void{
                         if(sp.parentEntityName != s_NameNone){
@@ -155,7 +155,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     const EntityID uent = scratch.unresolvedNamedSceneParents[ui];
                     if(!uent.valid() || !world.alive(uent) || !world.hasComponent<SceneParentComponent>(uent))
                         continue;
-                    in SceneParentComponent sp = world.getComponent<SceneParentComponent>(uent);
+                    const SceneParentComponent sp = world.getComponent<SceneParentComponent>(uent);
                     if(sp.parentEntityName != s_NameNone && (!sp.parent.valid() || sp.parent == uent || !world.alive(sp.parent))){
                         needNamedParentResolve = true;
                         break;
@@ -180,9 +180,9 @@ void SyncEcsEntitiesToPhysicsWorld(
             if(needFullTagPrepass){
                 didPrepassTags = true;
                 world.view<RigidBodyComponent>().each(
-                    lambda[in needTagRecovery, mut world, mut scopedNames, mut syncedRigidBodyTags, mut anyTagMutated, mut anyTagErased](
-                        in EntityID entity,
-                        in RigidBodyComponent rb
+                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedRigidBodyTags, mut anyTagMutated, mut anyTagErased](
+                        const EntityID entity,
+                        const RigidBodyComponent rb
                     ) -> void{
                         if(
                             (rb.entityTag != s_NameNone || !syncedRigidBodyTags.empty())
@@ -194,9 +194,9 @@ void SyncEcsEntitiesToPhysicsWorld(
                     });
 
                 world.view<ColliderComponent>().each(
-                    lambda[in needTagRecovery, mut world, mut scopedNames, mut syncedColliderTags, mut anyTagMutated, mut anyTagErased](
-                        in EntityID entity,
-                        in ColliderComponent col
+                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedColliderTags, mut anyTagMutated, mut anyTagErased](
+                        const EntityID entity,
+                        const ColliderComponent col
                     ) -> void{
                         if(
                             (col.entityTag != s_NameNone || !syncedColliderTags.empty())
@@ -213,7 +213,7 @@ void SyncEcsEntitiesToPhysicsWorld(
             else{
                 if(!syncedRigidBodyTags.empty()){
                     scratch.staleRbTags.clear();
-                    for(in auto kv : syncedRigidBodyTags){
+                    for(const auto kv : syncedRigidBodyTags){
                         const EntityID ent = kv.first;
                         const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(ent);
                         if(
@@ -234,7 +234,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 }
                 if(!syncedColliderTags.empty()){
                     scratch.staleColTags.clear();
-                    for(in auto kv : syncedColliderTags){
+                    for(const auto kv : syncedColliderTags){
                         const EntityID ent = kv.first;
                         const Optional<mut ColliderComponent> colOpt = world.borrowComponent<ColliderComponent>(ent);
                         if(
@@ -263,11 +263,11 @@ void SyncEcsEntitiesToPhysicsWorld(
                 ++scratch.namedEntitiesVersion;
 
             if(needNamedParentResolve || anyTagMutated){
-                in EcsScopedEntityNames scopedNamesForParent = scopedNames;
+                const borrow EcsScopedEntityNames scopedNamesForParent = scopedNames;
                 if(hasPhysicsParentCandidates){
                     parentView.each(
-                        lambda[in scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
-                            in EntityID entity,
+                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
+                            const EntityID entity,
                             mut PhysicsParentComponent pp
                         ) -> void{
                             if(pp.parentEntityName != s_NameNone){
@@ -286,8 +286,8 @@ void SyncEcsEntitiesToPhysicsWorld(
                 if(hasSceneParentCandidates && scratch.cachedSceneParentHasNamedPhysics){
                     scratch.unresolvedNamedSceneParents.clear();
                     sceneParentView.each(
-                        lambda[in scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
-                            in EntityID entity,
+                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
+                            const EntityID entity,
                             mut SceneParentComponent sp
                         ) -> void{
                             if(sp.parentEntityName != s_NameNone){
@@ -330,8 +330,8 @@ void SyncEcsEntitiesToPhysicsWorld(
     const b8 bodyHandlesTrusted = scratch.hasSyncedTopologyVersion && (physicsWorld.m_topologyVersion == scratch.lastSyncedTopologyVersion);
     scratch.deferredDynamicBodyEntities.clear();
     world.view<RigidBodyComponent, TransformComponent>().each(
-        lambda[in hasAnyPhysicsParents, in didPrepassTags, in needTagRecovery, in bodyHandlesTrusted, in hasJoints, in assetManager, mut world, mut scopedNames, mut syncedRigidBodyTags, mut physicsWorld, mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity, mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch, mut outHasDrivenKinematic, mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame, mut visitedRbWithXf](
-            in EntityID entity,
+        lambda[const hasAnyPhysicsParents, const didPrepassTags, const needTagRecovery, const bodyHandlesTrusted, const hasJoints, const assetManager, mut world, mut scopedNames, mut syncedRigidBodyTags, mut physicsWorld, mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity, mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch, mut outHasDrivenKinematic, mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame, mut visitedRbWithXf](
+            const EntityID entity,
             mut RigidBodyComponent rb,
             mut TransformComponent xf
         ) -> void{
@@ -382,7 +382,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 && bodyIndexToEntity[rb.runtimeBodyId.index].generation == rb.runtimeBodyId.generation
                 && (!hasAnyPhysicsParents || !bodyIndexToEntity[rb.runtimeBodyId.index].hasPhysicsParent)
             ){
-                in EcsStaticBodyPoseCache staticCache = scratch.staticBodyPoseCache[rb.runtimeBodyId.index];
+                const EcsStaticBodyPoseCache staticCache = scratch.staticBodyPoseCache[rb.runtimeBodyId.index];
                 if(
                     staticCache.valid
                     && staticCache.generation == rb.runtimeBodyId.generation
@@ -574,7 +574,7 @@ void SyncEcsEntitiesToPhysicsWorld(
 
                 if((physicsWorld.m_bodies[bodyId.index].setIndex != s_DisabledSetIndex) != rb.isEnabled)
                     physicsWorld.setBodyEnabled(bodyId, rb.isEnabled);
-                in Body curBody = physicsWorld.m_bodies[bodyId.index];
+                const Body curBody = physicsWorld.m_bodies[bodyId.index];
                 const b8 hasSim = curBody.setIndex < physicsWorld.m_solverSets.size() && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].sims.size();
                 if(!IsFinite(VectorSingle(rb.linearDamping)) || rb.linearDamping < 0.0f || !hasSim || physicsWorld.m_solverSets[curBody.setIndex].sims[curBody.localIndex].linearDamping() != rb.linearDamping)
                     physicsWorld.setLinearDamping(bodyId, rb.linearDamping);
@@ -671,20 +671,20 @@ void SyncEcsEntitiesToPhysicsWorld(
             }
         });
 
-    in Optional<mut AssetManager> assetsRef = assetManager;
-    in CollisionLayerMatrix layerMatrixRef = collisionLayerMatrix;
+    const borrow Optional<mut AssetManager> assetsRef = assetManager;
+    const borrow CollisionLayerMatrix layerMatrixRef = collisionLayerMatrix;
     const b8 shapeHandlesTrusted = scratch.hasSyncedTopologyVersion && (physicsWorld.m_topologyVersion == scratch.lastSyncedTopologyVersion);
     const b8 layerMatrixDirty = scratch.collisionLayerMatrixChanged;
     b8 deferredPrunedAnyTag = false;
     scratch.deferredAttachedColliderEntities.clear();
     auto syncOne = lambda[
-        mut world, mut physicsWorld, in assetsRef, in layerMatrixRef, in layerMatrixDirty,
-        mut assetCache, in hasAnyPhysicsParents, in didPrepassTags, in needTagRecovery,
-        in shapeHandlesTrusted, in hasJoints, mut scopedNames, mut syncedColliderTags,
+        mut world, mut physicsWorld, const assetsRef, const layerMatrixRef, const layerMatrixDirty,
+        mut assetCache, const hasAnyPhysicsParents, const didPrepassTags, const needTagRecovery,
+        const shapeHandlesTrusted, const hasJoints, mut scopedNames, mut syncedColliderTags,
         mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity,
         mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch,
         mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame
-    ](in EntityID entity, mut ColliderComponent col, mut TransformComponent xf, in b8 allowDefer, in b8 recordDeferred) -> b8{
+    ](const EntityID entity, mut ColliderComponent col, mut TransformComponent xf, const b8 allowDefer, const b8 recordDeferred) -> b8{
         const b8 ok = SyncSingleColliderEntity(
             entity,
             allowDefer,
@@ -719,7 +719,7 @@ void SyncEcsEntitiesToPhysicsWorld(
     };
     world.view<ColliderComponent, TransformComponent>().each(
         lambda[mut syncOne, mut visitedColWithXf](
-            in EntityID entity,
+            const EntityID entity,
             mut ColliderComponent col,
             mut TransformComponent xf
         ) -> void{
@@ -811,7 +811,7 @@ void SyncEcsEntitiesToPhysicsWorld(
             SyncEntityWorldTransformFromPose(worldPose, world.getComponent<TransformComponent>(entity));
         }
         else{
-            in TransformComponent xf = world.getComponent<TransformComponent>(entity);
+            const TransformComponent xf = world.getComponent<TransformComponent>(entity);
             worldPose.transform = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
             worldPose.scale = xf.scale;
         }
@@ -853,14 +853,14 @@ void SyncEcsEntitiesToPhysicsWorld(
     }
     scratch.deferredDynamicBodyEntities.clear();
 
-    in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef = entityRecords;
-    in EcsScopedEntityNames scopedNamesRef = scopedNames;
-    in Vector<EcsSlotOwner> bodyIndexToEntityRef = bodyIndexToEntity;
+    const borrow HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef = entityRecords;
+    const borrow EcsScopedEntityNames scopedNamesRef = scopedNames;
+    const borrow Vector<EcsSlotOwner> bodyIndexToEntityRef = bodyIndexToEntity;
     const b8 jointBodyHandlesTrusted = scratch.hasSyncedTopologyVersion && (physicsWorld.m_topologyVersion == scratch.lastSyncedTopologyVersion);
     scratch.deferredRefJointEntities.clear();
     world.view<JointComponent>().each(
-        lambda[in bodiesRef, in scopedNamesRef, in bodyIndexToEntityRef, in hasAnyPhysicsParents, in jointBodyHandlesTrusted, in anyBodyScaleChangedThisFrame, mut world, mut physicsWorld, mut entityJoints, mut jointIndexToEntity, mut scratch](
-            in EntityID entity,
+        lambda[const bodiesRef, const scopedNamesRef, const bodyIndexToEntityRef, const hasAnyPhysicsParents, const jointBodyHandlesTrusted, const anyBodyScaleChangedThisFrame, mut world, mut physicsWorld, mut entityJoints, mut jointIndexToEntity, mut scratch](
+            const EntityID entity,
             mut JointComponent jc
         ) -> void{
             if(
@@ -898,7 +898,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     scratch.writeBackPoseCache
                 );
                 for(usize ei = 0u; ei < jc.extraJoints.size() && allFastCached; ++ei){
-                    in JointEntry extraJ = jc.extraJoints[ei];
+                    const JointEntry extraJ = jc.extraJoints[ei];
                     allFastCached = MatchesEcsJointFastCache(
                         jc.runtimeExtraJointIds[ei],
                         entity,

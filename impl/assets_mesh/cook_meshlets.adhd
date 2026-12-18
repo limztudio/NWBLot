@@ -69,11 +69,11 @@ class MeshletScoreState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidMeshletDirection3(in VectorSingle value){
+b8 IsValidMeshletDirection3(const VectorSingle value){
     return IsFinite(value.xyz) && LengthSq(value.xyz) > s_MeshletDirectionEpsilon;
 }
 
-VectorSingle NormalizeMeshletDirection3OrZero(in VectorSingle value){
+VectorSingle NormalizeMeshletDirection3OrZero(const VectorSingle value){
     if(IsValidMeshletDirection3(value)){
         const VectorSingle normalized = Normalize(value.xyz);
         return VectorSingle(normalized, 0.0f);
@@ -82,9 +82,9 @@ VectorSingle NormalizeMeshletDirection3OrZero(in VectorSingle value){
 }
 
 MeshletVertexCounts CountMeshletMissingVerticesStamped(
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp,
-    in MeshletTriangleData triangle
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp,
+    const MeshletTriangleData triangle
 ){
     MeshletVertexCounts counts;
     const u32 v0 = triangle.vertexRefs[0u];
@@ -113,11 +113,11 @@ MeshletVertexCounts CountMeshletMissingVerticesStamped(
 }
 
 Expected<MeshletVertexCounts> TryMeshletCanFitTriangleStamped(
-    in UnpackedMeshletDesc meshlet,
-    in usize localVertexCount,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp,
-    in MeshletTriangleData triangle
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp,
+    const MeshletTriangleData triangle
 ){
     if(MeshletPrimitiveCount(meshlet) + 1u > s_MeshMaxMeshletTriangles)
         return MakeUnexpected(Failure());
@@ -128,7 +128,7 @@ Expected<MeshletVertexCounts> TryMeshletCanFitTriangleStamped(
     return counts;
 }
 
-Expected<u32> TryFindNextUnvisitedMeshletTriangle(in Span<u8> visitedTriangles, in usize triangleCount, in usize searchOffset){
+Expected<u32> TryFindNextUnvisitedMeshletTriangle(const Span<u8> visitedTriangles, const usize triangleCount, const usize searchOffset){
     for(usize triangleIndex = searchOffset; triangleIndex < triangleCount; ++triangleIndex){
         if(visitedTriangles[triangleIndex] != 0u)
             continue;
@@ -140,14 +140,14 @@ Expected<u32> TryFindNextUnvisitedMeshletTriangle(in Span<u8> visitedTriangles, 
 }
 
 void BuildMeshletPositionTriangleOffsets(
-    in Span<u32> indices,
-    in Span<MeshVertexRef> vertexRefs,
-    in usize positionCount,
+    const Span<u32> indices,
+    const Span<MeshVertexRef> vertexRefs,
+    const usize positionCount,
     mut Vector<u32> outOffsets
 ){
     outOffsets.clear();
     outOffsets.resize(positionCount + 1u, 0u);
-    for(in u32 vertexRefIndex : indices){
+    for(const u32 vertexRefIndex : indices){
         const MeshVertexRef vertexRef = vertexRefs[cast<usize>(vertexRefIndex)];
         ++outOffsets[cast<usize>(vertexRef.position) + 1u];
     }
@@ -156,10 +156,10 @@ void BuildMeshletPositionTriangleOffsets(
 }
 
 void ComputeMeshletTriangleDataAndCalculation(
-    in Span<u32> indices,
-    in Span<MeshVertexRef> vertexRefs,
-    in Span<f32x3u> positions,
-    in usize triangleIndex,
+    const Span<u32> indices,
+    const Span<MeshVertexRef> vertexRefs,
+    const Span<f32x3u> positions,
+    const usize triangleIndex,
     mut MeshletTriangleData outTriangle,
     mut MeshletTriangleCalculation outCalculation
 ){
@@ -191,10 +191,10 @@ void ComputeMeshletTriangleDataAndCalculation(
 }
 
 void PrecomputeMeshletTriangleStreams(
-    in Span<u32> indices,
-    in Span<MeshVertexRef> vertexRefs,
-    in Span<f32x3u> positions,
-    in usize triangleCount,
+    const Span<u32> indices,
+    const Span<MeshVertexRef> vertexRefs,
+    const Span<f32x3u> positions,
+    const usize triangleCount,
     mut Vector<MeshletTriangleData> outTriangles,
     mut Vector<MeshletTriangleCalculation> outTriangleCalculations,
     mut Vector<u32> outPositionTriangleOffsets,
@@ -212,7 +212,7 @@ void PrecomputeMeshletTriangleStreams(
     outVisitedTriangles.resize(triangleCount, 0u);
     Vector<u32> positionTriangleCursors;
     positionTriangleCursors.reserve(outPositionTriangleOffsets.size());
-    for(in u32 offset : outPositionTriangleOffsets)
+    for(const u32 offset : outPositionTriangleOffsets)
         positionTriangleCursors.push_back(offset);
 
     parallel_for(usize triangleIndex = 0u; triangleIndex < triangleCount; ++triangleIndex){
@@ -242,11 +242,11 @@ void PrecomputeMeshletTriangleStreams(
 }
 
 b8 ValidateAndPrecomputeMeshletTriangleStreams(
-    in StringView metaKind,
-    in StringView filePathText,
-    in Span<u32> indices,
-    in Span<MeshVertexRef> vertexRefs,
-    in Span<f32x3u> positions,
+    const StringView metaKind,
+    const StringView filePathText,
+    const Span<u32> indices,
+    const Span<MeshVertexRef> vertexRefs,
+    const Span<f32x3u> positions,
     mut Vector<MeshletTriangleData> outTriangles,
     mut Vector<MeshletTriangleCalculation> outTriangleCalculations,
     mut Vector<u32> outPositionTriangleOffsets,
@@ -274,12 +274,12 @@ b8 ValidateAndPrecomputeMeshletTriangleStreams(
 }
 
 void ClearMeshletFrontier(mut Vector<u32> inOutFrontier, mut Vector<u8> inOutInFrontier){
-    for(in u32 triangleIndex : inOutFrontier)
+    for(const u32 triangleIndex : inOutFrontier)
         inOutInFrontier[cast<usize>(triangleIndex)] = 0u;
     inOutFrontier.clear();
 }
 
-void RemoveMeshletFrontierCandidate(in usize frontierOffset, mut Vector<u32> inOutFrontier, mut Vector<u8> inOutInFrontier){
+void RemoveMeshletFrontierCandidate(const usize frontierOffset, mut Vector<u32> inOutFrontier, mut Vector<u8> inOutInFrontier){
     const u32 triangleIndex = inOutFrontier[frontierOffset];
     inOutInFrontier[cast<usize>(triangleIndex)] = 0u;
     inOutFrontier[frontierOffset] = inOutFrontier.back();
@@ -287,11 +287,11 @@ void RemoveMeshletFrontierCandidate(in usize frontierOffset, mut Vector<u32> inO
 }
 
 void AddMeshletTriangleNeighborsToFrontier(
-    in Span<MeshletTriangleData> triangles,
-    in Span<u32> positionTriangleOffsets,
-    in Span<u32> positionTriangles,
-    in Span<u8> visitedTriangles,
-    in u32 triangleIndex,
+    const Span<MeshletTriangleData> triangles,
+    const Span<u32> positionTriangleOffsets,
+    const Span<u32> positionTriangles,
+    const Span<u8> visitedTriangles,
+    const u32 triangleIndex,
     mut Vector<u32> inOutFrontier,
     mut Vector<u8> inOutInFrontier
 ){

@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunConsole(in ConsoleArguments arguments){
+i32 RunConsole(const ConsoleArguments arguments){
     String input;
     String output;
     String alphaText;
@@ -41,12 +41,12 @@ i32 RunConsole(in ConsoleArguments arguments){
         inputPaths.push_back(Path(input));
     else if(!cube.empty()){
         dimension = TexturePayloadDimension::TextureCube;
-        for(in String name : cube)
+        for(const String name : cube)
             inputPaths.push_back(Path(name));
     }
     else{
         dimension = TexturePayloadDimension::Texture3D;
-        for(in String name : volume)
+        for(const String name : volume)
             inputPaths.push_back(Path(name));
     }
 
@@ -60,7 +60,7 @@ i32 RunConsole(in ConsoleArguments arguments){
         if(alpha.mode == AlphaSourceMode::Image)
             alpha.path = Path(alphaText);
     }
-    for(in Path path : inputPaths){
+    for(const Path path : inputPaths){
         if(!ValidateTexConvInputImagePath(path, false))
             return s_TexConvExitFailure;
     }

@@ -11,7 +11,7 @@
 interface IStatisticsOutcome<StatisticsT>{
     usize counterCount()const;
     void accept(mut StatisticsT metadata)const;
-    void copyCounters(in Span<u32> counters, in StatisticsT metadata, mut StatisticsT latest)const;
+    void copyCounters(const Span<u32> counters, const StatisticsT metadata, mut StatisticsT latest)const;
 }
 
 class StatisticsReadbackSlot<StatisticsT>{
@@ -30,12 +30,12 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
     private Futex m_mutex;
     private u16 m_deviceGeneration;
 
-    public StatisticsReadbackState(in u16 deviceGeneration){
+    public StatisticsReadbackState(const u16 deviceGeneration){
         this.m_deviceGeneration = deviceGeneration;
         this.m_latest = StatisticsT();
     }
 
-    public void reset(in u16 deviceGeneration){
+    public void reset(const u16 deviceGeneration){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(this.m_generation == u64.max)
             this.m_generation = 0u;
@@ -47,7 +47,7 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
             this.m_slots[index] = StatisticsReadbackSlot<StatisticsT>();
     }
 
-    public StatisticsReservationKey reserve(in StatisticsT metadata){
+    public StatisticsReservationKey reserve(const StatisticsT metadata){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(this.m_deviceGeneration == 0u || this.m_generation == 0u || this.m_nextSequence == u64.max)
             return StatisticsReservationKey();
@@ -67,14 +67,14 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
         return StatisticsReservationKey();
     }
 
-    private b8 matches(in StatisticsReservationKey key)const{
+    private b8 matches(const StatisticsReservationKey key)const{
         if(!key.valid() || key.generation != this.m_generation || key.slot >= s_StatisticsReadbackSlotCount)
             return false;
-        in StatisticsReadbackSlot<StatisticsT> slot = this.m_slots[key.slot];
+        const StatisticsReadbackSlot<StatisticsT> slot = this.m_slots[key.slot];
         return slot.metadata.sequence == key.sequence && slot.metadata.generation == key.generation;
     }
 
-    public void discard(in StatisticsReservationKey key){
+    public void discard(const StatisticsReservationKey key){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(!this.matches(key))
             return;
@@ -83,11 +83,11 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
             this.m_slots[key.slot] = StatisticsReadbackSlot<StatisticsT>();
     }
 
-    public Expected<StatisticsPendingReadback> pending(in u32 index)const{
+    public Expected<StatisticsPendingReadback> pending(const u32 index)const{
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(index >= s_StatisticsReadbackSlotCount)
             return MakeUnexpected(Failure());
-        in StatisticsReadbackSlot<StatisticsT> slot = this.m_slots[index];
+        const StatisticsReadbackSlot<StatisticsT> slot = this.m_slots[index];
         const QueueSubmissionToken token = slot.metadata.acceptedToken;
         if(!slot.inFlight || !token.valid() || !token.hasPhysicalQueueIdentity() || token.deviceGeneration != this.m_deviceGeneration)
             return MakeUnexpected(Failure());
@@ -101,11 +101,11 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
         return this.m_latest;
     }
 
-    public void accept(in StatisticsReservationKey key, in QueueSubmissionToken token, in b8 hardwareReady){
+    public void accept(const StatisticsReservationKey key, const QueueSubmissionToken token, const b8 hardwareReady){
         this.accept(key, token, hardwareReady, OutcomeT());
     }
 
-    public void accept(in StatisticsReservationKey key, in QueueSubmissionToken token, in b8 hardwareReady, in OutcomeT outcome){
+    public void accept(const StatisticsReservationKey key, const QueueSubmissionToken token, const b8 hardwareReady, const OutcomeT outcome){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(!this.matches(key))
             return;
@@ -119,7 +119,7 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
         outcome.accept(slot.metadata);
     }
 
-    public void complete(in StatisticsReservationKey key, in QueueSubmissionToken token, in Span<u32> counters){
+    public void complete(const StatisticsReservationKey key, const QueueSubmissionToken token, const Span<u32> counters){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         if(!this.matches(key))
             return;
@@ -138,7 +138,7 @@ class StatisticsReadbackState<StatisticsT, OutcomeT : IStatisticsOutcome<Statist
 class StatisticsReservation<StatisticsT, OutcomeT : IStatisticsOutcome<StatisticsT>> : MoveOnly{
     private PlanReservation<Shared<StatisticsReadbackState<StatisticsT, OutcomeT>>, StatisticsReservationKey> m_lease;
 
-    public StatisticsReservation(in Shared<StatisticsReadbackState<StatisticsT, OutcomeT>> control, in StatisticsT metadata){
+    public StatisticsReservation(const Shared<StatisticsReadbackState<StatisticsT, OutcomeT>> control, const StatisticsT metadata){
         if(control.valid()){
             const StatisticsReservationKey key = control.deref().reserve(metadata);
             this.m_lease.adopt(control, key, key.valid());
@@ -155,11 +155,11 @@ class StatisticsReservation<StatisticsT, OutcomeT : IStatisticsOutcome<Statistic
 
     public void discard(){ this.m_lease.discard(); }
 
-    public void acceptReservation(in QueueSubmissionToken token, in b8 hardwareReady){
+    public void acceptReservation(const QueueSubmissionToken token, const b8 hardwareReady){
         this.acceptReservation(token, hardwareReady, OutcomeT());
     }
 
-    public void acceptReservation(in QueueSubmissionToken token, in b8 hardwareReady, in OutcomeT outcome){
+    public void acceptReservation(const QueueSubmissionToken token, const b8 hardwareReady, const OutcomeT outcome){
         if(this.m_lease.valid()){
             const Shared<StatisticsReadbackState<StatisticsT, OutcomeT>> control = this.m_lease.control();
             control.deref().accept(this.m_lease.plan(), token, hardwareReady, outcome);

@@ -22,23 +22,23 @@ class NwbBxdfSurface{
 }
 
 interface INwbDeferredBxdf{
-    VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const;
+    VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const;
 }
 
-u32 NwbDeferredSceneLightCount(in DeferredBindlessResourceSlots resources){
+u32 NwbDeferredSceneLightCount(const DeferredBindlessResourceSlots resources){
     return NwbSceneLightCount(resources.sceneShading);
 }
 
-NwbSceneLight NwbDeferredSceneLight(in DeferredBindlessResourceSlots resources, in u32 lightIndex){
+NwbSceneLight NwbDeferredSceneLight(const DeferredBindlessResourceSlots resources, const u32 lightIndex){
     return resources.lightList[lightIndex];
 }
 
 #ifndef NWB_DEFERRED_CUSTOM_PROBES
-VectorHalf NwbDeferredBxdfLightTransmittance(in DeferredBindlessResourceSlots resources, in i32x2u pixel, in u32 lightIndex){
+VectorHalf NwbDeferredBxdfLightTransmittance(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const u32 lightIndex){
     return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 }
 
-VectorHalf NwbDeferredBxdfCausticIrradiance(in DeferredBindlessResourceSlots resources, in i32x2u pixel){
+VectorHalf NwbDeferredBxdfCausticIrradiance(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
     return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
 }
 #endif

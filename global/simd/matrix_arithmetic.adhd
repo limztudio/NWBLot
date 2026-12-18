@@ -2,25 +2,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 MatrixDoubleIsInfinite(in MatrixDouble a0);
+extern b8 MatrixDoubleIsInfinite(const MatrixDouble a0);
 
-extern b8 MatrixDoubleIsNaN(in MatrixDouble a0);
+extern b8 MatrixDoubleIsNaN(const MatrixDouble a0);
 
-extern MatrixDouble MatrixDoubleMultiply(in MatrixDouble a0, in MatrixDouble a1);
+extern MatrixDouble MatrixDoubleMultiply(const MatrixDouble a0, const MatrixDouble a1);
 
-extern MatrixDouble MatrixDoubleMultiplyTranspose(in MatrixDouble a0, in MatrixDouble a1);
+extern MatrixDouble MatrixDoubleMultiplyTranspose(const MatrixDouble a0, const MatrixDouble a1);
 
-extern MatrixDouble MatrixDoubleTranspose(in MatrixDouble a0);
+extern MatrixDouble MatrixDoubleTranspose(const MatrixDouble a0);
 
-extern b8 MatrixIsInfinite(in MatrixSingle a0);
+extern b8 MatrixIsInfinite(const MatrixSingle a0);
 
-extern b8 MatrixIsNaN(in MatrixSingle a0);
+extern b8 MatrixIsNaN(const MatrixSingle a0);
 
-extern MatrixSingle MatrixMultiply(in MatrixSingle a0, in MatrixSingle a1);
+extern MatrixSingle MatrixMultiply(const MatrixSingle a0, const MatrixSingle a1);
 
-extern MatrixSingle MatrixMultiplyTranspose(in MatrixSingle a0, in MatrixSingle a1);
+extern MatrixSingle MatrixMultiplyTranspose(const MatrixSingle a0, const MatrixSingle a1);
 
-extern MatrixSingle MatrixTranspose(in MatrixSingle a0);
+extern MatrixSingle MatrixTranspose(const MatrixSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

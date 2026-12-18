@@ -10,17 +10,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasSkinnedModelStreams(in b8 hasMeshSkin, in b8 hasSkeletonJoints, in b8 hasInverseBindMatrices){
+b8 HasSkinnedModelStreams(const b8 hasMeshSkin, const b8 hasSkeletonJoints, const b8 hasInverseBindMatrices){
     return hasMeshSkin || hasSkeletonJoints || hasInverseBindMatrices;
 }
 
-StringView ResolveEffectiveVirtualRoot(in StringView trimmedVirtualRoot){
+StringView ResolveEffectiveVirtualRoot(const StringView trimmedVirtualRoot){
     if(trimmedVirtualRoot.empty())
         return s_DefaultVirtualRootText;
     return trimmedVirtualRoot;
 }
 
-String BuildFbxVirtualBasePath(in StringView genericNoExtPath, in StringView filenameNoExt, in StringView virtualRoot){
+String BuildFbxVirtualBasePath(const StringView genericNoExtPath, const StringView filenameNoExt, const StringView virtualRoot){
     const StringView trimmedVirtualRoot = TrimView(virtualRoot);
     String relativeText;
     relativeText.reserve(genericNoExtPath.size());
@@ -67,7 +67,7 @@ String BuildFbxVirtualBasePath(in StringView genericNoExtPath, in StringView fil
     return virtualPath;
 }
 
-String BuildFbxSplitAssetName(in StringView virtualBase, in StringView suffix){
+String BuildFbxSplitAssetName(const StringView virtualBase, const StringView suffix){
     String name;
     name.reserve(virtualBase.size() + suffix.size());
     name.assign(virtualBase);
@@ -75,7 +75,7 @@ String BuildFbxSplitAssetName(in StringView virtualBase, in StringView suffix){
     return name;
 }
 
-b8 WriteNwbTextFile(in Path outputPath, in StringView assetKind, in StringView text){
+b8 WriteNwbTextFile(const Path outputPath, const StringView assetKind, const StringView text){
     const Path parentPath = outputPath.parentPath();
     if(!parentPath.empty()){
         const auto created = EnsureDirectories(parentPath);
@@ -97,7 +97,7 @@ b8 WriteNwbTextFile(in Path outputPath, in StringView assetKind, in StringView t
     return true;
 }
 
-b8 AppendSkeletonBodyToString(in StringView variableName, in Span<UfbxNode> joints, in Span<JointMatrix> bindPoseMatrices, mut String out){
+b8 AppendSkeletonBodyToString(const StringView variableName, const Span<UfbxNode> joints, const Span<JointMatrix> bindPoseMatrices, mut String out){
     out.append(variableName);
     out.append(".joints = [\n");
     Vector<String> jointNames;
@@ -126,9 +126,9 @@ b8 AppendSkeletonBodyToString(in StringView variableName, in Span<UfbxNode> join
     return true;
 }
 
-void AppendSkinBodyToString(in StringView variableName, in StringView meshName, in StringView skeletonName, in Span<MeshSkinInfluence> influences, in Span<JointMatrix> inverseBindMatrices, in b8 quoteReferences, mut String out){
+void AppendSkinBodyToString(const StringView variableName, const StringView meshName, const StringView skeletonName, const Span<MeshSkinInfluence> influences, const Span<JointMatrix> inverseBindMatrices, const b8 quoteReferences, mut String out){
     AppendSkinAssetHeaderAndInfluencesText(variableName, meshName, skeletonName, influences, quoteReferences, out);
-    for(in JointMatrix matrix : inverseBindMatrices){
+    for(const JointMatrix matrix : inverseBindMatrices){
         out.append("    ");
         const MatrixSingle rows = MatrixSingle(matrix);
         AppendJointMatrixRowsText(Vec4(rows[0u]), Vec4(rows[1u]), Vec4(rows[2u]), "    ", out);
@@ -137,7 +137,7 @@ void AppendSkinBodyToString(in StringView variableName, in StringView meshName, 
     out.append(s_FormatListCloseText);
 }
 
-b8 WriteMeshAsset(in Path outputPath, in SourceMeshStreams mesh){
+b8 WriteMeshAsset(const Path outputPath, const SourceMeshStreams mesh){
     if(!ValidatePlainMeshSourceSkin(CountSourceMeshStreams(mesh), mesh.vertexRefs, mesh.indices))
         return false;
 
@@ -153,7 +153,7 @@ b8 WriteMeshAsset(in Path outputPath, in SourceMeshStreams mesh){
     return WriteNwbTextFile(outputPath, s_MeshAssetTypeText, doc);
 }
 
-b8 WriteSkeletonAsset(in Path outputPath, in Span<UfbxNode> joints, in Span<JointMatrix> bindPoseMatrices){
+b8 WriteSkeletonAsset(const Path outputPath, const Span<UfbxNode> joints, const Span<JointMatrix> bindPoseMatrices){
     String doc;
     doc.reserve(256u + joints.size() * 192u);
     doc.append("skeleton asset;\n\n");
@@ -162,7 +162,7 @@ b8 WriteSkeletonAsset(in Path outputPath, in Span<UfbxNode> joints, in Span<Join
     return WriteNwbTextFile(outputPath, s_SkeletonAssetTypeText, doc);
 }
 
-b8 WriteSkinAsset(in Path outputPath, in StringView meshName, in StringView skeletonName, in Span<MeshSkinInfluence> influences, in Span<JointMatrix> inverseBindMatrices){
+b8 WriteSkinAsset(const Path outputPath, const StringView meshName, const StringView skeletonName, const Span<MeshSkinInfluence> influences, const Span<JointMatrix> inverseBindMatrices){
     if(influences.empty()){
         error("Failed to write NWB skin: no skin influences were produced");
         return false;
@@ -175,7 +175,7 @@ b8 WriteSkinAsset(in Path outputPath, in StringView meshName, in StringView skel
     return WriteNwbTextFile(outputPath, s_SkinAssetTypeText, doc);
 }
 
-b8 WriteModelAsset(in Path outputPath, in StringView meshName, in Optional<StringView> skinName, in Optional<StringView> skeletonName){
+b8 WriteModelAsset(const Path outputPath, const StringView meshName, const Optional<StringView> skinName, const Optional<StringView> skeletonName){
     const b8 hasSkeletonAndSkin = skinName.has_value() && skeletonName.has_value();
     StringView skin = "";
     StringView skeleton = "";
@@ -192,7 +192,7 @@ b8 WriteModelAsset(in Path outputPath, in StringView meshName, in Optional<Strin
     return WriteNwbTextFile(outputPath, s_ModelAssetTypeText, doc);
 }
 
-b8 WriteAssetBunch(in Path outputPath, in SourceMeshStreams mesh, in Optional<StringView> skinName, in Optional<StringView> skeletonName, in Span<UfbxNode> skeletonJoints, in Span<JointMatrix> skeletonBindPoseMatrices, in Span<MeshSkinInfluence> skinInfluences, in Span<JointMatrix> inverseBindMatrices){
+b8 WriteAssetBunch(const Path outputPath, const SourceMeshStreams mesh, const Optional<StringView> skinName, const Optional<StringView> skeletonName, const Span<UfbxNode> skeletonJoints, const Span<JointMatrix> skeletonBindPoseMatrices, const Span<MeshSkinInfluence> skinInfluences, const Span<JointMatrix> inverseBindMatrices){
     String doc;
     doc.reserve(1024u + mesh.vertexRefs.size() * 48u + mesh.indices.size() * 8u);
     doc.append("mesh mesh;\n\n");
@@ -225,7 +225,7 @@ b8 WriteAssetBunch(in Path outputPath, in SourceMeshStreams mesh, in Optional<St
     return WriteNwbTextFile(outputPath, s_AssetBunchDisplayName, doc);
 }
 
-String BuildVirtualBasePath(in Path outputPath, in StringView virtualRoot){
+String BuildVirtualBasePath(const Path outputPath, const StringView virtualRoot){
     Path noExtension = outputPath;
     noExtension.replaceExtension();
     const String path = PathToGenericString(noExtension);
@@ -233,7 +233,7 @@ String BuildVirtualBasePath(in Path outputPath, in StringView virtualRoot){
     return BuildFbxVirtualBasePath(path, filename, virtualRoot);
 }
 
-b8 WriteNwbAsset(in Path outputPath, in SourceMeshStreams mesh, in StringView assetTypeText, in StringView virtualRoot, in b8 separateAssets, in Span<UfbxNode> skeletonJoints, in Span<JointMatrix> skeletonBindPoseMatrices, in Span<JointMatrix> inverseBindMatrices){
+b8 WriteNwbAsset(const Path outputPath, const SourceMeshStreams mesh, const StringView assetTypeText, const StringView virtualRoot, const b8 separateAssets, const Span<UfbxNode> skeletonJoints, const Span<JointMatrix> skeletonBindPoseMatrices, const Span<JointMatrix> inverseBindMatrices){
 
     const auto assetTypeResult = ParseAssetTypeText(assetTypeText);
     if(!assetTypeResult.has_value()){
@@ -279,12 +279,12 @@ b8 WriteNwbAsset(in Path outputPath, in SourceMeshStreams mesh, in StringView as
     auto skeletonResult = BuildSkeletonOutputData(skeletonJoints, skeletonBindPoseMatrices, inverseBindMatrices);
     if(!skeletonResult.has_value())
         return false;
-    in SkeletonOutputData skeletonOutput = skeletonResult.value();
+    const SkeletonOutputData skeletonOutput = skeletonResult.value();
 
     auto alignedMesh = BuildPositionAlignedSkinnedMesh(mesh);
     if(!alignedMesh.has_value())
         return false;
-    in SourceMeshStreams splitMesh = alignedMesh.value().mesh;
+    const SourceMeshStreams splitMesh = alignedMesh.value().mesh;
     mut Vector<MeshSkinInfluence> positionSkin = alignedMesh.value().skin;
     for(mut MeshSkinInfluence influence : positionSkin){
         if(!RemapSkinInfluence(skeletonOutput.oldToNewJointIndices, influence))

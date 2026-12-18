@@ -25,7 +25,7 @@ extern void InstallRuntimeRegistry();
 extern Expected<b8, DefaultFileLoadFailure> LoadDefaultFile();
 
 [cpp_name("::NWB::Core::Common::NameSymbols::LoadFromMemory")]
-extern b8 LoadFromMemory(in StringView a0, mut auto a1);
+extern b8 LoadFromMemory(const StringView a0, mut auto a1);
 
 [cpp_name("::NWB::Core::Common::NameSymbols::Serialize")]
 extern Expected<void> Serialize(mut String a0);

@@ -14,7 +14,7 @@ extern class DecimalDigits;
 
 [cpp_name("::NWB::Tests::GlobalCases::WideOverflowBuffer")]
 extern class WideOverflowBuffer{
-    mut WideChar operator[](in usize index);
+    mut WideChar operator[](const usize index);
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::NarrowChar")]
@@ -26,7 +26,7 @@ extern class WideChar;
 [cpp_name("::NWB::Tests::GlobalCases::WideCompact")]
 extern class WideCompact{
     b8 empty()const;
-    b8 assign(in WideStringView value);
+    b8 assign(const WideStringView value);
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::s_WideLimit")]
@@ -50,29 +50,29 @@ extern class CaseCleanup{
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::GuardCleanup")]
-extern CaseCleanup GuardCleanup(in auto action);
+extern CaseCleanup GuardCleanup(const auto action);
 
 [cpp_name("::FormatDecimal")]
-extern StringView FormatTestDecimal(in usize value, mut auto buffer);
+extern StringView FormatTestDecimal(const usize value, mut auto buffer);
 
 
 [cpp_name("::AppendFixedBuffer")]
-extern void AppendTestBuffer(mut auto buffer, in StringView text);
+extern void AppendTestBuffer(mut auto buffer, const StringView text);
 
 [cpp_name("::NWB::Tests::GlobalCases::WidePrefix")]
-extern WideStringView WidePrefix(in auto buffer, in usize length);
+extern WideStringView WidePrefix(const auto buffer, const usize length);
 
 [cpp_name("::CountBareLineFeeds<wchar>")]
-extern usize CountWideLineFeeds(in WideStringView text);
+extern usize CountWideLineFeeds(const WideStringView text);
 
 [cpp_name("::NWB::Tests::GlobalCases::ExpandWideLines")]
-extern usize ExpandWideLines(in WideStringView text, mut auto buffer);
+extern usize ExpandWideLines(const WideStringView text, mut auto buffer);
 
 [cpp_name("::NWB::Tests::GlobalCases::s_AbsentText")]
 extern const NullableFormat s_AbsentText;
 
 [cpp_name("::SafeStringView")]
-extern StringView SafeNullableText(in NullableFormat text);
+extern StringView SafeNullableText(const NullableFormat text);
 
 [cpp_name("::NWB::Tests::GlobalCases::ReplacementOffset")]
 extern class ReplacementOffset;
@@ -86,13 +86,13 @@ extern class PointerFallbackProbe{
 extern void ApplyEdits(mut auto edits, mut String text);
 
 [cpp_name("::NWB::Tests::GlobalCases::HashText")]
-extern usize HashText<T>(in auto text);
+extern usize HashText<T>(const auto text);
 
 [cpp_name("::NWB::Tests::GlobalCases::EqualText")]
-extern b8 EqualTestText(in String text, in StringView view);
+extern b8 EqualTestText(const String text, const StringView view);
 
 [cpp_name("::NWB::Tests::GlobalCases::TextBytes")]
-extern Span<u8> TextBytes(in StringView text);
+extern Span<u8> TextBytes(const StringView text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -16,7 +16,7 @@ const u32 s_UiAdvancedLayoutQuietNaNF32Bits = 0x7fc00000u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-LayoutNodeDesc MakeAdvLayoutBox(in LayoutDirection direction, in LayoutSize width, in LayoutSize height){
+LayoutNodeDesc MakeAdvLayoutBox(const LayoutDirection direction, const LayoutSize width, const LayoutSize height){
     LayoutNodeDesc description;
     description.direction = direction;
     description.width = width;
@@ -24,7 +24,7 @@ LayoutNodeDesc MakeAdvLayoutBox(in LayoutDirection direction, in LayoutSize widt
     return description;
 }
 
-LayoutNodeDesc MakeAdvFixedLeaf(in f32 width, in f32 height){
+LayoutNodeDesc MakeAdvFixedLeaf(const f32 width, const f32 height){
     return MakeAdvLayoutBox(
         LayoutDirection::Leaf,
         LayoutSize(LayoutSizePolicy::Fixed, width),
@@ -49,7 +49,7 @@ void VerifyUiAdvancedLayoutTests_MinMaxConstraintsStretchRedistributionMarginAnd
     invalidDescriptions[9u].gridRowSpan = 0u;
     invalidDescriptions[10u].alignItems = bit_cast<LayoutAlign>(u8(99u));
     invalidDescriptions[11u].justifyContent = bit_cast<LayoutJustify>(u8(99u));
-    for(in LayoutNodeDesc bad : invalidDescriptions){
+    for(const LayoutNodeDesc bad : invalidDescriptions){
         tree.reset();
         EXPECT_FALSE(tree.addNode(s_LayoutNoParent, bad).has_value());
     }

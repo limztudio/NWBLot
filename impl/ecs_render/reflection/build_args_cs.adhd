@@ -16,7 +16,7 @@
 [shader_define("NWB_RT_CSG_ENABLED", "0", "1"), shader_define("NWB_REFLECTION_OPTICAL_ARGS", "0", "1", "2", "3", "4")]
 class ReflectionBuildArgsPipeline{
     [numthreads(1)]
-    public void compute(in GpuConstant<ReflectionFrameParameters> frameParameters){
+    public void compute(const GpuConstant<ReflectionFrameParameters> frameParameters){
         const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
         const GpuRWRawBuffer counters = NwbReflectionCounters(frameParameters);
         GpuRWRawBuffer argsBuffer = params.args;

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReconcileComboState(mut ComboState state, in IListDataSource source){
+b8 ReconcileComboState(mut ComboState state, const IListDataSource source){
     const u64 inputGeneration = state.m_inputGeneration;
     const u64 generation = source.instanceGeneration();
     const u64 revision = source.revision();
@@ -38,7 +38,7 @@ b8 ReconcileComboState(mut ComboState state, in IListDataSource source){
     return true;
 }
 
-b8 CommitComboSelection(mut ComboState state, in IListDataSource source, in u64 key){
+b8 CommitComboSelection(mut ComboState state, const IListDataSource source, const u64 key){
     if(!state.m_popup.isOpen() || key == 0u)
         return false;
     const u64 inputGeneration = state.m_inputGeneration;

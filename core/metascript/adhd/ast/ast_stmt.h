@@ -218,10 +218,11 @@ struct Stmt{
     b8 gpuForIsRange = false;
     b8 gpuForIsIndirect = false;
     b8 gpuForRangeArgMerged = false;
-    ParamPassingMode::Enum gpuForRangeElemMode = ParamPassingMode::In;
+    ParamPassingMode::Enum gpuForRangeElemMode = ParamPassingMode::Const;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
     b8 isSynthesizedAxisDecl = false;
+    b8 isExplicitBorrow = false;
     Expr* gpuCpuThresholdExpr = nullptr;
     Expr* gpuShaderVariantExpr = nullptr;
     Expr* gpuForIndirectBuf = nullptr;

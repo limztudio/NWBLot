@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, in f32 dt, in PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode){
+b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, const f32 dt, const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode){
     if(!IsPositivePhysicsTimeStep(dt))
         return false;
     if(world.m_bulletBodyCount == 0u)
@@ -38,7 +38,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             const u32 bId = this.m_residentSlotToBodyIdScratch[resSlot];
             if(bId >= world.m_bodies.size())
                 continue;
-            in Body body = world.m_bodies[bId];
+            const Body body = world.m_bodies[bId];
             if(!body.alive || body.type != BodyType::Dynamic || (body.flags & bulletBit) == 0u)
                 continue;
             this.m_toiBulletAwakeIndicesScratch.push_back(resSlot);
@@ -114,7 +114,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
             this.m_resBulletShapeIdxScratch.clear();
             for(usize shIdx = 0u; shIdx < this.m_cachedAwakeShapes.size(); ++shIdx){
-                in GpuPhysicsShapeProxy sh = this.m_cachedAwakeShapes[shIdx];
+                const GpuPhysicsShapeProxy sh = this.m_cachedAwakeShapes[shIdx];
                 if((sh.bodyIndexTypeShape.w & s_GpuShapeFlagSensor) != 0u)
                     continue;
                 const u32 sType = sh.bodyIndexTypeShape.y;
@@ -163,8 +163,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 f32 boundExt = s_MaxAabbMargin;
                 const u32 bId = this.m_residentSlotToBodyIdScratch[slot];
                 if(bId < world.m_bodies.size()){
-                    in Body b = world.m_bodies[bId];
-                    in BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+                    const Body b = world.m_bodies[bId];
+                    const BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
                     rotR = this.computeBodyMaxRadiusForToi(world, b, sim.localCenter());
                     boundExt = Max(sim.maxExtent(), rotR) + s_MaxAabbMargin;
                 }
@@ -444,7 +444,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             readBatchPrefix = readBatchPrefixRes.value();
 
         const Expected<QueueSubmissionToken> fbReadToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[mut this, mut device, in resCount, in readDirtyBody, in hasPrevPoseGpu, in readBatchPrefix](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            lambda[mut this, mut device, const resCount, const readDirtyBody, const hasPrevPoseGpu, const readBatchPrefix](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 Vector<GpuExternalCompletionId> extWaits;
                 if(!this.importPhysicsExternalWaits(readBatchPrefix, Span<QueueSubmissionToken>(), device, graph, extWaits))
                     return MakeUnexpected(Failure());
@@ -472,7 +472,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                         appliedExt = true;
                     }
                     GpuTaskLifecycleHooks boHooks;
-                    boHooks.setAccepted(lambda[mut this](in QueueSubmissionToken tok) -> void{
+                    boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{
                         this.m_bodyOutReadback.attachToken(tok);
                     });
                     boHooks.setDiscarded(lambda[mut this]() -> void{
@@ -519,7 +519,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                         appliedExt = true;
                     }
                     GpuTaskLifecycleHooks prevHooks;
-                    prevHooks.setAccepted(lambda[mut this](in QueueSubmissionToken tok) -> void{
+                    prevHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{
                         this.m_resPrevPoseReadback.attachToken(tok);
                     });
                     prevHooks.setDiscarded(lambda[mut this]() -> void{
@@ -594,7 +594,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     resQ1.resize(resCount);
     resC0.resize(resCount);
     resQ0.resize(resCount);
-    in SolverSet awakeSetRef = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSetRef = world.m_solverSets[s_AwakeSetIndex];
     for(u32 slot = 0u; slot < resCount; ++slot){
         const u32 bId = this.m_residentSlotToBodyIdScratch[slot];
         VectorSingle c1(0.0f);
@@ -602,16 +602,16 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         VectorSingle v1(0.0f);
         VectorSingle w1(0.0f);
         if(this.m_gpuResidentDirtyCpu && slot < this.m_outBodiesScratch.size()){
-            in GpuPhysicsBodyOut bo = this.m_outBodiesScratch[slot];
+            const GpuPhysicsBodyOut bo = this.m_outBodiesScratch[slot];
             c1 = VectorSingle(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
             q1 = SafeNormalizeQuat(VectorSingle(bo.rotation));
             v1 = VectorSingle(bo.linearVelocity.x, bo.linearVelocity.y, bo.linearVelocity.z, 0.0f);
             w1 = VectorSingle(bo.angularVelocityPad.x, bo.angularVelocityPad.y, bo.angularVelocityPad.z, 0.0f);
         }
         else if(bId < world.m_bodies.size()){
-            in Body bRef = world.m_bodies[bId];
-            in BodySim simR = world.m_solverSets[bRef.setIndex].sims[bRef.localIndex];
-            in BodyState stR = awakeSetRef.states[bRef.localIndex];
+            const Body bRef = world.m_bodies[bId];
+            const BodySim simR = world.m_solverSets[bRef.setIndex].sims[bRef.localIndex];
+            const BodyState stR = awakeSetRef.states[bRef.localIndex];
             c1 = simR.center();
             q1 = SafeNormalizeQuat(VectorSingle(simR.transform.rotation));
             v1 = VectorSingle(stR.linearVelocity, 0.0f);
@@ -640,7 +640,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
     world.ensureCpuBroadphaseSynced();
     const VectorSingle sweepPad(s_SpeculativeDistance, s_SpeculativeDistance, s_SpeculativeDistance, 0.0f);
-    in PhysicsWorld worldRef = world;
+    const borrow PhysicsWorld worldRef = world;
 
     this.m_toiFallbackResTreeScratch.clear();
     for(u32 slotB = 0u; slotB < resCount; ++slotB){
@@ -649,10 +649,10 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         const u32 bodyIdB = this.m_residentSlotToBodyIdScratch[slotB];
         if(bodyIdB >= world.m_bodies.size())
             continue;
-        in Body bodyB = world.m_bodies[bodyIdB];
+        const Body bodyB = world.m_bodies[bodyIdB];
         if(!bodyB.alive)
             continue;
-        in BodySim simB = world.m_solverSets[bodyB.setIndex].sims[bodyB.localIndex];
+        const BodySim simB = world.m_solverSets[bodyB.setIndex].sims[bodyB.localIndex];
         const VectorSingle extB(simB.maxExtent() + s_MaxAabbMargin);
         const VectorSingle minB = Min(VectorSingle(resC0[slotB], 0.0f), VectorSingle(resC1[slotB], 0.0f)) - extB;
         const VectorSingle maxB = Max(VectorSingle(resC0[slotB], 0.0f), VectorSingle(resC1[slotB], 0.0f)) + extB;
@@ -663,8 +663,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     for(usize bi = 0u; bi < bulletCount; ++bi){
         const u32 resSlotA = this.m_toiBulletAwakeIndicesScratch[bi];
         const u32 bodyIdA = this.m_toiBulletBodyIdsScratch[bi];
-        in Body bodyA = world.m_bodies[bodyIdA];
-        in BodySim simA = world.m_solverSets[bodyA.setIndex].sims[bodyA.localIndex];
+        const borrow Body bodyA = world.m_bodies[bodyIdA];
+        const BodySim simA = world.m_solverSets[bodyA.setIndex].sims[bodyA.localIndex];
         const VectorSingle c0A(resC0[resSlotA], 0.0f);
         const VectorSingle q0A(resQ0[resSlotA]);
         const VectorSingle c1A(resC1[resSlotA], 0.0f);
@@ -687,7 +687,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         u32 shapeCheckIdx = bodyA.headShapeId;
         b8 hasCollider = false;
         while(shapeCheckIdx != s_NullIndex){
-            in Shape sA = world.m_shapes[shapeCheckIdx];
+            const Shape sA = world.m_shapes[shapeCheckIdx];
             if(sA.alive() && !sA.isSensor() && IsGpuBulletToiSupportedShape(sA, world.m_hullShapes) && sA.type != ShapeType::Mesh && sA.type != ShapeType::Heightfield && sA.type != ShapeType::Plane){
                 const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(sA);
                 bodyQueryMask |= broadFilter.queryMask;
@@ -720,7 +720,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 bodyQueryMask,
                 bodyQueryLayerMask,
                 s_TreeNodeHasNonSensor,
-                lambda[in worldRef, in bi, in bodyIdA, in bodyA, in skipAwake, mut pairBulletIdx, mut pairShapeA, mut pairShapeB, mut requiresFallback](in u32 proxyId, in u32 shapeIdxB) -> b8{
+                lambda[const worldRef, const bi, const bodyIdA, const bodyA, const skipAwake, mut pairBulletIdx, mut pairShapeA, mut pairShapeB, mut requiresFallback](const u32 proxyId, const u32 shapeIdxB) -> b8{
                     return CollectGpuBulletToiCandidatePairs(worldRef, bi, bodyIdA, bodyA, shapeIdxB, skipAwake, pairBulletIdx, pairShapeA, pairShapeB, requiresFallback);
                 });
         }
@@ -731,18 +731,18 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 u64.max,
                 u32.max,
                 0u,
-                lambda[in worldRef, in resSlotToBodyIdSpan, in resSlotA, in bi, in bodyIdA, in bodyA, mut pairBulletIdx, mut pairShapeA, mut pairShapeB, mut requiresFallback](in u32 proxyId, in u32 slotB) -> b8{
+                lambda[const worldRef, const resSlotToBodyIdSpan, const resSlotA, const bi, const bodyIdA, const bodyA, mut pairBulletIdx, mut pairShapeA, mut pairShapeB, mut requiresFallback](const u32 proxyId, const u32 slotB) -> b8{
                     if(slotB == resSlotA || cast<usize>(slotB) >= resSlotToBodyIdSpan.size())
                         return true;
                     const u32 bodyIdB = resSlotToBodyIdSpan[slotB];
                     if(bodyIdB == bodyIdA || bodyIdB >= worldRef.m_bodies.size())
                         return true;
-                    in Body bodyB = worldRef.m_bodies[bodyIdB];
+                    const Body bodyB = worldRef.m_bodies[bodyIdB];
                     if(!bodyB.alive)
                         return true;
                     u32 shapeBIdx = bodyB.headShapeId;
                     while(shapeBIdx != s_NullIndex){
-                        in Shape sB = worldRef.m_shapes[shapeBIdx];
+                        const Shape sB = worldRef.m_shapes[shapeBIdx];
                         const u32 nextB = sB.nextShapeId;
                         if(sB.alive() && !sB.isSensor()){
                             if(!CollectGpuBulletToiCandidatePairs(worldRef, bi, bodyIdA, bodyA, shapeBIdx, false, pairBulletIdx, pairShapeA, pairShapeB, requiresFallback))
@@ -874,32 +874,32 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             mut this,
             mut graphics,
             mut device,
-            in batchPrefix,
-            in toiParams,
-            in sweepsSpan,
-            in toiShapesSpan,
-            in toiPairsSpan,
-            in hullUpOff,
-            in nodeUpOff,
-            in triUpOff,
-            in uploadHulls,
-            in uploadNodes,
-            in uploadTris,
-            in needUploadShapeMats,
-            in hasPrevPoseGpu,
-            in bulletMetaCount,
-            in resCount,
-            in awakeBodyOff,
-            in fbMaxEvents,
-            in dt,
-            in restThresh,
-            in hitEventThresh,
-            in fbPrepCounters,
-            in fbEventRing,
-            in prevPosesFb,
-            in syncFbPosesValid,
-            in wantSyncBodyOut,
-            in wantAsyncBodyOut,
+            const batchPrefix,
+            const toiParams,
+            const sweepsSpan,
+            const toiShapesSpan,
+            const toiPairsSpan,
+            const hullUpOff,
+            const nodeUpOff,
+            const triUpOff,
+            const uploadHulls,
+            const uploadNodes,
+            const uploadTris,
+            const needUploadShapeMats,
+            const hasPrevPoseGpu,
+            const bulletMetaCount,
+            const resCount,
+            const awakeBodyOff,
+            const fbMaxEvents,
+            const dt,
+            const restThresh,
+            const hitEventThresh,
+            const fbPrepCounters,
+            const fbEventRing,
+            const prevPosesFb,
+            const syncFbPosesValid,
+            const wantSyncBodyOut,
+            const wantAsyncBodyOut,
             mut copiedFbEvents,
             mut copiedFbBodyOut,
             mut copiedFbAsyncBodyOut,
@@ -1013,30 +1013,30 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             computePass.setRequiresPrimaryGraphicsQueue(false);
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
                 lambda[
-                    in toiParams,
-                    in bulletMetaCount,
-                    in resCount,
-                    in fbMaxEvents,
-                    in dt,
-                    in restThresh,
-                    in hitEventThresh,
-                    in bodySimsH,
-                    in bodyStatesH,
-                    in bodyOutsH,
-                    in toiManifoldsH,
-                    in bulletMetasH,
-                    in shapeMatsH,
-                    in toiShapesH,
-                    in fbPrepCounters,
-                    in fbEventRing,
-                    in claimsH,
-                    in toiCountersH,
-                    in toiCountersRwH,
-                    in prevPosesFb,
-                    in syncFbPosesValid,
-                    in bodyPosesH,
-                    in awakeBodyOff
-                ](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+                    const toiParams,
+                    const bulletMetaCount,
+                    const resCount,
+                    const fbMaxEvents,
+                    const dt,
+                    const restThresh,
+                    const hitEventThresh,
+                    const bodySimsH,
+                    const bodyStatesH,
+                    const bodyOutsH,
+                    const toiManifoldsH,
+                    const bulletMetasH,
+                    const shapeMatsH,
+                    const toiShapesH,
+                    const fbPrepCounters,
+                    const fbEventRing,
+                    const claimsH,
+                    const toiCountersH,
+                    const toiCountersRwH,
+                    const prevPosesFb,
+                    const syncFbPosesValid,
+                    const bodyPosesH,
+                    const awakeBodyOff
+                ](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{
                     if(!RecordGpuBulletToiCompute(ctx, toiParams))
                         return false;
                     if(!DispatchResidentToiResolvePasses(
@@ -1095,17 +1095,17 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                     return MakeUnexpected(Failure());
                 const u32 slotIdx = slotOpt.value();
                 GpuTaskLifecycleHooks counterHooks;
-                counterHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken acceptedTok) -> void{
+                counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
                     this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, acceptedTok);
                 });
-                counterHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+                counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                     this.m_resEventReadbackRing.discardSlot(slotIdx);
                 });
                 GpuTaskLifecycleHooks eventHooks;
-                eventHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken acceptedTok) -> void{
+                eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
                     this.m_resEventReadbackRing.acceptEventSlot(slotIdx, acceptedTok);
                 });
-                eventHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+                eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                     this.m_resEventReadbackRing.discardSlot(slotIdx);
                 });
                 GpuTaskId rbLast;
@@ -1157,7 +1157,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                     .setDependency(chainDep)
                 ;
                 GpuTaskLifecycleHooks boHooks;
-                boHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedTok) -> void{
+                boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken acceptedTok) -> void{
                     this.m_bodyOutReadback.attachToken(acceptedTok);
                 });
                 boHooks.setDiscarded(lambda[mut this]() -> void{
@@ -1205,10 +1205,10 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 }
                 const u32 slotIdx = slotOpt.value();
                 GpuTaskLifecycleHooks asyncBoHooks;
-                asyncBoHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken acceptedTok) -> void{
+                asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
                     this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, acceptedTok);
                 });
-                asyncBoHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+                asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                     this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx);
                 });
                 GpuTaskId asyncBoTask;

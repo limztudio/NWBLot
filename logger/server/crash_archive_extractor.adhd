@@ -13,7 +13,7 @@ class ParsedCrashArchiveFileHeader{
     public usize fileSize = 0u;
 }
 
-Expected<ParsedCrashArchiveFileHeader> ParseCrashArchiveFileHeaderBody(in StringView line, in StringView prefix){
+Expected<ParsedCrashArchiveFileHeader> ParseCrashArchiveFileHeaderBody(const StringView line, const StringView prefix){
     if(line.size() <= prefix.size() || !line.starts_with(prefix))
         return MakeUnexpected(Failure());
 
@@ -39,13 +39,13 @@ Expected<ParsedCrashArchiveFileHeader> ParseCrashArchiveFileHeaderBody(in String
     return header;
 }
 
-b8 IsCrashArchivePayloadWithinBounds(in usize archiveByteCount, in usize cursor, in usize fileSize){
+b8 IsCrashArchivePayloadWithinBounds(const usize archiveByteCount, const usize cursor, const usize fileSize){
     if(cursor > archiveByteCount)
         return false;
     return fileSize <= archiveByteCount - cursor;
 }
 
-b8 IsValidCrashArchiveFooter(in StringView separator, in StringView endMarker, in StringView expectedEndMarker){
+b8 IsValidCrashArchiveFooter(const StringView separator, const StringView endMarker, const StringView expectedEndMarker){
     return separator.empty() && endMarker == expectedEndMarker;
 }
 

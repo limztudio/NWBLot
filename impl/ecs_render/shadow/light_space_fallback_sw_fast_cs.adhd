@@ -48,7 +48,7 @@ const u32 s_LightSpaceSwFastMeshStackSize = 32u;
 
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-b8 NwbSwShadowHitOutsideOpaqueCutter(in VectorSingle hp){
+b8 NwbSwShadowHitOutsideOpaqueCutter(const VectorSingle hp){
     const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
     const u32 fastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
     if((flags & fastReq) != fastReq || (flags & s_ShaderCsgRayHeaderOpaqueCutterBoundsValid) == 0u)
@@ -60,7 +60,7 @@ b8 NwbSwShadowHitOutsideOpaqueCutter(in VectorSingle hp){
     return NwbCsgRayPointOutsideAabb(hp, cMin, cMax, 0.0f);
 }
 
-b8 NwbSwShadowHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum){
+b8 NwbSwShadowHitsOpaqueReceivers(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum){
     if(g_NwbSwFastCsgHeader.activeReceiverCount == 0u)
         return false;
     const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
@@ -86,7 +86,7 @@ b8 NwbSwShadowHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle direct
     return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
 }
 
-b8 NwbSwShadowOpaqueCutterSegment(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT, mut f32 outCutExitT){
+b8 NwbSwShadowOpaqueCutterSegment(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut f32 outCutEntryT, mut f32 outCutExitT){
     outCutEntryT = minimum;
     outCutExitT = maximum;
     const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
@@ -111,13 +111,13 @@ b8 NwbSwShadowOpaqueCutterSegment(in VectorSingle origin, in VectorSingle direct
 }
 
 void NwbSwShadowEvalInstanceCuts(
-    in u32 csgContextSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 isSingleSharedOpaqueCutter,
+    const u32 csgContextSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 isSingleSharedOpaqueCutter,
     mut b8 sharedCutEvaluated,
     mut b8 sharedCutOverlaps,
     mut f32x2u sharedCut0,
@@ -186,7 +186,7 @@ void NwbSwShadowEvalInstanceCuts(
     }
 }
 
-b8 NwbSwFastCheckSeen4(in f32 t, in VectorSingle seen, in u32 count){
+b8 NwbSwFastCheckSeen4(const f32 t, const VectorSingle seen, const u32 count){
     if(count > 0u && NwbCsgRaySameDistance(t, seen.x))
         return true;
     if(count > 1u && NwbCsgRaySameDistance(t, seen.y))
@@ -198,7 +198,7 @@ b8 NwbSwFastCheckSeen4(in f32 t, in VectorSingle seen, in u32 count){
     return false;
 }
 
-void NwbSwFastRecordSeen4(in f32 t, in u32 slot, mut VectorSingle seen){
+void NwbSwFastRecordSeen4(const f32 t, const u32 slot, mut VectorSingle seen){
     if(slot == 0u)
         seen.x = t;
     else if(slot == 1u)
@@ -210,8 +210,8 @@ void NwbSwFastRecordSeen4(in f32 t, in u32 slot, mut VectorSingle seen){
 }
 
 b8 NwbSwFastTrackCut8(
-    in f32 t,
-    in i32 wDelta,
+    const f32 t,
+    const i32 wDelta,
     mut u32 hits,
     mut i32 cutW,
     mut VectorSingle seenA,
@@ -233,13 +233,13 @@ b8 NwbSwFastTrackCut8(
 }
 
 b8 NwbSwShadowRayAabbIntervalPaddedFma(
-    in VectorSingle invDir,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in f32 tMin,
-    in f32 tMax,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle invDir,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const f32 tMin,
+    const f32 tMax,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 outTEntry,
     mut f32 outTExit
 ){
@@ -254,23 +254,23 @@ b8 NwbSwShadowRayAabbIntervalPaddedFma(
 }
 
 u32 NwbSwShadowTestOpaqueMeshFast(
-    in NwbSwShadowMaterialPtrView materialPtrs,
-    in u32 localIndex,
-    in u32 csgContextSlot,
-    in u32 instanceIndex,
-    in VectorSingle localOrigin,
-    in VectorSingle localDir,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 instOverlapsCuts,
-    in b8 instCutFallback,
-    in u32 instCutCount,
-    in f32x2u instCut0,
-    in f32x2u instCut1,
-    in u32x4u instRange,
-    in f32 cutEntryT,
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const NwbSwShadowMaterialPtrView materialPtrs,
+    const u32 localIndex,
+    const u32 csgContextSlot,
+    const u32 instanceIndex,
+    const VectorSingle localOrigin,
+    const VectorSingle localDir,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 instOverlapsCuts,
+    const b8 instCutFallback,
+    const u32 instCutCount,
+    const f32x2u instCut0,
+    const f32x2u instCut1,
+    const u32x4u instRange,
+    const f32 cutEntryT,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut b8 needsDeferred
 ){
     VectorSingle meshInvDir = VectorSingle(0.0f);
@@ -478,19 +478,19 @@ u32 NwbSwShadowTestOpaqueMeshFast(
 }
 
 u32 NwbSwShadowOpaqueBlockedCsgFast(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 csgContextSlot,
-    in u32 localIndex,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 hitsGlobalReceiver,
-    in b8 cutsPossible,
-    in f32 cutEntryT,
-    in f32 cutExitT,
-    in b8 currentPose
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 csgContextSlot,
+    const u32 localIndex,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 hitsGlobalReceiver,
+    const b8 cutsPossible,
+    const f32 cutEntryT,
+    const f32 cutExitT,
+    const b8 currentPose
 ){
     if(instanceCount == 0u || !IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)))
         return 0u;
@@ -638,13 +638,13 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
 class LightSpaceFallbackSwFastPipeline{
     [numthreads(s_ShaderLightSpaceFallbackGroupSize)]
     public void compute(
-        in GpuBuffer<u32> fallbackArgs,
-        in GpuBuffer<u32> fallbackList,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuConstant<NwbMeshViewBuffer> receiverView,
-        in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-        in NwbLightSpaceFallbackParams params,
+        const GpuBuffer<u32> fallbackArgs,
+        const GpuBuffer<u32> fallbackList,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbMeshViewBuffer> receiverView,
+        const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        const NwbLightSpaceFallbackParams params,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> deferredFallbackList,

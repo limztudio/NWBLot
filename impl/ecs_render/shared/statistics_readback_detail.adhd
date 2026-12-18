@@ -38,13 +38,13 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
         return this.control.deref().tryGetLatestStatistics();
     }
 
-    public void populateSnapshot<SnapshotT>(in StatisticsT metadata, mut SnapshotT snapshot)const{
+    public void populateSnapshot<SnapshotT>(const StatisticsT metadata, mut SnapshotT snapshot)const{
         snapshot.control = this.control;
         snapshot.metadata = metadata;
         snapshot.buffers = this.buffers;
     }
 
-    public b8 prepare(in Array<Name, s_StatisticsReadbackSlotCount> names, in StringView errorMessage){
+    public b8 prepare(const Array<Name, s_StatisticsReadbackSlotCount> names, const StringView errorMessage){
         const u16 generation = this.graphics.getDevice().getDeviceGeneration();
         if(!this.control.valid()){
             const auto created = this.m_versions.make<StatisticsReadbackState<StatisticsT, OutcomeT>>(generation);
@@ -70,7 +70,7 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
         return true;
     }
 
-    public void pollCompleted(in StringView errorMessage){
+    public void pollCompleted(const StringView errorMessage){
         if(!this.control.valid())
             return;
         mut Device device = this.graphics.getDevice();

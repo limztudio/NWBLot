@@ -13,11 +13,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasActiveRuntimeQueueTopology(in b8 runtimeStatisticsPresent, in b8 hasQueues, in usize queueCount){
+b8 HasActiveRuntimeQueueTopology(const b8 runtimeStatisticsPresent, const b8 hasQueues, const usize queueCount){
     return runtimeStatisticsPresent && hasQueues && queueCount != 0u;
 }
 
-b8 MatchesSubmittedPacketTelemetryCount(in usize collectedPacketCount, in u32 nativeSubmissionCount){
+b8 MatchesSubmittedPacketTelemetryCount(const usize collectedPacketCount, const u32 nativeSubmissionCount){
     return collectedPacketCount == cast<usize>(nativeSubmissionCount);
 }
 
@@ -25,7 +25,7 @@ b8 MatchesSubmittedPacketTelemetryCount(in usize collectedPacketCount, in u32 na
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-FrameGraphNodeHandle AppendRendererTelemetryPass(mut FrameGraphBuilder builder, mut FrameGraphNodeHandle lastPass, in GpuTimingScopeDefinition scope, in StringView label){
+FrameGraphNodeHandle AppendRendererTelemetryPass(mut FrameGraphBuilder builder, mut FrameGraphNodeHandle lastPass, const GpuTimingScopeDefinition scope, const StringView label){
     const FrameGraphNodeHandle pass = builder.addPass(scope.identity, label);
     builder.addEdge(lastPass, pass, FrameGraphEdgeKind::DependsOn);
     lastPass = pass;
@@ -35,11 +35,11 @@ FrameGraphNodeHandle AppendRendererTelemetryPass(mut FrameGraphBuilder builder, 
 void AppendPreparedRendererFeatureTelemetryPasses(
     mut FrameGraphBuilder builder,
     mut FrameGraphNodeHandle lastPass,
-    in FrameGraphNodeHandle deferredTargets,
-    in Vector<RendererFeatureEntry> features,
-    in RendererFeatureStage stage
+    const FrameGraphNodeHandle deferredTargets,
+    const Vector<RendererFeatureEntry> features,
+    const RendererFeatureStage stage
 ){
-    for(in RendererFeatureEntry entry : features){
+    for(const RendererFeatureEntry entry : features){
         if(!entry.feature.has_value() || !entry.framePrepared || entry.feature.value().stage() != stage)
             continue;
         const Name featureId = entry.feature.value().featureName();
@@ -63,7 +63,7 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
     const GpuCompiledGraphReadView deferredCompiledPlan(this.m_deferredLightingCompiledGraph);
 
 
-    in CsgFrameState csgFrameState = this.m_preparedCsgFrameState;
+    const CsgFrameState csgFrameState = this.m_preparedCsgFrameState;
     const b8 hasCsgFrameWork = this.m_preparedCsgFrameStateValid && !csgFrameState.empty();
     const b8 hasOpaqueCsgFrameWork = hasCsgFrameWork && (csgFrameState.hasOpaqueStaticWork || csgFrameState.hasOpaqueSkinnedWork);
     const b8 hasTransparentCsgFrameWork = hasCsgFrameWork && (csgFrameState.hasTransparentStaticWork || csgFrameState.hasTransparentSkinnedWork);
@@ -127,13 +127,13 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
     diagnosticsLabel.append(this.m_graphics, this.m_frameGraphRendererLabel);
 
     const FrameGraphNodeHandle rendererFrame = builder.addPass(Name(s_FrameGraphNameEcsRenderFrame), StringView(this.m_frameGraphRendererLabel), rendererFrameMetadata);
-    for(in FrameGraphPhysicalQueueRuntimeStatistics queueStatistics : physicalQueueRuntimeStatistics){
+    for(const FrameGraphPhysicalQueueRuntimeStatistics queueStatistics : physicalQueueRuntimeStatistics){
         if(!builder.addPhysicalQueueRuntimeStatistics(rendererFrame, queueStatistics)){
             assert(false);
             return false;
         }
     }
-    for(in GpuTaskGraphPacketSubmissionStatistics packetStatistics : packetSubmissionStatistics){
+    for(const GpuTaskGraphPacketSubmissionStatistics packetStatistics : packetSubmissionStatistics){
         const FrameGraphPacketSubmissionStatisticsRecord telemetryStatistics = BuildFrameGraphPacketSubmissionStatistics(packetStatistics, rendererFrame.index);
         if(!builder.addPacketSubmissionStatistics(rendererFrame, telemetryStatistics)){
             assert(false);

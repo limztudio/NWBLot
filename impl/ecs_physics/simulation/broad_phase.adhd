@@ -15,7 +15,7 @@ class ShapeBroadPhaseFilter{
     public u32 layerBits = 0u;
     public u32 queryLayerMask = 0u;
 
-    public b8 matches(in u64 categories, in u32 layers)const{
+    public b8 matches(const u64 categories, const u32 layers)const{
         return (categories == u64.max || (this.categoryBits & categories) != 0u)
             && (layers == u32.max || (this.layerBits & layers) != 0u);
     }
@@ -35,18 +35,18 @@ class BroadPhase{
         this.workerQueryStacks.clear();
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         for(usize i = 0u; i < s_TreeCount; ++i)
             this.trees[i].shiftOrigin(negDelta);
     }
 
     public void createProxyWithFlags(
-        in BodyType bodyType,
-        in Aabb3D aabb,
-        in ShapeBroadPhaseFilter filter,
-        in u8 nodeFlags,
-        in u32 shapeId,
-        in b8 forceMove,
+        const BodyType bodyType,
+        const Aabb3D aabb,
+        const ShapeBroadPhaseFilter filter,
+        const u8 nodeFlags,
+        const u32 shapeId,
+        const b8 forceMove,
         mut u32 outProxyKey
     ){
         const u32 treeIdx = ResolveBroadPhaseTreeType(bodyType);
@@ -56,7 +56,7 @@ class BroadPhase{
             this.bufferMove(outProxyKey);
     }
 
-    public void setNodeFlags(in u32 proxyKey, in u8 nodeFlags){
+    public void setNodeFlags(const u32 proxyKey, const u8 nodeFlags){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -64,7 +64,7 @@ class BroadPhase{
         this.trees[treeIdx].setNodeFlags(proxyId, nodeFlags);
     }
 
-    public void destroyProxy(in u32 proxyKey){
+    public void destroyProxy(const u32 proxyKey){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -73,7 +73,7 @@ class BroadPhase{
         this.trees[treeIdx].destroyProxy(proxyId);
     }
 
-    public b8 needsMove(in u32 proxyKey, in Aabb3D aabb, in b8 keepEnlarged)const{
+    public b8 needsMove(const u32 proxyKey, const Aabb3D aabb, const b8 keepEnlarged)const{
         if(proxyKey == s_NullIndex)
             return false;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -81,7 +81,7 @@ class BroadPhase{
         return this.trees[treeIdx].needsMove(proxyId, aabb, keepEnlarged);
     }
 
-    public void moveProxyUnchecked(in u32 proxyKey, in Aabb3D aabb, in VectorSingle displacement){
+    public void moveProxyUnchecked(const u32 proxyKey, const Aabb3D aabb, const VectorSingle displacement){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -90,7 +90,7 @@ class BroadPhase{
         this.bufferMove(proxyKey);
     }
 
-    public void moveProxy(in u32 proxyKey, in Aabb3D aabb, in VectorSingle displacement){
+    public void moveProxy(const u32 proxyKey, const Aabb3D aabb, const VectorSingle displacement){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -99,7 +99,7 @@ class BroadPhase{
             this.bufferMove(proxyKey);
     }
 
-    public void bufferMove(in u32 proxyKey){
+    public void bufferMove(const u32 proxyKey){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -112,7 +112,7 @@ class BroadPhase{
         }
     }
 
-    public void unbufferMove(in u32 proxyKey){
+    public void unbufferMove(const u32 proxyKey){
         if(proxyKey == s_NullIndex)
             return;
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -139,7 +139,7 @@ class BroadPhase{
         this.moveArray.clear();
     }
 
-    public Aabb3D fatAabb(in u32 proxyKey)const{
+    public Aabb3D fatAabb(const u32 proxyKey)const{
         if(proxyKey == s_NullIndex)
             return Aabb3D();
         const u32 treeIdx = DecodeBroadPhaseTreeType(proxyKey);
@@ -147,7 +147,7 @@ class BroadPhase{
         return this.trees[treeIdx].fatAabb(proxyId);
     }
 
-    public void optimizeTree(in u32 treeIdx, mut Vector<u32> outOldToNewProxyId){
+    public void optimizeTree(const u32 treeIdx, mut Vector<u32> outOldToNewProxyId){
         if(treeIdx >= s_TreeCount)
             return;
         this.trees[treeIdx].rebuildOptimalCompact(outOldToNewProxyId);
@@ -173,11 +173,11 @@ class BroadPhase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ComputeBroadPhaseLayerBit(in u8 layer){
+u32 ComputeBroadPhaseLayerBit(const u8 layer){
     return 1u << (cast<u32>(layer) & 31u);
 }
 
-u32 ResolveBroadPhaseTreeType(in BodyType bodyType){
+u32 ResolveBroadPhaseTreeType(const BodyType bodyType){
     if(bodyType == BodyType::Static)
         return s_TreeStatic;
     if(bodyType == BodyType::Kinematic)
@@ -185,15 +185,15 @@ u32 ResolveBroadPhaseTreeType(in BodyType bodyType){
     return s_TreeDynamic;
 }
 
-u32 EncodeBroadPhaseProxyKey(in u32 proxyId, in u32 treeType){
+u32 EncodeBroadPhaseProxyKey(const u32 proxyId, const u32 treeType){
     return (proxyId << 2u) | (treeType & 0x3u);
 }
 
-u32 DecodeBroadPhaseProxyId(in u32 proxyKey){
+u32 DecodeBroadPhaseProxyId(const u32 proxyKey){
     return proxyKey >> 2u;
 }
 
-u32 DecodeBroadPhaseTreeType(in u32 proxyKey){
+u32 DecodeBroadPhaseTreeType(const u32 proxyKey){
     return proxyKey & 0x3u;
 }
 

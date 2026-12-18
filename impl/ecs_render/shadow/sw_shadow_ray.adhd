@@ -12,12 +12,12 @@
 
 
 VectorHalf NwbSwShadowLightVisible<const u32 occluder, const b8 skipCsg>(
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in u32 instanceCount,
-    in VectorSingle worldPosition,
-    in VectorSingle normal,
-    in NwbSceneLight light,
-    in VectorSingle jitter
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32 instanceCount,
+    const VectorSingle worldPosition,
+    const VectorSingle normal,
+    const NwbSceneLight light,
+    const VectorSingle jitter
 ){
     VectorSingle toLight = VectorSingle(0.0f);
     f32 tMin = 0.0f;

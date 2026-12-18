@@ -13,11 +13,11 @@ extern class TestObserved<T>{
 [cpp_name("::NWB::Tests::TestValueSlot")]
 extern class TestValueSlot<T>{
     mut T value();
-    in T value()const;
+    const T value()const;
     mut T constructIn(...);
     mut T takeIn(mut auto storage, mut T source);
     mut T take(mut T source);
-    mut T copy(in T source);
+    mut T copy(const T source);
 };
 
 [cpp_name("::NWB::Tests::CheckedTestValue")]
@@ -27,22 +27,22 @@ extern mut T CheckedTestValue<T, E>(mut Expected<T, E> result);
 extern b8 TestNothrowDestructible<T>();
 
 [cpp_name("::NWB::Tests::TestValueAddress")]
-extern usize TestValueAddress<T>(in borrow T value);
+extern usize TestValueAddress<T>(const borrow T value);
 
 [cpp_name("::NWB::Tests::TestDataAddress")]
-extern usize TestDataAddress(in auto values);
+extern usize TestDataAddress(const auto values);
 
 [cpp_name("::NWB::Tests::TestByteView")]
-extern BinaryByteView TestByteView(in Span<u8> source, in usize reportedSize, in b8 present);
+extern BinaryByteView TestByteView(const Span<u8> source, const usize reportedSize, const b8 present);
 
 [cpp_name("::NWB::Tests::TestMoveAssign")]
 extern void TestMoveAssign<T>(mut T destination, mut T source);
 
 [cpp_name("::NWB::Tests::TestUsesStorage")]
-extern b8 TestUsesStorage(in auto sequence, in auto storage);
+extern b8 TestUsesStorage(const auto sequence, const auto storage);
 
 
-b8 OverwritePOD<T>(in usize offset, in T value, mut Span<u8> bytes){
+b8 OverwritePOD<T>(const usize offset, const T value, mut Span<u8> bytes){
     const Span<u8> payload = PodBytes(value);
     if(offset > bytes.size() || payload.size() > bytes.size() - offset)
         return false;

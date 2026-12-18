@@ -38,7 +38,7 @@ u32 ResolveSceneLights(mut World world, mut Span<NwbSceneLight> outLights, mut S
         cameraPosition = VectorSingle(cameraView.components.value().transform.position);
 
     for(usize i = 0u; i < count; ++i){
-        in SceneLight src = sceneLights[i];
+        const SceneLight src = sceneLights[i];
         f32 causticSlot = s_CausticSlotDisabled;
         if(src.enableCaustics)
             causticSlot = s_ShadowSlotUnassigned;
@@ -62,7 +62,7 @@ u32 ResolveSceneLights(mut World world, mut Span<NwbSceneLight> outLights, mut S
     return lightCount;
 }
 
-NwbSceneShadingBuffer ResolveSceneShadingState(in f32 fallbackAspectRatio, in u32 lightCount, mut World world){
+NwbSceneShadingBuffer ResolveSceneShadingState(const f32 fallbackAspectRatio, const u32 lightCount, mut World world){
     const SceneCameraView cameraView = ResolveSceneCameraView(world, fallbackAspectRatio);
     if(cameraView.valid())
         return MakeNwbSceneShadingBuffer(VectorSingle(cameraView.components.value().transform.position), lightCount);

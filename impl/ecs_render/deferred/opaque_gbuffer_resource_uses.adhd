@@ -26,12 +26,12 @@ class OpaqueGbufferResourceUseInputs{
 
 
 usize ComputeOpaqueGbufferResourceUseCapacity(
-    in b8 hasOpaqueDrawItems,
-    in b8 hasCsgFrameGpuWork,
-    in b8 hasOpaqueCsgFrameWork,
-    in usize opaqueDrawUseCount,
-    in usize noOpaqueDrawUseCount,
-    in usize csgFrameUseCount
+    const b8 hasOpaqueDrawItems,
+    const b8 hasCsgFrameGpuWork,
+    const b8 hasOpaqueCsgFrameWork,
+    const usize opaqueDrawUseCount,
+    const usize noOpaqueDrawUseCount,
+    const usize csgFrameUseCount
 ){
     usize count = noOpaqueDrawUseCount;
     if(hasOpaqueDrawItems)
@@ -43,7 +43,7 @@ usize ComputeOpaqueGbufferResourceUseCapacity(
     return count;
 }
 
-void AppendOpaqueGbufferResourceUses(in DeferredGraphResourceImportResult resources, in OpaqueGbufferResourceUseInputs inputs, mut Vector<GpuTaskResourceUse> uses){
+void AppendOpaqueGbufferResourceUses(const DeferredGraphResourceImportResult resources, const OpaqueGbufferResourceUseInputs inputs, mut Vector<GpuTaskResourceUse> uses){
     uses.reserve(ComputeOpaqueGbufferResourceUseCapacity(
         inputs.hasOpaqueDrawItems,
         inputs.hasCsgFrameGpuWork,

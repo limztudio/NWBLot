@@ -33,15 +33,15 @@ class NwbMeshletLocalVertexRef{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbMeshLoadPosition(in NwbMeshPosition value){
+VectorSingle NwbMeshLoadPosition(const NwbMeshPosition value){
     return VectorSingle(value.x, value.y, value.z, 0.0f);
 }
 
-VectorSingle NwbMeshLoadUv0(in NwbMeshUv0 value){
+VectorSingle NwbMeshLoadUv0(const NwbMeshUv0 value){
     return VectorSingle(value.x, value.y, 0.0f, 0.0f);
 }
 
-VectorSingle NwbMeshLoadHalf4AsVector(in NwbMeshHalf4 value){
+VectorSingle NwbMeshLoadHalf4AsVector(const NwbMeshHalf4 value){
     return NwbUnpackHalf4(u32x2u(value.xy, value.zw));
 }
 

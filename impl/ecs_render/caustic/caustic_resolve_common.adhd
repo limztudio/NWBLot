@@ -61,7 +61,7 @@ const u32 s_CausticResolveLargeStepActivitySpan = 5u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCausticResolveStepWidth(in NwbCausticResolveParams params){
+u32 NwbCausticResolveStepWidth(const NwbCausticResolveParams params){
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 5
     return 1u;
 #elif NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 6
@@ -71,34 +71,34 @@ u32 NwbCausticResolveStepWidth(in NwbCausticResolveParams params){
 #endif
 }
 
-VectorHalf NwbCausticResolveLoadHalf4(in GpuTexture2D<f32x4> image, in i32x2u texel){
+VectorHalf NwbCausticResolveLoadHalf4(const GpuTexture2D<f32x4> image, const i32x2u texel){
     const VectorSingle sampled = VectorSingle(image.load(i32x3u(texel.x, texel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
-VectorHalf NwbCausticResolveGeometryAtHalf(in GpuTexture2D<f32x4> geometryTex, in i32x2u halfTexel){
+VectorHalf NwbCausticResolveGeometryAtHalf(const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
     return NwbCausticResolveLoadHalf4(geometryTex, halfTexel);
 }
 
-VectorHalf NwbCausticResolveWorldAtHalf(in GpuTexture2D<f32x4> geometryTex, in i32x2u halfTexel){
+VectorHalf NwbCausticResolveWorldAtHalf(const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
     const VectorHalf geom = NwbCausticResolveGeometryAtHalf(geometryTex, halfTexel);
     return VectorHalf(geom.x, geom.y, geom.z, 0.0h);
 }
 
-b8 NwbCausticResolveValidAtHalf(in GpuTexture2D<f32x4> geometryTex, in i32x2u halfTexel){
+b8 NwbCausticResolveValidAtHalf(const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
     return NwbCausticResolveGeometryAtHalf(geometryTex, halfTexel).w > s_CausticResolveValidThreshold;
 }
 
-VectorHalf NwbCausticResolveWorldAtFull(in GpuTexture2D<f32x4> worldPositionTex, in i32x2u fullTexel){
+VectorHalf NwbCausticResolveWorldAtFull(const GpuTexture2D<f32x4> worldPositionTex, const i32x2u fullTexel){
     const VectorHalf sampled = NwbCausticResolveLoadHalf4(worldPositionTex, fullTexel);
     return VectorHalf(sampled.x, sampled.y, sampled.z, 0.0h);
 }
 
-VectorSingle NwbCausticResolveWorldHalfToSingle(in VectorHalf world){
+VectorSingle NwbCausticResolveWorldHalfToSingle(const VectorHalf world){
     return VectorSingle(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), 0.0f);
 }
 
-f32 NwbCausticResolveHalfPixelArea(in NwbCausticResolveParams params, in GpuTexture2D<f32x4> geometryTex, in i32x2u halfTexel){
+f32 NwbCausticResolveHalfPixelArea(const NwbCausticResolveParams params, const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
     const VectorSingle center = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, halfTexel));
     const i32x2u right = i32x2u(Min(halfTexel.x + 1, cast<i32>(params.halfWidth) - 1), halfTexel.y);
     const i32x2u down = i32x2u(halfTexel.x, Min(halfTexel.y + 1, cast<i32>(params.halfHeight) - 1));
@@ -107,7 +107,7 @@ f32 NwbCausticResolveHalfPixelArea(in NwbCausticResolveParams params, in GpuText
     return Max(Length(Cross(dx.xyz, dy.xyz).xyz), s_CausticResolveMinPixelArea);
 }
 
-f16 NwbCausticResolveKernelWeight(in i32 offset){
+f16 NwbCausticResolveKernelWeight(const i32 offset){
     const i32 absOffset = Abs(offset);
     if(absOffset == 0)
         return 0.375h;
@@ -116,7 +116,7 @@ f16 NwbCausticResolveKernelWeight(in i32 offset){
     return 0.0625h;
 }
 
-b8 NwbCausticResolveInputInactive(in NwbCausticResolveParams params, in GpuBuffer<u32> activityInput, in u32x2u group, in u32 threadIndex){
+b8 NwbCausticResolveInputInactive(const NwbCausticResolveParams params, const GpuBuffer<u32> activityInput, const u32x2u group, const u32 threadIndex){
     const u32 step = NwbCausticResolveStepWidth(params);
     const b8 smallStep = step * 2u <= s_ShaderCausticResolveGroupSize;
     if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) == 0u || (!smallStep && step % s_ShaderCausticResolveGroupSize != 0u))
@@ -153,7 +153,7 @@ b8 NwbCausticResolveInputInactive(in NwbCausticResolveParams params, in GpuBuffe
     return g_NwbCausticResolveInputActivity == 0u;
 }
 
-void NwbCausticResolvePublishActivity(in NwbCausticResolveParams params, in VectorHalf color, in b8 inBounds, in u32x2u group, in u32 threadIndex, mut GpuBuffer<u32> activityOutput){
+void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const VectorHalf color, const b8 inBounds, const u32x2u group, const u32 threadIndex, mut GpuBuffer<u32> activityOutput){
     if((params.activityFlags & s_ShaderCausticResolveActivityOutputFlag) == 0u)
         return;
     const VectorSingle colorSingle = NwbCausticResolveWorldHalfToSingle(color);

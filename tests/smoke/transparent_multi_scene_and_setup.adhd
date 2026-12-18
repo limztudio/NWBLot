@@ -70,7 +70,7 @@ class TransparentMultiSceneTransforms{
     public EntityID csgReceiver = s_InvalidEntityId;
     public EntityID csgCutter = s_InvalidEntityId;
 
-    public void update(in f32 yaw, mut World world)const{
+    public void update(const f32 yaw, mut World world)const{
         const VectorSingle sceneRotation = BuildTransparentSceneRotation(yaw);
         const VectorSingle identityRot = QuaternionIdentity();
         ApplyTransparentEntityTransform(this.leftShape, VectorSingle(s_TransparentLeftShapeBasePosition), sceneRotation, identityRot, world);
@@ -102,16 +102,16 @@ class TransparentMultiSceneTransforms{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SetOptionalSmokeEntityTransform(in EntityID entity, in VectorSingle position, in VectorSingle rotation, mut World world){
+void SetOptionalSmokeEntityTransform(const EntityID entity, const VectorSingle position, const VectorSingle rotation, mut World world){
     if(!entity.valid() || !SetSmokeEntityTransform(entity, position, rotation, world))
         return;
 }
 
 void ApplyTransparentEntityTransform(
-    in EntityID entity,
-    in VectorSingle basePosition,
-    in VectorSingle sceneRotation,
-    in VectorSingle localRotation,
+    const EntityID entity,
+    const VectorSingle basePosition,
+    const VectorSingle sceneRotation,
+    const VectorSingle localRotation,
     mut World world
 ){
     VectorSingle position = VectorSingle(0.0f);
@@ -146,12 +146,12 @@ b8 CreateCausticRefractionBackdrop(mut World world){
 }
 
 EntityID CreateTransparentStaticMeshEntity(
-    in SmokeMeshRef mesh,
-    in SmokeMaterialRef material,
-    in VectorSingle colorTint,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in Name csgReceiverGroup,
+    const SmokeMeshRef mesh,
+    const SmokeMaterialRef material,
+    const VectorSingle colorTint,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const Name csgReceiverGroup,
     mut World world
 ){
     const EntityID entity = CreateTintedStaticMeshEntity(
@@ -171,9 +171,9 @@ EntityID CreateTransparentStaticMeshEntity(
 }
 
 b8 PopulateTransparentMultiScene(
-    in f32 cameraDistance,
-    in b8 causticTiming,
-    in f32 yaw,
+    const f32 cameraDistance,
+    const b8 causticTiming,
+    const f32 yaw,
     mut World world,
     mut TransparentMultiSceneTransforms transforms
 ){

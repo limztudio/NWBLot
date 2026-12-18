@@ -62,8 +62,8 @@ class CharacterContactInfo{
     public b8 isWalkable = false;
 }
 
-type CharacterContactValidateCallback = Func<64u, b8(in CharacterContactInfo)>;
-type CharacterContactAddedCallback = Func<64u, void(in CharacterContactInfo)>;
+type CharacterContactValidateCallback = Func<64u, b8(const CharacterContactInfo)>;
+type CharacterContactAddedCallback = Func<64u, void(const CharacterContactInfo)>;
 
 class CharacterControllerDef{
     public f32 radius = 0.35f;
@@ -108,7 +108,7 @@ class CharacterControllerDef{
     public f32x4 up(0.0f, 1.0f, 0.0f, 0.0f);
 }
 
-VectorSingle ComputeValidCharacterScale(in VectorSingle rawScale){
+VectorSingle ComputeValidCharacterScale(const VectorSingle rawScale){
     const VectorSingle isBad = VectorOrInt(
         VectorOrInt(VectorIsNaN(rawScale), VectorIsInfinite(rawScale)),
         VectorLessOrEqual(Abs(rawScale), VectorSingle(1.0e-4f))
@@ -116,11 +116,11 @@ VectorSingle ComputeValidCharacterScale(in VectorSingle rawScale){
     return VectorSingle(VectorSelect(rawScale, VectorSingle(1.0f), isBad), 0.0f);
 }
 
-b8 CharacterScaleIsUnit(in VectorSingle scaleVec){
+b8 CharacterScaleIsUnit(const VectorSingle scaleVec){
     return Vector3LessOrEqual(Abs(scaleVec - VectorSingle(1.0f)), VectorSingle(1.0e-5f));
 }
 
-VectorSingle ComputeBodyWorldShapeRotation(in PhysicsWorld world, in BodyId bodyId, in Shape shape){
+VectorSingle ComputeBodyWorldShapeRotation(const PhysicsWorld world, const BodyId bodyId, const Shape shape){
     VectorSingle rot(0.0f, 0.0f, 0.0f, 1.0f);
     if(bodyId.valid() && world.isValidBody(bodyId)){
         const Expected<Transform3D> xfRes = world.tryGetBodyTransform(bodyId);
@@ -132,7 +132,7 @@ VectorSingle ComputeBodyWorldShapeRotation(in PhysicsWorld world, in BodyId body
     return rot;
 }
 
-VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorSingle desiredVec){
+VectorSingle SolveCharacterMultiPlaneLcp(const Span<f32x4> planeNormals, const VectorSingle desiredVec){
     const usize rawCount = Min(planeNormals.size(), cast<usize>(8u));
     if(rawCount == 0u)
         return VectorSingle(desiredVec, 0.0f);
@@ -270,7 +270,7 @@ class CharacterController{
     private f32 m_cachedSlopeAngleRad = -1.0f;
     private f32 m_minWalkableCos = 0.70710678f;
 
-    public void setOnContactValidateCallback(in CharacterContactValidateCallback cb){
+    public void setOnContactValidateCallback(const CharacterContactValidateCallback cb){
         this.m_onContactValidateCallback = cb;
     }
 
@@ -278,7 +278,7 @@ class CharacterController{
         this.m_onContactValidateCallback.reset();
     }
 
-    public void setOnContactAddedCallback(in CharacterContactAddedCallback cb){
+    public void setOnContactAddedCallback(const CharacterContactAddedCallback cb){
         this.m_onContactAddedCallback = cb;
     }
 
@@ -286,12 +286,12 @@ class CharacterController{
         this.m_onContactAddedCallback.reset();
     }
 
-    public void copyCallbacksFrom(in CharacterController src){
+    public void copyCallbacksFrom(const CharacterController src){
         this.m_onContactValidateCallback = src.m_onContactValidateCallback;
         this.m_onContactAddedCallback = src.m_onContactAddedCallback;
     }
 
-    public void applyKnockback(in VectorSingle impulse){
+    public void applyKnockback(const VectorSingle impulse){
         const f32 invMass = 1.0f / Max(1.0f, this.def.mass);
         this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + VectorSingle(impulse, 0.0f) * invMass, 0.0f);
     }
@@ -303,7 +303,7 @@ class CharacterController{
         }
     }
 
-    private void sanitizeAndRefreshDef(in CharacterControllerDef inDef){
+    private void sanitizeAndRefreshDef(const CharacterControllerDef inDef){
         this.def = inDef;
         if(cast<u8>(this.def.shapeType) >= cast<u8>(CharacterShapeType::kCount))
             this.def.shapeType = CharacterShapeType::Capsule;
@@ -330,7 +330,7 @@ class CharacterController{
         this.syncWalkableCos();
     }
 
-    public void applyDefInPlace(in CharacterControllerDef inDef){
+    public void applyDefInPlace(const CharacterControllerDef inDef){
         this.sanitizeAndRefreshDef(inDef);
     }
 
@@ -359,7 +359,7 @@ class CharacterController{
         return VectorSingle(this.m_groundShapeRot);
     }
 
-    public void finalizeSnapshotRestore(in VectorSingle groundConveyorVel, in VectorSingle prevProxyRot, in b8 hasPrevProxyRot, in VectorSingle groundShapeRot){
+    public void finalizeSnapshotRestore(const VectorSingle groundConveyorVel, const VectorSingle prevProxyRot, const b8 hasPrevProxyRot, const VectorSingle groundShapeRot){
         this.m_groundConveyorVelocity = f32x4(groundConveyorVel, 0.0f);
         this.m_prevProxyRotation = f32x4(SafeNormalizeQuat(prevProxyRot));
         this.m_hasPrevProxyRotation = hasPrevProxyRot;
@@ -382,7 +382,7 @@ class CharacterController{
         this.stepEvents.clear();
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         const VectorSingle d(negDelta, 0.0f);
         this.position = f32x4(VectorSingle(this.position, 0.0f) + d, 0.0f);
         this.groundPoint = f32x4(VectorSingle(this.groundPoint, 0.0f) + d, 0.0f);
@@ -396,7 +396,7 @@ class CharacterController{
             this.stepEvents[i].point = f32x4(VectorSingle(this.stepEvents[i].point, 0.0f) + d, 0.0f);
     }
 
-    public void init(in CharacterControllerDef inDef, in VectorSingle startPosition, in VectorSingle startRotation){
+    public void init(const CharacterControllerDef inDef, const VectorSingle startPosition, const VectorSingle startRotation){
         this.sanitizeAndRefreshDef(inDef);
         this.position = f32x4(startPosition, 0.0f);
         this.rotation = f32x4(SafeNormalizeQuat(startRotation));
@@ -465,20 +465,20 @@ class CharacterController{
         return this.def.radius;
     }
 
-    public b8 isWalkableNormal(in VectorSingle normal)const{
+    public b8 isWalkableNormal(const VectorSingle normal)const{
         f32 minCos = this.m_minWalkableCos;
         if(this.def.maxSlopeAngleRad != this.m_cachedSlopeAngleRad)
             minCos = Cos(Clamp(VectorSingle(this.def.maxSlopeAngleRad), VectorSingle(0.0f), VectorSingle(1.56f))).x;
         return Dot(SafeNormalizeVec3(normal, this.upDirection()).xyz, this.upDirection().xyz) >= minCos - 1.0e-4f;
     }
 
-    private b8 isRotationalSweepRelevant(in VectorSingle startRot, in VectorSingle endRot)const;
-    private ShapeProxyView makePrimitiveProxyViewForDef(in CharacterControllerDef inDef, in f32 extraRadius, mut Array<f32x3u, 8u> outPts)const;
+    private b8 isRotationalSweepRelevant(const VectorSingle startRot, const VectorSingle endRot)const;
+    private ShapeProxyView makePrimitiveProxyViewForDef(const CharacterControllerDef inDef, const f32 extraRadius, mut Array<f32x3u, 8u> outPts)const;
 
     private b8 buildShapeLeavesForDef(
-        in PhysicsWorld world,
-        in CharacterControllerDef inDef,
-        in f32 extraRadius,
+        const PhysicsWorld world,
+        const CharacterControllerDef inDef,
+        const f32 extraRadius,
         mut Array<f32x3u, 8u> outInlinePts,
         mut ShapeProxyView outSingleView,
         mut Vector<ShapeProxy> outMultiProxies,
@@ -489,7 +489,7 @@ class CharacterController{
         const f32 extra = Max(0.0f, extraRadius);
         const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(inDef.customShapeScale));
         if(inDef.shapeType == CharacterShapeType::ConvexHull && world.isHullGeometryValid(inDef.customHullGeometryId)){
-            in HullShape hull = world.m_hullShapes[inDef.customHullGeometryId.index];
+            const HullShape hull = world.m_hullShapes[inDef.customHullGeometryId.index];
             outSingleView = MakeHullProxyView(hull);
             if(!CharacterScaleIsUnit(scaleVec))
                 outSingleView = MakeScaledProxyView(outSingleView, scaleVec);
@@ -510,9 +510,9 @@ class CharacterController{
         return false;
     }
 
-    private b8 ensureCompoundLeavesCached(in PhysicsWorld world);
+    private b8 ensureCompoundLeavesCached(const PhysicsWorld world);
 
-    private b8 ensureCompoundLeafSkinsCached(in PhysicsWorld world, in f32 extraRadius){
+    private b8 ensureCompoundLeafSkinsCached(const PhysicsWorld world, const f32 extraRadius){
         if(!this.ensureCompoundLeavesCached(world))
             return false;
         const f32 extra = Max(0.0f, extraRadius);
@@ -527,7 +527,7 @@ class CharacterController{
         return !this.m_cachedCompoundLeafSkins.empty();
     }
 
-    private b8 tryUseCachedCompound(in PhysicsWorld world, in f32 extraRadius){
+    private b8 tryUseCachedCompound(const PhysicsWorld world, const f32 extraRadius){
         if(this.def.shapeType != CharacterShapeType::Compound)
             return false;
         if(extraRadius > 0.0f)
@@ -535,11 +535,11 @@ class CharacterController{
         return this.ensureCompoundLeavesCached(world);
     }
 
-    private ShapeProxyView resolveSingleShapeView(in PhysicsWorld world, in f32 extraRadius, mut Array<f32x3u, 8u> outInlinePts)const{
+    private ShapeProxyView resolveSingleShapeView(const PhysicsWorld world, const f32 extraRadius, mut Array<f32x3u, 8u> outInlinePts)const{
         const f32 extra = Max(0.0f, extraRadius);
         if(this.def.shapeType == CharacterShapeType::ConvexHull && world.isHullGeometryValid(this.def.customHullGeometryId)){
             const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
-            in HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
+            const HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
             ShapeProxyView view = MakeHullProxyView(hull);
             if(!CharacterScaleIsUnit(scaleVec))
                 view = MakeScaledProxyView(view, scaleVec);
@@ -550,8 +550,8 @@ class CharacterController{
     }
 
     private b8 resolveOwnShapeLeaves(
-        in PhysicsWorld world,
-        in f32 extraRadius,
+        const PhysicsWorld world,
+        const f32 extraRadius,
         mut Array<f32x3u, 8u> outInlinePts,
         mut ShapeProxyView outSingleView,
         mut Vector<ShapeProxy> outMultiProxies,
@@ -562,7 +562,7 @@ class CharacterController{
             outMultiProxies.clear();
             outMultiTransforms.clear();
             const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
-            in HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
+            const HullShape hull = world.m_hullShapes[this.def.customHullGeometryId.index];
             outSingleView = MakeHullProxyView(hull);
             if(!CharacterScaleIsUnit(scaleVec))
                 outSingleView = MakeScaledProxyView(outSingleView, scaleVec);
@@ -584,85 +584,85 @@ class CharacterController{
         return false;
     }
 
-    private void ensureCustomLocalBounds(in PhysicsWorld world);
-    private VectorSingle computeLocalHalfExtent(in b8 useMulti, in ShapeProxyView skinView, in Span<ShapeProxy> leafSkins, in Span<Transform3D> leafXfs, in VectorSingle effRot)const;
+    private void ensureCustomLocalBounds(const PhysicsWorld world);
+    private VectorSingle computeLocalHalfExtent(const b8 useMulti, const ShapeProxyView skinView, const Span<ShapeProxy> leafSkins, const Span<Transform3D> leafXfs, const VectorSingle effRot)const;
     private b8 validateContactHit(
-        in PhysicsWorld world,
-        in ShapeId shapeId,
-        in u32 triIdx,
-        in VectorSingle point,
-        in VectorSingle outNormal,
-        in f32 penDepth
+        const PhysicsWorld world,
+        const ShapeId shapeId,
+        const u32 triIdx,
+        const VectorSingle point,
+        const VectorSingle outNormal,
+        const f32 penDepth
     )const;
     private void ensureCandidateCacheForAabb(
-        in PhysicsWorld world,
-        in VectorSingle qMin,
-        in VectorSingle qMax,
+        const PhysicsWorld world,
+        const VectorSingle qMin,
+        const VectorSingle qMax,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
     private void gatherOverlapsWithCache(
-        in PhysicsWorld world,
-        in b8 useMulti,
-        in ShapeProxyView skinView,
-        in Span<ShapeProxy> leafSkins,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle effRot,
-        in VectorSingle halfExt,
-        in VectorSingle testPos,
+        const PhysicsWorld world,
+        const b8 useMulti,
+        const ShapeProxyView skinView,
+        const Span<ShapeProxy> leafSkins,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle effRot,
+        const VectorSingle halfExt,
+        const VectorSingle testPos,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
     private f32 computeRotationalQueryBound(
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in Span<ShapeProxy> leafBases,
-        in Span<Transform3D> leafXfs
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const Span<ShapeProxy> leafBases,
+        const Span<Transform3D> leafXfs
     )const;
     private ShapeCastHit castWithCache(
-        in PhysicsWorld world,
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in Span<ShapeProxy> leafBases,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle startRot,
-        in VectorSingle endRot,
-        in b8 requestRotation,
-        in VectorSingle halfExt,
-        in VectorSingle fromPos,
-        in VectorSingle delta,
-        in Span<u32> excludedShapeIndices,
+        const PhysicsWorld world,
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const Span<ShapeProxy> leafBases,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle startRot,
+        const VectorSingle endRot,
+        const b8 requestRotation,
+        const VectorSingle halfExt,
+        const VectorSingle fromPos,
+        const VectorSingle delta,
+        const Span<u32> excludedShapeIndices,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
     private ShapeCastHit castValidatedWithCache(
-        in PhysicsWorld world,
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in Span<ShapeProxy> leafBases,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle startRot,
-        in VectorSingle endRot,
-        in b8 requestRotation,
-        in VectorSingle halfExt,
-        in VectorSingle fromPos,
-        in VectorSingle delta,
+        const PhysicsWorld world,
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const Span<ShapeProxy> leafBases,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle startRot,
+        const VectorSingle endRot,
+        const b8 requestRotation,
+        const VectorSingle halfExt,
+        const VectorSingle fromPos,
+        const VectorSingle delta,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
 
     private void recordContactTo(
-        in PhysicsWorld world,
-        in ShapeId shapeId,
-        in u32 triIdx,
-        in VectorSingle point,
-        in VectorSingle outNormal,
-        in f32 depth,
-        in b8 fireAddedCallback,
+        const PhysicsWorld world,
+        const ShapeId shapeId,
+        const u32 triIdx,
+        const VectorSingle point,
+        const VectorSingle outNormal,
+        const f32 depth,
+        const b8 fireAddedCallback,
         mut Vector<CharacterContactInfo> dstContacts
     )const{
         for(usize i = 0u; i < dstContacts.size(); ++i){
@@ -689,35 +689,35 @@ class CharacterController{
         dstContacts.push_back(hitInfo);
     }
 
-    private f32 computeCombinedContactRestitution(in PhysicsWorld world, in ShapeId shapeId, in u32 triIdx, in u32 subShapeIdx)const{
+    private f32 computeCombinedContactRestitution(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const u32 subShapeIdx)const{
         if(!shapeId.valid() || !world.isValidShape(shapeId))
             return Clamp(this.def.characterRestitution, 0.0f, 1.0f);
-        in Shape hitShape = world.m_shapes[shapeId.index];
+        const Shape hitShape = world.m_shapes[shapeId.index];
         const SurfaceMaterial otherMat = world.resolveShapeContactMaterial(hitShape, triIdx, subShapeIdx);
         const MaterialCombineMode mode = ResolveMaterialCombineMode(MaterialCombineMode::Max, otherMat.restitutionCombineMode, MaterialCombineMode::Max);
         return Clamp(CombineMaterialWithMode(Clamp(this.def.characterRestitution, 0.0f, 1.0f), Max(0.0f, otherMat.restitution), mode), 0.0f, 1.0f);
     }
 
     private f32 pushDynamicBody(
-        in ShapeId shapeId,
-        in VectorSingle hitPt,
-        in VectorSingle outNormal,
-        in VectorSingle approachVel,
-        in f32 combinedRestitution,
-        in f32 restitutionThreshold,
-        in f32 dt,
-        in b8 applyPushImpulse,
-        in b8 deferImpulse,
+        const ShapeId shapeId,
+        const VectorSingle hitPt,
+        const VectorSingle outNormal,
+        const VectorSingle approachVel,
+        const f32 combinedRestitution,
+        const f32 restitutionThreshold,
+        const f32 dt,
+        const b8 applyPushImpulse,
+        const b8 deferImpulse,
         mut PhysicsWorld world
     );
     private void depenetrateCached(
-        in b8 useMulti,
-        in ShapeProxyView skinView,
-        in Span<ShapeProxy> leafSkins,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle effRot,
-        in VectorSingle halfExt,
-        in f32 dt,
+        const b8 useMulti,
+        const ShapeProxyView skinView,
+        const Span<ShapeProxy> leafSkins,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle effRot,
+        const VectorSingle halfExt,
+        const f32 dt,
         mut PhysicsWorld world,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
@@ -726,22 +726,22 @@ class CharacterController{
         mut b8 outLastProbeClean
     );
     public void depenetrate(mut PhysicsWorld world);
-    private void pushOrMergeStepEvent(in CharacterControllerEvent ev);
+    private void pushOrMergeStepEvent(const CharacterControllerEvent ev);
 
     private VectorSingle slideMoveFrom(
-        in VectorSingle startPos,
-        in VectorSingle initialDelta,
-        in f32 dt,
-        in b8 pushBodies,
-        in b8 speculative,
-        in b8 emitSlideEvents,
-        in b8 fireAddedCallback,
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in Span<ShapeProxy> leafBases,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle effRot,
-        in VectorSingle halfExt,
+        const VectorSingle startPos,
+        const VectorSingle initialDelta,
+        const f32 dt,
+        const b8 pushBodies,
+        const b8 speculative,
+        const b8 emitSlideEvents,
+        const b8 fireAddedCallback,
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const Span<ShapeProxy> leafBases,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle effRot,
+        const VectorSingle halfExt,
         mut PhysicsWorld world,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
@@ -850,74 +850,74 @@ class CharacterController{
     }
 
     private b8 tryStepUp(
-        in VectorSingle startPos,
-        in VectorSingle horizDelta,
-        in f32 dt,
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in ShapeProxyView skinView,
-        in Span<ShapeProxy> leafBases,
-        in Span<ShapeProxy> leafSkins,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle effRot,
-        in VectorSingle halfExt,
+        const VectorSingle startPos,
+        const VectorSingle horizDelta,
+        const f32 dt,
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const ShapeProxyView skinView,
+        const Span<ShapeProxy> leafBases,
+        const Span<ShapeProxy> leafSkins,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle effRot,
+        const VectorSingle halfExt,
         mut PhysicsWorld world,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax,
         mut VectorSingle outSteppedPos
     );
-    private VectorSingle computeEffectiveProxyRotationFor(in VectorSingle rawRot)const;
+    private VectorSingle computeEffectiveProxyRotationFor(const VectorSingle rawRot)const;
     private void computeCombinedGroundFriction(
-        in VectorSingle surfNormal,
-        in VectorSingle moveDir,
+        const VectorSingle surfNormal,
+        const VectorSingle moveDir,
         mut f32 outMuKinetic,
         mut f32 outMuStatic
     )const;
-    private void updateGroundMaterialAndConveyor(in PhysicsWorld world, in ShapeId shapeId, in u32 triIdx, in u32 subShapeIdx, mut VectorSingle inoutGroundVel);
-    private VectorSingle computeGroundPointVelocity(in PhysicsWorld world, in BodyId bodyId, in VectorSingle bodyPos, in VectorSingle worldPt)const;
+    private void updateGroundMaterialAndConveyor(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const u32 subShapeIdx, mut VectorSingle inoutGroundVel);
+    private VectorSingle computeGroundPointVelocity(const PhysicsWorld world, const BodyId bodyId, const VectorSingle bodyPos, const VectorSingle worldPt)const;
     private void applySupportedGroundHit(
-        in PhysicsWorld world,
-        in ShapeId hitShapeId,
-        in u32 hitTriIdx,
-        in u32 hitSubIdx,
-        in VectorSingle hitPt
+        const PhysicsWorld world,
+        const ShapeId hitShapeId,
+        const u32 hitTriIdx,
+        const u32 hitSubIdx,
+        const VectorSingle hitPt
     );
     private void updateGroundState(
-        in PhysicsWorld world,
-        in b8 useMulti,
-        in ShapeProxyView baseView,
-        in ShapeProxyView skinView,
-        in Span<ShapeProxy> leafBases,
-        in Span<ShapeProxy> leafSkins,
-        in Span<Transform3D> leafXfs,
-        in VectorSingle effRot,
-        in VectorSingle halfExt,
-        in b8 hasPrecomputedStickHit,
-        in ShapeCastHit stickHit,
-        in b8 reuseDepOverlaps,
+        const PhysicsWorld world,
+        const b8 useMulti,
+        const ShapeProxyView baseView,
+        const ShapeProxyView skinView,
+        const Span<ShapeProxy> leafBases,
+        const Span<ShapeProxy> leafSkins,
+        const Span<Transform3D> leafXfs,
+        const VectorSingle effRot,
+        const VectorSingle halfExt,
+        const b8 hasPrecomputedStickHit,
+        const ShapeCastHit stickHit,
+        const b8 reuseDepOverlaps,
         mut b8 ioCacheValid,
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
-    public void update(mut PhysicsWorld world, in f32 dt);
+    public void update(mut PhysicsWorld world, const f32 dt);
     private b8 detectLedgeInternal(
-        in PhysicsWorld world,
-        in VectorSingle moveDir,
-        in f32 forwardOffset,
-        in f32 dropThreshold,
-        in b8 useCandCache,
-        in VectorSingle candMin,
-        in VectorSingle candMax,
+        const PhysicsWorld world,
+        const VectorSingle moveDir,
+        const f32 forwardOffset,
+        const f32 dropThreshold,
+        const b8 useCandCache,
+        const VectorSingle candMin,
+        const VectorSingle candMax,
         mut f32 outDropDistance
     )const;
 
-    public b8 detectLedge(in PhysicsWorld world, in VectorSingle moveDir, in f32 forwardOffset, in f32 dropThreshold, mut f32 outDropDistance)const{
+    public b8 detectLedge(const PhysicsWorld world, const VectorSingle moveDir, const f32 forwardOffset, const f32 dropThreshold, mut f32 outDropDistance)const{
         const VectorSingle zeroVec(0.0f);
         return this.detectLedgeInternal(world, moveDir, forwardOffset, dropThreshold, false, zeroVec, zeroVec, outDropDistance);
     }
 
-    public b8 createInnerBody(mut PhysicsWorld world, in f32 shapeScale, in Filter innerFilter);
+    public b8 createInnerBody(mut PhysicsWorld world, const f32 shapeScale, const Filter innerFilter);
 
     public void destroyInnerBody(mut PhysicsWorld world){
         if(this.m_ownsInnerBody && this.def.ignoreBodyId.valid() && world.isValidBody(this.def.ignoreBodyId))
@@ -928,12 +928,12 @@ class CharacterController{
     }
 
     private void syncCompanionBodyShape(mut PhysicsWorld world);
-    private b8 isProxyClearAt(in PhysicsWorld world, in ShapeProxyView view, in Transform3D xf)const;
-    private b8 probeResizeClearance(in PhysicsWorld world, in CharacterControllerDef testDef, in VectorSingle testPos)const;
-    public b8 canResizeShape(in PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight)const;
-    public b8 canResizeCustomShapeScale(in PhysicsWorld world, in VectorSingle newScale)const;
+    private b8 isProxyClearAt(const PhysicsWorld world, const ShapeProxyView view, const Transform3D xf)const;
+    private b8 probeResizeClearance(const PhysicsWorld world, const CharacterControllerDef testDef, const VectorSingle testPos)const;
+    public b8 canResizeShape(const PhysicsWorld world, const f32 newRadius, const f32 newHalfHeight)const;
+    public b8 canResizeCustomShapeScale(const PhysicsWorld world, const VectorSingle newScale)const;
 
-    public b8 canResizeBoxHalfExtents(in PhysicsWorld world, in VectorSingle newHalfExtents)const{
+    public b8 canResizeBoxHalfExtents(const PhysicsWorld world, const VectorSingle newHalfExtents)const{
         if(this.def.shapeType != CharacterShapeType::Box)
             return false;
         if(!IsFinite(newHalfExtents.xyz))
@@ -948,50 +948,50 @@ class CharacterController{
         return this.probeResizeClearance(world, testDef, testPos);
     }
 
-    public b8 trySetCustomShapeScale(mut PhysicsWorld world, in VectorSingle newScale);
-    public b8 trySetShapeDimensions(mut PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight);
-    public b8 trySetBoxHalfExtents(mut PhysicsWorld world, in VectorSingle newHalfExtents);
+    public b8 trySetCustomShapeScale(mut PhysicsWorld world, const VectorSingle newScale);
+    public b8 trySetShapeDimensions(mut PhysicsWorld world, const f32 newRadius, const f32 newHalfHeight);
+    public b8 trySetBoxHalfExtents(mut PhysicsWorld world, const VectorSingle newHalfExtents);
     private b8 validateCharacterVsCharacterContact(
-        in PhysicsWorld world,
-        in ShapeId shapeId,
-        in BodyId fallbackBodyId,
-        in VectorSingle point,
-        in VectorSingle outNormal,
-        in f32 depth
+        const PhysicsWorld world,
+        const ShapeId shapeId,
+        const BodyId fallbackBodyId,
+        const VectorSingle point,
+        const VectorSingle outNormal,
+        const f32 depth
     )const;
     private void recordCharacterVsCharacterContact(
-        in ShapeId shapeId,
-        in BodyId fallbackBodyId,
-        in VectorSingle point,
-        in VectorSingle outNormal,
-        in f32 depth
+        const ShapeId shapeId,
+        const BodyId fallbackBodyId,
+        const VectorSingle point,
+        const VectorSingle outNormal,
+        const f32 depth
     );
     private VectorSingle clampCharacterPushAgainstWorld(
-        in PhysicsWorld world,
-        in ShapeId otherIgnoreShape,
-        in BodyId otherIgnoreBody,
-        in VectorSingle wantDelta,
+        const PhysicsWorld world,
+        const ShapeId otherIgnoreShape,
+        const BodyId otherIgnoreBody,
+        const VectorSingle wantDelta,
         mut b8 outBlocked,
         mut VectorSingle outBlockNormal
     );
     public Aabb3D computeWorldAabb(mut PhysicsWorld world);
     public b8 resolveAgainstOtherCharacter(mut PhysicsWorld world, mut CharacterController other);
     private void computeCharacterFluidSubmersion(
-        in PhysicsWorld world,
-        in FluidVolume fv,
-        in VectorSingle pos,
-        in VectorSingle effRot,
-        in VectorSingle surfNorm,
-        in VectorSingle waveT1,
-        in VectorSingle waveT2,
-        in f32 timeSec,
-        in b8 trustPreparedCache,
+        const PhysicsWorld world,
+        const FluidVolume fv,
+        const VectorSingle pos,
+        const VectorSingle effRot,
+        const VectorSingle surfNorm,
+        const VectorSingle waveT1,
+        const VectorSingle waveT2,
+        const f32 timeSec,
+        const b8 trustPreparedCache,
         mut f32 outTotalVol,
         mut f32 outSubVol,
         mut VectorSingle outCob,
         mut f32 outSubArea
     )const;
-    public void applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env);
+    public void applyEnvironment(const PhysicsWorld world, const f32 dt, mut PhysicsEnvironment env);
 }
 
 

@@ -15,12 +15,12 @@
 
 class FrameGraphReflectionResolveInputs{
     public mut DeferredFrameTargets targets;
-    public in MeshViewBufferSnapshot meshViewSnapshot;
-    public in RayTracingSceneGraphResources sceneResources;
-    public in ReflectionSettings reflectionSettings;
-    public in ReflectionDebugOptions reflectionDebugOptions;
-    public in ReflectionSceneContentStamp contentStamp;
-    public in CsgFrameState csgFrameState;
+    public const MeshViewBufferSnapshot meshViewSnapshot;
+    public const RayTracingSceneGraphResources sceneResources;
+    public const ReflectionSettings reflectionSettings;
+    public const ReflectionDebugOptions reflectionDebugOptions;
+    public const ReflectionSceneContentStamp contentStamp;
+    public const CsgFrameState csgFrameState;
     public u32 reflectionFrameIndex = 0u;
     public b8 reflectionSceneAvailable = false;
     public b8 useLaggedLightingHistory = false;
@@ -42,18 +42,18 @@ class FrameGraphReflectionResolveInputs{
     public GpuTaskId postGbufferTask;
     public GpuTaskId refractionCaptureTask;
     public GpuTaskId lightingTask;
-    public in b8 hardwarePreparationReady;
+    public const b8 hardwarePreparationReady;
     public mut b8 hardwareDispatchLogged;
     public mut b8 fallbackDispatchLogged;
 
     public FrameGraphReflectionResolveInputs(
-        in MeshViewBufferSnapshot meshViewSnapshot,
-        in RayTracingSceneGraphResources sceneResources,
-        in ReflectionSettings reflectionSettings,
-        in ReflectionDebugOptions reflectionDebugOptions,
-        in ReflectionSceneContentStamp contentStamp,
-        in CsgFrameState csgFrameState,
-        in borrow b8 hardwarePreparationReady,
+        const MeshViewBufferSnapshot meshViewSnapshot,
+        const RayTracingSceneGraphResources sceneResources,
+        const ReflectionSettings reflectionSettings,
+        const ReflectionDebugOptions reflectionDebugOptions,
+        const ReflectionSceneContentStamp contentStamp,
+        const CsgFrameState csgFrameState,
+        const borrow b8 hardwarePreparationReady,
         mut DeferredFrameTargets targets,
         mut b8 hardwareDispatchLogged,
         mut b8 fallbackDispatchLogged
@@ -89,7 +89,7 @@ class FrameGraphReflectionResolve : NoCopy{
         this.m_reflectionSystem = reflectionSystem;
     }
 
-    public Expected<FrameGraphReflectionResolveResult> declare(in FrameGraphReflectionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads);
+    public Expected<FrameGraphReflectionResolveResult> declare(const FrameGraphReflectionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads);
 }
 
 

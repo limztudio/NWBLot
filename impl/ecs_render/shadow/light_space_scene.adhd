@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbLightSpaceAabbCorner(in VectorSingle minimum, in VectorSingle maximum, in u32 corner){
+VectorSingle NwbLightSpaceAabbCorner(const VectorSingle minimum, const VectorSingle maximum, const u32 corner){
     f32 x = minimum.x;
     if((corner & 1u) != 0u)
         x = maximum.x;
@@ -26,11 +26,11 @@ VectorSingle NwbLightSpaceAabbCorner(in VectorSingle minimum, in VectorSingle ma
     return VectorSingle(x, y, z, 0.0f);
 }
 
-NwbRtInstanceMaterial NwbLightSpaceMaterial(in NwbRayTraceMaterialContextSlots contextSlots, in u32 instance){
+NwbRtInstanceMaterial NwbLightSpaceMaterial(const NwbRayTraceMaterialContextSlots contextSlots, const u32 instance){
     return contextSlots.instanceMaterial.loadUniform(instance);
 }
 
-NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
+NwbSwBvhInstance NwbLightSpaceInstance(const NwbRayTraceMaterialContextSlots contextSlots, const GpuBuffer<u32> csgContext, const u32 csgFlags, const u32 instance){
     if(NwbCsgShadowEnabled(csgFlags)){
         const NwbCsgRayInstance csgInstance = NwbCsgShadowInstance(csgContext, instance);
         NwbSwBvhInstance result;
@@ -43,23 +43,23 @@ NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contex
     return contextSlots.sceneInstances.loadUniform(instance);
 }
 
-NwbBvhNode NwbLightSpaceMeshRoot(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
+NwbBvhNode NwbLightSpaceMeshRoot(const NwbRayTraceMaterialContextSlots contextSlots, const GpuBuffer<u32> csgContext, const u32 csgFlags, const u32 instance){
     if(NwbCsgShadowEnabled(csgFlags))
         return NwbCsgShadowRoot(csgContext, instance);
     return NwbLightSpaceMaterial(contextSlots, instance).nodes[0u];
 }
 
-VectorSingle NwbLightSpaceWorldPosition(in NwbMeshInstanceData transform, in VectorSingle local){
+VectorSingle NwbLightSpaceWorldPosition(const NwbMeshInstanceData transform, const VectorSingle local){
     const VectorSingle scaled = VectorSingle(local.xyz, 0.0f) * VectorSingle(transform.scale, 1.0f);
     return NwbRotateVectorByQuaternion(scaled, VectorSingle(transform.rotation)) + VectorSingle(transform.translation, 0.0f);
 }
 
 NwbBvhNode NwbLightSpaceSceneRoot(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<NwbBvhNode> sceneRootBuffer,
-    in GpuBuffer<u32> csgContext,
-    in u32 csgFlags,
-    in u32 instanceCount
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<NwbBvhNode> sceneRootBuffer,
+    const GpuBuffer<u32> csgContext,
+    const u32 csgFlags,
+    const u32 instanceCount
 ){
     if(!NwbCsgShadowEnabled(csgFlags))
         return sceneRootBuffer.loadUniform(0u);
@@ -99,14 +99,14 @@ NwbBvhNode NwbLightSpaceSceneRoot(
     return scene;
 }
 
-b8 NwbLightSpaceEventBefore(in NwbLightSpaceEvent candidate, in NwbLightSpaceEvent current){
+b8 NwbLightSpaceEventBefore(const NwbLightSpaceEvent candidate, const NwbLightSpaceEvent current){
     const u32 candInst = candidate.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
     const u32 curInst = current.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
     return candInst < curInst
         || (candInst == curInst && (candidate.depth > current.depth || (candidate.depth == current.depth && candidate.primitive < current.primitive)));
 }
 
-void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 count){
+void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 count){
     for(u32 index = 1u; index < count; ++index){
         const NwbLightSpaceEvent key = NwbLightSpaceLoadEventMut(events, view, pixel, index);
         u32 destination = index;

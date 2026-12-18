@@ -21,7 +21,7 @@ const f32 s_CsgVisiblePhaseStep = 0.18f;
 
 
 class CsgVisibleScene{
-    public void create(in SmokeMaterialRef material, in b8 overlapping, in EntityID camera, in EntityID light, mut World world){
+    public void create(const SmokeMaterialRef material, const b8 overlapping, const EntityID camera, const EntityID light, mut World world){
         const VectorSingle receiverScale = VectorSingle(s_ReceiverScale, s_ReceiverScale, s_ReceiverScale, 0.0f);
         for(usize shapeSlot = 0u; shapeSlot < s_CsgVisibleShapeCount; ++shapeSlot){
             const VectorSingle receiverPositionVector = CsgVisibleShapePosition(shapeSlot);
@@ -57,7 +57,7 @@ class CsgVisibleScene{
         [essential] assert(allEntitiesValid, "CsgVisibleSmokeProject failed to create all scene entities");
     }
 
-    public void update(in f32 animationTime, mut World world){
+    public void update(const f32 animationTime, mut World world){
         for(usize shapeSlot = 0u; shapeSlot < s_CsgVisibleShapeCount; ++shapeSlot){
             const f32 rotationPhase = cast<f32>(shapeSlot) * s_CsgVisiblePhaseStep;
             const VectorSingle rotation = BuildCsgVisibleCubeRotation(animationTime, rotationPhase);
@@ -66,11 +66,11 @@ class CsgVisibleScene{
         }
     }
 
-    public EntityID receiverEntity(in usize shapeSlot)const{
+    public EntityID receiverEntity(const usize shapeSlot)const{
         return this.m_receivers[shapeSlot];
     }
 
-    public EntityID cutterEntity(in usize shapeSlot)const{
+    public EntityID cutterEntity(const usize shapeSlot)const{
         return this.m_cutters[shapeSlot];
     }
 
@@ -85,7 +85,7 @@ static_assert(cast<usize>(CsgVisibleShapeSlot::kCount) == s_CsgVisibleShapeCount
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name CsgVisibleReceiverGroup(in usize shapeSlot){
+Name CsgVisibleReceiverGroup(const usize shapeSlot){
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Plane))
         return s_SmokeSceneNameProjectSmokeCsgVisiblePlaneReceiver;
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Box))
@@ -96,12 +96,12 @@ Name CsgVisibleReceiverGroup(in usize shapeSlot){
 }
 
 EntityID CreateCsgVisibleSolidCubeEntity(
-    in Name receiverGroup,
-    in VectorSingle colorTint,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in b8 csgReceiver,
-    in SmokeMaterialRef material,
+    const Name receiverGroup,
+    const VectorSingle colorTint,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const b8 csgReceiver,
+    const SmokeMaterialRef material,
     mut World world
 ){
     const EntityID entity = CreateTintedStaticMeshEntity(s_CsgVisibleCubeMesh, material, s_SmokeSurfaceMaterialInterface, colorTint, position, scale, world);
@@ -114,16 +114,16 @@ EntityID CreateCsgVisibleSolidCubeEntity(
     return entity;
 }
 
-void ApplyCsgVisibleCubeRotation(in EntityID entity, in VectorSingle rotation, mut World world){
+void ApplyCsgVisibleCubeRotation(const EntityID entity, const VectorSingle rotation, mut World world){
     SetSmokeEntityRotation(entity, rotation, world);
 }
 
-void ApplyCsgVisibleCutterTransform(in EntityID cutterEntity, in VectorSingle receiverCenter, in VectorSingle receiverRotation, in VectorSingle cutterLocalOffset, mut World world){
+void ApplyCsgVisibleCutterTransform(const EntityID cutterEntity, const VectorSingle receiverCenter, const VectorSingle receiverRotation, const VectorSingle cutterLocalOffset, mut World world){
     const VectorSingle cutterCenter = receiverCenter + Vector3Rotate(cutterLocalOffset, receiverRotation);
     SetSmokeCsgCutterTransform(cutterEntity, cutterCenter, receiverRotation, world);
 }
 
-EntityID CreateCsgVisibleCutter(in usize shapeSlot, in Name receiverGroup, in VectorSingle center, mut World world){
+EntityID CreateCsgVisibleCutter(const usize shapeSlot, const Name receiverGroup, const VectorSingle center, mut World world){
     const VectorSingle identityRotation = QuaternionIdentity();
     if(shapeSlot == cast<usize>(CsgVisibleShapeSlot::Plane))
         return CreateSmokeCsgPlaneCutter(receiverGroup, s_CsgPlaneShapeName, true, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), center, identityRotation, world);

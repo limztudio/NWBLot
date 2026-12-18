@@ -9,12 +9,12 @@
 
 
 b8 ScaleCompoundAssetChildGeometry(
-    in CompoundShapeAssetData data,
-    in ShapeType childType,
-    in u32 poolIndex,
-    in VectorSingle geom0,
-    in VectorSingle geom1,
-    in VectorSingle signedScale,
+    const CompoundShapeAssetData data,
+    const ShapeType childType,
+    const u32 poolIndex,
+    const VectorSingle geom0,
+    const VectorSingle geom1,
+    const VectorSingle signedScale,
     mut PhysicsWorld physicsWorld,
     mut EcsTempSubShapeGeometries localTemp,
     mut CompoundSubShape outChild,
@@ -183,10 +183,10 @@ b8 ScaleCompoundAssetChildGeometry(
 }
 
 b8 ResolveOrCreateCachedCompoundGeometry(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in SurfaceMaterial parentMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const SurfaceMaterial parentMat,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut CompoundGeometryId outGeometryId
@@ -217,7 +217,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
     const auto compAssetRes = LoadTypedAssetSync<CompoundShapeAsset>(assetManager.value(), assetName, "PhysicsCollider");
     if(!compAssetRes.has_value())
         return false;
-    in CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
+    const CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
     if(data.children.empty())
         return false;
 
@@ -227,7 +227,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
     children.reserve(data.children.size());
 
     for(usize ci = 0u; ci < data.children.size(); ++ci){
-        in CompoundAssetChild ch = data.children[ci];
+        const CompoundAssetChild ch = data.children[ci];
         CompoundSubShape cs;
         cs.localTransform = Transform3D(
             VectorSetW(VectorSingle(ch.localTransform.position) * signedScale, 0.0f),
@@ -307,7 +307,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
     return true;
 }
 
-VhacdParams BuildEcsVhacdParams(in ColliderShapeEntry entry, in f32 skinRadius){
+VhacdParams BuildEcsVhacdParams(const ColliderShapeEntry entry, const f32 skinRadius){
     VhacdParams params;
     params.maxConvexHulls = Clamp(entry.vhacdMaxHulls, 1u, 64u);
     params.maxRecursionDepth = Clamp(entry.vhacdMaxRecursionDepth, 1u, 16u);
@@ -322,9 +322,9 @@ VhacdParams BuildEcsVhacdParams(in ColliderShapeEntry entry, in f32 skinRadius){
 }
 
 SurfaceMaterial BuildEcsSubShapeSurfaceMaterial(
-    in CompoundSubShapeEntry sub,
-    in SurfaceMaterial parentMat,
-    in Optional<mut AssetManager> assetManager,
+    const CompoundSubShapeEntry sub,
+    const SurfaceMaterial parentMat,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut b8 outMatFailed
 ){
@@ -337,7 +337,7 @@ SurfaceMaterial BuildEcsSubShapeSurfaceMaterial(
     return sub.material;
 }
 
-ColliderShapeEntry MakeColliderShapeEntryFromCompoundSub(in CompoundSubShapeEntry sub){
+ColliderShapeEntry MakeColliderShapeEntryFromCompoundSub(const CompoundSubShapeEntry sub){
     ColliderShapeEntry e;
     e.shapeType = sub.shapeType;
     e.center = sub.center;
@@ -372,10 +372,10 @@ ColliderShapeEntry MakeColliderShapeEntryFromCompoundSub(in CompoundSubShapeEntr
 }
 
 b8 ResolveOrCreateSubOrScaledHullGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in VectorSingle scale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const VectorSingle scale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -400,11 +400,11 @@ b8 ResolveOrCreateSubOrScaledHullGeometry(
 }
 
 b8 ResolveOrCreateSubOrScaledMeshGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle scale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle scale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -429,14 +429,14 @@ b8 ResolveOrCreateSubOrScaledMeshGeometry(
 }
 
 b8 ResolveOrCreateSubOrScaledHeightfieldGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<u8> heightfieldCellHoles,
-    in VectorSingle scale,
-    in b8 isScaled,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<u8> heightfieldCellHoles,
+    const VectorSingle scale,
+    const b8 isScaled,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -472,13 +472,13 @@ b8 ResolveOrCreateSubOrScaledHeightfieldGeometry(
 }
 
 b8 ResolveOrCreateSubOrScaledChainGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> chainPoints,
-    in VectorSingle scale,
-    in b8 isScaled,
-    in b8 allowInline,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> chainPoints,
+    const VectorSingle scale,
+    const b8 isScaled,
+    const b8 allowInline,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -505,14 +505,14 @@ b8 ResolveOrCreateSubOrScaledChainGeometry(
 }
 
 b8 ResolveOrCreateSubOrScaledCompoundGeometry(
-    in ColliderShapeEntry entry,
-    in Span<CompoundSubShapeEntry> compoundSubShapes,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle scale,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
-    in u32 nextDepth,
+    const ColliderShapeEntry entry,
+    const Span<CompoundSubShapeEntry> compoundSubShapes,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle scale,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
+    const u32 nextDepth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -549,12 +549,12 @@ b8 ResolveOrCreateSubOrScaledCompoundGeometry(
 }
 
 b8 ResolveOrCreateSubOrScaledSdfGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle scale,
-    in b8 allowInline,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle scale,
+    const b8 allowInline,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -581,14 +581,14 @@ b8 ResolveOrCreateSubOrScaledSdfGeometry(
 }
 
 b8 BuildEcsCompoundSubShapesWithDepth(
-    in ColliderShapeEntry entry,
-    in Span<CompoundSubShapeEntry> compoundSubShapes,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in SurfaceMaterial parentMat,
-    in Optional<mut AssetManager> assetManager,
-    in u32 depth,
+    const ColliderShapeEntry entry,
+    const Span<CompoundSubShapeEntry> compoundSubShapes,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const SurfaceMaterial parentMat,
+    const Optional<mut AssetManager> assetManager,
+    const u32 depth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -600,7 +600,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
     if(!compoundSubShapes.empty()){
         outChildren.reserve(compoundSubShapes.size());
         for(usize si = 0u; si < compoundSubShapes.size(); ++si){
-            in CompoundSubShapeEntry sub = compoundSubShapes[si];
+            const CompoundSubShapeEntry sub = compoundSubShapes[si];
             b8 matFailed = false;
             const SurfaceMaterial subMat = BuildEcsSubShapeSurfaceMaterial(sub, parentMat, assetManager, assetCache, matFailed);
             if(matFailed){
@@ -852,7 +852,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
             prep.verts.reserve(triCount * 3u);
             prep.indices.resize(triCount * 3u);
             for(usize ti = 0u; ti < triCount; ++ti){
-                in MeshTriangle t = prep.directMesh.triangles[ti];
+                const MeshTriangle t = prep.directMesh.triangles[ti];
                 const u32 baseIdx = cast<u32>(prep.verts.size());
                 prep.verts.push_back(f32x4(t.v0.x, t.v0.y, t.v0.z, 0.0f));
                 prep.verts.push_back(f32x4(t.v1.x, t.v1.y, t.v1.z, 0.0f));
@@ -872,7 +872,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
         if(!decompRes.has_value() || decompRes.value().hulls.empty())
             return false;
 
-        in Vector<HullShape> decompHulls = decompRes.value().hulls;
+        const Vector<HullShape> decompHulls = decompRes.value().hulls;
         outChildren.reserve(decompHulls.size());
         for(usize hi = 0u; hi < decompHulls.size(); ++hi){
             const Expected<HullGeometryId> idRes = physicsWorld.createHullGeometry(decompHulls[hi]);
@@ -897,12 +897,12 @@ b8 BuildEcsCompoundSubShapesWithDepth(
 }
 
 b8 BuildEcsCompoundSubShapes(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in SurfaceMaterial parentMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const SurfaceMaterial parentMat,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -912,11 +912,11 @@ b8 BuildEcsCompoundSubShapes(
 }
 
 Expected<SdfShape> BuildEcsSdfShape(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager
 ){
     const VectorSingle absScale = Abs(signedScale);
     const f32 rmsScale = Length(absScale.xyz) * 0.577350269f;
@@ -957,20 +957,20 @@ Expected<SdfShape> BuildEcsSdfShape(
 }
 
 b8 BuildEcsScaledShapeWithDepth(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<u8> heightfieldCellHoles,
-    in Span<CompoundSubShapeEntry> compoundSubShapes,
-    in Span<f32x4> chainPoints,
-    in VectorSingle signedScale,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
-    in u32 depth,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<u8> heightfieldCellHoles,
+    const Span<CompoundSubShapeEntry> compoundSubShapes,
+    const Span<f32x4> chainPoints,
+    const VectorSingle signedScale,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
+    const u32 depth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,
@@ -1150,17 +1150,17 @@ b8 BuildEcsScaledShapeWithDepth(
 }
 
 b8 BuildEcsScaledShape(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<f32x4> chainPoints,
-    in VectorSingle signedScale,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<f32x4> chainPoints,
+    const VectorSingle signedScale,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsTempSubShapeGeometries outTempGeoms,

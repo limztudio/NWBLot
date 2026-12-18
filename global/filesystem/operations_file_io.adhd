@@ -24,34 +24,34 @@ extern class SizedFileCreateFailure{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<void, SizedFileCreateFailure> CreateSizedFileExclusive(in Path a0, in isize a1);
+extern Expected<void, SizedFileCreateFailure> CreateSizedFileExclusive(const Path a0, const isize a1);
 
-extern Expected<u64, ErrorCode> FileSize(in Path a0);
+extern Expected<u64, ErrorCode> FileSize(const Path a0);
 
-extern Expected<void, ErrorCode> ReadBinaryFile(in Path a0, mut auto a1);
+extern Expected<void, ErrorCode> ReadBinaryFile(const Path a0, mut auto a1);
 
-extern Expected<void, ErrorCode> ReadTextFile(in Path a0, mut String a1);
+extern Expected<void, ErrorCode> ReadTextFile(const Path a0, mut String a1);
 
-extern Expected<void, ErrorCode> ResizeFile(in Path a0, in isize a1);
+extern Expected<void, ErrorCode> ResizeFile(const Path a0, const isize a1);
 
-extern Expected<Path, ErrorCode> ResolveAbsolutePath(in Path a0, in auto a1);
+extern Expected<Path, ErrorCode> ResolveAbsolutePath(const Path a0, const auto a1);
 
-extern b8 WriteBinaryFile(in Path a0, in auto a1);
+extern b8 WriteBinaryFile(const Path a0, const auto a1);
 
 [cpp_name("::FileWriteStatus::Enum")]
 extern enum FileWriteStatus : u8{ Success, OpenFailed, WriteFailed };
 
-extern FileWriteStatus WritePlatformTextFile(in Path path, in StringView content, in b8 append);
+extern FileWriteStatus WritePlatformTextFile(const Path path, const StringView content, const b8 append);
 
-extern b8 WriteTextFile(in Path a0, in StringView a1);
+extern b8 WriteTextFile(const Path a0, const StringView a1);
 
-extern b8 VerifyBinaryFileBytes(in Path a0, in auto a1);
+extern b8 VerifyBinaryFileBytes(const Path a0, const auto a1);
 
 
 extern class BinaryOutputStream{
     b8 isOpen()const;
-    void writeText(in StringView text);
-    void writeCrlfText(in StringView text);
+    void writeText(const StringView text);
+    void writeCrlfText(const StringView text);
     b8 close();
 };
 

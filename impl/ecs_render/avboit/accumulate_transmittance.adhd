@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTexture3D<f32x4> NwbAvboitTransmittanceTexture(in NwbAvboitDrawPushConstants push){
+GpuTexture3D<f32x4> NwbAvboitTransmittanceTexture(const NwbAvboitDrawPushConstants push){
     return NwbAvboitDeferredBindlessResources(push).avboitTransmittance;
 }
 
-GpuSampler NwbAvboitAccumulationSampler(in NwbAvboitDrawPushConstants push){
+GpuSampler NwbAvboitAccumulationSampler(const NwbAvboitDrawPushConstants push){
     return NwbAvboitDeferredBindlessResources(push).avboitLinearSampler;
 }
 
-u32 NwbAvboitActivePhysicalSliceCount(in NwbAvboitDrawPushConstants push){
+u32 NwbAvboitActivePhysicalSliceCount(const NwbAvboitDrawPushConstants push){
     return Clamp(NwbAvboitControl(push)[s_ShaderAvboitControlActivePhysicalSlices], 1u, NwbAvboitPhysicalSliceCount(push));
 }
 
-f32 NwbAvboitPhysicalSliceFromVirtualSampleSlice(in NwbAvboitDrawPushConstants push, in f32 sampleSlice){
+f32 NwbAvboitPhysicalSliceFromVirtualSampleSlice(const NwbAvboitDrawPushConstants push, const f32 sampleSlice){
     const u32 virtualSliceCount = NwbAvboitVirtualSliceCount(push);
     const u32 activeMax = NwbAvboitActivePhysicalSliceCount(push) - 1u;
     const f32 sliceBase = Floor(sampleSlice);
@@ -34,7 +34,7 @@ f32 NwbAvboitPhysicalSliceFromVirtualSampleSlice(in NwbAvboitDrawPushConstants p
     return Lerp(physicalSlice0, physicalSlice1, sampleSlice - sliceBase);
 }
 
-f16 NwbAvboitLinearBiasedTransmittance(in NwbAvboitDrawPushConstants push, in VectorSingle fragCoord, in f32 depth){
+f16 NwbAvboitLinearBiasedTransmittance(const NwbAvboitDrawPushConstants push, const VectorSingle fragCoord, const f32 depth){
     const u32 virtualSliceCount = NwbAvboitVirtualSliceCount(push);
     const f32 virtualSliceMax = Max(cast<f32>(virtualSliceCount) - 1.0f, 0.0f);
     const f32 sampleSlice = Clamp(depth * cast<f32>(virtualSliceCount) - NwbAvboitSelfOcclusionSliceBias(push), 0.0f, virtualSliceMax);

@@ -36,7 +36,7 @@ void MarkTargetSpatialIndexDirty(mut TargetSpatialIndex outIndex){
     outIndex.dirty = true;
 }
 
-usize ClampTargetSpatialCellCoord(in f32 scaled){
+usize ClampTargetSpatialCellCoord(const f32 scaled){
     if(!(scaled > 0.0f))
         return 0u;
     if(scaled >= cast<f32>(s_InputSpatialGridDim - 1u))
@@ -44,7 +44,7 @@ usize ClampTargetSpatialCellCoord(in f32 scaled){
     return cast<usize>(cast<i32>(scaled));
 }
 
-void BuildTargetSpatialIndex(in Span<HitTarget> targets, mut TargetSpatialIndex outIndex){
+void BuildTargetSpatialIndex(const Span<HitTarget> targets, mut TargetSpatialIndex outIndex){
     outIndex.cellTargets.clear();
     outIndex.overflowTargets.clear();
     outIndex.scratchTargetIndices.clear();
@@ -63,7 +63,7 @@ void BuildTargetSpatialIndex(in Span<HitTarget> targets, mut TargetSpatialIndex 
     f32 maxY = 0.0f;
     b8 hasVisible = false;
     for(usize index = 0u; index < targets.size(); ++index){
-        in HitTarget target = targets[index];
+        const HitTarget target = targets[index];
         if(!target.enabled)
             continue;
         const VectorSingle rectRect(target.rectangle.x, target.rectangle.y, target.rectangle.x + target.rectangle.width, target.rectangle.y + target.rectangle.height);
@@ -125,7 +125,7 @@ void BuildTargetSpatialIndex(in Span<HitTarget> targets, mut TargetSpatialIndex 
     usize keptGridTargets = 0u;
     for(usize visibleIndex = 0u; visibleIndex < visibleCount; ++visibleIndex){
         const u32 targetIndex = outIndex.scratchTargetIndices[visibleIndex];
-        in Rect clipped = outIndex.scratchClippedRects[visibleIndex];
+        const Rect clipped = outIndex.scratchClippedRects[visibleIndex];
         const VectorSingle cellCoords = (VectorSingle(clipped.x, clipped.y, clipped.width, clipped.height) - VectorSingle(minX, minY, minX, minY)) * VectorSingle(invCellWidth, invCellHeight, invCellWidth, invCellHeight);
         const usize cx0 = ClampTargetSpatialCellCoord(cellCoords.x);
         const usize cy0 = ClampTargetSpatialCellCoord(cellCoords.y);
@@ -211,13 +211,13 @@ void CancelRouterPointerPress(
 }
 
 b8 IsBetterRouterHitTarget(
-    in HitTarget candidate,
-    in usize candidateIndex,
-    in b8 hasFound,
-    in u32 foundLayer,
-    in u32 foundZOrder,
-    in u64 foundPaintOrder,
-    in usize foundIndex
+    const HitTarget candidate,
+    const usize candidateIndex,
+    const b8 hasFound,
+    const u32 foundLayer,
+    const u32 foundZOrder,
+    const u64 foundPaintOrder,
+    const usize foundIndex
 ){
     if(!hasFound)
         return true;
@@ -231,18 +231,18 @@ b8 IsBetterRouterHitTarget(
 }
 
 void ConsiderRouterHitTargetCandidate(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in Point position,
-    in usize index,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const Point position,
+    const usize index,
     mut b8 inOutHasFound,
     mut usize inOutFoundIndex,
     mut u32 inOutFoundLayer,
     mut u32 inOutFoundZOrder,
     mut u64 inOutFoundPaintOrder
 ){
-    in HitTarget target = targets[index];
+    const HitTarget target = targets[index];
     if(!UiRectContainsPoint(target.rectangle, position) || !UiRectContainsPoint(target.clip, position) || !IsRouterTargetInteractive(targets, lookup, popups, target))
         return;
     if(IsBetterRouterHitTarget(target, index, inOutHasFound, inOutFoundLayer, inOutFoundZOrder, inOutFoundPaintOrder, inOutFoundIndex)){
@@ -255,10 +255,10 @@ void ConsiderRouterHitTargetCandidate(
 }
 
 Expected<usize> FindRouterHitTargetIndex(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in Point position
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const Point position
 ){
     if(!IsFinite(VectorSingle(position.x, position.y, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
@@ -287,11 +287,11 @@ Expected<usize> FindRouterHitTargetIndex(
 }
 
 Expected<usize> FindRouterHitTargetIndexIndexed(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in TargetSpatialIndex spatial,
-    in Point position
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const TargetSpatialIndex spatial,
+    const Point position
 ){
     if(!IsFinite(VectorSingle(position.x, position.y, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
@@ -347,10 +347,10 @@ Expected<usize> FindRouterHitTargetIndexIndexed(
 }
 
 b8 TryConsumeRouterActivation(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in WidgetId id,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const WidgetId id,
     mut Vector<InputAction> actions
 ){
     if(actions.empty())
@@ -358,7 +358,7 @@ b8 TryConsumeRouterActivation(
     const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, id, 0u);
     if(!targetIndex.has_value())
         return false;
-    in HitTarget target = targets[targetIndex.value()];
+    const HitTarget target = targets[targetIndex.value()];
     if(!IsRouterTargetInteractive(targets, lookup, popups, target) || !target.activatable)
         return false;
     for(usize index = 0u; index < actions.size(); ++index){
@@ -374,12 +374,12 @@ b8 TryConsumeRouterActivation(
 }
 
 Expected<ContextMenuAction> TryConsumeRouterContextMenu(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
-    in WidgetId id,
-    in u64 declarationGeneration,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
+    const WidgetId id,
+    const u64 declarationGeneration,
     mut Vector<ContextMenuAction> contextMenuActions
 ){
     if(contextMenuActions.empty())
@@ -387,7 +387,7 @@ Expected<ContextMenuAction> TryConsumeRouterContextMenu(
     const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, id, declarationGeneration);
     if(declarationGeneration == 0u || !windowFocused || !targetIndex.has_value())
         return MakeUnexpected(Failure());
-    in HitTarget target = targets[targetIndex.value()];
+    const HitTarget target = targets[targetIndex.value()];
     if(!target.contextMenu || !IsRouterTargetInteractive(targets, lookup, popups, target))
         return MakeUnexpected(Failure());
     for(usize index = 0u; index < contextMenuActions.size(); ++index){
@@ -403,11 +403,11 @@ Expected<ContextMenuAction> TryConsumeRouterContextMenu(
 }
 
 Expected<PointerGesture> TryConsumeRouterPointerGesture(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in WidgetId id,
-    in u64 declarationGeneration,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const WidgetId id,
+    const u64 declarationGeneration,
     mut Vector<PointerGestureRecord> pointerGestures
 ){
     if(pointerGestures.empty())
@@ -415,7 +415,7 @@ Expected<PointerGesture> TryConsumeRouterPointerGesture(
     const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, id, declarationGeneration);
     if(declarationGeneration == 0u || !targetIndex.has_value())
         return MakeUnexpected(Failure());
-    in HitTarget target = targets[targetIndex.value()];
+    const HitTarget target = targets[targetIndex.value()];
     if(!IsRouterTargetInteractive(targets, lookup, popups, target) || !target.pointerGesture)
         return MakeUnexpected(Failure());
     for(usize index = 0u; index < pointerGestures.size(); ++index){
@@ -436,9 +436,9 @@ Expected<PointerGesture> TryConsumeRouterPointerGesture(
 }
 
 void ReconcileRouterPointerGestures(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
     mut Vector<PointerGestureRecord> pointerGestures,
     mut u64 inOutActiveGestureSequence
 ){
@@ -448,7 +448,7 @@ void ReconcileRouterPointerGestures(
         const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, gesture.id.target, gesture.id.declarationGeneration);
         b8 valid = false;
         if(targetIndex.has_value()){
-            in HitTarget target = targets[targetIndex.value()];
+            const HitTarget target = targets[targetIndex.value()];
             valid = IsRouterTargetInteractive(targets, lookup, popups, target)
                 && target.pointerGesture
                 && gesture.popup == target.popup
@@ -468,10 +468,10 @@ void ReconcileRouterPointerGestures(
 }
 
 void ReconcileRouterContextMenus(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
     mut Vector<ContextMenuAction> contextMenuActions,
     mut TargetOwner inOutSecondaryOwner,
     mut Vector<CommandSource> commandSources

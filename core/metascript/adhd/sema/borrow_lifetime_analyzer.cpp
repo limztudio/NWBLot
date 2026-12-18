@@ -209,7 +209,7 @@ struct CallBinding{
     const CallBinding* outer;
     const Expr* lambda = nullptr;
 
-    [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding, const CallBinding* active = nullptr){
+    [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding, const CallBinding* active = nullptr, const Expr* localFallback = nullptr){
         const Expr* base = view.owner;
         if(!binding || !base)
             return view;
@@ -218,7 +218,7 @@ struct CallBinding{
             for(const ResourceRange* option = &view; option; option = option->next){
                 ResourceRange single = *option;
                 single.next = nullptr;
-                mapped.append(arena, resolve(arena, symbols, single, binding, active));
+                mapped.append(arena, resolve(arena, symbols, single, binding, active, localFallback));
             }
             return mapped;
         }
@@ -252,8 +252,29 @@ struct CallBinding{
         }
         if(base->kind == ExprKind::ThisMember && call.lhs && call.lhs->kind == ExprKind::MemberAccess)
             return ProjectMember(arena, view, resolve(arena, symbols, TraceRange(call.lhs->lhs, symbols, false, active), binding->outer, active));
-        if(base->kind == ExprKind::MemberAccess || base->kind == ExprKind::Index)
-            return ProjectMember(arena, view, resolve(arena, symbols, TraceRange(base->lhs, symbols, false, active), binding, active));
+        if(base->kind == ExprKind::MemberAccess || base->kind == ExprKind::Index){
+            const ResourceRange baseResolved = resolve(arena, symbols, TraceRange(base->lhs, symbols, false, active), binding, active, localFallback);
+            if(localFallback){
+                if(!baseResolved.next && baseResolved.owner == localFallback)
+                    return { localFallback };
+                if(baseResolved.next){
+                    ResourceRange mapped;
+                    for(const ResourceRange* option = &baseResolved; option; option = option->next){
+                        ResourceRange single = *option;
+                        single.next = nullptr;
+                        if(single.owner == localFallback)
+                            mapped.append(arena, { localFallback });
+                        else
+                            mapped.append(arena, ProjectMember(arena, view, single));
+                    }
+                    return mapped;
+                }
+            }
+            return ProjectMember(arena, view, baseResolved);
+        }
+        if(localFallback && base->kind != ExprKind::ThisMember && base->kind != ExprKind::ScopeAccess
+            && !(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl))
+            return { localFallback };
         return view;
     }
 };
@@ -277,7 +298,7 @@ struct CallBinding{
                 continue;
             if(stmt->kind == StmtKind::Return){
                 const ResourceRange returned = TraceRange(stmt->expr, symbols, pointer, &nested);
-                result.append(arena, CallBinding::resolve(arena, symbols, returned, &frame, &nested));
+                result.append(arena, CallBinding::resolve(arena, symbols, returned, &frame, &nested, &call));
                 return false;
             }
             if(stmt->kind == StmtKind::If){
@@ -1561,7 +1582,8 @@ b8 BorrowLifetimeAnalyzer::isTemporaryOwnerExpr(const ClassDecl* ownerClass, con
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
                     if(recvMethod->returnsReference)
                         return isTemporaryOwnerExpr(ownerClass, method, *expr.lhs->lhs, scope);
-                    if(recvMethod->synthesizeTypeRef && recvMethod->returnTypeName.empty())
+                    if(recvMethod->synthesizeTypeRef && recvMethod->returnTypeName.empty()
+                        && !recvMethod->isShaderOnly && !recvMethod->returnsFirstTypeArg && !recvMethod->returnsReceiverType)
                         return false;
                 }
             }
@@ -1597,7 +1619,7 @@ const ScopedVarInfo* BorrowLifetimeAnalyzer::localReferenceOwner(const ClassDecl
         if(!needsStorage)
             return nullptr;
         if(local->isParam)
-            return local->mode == ParamPassingMode::In && !local->retainsBorrow ? local : nullptr;
+            return local->mode == ParamPassingMode::Const && !local->retainsBorrow ? local : nullptr;
         return m_checker.m_symbols.resolveRefMode(local->type) == ParamPassingMode::None && local->mode == ParamPassingMode::None ? local : nullptr;
     }
     if((expr.kind == ExprKind::MemberAccess || expr.kind == ExprKind::Index) && expr.lhs){

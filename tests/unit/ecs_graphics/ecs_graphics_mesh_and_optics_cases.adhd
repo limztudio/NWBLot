@@ -66,9 +66,9 @@ class OpticalSceneContext{
 
 class RecordingLayerContributor : IGpuTaskGraphOutputLayerContributor{
     public u32 acceptanceCount = 0u;
-    public b8 prepareTaskGraphOutputLayer(in AcquiredPresentationFrame frame)override{ return true; }
+    public b8 prepareTaskGraphOutputLayer(const AcquiredPresentationFrame frame)override{ return true; }
     public Expected<GpuTaskGraphOutputLayer> declareTaskGraphOutputLayer(mut GpuTaskGraph graph)override{ return GpuTaskGraphOutputLayer(); }
-    public void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken token)override{ ++this.acceptanceCount; }
+    public void acceptTaskGraphOutputLayer(const u64 generation, const QueueSubmissionToken token)override{ ++this.acceptanceCount; }
 }
 
 class OpaqueCsgClearContext{
@@ -82,12 +82,12 @@ class OpaqueCsgClearContext{
 
 class EcsGraphReadScope{
     [owner_result]
-    public Expected<RayTracingSceneGraphReads> read(in RayTracingSceneGraphResources resources, mut GpuTaskGraph graph){
+    public Expected<RayTracingSceneGraphReads> read(const RayTracingSceneGraphResources resources, mut GpuTaskGraph graph){
         const GpuTaskId noReaders = GpuTaskId();
         return ImportRayTracingSceneGraphReads(resources, ResourceStates::Common, noReaders, graph);
     }
     [owner_result]
-    public Expected<PreparedMeshSwBvhGraphResourceVector> readBuilds(in PreparedMeshSwBvhBuildSpan builds, in GpuTaskGraph graph){
+    public Expected<PreparedMeshSwBvhGraphResourceVector> readBuilds(const PreparedMeshSwBvhBuildSpan builds, const GpuTaskGraph graph){
         return ResolvePreparedSoftwareBvhGraphResources(graph, builds);
     }
 }
@@ -122,7 +122,7 @@ class RaySceneGraphReadsContext{
 
 
 Expected<OpaqueCsgIntervalClearResult> DeclareOpaqueCsgIntervalClear(
-    in GpuTaskId dependency,
+    const GpuTaskId dependency,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GraphClearTimingRecordState clearTimingState
@@ -135,33 +135,33 @@ Expected<OpaqueCsgIntervalClearResult> DeclareOpaqueCsgIntervalClear(
     return builder.declare(inputs, clearTimingState);
 }
 
-u32 ReadCopiedU32(in Span<u8> bytes, in usize offset){
+u32 ReadCopiedU32(const Span<u8> bytes, const usize offset){
     Array<u8, 4> word;
     for(usize i = 0u; i < word.size(); ++i)
         word[i] = bytes[offset + i];
     return bit_cast<u32>(word);
 }
 
-void AcceptNullOutputLayer(in u64 frameGeneration, in QueueSubmissionToken token){
+void AcceptNullOutputLayer(const u64 frameGeneration, const QueueSubmissionToken token){
     AcceptDeferredOutputLayer(Optional<mut IGpuTaskGraphOutputLayerContributor>(), frameGeneration, token);
 }
 
-void AcceptRecordingOutputLayer(in u64 frameGeneration, in QueueSubmissionToken token, mut RecordingLayerContributor contributor){
+void AcceptRecordingOutputLayer(const u64 frameGeneration, const QueueSubmissionToken token, mut RecordingLayerContributor contributor){
     mut IGpuTaskGraphOutputLayerContributor base = contributor;
     AcceptDeferredOutputLayer(Optional<mut IGpuTaskGraphOutputLayerContributor>(base), frameGeneration, token);
 }
 
-PreparedMeshSwBvhGraphResourceVectorResult ResolveSwBvhGraphResources(mut SwBvhBuildContext context, in PreparedMeshSwBvhBuildSpan builds){
+PreparedMeshSwBvhGraphResourceVectorResult ResolveSwBvhGraphResources(mut SwBvhBuildContext context, const PreparedMeshSwBvhBuildSpan builds){
     return context.scope.readBuilds(builds, context.graph);
 }
 
-b8 TryImportRaySceneGraphReads(in RayTracingSceneGraphResources resources, mut RaySceneGraphReadsContext context){
+b8 TryImportRaySceneGraphReads(const RayTracingSceneGraphResources resources, mut RaySceneGraphReadsContext context){
     return context.scope.read(resources, context.graph).has_value();
 }
 
 f32x3x4u ZeroOpticalAffineMatrix(){ return f32x3x4u(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f); }
 
-void OutputLayerColor_ExpectColorNear(in VectorSingle actual, in VectorSingle expected, in f32 tolerance){
+void OutputLayerColor_ExpectColorNear(const VectorSingle actual, const VectorSingle expected, const f32 tolerance){
     EXPECT_NEAR(actual.x, expected.x, tolerance);
     EXPECT_NEAR(actual.y, expected.y, tolerance);
     EXPECT_NEAR(actual.z, expected.z, tolerance);
@@ -206,7 +206,7 @@ void VerifyObjectGeometryCacheTests_LayoutRejectsEmptyMisalignedAndOverflowingIn
     sizes[1u] = 1u;
     sizes[2u] = s_MeshletLocalVertexRefBytes + 1u;
     sizes[3u] = u64.max - 3u;
-    for(in u64 size : sizes)
+    for(const u64 size : sizes)
         EXPECT_FALSE(policy.resolveObjectCacheLayout(size, 3u).has_value());
     EXPECT_FALSE(policy.resolveObjectCacheLayout(s_MeshletLocalVertexRefBytes, 0u).has_value());
     EXPECT_FALSE(policy.resolveObjectCacheLayout(s_MeshletLocalVertexRefBytes, u32.max).has_value());
@@ -249,7 +249,7 @@ void VerifyObjectGeometryCacheTests_RuntimeReuseRequiresAcceptedNonzeroCurrentCo
 
 
 Expected<OpaqueCsgIntervalClearResult> RunOpaqueCsgIntervalClear(
-    in GpuTaskId dependency,
+    const GpuTaskId dependency,
     mut OpaqueCsgClearContext context,
     mut DeferredFrameTargets targets,
     mut GraphClearTimingRecordState clearTimingState
@@ -408,8 +408,8 @@ void VerifyOpticalScene_ClosedAndUnknownTransparentPoliciesRequireGeneralTranspo
     flags[1u] = true;
     const VectorSingle zeroVec = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle oneVec = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-    for(in OpticalBoundaryModeEnum mode : modes){
-        for(in b8 boundsValid : flags){
+    for(const OpticalBoundaryModeEnum mode : modes){
+        for(const b8 boundsValid : flags){
             OpticalSceneContext context = OpticalSceneContext();
             RendererComponent renderer = RendererComponent();
             context.gather.append(EntityID(1u, 0u), renderer, true, zeroVec, oneVec, true);
@@ -455,7 +455,7 @@ void VerifyOpticalScene_NonfiniteAndInvertedBoundsRejectTheProof(){
     Array<f32x3u, 2> invalidMins = Array<f32x3u, 2>();
     invalidMins[0u] = f32x3u(bit_cast<f32>(0x7F800000u), 0.0f, 0.0f);
     invalidMins[1u] = f32x3u(2.0f, 0.0f, 0.0f);
-    for(in f32x3u boundsMin : invalidMins){
+    for(const f32x3u boundsMin : invalidMins){
         RayTracingOpticalSceneGather gather = context.scratch.makeValue<RayTracingOpticalSceneGather>(1u);
         gather.append(EntityID(1u, 0u), renderer, true, VectorSingle(boundsMin), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), true);
         EXPECT_EQ(gather.header.flags, 0u);
@@ -582,7 +582,7 @@ void VerifyOpticalScene_InactiveSignalingNaNLanesPreserveAffineEnclosureAndExcep
     roundingModes[1u] = FE_DOWNWARD;
     roundingModes[2u] = FE_UPWARD;
     roundingModes[3u] = FE_TOWARDZERO;
-    for(in i32 roundingMode : roundingModes){
+    for(const i32 roundingMode : roundingModes){
         b8 roundingApplied = false;
         b8 clearedReference = false;
         OpticalWorldBoundsResult reference = OpticalWorldBoundsResult();
@@ -656,7 +656,7 @@ void VerifyOutputLayerColor_NegativeUiRadianceClampsAndHighlightsRemainBelowTheO
     OutputLayerColor_ExpectColorNear(NwbHdr10EncodeUiLinear(VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f)), NwbHdr10EncodeUiLinear(VectorSingle(0.0f)), 0.00001f);
 }
 
-void PublishRecordingOutputLayer(mut RecordingLayerContributor contributor, in u64 frameGeneration, in QueueSubmissionToken token){
+void PublishRecordingOutputLayer(mut RecordingLayerContributor contributor, const u64 frameGeneration, const QueueSubmissionToken token){
     AcceptRecordingOutputLayer(frameGeneration, token, contributor);
 }
 

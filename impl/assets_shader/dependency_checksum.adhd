@@ -18,8 +18,8 @@ class ShaderDependencyRoot{
 class ShaderChecksumRoots{
     public Vector<ShaderDependencyRoot> aliases;
 
-    public b8 append(in Path root, in StringView key);
-    public Expected<String> canonicalPath(in Path path, in b8 allowUnaliased)const;
+    public b8 append(const Path root, const StringView key);
+    public Expected<String> canonicalPath(const Path path, const b8 allowUnaliased)const;
 }
 
 class ShaderChecksumItem{
@@ -31,14 +31,14 @@ class ShaderChecksumItem{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsBetterDependencyRootAliasMatch(in b8 hasCurrentBest, in usize candidateDepth, in usize currentBestDepth){
+b8 IsBetterDependencyRootAliasMatch(const b8 hasCurrentBest, const usize candidateDepth, const usize currentBestDepth){
     return !hasCurrentBest || candidateDepth > currentBestDepth;
 }
 
 Expected<usize> TryComputeCanonicalAliasedDependencyPathCapacity(
-    in usize prefixBytes,
-    in usize rootKeyBytes,
-    in usize relativePathBytes
+    const usize prefixBytes,
+    const usize rootKeyBytes,
+    const usize relativePathBytes
 ){
     usize relativeSegmentBytes = 0u;
     if(relativePathBytes > 0u){
@@ -54,7 +54,7 @@ Expected<usize> TryComputeCanonicalAliasedDependencyPathCapacity(
     return headerBytes + relativeSegmentBytes;
 }
 
-b8 ValidateNonEmptyDependencyRootAliasList(in usize aliasCount){
+b8 ValidateNonEmptyDependencyRootAliasList(const usize aliasCount){
     if(aliasCount > 0u)
         return true;
 
@@ -62,7 +62,7 @@ b8 ValidateNonEmptyDependencyRootAliasList(in usize aliasCount){
     return false;
 }
 
-b8 ValidateDependencyRootAliasInputs(in b8 rootEmpty, in StringView key){
+b8 ValidateDependencyRootAliasInputs(const b8 rootEmpty, const StringView key){
     if(!rootEmpty && !key.empty())
         return true;
 
@@ -70,7 +70,7 @@ b8 ValidateDependencyRootAliasInputs(in b8 rootEmpty, in StringView key){
     return false;
 }
 
-b8 ValidateCanonicalDependencyRootAliasKey(in StringView canonicalKey){
+b8 ValidateCanonicalDependencyRootAliasKey(const StringView canonicalKey){
     if(!canonicalKey.empty())
         return true;
 
@@ -78,7 +78,7 @@ b8 ValidateCanonicalDependencyRootAliasKey(in StringView canonicalKey){
     return false;
 }
 
-Path NormalizeDependencyRootAliasPath(in Path source){
+Path NormalizeDependencyRootAliasPath(const Path source){
     Path path = source.lexicallyNormal();
     while(!path.empty() && !path.hasFilename()){
         const Path parentPath = path.parentPath();
@@ -89,7 +89,7 @@ Path NormalizeDependencyRootAliasPath(in Path source){
     return path;
 }
 
-b8 ShaderChecksumRoots::append(in Path root, in StringView key){
+b8 ShaderChecksumRoots::append(const Path root, const StringView key){
     if(!ValidateDependencyRootAliasInputs(root.empty(), key))
         return false;
     const Expected<Path, ErrorCode> absolute = AbsolutePath(root);
@@ -110,7 +110,7 @@ b8 ShaderChecksumRoots::append(in Path root, in StringView key){
     return true;
 }
 
-Expected<String> ShaderChecksumRoots::canonicalPath(in Path path, in b8 allowUnaliased)const{
+Expected<String> ShaderChecksumRoots::canonicalPath(const Path path, const b8 allowUnaliased)const{
     const Expected<Path, ErrorCode> absolute = AbsolutePath(path);
     if(!absolute.has_value()){
         error("Failed to resolve dependency path '{}' : {}", path, ErrorCodeMessage(absolute.error()));
@@ -120,7 +120,7 @@ Expected<String> ShaderChecksumRoots::canonicalPath(in Path path, in b8 allowUna
     usize best = this.aliases.size();
     usize depth = 0u;
     for(usize index = 0u; index < this.aliases.size(); ++index){
-        in ShaderDependencyRoot alias = this.aliases[index];
+        const ShaderDependencyRoot alias = this.aliases[index];
         if(normalized != alias.root && !PathHasDirectoryAncestor(normalized, alias.root))
             continue;
         if(IsBetterDependencyRootAliasMatch(best < this.aliases.size(), alias.depth, depth)){
@@ -140,7 +140,7 @@ Expected<String> ShaderChecksumRoots::canonicalPath(in Path path, in b8 allowUna
         result.append(text);
         return result;
     }
-    in ShaderDependencyRoot alias = this.aliases[best];
+    const ShaderDependencyRoot alias = this.aliases[best];
     const Path relative = normalized.lexicallyRelative(alias.root);
     const String text = PathToString(relative);
     StringView prefix = "";
@@ -160,9 +160,9 @@ Expected<String> ShaderChecksumRoots::canonicalPath(in Path path, in b8 allowUna
 }
 
 Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies, Includes>(
-    in Dependencies dependencies,
-    in Includes includes,
-    in ShaderChecksumRoots roots,
+    const Dependencies dependencies,
+    const Includes includes,
+    const ShaderChecksumRoots roots,
     mut ShaderSourceFileCache fileCache
 ){
     if(!ValidateNonEmptyDependencyRootAliasList(roots.aliases.size()))
@@ -171,7 +171,7 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies,
     result.checksum = s_Fnv64OffsetBasis;
     Fnv64AppendValue(result.checksum, s_ShaderDependencyChecksumVersion);
     Fnv64AppendValue(result.checksum, SequenceSize(includes));
-    for(in auto includePath : includes){
+    for(const auto includePath : includes){
         const Expected<String> path = roots.canonicalPath(includePath, true);
         if(!path.has_value())
             return MakeUnexpected(Failure());
@@ -181,7 +181,7 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies,
     Fnv64AppendValue(result.checksum, count);
     Vector<ShaderChecksumItem> sorted;
     sorted.reserve(count);
-    for(in auto dependency : dependencies){
+    for(const auto dependency : dependencies){
         const Expected<String> path = roots.canonicalPath(dependency, false);
         if(!path.has_value())
             return MakeUnexpected(Failure());
@@ -190,12 +190,12 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies,
         item.source = dependency;
         item.canonicalPath = path.value();
     }
-    SortSequence<ShaderChecksumItem>(sorted, lambda[](in ShaderChecksumItem lhs, in ShaderChecksumItem rhs) -> b8{
+    SortSequence<ShaderChecksumItem>(sorted, lambda[](const ShaderChecksumItem lhs, const ShaderChecksumItem rhs) -> b8{
         return lhs.canonicalPath < rhs.canonicalPath;
     });
     String scratchText;
     ShaderSourceFingerprint fingerprint;
-    for(in ShaderChecksumItem item : sorted){
+    for(const ShaderChecksumItem item : sorted){
         const Expected<Path, ErrorCode> absolute = AbsolutePath(item.source);
         if(!absolute.has_value()){
             error("Failed to resolve dependency path '{}' : {}", item.source, ErrorCodeMessage(absolute.error()));
@@ -204,7 +204,7 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies,
         const Expected<usize> cachedIndex = EnsureShaderSourceFileEntryCached(absolute.value().lexicallyNormal(), false, fileCache, scratchText);
         if(!cachedIndex.has_value())
             return MakeUnexpected(Failure());
-        in ShaderCachedSourceFile cached = fileCache.files[cachedIndex.value()];
+        const ShaderCachedSourceFile cached = fileCache.files[cachedIndex.value()];
         fingerprint.appendDependencyFileHash(item.canonicalPath, cached.byteSize, cached.contentFnv64, result.checksum);
     }
     return result;

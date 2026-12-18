@@ -9,14 +9,14 @@
 
 
 class RouterPointerSourceAdmission{
-    private void eraseSource(in usize index, mut PointerSourceTable pointerSources)const{
+    private void eraseSource(const usize index, mut PointerSourceTable pointerSources)const{
         pointerSources.eraseAt(index);
     }
 
     public void finishRelease(
-        in usize heldIndex,
-        in b8 primaryDown,
-        in b8 secondaryDown,
+        const usize heldIndex,
+        const b8 primaryDown,
+        const b8 secondaryDown,
         mut PointerSourceTable pointerSources,
         mut InputSource inOutActivePointerSource
     )const{
@@ -26,14 +26,14 @@ class RouterPointerSourceAdmission{
     }
 
     public b8 admitEvent(
-        in Span<HitTarget> targets,
-        in Span<TargetLookup> lookup,
-        in Span<PopupRecord> popups,
-        in TargetSpatialIndex spatial,
-        in InputEvent event,
-        in b8 primaryDown,
-        in b8 pointerSequenceConsumed,
-        in b8 secondarySequenceConsumed,
+        const Span<HitTarget> targets,
+        const Span<TargetLookup> lookup,
+        const Span<PopupRecord> popups,
+        const TargetSpatialIndex spatial,
+        const InputEvent event,
+        const b8 primaryDown,
+        const b8 pointerSequenceConsumed,
+        const b8 secondarySequenceConsumed,
         mut Point inOutPointer,
         mut b8 inOutPointerKnown,
         mut InputSource inOutHoverPointerSource,

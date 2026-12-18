@@ -45,11 +45,11 @@ extern class FreeTypeFaceView{
     b8 isScalable()const;
     b8 hasColor()const;
     i32 strikeCount()const;
-    i32 selectBestStrike(in u32 pixelSize, mut u32 outStrikePpem)const;
+    i32 selectBestStrike(const u32 pixelSize, mut u32 outStrikePpem)const;
     b8 hasMultipleMasters()const;
     i32 selectUnicodeCharmap();
-    i32 setPixelSizes(in u32 width, in u32 height);
-    i32 loadGlyph(in u32 glyph, in i32 flags);
+    i32 setPixelSizes(const u32 width, const u32 height);
+    i32 loadGlyph(const u32 glyph, const i32 flags);
     i32 renderNormal();
     b8 hasOutline()const;
     i32 outlinePointCount()const;
@@ -60,7 +60,7 @@ extern class FreeTypeFaceView{
 extern class FreeTypeLibrary{
     i32 createLibrary();
     void addDefaultModules();
-    FreeTypeFaceVisitResult visitMemoryFace(in Span<u8> bytes, in i64 index, in Func<64u, void(mut FreeTypeFaceView)> visitor);
+    FreeTypeFaceVisitResult visitMemoryFace(const Span<u8> bytes, const i64 index, const Func<64u, void(mut FreeTypeFaceView)> visitor);
     i32 closeLibrary();
 };
 

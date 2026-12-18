@@ -302,7 +302,7 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
             : InternArenaString(m_arena, pNameStr);
         param.type = mappedParamType;
         param.mode = mappedParamType->refMode;
-        if(param.mode == ParamPassingMode::In)
+        if(param.mode == ParamPassingMode::Const)
             param.cppConstReference = IsClangTypeConstLValueRef(parmType);
         decl->params.push_back(param);
     }

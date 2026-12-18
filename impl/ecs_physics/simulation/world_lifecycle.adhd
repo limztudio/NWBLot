@@ -126,7 +126,7 @@ void PhysicsWorld::clear(){
     this.initDefaultSets();
 }
 
-void PhysicsWorld::markSetTopologyDirty(in u32 setIndex){
+void PhysicsWorld::markSetTopologyDirty(const u32 setIndex){
     if(setIndex == s_StaticSetIndex)
         ++this.m_staticSetStamp;
     else if(setIndex == s_AwakeSetIndex)
@@ -136,12 +136,12 @@ void PhysicsWorld::markSetTopologyDirty(in u32 setIndex){
     ++this.m_topologyVersion;
 }
 
-void PhysicsWorld::syncBodyBroadphaseProxies(in u32 bodyIdx){
+void PhysicsWorld::syncBodyBroadphaseProxies(const u32 bodyIdx){
     if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
         return;
     u32 shapeIdx = this.m_bodies[bodyIdx].headShapeId;
     while(shapeIdx != s_NullIndex){
-        in Shape shape = this.m_shapes[shapeIdx];
+        const Shape shape = this.m_shapes[shapeIdx];
         if(shape.alive() && shape.proxyKey != s_NullIndex)
             this.m_broadPhase.moveProxy(shape.proxyKey, shape.aabb, VectorSingle(0.0f));
         shapeIdx = shape.nextShapeId;
@@ -152,21 +152,21 @@ void PhysicsWorld::ensureCpuBroadphaseSynced(){
     if(!this.m_cpuBroadphaseDirty)
         return;
     if(s_AwakeSetIndex < this.m_solverSets.size()){
-        in Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
+        const Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
         for(usize i = 0u; i < awakeSims.size(); ++i)
             this.syncBodyBroadphaseProxies(awakeSims[i].bodyId);
     }
     this.m_cpuBroadphaseDirty = false;
 }
 
-void PhysicsWorld::optimizeBroadPhaseTreeInternal(in u32 treeIdx){
+void PhysicsWorld::optimizeBroadPhaseTreeInternal(const u32 treeIdx){
     if(treeIdx >= s_TreeCount)
         return;
     Vector<u32> oldToNew;
     this.m_broadPhase.optimizeTree(treeIdx, oldToNew);
-    in Vector<TreeNode> nodes = this.m_broadPhase.trees[treeIdx].nodes();
+    const Vector<TreeNode> nodes = this.m_broadPhase.trees[treeIdx].nodes();
     for(usize ni = 0u; ni < nodes.size(); ++ni){
-        in TreeNode node = nodes[ni];
+        const TreeNode node = nodes[ni];
         if(node.height == 0 && node.isLeaf()){
             const u32 shapeIdx = node.userData();
             if(cast<usize>(shapeIdx) < this.m_shapes.size() && this.m_shapes[shapeIdx].alive())
@@ -175,7 +175,7 @@ void PhysicsWorld::optimizeBroadPhaseTreeInternal(in u32 treeIdx){
     }
 }
 
-void PhysicsWorld::optimizeBroadPhase(in b8 includeDynamicAndKinematic){
+void PhysicsWorld::optimizeBroadPhase(const b8 includeDynamicAndKinematic){
     this.ensureCpuBroadphaseSynced();
     this.optimizeBroadPhaseTreeInternal(s_TreeStatic);
     if(includeDynamicAndKinematic){
@@ -184,7 +184,7 @@ void PhysicsWorld::optimizeBroadPhase(in b8 includeDynamicAndKinematic){
     }
 }
 
-u8 PhysicsWorld::computeShapeTreeNodeFlags(in Shape shape)const{
+u8 PhysicsWorld::computeShapeTreeNodeFlags(const Shape shape)const{
     if(shape.isSensor()){
         u8 flags = s_TreeNodeHasSensor;
         if(shape.enableSensorEvents())
@@ -194,7 +194,7 @@ u8 PhysicsWorld::computeShapeTreeNodeFlags(in Shape shape)const{
     return s_TreeNodeHasNonSensor;
 }
 
-void PhysicsWorld::drainWakeTargetsFrom(in usize baseOffset, in b8 directGraphWake){
+void PhysicsWorld::drainWakeTargetsFrom(const usize baseOffset, const b8 directGraphWake){
     const usize endOffset = this.m_cpuScratch.wakeTargets.size();
     for(usize wi = baseOffset; wi < endOffset; ++wi){
         const u32 targetIdx = this.m_cpuScratch.wakeTargets[wi];
@@ -216,16 +216,16 @@ void PhysicsWorld::drainWakeTargetsFrom(in usize baseOffset, in b8 directGraphWa
     this.m_cpuScratch.wakeTargets.resize(baseOffset);
 }
 
-void PhysicsWorld::wakeOverlappingSleepingBodies(in Aabb3D worldBox, in u32 ignoreBodyIdx){
+void PhysicsWorld::wakeOverlappingSleepingBodies(const Aabb3D worldBox, const u32 ignoreBodyIdx){
     const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
     mut Vector<u32> wakeTargets = this.m_cpuScratch.wakeTargets;
-    in PhysicsWorld worldRef = this;
+    const borrow PhysicsWorld worldRef = this;
     this.m_broadPhase.trees[s_TreeDynamic].queryAabbFiltered(
         worldBox,
         u64.max,
         u32.max,
         0u,
-        lambda[in worldRef, in ignoreBodyIdx, mut wakeTargets](in u32 proxyId, in u32 otherShapeIdx) -> b8{
+        lambda[const worldRef, const ignoreBodyIdx, mut wakeTargets](const u32 proxyId, const u32 otherShapeIdx) -> b8{
             if(otherShapeIdx < worldRef.m_shapes.size() && worldRef.m_shapes[otherShapeIdx].alive()){
                 const u32 otherBody = worldRef.m_shapes[otherShapeIdx].bodyId;
                 if(otherBody != ignoreBodyIdx && otherBody < worldRef.m_bodies.size() && worldRef.m_bodies[otherBody].alive && worldRef.m_bodies[otherBody].setIndex >= 3u)
@@ -236,9 +236,9 @@ void PhysicsWorld::wakeOverlappingSleepingBodies(in Aabb3D worldBox, in u32 igno
     this.drainWakeTargetsFrom(wakeBase, false);
 }
 
-ShapeBroadPhaseFilter PhysicsWorld::shapeBroadPhaseFilter(in Shape shape)const{
+ShapeBroadPhaseFilter PhysicsWorld::shapeBroadPhaseFilter(const Shape shape)const{
     ShapeBroadPhaseFilter result;
-    this.anyLeafFilter(shape, lambda[in this, mut result](in Filter filter) -> b8{
+    this.anyLeafFilter(shape, lambda[const this, mut result](const Filter filter) -> b8{
         result.categoryBits |= filter.categoryBits;
         result.queryMask |= this.broadPhaseQueryMask(filter);
         result.layerBits |= ComputeBroadPhaseLayerBit(filter.broadPhaseLayer);
@@ -248,19 +248,19 @@ ShapeBroadPhaseFilter PhysicsWorld::shapeBroadPhaseFilter(in Shape shape)const{
     return result;
 }
 
-b8 PhysicsWorld::shouldCollideShapeWithFilter(in Shape shape, in Filter queryFilter)const{
-    return this.anyLeafFilter(shape, lambda[in this, in queryFilter](in Filter filter) -> b8{
+b8 PhysicsWorld::shouldCollideShapeWithFilter(const Shape shape, const Filter queryFilter)const{
+    return this.anyLeafFilter(shape, lambda[const this, const queryFilter](const Filter filter) -> b8{
         return ShouldCollideFiltersWithLayers(queryFilter, filter, this.m_def.broadPhaseLayerMasks);
     });
 }
 
-b8 PhysicsWorld::shouldCollideShapePair(in Shape shapeA, in Shape shapeB)const{
-    return this.anyLeafFilter(shapeB, lambda[in this, in shapeA](in Filter filter) -> b8{
+b8 PhysicsWorld::shouldCollideShapePair(const Shape shapeA, const Shape shapeB)const{
+    return this.anyLeafFilter(shapeB, lambda[const this, const shapeA](const Filter filter) -> b8{
         return this.shouldCollideShapeWithFilter(shapeA, filter);
     });
 }
 
-void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
+void PhysicsWorld::wakeBodyNeighbors(const u32 bodyIdx){
     if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
         return;
 
@@ -269,7 +269,7 @@ void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
     while(cKey != s_NullIndex){
         const u32 cId = DecodeContactKeyId(cKey);
         const u32 edgeIdx = DecodeContactKeyEdge(cKey);
-        in Contact c = this.m_contacts[cId];
+        const Contact c = this.m_contacts[cId];
         const u32 otherBody = c.edges[edgeIdx ^ 1u].bodyId;
         if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
             this.m_cpuScratch.wakeTargets.push_back(otherBody);
@@ -280,7 +280,7 @@ void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
     while(jKey != s_NullIndex){
         const u32 jId = DecodeJointKeyId(jKey);
         const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-        in Joint j = this.m_joints[jId];
+        const Joint j = this.m_joints[jId];
         if(j.alive() && j.enabled()){
             const u32 otherBody = j.edges[edgeIdx ^ 1u].bodyId;
             if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
@@ -292,7 +292,7 @@ void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
     this.drainWakeTargetsFrom(wakeBase, false);
 }
 
-void PhysicsWorld::wakeShapeNeighbors(in u32 shapeIdx){
+void PhysicsWorld::wakeShapeNeighbors(const u32 shapeIdx){
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return;
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
@@ -304,7 +304,7 @@ void PhysicsWorld::wakeShapeNeighbors(in u32 shapeIdx){
     while(cKey != s_NullIndex){
         const u32 cId = DecodeContactKeyId(cKey);
         const u32 edgeIdx = DecodeContactKeyEdge(cKey);
-        in Contact c = this.m_contacts[cId];
+        const Contact c = this.m_contacts[cId];
         if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
             const u32 otherBody = c.edges[edgeIdx ^ 1u].bodyId;
             if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
@@ -316,7 +316,7 @@ void PhysicsWorld::wakeShapeNeighbors(in u32 shapeIdx){
     this.drainWakeTargetsFrom(wakeBase, false);
 }
 
-void PhysicsWorld::zeroShapeContactWarmStart(in u32 shapeIdx){
+void PhysicsWorld::zeroShapeContactWarmStart(const u32 shapeIdx){
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return;
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
@@ -343,7 +343,7 @@ void PhysicsWorld::zeroShapeContactWarmStart(in u32 shapeIdx){
     }
 }
 
-void PhysicsWorld::refreshShapeContactEventFlags(in u32 shapeIdx){
+void PhysicsWorld::refreshShapeContactEventFlags(const u32 shapeIdx){
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return;
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
@@ -356,8 +356,8 @@ void PhysicsWorld::refreshShapeContactEventFlags(in u32 shapeIdx){
         const u32 edgeIdx = DecodeContactKeyEdge(cKey);
         mut Contact c = this.m_contacts[cId];
         if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
-            in Shape sA = this.m_shapes[c.shapeIdA];
-            in Shape sB = this.m_shapes[c.shapeIdB];
+            const Shape sA = this.m_shapes[c.shapeIdA];
+            const Shape sB = this.m_shapes[c.shapeIdB];
             const u32 cEvtMask =
                 cast<u32>(ContactFlags::EnableContactEvents)
                 | cast<u32>(ContactFlags::EnableHitEvents)
@@ -386,7 +386,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
     u32 activeShapes = 0u;
     u32 gpuUnsupShapes = 0u;
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape s = this.m_shapes[si];
+        const Shape s = this.m_shapes[si];
         if(!s.alive())
             continue;
         if(s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].alive && this.m_bodies[s.bodyId].setIndex != s_DisabledSetIndex)
@@ -400,7 +400,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
     u32 shapelessDyn = 0u;
     u32 customIterBodies = 0u;
     for(usize bi = 0u; bi < this.m_bodies.size(); ++bi){
-        in Body b = this.m_bodies[bi];
+        const Body b = this.m_bodies[bi];
         if(!b.alive)
             continue;
         if(b.type == BodyType::Dynamic && b.shapeCount == 0u)
@@ -413,7 +413,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
 
     u32 dynMeshShapes = 0u;
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape s = this.m_shapes[si];
+        const Shape s = this.m_shapes[si];
         if(s.alive() && s.type == ShapeType::Mesh && s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].alive && this.m_bodies[s.bodyId].type == BodyType::Dynamic)
             ++dynMeshShapes;
     }
@@ -421,7 +421,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
 
     u32 refJoints = 0u;
     for(usize ji = 0u; ji < this.m_joints.size(); ++ji){
-        in Joint j = this.m_joints[ji];
+        const Joint j = this.m_joints[ji];
         if(j.alive() && (j.referenceJointA.index != s_NullIndex || j.referenceJointB.index != s_NullIndex))
             ++refJoints;
     }
@@ -441,7 +441,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
     if(!this.m_ignoredBodyPairs.empty()){
         this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
         this.m_ignoredBodyPeers.resize(this.m_bodies.size());
-        for(in u64 key : this.m_ignoredBodyPairs){
+        for(const u64 key : this.m_ignoredBodyPairs){
             const u32 bA = cast<u32>(key >> 32u);
             const u32 bB = cast<u32>(key & 0xffffffffu);
             if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
@@ -456,7 +456,7 @@ void PhysicsWorld::recomputeDerivedCounts(){
     }
 }
 
-void PhysicsWorld::setContactExtraManifolds(in u32 contactId, in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras){
+void PhysicsWorld::setContactExtraManifolds(const u32 contactId, const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras){
     if(extras.empty()){
         this.clearContactExtraManifolds(contactId);
         return;
@@ -466,7 +466,7 @@ void PhysicsWorld::setContactExtraManifolds(in u32 contactId, in FixedVector<Ext
         this.m_contacts[contactId].flags |= cast<u32>(ContactFlags::HasExtraManifolds);
 }
 
-void PhysicsWorld::clearContactExtraManifolds(in u32 contactId){
+void PhysicsWorld::clearContactExtraManifolds(const u32 contactId){
     const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
     if(cast<usize>(contactId) < this.m_contacts.size()){
         if((this.m_contacts[contactId].flags & hasExtraBit) == 0u)
@@ -481,19 +481,19 @@ void PhysicsWorld::clearAllExtraManifolds(){
     if(this.m_extraContactManifolds.empty())
         return;
     const u32 clearMask = ~cast<u32>(ContactFlags::HasExtraManifolds);
-    for(in auto entry : this.m_extraContactManifolds){
+    for(const auto entry : this.m_extraContactManifolds){
         if(cast<usize>(entry.first) < this.m_contacts.size())
             this.m_contacts[entry.first].flags &= clearMask;
     }
     this.m_extraContactManifolds.clear();
 }
 
-void PhysicsWorld::refreshNonDynamicContacts(in b8 staticSensorsChanged, in b8 kinematicContactsChanged){
+void PhysicsWorld::refreshNonDynamicContacts(const b8 staticSensorsChanged, const b8 kinematicContactsChanged){
     const b8 addStaticSensors = staticSensorsChanged && this.m_def.enableStaticStaticSensorEvents;
     const b8 addKinematicContacts = kinematicContactsChanged && this.m_def.enableKinematicStaticContacts;
     if((staticSensorsChanged && !addStaticSensors) || (kinematicContactsChanged && !addKinematicContacts)){
         for(u32 ci = 0u; ci < this.m_contacts.size(); ++ci){
-            in Contact contact = this.m_contacts[ci];
+            const Contact contact = this.m_contacts[ci];
             if((contact.flags & cast<u32>(ContactFlags::Alive)) == 0u)
                 continue;
             const BodyType typeA = this.m_bodies[contact.edges[0u].bodyId].type;
@@ -506,7 +506,7 @@ void PhysicsWorld::refreshNonDynamicContacts(in b8 staticSensorsChanged, in b8 k
         }
     }
     if(addStaticSensors || addKinematicContacts){
-        for(in Shape shape : this.m_shapes){
+        for(const Shape shape : this.m_shapes){
             if(!shape.alive() || shape.proxyKey == s_NullIndex)
                 continue;
             const BodyType type = this.m_bodies[shape.bodyId].type;
@@ -517,10 +517,10 @@ void PhysicsWorld::refreshNonDynamicContacts(in b8 staticSensorsChanged, in b8 k
     this.markAllSetsTopologyDirty();
 }
 
-void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedLayerMask){
+void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(const u32 affectedLayerMask){
     this.wakeAllSleepingIslands();
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape shape = this.m_shapes[si];
+        const Shape shape = this.m_shapes[si];
         if(shape.alive() && shape.proxyKey != s_NullIndex && ((this.shapeBroadPhaseFilter(shape).layerBits & affectedLayerMask) != 0u))
             this.m_broadPhase.bufferMove(shape.proxyKey);
     }
@@ -530,14 +530,14 @@ void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedL
 void PhysicsWorld::refreshCustomFilterContactsAndBroadphase(){
     this.wakeAllSleepingIslands();
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape shape = this.m_shapes[si];
+        const Shape shape = this.m_shapes[si];
         if(shape.alive() && shape.proxyKey != s_NullIndex)
             this.m_broadPhase.bufferMove(shape.proxyKey);
     }
     this.markAllSetsTopologyDirty();
 }
 
-b8 PhysicsWorld::isSurfaceMaterialCustomized(in SurfaceMaterial mat)const{
+b8 PhysicsWorld::isSurfaceMaterialCustomized(const SurfaceMaterial mat)const{
     return
         mat.friction != 0.6f
         || mat.staticFriction != -1.0f
@@ -552,12 +552,12 @@ b8 PhysicsWorld::isSurfaceMaterialCustomized(in SurfaceMaterial mat)const{
 }
 
 SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
-    in ShapeType shapeType,
-    in u32 geometryIndex,
-    in u32 featureTriIdx,
-    in u32 subShapeIdx,
-    in SurfaceMaterial fallback,
-    in u32 depth
+    const ShapeType shapeType,
+    const u32 geometryIndex,
+    const u32 featureTriIdx,
+    const u32 subShapeIdx,
+    const SurfaceMaterial fallback,
+    const u32 depth
 )const{
     if(depth >= 8u)
         return fallback;
@@ -578,7 +578,7 @@ SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
     }
     if(shapeType == ShapeType::Scaled){
         if(geometryIndex < this.m_scaledShapes.size()){
-            in ScaledShape sc = this.m_scaledShapes[geometryIndex];
+            const ScaledShape sc = this.m_scaledShapes[geometryIndex];
             if(sc.isValid())
                 return this.resolveMaterialForNode(sc.childType, sc.childGeometryIndex, featureTriIdx, subShapeIdx, fallback, depth + 1u);
         }
@@ -586,9 +586,9 @@ SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
     }
     if(shapeType == ShapeType::Compound){
         if(subShapeIdx != s_NullIndex && geometryIndex < this.m_compoundShapes.size()){
-            in CompoundShape comp = this.m_compoundShapes[geometryIndex];
+            const CompoundShape comp = this.m_compoundShapes[geometryIndex];
             if(subShapeIdx < cast<u32>(comp.children.size())){
-                in CompoundSubShape ch = comp.children[subShapeIdx];
+                const CompoundSubShape ch = comp.children[subShapeIdx];
                 SurfaceMaterial baseMat = fallback;
                 if(this.isSurfaceMaterialCustomized(ch.material))
                     baseMat = ch.material;
@@ -600,7 +600,7 @@ SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
     return fallback;
 }
 
-b8 PhysicsWorld::shapeHasDynamicMaterial(in Shape shape)const{
+b8 PhysicsWorld::shapeHasDynamicMaterial(const Shape shape)const{
     return
         shape.type == ShapeType::Mesh
         || shape.type == ShapeType::Heightfield
@@ -611,10 +611,10 @@ b8 PhysicsWorld::shapeHasDynamicMaterial(in Shape shape)const{
 }
 
 void PhysicsWorld::applyMaterialCombineCallbackToFields(
-    in ShapeId sIdA,
-    in ShapeId sIdB,
-    in SurfaceMaterial matA,
-    in SurfaceMaterial matB,
+    const ShapeId sIdA,
+    const ShapeId sIdB,
+    const SurfaceMaterial matA,
+    const SurfaceMaterial matB,
     mut f32 ioFriction,
     mut f32 ioStaticFriction,
     mut f32 ioRestitution,
@@ -684,14 +684,14 @@ void PhysicsWorld::applyMaterialCombineCallbackToFields(
 }
 
 void PhysicsWorld::resolveAndApplyCombinedMaterialFields(
-    in Shape shapeA,
-    in VectorSingle rotA,
-    in Shape shapeB,
-    in VectorSingle rotB,
-    in u32 materialTriangleA,
-    in u32 materialSubShapeA,
-    in u32 materialTriangleB,
-    in u32 materialSubShapeB,
+    const Shape shapeA,
+    const VectorSingle rotA,
+    const Shape shapeB,
+    const VectorSingle rotB,
+    const u32 materialTriangleA,
+    const u32 materialSubShapeA,
+    const u32 materialTriangleB,
+    const u32 materialSubShapeB,
     mut f32 outFriction,
     mut f32 outStaticFriction,
     mut f32 outRestitution,
@@ -746,11 +746,11 @@ void PhysicsWorld::resolveAndApplyCombinedMaterialFields(
 }
 
 void PhysicsWorld::applyCombinedMaterialParams(
-    in Shape shapeA,
-    in VectorSingle rotA,
-    in Shape shapeB,
-    in VectorSingle rotB,
-    in Manifold manifold,
+    const Shape shapeA,
+    const VectorSingle rotA,
+    const Shape shapeB,
+    const VectorSingle rotB,
+    const Manifold manifold,
     mut ContactSolverMaterialParams outMat,
     mut u32 ioFlags
 )const{
@@ -781,7 +781,7 @@ void PhysicsWorld::applyCombinedMaterialParams(
     outMat.frictionDirection = f32x4(fd);
 }
 
-void PhysicsWorld::refreshExtraContactManifoldMaterials(in u32 contactId, in Shape sA, in VectorSingle rotA, in Shape sB, in VectorSingle rotB){
+void PhysicsWorld::refreshExtraContactManifoldMaterials(const u32 contactId, const Shape sA, const VectorSingle rotA, const Shape sB, const VectorSingle rotB){
     if(this.m_extraContactManifolds.empty())
         return;
     const auto itExtras = this.m_extraContactManifolds.find(contactId);
@@ -793,7 +793,7 @@ void PhysicsWorld::refreshExtraContactManifoldMaterials(in u32 contactId, in Sha
     this.m_extraContactManifolds.insert_or_assign(contactId, extras);
 }
 
-void PhysicsWorld::refreshContactMaterialsForShape(in u32 shapeIdx){
+void PhysicsWorld::refreshContactMaterialsForShape(const u32 shapeIdx){
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return;
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
@@ -807,12 +807,12 @@ void PhysicsWorld::refreshContactMaterialsForShape(in u32 shapeIdx){
         const u32 nextKey = this.m_contacts[cId].edges[edgeIdx].nextKey;
         mut Contact c = this.m_contacts[cId];
         if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u && (c.flags & cast<u32>(ContactFlags::Sensor)) == 0u && (c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx)){
-            in Shape sA = this.m_shapes[c.shapeIdA];
-            in Shape sB = this.m_shapes[c.shapeIdB];
-            in Body bA = this.m_bodies[sA.bodyId];
-            in Body bB = this.m_bodies[sB.bodyId];
-            in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-            in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const Shape sA = this.m_shapes[c.shapeIdA];
+            const Shape sB = this.m_shapes[c.shapeIdB];
+            const Body bA = this.m_bodies[sA.bodyId];
+            const Body bB = this.m_bodies[sB.bodyId];
+            const Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            const Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
             const VectorSingle rotA(xfA.rotation);
             const VectorSingle rotB(xfB.rotation);
             this.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
@@ -829,12 +829,12 @@ void PhysicsWorld::refreshAllContactMaterials(){
         mut Contact c = this.m_contacts[i];
         if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
             continue;
-        in Shape sA = this.m_shapes[c.shapeIdA];
-        in Shape sB = this.m_shapes[c.shapeIdB];
-        in Body bA = this.m_bodies[sA.bodyId];
-        in Body bB = this.m_bodies[sB.bodyId];
-        in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-        in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+        const Shape sA = this.m_shapes[c.shapeIdA];
+        const Shape sB = this.m_shapes[c.shapeIdB];
+        const Body bA = this.m_bodies[sA.bodyId];
+        const Body bB = this.m_bodies[sB.bodyId];
+        const Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+        const Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
         const VectorSingle rotA(xfA.rotation);
         const VectorSingle rotB(xfB.rotation);
         this.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
@@ -861,7 +861,7 @@ void PhysicsWorld::clearPreSolveCallback(){
     this.refreshAllContactMaterials();
 }
 
-void PhysicsWorld::setBroadPhaseLayerMask(in u8 layer, in u32 mask){
+void PhysicsWorld::setBroadPhaseLayerMask(const u8 layer, const u32 mask){
     if(layer >= 32u)
         return;
     const u32 oldMask = this.m_def.broadPhaseLayerMasks[layer];
@@ -876,7 +876,7 @@ void PhysicsWorld::setBroadPhaseLayerMask(in u8 layer, in u32 mask){
     ++this.m_poseMutationVersion;
 }
 
-b8 PhysicsWorld::setWorldDef(in WorldDef def){
+b8 PhysicsWorld::setWorldDef(const WorldDef def){
     if(!def.isValid())
         return false;
     const WorldDef oldDef = this.m_def;
@@ -916,7 +916,7 @@ b8 PhysicsWorld::setWorldDef(in WorldDef def){
     return true;
 }
 
-b8 PhysicsWorld::setGravity(in VectorSingle gravity){
+b8 PhysicsWorld::setGravity(const VectorSingle gravity){
     if(!IsFinite(gravity.xyz))
         return false;
     const VectorSingle gravDelta = VectorSingle(this.m_def.gravity) - gravity;

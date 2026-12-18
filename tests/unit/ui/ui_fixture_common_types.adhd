@@ -99,26 +99,26 @@ class UiFixtureAcceptedInputState<const usize Capacity>{
     public WidgetId capture = WidgetId();
 }
 
-Point CenterUiRect(in Rect bounds){
+Point CenterUiRect(const Rect bounds){
     const VectorSingle center = VectorMultiplyAddExpression(VectorSingle(bounds.width, bounds.height, bounds.width, bounds.height), VectorSingle(0.5f), VectorSingle(bounds.x, bounds.y, bounds.x, bounds.y));
     return Point(center.x, center.y);
 }
 
-void ExpectUiRect(in Rect actual, in Rect expected){
+void ExpectUiRect(const Rect actual, const Rect expected){
     EXPECT_FLOAT_EQ(actual.x, expected.x);
     EXPECT_FLOAT_EQ(actual.y, expected.y);
     EXPECT_FLOAT_EQ(actual.width, expected.width);
     EXPECT_FLOAT_EQ(actual.height, expected.height);
 }
 
-void ExpectUiRectExact(in Rect actual, in Rect expected){
+void ExpectUiRectExact(const Rect actual, const Rect expected){
     EXPECT_EQ(bit_cast<u32>(actual.x), bit_cast<u32>(expected.x));
     EXPECT_EQ(bit_cast<u32>(actual.y), bit_cast<u32>(expected.y));
     EXPECT_EQ(bit_cast<u32>(actual.width), bit_cast<u32>(expected.width));
     EXPECT_EQ(bit_cast<u32>(actual.height), bit_cast<u32>(expected.height));
 }
 
-void ExpectUiHitTargetIdentity(in HitTarget actual, in HitTarget expected){
+void ExpectUiHitTargetIdentity(const HitTarget actual, const HitTarget expected){
     EXPECT_EQ(actual.id, expected.id);
     EXPECT_EQ(actual.declarationGeneration, expected.declarationGeneration);
     EXPECT_EQ(actual.control, expected.control);
@@ -126,7 +126,7 @@ void ExpectUiHitTargetIdentity(in HitTarget actual, in HitTarget expected){
     EXPECT_EQ(actual.enabled, expected.enabled);
 }
 
-void ExpectUiAcceptedTarget(in HitTarget after, in HitTarget before, in b8 checkOwnerDeclaration){
+void ExpectUiAcceptedTarget(const HitTarget after, const HitTarget before, const b8 checkOwnerDeclaration){
     ExpectUiHitTargetIdentity(after, before);
     if(checkOwnerDeclaration)
         EXPECT_EQ(after.ownerDeclarationGeneration, before.ownerDeclarationGeneration);
@@ -135,7 +135,7 @@ void ExpectUiAcceptedTarget(in HitTarget after, in HitTarget before, in b8 check
     ExpectUiRect(after.clip, before.clip);
 }
 
-void ExpectUiDrawCommandFields(in DrawCommand actual, in DrawCommand expected){
+void ExpectUiDrawCommandFields(const DrawCommand actual, const DrawCommand expected){
     EXPECT_EQ(actual.firstIndex, expected.firstIndex);
     EXPECT_EQ(actual.indexCount, expected.indexCount);
     EXPECT_EQ(actual.material, expected.material);
@@ -146,7 +146,7 @@ void ExpectUiDrawCommandFields(in DrawCommand actual, in DrawCommand expected){
     EXPECT_EQ(actual.layer, expected.layer);
 }
 
-void ExpectUiSameVertices(in DrawSnapshot actual, in DrawSnapshot expected){
+void ExpectUiSameVertices(const DrawSnapshot actual, const DrawSnapshot expected){
     for(usize index = 0u; index < actual.vertices().size(); ++index){
         const Vertex a = actual.vertices()[index];
         const Vertex e = expected.vertices()[index];
@@ -161,7 +161,7 @@ void ExpectUiSameVertices(in DrawSnapshot actual, in DrawSnapshot expected){
     }
 }
 
-void ExpectUiSameDrawCommands(in DrawSnapshot actual, in DrawSnapshot expected){
+void ExpectUiSameDrawCommands(const DrawSnapshot actual, const DrawSnapshot expected){
     for(usize index = 0u; index < actual.commands().size(); ++index){
         const DrawCommand a = actual.commands()[index];
         const DrawCommand e = expected.commands()[index];
@@ -170,7 +170,7 @@ void ExpectUiSameDrawCommands(in DrawSnapshot actual, in DrawSnapshot expected){
     }
 }
 
-void ExpectUiSameSnapshotHeader(in DrawSnapshot actual, in DrawSnapshot expected){
+void ExpectUiSameSnapshotHeader(const DrawSnapshot actual, const DrawSnapshot expected){
     EXPECT_FLOAT_EQ(actual.displayMetrics().logicalWidth, expected.displayMetrics().logicalWidth);
     EXPECT_FLOAT_EQ(actual.displayMetrics().logicalHeight, expected.displayMetrics().logicalHeight);
     EXPECT_FLOAT_EQ(actual.displayMetrics().pixelScaleX, expected.displayMetrics().pixelScaleX);
@@ -183,7 +183,7 @@ void ExpectUiSameSnapshotHeader(in DrawSnapshot actual, in DrawSnapshot expected
     EXPECT_FLOAT_EQ(actual.skinBinding().referenceDensity, expected.skinBinding().referenceDensity);
 }
 
-DisplayMetrics MakeUiDisplayMetrics(in f32 logicalWidth, in f32 logicalHeight, in f32 pixelScaleX, in f32 pixelScaleY){
+DisplayMetrics MakeUiDisplayMetrics(const f32 logicalWidth, const f32 logicalHeight, const f32 pixelScaleX, const f32 pixelScaleY){
     DisplayMetrics metrics = DisplayMetrics();
     metrics.logicalWidth = logicalWidth;
     metrics.logicalHeight = logicalHeight;
@@ -192,20 +192,20 @@ DisplayMetrics MakeUiDisplayMetrics(in f32 logicalWidth, in f32 logicalHeight, i
     return metrics;
 }
 
-ShapeRequest MakeUiDefaultShapeRequest(in StringView text){
+ShapeRequest MakeUiDefaultShapeRequest(const StringView text){
     ShapeRequest request = ShapeRequest();
     request.text = text;
     return request;
 }
 
-ShapeRequest MakeUiShapeRequest(in StringView text, in f32 fontSize){
+ShapeRequest MakeUiShapeRequest(const StringView text, const f32 fontSize){
     ShapeRequest request = ShapeRequest();
     request.text = text;
     request.fontSize = fontSize;
     return request;
 }
 
-IntegerBounds MakeUiIntegerBounds(in i64 minimum, in i64 maximum, in NumericBoundsPolicy policy){
+IntegerBounds MakeUiIntegerBounds(const i64 minimum, const i64 maximum, const NumericBoundsPolicy policy){
     IntegerBounds bounds = IntegerBounds();
     bounds.minimum = minimum;
     bounds.maximum = maximum;
@@ -213,40 +213,40 @@ IntegerBounds MakeUiIntegerBounds(in i64 minimum, in i64 maximum, in NumericBoun
     return bounds;
 }
 
-InputEvent MakeUiPointerEvent(in InputEventType eventType, in Point position){
+InputEvent MakeUiPointerEvent(const InputEventType eventType, const Point position){
     InputEvent event = InputEvent();
     event.type = eventType;
     event.position = position;
     return event;
 }
 
-InputEvent MakeUiBareInputEvent(in InputEventType eventType){
+InputEvent MakeUiBareInputEvent(const InputEventType eventType){
     InputEvent event = InputEvent();
     event.type = eventType;
     event.position = Point();
     return event;
 }
 
-void ExpectUiSelectionResult<Result>(in Result actual, in Result expected){
+void ExpectUiSelectionResult<Result>(const Result actual, const Result expected){
     EXPECT_EQ(actual.valid, expected.valid);
     EXPECT_EQ(actual.selectionChanged, expected.selectionChanged);
     EXPECT_EQ(actual.activated, expected.activated);
     EXPECT_EQ(actual.focused, expected.focused);
 }
 
-Array<HitTarget, 1u> MakeUiSingleHitTargetArray(in HitTarget target){
+Array<HitTarget, 1u> MakeUiSingleHitTargetArray(const HitTarget target){
     Array<HitTarget, 1u> targets = Array<HitTarget, 1u>();
     targets[0u] = target;
     return targets;
 }
 
-Array<PopupScope, 1u> MakeUiSinglePopupScopeArray(in PopupScope scope){
+Array<PopupScope, 1u> MakeUiSinglePopupScopeArray(const PopupScope scope){
     Array<PopupScope, 1u> scopes = Array<PopupScope, 1u>();
     scopes[0u] = scope;
     return scopes;
 }
 
-WidgetId RequireUiRootId(in WidgetRoot root){
+WidgetId RequireUiRootId(const WidgetRoot root){
     const auto id = TryMakeRootId(root);
     EXPECT_TRUE(id.has_value());
     if(id.has_value())
@@ -254,7 +254,7 @@ WidgetId RequireUiRootId(in WidgetRoot root){
     return WidgetId();
 }
 
-WidgetId RequireUiWidgetId(in WidgetId parent, in StringView stableKey){
+WidgetId RequireUiWidgetId(const WidgetId parent, const StringView stableKey){
     const auto id = TryMakeWidgetId(parent, stableKey);
     EXPECT_TRUE(id.has_value());
     if(id.has_value())
@@ -262,7 +262,7 @@ WidgetId RequireUiWidgetId(in WidgetId parent, in StringView stableKey){
     return WidgetId();
 }
 
-WidgetId RequireUiWidgetPartId(in WidgetId parent, in u64 partKey){
+WidgetId RequireUiWidgetPartId(const WidgetId parent, const u64 partKey){
     const auto id = TryMakeWidgetPartId(parent, partKey);
     EXPECT_TRUE(id.has_value());
     if(id.has_value())
@@ -322,7 +322,7 @@ ListOptions MakeLargeLoanListOptions(){
     return options;
 }
 
-ImageOptions MakeFixedImageFixtureOptions(in f32 width, in f32 height){
+ImageOptions MakeFixedImageFixtureOptions(const f32 width, const f32 height){
     ImageOptions options = ImageOptions();
     options.width.policy = LayoutSizePolicy::Fixed;
     options.width.value = width;
@@ -331,10 +331,10 @@ ImageOptions MakeFixedImageFixtureOptions(in f32 width, in f32 height){
     return options;
 }
 
-Expected<Rect> FindUiSkinSlotQuad(in DrawSnapshot snapshot, in u32 slot){
+Expected<Rect> FindUiSkinSlotQuad(const DrawSnapshot snapshot, const u32 slot){
     const f32 left = cast<f32>(slot) / 16.0f;
     const f32 right = cast<f32>(slot + 1u) / 16.0f;
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material != PaintMaterial::Skin)
             continue;
         for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){
@@ -354,7 +354,7 @@ Expected<Rect> FindUiSkinSlotQuad(in DrawSnapshot snapshot, in u32 slot){
     return MakeUnexpected(Failure());
 }
 
-Expected<UiFixtureSkinPaintSample> SampleUiSkinRegionPaint(in UiSkinRegion region, in u32 atlasWidthPx, in u32 atlasHeightPx, in DrawSnapshot snapshot){
+Expected<UiFixtureSkinPaintSample> SampleUiSkinRegionPaint(const UiSkinRegion region, const u32 atlasWidthPx, const u32 atlasHeightPx, const DrawSnapshot snapshot){
     const f32 atlasWidth = cast<f32>(atlasWidthPx);
     const f32 atlasHeight = cast<f32>(atlasHeightPx);
     const VectorSingle edges = VectorSingle(cast<f32>(region.rectangle.x), cast<f32>(region.rectangle.x + region.rectangle.width), cast<f32>(region.rectangle.y), cast<f32>(region.rectangle.y + region.rectangle.height));
@@ -366,7 +366,7 @@ Expected<UiFixtureSkinPaintSample> SampleUiSkinRegionPaint(in UiSkinRegion regio
     UiFixtureSkinPaintSample candidate = UiFixtureSkinPaintSample();
     VectorSingle origin = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle corner = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material != PaintMaterial::Skin)
             continue;
         for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){
@@ -397,19 +397,19 @@ Expected<UiFixtureSkinPaintSample> SampleUiSkinRegionPaint(in UiSkinRegion regio
     return candidate;
 }
 
-AssetRef<T> MakeUiFixtureAssetRef<T>(in StringView path){
+AssetRef<T> MakeUiFixtureAssetRef<T>(const StringView path){
     const Expected<Name> name = ParseName(path);
     if(name.has_value())
         return AssetRef<T>(name.value());
     return AssetRef<T>();
 }
 
-usize CountUiSkinRegionQuads(in UiSkinRegion region, in u32 atlasWidthPx, in DrawSnapshot snapshot){
+usize CountUiSkinRegionQuads(const UiSkinRegion region, const u32 atlasWidthPx, const DrawSnapshot snapshot){
     const f32 s_UvTolerance = 0.00000024f;
     const f32 atlasWidth = cast<f32>(atlasWidthPx);
     const VectorSingle edges = VectorSingle(cast<f32>(region.rectangle.x), cast<f32>(region.rectangle.x + region.rectangle.width), 0.0f, 0.0f) / VectorSingle(atlasWidth, atlasWidth, 1.0f, 1.0f);
     usize count = 0u;
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material != PaintMaterial::Skin)
             continue;
         for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){

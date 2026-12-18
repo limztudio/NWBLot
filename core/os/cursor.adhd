@@ -45,7 +45,7 @@ extern class CursorCapabilities{
 extern class ICursorService{
     CursorCapabilities capabilities()const;
     b8 isOwnerThread()const;
-    b8 setCursor(in CursorShape shape);
+    b8 setCursor(const CursorShape shape);
     CursorShape currentCursor()const;
 };
 

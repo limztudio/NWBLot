@@ -8,14 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ShiftPulleyAnchors(in VectorSingle negDelta, mut JointSettings settings){
+void ShiftPulleyAnchors(const VectorSingle negDelta, mut JointSettings settings){
     if(settings.type != JointType::Pulley)
         return;
     settings.groundAnchorA = f32x4(VectorSingle(settings.groundAnchorA) + negDelta);
     settings.groundAnchorB = f32x4(VectorSingle(settings.groundAnchorB) + negDelta);
 }
 
-void ShiftPhysicsFrameEvents(in VectorSingle negDelta, mut EcsPhysicsSyncScratch scratch){
+void ShiftPhysicsFrameEvents(const VectorSingle negDelta, mut EcsPhysicsSyncScratch scratch){
     for(mut EcsFluidVolumeEvent ev : scratch.frameFluidVolumeEvents)
         ev.centerOfBuoyancy = f32x4(VectorSingle(ev.centerOfBuoyancy) + negDelta);
     for(mut EcsCharacterControllerEvent ev : scratch.frameCharacterEvents)
@@ -32,7 +32,7 @@ void ShiftPhysicsFrameEvents(in VectorSingle negDelta, mut EcsPhysicsSyncScratch
         ev.impactPoint = f32x4(VectorSingle(ev.impactPoint) + negDelta);
 }
 
-void PhysicsSystem::shiftOrigin(in VectorDouble delta){
+void PhysicsSystem::shiftOrigin(const VectorDouble delta){
     if(!CanShiftPhysicsOrigin(delta) || !this.syncGpuResidentToWorld())
         return;
 
@@ -42,7 +42,7 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
 
     mut World world = this.m_world;
     world.view<TransformComponent>().each(
-        lambda[in this, in negDelta, mut world](in EntityID entity, mut TransformComponent xf) -> void{
+        lambda[const this, const negDelta, mut world](const EntityID entity, mut TransformComponent xf) -> void{
             const VectorSingle oldPos(xf.position);
             VectorSingle nextPos = oldPos + negDelta;
             if(this.m_physicsWorld.m_def.enableDoublePrecisionPositions && world.hasComponent<RigidBodyComponent>(entity)){
@@ -66,45 +66,45 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
         });
 
     world.view<JointComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut JointComponent jc) -> void{
+        lambda[const negDelta](const EntityID entity, mut JointComponent jc) -> void{
             ShiftPulleyAnchors(negDelta, jc.primaryJoint.settings);
             for(mut JointEntry entry : jc.extraJoints)
                 ShiftPulleyAnchors(negDelta, entry.settings);
         });
     world.view<FluidVolumeComponent>().each(
-        lambda[in negDelta, mut world](in EntityID entity, mut FluidVolumeComponent fc) -> void{
+        lambda[const negDelta, mut world](const EntityID entity, mut FluidVolumeComponent fc) -> void{
             if(!world.hasComponent<TransformComponent>(entity))
                 fc.volume.shiftOrigin(negDelta);
         });
     world.view<ForceFieldComponent>().each(
-        lambda[in negDelta, mut world](in EntityID entity, mut ForceFieldComponent fc) -> void{
+        lambda[const negDelta, mut world](const EntityID entity, mut ForceFieldComponent fc) -> void{
             if(!world.hasComponent<TransformComponent>(entity))
                 fc.field.shiftOrigin(negDelta);
         });
     world.view<CharacterControllerComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut CharacterControllerComponent cc) -> void{
+        lambda[const negDelta](const EntityID entity, mut CharacterControllerComponent cc) -> void{
             cc.controller.shiftOrigin(negDelta);
         });
     world.view<VehicleComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut VehicleComponent vc) -> void{
+        lambda[const negDelta](const EntityID entity, mut VehicleComponent vc) -> void{
             vc.controller.shiftOrigin(negDelta);
         });
     world.view<RagdollComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut RagdollComponent rc) -> void{
+        lambda[const negDelta](const EntityID entity, mut RagdollComponent rc) -> void{
             rc.instance.shiftOrigin(negDelta);
         });
     world.view<ArticulationComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut ArticulationComponent ac) -> void{
+        lambda[const negDelta](const EntityID entity, mut ArticulationComponent ac) -> void{
             ac.articulation.shiftOrigin(negDelta);
         });
     world.view<SoftBodyComponent>().each(
-        lambda[in negDelta, mut world](in EntityID entity, mut SoftBodyComponent sb) -> void{
+        lambda[const negDelta, mut world](const EntityID entity, mut SoftBodyComponent sb) -> void{
             if(sb.softBody.isWorldSpaceBaked() || !world.hasComponent<TransformComponent>(entity))
                 sb.softBody.shiftOrigin(negDelta);
         });
     this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
     world.view<FractureComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut FractureComponent fc) -> void{
+        lambda[const negDelta](const EntityID entity, mut FractureComponent fc) -> void{
             fc.cluster.shiftOrigin(negDelta);
         });
 
@@ -136,7 +136,7 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
         pose.syncedBodyTransform.position = f32x4(newPos, 0.0f);
     }
     this.m_syncScratch.staticBodyPoseCache.clear();
-    for(in auto kv : this.m_syncScratch.softBodySyncStates){
+    for(const auto kv : this.m_syncScratch.softBodySyncStates){
         mut EcsSoftBodySyncState state = this.m_syncScratch.softBodySyncStates.at(kv.first);
         if(state.hasAppliedWorldPose)
             state.appliedWorldPose.position = f32x4(VectorSingle(state.appliedWorldPose.position) + negDelta);
@@ -150,12 +150,12 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
     for(mut EcsContactHitEvent ev : this.m_ecsContactHitEvents)
         ev.event.shiftOrigin(negDelta);
     ShiftPhysicsFrameEvents(negDelta, this.m_syncScratch);
-    for(in auto kv : this.m_syncScratch.characterSyncStates){
+    for(const auto kv : this.m_syncScratch.characterSyncStates){
         mut EcsCharacterControllerSyncState cs = this.m_syncScratch.characterSyncStates.at(kv.first);
         cs.prevPosition = f32x4(VectorSingle(cs.prevPosition) + negDelta, 0.0f);
         cs.currPosition = f32x4(VectorSingle(cs.currPosition) + negDelta, 0.0f);
     }
-    for(in auto kv : this.m_syncScratch.articulationLiveStates){
+    for(const auto kv : this.m_syncScratch.articulationLiveStates){
         mut EcsArticulationLiveState ls = this.m_syncScratch.articulationLiveStates.at(kv.first);
         ls.prevBaseTransform.position = f32x4(VectorSingle(ls.prevBaseTransform.position) + negDelta, 0.0f);
         ls.currBaseTransform.position = f32x4(VectorSingle(ls.currBaseTransform.position) + negDelta, 0.0f);
@@ -170,10 +170,10 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
 }
 
 void PhysicsSystem::writeBackSubsystemPoses(
-    in b8 interpolateTransforms,
-    in f32 alpha,
-    in b8 syncVehicleArticulation,
-    in b8 hasAnyPhysicsParents,
+    const b8 interpolateTransforms,
+    const f32 alpha,
+    const b8 syncVehicleArticulation,
+    const b8 hasAnyPhysicsParents,
     mut World world
 ){
     WriteBackEcsRagdollRootPoses(
@@ -224,7 +224,7 @@ void PhysicsSystem::writeBackSubsystemPoses(
     );
 }
 
-b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
+b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
     PhysicsSubsystemsBundle bundle;
     if(!RestoreFullPhysicsSnapshot(bytes, this.m_physicsWorld, bundle))
         return false;
@@ -239,10 +239,10 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
     if(!bundle.environment.fluids.empty()){
         usize restoreFluidSlot = 0u;
         this.m_world.view<FluidVolumeComponent>().each(
-            lambda[in bundle, mut restoreFluidSlot](in EntityID entity, mut FluidVolumeComponent fvc) -> void{
+            lambda[const bundle, mut restoreFluidSlot](const EntityID entity, mut FluidVolumeComponent fvc) -> void{
                 if(!fvc.enabled || !fvc.volume.enabled || restoreFluidSlot >= bundle.environment.fluids.size())
                     return;
-                in FluidVolume restoredFluid = bundle.environment.fluids[restoreFluidSlot];
+                const FluidVolume restoredFluid = bundle.environment.fluids[restoreFluidSlot];
                 ++restoreFluidSlot;
                 if(restoredFluid.hasDynamicWaveGrid()){
                     fvc.volume.enableDynamicWaveGrid = true;
@@ -261,14 +261,14 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
     this.m_activeInstanceTransformPatchMembershipSig = 0u;
     this.m_hasAnyPhysicsParents = RefreshPhysicsHierarchyCache(this.m_world, this.m_syncScratch);
 
-    in WorldDef restoredDef = this.m_physicsWorld.m_def;
+    const borrow WorldDef restoredDef = this.m_physicsWorld.m_def;
     const PhysicsBackendMode restoredBackend = this.m_physicsWorld.m_backendMode;
     const u32 restoredGpuThresh = this.m_physicsWorld.m_gpuDispatchThreshold;
     const b8 restoredWarm = this.m_physicsWorld.m_enableWarmStarting;
     const f32 restoredSplashThreshold = this.m_environmentScratch.splashImpulseThreshold;
     this.m_world.view<PhysicsWorldConfigComponent>().each(
-        lambda[in restoredDef, in restoredBackend, in restoredGpuThresh, in restoredWarm, in restoredSplashThreshold](
-            in EntityID entity,
+        lambda[const restoredDef, const restoredBackend, const restoredGpuThresh, const restoredWarm, const restoredSplashThreshold](
+            const EntityID entity,
             mut PhysicsWorldConfigComponent cfg
         ) -> void{
             cfg.gravity = restoredDef.gravity;
@@ -318,7 +318,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
     this.m_syncScratch.restoreRemoveRecsScratch.clear();
     mut Vector<EntityID> removeRecs = this.m_syncScratch.restoreRemoveRecsScratch;
     mut Vector<ShapeId> validExtras = this.m_syncScratch.restoreValidExtrasScratch;
-    for(in auto kv : this.m_entityRecords){
+    for(const auto kv : this.m_entityRecords){
         const EntityID entity = kv.first;
         mut EcsEntityPhysicsRecord rec = this.m_entityRecords.at(entity);
         const b8 validBody = rec.bodyId.valid() && this.m_physicsWorld.isValidBody(rec.bodyId);
@@ -364,7 +364,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
             }
         }
         else if(!rec.attachedToParentBody && rec.bodyId.index < cast<u32>(bodyCount)){
-            in Body b = this.m_physicsWorld.m_bodies[rec.bodyId.index];
+            const Body b = this.m_physicsWorld.m_bodies[rec.bodyId.index];
             mut EcsSlotOwner bOwner = this.m_bodyIndexToEntity[rec.bodyId.index];
             bOwner.entity = entity;
             bOwner.generation = b.generation;
@@ -392,7 +392,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
                     rb.sleepThreshold = b.sleepThreshold;
                     rb.userData = b.userData;
                     if(b.setIndex < this.m_physicsWorld.m_solverSets.size() && b.localIndex < this.m_physicsWorld.m_solverSets[b.setIndex].sims.size()){
-                        in BodySim sim = this.m_physicsWorld.m_solverSets[b.setIndex].sims[b.localIndex];
+                        const BodySim sim = this.m_physicsWorld.m_solverSets[b.setIndex].sims[b.localIndex];
                         rb.gravityScale = sim.gravityScale;
                         rb.linearDamping = sim.linearDamping();
                         rb.angularDamping = sim.angularDamping();
@@ -455,7 +455,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
 
     this.m_syncScratch.restoreRemoveJointsScratch.clear();
     mut Vector<EntityID> removeJoints = this.m_syncScratch.restoreRemoveJointsScratch;
-    for(in auto kv : this.m_entityJoints){
+    for(const auto kv : this.m_entityJoints){
         const EntityID entity = kv.first;
         mut EcsJointSyncRecord jRec = this.m_entityJoints.at(entity);
         jRec.hasStructure = false;
@@ -711,7 +711,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
         mut FractureComponent fc = fcOpt.value();
         b8 fractureValid = (fi < bundle.fractureClusters.size()) && !bundle.fractureClusters[fi].chunks.empty();
         if(fractureValid){
-            in FractureClusterBody cand = bundle.fractureClusters[fi];
+            const FractureClusterBody cand = bundle.fractureClusters[fi];
             b8 anyLiveBody = cand.rootBodyId.valid() && this.m_physicsWorld.isValidBody(cand.rootBodyId);
             if(!anyLiveBody){
                 for(usize di = 0u; di < cand.detachedBodies.size(); ++di){
@@ -759,7 +759,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
 
     const usize currJointCount = this.m_physicsWorld.m_joints.size();
     for(usize ji = 0u; ji < currJointCount; ++ji){
-        in Joint j = this.m_physicsWorld.m_joints[ji];
+        const Joint j = this.m_physicsWorld.m_joints[ji];
         if(!j.alive())
             continue;
         const b8 owned =
@@ -773,7 +773,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
 
     const usize currBodyCount = this.m_physicsWorld.m_bodies.size();
     for(usize bi = 0u; bi < currBodyCount; ++bi){
-        in Body b = this.m_physicsWorld.m_bodies[bi];
+        const Body b = this.m_physicsWorld.m_bodies[bi];
         if(!b.alive)
             continue;
         const b8 owned =
@@ -788,7 +788,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
     this.m_bodyTransformSnapshots.resize(currBodyCount);
     this.m_bodyTransformSnapshotMeta.resize(currBodyCount, 0u);
     for(usize bi = 0u; bi < currBodyCount; ++bi){
-        in Body b = this.m_physicsWorld.m_bodies[bi];
+        const Body b = this.m_physicsWorld.m_bodies[bi];
         const BodyId id = this.m_physicsWorld.makeBodyId(cast<u32>(bi));
         if(b.alive && id.valid()){
             const Expected<Transform3D> xf = this.m_physicsWorld.tryGetBodyTransform(id);

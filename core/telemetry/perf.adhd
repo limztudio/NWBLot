@@ -92,22 +92,22 @@ extern class PerfTimingPayload{
 
 
 [cpp_name("::NWB::Core::Telemetry::BuildPerfMemoryPayload")]
-extern b8 BuildPerfMemoryPayload(in Name a0, in StringView a1, in auto a2, in auto a3, mut auto a4);
+extern b8 BuildPerfMemoryPayload(const Name a0, const StringView a1, const auto a2, const auto a3, mut auto a4);
 
 [cpp_name("::NWB::Core::Telemetry::BuildPerfTimingPayload")]
-extern b8 BuildPerfTimingPayload(in auto a0, in Name a1, in StringView a2, in auto a3, mut auto a4);
+extern b8 BuildPerfTimingPayload(const auto a0, const Name a1, const StringView a2, const auto a3, mut auto a4);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidPerfTimingSource")]
-extern b8 IsValidPerfTimingSource(in auto a0);
+extern b8 IsValidPerfTimingSource(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfMemory")]
-extern b8 RecordPerfMemory(mut auto a0, in Name a1, in StringView a2, in auto a3, in auto a4, in auto a5 = {});
+extern b8 RecordPerfMemory(mut auto a0, const Name a1, const StringView a2, const auto a3, const auto a4, const auto a5 = {});
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfSessionReport")]
-extern PerfSessionRecordResult RecordPerfSessionReport(mut auto a0, in auto a1, in auto a2 = {});
+extern PerfSessionRecordResult RecordPerfSessionReport(mut auto a0, const auto a1, const auto a2 = {});
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfTiming")]
-extern b8 RecordPerfTiming(mut auto a0, in auto a1, in Name a2, in StringView a3, in auto a4, in auto a5 = {});
+extern b8 RecordPerfTiming(mut auto a0, const auto a1, const Name a2, const StringView a3, const auto a4, const auto a5 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

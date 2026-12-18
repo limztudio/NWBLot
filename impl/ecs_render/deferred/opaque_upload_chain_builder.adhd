@@ -18,9 +18,9 @@
 
 
 class OpaqueUploadChainInputs{
-    public in DeferredFrameTargets targets;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in CsgGraphResourceSnapshot csgResources;
+    public const DeferredFrameTargets targets;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const CsgGraphResourceSnapshot csgResources;
     public CsgFrameGpuDataView csgFrameData;
     public Span<u8> materialTypedBytes;
     public Optional<Span<MaterialTypedInstanceRanges>> materialTypedRanges;
@@ -34,7 +34,7 @@ class OpaqueUploadChainInputs{
     public Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor;
     public b8 hasOpaqueDrawItems = false;
 
-    public OpaqueUploadChainInputs(in DeferredFrameTargets targets, in MeshFrameBindingSnapshot bindings, in CsgGraphResourceSnapshot resources, in CsgFrameGpuDataView frame){
+    public OpaqueUploadChainInputs(const DeferredFrameTargets targets, const MeshFrameBindingSnapshot bindings, const CsgGraphResourceSnapshot resources, const CsgFrameGpuDataView frame){
         this.targets = targets;
         this.frameBindings = bindings;
         this.csgResources = resources;
@@ -53,7 +53,7 @@ class OpaqueUploadChainBuilder : NoCopy{
         this.m_csgSystem = csg;
     }
 
-    public Expected<OpaqueUploadChainResult> declare(in OpaqueUploadChainInputs inputs, mut Span<NwbMeshInstanceData> instanceData){
+    public Expected<OpaqueUploadChainResult> declare(const OpaqueUploadChainInputs inputs, mut Span<NwbMeshInstanceData> instanceData){
         OpaqueUploadChainResult result;
         if(!inputs.dependencyTask.valid())
             return MakeUnexpected(Failure());
@@ -108,7 +108,7 @@ class OpaqueUploadChainBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareOpaqueMaterialUploads(in Span<NwbMeshInstanceData> instances, in Span<u8> bytes, in GpuGraphResourceId instanceBuffer, in GpuGraphResourceId typedBuffer, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+b8 DeclareOpaqueMaterialUploads(const Span<NwbMeshInstanceData> instances, const Span<u8> bytes, const GpuGraphResourceId instanceBuffer, const GpuGraphResourceId typedBuffer, mut GpuTaskGraph graph, mut GpuTaskId dependency){
     const auto instanceBlob = graph.copyUploadElements<NwbMeshInstanceData>(instances);
     const auto typedBlob = graph.copyUploadBytes<u32>(bytes);
     if(!instanceBlob.has_value() || !typedBlob.has_value())
@@ -118,13 +118,13 @@ b8 DeclareOpaqueMaterialUploads(in Span<NwbMeshInstanceData> instances, in Span<
 }
 
 b8 DeclareOpaqueCsgUploads(
-    in CsgFrameGpuDataView frame,
-    in CsgClipContextSlots clipSlots,
-    in CsgIntervalSampleStateGpuData intervalState,
-    in GpuGraphResourceId receivers,
-    in GpuGraphResourceId cutters,
-    in GpuGraphResourceId slots,
-    in GpuGraphResourceId samples,
+    const CsgFrameGpuDataView frame,
+    const CsgClipContextSlots clipSlots,
+    const CsgIntervalSampleStateGpuData intervalState,
+    const GpuGraphResourceId receivers,
+    const GpuGraphResourceId cutters,
+    const GpuGraphResourceId slots,
+    const GpuGraphResourceId samples,
     mut GpuTaskGraph graph,
     mut GpuTaskId dependency
 ){
@@ -140,7 +140,7 @@ b8 DeclareOpaqueCsgUploads(
         && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", graph, dependency);
 }
 
-b8 ValidateAddressableUploadElementCount(in usize count, in usize elementStride){
+b8 ValidateAddressableUploadElementCount(const usize count, const usize elementStride){
     return elementStride != 0u && count <= usize.max / elementStride;
 }
 

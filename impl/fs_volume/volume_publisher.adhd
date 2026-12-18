@@ -14,7 +14,7 @@ const u64 s_MetadataPaddingBytes = 4ul * 1024ul;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<VolumeOptions> PlanAssetVolume(in u64 fileCount){
+Expected<VolumeOptions> PlanAssetVolume(const u64 fileCount){
     const auto required = ComputeVolumeMetadataRequirement(fileCount);
     if(!required.has_value() || required.value() > u64.max - s_MetadataPaddingBytes){
         error("AssetVolume: metadata size overflow while planning volume");
@@ -33,7 +33,7 @@ Expected<VolumeOptions> PlanAssetVolume(in u64 fileCount){
     return options;
 }
 
-StagedDirectoryPaths AssetVolumeStagePaths(in Path output, in StringView volumeName, in StringView configuration){
+StagedDirectoryPaths AssetVolumeStagePaths(const Path output, const StringView volumeName, const StringView configuration){
     String token = BuildCanonicalSafeCacheName(volumeName);
     token += "_";
     token += configuration;
@@ -43,7 +43,7 @@ StagedDirectoryPaths AssetVolumeStagePaths(in Path output, in StringView volumeN
     return CreateStagedDirectoryPaths(output, StringView(token));
 }
 
-Expected<usize> WriteStagedAssetVolume(in AssetFilesystemWriteRequest request, in VolumeOptions options, in Path stageDirectory){
+Expected<usize> WriteStagedAssetVolume(const AssetFilesystemWriteRequest request, const VolumeOptions options, const Path stageDirectory){
     VolumeMountDesc mount = request.mount;
     mount.mountDirectory = stageDirectory;
     VolumeFileSystem filesystem(options);
@@ -56,7 +56,7 @@ Expected<usize> WriteStagedAssetVolume(in AssetFilesystemWriteRequest request, i
     return segments;
 }
 
-b8 PublishAssetVolume(in AssetFilesystemWriteRequest request){
+b8 PublishAssetVolume(const AssetFilesystemWriteRequest request){
     const auto options = PlanAssetVolume(cast<u64>(request.files.size()));
     if(!options.has_value())
         return false;

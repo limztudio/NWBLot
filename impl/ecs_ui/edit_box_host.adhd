@@ -29,59 +29,59 @@ class UiEditBoxHost : IEditBoxHost{
 
     public ~UiEditBoxHost(){ this.cancelTransfers(); }
 
-    public EditBoxResult edit(in WidgetState widget, in EditBoxOptions options, mut EditModel model)override{
+    public EditBoxResult edit(const WidgetState widget, const EditBoxOptions options, mut EditModel model)override{
         return this.editBorrowed(widget, options, this.m_context.popupToken(), Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>(), model);
     }
 
-    public EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model)override{
+    public EditBoxResult editInPopup(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model)override{
         return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>(), model);
     }
 
-    public EditBoxResult editActions(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, mut IEditActionSink actions)override{
+    public EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut IEditActionSink actions)override{
         return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(), model);
     }
     public EditBoxResult editNavigated(
-        in WidgetState widget,
-        in EditBoxOptions options,
-        in PopupToken popup,
+        const WidgetState widget,
+        const EditBoxOptions options,
+        const PopupToken popup,
         mut EditModel model,
         mut EditNavigationState navigation,
         mut IEditNavigationResolver resolver,
         mut IEditActionSink actions
     )override;
-    public b8 publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions options)override;
-    public void beginFrame(in u64 generation, in DisplayMetrics display);
+    public b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options)override;
+    public void beginFrame(const u64 generation, const DisplayMetrics display);
     public void finishFrame();
-    public void commitFrame(in u64 generation);
+    public void commitFrame(const u64 generation);
     public void collectNative();
-    public b8 prepareSubmit(in InputEvent event);
-    public void input(in InputEvent input, in WidgetId previousCapture, in b8 submit);
-    public b8 character(in u32 unicode);
-    public b8 pastePrimary(in Point position);
+    public b8 prepareSubmit(const InputEvent event);
+    public void input(const InputEvent input, const WidgetId previousCapture, const b8 submit);
+    public b8 character(const u32 unicode);
+    public b8 pastePrimary(const Point position);
     public b8 hasTextFocus()const;
     public b8 wantsTextInput()const;
     public b8 takeClipboardFailure();
     public void synchronizeFocus();
     public void reset();
-    private Optional<mut UiEditBoxEntry> findEntry(in WidgetId widget);
-    private Optional<in UiEditBoxEntry> findConstEntry(in WidgetId widget)const;
-    private Optional<in UiEditBoxEntry> focusedTextEntry()const;
+    private Optional<mut UiEditBoxEntry> findEntry(const WidgetId widget);
+    private Optional<const UiEditBoxEntry> findConstEntry(const WidgetId widget)const;
+    private Optional<const UiEditBoxEntry> focusedTextEntry()const;
     private b8 append(mut UiEditBoxEvent event);
-    private b8 compositionActive(in UiEditBoxEntry entry)const;
-    private void discard(in UiTextEditOwner owner);
+    private b8 compositionActive(const UiEditBoxEntry entry)const;
+    private void discard(const UiTextEditOwner owner);
     private b8 rejectBorrowedMutation();
     private u64 nextFocusGeneration();
     private void cancelTransfers();
     private void drainPublications();
-    private EditBoxResult editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model);
-    private b8 apply(in EditBoxOptions options, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result);
-    private b8 applyNavigation(in UiEditBoxEvent event, in EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation);
-    private b8 applyAction(in EditBoxOptions options, in EditAction action, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions);
-    private void synchronizeSession(in EditBoxOptions options, in b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model);
+    private EditBoxResult editBorrowed(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, const Optional<mut IEditActionSink> actions, const Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model);
+    private b8 apply(const EditBoxOptions options, const Optional<mut IEditActionSink> actions, const Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result);
+    private b8 applyNavigation(const UiEditBoxEvent event, const EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation);
+    private b8 applyAction(const EditBoxOptions options, const EditAction action, const Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions);
+    private void synchronizeSession(const EditBoxOptions options, const b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model);
     private UiEditBoxEvent makeEvent()const{ return UiEditBoxEvent(); }
     private EditModelSnapshot makeSnapshot()const{ return EditModelSnapshot(); }
 
-    private TextInputRect nativeCaret(in UiEditBoxGeometry geometry)const{
+    private TextInputRect nativeCaret(const UiEditBoxGeometry geometry)const{
         return MakeUiEditNativeCaretRect(geometry, this.m_display);
     }
 

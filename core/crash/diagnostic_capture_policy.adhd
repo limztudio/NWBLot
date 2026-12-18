@@ -10,10 +10,10 @@ extern class DiagnosticCapturePolicy;
 
 
 [cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::CanSuppressDuplicate")]
-extern b8 DiagnosticCapturePolicyCanSuppressDuplicate(in auto a0);
+extern b8 DiagnosticCapturePolicyCanSuppressDuplicate(const auto a0);
 
 [cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::Reserve")]
-extern b8 DiagnosticCapturePolicyReserve(in auto a0, in StringView a1, in StringView a2);
+extern b8 DiagnosticCapturePolicyReserve(const auto a0, const StringView a1, const StringView a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

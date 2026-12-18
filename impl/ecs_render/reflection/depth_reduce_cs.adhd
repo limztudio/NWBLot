@@ -16,7 +16,7 @@ const u32 s_ReflectionDepthPyramidTileTexels = s_ShaderReflectionDepthPyramidGro
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbReflectionLoadValidDepth(in GpuTexture2D<f32x4> sourceTexture, in u32x2u groupOrigin, in i32x2u maxSrc, in i32 hx, in i32 hy){
+f32 NwbReflectionLoadValidDepth(const GpuTexture2D<f32x4> sourceTexture, const u32x2u groupOrigin, const i32x2u maxSrc, const i32 hx, const i32 hy){
     const i32 sx = Clamp(cast<i32>(groupOrigin.x) + hx, 0, maxSrc.x);
     const i32 sy = Clamp(cast<i32>(groupOrigin.y) + hy, 0, maxSrc.y);
     const f32 depth = sourceTexture.loadUniform(i32x3u(sx, sy, 0)).x;
@@ -29,10 +29,10 @@ f32 NwbReflectionLoadValidDepth(in GpuTexture2D<f32x4> sourceTexture, in u32x2u 
 class ReflectionDepthReduceMip0To2Pipeline{
     [numthreads(s_ShaderReflectionDepthPyramidGroupSize, s_ShaderReflectionDepthPyramidGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> sourceTexture,
-        in u32 width0,
-        in u32 height0,
-        in u32 mipWriteCount,
+        const GpuTexture2D<f32x4> sourceTexture,
+        const u32 width0,
+        const u32 height0,
+        const u32 mipWriteCount,
         out GpuRWTexture2D<f32x4> dstMip0,
         out GpuRWTexture2D<f32x4> dstMip1,
         out GpuRWTexture2D<f32x4> dstMip2
@@ -223,12 +223,12 @@ class ReflectionDepthReduceMip0To2Pipeline{
 class ReflectionDepthReduceChainPipeline{
     [numthreads(s_ShaderReflectionDepthPyramidGroupSize, s_ShaderReflectionDepthPyramidGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> sourceTexture,
-        in u32 sourceWidth,
-        in u32 sourceHeight,
-        in u32 dst0Width,
-        in u32 dst0Height,
-        in u32 mipWriteCount,
+        const GpuTexture2D<f32x4> sourceTexture,
+        const u32 sourceWidth,
+        const u32 sourceHeight,
+        const u32 dst0Width,
+        const u32 dst0Height,
+        const u32 mipWriteCount,
         out GpuRWTexture2D<f32x4> dstMip0,
         out GpuRWTexture2D<f32x4> dstMip1,
         out GpuRWTexture2D<f32x4> dstMip2,

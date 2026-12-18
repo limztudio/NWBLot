@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-FilesystemFactory VolumeFilesystemFactory(in VolumeOptions options){
-    return FilesystemFactory(lambda[in options](mut GlobalAllocator storage, in VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
+FilesystemFactory VolumeFilesystemFactory(const VolumeOptions options){
+    return FilesystemFactory(lambda[const options](mut GlobalAllocator storage, const VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
         UniquePtr<IFilesystem> filesystem = MakeUnique<VolumeFileSystem>(storage, options);
         return filesystem;
     });
@@ -20,7 +20,7 @@ FilesystemFactory VolumeFilesystemFactory(){
 }
 
 FilesystemFactory PipelineCacheFilesystemFactory(){
-    return FilesystemFactory(lambda[](mut GlobalAllocator storage, in VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
+    return FilesystemFactory(lambda[](mut GlobalAllocator storage, const VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
         VolumeOptions options;
         options.disposable = true;
         if(desc.createIfMissing){

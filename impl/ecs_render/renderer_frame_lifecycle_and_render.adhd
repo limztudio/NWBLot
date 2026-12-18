@@ -19,38 +19,38 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ResolveMeshViewFramebufferAspectRatio(in u32 width, in u32 height, in f32 fallbackAspectRatio){
+f32 ResolveMeshViewFramebufferAspectRatio(const u32 width, const u32 height, const f32 fallbackAspectRatio){
     if(width != 0u && height != 0u)
         return cast<f32>(width) / cast<f32>(height);
     return fallbackAspectRatio;
 }
 
-b8 HasOpaqueCsgFrameWork(in b8 hasOpaqueStaticWork, in b8 hasOpaqueSkinnedWork){
+b8 HasOpaqueCsgFrameWork(const b8 hasOpaqueStaticWork, const b8 hasOpaqueSkinnedWork){
     return hasOpaqueStaticWork || hasOpaqueSkinnedWork;
 }
 
-b8 ShouldRequestLaggedAsyncLighting(in b8 frameLaggedAsyncLightingEnabled, in b8 dedicatedAsyncCompute){
+b8 ShouldRequestLaggedAsyncLighting(const b8 frameLaggedAsyncLightingEnabled, const b8 dedicatedAsyncCompute){
     return frameLaggedAsyncLightingEnabled && dedicatedAsyncCompute;
 }
 
-b8 ShouldScheduleLaggedAsyncLighting(in b8 laggedAsyncLightingRequested, in b8 laggedLightingHistoryResourcesReady, in b8 readReadyTokenValid){
+b8 ShouldScheduleLaggedAsyncLighting(const b8 laggedAsyncLightingRequested, const b8 laggedLightingHistoryResourcesReady, const b8 readReadyTokenValid){
     return laggedAsyncLightingRequested && laggedLightingHistoryResourcesReady && readReadyTokenValid;
 }
 
 b8 AreNormalExecutionSemanticTokensReady(
-    in b8 frameTimingBeginValid,
-    in b8 frameTimingBeginOnPrimary,
-    in b8 shadowPrepareValid,
-    in b8 graphicsPrefixValid,
-    in b8 shadowVisibilityValid,
-    in b8 selectedCausticsValid,
-    in b8 surfelGiValid,
-    in b8 avboitPreValid,
-    in b8 avboitCompletionValid,
-    in b8 deferredLightingValid,
-    in b8 deferredCompositeValid,
-    in b8 deferredPresentValid,
-    in b8 finalPresentationValid
+    const b8 frameTimingBeginValid,
+    const b8 frameTimingBeginOnPrimary,
+    const b8 shadowPrepareValid,
+    const b8 graphicsPrefixValid,
+    const b8 shadowVisibilityValid,
+    const b8 selectedCausticsValid,
+    const b8 surfelGiValid,
+    const b8 avboitPreValid,
+    const b8 avboitCompletionValid,
+    const b8 deferredLightingValid,
+    const b8 deferredCompositeValid,
+    const b8 deferredPresentValid,
+    const b8 finalPresentationValid
 ){
     return
         frameTimingBeginValid
@@ -69,7 +69,7 @@ b8 AreNormalExecutionSemanticTokensReady(
     ;
 }
 
-b8 ShouldFailFrameRenderRecoveryOnRejection(in b8 recovered, in b8 presentationSignalReady, in b8 finalPresentationValid){
+b8 ShouldFailFrameRenderRecoveryOnRejection(const b8 recovered, const b8 presentationSignalReady, const b8 finalPresentationValid){
     return !recovered || (!presentationSignalReady && finalPresentationValid);
 }
 
@@ -78,9 +78,9 @@ b8 ShouldFailFrameRenderRecoveryOnRejection(in b8 recovered, in b8 presentationS
 
 
 b8 LaggedLightingHistoryTokenPending(
-    in u64 historyGeneration,
-    in QueueSubmissionToken token,
-    in u64 tokenGeneration,
+    const u64 historyGeneration,
+    const QueueSubmissionToken token,
+    const u64 tokenGeneration,
     mut Device device,
     mut CpuTaskHandle completionTask
 ){
@@ -97,9 +97,9 @@ b8 LaggedLightingHistoryTokenPending(
 }
 
 void DiscardRendererFramePackets(
-    in GpuCompiledGraphReadView plan,
-    in GpuTaskId shadowPrepareTask,
-    in FrameExecuteCpuSnapshot snapshot,
+    const GpuCompiledGraphReadView plan,
+    const GpuTaskId shadowPrepareTask,
+    const FrameExecuteCpuSnapshot snapshot,
     mut FrameExecuteTimingState timing,
     mut FrameExecuteRecovery recovery,
     mut GpuGraphSubmissionTransaction transaction,
@@ -121,7 +121,7 @@ void DiscardRendererFramePackets(
     rayTracing.discardSoftShadowTemporalHistory();
 }
 
-void RendererFramePipeline::render(in FramebufferPtr framebuffer){
+void RendererFramePipeline::render(const FramebufferPtr framebuffer){
     this.m_frameGraphSourceFrameIndex = this.m_graphics.getFrameIndex();
 
     if(this.m_deferredLightingTaskGraphScheduled){
@@ -137,7 +137,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         return;
 
     const AcquiredPresentationFrame presentationFrame = this.m_graphics.acquiredPresentationFrame();
-    in FramebufferDesc presentationFramebufferDesc = DerefFramebufferPtr(framebuffer).getDescription();
+    const FramebufferDesc presentationFramebufferDesc = DerefFramebufferPtr(framebuffer).getDescription();
     if(!presentationFrame.valid() || presentationFrame.framebuffer.get() != framebuffer || presentationFramebufferDesc.colorAttachments.size() != 1u || !presentationFramebufferDesc.colorAttachments[0u].hasTexture(presentationFrame.backBuffer.texture.deref())){
         [essential] warning("RendererSystem: render target did not match the acquired presentation frame; requesting recreation");
         this.m_graphics.requestDeviceRecreation();
@@ -238,7 +238,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     b8 shadowVisibilityTransparentTraceProduced = false;
     u32 shadowVisibilityOpaqueFrameIndex = 0u;
     const b8 clearAvboitTargets = this.m_avboitSystem.shouldClearTargets(hasTransparentRenderers);
-    in FramebufferInfoEx meshViewFramebufferInfo = deferredTargets.framebuffer.deref().getFramebufferInfo();
+    const FramebufferInfoEx meshViewFramebufferInfo = deferredTargets.framebuffer.deref().getFramebufferInfo();
     const f32 meshViewAspectRatio = ResolveMeshViewFramebufferAspectRatio(meshViewFramebufferInfo.width, meshViewFramebufferInfo.height, s_CameraFallbackAspectRatio);
     GpuGraphPayloadLifetimeScope graphPayloadLifetime(this.m_deferredLightingSubmissionTransaction, this.m_deferredLightingTaskGraph, this.m_deferredLightingCompiledGraph);
     this.buildDeferredLightingTaskGraph(
@@ -316,10 +316,10 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         this.m_rayTracingState.restorePreparedLightingCpuState(rayTracingCpuState);
         return;
     }
-    in DeferredFrameTopologyResult topology = topologyResult.value();
+    const DeferredFrameTopologyResult topology = topologyResult.value();
 
     const usize graphicsPrefixUniquePacketCount = topology.graphicsPrefixUniquePacketCount;
-    in RendererAvboitTaskGraphValidation avboitValidation = topology.avboitValidation;
+    const RendererAvboitTaskGraphValidation avboitValidation = topology.avboitValidation;
     const GpuTaskId terminalPresentationTask = topology.terminalPresentationTask;
     const Optional<GpuPhysicalQueueInfo> surfelGiCounterReadbackQueue = topology.surfelGiCounterReadbackQueue;
     const Optional<GpuPhysicalQueueInfo> deferredLaggedLightingHistoryQueue = topology.laggedLightingHistoryQueue;
@@ -354,7 +354,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     if(framePresentationSignal.valid())
         normalExecution.setSubmissionHooks(Span<GpuTaskGraphTaskSubmissionHook>(terminalHooks));
 
-    in GpuTaskScheduler normalScheduler = this.m_graphics.gpuTasks();
+    const GpuTaskScheduler normalScheduler = this.m_graphics.gpuTasks();
     const b8 normalGraphAccepted = normalScheduler.executeGraphWithTiming(
         normalExecution,
         this.m_deferredLightingTaskGraph,

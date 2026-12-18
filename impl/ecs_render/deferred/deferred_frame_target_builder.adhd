@@ -37,7 +37,7 @@ class DeferredFrameTargetBuilder : NoCopy{
         this.m_rayTracing = rayTracing;
     }
 
-    public Expected<DeferredFrameTargets> build(in u32 width, in u32 height, in u32 shadowReceiverFactor, in u32 surfelResolveFactor, in b8 csgEnabled);
+    public Expected<DeferredFrameTargets> build(const u32 width, const u32 height, const u32 shadowReceiverFactor, const u32 surfelResolveFactor, const b8 csgEnabled);
 }
 
 

@@ -23,10 +23,10 @@ class MeshletAttributeSkinFailure{
 }
 
 Expected<void, MeshletAttributeSkinFailure> ResolveMeshletAttributeSkins(
-    in Span<UnpackedMeshletDesc> meshlets,
-    in Span<MeshletPositionStreamRef> positionRefs,
-    in Span<MeshletLocalVertexRef> localVertexRefs,
-    in usize attributeCount,
+    const Span<UnpackedMeshletDesc> meshlets,
+    const Span<MeshletPositionStreamRef> positionRefs,
+    const Span<MeshletLocalVertexRef> localVertexRefs,
+    const usize attributeCount,
     mut Vector<u32> outAttributeSkins
 ){
     outAttributeSkins.clear();

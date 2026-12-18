@@ -13,18 +13,18 @@
 class GpuImageResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut GpuImageCache m_imageCache;
-    private in SharedPool m_versions;
+    private const SharedPool m_versions;
 
-    public GpuImageResources(mut GraphicsRuntime graphics, mut GpuImageCache imageCache, in SharedPool versions){
+    public GpuImageResources(mut GraphicsRuntime graphics, mut GpuImageCache imageCache, const SharedPool versions){
         this.m_graphics = graphics;
         this.m_imageCache = imageCache;
         this.m_versions = versions;
     }
 
-    private Expected<GpuVersion<GpuGlyphVersion>> prepareResourceItem(in SharedGlyphPage page){
+    private Expected<GpuVersion<GpuGlyphVersion>> prepareResourceItem(const SharedGlyphPage page){
         usize replaceIndex = this.m_imageCache.glyphs().size();
         for(usize index = 0u; index < this.m_imageCache.glyphs().size(); ++index){
-            in GpuVersion<GpuGlyphVersion> existing = this.m_imageCache.glyphs()[index];
+            const GpuVersion<GpuGlyphVersion> existing = this.m_imageCache.glyphs()[index];
             if(!SameGlyphPageKey(existing.deref().m_page.deref().binding(), page.deref().binding()))
                 continue;
             replaceIndex = index;
@@ -39,7 +39,7 @@ class GpuImageResources : NoCopy{
             return reused;
         }
         mut Device device = this.m_graphics.getDevice();
-        in GlyphPageBinding binding = page.deref().binding();
+        const GlyphPageBinding binding = page.deref().binding();
         Format pageFormat = Format::R8_UNORM;
         if(binding.channelCount == 4u){
             if(SupportsTextureFormat(Format::RGBA8_UNORM_SRGB, device))
@@ -80,7 +80,7 @@ class GpuImageResources : NoCopy{
         return version;
     }
 
-    private b8 prepareVersionedItems<ItemT, VersionT>(in Vector<ItemT> items, mut Vector<GpuVersion<VersionT>> versions){
+    private b8 prepareVersionedItems<ItemT, VersionT>(const Vector<ItemT> items, mut Vector<GpuVersion<VersionT>> versions){
         versions.reserve(items.size());
         while(versions.size() < items.size()){
             const Expected<GpuVersion<VersionT>> version = this.prepareResourceItem(items[versions.size()]);
@@ -91,13 +91,13 @@ class GpuImageResources : NoCopy{
         return true;
     }
 
-    public b8 prepareGlyphPages(in DrawSnapshot snapshot, mut Vector<GpuVersion<GpuGlyphVersion>> versions){
+    public b8 prepareGlyphPages(const DrawSnapshot snapshot, mut Vector<GpuVersion<GpuGlyphVersion>> versions){
         return this.prepareVersionedItems<SharedGlyphPage, GpuGlyphVersion>(snapshot.glyphPages(), versions);
     }
 
-    private Expected<GpuVersion<GpuSdfAtlasVersion>> prepareResourceItem(in SharedSdfAtlasPage page){
+    private Expected<GpuVersion<GpuSdfAtlasVersion>> prepareResourceItem(const SharedSdfAtlasPage page){
         for(usize index = 0u; index < this.m_imageCache.sdfs().size(); ++index){
-            in GpuVersion<GpuSdfAtlasVersion> existing = this.m_imageCache.sdfs()[index];
+            const GpuVersion<GpuSdfAtlasVersion> existing = this.m_imageCache.sdfs()[index];
             if(!SameSdfAtlasPageKey(existing.deref().m_page.deref().binding(), page.deref().binding()))
                 continue;
             if(!(existing.deref().m_page.deref().binding() == page.deref().binding()))
@@ -109,7 +109,7 @@ class GpuImageResources : NoCopy{
             return reused;
         }
         mut Device device = this.m_graphics.getDevice();
-        in SdfAtlasPageBinding binding = page.deref().binding();
+        const SdfAtlasPageBinding binding = page.deref().binding();
         Format format = Format::RGBA8_UNORM;
         if(binding.channelCount == 1u) format = Format::R8_UNORM;
         else if(binding.channelCount == 2u) format = Format::RG8_UNORM;
@@ -154,15 +154,15 @@ class GpuImageResources : NoCopy{
         return version;
     }
 
-    public b8 prepareSdfPages(in DrawSnapshot snapshot, mut Vector<GpuVersion<GpuSdfAtlasVersion>> versions){
+    public b8 prepareSdfPages(const DrawSnapshot snapshot, mut Vector<GpuVersion<GpuSdfAtlasVersion>> versions){
         return this.prepareVersionedItems<SharedSdfAtlasPage, GpuSdfAtlasVersion>(snapshot.sdfPages(), versions);
     }
 
-    private Expected<GpuVersion<GpuTextureImageVersion>> prepareResourceItem(in SharedImageSource source){
+    private Expected<GpuVersion<GpuTextureImageVersion>> prepareResourceItem(const SharedImageSource source){
         if(!source.valid() || !ValidUiTextureImageSource(source.deref()))
             return MakeUnexpected(Failure());
         for(usize index = 0u; index < this.m_imageCache.textures().size(); ++index){
-            in GpuVersion<GpuTextureImageVersion> existing = this.m_imageCache.textures()[index];
+            const GpuVersion<GpuTextureImageVersion> existing = this.m_imageCache.textures()[index];
             if(existing.deref().m_source.deref().generation() != source.deref().generation())
                 continue;
             if(!SameTextureImageKey(existing.deref().m_source.deref(), source.deref()) || (!existing.deref().m_validated && !ValidGpuTextureImageVersion(existing.deref())))
@@ -191,7 +191,7 @@ class GpuImageResources : NoCopy{
         return version;
     }
 
-    public b8 prepareTextureImages(in DrawSnapshot snapshot, mut Vector<GpuVersion<GpuTextureImageVersion>> versions){
+    public b8 prepareTextureImages(const DrawSnapshot snapshot, mut Vector<GpuVersion<GpuTextureImageVersion>> versions){
         return this.prepareVersionedItems<SharedImageSource, GpuTextureImageVersion>(snapshot.textureImages(), versions);
     }
 }
@@ -200,19 +200,19 @@ class GpuImageResources : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldExpandGpuRgbSdfUpload(in u32 channelCount, in b8 rgbSampledSupported){
+b8 ShouldExpandGpuRgbSdfUpload(const u32 channelCount, const b8 rgbSampledSupported){
     return channelCount == s_GpuRgbChannelCount && !rgbSampledSupported;
 }
 
-b8 ValidGpuTextureImageVersion(in GpuTextureImageVersion version){
+b8 ValidGpuTextureImageVersion(const GpuTextureImageVersion version){
     if(!version.m_source.valid() || !ValidUiTextureImageSource(version.m_source.deref()) || !version.m_texture.valid())
         return false;
-    in TextureGpuResource resource = version.m_texture;
+    const TextureGpuResource resource = version.m_texture;
     if(resource.format == Format::UNKNOWN || resource.format >= Format::kCount)
         return false;
     const FormatInfo format = GetFormatInfo(resource.format);
-    in TextureDesc description = resource.texture.deref().getCreationDescription();
-    in Texture texture = version.m_source.deref().texture();
+    const TextureDesc description = resource.texture.deref().getCreationDescription();
+    const Texture texture = version.m_source.deref().texture();
     return IsValidGpuTextureImageResourceDesc(
         format.kind == FormatKind::Normalized || format.kind == FormatKind::Float,
         format.hasDepth,
@@ -235,14 +235,14 @@ b8 ValidGpuTextureImageVersion(in GpuTextureImageVersion version){
     );
 }
 
-b8 ValidGpuClipMaskChain(in u32 headIndex, in Span<UiAnalyticClipRecord> clips){
+b8 ValidGpuClipMaskChain(const u32 headIndex, const Span<UiAnalyticClipRecord> clips){
     u32 cursor = headIndex;
     for(usize step = 0u; step < s_PaintMaxAnalyticClipDepth; ++step){
         if(cursor == s_ShaderUiInvalidEffectIndex)
             return true;
         if(cast<usize>(cursor) >= clips.size())
             return false;
-        in UiAnalyticClipRecord clip = clips[cast<usize>(cursor)];
+        const UiAnalyticClipRecord clip = clips[cast<usize>(cursor)];
         if(clip.kind != cast<u32>(PaintClipShapeKind::RoundedRect) && clip.kind != cast<u32>(PaintClipShapeKind::Ellipse))
             return false;
         cursor = clip.parentIndex;
@@ -251,17 +251,17 @@ b8 ValidGpuClipMaskChain(in u32 headIndex, in Span<UiAnalyticClipRecord> clips){
 }
 
 b8 ValidGpuDrawCommandBindingsAndEffects(
-    in DrawCommand command,
-    in b8 allowLayerComposite,
-    in DrawSnapshot snapshot
+    const DrawCommand command,
+    const b8 allowLayerComposite,
+    const DrawSnapshot snapshot
 ){
-    in Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
-    in Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
-    in Vector<SharedImageSource> images = snapshot.textureImages();
-    in Vector<UiGradientRecord> gradients = snapshot.gradients();
-    in Vector<UiDropShadowRecord> dropShadows = snapshot.dropShadows();
-    in Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
-    in Vector<PaintEffectLayer> layers = snapshot.effectLayers();
+    const Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
+    const Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
+    const Vector<SharedImageSource> images = snapshot.textureImages();
+    const Vector<UiGradientRecord> gradients = snapshot.gradients();
+    const Vector<UiDropShadowRecord> dropShadows = snapshot.dropShadows();
+    const Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
+    const Vector<PaintEffectLayer> layers = snapshot.effectLayers();
     const usize glyphCount = glyphPages.size();
     const usize sdfCount = sdfPages.size();
     const usize imageCount = images.size();
@@ -301,21 +301,21 @@ b8 ValidGpuDrawCommandBindingsAndEffects(
     return false;
 }
 
-b8 ValidGpuBlurRecord(in u32 index, in Span<UiBlurRecord> blurs){
+b8 ValidGpuBlurRecord(const u32 index, const Span<UiBlurRecord> blurs){
     if(cast<usize>(index) >= blurs.size())
         return false;
     const u32 pairCount = blurs[cast<usize>(index)].pairCount;
     return pairCount != 0u && pairCount <= s_ShaderUiMaxBlurTapPairs;
 }
 
-b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
-    in Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
-    in Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
-    in Vector<SharedImageSource> images = snapshot.textureImages();
-    in Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
-    in Vector<UiBlurRecord> blurs = snapshot.blurs();
-    in Vector<PaintEffectLayer> layers = snapshot.effectLayers();
-    in Vector<DrawCommand> effectCommands = snapshot.effectCommands();
+b8 ValidateGpuSnapshotImages(const DrawSnapshot snapshot){
+    const Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
+    const Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
+    const Vector<SharedImageSource> images = snapshot.textureImages();
+    const Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
+    const Vector<UiBlurRecord> blurs = snapshot.blurs();
+    const Vector<PaintEffectLayer> layers = snapshot.effectLayers();
+    const Vector<DrawCommand> effectCommands = snapshot.effectCommands();
     const usize glyphCount = glyphPages.size();
     const usize sdfCount = sdfPages.size();
     const usize imageCount = images.size();
@@ -348,7 +348,7 @@ b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
                 return false;
         }
     }
-    for(in PaintEffectLayer layer : layers){
+    for(const PaintEffectLayer layer : layers){
         if(layer.commandBegin >= layer.commandEnd || cast<usize>(layer.commandEnd) > effectCommands.size())
             return false;
         if(layer.opacity < 0.0f || layer.opacity > 1.0f || layer.blurRadius < 0.0f || layer.blurRadius > s_PaintMaxBlurRadius || layer.blendMode > PaintBlendMode::Replace)
@@ -366,11 +366,11 @@ b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
         else if(layer.blurHorizontalIndex != s_ShaderUiInvalidEffectIndex || layer.blurVerticalIndex != s_ShaderUiInvalidEffectIndex)
             return false;
     }
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(!ValidGpuDrawCommandBindingsAndEffects(command, true, snapshot))
             return false;
     }
-    for(in DrawCommand command : effectCommands){
+    for(const DrawCommand command : effectCommands){
         if(!ValidGpuDrawCommandBindingsAndEffects(command, false, snapshot))
             return false;
     }
@@ -381,19 +381,19 @@ Expected<GpuGraphResourceId> TryDeclareGpuAtlasPage(
     mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses,
-    in u32 slot,
-    in usize index,
-    in Name readyPrefix,
-    in Name texturePrefix,
-    in StringView readyMarkerLabel,
-    in StringView kindLabel,
-    in StringView textureMarkerLabel,
-    in StringView slotWord,
-    in QueueSubmissionToken readinessToken,
-    in TextureHandle textureRef,
-    in u64 atlasIdentity,
-    in u32 bindingIndex,
-    in u64 bindingGeneration
+    const u32 slot,
+    const usize index,
+    const Name readyPrefix,
+    const Name texturePrefix,
+    const StringView readyMarkerLabel,
+    const StringView kindLabel,
+    const StringView textureMarkerLabel,
+    const StringView slotWord,
+    const QueueSubmissionToken readinessToken,
+    const TextureHandle textureRef,
+    const u64 atlasIdentity,
+    const u32 bindingIndex,
+    const u64 bindingGeneration
 ){
     Name readyIdentity;
     Name textureIdentity;
@@ -430,8 +430,8 @@ Expected<GpuGraphResourceId> TryDeclareGpuAtlasPage(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
-    in DrawSnapshot snapshot,
-    in Vector<GpuVersion<GpuGlyphVersion>> versions,
+    const DrawSnapshot snapshot,
+    const Vector<GpuVersion<GpuGlyphVersion>> versions,
     mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
@@ -442,8 +442,8 @@ Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
         return MakeUnexpected(Failure());
     }
     for(usize index = 0u; index < versions.size(); ++index){
-        in GpuVersion<GpuGlyphVersion> page = versions[index];
-        in auto binding = page.deref().m_page.deref().binding();
+        const GpuVersion<GpuGlyphVersion> page = versions[index];
+        const auto binding = page.deref().m_page.deref().binding();
         const auto texture = TryDeclareGpuAtlasPage(
             graph,
             nameTable,
@@ -470,8 +470,8 @@ Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
-    in DrawSnapshot snapshot,
-    in Vector<GpuVersion<GpuSdfAtlasVersion>> versions,
+    const DrawSnapshot snapshot,
+    const Vector<GpuVersion<GpuSdfAtlasVersion>> versions,
     mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
@@ -482,8 +482,8 @@ Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
         return MakeUnexpected(Failure());
     }
     for(usize index = 0u; index < versions.size(); ++index){
-        in GpuVersion<GpuSdfAtlasVersion> page = versions[index];
-        in auto binding = page.deref().m_page.deref().binding();
+        const GpuVersion<GpuSdfAtlasVersion> page = versions[index];
+        const auto binding = page.deref().m_page.deref().binding();
         const auto texture = TryDeclareGpuAtlasPage(
             graph,
             nameTable,
@@ -510,8 +510,8 @@ Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuTextureImages(
-    in DrawSnapshot snapshot,
-    in Vector<GpuVersion<GpuTextureImageVersion>> versions,
+    const DrawSnapshot snapshot,
+    const Vector<GpuVersion<GpuTextureImageVersion>> versions,
     mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
@@ -522,8 +522,8 @@ Expected<GpuSampledGraphResources> DeclareGpuTextureImages(
         return MakeUnexpected(Failure());
     }
     for(usize index = 0u; index < versions.size(); ++index){
-        in GpuVersion<GpuTextureImageVersion> image = versions[index];
-        in SharedImageSource source = snapshot.textureImages()[index];
+        const GpuVersion<GpuTextureImageVersion> image = versions[index];
+        const SharedImageSource source = snapshot.textureImages()[index];
         if(!image.valid() || !source.valid() || !image.deref().m_source.valid() || !SameTextureImageKey(image.deref().m_source.deref(), source.deref()) || (!image.deref().m_validated && !ValidGpuTextureImageVersion(image.deref())))
             return MakeUnexpected(Failure());
         Name readyIdentity;

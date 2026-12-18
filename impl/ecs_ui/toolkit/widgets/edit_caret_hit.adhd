@@ -17,7 +17,7 @@ class EditCaretHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ComputeEditScalarFraction(in StringView text, in usize begin, in usize end, in usize position){
+f32 ComputeEditScalarFraction(const StringView text, const usize begin, const usize end, const usize position){
     usize total = 0u;
     usize before = 0u;
     for(usize index = begin; index < end; ++index){
@@ -32,7 +32,7 @@ f32 ComputeEditScalarFraction(in StringView text, in usize begin, in usize end, 
     return cast<f32>(before) / cast<f32>(total);
 }
 
-Expected<usize> TryFindNearestEditCaretStop(in Span<EditCaretLine> lines, in Span<EditBoxCaretStop> stops, in u32 lineIndex, in Point point){
+Expected<usize> TryFindNearestEditCaretStop(const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const u32 lineIndex, const Point point){
     if(stops.empty() || cast<usize>(lineIndex) >= lines.size() || !IsFinite(VectorSingle(point.x, point.y, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
     const EditCaretLine line = lines[lineIndex];
@@ -85,7 +85,7 @@ Expected<usize> TryFindNearestEditCaretStop(in Span<EditCaretLine> lines, in Spa
     return result;
 }
 
-Expected<EditCaretHit> TryHitEditCaretLineAndStop(in Span<EditCaretLine> lines, in Span<EditBoxCaretStop> stops, in Point localPoint){
+Expected<EditCaretHit> TryHitEditCaretLineAndStop(const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const Point localPoint){
     if(lines.empty() || lines.size() > cast<usize>(0xffffffffu) || stops.empty() || !IsFinite(VectorSingle(localPoint.x, localPoint.y, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
     usize low = 0u;
@@ -118,14 +118,14 @@ Expected<EditCaretHit> TryHitEditCaretLineAndStop(in Span<EditCaretLine> lines, 
     return hit;
 }
 
-Expected<usize> HitEditCaretGeometry(in Span<EditCaretLine> lines, in Span<EditBoxCaretStop> stops, in Point localPoint){
+Expected<usize> HitEditCaretGeometry(const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const Point localPoint){
     const Expected<EditCaretHit> hit = TryHitEditCaretLineAndStop(lines, stops, localPoint);
     if(!hit.has_value())
         return MakeUnexpected(hit.error());
     return hit.value().committedByte;
 }
 
-Expected<usize> TryHitEditWordCaretGeometry(in Span<EditCaretLine> lines, in Span<EditBoxCaretStop> stops, in Point localPoint){
+Expected<usize> TryHitEditWordCaretGeometry(const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const Point localPoint){
     const Expected<EditCaretHit> hit = TryHitEditCaretLineAndStop(lines, stops, localPoint);
     if(!hit.has_value())
         return MakeUnexpected(hit.error());
@@ -165,7 +165,7 @@ Expected<usize> TryHitEditWordCaretGeometry(in Span<EditCaretLine> lines, in Spa
     return stops[selected].committedByte;
 }
 
-Expected<EditBoxCaretStop> TryFindEditCaretStopByCommittedByte(in Span<EditBoxCaretStop> stops, in usize committedByte){
+Expected<EditBoxCaretStop> TryFindEditCaretStopByCommittedByte(const Span<EditBoxCaretStop> stops, const usize committedByte){
     const Optional<usize> idx = TryFindLowerBoundCommittedByteIndex<EditBoxCaretStop>(stops, committedByte);
     if(idx.has_value())
         return stops[idx.value()];
@@ -173,13 +173,13 @@ Expected<EditBoxCaretStop> TryFindEditCaretStopByCommittedByte(in Span<EditBoxCa
 }
 
 Expected<usize> ResolveEditCaretPageTarget(
-    in Span<EditCaretLine> lines,
-    in Span<EditBoxCaretStop> stops,
-    in usize activeCaret,
-    in Rect caret,
-    in b8 down,
-    in f32 preferredX,
-    in f32 viewportHeight
+    const Span<EditCaretLine> lines,
+    const Span<EditBoxCaretStop> stops,
+    const usize activeCaret,
+    const Rect caret,
+    const b8 down,
+    const f32 preferredX,
+    const f32 viewportHeight
 ){
     const Expected<EditBoxCaretStop> current = TryFindEditCaretStopByCommittedByte(stops, activeCaret);
     if(lines.empty() || !current.has_value() || cast<usize>(current.value().lineIndex) >= lines.size())

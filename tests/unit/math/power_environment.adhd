@@ -9,7 +9,7 @@
 
 
 [cpp_name("::NWB::Tests::MathCases::ConfigurePowerDenormalMode")]
-extern b8 ConfigurePowerDenormalMode(in u32 denormalMode, in b8 unmaskInvalid);
+extern b8 ConfigurePowerDenormalMode(const u32 denormalMode, const b8 unmaskInvalid);
 
 [cpp_name("::NWB::Tests::MathCases::ShouldSkipNeon32SqrtCase")]
 extern b8 ShouldSkipNeon32SqrtCase();
@@ -21,16 +21,16 @@ extern b8 HasDoubleFmaResidual();
 extern b8 HasSingleFmaResidual();
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceMultiplyAdd")]
-extern VectorDouble DoubleMultiplyAddExpression(in VectorDouble first, in VectorDouble second, in VectorDouble addend);
+extern VectorDouble DoubleMultiplyAddExpression(const VectorDouble first, const VectorDouble second, const VectorDouble addend);
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
-extern VectorDouble DoubleMultiplyThenAdd(in VectorDouble first, in VectorDouble second, in VectorDouble addend);
+extern VectorDouble DoubleMultiplyThenAdd(const VectorDouble first, const VectorDouble second, const VectorDouble addend);
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
-extern f64 LegacyDoubleMultiplyThenAdd(in f64 first, in f64 second, in f64 addend);
+extern f64 LegacyDoubleMultiplyThenAdd(const f64 first, const f64 second, const f64 addend);
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceNegativeProduct")]
-extern f32 LegacyNegativeMultiplySubtractExpression(in f32 first, in f32 second, in f32 addend);
+extern f32 LegacyNegativeMultiplySubtractExpression(const f32 first, const f32 second, const f32 addend);
 
 [cpp_name("NWB_GTEST_POWER_STATUS_CASE")]
 extern registration GoogleTestPowerStatusCase(suite, caseName, verifier);

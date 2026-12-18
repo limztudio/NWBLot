@@ -1278,7 +1278,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         return false;
     }
     if(!classDecl.isExtern && access == AccessSpecifier::None && m_cursor.checkIdentifier(KeywordSemantics::s_Const)){
-        m_cursor.error("put the access specifier ('public', 'private', 'protected') before 'const' on class fields");
+        m_cursor.error("put the access specifier ('public', 'private', 'protected') before 'const' on class members");
         return false;
     }
     if(access == AccessSpecifier::None){
@@ -1291,10 +1291,6 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
     }
 
     const b8 isMemberConst = m_cursor.matchIdentifier(KeywordSemantics::s_Const);
-    if(isMemberConst && isMemberStatic){
-        m_cursor.error("'const' cannot qualify a 'static' extern member");
-        return false;
-    }
 
     if(!isMemberStatic && m_cursor.match(TokenType::Tilde)){
         if(isMemberConst){
@@ -1375,15 +1371,13 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         return false;
 
     if(isMemberConst && memberType->refMode != ParamPassingMode::None){
-        m_cursor.error("'const' cannot be combined with 'in' or 'mut' on a field");
+        m_cursor.error("duplicate or conflicting reference qualifier ('const'/'mut') on class member");
         return false;
     }
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Operator)){
-        if(isMemberConst){
-            m_cursor.error("C++-style 'const' return type is prohibited in adhd; put 'const' after the parameter list for read-only methods");
-            return false;
-        }
+        if(isMemberConst)
+            memberType->refMode = ParamPassingMode::Const;
         MStringView opName;
         if(!parseOperatorName(opName))
             return false;
@@ -1419,47 +1413,15 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         }
     }
 
-    if(m_cursor.check(TokenType::LeftParen)){
-        const ParserCursor::Checkpoint cp = m_cursor.save();
-        m_cursor.advance();
-        b8 isMethodSig = m_cursor.check(TokenType::RightParen);
-        b8 okSpeculativeAttrs = true;
-        if(!isMethodSig){
-            if(m_cursor.check(TokenType::LeftBracket)){
-                MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
-                okSpeculativeAttrs = AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
-            }
-            if(okSpeculativeAttrs){
-                isMethodSig = MatchParamPassingMode(m_cursor) != ParamPassingMode::None
-                    || (isMemberExtern && m_cursor.check(TokenType::Dot));
-            }
-        }
-        if(!isMethodSig && okSpeculativeAttrs && m_cursor.check(TokenType::Identifier)){
-            if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
-                isMethodSig = true;
-            }
-            else{
-                TypeRef* maybeParamType = m_typeParser.parseType(false, isMemberExtern);
-                if(maybeParamType && !m_typeParser.hasPendingRightAngles() && m_cursor.check(TokenType::Identifier))
-                    isMethodSig = true;
-                else if(!maybeParamType && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))){
-                    while(m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))
-                        m_cursor.advance();
-                    if(m_cursor.check(TokenType::Identifier))
-                        isMethodSig = true;
-                }
-                m_typeParser.resetPendingRightAngles();
-            }
-        }
-        m_cursor.restore(cp);
+    if(m_cursor.check(TokenType::LeftParen) && looksLikeCallableParamList(isMemberExtern, false)){
+        if(isMemberConst)
+            memberType->refMode = ParamPassingMode::Const;
+        return parseClassMethodOrOperatorTail(classDecl, memberType, access, isMemberStatic, isMemberExtern, memberName, false, Move(methodTemplateParams), attributes, span, "expected '{' or ';' after method declaration");
+    }
 
-        if(isMethodSig){
-            if(isMemberConst){
-                m_cursor.error("C++-style 'const' return type is prohibited in adhd; put 'const' after the parameter list for read-only methods");
-                return false;
-            }
-            return parseClassMethodOrOperatorTail(classDecl, memberType, access, isMemberStatic, isMemberExtern, memberName, false, Move(methodTemplateParams), attributes, span, "expected '{' or ';' after method declaration");
-        }
+    if(isMemberConst && isMemberStatic){
+        m_cursor.error("'const' cannot qualify a 'static' extern member");
+        return false;
     }
 
     FieldDecl* field = AllocateAstNode<FieldDecl>(m_cursor.arena());
@@ -1548,12 +1510,10 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             return false;
         }
     }
-    if((!field->shaderSemantic.empty() || field->isGloballyCoherent || field->isConst || field->shaderInterpolationMask != 0u
+    if((!field->shaderSemantic.empty() || field->isGloballyCoherent || field->shaderInterpolationMask != 0u
         || !field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced)
         && (field->isReflect || field->isTransient)){
-        m_cursor.error(span.line, span.column, field->isConst
-            ? "'const' GPU handle fields cannot be combined with '[reflect]' or '[transient]'"
-            : "shader field attributes ('semantic', 'vertex_*', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
+        m_cursor.error(span.line, span.column, "shader field attributes ('semantic', 'vertex_*', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
         return false;
     }
     if(field->isConst && field->isGloballyCoherent){

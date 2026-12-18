@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Transform3D Transform3DFromSkeletonJointMatrix(in MatrixSingle m){
+Transform3D Transform3DFromSkeletonJointMatrix(const MatrixSingle m){
     const VectorSingle r0 = m[0u];
     const VectorSingle r1 = m[1u];
     const VectorSingle r2 = m[2u];
@@ -23,7 +23,7 @@ Transform3D Transform3DFromSkeletonJointMatrix(in MatrixSingle m){
     return Transform3D(pos, QuatFromBasisCols(c0, c1, c2));
 }
 
-SkeletonJointMatrix SkeletonJointMatrixFromPositionRotation(in VectorSingle pos, in VectorSingle rot){
+SkeletonJointMatrix SkeletonJointMatrixFromPositionRotation(const VectorSingle pos, const VectorSingle rot){
     const MatrixSingle m = MatrixAffineTransformation(
         VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
         VectorSingle(0.0f),
@@ -33,17 +33,17 @@ SkeletonJointMatrix SkeletonJointMatrixFromPositionRotation(in VectorSingle pos,
     return SkeletonJointMatrix(m);
 }
 
-SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(in Transform3D xf){
+SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(const Transform3D xf){
     return SkeletonJointMatrixFromPositionRotation(VectorSingle(xf.position), VectorSingle(xf.rotation));
 }
 
 Transform3D InterpolateEcsBodyOrFallback(
-    in PhysicsWorld physicsWorld,
-    in BodyId bodyId,
-    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
-    in Vector<u32> bodyTransformSnapshotMeta,
-    in b8 interpolateTransforms,
-    in f32 alpha,
+    const PhysicsWorld physicsWorld,
+    const BodyId bodyId,
+    const Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    const Vector<u32> bodyTransformSnapshotMeta,
+    const b8 interpolateTransforms,
+    const f32 alpha,
     mut b8 outValid
 ){
     outValid = false;
@@ -57,7 +57,7 @@ Transform3D InterpolateEcsBodyOrFallback(
         && EcsSnapshotMetaMatches(bodyTransformSnapshotMeta[bodyId.index], bodyId.generation)
     ){
         outValid = true;
-        in EcsBodyTransformSnapshot snap = bodyTransformSnapshots[bodyId.index];
+        const EcsBodyTransformSnapshot snap = bodyTransformSnapshots[bodyId.index];
         return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, alpha);
     }
     const Expected<Transform3D> res = physicsWorld.tryGetBodyTransform(bodyId);
@@ -68,8 +68,8 @@ Transform3D InterpolateEcsBodyOrFallback(
 }
 
 b8 ResolveEcsSubsystemWorldPoseCached(
-    in EntityID entity,
-    in b8 hasAnyPhysicsParents,
+    const EntityID entity,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut EcsWorldPose outPose
@@ -83,16 +83,16 @@ b8 ResolveEcsSubsystemWorldPoseCached(
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity);
     if(!xfOpt.has_value())
         return false;
-    in TransformComponent xf = xfOpt.value();
+    const TransformComponent xf = xfOpt.value();
     outPose.transform = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
     outPose.scale = xf.scale;
     return true;
 }
 
 BodyId ResolveEntityOwnPhysicsBody(
-    in EntityID entity,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    const PhysicsWorld physicsWorld,
     mut World world
 ){
     const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
@@ -111,9 +111,9 @@ BodyId ResolveEntityOwnPhysicsBody(
 }
 
 EntityID ResolveEcsScopedOrSceneEntityName(
-    in EntityID ownerEntity,
-    in Name entityName,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const Name entityName,
+    const EcsScopedEntityNames scopedNames,
     mut World world
 ){
     if(entityName == s_NameNone)
@@ -128,10 +128,10 @@ EntityID ResolveEcsScopedOrSceneEntityName(
 }
 
 EntityID ResolveEcsSkeletonTargetEntity(
-    in EntityID ownerEntity,
-    in EntityID explicitEntity,
-    in Name entityName,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const EntityID explicitEntity,
+    const Name entityName,
+    const EcsScopedEntityNames scopedNames,
     mut World world
 ){
     if(explicitEntity.valid() && world.alive(explicitEntity))
@@ -149,11 +149,11 @@ EntityID ResolveEcsSkeletonTargetEntity(
 }
 
 EntityID ResolveEcsBoundTargetEntity(
-    in EntityID ownerEntity,
-    in usize index,
-    in Span<EntityID> explicitEntities,
-    in Span<Name> entityNames,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const usize index,
+    const Span<EntityID> explicitEntities,
+    const Span<Name> entityNames,
+    const EcsScopedEntityNames scopedNames,
     mut World world
 ){
     if(index < explicitEntities.size() && explicitEntities[index].valid() && world.alive(explicitEntities[index]))
@@ -164,10 +164,10 @@ EntityID ResolveEcsBoundTargetEntity(
 }
 
 b8 TryGetCachedResolvedEntity(
-    in EcsResolvedNamedEntityCacheEntry cacheEntry,
-    in Name targetName,
-    in u64 namedVersion,
-    in World world,
+    const EcsResolvedNamedEntityCacheEntry cacheEntry,
+    const Name targetName,
+    const u64 namedVersion,
+    const World world,
     mut EntityID outEntity
 ){
     const u64 sceneNameVer = world.componentMutationVersion<SceneEntityNameComponent>();
@@ -185,10 +185,10 @@ b8 TryGetCachedResolvedEntity(
 }
 
 void StoreCachedResolvedEntity(
-    in Name targetName,
-    in EntityID resolved,
-    in u64 namedVersion,
-    in World world,
+    const Name targetName,
+    const EntityID resolved,
+    const u64 namedVersion,
+    const World world,
     mut EcsResolvedNamedEntityCacheEntry cacheEntry
 ){
     cacheEntry.name = targetName;
@@ -199,10 +199,10 @@ void StoreCachedResolvedEntity(
 }
 
 EntityID ResolveEcsSkeletonTargetEntityCached(
-    in EntityID ownerEntity,
-    in EntityID explicitEntity,
-    in Name entityName,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const EntityID explicitEntity,
+    const Name entityName,
+    const EcsScopedEntityNames scopedNames,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){
@@ -221,11 +221,11 @@ EntityID ResolveEcsSkeletonTargetEntityCached(
 }
 
 EntityID ResolveEcsBoundTargetEntityCached(
-    in EntityID ownerEntity,
-    in usize index,
-    in Span<EntityID> explicitEntities,
-    in Span<Name> entityNames,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const usize index,
+    const Span<EntityID> explicitEntities,
+    const Span<Name> entityNames,
+    const EcsScopedEntityNames scopedNames,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){
@@ -248,15 +248,15 @@ EntityID ResolveEcsBoundTargetEntityCached(
 }
 
 b8 ReadSkeletonModelJointMatrices(
-    in EntityID skeletonEntity,
-    in World world,
+    const EntityID skeletonEntity,
+    const World world,
     mut Vector<SkeletonJointMatrix> outModelJoints
 ){
     outModelJoints.clear();
     if(!skeletonEntity.valid() || !world.alive(skeletonEntity))
         return false;
     if(world.hasComponent<SkeletonPoseComponent>(skeletonEntity)){
-        in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skeletonEntity);
+        const SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skeletonEntity);
         if(HasSkeletonPoseData(pose)){
             const Expected<u32> res = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, outModelJoints);
             if(res.has_value() && !outModelJoints.empty())
@@ -265,7 +265,7 @@ b8 ReadSkeletonModelJointMatrices(
         }
     }
     if(world.hasComponent<SkeletonJointPaletteComponent>(skeletonEntity)){
-        in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skeletonEntity);
+        const SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skeletonEntity);
         if(!pal.joints.empty()){
             outModelJoints = pal.joints;
             return true;
@@ -275,11 +275,11 @@ b8 ReadSkeletonModelJointMatrices(
 }
 
 SkeletonJointMatrix WorldTransformToSkeletonJointMatrix(
-    in Transform3D worldXf,
-    in VectorSingle skelPos,
-    in VectorSingle skelRot,
-    in VectorSingle skelInvRot,
-    in VectorSingle invSkelScale
+    const Transform3D worldXf,
+    const VectorSingle skelPos,
+    const VectorSingle skelRot,
+    const VectorSingle skelInvRot,
+    const VectorSingle invSkelScale
 ){
     const VectorSingle mPos = VectorSetW(InverseTransformPointValues(skelPos, skelRot, VectorSingle(worldXf.position)) * invSkelScale, 0.0f);
     const VectorSingle mRot = SafeNormalizeQuat(QuaternionMultiply(skelInvRot, SafeNormalizeQuat(VectorSingle(worldXf.rotation))));
@@ -287,10 +287,10 @@ SkeletonJointMatrix WorldTransformToSkeletonJointMatrix(
 }
 
 void WriteWorldJointTransformsToSkeleton(
-    in EntityID skeletonEntity,
-    in Span<u32> mappedJointIndices,
-    in Span<Transform3D> mappedWorldTransforms,
-    in b8 hasAnyPhysicsParents,
+    const EntityID skeletonEntity,
+    const Span<u32> mappedJointIndices,
+    const Span<Transform3D> mappedWorldTransforms,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){

@@ -16,7 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCsgTryExactBoxInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
         return s_CsgIntervalResultUnhandled;
@@ -53,7 +53,7 @@ u32 NwbCsgTryExactBoxInterval(in VectorSingle rayOrigin, in VectorSingle rayDire
     return s_CsgIntervalResultOk;
 }
 
-b8 NwbCsgExactBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+b8 NwbCsgExactBoxNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter){
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
         return false;
     const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
@@ -83,7 +83,7 @@ b8 NwbCsgExactBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cut
     return faceCount == 1u;
 }
 
-b8 NwbCsgExactBoxCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){
+b8 NwbCsgExactBoxCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
     normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
         return false;
@@ -120,17 +120,17 @@ b8 NwbCsgExactBoxCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition
 }
 
 #if !NWB_CSG_EXACT_BOX_ONLY
-f32 NwbCsgEvaluateDistance(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+f32 NwbCsgEvaluateDistance(const VectorSingle worldPosition, const NwbCsgCutter cutter){
     return NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter).distance;
 }
 
-VectorSingle NwbCsgFlippedCutterWorldNormal(in VectorSingle worldPosition, in NwbCsgCutter cutter, in VectorSingle fallback){
+VectorSingle NwbCsgFlippedCutterWorldNormal(const VectorSingle worldPosition, const NwbCsgCutter cutter, const VectorSingle fallback){
     const NwbCsgSample sample = NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
     return -NwbSafeFrameNormalize(NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter), fallback);
 }
 #endif
 
-b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){
+b8 NwbCsgCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
         return NwbCsgExactBoxCapNormal(cutter, worldPosition, normal);
     normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
@@ -150,7 +150,7 @@ b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, 
 #endif
 }
 
-b8 NwbCsgCutterNormalUnique(in NwbCsgCutter cutter, in VectorSingle worldPosition){
+b8 NwbCsgCutterNormalUnique(const NwbCsgCutter cutter, const VectorSingle worldPosition){
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
         return NwbCsgExactBoxNormalUnique(worldPosition, cutter);
 #if !NWB_CSG_EXACT_BOX_ONLY
@@ -160,7 +160,7 @@ b8 NwbCsgCutterNormalUnique(in NwbCsgCutter cutter, in VectorSingle worldPositio
 #endif
 }
 
-u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbCsgTryAnalyticCutterInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
         return NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, cutter, interval);
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
@@ -175,7 +175,7 @@ u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle r
 #endif
 }
 
-u32 NwbCsgTryFastCutterObbInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbCsgTryFastCutterObbInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const u32 flags = cutter.localHalfExtentsZFlags >> 16u;
     if((flags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
@@ -201,7 +201,7 @@ u32 NwbCsgTryFastCutterObbInterval(in VectorSingle rayOrigin, in VectorSingle ra
 }
 
 #if !NWB_CSG_EXACT_BOX_ONLY
-f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, in f32 lowT, in f32 highT, in b8 entering){
+f32 NwbCsgRefineSdfCrossing(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, const f32 lowT, const f32 highT, const b8 entering){
     f32 currentLowT = lowT;
     f32 currentHighT = highT;
     [loop] for(u32 refineIndex = 0u; refineIndex < s_ShaderCsgIntervalPeelRefineStepCount; ++refineIndex){
@@ -217,11 +217,11 @@ f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirect
 }
 
 b8 NwbCsgResolveSdfCutterIntervals(
-    in NwbCsgCutter cutter,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
-    in f32 searchMin,
-    in f32 searchMax,
+    const NwbCsgCutter cutter,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
+    const f32 searchMin,
+    const f32 searchMax,
     mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
     mut u32 outCount
 ){
@@ -284,9 +284,9 @@ b8 NwbCsgResolveSdfCutterIntervals(
 #endif
 
 u32 NwbCsgAnalyticCutterIntervals(
-    in NwbCsgCutter cutter,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
+    const NwbCsgCutter cutter,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
     mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
     mut u32 outCount
 ){
@@ -301,11 +301,11 @@ u32 NwbCsgAnalyticCutterIntervals(
 }
 
 b8 NwbCsgResolveCutterIntervals(
-    in NwbCsgCutter cutter,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
-    in f32 searchMin,
-    in f32 searchMax,
+    const NwbCsgCutter cutter,
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
+    const f32 searchMin,
+    const f32 searchMax,
     mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
     mut u32 outCount
 ){

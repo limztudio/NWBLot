@@ -9,11 +9,11 @@
 
 
 b8 NwbLightSpaceInterpolateBarycentrics(
-    in u32x2u pixel,
-    in u32x2u extent,
-    in VectorSingle clip0,
-    in VectorSingle clip1,
-    in VectorSingle clip2,
+    const u32x2u pixel,
+    const u32x2u extent,
+    const VectorSingle clip0,
+    const VectorSingle clip1,
+    const VectorSingle clip2,
     mut VectorSingle weights
 ){
     weights = VectorSingle(0.0f);

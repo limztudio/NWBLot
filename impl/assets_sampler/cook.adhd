@@ -25,17 +25,17 @@ class SamplerCookEntry{
 
 
 b8 ValidateSamplerCookMetadataDescription(
-    in Path nwbFilePath,
-    in f32 borderColorR,
-    in f32 borderColorG,
-    in f32 borderColorB,
-    in f32 borderColorA,
-    in f32 maxAnisotropy,
-    in f32 mipBias,
-    in u32 addressU,
-    in u32 addressV,
-    in u32 addressW,
-    in u32 reductionType
+    const Path nwbFilePath,
+    const f32 borderColorR,
+    const f32 borderColorG,
+    const f32 borderColorB,
+    const f32 borderColorA,
+    const f32 maxAnisotropy,
+    const f32 mipBias,
+    const u32 addressU,
+    const u32 addressV,
+    const u32 addressW,
+    const u32 reductionType
 ){
     if(IsValidSamplerDescriptionParameters(
         borderColorR,
@@ -55,7 +55,7 @@ b8 ValidateSamplerCookMetadataDescription(
     return false;
 }
 
-b8 ValidateSamplerCookEntryVirtualPath(in Name virtualPath){
+b8 ValidateSamplerCookEntryVirtualPath(const Name virtualPath){
     if(virtualPath != s_NameNone)
         return true;
 
@@ -63,7 +63,7 @@ b8 ValidateSamplerCookEntryVirtualPath(in Name virtualPath){
     return false;
 }
 
-b8 SerializeSamplerAsset(in Sampler sampler, mut Vector<u8> outBinary){
+b8 SerializeSamplerAsset(const Sampler sampler, mut Vector<u8> outBinary){
     if(!sampler.validatePayload())
         return false;
 
@@ -87,7 +87,7 @@ b8 SerializeSamplerAsset(in Sampler sampler, mut Vector<u8> outBinary){
     return true;
 }
 
-Expected<b8> ReadSamplerFilterField(in Path nwbFilePath, in MetascriptValue object, in StringView fieldName){
+Expected<b8> ReadSamplerFilterField(const Path nwbFilePath, const MetascriptValue object, const StringView fieldName){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, object, s_SamplerMetaDiagnosticPrefix, fieldName, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
@@ -102,7 +102,7 @@ Expected<b8> ReadSamplerFilterField(in Path nwbFilePath, in MetascriptValue obje
     return MakeUnexpected(Failure());
 }
 
-Expected<SamplerAddressMode> ReadSamplerAddressModeField(in Path nwbFilePath, in MetascriptValue object, in StringView fieldName){
+Expected<SamplerAddressMode> ReadSamplerAddressModeField(const Path nwbFilePath, const MetascriptValue object, const StringView fieldName){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, object, s_SamplerMetaDiagnosticPrefix, fieldName, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
@@ -123,7 +123,7 @@ Expected<SamplerAddressMode> ReadSamplerAddressModeField(in Path nwbFilePath, in
     return MakeUnexpected(Failure());
 }
 
-Expected<SamplerReductionType> ReadSamplerReductionTypeField(in Path nwbFilePath, in MetascriptValue object, in StringView fieldName){
+Expected<SamplerReductionType> ReadSamplerReductionTypeField(const Path nwbFilePath, const MetascriptValue object, const StringView fieldName){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, object, s_SamplerMetaDiagnosticPrefix, fieldName, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
@@ -138,13 +138,13 @@ Expected<SamplerReductionType> ReadSamplerReductionTypeField(in Path nwbFilePath
     return MakeUnexpected(Failure());
 }
 
-Expected<SamplerCookEntry> ParseSamplerCookMetadataValue(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<SamplerCookEntry> ParseSamplerCookMetadataValue(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
     SamplerCookEntry entry;
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_SamplerMetaDiagnosticPrefix))
         return MakeUnexpected(Failure());
     if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_SamplerMetaDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SamplerMetaDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SamplerMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedSamplerMetadataField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -207,10 +207,10 @@ Expected<SamplerCookEntry> ParseSamplerCookMetadataValue(in Name virtualPath, in
 }
 
 Expected<SamplerCookEntry> ParseSamplerCookMetadata(
-    in Path assetRoot,
-    in StringView virtualRoot,
-    in Path nwbFilePath,
-    in MetascriptDocument doc
+    const Path assetRoot,
+    const StringView virtualRoot,
+    const Path nwbFilePath,
+    const MetascriptDocument doc
 ){
     return ParseCookMetadataDocument<SamplerCookEntry>(
         assetRoot,
@@ -218,12 +218,12 @@ Expected<SamplerCookEntry> ParseSamplerCookMetadata(
         nwbFilePath,
         doc,
         s_SamplerMetaDiagnosticPrefix,
-        lambda[in nwbFilePath](in Name virtualPath, in MetascriptValue asset) -> Expected<SamplerCookEntry>{
+        lambda[const nwbFilePath](const Name virtualPath, const MetascriptValue asset) -> Expected<SamplerCookEntry>{
             return ParseSamplerCookMetadataValue(virtualPath, nwbFilePath, asset);
         });
 }
 
-Expected<Sampler> BuildSamplerAsset(in SamplerCookEntry samplerEntry){
+Expected<Sampler> BuildSamplerAsset(const SamplerCookEntry samplerEntry){
     if(!ValidateSamplerCookEntryVirtualPath(samplerEntry.virtualPath))
         return MakeUnexpected(Failure());
 

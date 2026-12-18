@@ -28,7 +28,7 @@ b8 CanExpandFixtureBunch(mut BunchFixture fixture){
     return ExpandFixtureAssetBunch(fixture.assetRoot, s_ProjectVirtualRoot, fixture.filePath, fixture.document, fixture.scratchArena).has_value();
 }
 
-Expected<ExpandedAssetMetadataVector> ExpandBunchWithScratch(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath filePath, in MetaDocument document, mut GraphicsScratchArena scratch){
+Expected<ExpandedAssetMetadataVector> ExpandBunchWithScratch(const GraphicsTestPath assetRoot, const StringView virtualRoot, const GraphicsTestPath filePath, const MetaDocument document, mut GraphicsScratchArena scratch){
     return ExpandAssetBunch(Path(assetRoot), virtualRoot, Path(filePath), document, scratch.arena);
 }
 
@@ -48,16 +48,16 @@ Expected<ExpandedAssetMetadataVector> ExpandRegisteredBunch(mut BunchFixture fix
     return result.value();
 }
 
-void PrepareCacheRecordHelper(in GraphicsTestPath root, in DiscoveredNwbFile discovered, in StringView metadataText, in Sha256Digest producer, mut GraphicsScratchArena scratch, mut ScratchString sourcePath, mut ScratchString cacheName, mut NwbFileAssetCacheRecord outRecord){
+void PrepareCacheRecordHelper(const GraphicsTestPath root, const DiscoveredNwbFile discovered, const StringView metadataText, const Sha256Digest producer, mut GraphicsScratchArena scratch, mut ScratchString sourcePath, mut ScratchString cacheName, mut NwbFileAssetCacheRecord outRecord){
     PrepareGraphicsCacheRecord(JoinGraphicsPath(root, s_CacheDirectory), discovered, metadataText, producer, scratch.arena, sourcePath, cacheName, outRecord);
 }
 
-usize CountNwbaFilesInDirectory(in GraphicsTestPath directory){
+usize CountNwbaFilesInDirectory(const GraphicsTestPath directory){
     const auto entries = RecursiveDirectoryIteratorCreate(Path(directory));
     if(!entries.has_value())
         return usize.max;
     usize count = 0u;
-    for(in DirectoryEntry entry : entries.value()){
+    for(const DirectoryEntry entry : entries.value()){
         const auto regular = entry.isRegularFile();
         if(!regular.has_value())
             return usize.max;
@@ -131,7 +131,7 @@ void VerifyAssetBunchOwnership_LongExportAndReferencePathsReclaimScopedResultsAn
     unusedCounts.push_back(0u);
     unusedCounts.push_back(17u);
 
-    for(in usize unusedDeclarations : unusedCounts){
+    for(const usize unusedDeclarations : unusedCounts){
         BunchFixture fixture = BunchFixture();
         MetaString firstVariable("first_", fixture.metadataArena);
         firstVariable.append(192u, 97u);
@@ -180,7 +180,7 @@ void VerifyAssetBunchOwnership_LongExportAndReferencePathsReclaimScopedResultsAn
             {
                 Expected<ExpandedAssetMetadataVector> expandedResult = ExpandBunchWithScratch(fixture.assetRoot, virtualRootView, filePath, fixture.document, scratch);
                 ASSERT_TRUE(expandedResult.has_value());
-                in ExpandedAssetMetadataVector output = expandedResult.value();
+                const ExpandedAssetMetadataVector output = expandedResult.value();
                 ASSERT_EQ(output.size(), 2u);
                 EXPECT_EQ(output[0u].virtualPath, secondIdentity);
                 EXPECT_EQ(output[1u].virtualPath, firstIdentity);
@@ -355,7 +355,7 @@ void VerifyAssetBunchLookup_ExactCaseReferencesPreserveExportAndRepeatedLocalVal
     expectedIds[2u] = 11;
 
     const StringView metadata = "\nmetadata Local = { \"id\": 11 };\nmetadata local = { \"id\": 22 };\nprobe first = { \"values\": [Local, local, Local] };\nprobe second = { \"values\": [local] };\nASSET_BUNCH bunch = [second, first];\n";
-    for(in usize unusedDeclarations : unusedCounts){
+    for(const usize unusedDeclarations : unusedCounts){
         BunchFixture fixture = BunchFixture();
         ASSERT_TRUE(ParseBunchLookupFixture(metadata, unusedDeclarations, fixture));
         const ArenaMemoryStats baselineMetadata = fixture.metadataArena.memoryStats();
@@ -387,7 +387,7 @@ void VerifyAssetBunchLookup_ExactCaseReferencesPreserveExportAndRepeatedLocalVal
     }
 }
 
-void ExpectBunchLookupFailure(in usize unusedDeclarations, in StringView metadata, in StringView expectedDiagnostic, in StringView unexpectedDiagnostic){
+void ExpectBunchLookupFailure(const usize unusedDeclarations, const StringView metadata, const StringView expectedDiagnostic, const StringView unexpectedDiagnostic){
     CapturingLogger logger;
     LoggerRegistrationGuard registration(logger, LoggerBreakPolicy::BreakOnFatal);
     BunchFixture fixture;
@@ -402,31 +402,31 @@ void ExpectBunchLookupFailure(in usize unusedDeclarations, in StringView metadat
 }
 
 void VerifyAssetBunchLookup_CanonicalDuplicateExportsAreRejectedBeforeNestedResolution(){
-    for(in usize unused : s_BunchUnusedDeclarationCounts)
+    for(const usize unused : s_BunchUnusedDeclarationCounts)
         ExpectBunchLookupFailure(unused, "\nmetadata known;\nprobe Asset = { \"missing\": known.missing };\nprobe asset;\nasset_bunch bunch = [Asset, asset];\n", "variable 'asset' is listed more than once", "does not target a declared asset");
 }
 
 void VerifyAssetBunchLookup_LocalCycleDetectionKeepsCanonicalVariableIdentity(){
-    for(in usize unused : s_BunchUnusedDeclarationCounts)
+    for(const usize unused : s_BunchUnusedDeclarationCounts)
         ExpectBunchLookupFailure(unused, "\nmetadata Local;\nmetadata local = { \"id\": 5 };\nLocal.next = local;\nprobe asset = { \"nested\": Local };\nasset_bunch bunch = [asset];\n", "cyclic local metadata reference 'local'", "");
 }
 
 void VerifyAssetBunchLookup_BunchDeclarationsAreExcludedFromExportAndNestedReferenceLookup(){
-    for(in usize unused : s_BunchUnusedDeclarationCounts){
+    for(const usize unused : s_BunchUnusedDeclarationCounts){
         ExpectBunchLookupFailure(unused, "asset_bunch bunch; bunch = [bunch];", "item 0 references undeclared asset variable 'bunch'", "");
         ExpectBunchLookupFailure(unused, "probe asset; ASSET_BUNCH bunch; asset.items = [bunch]; bunch = [asset];", "reference 'bunch' does not target a declared asset", "");
     }
 }
 
 void VerifyAssetBunchLookup_ExportLookupKeepsFullReferenceTextAndRejectsLiteralItems(){
-    for(in usize unused : s_BunchUnusedDeclarationCounts){
+    for(const usize unused : s_BunchUnusedDeclarationCounts){
         ExpectBunchLookupFailure(unused, "metadata known; probe asset; asset_bunch bunch = [known.missing, asset];", "item 0 references undeclared asset variable 'known.missing'", "");
         ExpectBunchLookupFailure(unused, "probe asset; asset_bunch bunch = [\"asset\", asset];", "item 0 must be a declared asset reference", "");
     }
 }
 
 void VerifyAssetBunchLookup_NestedListFailureFollowsSourceTraversalOrder(){
-    for(in usize unused : s_BunchUnusedDeclarationCounts){
+    for(const usize unused : s_BunchUnusedDeclarationCounts){
         ExpectBunchLookupFailure(unused, "metadata known; metadata cycle; cycle.next = cycle; probe asset = [known.missing, cycle]; asset_bunch bunch = [asset];", "does not target a declared asset", "cyclic local metadata reference");
         ExpectBunchLookupFailure(unused, "metadata known; metadata cycle; cycle.next = cycle; probe asset = [cycle, known.missing]; asset_bunch bunch = [asset];", "cyclic local metadata reference", "does not target a declared asset");
     }

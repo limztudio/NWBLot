@@ -24,14 +24,14 @@ static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRetainPreparedRuntimeResources(in b8 hasValidInstance, in u32 instanceEditRevision, in u32 resourceEditRevision){
+b8 CanRetainPreparedRuntimeResources(const b8 hasValidInstance, const u32 instanceEditRevision, const u32 resourceEditRevision){
     return hasValidInstance && instanceEditRevision == resourceEditRevision;
 }
 
 b8 EnsureSkinningKernelPipeline(
-    in ActiveSceneSubsystemsRef active,
-    in Name shaderAssetId,
-    in AssetManager assets,
+    const ActiveSceneSubsystemsRef active,
+    const Name shaderAssetId,
+    const AssetManager assets,
     mut GpuKernelPipelineCache cache,
     mut ShaderArchivePathResolver resolver
 ){
@@ -63,7 +63,7 @@ void MeshSkinningSystem::prepare(mut World world){
         return;
     this.m_runtimeMeshCache.prepareResources(this.m_world);
     this.pruneRuntimeResources();
-    for(in auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
+    for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
         const auto instance = this.m_runtimeMeshCache.editInstance(Get<1>(row).runtimeMesh);
         if(instance.has_value()){
             assert(instance.value().valid());
@@ -74,7 +74,7 @@ void MeshSkinningSystem::prepare(mut World world){
     this.m_runtimeSetupReady = true;
 }
 
-b8 MeshSkinningSystem::prepareResources(in FramebufferPtr framebuffer){
+b8 MeshSkinningSystem::prepareResources(const FramebufferPtr framebuffer){
     return this.m_runtimeSetupReady;
 }
 
@@ -90,7 +90,7 @@ void MeshSkinningSystem::invalidateResources(){
     this.resetPipelineResources();
 }
 
-Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveRuntimeMesh(in EntityID entity){
+Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveRuntimeMesh(const EntityID entity){
     const Optional<mut SkinnedMeshBindingComponent> binding = this.m_world.borrowComponent<SkinnedMeshBindingComponent>(entity);
     if(!binding.has_value())
         return MakeUnexpected(RenderableMeshResolution::Absent);
@@ -105,7 +105,7 @@ Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveR
 }
 
 void MeshSkinningSystem::markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests){
-    for(in auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
+    for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
         if(requests.complete())
             return;
         const RuntimeMeshHandle handle = Get<1>(row).runtimeMesh;
@@ -138,7 +138,7 @@ b8 MeshSkinningSystem::ensureSkinningPipelines(){
         GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"),
         GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute")
     );
-    for(in Name shaderId : shaderIds){
+    for(const Name shaderId : shaderIds){
         if(!EnsureSkinningKernelPipeline(this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_kernelPipelineCache, this.m_shaderPathResolver))
             return false;
     }

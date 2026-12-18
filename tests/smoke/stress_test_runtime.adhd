@@ -47,7 +47,7 @@ class StressM4QueueEntry{
         return this.index != u16.max && this.deviceGeneration != 0u;
     }
 
-    public b8 matches(in StressM4QueueEntry other)const{
+    public b8 matches(const StressM4QueueEntry other)const{
         return this.index == other.index && this.deviceGeneration == other.deviceGeneration;
     }
 }
@@ -179,7 +179,7 @@ class StressTestSmokeProjectImpl : IProjectEntryCallbacks{
         [essential] info("StressTestSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_m4PixelCaptureFreezeFrame != 0u && this.m_m4RenderedFrameCount >= this.m_m4PixelCaptureFreezeFrame){
             if(!this.m_m4PixelCapturePaused){
                 if(s_StressAsyncShadowM4Benchmark && !this.m_frameGraphSnapshotPath.empty()){
@@ -390,13 +390,13 @@ b8 StressTimingEnabled(){
     return ReadSmokeEnvironmentFlag("NWB_STRESS_SMOKE_TIMING");
 }
 
-f64 StressFpsWarmupSeconds(in b8 timingEnabled){
+f64 StressFpsWarmupSeconds(const b8 timingEnabled){
     if(timingEnabled)
         return s_StressTimingWarmupSeconds;
     return s_StressDefaultWarmupSeconds;
 }
 
-f64 StressFpsMeasurementSeconds(in b8 timingEnabled){
+f64 StressFpsMeasurementSeconds(const b8 timingEnabled){
     if(timingEnabled)
         return s_StressTimingMeasurementSeconds;
     return 0.0;
@@ -479,7 +479,7 @@ b8 ValidateStressM4QueueTopology(mut ProjectRuntimeContext context){
     const Span<GpuPhysicalQueueInfo> physicalQueues = topology.queueSpan();
     hasTopology = !physicalQueues.empty();
     queues.reserve(physicalQueues.size());
-    for(in GpuPhysicalQueueInfo queue : physicalQueues){
+    for(const GpuPhysicalQueueInfo queue : physicalQueues){
         StressM4QueueEntry entry;
         entry.index = queue.id.index;
         entry.deviceGeneration = queue.id.deviceGeneration;
@@ -490,7 +490,7 @@ b8 ValidateStressM4QueueTopology(mut ProjectRuntimeContext context){
     b8 computeRegistered = false;
     b8 topologyValid = hasTopology && !queues.empty();
     if(topologyValid){
-        for(in StressM4QueueEntry queue : queues){
+        for(const StressM4QueueEntry queue : queues){
             topologyValid = topologyValid && queue.valid() && queue.deviceGeneration == deviceGeneration;
             graphicsRegistered = graphicsRegistered || queue.matches(graphicsQueue);
             computeRegistered = computeRegistered || queue.matches(computeQueue);

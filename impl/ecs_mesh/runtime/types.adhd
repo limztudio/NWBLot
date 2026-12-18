@@ -13,12 +13,12 @@ class RuntimeMeshRequestKey{
         this.version = 0u;
     }
 
-    public RuntimeMeshRequestKey(in NameHash inName, in u64 inVersion){
+    public RuntimeMeshRequestKey(const NameHash inName, const u64 inVersion){
         this.name = inName;
         this.version = inVersion;
     }
 
-    public b8 operator==(in RuntimeMeshRequestKey rhs)const{
+    public b8 operator==(const RuntimeMeshRequestKey rhs)const{
         return this.version == rhs.version && this.name == rhs.name;
     }
 
@@ -35,7 +35,7 @@ class RuntimeMeshRequestEntry{
         this.found = false;
     }
 
-    public RuntimeMeshRequestEntry(in RuntimeMeshRequestKey inKey, in b8 inFound){
+    public RuntimeMeshRequestEntry(const RuntimeMeshRequestKey inKey, const b8 inFound){
         this.key = inKey;
         this.found = inFound;
     }
@@ -48,12 +48,12 @@ class RuntimeMeshRequestEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize HashRuntimeMeshRequestKey(in NameHash name, in u64 version){
+usize HashRuntimeMeshRequestKey(const NameHash name, const u64 version){
     usize seed = HashValue(name);
     return HashCombineValue(seed, version);
 }
 
-usize FindInlineRuntimeMeshRequest(in Span<RuntimeMeshRequestEntry> entries, in usize inlineCount, in NameHash name, in u64 version){
+usize FindInlineRuntimeMeshRequest(const Span<RuntimeMeshRequestEntry> entries, const usize inlineCount, const NameHash name, const u64 version){
     for(usize index = 0u; index < inlineCount; ++index){
         const RuntimeMeshRequestKey key = entries[index].key;
         if(key.version == version && key.name == name)
@@ -66,8 +66,8 @@ b8 TryAddInlineRuntimeMeshRequest(
     mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries,
     mut usize inoutInlineCount,
     mut usize inoutRemainingCount,
-    in NameHash name,
-    in u64 version
+    const NameHash name,
+    const u64 version
 ){
     if(FindInlineRuntimeMeshRequest(entries, inoutInlineCount, name, version) < inoutInlineCount)
         return true;
@@ -83,9 +83,9 @@ b8 TryAddInlineRuntimeMeshRequest(
 void MarkInlineRuntimeMeshRequestLive(
     mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries,
     mut usize inoutRemainingCount,
-    in usize inlineCount,
-    in NameHash name,
-    in u64 version
+    const usize inlineCount,
+    const NameHash name,
+    const u64 version
 ){
     const usize index = FindInlineRuntimeMeshRequest(entries, inlineCount, name, version);
     if(index < inlineCount && !entries[index].found){
@@ -94,28 +94,28 @@ void MarkInlineRuntimeMeshRequestLive(
     }
 }
 
-b8 ContainsInlineRuntimeMeshRequestLive(in Span<RuntimeMeshRequestEntry> entries, in usize inlineCount, in NameHash name, in u64 version){
+b8 ContainsInlineRuntimeMeshRequestLive(const Span<RuntimeMeshRequestEntry> entries, const usize inlineCount, const NameHash name, const u64 version){
     const usize index = FindInlineRuntimeMeshRequest(entries, inlineCount, name, version);
     return index < inlineCount && entries[index].found;
 }
 
-Expected<usize> TryComputeRuntimeMeshBufferByteCount(in usize elementCount, in usize elementBytes){
+Expected<usize> TryComputeRuntimeMeshBufferByteCount(const usize elementCount, const usize elementBytes){
     if(elementBytes != 0u && elementCount > usize.max / elementBytes)
         return MakeUnexpected(Failure());
     return elementCount * elementBytes;
 }
 
-Expected<usize> TryComputePaddedRawByteCount(in usize logicalByteCount){
+Expected<usize> TryComputePaddedRawByteCount(const usize logicalByteCount){
     if(logicalByteCount == 0u)
         return MakeUnexpected(Failure());
     return AlignUpChecked(logicalByteCount, s_RawByteLoadAlignmentBytes);
 }
 
-usize ExpectedMeshletSolidTriangleWordCount(in u32 meshletPrimitiveIndexCount){
+usize ExpectedMeshletSolidTriangleWordCount(const u32 meshletPrimitiveIndexCount){
     return (cast<usize>(meshletPrimitiveIndexCount) / cast<usize>(s_MeshletTriangleIndexCount) + cast<usize>(s_MeshletSolidTriangleWordRoundUp)) / cast<usize>(s_MeshletSolidTriangleWordBits);
 }
 
-Name DeriveRuntimeResourceName(in Name sourceName, in u64 ownerId, in u32 editRevision, in StringView label){
+Name DeriveRuntimeResourceName(const Name sourceName, const u64 ownerId, const u32 editRevision, const StringView label){
     if(sourceName == s_NameNone || label.empty())
         return s_NameNone;
     const Expected<NameHash> derivedHashResult = BeginDerivedNameHash(sourceName);
@@ -138,11 +138,11 @@ Name DeriveRuntimeResourceName(in Name sourceName, in u64 ownerId, in u32 editRe
 }
 
 Name DeriveNamedRuntimeBufferName(
-    in Name sourceName,
-    in u64 handleValue,
-    in u32 editRevision,
-    in StringView suffix,
-    in StringView label
+    const Name sourceName,
+    const u64 handleValue,
+    const u32 editRevision,
+    const StringView suffix,
+    const StringView label
 ){
     const Name bufferName = DeriveRuntimeResourceName(sourceName, handleValue, editRevision, suffix);
     if(bufferName == s_NameNone)
@@ -150,7 +150,7 @@ Name DeriveNamedRuntimeBufferName(
     return bufferName;
 }
 
-void ReportRuntimeBufferUploadFailure(in BufferSetupFailure failure, in StringView label, in u64 handleValue){
+void ReportRuntimeBufferUploadFailure(const BufferSetupFailure failure, const StringView label, const u64 handleValue){
     switch(failure){
     case BufferSetupFailure::EmptyPayload:
         error("MeshSkinningRuntimeCache: {} payload is empty", label);
@@ -164,7 +164,7 @@ void ReportRuntimeBufferUploadFailure(in BufferSetupFailure failure, in StringVi
     }
 }
 
-b8 ValidateReconstructedRuntimeTriangleIndexCount(in usize reconstructedCount, in usize expectedCount, in u64 handleValue){
+b8 ValidateReconstructedRuntimeTriangleIndexCount(const usize reconstructedCount, const usize expectedCount, const u64 handleValue){
     if(reconstructedCount == expectedCount)
         return true;
 
@@ -177,7 +177,7 @@ b8 ValidateReconstructedRuntimeTriangleIndexCount(in usize reconstructedCount, i
     return false;
 }
 
-void ReportMeshBufferSetupFailure(in BufferSetupFailure failure, in Name meshName, in StringView label){
+void ReportMeshBufferSetupFailure(const BufferSetupFailure failure, const Name meshName, const StringView label){
     switch(failure){
     case BufferSetupFailure::EmptyPayload:
         error("RendererSystem: mesh '{}' has empty {} payload", meshName.resolvedText(), label);
@@ -191,7 +191,7 @@ void ReportMeshBufferSetupFailure(in BufferSetupFailure failure, in Name meshNam
     error("RendererSystem: failed to create {} buffer for mesh '{}'", label, meshName.resolvedText());
 }
 
-Expected<Name> DeriveMeshBufferName(in Name meshName, in StringView suffix, in StringView label){
+Expected<Name> DeriveMeshBufferName(const Name meshName, const StringView suffix, const StringView label){
     const Expected<Name> derived = DeriveName(meshName, suffix);
     if(!derived.has_value()){
         error("RendererSystem: failed to derive {} buffer name for mesh '{}'", label, meshName.resolvedText());
@@ -201,12 +201,12 @@ Expected<Name> DeriveMeshBufferName(in Name meshName, in StringView suffix, in S
 }
 
 b8 ValidateMeshRawBufferLogicalByteCount(
-    in b8 hasBuffer,
-    in u32 structStride,
-    in u64 byteSize,
-    in u32 logicalByteCount,
-    in Name meshName,
-    in StringView label
+    const b8 hasBuffer,
+    const u32 structStride,
+    const u64 byteSize,
+    const u32 logicalByteCount,
+    const Name meshName,
+    const StringView label
 ){
     if(!hasBuffer){
         error("RendererSystem: mesh '{}' has no {} buffer", meshName.resolvedText(), label);
@@ -219,7 +219,7 @@ b8 ValidateMeshRawBufferLogicalByteCount(
     return true;
 }
 
-RenderableMeshResolution ClassifyRenderableMeshFailure(in b8 hasMeshComponent, in b8 hasRuntimeBinding){
+RenderableMeshResolution ClassifyRenderableMeshFailure(const b8 hasMeshComponent, const b8 hasRuntimeBinding){
     if(hasMeshComponent || hasRuntimeBinding)
         return RenderableMeshResolution::Unavailable;
     return RenderableMeshResolution::Absent;

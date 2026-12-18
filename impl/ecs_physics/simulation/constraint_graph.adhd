@@ -32,7 +32,7 @@ class ConstraintGraph{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AddContactToGraph(in Vector<Body> bodies, mut ConstraintGraph graph, mut Contact contact){
+void AddContactToGraph(const Vector<Body> bodies, mut ConstraintGraph graph, mut Contact contact){
     if(contact.colorIndex != s_NullIndex)
         return;
 
@@ -80,7 +80,7 @@ void AddContactToGraph(in Vector<Body> bodies, mut ConstraintGraph graph, mut Co
     color.contactIds.push_back(contact.contactId);
 }
 
-void RemoveContactFromGraph(in Vector<Body> bodies, in u32 contactId, mut ConstraintGraph graph, mut Vector<Contact> contacts){
+void RemoveContactFromGraph(const Vector<Body> bodies, const u32 contactId, mut ConstraintGraph graph, mut Vector<Contact> contacts){
     mut Contact contact = contacts[contactId];
     const u32 colorIdx = contact.colorIndex;
     if(colorIdx >= s_GraphColorCount)
@@ -120,7 +120,7 @@ void WakeIslandWithGraph(
     mut Vector<SolverSet> sets,
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
-    in u32 islandId
+    const u32 islandId
 ){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
@@ -133,11 +133,11 @@ void WakeIslandWithGraph(
     if(oldSetIndex < sets.size() && sets[oldSetIndex].sims.empty() && sets[oldSetIndex].islands.empty())
         freeSolverSetIds.push_back(oldSetIndex);
 
-    in Island island = islands[islandId];
+    const Island island = islands[islandId];
     for(usize i = 0u; i < island.contacts.size(); ++i){
         const u32 cId = island.contacts[i].contactId;
         if(cId < contacts.size()){
-            in Contact wokenContact = contacts[cId];
+            const Contact wokenContact = contacts[cId];
             const b8 isAlive = (wokenContact.flags & cast<u32>(ContactFlags::Alive)) != 0u;
             const b8 isSensor = (wokenContact.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
             if(isAlive && !isSensor && wokenContact.manifold.pointCount() > 0u)
@@ -153,7 +153,7 @@ void WakeBodyWithGraph(
     mut Vector<SolverSet> sets,
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
-    in u32 bodyId
+    const u32 bodyId
 ){
     if(bodyId >= bodies.size() || !bodies[bodyId].alive)
         return;
@@ -180,8 +180,8 @@ u32 MergeIslandsInWorldWithGraph(
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
-    in u32 islandIdA,
-    in u32 islandIdB
+    const u32 islandIdA,
+    const u32 islandIdB
 ){
     if(islandIdA != s_NullIndex)
         WakeIslandWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, islandIdA);
@@ -199,8 +199,8 @@ u32 ResolveOrMergeConstraintTargetIsland(
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
-    in u32 bodyIdA,
-    in u32 bodyIdB
+    const u32 bodyIdA,
+    const u32 bodyIdB
 ){
     WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdA);
     WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdB);
@@ -225,7 +225,7 @@ void LinkContactToIslandWithGraph(
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
-    in u32 contactId
+    const u32 contactId
 ){
     mut Contact contact = contacts[contactId];
     if(contact.islandId != s_NullIndex)
@@ -257,7 +257,7 @@ void LinkJointToIslandWithGraph(
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
-    in u32 jointId
+    const u32 jointId
 ){
     mut Joint joint = joints[jointId];
     if(joint.islandId != s_NullIndex)
@@ -301,7 +301,7 @@ void SleepIslandWithGraph(
     mut Vector<SolverSet> sets,
     mut Vector<u32> freeSolverSetIds,
     mut Vector<Contact> contacts,
-    in u32 islandId
+    const u32 islandId
 ){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
@@ -320,7 +320,7 @@ void SleepIslandWithGraph(
         sets.push_back(newSet);
     }
 
-    in Island island = islands[islandId];
+    const Island island = islands[islandId];
     for(usize i = 0u; i < island.contacts.size(); ++i){
         const u32 cId = island.contacts[i].contactId;
         if(cId < contacts.size() && contacts[cId].colorIndex != s_NullIndex)

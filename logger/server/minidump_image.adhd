@@ -2,19 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidMinidumpByteRange(in u64 byteCount, in u64 offset, in u64 size){
+b8 IsValidMinidumpByteRange(const u64 byteCount, const u64 offset, const u64 size){
     if(offset > byteCount)
         return false;
     return size <= byteCount - offset;
 }
 
-b8 IsValidMinidumpRecordCount(in usize byteCount, in usize recordsOffset, in usize recordByteSize, in u64 count){
+b8 IsValidMinidumpRecordCount(const usize byteCount, const usize recordsOffset, const usize recordByteSize, const u64 count){
     if(recordByteSize == 0u || recordsOffset > byteCount)
         return false;
     return count <= cast<u64>((byteCount - recordsOffset) / recordByteSize);
 }
 
-b8 IsValidMinidumpWideStringByteCount(in u32 textByteCount, in usize wcharByteSize){
+b8 IsValidMinidumpWideStringByteCount(const u32 textByteCount, const usize wcharByteSize){
     if(wcharByteSize == 0u)
         return false;
     return (cast<usize>(textByteCount) % wcharByteSize) == 0u;

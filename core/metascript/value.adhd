@@ -26,8 +26,8 @@ extern class MetascriptValue{
     StringView asReference(...)const;
     StringView asString(...)const;
     mut MetascriptValue field(...);
-    b8 forEachMapEntry(in Func<b8(in StringView, in MetascriptValue)> a0)const;
-    Optional<in MetascriptValue> borrowField(in StringView name)const;
+    b8 forEachMapEntry(const Func<b8(const StringView, const MetascriptValue)> a0)const;
+    Optional<const MetascriptValue> borrowField(const StringView name)const;
     b8 hasField(...)const;
     b8 isDouble(...)const;
     b8 isInteger(...)const;
@@ -46,7 +46,7 @@ extern class MetascriptValue{
     void setString(...);
     f64 toDouble(...)const;
     MetascriptValueType type(...)const;
-    b8 visitField(in StringView a0, in Func<void(in MetascriptValue)> a1)const;
+    b8 visitField(const StringView a0, const Func<void(const MetascriptValue)> a1)const;
 };
 
 
@@ -58,15 +58,15 @@ extern class MetascriptList{
     void clear();
     usize size()const;
     void pop_back();
-    void reserve(in usize count);
-    void push_back(in MetascriptValue value);
-    in MetascriptValue front()const;
-    mut MetascriptValue operator[](in usize index);
+    void reserve(const usize count);
+    void push_back(const MetascriptValue value);
+    const MetascriptValue front()const;
+    mut MetascriptValue operator[](const usize index);
 };
 
 [cpp_name("::NWB::Core::Metascript::Value::MapType")]
 extern class MetascriptMap{
-    usize erase(in StringView key);
+    usize erase(const StringView key);
 };
 
 

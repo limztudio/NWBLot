@@ -30,7 +30,7 @@ class ObjectGeometryDecodeIdentity{
     public b8 requiresDecode = false;
     public b8 initialized = false;
 
-    public b8 matches(in ObjectGeometryDecodeIdentity other)const{
+    public b8 matches(const ObjectGeometryDecodeIdentity other)const{
         return this.meshKey == other.meshKey
             && this.runtimeMesh == other.runtimeMesh
             && this.meshletCount == other.meshletCount
@@ -46,7 +46,7 @@ class ObjectGeometryDecodePayload{
     public MaterialPassDrawItem draw;
     public MeshFrameBindingSnapshot frameBindings;
 
-    public ObjectGeometryDecodePayload(in MaterialPassDrawItem draw, in MeshFrameBindingSnapshot frameBindings){
+    public ObjectGeometryDecodePayload(const MaterialPassDrawItem draw, const MeshFrameBindingSnapshot frameBindings){
         this.draw = draw;
         this.frameBindings = frameBindings;
     }
@@ -72,12 +72,12 @@ class ObjectGeometryCacheGraph : NoCopy{
     }
 
     private Expected<GpuTaskId> declareDecode(
-        in Span<MaterialPassDrawItem> draw,
-        in MeshFrameBindingSnapshot bindings,
-        in GpuGraphResourceId resource,
-        in borrow GpuTaskId dependency,
-        in GraphicsPrefixTimingTicket ticket,
-        in Optional<in GraphicsPrefixTimingTicket> rebindable
+        const Span<MaterialPassDrawItem> draw,
+        const MeshFrameBindingSnapshot bindings,
+        const GpuGraphResourceId resource,
+        const borrow GpuTaskId dependency,
+        const GraphicsPrefixTimingTicket ticket,
+        const Optional<const GraphicsPrefixTimingTicket> rebindable
     ){
         const MaterialPassDrawItemsView drawSet(Span<MaterialPassDrawItem>(), Span<MaterialPassDrawItem>(), draw);
         const Array<MaterialPassDrawItemsView, 1u> sets(drawSet);
@@ -121,25 +121,25 @@ class ObjectGeometryCacheGraph : NoCopy{
         else if(ticket.has_value())
             decodePass.setTimingTicket(ticket.value());
         decodePass.setAccepted(
-            lambda[mut meshSystemRef, in decodePayload](in QueueSubmissionToken token) -> void{
-                in MaterialPassDrawItem drawItem = decodePayload.deref().draw;
-                in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+            lambda[mut meshSystemRef, const decodePayload](const QueueSubmissionToken token) -> void{
+                const MaterialPassDrawItem drawItem = decodePayload.deref().draw;
+                const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
                 meshSystemRef.confirmObjectGeometryCache(drawItem.meshKey, mesh.sourceBuffers, mesh.objectGeometryCache, mesh.runtimeMesh);
             });
         return decodePass.submitBatch(
-            lambda[mut materialSystemRef, in decodePayload](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext recordContext) -> b8{
+            lambda[mut materialSystemRef, const decodePayload](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext recordContext) -> b8{
                 const ViewportState viewport = ViewportState();
-                in ObjectGeometryDecodePayload payload = decodePayload.deref();
+                const ObjectGeometryDecodePayload payload = decodePayload.deref();
                 MaterialPassDrawContext context(cmdContext.commandList(), viewport, payload.frameBindings, MaterialPipelinePass::Opaque, true);
                 return materialSystemRef.recordObjectGeometryDecode(context, payload.draw);
             });
     }
 
     public b8 prepare(
-        in Span<MaterialPassDrawItem> draws,
-        in MeshFrameBindingSnapshot bindings,
-        in GraphicsPrefixTimingTicket ticket,
-        in Optional<in GraphicsPrefixTimingTicket> rebindable,
+        const Span<MaterialPassDrawItem> draws,
+        const MeshFrameBindingSnapshot bindings,
+        const GraphicsPrefixTimingTicket ticket,
+        const Optional<const GraphicsPrefixTimingTicket> rebindable,
         mut GpuTaskId dependency,
         mut Vector<GpuTaskResourceUse> rasterUses
     ){
@@ -148,16 +148,16 @@ class ObjectGeometryCacheGraph : NoCopy{
         cacheReads.reserve(draws.size());
         producers.reserve(draws.size() + 1u);
         for(usize i = 0u; i < draws.size(); ++i){
-            in MaterialPassDrawItem draw = draws[i];
-            in ObjectGeometryCacheSnapshot cache = draw.mesh().objectGeometryCache;
-            in MaterialPassPipelineResourceSnapshot pipeline = draw.pipeline();
+            const MaterialPassDrawItem draw = draws[i];
+            const ObjectGeometryCacheSnapshot cache = draw.mesh().objectGeometryCache;
+            const MaterialPassPipelineResourceSnapshot pipeline = draw.pipeline();
             if(!pipeline.indexedPipeline.valid() || !pipeline.objectGeometryDecodePipeline.valid()
                 || !cache.valid() || pipeline.objectGeometryDecodePipeline != cache.decoderPipeline
                 || !bindings.bindingValid() || draw.instanceIndex >= bindings.instanceBufferCapacity)
                 return false;
             usize entryIndex = 0u;
             while(entryIndex < this.m_entries.size()){
-                in MaterialPassDrawItem previous = this.m_entries[entryIndex].draw;
+                const MaterialPassDrawItem previous = this.m_entries[entryIndex].draw;
                 if(previous.mesh().objectGeometryCache.buffer == cache.buffer){
                     if(!SameDecode(previous, draw))
                         return false;
@@ -186,9 +186,9 @@ class ObjectGeometryCacheGraph : NoCopy{
                 }
                 this.m_entries.push_back(entry);
             }
-            in ObjectGeometryGraphEntry retained = this.m_entries[entryIndex];
+            const ObjectGeometryGraphEntry retained = this.m_entries[entryIndex];
             b8 alreadyRead = false;
-            for(in GpuTaskResourceUse use : cacheReads){
+            for(const GpuTaskResourceUse use : cacheReads){
                 if(use.resource == retained.resource){
                     alreadyRead = true;
                     break;
@@ -202,14 +202,14 @@ class ObjectGeometryCacheGraph : NoCopy{
         }
         if(cacheReads.empty())
             return true;
-        for(in GpuTaskResourceUse use : cacheReads)
+        for(const GpuTaskResourceUse use : cacheReads)
             rasterUses.push_back(use);
         if(producers.empty())
             return true;
         if(!dependency.valid())
             return false;
         b8 containsDependency = false;
-        for(in GpuTaskId producer : producers){
+        for(const GpuTaskId producer : producers){
             if(producer == dependency){
                 containsDependency = true;
                 break;
@@ -239,25 +239,25 @@ class ObjectGeometryCacheGraph : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeObjectGeometryInstanceByteOffset(in u32 instanceIndex, in usize instanceByteStride){
+u64 ComputeObjectGeometryInstanceByteOffset(const u32 instanceIndex, const usize instanceByteStride){
     return cast<u64>(instanceIndex) * cast<u64>(instanceByteStride);
 }
 
-Expected<Name> FormatObjectGeometryDecodeIdentity(in usize entryIndex){
+Expected<Name> FormatObjectGeometryDecodeIdentity(const usize entryIndex){
     CompactString text = CompactString("render.object_geometry.decode_");
     AppendUnsignedU64Text(text, cast<u64>(entryIndex));
     return ParseName(text.view());
 }
 
-Expected<Name> FormatObjectGeometryReadyIdentity(in usize phaseIndex){
+Expected<Name> FormatObjectGeometryReadyIdentity(const usize phaseIndex){
     CompactString text = CompactString("render.object_geometry.ready_");
     AppendUnsignedU64Text(text, cast<u64>(phaseIndex));
     return ParseName(text.view());
 }
 
-ObjectGeometryDecodeIdentity MakeDecodeIdentity(in MaterialPassDrawItem item){
-    in MaterialPassMeshResourceSnapshot mesh = item.mesh();
-    in ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
+ObjectGeometryDecodeIdentity MakeDecodeIdentity(const MaterialPassDrawItem item){
+    const MaterialPassMeshResourceSnapshot mesh = item.mesh();
+    const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
     ObjectGeometryDecodeIdentity identity;
     identity.meshKey = item.meshKey;
     identity.sourceRevision = cache.sourceRevision;
@@ -270,11 +270,11 @@ ObjectGeometryDecodeIdentity MakeDecodeIdentity(in MaterialPassDrawItem item){
     return identity;
 }
 
-b8 SameDecode(in MaterialPassDrawItem left, in MaterialPassDrawItem right){
-    in MaterialPassMeshResourceSnapshot leftMesh = left.mesh();
-    in MaterialPassMeshResourceSnapshot rightMesh = right.mesh();
-    in ObjectGeometryCacheSnapshot leftCache = leftMesh.objectGeometryCache;
-    in ObjectGeometryCacheSnapshot rightCache = rightMesh.objectGeometryCache;
+b8 SameDecode(const MaterialPassDrawItem left, const MaterialPassDrawItem right){
+    const MaterialPassMeshResourceSnapshot leftMesh = left.mesh();
+    const MaterialPassMeshResourceSnapshot rightMesh = right.mesh();
+    const ObjectGeometryCacheSnapshot leftCache = leftMesh.objectGeometryCache;
+    const ObjectGeometryCacheSnapshot rightCache = rightMesh.objectGeometryCache;
     if(
         !MakeDecodeIdentity(left).matches(MakeDecodeIdentity(right))
         || leftCache.buffer != rightCache.buffer || leftCache.heapHandle != rightCache.heapHandle

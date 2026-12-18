@@ -11,13 +11,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ExpectBalancedStorage(in ArenaMemoryStats before, in ArenaMemoryStats after){
+void ExpectBalancedStorage(const ArenaMemoryStats before, const ArenaMemoryStats after){
     EXPECT_EQ(after.usedBytes, before.usedBytes);
     EXPECT_EQ(after.reservedBytes, before.reservedBytes);
     EXPECT_EQ(after.allocationCount - before.allocationCount, after.deallocationCount - before.deallocationCount);
 }
 
-void VerifyConstructionFailure<S, Factory>(mut S storage, in usize failAt, in Factory factory){
+void VerifyConstructionFailure<S, Factory>(mut S storage, const usize failAt, const Factory factory){
     ConstructionState state;
     state.failAt = failAt;
     ActiveProbe<S> active(storage, state);

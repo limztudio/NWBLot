@@ -9,7 +9,7 @@
 
 
 class MeshViewStatePolicy{
-    private MatrixSingle worldToClip(in VectorSingle positionDepthBias, in VectorSingle right, in VectorSingle up, in VectorSingle forward, in VectorSingle projection)const{
+    private MatrixSingle worldToClip(const VectorSingle positionDepthBias, const VectorSingle right, const VectorSingle up, const VectorSingle forward, const VectorSingle projection)const{
         const f32 tx = -Dot(positionDepthBias.xyz, right.xyz);
         const f32 ty = -Dot(positionDepthBias.xyz, up.xyz);
         const f32 tz = -Dot(positionDepthBias.xyz, forward.xyz) + positionDepthBias.w;
@@ -28,7 +28,7 @@ class MeshViewStatePolicy{
         return Mul(viewToClip, worldToView);
     }
 
-    private VectorSingle frustumPlane(in VectorSingle normal, in VectorSingle point)const{
+    private VectorSingle frustumPlane(const VectorSingle normal, const VectorSingle point)const{
         const f32 lengthSquared = LengthSq(normal.xyz);
         VectorSingle unitNormal(0.0f, 0.0f, 1.0f, 0.0f);
         if(IsFinite(VectorSingle(lengthSquared)) && lengthSquared > 0.0f){
@@ -38,21 +38,21 @@ class MeshViewStatePolicy{
         return VectorSingle(unitNormal, -Dot(unitNormal.xyz, point.xyz));
     }
 
-    private VectorSingle frustumSidePlane(in VectorSingle forward, in VectorSingle side, in VectorSingle tanHalfAngle, in VectorSingle cameraPosition)const{
+    private VectorSingle frustumSidePlane(const VectorSingle forward, const VectorSingle side, const VectorSingle tanHalfAngle, const VectorSingle cameraPosition)const{
         const VectorSingle rawNormal = forward * tanHalfAngle + side;
         return this.frustumPlane(VectorSingle(rawNormal, 0.0f), cameraPosition);
     }
 
     public NwbMeshViewBuffer build(
-        in VectorSingle rightRow,
-        in VectorSingle upRow,
-        in VectorSingle forwardRow,
-        in VectorSingle positionDepthBias,
-        in VectorSingle projectionParams,
-        in f32 tanHalfVerticalFov,
-        in f32 aspectRatio,
-        in f32 nearPlane,
-        in f32 farPlane
+        const VectorSingle rightRow,
+        const VectorSingle upRow,
+        const VectorSingle forwardRow,
+        const VectorSingle positionDepthBias,
+        const VectorSingle projectionParams,
+        const f32 tanHalfVerticalFov,
+        const f32 aspectRatio,
+        const f32 nearPlane,
+        const f32 farPlane
     )const{
         NwbMeshViewBuffer state;
         const VectorSingle right(rightRow, 0.0f);
@@ -83,7 +83,7 @@ class MeshViewStatePolicy{
         return state;
     }
 
-    private b8 equalMatrixBits(in MatrixSingle lhs, in MatrixSingle rhs)const{
+    private b8 equalMatrixBits(const MatrixSingle lhs, const MatrixSingle rhs)const{
         for(u32 row = 0u; row < 4u; ++row){
             if(!EqualF32x4Bits(lhs[row], rhs[row]))
                 return false;
@@ -91,7 +91,7 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    public b8 equalViewStateBits(in NwbMeshViewBuffer lhs, in NwbMeshViewBuffer rhs)const{
+    public b8 equalViewStateBits(const NwbMeshViewBuffer lhs, const NwbMeshViewBuffer rhs)const{
         if(!this.equalMatrixBits(MatrixSingle(lhs.worldToClip), MatrixSingle(rhs.worldToClip)))
             return false;
         if(!this.equalMatrixBits(MatrixSingle(lhs.clipToWorld), MatrixSingle(rhs.clipToWorld)))
@@ -105,7 +105,7 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    public b8 equalInstanceDataBits(in NwbMeshInstanceData lhs, in NwbMeshInstanceData rhs)const{
+    public b8 equalInstanceDataBits(const NwbMeshInstanceData lhs, const NwbMeshInstanceData rhs)const{
         if(!EqualF32x4Bits(VectorSingle(lhs.rotation), VectorSingle(rhs.rotation)))
             return false;
         if(!EqualF32x4Bits(VectorSingle(lhs.translation, 0.0f), VectorSingle(rhs.translation, 0.0f)))
@@ -121,20 +121,20 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    public Expected<NwbMeshViewBuffer> readAccepted(in b8 valid, in NwbMeshViewBuffer storedView)const{
+    public Expected<NwbMeshViewBuffer> readAccepted(const b8 valid, const NwbMeshViewBuffer storedView)const{
         if(!valid)
             return MakeUnexpected(Failure());
         return storedView;
     }
 
-    public b8 uploadRequired(in b8 valid, in NwbMeshViewBuffer storedView, in NwbMeshViewBuffer viewState)const{
+    public b8 uploadRequired(const b8 valid, const NwbMeshViewBuffer storedView, const NwbMeshViewBuffer viewState)const{
         if(!valid)
             return true;
         return !this.equalViewStateBits(storedView, viewState);
     }
 
     public void storeConfirmed(
-        in NwbMeshViewBuffer viewState,
+        const NwbMeshViewBuffer viewState,
         mut NwbMeshViewBuffer outStoredView,
         mut b8 outValid
     )const{

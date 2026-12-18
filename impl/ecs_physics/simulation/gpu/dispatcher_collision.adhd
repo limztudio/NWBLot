@@ -54,14 +54,14 @@ class PhysicsBulletToiBufferGroup{
     public GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds;
 }
 
-u32 ComputeNextPow2AtLeast2(in u32 n){
+u32 ComputeNextPow2AtLeast2(const u32 n){
     u32 p = 2u;
     while(p < n)
         p *= 2u;
     return p;
 }
 
-b8 IsGpuBakeableShape(in Shape shape, in Vector<HullShape> hullShapes){
+b8 IsGpuBakeableShape(const Shape shape, const Vector<HullShape> hullShapes){
     if(shape.type == ShapeType::Hull)
         return shape.geometryIndex < hullShapes.size();
     return true;
@@ -70,7 +70,7 @@ b8 IsGpuBakeableShape(in Shape shape, in Vector<HullShape> hullShapes){
 class PhysicsNarrowphaseProfiles{
     private u32 m_buckets = 0u;
 
-    public b8 contains(in u32 bucket)const{
+    public b8 contains(const u32 bucket)const{
         return (this.m_buckets & (1u << bucket)) != 0u;
     }
 
@@ -78,7 +78,7 @@ class PhysicsNarrowphaseProfiles{
         return (this.m_buckets & ~(1u << s_GpuPrimitiveBucket)) != 0u;
     }
 
-    public void addAwakeBody(in u32 bodyShapes, mut u32 previousShapes){
+    public void addAwakeBody(const u32 bodyShapes, mut u32 previousShapes){
         for(u32 a = bodyShapes; a != 0u; a &= a - 1u){
             const u32 bucketA = cast<u32>(CountTrailingZeros(a));
             for(u32 b = previousShapes; b != 0u; b &= b - 1u){
@@ -90,23 +90,23 @@ class PhysicsNarrowphaseProfiles{
     }
 }
 
-b8 IsGpuBulletToiSupportedShape(in Shape shape, in Vector<HullShape> hullShapes){
+b8 IsGpuBulletToiSupportedShape(const Shape shape, const Vector<HullShape> hullShapes){
     return IsGpuBakeableShape(shape, hullShapes);
 }
 
 b8 RecordLbvhBuildCommands(
     mut GpuKernelCommandContext ctx,
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbsBuf,
-    in GpuBuffer<u32> mortonBuf,
-    in GpuBuffer<u32> mortonTempBuf,
-    in GpuBuffer<u32> radixHistBuf,
-    in GpuBuffer<GpuPhysicsLbvhNode> lbvhNodesBuf,
-    in GpuBuffer<u32> lbvhMetaBuf,
-    in u32 shapeCount,
-    in u32 paddedCount,
-    in VectorSingle sceneMin,
-    in VectorSingle invExtent,
-    in b8 useGpuBounds
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbsBuf,
+    const GpuBuffer<u32> mortonBuf,
+    const GpuBuffer<u32> mortonTempBuf,
+    const GpuBuffer<u32> radixHistBuf,
+    const GpuBuffer<GpuPhysicsLbvhNode> lbvhNodesBuf,
+    const GpuBuffer<u32> lbvhMetaBuf,
+    const u32 shapeCount,
+    const u32 paddedCount,
+    const VectorSingle sceneMin,
+    const VectorSingle invExtent,
+    const b8 useGpuBounds
 ){
     const b8 useRadix = shapeCount > s_GpuLbvhLocalSortSize;
     u32 mortonItemCount = paddedCount;
@@ -184,12 +184,12 @@ b8 RecordLbvhBuildCommands(
 }
 
 b8 CollectGpuBulletToiCandidatePairs(
-    in PhysicsWorld worldRef,
-    in usize bi,
-    in u32 bodyIdA,
-    in Body bodyInit,
-    in u32 shapeIdxB,
-    in b8 skipAwakeInDirtyTree,
+    const PhysicsWorld worldRef,
+    const usize bi,
+    const u32 bodyIdA,
+    const Body bodyInit,
+    const u32 shapeIdxB,
+    const b8 skipAwakeInDirtyTree,
     mut Vector<usize> pairBulletIdx,
     mut Vector<u32> pairShapeA,
     mut Vector<u32> pairShapeB,
@@ -197,10 +197,10 @@ b8 CollectGpuBulletToiCandidatePairs(
 ){
     if(shapeIdxB >= worldRef.m_shapes.size() || !worldRef.m_shapes[shapeIdxB].alive())
         return true;
-    in Shape sB = worldRef.m_shapes[shapeIdxB];
+    const Shape sB = worldRef.m_shapes[shapeIdxB];
     if(sB.isSensor() || sB.bodyId == bodyIdA)
         return true;
-    in Body bB = worldRef.m_bodies[sB.bodyId];
+    const Body bB = worldRef.m_bodies[sB.bodyId];
     if(!bB.alive || bB.setIndex == s_DisabledSetIndex)
         return true;
     if(skipAwakeInDirtyTree && bB.setIndex == s_AwakeSetIndex)
@@ -214,7 +214,7 @@ b8 CollectGpuBulletToiCandidatePairs(
 
     u32 shapeIdxA = bodyInit.headShapeId;
     while(shapeIdxA != s_NullIndex){
-        in Shape sA = worldRef.m_shapes[shapeIdxA];
+        const Shape sA = worldRef.m_shapes[shapeIdxA];
         if(sA.alive() && !sA.isSensor() && sA.type != ShapeType::Mesh && sA.type != ShapeType::Heightfield && ShouldCollideFilters(sA.filter, sB.filter)){
             b8 customAllow = true;
             if(worldRef.m_customFilterCallback.has_value()){
@@ -237,12 +237,12 @@ b8 CollectGpuBulletToiCandidatePairs(
     return true;
 }
 
-b8 BuildNonCollideBodyFlags(in PhysicsWorld world, mut Vector<u8> outBodyFlags){
+b8 BuildNonCollideBodyFlags(const PhysicsWorld world, mut Vector<u8> outBodyFlags){
     outBodyFlags.clear();
     outBodyFlags.resize(world.m_bodies.size(), 0u);
     b8 anyNonCollide = false;
     for(usize ji = 0u; ji < world.m_joints.size(); ++ji){
-        in Joint j = world.m_joints[ji];
+        const Joint j = world.m_joints[ji];
         if(!j.alive() || !j.enabled() || j.collideConnected())
             continue;
         anyNonCollide = true;
@@ -254,7 +254,7 @@ b8 BuildNonCollideBodyFlags(in PhysicsWorld world, mut Vector<u8> outBodyFlags){
             outBodyFlags[bB] = 1u;
     }
     if(!world.m_ignoredBodyPairs.empty()){
-        for(in u64 pairKey : world.m_ignoredBodyPairs){
+        for(const u64 pairKey : world.m_ignoredBodyPairs){
             const u32 bA = cast<u32>(pairKey >> 32u);
             const u32 bB = cast<u32>(pairKey & 0xffffffffu);
             if(bA >= outBodyFlags.size() || bB >= outBodyFlags.size())
@@ -270,13 +270,13 @@ b8 BuildNonCollideBodyFlags(in PhysicsWorld world, mut Vector<u8> outBodyFlags){
 }
 
 void BuildNonCollideBodyPairHashTable(
-    in PhysicsWorld world,
-    in b8 anyNonCollide,
-    in Vector<u32> staticBodyIds,
-    in Vector<u32> sleepingBodyIds,
-    in Vector<u32> awakeBodyIds,
-    in u32 staticBodyCount,
-    in u32 awakeBodyOffset,
+    const PhysicsWorld world,
+    const b8 anyNonCollide,
+    const Vector<u32> staticBodyIds,
+    const Vector<u32> sleepingBodyIds,
+    const Vector<u32> awakeBodyIds,
+    const u32 staticBodyCount,
+    const u32 awakeBodyOffset,
     mut Vector<u32> bodyIdToGpuSlot,
     mut Vector<u32> pairLosScratch,
     mut Vector<u32> pairHisScratch,
@@ -310,7 +310,7 @@ void BuildNonCollideBodyPairHashTable(
     pairLosScratch.clear();
     pairHisScratch.clear();
     for(usize ji = 0u; ji < world.m_joints.size(); ++ji){
-        in Joint j = world.m_joints[ji];
+        const Joint j = world.m_joints[ji];
         if(!j.alive() || !j.enabled() || j.collideConnected())
             continue;
         const u32 bA = j.edges[0u].bodyId;
@@ -325,7 +325,7 @@ void BuildNonCollideBodyPairHashTable(
         pairHisScratch.push_back(Max(gA, gB));
     }
     if(!world.m_ignoredBodyPairs.empty()){
-        for(in u64 pairKey : world.m_ignoredBodyPairs){
+        for(const u64 pairKey : world.m_ignoredBodyPairs){
             const u32 bA = cast<u32>(pairKey >> 32u);
             const u32 bB = cast<u32>(pairKey & 0xffffffffu);
             if(bA >= bodyIdToGpuSlot.size() || bB >= bodyIdToGpuSlot.size())
@@ -386,7 +386,7 @@ void BuildNonCollideBodyPairHashTable(
     outHashMask = (cast<u32>(outHashTable.size()) / 2u) - 1u;
 }
 
-u64 HashGpuF32x4Span(in Span<f32x4> data){
+u64 HashGpuF32x4Span(const Span<f32x4> data){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(data.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < data.size(); ++i)
@@ -394,22 +394,22 @@ u64 HashGpuF32x4Span(in Span<f32x4> data){
     return h;
 }
 
-u64 HashGpuGerstnerWaves(in Span<GpuPhysicsFluidGerstnerWave> waves){
+u64 HashGpuGerstnerWaves(const Span<GpuPhysicsFluidGerstnerWave> waves){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(waves.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < waves.size(); ++i){
-        in GpuPhysicsFluidGerstnerWave w = waves[i];
+        const GpuPhysicsFluidGerstnerWave w = waves[i];
         h = PhysicsHashMixVec4(h, VectorSingle(w.directionAndSteepness));
         h = PhysicsHashMixVec4(h, VectorSingle(w.ampWavelenSpeedPhase));
     }
     return h;
 }
 
-void AppendGpuBytesU8(mut Vector<u8> dst, in u8 v){
+void AppendGpuBytesU8(mut Vector<u8> dst, const u8 v){
     dst.push_back(v);
 }
 
-void AppendGpuBytesU32(mut Vector<u8> dst, in u32 v){
+void AppendGpuBytesU32(mut Vector<u8> dst, const u32 v){
     const usize pos = dst.size();
     dst.resize(pos + 4u);
     dst[pos] = cast<u8>(v & 0xffu);
@@ -418,11 +418,11 @@ void AppendGpuBytesU32(mut Vector<u8> dst, in u32 v){
     dst[pos + 3u] = cast<u8>((v >> 24u) & 0xffu);
 }
 
-void AppendGpuBytesF32(mut Vector<u8> dst, in f32 v){
+void AppendGpuBytesF32(mut Vector<u8> dst, const f32 v){
     AppendGpuBytesU32(dst, bit_cast<u32>(v));
 }
 
-void AppendGpuBytesF32x4(mut Vector<u8> dst, in VectorSingle v){
+void AppendGpuBytesF32x4(mut Vector<u8> dst, const VectorSingle v){
     AppendGpuBytesF32(dst, v.x);
     AppendGpuBytesF32(dst, v.y);
     AppendGpuBytesF32(dst, v.z);
@@ -435,11 +435,11 @@ void AppendGpuBytesPad16(mut Vector<u8> dst){
         dst.resize(dst.size() + (16u - rem), 0u);
 }
 
-u64 HashGpuForceFields(in Span<GpuPhysicsForceField> fields){
+u64 HashGpuForceFields(const Span<GpuPhysicsForceField> fields){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(fields.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < fields.size(); ++i){
-        in GpuPhysicsForceField f = fields[i];
+        const GpuPhysicsForceField f = fields[i];
         h = PhysicsHashMixVec4(h, VectorSingle(f.originOrDirStrength));
         h = PhysicsHashMixVec4(h, VectorSingle(f.axisRadius));
         h = PhysicsHashMixVec4(h, VectorSingle(f.minDistFalloffTurb));
@@ -453,11 +453,11 @@ u64 HashGpuForceFields(in Span<GpuPhysicsForceField> fields){
     return h;
 }
 
-u64 HashGpuFluidVolumes(in Span<GpuPhysicsFluidVolume> fluids){
+u64 HashGpuFluidVolumes(const Span<GpuPhysicsFluidVolume> fluids){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(fluids.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < fluids.size(); ++i){
-        in GpuPhysicsFluidVolume fl = fluids[i];
+        const GpuPhysicsFluidVolume fl = fluids[i];
         h = PhysicsHashMixVec4(h, VectorSingle(fl.surfaceNormalOffset));
         h = PhysicsHashMixF32x3U32(h, fl.boundsMin, fl.shapeType);
         h = PhysicsHashMixVec4(h, VectorSingle(fl.boundsMaxDensity));

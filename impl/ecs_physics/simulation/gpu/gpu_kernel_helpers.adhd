@@ -17,7 +17,7 @@ const u32 s_GpuComplexBucket = 1u;
 const u32 s_GpuMeshBucket = 2u;
 const u32 s_GpuTerrainBucket = 3u;
 
-u32 NwbPhysicsBroadphaseShapeBucket(in u32 type, in u32 flags){
+u32 NwbPhysicsBroadphaseShapeBucket(const u32 type, const u32 flags){
     if(type == cast<u32>(ShapeType::Heightfield) || type == cast<u32>(ShapeType::Sdf))
         return s_GpuTerrainBucket;
     if(type == cast<u32>(ShapeType::Mesh))
@@ -27,20 +27,20 @@ u32 NwbPhysicsBroadphaseShapeBucket(in u32 type, in u32 flags){
     return s_GpuPrimitiveBucket;
 }
 
-u32 NwbPhysicsCombineBroadphaseBuckets(in u32 a, in u32 b){
+u32 NwbPhysicsCombineBroadphaseBuckets(const u32 a, const u32 b){
     if(a == s_GpuMeshBucket && b == s_GpuMeshBucket)
         return s_GpuTerrainBucket;
     return Max(a, b);
 }
 
-u32 NwbPhysicsBroadphasePairBucket(in u32x4u metaA, in u32x4u metaB){
+u32 NwbPhysicsBroadphasePairBucket(const u32x4u metaA, const u32x4u metaB){
     return NwbPhysicsCombineBroadphaseBuckets(NwbPhysicsBroadphaseShapeBucket(metaA.y, metaA.w), NwbPhysicsBroadphaseShapeBucket(metaB.y, metaB.w));
 }
 
 void NwbPhysicsResolveShapeWorldPose(
-    in GpuPhysicsShapeProxy proxy,
-    in VectorSingle bodyOrigin,
-    in VectorSingle bodyRot,
+    const GpuPhysicsShapeProxy proxy,
+    const VectorSingle bodyOrigin,
+    const VectorSingle bodyRot,
     mut VectorSingle outOrigin,
     mut VectorSingle outRot
 ){
@@ -54,17 +54,17 @@ void NwbPhysicsResolveShapeWorldPose(
 }
 
 GpuPhysicsBodyOut NwbPhysicsBuildBodyOutFields(
-    in VectorSingle pos,
-    in VectorSingle rot,
-    in f32 minExtentRaw,
-    in f32 prevSleepTime,
-    in f32 sleepThreshold,
-    in VectorSingle deltaPos,
-    in VectorSingle deltaRot,
-    in VectorSingle v,
-    in VectorSingle w,
-    in u32 bodyFlags,
-    in f32 dt
+    const VectorSingle pos,
+    const VectorSingle rot,
+    const f32 minExtentRaw,
+    const f32 prevSleepTime,
+    const f32 sleepThreshold,
+    const VectorSingle deltaPos,
+    const VectorSingle deltaRot,
+    const VectorSingle v,
+    const VectorSingle w,
+    const u32 bodyFlags,
+    const f32 dt
 ){
     const VectorSingle newCenter = VectorSingle(pos.xyz, 0.0f) + VectorSingle(deltaPos.xyz, 0.0f);
     const VectorSingle newRotation = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(deltaRot, rot));
@@ -86,13 +86,13 @@ GpuPhysicsBodyOut NwbPhysicsBuildBodyOutFields(
 }
 
 GpuPhysicsBodyOut NwbPhysicsBuildBodyOut(
-    in GpuPhysicsBodySim sim,
-    in VectorSingle deltaPos,
-    in VectorSingle deltaRot,
-    in VectorSingle v,
-    in VectorSingle w,
-    in u32 bodyFlags,
-    in f32 dt
+    const GpuPhysicsBodySim sim,
+    const VectorSingle deltaPos,
+    const VectorSingle deltaRot,
+    const VectorSingle v,
+    const VectorSingle w,
+    const u32 bodyFlags,
+    const f32 dt
 ){
     const VectorSingle posInvMass = sim.positionInvMass;
     return NwbPhysicsBuildBodyOutFields(
@@ -110,7 +110,7 @@ GpuPhysicsBodyOut NwbPhysicsBuildBodyOut(
     );
 }
 
-NwbPhysicsBodyVelocityStep NwbPhysicsPrepareGpuBodyVelocityStep(in GpuPhysicsBodySim sim, in VectorSingle gravity, in f32 h, in u32 flags){
+NwbPhysicsBodyVelocityStep NwbPhysicsPrepareGpuBodyVelocityStep(const GpuPhysicsBodySim sim, const VectorSingle gravity, const f32 h, const u32 flags){
     NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareBodyVelocityStep(
         VectorSingle(sim.forceLinearDamping), VectorSingle(sim.torqueAngularDamping), sim.positionInvMass.w, sim.invInertiaWorld1.z, gravity,
         VectorSingle(sim.invInertiaWorld0), VectorSingle(sim.invInertiaWorld1), h, flags
@@ -120,17 +120,17 @@ NwbPhysicsBodyVelocityStep NwbPhysicsPrepareGpuBodyVelocityStep(in GpuPhysicsBod
     return step;
 }
 
-f32 NwbPhysicsGpuBodyMaxAngularSpeed(in u32 flags, in f32 customMaxAngSpeed, in f32 h){
+f32 NwbPhysicsGpuBodyMaxAngularSpeed(const u32 flags, const f32 customMaxAngSpeed, const f32 h){
     if(h <= 0.0f)
         return -1.0f;
     return NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAngSpeed, s_MaxRotation * (1.0f / h));
 }
 
 b8 NwbPhysicsIntegrateBodyVelocityState(
-    in GpuPhysicsBodySim sim,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in VectorSingle gravity,
+    const GpuPhysicsBodySim sim,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const VectorSingle gravity,
     mut GpuPhysicsBodyState state
 ){
     u32 flags = state.deltaFlags;
@@ -157,8 +157,8 @@ b8 NwbPhysicsIntegrateBodyVelocityState(
 }
 
 void NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(
-    in f32 customMaxAng,
-    in f32 h,
+    const f32 customMaxAng,
+    const f32 h,
     mut GpuPhysicsBodyState state
 ){
     const VectorSingle angVelPad = state.angularVelocityPad;
@@ -182,8 +182,8 @@ void NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(
 }
 
 void NwbPhysicsIntegrateBodyPositionValues(
-    in GpuPhysicsBodySim sim,
-    in f32 h,
+    const GpuPhysicsBodySim sim,
+    const f32 h,
     mut GpuPhysicsBodyState state
 ){
     const u32 flags = state.deltaFlags;
@@ -194,13 +194,13 @@ void NwbPhysicsIntegrateBodyPositionValues(
 }
 
 GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyValues(
-    in GpuPhysicsBodySim sim,
-    in GpuPhysicsBodyState state,
-    in f32 dt,
-    in u32 subStepCount,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in VectorSingle gravity
+    const GpuPhysicsBodySim sim,
+    const GpuPhysicsBodyState state,
+    const f32 dt,
+    const u32 subStepCount,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const VectorSingle gravity
 ){
     const VectorSingle angVelPad = state.angularVelocityPad;
     VectorSingle v = VectorSingle(state.linearVelocity, 0.0f);
@@ -221,12 +221,12 @@ GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyValues(
 }
 
 GpuPhysicsBodyOut NwbPhysicsFinalizeBodyStateToOut(
-    in GpuPhysicsBodySim sim,
-    in GpuPhysicsBodyState state,
-    in u32 subStepCount,
-    in f32 dt,
-    in f32 maxLinearVelocity,
-    in VectorSingle gravity
+    const GpuPhysicsBodySim sim,
+    const GpuPhysicsBodyState state,
+    const u32 subStepCount,
+    const f32 dt,
+    const f32 maxLinearVelocity,
+    const VectorSingle gravity
 ){
     if(subStepCount > 0u && dt > 0.0f){
         const f32 h = dt / cast<f32>(subStepCount);
@@ -245,8 +245,8 @@ GpuPhysicsBodyOut NwbPhysicsFinalizeBodyStateToOut(
 }
 
 void NwbPhysicsComputeShapeAabbValues(
-    in GpuPhysicsShapeProxy shapeProxy,
-    in GpuPhysicsBodyPose bodyPose,
+    const GpuPhysicsShapeProxy shapeProxy,
+    const GpuPhysicsBodyPose bodyPose,
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
@@ -363,12 +363,12 @@ void NwbPhysicsComputeShapeAabbValues(
 }
 
 void NwbPhysicsExportComputePatchRows(
-    in u32 exportMode,
-    in VectorSingle rot,
-    in VectorSingle origin,
-    in VectorSingle scalePad,
-    in f32 prevW1,
-    in f32 prevW2,
+    const u32 exportMode,
+    const VectorSingle rot,
+    const VectorSingle origin,
+    const VectorSingle scalePad,
+    const f32 prevW1,
+    const f32 prevW2,
     mut VectorSingle outRow0,
     mut VectorSingle outRow1,
     mut VectorSingle outRow2

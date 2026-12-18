@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Color ResolveUiSkinColor(in UiSkinPalette palette, in UiSkinColorRole role){
+Color ResolveUiSkinColor(const UiSkinPalette palette, const UiSkinColorRole role){
     const UiSkinColor value = palette.colors[cast<usize>(role)];
     Color out;
     out.r = value.r;
@@ -18,11 +18,11 @@ Color ResolveUiSkinColor(in UiSkinPalette palette, in UiSkinColorRole role){
     return out;
 }
 
-b8 SameTextureImageKey(in ImageSource first, in ImageSource second){
+b8 SameTextureImageKey(const ImageSource first, const ImageSource second){
     return first.identity() == second.identity() && first.generation() == second.generation();
 }
 
-b8 ValidUiTextureImageSource(in ImageSource source){
+b8 ValidUiTextureImageSource(const ImageSource source){
     if(source.generation() == 0u || !source.identity().valid())
         return false;
     return
@@ -35,18 +35,18 @@ b8 ValidUiTextureImageSource(in ImageSource source){
     ;
 }
 
-b8 SameSkinBindingKey<TUiSkin, TTexture>(in SkinBindingRecord<TUiSkin, TTexture> lhs, in SkinBindingRecord<TUiSkin, TTexture> rhs){
+b8 SameSkinBindingKey<TUiSkin, TTexture>(const SkinBindingRecord<TUiSkin, TTexture> lhs, const SkinBindingRecord<TUiSkin, TTexture> rhs){
     return lhs.skin == rhs.skin && lhs.texture == rhs.texture && lhs.generation == rhs.generation;
 }
 
-b8 SameSkinBinding<TUiSkin, TTexture>(in SkinBindingRecord<TUiSkin, TTexture> lhs, in SkinBindingRecord<TUiSkin, TTexture> rhs){
+b8 SameSkinBinding<TUiSkin, TTexture>(const SkinBindingRecord<TUiSkin, TTexture> lhs, const SkinBindingRecord<TUiSkin, TTexture> rhs){
     return SameSkinBindingKey(lhs, rhs)
         && lhs.atlasWidth == rhs.atlasWidth
         && lhs.atlasHeight == rhs.atlasHeight
         && lhs.referenceDensity == rhs.referenceDensity;
 }
 
-b8 IsValidDisplayMetricsForGpuSubmit(in DisplayMetrics display){
+b8 IsValidDisplayMetricsForGpuSubmit(const DisplayMetrics display){
     return
         IsFinite(VectorSingle(display.logicalWidth, display.logicalHeight, display.pixelScaleX, display.pixelScaleY))
         && display.logicalWidth > 0.0f && display.logicalHeight > 0.0f
@@ -54,7 +54,7 @@ b8 IsValidDisplayMetricsForGpuSubmit(in DisplayMetrics display){
     ;
 }
 
-b8 ValidSnapshotImageCounts(in usize glyphPageCount, in usize sdfPageCount, in usize textureImageCount){
+b8 ValidSnapshotImageCounts(const usize glyphPageCount, const usize sdfPageCount, const usize textureImageCount){
     return
         glyphPageCount <= s_PaintMaxImages
         && sdfPageCount <= s_PaintMaxImages
@@ -63,7 +63,7 @@ b8 ValidSnapshotImageCounts(in usize glyphPageCount, in usize sdfPageCount, in u
     ;
 }
 
-b8 IsValidPaintUvRect(in Rect uv){
+b8 IsValidPaintUvRect(const Rect uv){
     return
         IsFinite(VectorSingle(uv.x, uv.y, uv.width, uv.height))
         && uv.x >= 0.0f && uv.y >= 0.0f && uv.width > 0.0f && uv.height > 0.0f
@@ -71,7 +71,7 @@ b8 IsValidPaintUvRect(in Rect uv){
     ;
 }
 
-Insets MaxUiPadding(in Insets lhs, in Insets rhs){
+Insets MaxUiPadding(const Insets lhs, const Insets rhs){
     const VectorSingle first(lhs.left, lhs.top, lhs.right, lhs.bottom);
     const VectorSingle second(rhs.left, rhs.top, rhs.right, rhs.bottom);
     const VectorSingle maximum = Max(first, second);
@@ -83,7 +83,7 @@ Insets MaxUiPadding(in Insets lhs, in Insets rhs){
     return out;
 }
 
-Insets MaxUiPadding(in Insets lhs, in UiSkinInsets rhs){
+Insets MaxUiPadding(const Insets lhs, const UiSkinInsets rhs){
     Insets converted;
     converted.left = rhs.left;
     converted.top = rhs.top;
@@ -92,24 +92,24 @@ Insets MaxUiPadding(in Insets lhs, in UiSkinInsets rhs){
     return MaxUiPadding(lhs, converted);
 }
 
-VectorSingle LoadRect(in Rect rectangle){
+VectorSingle LoadRect(const Rect rectangle){
     return VectorSingle(rectangle.x, rectangle.y, rectangle.width, rectangle.height);
 }
 
-Rect StoreRect(in VectorSingle rectangle){
+Rect StoreRect(const VectorSingle rectangle){
     return Rect(rectangle.x, rectangle.y, rectangle.z, rectangle.w);
 }
 
-b8 HasVisibleUiRectIntersection(in Rect rectangle, in Rect clip){
+b8 HasVisibleUiRectIntersection(const Rect rectangle, const Rect clip){
     return HasVisibleRectIntersectionVec(LoadRect(rectangle), LoadRect(clip));
 }
 
-b8 UiRectIntersectionContainsPoint(in Rect rectangle, in Rect clip, in Point pointer){
+b8 UiRectIntersectionContainsPoint(const Rect rectangle, const Rect clip, const Point pointer){
     const VectorSingle visibleBounds = IntersectRectBoundsVec(LoadRect(rectangle), LoadRect(clip));
     return pointer.x >= visibleBounds.x && pointer.y >= visibleBounds.y && pointer.x < visibleBounds.z && pointer.y < visibleBounds.w;
 }
 
-Rect ResolveSkinRegionUv(in UiSkinRect pixels, in u32 atlasWidth, in u32 atlasHeight){
+Rect ResolveSkinRegionUv(const UiSkinRect pixels, const u32 atlasWidth, const u32 atlasHeight){
     const f32 width = cast<f32>(atlasWidth);
     const f32 height = cast<f32>(atlasHeight);
     const VectorSingle normalized = VectorSingle(cast<f32>(pixels.x), cast<f32>(pixels.y), cast<f32>(pixels.width), cast<f32>(pixels.height)) / VectorSingle(width, height, width, height);
@@ -122,10 +122,10 @@ Rect ResolveSkinRegionUv(in UiSkinRect pixels, in u32 atlasWidth, in u32 atlasHe
 }
 
 void ResolveNineSliceCoordinates(
-    in UiSkinRect pixels,
-    in UiSkinSliceInsets borders,
-    in Rect rectangle,
-    in f32 referenceDensity,
+    const UiSkinRect pixels,
+    const UiSkinSliceInsets borders,
+    const Rect rectangle,
+    const f32 referenceDensity,
     mut VectorSingle outX,
     mut VectorSingle outY,
     mut VectorSingle outU,
@@ -174,12 +174,12 @@ void ResolveNineSliceCoordinates(
 }
 
 b8 CanAdmitPaintImageBindingCounts(
-    in usize existingGlyphCount,
-    in usize existingSdfCount,
-    in usize existingTextureCount,
-    in usize addedGlyphs,
-    in usize addedSdf,
-    in usize addedTextures
+    const usize existingGlyphCount,
+    const usize existingSdfCount,
+    const usize existingTextureCount,
+    const usize addedGlyphs,
+    const usize addedSdf,
+    const usize addedTextures
 ){
     const usize existingCount = existingGlyphCount + existingSdfCount + existingTextureCount;
     return existingCount <= s_PaintMaxImages
@@ -190,21 +190,21 @@ PaintTransform2D PaintTransformIdentity(){
     return PaintTransform2D();
 }
 
-PaintTransform2D MakePaintTranslate(in f32 dx, in f32 dy){
+PaintTransform2D MakePaintTranslate(const f32 dx, const f32 dy){
     PaintTransform2D xf;
     xf.tx = dx;
     xf.ty = dy;
     return xf;
 }
 
-PaintTransform2D MakePaintScale(in f32 sx, in f32 sy){
+PaintTransform2D MakePaintScale(const f32 sx, const f32 sy){
     PaintTransform2D xf;
     xf.m00 = sx;
     xf.m11 = sy;
     return xf;
 }
 
-PaintTransform2D MakePaintRotate(in f32 radians){
+PaintTransform2D MakePaintRotate(const f32 radians){
     VectorSingle sVec(0.0f);
     VectorSingle cVec(0.0f);
     VectorSinCos(sVec, cVec, VectorSingle(radians));
@@ -218,7 +218,7 @@ PaintTransform2D MakePaintRotate(in f32 radians){
     return xf;
 }
 
-PaintTransform2D MultiplyPaintTransform(in PaintTransform2D a, in PaintTransform2D b){
+PaintTransform2D MultiplyPaintTransform(const PaintTransform2D a, const PaintTransform2D b){
     PaintTransform2D out;
     out.m00 = a.m00 * b.m00 + a.m01 * b.m10;
     out.m01 = a.m00 * b.m01 + a.m01 * b.m11;
@@ -229,25 +229,25 @@ PaintTransform2D MultiplyPaintTransform(in PaintTransform2D a, in PaintTransform
     return out;
 }
 
-Point ApplyPaintTransform(in PaintTransform2D xf, in Point p){
+Point ApplyPaintTransform(const PaintTransform2D xf, const Point p){
     return Point(xf.m00 * p.x + xf.m01 * p.y + xf.tx, xf.m10 * p.x + xf.m11 * p.y + xf.ty);
 }
 
-b8 IsIdentityPaintTransform(in PaintTransform2D xf){
+b8 IsIdentityPaintTransform(const PaintTransform2D xf){
     const VectorSingle delta0 = Abs(VectorSingle(xf.m00, xf.m01, xf.tx, xf.m10) - VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle delta1 = Abs(VectorSingle(xf.m11, xf.ty, 0.0f, 0.0f) - VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle tol(1.0e-6f);
     return Vector4LessOrEqual(delta0, tol) && Vector4LessOrEqual(delta1, tol);
 }
 
-f32 ResolvePaintTransformScale(in PaintTransform2D xf){
+f32 ResolvePaintTransformScale(const PaintTransform2D xf){
     const VectorSingle m0(xf.m00, xf.m01, 0.0f, 0.0f);
     const VectorSingle m1(xf.m10, xf.m11, 0.0f, 0.0f);
     const VectorSingle scales = Sqrt(m0 * m0 + m1 * m1);
     return 0.5f * (scales.x + scales.y);
 }
 
-b8 TryResolveUniformPaintTransformScale(in PaintTransform2D xf, mut f32 outScale){
+b8 TryResolveUniformPaintTransformScale(const PaintTransform2D xf, mut f32 outScale){
     const VectorSingle lhs(xf.m00, xf.m01, xf.m00, 0.0f);
     const VectorSingle rhs(xf.m00, xf.m01, xf.m01, 0.0f);
     const VectorSingle lhsY(xf.m10, xf.m11, xf.m10, 0.0f);
@@ -263,7 +263,7 @@ b8 TryResolveUniformPaintTransformScale(in PaintTransform2D xf, mut f32 outScale
     return IsFinite(resolvedVec) && outScale > 0.0f;
 }
 
-PaintGradient MakeLinearGradient(in Point start, in Point end, in Color startColor, in Color endColor){
+PaintGradient MakeLinearGradient(const Point start, const Point end, const Color startColor, const Color endColor){
     PaintGradient gradient;
     gradient.kind = PaintGradientKind::Linear;
     gradient.start = start;
@@ -273,7 +273,7 @@ PaintGradient MakeLinearGradient(in Point start, in Point end, in Color startCol
     return gradient;
 }
 
-PaintGradient MakeRadialGradient(in Point center, in f32 radius, in Color innerColor, in Color outerColor){
+PaintGradient MakeRadialGradient(const Point center, const f32 radius, const Color innerColor, const Color outerColor){
     PaintGradient gradient;
     gradient.kind = PaintGradientKind::Radial;
     gradient.start = center;
@@ -285,7 +285,7 @@ PaintGradient MakeRadialGradient(in Point center, in f32 radius, in Color innerC
     return gradient;
 }
 
-PaintGradient MakeConicGradient(in Point center, in f32 startAngleRadians, in Color startColor, in Color endColor){
+PaintGradient MakeConicGradient(const Point center, const f32 startAngleRadians, const Color startColor, const Color endColor){
     PaintGradient gradient;
     gradient.kind = PaintGradientKind::Conic;
     gradient.start = center;
@@ -295,7 +295,7 @@ PaintGradient MakeConicGradient(in Point center, in f32 startAngleRadians, in Co
     return gradient;
 }
 
-b8 IsValidPaintGradient(in PaintGradient gradient){
+b8 IsValidPaintGradient(const PaintGradient gradient){
     if(gradient.kind > PaintGradientKind::Conic || gradient.spread > PaintGradientSpread::Mirror)
         return false;
     if(!IsFinite(VectorSingle(gradient.start.x, gradient.start.y, gradient.end.x, gradient.end.y)))
@@ -307,7 +307,7 @@ b8 IsValidPaintGradient(in PaintGradient gradient){
     if(gradient.kind == PaintGradientKind::Radial && (gradient.startRadius < 0.0f || gradient.endRadius < 0.0f))
         return false;
     for(u32 i = 0u; i < gradient.stopCount; ++i){
-        in PaintGradientStop stop = gradient.stops[cast<usize>(i)];
+        const PaintGradientStop stop = gradient.stops[cast<usize>(i)];
         if(!IsFinite(VectorSingle(stop.offset)) || !IsFinite(VectorSingle(stop.color.r, stop.color.g, stop.color.b, stop.color.a)))
             return false;
         if(stop.color.a < 0.0f || stop.color.a > 1.0f)
@@ -316,7 +316,7 @@ b8 IsValidPaintGradient(in PaintGradient gradient){
     return true;
 }
 
-b8 IsValidPaintShadowStyle(in PaintShadowStyle style){
+b8 IsValidPaintShadowStyle(const PaintShadowStyle style){
     if(!IsFinite(VectorSingle(style.offset.x, style.offset.y, style.blurRadius, style.spread)))
         return false;
     if(style.blurRadius < 0.0f || style.blurRadius > s_PaintMaxBlurRadius)
@@ -326,7 +326,7 @@ b8 IsValidPaintShadowStyle(in PaintShadowStyle style){
     return style.color.a >= 0.0f && style.color.a <= 1.0f;
 }
 
-Color ApplyPaintOpacity(in Color color, in f32 opacity){
+Color ApplyPaintOpacity(const Color color, const f32 opacity){
     if(opacity >= 1.0f)
         return color;
     const f32 clamped = Clamp(opacity, 0.0f, 1.0f);

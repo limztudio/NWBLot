@@ -39,7 +39,7 @@ class UiEditCommandTests{
     public EditModel m_model = EditModel();
     private InputBindings m_bindings = InputBindings();
 
-    public EditCommandRequest translate(in i32 key, in b8 control, in b8 shift, in b8 alt, in b8 repeat){
+    public EditCommandRequest translate(const i32 key, const b8 control, const b8 shift, const b8 alt, const b8 repeat){
         i32 modifiers = 0;
         if(control)
             modifiers |= cast<i32>(InputModifier::Control);
@@ -56,7 +56,7 @@ class UiEditGraphemeTests{
     public EditModel m_model = EditModel();
 
     [owner_result]
-    public Expected<EditBoundaryVector> buildBoundaries(in StringView text, in b8 singleLine){
+    public Expected<EditBoundaryVector> buildBoundaries(const StringView text, const b8 singleLine){
         return BuildEditGraphemeBoundaries(text, singleLine);
     }
 
@@ -68,7 +68,7 @@ class UiEditGraphemeTests{
 class UiEditHistoryTests{
     public EditModel m_model = EditModel();
 
-    public b8 replaceSelectionWithNormalizedMultiline(mut EditModel model, in StringView rawText){
+    public b8 replaceSelectionWithNormalizedMultiline(mut EditModel model, const StringView rawText){
         const auto normalized = NormalizeMultilineText(rawText, model.limits().maxBytes);
         return normalized.has_value() && model.replaceSelection(normalized.value());
     }
@@ -92,7 +92,7 @@ class UiEditSeamMergeCase{
     public usize lostBoundary = 0u;
 }
 
-UiEditSeamMergeCase MakeUiEditSeamMergeCase(in StringView inText, in usize inAnchor, in usize inCaret, in usize inBefore, in usize inAfter, in StringView inMerged, in usize inLostBoundary){
+UiEditSeamMergeCase MakeUiEditSeamMergeCase(const StringView inText, const usize inAnchor, const usize inCaret, const usize inBefore, const usize inAfter, const StringView inMerged, const usize inLostBoundary){
     UiEditSeamMergeCase result = UiEditSeamMergeCase();
     result.text = inText;
     result.anchor = inAnchor;
@@ -108,7 +108,7 @@ UiEditSeamMergeCase MakeUiEditSeamMergeCase(in StringView inText, in usize inAnc
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditCommandRequest MakeUiEditCommandRequest(in EditCommand command, in b8 extend, in b8 repeat){
+EditCommandRequest MakeUiEditCommandRequest(const EditCommand command, const b8 extend, const b8 repeat){
     EditCommandRequest request = EditCommandRequest();
     request.command = command;
     request.extend = extend;
@@ -116,14 +116,14 @@ EditCommandRequest MakeUiEditCommandRequest(in EditCommand command, in b8 extend
     return request;
 }
 
-InputKeyBinding MakeUiEditKeyChord(in i32 key, in i32 modifiers){
+InputKeyBinding MakeUiEditKeyChord(const i32 key, const i32 modifiers){
     InputKeyBinding binding = InputKeyBinding();
     binding.key = key;
     binding.modifiers = modifiers;
     return binding;
 }
 
-b8 SeedUiEditSurroundingHistoryAndPreedit(in StringView text, in usize anchor, in usize caret, mut EditModel model){
+b8 SeedUiEditSurroundingHistoryAndPreedit(const StringView text, const usize anchor, const usize caret, mut EditModel model){
     if(text.empty())
         return false;
     return
@@ -135,7 +135,7 @@ b8 SeedUiEditSurroundingHistoryAndPreedit(in StringView text, in usize anchor, i
     ;
 }
 
-void ExpectUiEditRetainedHistory(in StringView text, mut EditModel model){
+void ExpectUiEditRetainedHistory(const StringView text, mut EditModel model){
     EXPECT_TRUE(model.canUndo());
     EXPECT_TRUE(model.canRedo());
     model.cancelComposition();
@@ -177,7 +177,7 @@ void VerifyUiEditCommandTests_AlternateClipboardChordsRejectAmbiguousModifiersRe
     requests[0u] = copy;
     requests[1u] = paste;
     requests[2u] = cut;
-    for(in EditCommandRequest request : requests)
+    for(const EditCommandRequest request : requests)
         EXPECT_EQ(ApplyEditCommand(self.m_model, request, false).clipboard, EditClipboardAction::None);
     EXPECT_EQ(self.m_model.text(), "selected");
 }
@@ -196,7 +196,7 @@ void VerifyUiEditCommandTests_NonEditingMalformedAndUnrelatedIntentsCannotMutate
     rejected[5u] = MakeUiCommandIntent(InputCommand::Activate, false, true);
     rejected[6u] = MakeUiCommandIntent(InputCommand::ContextMenu, false, true);
     rejected[7u] = MakeUiCommandIntent(cast<InputCommand>(255u), true, true);
-    for(in InputCommandIntent intent : rejected){
+    for(const InputCommandIntent intent : rejected){
         const EditCommandResult result = ApplyEditCommand(self.m_model, TranslateEditCommand(intent, false, EditTextMode::SingleLine), false);
         EXPECT_FALSE(result.handled);
         EXPECT_EQ(result.clipboard, EditClipboardAction::None);
@@ -225,7 +225,7 @@ void VerifyUiEditCommandTests_ReadOnlyConsumesMutationsAndAllowsSelectionAndCopy
     mutations[5u] = EditCommand::Paste;
     mutations[6u] = EditCommand::Undo;
     mutations[7u] = EditCommand::Redo;
-    for(in EditCommand command : mutations){
+    for(const EditCommand command : mutations){
         const EditCommandResult result = ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(command, false, false), true);
         EXPECT_TRUE(result.handled);
         EXPECT_FALSE(result.textChanged);
@@ -247,7 +247,7 @@ void VerifyUiEditCommandTests_RepeatsEditTextButNeverDuplicateClipboardSubmitOrC
     oneShot[3u] = EditCommand::SelectAll;
     oneShot[4u] = EditCommand::Submit;
     oneShot[5u] = EditCommand::Cancel;
-    for(in EditCommand command : oneShot){
+    for(const EditCommand command : oneShot){
         const EditCommandResult result = ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(command, false, true), false);
         EXPECT_TRUE(result.handled);
         EXPECT_FALSE(result.submitted);
@@ -556,7 +556,7 @@ void VerifyUiEditModelTests_InvalidUtf8AndMultilineValuesPreserveAllCommittedSta
     invalid[6u] = "\xE2\x80\xA8";
     invalid[7u] = "\xE2\x80\xA9";
     invalid[8u] = StringView("a\0b", 3u);
-    for(in StringView value : invalid){
+    for(const StringView value : invalid){
         EXPECT_FALSE(self.m_model.setText(value));
         EXPECT_FALSE(self.m_model.replaceSelection(value));
         EXPECT_EQ(self.m_model.text(), "abc");
@@ -638,7 +638,7 @@ void VerifyUiEditNavigationStateTests_NonfiniteColumnsRejectWithoutRetiringAccep
     invalid[0u] = bit_cast<f32>(0x7f800000u);
     invalid[1u] = bit_cast<f32>(0xff800000u);
     invalid[2u] = bit_cast<f32>(0x7fc00000u);
-    for(in f32 value : invalid){
+    for(const f32 value : invalid){
         EXPECT_FALSE(state.setPreferredX(value));
         EXPECT_TRUE(state.matches(accepted));
     }
@@ -675,7 +675,7 @@ void VerifyUiEditNavigationStateTests_OsModifiersAndUnrelatedIntentsRejectNaviga
     chords[5u] = MakeUiEditKeyChord(Key::Enter, 0);
     chords[6u] = MakeUiEditKeyChord(Key::Left, 0);
     chords[7u] = MakeUiEditKeyChord(cast<i32>(Key::Menu) + 1, 0);
-    for(in InputKeyBinding chord : chords)
+    for(const InputKeyBinding chord : chords)
         EXPECT_FALSE(TryTranslateEditNavigation(bindings.resolve(chord.key, chord.modifiers)).has_value());
 
     Array<InputCommandIntent, 6u> rejected = Array<InputCommandIntent, 6u>();
@@ -685,7 +685,7 @@ void VerifyUiEditNavigationStateTests_OsModifiersAndUnrelatedIntentsRejectNaviga
     rejected[3u] = MakeUiCommandIntent(InputCommand::PageDown, true, false);
     rejected[4u] = MakeUiCommandIntent(InputCommand::FocusNext, false, true);
     rejected[5u] = MakeUiCommandIntent(cast<InputCommand>(255u), true, true);
-    for(in InputCommandIntent intent : rejected)
+    for(const InputCommandIntent intent : rejected)
         EXPECT_FALSE(TryTranslateEditNavigation(intent).has_value());
 }
 
@@ -717,7 +717,7 @@ void VerifyUiSingleLineText_RejectsMalformedUtf8NulAndUnrenderableAsciiControlsA
     invalid[4u] = "x\x1By";
     invalid[5u] = "\x7F";
     invalid[6u] = StringView("a\0b", 3u);
-    for(in StringView value : invalid){
+    for(const StringView value : invalid){
         const Expected<String, EditTextStatus> result = NormalizeSingleLineText(value, 64u);
         ASSERT_FALSE(result.has_value());
         EXPECT_EQ(result.error(), EditTextStatus::InvalidText);
@@ -782,7 +782,7 @@ void VerifyUiEditSurroundingSelectionTests_CandidateSeamMergesRejectEitherEndpoi
     Array<UiEditSeamMergeCase, 2u> cases = Array<UiEditSeamMergeCase, 2u>();
     cases[0u] = MakeUiEditSeamMergeCase("\xF0\x9F\x87\xA6x\xF0\x9F\x87\xA7z", 5u, 9u, 1u, 0u, "\xF0\x9F\x87\xA6\xF0\x9F\x87\xA7z", 4u);
     cases[1u] = MakeUiEditSeamMergeCase("z\xF0\x9F\x87\xA6x\xF0\x9F\x87\xA7q", 1u, 5u, 0u, 1u, "z\xF0\x9F\x87\xA6\xF0\x9F\x87\xA7q", 5u);
-    for(in UiEditSeamMergeCase value : cases){
+    for(const UiEditSeamMergeCase value : cases){
         EditModel model = EditModel();
         ASSERT_TRUE(SeedUiEditSurroundingHistoryAndPreedit(value.text, value.anchor, value.caret, model));
         const MultilineSnapshot before = MultilineSnapshot(model);
@@ -805,7 +805,7 @@ void VerifyFloatModelTests_ExponentDraftStaysUncommittedUntilCompleteSubmit(mut 
     Array<StringView, 2u> drafts = Array<StringView, 2u>();
     drafts[0u] = "1.25e";
     drafts[1u] = "1.25e-";
-    for(in StringView text : drafts){
+    for(const StringView text : drafts){
         ASSERT_TRUE(self.m_model.setDraft(text));
         EXPECT_EQ(self.m_model.status(), NumericParseStatus::Incomplete);
         ExpectNumericEditRejected(self.m_model.submit(), false);
@@ -863,7 +863,7 @@ void VerifyFloatModelTests_OverflowUnderflowAndNonfiniteSpellingsNeverClamp(mut 
     drafts[3u] = "-inf";
     drafts[4u] = "x";
     drafts[5u] = "-";
-    for(in StringView text : drafts){
+    for(const StringView text : drafts){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         ASSERT_TRUE(self.m_model.setDraft(text));
         ExpectNumericEditRejected(self.m_model.submit(bounds), false);
@@ -886,7 +886,7 @@ void VerifyFloatModelTests_NonfiniteExternalAssignmentsPreserveEveryExistingDraf
     values[0u] = bit_cast<f64>(0x7FF0000000000000ull);
     values[1u] = -bit_cast<f64>(0x7FF0000000000000ull);
     values[2u] = bit_cast<f64>(0x7FF8000000000000ull);
-    for(in f64 value : values){
+    for(const f64 value : values){
         EXPECT_FALSE(self.m_model.setValue(value));
         EXPECT_EQ(self.m_model.revision(), epoch);
         EXPECT_EQ(self.m_model.value(), 1.25);
@@ -905,7 +905,7 @@ void VerifyFloatModelTests_ExtremeSubnormalAndAdjacentUlpValuesRoundtripWithExac
     patterns[6u] = 0x4340000000000001u;
     patterns[7u] = 0x7fefffffffffffffu;
     patterns[8u] = 0xffefffffffffffffu;
-    for(in u64 bits : patterns){
+    for(const u64 bits : patterns){
         const ScopedTestTrace trace = ScopedTestTrace(bits);
         ASSERT_TRUE(self.m_model.setValue(bit_cast<f64>(bits)));
         ASSERT_TRUE(self.m_model.submit().committed);

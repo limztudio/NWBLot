@@ -19,7 +19,7 @@ enum<u8> ArticulationGeomType{
     kCount = 7u
 }
 
-type ArticulationMeshGeomResolverCallback = Func<64u, b8(in ArticulationImportedGeom, mut MeshShape, mut HullShape, mut b8)>;
+type ArticulationMeshGeomResolverCallback = Func<64u, b8(const ArticulationImportedGeom, mut MeshShape, mut HullShape, mut b8)>;
 
 class ArticulationImportedGeom{
     public u32 linkIndex = 0u;
@@ -45,23 +45,23 @@ class ArticulationImportResult{
     public Vector<ArticulationLoopConstraint> loopConstraints;
 }
 
-VectorSingle QuatFromUrdfRpy(in f32 roll, in f32 pitch, in f32 yaw){
+VectorSingle QuatFromUrdfRpy(const f32 roll, const f32 pitch, const f32 yaw){
     const VectorSingle qX = QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), roll);
     const VectorSingle qY = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pitch);
     const VectorSingle qZ = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), yaw);
     return SafeNormalizeQuat(QuaternionMultiply(qZ, QuaternionMultiply(qY, qX)));
 }
 
-SymMat3 RotateSymInertiaTensor(in SymMat3 rawI, in VectorSingle rotQ){
+SymMat3 RotateSymInertiaTensor(const SymMat3 rawI, const VectorSingle rotQ){
     const MatrixSingle rMat = MatrixRotationQuaternion(SafeNormalizeQuat(rotQ));
     const MatrixSingle iWorld = Matrix3Mul(Matrix3Mul(rMat, Matrix3FromSymMat3(rawI)), Matrix3Transpose(rMat));
     return SymMat3FromMatrix3(iWorld);
 }
 
 b8 BuildArticulationFromSkeleton(
-    in Span<ArticulationSkeletonJointInput> joints,
-    in Transform3D rootTransform,
-    in b8 isFixedBase,
+    const Span<ArticulationSkeletonJointInput> joints,
+    const Transform3D rootTransform,
+    const b8 isFixedBase,
     mut Articulation outArticulation
 ){
     const usize n = joints.size();
@@ -71,7 +71,7 @@ b8 BuildArticulationFromSkeleton(
     Vector<ArticulationLinkDef> rawLinks;
     rawLinks.resize(n);
     for(usize i = 0u; i < n; ++i){
-        in ArticulationSkeletonJointInput ji = joints[i];
+        const ArticulationSkeletonJointInput ji = joints[i];
         if(ji.parentIndex != s_NullIndex && (ji.parentIndex >= cast<u32>(n) || ji.parentIndex == cast<u32>(i)))
             return false;
         const MatrixSingle m(ji.localBindPose);

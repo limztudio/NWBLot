@@ -9,10 +9,10 @@
 
 
 Expected<b8, CsgDeformViabilityReason> ClipCsgDeformWallShell(
-    in CsgDeformShape shape,
-    in f32 boundaryEpsilon,
-    in u32 registryParameterByteSize,
-    in Optional<Func<Expected<f32>(in VectorSingle, in CsgShapeInlineParameters)>> registryDistanceCallback,
+    const CsgDeformShape shape,
+    const f32 boundaryEpsilon,
+    const u32 registryParameterByteSize,
+    const Optional<Func<Expected<f32>(const VectorSingle, const CsgShapeInlineParameters)>> registryDistanceCallback,
     mut HashMap<u64, u32> edgeSplits,
     mut Vector<CsgDeformTriangle> scratchKept,
     mut Vector<f32> scratchDistances,

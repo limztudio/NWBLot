@@ -37,7 +37,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 ok = false;
             }
             else if(cap.mode == ParamPassingMode::Mut && m_checker.isThisConstInScope(method, scope)){
-                m_checker.reportError(errors, cap.span, "cannot capture 'this' as 'mut' inside a 'const' method or 'in this' lambda");
+                m_checker.reportError(errors, cap.span, "cannot capture 'this' as 'mut' inside a 'const' method or 'const this' lambda");
                 ok = false;
             }
             if(ownerClass){
@@ -66,7 +66,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             ScopedVarInfo thisCapVar;
             thisCapVar.name = cap.name;
             thisCapVar.mode = cap.mode;
-            thisCapVar.isConst = (cap.mode == ParamPassingMode::In);
+            thisCapVar.isConst = (cap.mode == ParamPassingMode::Const);
             thisCapVar.isParam = true;
             lambdaScope.push_back(thisCapVar);
             continue;
@@ -76,14 +76,14 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         cap.resolvedDecl = outer ? outer->declStmt : globalConst;
         cap.isGlobalConstant = (globalConst != nullptr);
         cap.capturedType = outer ? outer->type : (globalConst ? globalConst->varType : nullptr);
-        cap.capturedSourceIsConst = (outer && (outer->isConst || outer->mode == ParamPassingMode::In)) || (globalConst != nullptr);
+        cap.capturedSourceIsConst = (outer && (outer->isConst || outer->mode == ParamPassingMode::Const)) || (globalConst != nullptr);
         cap.isNotNullLocal = outer && ((!outer->isParam && outer->mode != ParamPassingMode::None) || m_checker.m_symbols.resolveRefMode(outer->type) != ParamPassingMode::None);
         if(!outer && !globalConst){
             m_checker.reportError(errors, cap.span, "unknown variable in lambda capture list");
             ok = false;
         }
-        if(outer && cap.mode == ParamPassingMode::Mut && (outer->mode == ParamPassingMode::In || outer->isConst)){
-            m_checker.reportError(errors, cap.span, "cannot capture 'in' or 'const' variable as 'mut' in lambda");
+        if(outer && cap.mode == ParamPassingMode::Mut && (outer->mode == ParamPassingMode::Const || outer->isConst)){
+            m_checker.reportError(errors, cap.span, "cannot capture 'const' variable as 'mut' in lambda");
             ok = false;
         }
         else if(globalConst && cap.mode == ParamPassingMode::Mut){
@@ -105,7 +105,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         capVar.type = outer ? outer->type : (globalConst ? globalConst->varType : nullptr);
         capVar.inferredTypeName = outer ? outer->inferredTypeName : MStringView{};
         capVar.mode = cap.mode;
-        capVar.isConst = (cap.mode == ParamPassingMode::In) || (globalConst != nullptr);
+        capVar.isConst = (cap.mode == ParamPassingMode::Const) || (globalConst != nullptr);
         capVar.isParam = true;
         capVar.declaredParallelDepth = outer ? outer->declaredParallelDepth : 0u;
         lambdaScope.push_back(capVar);
@@ -127,7 +127,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         paramVar.name = p.name;
         paramVar.type = p.type;
         paramVar.mode = p.mode;
-        paramVar.isConst = (p.mode == ParamPassingMode::In);
+        paramVar.isConst = (p.mode == ParamPassingMode::Const);
         paramVar.isParam = true;
         lambdaScope.push_back(paramVar);
     }

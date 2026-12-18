@@ -23,7 +23,7 @@ class CausticsResolveStageNaming{
         this.label = "";
         this.warnText = "";
     }
-    public CausticsResolveStageNaming(in Name identity, in StringView label, in StringView warnText){
+    public CausticsResolveStageNaming(const Name identity, const StringView label, const StringView warnText){
         this.identity = identity;
         this.label = label;
         this.warnText = warnText;
@@ -67,8 +67,8 @@ class CausticsResolveChainNaming{
 
 class CausticsStagePrefixInputs{
     public mut DeferredFrameTargets targets;
-    public in MeshViewBufferSnapshot meshViewSnapshot;
-    public in b8 shadowPreparationReady;
+    public const MeshViewBufferSnapshot meshViewSnapshot;
+    public const b8 shadowPreparationReady;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> photonTiming;
     public Span<GpuTaskId> initialDependencies;
@@ -80,8 +80,8 @@ class CausticsStagePrefixInputs{
     public b8 allowAsyncCompute = false;
 
     public CausticsStagePrefixInputs(
-        in MeshViewBufferSnapshot meshViewSnapshot,
-        in borrow b8 shadowPreparationReady,
+        const MeshViewBufferSnapshot meshViewSnapshot,
+        const borrow b8 shadowPreparationReady,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> photonTiming
@@ -136,12 +136,12 @@ class CausticsResolveChainBuilder : NoCopy{
         this.m_graph = graph;
         this.m_raytracingSystem = system;
     }
-    public Expected<CausticsStageTargets> importStageTargets(in DeferredFrameTargets targets, in b8 hardwareCaustics);
-    public Expected<CausticsStagePrefixResult> declarePrefixTasks(in CausticsStagePrefixInputs inputs);
-    public Expected<CausticsGeometryAndResolveResult> declareGeometryAndResolve(in CausticsGeometryAndResolveInputs inputs);
-    public Expected<CausticsResolveChainResult> declare(in CausticsResolveChainInputs inputs, in CausticsResolveChainNaming naming);
-    public Expected<CausticsResolveChainResult> declareHardware(in CausticsResolveChainInputs inputs);
-    public Expected<CausticsResolveChainResult> declareSoftware(in CausticsResolveChainInputs inputs);
+    public Expected<CausticsStageTargets> importStageTargets(const DeferredFrameTargets targets, const b8 hardwareCaustics);
+    public Expected<CausticsStagePrefixResult> declarePrefixTasks(const CausticsStagePrefixInputs inputs);
+    public Expected<CausticsGeometryAndResolveResult> declareGeometryAndResolve(const CausticsGeometryAndResolveInputs inputs);
+    public Expected<CausticsResolveChainResult> declare(const CausticsResolveChainInputs inputs, const CausticsResolveChainNaming naming);
+    public Expected<CausticsResolveChainResult> declareHardware(const CausticsResolveChainInputs inputs);
+    public Expected<CausticsResolveChainResult> declareSoftware(const CausticsResolveChainInputs inputs);
 }
 
 class CausticPipelineSet : NoCopy{
@@ -156,7 +156,7 @@ class CausticPipelineSet : NoCopy{
         mut RendererShaderSystem shaderSystem,
         mut GpuKernelPipelineCache kernelPipelineCache,
         mut RtCausticState caustic,
-        in b8 hasCsg
+        const b8 hasCsg
     ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;

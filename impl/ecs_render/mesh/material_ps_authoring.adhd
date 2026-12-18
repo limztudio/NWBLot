@@ -12,7 +12,7 @@
 
 [gpu_pipeline]
 class NwbMaterialGBufferPipeline<TProvider : INwbMaterialSurfaceProvider>{
-    public NwbMeshGBufferOutput fragment(in NwbMeshPixelInput input, in NwbMeshDrawPushConstants push){
+    public NwbMeshGBufferOutput fragment(const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){
         const TProvider provider = TProvider();
         return NwbMeshRunGBufferPixel<TProvider>(provider, input, push);
     }

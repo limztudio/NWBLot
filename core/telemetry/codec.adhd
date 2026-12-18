@@ -54,10 +54,10 @@ extern class EncodedStreamHeader{
 
 
 [cpp_name("::NWB::Core::Telemetry::EncodeEvent")]
-extern b8 EncodeEvent(in auto a0, mut auto a1);
+extern b8 EncodeEvent(const auto a0, mut auto a1);
 
 [cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
-extern b8 EncodeEventStream(in auto a0, mut auto a1);
+extern b8 EncodeEventStream(const auto a0, mut auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -74,7 +74,7 @@ extern const u32 s_StreamMagic;
 
 
 [cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
-extern b8 EncodeEventStream(in EventView events, mut TelemetryBytes output);
+extern b8 EncodeEventStream(const EventView events, mut TelemetryBytes output);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

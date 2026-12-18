@@ -9,19 +9,19 @@
 
 
 void NwbPhysicsBroadphaseEmitAabbRange(
-    in u32 startB,
-    in u32 endB,
-    in u32 idxA,
-    in u32 bodyA,
-    in VectorSingle minA,
-    in VectorSingle maxA,
-    in u32x4u metaA,
-    in u32x4u filterA,
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 nonCollideMask,
-    in u32 maxPairs,
+    const u32 startB,
+    const u32 endB,
+    const u32 idxA,
+    const u32 bodyA,
+    const VectorSingle minA,
+    const VectorSingle maxA,
+    const u32x4u metaA,
+    const u32x4u filterA,
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 nonCollideMask,
+    const u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters
@@ -60,7 +60,7 @@ void BroadphaseGridClearKernel(
 void BroadphaseFinalizeIndirectKernel(
     mut GpuRWRawBuffer counters,
     out GpuBuffer<u32> indirectArgs,
-    in u32 maxPairs
+    const u32 maxPairs
 ){
     const u32 tid = GpuIndex();
     if(tid != 0u)
@@ -104,9 +104,9 @@ void BroadphaseFinalizeIndirectKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseFinalizeLargeIndirectKernel(
-    in GpuBuffer<u32> largeList,
-    in u32 totalShapeCount,
-    in u32 awakeShapeCount,
+    const GpuBuffer<u32> largeList,
+    const u32 totalShapeCount,
+    const u32 awakeShapeCount,
     out GpuBuffer<u32> indirectArgs
 ){
     const u32 tid = GpuIndex();
@@ -125,10 +125,10 @@ void BroadphaseGridInsertKernel(
     mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     mut GpuBuffer<u32> grid,
     mut GpuBuffer<u32> largeList,
-    in u32 totalShapeCount,
-    in u32 awakeShapeOffset,
-    in u32 gridTableSize,
-    in f32 invCellSize
+    const u32 totalShapeCount,
+    const u32 awakeShapeOffset,
+    const u32 gridTableSize,
+    const f32 invCellSize
 ){
     const u32 tid = GpuIndex();
     const GpuPhysicsShapeAabb aabb = shapeAabbs[tid];
@@ -248,18 +248,18 @@ void BroadphaseGridInsertKernel(
 class BroadphaseGridEmitPairsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-        in GpuBuffer<u32> grid,
-        in GpuBuffer<u32> largeList,
-        in GpuBuffer<u32> nonCollideTable,
-        in u32 awakeShapeCount,
-        in u32 awakeShapeOffset,
-        in u32 totalShapeCount,
-        in u32 gridTableSize,
-        in f32 invCellSize,
-        in u32 nonCollideHashMask,
-        in u32 maxPairs,
+        const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+        const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        const GpuBuffer<u32> grid,
+        const GpuBuffer<u32> largeList,
+        const GpuBuffer<u32> nonCollideTable,
+        const u32 awakeShapeCount,
+        const u32 awakeShapeOffset,
+        const u32 totalShapeCount,
+        const u32 gridTableSize,
+        const f32 invCellSize,
+        const u32 nonCollideHashMask,
+        const u32 maxPairs,
         mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
         mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
         mut GpuRWRawBuffer counters
@@ -403,15 +403,15 @@ class BroadphaseGridEmitPairsPipeline{
 class BroadphaseGridEmitLargePairsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-        in GpuBuffer<u32> largeList,
-        in GpuBuffer<u32> nonCollideTable,
-        in u32 awakeShapeCount,
-        in u32 awakeShapeOffset,
-        in u32 totalShapeCount,
-        in u32 nonCollideHashMask,
-        in u32 maxPairs,
+        const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+        const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        const GpuBuffer<u32> largeList,
+        const GpuBuffer<u32> nonCollideTable,
+        const u32 awakeShapeCount,
+        const u32 awakeShapeOffset,
+        const u32 totalShapeCount,
+        const u32 nonCollideHashMask,
+        const u32 maxPairs,
         mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
         mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
         mut GpuRWRawBuffer counters
@@ -490,13 +490,13 @@ class BroadphaseGridEmitLargePairsPipeline{
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseEmitPairsKernel(
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 awakeShapeOffset,
-    in u32 totalShapeCount,
-    in u32 nonCollideHashMask,
-    in u32 maxPairs,
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 awakeShapeOffset,
+    const u32 totalShapeCount,
+    const u32 nonCollideHashMask,
+    const u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters

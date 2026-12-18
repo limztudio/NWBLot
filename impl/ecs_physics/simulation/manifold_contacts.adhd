@@ -29,7 +29,7 @@ class ManifoldPoint{
         return this.anchorANormalImpulse.w;
     }
 
-    public void setNormalImpulse(in f32 v){
+    public void setNormalImpulse(const f32 v){
         this.anchorANormalImpulse.w = v;
     }
 
@@ -41,7 +41,7 @@ class ManifoldPoint{
         return this.anchorBTotalImpulse.w;
     }
 
-    public void setTotalNormalImpulse(in f32 v){
+    public void setTotalNormalImpulse(const f32 v){
         this.anchorBTotalImpulse.w = v;
     }
 }
@@ -72,7 +72,7 @@ class Manifold{
         return VectorSingle(this.normalTwist, 0.0f);
     }
 
-    public void setNormal(in VectorSingle n){
+    public void setNormal(const VectorSingle n){
         this.normalTwist = f32x4(n.x, n.y, n.z, this.normalTwist.w);
     }
 
@@ -80,7 +80,7 @@ class Manifold{
         return this.normalTwist.w;
     }
 
-    public void setTwistImpulse(in f32 v){
+    public void setTwistImpulse(const f32 v){
         this.normalTwist.w = v;
     }
 
@@ -88,7 +88,7 @@ class Manifold{
         return VectorSingle(this.rollingImpulseMeta, 0.0f);
     }
 
-    public void setRollingImpulse(in VectorSingle v){
+    public void setRollingImpulse(const VectorSingle v){
         this.rollingImpulseMeta = f32x3_u32(v, this.rollingImpulseMeta.w);
     }
 
@@ -96,11 +96,11 @@ class Manifold{
         return this.rollingImpulseMeta.w & 0xffu;
     }
 
-    public void setPointCount(in u32 c){
+    public void setPointCount(const u32 c){
         this.rollingImpulseMeta.w = (this.rollingImpulseMeta.w & ~0xffu) | (c & 0xffu);
     }
 
-    public u32 pointId(in u32 index)const{
+    public u32 pointId(const u32 index)const{
         if(index == 0u)
             return this.pointIds.x;
         if(index == 1u)
@@ -110,7 +110,7 @@ class Manifold{
         return this.pointIds.w;
     }
 
-    public void setPointId(in u32 index, in u32 id){
+    public void setPointId(const u32 index, const u32 id){
         if(index == 0u)
             this.pointIds.x = id;
         else if(index == 1u)
@@ -121,12 +121,12 @@ class Manifold{
             this.pointIds.w = id;
     }
 
-    public b8 isPersisted(in u32 index)const{
+    public b8 isPersisted(const u32 index)const{
         const u32 bit = 1u << (8u + index);
         return (this.rollingImpulseMeta.w & bit) != 0u;
     }
 
-    public void setPersisted(in u32 index, in b8 p){
+    public void setPersisted(const u32 index, const b8 p){
         const u32 bit = 1u << (8u + index);
         if(p)
             this.rollingImpulseMeta.w |= bit;
@@ -169,12 +169,12 @@ class MeshContactCandidate{
 
 void SetManifoldPoint(
     mut Manifold m,
-    in u32 index,
-    in VectorSingle pt,
-    in VectorSingle aA,
-    in VectorSingle aB,
-    in f32 sep,
-    in u32 id
+    const u32 index,
+    const VectorSingle pt,
+    const VectorSingle aA,
+    const VectorSingle aB,
+    const f32 sep,
+    const u32 id
 ){
     m.points[index].pointSeparation = f32x4(pt, sep);
     m.points[index].anchorANormalImpulse = f32x4(aA, 0.0f);
@@ -182,16 +182,16 @@ void SetManifoldPoint(
     m.setPointId(index, id);
 }
 
-u32 MakeFeatureId(in u8 owner1, in u8 index1, in u8 owner2, in u8 index2){
+u32 MakeFeatureId(const u8 owner1, const u8 index1, const u8 owner2, const u8 index2){
     return NwbPhysicsMakeFeatureId(cast<u32>(owner1), cast<u32>(index1), cast<u32>(owner2), cast<u32>(index2));
 }
 
 
 void ClosestPointsBetweenSegments(
-    in VectorSingle p1,
-    in VectorSingle q1,
-    in VectorSingle p2,
-    in VectorSingle q2,
+    const VectorSingle p1,
+    const VectorSingle q1,
+    const VectorSingle p2,
+    const VectorSingle q2,
     mut f32 outS,
     mut f32 outT,
     mut VectorSingle outC1,
@@ -201,13 +201,13 @@ void ClosestPointsBetweenSegments(
 }
 
 Manifold PopulateManifoldFromPrimitiveResult(
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in VectorSingle normal,
-    in u32 count,
-    in Array<f32x4, 4u> worldASep,
-    in Array<f32x4, 4u> worldB,
-    in Array<u32, 4u> features
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const VectorSingle normal,
+    const u32 count,
+    const Array<f32x4, 4u> worldASep,
+    const Array<f32x4, 4u> worldB,
+    const Array<u32, 4u> features
 ){
     Manifold m;
     if(count == 0u)
@@ -224,13 +224,13 @@ Manifold PopulateManifoldFromPrimitiveResult(
 }
 
 Manifold CollideSpheres(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SphereShape sphereB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SphereShape sphereB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
     const VectorSingle pB = TransformPointValues(posB, rotB, sphereB.center());
@@ -245,13 +245,13 @@ Manifold CollideSpheres(
 }
 
 Manifold CollideSphereAndCapsule(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in CapsuleShape capsuleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const CapsuleShape capsuleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
     const VectorSingle b1 = TransformPointValues(posB, rotB, capsuleB.center1());
@@ -267,13 +267,13 @@ Manifold CollideSphereAndCapsule(
 }
 
 Manifold CollideCapsules(
-    in CapsuleShape capsuleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in CapsuleShape capsuleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const CapsuleShape capsuleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const CapsuleShape capsuleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     const VectorSingle a1 = TransformPointValues(posA, rotA, capsuleA.center1());
     const VectorSingle a2 = TransformPointValues(posA, rotA, capsuleA.center2Vec());
@@ -290,13 +290,13 @@ Manifold CollideCapsules(
 }
 
 Manifold CollideSphereAndHull(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HullShape hullB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HullShape hullB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     Manifold m;
     if(hullB.facePlanes.empty())
@@ -373,25 +373,25 @@ Manifold CollideSphereAndHull(
 }
 
 b8 TryClipSegmentAgainstHullFace(
-    in VectorSingle posA,
-    in HullShape hullB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle l1,
-    in VectorSingle l2,
-    in usize bestFace,
-    in f32 capR,
-    in f32 totalR,
-    in f32 maxDistance,
+    const VectorSingle posA,
+    const HullShape hullB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle l1,
+    const VectorSingle l2,
+    const usize bestFace,
+    const f32 capR,
+    const f32 totalR,
+    const f32 maxDistance,
     mut Manifold outM
 ){
     const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
     VectorSingle clip0 = l1;
     VectorSingle clip1 = l2;
-    in HullFaceTopology faceTopo = hullB.faceTopologies[bestFace];
+    const HullFaceTopology faceTopo = hullB.faceTopologies[bestFace];
     u8 eIdx = faceTopo.edge;
     for(u8 vi = 0u; vi < faceTopo.vertexCount; ++vi){
-        in HalfEdge he = hullB.halfEdges[eIdx];
+        const HalfEdge he = hullB.halfEdges[eIdx];
         const VectorSingle v0(hullB.vertices[he.tail], 0.0f);
         const VectorSingle v1(hullB.vertices[hullB.halfEdges[he.next].tail], 0.0f);
         const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(v1 - v0, 0.0f), faceN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
@@ -434,13 +434,13 @@ b8 TryClipSegmentAgainstHullFace(
 }
 
 Manifold CollideCapsuleAndHull(
-    in CapsuleShape capsuleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HullShape hullB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const CapsuleShape capsuleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HullShape hullB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     Manifold m;
     if(hullB.facePlanes.empty())
@@ -526,10 +526,10 @@ Manifold CollideCapsuleAndHull(
     if(segHullLenSq > 1.0e-10f){
         const usize planeCount = hullB.facePlanes.size();
         for(usize ei = 0u; ei < hullB.halfEdges.size(); ++ei){
-            in HalfEdge he = hullB.halfEdges[ei];
+            const HalfEdge he = hullB.halfEdges[ei];
             if(cast<usize>(he.twin) < ei)
                 continue;
-            in HalfEdge twin = hullB.halfEdges[he.twin];
+            const HalfEdge twin = hullB.halfEdges[he.twin];
             const b8 hasGauss = (cast<usize>(he.face) < planeCount && cast<usize>(twin.face) < planeCount);
             VectorSingle n0(0.0f);
             VectorSingle n1(0.0f);
@@ -648,7 +648,7 @@ Manifold CollideCapsuleAndHull(
     return m;
 }
 
-Manifold FlipManifoldNormalAndAnchors(in Manifold source){
+Manifold FlipManifoldNormalAndAnchors(const Manifold source){
     Manifold flipped;
     flipped.normalTwist = f32x4(-source.normal(), source.twistImpulse());
     flipped.rollingImpulseMeta = source.rollingImpulseMeta;

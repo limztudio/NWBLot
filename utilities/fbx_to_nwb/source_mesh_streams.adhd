@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsDegenerateSourceTriangleIndices(in u32 i0, in u32 i1, in u32 i2){
+b8 IsDegenerateSourceTriangleIndices(const u32 i0, const u32 i1, const u32 i2){
     return i0 == i1 || i0 == i2 || i1 == i2;
 }
 

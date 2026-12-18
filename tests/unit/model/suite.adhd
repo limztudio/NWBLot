@@ -29,7 +29,7 @@ class EmptyAssetSource : IAssetBinarySource{
         this.readCount = count;
     }
 
-    public b8 readAssetBinary(in Name path, mut AssetByteBuffer bytes)const override{
+    public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
         bytes.clear();
         ++this.readCount;
         return false;
@@ -49,13 +49,13 @@ class RuntimeContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-SkeletonJointMatrix MakeTranslation(in f32 x){
+SkeletonJointMatrix MakeTranslation(const f32 x){
     SkeletonJointMatrix matrix = MatrixIdentity<f32x3x4>();
     matrix._14 = x;
     return matrix;
 }
 
-b8 HasComponentPresent<T>(mut World world, in EntityID entity){
+b8 HasComponentPresent<T>(mut World world, const EntityID entity){
     return world.entity(entity).hasComponent<T>();
 }
 
@@ -69,7 +69,7 @@ EntityID MakeModelRuntimeOwner(mut RuntimeContext context){
     return entity.id();
 }
 
-EntityID MakeModelRuntimeObject(in EntityID owner, mut RuntimeContext context){
+EntityID MakeModelRuntimeObject(const EntityID owner, mut RuntimeContext context){
     Entity entity = context.testWorld.world.createEntity();
     mut ModelObjectComponent object = entity.addComponent<ModelObjectComponent>();
     object.owner = owner;
@@ -83,7 +83,7 @@ EntityID MakeModelRuntimeObject(in EntityID owner, mut RuntimeContext context){
     return entity.id();
 }
 
-EntityID MakeSkeleton(mut RuntimeContext context, in EntityID owner, in usize jointCount, in f32 jointTranslation, in f32 objectTranslation){
+EntityID MakeSkeleton(mut RuntimeContext context, const EntityID owner, const usize jointCount, const f32 jointTranslation, const f32 objectTranslation){
     mut World world = context.testWorld.world;
     const EntityID skeleton = MakeModelRuntimeObject(owner, context);
     mut ModelObjectComponent object = world.entity(skeleton).getComponent<ModelObjectComponent>();
@@ -102,15 +102,15 @@ EntityID MakeSkeleton(mut RuntimeContext context, in EntityID owner, in usize jo
     return skeleton;
 }
 
-EntityID MakeSkeleton(mut RuntimeContext context, in EntityID owner, in usize jointCount, in f32 jointTranslation){
+EntityID MakeSkeleton(mut RuntimeContext context, const EntityID owner, const usize jointCount, const f32 jointTranslation){
     return MakeSkeleton(context, owner, jointCount, jointTranslation, 0.0f);
 }
 
-EntityID MakeSkeleton(mut RuntimeContext context, in EntityID owner, in usize jointCount){
+EntityID MakeSkeleton(mut RuntimeContext context, const EntityID owner, const usize jointCount){
     return MakeSkeleton(context, owner, jointCount, 1.0f, 0.0f);
 }
 
-EntityID MakeAttachment(mut RuntimeContext context, in EntityID owner, in EntityID parent, in u32 jointIndex, in f32 localTranslation){
+EntityID MakeAttachment(mut RuntimeContext context, const EntityID owner, const EntityID parent, const u32 jointIndex, const f32 localTranslation){
     const EntityID entity = MakeModelRuntimeObject(owner, context);
     mut ModelStaticMeshAttachmentComponent attachment = context.testWorld.world.entity(entity).addComponent<ModelStaticMeshAttachmentComponent>();
     attachment.parentEntity = parent;
@@ -119,11 +119,11 @@ EntityID MakeAttachment(mut RuntimeContext context, in EntityID owner, in Entity
     return entity;
 }
 
-EntityID MakeAttachment(mut RuntimeContext context, in EntityID owner, in EntityID parent, in u32 jointIndex){
+EntityID MakeAttachment(mut RuntimeContext context, const EntityID owner, const EntityID parent, const u32 jointIndex){
     return MakeAttachment(context, owner, parent, jointIndex, 0.0f);
 }
 
-void SetTwoJointPalette(mut SkeletonPoseComponent pose, in f32 firstX, in f32 secondX){
+void SetTwoJointPalette(mut SkeletonPoseComponent pose, const f32 firstX, const f32 secondX){
     pose.parentJoints.clear();
     pose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
     pose.parentJoints.push_back(0u);

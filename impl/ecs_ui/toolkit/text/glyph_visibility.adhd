@@ -8,21 +8,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Optional<in BakedFontAtlas> BorrowSelectedAtlas(in borrow PlacedGlyph glyph, in f32 physicalSize){
+Optional<const BakedFontAtlas> BorrowSelectedAtlas(const borrow PlacedGlyph glyph, const f32 physicalSize){
     if(!glyph.face.valid() || !glyph.face.deref().valid())
-        return Optional<in BakedFontAtlas>();
+        return Optional<const BakedFontAtlas>();
     if(!glyph.face.deref().bakedAtlas().valid() || !glyph.face.deref().bakedAtlas().deref().valid() || !CanUseBakedFontAtlasAtPhysicalSize(glyph.face.deref().bakedAtlas().deref().bakePpem(), physicalSize) || !glyph.face.deref().bakedAtlas().deref().hasGlyph(glyph.glyphId))
-        return Optional<in BakedFontAtlas>();
-    return Optional<in BakedFontAtlas>(glyph.face.deref().bakedAtlas().deref());
+        return Optional<const BakedFontAtlas>();
+    return Optional<const BakedFontAtlas>(glyph.face.deref().bakedAtlas().deref());
 }
 
-b8 LoadAtlasRectangle(in PlacedGlyph glyph, in BakedFontAtlas atlas, in f32 fontSize, in Point topLeft, mut VectorDouble outRectangle){
+b8 LoadAtlasRectangle(const PlacedGlyph glyph, const BakedFontAtlas atlas, const f32 fontSize, const Point topLeft, mut VectorDouble outRectangle){
     if(!atlas.valid() || !atlas.hasGlyph(glyph.glyphId))
         return false;
     return TryLoadGlyphAtlasRectangle(glyph.position, topLeft, fontSize, atlas.unitsPerEm(), atlas.glyph(glyph.glyphId), outRectangle);
 }
 
-TextGlyphIntersection CandidateBorrowed(in PlacedGlyph glyph, in Optional<in BakedFontAtlas> selectedAtlas, in f32 fontSize, in f32 physicalSize, in Point topLeft, in Rect clip, in Point pixelScale){
+TextGlyphIntersection CandidateBorrowed(const PlacedGlyph glyph, const Optional<const BakedFontAtlas> selectedAtlas, const f32 fontSize, const f32 physicalSize, const Point topLeft, const Rect clip, const Point pixelScale){
     const TextGlyphIntersection input = ValidateTextGlyphCandidateInputs(glyph.position, topLeft, fontSize, physicalSize, clip, pixelScale);
     if(input != TextGlyphIntersection::Visible)
         return input;

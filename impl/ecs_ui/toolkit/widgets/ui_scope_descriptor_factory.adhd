@@ -21,11 +21,11 @@
 
 class UiScopeDescriptorFactory{
     public PopupScope comboPopup(
-        in PopupToken token,
-        in PopupToken parent,
-        in PopupPlacement placement,
-        in WidgetId focusAnchor,
-        in u64 focusAnchorDeclarationGeneration
+        const PopupToken token,
+        const PopupToken parent,
+        const PopupPlacement placement,
+        const WidgetId focusAnchor,
+        const u64 focusAnchorDeclarationGeneration
     )const{
         PopupScope scope;
         scope.token = token;
@@ -39,10 +39,10 @@ class UiScopeDescriptorFactory{
     }
 
     public PopupScope popupFrame(
-        in PopupToken token,
-        in PopupToken parent,
-        in PopupPlacement placement,
-        in PopupOptions options
+        const PopupToken token,
+        const PopupToken parent,
+        const PopupPlacement placement,
+        const PopupOptions options
     )const{
         PopupScope scope;
         scope.token = token;
@@ -58,10 +58,10 @@ class UiScopeDescriptorFactory{
     }
 
     public LayoutNodeDesc popupRoot(
-        in Rect bounds,
-        in Insets popupPadding,
-        in UiSkinInsets backgroundPadding,
-        in f32 gap
+        const Rect bounds,
+        const Insets popupPadding,
+        const UiSkinInsets backgroundPadding,
+        const f32 gap
     )const{
         LayoutNodeDesc description;
         description.direction = LayoutDirection::Column;
@@ -73,9 +73,9 @@ class UiScopeDescriptorFactory{
     }
 
     public PopupScope basicPopup(
-        in PopupToken token,
-        in PopupToken parent,
-        in PopupPlacement placement
+        const PopupToken token,
+        const PopupToken parent,
+        const PopupPlacement placement
     )const{
         PopupScope scope;
         scope.token = token;
@@ -86,10 +86,10 @@ class UiScopeDescriptorFactory{
     }
 
     public LayoutNodeDesc panelRoot(
-        in Rect bounds,
-        in LayoutDirection direction,
-        in UiSkinInsets panelPadding,
-        in f32 gap
+        const Rect bounds,
+        const LayoutDirection direction,
+        const UiSkinInsets panelPadding,
+        const f32 gap
     )const{
         LayoutNodeDesc description;
         description.direction = direction;
@@ -101,8 +101,8 @@ class UiScopeDescriptorFactory{
     }
 
     public LayoutNodeDesc container(
-        in LayoutDirection direction,
-        in ContainerOptions options
+        const LayoutDirection direction,
+        const ContainerOptions options
     )const{
         LayoutNodeDesc description;
         description.direction = direction;
@@ -123,27 +123,27 @@ class UiScopeDescriptorFactory{
 };
 
 b8 MatchesContextMenuFrameStateValues(
-    in b8 popupAncestorsVisible,
-    in u64 stateRevision,
-    in u64 expectedRevision,
-    in b8 isOpen,
-    in b8 expectedOpen,
-    in u64 popupInstanceGeneration,
-    in u64 expectedPopupInstanceGeneration,
-    in u64 popupOpenGeneration,
-    in u64 expectedPopupOpenGeneration,
-    in PopupToken popupParent,
-    in PopupToken expectedParentToken,
-    in u64 listInputGeneration,
-    in u64 expectedListInstanceGeneration,
-    in WidgetId owner,
-    in WidgetId expectedOwner,
-    in u64 ownerDeclaration,
-    in u64 expectedOwnerDeclaration,
-    in WidgetId anchorWidget,
-    in WidgetId expectedAnchorWidget,
-    in u64 anchorDeclaration,
-    in u64 expectedAnchorDeclaration
+    const b8 popupAncestorsVisible,
+    const u64 stateRevision,
+    const u64 expectedRevision,
+    const b8 isOpen,
+    const b8 expectedOpen,
+    const u64 popupInstanceGeneration,
+    const u64 expectedPopupInstanceGeneration,
+    const u64 popupOpenGeneration,
+    const u64 expectedPopupOpenGeneration,
+    const PopupToken popupParent,
+    const PopupToken expectedParentToken,
+    const u64 listInputGeneration,
+    const u64 expectedListInstanceGeneration,
+    const WidgetId owner,
+    const WidgetId expectedOwner,
+    const u64 ownerDeclaration,
+    const u64 expectedOwnerDeclaration,
+    const WidgetId anchorWidget,
+    const WidgetId expectedAnchorWidget,
+    const u64 anchorDeclaration,
+    const u64 expectedAnchorDeclaration
 ){
     return popupAncestorsVisible
         && stateRevision == expectedRevision
@@ -158,26 +158,26 @@ b8 MatchesContextMenuFrameStateValues(
         && anchorDeclaration == expectedAnchorDeclaration;
 }
 
-b8 IsComboActionEligibleToOpen(in ControlActionKind kind){
+b8 IsComboActionEligibleToOpen(const ControlActionKind kind){
     return kind == ControlActionKind::Submit || kind == ControlActionKind::Up || kind == ControlActionKind::Down;
 }
 
 b8 ShouldIgnoreComboEditorAction(
-    in b8 fromEditor,
-    in b8 compositionActive,
-    in ControlActionKind kind,
-    in b8 editorSubmitted
+    const b8 fromEditor,
+    const b8 compositionActive,
+    const ControlActionKind kind,
+    const b8 editorSubmitted
 ){
     return fromEditor && (compositionActive || (kind == ControlActionKind::Submit && !editorSubmitted));
 }
 
 u8 SelectNextSliderInputStream(
-    in b8 hasControl,
-    in u64 controlSequence,
-    in b8 hasTrack,
-    in u64 trackSequence,
-    in b8 hasThumb,
-    in u64 thumbSequence
+    const b8 hasControl,
+    const u64 controlSequence,
+    const b8 hasTrack,
+    const u64 trackSequence,
+    const b8 hasThumb,
+    const u64 thumbSequence
 ){
     if(hasControl && (!hasTrack || controlSequence < trackSequence) && (!hasThumb || controlSequence < thumbSequence))
         return 0u;
@@ -186,7 +186,7 @@ u8 SelectNextSliderInputStream(
     return 2u;
 }
 
-f32 ComputeListRowPaddedHeight(in f32 textHeight, in Insets padding, in f32 currentHeight){
+f32 ComputeListRowPaddedHeight(const f32 textHeight, const Insets padding, const f32 currentHeight){
     const f32 paddedHeight = (textHeight + padding.top) + padding.bottom;
     return Max(currentHeight, paddedHeight);
 }

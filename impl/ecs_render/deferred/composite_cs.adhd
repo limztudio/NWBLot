@@ -23,9 +23,9 @@ const f16x3 s_DeferredReflectionDebugFallbackColor = f16x3(1.0h, 0.25h, 0.1h);
 
 
 VectorHalf NwbEvaluateDeferredCompositeColor(
-    in DeferredCompositePushConstants pushConstants,
-    in DeferredBindlessResourceSlots resources,
-    in i32x3u texel
+    const DeferredCompositePushConstants pushConstants,
+    const DeferredBindlessResourceSlots resources,
+    const i32x3u texel
 ){
     const GpuTexture2D<f32x4> opaqueReflectionTexture = pushConstants.opaqueReflection;
     const GpuTexture2D<f32x4> glassReflectionTexture = pushConstants.glassReflection;
@@ -113,8 +113,8 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
 }
 
 VectorHalf NwbEvaluateDeferredCompositeColor(
-    in DeferredCompositePushConstants pushConstants,
-    in i32x3u texel
+    const DeferredCompositePushConstants pushConstants,
+    const i32x3u texel
 ){
     const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);
     return NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel);
@@ -127,7 +127,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
 class DeferredCompositeComputePipeline{
     [numthreads(s_ShaderDeferredCompositeGroupSize, s_ShaderDeferredCompositeGroupSize)]
     public void compute(
-        in DeferredCompositePushConstants pushConstants
+        const DeferredCompositePushConstants pushConstants
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);

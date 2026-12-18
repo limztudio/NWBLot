@@ -18,13 +18,13 @@ class NwbCsgRemovedCapSample{
 }
 
 NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
-    in u32x2u pixel,
-    in u32x4u workRect,
-    in u32x3u dims,
-    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
-    in GpuRWTexture2DArray<u32x4> removedIntervalData,
-    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
-    in u32 receiverIndex
+    const u32x2u pixel,
+    const u32x4u workRect,
+    const u32x3u dims,
+    const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    const GpuRWTexture2DArray<u32x4> removedIntervalData,
+    const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    const u32 receiverIndex
 ){
     NwbCsgRemovedCapSample result;
     result.depth = s_ShaderCsgInvalidDistance;
@@ -63,23 +63,23 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
 }
 
 NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
-    in u32x2u pixel,
-    in u32x4u workRect,
-    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
-    in GpuRWTexture2DArray<u32x4> removedIntervalData,
-    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
-    in u32 receiverIndex
+    const u32x2u pixel,
+    const u32x4u workRect,
+    const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    const GpuRWTexture2DArray<u32x4> removedIntervalData,
+    const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    const u32 receiverIndex
 ){
     return NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, removedIntervalDepth.getDimensions(), removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
 }
 
 NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
-    in u32x2u pixel,
-    in u32x4u workRect,
-    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
-    in GpuRWTexture2DArray<u32x4> removedIntervalData,
-    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
-    in u32 receiverIndex
+    const u32x2u pixel,
+    const u32x4u workRect,
+    const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    const GpuRWTexture2DArray<u32x4> removedIntervalData,
+    const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    const u32 receiverIndex
 ){
     NwbCsgRemovedCapSample unavailable;
     unavailable.depth = s_ShaderCsgInvalidDistance;

@@ -12,15 +12,15 @@
 class FontAtlas{
     private FontAtlasPayload m_payload;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
-    public void setPayload(in FontAtlasPayload payload){
+    public void setPayload(const FontAtlasPayload payload){
         this.m_payload = payload;
     }
 
-    public in FontAtlasPayload payload()const{ return this.m_payload; }
+    public const FontAtlasPayload payload()const{ return this.m_payload; }
 
-    public Optional<FontAtlasGlyph> tryGlyph(in u32 glyphId)const{
+    public Optional<FontAtlasGlyph> tryGlyph(const u32 glyphId)const{
         if(cast<usize>(glyphId) >= this.m_payload.glyphs.size())
             return Optional<FontAtlasGlyph>();
         return this.m_payload.glyphs[glyphId];

@@ -10,9 +10,9 @@
 
 
 void NwbBvhLoadTrianglePositions(
-    in u32 triangle,
-    in GpuBuffer<u32> indices,
-    in GpuBuffer<f32x3u> positions,
+    const u32 triangle,
+    const GpuBuffer<u32> indices,
+    const GpuBuffer<f32x3u> positions,
     mut VectorSingle outP0,
     mut VectorSingle outP1,
     mut VectorSingle outP2

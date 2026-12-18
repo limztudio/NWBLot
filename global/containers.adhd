@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AppendTriviallyCopyableVector(mut auto a0, in auto a1);
+extern void AppendTriviallyCopyableVector(mut auto a0, const auto a1);
 
-extern void AssignTriviallyCopyableVector(mut auto a0, in auto a1);
+extern void AssignTriviallyCopyableVector(mut auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 extern class AllocationIdentity{
-    b8 owns<T>(in Vector<T> storage)const;
+    b8 owns<T>(const Vector<T> storage)const;
 }
 
 

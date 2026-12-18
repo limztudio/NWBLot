@@ -9,14 +9,14 @@
 
 
 void PrepareGpuJointConstraintDirect(
-    in Vector<Body> bodies,
-    in Vector<SolverSet> sets,
-    in Joint joint,
-    in Vector<JointExtraData> jointExtraData,
-    in Span<u32> awakeToGpuSlot,
-    in f32 defaultHertz,
-    in f32 h,
-    in b8 enableWarmStarting,
+    const Vector<Body> bodies,
+    const Vector<SolverSet> sets,
+    const Joint joint,
+    const Vector<JointExtraData> jointExtraData,
+    const Span<u32> awakeToGpuSlot,
+    const f32 defaultHertz,
+    const f32 h,
+    const b8 enableWarmStarting,
     mut GpuPhysicsJointConstraint outGjc
 ){
     const u32 bodyIdA = joint.edges[0u].bodyId;
@@ -26,8 +26,8 @@ void PrepareGpuJointConstraintDirect(
         return;
     }
 
-    in Body bodyA = bodies[bodyIdA];
-    in Body bodyB = bodies[bodyIdB];
+    const Body bodyA = bodies[bodyIdA];
+    const Body bodyB = bodies[bodyIdB];
     if(
         bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size()
         || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()
@@ -36,8 +36,8 @@ void PrepareGpuJointConstraintDirect(
         return;
     }
 
-    in BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
-    in BodySim simB = sets[bodyB.setIndex].sims[bodyB.localIndex];
+    const BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
+    const BodySim simB = sets[bodyB.setIndex].sims[bodyB.localIndex];
 
     u32 indexA = s_NullIndex;
     if(bodyA.setIndex == s_AwakeSetIndex)
@@ -62,7 +62,7 @@ void PrepareGpuJointConstraintDirect(
     VectorSingle packedAxisB = joint.localAxisB();
     f32 packedLength = joint.length();
     if(joint.type == JointType::Pulley && joint.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+        const JointExtraData extra = jointExtraData[joint.extraDataIndex];
         packedAxisA = simA.center() - VectorSingle(extra.groundAnchorA);
         packedAxisB = simB.center() - VectorSingle(extra.groundAnchorB);
         packedLength = extra.pulleyConstant;
@@ -206,10 +206,10 @@ void PrepareGpuJointConstraintDirect(
 }
 
 void AppendGpuJointAuxData(
-    in Joint joint,
-    in Vector<JointExtraData> jointExtraData,
-    in f32 h,
-    in b8 warmStart,
+    const Joint joint,
+    const Vector<JointExtraData> jointExtraData,
+    const f32 h,
+    const b8 warmStart,
     mut GpuPhysicsJointConstraint inOutGjc,
     mut Vector<u8> inOutAuxBytes,
     mut u32 outAuxOffset,
@@ -250,7 +250,7 @@ void AppendGpuJointAuxData(
     }
     else if(joint.type == JointType::Spherical){
         if(joint.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            const JointExtraData extra = jointExtraData[joint.extraDataIndex];
             if(extra.enableSlerpDrive && extra.slerpHertz > 0.0f){
                 const Softness slerpSoft = MakeSoftness(extra.slerpHertz, Max(extra.slerpDampingRatio, 0.0f), h);
                 auxOff = cast<u32>(inOutAuxBytes.size());
@@ -267,7 +267,7 @@ void AppendGpuJointAuxData(
     }
     else if(joint.type == JointType::SixDof){
         if(joint.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            const JointExtraData extra = jointExtraData[joint.extraDataIndex];
             auxOff = cast<u32>(inOutAuxBytes.size());
             GpuPhysicsJointSixDofHeader sixHdr;
             sixHdr.swingLimitMode = cast<u32>(extra.sixDofSwingLimitMode);
@@ -289,7 +289,7 @@ void AppendGpuJointAuxData(
             sixHdr.slerp.slerpActiveFlag = slerpFlag;
             AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(sixHdr));
             for(usize k = 0u; k < 6u; ++k){
-                in SixDofAxisConfig cfg = extra.sixDofAxes[k];
+                const SixDofAxisConfig cfg = extra.sixDofAxes[k];
                 u32 bits = cast<u32>(cfg.motion) & 3u;
                 if(cfg.enableMotor && cfg.maxMotorForce > 0.0f)
                     bits |= 4u;
@@ -317,7 +317,7 @@ void AppendGpuJointAuxData(
     }
     else if(joint.type == JointType::Path){
         if(joint.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            const JointExtraData extra = jointExtraData[joint.extraDataIndex];
             if(extra.pathPoints.size() >= 2u){
                 auxOff = cast<u32>(inOutAuxBytes.size());
                 const u32 numPts = cast<u32>(extra.pathPoints.size());
@@ -369,7 +369,7 @@ void ReleasePhysicsGpuRawSlot<HandleT>(mut GpuDescriptorHeap heap, mut PhysicsGp
     slot.byteCapacity = 0u;
 }
 
-Expected<Name> BuildPhysicsExportBufferName(in StringView prefix, in u32 generation){
+Expected<Name> BuildPhysicsExportBufferName(const StringView prefix, const u32 generation){
     if(generation == 0u)
         return ParseName(prefix);
     CompactString text;
@@ -380,9 +380,9 @@ Expected<Name> BuildPhysicsExportBufferName(in StringView prefix, in u32 generat
 }
 
 b8 AllocatePhysicsGpuTypedBuffer<T>(
-    in Name debugName,
-    in u32 targetCount,
-    in b8 isIndirectArgs,
+    const Name debugName,
+    const u32 targetCount,
+    const b8 isIndirectArgs,
     mut GraphicsRuntime graphics,
     mut GpuDescriptorHeap heap,
     mut PhysicsGpuTypedSlot<T> slot
@@ -416,8 +416,8 @@ b8 AllocatePhysicsGpuTypedBuffer<T>(
 }
 
 b8 AllocatePhysicsGpuAtomicBuffer<T>(
-    in Name debugName,
-    in u32 targetCount,
+    const Name debugName,
+    const u32 targetCount,
     mut GraphicsRuntime graphics,
     mut GpuDescriptorHeap heap,
     mut PhysicsGpuAtomicSlot<T> slot
@@ -458,24 +458,24 @@ b8 AllocatePhysicsGpuAtomicBuffer<T>(
 
 Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
     mut GpuDescriptorHeap heap,
-    in BufferHandle buf,
-    in GpuRawBuffer _tag
+    const BufferHandle buf,
+    const GpuRawBuffer _tag
 ){
     return RegisterGpuRawBuffer(heap, buf);
 }
 
 Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
     mut GpuDescriptorHeap heap,
-    in BufferHandle buf,
-    in GpuRWRawBuffer _tag
+    const BufferHandle buf,
+    const GpuRWRawBuffer _tag
 ){
     return RegisterGpuRWRawBuffer(heap, buf);
 }
 
 b8 AllocatePhysicsGpuRawBuffer<HandleT>(
-    in Name debugName,
-    in u32 targetByteCount,
-    in b8 isReadWrite,
+    const Name debugName,
+    const u32 targetByteCount,
+    const b8 isReadWrite,
     mut GraphicsRuntime graphics,
     mut GpuDescriptorHeap heap,
     mut PhysicsGpuRawSlot<HandleT> slot
@@ -513,7 +513,7 @@ b8 AllocatePhysicsGpuRawBuffer<HandleT>(
     return true;
 }
 
-GpuPhysicsShapeMaterial PackResidentShapeMaterial(in PhysicsWorld world, in Vector<u32> residentBodyIdToSlot, in Shape shape){
+GpuPhysicsShapeMaterial PackResidentShapeMaterial(const PhysicsWorld world, const Vector<u32> residentBodyIdToSlot, const Shape shape){
     if(!shape.alive() || shape.bodyId >= world.m_bodies.size())
         return GpuPhysicsShapeMaterial();
     u32 resBodySlot = s_NullIndex;
@@ -521,7 +521,7 @@ GpuPhysicsShapeMaterial PackResidentShapeMaterial(in PhysicsWorld world, in Vect
         resBodySlot = residentBodyIdToSlot[shape.bodyId];
     VectorSingle worldRot = QuaternionIdentity();
     b8 isCpuSleeping = false;
-    in Body body = world.m_bodies[shape.bodyId];
+    const Body body = world.m_bodies[shape.bodyId];
     if(body.alive && body.setIndex < world.m_solverSets.size() && body.localIndex < world.m_solverSets[body.setIndex].sims.size()){
         worldRot = VectorSingle(world.m_solverSets[body.setIndex].sims[body.localIndex].transform.rotation);
         isCpuSleeping = body.setIndex > s_AwakeSetIndex && body.type == BodyType::Dynamic;
@@ -530,8 +530,8 @@ GpuPhysicsShapeMaterial PackResidentShapeMaterial(in PhysicsWorld world, in Vect
 }
 
 void FillResidentShapeMaterialsScratch(
-    in PhysicsWorld world,
-    in Vector<u32> residentBodyIdToSlot,
+    const PhysicsWorld world,
+    const Vector<u32> residentBodyIdToSlot,
     mut Vector<GpuPhysicsShapeMaterial> outShapeMats
 ){
     outShapeMats.resize(Max(world.m_shapes.size(), cast<usize>(1u)));

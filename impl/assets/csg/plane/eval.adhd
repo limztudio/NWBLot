@@ -8,24 +8,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbCsgPlaneDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+f32 NwbCsgPlaneDistance(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     return Dot(shapePosition.xyz, param0.xyz) + param0.w;
 }
 
-VectorSingle NwbCsgPlaneNormal(in NwbCsgCutter cutter){
+VectorSingle NwbCsgPlaneNormal(const NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     return NwbSafeFrameNormalize(VectorSingle(param0.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 }
 
-NwbCsgSample NwbEvalCsgPlaneShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+NwbCsgSample NwbEvalCsgPlaneShape(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     NwbCsgSample sample;
     sample.distance = NwbCsgPlaneDistance(shapePosition, cutter);
     sample.normal = NwbCsgPlaneNormal(cutter).xyz;
     return sample;
 }
 
-u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbCsgPlaneInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle normalDistance = VectorSingle(cutter.parameter0);
     if(!IsFinite(normalDistance))
@@ -54,16 +54,16 @@ u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in Nw
 }
 
 class NwbCsgPlaneEvaluator : INwbCsgShapeEvaluator{
-    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
         outSample = NwbEvalCsgPlaneShape(shapePosition, cutter);
         return true;
     }
 
-    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval)const override{
+    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{
         return NwbCsgPlaneInterval(origin, direction, cutter, interval);
     }
 
-    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{
         return true;
     }
 }

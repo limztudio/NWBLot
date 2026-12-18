@@ -9,35 +9,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogPreparedFontReadFailure(in Path path, in StringView reason){
+void LogPreparedFontReadFailure(const Path path, const StringView reason){
     error("Prepared font '{}': {}", path, reason);
 }
 
-StringView PreparedFontReadFailure(in Path path, in StringView reason){
+StringView PreparedFontReadFailure(const Path path, const StringView reason){
     LogPreparedFontReadFailure(path, reason);
     return reason;
 }
 
-b8 IsPreparedFontFileLengthInBounds(in b8 streamGood, in i64 fileEndBytes, in usize minHeaderBytes, in u64 maxFileBytes){
+b8 IsPreparedFontFileLengthInBounds(const b8 streamGood, const i64 fileEndBytes, const usize minHeaderBytes, const u64 maxFileBytes){
     return streamGood && fileEndBytes >= cast<i64>(minHeaderBytes) && cast<u64>(fileEndBytes) <= maxFileBytes;
 }
 
-b8 MatchesExpectedPreparedFontFileBytes(in b8 hasExpectedBytes, in u64 expectedBytes, in i64 fileEndBytes){
+b8 MatchesExpectedPreparedFontFileBytes(const b8 hasExpectedBytes, const u64 expectedBytes, const i64 fileEndBytes){
     return hasExpectedBytes && expectedBytes == cast<u64>(fileEndBytes);
 }
 
-b8 VerifyPreparedFontBytesSha256(in Span<u8> bytes, in Sha256Digest expectedDigest){
+b8 VerifyPreparedFontBytesSha256(const Span<u8> bytes, const Sha256Digest expectedDigest){
     return ComputeSha256(bytes) == expectedDigest;
 }
 
-Sha256Digest ReadPreparedFontDigest(in Span<u8> header, in usize offset){
+Sha256Digest ReadPreparedFontDigest(const Span<u8> header, const usize offset){
     Sha256Digest digest = Sha256Digest();
     for(usize i = 0u; i < s_Sha256DigestByteCount; ++i)
         digest.bytes[i] = header[offset + i];
     return digest;
 }
 
-Expected<PreparedFontSource, StringView> ReadPreparedFontSource(in Path path, in b8 includePixels){
+Expected<PreparedFontSource, StringView> ReadPreparedFontSource(const Path path, const b8 includePixels){
     BinaryInputStream stream(path);
     if(!stream.isOpen())
         return MakeUnexpected(PreparedFontReadFailure(path, s_PreparedFontOpenFailedReason));
@@ -104,7 +104,7 @@ Expected<PreparedFontSource, StringView> ReadPreparedFontSource(in Path path, in
     return candidate;
 }
 
-Expected<b8, StringView> WritePreparedFontSource(in BinaryByteView sfnt, in u32 faceIndex, in Span<PreparedFontImageView> groups, mut Vector<u8> outBinary){
+Expected<b8, StringView> WritePreparedFontSource(const BinaryByteView sfnt, const u32 faceIndex, const Span<PreparedFontImageView> groups, mut Vector<u8> outBinary){
     PreparedFontBinaryCodec codec;
     const Expected<u64, StringView> expectedBytes = codec.validateSerializeInputs(sfnt.size(), sfnt.hasData(), faceIndex, groups);
     if(!expectedBytes.has_value())

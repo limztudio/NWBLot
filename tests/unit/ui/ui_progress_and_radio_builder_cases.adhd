@@ -30,11 +30,11 @@ class UiProgressBuilderTests : WidgetFixture{
         this.m_builder.progressStyle().padding = Insets(4.0f, 4.0f, 4.0f, 4.0f);
     }
     public void configureProgress(){ this.configureProgress(true); }
-    public void configureProgress(in b8 preferred){ this.configureProgress(preferred, true); }
-    public void configureProgress(in b8 preferred, in b8 fallback){
+    public void configureProgress(const b8 preferred){ this.configureProgress(preferred, true); }
+    public void configureProgress(const b8 preferred, const b8 fallback){
         this.configureSkin();
         RegionVector regions;
-        for(in UiSkinRegion region : this.m_skin.regions())
+        for(const UiSkinRegion region : this.m_skin.regions())
             regions.push_back(region);
         const Array<Name, 4u> names( Name(s_ProgressTrackRegion), Name(s_ProgressFillRegion), Name(s_ScrollbarTrackRegion), Name(s_ScrollbarThumbRegion));
         for(u32 index = 0u; index < 4u; ++index){
@@ -53,16 +53,16 @@ class UiProgressBuilderTests : WidgetFixture{
         ASSERT_TRUE(this.m_skin.validatePayload());
         this.m_builder.setSkin(this.m_skin);
     }
-    public Expected<UiFixtureSkinPaintSample> sampleTrackRegion(in DrawSnapshot snapshot)const{
+    public Expected<UiFixtureSkinPaintSample> sampleTrackRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ProgressTrackRegion));
     }
-    public Expected<UiFixtureSkinPaintSample> sampleFillRegion(in DrawSnapshot snapshot)const{
+    public Expected<UiFixtureSkinPaintSample> sampleFillRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ProgressFillRegion));
     }
-    public Expected<UiFixtureSkinPaintSample> sampleScrollbarTrackRegion(in DrawSnapshot snapshot)const{
+    public Expected<UiFixtureSkinPaintSample> sampleScrollbarTrackRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ScrollbarTrackRegion));
     }
-    public Expected<UiFixtureSkinPaintSample> sampleScrollbarThumbRegion(in DrawSnapshot snapshot)const{
+    public Expected<UiFixtureSkinPaintSample> sampleScrollbarThumbRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ScrollbarThumbRegion));
     }
     public void setMissingStyleRegions(){
@@ -118,7 +118,7 @@ class ChoiceSource : IListDataSource{
     public ChoiceSource(){
         this.ensureCapacity(64u);
     }
-    public void ensureCapacity(in u32 required){
+    public void ensureCapacity(const u32 required){
         const u32 current = cast<u32>(this.rows.size());
         if(required <= current)
             return;
@@ -145,14 +145,14 @@ class ChoiceSource : IListDataSource{
         this.callback(RadioCallbackPhase::RowCount);
         return this.count.value();
     }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         this.callback(RadioCallbackPhase::Key);
         ++this.keyCalls.value();
         if(index < this.rows.size())
             return this.rows[cast<usize>(index)].key;
         return 0u;
     }
-    public Expected<u64> indexOf(in u64 key)const override{
+    public Expected<u64> indexOf(const u64 key)const override{
         u64 index = 0u;
         this.callback(RadioCallbackPhase::Lookup);
         const u64 limit = Min<u64>(this.count.value(), cast<u64>(this.rows.size()));
@@ -168,7 +168,7 @@ class ChoiceSource : IListDataSource{
         }
         return MakeUnexpected(Failure());
     }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
         u64 index = 0u;
         ++this.findCalls.value();
         if(start >= this.count.value() || this.count.value() > cast<u64>(this.rows.size()))
@@ -190,12 +190,12 @@ class ChoiceSource : IListDataSource{
         }
         return MakeUnexpected(Failure());
     }
-    public StringView text(in u64 arg0)const override{ return "choice"; }
-    public b8 enabled(in u64 index)const override{
+    public StringView text(const u64 arg0)const override{ return "choice"; }
+    public b8 enabled(const u64 index)const override{
         this.callback(RadioCallbackPhase::Enabled);
         return index < cast<u64>(this.rows.size()) && this.rows[cast<usize>(index)].enabled;
     }
-    public void callback(in RadioCallbackPhase current)const{
+    public void callback(const RadioCallbackPhase current)const{
         ++this.callbackCalls.value();
         if(!this.armed.value() || this.phase != current || (this.triggerCount != 0u && this.countCalls.value() != this.triggerCount))
             return;
@@ -258,8 +258,8 @@ class ChoiceSource : IListDataSource{
 
 
 class UiRadioGroupBuilderTests : RadioGroupFixture{
-    public Expected<RadioGroupChoicePlacement> findChoice(in u64 keyValue)const{ return this.tryChoice(keyValue, this.m_state); }
-    public void verifyTemporaryLabelsOwned(in DrawSnapshot actual){
+    public Expected<RadioGroupChoicePlacement> findChoice(const u64 keyValue)const{ return this.tryChoice(keyValue, this.m_state); }
+    public void verifyTemporaryLabelsOwned(const DrawSnapshot actual){
         PaintBuilder reference;
         reference.begin(DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f), 2u, 1u, AssetRef<UiSkin>("tests/ui/skin"), this.m_skin);
         for(u32 index = 0u; index < 5u; ++index){
@@ -271,7 +271,7 @@ class UiRadioGroupBuilderTests : RadioGroupFixture{
             request.fontSize = 14.0f;
             auto layout = this.m_text.layout(request);
             ASSERT_TRUE(layout.has_value());
-            in RadioGroupChoicePlacement row = this.m_state.placement().rows[index];
+            const RadioGroupChoicePlacement row = this.m_state.placement().rows[index];
             const auto measured = this.m_text.measure(layout.value(), reference.displayMetrics());
             ASSERT_TRUE(measured.has_value());
             const VectorSingle rawCentering((row.rectangle.height - measured.value().height) * 0.5f);
@@ -336,19 +336,19 @@ ProgressOptions MakeUiProgressDefaultOptions(){
     return options;
 }
 
-void ExpectUiProgressPointExact(in Point actual, in Point expected){
+void ExpectUiProgressPointExact(const Point actual, const Point expected){
     EXPECT_EQ(bit_cast<u32>(actual.x), bit_cast<u32>(expected.x));
     EXPECT_EQ(bit_cast<u32>(actual.y), bit_cast<u32>(expected.y));
 }
 
-void ExpectUiProgressPaddingExact(in Insets actual, in Insets expected){
+void ExpectUiProgressPaddingExact(const Insets actual, const Insets expected){
     EXPECT_EQ(bit_cast<u32>(actual.left), bit_cast<u32>(expected.left));
     EXPECT_EQ(bit_cast<u32>(actual.top), bit_cast<u32>(expected.top));
     EXPECT_EQ(bit_cast<u32>(actual.right), bit_cast<u32>(expected.right));
     EXPECT_EQ(bit_cast<u32>(actual.bottom), bit_cast<u32>(expected.bottom));
 }
 
-ControlAction MakeUiRadioGroupActionKey(in RadioGroupState state, in ControlActionKindEnum kind, in u64 keyValue){
+ControlAction MakeUiRadioGroupActionKey(const RadioGroupState state, const ControlActionKindEnum kind, const u64 keyValue){
     const RadioGroupSnapshot snapshot = state.snapshot();
     ControlAction action = ControlAction();
     action.control.instanceGeneration = snapshot.inputGeneration;
@@ -359,11 +359,11 @@ ControlAction MakeUiRadioGroupActionKey(in RadioGroupState state, in ControlActi
     return action;
 }
 
-ControlAction MakeUiRadioGroupAction(in RadioGroupState state, in ControlActionKindEnum kind){
+ControlAction MakeUiRadioGroupAction(const RadioGroupState state, const ControlActionKindEnum kind){
     return MakeUiRadioGroupActionKey(state, kind, 0u);
 }
 
-RadioGroupResult MakeUiRadioGroupResult(in b8 valid, in b8 selectionChanged, in b8 activated, in b8 focused){
+RadioGroupResult MakeUiRadioGroupResult(const b8 valid, const b8 selectionChanged, const b8 activated, const b8 focused){
     RadioGroupResult result = RadioGroupResult();
     result.valid = valid;
     result.selectionChanged = selectionChanged;
@@ -435,7 +435,7 @@ void VerifyUiProgressLayoutTests_FiniteFractionsOutsideTheUnitIntervalClampVisua
     fractions[1u] = -0.1;
     fractions[2u] = 1.1;
     fractions[3u] = f64.max;
-    for(in f64 fraction : fractions){
+    for(const f64 fraction : fractions){
         const auto placement = PlaceProgress(bounds, bounds, metrics.value(), fraction, false, 0.0);
         ASSERT_TRUE(placement.has_value());
         if(fraction < 0.0){
@@ -469,7 +469,7 @@ void VerifyUiProgressLayoutTests_TinyAndEmptyAreasBoundPaddingWithoutNegativeCon
     Array<Rect, 2u> areas = Array<Rect, 2u>();
     areas[0u] = Rect(10.0f, 20.0f, 4.0f, 3.0f);
     areas[1u] = Rect(10.0f, 20.0f, 0.0f, 0.0f);
-    for(in Rect bounds : areas){
+    for(const Rect bounds : areas){
         const auto placement = PlaceProgress(bounds, bounds, metrics.value(), 0.5, false, 0.0);
         ASSERT_TRUE(placement.has_value());
         EXPECT_FLOAT_EQ(placement.value().content.width, 0.0f);
@@ -489,7 +489,7 @@ void VerifyUiProgressLayoutTests_PositiveSubnormalAndUnrepresentableRevealEdgesR
     Array<f64, 2u> fractions = Array<f64, 2u>();
     fractions[0u] = bit_cast<f64>(cast<u64>(1u));
     fractions[1u] = 1.0e-15;
-    for(in f64 fraction : fractions){
+    for(const f64 fraction : fractions){
         const auto placement = PlaceProgress(bounds, bounds, metrics.value(), fraction, false, 0.0);
         ASSERT_TRUE(placement.has_value());
         EXPECT_FLOAT_EQ(placement.value().fillReveal.width, 0.0f);
@@ -725,7 +725,7 @@ void VerifyUiProgressLayoutTests_OverflowingAndCollapsedPositiveInputEndpointsRe
     invalidRects[0u] = Rect(f32.max, 0.0f, f32.max, 1.0f);
     invalidRects[1u] = Rect(f32.max, 0.0f, 1.0f, 1.0f);
     invalidRects[2u] = Rect(0.0f, f32.max, 1.0f, 1.0f);
-    for(in Rect invalid : invalidRects){
+    for(const Rect invalid : invalidRects){
         EXPECT_FALSE(PlaceProgress(invalid, normal, metrics, 0.5, false, 0.0).has_value());
         EXPECT_FALSE(PlaceProgress(normal, invalid, metrics, 0.5, false, 0.0).has_value());
     }
@@ -865,7 +865,7 @@ void VerifyUiRadioGroupBehaviorTests_EverySourceCallbackRejectsStateSelectionAba
     phases[3u] = RadioCallbackPhase::Key;
     phases[4u] = RadioCallbackPhase::Lookup;
     phases[5u] = RadioCallbackPhase::Enabled;
-    for(in RadioCallbackPhase phase : phases){
+    for(const RadioCallbackPhase phase : phases){
         ChoiceSource source = ChoiceSource();
         RadioGroupState state = RadioGroupState();
         state.select(2u);
@@ -891,7 +891,7 @@ void VerifyUiRadioGroupBehaviorTests_ReentrantBehaviorRejectsTheOuterReconciliat
     Array<RadioSourceMutation, 2u> mutations = Array<RadioSourceMutation, 2u>();
     mutations[0u] = RadioSourceMutation::Reconcile;
     mutations[1u] = RadioSourceMutation::Apply;
-    for(in RadioSourceMutation mutation : mutations){
+    for(const RadioSourceMutation mutation : mutations){
         ChoiceSource source = ChoiceSource();
         RadioGroupState state = RadioGroupState();
         RadioGroupResult result = RadioGroupResult();
@@ -918,7 +918,7 @@ void VerifyUiRadioGroupBehaviorTests_SourceMutationDuringChoiceCallbacksRejectsW
     mutations[0u] = RadioSourceMutation::SourceRevision;
     mutations[1u] = RadioSourceMutation::SourceGeneration;
     mutations[2u] = RadioSourceMutation::SourceCount;
-    for(in RadioSourceMutation mutation : mutations){
+    for(const RadioSourceMutation mutation : mutations){
         ChoiceSource source = ChoiceSource();
         RadioGroupState state = RadioGroupState();
         RadioGroupResult result = RadioGroupResult();
@@ -938,7 +938,7 @@ void VerifyUiRadioGroupBehaviorTests_FinalOneShotMetadataMutationIsRejectedBefor
     Array<RadioSourceMutation, 2u> mutations = Array<RadioSourceMutation, 2u>();
     mutations[0u] = RadioSourceMutation::SourceRevision;
     mutations[1u] = RadioSourceMutation::SourceGeneration;
-    for(in RadioSourceMutation mutation : mutations){
+    for(const RadioSourceMutation mutation : mutations){
         ChoiceSource source = ChoiceSource();
         RadioGroupState state = RadioGroupState();
         RadioGroupResult result = RadioGroupResult();

@@ -7,16 +7,16 @@ extern class TelemetryBytes{
     usize size()const;
     usize capacity()const;
     mut u8 front();
-    in u8 front()const;
+    const u8 front()const;
     mut u8 back();
-    in u8 back()const;
+    const u8 back()const;
     b8 empty()const;
     void clear();
-    void reserve(in usize count);
+    void reserve(const usize count);
     void resize(...);
-    void push_back(in u8 value);
-    mut u8 operator[](in usize index);
-    in u8 operator[](in usize index)const;
+    void push_back(const u8 value);
+    mut u8 operator[](const usize index);
+    const u8 operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::Telemetry::EventRecord")]
@@ -27,7 +27,7 @@ extern class EventRecord{
 
 [cpp_name("::NWB::Core::Telemetry::EventView")]
 extern class EventView{
-    Optional<in EventRecord> borrowEventAt(in usize index)const;
+    Optional<const EventRecord> borrowEventAt(const usize index)const;
     usize eventCount(...)const;
     b8 valid(...)const;
 };
@@ -39,7 +39,7 @@ extern class Recorder{
     b8 recordBinary(...);
     b8 recordBuiltPayload(...);
     b8 append(...);
-    void setCaptureOptions(in TelemetryCaptureOptions options);
+    void setCaptureOptions(const TelemetryCaptureOptions options);
     void clear(...);
     u64 droppedDiagnosticCount(...)const;
     b8 enabled(...)const;

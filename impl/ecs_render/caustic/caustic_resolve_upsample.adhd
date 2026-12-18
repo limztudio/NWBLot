@@ -20,7 +20,7 @@ const u32 s_CausticUpsampleFullTileTexels = s_CausticUpsampleFullTileSide * s_Ca
 [groupshared] Array<f16x4, s_CausticUpsampleSharedTileTexels> g_NwbCausticUpsampleGeom;
 [groupshared] Array<f16x4, s_CausticUpsampleFullTileTexels> g_NwbCausticUpsampleFullWorld;
 
-b8 NwbCausticResolveUpsampleInactive(in NwbCausticResolveParams params, in GpuBuffer<u32> activityInput, in i32x2u baseTexel){
+b8 NwbCausticResolveUpsampleInactive(const NwbCausticResolveParams params, const GpuBuffer<u32> activityInput, const i32x2u baseTexel){
     if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) == 0u)
         return false;
     const i32 maxX = cast<i32>(params.halfWidth) - 1;
@@ -40,13 +40,13 @@ b8 NwbCausticResolveUpsampleInactive(in NwbCausticResolveParams params, in GpuBu
 }
 
 void NwbCausticResolveUpsampleRun(
-    in NwbCausticResolveParams params,
-    in GpuTexture2D<f32x4> worldPositionTex,
-    in GpuTexture2D<f32x4> depthTex,
-    in GpuTexture2D<f32x4> inputColorTex,
-    in GpuTexture2D<f32x4> geometryTex,
-    in GpuBuffer<u32> activityInput,
-    in u32x3u dispatchThreadID,
+    const NwbCausticResolveParams params,
+    const GpuTexture2D<f32x4> worldPositionTex,
+    const GpuTexture2D<f32x4> depthTex,
+    const GpuTexture2D<f32x4> inputColorTex,
+    const GpuTexture2D<f32x4> geometryTex,
+    const GpuBuffer<u32> activityInput,
+    const u32x3u dispatchThreadID,
     out GpuRWTexture2D<f32x4> resolveOutput
 ){
     const u32x3u groupId = GpuGroupId3();

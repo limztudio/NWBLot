@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasPendingRigidBodyEdit(in RigidBodyComponent rb, in TransformComponent xf, in EcsPhysicsSyncScratch scratch){
+b8 HasPendingRigidBodyEdit(const RigidBodyComponent rb, const TransformComponent xf, const EcsPhysicsSyncScratch scratch){
     if(rb.dirty)
         return true;
     if(rb.type != BodyType::Static || !rb.runtimeBodyId.valid())
@@ -18,17 +18,17 @@ b8 HasPendingRigidBodyEdit(in RigidBodyComponent rb, in TransformComponent xf, i
         && !EcsTransformMatchesSynced(xf, synced);
 }
 
-b8 HasPendingColliderEdit(in ColliderComponent col, in TransformComponent xf, in EcsPhysicsSyncScratch scratch){
+b8 HasPendingColliderEdit(const ColliderComponent col, const TransformComponent xf, const EcsPhysicsSyncScratch scratch){
     if(col.dirty)
         return true;
     if(!col.runtimeShapeId.valid() || col.runtimeShapeId.index >= scratch.colliderScaleCache.size())
         return false;
-    in EcsColliderScaleCache cache = scratch.colliderScaleCache[col.runtimeShapeId.index];
+    const EcsColliderScaleCache cache = scratch.colliderScaleCache[col.runtimeShapeId.index];
     return cache.valid && !cache.attachedToParentBody
         && (cache.syncedExtraShapeCount != col.extraShapes.size() || !EcsVec3NearlyEqual(VectorSingle(cache.worldScale), VectorSingle(xf.scale), 1.0e-5f));
 }
 
-b8 HasPendingPhysicsWorldEdits(in EcsPhysicsSyncScratch scratch, mut World world){
+b8 HasPendingPhysicsWorldEdits(const EcsPhysicsSyncScratch scratch, mut World world){
     if(
         !scratch.mutationVersionsValid
         || scratch.collisionLayerMatrixChanged
@@ -43,24 +43,24 @@ b8 HasPendingPhysicsWorldEdits(in EcsPhysicsSyncScratch scratch, mut World world
         return true;
 
     const auto bodies = world.view<RigidBodyComponent, TransformComponent>();
-    for(in auto row : bodies){
+    for(const auto row : bodies){
         if(HasPendingRigidBodyEdit(Get<1>(row), Get<2>(row), scratch))
             return true;
     }
     const auto colliders = world.view<ColliderComponent, TransformComponent>();
-    for(in auto row : colliders){
+    for(const auto row : colliders){
         if(HasPendingColliderEdit(Get<1>(row), Get<2>(row), scratch))
             return true;
     }
     const auto joints = world.view<JointComponent>();
-    for(in auto row : joints){
+    for(const auto row : joints){
         if(Get<1>(row).dirty)
             return true;
     }
     return false;
 }
 
-Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in f32 delta){
+Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, const f32 delta){
     if(this.m_gpuDispatcher.hasPendingFrameGraphTasks() && !this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone())
         return MakeUnexpected(CpuTaskAdmissionError::Aborting);
     ClearDestroyedSlotOwners(this.m_syncScratch);
@@ -77,7 +77,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
     f32 cfgSplashImpulseThreshold = 1.5f;
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
         const auto configView = world.view<PhysicsWorldConfigComponent>();
-        for(in auto row : configView){
+        for(const auto row : configView){
             if(Get<1>(row).dirty && !this.syncGpuResidentToWorld())
                 return MakeUnexpected(CpuTaskAdmissionError::Aborting);
             break;
@@ -253,7 +253,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         if(gpuResidentNoReadbackEligible && hasAnyEnvEntities){
             b8 allFluidsGpuSupported = true;
             if(fluidCheckView.candidateCount() > 0u){
-                for(in auto row : fluidCheckView){
+                for(const auto row : fluidCheckView){
                     if(Get<1>(row).enabled && Get<1>(row).volume.enabled && !CanGpuHandleGpuFluidVolume(Get<1>(row).volume)){
                         allFluidsGpuSupported = false;
                         break;
@@ -262,7 +262,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             }
             b8 allFieldsGpuSupported = true;
             if(allFluidsGpuSupported && fieldCheckView.candidateCount() > 0u){
-                for(in auto row : fieldCheckView){
+                for(const auto row : fieldCheckView){
                     if(Get<1>(row).enabled && Get<1>(row).field.enabled && !CanGpuHandleGpuForceField(Get<1>(row).field)){
                         allFieldsGpuSupported = false;
                         break;

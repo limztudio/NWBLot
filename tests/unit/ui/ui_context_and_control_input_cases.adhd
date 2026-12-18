@@ -21,16 +21,16 @@ class UiContextMenuInputTests : RouterTestFixture{
         EXPECT_TRUE(this.send(Key(Key::Tab)).commandConsumed);
         EXPECT_TRUE(this.release(Key::Tab).commandConsumed);
     }
-    public InputRoutingResult release(in Key key){
+    public InputRoutingResult release(const Key key){
         InputEvent event;
         event.type = InputEventType::KeyUp;
         event.key = key;
         return this.send(event);
     }
-    public b8 queueNative(in InputEvent event){ return this.m_router.queue(NativeInput(event)).has_value(); }
+    public b8 queueNative(const InputEvent event){ return this.m_router.queue(NativeInput(event)).has_value(); }
     public Expected<ContextMenuAction> take(){ return this.take(1u, 3u); }
-    public Expected<ContextMenuAction> take(in u64 id){ return this.take(id, 3u); }
-    public Expected<ContextMenuAction> take(in u64 id, in u64 declaration){
+    public Expected<ContextMenuAction> take(const u64 id){ return this.take(id, 3u); }
+    public Expected<ContextMenuAction> take(const u64 id, const u64 declaration){
         WidgetId widget;
         widget.value = id;
         return this.m_router.consumeContextMenu(widget, declaration);
@@ -40,26 +40,26 @@ class UiContextMenuInputTests : RouterTestFixture{
 class UiContextTests : ContextTestFixture{
     private CompactString m_indexKey;
 
-    public Expected<WidgetState> declareState(in StringView key, in WidgetKind kind){
+    public Expected<WidgetState> declareState(const StringView key, const WidgetKind kind){
         const auto declared = this.m_context.declare(key, kind);
         if(!declared.has_value())
             return MakeUnexpected(Failure());
         return declared.value();
     }
-    public Expected<mut WidgetState> declareIndex(in usize index){
+    public Expected<mut WidgetState> declareIndex(const usize index){
         this.m_indexKey.clear();
         AppendUnsignedDecimal(this.m_indexKey, index);
         if(this.m_indexKey.empty())
             return MakeUnexpected(Failure());
         return this.m_context.declare(this.m_indexKey.view(), WidgetKind::Button);
     }
-    public Expected<WidgetState> declareIndexState(in usize index){
+    public Expected<WidgetState> declareIndexState(const usize index){
         const auto declared = this.declareIndex(index);
         if(!declared.has_value())
             return MakeUnexpected(Failure());
         return declared.value();
     }
-    public b8 declareCapacityGrowthAndCheckPointerStability(in WidgetState survivor){
+    public b8 declareCapacityGrowthAndCheckPointerStability(const WidgetState survivor){
         const auto first = this.declareIndex(s_WidgetMaxStates);
         if(!first.has_value())
             return false;
@@ -84,8 +84,8 @@ class UiContextTests : ContextTestFixture{
         EXPECT_EQ(first.value().declarationGeneration, firstCopy.declarationGeneration);
         return sameAddress;
     }
-    public Expected<WidgetState> prepare(in u64 generation, in WidgetRoot root){ return this.prepare(generation, root, WidgetKind::Button); }
-    public Expected<WidgetState> prepare(in u64 generation, in WidgetRoot root, in WidgetKind kind){
+    public Expected<WidgetState> prepare(const u64 generation, const WidgetRoot root){ return this.prepare(generation, root, WidgetKind::Button); }
+    public Expected<WidgetState> prepare(const u64 generation, const WidgetRoot root, const WidgetKind kind){
         EXPECT_TRUE(this.m_context.beginFrame(generation));
         EXPECT_TRUE(this.m_context.beginRoot(root));
         const auto state = this.m_context.declare(s_UiContextActionKey, kind);
@@ -100,10 +100,10 @@ class UiContextTests : ContextTestFixture{
             return MakeUnexpected(Failure());
         return retained;
     }
-    public b8 queuePointer(in InputEventType type){ return this.queuePointer(type, Point(15.0f, 25.0f)); }
-    public b8 queuePointer(in InputEventType type, in Point point){ return this.m_context.input().queue(NativeInput(Pointer(type, point))).has_value(); }
+    public b8 queuePointer(const InputEventType type){ return this.queuePointer(type, Point(15.0f, 25.0f)); }
+    public b8 queuePointer(const InputEventType type, const Point point){ return this.m_context.input().queue(NativeInput(Pointer(type, point))).has_value(); }
     public InputRoutingResult click(){ return this.click(Point(15.0f, 25.0f)); }
-    public InputRoutingResult click(in Point point){
+    public InputRoutingResult click(const Point point){
         EXPECT_TRUE(this.queuePointer(InputEventType::PrimaryDown, point));
         EXPECT_TRUE(this.queuePointer(InputEventType::PrimaryUp, point));
         return this.m_context.input().process();
@@ -114,14 +114,14 @@ class UiContextTests : ContextTestFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-WidgetRoot MakeUiContextRoot(in u64 value, in u64 generation){
+WidgetRoot MakeUiContextRoot(const u64 value, const u64 generation){
     WidgetRoot root = WidgetRoot();
     root.value = value;
     root.generation = generation;
     return root;
 }
 
-HitTarget MakeUiContextMenuTargetAt(in u64 id, in Rect rectangle){
+HitTarget MakeUiContextMenuTargetAt(const u64 id, const Rect rectangle){
     HitTarget target = HitTarget();
     target.id.value = id;
     target.declarationGeneration = 3u;
@@ -136,11 +136,11 @@ HitTarget MakeUiContextMenuTargetAt(in u64 id, in Rect rectangle){
     return target;
 }
 
-HitTarget MakeUiContextMenuTarget(in u64 id){
+HitTarget MakeUiContextMenuTarget(const u64 id){
     return MakeUiContextMenuTargetAt(id, Rect(10.0f, 10.0f, 40.0f, 20.0f));
 }
 
-PopupScope MakeUiContextMenuScope(in u64 openGeneration){
+PopupScope MakeUiContextMenuScope(const u64 openGeneration){
     PopupScope scope = PopupScope();
     scope.token.widget.value = 100u;
     scope.token.declarationGeneration = 11u;
@@ -152,7 +152,7 @@ PopupScope MakeUiContextMenuScope(in u64 openGeneration){
     return scope;
 }
 
-Array<HitTarget, 3u> MakeUiContextMenuPopupTargets(in PopupScope scope){
+Array<HitTarget, 3u> MakeUiContextMenuPopupTargets(const PopupScope scope){
     HitTarget barrier = HitTarget();
     barrier.id = scope.token.widget;
     barrier.declarationGeneration = scope.token.declarationGeneration;
@@ -172,7 +172,7 @@ Array<HitTarget, 3u> MakeUiContextMenuPopupTargets(in PopupScope scope){
     return targets;
 }
 
-HitTarget MakeUiContextButtonTargetAt(in Rect rectangle){
+HitTarget MakeUiContextButtonTargetAt(const Rect rectangle){
     HitTarget target = HitTarget();
     target.rectangle = rectangle;
     target.clip = Rect(0.0f, 0.0f, 200.0f, 100.0f);

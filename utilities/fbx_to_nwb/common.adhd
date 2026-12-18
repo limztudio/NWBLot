@@ -17,7 +17,7 @@ const Array<NormalMode, 3u> s_NormalModes = Array<NormalMode, 3u>(NormalMode::Im
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendFbxOptions<Option, ToText>(mut String out, in Span<Option> values, in ToText toText){
+void AppendFbxOptions<Option, ToText>(mut String out, const Span<Option> values, const ToText toText){
     for(usize i = 0u; i < values.size(); ++i){
         if(i > 0u){
             if(i + 1u == values.size())
@@ -48,7 +48,7 @@ String OutputAssetTypeErrorText(){
     return out;
 }
 
-Expected<OutputAssetType> ParseAssetTypeText(in StringView value){
+Expected<OutputAssetType> ParseAssetTypeText(const StringView value){
     return ParseOptionText<OutputAssetType>(value, Span<OutputAssetType>(s_OutputAssetTypes), OutputAssetTypeText);
 }
 
@@ -64,11 +64,11 @@ String NormalModeErrorText(){
     return out;
 }
 
-Expected<NormalMode> ParseNormalModeText(in StringView value){
+Expected<NormalMode> ParseNormalModeText(const StringView value){
     return ParseOptionText<NormalMode>(value, Span<NormalMode>(s_NormalModes), NormalModeText);
 }
 
-Expected<StringView> NextFbxColorComponentToken(in StringView text, mut usize inOutCursor){
+Expected<StringView> NextFbxColorComponentToken(const StringView text, mut usize inOutCursor){
     while(inOutCursor < text.size() && (IsAsciiSpace(text[inOutCursor]) || text[inOutCursor] == s_AsciiCommaByte))
         ++inOutCursor;
     if(inOutCursor >= text.size())
@@ -79,7 +79,7 @@ Expected<StringView> NextFbxColorComponentToken(in StringView text, mut usize in
     return text.substr(start, inOutCursor - start);
 }
 
-Expected<Vec4> ParseFbxColorText(in StringView text){
+Expected<Vec4> ParseFbxColorText(const StringView text){
     usize cursor = 0u;
     Array<f32, 4u> components;
     for(usize index = 0u; index < components.size(); ++index){
@@ -96,7 +96,7 @@ Expected<Vec4> ParseFbxColorText(in StringView text){
     return TryMakeFiniteColorVec4(components[0u], components[1u], components[2u], components[3u]);
 }
 
-Path DefaultFbxOutputPath(in StringView inputPath){
+Path DefaultFbxOutputPath(const StringView inputPath){
     Path outputPath(inputPath);
     outputPath.replaceExtension(s_NwbFileExtensionText);
     return outputPath;

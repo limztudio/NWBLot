@@ -379,6 +379,19 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!m_symbols.build(unit, errors, true))
         ok = false;
 
+    for(ClassDecl* cls : unit.classes){
+        if(!cls)
+            continue;
+        for(FieldDecl* field : cls->fields){
+            if(!field || !field->isConst || !field->type)
+                continue;
+            if(!IsValidConstFieldTarget(*field->type, m_symbols)){
+                field->isConst = false;
+                field->type->refMode = ParamPassingMode::Const;
+            }
+        }
+    }
+
     if(!CallableDeclarationLinker(m_arena, m_symbols).link(unit, errors))
         ok = false;
 
@@ -730,7 +743,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 ok = false;
             }
             if(m_symbols.resolveRefMode(gc->varType) != ParamPassingMode::None){
-                reportError(errors, gc->span, "file-level 'const' cannot declare an 'in' or 'mut' reference");
+                reportError(errors, gc->span, "file-level 'const' cannot declare a 'const' or 'mut' reference");
                 ok = false;
             }
             if((!m_symbols.hasTypeSymbol(baseGcType) && (SymbolTable::IsArenaBackedContainer(baseGcType) || IsAtomicGenericType(baseGcType))) || TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*gc->varType)){
@@ -760,7 +773,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         if(!checkTypeRef(*sg->type, errors, nullptr, nullptr))
             ok = false;
         if(m_symbols.resolveRefMode(sg->type) != ParamPassingMode::None){
-            reportError(errors, sg->span, "shader global declaration cannot have 'in', 'mut', or 'out' reference semantics");
+            reportError(errors, sg->span, "shader global declaration cannot have 'const', 'mut', or 'out' reference semantics");
             ok = false;
         }
         const MStringView baseSgType = m_symbols.resolveBaseTypeName(sg->type->name);
@@ -1275,7 +1288,7 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
             info.inferredTypeName = p.type ? m_symbols.resolveBaseTypeName(p.type->name) : MStringView{};
             info.mode = p.mode;
             info.isParam = true;
-            info.isConst = (p.mode == ParamPassingMode::In);
+            info.isConst = (p.mode == ParamPassingMode::Const);
             scope.push_back(info);
         }
         for(Stmt* s : fn.body)
@@ -1420,7 +1433,7 @@ b8 TypeChecker::validateThisAccess(const ClassDecl* ownerClass, const SourceSpan
         return false;
     }
     if(m_inLambda && !FindScopedVar(scope, KeywordSemantics::s_This)){
-        reportError(errors, span, "accessing 'this' inside a lambda requires capturing 'in this' or 'mut this'");
+        reportError(errors, span, "accessing 'this' inside a lambda requires capturing 'const this' or 'mut this'");
         return false;
     }
     return true;
@@ -1445,7 +1458,7 @@ b8 TypeChecker::isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodD
     if(IsAlwaysRvalueExprKind(expr.kind))
         return true;
     const TypeRef* retType = inferExprTypeRef(ownerClass, method, expr, scope);
-    return m_symbols.resolveRefMode(retType) == ParamPassingMode::None && BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, method, expr, scope);
+    return m_symbols.resolveRefMode(retType) == ParamPassingMode::None && BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, method, expr, scope, true);
 }
 
 MethodDecl* TypeChecker::resolveCustomOperator(

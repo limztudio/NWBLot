@@ -26,7 +26,7 @@ class IslandSplitScratch{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 CreateIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, in u32 setIndex){
+u32 CreateIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, const u32 setIndex){
     u32 islandId = s_NullIndex;
     if(!freeIslandIds.empty()){
         islandId = freeIslandIds[freeIslandIds.size() - 1u];
@@ -50,11 +50,11 @@ u32 CreateIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIslandId
     return islandId;
 }
 
-void DestroyIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, in u32 islandId){
+void DestroyIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, const u32 islandId){
     if(islandId >= islands.size() || !islands[islandId].alive)
         return;
 
-    in Island island = islands[islandId];
+    const Island island = islands[islandId];
     const u32 setIndex = island.setIndex;
     const u32 localIdx = island.localIndex;
     if(setIndex < sets.size() && localIdx < sets[setIndex].islands.size()){
@@ -78,7 +78,7 @@ void DestroyIslandInWorld(mut Vector<Island> islands, mut Vector<u32> freeIsland
     freeIslandIds.push_back(islandId);
 }
 
-void AddBodyToIsland(mut Vector<Body> bodies, mut Vector<Island> islands, in u32 bodyId, in u32 islandId){
+void AddBodyToIsland(mut Vector<Body> bodies, mut Vector<Island> islands, const u32 bodyId, const u32 islandId){
     mut Body body = bodies[bodyId];
     mut Island island = islands[islandId];
     body.islandId = islandId;
@@ -86,7 +86,7 @@ void AddBodyToIsland(mut Vector<Body> bodies, mut Vector<Island> islands, in u32
     island.bodies.push_back(bodyId);
 }
 
-void RemoveBodyFromIsland(mut Vector<Body> bodies, mut Vector<Island> islands, in u32 bodyId){
+void RemoveBodyFromIsland(mut Vector<Body> bodies, mut Vector<Island> islands, const u32 bodyId){
     mut Body body = bodies[bodyId];
     const u32 islandId = body.islandId;
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
@@ -111,7 +111,7 @@ void WakeIslandInSets(
     mut Vector<Body> bodies,
     mut Vector<Island> islands,
     mut Vector<SolverSet> sets,
-    in u32 islandId
+    const u32 islandId
 ){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
@@ -154,7 +154,7 @@ void WakeIslandInSets(
         sets[s_AwakeSetIndex].dirtySplitIslands.push_back(islandId);
 }
 
-void MarkIslandDirtySplit(mut Vector<Island> islands, mut Vector<SolverSet> sets, in u32 islandId){
+void MarkIslandDirtySplit(mut Vector<Island> islands, mut Vector<SolverSet> sets, const u32 islandId){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
     ++islands[islandId].constraintRemoveCount;
@@ -166,7 +166,7 @@ void WakeBodyWithIsland(
     mut Vector<Body> bodies,
     mut Vector<Island> islands,
     mut Vector<SolverSet> sets,
-    in u32 bodyId
+    const u32 bodyId
 ){
     if(bodyId >= bodies.size() || !bodies[bodyId].alive)
         return;
@@ -200,8 +200,8 @@ u32 MergeIslandsInWorld(
     mut Vector<SolverSet> sets,
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
-    in u32 islandIdA,
-    in u32 islandIdB
+    const u32 islandIdA,
+    const u32 islandIdB
 ){
     if(islandIdA == islandIdB)
         return islandIdA;
@@ -255,16 +255,16 @@ u32 MergeIslandsInWorld(
     return bigId;
 }
 
-u32 IslandLinkItemId(in ContactLink link){
+u32 IslandLinkItemId(const ContactLink link){
     return link.contactId;
 }
 
-u32 IslandLinkItemId(in JointLink link){
+u32 IslandLinkItemId(const JointLink link){
     return link.jointId;
 }
 
 void UnlinkFromIslandSwapPop<LinkT, ItemT>(
-    in u32 islandId,
+    const u32 islandId,
     mut Vector<Island> islands,
     mut Vector<SolverSet> sets,
     mut ItemT item,
@@ -287,7 +287,7 @@ void UnlinkFromIslandSwapPop<LinkT, ItemT>(
     MarkIslandDirtySplit(islands, sets, islandId);
 }
 
-void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, in u32 contactId){
+void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, const u32 contactId){
     mut Contact contact = contacts[contactId];
     const u32 islandId = contact.islandId;
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive){
@@ -300,7 +300,7 @@ void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> s
     UnlinkFromIslandSwapPop<ContactLink, Contact>(islandId, islands, sets, contact, island.contacts, contacts);
 }
 
-void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Joint> joints, in u32 jointId){
+void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Joint> joints, const u32 jointId){
     mut Joint joint = joints[jointId];
     const u32 islandId = joint.islandId;
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive){
@@ -313,7 +313,7 @@ void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> set
     UnlinkFromIslandSwapPop<JointLink, Joint>(islandId, islands, sets, joint, island.joints, joints);
 }
 
-b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Vector<u8> ranks){
+b8 MergeIslandBodyComponents(const u32 a, const u32 b, mut Vector<u32> parents, mut Vector<u8> ranks){
     const isize ra = FindDisjointRoot(cast<isize>(a), parents);
     const isize rb = FindDisjointRoot(cast<isize>(b), parents);
     if(ra == rb)
@@ -335,7 +335,7 @@ b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Ve
     return true;
 }
 
-void AppendJointReferenceBodies(in Joint j, in Vector<Joint> joints, mut Array<u32, 4u> outBodies, mut u32 ioCount){
+void AppendJointReferenceBodies(const Joint j, const Vector<Joint> joints, mut Array<u32, 4u> outBodies, mut u32 ioCount){
     const u32 carrierA = ResolveJointCarrierBody(joints, j.referenceJointA, j.edges[0u].bodyId);
     if(carrierA != s_NullIndex){
         outBodies[ioCount] = carrierA;
@@ -356,7 +356,7 @@ void SplitIslandInWorld(
     mut Vector<Contact> contacts,
     mut Vector<Joint> joints,
     mut IslandSplitScratch scratch,
-    in u32 baseIslandId
+    const u32 baseIslandId
 ){
     if(baseIslandId >= islands.size() || !islands[baseIslandId].alive)
         return;
@@ -391,11 +391,11 @@ void SplitIslandInWorld(
     dsuRanks.resize(bodyCount, 0u);
 
     usize remainingComponents = bodyCount;
-    in Vector<ContactLink> baseContacts = islands[baseIslandId].contacts;
+    const Vector<ContactLink> baseContacts = islands[baseIslandId].contacts;
     for(usize i = 0u; i < contactCount; ++i){
-        in ContactLink link = baseContacts[i];
-        in Body bA = bodies[link.bodyIdA];
-        in Body bB = bodies[link.bodyIdB];
+        const ContactLink link = baseContacts[i];
+        const Body bA = bodies[link.bodyIdA];
+        const Body bB = bodies[link.bodyIdB];
         if(bA.islandId == baseIslandId && bB.islandId == baseIslandId){
             if(MergeIslandBodyComponents(bA.islandIndex, bB.islandIndex, dsuParents, dsuRanks)){
                 --remainingComponents;
@@ -407,9 +407,9 @@ void SplitIslandInWorld(
         }
     }
 
-    in Vector<JointLink> baseJoints = islands[baseIslandId].joints;
+    const Vector<JointLink> baseJoints = islands[baseIslandId].joints;
     for(usize i = 0u; i < jointCount; ++i){
-        in JointLink link = baseJoints[i];
+        const JointLink link = baseJoints[i];
         Array<u32, 4u> cBodies;
         cBodies[0u] = link.bodyIdA;
         cBodies[1u] = link.bodyIdB;
@@ -421,7 +421,7 @@ void SplitIslandInWorld(
             const u32 cb = cBodies[ci];
             if(cb >= bodies.size())
                 continue;
-            in Body bC = bodies[cb];
+            const Body bC = bodies[cb];
             if(bC.islandId != baseIslandId)
                 continue;
             if(anchorIslIdx == s_NullIndex){
@@ -474,12 +474,12 @@ void SplitIslandInWorld(
         const usize i = contactCount - 1u - rev;
         const ContactLink link = islands[baseIslandId].contacts[i];
         u32 targetIslandId = s_NullIndex;
-        in Body bA = bodies[link.bodyIdA];
+        const Body bA = bodies[link.bodyIdA];
         if(bA.islandId == baseIslandId){
             targetIslandId = bodyAssignedIsland[bA.islandIndex];
         }
         else{
-            in Body bB = bodies[link.bodyIdB];
+            const Body bB = bodies[link.bodyIdB];
             if(bB.islandId == baseIslandId)
                 targetIslandId = bodyAssignedIsland[bB.islandIndex];
         }
@@ -507,12 +507,12 @@ void SplitIslandInWorld(
         const usize i = jointCount - 1u - rev;
         const JointLink link = islands[baseIslandId].joints[i];
         u32 targetIslandId = s_NullIndex;
-        in Body bA = bodies[link.bodyIdA];
+        const Body bA = bodies[link.bodyIdA];
         if(bA.islandId == baseIslandId){
             targetIslandId = bodyAssignedIsland[bA.islandIndex];
         }
         else{
-            in Body bB = bodies[link.bodyIdB];
+            const Body bB = bodies[link.bodyIdB];
             if(bB.islandId == baseIslandId){
                 targetIslandId = bodyAssignedIsland[bB.islandIndex];
             }

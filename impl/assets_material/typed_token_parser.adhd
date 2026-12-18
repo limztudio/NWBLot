@@ -44,7 +44,7 @@ class MaterialParameterTokens{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<MaterialParameterCall> SplitMaterialParameterCall(in StringView text){
+Expected<MaterialParameterCall> SplitMaterialParameterCall(const StringView text){
     const StringView trimmed = TrimView(text);
     usize openParen = trimmed.size();
     for(usize i = 0u; i < trimmed.size(); ++i){
@@ -66,7 +66,7 @@ Expected<MaterialParameterCall> SplitMaterialParameterCall(in StringView text){
     return outCall;
 }
 
-Expected<MaterialParameterTokens> SplitMaterialParameterTokens(in StringView text){
+Expected<MaterialParameterTokens> SplitMaterialParameterTokens(const StringView text){
     MaterialParameterTokens outTokens;
     usize cursor = 0u;
     while(true){
@@ -83,11 +83,11 @@ Expected<MaterialParameterTokens> SplitMaterialParameterTokens(in StringView tex
     return outTokens;
 }
 
-u32x4u MaterialTypedValueToLayoutValue(in MaterialTypedValueData parameter){
+u32x4u MaterialTypedValueToLayoutValue(const MaterialTypedValueData parameter){
     return u32x4u(parameter.data.x, parameter.data.y, parameter.data.z, parameter.data.w);
 }
 
-Expected<CompactString> BuildMaterialParameterKey(in StringView instanceName, in StringView fieldName){
+Expected<CompactString> BuildMaterialParameterKey(const StringView instanceName, const StringView fieldName){
     if(
         instanceName.size() > s_MaterialCompactStringMaxLength
         || fieldName.size() > s_MaterialCompactStringMaxLength - instanceName.size()
@@ -107,7 +107,7 @@ Expected<CompactString> BuildMaterialParameterKey(in StringView instanceName, in
     return outKey;
 }
 
-u32x4 PackMaterialTypedValueMeta(in StringView key, in MaterialParameterType type){
+u32x4 PackMaterialTypedValueMeta(const StringView key, const MaterialParameterType type){
     const u64 keyHash = ComputeFnv64AsciiLowerText(key);
     return u32x4(
         cast<u32>(keyHash & s_MaterialParameterKeyHashLowWordMask),
@@ -117,7 +117,7 @@ u32x4 PackMaterialTypedValueMeta(in StringView key, in MaterialParameterType typ
     );
 }
 
-Expected<u32> TryParseMaterialBoolToken(in StringView token){
+Expected<u32> TryParseMaterialBoolToken(const StringView token){
     if(token == s_MaterialBoolTrueTextToken)
         return 1u;
     if(token == s_MaterialBoolFalseTextToken)
@@ -125,7 +125,7 @@ Expected<u32> TryParseMaterialBoolToken(in StringView token){
     return MakeUnexpected(Failure());
 }
 
-Expected<f32> ParseMaterialParameterF32Token(in StringView token){
+Expected<f32> ParseMaterialParameterF32Token(const StringView token){
     const Expected<f64> parsed = ParseF64(token);
     if(!parsed.has_value() || !IsFinite(VectorDouble(parsed.value())))
         return MakeUnexpected(Failure());
@@ -134,7 +134,7 @@ Expected<f32> ParseMaterialParameterF32Token(in StringView token){
     return cast<f32>(parsed.value());
 }
 
-Expected<u32> ParseMaterialParameterSignedToken(in StringView token, in i64 minValue, in i64 maxValue, in u32 storageMask){
+Expected<u32> ParseMaterialParameterSignedToken(const StringView token, const i64 minValue, const i64 maxValue, const u32 storageMask){
     const Expected<i64> parsed = ParseI64(token);
     if(!parsed.has_value())
         return MakeUnexpected(Failure());
@@ -143,14 +143,14 @@ Expected<u32> ParseMaterialParameterSignedToken(in StringView token, in i64 minV
     return cast<u32>(cast<u64>(parsed.value()) & cast<u64>(storageMask));
 }
 
-Expected<u32> ParseMaterialParameterUnsignedToken(in StringView token, in u64 maxValue){
+Expected<u32> ParseMaterialParameterUnsignedToken(const StringView token, const u64 maxValue){
     const Expected<u64> parsed = ParseU64(token);
     if(!parsed.has_value() || parsed.value() > maxValue)
         return MakeUnexpected(Failure());
     return cast<u32>(parsed.value());
 }
 
-StringView NormalizeMaterialParameterNumericToken(in StringView token, in MaterialParameterValueType type){
+StringView NormalizeMaterialParameterNumericToken(const StringView token, const MaterialParameterValueType type){
     if(type == MaterialParameterValueType::f32)
         return StripMatchingTrailingByte(token, cast<u8>('f'), cast<u8>('F'));
     if(type == MaterialParameterValueType::f16)
@@ -160,7 +160,7 @@ StringView NormalizeMaterialParameterNumericToken(in StringView token, in Materi
     return token;
 }
 
-Expected<u32> ParseMaterialParameterNonHalfToken(in StringView token, in MaterialParameterValueType type){
+Expected<u32> ParseMaterialParameterNonHalfToken(const StringView token, const MaterialParameterValueType type){
     const StringView numericToken = NormalizeMaterialParameterNumericToken(token, type);
     switch(type){
     case MaterialParameterValueType::b8:

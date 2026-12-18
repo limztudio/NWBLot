@@ -10,7 +10,7 @@
 
 
 class NwbSmokeCsgShadowSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         return NwbMakeMeshSurface(VectorHalf(1.0h, 1.0h, 1.0h, 0.0h), VectorSingle(inputs.normal));
     }
 }

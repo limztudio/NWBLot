@@ -71,17 +71,17 @@ extern const u32 s_ManualCrashDumpWaitMilliseconds;
 [cpp_name("::NWB::Tests::WindowsCrashSdk::HandlerThread")]
 extern WinThread HandlerThread();
 [cpp_name("::NWB::Tests::WindowsCrashSdk::IsValid")]
-extern b8 WinIsValid(in WinThread thread);
+extern b8 WinIsValid(const WinThread thread);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::WaitForHandled")]
-extern u32 WaitForHandled(in u32 milliseconds);
+extern u32 WaitForHandled(const u32 milliseconds);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::Delete")]
-extern b8 DeleteWinFile(in Path path);
+extern b8 DeleteWinFile(const Path path);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::PointerAddress")]
-extern usize PointerAddress(in auto ptr);
+extern usize PointerAddress(const auto ptr);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::ProgramCounter")]
-extern u64 ProgramCounter(in WinContext context);
+extern u64 ProgramCounter(const WinContext context);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::ReadStream")]
-extern WinDumpStream ReadDumpStream(mut Vector<u8> bytes, in u32 kind);
+extern WinDumpStream ReadDumpStream(mut Vector<u8> bytes, const u32 kind);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::SourceContext")]
 extern mut WinContext SourceContext(mut ManualContext source);
 [cpp_name("::NWB::Tests::WindowsCrashSdk::SourceException")]
@@ -102,7 +102,7 @@ extern enum WinTransportStatus : u8{
     TimedOut
 };
 [cpp_name("::NWB::Core::Crash::CrashDetail::RequestCrashHandler")]
-extern WinTransportStatus RequestHandler(in CrashRequest request, in u32 timeout);
+extern WinTransportStatus RequestHandler(const CrashRequest request, const u32 timeout);
 [cpp_name("::NWB::Core::Crash::CrashDetail::TryConsumeSuppressedPlatformCrashCapture")]
 extern b8 ConsumeSuppressedCapture();
 

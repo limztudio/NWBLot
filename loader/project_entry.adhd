@@ -13,7 +13,7 @@ extern class ProjectStartupContext{
     GraphicsRuntime graphics;
     GlobalAllocator objectArena;
     FilesystemFactory filesystemFactory;
-    Func<Expected<b8, ErrorCode>(in Path, in StringView)> filesystemExists;
+    Func<Expected<b8, ErrorCode>(const Path, const StringView)> filesystemExists;
 };
 
 [cpp_name("::NWB::ProjectRuntimeContext")]
@@ -34,9 +34,9 @@ extern class ProjectRuntimeContext{
     Session perfSession;
     ShaderArchivePathResolver shaderPathResolver;
     Func<void()> requestQuit;
-    void setTelemetryCapture(in TelemetryCaptureOptions options);
-    b8 flushTelemetryUpload(in b8 clearAfterUpload = false);
-    void setPerfCapture(in PerfCaptureOptions options);
+    void setTelemetryCapture(const TelemetryCaptureOptions options);
+    b8 flushTelemetryUpload(const b8 clearAfterUpload = false);
+    void setPerfCapture(const PerfCaptureOptions options);
     TimingView gpuTimingView()const;
 };
 
@@ -44,7 +44,7 @@ extern class ProjectRuntimeContext{
 extern class IProjectEntryCallbacks{
     b8 onStartup();
     void onShutdown();
-    b8 onUpdate(in f32 delta);
+    b8 onUpdate(const f32 delta);
 };
 
 

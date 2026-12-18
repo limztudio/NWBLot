@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in StringView versionText){
+b8 ValidateNonEmptyCompilerVersionText(const StringView compilerPathText, const StringView versionText){
     if(!TrimView(versionText).empty())
         return true;
 
@@ -11,9 +11,9 @@ b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in String
 }
 
 b8 ValidateUnexpectedCompilerDiagnosticsEmpty(
-    in StringView shaderName,
-    in StringView variantName,
-    in StringView diagnostics
+    const StringView shaderName,
+    const StringView variantName,
+    const StringView diagnostics
 ){
     if(diagnostics.empty())
         return true;
@@ -22,7 +22,7 @@ b8 ValidateUnexpectedCompilerDiagnosticsEmpty(
     return false;
 }
 
-b8 ValidateCompiledShaderStageName(in StringView shaderName, in StringView variantName, in b8 validStageName){
+b8 ValidateCompiledShaderStageName(const StringView shaderName, const StringView variantName, const b8 validStageName){
     if(validStageName)
         return true;
 
@@ -30,7 +30,7 @@ b8 ValidateCompiledShaderStageName(in StringView shaderName, in StringView varia
     return false;
 }
 
-b8 ValidateCompiledSpirvEntryPoint(in StringView shaderName, in StringView variantName, in b8 resolvedEntryPoint){
+b8 ValidateCompiledSpirvEntryPoint(const StringView shaderName, const StringView variantName, const b8 resolvedEntryPoint){
     if(resolvedEntryPoint)
         return true;
 

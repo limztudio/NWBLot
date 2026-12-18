@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbCsgPixelWorldDistanceTolerance(in VectorSingle worldPosition){
+f32 NwbCsgPixelWorldDistanceTolerance(const VectorSingle worldPosition){
     const VectorSingle worldPosition3 = VectorSingle(worldPosition.xyz, 0.0f);
     const VectorSingle worldPositionDx = Ddx(worldPosition3);
     const VectorSingle worldPositionDy = Ddy(worldPosition3);

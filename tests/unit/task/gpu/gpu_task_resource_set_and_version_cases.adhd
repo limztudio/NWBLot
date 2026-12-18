@@ -18,9 +18,9 @@ ResourceQueueSharingMask MakeGpuResVersionInvalidQueueSharingB(){
 }
 
 GpuGraphResourceSetDesc MakeGpuResVersionSetDesc(
-    in Name identity,
-    in Span<GpuGraphResourceId> members,
-    in usize count
+    const Name identity,
+    const Span<GpuGraphResourceId> members,
+    const usize count
 ){
     GpuGraphResourceSetDesc desc = GpuGraphResourceSetDesc();
     desc.setIdentity(identity);
@@ -30,8 +30,8 @@ GpuGraphResourceSetDesc MakeGpuResVersionSetDesc(
 }
 
 GpuGraphResourceSetDesc MakeGpuResVersionValidationSetDesc(
-    in Name identity,
-    in Span<GpuGraphResourceId> members
+    const Name identity,
+    const Span<GpuGraphResourceId> members
 ){
     GpuGraphResourceSetDesc desc = GpuGraphResourceSetDesc();
     desc.setIdentity(identity);
@@ -40,7 +40,7 @@ GpuGraphResourceSetDesc MakeGpuResVersionValidationSetDesc(
     return desc;
 }
 
-b8 GpuResVersionFillValidationResources(in usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
+b8 GpuResVersionFillValidationResources(const usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
     members.clear();
     members.reserve(count);
     for(usize index = 0u; index < count; ++index){
@@ -77,11 +77,11 @@ void GpuResVersionSwapMemberEnds(mut Vector<GpuGraphResourceId> members){
 }
 
 Expected<GpuTaskId> GpuResVersionAddTask(
-    in Name identity,
-    in Span<GpuTaskResourceUse> resourceUses,
-    in Span<GpuTaskResourceVersionUse> versionUses,
-    in Span<GpuTaskId> dependencies,
-    in Span<GpuExternalCompletionId> externalDependencies,
+    const Name identity,
+    const Span<GpuTaskResourceUse> resourceUses,
+    const Span<GpuTaskResourceVersionUse> versionUses,
+    const Span<GpuTaskId> dependencies,
+    const Span<GpuExternalCompletionId> externalDependencies,
     mut GpuTaskGraph graph
 ){
     return AddTask(
@@ -97,10 +97,10 @@ Expected<GpuTaskId> GpuResVersionAddTask(
 }
 
 Expected<GpuTaskId> GpuResVersionAddTask(
-    in Name identity,
-    in borrow GpuResVersionUses uses,
-    in Span<GpuTaskId> dependencies,
-    in Span<GpuExternalCompletionId> externalDependencies,
+    const Name identity,
+    const borrow GpuResVersionUses uses,
+    const Span<GpuTaskId> dependencies,
+    const Span<GpuExternalCompletionId> externalDependencies,
     mut GpuTaskGraph graph
 ){
     return GpuResVersionAddTask(identity, SpanOf<GpuTaskResourceUse>(uses.resourceUse),
@@ -108,9 +108,9 @@ Expected<GpuTaskId> GpuResVersionAddTask(
 }
 
 void GpuResVersionExpectRejectedQueueSharingWithoutMutation(
-    in GpuGraphResourceTypeEnum resourceType,
-    in ResourceQueueSharingMask queueSharing,
-    in b8 useHazardDomainWrapper
+    const GpuGraphResourceTypeEnum resourceType,
+    const ResourceQueueSharingMask queueSharing,
+    const b8 useHazardDomainWrapper
 ){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -160,9 +160,9 @@ void VerifyGpuResVersion_RejectsMalformedQueueSharingWithoutDeclarationMutation(
     metadataResourceTypes[2u] = GpuGraphResourceType::AccelStruct;
     metadataResourceTypes[3u] = GpuGraphResourceType::HazardDomain;
 
-    for(in ResourceQueueSharingMask queueSharing : invalidMasks){
+    for(const ResourceQueueSharingMask queueSharing : invalidMasks){
         const ScopedTestTrace sharingTrace = ScopedTestTrace(cast<u32>(queueSharing));
-        for(in GpuGraphResourceTypeEnum resourceType : metadataResourceTypes){
+        for(const GpuGraphResourceTypeEnum resourceType : metadataResourceTypes){
             const ScopedTestTrace typeTrace = ScopedTestTrace(cast<u32>(resourceType));
             GpuResVersionExpectRejectedQueueSharingWithoutMutation(resourceType, queueSharing, false);
         }
@@ -170,7 +170,7 @@ void VerifyGpuResVersion_RejectsMalformedQueueSharingWithoutDeclarationMutation(
     }
 }
 
-b8 GpuResVersionFillResources(in usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
+b8 GpuResVersionFillResources(const usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
     members.clear();
     members.reserve(count);
     for(usize index = 0u; index < count; ++index){
@@ -193,7 +193,7 @@ b8 GpuResVersionFillResources(in usize count, mut GpuTaskGraph graph, mut Vector
     return true;
 }
 
-void GpuResVersionExpectDeclarationState(in GpuTaskGraph graph, in u64 revision, in usize setCount){
+void GpuResVersionExpectDeclarationState(const GpuTaskGraph graph, const u64 revision, const usize setCount){
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     ASSERT_TRUE(declarations.valid());
     EXPECT_EQ(declarations.declarationRevision(), revision);
@@ -213,7 +213,7 @@ void VerifyGpuResVersion_SmallSetsAndBlockedMutationLeaveTheScratchOwnerUnalloca
         counts[1u] = 1u;
         counts[2u] = 8u;
         counts[3u] = 32u;
-        for(in usize count : counts){
+        for(const usize count : counts){
             const Expected<Name> identityNameResult = IndexedName(s_GpuCaseResourceSetMemorySmallSet, count);
             ASSERT_TRUE(identityNameResult.has_value());
             const Name identity = identityNameResult.value();
@@ -260,7 +260,7 @@ void VerifyGpuResVersion_LargeSmallLargeScopesReclaimUsageAndReuseBackingAcrossG
             ASSERT_TRUE(GpuResVersionFillResources(4096u, graph, members));
             const ArenaMemoryStats heapBefore = HeapBackingMemoryStats();
             usize phase = 0u;
-            for(in usize count : counts){
+            for(const usize count : counts){
                 const Expected<Name> identityNameResult = IndexedName(s_GpuCaseResourceSetMemoryPhase, phase);
                 ASSERT_TRUE(identityNameResult.has_value());
                 const Name identity = identityNameResult.value();
@@ -445,7 +445,7 @@ void VerifyGpuResVersion_EarlyAndLateDuplicatesOrInvalidIdsDoNotPublishPartialSe
     counts[2u] = 32u;
     counts[3u] = 33u;
     counts[4u] = 1024u;
-    for(in usize count : counts){
+    for(const usize count : counts){
         TestArena testArena = TestArena(s_GpuCaseResourceSetValidationGraph);
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
@@ -459,7 +459,7 @@ void VerifyGpuResVersion_EarlyAndLateDuplicatesOrInvalidIdsDoNotPublishPartialSe
         Array<usize, 2> duplicateIndices = Array<usize, 2>();
         duplicateIndices[0u] = 1u;
         duplicateIndices[1u] = count - 1u;
-        for(in usize index : duplicateIndices){
+        for(const usize index : duplicateIndices){
             const GpuGraphResourceId saved = members[index];
             members[index] = members[0u];
             EXPECT_FALSE(graph.importResourceSet(desc).has_value());
@@ -469,7 +469,7 @@ void VerifyGpuResVersion_EarlyAndLateDuplicatesOrInvalidIdsDoNotPublishPartialSe
         Array<usize, 2> invalidIndices = Array<usize, 2>();
         invalidIndices[0u] = 0u;
         invalidIndices[1u] = count - 1u;
-        for(in usize index : invalidIndices){
+        for(const usize index : invalidIndices){
             const GpuGraphResourceId saved = members[index];
             members[index] = GpuGraphResourceId();
             EXPECT_FALSE(graph.importResourceSet(desc).has_value());
@@ -863,7 +863,7 @@ void VerifyGpuResVersion_RejectsStaleRoleAccessAndRangeVersionUses(){
     Array<usize, 2> duplicateBindingCounts = Array<usize, 2>();
     duplicateBindingCounts[0u] = 2u;
     duplicateBindingCounts[1u] = 10u;
-    for(in usize bindingCount : duplicateBindingCounts){
+    for(const usize bindingCount : duplicateBindingCounts){
         const ScopedTestTrace trace = ScopedTestTrace(bindingCount);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -1097,7 +1097,7 @@ void VerifyGpuResVersion_ExportsDependencyAndLifetimeReasonsWithExplicitOverlap(
     const u32 overwriterNode = taskNodeOffset + overwriter.index;
     b8 foundDependency = false;
     b8 foundLifetime = false;
-    for(in auto edge : edges){
+    for(const auto edge : edges){
         if(edge.kind != FrameGraphEdgeKind::DependsOn)
             continue;
         if(edge.fromNodeIndex == producerNode && edge.toNodeIndex == consumerNode){
@@ -1770,9 +1770,9 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
 }
 
 Expected<b8, GpuTaskGraphAnalysisStatusEnum> GpuResVersionAnalyzeWholeResourceRange(
-    in GpuGraphResourceTypeEnum resourceType,
-    in Name identity,
-    in GpuTaskResourceRange range
+    const GpuGraphResourceTypeEnum resourceType,
+    const Name identity,
+    const GpuTaskResourceRange range
 ){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGpuResourceVersionScratch);
 

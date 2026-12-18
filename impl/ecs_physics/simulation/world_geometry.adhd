@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsWorld::recycleHullSlot(in u32 slot){
+void PhysicsWorld::recycleHullSlot(const u32 slot){
     if(slot >= this.m_hullShapes.size())
         return;
     this.m_hullShapes[slot] = HullShape();
@@ -22,7 +22,7 @@ void PhysicsWorld::recycleHullSlot(in u32 slot){
     ++this.m_hullPoolVersion;
 }
 
-u32 PhysicsWorld::allocateHullShapeWithOwnership(in HullShape hull, in b8 ownedByUser){
+u32 PhysicsWorld::allocateHullShapeWithOwnership(const HullShape hull, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeHullShapeIds.empty()){
         slot = this.m_freeHullShapeIds[this.m_freeHullShapeIds.size() - 1u];
@@ -64,7 +64,7 @@ u32 PhysicsWorld::allocateHullShapeWithOwnership(in HullShape hull, in b8 ownedB
     return slot;
 }
 
-void PhysicsWorld::freeHullShape(in u32 slot){
+void PhysicsWorld::freeHullShape(const u32 slot){
     if(slot >= this.m_hullShapes.size())
         return;
     if(slot < this.m_hullRefCounts.size() && this.m_hullRefCounts[slot] > 0u){
@@ -81,7 +81,7 @@ void PhysicsWorld::freeHullShape(in u32 slot){
         this.recycleHullSlot(slot);
 }
 
-void PhysicsWorld::recycleMeshSlot(in u32 slot){
+void PhysicsWorld::recycleMeshSlot(const u32 slot){
     if(slot >= this.m_meshShapes.size())
         return;
     this.m_meshShapes[slot] = MeshShape();
@@ -95,7 +95,7 @@ void PhysicsWorld::recycleMeshSlot(in u32 slot){
     ++this.m_meshPoolVersion;
 }
 
-u32 PhysicsWorld::allocateMeshShapeWithOwnership(in MeshShape mesh, in b8 ownedByUser){
+u32 PhysicsWorld::allocateMeshShapeWithOwnership(const MeshShape mesh, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeMeshShapeIds.empty()){
         slot = this.m_freeMeshShapeIds[this.m_freeMeshShapeIds.size() - 1u];
@@ -134,7 +134,7 @@ u32 PhysicsWorld::allocateMeshShapeWithOwnership(in MeshShape mesh, in b8 ownedB
     return slot;
 }
 
-void PhysicsWorld::freeMeshShape(in u32 slot){
+void PhysicsWorld::freeMeshShape(const u32 slot){
     if(slot >= this.m_meshShapes.size())
         return;
     if(slot < this.m_meshRefCounts.size() && this.m_meshRefCounts[slot] > 0u){
@@ -151,7 +151,7 @@ void PhysicsWorld::freeMeshShape(in u32 slot){
         this.recycleMeshSlot(slot);
 }
 
-void PhysicsWorld::recycleHeightfieldSlot(in u32 slot){
+void PhysicsWorld::recycleHeightfieldSlot(const u32 slot){
     if(slot >= this.m_heightfieldShapes.size())
         return;
     this.m_heightfieldShapes[slot] = HeightfieldShape();
@@ -163,7 +163,7 @@ void PhysicsWorld::recycleHeightfieldSlot(in u32 slot){
     ++this.m_heightfieldPoolVersion;
 }
 
-u32 PhysicsWorld::allocateHeightfieldShapeWithOwnership(in HeightfieldShape hf, in b8 ownedByUser){
+u32 PhysicsWorld::allocateHeightfieldShapeWithOwnership(const HeightfieldShape hf, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeHeightfieldShapeIds.empty()){
         slot = this.m_freeHeightfieldShapeIds[this.m_freeHeightfieldShapeIds.size() - 1u];
@@ -198,7 +198,7 @@ u32 PhysicsWorld::allocateHeightfieldShapeWithOwnership(in HeightfieldShape hf, 
     return slot;
 }
 
-void PhysicsWorld::freeHeightfieldShape(in u32 slot){
+void PhysicsWorld::freeHeightfieldShape(const u32 slot){
     if(slot >= this.m_heightfieldShapes.size())
         return;
     if(slot < this.m_heightfieldRefCounts.size() && this.m_heightfieldRefCounts[slot] > 0u){
@@ -215,7 +215,7 @@ void PhysicsWorld::freeHeightfieldShape(in u32 slot){
         this.recycleHeightfieldSlot(slot);
 }
 
-void PhysicsWorld::retainChildGeometryRef(in ShapeType type, in u32 geomIdx){
+void PhysicsWorld::retainChildGeometryRef(const ShapeType type, const u32 geomIdx){
     if(geomIdx == s_NullIndex)
         return;
     if(type == ShapeType::Hull && geomIdx < this.m_hullRefCounts.size()){
@@ -251,7 +251,7 @@ void PhysicsWorld::retainChildGeometryRef(in ShapeType type, in u32 geomIdx){
     }
 }
 
-void PhysicsWorld::releaseChildGeometryRef(in ShapeType type, in u32 geomIdx){
+void PhysicsWorld::releaseChildGeometryRef(const ShapeType type, const u32 geomIdx){
     if(geomIdx == s_NullIndex)
         return;
     if(type == ShapeType::Hull)
@@ -299,7 +299,7 @@ void PhysicsWorld::releaseShapeGeometry(mut Shape shape){
     shape.geom1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-b8 PhysicsWorld::validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 selfCompoundIdx)const{
+b8 PhysicsWorld::validateCompoundSubShapeNode(const CompoundSubShape ch, const u32 selfCompoundIdx)const{
     return ch.hasValidProperties() && ValidateShapeGeometryNode(
         ch.type,
         VectorSingle(ch.geom0),
@@ -317,7 +317,7 @@ b8 PhysicsWorld::validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 sel
     );
 }
 
-b8 PhysicsWorld::validateCompoundShapeWithSelfIndex(in CompoundShape comp, in u32 selfCompoundIdx)const{
+b8 PhysicsWorld::validateCompoundShapeWithSelfIndex(const CompoundShape comp, const u32 selfCompoundIdx)const{
     if(!comp.isValid() || comp.nodes.empty())
         return false;
     for(usize i = 0u; i < comp.children.size(); ++i){
@@ -327,7 +327,7 @@ b8 PhysicsWorld::validateCompoundShapeWithSelfIndex(in CompoundShape comp, in u3
     return true;
 }
 
-b8 PhysicsWorld::shapeAllowsDynamicBody(in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 geomIdx, in u32 depth)const{
+b8 PhysicsWorld::shapeAllowsDynamicBody(const ShapeType type, const VectorSingle geom0, const VectorSingle geom1, const u32 geomIdx, const u32 depth)const{
     if(depth >= 8u)
         return false;
     if(type == ShapeType::Heightfield)
@@ -341,7 +341,7 @@ b8 PhysicsWorld::shapeAllowsDynamicBody(in ShapeType type, in VectorSingle geom0
     if(type == ShapeType::Scaled){
         if(geomIdx >= this.m_scaledShapes.size())
             return false;
-        in ScaledShape sc = this.m_scaledShapes[geomIdx];
+        const ScaledShape sc = this.m_scaledShapes[geomIdx];
         if(!sc.isValid())
             return false;
         return this.shapeAllowsDynamicBody(sc.childType, VectorSingle(sc.geom0), VectorSingle(sc.geom1), sc.childGeometryIndex, depth + 1u);
@@ -349,11 +349,11 @@ b8 PhysicsWorld::shapeAllowsDynamicBody(in ShapeType type, in VectorSingle geom0
     if(type == ShapeType::Compound){
         if(geomIdx >= this.m_compoundShapes.size())
             return false;
-        in CompoundShape comp = this.m_compoundShapes[geomIdx];
+        const CompoundShape comp = this.m_compoundShapes[geomIdx];
         if(!comp.isValid())
             return false;
         for(usize i = 0u; i < comp.children.size(); ++i){
-            in CompoundSubShape ch = comp.children[i];
+            const CompoundSubShape ch = comp.children[i];
             if(!this.shapeAllowsDynamicBody(ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, depth + 1u))
                 return false;
         }
@@ -362,16 +362,16 @@ b8 PhysicsWorld::shapeAllowsDynamicBody(in ShapeType type, in VectorSingle geom0
     return true;
 }
 
-b8 PhysicsWorld::compoundAllowsDynamicBody(in CompoundShape comp)const{
+b8 PhysicsWorld::compoundAllowsDynamicBody(const CompoundShape comp)const{
     for(usize i = 0u; i < comp.children.size(); ++i){
-        in CompoundSubShape ch = comp.children[i];
+        const CompoundSubShape ch = comp.children[i];
         if(!this.shapeAllowsDynamicBody(ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, 1u))
             return false;
     }
     return true;
 }
 
-b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape outFlattened)const{
+b8 PhysicsWorld::flattenScaledShape(const ScaledShape rawScaled, mut ScaledShape outFlattened)const{
     if(!rawScaled.isValid())
         return false;
     VectorSingle accScale = rawScaled.scaleVec();
@@ -382,7 +382,7 @@ b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape ou
     for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
         if(curIdx >= this.m_scaledShapes.size())
             return false;
-        in ScaledShape inner = this.m_scaledShapes[curIdx];
+        const ScaledShape inner = this.m_scaledShapes[curIdx];
         if(!inner.isValid())
             return false;
         accScale = accScale * inner.scaleVec();
@@ -400,11 +400,11 @@ b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape ou
     return this.validateScaledShape(outFlattened);
 }
 
-void PhysicsWorld::recycleCompoundSlot(in u32 slot){
+void PhysicsWorld::recycleCompoundSlot(const u32 slot){
     if(slot >= this.m_compoundShapes.size())
         return;
     for(usize i = 0u; i < this.m_compoundShapes[slot].children.size(); ++i){
-        in CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
+        const CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
         this.releaseChildGeometryRef(ch.type, ch.geometryIndex);
     }
     this.m_compoundShapes[slot] = CompoundShape();
@@ -424,7 +424,7 @@ void PhysicsWorld::recycleCompoundSlot(in u32 slot){
     ++this.m_compoundPoolVersion;
 }
 
-u32 PhysicsWorld::allocateCompoundShapeWithOwnership(in CompoundShape comp, in b8 ownedByUser){
+u32 PhysicsWorld::allocateCompoundShapeWithOwnership(const CompoundShape comp, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeCompoundShapeIds.empty()){
         slot = this.m_freeCompoundShapeIds[this.m_freeCompoundShapeIds.size() - 1u];
@@ -443,7 +443,7 @@ u32 PhysicsWorld::allocateCompoundShapeWithOwnership(in CompoundShape comp, in b
         this.m_compoundOwnedByUser.resize(this.m_compoundShapes.size(), 0u);
 
     for(usize i = 0u; i < this.m_compoundShapes[slot].children.size(); ++i){
-        in CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
+        const CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
         this.retainChildGeometryRef(ch.type, ch.geometryIndex);
     }
     this.m_compoundShapes[slot].cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
@@ -475,7 +475,7 @@ u32 PhysicsWorld::allocateCompoundShapeWithOwnership(in CompoundShape comp, in b
     return slot;
 }
 
-void PhysicsWorld::freeCompoundShape(in u32 slot){
+void PhysicsWorld::freeCompoundShape(const u32 slot){
     if(slot >= this.m_compoundShapes.size())
         return;
     if(slot < this.m_compoundRefCounts.size() && this.m_compoundRefCounts[slot] > 0u){
@@ -494,7 +494,7 @@ void PhysicsWorld::freeCompoundShape(in u32 slot){
         this.recycleCompoundSlot(slot);
 }
 
-b8 PhysicsWorld::validateScaledShape(in ScaledShape sc)const{
+b8 PhysicsWorld::validateScaledShape(const ScaledShape sc)const{
     if(!sc.isValid())
         return false;
     return ValidateShapeGeometryNode(
@@ -514,7 +514,7 @@ b8 PhysicsWorld::validateScaledShape(in ScaledShape sc)const{
     );
 }
 
-void PhysicsWorld::recycleScaledSlot(in u32 slot){
+void PhysicsWorld::recycleScaledSlot(const u32 slot){
     if(slot >= this.m_scaledShapes.size())
         return;
     this.releaseScaledChildRef(this.m_scaledShapes[slot]);
@@ -535,7 +535,7 @@ void PhysicsWorld::recycleScaledSlot(in u32 slot){
     ++this.m_scaledPoolVersion;
 }
 
-u32 PhysicsWorld::allocateScaledShapeWithOwnership(in ScaledShape sc, in b8 ownedByUser){
+u32 PhysicsWorld::allocateScaledShapeWithOwnership(const ScaledShape sc, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeScaledShapeIds.empty()){
         slot = this.m_freeScaledShapeIds[this.m_freeScaledShapeIds.size() - 1u];
@@ -572,7 +572,7 @@ u32 PhysicsWorld::allocateScaledShapeWithOwnership(in ScaledShape sc, in b8 owne
     return slot;
 }
 
-void PhysicsWorld::freeScaledShape(in u32 slot){
+void PhysicsWorld::freeScaledShape(const u32 slot){
     if(slot >= this.m_scaledShapes.size())
         return;
     if(slot < this.m_scaledRefCounts.size() && this.m_scaledRefCounts[slot] > 0u){
@@ -591,7 +591,7 @@ void PhysicsWorld::freeScaledShape(in u32 slot){
         this.recycleScaledSlot(slot);
 }
 
-void PhysicsWorld::recycleChainSlot(in u32 slot){
+void PhysicsWorld::recycleChainSlot(const u32 slot){
     if(slot >= this.m_chainShapes.size())
         return;
     this.m_chainShapes[slot] = ChainShape();
@@ -611,7 +611,7 @@ void PhysicsWorld::recycleChainSlot(in u32 slot){
     ++this.m_chainPoolVersion;
 }
 
-u32 PhysicsWorld::allocateChainShapeWithOwnership(in ChainShape chain, in b8 ownedByUser){
+u32 PhysicsWorld::allocateChainShapeWithOwnership(const ChainShape chain, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeChainShapeIds.empty()){
         slot = this.m_freeChainShapeIds[this.m_freeChainShapeIds.size() - 1u];
@@ -647,7 +647,7 @@ u32 PhysicsWorld::allocateChainShapeWithOwnership(in ChainShape chain, in b8 own
     return slot;
 }
 
-void PhysicsWorld::freeChainShape(in u32 slot){
+void PhysicsWorld::freeChainShape(const u32 slot){
     if(slot >= this.m_chainShapes.size())
         return;
     if(slot < this.m_chainRefCounts.size() && this.m_chainRefCounts[slot] > 0u){
@@ -666,7 +666,7 @@ void PhysicsWorld::freeChainShape(in u32 slot){
         this.recycleChainSlot(slot);
 }
 
-void PhysicsWorld::recycleSdfSlot(in u32 slot){
+void PhysicsWorld::recycleSdfSlot(const u32 slot){
     if(slot >= this.m_sdfShapes.size())
         return;
     this.m_sdfShapes[slot] = SdfShape();
@@ -678,7 +678,7 @@ void PhysicsWorld::recycleSdfSlot(in u32 slot){
     ++this.m_sdfPoolVersion;
 }
 
-u32 PhysicsWorld::allocateSdfShapeWithOwnership(in SdfShape sdf, in b8 ownedByUser){
+u32 PhysicsWorld::allocateSdfShapeWithOwnership(const SdfShape sdf, const b8 ownedByUser){
     u32 slot = s_NullIndex;
     if(!this.m_freeSdfShapeIds.empty()){
         slot = this.m_freeSdfShapeIds[this.m_freeSdfShapeIds.size() - 1u];
@@ -714,7 +714,7 @@ u32 PhysicsWorld::allocateSdfShapeWithOwnership(in SdfShape sdf, in b8 ownedByUs
     return slot;
 }
 
-void PhysicsWorld::freeSdfShape(in u32 slot){
+void PhysicsWorld::freeSdfShape(const u32 slot){
     if(slot >= this.m_sdfShapes.size())
         return;
     if(slot < this.m_sdfRefCounts.size() && this.m_sdfRefCounts[slot] > 0u){
@@ -731,7 +731,7 @@ void PhysicsWorld::freeSdfShape(in u32 slot){
         this.recycleSdfSlot(slot);
 }
 
-b8 PhysicsWorld::isHullGeometryValid(in HullGeometryId id)const{
+b8 PhysicsWorld::isHullGeometryValid(const HullGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_hullShapes.size()
@@ -742,7 +742,7 @@ b8 PhysicsWorld::isHullGeometryValid(in HullGeometryId id)const{
     ;
 }
 
-Expected<HullGeometryId> PhysicsWorld::createHullGeometry(in HullShape hull){
+Expected<HullGeometryId> PhysicsWorld::createHullGeometry(const HullShape hull){
     if(!this.validateHullShape(hull))
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateHullShapeWithOwnership(hull, true);
@@ -753,7 +753,7 @@ Expected<HullGeometryId> PhysicsWorld::createHullGeometry(in HullShape hull){
     return id;
 }
 
-b8 PhysicsWorld::destroyHullGeometry(in HullGeometryId id){
+b8 PhysicsWorld::destroyHullGeometry(const HullGeometryId id){
     if(!this.isHullGeometryValid(id))
         return false;
     this.m_hullOwnedByUser[id.index] = 0u;
@@ -763,7 +763,7 @@ b8 PhysicsWorld::destroyHullGeometry(in HullGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::isMeshGeometryValid(in MeshGeometryId id)const{
+b8 PhysicsWorld::isMeshGeometryValid(const MeshGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_meshShapes.size()
@@ -774,7 +774,7 @@ b8 PhysicsWorld::isMeshGeometryValid(in MeshGeometryId id)const{
     ;
 }
 
-Expected<MeshGeometryId> PhysicsWorld::createMeshGeometry(in MeshShape mesh){
+Expected<MeshGeometryId> PhysicsWorld::createMeshGeometry(const MeshShape mesh){
     if(mesh.triangles.empty() || mesh.nodes.empty() || !IsFinite(VectorSingle(mesh.radius())) || mesh.radius() < 0.0f)
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateMeshShapeWithOwnership(mesh, true);
@@ -785,7 +785,7 @@ Expected<MeshGeometryId> PhysicsWorld::createMeshGeometry(in MeshShape mesh){
     return id;
 }
 
-b8 PhysicsWorld::destroyMeshGeometry(in MeshGeometryId id){
+b8 PhysicsWorld::destroyMeshGeometry(const MeshGeometryId id){
     if(!this.isMeshGeometryValid(id))
         return false;
     this.m_meshOwnedByUser[id.index] = 0u;
@@ -795,7 +795,7 @@ b8 PhysicsWorld::destroyMeshGeometry(in MeshGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::isHeightfieldGeometryValid(in HeightfieldGeometryId id)const{
+b8 PhysicsWorld::isHeightfieldGeometryValid(const HeightfieldGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_heightfieldShapes.size()
@@ -806,7 +806,7 @@ b8 PhysicsWorld::isHeightfieldGeometryValid(in HeightfieldGeometryId id)const{
     ;
 }
 
-Expected<HeightfieldGeometryId> PhysicsWorld::createHeightfieldGeometry(in HeightfieldShape hf){
+Expected<HeightfieldGeometryId> PhysicsWorld::createHeightfieldGeometry(const HeightfieldShape hf){
     if(!hf.isValid())
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateHeightfieldShapeWithOwnership(hf, true);
@@ -817,7 +817,7 @@ Expected<HeightfieldGeometryId> PhysicsWorld::createHeightfieldGeometry(in Heigh
     return id;
 }
 
-b8 PhysicsWorld::destroyHeightfieldGeometry(in HeightfieldGeometryId id){
+b8 PhysicsWorld::destroyHeightfieldGeometry(const HeightfieldGeometryId id){
     if(!this.isHeightfieldGeometryValid(id))
         return false;
     this.m_heightfieldOwnedByUser[id.index] = 0u;
@@ -827,7 +827,7 @@ b8 PhysicsWorld::destroyHeightfieldGeometry(in HeightfieldGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::isCompoundGeometryValid(in CompoundGeometryId id)const{
+b8 PhysicsWorld::isCompoundGeometryValid(const CompoundGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_compoundShapes.size()
@@ -838,7 +838,7 @@ b8 PhysicsWorld::isCompoundGeometryValid(in CompoundGeometryId id)const{
     ;
 }
 
-Expected<CompoundGeometryId> PhysicsWorld::createCompoundGeometry(in CompoundShape compound){
+Expected<CompoundGeometryId> PhysicsWorld::createCompoundGeometry(const CompoundShape compound){
     if(!this.validateCompoundShape(compound))
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateCompoundShapeWithOwnership(compound, true);
@@ -849,7 +849,7 @@ Expected<CompoundGeometryId> PhysicsWorld::createCompoundGeometry(in CompoundSha
     return id;
 }
 
-b8 PhysicsWorld::destroyCompoundGeometry(in CompoundGeometryId id){
+b8 PhysicsWorld::destroyCompoundGeometry(const CompoundGeometryId id){
     if(!this.isCompoundGeometryValid(id))
         return false;
     this.m_compoundOwnedByUser[id.index] = 0u;
@@ -871,9 +871,9 @@ class GeometryDependents{
     public Vector<CompoundDependency> states;
     public Vector<u32> compoundOrder;
 
-    public b8 visit(in PhysicsWorld world, in ShapeType type, in u32 slot){
+    public b8 visit(const PhysicsWorld world, const ShapeType type, const u32 slot){
         if(type == ShapeType::Scaled && slot < world.m_scaledShapes.size()){
-            in ScaledShape scaled = world.m_scaledShapes[slot];
+            const ScaledShape scaled = world.m_scaledShapes[slot];
             return this.visit(world, scaled.childType, scaled.childGeometryIndex);
         }
         if(type != ShapeType::Compound || slot >= this.states.size())
@@ -883,7 +883,7 @@ class GeometryDependents{
 
         this.states[slot] = CompoundDependency::Independent;
         b8 affected = type == this.sourceType && slot == this.sourceSlot;
-        for(in CompoundSubShape sub : world.m_compoundShapes[slot].children){
+        for(const CompoundSubShape sub : world.m_compoundShapes[slot].children){
             if(this.visit(world, sub.type, sub.geometryIndex))
                 affected = true;
         }
@@ -895,7 +895,7 @@ class GeometryDependents{
     }
 }
 
-b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass, in u32 movedChild){
+b8 PhysicsWorld::refreshGeometryDependents(const ShapeType sourceType, const u32 slot, const b8 updateBodyMass, const u32 movedChild){
     const b8 structureChanged = sourceType == ShapeType::Compound && movedChild == s_NullIndex;
     GeometryDependents affected;
     affected.sourceType = sourceType;
@@ -909,14 +909,14 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
         affected.visit(this, ShapeType::Compound, cast<u32>(ci));
 
     if(structureChanged){
-        for(in u32 index : affected.compoundOrder){
+        for(const u32 index : affected.compoundOrder){
             if(!this.validateCompoundShapeWithSelfIndex(this.m_compoundShapes[index], index))
                 return false;
         }
     }
     Vector<u32> scaledSlots;
     for(usize si = 0u; si < this.m_scaledShapes.size(); ++si){
-        in ScaledShape scaled = this.m_scaledShapes[si];
+        const ScaledShape scaled = this.m_scaledShapes[si];
         if(!affected.visit(this, scaled.childType, scaled.childGeometryIndex))
             continue;
         if(structureChanged && !this.validateScaledShape(scaled))
@@ -925,7 +925,7 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
     }
     Vector<u32> shapeSlots;
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape shape = this.m_shapes[si];
+        const Shape shape = this.m_shapes[si];
         if(!shape.alive() || !affected.visit(this, shape.type, shape.geometryIndex))
             continue;
         if(
@@ -938,12 +938,12 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
     }
 
     if(movedChild == s_NullIndex){
-        for(in u32 index : scaledSlots)
+        for(const u32 index : scaledSlots)
             this.m_scaledShapes[index].cachedBuoyancyVolume = -1.0f;
     }
     if(!scaledSlots.empty())
         ++this.m_scaledPoolVersion;
-    for(in u32 index : affected.compoundOrder){
+    for(const u32 index : affected.compoundOrder){
         mut CompoundShape compound = this.m_compoundShapes[index];
         u32 child = s_NullIndex;
         if(index == slot && sourceType == ShapeType::Compound)
@@ -963,7 +963,7 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
     if(!affected.compoundOrder.empty())
         ++this.m_compoundPoolVersion;
     ++this.m_geomDataStamp;
-    for(in u32 index : shapeSlots){
+    for(const u32 index : shapeSlots){
         const b8 dynamicBody = this.m_bodies[this.m_shapes[index].bodyId].type == BodyType::Dynamic;
         this.refreshShapeGeometryAndContacts(index, updateBodyMass && dynamicBody);
         if(sourceType == ShapeType::Compound)
@@ -972,7 +972,7 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
     return true;
 }
 
-b8 PhysicsWorld::addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subShape, in b8 updateBodyMass){
+b8 PhysicsWorld::addCompoundSubShapeToSlot(const u32 slot, const CompoundSubShape subShape, const b8 updateBodyMass){
     if(!this.validateCompoundSubShapeNode(subShape, slot))
         return false;
     this.m_compoundShapes[slot].children.push_back(subShape);
@@ -980,12 +980,12 @@ b8 PhysicsWorld::addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subS
         this.m_compoundShapes[slot].children.pop_back();
         return false;
     }
-    in CompoundSubShape added = this.m_compoundShapes[slot].children[this.m_compoundShapes[slot].children.size() - 1u];
+    const CompoundSubShape added = this.m_compoundShapes[slot].children[this.m_compoundShapes[slot].children.size() - 1u];
     this.retainChildGeometryRef(added.type, added.geometryIndex);
     return true;
 }
 
-b8 PhysicsWorld::removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex, in b8 updateBodyMass){
+b8 PhysicsWorld::removeCompoundSubShapeFromSlot(const u32 slot, const usize childIndex, const b8 updateBodyMass){
     if(childIndex >= this.m_compoundShapes[slot].children.size() || this.m_compoundShapes[slot].children.size() <= 1u)
         return false;
     const CompoundSubShape removed = this.m_compoundShapes[slot].children[childIndex];
@@ -1003,7 +1003,7 @@ b8 PhysicsWorld::removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex
     return true;
 }
 
-b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize childIndex, in Transform3D localTransform, in b8 updateBodyMass){
+b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(const u32 slot, const usize childIndex, const Transform3D localTransform, const b8 updateBodyMass){
     if(childIndex >= this.m_compoundShapes[slot].children.size())
         return false;
     if(!IsValidPositionVec3(VectorSingle(localTransform.position)) || !IsFinite(VectorSingle(localTransform.rotation)))
@@ -1019,7 +1019,7 @@ b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize chi
     return true;
 }
 
-b8 PhysicsWorld::addCompoundSubShape(in ShapeId shapeId, in CompoundSubShape subShape, in b8 updateBodyMass){
+b8 PhysicsWorld::addCompoundSubShape(const ShapeId shapeId, const CompoundSubShape subShape, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
         return false;
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
@@ -1028,7 +1028,7 @@ b8 PhysicsWorld::addCompoundSubShape(in ShapeId shapeId, in CompoundSubShape sub
     return this.addCompoundSubShapeToSlot(slot, subShape, updateBodyMass);
 }
 
-b8 PhysicsWorld::removeCompoundSubShape(in ShapeId shapeId, in usize childIndex, in b8 updateBodyMass){
+b8 PhysicsWorld::removeCompoundSubShape(const ShapeId shapeId, const usize childIndex, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
         return false;
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
@@ -1037,7 +1037,7 @@ b8 PhysicsWorld::removeCompoundSubShape(in ShapeId shapeId, in usize childIndex,
     return this.removeCompoundSubShapeFromSlot(slot, childIndex, updateBodyMass);
 }
 
-b8 PhysicsWorld::updateCompoundSubShapeTransform(in ShapeId shapeId, in usize childIndex, in Transform3D localTransform, in b8 updateBodyMass){
+b8 PhysicsWorld::updateCompoundSubShapeTransform(const ShapeId shapeId, const usize childIndex, const Transform3D localTransform, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
         return false;
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
@@ -1046,7 +1046,7 @@ b8 PhysicsWorld::updateCompoundSubShapeTransform(in ShapeId shapeId, in usize ch
     return this.updateCompoundSubShapeTransformAtSlot(slot, childIndex, localTransform, updateBodyMass);
 }
 
-b8 PhysicsWorld::refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass){
+b8 PhysicsWorld::refitCompoundShape(const ShapeId shapeId, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
         return false;
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
@@ -1055,7 +1055,7 @@ b8 PhysicsWorld::refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass){
     return this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass, s_NullIndex);
 }
 
-b8 PhysicsWorld::isScaledGeometryValid(in ScaledGeometryId id)const{
+b8 PhysicsWorld::isScaledGeometryValid(const ScaledGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_scaledShapes.size()
@@ -1066,7 +1066,7 @@ b8 PhysicsWorld::isScaledGeometryValid(in ScaledGeometryId id)const{
     ;
 }
 
-Expected<ScaledGeometryId> PhysicsWorld::createScaledGeometry(in ScaledShape scaled){
+Expected<ScaledGeometryId> PhysicsWorld::createScaledGeometry(const ScaledShape scaled){
     ScaledShape flattened;
     if(!this.flattenScaledShape(scaled, flattened))
         return MakeUnexpected(Failure());
@@ -1078,7 +1078,7 @@ Expected<ScaledGeometryId> PhysicsWorld::createScaledGeometry(in ScaledShape sca
     return id;
 }
 
-b8 PhysicsWorld::destroyScaledGeometry(in ScaledGeometryId id){
+b8 PhysicsWorld::destroyScaledGeometry(const ScaledGeometryId id){
     if(!this.isScaledGeometryValid(id))
         return false;
     this.m_scaledOwnedByUser[id.index] = 0u;
@@ -1088,7 +1088,7 @@ b8 PhysicsWorld::destroyScaledGeometry(in ScaledGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::isChainGeometryValid(in ChainGeometryId id)const{
+b8 PhysicsWorld::isChainGeometryValid(const ChainGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_chainShapes.size()
@@ -1099,7 +1099,7 @@ b8 PhysicsWorld::isChainGeometryValid(in ChainGeometryId id)const{
     ;
 }
 
-Expected<ChainGeometryId> PhysicsWorld::createChainGeometry(in ChainShape chain){
+Expected<ChainGeometryId> PhysicsWorld::createChainGeometry(const ChainShape chain){
     if(!chain.isValid() || chain.nodes.empty())
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateChainShapeWithOwnership(chain, true);
@@ -1110,7 +1110,7 @@ Expected<ChainGeometryId> PhysicsWorld::createChainGeometry(in ChainShape chain)
     return id;
 }
 
-b8 PhysicsWorld::destroyChainGeometry(in ChainGeometryId id){
+b8 PhysicsWorld::destroyChainGeometry(const ChainGeometryId id){
     if(!this.isChainGeometryValid(id))
         return false;
     this.m_chainOwnedByUser[id.index] = 0u;
@@ -1120,7 +1120,7 @@ b8 PhysicsWorld::destroyChainGeometry(in ChainGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::isSdfGeometryValid(in SdfGeometryId id)const{
+b8 PhysicsWorld::isSdfGeometryValid(const SdfGeometryId id)const{
     return id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_sdfShapes.size()
@@ -1131,7 +1131,7 @@ b8 PhysicsWorld::isSdfGeometryValid(in SdfGeometryId id)const{
     ;
 }
 
-Expected<SdfGeometryId> PhysicsWorld::createSdfGeometry(in SdfShape sdf){
+Expected<SdfGeometryId> PhysicsWorld::createSdfGeometry(const SdfShape sdf){
     if(!sdf.isValid())
         return MakeUnexpected(Failure());
     const u32 slot = this.allocateSdfShapeWithOwnership(sdf, true);
@@ -1142,7 +1142,7 @@ Expected<SdfGeometryId> PhysicsWorld::createSdfGeometry(in SdfShape sdf){
     return id;
 }
 
-b8 PhysicsWorld::destroySdfGeometry(in SdfGeometryId id){
+b8 PhysicsWorld::destroySdfGeometry(const SdfGeometryId id){
     if(!this.isSdfGeometryValid(id))
         return false;
     this.m_sdfOwnedByUser[id.index] = 0u;

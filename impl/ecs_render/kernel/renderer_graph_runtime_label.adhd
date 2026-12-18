@@ -10,11 +10,11 @@
 
 class RendererGraphRuntimeLabel{
     public b8 append(
-        in GpuTaskGraphRuntimeStatistics deferredRuntimeStatistics,
-        in GpuPhysicalQueueTopology runtimeQueueTopology,
-        in Span<FrameGraphPhysicalQueueRuntimeStatistics> physicalQueueRuntimeStatistics,
-        in GpuCompiledGraphReadView deferredCompiledPlan,
-        in GpuRecordedGraph recordedGraph,
+        const GpuTaskGraphRuntimeStatistics deferredRuntimeStatistics,
+        const GpuPhysicalQueueTopology runtimeQueueTopology,
+        const Span<FrameGraphPhysicalQueueRuntimeStatistics> physicalQueueRuntimeStatistics,
+        const GpuCompiledGraphReadView deferredCompiledPlan,
+        const GpuRecordedGraph recordedGraph,
         mut Device device,
         mut String label
     )const{

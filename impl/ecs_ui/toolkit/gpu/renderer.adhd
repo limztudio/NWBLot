@@ -11,15 +11,15 @@
 class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
     private ArenaObjectSlot<GpuRendererState> m_state = ArenaObjectSlot<GpuRendererState>();
 
-    public GpuRenderer(mut GraphicsRuntime graphics, mut AssetManager assetManager, in ShaderArchivePathResolver shaderPathResolver){
+    public GpuRenderer(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         if(!this.m_state.tryEmplace(graphics, assetManager, shaderPathResolver))
             TerminateInvariant();
     }
     public ~GpuRenderer(){ this.invalidateResources(); }
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){ this.m_state.value().m_activeSceneSubsystems = subsystems; }
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){ this.m_state.value().m_activeSceneSubsystems = subsystems; }
 
-    public b8 validateResources(in u32 width, in u32 height){
+    public b8 validateResources(const u32 width, const u32 height){
         mut GpuRendererState state = this.m_state.value();
         if(!IsValidGpuRendererExtent(width, height))
             return false;
@@ -82,13 +82,13 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
         state.m_presentationContributor.reset();
     }
 
-    public b8 setSkin(in AssetRef<UiSkin> identity, in UiSkin skin, in u64 skinGeneration){
+    public b8 setSkin(const AssetRef<UiSkin> identity, const UiSkin skin, const u64 skinGeneration){
         mut GpuRendererState state = this.m_state.value();
         if(!CanAcceptGpuSkinInput(identity.valid(), skinGeneration, state.m_resources.valid()) || !skin.validatePayload())
             return false;
         const SkinBinding binding = MakePaintSkinBinding<UiSkin, Texture>(identity, skin.texture(), skinGeneration, skin.atlasWidth(), skin.atlasHeight(), skin.referenceDensity());
         if(state.m_skin.valid()){
-            in SkinBinding existing = state.m_skin.deref().m_binding;
+            const SkinBinding existing = state.m_skin.deref().m_binding;
             if(SameSkinBindingKey(existing, binding))
                 return SameSkinBinding(existing, binding);
         }
@@ -150,18 +150,18 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
         return true;
     }
 
-    public void setCommandRecordingMode(in GpuCommandRecordingMode mode){ this.m_state.value().m_recordingMode = mode; }
+    public void setCommandRecordingMode(const GpuCommandRecordingMode mode){ this.m_state.value().m_recordingMode = mode; }
     public b8 hasPendingFrame()const{ return this.m_state.read().m_pending.valid(); }
     public u64 lastAcceptedGeneration()const{ return this.m_state.read().m_lastAcceptedGeneration; }
     public PresentationReceiptStatus lastAcceptedPresentationStatus()const{
-        in GpuRendererState state = this.m_state.read();
+        const GpuRendererState state = this.m_state.read();
         return state.m_graphics.lastPresentationReceipt().status(state.m_lastAcceptedAcquired.backBuffer);
     }
 
-    public b8 renderStandalone(in AcquiredPresentationFrame frame){ return this.m_state.value().renderStandalone(frame); }
-    public b8 prepareTaskGraphOutputLayer(in AcquiredPresentationFrame frame)override{ return this.m_state.value().prepare(frame); }
+    public b8 renderStandalone(const AcquiredPresentationFrame frame){ return this.m_state.value().renderStandalone(frame); }
+    public b8 prepareTaskGraphOutputLayer(const AcquiredPresentationFrame frame)override{ return this.m_state.value().prepare(frame); }
     public Expected<GpuTaskGraphOutputLayer> declareTaskGraphOutputLayer(mut GpuTaskGraph graph)override{ return this.m_state.value().declare(graph, true); }
-    public void acceptTaskGraphOutputLayer(in u64 frameGeneration, in QueueSubmissionToken submissionToken)override{
+    public void acceptTaskGraphOutputLayer(const u64 frameGeneration, const QueueSubmissionToken submissionToken)override{
         this.m_state.value().acceptOutputLayer(frameGeneration, submissionToken);
     }
 }
@@ -171,33 +171,33 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
 
 
 b8 MatchesValidatedGpuRendererExtent(
-    in u32 currentWidth,
-    in u32 currentHeight,
-    in u32 requestedWidth,
-    in u32 requestedHeight,
-    in b8 hasSharedResources
+    const u32 currentWidth,
+    const u32 currentHeight,
+    const u32 requestedWidth,
+    const u32 requestedHeight,
+    const b8 hasSharedResources
 ){
     return currentWidth == requestedWidth && currentHeight == requestedHeight && hasSharedResources;
 }
 
-b8 CanAcceptGpuSkinInput(in b8 validIdentity, in u64 skinGeneration, in b8 hasSharedResources){
+b8 CanAcceptGpuSkinInput(const b8 validIdentity, const u64 skinGeneration, const b8 hasSharedResources){
     return validIdentity && skinGeneration != 0u && hasSharedResources;
 }
 
 b8 CanSubmitGpuSnapshotState(
-    in b8 hasPending,
-    in b8 hasSharedResources,
-    in b8 hasSkin,
-    in u64 snapshotGeneration
+    const b8 hasPending,
+    const b8 hasSharedResources,
+    const b8 hasSkin,
+    const u64 snapshotGeneration
 ){
     return !hasPending && hasSharedResources && hasSkin && snapshotGeneration != 0u;
 }
 
-b8 IsExclusivelyRetainedGpuFrame(in b8 hasFrame, in u32 referenceCount){
+b8 IsExclusivelyRetainedGpuFrame(const b8 hasFrame, const u32 referenceCount){
     return hasFrame && referenceCount == 1u;
 }
 
-b8 ShouldResetStaleRecycledGpuFrame(in b8 alreadyAssignedPending, in u64 frameGeneration){
+b8 ShouldResetStaleRecycledGpuFrame(const b8 alreadyAssignedPending, const u64 frameGeneration){
     return alreadyAssignedPending && frameGeneration != 0u;
 }
 

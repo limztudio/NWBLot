@@ -33,7 +33,7 @@ using namespace CppHeaderImportDetail;
 
 
 inline constexpr u32 s_ExternTraitCacheMagic = 0x4E574254u;
-inline constexpr u32 s_ExternTraitCacheVersion = 18u;
+inline constexpr u32 s_ExternTraitCacheVersion = 19u;
 inline constexpr usize s_MaxMemoryCacheEntries = 256u;
 
 inline constexpr MStringView s_TraitProbeNamespace = "__nwb_adhd_trait_probe";
@@ -985,7 +985,7 @@ void ApplyMethodTraitMatches(
     if(!adhdMethod.isVariadic){
         for(const CppCallableCandidate* cand : finalMatches){
             for(usize pi = 0u; pi < adhdMethod.params.size() && pi < cand->params.size(); ++pi){
-                if(adhdMethod.params[pi].mode == ParamPassingMode::In && cand->params[pi].isConstRef)
+                if(adhdMethod.params[pi].mode == ParamPassingMode::Const && cand->params[pi].isConstRef)
                     outOutcome.paramIsConstRef[pi] = 1u;
             }
         }
@@ -2309,7 +2309,7 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
     AppendUnsignedDecimal(key, method.params.size());
     key.push_back('[');
     for(const ParamDecl& p : method.params){
-        key.push_back(p.mode == ParamPassingMode::In ? 'I' : (p.mode == ParamPassingMode::Mut ? 'M' : 'N'));
+        key.push_back(p.mode == ParamPassingMode::Const ? 'C' : (p.mode == ParamPassingMode::Mut ? 'M' : (p.mode == ParamPassingMode::Out ? 'O' : 'N')));
         key.push_back(':');
         if(p.type)
             AppendLengthPrefixed(key, p.type->isAuto ? MStringView("*") : p.type->name);

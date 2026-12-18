@@ -165,7 +165,7 @@ void VerifyPhysicsEdgeCases_RayCastAndShapeCastEdgeCases(){
 void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
     const Expected<MeshShape> quadRes = BuildQuadMeshFloor(2.0f, 0.0f, false);
     ASSERT_TRUE(quadRes.has_value());
-    in MeshShape quadMesh = quadRes.value();
+    const MeshShape quadMesh = quadRes.value();
     EXPECT_FALSE(quadMesh.isClosed());
 
     SphereShape slideSphere;
@@ -190,7 +190,7 @@ void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
 
     const Expected<MeshShape> cubeMeshRes = BuildClosedCubeMesh(1.0f);
     ASSERT_TRUE(cubeMeshRes.has_value());
-    in MeshShape closedMesh = cubeMeshRes.value();
+    const MeshShape closedMesh = cubeMeshRes.value();
     EXPECT_TRUE(closedMesh.isClosed());
 
     Manifold dualMeshM;
@@ -683,7 +683,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
 
         u32 postSolveCalls = 0u;
         f32 maxPostImpulse = 0.0f;
-        richWorld.setPostSolveCallback(lambda[mut postSolveCalls, mut maxPostImpulse](in PostSolveContext ctx) -> void{
+        richWorld.setPostSolveCallback(lambda[mut postSolveCalls, mut maxPostImpulse](const PostSolveContext ctx) -> void{
             ++postSolveCalls;
             for(u32 pi = 0u; pi < ctx.pointCount; ++pi){
                 if(ctx.normalImpulses[pi] > maxPostImpulse)
@@ -698,7 +698,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         EXPECT_GT(maxPostImpulse, 0.0f);
         EXPECT_FALSE(richWorld.m_extraContactManifolds.empty());
         u32 maxExtraCount = 0u;
-        for(in auto entry : richWorld.m_extraContactManifolds){
+        for(const auto entry : richWorld.m_extraContactManifolds){
             if(cast<u32>(entry.second.size()) > maxExtraCount)
                 maxExtraCount = cast<u32>(entry.second.size());
         }
@@ -706,7 +706,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
 
         richWorld.clearPostSolveCallback();
 
-        richWorld.setTriangleFilterCallback(lambda[in meshFloorShapeId](in ShapeId shapeId, in u32 triIdx) -> b8{
+        richWorld.setTriangleFilterCallback(lambda[const meshFloorShapeId](const ShapeId shapeId, const u32 triIdx) -> b8{
             if(shapeId.index == meshFloorShapeId.index && triIdx == 0u)
                 return false;
             return true;
@@ -1143,7 +1143,7 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
 
         EXPECT_TRUE(hingeA.getComponent<JointComponent>().runtimeJointId.valid());
         EXPECT_TRUE(hingeB.getComponent<JointComponent>().runtimeJointId.valid());
-        in JointComponent gearComp = gearEnt.getComponent<JointComponent>();
+        const JointComponent gearComp = gearEnt.getComponent<JointComponent>();
         EXPECT_TRUE(gearComp.runtimeJointId.valid());
         EXPECT_EQ(gearComp.primaryJoint.referenceJointEntityA, hingeA.id());
         EXPECT_EQ(gearComp.primaryJoint.referenceJointEntityB, hingeB.id());
@@ -1166,7 +1166,7 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
 
         Entity resetEnt = tw.world.createEntity();
         jAsset.applyToEntity(resetEnt);
-        in JointComponent appliedJ = resetEnt.getComponent<JointComponent>();
+        const JointComponent appliedJ = resetEnt.getComponent<JointComponent>();
         EXPECT_EQ(appliedJ.primaryJoint.referenceJointEntityA, s_InvalidEntityId);
         EXPECT_EQ(appliedJ.primaryJoint.referenceJointEntityB, s_InvalidEntityId);
         EXPECT_EQ(appliedJ.primaryJoint.referenceJointEntityNameA, Name("hingeA"));
@@ -1277,7 +1277,7 @@ void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
         }
     }
     const ThreadId owner = QueryCurrentThreadId();
-    world.setCustomFilterCallback(lambda[in owner](in ShapeId ignored, in ShapeId candidate) -> b8{
+    world.setCustomFilterCallback(lambda[const owner](const ShapeId ignored, const ShapeId candidate) -> b8{
         EXPECT_EQ(QueryCurrentThreadId(), owner);
         return false;
     });
@@ -1440,13 +1440,13 @@ void VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves(){
     ASSERT_EQ(all.size(), 2u);
     EXPECT_LT(all[0u].fraction, all[1u].fraction);
     u32 calls = 0u;
-    world.shapeCastCollectShape(query, input, lambda[mut calls](in ShapeCastHit hit) -> f32{
+    world.shapeCastCollectShape(query, input, lambda[mut calls](const ShapeCastHit hit) -> f32{
         ++calls;
         return 0.0f;
     });
     EXPECT_EQ(calls, 1u);
     calls = 0u;
-    world.shapeCastCollectShape(query, input, lambda[mut calls](in ShapeCastHit hit) -> f32{
+    world.shapeCastCollectShape(query, input, lambda[mut calls](const ShapeCastHit hit) -> f32{
         ++calls;
         return hit.fraction;
     });
@@ -1731,7 +1731,7 @@ void VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce(){
     shapes[0u] = world.createSdfShapeFromGeometry(target, ShapeDef(), sdf).value();
     const ScaledShape nonuniform = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(1.25f, 0.75f, 1.1f, 0.0f)).value();
     shapes[1u] = world.createScaledShape(target, ShapeDef(), nonuniform).value();
-    for(in ShapeId other : shapes){
+    for(const ShapeId other : shapes){
         const f32 expected = world.shapeDistance(placed, other).value().distance();
         EXPECT_GT(expected, 3.0f);
         EXPECT_NEAR(world.shapeDistance(local, other).value().distance(), expected, 1.0e-4f);

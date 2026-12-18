@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PopulateReflectionFrameSettingsParameters(in ReflectionSettings settings, in ReflectionDebugOptions debugOptions, mut ReflectionFrameParameters outParameters){
+void PopulateReflectionFrameSettingsParameters(const ReflectionSettings settings, const ReflectionDebugOptions debugOptions, mut ReflectionFrameParameters outParameters){
     outParameters.traceMode = cast<u32>(settings.traceMode);
     outParameters.samplingSeed = settings.samplingSeed;
     outParameters.maxOpticalQueries = settings.maxOpticalQueries;
@@ -33,11 +33,11 @@ void PopulateReflectionFrameSettingsParameters(in ReflectionSettings settings, i
 }
 
 ReflectionFrameParameters ResolveReflectionUploadFrameParameters(
-    in ReflectionFrameParameters baseParameters,
-    in ReflectionHistoryPlan historyPlan,
-    in ReflectionFeedbackPlan feedbackPlan,
-    in b8 feedbackReserved,
-    in b8 hardwarePreparationReady
+    const ReflectionFrameParameters baseParameters,
+    const ReflectionHistoryPlan historyPlan,
+    const ReflectionFeedbackPlan feedbackPlan,
+    const b8 feedbackReserved,
+    const b8 hardwarePreparationReady
 ){
     ReflectionFrameParameters parameters = baseParameters;
     if(!hardwarePreparationReady)
@@ -60,20 +60,20 @@ ReflectionFrameParameters ResolveReflectionUploadFrameParameters(
 }
 
 void PopulateReflectionPreparedFrameParameters(
-    in u32 width,
-    in u32 height,
-    in u32 queueCapacity,
-    in GpuRWTexture2D<f32x4> opaqueOutput,
-    in GpuRWTexture2D<f32x4> glassOutput,
-    in GpuTexture2D<f32x4> opaqueRadiance,
-    in GpuTexture2D<f32x4> glassRadiance,
-    in GpuRWRawBuffer queue,
-    in GpuBuffer<u32> opticalInitialHits,
-    in GpuBuffer<u32> shadeRecords,
-    in GpuRWRawBuffer counter,
-    in GpuRWRawBuffer args,
-    in GpuTexture2D<f32x4> depthPyramid,
-    in u32 depthMipCount,
+    const u32 width,
+    const u32 height,
+    const u32 queueCapacity,
+    const GpuRWTexture2D<f32x4> opaqueOutput,
+    const GpuRWTexture2D<f32x4> glassOutput,
+    const GpuTexture2D<f32x4> opaqueRadiance,
+    const GpuTexture2D<f32x4> glassRadiance,
+    const GpuRWRawBuffer queue,
+    const GpuBuffer<u32> opticalInitialHits,
+    const GpuBuffer<u32> shadeRecords,
+    const GpuRWRawBuffer counter,
+    const GpuRWRawBuffer args,
+    const GpuTexture2D<f32x4> depthPyramid,
+    const u32 depthMipCount,
     mut ReflectionFrameParameters outParameters
 ){
     outParameters.width = width;
@@ -98,21 +98,21 @@ void PopulateReflectionPreparedFrameParameters(
 }
 
 void PopulateReflectionSnapshotFrameParameters(
-    in ReflectionSettings settings,
-    in ReflectionDebugOptions debugOptions,
-    in b8 sceneValidAndHasHardwarePipeline,
-    in GpuTexture2D<f32x4> opaqueSpecular,
-    in u32 historySampleIndex,
-    in GpuRWTexture2D<f32x4> currentOpaqueOutput,
-    in GpuTexture2D<f32x4> currentOpaqueSampled,
-    in GpuTexture2D<f32x4> spatialOpaqueSampled,
-    in b8 spatialEnabled,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> sceneMaterialContext,
-    in u32 feedbackProbeIndex,
-    in GpuRawBuffer feedbackRead,
-    in GpuRWRawBuffer feedbackWrite,
+    const ReflectionSettings settings,
+    const ReflectionDebugOptions debugOptions,
+    const b8 sceneValidAndHasHardwarePipeline,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const u32 historySampleIndex,
+    const GpuRWTexture2D<f32x4> currentOpaqueOutput,
+    const GpuTexture2D<f32x4> currentOpaqueSampled,
+    const GpuTexture2D<f32x4> spatialOpaqueSampled,
+    const b8 spatialEnabled,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> sceneMaterialContext,
+    const u32 feedbackProbeIndex,
+    const GpuRawBuffer feedbackRead,
+    const GpuRWRawBuffer feedbackWrite,
     mut ReflectionFrameParameters inOutParameters
 ){
     PopulateReflectionFrameSettingsParameters(settings, debugOptions, inOutParameters);
@@ -142,15 +142,15 @@ void PopulateReflectionSnapshotFrameParameters(
 }
 
 ReflectionStatistics MakeReflectionStatisticsMetadata(
-    in ReflectionSettings settings,
-    in ReflectionDebugOptions debugOptions,
-    in ReflectionFrameParameters parameters,
-    in u32 frameIndex,
-    in u64 graphicsFrameIndex,
-    in b8 hasCsgTraceContextBuffer,
-    in b8 opticalTransport,
-    in b8 hardwareRequested,
-    in b8 hardwareAvailable
+    const ReflectionSettings settings,
+    const ReflectionDebugOptions debugOptions,
+    const ReflectionFrameParameters parameters,
+    const u32 frameIndex,
+    const u64 graphicsFrameIndex,
+    const b8 hasCsgTraceContextBuffer,
+    const b8 opticalTransport,
+    const b8 hardwareRequested,
+    const b8 hardwareAvailable
 ){
     ReflectionStatistics metadata;
     metadata.frameIndex = frameIndex;
@@ -180,7 +180,7 @@ void LogHardwareReflectionResolveIfNeeded(mut b8 inOutLogged){
     inOutLogged = true;
 }
 
-void LogFallbackReflectionResolveIfNeeded(in u32 traceMode, mut b8 inOutLogged){
+void LogFallbackReflectionResolveIfNeeded(const u32 traceMode, mut b8 inOutLogged){
     if(inOutLogged)
         return;
     const b8 screen = traceMode == cast<u32>(ReflectionTraceMode::ScreenSpace) || traceMode == cast<u32>(ReflectionTraceMode::Hybrid);

@@ -21,24 +21,24 @@ const StringView s_UiPopupContextChildKey = "child";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(!is_cpp_constructible<PopupState, in PopupState>());
+static_assert(!is_cpp_constructible<PopupState, const PopupState>());
 static_assert(!is_cpp_constructible<PopupState, PopupState>());
 
 class CountingEditHost : IEditBoxHost{
     public u32 loans = 0u;
     public u32 publications = 0u;
 
-    public EditBoxResult edit(in WidgetState arg0, in EditBoxOptions arg1, mut EditModel model)override{
+    public EditBoxResult edit(const WidgetState arg0, const EditBoxOptions arg1, mut EditModel model)override{
         ++this.loans;
         EditBoxResult result;
         result.valid = model.setText("borrowed");
         result.textChanged = result.valid;
         return result;
     }
-    public EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken arg2, mut EditModel model)override{ return this.edit(widget, options, model); }
-    public EditBoxResult editActions(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
-    public EditBoxResult editNavigated(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
-    public b8 publish(in WidgetState arg0, in EditBoxView arg1, in EditBoxPlacement arg2, in EditBoxOptions arg3)override{
+    public EditBoxResult editInPopup(const WidgetState widget, const EditBoxOptions options, const PopupToken arg2, mut EditModel model)override{ return this.edit(widget, options, model); }
+    public EditBoxResult editActions(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
+    public EditBoxResult editNavigated(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
+    public b8 publish(const WidgetState arg0, const EditBoxView arg1, const EditBoxPlacement arg2, const EditBoxOptions arg3)override{
         ++this.publications;
         return true;
     }
@@ -53,7 +53,7 @@ class UiPopupBuilderTests : WidgetFixture{
         return this.m_context.endRoot() && this.m_context.finishFrame();
     }
     public WidgetId ownerId()const{ return this.ownerId("popup"); }
-    public WidgetId ownerId(in StringView key)const{
+    public WidgetId ownerId(const StringView key)const{
         return RequireUiWidgetId(RequireUiRootId(this.m_root), key);
     }
     public void useEditHost(mut IEditBoxHost host){
@@ -84,7 +84,7 @@ class PopupStack{
 
 
 class UiPopupContextTests : ContextTestFixture{
-    public b8 begin(in u64 generation){
+    public b8 begin(const u64 generation){
         return this.m_context.beginFrame(generation) && this.m_context.beginRoot(WidgetRoot(401u, 1u));
     }
     public b8 finish(){
@@ -93,34 +93,34 @@ class UiPopupContextTests : ContextTestFixture{
     public void clearRetainedRoots(){
         this.m_context.retainRoots(Span<WidgetRoot>());
     }
-    public Expected<WidgetState> declare(in StringView key, in WidgetKind kind){
+    public Expected<WidgetState> declare(const StringView key, const WidgetKind kind){
         const auto state = this.m_context.declare(key, kind);
         EXPECT_TRUE(state.has_value());
         if(!state.has_value())
             return MakeUnexpected(state.error());
         return state.value();
     }
-    public Expected<WidgetState> button(in StringView key, in Rect bounds){ return this.button(key, bounds, true); }
-    public Expected<WidgetState> button(in StringView key, in Rect bounds, in b8 publish){
+    public Expected<WidgetState> button(const StringView key, const Rect bounds){ return this.button(key, bounds, true); }
+    public Expected<WidgetState> button(const StringView key, const Rect bounds, const b8 publish){
         return DeclareUiPopupContextButton(this, key, bounds, publish);
     }
-    public PopupScope scope(in WidgetState owner){ return this.scope(owner, Rect(100.0f, 40.0f, 160.0f, 100.0f)); }
-    public PopupScope scope(in WidgetState owner, in Rect bounds){ return this.scope(owner, bounds, 1u); }
-    public PopupScope scope(in WidgetState owner, in Rect bounds, in u64 instance){ return this.scope(owner, bounds, instance, 1u); }
-    public PopupScope scope(in WidgetState owner, in Rect bounds, in u64 instance, in u64 epoch){
+    public PopupScope scope(const WidgetState owner){ return this.scope(owner, Rect(100.0f, 40.0f, 160.0f, 100.0f)); }
+    public PopupScope scope(const WidgetState owner, const Rect bounds){ return this.scope(owner, bounds, 1u); }
+    public PopupScope scope(const WidgetState owner, const Rect bounds, const u64 instance){ return this.scope(owner, bounds, instance, 1u); }
+    public PopupScope scope(const WidgetState owner, const Rect bounds, const u64 instance, const u64 epoch){
         return MakeUiPopupContextScope(owner, bounds, instance, epoch);
     }
-    public void addOwner(in WidgetState owner, in PopupScope popup){
+    public void addOwner(const WidgetState owner, const PopupScope popup){
         AddUiPopupContextOwner(this, owner, popup);
     }
-    public Expected<PopupFrame> prepare(in u64 generation){ return this.prepare(generation, false); }
-    public Expected<PopupFrame> prepare(in u64 generation, in b8 open){ return this.prepare(generation, open, Rect(100.0f, 40.0f, 160.0f, 100.0f)); }
-    public Expected<PopupFrame> prepare(in u64 generation, in b8 open, in Rect bounds){ return this.prepare(generation, open, bounds, false); }
-    public Expected<PopupFrame> prepare(in u64 generation, in b8 open, in Rect bounds, in b8 keepClosedChild){ return this.prepare(generation, open, bounds, keepClosedChild, true); }
-    public Expected<PopupFrame> prepare(in u64 generation, in b8 open, in Rect bounds, in b8 keepClosedChild, in b8 autofocus){
+    public Expected<PopupFrame> prepare(const u64 generation){ return this.prepare(generation, false); }
+    public Expected<PopupFrame> prepare(const u64 generation, const b8 open){ return this.prepare(generation, open, Rect(100.0f, 40.0f, 160.0f, 100.0f)); }
+    public Expected<PopupFrame> prepare(const u64 generation, const b8 open, const Rect bounds){ return this.prepare(generation, open, bounds, false); }
+    public Expected<PopupFrame> prepare(const u64 generation, const b8 open, const Rect bounds, const b8 keepClosedChild){ return this.prepare(generation, open, bounds, keepClosedChild, true); }
+    public Expected<PopupFrame> prepare(const u64 generation, const b8 open, const Rect bounds, const b8 keepClosedChild, const b8 autofocus){
         return PrepareUiPopupContextFrame(this, generation, open, bounds, keepClosedChild, autofocus);
     }
-    public Expected<PopupStack> prepareStack(in u64 generation){
+    public Expected<PopupStack> prepareStack(const u64 generation){
         return PrepareUiPopupContextStack(this, generation);
     }
     public Expected<PopupFrame> focusBase(){
@@ -132,7 +132,7 @@ class UiPopupContextTests : ContextTestFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<WidgetState> DeclareUiPopupContextButton(mut UiPopupContextTests self, in StringView key, in Rect bounds, in b8 publish){
+Expected<WidgetState> DeclareUiPopupContextButton(mut UiPopupContextTests self, const StringView key, const Rect bounds, const b8 publish){
     const auto stateResult = self.declare(key, WidgetKind::Button);
     EXPECT_TRUE(stateResult.has_value());
     if(!stateResult.has_value())
@@ -156,7 +156,7 @@ Expected<WidgetState> DeclareUiPopupContextButton(mut UiPopupContextTests self, 
     return state;
 }
 
-PopupScope MakeUiPopupContextScope(in WidgetState owner, in Rect bounds, in u64 instance, in u64 epoch){
+PopupScope MakeUiPopupContextScope(const WidgetState owner, const Rect bounds, const u64 instance, const u64 epoch){
     PopupScope result = PopupScope();
     result.token.widget = owner.id;
     result.token.declarationGeneration = owner.declarationGeneration;
@@ -170,7 +170,7 @@ PopupScope MakeUiPopupContextScope(in WidgetState owner, in Rect bounds, in u64 
     return result;
 }
 
-void AddUiPopupContextOwner(mut UiPopupContextTests self, in WidgetState owner, in PopupScope popup){
+void AddUiPopupContextOwner(mut UiPopupContextTests self, const WidgetState owner, const PopupScope popup){
     HitTarget target = HitTarget();
     target.rectangle = popup.bounds;
     target.clip = popup.viewport;
@@ -179,11 +179,11 @@ void AddUiPopupContextOwner(mut UiPopupContextTests self, in WidgetState owner, 
 
 Expected<PopupFrame> PrepareUiPopupContextFrame(
     mut UiPopupContextTests self,
-    in u64 generation,
-    in b8 open,
-    in Rect bounds,
-    in b8 keepClosedChild,
-    in b8 autofocus
+    const u64 generation,
+    const b8 open,
+    const Rect bounds,
+    const b8 keepClosedChild,
+    const b8 autofocus
 ){
     PopupFrame frame = PopupFrame();
     EXPECT_TRUE(self.begin(generation));
@@ -231,7 +231,7 @@ Expected<PopupFrame> PrepareUiPopupContextFrame(
     return frame;
 }
 
-Expected<PopupStack> PrepareUiPopupContextStack(mut UiPopupContextTests self, in u64 generation){
+Expected<PopupStack> PrepareUiPopupContextStack(mut UiPopupContextTests self, const u64 generation){
     PopupStack stack = PopupStack();
     EXPECT_TRUE(self.begin(generation));
     Rect baseBounds = Rect();
@@ -341,7 +341,7 @@ PopupOptions MakeUiPopupAnchoredOptions(){
     return options;
 }
 
-WidgetOptions MakeUiPopupControlOptionsSized(in f32 width, in f32 height){
+WidgetOptions MakeUiPopupControlOptionsSized(const f32 width, const f32 height){
     WidgetOptions options = WidgetOptions();
     options.width.policy = LayoutSizePolicy::Fixed;
     options.width.value = width;
@@ -354,7 +354,7 @@ WidgetOptions MakeUiPopupControlOptions(){
     return MakeUiPopupControlOptionsSized(120.0f, 30.0f);
 }
 
-void ExpectUiPopupLayoutPlacementRejected(in PopupOptions options, in DisplayMetrics display){
+void ExpectUiPopupLayoutPlacementRejected(const PopupOptions options, const DisplayMetrics display){
     EXPECT_FALSE(PlacePopup(options, display).has_value());
 }
 

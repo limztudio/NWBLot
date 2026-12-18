@@ -27,7 +27,7 @@ class SceneCameraView{
         this.entity = s_InvalidEntityId;
     }
 
-    public SceneCameraView(in EntityID entity, in CameraProjection projection, mut TransformComponent transform, mut CameraComponent camera){
+    public SceneCameraView(const EntityID entity, const CameraProjection projection, mut TransformComponent transform, mut CameraComponent camera){
         this.entity = entity;
         this.components = SceneCameraComponents(transform, camera);
         this.projection = projection;
@@ -67,9 +67,9 @@ static_assert(align_of<CameraProjection>() >= align_of<f32x4>(), "CameraProjecti
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-SceneCameraView ResolveSceneCameraView(mut World world, in f32 fallbackAspectRatio){
+SceneCameraView ResolveSceneCameraView(mut World world, const f32 fallbackAspectRatio){
     EntityID activeCamera = s_InvalidEntityId;
-    for(in auto row : world.view<ActiveCameraComponent>()){
+    for(const auto row : world.view<ActiveCameraComponent>()){
         activeCamera = Get<1>(row).camera;
         break;
     }
@@ -78,7 +78,7 @@ SceneCameraView ResolveSceneCameraView(mut World world, in f32 fallbackAspectRat
     if(requested.has_value())
         return SceneCameraView(activeCamera, requested.value(), world.getComponent<TransformComponent>(activeCamera), world.getComponent<CameraComponent>(activeCamera));
 
-    for(in auto row : world.view<TransformComponent, CameraComponent>()){
+    for(const auto row : world.view<TransformComponent, CameraComponent>()){
         const Expected<CameraProjection> projection = TryResolveCameraComponentProjection(Get<1>(row), Get<2>(row), fallbackAspectRatio);
         if(projection.has_value()){
             auto components = row;
@@ -92,7 +92,7 @@ SceneCameraView ResolveSceneCameraView(mut World world){
     return ResolveSceneCameraView(world, s_CameraFallbackAspectRatio);
 }
 
-EntityID CreateSceneCameraEntity(mut World world, in VectorSingle position){
+EntityID CreateSceneCameraEntity(mut World world, const VectorSingle position){
     Entity cameraEntity = world.createEntity();
     cameraEntity.addComponent<TransformComponent>() = MakePositionTransformComponent(position);
     cameraEntity.addComponent<CameraComponent>();

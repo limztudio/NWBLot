@@ -72,11 +72,11 @@ enum<u8> ControlActionKind{
 
 
 class ControlToken{
-    public b8 operator==(in ControlToken rhs)const{
+    public b8 operator==(const ControlToken rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration && this.contentGeneration == rhs.contentGeneration && this.contentRevision == rhs.contentRevision;
     }
 
-    public b8 operator!=(in ControlToken rhs)const{
+    public b8 operator!=(const ControlToken rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration || this.contentGeneration != rhs.contentGeneration || this.contentRevision != rhs.contentRevision;
     }
 
@@ -162,11 +162,11 @@ class HitTarget{
 }
 
 class InputActionId{
-    public b8 operator==(in InputActionId rhs)const{
+    public b8 operator==(const InputActionId rhs)const{
         return this.target == rhs.target && this.declarationGeneration == rhs.declarationGeneration && this.layoutGeneration == rhs.layoutGeneration && this.sequence == rhs.sequence;
     }
 
-    public b8 operator!=(in InputActionId rhs)const{
+    public b8 operator!=(const InputActionId rhs)const{
         return this.target != rhs.target || this.declarationGeneration != rhs.declarationGeneration || this.layoutGeneration != rhs.layoutGeneration || this.sequence != rhs.sequence;
     }
 

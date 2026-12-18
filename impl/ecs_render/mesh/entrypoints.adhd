@@ -18,13 +18,13 @@
 
 
 void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(
-    in TBuilder builder,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
+    const TBuilder builder,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
-    in NwbMeshIndexedPushConstants push
+    const NwbMeshIndexedPushConstants push
 #else
-    in NwbMeshDrawPushConstants push
+    const NwbMeshDrawPushConstants push
 #endif
 ){
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
@@ -137,10 +137,10 @@ void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(
 
 
 void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
-    in TBuilder builder,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
-    in NwbMeshDrawPushConstants push,
+    const TBuilder builder,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
+    const NwbMeshDrawPushConstants push,
     out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
     out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
 ){

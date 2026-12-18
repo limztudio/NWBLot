@@ -10,12 +10,12 @@
 
 
 interface IMaterialSurfaceLookup{
-    Expected<mut MaterialSurfaceInfo> findMaterialSurfaceInfo(in AssetRef<Material> materialAsset);
+    Expected<mut MaterialSurfaceInfo> findMaterialSurfaceInfo(const AssetRef<Material> materialAsset);
 }
 
 
 interface IPreparedMaterialLookup : IMaterialSurfaceLookup{
-    Expected<Span<u8>> findPreparedMaterialInstanceMutableTypedBytes(in EntityID entity, in MaterialSurfaceInfo materialInfo, in Optional<in MaterialInstanceComponent> materialInstance)const;
+    Expected<Span<u8>> findPreparedMaterialInstanceMutableTypedBytes(const EntityID entity, const MaterialSurfaceInfo materialInfo, const Optional<const MaterialInstanceComponent> materialInstance)const;
 }
 
 

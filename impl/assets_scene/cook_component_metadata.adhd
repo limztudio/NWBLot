@@ -15,14 +15,14 @@ const usize s_SceneQuaternionComponentCount = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle BuildTransformEulerQuaternion(in VectorSingle eulerAngles, in b8 inDegrees){
+VectorSingle BuildTransformEulerQuaternion(const VectorSingle eulerAngles, const b8 inDegrees){
     VectorSingle angles = VectorSingle(eulerAngles.xyz, 0.0f);
     if(inDegrees)
         angles = angles * s_SceneDegreesToRadians;
     return QuaternionRotationRollPitchYawFromVector(angles);
 }
 
-b8 ValidateOptionalSceneMetadataMap(in Path nwbFilePath, in MetascriptValue asset, in StringView diagnosticPrefix){
+b8 ValidateOptionalSceneMetadataMap(const Path nwbFilePath, const MetascriptValue asset, const StringView diagnosticPrefix){
     if(asset.isNull() || asset.isMap())
         return true;
 
@@ -31,11 +31,11 @@ b8 ValidateOptionalSceneMetadataMap(in Path nwbFilePath, in MetascriptValue asse
 }
 
 b8 ReadSceneFloatListValue(
-    in Path nwbFilePath,
-    in MetascriptValue listValue,
-    in StringView diagnosticPrefix,
-    in StringView fieldLabel,
-    in usize expectedCount,
+    const Path nwbFilePath,
+    const MetascriptValue listValue,
+    const StringView diagnosticPrefix,
+    const StringView fieldLabel,
+    const usize expectedCount,
     mut VectorSingle outValue
 ){
     usize count = 0u;
@@ -59,7 +59,7 @@ b8 ReadSceneFloatListValue(
 
     const Span<MetascriptValue> items = listValue.listView();
     for(usize i = 0u; i < expectedCount; ++i){
-        in MetascriptValue item = items[i];
+        const MetascriptValue item = items[i];
         const Expected<f32> element = ReadMetadataFiniteF32Value(nwbFilePath, item, diagnosticPrefix, fieldLabel);
         if(!element.has_value())
             return false;
@@ -71,10 +71,10 @@ b8 ReadSceneFloatListValue(
 }
 
 b8 ParseSceneQuaternionValue(
-    in Path nwbFilePath,
-    in MetascriptValue listValue,
-    in StringView diagnosticPrefix,
-    in StringView fieldLabel,
+    const Path nwbFilePath,
+    const MetascriptValue listValue,
+    const StringView diagnosticPrefix,
+    const StringView fieldLabel,
     mut VectorSingle outQuaternion
 ){
     VectorSingle raw(0.0f);
@@ -89,17 +89,17 @@ b8 ParseSceneQuaternionValue(
 }
 
 b8 ReadOptionalSceneFloat3Field(
-    in Path nwbFilePath,
-    in MetascriptValue asset,
-    in StringView diagnosticPrefix,
-    in StringView fieldLabel,
+    const Path nwbFilePath,
+    const MetascriptValue asset,
+    const StringView diagnosticPrefix,
+    const StringView fieldLabel,
     mut VectorSingle outValue
 ){
     b8 parsedOk = true;
     VectorSingle parsedValue = outValue;
     const b8 found = asset.visitField(
         fieldLabel,
-        lambda[in nwbFilePath, in diagnosticPrefix, in fieldLabel, mut parsedOk, mut parsedValue](in MetascriptValue fieldValue) -> void{
+        lambda[const nwbFilePath, const diagnosticPrefix, const fieldLabel, mut parsedOk, mut parsedValue](const MetascriptValue fieldValue) -> void{
             if(!ReadSceneFloatListValue(nwbFilePath, fieldValue, diagnosticPrefix, fieldLabel, s_SceneFloat3ComponentCount, parsedValue))
                 parsedOk = false;
         });
@@ -111,14 +111,14 @@ b8 ReadOptionalSceneFloat3Field(
 }
 
 b8 ParseDecomposedTransformData(
-    in Path nwbFilePath,
-    in StringView diagnosticPrefix,
-    in MetascriptValue asset,
+    const Path nwbFilePath,
+    const StringView diagnosticPrefix,
+    const MetascriptValue asset,
     mut VectorSingle outPosition,
     mut VectorSingle outRotation,
     mut VectorSingle outScale
 ){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, diagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, diagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedTransformComponentField(fieldName);
     }))
         return false;
@@ -150,7 +150,7 @@ b8 ParseDecomposedTransformData(
         VectorSingle parsedRotation = outRotation;
         asset.visitField(
             s_TransformRotationField,
-            lambda[in nwbFilePath, in diagnosticPrefix, mut parsedOk, mut parsedRotation](in MetascriptValue fieldValue) -> void{
+            lambda[const nwbFilePath, const diagnosticPrefix, mut parsedOk, mut parsedRotation](const MetascriptValue fieldValue) -> void{
                 if(!ParseSceneQuaternionValue(nwbFilePath, fieldValue, diagnosticPrefix, s_TransformRotationField, parsedRotation))
                     parsedOk = false;
             });
@@ -176,7 +176,7 @@ b8 ParseDecomposedTransformData(
     return true;
 }
 
-Expected<TransformComponent> ParseTransformComponentData(in Path nwbFilePath, in MetascriptValue asset){
+Expected<TransformComponent> ParseTransformComponentData(const Path nwbFilePath, const MetascriptValue asset){
     TransformComponent component;
     VectorSingle pos = VectorSingle(component.position);
     VectorSingle rot = VectorSingle(component.rotation);
@@ -187,7 +187,7 @@ Expected<TransformComponent> ParseTransformComponentData(in Path nwbFilePath, in
     return component;
 }
 
-Expected<LocalTransformComponent> ParseLocalTransformComponentData(in Path nwbFilePath, in MetascriptValue asset){
+Expected<LocalTransformComponent> ParseLocalTransformComponentData(const Path nwbFilePath, const MetascriptValue asset){
     LocalTransformComponent component;
     VectorSingle pos = VectorSingle(component.position);
     VectorSingle rot = VectorSingle(component.rotation);
@@ -198,8 +198,8 @@ Expected<LocalTransformComponent> ParseLocalTransformComponentData(in Path nwbFi
     return component;
 }
 
-Expected<SceneParentComponent> ParseSceneParentComponentData(in Path nwbFilePath, in MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SceneParentDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+Expected<SceneParentComponent> ParseSceneParentComponentData(const Path nwbFilePath, const MetascriptValue asset){
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SceneParentDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return fieldName == s_SceneParentEntityNameField || fieldName == s_SceneParentInheritScaleField;
     }))
         return MakeUnexpected(Failure());
@@ -233,8 +233,8 @@ Expected<SceneParentComponent> ParseSceneParentComponentData(in Path nwbFilePath
     return component;
 }
 
-Expected<CameraComponent> ParseCameraComponentData(in Path nwbFilePath, in MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_CameraDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+Expected<CameraComponent> ParseCameraComponentData(const Path nwbFilePath, const MetascriptValue asset){
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_CameraDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedCameraComponentField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -279,8 +279,8 @@ Expected<CameraComponent> ParseCameraComponentData(in Path nwbFilePath, in Metas
     return component;
 }
 
-Expected<LightComponent> ParseLightComponentData(in Path nwbFilePath, in MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_LightDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+Expected<LightComponent> ParseLightComponentData(const Path nwbFilePath, const MetascriptValue asset){
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_LightDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedLightComponentField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -330,7 +330,7 @@ Expected<LightComponent> ParseLightComponentData(in Path nwbFilePath, in Metascr
     b8 enableCaustics = component.enableCaustics;
     asset.visitField(
         s_LightEnableCausticsField,
-        lambda[in nwbFilePath, mut enableCausticsParsed, mut enableCaustics](in MetascriptValue fieldValue) -> void{
+        lambda[const nwbFilePath, mut enableCausticsParsed, mut enableCaustics](const MetascriptValue fieldValue) -> void{
             const Expected<b8> parsed = ParseMetadataBoolField(nwbFilePath, s_LightDiagnosticPrefix, fieldValue, s_LightEnableCausticsField);
             if(!parsed.has_value()){
                 enableCausticsParsed = false;

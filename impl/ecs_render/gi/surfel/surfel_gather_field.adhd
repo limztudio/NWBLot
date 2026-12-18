@@ -13,19 +13,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSurfelGatherFieldIndexValid<const b8 boundedByPoolCapacity>(in u32 id, in u32 poolCapacity){
+b8 NwbSurfelGatherFieldIndexValid<const b8 boundedByPoolCapacity>(const u32 id, const u32 poolCapacity){
     if(boundedByPoolCapacity)
         return id < poolCapacity;
     return id != s_ShaderSurfelCellInvalid;
 }
 
 b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<u32> cellHead,
-    in NwbSurfelConstants constants,
-    in VectorSingle worldPosition,
-    in VectorSingle normal,
-    in u32 poolCapacity,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<u32> cellHead,
+    const NwbSurfelConstants constants,
+    const VectorSingle worldPosition,
+    const VectorSingle normal,
+    const u32 poolCapacity,
     mut VectorHalf outIrradiance,
     mut f16 outCoverage
 ){
@@ -127,12 +127,12 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
 }
 
 b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<u32> cellHead,
-    in NwbSurfelConstants constants,
-    in VectorSingle worldPosition,
-    in VectorSingle normal,
-    in u32 poolCapacity,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<u32> cellHead,
+    const NwbSurfelConstants constants,
+    const VectorSingle worldPosition,
+    const VectorSingle normal,
+    const u32 poolCapacity,
     mut VectorHalf outIrradiance
 ){
     f16 ignoredCoverage = 0.0h;

@@ -77,7 +77,7 @@ class RendererAvboitTaskGraphValidation{
         this.m_valid = false;
     }
 
-    public RendererAvboitTaskGraphValidation(in RendererTaskGraphTransparencyStage stage, in b8 valid){
+    public RendererAvboitTaskGraphValidation(const RendererTaskGraphTransparencyStage stage, const b8 valid){
         this.m_stage = stage;
         this.m_valid = valid;
     }
@@ -95,18 +95,18 @@ class RendererAvboitTaskGraphValidation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskId SelectAvboitTransparencyCompletionTask(in GpuTaskId accumulationFinalizeTask, in GpuTaskId occupancyTask){
+GpuTaskId SelectAvboitTransparencyCompletionTask(const GpuTaskId accumulationFinalizeTask, const GpuTaskId occupancyTask){
     if(accumulationFinalizeTask.valid())
         return accumulationFinalizeTask;
     return occupancyTask;
 }
 
 b8 IsAvboitTransparentTaskShapeValid(
-    in b8 hasTransparentRenderers,
-    in b8 depthWarpValid,
-    in b8 integrationValid,
-    in b8 accumulationValid,
-    in b8 accumulationFinalizeValid
+    const b8 hasTransparentRenderers,
+    const b8 depthWarpValid,
+    const b8 integrationValid,
+    const b8 accumulationValid,
+    const b8 accumulationFinalizeValid
 ){
     if(hasTransparentRenderers)
         return depthWarpValid && integrationValid && accumulationValid && accumulationFinalizeValid;
@@ -114,11 +114,11 @@ b8 IsAvboitTransparentTaskShapeValid(
 }
 
 Expected<usize> TryResolveAvboitRequiredTimingBindingCount(
-    in b8 validationValid,
-    in b8 hasTransparentTasks,
-    in b8 hasAccumulationComputeEmulation,
-    in usize bindingCount,
-    in usize bindingCapacity
+    const b8 validationValid,
+    const b8 hasTransparentTasks,
+    const b8 hasAccumulationComputeEmulation,
+    const usize bindingCount,
+    const usize bindingCapacity
 ){
     if(!validationValid || bindingCount > bindingCapacity)
         return MakeUnexpected(Failure());

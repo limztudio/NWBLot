@@ -31,7 +31,7 @@ class NwbMeshObjectVertexInput{
 
 [gpu_pipeline]
 class MeshObjectVertexPipeline{
-    public NwbMeshRasterVertex vertex(in NwbMeshObjectVertexInput input, in NwbMeshDrawPushConstants push){
+    public NwbMeshRasterVertex vertex(const NwbMeshObjectVertexInput input, const NwbMeshDrawPushConstants push){
         const NwbMeshGeneratedVertex vertex = NwbMeshTransformObjectVertex(
             NwbMeshFrameViewHeapSlot(push),
             VectorSingle(input.position),
@@ -63,7 +63,7 @@ class NwbMeshPositionRasterVertex{
 
 [gpu_pipeline]
 class MeshObjectPositionVertexPipeline{
-    public NwbMeshPositionRasterVertex vertex(in NwbMeshObjectPositionVertexInput input, in NwbMeshDrawPushConstants push){
+    public NwbMeshPositionRasterVertex vertex(const NwbMeshObjectPositionVertexInput input, const NwbMeshDrawPushConstants push){
         NwbMeshPositionRasterVertex output;
         if(input.position.w == 0.0f){
             output.position = s_ShaderMeshCulledClipPosition;

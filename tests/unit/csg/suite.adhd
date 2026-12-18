@@ -27,14 +27,14 @@ class OversizedProjectShape : ICsgShape{
         return CsgShapeInlineParameters();
     }
 
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(const CsgShapeInlineParameters parameters)const override{
         const f32 unused = parameters.parameter0.x;
         if(unused != unused)
             return MakeUnexpected(Failure());
         return MakeUnexpected(Failure());
     }
 
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
+    public f32 evaluateSignedDistance(const VectorSingle shapePosition, const CsgShapeInlineParameters parameters)const override{
         return (shapePosition.x - shapePosition.x) + (parameters.parameter0.x - parameters.parameter0.x);
     }
 }
@@ -43,7 +43,7 @@ class OversizedProjectShape : ICsgShape{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgDeformTriangle MakeDeformTriangle(in u32 i0, in u32 i1, in u32 i2){
+CsgDeformTriangle MakeDeformTriangle(const u32 i0, const u32 i1, const u32 i2){
     CsgDeformTriangle tri = CsgDeformTriangle();
     tri.indices[0u] = i0;
     tri.indices[1u] = i1;

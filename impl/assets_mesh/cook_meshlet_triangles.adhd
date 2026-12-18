@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateBuiltMeshletsNonEmpty(in usize meshletCount, in StringView metaKind, in StringView filePathText){
+b8 ValidateBuiltMeshletsNonEmpty(const usize meshletCount, const StringView metaKind, const StringView filePathText){
     if(meshletCount != 0u)
         return true;
 

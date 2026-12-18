@@ -15,12 +15,12 @@ class NwbMeshViewRayBasis{
     public f32x3u forward = f32x3u(0.0f);
 }
 
-VectorSingle NwbMeshViewPixelNdc(in u32x2u pixel, in u32x2u extent){
+VectorSingle NwbMeshViewPixelNdc(const u32x2u pixel, const u32x2u extent){
     const VectorSingle uv = (VectorSingle(cast<f32>(pixel.x), cast<f32>(pixel.y), 0.0f, 0.0f) + VectorSingle(0.5f)) / VectorSingle(cast<f32>(extent.x), cast<f32>(extent.y), 1.0f, 1.0f);
     return VectorSingle(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, 0.0f, 0.0f);
 }
 
-NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(in u32 viewHeapSlot){
+NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(const u32 viewHeapSlot){
     const MatrixSingle worldToClip = NwbMeshWorldToClip(viewHeapSlot);
     const VectorSingle clipX = Mul(worldToClip, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle clipY = Mul(worldToClip, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -33,7 +33,7 @@ NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(in u32 viewHeapSlot){
     return result;
 }
 
-VectorSingle NwbMeshViewBasisRayDirection(in VectorSingle ndc, in NwbMeshViewRayBasis basis){
+VectorSingle NwbMeshViewBasisRayDirection(const VectorSingle ndc, const NwbMeshViewRayBasis basis){
     const VectorSingle horizontal = VectorSingle(basis.horizontal, 0.0f);
     const VectorSingle vertical = VectorSingle(basis.vertical, 0.0f);
     const VectorSingle forward = VectorSingle(basis.forward, 0.0f);
@@ -47,11 +47,11 @@ VectorSingle NwbMeshViewBasisRayDirection(in VectorSingle ndc, in NwbMeshViewRay
     return VectorSingle(Normalize(oriented.xyz).xyz, 0.0f);
 }
 
-VectorSingle NwbMeshViewRayDirection(in u32 viewHeapSlot, in VectorSingle ndc){
+VectorSingle NwbMeshViewRayDirection(const u32 viewHeapSlot, const VectorSingle ndc){
     return NwbMeshViewBasisRayDirection(ndc, NwbMeshViewBuildRayBasis(viewHeapSlot));
 }
 
-VectorSingle NwbMeshViewRadialPosition(in u32 viewHeapSlot, in u32x2u outputPixel, in u32x2u sourcePixel, in u32x2u extent, in f32 distance){
+VectorSingle NwbMeshViewRadialPosition(const u32 viewHeapSlot, const u32x2u outputPixel, const u32x2u sourcePixel, const u32x2u extent, const f32 distance){
     const NwbMeshViewRayBasis basis = NwbMeshViewBuildRayBasis(viewHeapSlot);
     const VectorSingle direction = NwbMeshViewBasisRayDirection(NwbMeshViewPixelNdc(outputPixel, extent), basis);
     const VectorSingle forward = VectorSingle(basis.forward, 0.0f);

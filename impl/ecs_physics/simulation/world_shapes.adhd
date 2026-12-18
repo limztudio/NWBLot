@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PhysicsWorld::validateShapeDef(in ShapeDef def)const{
+b8 PhysicsWorld::validateShapeDef(const ShapeDef def)const{
     if(!def.filter.isValid() || !def.material.isValid() || !IsFinite(VectorSingle(def.density)) || def.density < 0.0f)
         return false;
     if(!IsValidPositionVec3(VectorSingle(def.localTransform.position)) || !IsFinite(VectorSingle(def.localTransform.rotation)))
@@ -18,7 +18,7 @@ b8 PhysicsWorld::validateShapeDef(in ShapeDef def)const{
     return true;
 }
 
-Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(in BodyId bodyId, in ShapeDef def, in Shape proto){
+Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(const BodyId bodyId, const ShapeDef def, const Shape proto){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(proto.type, VectorSingle(proto.geom0), VectorSingle(proto.geom1), proto.geometryIndex, 0u))
@@ -84,7 +84,7 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(in BodyId bodyId, in
     body.headShapeId = shapeIdx;
     ++body.shapeCount;
 
-    in BodySim bodySim = this.m_solverSets[body.setIndex].sims[body.localIndex];
+    const BodySim bodySim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     VectorSingle boxMin(0.0f);
     VectorSingle boxMax(0.0f);
     ComputeShapeWorldAabbValues(shape, VectorSingle(bodySim.transform.position), VectorSingle(bodySim.transform.rotation), this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, boxMin, boxMax);
@@ -128,7 +128,7 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(in BodyId bodyId, in
     return this.makeShapeId(shapeIdx);
 }
 
-Expected<ShapeId> PhysicsWorld::createSphereShape(in BodyId bodyId, in ShapeDef def, in SphereShape sphere){
+Expected<ShapeId> PhysicsWorld::createSphereShape(const BodyId bodyId, const ShapeDef def, const SphereShape sphere){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(!IsValidPositionVec3(sphere.center()) || !IsFinite(VectorSingle(sphere.radius())) || sphere.radius() <= 0.0f)
@@ -139,7 +139,7 @@ Expected<ShapeId> PhysicsWorld::createSphereShape(in BodyId bodyId, in ShapeDef 
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createCapsuleShape(in BodyId bodyId, in ShapeDef def, in CapsuleShape capsule){
+Expected<ShapeId> PhysicsWorld::createCapsuleShape(const BodyId bodyId, const ShapeDef def, const CapsuleShape capsule){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const VectorSingle c1 = capsule.center1();
@@ -155,7 +155,7 @@ Expected<ShapeId> PhysicsWorld::createCapsuleShape(in BodyId bodyId, in ShapeDef
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createCylinderShape(in BodyId bodyId, in ShapeDef def, in CylinderShape cyl){
+Expected<ShapeId> PhysicsWorld::createCylinderShape(const BodyId bodyId, const ShapeDef def, const CylinderShape cyl){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(!IsValidPositionVec3(cyl.center()) || !IsFinite(VectorSingle(cyl.radius(), cyl.halfHeight(), cyl.convexRadius(), 0.0f)) || cyl.radius() <= 0.0f || cyl.halfHeight() <= 0.0f || cyl.convexRadius() < 0.0f)
@@ -166,7 +166,7 @@ Expected<ShapeId> PhysicsWorld::createCylinderShape(in BodyId bodyId, in ShapeDe
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createConeShape(in BodyId bodyId, in ShapeDef def, in ConeShape cone){
+Expected<ShapeId> PhysicsWorld::createConeShape(const BodyId bodyId, const ShapeDef def, const ConeShape cone){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(!IsValidPositionVec3(cone.center()) || !IsFinite(VectorSingle(cone.radius(), cone.halfHeight(), cone.convexRadius(), 0.0f)) || cone.radius() <= 0.0f || cone.halfHeight() <= 0.0f || cone.convexRadius() < 0.0f)
@@ -177,7 +177,7 @@ Expected<ShapeId> PhysicsWorld::createConeShape(in BodyId bodyId, in ShapeDef de
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createTaperedCapsuleShape(in BodyId bodyId, in ShapeDef def, in TaperedCapsuleShape tc){
+Expected<ShapeId> PhysicsWorld::createTaperedCapsuleShape(const BodyId bodyId, const ShapeDef def, const TaperedCapsuleShape tc){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const VectorSingle c1 = tc.center1();
@@ -193,7 +193,7 @@ Expected<ShapeId> PhysicsWorld::createTaperedCapsuleShape(in BodyId bodyId, in S
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createPlaneShape(in BodyId bodyId, in ShapeDef def, in PlaneShape plane){
+Expected<ShapeId> PhysicsWorld::createPlaneShape(const BodyId bodyId, const ShapeDef def, const PlaneShape plane){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !plane.isFiniteExtent())
@@ -211,7 +211,7 @@ Expected<ShapeId> PhysicsWorld::createPlaneShape(in BodyId bodyId, in ShapeDef d
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createSegmentShape(in BodyId bodyId, in ShapeDef def, in SegmentShape seg){
+Expected<ShapeId> PhysicsWorld::createSegmentShape(const BodyId bodyId, const ShapeDef def, const SegmentShape seg){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const VectorSingle p1 = seg.point1();
@@ -227,7 +227,7 @@ Expected<ShapeId> PhysicsWorld::createSegmentShape(in BodyId bodyId, in ShapeDef
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createChainShape(in BodyId bodyId, in ShapeDef def, in ChainShape chain){
+Expected<ShapeId> PhysicsWorld::createChainShape(const BodyId bodyId, const ShapeDef def, const ChainShape chain){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(!chain.isValid() || chain.nodes.empty())
@@ -238,7 +238,7 @@ Expected<ShapeId> PhysicsWorld::createChainShape(in BodyId bodyId, in ShapeDef d
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createChainShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in ChainGeometryId id){
+Expected<ShapeId> PhysicsWorld::createChainShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const ChainGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isChainGeometryValid(id))
         return MakeUnexpected(Failure());
     this.retainChildGeometryRef(ShapeType::Chain, id.index);
@@ -248,7 +248,7 @@ Expected<ShapeId> PhysicsWorld::createChainShapeFromGeometry(in BodyId bodyId, i
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createChainShape(in BodyId bodyId, in ChainDef def){
+Expected<ShapeId> PhysicsWorld::createChainShape(const BodyId bodyId, const ChainDef def){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def.shapeDef))
         return MakeUnexpected(Failure());
     for(usize i = 0u; i < def.points.size(); ++i){
@@ -272,7 +272,7 @@ Expected<ShapeId> PhysicsWorld::createChainShape(in BodyId bodyId, in ChainDef d
     return this.createChainShape(bodyId, def.shapeDef, chainRes.value());
 }
 
-Expected<ShapeId> PhysicsWorld::createCompoundShape(in BodyId bodyId, in ShapeDef def, in CompoundShape compound){
+Expected<ShapeId> PhysicsWorld::createCompoundShape(const BodyId bodyId, const ShapeDef def, const CompoundShape compound){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.validateCompoundShape(compound))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !this.compoundAllowsDynamicBody(compound))
@@ -283,7 +283,7 @@ Expected<ShapeId> PhysicsWorld::createCompoundShape(in BodyId bodyId, in ShapeDe
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createCompoundShape(in BodyId bodyId, in ShapeDef def, in Span<CompoundSubShape> children){
+Expected<ShapeId> PhysicsWorld::createCompoundShape(const BodyId bodyId, const ShapeDef def, const Span<CompoundSubShape> children){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const Expected<CompoundShape> built = MakeCompoundShape(
@@ -301,7 +301,7 @@ Expected<ShapeId> PhysicsWorld::createCompoundShape(in BodyId bodyId, in ShapeDe
     return this.createCompoundShape(bodyId, def, built.value());
 }
 
-Expected<ShapeId> PhysicsWorld::createCompoundShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in CompoundGeometryId id){
+Expected<ShapeId> PhysicsWorld::createCompoundShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const CompoundGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isCompoundGeometryValid(id))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u))
@@ -313,7 +313,7 @@ Expected<ShapeId> PhysicsWorld::createCompoundShapeFromGeometry(in BodyId bodyId
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createScaledShape(in BodyId bodyId, in ShapeDef def, in ScaledShape scaled){
+Expected<ShapeId> PhysicsWorld::createScaledShape(const BodyId bodyId, const ShapeDef def, const ScaledShape scaled){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     ScaledShape flattened;
@@ -330,7 +330,7 @@ Expected<ShapeId> PhysicsWorld::createScaledShape(in BodyId bodyId, in ShapeDef 
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createScaledShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in ScaledGeometryId id){
+Expected<ShapeId> PhysicsWorld::createScaledShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const ScaledGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isScaledGeometryValid(id))
         return MakeUnexpected(Failure());
     if(
@@ -345,7 +345,7 @@ Expected<ShapeId> PhysicsWorld::createScaledShapeFromGeometry(in BodyId bodyId, 
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createSdfShape(in BodyId bodyId, in ShapeDef def, in SdfShape sdf){
+Expected<ShapeId> PhysicsWorld::createSdfShape(const BodyId bodyId, const ShapeDef def, const SdfShape sdf){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !sdf.isValid())
         return MakeUnexpected(Failure());
     Shape proto;
@@ -354,7 +354,7 @@ Expected<ShapeId> PhysicsWorld::createSdfShape(in BodyId bodyId, in ShapeDef def
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createSdfShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in SdfGeometryId id){
+Expected<ShapeId> PhysicsWorld::createSdfShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const SdfGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isSdfGeometryValid(id))
         return MakeUnexpected(Failure());
     ++this.m_sdfRefCounts[id.index];
@@ -365,7 +365,7 @@ Expected<ShapeId> PhysicsWorld::createSdfShapeFromGeometry(in BodyId bodyId, in 
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createHullShape(in BodyId bodyId, in ShapeDef def, in HullShape hull){
+Expected<ShapeId> PhysicsWorld::createHullShape(const BodyId bodyId, const ShapeDef def, const HullShape hull){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.validateHullShape(hull))
         return MakeUnexpected(Failure());
     Shape proto;
@@ -374,7 +374,7 @@ Expected<ShapeId> PhysicsWorld::createHullShape(in BodyId bodyId, in ShapeDef de
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createHullShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in HullGeometryId id){
+Expected<ShapeId> PhysicsWorld::createHullShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const HullGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isHullGeometryValid(id))
         return MakeUnexpected(Failure());
     ++this.m_hullRefCounts[id.index];
@@ -386,18 +386,18 @@ Expected<ShapeId> PhysicsWorld::createHullShapeFromGeometry(in BodyId bodyId, in
 }
 
 Expected<Vector<ShapeId>> PhysicsWorld::createCompoundHullShapesFromMesh(
-    in BodyId bodyId,
-    in ShapeDef def,
-    in Span<f32x4> vertices,
-    in Span<u32> indices,
-    in VhacdParams params
+    const BodyId bodyId,
+    const ShapeDef def,
+    const Span<f32x4> vertices,
+    const Span<u32> indices,
+    const VhacdParams params
 ){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const Expected<VhacdResult> decomp = ComputeConvexDecomposition(vertices, indices, params);
     if(!decomp.has_value())
         return MakeUnexpected(Failure());
-    in VhacdResult res = decomp.value();
+    const VhacdResult res = decomp.value();
     Vector<ShapeId> ids;
     ids.reserve(res.hulls.size());
     ShapeDef partDef = def;
@@ -414,7 +414,7 @@ Expected<Vector<ShapeId>> PhysicsWorld::createCompoundHullShapesFromMesh(
     return ids;
 }
 
-Expected<ShapeId> PhysicsWorld::createMeshShape(in BodyId bodyId, in ShapeDef def, in MeshShape mesh){
+Expected<ShapeId> PhysicsWorld::createMeshShape(const BodyId bodyId, const ShapeDef def, const MeshShape mesh){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(mesh.triangles.empty() || mesh.nodes.empty() || !IsFinite(VectorSingle(mesh.radius())) || mesh.radius() < 0.0f)
@@ -425,7 +425,7 @@ Expected<ShapeId> PhysicsWorld::createMeshShape(in BodyId bodyId, in ShapeDef de
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createMeshShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in MeshGeometryId id){
+Expected<ShapeId> PhysicsWorld::createMeshShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const MeshGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isMeshGeometryValid(id))
         return MakeUnexpected(Failure());
     ++this.m_meshRefCounts[id.index];
@@ -436,7 +436,7 @@ Expected<ShapeId> PhysicsWorld::createMeshShapeFromGeometry(in BodyId bodyId, in
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createHeightfieldShape(in BodyId bodyId, in ShapeDef def, in HeightfieldShape hf){
+Expected<ShapeId> PhysicsWorld::createHeightfieldShape(const BodyId bodyId, const ShapeDef def, const HeightfieldShape hf){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic)
@@ -449,7 +449,7 @@ Expected<ShapeId> PhysicsWorld::createHeightfieldShape(in BodyId bodyId, in Shap
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<ShapeId> PhysicsWorld::createHeightfieldShapeFromGeometry(in BodyId bodyId, in ShapeDef def, in HeightfieldGeometryId id){
+Expected<ShapeId> PhysicsWorld::createHeightfieldShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const HeightfieldGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isHeightfieldGeometryValid(id))
         return MakeUnexpected(Failure());
     if(this.m_bodies[bodyId.index].type == BodyType::Dynamic)
@@ -462,7 +462,7 @@ Expected<ShapeId> PhysicsWorld::createHeightfieldShapeFromGeometry(in BodyId bod
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-b8 PhysicsWorld::destroyShape(in ShapeId shapeId, in b8 updateBodyMass){
+b8 PhysicsWorld::destroyShape(const ShapeId shapeId, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
 
@@ -549,12 +549,12 @@ b8 PhysicsWorld::destroyShape(in ShapeId shapeId, in b8 updateBodyMass){
     return true;
 }
 
-void PhysicsWorld::updateBodyExtentsFromShapes(in Body body, mut BodySim sim)const{
+void PhysicsWorld::updateBodyExtentsFromShapes(const Body body, mut BodySim sim)const{
     VectorSingle minLocal(s_MaxF32);
     VectorSingle maxLocal(-s_MaxF32);
     u32 shapeIdx = body.headShapeId;
     while(shapeIdx != s_NullIndex){
-        in Shape shape = this.m_shapes[shapeIdx];
+        const Shape shape = this.m_shapes[shapeIdx];
         if(shape.alive()){
             VectorSingle lMin(0.0f);
             VectorSingle lMax(0.0f);
@@ -575,7 +575,7 @@ void PhysicsWorld::updateBodyExtentsFromShapes(in Body body, mut BodySim sim)con
     }
 }
 
-void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
+void PhysicsWorld::updateBodyMassInternal(const u32 bodyIdx){
     if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
         return;
 
@@ -603,7 +603,7 @@ void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
 
     u32 shapeIdx = body.headShapeId;
     while(shapeIdx != s_NullIndex){
-        in Shape shape = this.m_shapes[shapeIdx];
+        const Shape shape = this.m_shapes[shapeIdx];
         if(
             shape.type != ShapeType::Heightfield
             && (shape.type != ShapeType::Plane || shape.planeShape().isFiniteExtent())

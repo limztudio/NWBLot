@@ -223,7 +223,7 @@ class PaintGradient{
     public Array<PaintGradientStop, s_PaintMaxGradientStops> stops;
     public u32 stopCount = 0u;
 
-    public b8 addStop(in f32 offset, in Color color){
+    public b8 addStop(const f32 offset, const Color color){
         if(cast<usize>(this.stopCount) >= s_PaintMaxGradientStops)
             return false;
         if(!IsFinite(VectorSingle(offset)) || !IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f)

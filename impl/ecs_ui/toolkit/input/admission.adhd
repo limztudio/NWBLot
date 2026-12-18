@@ -16,15 +16,15 @@ class InputAdmission : NoCopy{
         this.m_events.reserve(s_InputMaxEvents);
     }
 
-    public Expected<InputEvent> queue(in InputEvent event){
+    public Expected<InputEvent> queue(const InputEvent event){
         return TryQueueRouterInputEvent(this.m_bindings.bindings(), event, this.m_pointerBindings, this.m_boundSources, this.m_events);
     }
 
-    public Expected<InputEvent> queuePointer(in PointerInput input){
+    public Expected<InputEvent> queuePointer(const PointerInput input){
         return TryQueueRouterPointerInput(this.m_bindings.bindings(), input, this.m_pointerBindings, this.m_boundSources, this.m_events);
     }
 
-    public b8 setBindings(in Span<InputKeyBinding> bindings){
+    public b8 setBindings(const Span<InputKeyBinding> bindings){
         return this.m_bindings.set(bindings);
     }
 
@@ -32,7 +32,7 @@ class InputAdmission : NoCopy{
         this.m_bindings.restoreDefaults();
     }
 
-    public in InputBindings bindings()const{
+    public const InputBindings bindings()const{
         return this.m_bindings;
     }
 
@@ -44,7 +44,7 @@ class InputAdmission : NoCopy{
         this.m_events.clear();
     }
 
-    public void cancelDevice(in u64 device, mut PointerSourceTable pointerSources, mut Vector<CommandSource> commandSources){
+    public void cancelDevice(const u64 device, mut PointerSourceTable pointerSources, mut Vector<CommandSource> commandSources){
         EraseRouterDeviceInputs(device, pointerSources, this.m_pointerBindings, commandSources, this.m_boundSources, this.m_events);
     }
 

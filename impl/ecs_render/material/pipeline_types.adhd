@@ -17,7 +17,7 @@ class MaterialPipelineKey{
     public MaterialPipelineCsgMode csgMode = MaterialPipelineCsgMode::None;
 
     public usize hash()const{ return HashMaterialPipelineKey(this); }
-    public b8 operator==(in MaterialPipelineKey other)const{ return EqualMaterialPipelineKey(this, other); }
+    public b8 operator==(const MaterialPipelineKey other)const{ return EqualMaterialPipelineKey(this, other); }
 }
 
 class MaterialPipelineResources{
@@ -37,7 +37,7 @@ class MaterialPipelineResources{
     public b8 sharedGeometryComputeProgram = false;
     public b8 indexedGeometryOutput = false;
 
-    public b8 usesShader(in Name shaderAssetId)const{
+    public b8 usesShader(const Name shaderAssetId)const{
         return shaderAssetId != s_NameNone && (
             this.objectGeometryVertexShaderName == shaderAssetId
             || this.objectGeometryDecodeShaderName == shaderAssetId
@@ -87,27 +87,27 @@ class MaterialPipelineAvboitPixelShaderSelection{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> TryAccumulateMaterialDrawCount(in usize current, in usize count, in usize maximum){
+Expected<usize> TryAccumulateMaterialDrawCount(const usize current, const usize count, const usize maximum){
     if(count > maximum - current)
         return MakeUnexpected(Failure());
     return current + count;
 }
 
-b8 UsesSharedMaterialMeshShader(in Name sharedShader, in AssetRef<MeshShader> materialShader, in StringView variant, in StringView defaultVariant){
+b8 UsesSharedMaterialMeshShader(const Name sharedShader, const AssetRef<MeshShader> materialShader, const StringView variant, const StringView defaultVariant){
     return sharedShader != s_NameNone && materialShader.name() == sharedShader && variant == defaultVariant;
 }
 
-b8 MaterialPipelinePassUsesRendererAvboit(in MaterialPipelinePass pass){
+b8 MaterialPipelinePassUsesRendererAvboit(const MaterialPipelinePass pass){
     return pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitAccumulate || pass == MaterialPipelinePass::AvboitRefractionCapture;
 }
 
-b8 MaterialPipelinePassUsesRendererCsgShaderVariant(in MaterialPipelinePass pass){
+b8 MaterialPipelinePassUsesRendererCsgShaderVariant(const MaterialPipelinePass pass){
     if(pass == MaterialPipelinePass::Opaque || pass == MaterialPipelinePass::CsgReceiverSurface)
         return true;
     return MaterialPipelinePassUsesRendererAvboit(pass);
 }
 
-b8 MaterialPipelinePassUsesRendererCsgClip(in MaterialPipelinePass pass, in b8 transparent){
+b8 MaterialPipelinePassUsesRendererCsgClip(const MaterialPipelinePass pass, const b8 transparent){
     if(pass == MaterialPipelinePass::Opaque)
         return !transparent;
     if(pass == MaterialPipelinePass::CsgReceiverSurface)
@@ -115,7 +115,7 @@ b8 MaterialPipelinePassUsesRendererCsgClip(in MaterialPipelinePass pass, in b8 t
     return transparent && MaterialPipelinePassUsesRendererAvboit(pass);
 }
 
-MaterialPipelineCsgBindingUse MaterialPipelineResolveCsgBindingUse(in MaterialPipelineCsgMode csgMode, in MaterialPipelinePass pass){
+MaterialPipelineCsgBindingUse MaterialPipelineResolveCsgBindingUse(const MaterialPipelineCsgMode csgMode, const MaterialPipelinePass pass){
     MaterialPipelineCsgBindingUse result;
     result.clip = csgMode != MaterialPipelineCsgMode::None && MaterialPipelinePassUsesRendererCsgShaderVariant(pass);
     result.avboitClip = result.clip && MaterialPipelinePassUsesRendererAvboit(pass);
@@ -123,14 +123,14 @@ MaterialPipelineCsgBindingUse MaterialPipelineResolveCsgBindingUse(in MaterialPi
 }
 
 usize ComputeMaterialPipelineBaseHash(
-    in Name material,
-    in MaterialPipelinePass pass,
-    in b8 twoSided,
-    in MaterialPipelineCsgMode csgMode,
-    in u64 csgShapeRegistryRevision,
-    in u32 depthFormat,
-    in u32 sampleCount,
-    in u32 sampleQuality
+    const Name material,
+    const MaterialPipelinePass pass,
+    const b8 twoSided,
+    const MaterialPipelineCsgMode csgMode,
+    const u64 csgShapeRegistryRevision,
+    const u32 depthFormat,
+    const u32 sampleCount,
+    const u32 sampleQuality
 ){
     usize seed = HashValue(material);
     seed = HashCombineValue(seed, cast<u32>(pass));
@@ -145,7 +145,7 @@ usize ComputeMaterialPipelineBaseHash(
     return HashCombineValue(seed, sampleQuality);
 }
 
-usize HashMaterialPipelineKey(in MaterialPipelineKey key){
+usize HashMaterialPipelineKey(const MaterialPipelineKey key){
     usize seed = ComputeMaterialPipelineBaseHash(
         key.material,
         key.pass,
@@ -156,12 +156,12 @@ usize HashMaterialPipelineKey(in MaterialPipelineKey key){
         key.framebufferInfo.sampleCount,
         key.framebufferInfo.sampleQuality
     );
-    for(in Format format : key.framebufferInfo.colorFormats)
+    for(const Format format : key.framebufferInfo.colorFormats)
         seed = HashCombineValue(seed, format);
     return seed;
 }
 
-b8 EqualMaterialPipelineKey(in MaterialPipelineKey lhs, in MaterialPipelineKey rhs){
+b8 EqualMaterialPipelineKey(const MaterialPipelineKey lhs, const MaterialPipelineKey rhs){
     return lhs.material == rhs.material
         && lhs.pass == rhs.pass
         && lhs.twoSided == rhs.twoSided
@@ -170,7 +170,7 @@ b8 EqualMaterialPipelineKey(in MaterialPipelineKey lhs, in MaterialPipelineKey r
         && lhs.framebufferInfo == rhs.framebufferInfo;
 }
 
-b8 MeshletConeCullScaleSafe(in VectorSingle scale){
+b8 MeshletConeCullScaleSafe(const VectorSingle scale){
     if(!IsFinite(scale.xyz))
         return false;
     if(scale.x <= 0.0f || scale.y <= 0.0f || scale.z <= 0.0f)
@@ -186,12 +186,12 @@ b8 MeshletConeCullScaleSafe(in VectorSingle scale){
 }
 
 u32 ResolveMeshDispatchFlags(
-    in b8 runtimeMesh,
-    in b8 dynamicMeshletBoundsFresh,
-    in b8 dynamicMeshletConesFresh,
-    in MaterialPipelinePass pass,
-    in b8 twoSided,
-    in b8 meshletConeCullScaleSafe
+    const b8 runtimeMesh,
+    const b8 dynamicMeshletBoundsFresh,
+    const b8 dynamicMeshletConesFresh,
+    const MaterialPipelinePass pass,
+    const b8 twoSided,
+    const b8 meshletConeCullScaleSafe
 ){
     u32 flags = 0u;
     b8 meshletBoundsFresh = !runtimeMesh || dynamicMeshletBoundsFresh;
@@ -206,14 +206,14 @@ u32 ResolveMeshDispatchFlags(
 }
 
 u32 ResolveMaterialPassDrawDispatchFlags(
-    in b8 runtimeMesh,
-    in b8 dynamicMeshletBoundsFresh,
-    in b8 dynamicMeshletConesFresh,
-    in MaterialPipelinePass pass,
-    in b8 twoSided,
-    in b8 meshletConeCullScaleSafe,
-    in MaterialPipelineCsgMode csgMode,
-    in u32 shadingModelId
+    const b8 runtimeMesh,
+    const b8 dynamicMeshletBoundsFresh,
+    const b8 dynamicMeshletConesFresh,
+    const MaterialPipelinePass pass,
+    const b8 twoSided,
+    const b8 meshletConeCullScaleSafe,
+    const MaterialPipelineCsgMode csgMode,
+    const u32 shadingModelId
 ){
     u32 flags = ResolveMeshDispatchFlags(runtimeMesh, dynamicMeshletBoundsFresh, dynamicMeshletConesFresh, pass, twoSided, meshletConeCullScaleSafe);
     if(csgMode != MaterialPipelineCsgMode::None)
@@ -224,7 +224,7 @@ u32 ResolveMaterialPassDrawDispatchFlags(
     return flags;
 }
 
-Name ResolveAvboitPixelShaderDebugName(in MaterialPipelinePass pass){
+Name ResolveAvboitPixelShaderDebugName(const MaterialPipelinePass pass){
     switch(pass){
     case MaterialPipelinePass::AvboitOccupancy:
         return s_AvboitOccupancyPsDebugName;
@@ -239,10 +239,10 @@ Name ResolveAvboitPixelShaderDebugName(in MaterialPipelinePass pass){
 
 
 MaterialPipelineAvboitPixelShaderSelection SelectAvboitPixelShader(
-    in MaterialPipelinePass pass,
-    in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
-    in AssetRef<PixelShader> avboitAccumulatePixelShader
+    const MaterialPipelinePass pass,
+    const AssetRef<PixelShader> avboitOccupancyPixelShader,
+    const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
+    const AssetRef<PixelShader> avboitAccumulatePixelShader
 ){
     MaterialPipelineAvboitPixelShaderSelection selection;
     selection.debugName = ResolveAvboitPixelShaderDebugName(pass);
@@ -262,7 +262,7 @@ MaterialPipelineAvboitPixelShaderSelection SelectAvboitPixelShader(
     return selection;
 }
 
-void LogMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath, in b8 meshSupported){
+void LogMaterialRenderPathDecision(const Name materialKey, const RenderPath renderPath, const b8 meshSupported){
     switch(renderPath){
     case RenderPath::MeshShader:
         [essential]
@@ -298,9 +298,9 @@ void LogMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath
 }
 
 void LogCsgCapSurfaceDispatchUnavailableIfNeeded(
-    in b8 csgClipRequested,
-    in b8 csgCapSurfaceDispatchAvailable,
-    in Name materialName,
+    const b8 csgClipRequested,
+    const b8 csgCapSurfaceDispatchAvailable,
+    const Name materialName,
     mut b8 inOutUnavailableLogged
 ){
     if(!csgClipRequested || csgCapSurfaceDispatchAvailable || inOutUnavailableLogged)

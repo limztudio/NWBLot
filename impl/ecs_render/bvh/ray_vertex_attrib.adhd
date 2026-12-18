@@ -20,13 +20,13 @@ class NwbRayTraceVertexAttrib{
     public f32x2u uv0 = f32x2u(0.0f);
 }
 
-VectorSingle NwbRayTraceDecodeVertexNormal(in u32x2u packed){
+VectorSingle NwbRayTraceDecodeVertexNormal(const u32x2u packed){
     const VectorSingle xy = NwbUnpackHalf2x16(packed.x);
     const f32 z = F16ToF32(packed.y & s_HalfBitsMask);
     return VectorSingle(xy.x, xy.y, z, 0.0f);
 }
 
-NwbRayTraceVertexAttrib NwbRayTraceDecodeVertexAttrib(in NwbRayTracePackedVertexAttrib packed){
+NwbRayTraceVertexAttrib NwbRayTraceDecodeVertexAttrib(const NwbRayTracePackedVertexAttrib packed){
     NwbRayTraceVertexAttrib attrib;
     const VectorSingle normal = NwbRayTraceDecodeVertexNormal(packed.packedNormal);
     attrib.normal = f16x3(cast<f16>(normal.x), cast<f16>(normal.y), cast<f16>(normal.z));

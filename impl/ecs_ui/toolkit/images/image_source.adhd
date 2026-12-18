@@ -12,19 +12,19 @@
 type SharedImageSource = Shared<ImageSource>;
 
 class ImageSourceFactory{
-    private Optional<in Texture> m_texture;
+    private Optional<const Texture> m_texture;
 
-    public in Texture validatedTexture()const{
+    public const Texture validatedTexture()const{
         if(!this.m_texture.has_value())
             TerminateInvariant();
         return this.m_texture.value();
     }
 
-    public Expected<SharedImageSource> copy(in SharedPool pool, in borrow Texture texture)const{
+    public Expected<SharedImageSource> copy(const SharedPool pool, const borrow Texture texture)const{
         if(!ValidateImageSourceTextureDimension(texture.virtualPath(), texture.dimension() == TexturePayloadDimension::Texture2D, texture.depth()) || !texture.validatePayload())
             return MakeUnexpected(Failure());
         ImageSourceFactory validated;
-        validated.m_texture = Optional<in Texture>(texture);
+        validated.m_texture = Optional<const Texture>(texture);
         return pool.make<ImageSource>(validated);
     }
 }
@@ -34,22 +34,22 @@ class ImageSource : NoCopy{
     private Texture m_texture;
     private u64 m_generation;
 
-    public ImageSource(in ImageSourceFactory factory){
+    public ImageSource(const ImageSourceFactory factory){
         this.m_texture = Texture(factory.validatedTexture());
         this.m_identity = AssetRef<Texture>(factory.validatedTexture().virtualPath());
         this.m_generation = AllocateServiceIdentity();
     }
 
-    public in AssetRef<Texture> identity()const{ return this.m_identity; }
+    public const AssetRef<Texture> identity()const{ return this.m_identity; }
     public u64 generation()const{ return this.m_generation; }
-    public in Texture texture()const{ return this.m_texture; }
+    public const Texture texture()const{ return this.m_texture; }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateImageSourceTextureDimension(in Name virtualPath, in b8 isTexture2D, in u32 depth){
+b8 ValidateImageSourceTextureDimension(const Name virtualPath, const b8 isTexture2D, const u32 depth){
     if(!isTexture2D || depth != 1u){
         error("MakeImageSource: texture '{}' must be a static 2D image with depth one", virtualPath.resolvedText());
         return false;
@@ -57,7 +57,7 @@ b8 ValidateImageSourceTextureDimension(in Name virtualPath, in b8 isTexture2D, i
     return true;
 }
 
-b8 ValidateImageSourceLoadIdentity(in b8 validIdentity, in Name loadedVirtualPath, in Name expectedVirtualPath){
+b8 ValidateImageSourceLoadIdentity(const b8 validIdentity, const Name loadedVirtualPath, const Name expectedVirtualPath){
     if(!validIdentity){
         error("LoadImageSource: texture asset reference is empty");
         return false;
@@ -69,7 +69,7 @@ b8 ValidateImageSourceLoadIdentity(in b8 validIdentity, in Name loadedVirtualPat
     return true;
 }
 
-Expected<SharedImageSource> MakeImageSource(in SharedPool pool, in borrow Texture texture){
+Expected<SharedImageSource> MakeImageSource(const SharedPool pool, const borrow Texture texture){
     return ImageSourceFactory().copy(pool, texture);
 }
 

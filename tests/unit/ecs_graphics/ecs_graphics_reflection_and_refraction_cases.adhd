@@ -59,24 +59,24 @@ class StatisticsTestControl<TState>{
 
 class ReflectionStatisticsLeaseTask{
     public ReflectionStatisticsReservation reservation;
-    public ReflectionStatisticsLeaseTask(in ReflectionStatisticsControlHandle control, in ReflectionStatistics metadata){ this.reservation = StatisticsReservation<ReflectionStatistics, ReflectionStatisticsOutcome>(control, metadata); }
+    public ReflectionStatisticsLeaseTask(const ReflectionStatisticsControlHandle control, const ReflectionStatistics metadata){ this.reservation = StatisticsReservation<ReflectionStatistics, ReflectionStatisticsOutcome>(control, metadata); }
     public void discarded(){ this.reservation.discard(); }
 }
 
 class ReflectionFeedbackLeaseTask{
     public ReflectionFeedbackReservation reservation;
-    public ReflectionFeedbackLeaseTask(in ReflectionFeedbackControlHandle control, in ReflectionFeedbackPlan metadata){ this.reservation = ReflectionFeedbackReservation(control, metadata); }
+    public ReflectionFeedbackLeaseTask(const ReflectionFeedbackControlHandle control, const ReflectionFeedbackPlan metadata){ this.reservation = ReflectionFeedbackReservation(control, metadata); }
     public void discarded(){ this.reservation.discard(); }
 }
 
 class ReflectionHistoryLeaseTask{
     public ReflectionHistoryReservation reservation;
-    public ReflectionHistoryLeaseTask(in ReflectionHistoryControlHandle control, in ReflectionHistoryPlan metadata){ this.reservation = ReflectionHistoryReservation(control, metadata); }
+    public ReflectionHistoryLeaseTask(const ReflectionHistoryControlHandle control, const ReflectionHistoryPlan metadata){ this.reservation = ReflectionHistoryReservation(control, metadata); }
     public void discarded(){ this.reservation.discard(); }
 }
 
 class ReflectionStatsDestructorLeaseTask{ public ReflectionStatisticsReservation reservation;
-    public ReflectionStatsDestructorLeaseTask(in ReflectionStatisticsControlHandle control, in ReflectionStatistics metadata){ this.reservation = StatisticsReservation<ReflectionStatistics, ReflectionStatisticsOutcome>(control, metadata); } }
+    public ReflectionStatsDestructorLeaseTask(const ReflectionStatisticsControlHandle control, const ReflectionStatistics metadata){ this.reservation = StatisticsReservation<ReflectionStatistics, ReflectionStatisticsOutcome>(control, metadata); } }
 
 class RayTracingGraphTestContext<StateT>{
     public StatisticsTestControl<StateT> inner;
@@ -87,7 +87,7 @@ class RayTracingGraphTestContext<StateT>{
         this.graph = GpuTaskGraph(this.inner.arena);
     }
 
-    public Expected<GpuTaskId> addLeaseTask<TaskT, MetadataT>(in GpuTaskDesc desc, in MetadataT metadata){
+    public Expected<GpuTaskId> addLeaseTask<TaskT, MetadataT>(const GpuTaskDesc desc, const MetadataT metadata){
         TaskT task(this.inner.control, metadata);
         return this.graph.addPayloadTask(desc, task);
     }
@@ -96,7 +96,7 @@ class RayTracingGraphTestContext<StateT>{
 class RuntimeMeshPruningContext{
     public ScratchStorage scratch;
     public RuntimeMeshRequestSet requests;
-    public RuntimeMeshPruningContext(in usize capacityHint){
+    public RuntimeMeshPruningContext(const usize capacityHint){
         this.scratch = ScratchStorage(s_EcsGraphicsCaseTestsRuntimeMeshPruningRequestScratch);
         this.requests = this.scratch.makeValue<RuntimeMeshRequestSet>(capacityHint);
     }
@@ -110,7 +110,7 @@ static_assert(size_of<ReflectionCounterArray>() == s_ReflectionReadbackCounterBy
 
 ReflectionSceneContentStamp Stamp(){ return ReflectionSceneContentStamp(1u, 2u, 3u, 4u, true); }
 
-QueueSubmissionToken Token(in u64 value){
+QueueSubmissionToken Token(const u64 value){
     QueueSubmissionToken token;
     token.value = value;
     token.physicalQueueIndex = 0u;
@@ -125,28 +125,28 @@ ReflectionCounterArray MakeSampleReflectionCounters(){
     return ReflectionCounterArray(100u, 64u, 30u, 80u, 20u, 50u, 90u, 20u, 98u, 42u, 12u, 2u, 1u, 3u, 4u, 5u, 123u, 25u, 70u, 2u, 17u, 3u, 6u, 19u, 31u, 25u, 9u, 64u, 25u, 9u);
 }
 
-Name MakeVariantPruningName(in usize index){
+Name MakeVariantPruningName(const usize index){
     const Name base = "tests/runtime_mesh_pruning/full_identity";
     NameHash hash = base.hash();
     hash.qwords[s_NameHashLaneCount - 1u] ^= index + 1u;
     return Name(hash);
 }
 
-void ReflectionFeedback_AcceptWithHardware(in ReflectionFeedbackPlan plan, in b8 hardwareReady, mut ReflectionFeedbackState state){
+void ReflectionFeedback_AcceptWithHardware(const ReflectionFeedbackPlan plan, const b8 hardwareReady, mut ReflectionFeedbackState state){
     ASSERT_TRUE(state.reserve(plan));
     ASSERT_TRUE(state.accept(plan, Token(plan.sequence), hardwareReady));
 }
 
-void ReflectionFeedback_Accept(in ReflectionFeedbackPlan plan, mut ReflectionFeedbackState state){
+void ReflectionFeedback_Accept(const ReflectionFeedbackPlan plan, mut ReflectionFeedbackState state){
     ReflectionFeedback_AcceptWithHardware(plan, true, state);
 }
 
-void ReflectionHistory_AcceptWithHardware(in ReflectionHistoryPlan plan, in b8 hardwareReady, mut ReflectionHistoryState state){
+void ReflectionHistory_AcceptWithHardware(const ReflectionHistoryPlan plan, const b8 hardwareReady, mut ReflectionHistoryState state){
     ASSERT_TRUE(state.reserve(plan));
     state.accept(plan, Token(plan.sequence), hardwareReady);
 }
 
-void ReflectionHistory_Accept(in ReflectionHistoryPlan plan, mut ReflectionHistoryState state){
+void ReflectionHistory_Accept(const ReflectionHistoryPlan plan, mut ReflectionHistoryState state){
     ReflectionHistory_AcceptWithHardware(plan, true, state);
 }
 
@@ -625,11 +625,11 @@ void VerifyRefractionTargets_OnlySplitHardwareCsgNeedsContinuationBuffers(){
     EXPECT_EQ(ComputeRefractionCsgDeferredPixelsByteSize(layout.value().refractionTileCount), paddedPixels * s_ShaderRefractionDeferredRecordWords * 4u);
 }
 
-void VerifyOpticalDispatchQueue(in u32 groupSize, in u32 target){
+void VerifyOpticalDispatchQueue(const u32 groupSize, const u32 target){
     const u32 full = groupSize * target;
     const Array<u32, 15u> sizes(0u, 1u, 2u, groupSize - 1u, groupSize, groupSize + 1u, target - 1u, target, target + 1u,
         2u * target - 1u, 2u * target, full - 1u, full, full + 1u, full + groupSize - 1u);
-    for(in u32 rays : sizes){
+    for(const u32 rays : sizes){
         const u32 groups = NwbOpticalDispatchGroups(rays, groupSize, target);
         u32 next = 0u;
         for(u32 group = 0u; group < groups; ++group){
@@ -766,7 +766,7 @@ void VerifyReflectionStatistics_PublishesFrozenMetadataAndNonzeroCountersOnlyAtC
     variants[0u] = false;
     variants[1u] = true;
     const ReflectionCounterArray counters = MakeSampleReflectionCounters();
-    for(in b8 csgHardwareEnabled : variants){
+    for(const b8 csgHardwareEnabled : variants){
         RayTracingGraphTestContext<ReflectionStatisticsState> context;
         ASSERT_TRUE(context.inner.control.valid());
         mut ReflectionStatisticsState state = context.inner.control.deref();
@@ -1039,7 +1039,7 @@ void VerifyRuntimeMeshPruning_RequestedIdentitiesKeepFullNameAndVersionAcrossHin
     hints[0u] = 0u;
     hints[1u] = 64u;
     const u64 highVersion = (1uLL << 40u) + 7uLL;
-    for(in usize capacityHint : hints){
+    for(const usize capacityHint : hints){
         RuntimeMeshPruningContext context = RuntimeMeshPruningContext(capacityHint);
         context.requests.add(s_NameNone, 7u);
         context.requests.markLive(s_NameNone, 7u);
@@ -1078,10 +1078,10 @@ void VerifyRuntimeMeshPruning_RequestedIdentitiesKeepFullNameAndVersionAcrossHin
 }
 
 void ConfirmSceneShadingUpload(
-    in SceneLightSpan lights,
-    in b8 lightUploaded,
-    in NwbSceneShadingBuffer shading,
-    in b8 shadingUploaded,
+    const SceneLightSpan lights,
+    const b8 lightUploaded,
+    const NwbSceneShadingBuffer shading,
+    const b8 shadingUploaded,
     mut SceneShadingUploadTracker tracker,
     mut Array<NwbSceneLight, s_ShaderMaxSceneLights> lightData,
     mut u32 lightCount,

@@ -10,14 +10,14 @@
 
 
 b8 AppendTypedInstanceTransformPatch(
-    in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
-    in Span<u32> instanceEntityIds,
-    in GpuGraphResourceId targetBufferResource,
-    in GpuDescriptorHandle targetUavHeapHandle,
-    in u32 instanceStrideFloat4,
-    in GpuTaskGraphInstanceTransformPatchLayout layout,
-    in Name passIdentityPrefix,
-    in b8 allowMergeAcrossConsumerFrontier,
+    const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
+    const Span<u32> instanceEntityIds,
+    const GpuGraphResourceId targetBufferResource,
+    const GpuDescriptorHandle targetUavHeapHandle,
+    const u32 instanceStrideFloat4,
+    const GpuTaskGraphInstanceTransformPatchLayout layout,
+    const Name passIdentityPrefix,
+    const b8 allowMergeAcrossConsumerFrontier,
     mut GpuTaskGraph graph,
     mut GpuTaskId dependency
 ){
@@ -59,11 +59,11 @@ b8 AppendTypedInstanceTransformPatch(
 }
 
 b8 AppendInstanceTransformPatch(
-    in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
-    in Span<NwbMeshInstanceData> instances,
-    in GpuGraphResourceId materialInstances,
-    in MeshFrameBindingSnapshot frameBindings,
-    in Name passIdentityPrefix,
+    const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
+    const Span<NwbMeshInstanceData> instances,
+    const GpuGraphResourceId materialInstances,
+    const MeshFrameBindingSnapshot frameBindings,
+    const Name passIdentityPrefix,
     mut GpuTaskGraph graph,
     mut GpuTaskId dependency
 ){

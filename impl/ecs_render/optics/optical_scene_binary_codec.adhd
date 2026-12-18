@@ -9,7 +9,7 @@
 
 
 class OpticalSceneBinaryCodec{
-    public Expected<usize> computeByteSize(in usize instanceCount)const{
+    public Expected<usize> computeByteSize(const usize instanceCount)const{
         if(!OpticalSceneInstanceCountFits(instanceCount)){
             error("Ray optical scene: instance table exceeds the shader address range");
             return MakeUnexpected(Failure());
@@ -17,12 +17,12 @@ class OpticalSceneBinaryCodec{
         return size_of<NwbOpticalSceneHeader>() + instanceCount * size_of<NwbOpticalInstance>();
     }
 
-    public u32 serialize(in NwbOpticalSceneHeader header, in Span<NwbOpticalInstance> instances, mut Vector<u8> outBytes)const{
+    public u32 serialize(const NwbOpticalSceneHeader header, const Span<NwbOpticalInstance> instances, mut Vector<u8> outBytes)const{
         const usize byteCount = size_of<NwbOpticalSceneHeader>() + instances.size() * size_of<NwbOpticalInstance>();
         outBytes.clear();
         outBytes.reserve(byteCount);
         AppendPOD(outBytes, header);
-        for(in NwbOpticalInstance instance : instances)
+        for(const NwbOpticalInstance instance : instances)
             AppendPOD(outBytes, instance);
         return cast<u32>(instances.size());
     }

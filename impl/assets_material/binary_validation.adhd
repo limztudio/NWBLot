@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryAssignMaterialResourceReferenceAsset(in MaterialResourceKind resourceKind, in Name resourceName, mut MaterialResourceReference reference){
+b8 TryAssignMaterialResourceReferenceAsset(const MaterialResourceKind resourceKind, const Name resourceName, mut MaterialResourceReference reference){
     switch(resourceKind){
         case MaterialResourceKind::SampledImage2D:
             reference.textureAsset.virtualPath = resourceName;
@@ -22,10 +22,10 @@ b8 TryAssignMaterialResourceReferenceAsset(in MaterialResourceKind resourceKind,
 }
 
 b8 HasValidMaterialAvboitPixelShaderContract(
-    in b8 transparent,
-    in AssetRef<PixelShader> accumulatePixelShader,
-    in AssetRef<PixelShader> occupancyPixelShader,
-    in AssetRef<PixelShader> refractionCapturePixelShader
+    const b8 transparent,
+    const AssetRef<PixelShader> accumulatePixelShader,
+    const AssetRef<PixelShader> occupancyPixelShader,
+    const AssetRef<PixelShader> refractionCapturePixelShader
 ){
     if(transparent)
         return accumulatePixelShader.valid() && occupancyPixelShader.valid() && refractionCapturePixelShader.valid();
@@ -35,11 +35,11 @@ b8 HasValidMaterialAvboitPixelShaderContract(
 
 
 b8 LogAndValidateMaterialTypedLayout(
-    in u64 layoutHash,
-    in Span<MaterialTypedLayoutBlock> blocks,
-    in Span<MaterialTypedLayoutField> fields,
-    in Span<u8> blockBytes,
-    in StringView failureContext
+    const u64 layoutHash,
+    const Span<MaterialTypedLayoutBlock> blocks,
+    const Span<MaterialTypedLayoutField> fields,
+    const Span<u8> blockBytes,
+    const StringView failureContext
 ){
     usize failureIndex = 0u;
     const MaterialTypedLayoutValidationStatus status = ValidateMaterialTypedLayout(layoutHash, blocks, fields, blockBytes.size(), failureIndex);
@@ -106,19 +106,19 @@ b8 LogAndValidateMaterialTypedLayout(
 }
 
 b8 ValidateMaterialEnvelopeData(
-    in u32 stageShaderCount,
-    in Name materialInterface,
-    in StringView shaderVariant,
-    in b8 transparent,
-    in AssetRef<PixelShader> avboitAccumulatePixelShader,
-    in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
-    in u64 typedLayoutHash,
-    in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-    in Span<MaterialTypedLayoutField> typedLayoutFields,
-    in Span<u8> typedBlockBytes,
-    in Span<MaterialResourceReference> resourceReferences,
-    in StringView failureContext
+    const u32 stageShaderCount,
+    const Name materialInterface,
+    const StringView shaderVariant,
+    const b8 transparent,
+    const AssetRef<PixelShader> avboitAccumulatePixelShader,
+    const AssetRef<PixelShader> avboitOccupancyPixelShader,
+    const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
+    const u64 typedLayoutHash,
+    const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+    const Span<MaterialTypedLayoutField> typedLayoutFields,
+    const Span<u8> typedBlockBytes,
+    const Span<MaterialResourceReference> resourceReferences,
+    const StringView failureContext
 ){
     if(stageShaderCount == 0u){
         error("{} failed: material has no shader stages", failureContext);
@@ -157,19 +157,19 @@ b8 ValidateMaterialEnvelopeData(
 }
 
 b8 ValidateMaterialPayloadData(
-    in u32 stageShaderCount,
-    in Name materialInterface,
-    in StringView shaderVariant,
-    in b8 transparent,
-    in AssetRef<PixelShader> avboitAccumulatePixelShader,
-    in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
-    in u64 typedLayoutHash,
-    in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-    in Span<MaterialTypedLayoutField> typedLayoutFields,
-    in Span<u8> typedBlockBytes,
-    in Span<MaterialResourceReference> resourceReferences,
-    in StringView failureContext
+    const u32 stageShaderCount,
+    const Name materialInterface,
+    const StringView shaderVariant,
+    const b8 transparent,
+    const AssetRef<PixelShader> avboitAccumulatePixelShader,
+    const AssetRef<PixelShader> avboitOccupancyPixelShader,
+    const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
+    const u64 typedLayoutHash,
+    const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+    const Span<MaterialTypedLayoutField> typedLayoutFields,
+    const Span<u8> typedBlockBytes,
+    const Span<MaterialResourceReference> resourceReferences,
+    const StringView failureContext
 ){
     if(!ValidateMaterialEnvelopeData(
         stageShaderCount,
@@ -197,10 +197,10 @@ b8 ValidateMaterialPayloadData(
 }
 
 void AssignMaterialTypedLayoutPayload(
-    in u64 layoutHash,
-    in Span<MaterialTypedLayoutBlock> blocks,
-    in Span<MaterialTypedLayoutField> fields,
-    in Span<u8> blockBytes,
+    const u64 layoutHash,
+    const Span<MaterialTypedLayoutBlock> blocks,
+    const Span<MaterialTypedLayoutField> fields,
+    const Span<u8> blockBytes,
     mut u64 outLayoutHash,
     mut Vector<MaterialTypedLayoutBlock> outBlocks,
     mut Vector<MaterialTypedLayoutField> outFields,
@@ -209,25 +209,25 @@ void AssignMaterialTypedLayoutPayload(
     outLayoutHash = layoutHash;
     outBlocks.clear();
     outBlocks.reserve(blocks.size());
-    for(in MaterialTypedLayoutBlock block : blocks)
+    for(const MaterialTypedLayoutBlock block : blocks)
         outBlocks.push_back(block);
     outFields.clear();
     outFields.reserve(fields.size());
-    for(in MaterialTypedLayoutField field : fields)
+    for(const MaterialTypedLayoutField field : fields)
         outFields.push_back(field);
     outBlockBytes.clear();
     outBlockBytes.reserve(blockBytes.size());
-    for(in u8 byteValue : blockBytes)
+    for(const u8 byteValue : blockBytes)
         outBlockBytes.push_back(byteValue);
 }
 
 void AssignMaterialResourceReferencesPayload(
-    in Span<MaterialResourceReference> resourceReferences,
+    const Span<MaterialResourceReference> resourceReferences,
     mut Vector<MaterialResourceReference> outResourceReferences
 ){
     outResourceReferences.clear();
     outResourceReferences.reserve(resourceReferences.size());
-    for(in MaterialResourceReference reference : resourceReferences)
+    for(const MaterialResourceReference reference : resourceReferences)
         outResourceReferences.push_back(reference);
 }
 

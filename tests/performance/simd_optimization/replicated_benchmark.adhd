@@ -12,9 +12,9 @@
 [cpp_header("<global/simdmath.h>"), cpp_name("::SIMDQuaternionDoubleDetail::s_DoubleQuaternionInterpolationEpsilon")]
 extern const f64 s_ReplicatedQuaternionEpsilon;
 [cpp_header("<global/simdmath.h>"), cpp_name("::SIMDVectorDoubleDetail::SinCosReplicated")]
-extern void ComputeReplicatedSinCos(mut VectorDouble sine, mut VectorDouble cosine, in VectorDouble value);
+extern void ComputeReplicatedSinCos(mut VectorDouble sine, mut VectorDouble cosine, const VectorDouble value);
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::SseReplicatedReciprocalSqrt")]
-extern VectorDouble BenchmarkReplicatedReciprocalSqrt(in VectorDouble value);
+extern VectorDouble BenchmarkReplicatedReciprocalSqrt(const VectorDouble value);
 
 enum<u32> ReplicatedOperation{
     Ln = 0u,
@@ -46,28 +46,28 @@ enum<u32> ReplicatedOperation{
 
 
 class ReplicatedKernelReducer<const u32 KindIndex, const b8 Candidate> : IDoubleBinaryEvaluator{
-    public VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const override{ return ReplicatedKernelReduce<KindIndex, Candidate>(lhs, rhs); }
+    public VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const override{ return ReplicatedKernelReduce<KindIndex, Candidate>(lhs, rhs); }
 }
 
 class ReplicatedEvaluator<const u32 KindIndex, const b8 Candidate> : IDoubleBinaryEvaluator{
-    public VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const override{
+    public VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const override{
         return ReplicatedKernelEvaluate<KindIndex, Candidate>(lhs, rhs);
     }
 }
 
 class ReplicatedProductionEvaluator<const u32 KindIndex, const b8 Estimate> : IDoubleBinaryEvaluator{
-    public VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const override{
+    public VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const override{
         return ReplicatedKernelProduction<KindIndex, Estimate>(lhs, rhs);
     }
 }
 
 class ReplicatedAdditionalCheck<const u32 KindIndex> : IAdditionalReductionCheck{
     public b8 check(
-        in VectorDouble lhs,
-        in VectorDouble rhs,
-        in Observation expected,
-        in Observation actual,
-        in usize index,
+        const VectorDouble lhs,
+        const VectorDouble rhs,
+        const Observation expected,
+        const Observation actual,
+        const usize index,
         mut u32 failures
     )const override{
         const Expected<Observation> production = ObserveBinary(ReplicatedProductionEvaluator<KindIndex, false>(), lhs, rhs);
@@ -103,10 +103,10 @@ class ReplicatedAdditionalCheck<const u32 KindIndex> : IAdditionalReductionCheck
 }
 
 class ReplicatedWorkloadRunner<const u32 KindIndex, const b8 Candidate> : IDoubleWorkloadRunner{
-    private in Dataset m_data;
+    private const Dataset m_data;
     private usize m_iterations;
 
-    public ReplicatedWorkloadRunner(in Dataset data, in usize iterations){
+    public ReplicatedWorkloadRunner(const Dataset data, const usize iterations){
         this.m_data = data;
         this.m_iterations = iterations;
     }
@@ -148,19 +148,19 @@ class ReplicatedRoundingVerifier : IRoundingModeVerifier{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorDouble ReplicatedKernelReplicatedACos(in VectorDouble value){
+VectorDouble ReplicatedKernelReplicatedACos(const VectorDouble value){
     return VectorDoubleReplicate(ACos(VectorDoubleGetX(value)));
 }
 
-VectorDouble ReplicatedKernelReplicatedSin(in VectorDouble value){
+VectorDouble ReplicatedKernelReplicatedSin(const VectorDouble value){
     return VectorDoubleReplicate(Sin(VectorDoubleGetX(value)));
 }
 
-VectorDouble ReplicatedKernelReplicatedATan2(in VectorDouble y, in VectorDouble x){
+VectorDouble ReplicatedKernelReplicatedATan2(const VectorDouble y, const VectorDouble x){
     return VectorDoubleReplicate(ATan2(VectorDoubleGetX(y), VectorDoubleGetX(x)));
 }
 
-VectorDouble ReplicatedKernelDot<const u32 Dimension>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble ReplicatedKernelDot<const u32 Dimension>(const VectorDouble lhs, const VectorDouble rhs){
     if(Dimension == 2u)
         return VectorDouble(Dot(lhs.xy, rhs.xy));
     else if(Dimension == 3u)
@@ -169,11 +169,11 @@ VectorDouble ReplicatedKernelDot<const u32 Dimension>(in VectorDouble lhs, in Ve
         return VectorDouble(Dot(lhs, rhs));
 }
 
-VectorDouble ReplicatedKernelReciprocalLength<const u32 Dimension>(in VectorDouble value){
+VectorDouble ReplicatedKernelReciprocalLength<const u32 Dimension>(const VectorDouble value){
     return VectorDoubleReciprocalSqrt(ReplicatedKernelDot<Dimension>(value, value));
 }
 
-VectorDouble ReplicatedKernelAngle<const u32 Dimension, const b8 Vectors, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble ReplicatedKernelAngle<const u32 Dimension, const b8 Vectors, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
     VectorDouble cosine = ReplicatedKernelDot<Dimension>(lhs, rhs);
     if(Vectors)
         cosine = VectorDoubleMultiply(cosine, VectorDoubleMultiply(ReplicatedKernelReciprocalLength<Dimension>(lhs), ReplicatedKernelReciprocalLength<Dimension>(rhs)));
@@ -184,7 +184,7 @@ VectorDouble ReplicatedKernelAngle<const u32 Dimension, const b8 Vectors, const 
         return VectorDoubleACos(cosine);
 }
 
-VectorDouble ReplicatedKernelQuaternionLn<const b8 Candidate>(in VectorDouble value){
+VectorDouble ReplicatedKernelQuaternionLn<const b8 Candidate>(const VectorDouble value){
     const VectorDouble bound = VectorDoubleReplicate(1.0 - s_ReplicatedQuaternionEpsilon);
     const VectorDouble w = VectorDoubleSplatW(value);
     const VectorDouble xyz = VectorDoubleAndInt(value, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -202,7 +202,7 @@ VectorDouble ReplicatedKernelQuaternionLn<const b8 Candidate>(in VectorDouble va
     return VectorDoubleSelect(xyz, VectorDoubleMultiply(xyz, VectorDoubleDivide(theta, sine)), control);
 }
 
-VectorDouble ReplicatedKernelQuaternionExp<const b8 Candidate>(in VectorDouble value){
+VectorDouble ReplicatedKernelQuaternionExp<const b8 Candidate>(const VectorDouble value){
     const VectorDouble theta = VectorDouble(Length(value.xyz));
     VectorDouble sine = VectorDoubleZero();
     VectorDouble cosine = VectorDoubleZero();
@@ -216,7 +216,7 @@ VectorDouble ReplicatedKernelQuaternionExp<const b8 Candidate>(in VectorDouble v
     return VectorDoubleSelect(cosine, result, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
 }
 
-VectorDouble ReplicatedKernelQuaternionSlerp<const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble ReplicatedKernelQuaternionSlerp<const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
     const VectorDouble t = VectorDoubleReplicate(0.375);
     const VectorDouble bound = VectorDoubleReplicate(1.0 - s_ReplicatedQuaternionEpsilon);
     VectorDouble cosine = QuaternionDoubleDot(lhs, rhs);
@@ -244,7 +244,7 @@ VectorDouble ReplicatedKernelQuaternionSlerp<const b8 Candidate>(in VectorDouble
     return VectorDoubleMultiplyAdd(rhs, secondWeight, VectorDoubleMultiply(lhs, firstWeight));
 }
 
-VectorDouble ReplicatedKernelLength<const u32 Dimension, const b8 Reciprocal, const b8 Candidate>(in VectorDouble value){
+VectorDouble ReplicatedKernelLength<const u32 Dimension, const b8 Reciprocal, const b8 Candidate>(const VectorDouble value){
     if(Candidate && s_HasSse2InstructionSet){
         f64 root = Sqrt(VectorDoubleGetX(ReplicatedKernelDot<Dimension>(value, value)));
         if(Reciprocal)
@@ -264,7 +264,7 @@ VectorDouble ReplicatedKernelLength<const u32 Dimension, const b8 Reciprocal, co
     }
 }
 
-VectorDouble ReplicatedKernelControlledLength<const u32 Dimension, const b8 Clamp, const b8 Candidate>(in VectorDouble value, in VectorDouble fallback){
+VectorDouble ReplicatedKernelControlledLength<const u32 Dimension, const b8 Clamp, const b8 Candidate>(const VectorDouble value, const VectorDouble fallback){
     const VectorDouble lengthSquared = ReplicatedKernelDot<Dimension>(value, value);
 
     VectorDouble mask = VectorDoubleTrueInt();
@@ -308,7 +308,7 @@ VectorDouble ReplicatedKernelControlledLength<const u32 Dimension, const b8 Clam
     }
 }
 
-VectorDouble ReplicatedKernelProductionValue<const u32 KindIndex, const b8 Estimate>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble ReplicatedKernelProductionValue<const u32 KindIndex, const b8 Estimate>(const VectorDouble lhs, const VectorDouble rhs){
     if(KindIndex == 0u)
         return QuaternionDoubleLn(lhs);
     else if(KindIndex == 1u)
@@ -365,13 +365,13 @@ VectorDouble ReplicatedKernelProductionValue<const u32 KindIndex, const b8 Estim
         return VectorDouble4ClampLength(lhs, 0.5, 2.0);
 }
 
-VectorDouble ReplicatedKernelProduction<const u32 KindIndex, const b8 Estimate>(in VectorDouble lhs, in VectorDouble rhs){
-    return EvaluateBinaryKernel(lambda[](in VectorDouble left, in VectorDouble right) -> VectorDouble{
+VectorDouble ReplicatedKernelProduction<const u32 KindIndex, const b8 Estimate>(const VectorDouble lhs, const VectorDouble rhs){
+    return EvaluateBinaryKernel(lambda[](const VectorDouble left, const VectorDouble right) -> VectorDouble{
         return ReplicatedKernelProductionValue<KindIndex, Estimate>(left, right);
     }, lhs, rhs);
 }
 
-VectorDouble ReplicatedKernelReduce<const u32 KindIndex, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble ReplicatedKernelReduce<const u32 KindIndex, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
     if(Candidate && (KindIndex <= 8u || (KindIndex >= 12u && KindIndex <= 14u)))
         return ReplicatedKernelProductionValue<KindIndex, false>(lhs, rhs);
     else if(KindIndex == 0u)
@@ -418,19 +418,19 @@ VectorDouble ReplicatedKernelReduce<const u32 KindIndex, const b8 Candidate>(in 
         return ReplicatedKernelControlledLength<4u, true, Candidate>(lhs, rhs);
 }
 
-VectorDouble ReplicatedKernelEvaluate<const u32 KindIndex, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
-    return EvaluateBinaryKernel(lambda[](in VectorDouble left, in VectorDouble right) -> VectorDouble{
+VectorDouble ReplicatedKernelEvaluate<const u32 KindIndex, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
+    return EvaluateBinaryKernel(lambda[](const VectorDouble left, const VectorDouble right) -> VectorDouble{
         if(Candidate && (KindIndex <= 8u || (KindIndex >= 12u && KindIndex <= 14u)))
             return ReplicatedKernelProduction<KindIndex, false>(left, right);
         return ReplicatedKernelReduce<KindIndex, Candidate>(left, right);
     }, lhs, rhs);
 }
 
-VectorDouble ReplicatedKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(in Dataset data, in usize dataCount, in usize iterations){
+VectorDouble ReplicatedKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(const Dataset data, const usize dataCount, const usize iterations){
     return ThroughputWorkload<4u, ReplicatedKernelReducer<KindIndex, Candidate>>(data, dataCount, iterations, ReplicatedKernelReducer<KindIndex, Candidate>());
 }
 
-StringView ReplicatedOperationName(in u32 kindIndex){
+StringView ReplicatedOperationName(const u32 kindIndex){
     switch(kindIndex){
     case 0u: return "ln";
     case 1u: return "exp";
@@ -457,7 +457,7 @@ StringView ReplicatedOperationName(in u32 kindIndex){
     }
 }
 
-b8 IsReplicatedProductionCandidate(in u32 kindIndex){
+b8 IsReplicatedProductionCandidate(const u32 kindIndex){
     return kindIndex <= 8u || (kindIndex >= 12u && kindIndex <= 14u);
 }
 
@@ -480,7 +480,7 @@ u32 VerifyReplicatedBenchmark(){
     return failures;
 }
 
-void NormalizeReplicatedDataset(in StringView opName, mut Dataset data){
+void NormalizeReplicatedDataset(const StringView opName, mut Dataset data){
     for(usize index = 0u; index < s_DataCount; ++index){
         const VectorDouble leftValue = VectorDouble(data.left[index]);
         const VectorDouble rightValue = VectorDouble(data.right[index]);
@@ -499,7 +499,7 @@ void NormalizeReplicatedDataset(in StringView opName, mut Dataset data){
     }
 }
 
-void RunReplicatedVariant<const u32 KindIndex>(in Dataset data, in b8 candidate, in usize iterations, in b8 latency){
+void RunReplicatedVariant<const u32 KindIndex>(const Dataset data, const b8 candidate, const usize iterations, const b8 latency){
     const usize operations = iterations * 4u;
     SelectVariant(
         ReplicatedOperationName(KindIndex),
@@ -511,7 +511,7 @@ void RunReplicatedVariant<const u32 KindIndex>(in Dataset data, in b8 candidate,
     );
 }
 
-i32 RunReplicatedBenchmarkCli(in Span<StringView> args){
+i32 RunReplicatedBenchmarkCli(const Span<StringView> args){
     if(args.size() == 2u && args[1] == "--verify"){
         if(VerifyReplicatedBenchmark() == 0u)
             return 0;

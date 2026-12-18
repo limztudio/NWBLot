@@ -102,7 +102,7 @@ const GpuTimingScopeDefinition s_TimingScopeReflectionTemporal("render.reflectio
 const GpuTimingScopeDefinition s_TimingScopeReflectionSpatial("render.reflection_spatial");
 
 
-Expected<Optional<Name>> ResolveDeferredGraphQueueInternalIdleScope(in b8 queueValid, in u32 queueIndex){
+Expected<Optional<Name>> ResolveDeferredGraphQueueInternalIdleScope(const b8 queueValid, const u32 queueIndex){
     if(!queueValid)
         return Optional<Name>();
 

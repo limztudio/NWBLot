@@ -8,16 +8,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ComputeVolumeMipTargetDepth(in u32 sourceDepth){
+u32 ComputeVolumeMipTargetDepth(const u32 sourceDepth){
     return sourceDepth >> 1u;
 }
 
-VectorSingle ComputeVolumeMipInverseDepth(in u32 sourceDepth){
+VectorSingle ComputeVolumeMipInverseDepth(const u32 sourceDepth){
     const f32 inv = 1.0f / cast<f32>(sourceDepth);
     return VectorSingle(inv, inv, inv, inv);
 }
 
-void LogTexConvMipChainFailure(in u8 failureKind, in u32 mipIndex){
+void LogTexConvMipChainFailure(const u8 failureKind, const u32 mipIndex){
     if(failureKind == 1u)
         error("tex_conv: dimensions cannot form a complete mip chain.");
     else if(failureKind == 3u)

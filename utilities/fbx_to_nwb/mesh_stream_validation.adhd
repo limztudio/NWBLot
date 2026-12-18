@@ -8,13 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 FbxFloatingHashBits(in f32 value){
+u32 FbxFloatingHashBits(const f32 value){
     if(value == 0.0f)
         return 0u;
     return bit_cast<u32>(value);
 }
 
-PositionKey MakePositionKey(in VectorSingle position){
+PositionKey MakePositionKey(const VectorSingle position){
     PositionKey key;
     key.x = FbxFloatingHashBits(position.x);
     key.y = FbxFloatingHashBits(position.y);
@@ -22,21 +22,21 @@ PositionKey MakePositionKey(in VectorSingle position){
     return key;
 }
 
-b8 LessEmittedF32(in f32 lhs, in f32 rhs){
+b8 LessEmittedF32(const f32 lhs, const f32 rhs){
     return FbxFloatingHashBits(CleanFloat(lhs)) < FbxFloatingHashBits(CleanFloat(rhs));
 }
 
-b8 SameEmittedF32(in f32 lhs, in f32 rhs){
+b8 SameEmittedF32(const f32 lhs, const f32 rhs){
     return FbxFloatingHashBits(CleanFloat(lhs)) == FbxFloatingHashBits(CleanFloat(rhs));
 }
 
-b8 LessEmittedStreamValue(in Vec2 lhs, in Vec2 rhs){
+b8 LessEmittedStreamValue(const Vec2 lhs, const Vec2 rhs){
     if(!SameEmittedF32(lhs.x, rhs.x))
         return LessEmittedF32(lhs.x, rhs.x);
     return LessEmittedF32(lhs.y, rhs.y);
 }
 
-b8 LessEmittedStreamValue(in Vec3 lhs, in Vec3 rhs){
+b8 LessEmittedStreamValue(const Vec3 lhs, const Vec3 rhs){
     if(!SameEmittedF32(lhs.x, rhs.x))
         return LessEmittedF32(lhs.x, rhs.x);
     if(!SameEmittedF32(lhs.y, rhs.y))
@@ -44,7 +44,7 @@ b8 LessEmittedStreamValue(in Vec3 lhs, in Vec3 rhs){
     return LessEmittedF32(lhs.z, rhs.z);
 }
 
-b8 LessEmittedStreamValue(in Vec4 lhs, in Vec4 rhs){
+b8 LessEmittedStreamValue(const Vec4 lhs, const Vec4 rhs){
     if(!SameEmittedF32(lhs.x, rhs.x))
         return LessEmittedF32(lhs.x, rhs.x);
     if(!SameEmittedF32(lhs.y, rhs.y))
@@ -54,23 +54,23 @@ b8 LessEmittedStreamValue(in Vec4 lhs, in Vec4 rhs){
     return LessEmittedF32(lhs.w, rhs.w);
 }
 
-b8 SameEmittedStreamValue(in Vec2 lhs, in Vec2 rhs){
+b8 SameEmittedStreamValue(const Vec2 lhs, const Vec2 rhs){
     return SameEmittedF32(lhs.x, rhs.x) && SameEmittedF32(lhs.y, rhs.y);
 }
 
-b8 SameEmittedStreamValue(in Vec3 lhs, in Vec3 rhs){
+b8 SameEmittedStreamValue(const Vec3 lhs, const Vec3 rhs){
     return SameEmittedF32(lhs.x, rhs.x) && SameEmittedF32(lhs.y, rhs.y) && SameEmittedF32(lhs.z, rhs.z);
 }
 
-b8 SameEmittedStreamValue(in Vec4 lhs, in Vec4 rhs){
+b8 SameEmittedStreamValue(const Vec4 lhs, const Vec4 rhs){
     return SameEmittedF32(lhs.x, rhs.x) && SameEmittedF32(lhs.y, rhs.y) && SameEmittedF32(lhs.z, rhs.z) && SameEmittedF32(lhs.w, rhs.w);
 }
 
 b8 ValidateSourceMeshGeometryStreams(
-    in SourceMeshStreamCounts counts,
-    in Span<SourceVertexRef> vertexRefs,
-    in Span<u32> indices,
-    in StringView context
+    const SourceMeshStreamCounts counts,
+    const Span<SourceVertexRef> vertexRefs,
+    const Span<u32> indices,
+    const StringView context
 ){
     if(
         counts.positions == 0u
@@ -92,7 +92,7 @@ b8 ValidateSourceMeshGeometryStreams(
         return false;
     }
 
-    for(in SourceVertexRef ref : vertexRefs){
+    for(const SourceVertexRef ref : vertexRefs){
         if(!ValidateSourceStreamIndexWithContext(context, s_VertexRefPositionName, ref.position, counts.positions))
             return false;
         if(!ValidateSourceStreamIndexWithContext(context, s_VertexRefNormalName, ref.normal, counts.normals))
@@ -109,7 +109,7 @@ b8 ValidateSourceMeshGeometryStreams(
             return false;
     }
 
-    for(in u32 index : indices){
+    for(const u32 index : indices){
         if(cast<usize>(index) >= vertexRefs.size()){
             error("{}: mesh triangle index references an out-of-range vertex_ref", context);
             return false;
@@ -120,9 +120,9 @@ b8 ValidateSourceMeshGeometryStreams(
 }
 
 b8 ValidateSkinnedModelSourceMeshRefs(
-    in SourceMeshStreamCounts counts,
-    in Span<SourceVertexRef> vertexRefs,
-    in Span<u32> indices
+    const SourceMeshStreamCounts counts,
+    const Span<SourceVertexRef> vertexRefs,
+    const Span<u32> indices
 ){
     if(!ValidateSourceMeshGeometryStreams(counts, vertexRefs, indices, s_WriteNwbModelContext))
         return false;
@@ -130,7 +130,7 @@ b8 ValidateSkinnedModelSourceMeshRefs(
         error("Failed to write NWB model: skinned model source mesh requires skin influences");
         return false;
     }
-    for(in SourceVertexRef ref : vertexRefs){
+    for(const SourceVertexRef ref : vertexRefs){
         if(!ValidateSourceStreamIndexWithContext(s_WriteNwbModelContext, s_SkinStreamLabel, ref.skin, counts.skin))
             return false;
     }
@@ -138,9 +138,9 @@ b8 ValidateSkinnedModelSourceMeshRefs(
 }
 
 b8 ValidatePlainMeshSourceSkin(
-    in SourceMeshStreamCounts counts,
-    in Span<SourceVertexRef> vertexRefs,
-    in Span<u32> indices
+    const SourceMeshStreamCounts counts,
+    const Span<SourceVertexRef> vertexRefs,
+    const Span<u32> indices
 ){
     if(!ValidateSourceMeshGeometryStreams(counts, vertexRefs, indices, s_WriteNwbMeshContext))
         return false;
@@ -156,10 +156,10 @@ b8 ValidatePlainMeshSourceSkin(
 }
 
 b8 IsFiniteSourceTriangleCornerValues(
-    in VectorSingle position,
-    in VectorSingle normal,
-    in SourceTriangleCorner corner,
-    in b8 wantsSkinning
+    const VectorSingle position,
+    const VectorSingle normal,
+    const SourceTriangleCorner corner,
+    const b8 wantsSkinning
 ){
     if(
         !IsFinite(position.xyz)
@@ -178,14 +178,14 @@ b8 IsFiniteSourceTriangleCornerValues(
 }
 
 SourceMeshStreamCounts MakeSourceMeshStreamCounts(
-    in usize positions,
-    in usize normals,
-    in usize tangents,
-    in usize uv0,
-    in usize colors,
-    in usize skin,
-    in usize vertexRefs,
-    in usize indices
+    const usize positions,
+    const usize normals,
+    const usize tangents,
+    const usize uv0,
+    const usize colors,
+    const usize skin,
+    const usize vertexRefs,
+    const usize indices
 ){
     SourceMeshStreamCounts counts;
     counts.positions = positions;

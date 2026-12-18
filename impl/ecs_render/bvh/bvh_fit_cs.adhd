@@ -11,12 +11,12 @@
 class BvhFitPipeline{
     [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        in GpuBuffer<f32x3u> positions,
-        in GpuBuffer<u32> indices,
-        in GpuBuffer<u32> payloads,
-        in GpuBuffer<u32> parents,
-        in u32 primitiveCount,
-        in u32 refitMode,
+        const GpuBuffer<f32x3u> positions,
+        const GpuBuffer<u32> indices,
+        const GpuBuffer<u32> payloads,
+        const GpuBuffer<u32> parents,
+        const u32 primitiveCount,
+        const u32 refitMode,
         [globallycoherent] mut GpuBuffer<NwbBvhNode> nodes,
         [globallycoherent] mut GpuBuffer<u32> visitCounters
     ){

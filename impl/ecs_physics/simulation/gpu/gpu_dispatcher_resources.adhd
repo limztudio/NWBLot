@@ -11,7 +11,7 @@
 void PhysicsGpuDispatcherState::attachRuntime(
     mut GraphicsRuntime graphics,
     mut AssetManager assetManager,
-    in ShaderArchivePathResolver shaderPathResolver
+    const ShaderArchivePathResolver shaderPathResolver
 ){
     this.invalidateResources();
     this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
@@ -24,7 +24,7 @@ void PhysicsGpuDispatcherState::installPipelineAutoAcquire(){
     if(!this.m_pipelineCache.valid() || !this.m_assetManager.has_value())
         return;
     this.m_pipelineCache.deref().setAutoAcquire(
-        lambda[mut this](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        lambda[mut this](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_pipelineCache.valid() || !this.m_assetManager.has_value())
                 return MakeUnexpected(Failure());
             if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
@@ -87,7 +87,7 @@ void PhysicsGpuDispatcherState::resetStaticGeomSlotCaches(){
     this.m_meshTriUploadedCount = 0u;
 }
 
-void PhysicsGpuDispatcherState::resetToiPackScratch(in usize bodyCount, in usize shapeCount, in usize totalPairCount){
+void PhysicsGpuDispatcherState::resetToiPackScratch(const usize bodyCount, const usize shapeCount, const usize totalPairCount){
     this.m_toiBodyToSlotScratch.clear();
     this.m_toiBodyToSlotScratch.resize(bodyCount, s_NullIndex);
     this.m_toiShapeToSlotScratch.clear();
@@ -98,7 +98,7 @@ void PhysicsGpuDispatcherState::resetToiPackScratch(in usize bodyCount, in usize
     this.m_toiPairsScratch.reserve(totalPairCount);
 }
 
-void PhysicsGpuDispatcherState::packToiShapeSlot(in PhysicsWorld world, in u32 sId, in u32 bId){
+void PhysicsGpuDispatcherState::packToiShapeSlot(const PhysicsWorld world, const u32 sId, const u32 bId){
     if(this.m_toiShapeToSlotScratch[sId] != s_NullIndex)
         return;
     this.m_toiShapeToSlotScratch[sId] = cast<u32>(this.m_gpuShapesScratch.size());
@@ -108,7 +108,7 @@ void PhysicsGpuDispatcherState::packToiShapeSlot(in PhysicsWorld world, in u32 s
         off = this.m_shapeDataOffset[sId];
         meta = this.m_shapeDataMeta[sId];
     }
-    in Shape sh = world.m_shapes[sId];
+    const Shape sh = world.m_shapes[sId];
     VectorSingle localMin(0.0f);
     VectorSingle localMax(0.0f);
     ComputeShapeLocalAabbCachedValues(sh, world.m_hullShapes, world.m_hullLocalAabbs, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, localMin, localMax);
@@ -116,16 +116,16 @@ void PhysicsGpuDispatcherState::packToiShapeSlot(in PhysicsWorld world, in u32 s
 }
 
 void PhysicsGpuDispatcherState::packToiResidentBodySlot(
-    in PhysicsWorld world,
-    in u32 bId,
-    in b8 allowStaticFallback,
-    in u32 resCount
+    const PhysicsWorld world,
+    const u32 bId,
+    const b8 allowStaticFallback,
+    const u32 resCount
 ){
     if(this.m_toiBodyToSlotScratch[bId] != s_NullIndex)
         return;
     this.m_toiBodyToSlotScratch[bId] = cast<u32>(this.m_gpuToiSweepsScratch.size());
-    in Body b = world.m_bodies[bId];
-    in BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+    const Body b = world.m_bodies[bId];
+    const BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
     const GpuPhysicsBodySim gs = PackGpuBodySim(b, sim);
     GpuPhysicsToiBodySweep sweep;
     sweep.localCenterMinExtent = gs.localCenterMinExtent;
@@ -150,10 +150,10 @@ void PhysicsGpuDispatcherState::packToiResidentBodySlot(
 }
 
 b8 PhysicsGpuDispatcherState::ensureToiDispatchBuffersAndBuildGroup(
-    in u32 toiBodyCount,
-    in u32 toiShapeCount,
-    in u32 toiPairCount,
-    in u32 bulletMetaCount,
+    const u32 toiBodyCount,
+    const u32 toiShapeCount,
+    const u32 toiPairCount,
+    const u32 bulletMetaCount,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
@@ -317,7 +317,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_resEventCountersScratch.clear();
     this.m_resEventStepScratch.clear();
     this.m_resPrevPoseScratch.clear();
-    for(in auto slot : this.m_spatialQueryReadbacks){
+    for(const auto slot : this.m_spatialQueryReadbacks){
         slot.deref().results.cancel();
         slot.deref().multiHits.cancel();
     }
@@ -483,20 +483,20 @@ void PhysicsGpuDispatcherState::invalidateResources(){
                 allWaitsOk = false;
         }
         for(usize ci = 0u; ci < this.m_activeComputeTokens.size(); ++ci){
-            in QueueSubmissionToken tok = this.m_activeComputeTokens[ci];
+            const QueueSubmissionToken tok = this.m_activeComputeTokens[ci];
             if(tok.valid() && tok.deviceGeneration == activeDevGen){
                 if(!device.waitForSubmissionToken(tok))
                     allWaitsOk = false;
             }
         }
         for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri){
-            in PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[ri];
+            const PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[ri];
             if(tracker.lastToken.valid() && tracker.lastToken.deviceGeneration == activeDevGen){
                 if(!device.waitForSubmissionToken(tracker.lastToken))
                     allWaitsOk = false;
             }
             for(usize ti = 0u; ti < tracker.queueTokens.size(); ++ti){
-                in QueueSubmissionToken tok = tracker.queueTokens[ti];
+                const QueueSubmissionToken tok = tracker.queueTokens[ti];
                 if(tok.valid() && tok.deviceGeneration == activeDevGen){
                     if(!device.waitForSubmissionToken(tok))
                         allWaitsOk = false;
@@ -515,16 +515,16 @@ void PhysicsGpuDispatcherState::invalidateResources(){
             }
         }
         for(usize rci = 0u; rci < this.m_retiredComputeBuffers.size(); ++rci){
-            in QueueSubmissionToken tok = this.m_retiredComputeBuffers[rci].retireAfterToken;
+            const QueueSubmissionToken tok = this.m_retiredComputeBuffers[rci].retireAfterToken;
             if(tok.valid() && tok.deviceGeneration == activeDevGen){
                 if(!device.waitForSubmissionToken(tok))
                     allWaitsOk = false;
             }
         }
         for(usize rei = 0u; rei < this.m_retiredExportBuffers.size(); ++rei){
-            in RetiredPhysicsGpuExportBuffer ret = this.m_retiredExportBuffers[rei];
+            const RetiredPhysicsGpuExportBuffer ret = this.m_retiredExportBuffers[rei];
             for(usize ti = 0u; ti < ret.retireAfterTokens.size(); ++ti){
-                in QueueSubmissionToken tok = ret.retireAfterTokens[ti];
+                const QueueSubmissionToken tok = ret.retireAfterTokens[ti];
                 if(tok.valid() && tok.deviceGeneration == activeDevGen){
                     if(!device.waitForSubmissionToken(tok))
                         allWaitsOk = false;
@@ -764,7 +764,7 @@ void PhysicsGpuDispatcherState::invalidateResources(){
     this.m_envSplashReadbackRing.release();
     this.m_resAsyncBodyOutReadbackRing.release();
     this.m_resAsyncBodyOutStepHasUnmergedToi = false;
-    for(in auto slot : this.m_spatialQueryReadbacks){
+    for(const auto slot : this.m_spatialQueryReadbacks){
         slot.deref().results.release();
         slot.deref().multiHits.release();
     }
@@ -816,7 +816,7 @@ b8 PhysicsGpuDispatcherState::validateResources(){
 
     mut GraphicsRuntime graphics = this.m_graphics.value();
     mut Device device = graphics.getDevice();
-    in GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized())
         return false;
 
@@ -841,7 +841,7 @@ b8 PhysicsGpuDispatcherState::validateResources(){
     return true;
 }
 
-b8 PhysicsGpuDispatcherState::ensurePipeline(in Name shaderId, in StringView variant){
+b8 PhysicsGpuDispatcherState::ensurePipeline(const Name shaderId, const StringView variant){
     if(!this.m_pipelinesReady || !this.m_pipelineCache.valid() || !this.m_graphics.has_value() || !this.m_assetManager.has_value())
         return false;
     if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
@@ -937,7 +937,7 @@ b8 PhysicsGpuDispatcherState::ensureSoftPairwiseCollidePipelines(){
         && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant);
 }
 
-void PhysicsGpuDispatcherState::bindRetiredPendingDeferredBatchToken(in QueueSubmissionToken token){
+void PhysicsGpuDispatcherState::bindRetiredPendingDeferredBatchToken(const QueueSubmissionToken token){
     for(usize i = 0u; i < this.m_retiredComputeBuffers.size(); ++i){
         mut RetiredPhysicsGpuComputeBuffer entry = this.m_retiredComputeBuffers[i];
         if(!entry.waitForPendingDeferredBatch)
@@ -1001,7 +1001,7 @@ void PhysicsGpuDispatcherState::retireSoftInstanceStorage(mut GpuDescriptorHeap 
     inst.statsRing.release();
 }
 
-void PhysicsGpuDispatcherState::recordComputeToken(in QueueSubmissionToken token){
+void PhysicsGpuDispatcherState::recordComputeToken(const QueueSubmissionToken token){
     if(!token.valid())
         return;
     this.m_lastComputeToken = token;
@@ -1022,7 +1022,7 @@ void PhysicsGpuDispatcherState::pruneCompletedComputeTokens(mut Device device){
     const u16 activeDevGen = device.getDeviceGeneration();
     usize keepCount = 0u;
     for(usize i = 0u; i < this.m_activeComputeTokens.size(); ++i){
-        in QueueSubmissionToken tok = this.m_activeComputeTokens[i];
+        const QueueSubmissionToken tok = this.m_activeComputeTokens[i];
         if(tok.valid() && tok.hasPhysicalQueueIdentity() && tok.deviceGeneration == activeDevGen && !device.isSubmissionTokenComplete(tok)){
             this.m_activeComputeTokens[keepCount] = tok;
             ++keepCount;
@@ -1033,7 +1033,7 @@ void PhysicsGpuDispatcherState::pruneCompletedComputeTokens(mut Device device){
         this.m_lastComputeToken = QueueSubmissionToken();
 }
 
-void PhysicsGpuDispatcherState::clearCompletedComputeTokens(mut Device device, in QueueSubmissionToken waitedToken){
+void PhysicsGpuDispatcherState::clearCompletedComputeTokens(mut Device device, const QueueSubmissionToken waitedToken){
     this.pruneCompletedComputeTokens(device);
     if(!waitedToken.valid() || waitedToken == this.m_lastComputeToken)
         this.m_lastComputeToken = QueueSubmissionToken();

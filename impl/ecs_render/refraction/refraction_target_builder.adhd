@@ -27,11 +27,11 @@ class RefractionTargetBuilder : NoCopy{
     public b8 createImages(
         mut DeferredFrameTargets createdTargets,
         mut AvboitFrameTargets avboitTargets,
-        in Format accumColorFormat,
-        in Format accumExtinctionFormat,
-        in Color transparentBlack
+        const Format accumColorFormat,
+        const Format accumExtinctionFormat,
+        const Color transparentBlack
     );
-    public b8 createTileBuffers(in u64 tileCount, mut AvboitFrameTargets avboitTargets);
+    public b8 createTileBuffers(const u64 tileCount, mut AvboitFrameTargets avboitTargets);
     public b8 ensureCsgBuffers(mut AvboitFrameTargets avboitTargets);
 }
 
@@ -39,11 +39,11 @@ class RefractionTargetBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeRefractionTileListByteSize(in u64 tileCount){
+u64 ComputeRefractionTileListByteSize(const u64 tileCount){
     return tileCount * cast<u64>(s_ShaderRefractionGroupSize * s_ShaderRefractionGroupSize) * 4u;
 }
 
-u64 ComputeRefractionCsgDeferredPixelsByteSize(in u64 tileCount){
+u64 ComputeRefractionCsgDeferredPixelsByteSize(const u64 tileCount){
     return tileCount * cast<u64>(s_ShaderRefractionGroupSize * s_ShaderRefractionGroupSize) * cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u;
 }
 

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseRigArticulationJointTypeValue(in Path file, in MetascriptValue fieldVal, in StringView prefix, in StringView field, mut ArticulationJointType outType){
+b8 ParseRigArticulationJointTypeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut ArticulationJointType outType){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!text.has_value())
         return false;
@@ -26,10 +26,10 @@ b8 ParseRigArticulationJointTypeValue(in Path file, in MetascriptValue fieldVal,
     return true;
 }
 
-b8 ParseRigArticulationLinkMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut ArticulationLinkDef outLink){
+b8 ParseRigArticulationLinkMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut ArticulationLinkDef outLink){
     b8 useFullInertiaExplicit = false;
     u32 drvRotCount = 0u;
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outLink, mut useFullInertiaExplicit, mut drvRotCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outLink, mut useFullInertiaExplicit, mut drvRotCount](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "parent_index") return ReadPhysicsU32Value(file, fieldVal, prefix, key, outLink.parentIndex);
         if(key == "joint_type") return ParseRigArticulationJointTypeValue(file, fieldVal, prefix, key, outLink.jointType);
         if(key == "parent_to_joint") return ParseRigPhysicsTransformMap(file, fieldVal, prefix, key, outLink.parentToJoint);
@@ -133,7 +133,7 @@ b8 ParseRigArticulationLinkMap(in Path file, in MetascriptValue mapVal, in Strin
 }
 
 void CopyImportedGeomsToRigAsset(
-    in Vector<ArticulationImportedGeom> src,
+    const Vector<ArticulationImportedGeom> src,
     mut Vector<ArticulationImportedVisualGeom> dst
 ){
     dst.resize(src.size());
@@ -150,8 +150,8 @@ void CopyImportedGeomsToRigAsset(
 }
 
 void ApplyImportedArticulationResultToRigData(
-    in ArticulationImportResult importedRes,
-    in b8 hasExplicitIsFixedBase,
+    const ArticulationImportResult importedRes,
+    const b8 hasExplicitIsFixedBase,
     mut ArticulationAssetData outData
 ){
     outData.links = importedRes.links;
@@ -172,10 +172,10 @@ void ApplyImportedArticulationResultToRigData(
 }
 
 b8 ParseRigArticulationDataFromMapWithExtra(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const Func<64u, b8(const StringView, const MetascriptValue, mut b8)> onExtraField,
     mut ArticulationAssetData outData
 ){
     b8 hasSourceSkeleton = false;
@@ -198,14 +198,14 @@ b8 ParseRigArticulationDataFromMapWithExtra(
     b8 hasExplicitLinkJointIndices = false;
 
     if(!mapVal.forEachMapEntry(lambda[
-        in file, in prefix, mut outData,
+        const file, const prefix, mut outData,
         mut hasSourceSkeleton, mut sourceSkeleton,
         mut hasUrdfFile, mut urdfFile, mut hasUrdfXml, mut urdfXml,
         mut hasMjcfFile, mut mjcfFile, mut hasMjcfXml, mut mjcfXml,
         mut hasLinksList, mut rootPos, mut rootRot, mut rootRotCount, mut hasRootTransformFields,
         mut hasExplicitIsFixedBase, mut explicitIsFixedBase, mut hasExplicitLinkJointIndices,
-        in onExtraField
-    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+        const onExtraField
+    ](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "is_fixed_base"){
             hasExplicitIsFixedBase = true;
             return ReadPhysicsBoolValue(file, fieldVal, prefix, key, explicitIsFixedBase);
@@ -263,7 +263,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
                     return false;
                 }
                 mut ArticulationMimicConstraint mc = outData.mimicConstraints[mi];
-                if(!items[mi].forEachMapEntry(lambda[in file, in prefix, mut mc](in StringView mKey, in MetascriptValue mVal) -> b8{
+                if(!items[mi].forEachMapEntry(lambda[const file, const prefix, mut mc](const StringView mKey, const MetascriptValue mVal) -> b8{
                     if(mKey == "link_index") return ReadPhysicsU32Value(file, mVal, prefix, mKey, mc.linkIndex);
                     if(mKey == "dof_index") return ReadPhysicsU32Value(file, mVal, prefix, mKey, mc.dofIndex);
                     if(mKey == "target_link_index") return ReadPhysicsU32Value(file, mVal, prefix, mKey, mc.targetLinkIndex);
@@ -293,7 +293,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
                     return false;
                 }
                 mut ArticulationTendonConstraint tc = outData.tendonConstraints[ti];
-                if(!items[ti].forEachMapEntry(lambda[in file, in prefix, mut tc](in StringView tKey, in MetascriptValue tVal) -> b8{
+                if(!items[ti].forEachMapEntry(lambda[const file, const prefix, mut tc](const StringView tKey, const MetascriptValue tVal) -> b8{
                     if(tKey == "link_indices" || tKey == "dof_indices"){
                         Vector<u32> vals;
                         if(!ReadPhysicsU32ArrayValue(file, tVal, prefix, tKey, vals))
@@ -351,7 +351,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
                     return false;
                 }
                 mut ArticulationSpatialTendon st = outData.spatialTendons[si];
-                if(!items[si].forEachMapEntry(lambda[in file, in prefix, mut st](in StringView sKey, in MetascriptValue sVal) -> b8{
+                if(!items[si].forEachMapEntry(lambda[const file, const prefix, mut st](const StringView sKey, const MetascriptValue sVal) -> b8{
                     if(sKey == "attachments"){
                         if(!sVal.isList() || sVal.listView().size() > 8u){
                             error("{} '{}': field 'attachments' must be a list of at most 8 maps", prefix, PathToString(file));
@@ -365,7 +365,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
                                 return false;
                             }
                             ArticulationSpatialTendonAttachment att;
-                            if(!attItems[ai].forEachMapEntry(lambda[in file, in prefix, mut att](in StringView aKey, in MetascriptValue aVal) -> b8{
+                            if(!attItems[ai].forEachMapEntry(lambda[const file, const prefix, mut att](const StringView aKey, const MetascriptValue aVal) -> b8{
                                 if(aKey == "link_index") return ReadPhysicsU32Value(file, aVal, prefix, aKey, att.linkIndex);
                                 if(aKey == "local_point"){
                                     const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, aVal, prefix, aKey, 0.0f);
@@ -411,7 +411,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
                 }
                 u32 rotFieldCount = 0u;
                 mut ArticulationLoopConstraint lc = outData.loopConstraints[lpi];
-                if(!items[lpi].forEachMapEntry(lambda[in file, in prefix, mut lc, mut rotFieldCount](in StringView lKey, in MetascriptValue lVal) -> b8{
+                if(!items[lpi].forEachMapEntry(lambda[const file, const prefix, mut lc, mut rotFieldCount](const StringView lKey, const MetascriptValue lVal) -> b8{
                     if(lKey == "link_index_a") return ReadPhysicsU32Value(file, lVal, prefix, lKey, lc.linkIndexA);
                     if(lKey == "link_index_b") return ReadPhysicsU32Value(file, lVal, prefix, lKey, lc.linkIndexB);
                     if(lKey == "local_anchor_a" || lKey == "local_anchor_b"){
@@ -491,7 +491,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
         error("{} '{}': 'links', 'source_skeleton', 'urdf_file', 'urdf_xml', 'mjcf_file', and 'mjcf_xml' are mutually exclusive", prefix, PathToString(file));
         return false;
     }
-    const Optional<in MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
+    const Optional<const MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
     if(!ValidateRigSourceSkeletonRequirements(file, prefix, hasSourceSkeleton, hasRootTransformFields, overridesOpt.has_value()))
         return false;
 
@@ -533,12 +533,12 @@ b8 ParseRigArticulationDataFromMapWithExtra(
             skelInputs[ji].localBindPose = skel.joints[ji].localBindPose;
         }
         if(overridesOpt.has_value()){
-            if(!overridesOpt.value().forEachMapEntry(lambda[in file, in prefix, in skel, mut skelInputs](in StringView jKey, in MetascriptValue jVal) -> b8{
+            if(!overridesOpt.value().forEachMapEntry(lambda[const file, const prefix, const skel, mut skelInputs](const StringView jKey, const MetascriptValue jVal) -> b8{
                 usize ji = 0u;
                 if(!ResolveSkeletonJointOverrideIndex(file, prefix, jKey, jVal, skel, ji))
                     return false;
                 mut ArticulationSkeletonJointInput inp = skelInputs[ji];
-                return jVal.forEachMapEntry(lambda[in file, in prefix, mut inp](in StringView oKey, in MetascriptValue oVal) -> b8{
+                return jVal.forEachMapEntry(lambda[const file, const prefix, mut inp](const StringView oKey, const MetascriptValue oVal) -> b8{
                     if(oKey == "joint_type") return ParseRigArticulationJointTypeValue(file, oVal, prefix, oKey, inp.jointType);
                     if(oKey == "joint_axis_local" || oKey == "joint_axis_secondary_local"){
                         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, oVal, prefix, oKey, 0.0f);
@@ -581,7 +581,7 @@ b8 ParseRigArticulationDataFromMapWithExtra(
     return true;
 }
 
-Expected<ArticulationCookEntry> ParseArticulationCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<ArticulationCookEntry> ParseArticulationCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ArticulationCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_ArticulationDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_ArticulationDiagnosticPrefix, entry))
@@ -591,7 +591,7 @@ Expected<ArticulationCookEntry> ParseArticulationCookMetadata(in Name virtualPat
         file,
         value,
         s_ArticulationDiagnosticPrefix,
-        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+        lambda[](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
         },
@@ -605,7 +605,7 @@ Expected<ArticulationCookEntry> ParseArticulationCookMetadata(in Name virtualPat
     return entry;
 }
 
-Expected<ArticulationAsset> BuildArticulationAsset(in ArticulationCookEntry entry){
+Expected<ArticulationAsset> BuildArticulationAsset(const ArticulationCookEntry entry){
     ArticulationAsset asset(entry.virtualPath);
     asset.setArticulation(entry.articulation);
     if(!entry.validated && !asset.validatePayload())

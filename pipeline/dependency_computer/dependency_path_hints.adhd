@@ -11,7 +11,7 @@
 class DependencyPathHints{
     private HashMap<Name, String> m_texts;
 
-    public void record(in StringView rawText){
+    public void record(const StringView rawText){
         const Expected<StringView> trimmed = TryTrimVirtualPathText(rawText);
         if(!trimmed.has_value())
             return;
@@ -30,7 +30,7 @@ class DependencyPathHints{
         }
     }
 
-    public StringView lookup(in Name virtualPath)const{
+    public StringView lookup(const Name virtualPath)const{
         if(this.m_texts.contains(virtualPath))
             return StringView(this.m_texts.at(virtualPath));
         return virtualPath.resolvedText();

@@ -21,11 +21,11 @@ const f32 s_OpticalBootstrapMinorAxisB = 0.09f;
 
 
 void NwbOpticalBuildBootstrapRay(
-    in VectorSingle o3,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in f32 tolerance,
-    in VectorSingle dir,
+    const VectorSingle o3,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const f32 tolerance,
+    const VectorSingle dir,
     out VectorSingle outOrigin,
     out f32 outDistance
 ){
@@ -51,13 +51,13 @@ void NwbOpticalBuildBootstrapRay(
 
 #if NWB_RT_CSG_ENABLED
 NwbRayTraceGeometryHit NwbOpticalNextCsgBoundary(
-    in GpuAccelStruct tlas,
-    in NwbOpticalTraceConfig config,
-    in u32 instance,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuAccelStruct tlas,
+    const NwbOpticalTraceConfig config,
+    const u32 instance,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut b8 closedCrossingsReady
@@ -85,10 +85,10 @@ NwbRayTraceGeometryHit NwbOpticalNextCsgBoundary(
 #endif
 
 b8 NwbOpticalBootstrap(
-    in GpuAccelStruct tlas,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const GpuAccelStruct tlas,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut NwbOpticalMedia media,
     mut NwbOpticalTraceResult result
 #if NWB_RT_CSG_ENABLED

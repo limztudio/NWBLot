@@ -10,10 +10,10 @@ extern class QueuedClipboardService : IClipboardService{
     b8 pump(...);
     Expected<ClipboardRequestToken, ClipboardAdmission> requestReadText(...);
     Expected<ClipboardRequestToken, ClipboardAdmission> requestWriteText(...);
-    ClipboardCapabilities capabilities(in ClipboardChannel channel)const;
-    void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView text);
-    void cancelNativeRequest(in ClipboardRequestToken token);
-    b8 completeNativeRequest(in ClipboardRequestToken token, in ClipboardStatus status, in StringView text = "");
+    ClipboardCapabilities capabilities(const ClipboardChannel channel)const;
+    void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView text);
+    void cancelNativeRequest(const ClipboardRequestToken token);
+    b8 completeNativeRequest(const ClipboardRequestToken token, const ClipboardStatus status, const StringView text = "");
 };
 
 

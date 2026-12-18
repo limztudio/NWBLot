@@ -13,35 +13,35 @@ const usize s_MaterialTypedLayoutBlockBytes = size_of<MaterialTypedLayoutBlockBi
 const usize s_MaterialTypedLayoutFieldBytes = size_of<MaterialTypedLayoutFieldBinary>();
 const usize s_MaterialResourceReferenceBytes = size_of<MaterialResourceReferenceBinary>();
 
-b8 IsValidMaterialBlockClass(in MaterialBlockClass blockClass){
+b8 IsValidMaterialBlockClass(const MaterialBlockClass blockClass){
     return blockClass == MaterialBlockClass::MaterialConstant || blockClass == MaterialBlockClass::MaterialMutable;
 }
 
-b8 IsSupportedMaterialShaderStageValue(in u8 shaderTypeValue){
+b8 IsSupportedMaterialShaderStageValue(const u8 shaderTypeValue){
     return shaderTypeValue == cast<u8>(ShaderType::MeshStage) || shaderTypeValue == cast<u8>(ShaderType::PixelStage);
 }
 
-b8 IsValidMaterialResourceKind(in MaterialResourceKind resourceKind){
+b8 IsValidMaterialResourceKind(const MaterialResourceKind resourceKind){
     return resourceKind == MaterialResourceKind::SampledImage2D || resourceKind == MaterialResourceKind::Sampler;
 }
 
-b8 IsValidSerializedMaterialResourceReference(in MaterialResourceKind resourceKind, in Name resourceName){
+b8 IsValidSerializedMaterialResourceReference(const MaterialResourceKind resourceKind, const Name resourceName){
     return resourceName != s_NameNone && IsValidMaterialResourceKind(resourceKind);
 }
 
-b8 IsValidMaterialLayoutFieldType(in MaterialLayoutFieldType fieldType){
+b8 IsValidMaterialLayoutFieldType(const MaterialLayoutFieldType fieldType){
     return cast<u32>(fieldType) >= cast<u32>(MaterialLayoutFieldType::b8) && cast<u32>(fieldType) <= cast<u32>(MaterialLayoutFieldType::Sampler);
 }
 
-b8 IsMaterialLayoutNumericFieldType(in MaterialLayoutFieldType fieldType){
+b8 IsMaterialLayoutNumericFieldType(const MaterialLayoutFieldType fieldType){
     return cast<u32>(fieldType) >= cast<u32>(MaterialLayoutFieldType::b8) && cast<u32>(fieldType) <= cast<u32>(MaterialLayoutFieldType::f32x4);
 }
 
-b8 IsMaterialLayoutResourceFieldType(in MaterialLayoutFieldType fieldType){
+b8 IsMaterialLayoutResourceFieldType(const MaterialLayoutFieldType fieldType){
     return fieldType == MaterialLayoutFieldType::SampledImage2D || fieldType == MaterialLayoutFieldType::Sampler;
 }
 
-MaterialResourceKind MaterialLayoutFieldResourceKind(in MaterialLayoutFieldType fieldType){
+MaterialResourceKind MaterialLayoutFieldResourceKind(const MaterialLayoutFieldType fieldType){
     switch(fieldType){
         case MaterialLayoutFieldType::SampledImage2D:
             return MaterialResourceKind::SampledImage2D;
@@ -52,14 +52,14 @@ MaterialResourceKind MaterialLayoutFieldResourceKind(in MaterialLayoutFieldType 
     }
 }
 
-u32 MaterialLayoutFieldComponentCount(in MaterialLayoutFieldType fieldType){
+u32 MaterialLayoutFieldComponentCount(const MaterialLayoutFieldType fieldType){
     if(!IsMaterialLayoutNumericFieldType(fieldType))
         return 0u;
 
     return ((cast<u32>(fieldType) - s_MaterialLayoutFieldFirstTypeId) % s_MaterialLayoutFieldComponentsPerValueType) + 1u;
 }
 
-MaterialParameterValueType MaterialLayoutFieldValueType(in MaterialLayoutFieldType fieldType){
+MaterialParameterValueType MaterialLayoutFieldValueType(const MaterialLayoutFieldType fieldType){
     if(!IsMaterialLayoutNumericFieldType(fieldType))
         return MaterialParameterValueType::None;
 
@@ -67,7 +67,7 @@ MaterialParameterValueType MaterialLayoutFieldValueType(in MaterialLayoutFieldTy
     return cast<MaterialParameterValueType>(s_MaterialParameterFirstValueTypeId + valueTypeOffset);
 }
 
-u32 MaterialParameterValueTypeByteSize(in MaterialParameterValueType valueType){
+u32 MaterialParameterValueTypeByteSize(const MaterialParameterValueType valueType){
     switch(valueType){
         case MaterialParameterValueType::b8:
         case MaterialParameterValueType::i8:
@@ -86,26 +86,26 @@ u32 MaterialParameterValueTypeByteSize(in MaterialParameterValueType valueType){
     }
 }
 
-u32 MaterialLayoutFieldByteSize(in MaterialLayoutFieldType fieldType){
+u32 MaterialLayoutFieldByteSize(const MaterialLayoutFieldType fieldType){
     if(IsMaterialLayoutResourceFieldType(fieldType))
         return 4u;
 
     return MaterialLayoutFieldComponentCount(fieldType) * MaterialParameterValueTypeByteSize(MaterialLayoutFieldValueType(fieldType));
 }
 
-u32 MaterialLayoutFieldAlignment(in MaterialLayoutFieldType fieldType){
+u32 MaterialLayoutFieldAlignment(const MaterialLayoutFieldType fieldType){
     if(IsMaterialLayoutResourceFieldType(fieldType))
         return 4u;
 
     return MaterialParameterValueTypeByteSize(MaterialLayoutFieldValueType(fieldType));
 }
 
-Expected<u32> TryAlignMaterialLayoutFieldOffset(in u32 byteOffset, in MaterialLayoutFieldType fieldType){
+Expected<u32> TryAlignMaterialLayoutFieldOffset(const u32 byteOffset, const MaterialLayoutFieldType fieldType){
     const u32 alignment = MaterialLayoutFieldAlignment(fieldType);
     return AlignU32PowerOfTwoChecked(byteOffset, alignment);
 }
 
-Expected<u32> TryAlignMaterialLayoutBlockByteSize(in u32 byteSize){
+Expected<u32> TryAlignMaterialLayoutBlockByteSize(const u32 byteSize){
     return AlignU32PowerOfTwoChecked(byteSize, s_MaterialTypedWordBytes);
 }
 

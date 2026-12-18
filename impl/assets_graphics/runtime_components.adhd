@@ -34,7 +34,7 @@ const StringView s_SkinnedMeshBindingKindLabel = "skinned_mesh_binding_component
 const StringView s_StaticCsgMeshLoadPayloadContext = "StaticCsgMeshComponentAsset::loadComponentPayload";
 const StringView s_SkinnedCsgMeshLoadPayloadContext = "SkinnedCsgMeshComponentAsset::loadComponentPayload";
 
-b8 LoadGraphicsComponentAssetBinary<AssetT : IComponent>(in Name virtualPath, in Span<u8> binary, mut AssetT target){
+b8 LoadGraphicsComponentAssetBinary<AssetT : IComponent>(const Name virtualPath, const Span<u8> binary, mut AssetT target){
     AssetT candidate(virtualPath);
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -43,8 +43,8 @@ b8 LoadGraphicsComponentAssetBinary<AssetT : IComponent>(in Name virtualPath, in
 }
 
 b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(
-    in Span<u8> payload,
-    in StringView context,
+    const Span<u8> payload,
+    const StringView context,
     mut CsgMeshReceiverComponent<Kind> outComponent
 ){
     const Expected<CsgReceiverSettings> resolved = GraphicsComponentBinaryCodec().deserializeCsgReceiver(payload, context);
@@ -55,17 +55,17 @@ b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(
 }
 
 b8 ValidateSingleAssetRefComponentPayload(
-    in IComponent componentAsset,
-    in b8 validAssetRef,
-    in StringView context,
-    in StringView kindLabel
+    const IComponent componentAsset,
+    const b8 validAssetRef,
+    const StringView context,
+    const StringView kindLabel
 ){
     if(!componentAsset.checkVirtualPath(context))
         return false;
     return GraphicsComponentBinaryCodec().validateAssetRef(validAssetRef, componentAsset.virtualPath(), context, kindLabel);
 }
 
-b8 ModelComponentAsset::loadBinary(in Span<u8> binary){
+b8 ModelComponentAsset::loadBinary(const Span<u8> binary){
     ModelComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -73,7 +73,7 @@ b8 ModelComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 ModelComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 ModelComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<Name> virtualPath = GraphicsComponentBinaryCodec().deserializeAssetRef(payload, s_ModelComponentLoadPayloadContext);
     if(!virtualPath.has_value())
         return false;
@@ -93,7 +93,7 @@ b8 ModelComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary
     return GraphicsComponentBinaryCodec().appendAssetRef(this.component.model.name(), outBinary);
 }
 
-b8 MeshComponentAsset::loadBinary(in Span<u8> binary){
+b8 MeshComponentAsset::loadBinary(const Span<u8> binary){
     MeshComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -101,7 +101,7 @@ b8 MeshComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 MeshComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 MeshComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<Name> virtualPath = GraphicsComponentBinaryCodec().deserializeAssetRef(payload, s_MeshComponentLoadPayloadContext);
     if(!virtualPath.has_value())
         return false;
@@ -121,7 +121,7 @@ b8 MeshComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)
     return GraphicsComponentBinaryCodec().appendAssetRef(this.component.mesh.name(), outBinary);
 }
 
-b8 RendererComponentAsset::loadBinary(in Span<u8> binary){
+b8 RendererComponentAsset::loadBinary(const Span<u8> binary){
     RendererComponentAsset candidate(this.virtualPath());
     if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
@@ -129,7 +129,7 @@ b8 RendererComponentAsset::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 RendererComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 RendererComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<RendererComponent> component = GraphicsComponentBinaryCodec().deserializeRenderer(payload);
     if(!component.has_value())
         return false;
@@ -151,11 +151,11 @@ b8 RendererComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBin
     return GraphicsComponentBinaryCodec().appendRenderer(this.component, outBinary);
 }
 
-b8 MaterialInstanceComponentAsset::loadBinary(in Span<u8> binary){
+b8 MaterialInstanceComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 MaterialInstanceComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 MaterialInstanceComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<MaterialInstanceComponent> component = GraphicsComponentBinaryCodec().deserializeMaterialInstance(payload);
     if(!component.has_value())
         return false;
@@ -178,11 +178,11 @@ b8 MaterialInstanceComponentAsset::appendValidatedComponentPayload(mut Vector<u8
     return GraphicsComponentBinaryCodec().appendMaterialInstance(this.component, outBinary);
 }
 
-b8 SkeletonJointPaletteComponentAsset::loadBinary(in Span<u8> binary){
+b8 SkeletonJointPaletteComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 SkeletonJointPaletteComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 SkeletonJointPaletteComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<SkeletonJointPaletteComponent> component = GraphicsComponentBinaryCodec().deserializeSkeletonJointPalette(payload);
     if(!component.has_value())
         return false;
@@ -205,11 +205,11 @@ b8 SkeletonJointPaletteComponentAsset::appendValidatedComponentPayload(mut Vecto
     return GraphicsComponentBinaryCodec().appendSkeletonJointPalette(this.component, outBinary);
 }
 
-b8 SkeletonPoseComponentAsset::loadBinary(in Span<u8> binary){
+b8 SkeletonPoseComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 SkeletonPoseComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 SkeletonPoseComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<SkeletonPoseComponent> component = GraphicsComponentBinaryCodec().deserializeSkeletonPose(payload);
     if(!component.has_value())
         return false;
@@ -232,11 +232,11 @@ b8 SkeletonPoseComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
     return GraphicsComponentBinaryCodec().appendSkeletonPose(this.component, outBinary);
 }
 
-b8 SkinnedMeshBindingComponentAsset::loadBinary(in Span<u8> binary){
+b8 SkinnedMeshBindingComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 SkinnedMeshBindingComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 SkinnedMeshBindingComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<SkinnedMeshBindingComponent> component = GraphicsComponentBinaryCodec().deserializeSkinnedMeshBinding(payload);
     if(!component.has_value())
         return false;
@@ -261,11 +261,11 @@ b8 SkinnedMeshBindingComponentAsset::appendValidatedComponentPayload(mut Vector<
     return GraphicsComponentBinaryCodec().appendSkinnedMeshBinding(this.component, outBinary);
 }
 
-b8 StaticCsgMeshComponentAsset::loadBinary(in Span<u8> binary){
+b8 StaticCsgMeshComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 StaticCsgMeshComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 StaticCsgMeshComponentAsset::loadComponentPayload(const Span<u8> payload){
     return DeserializeCsgMeshReceiverPayload<0u>(payload, s_StaticCsgMeshLoadPayloadContext, this.component);
 }
 
@@ -281,11 +281,11 @@ b8 StaticCsgMeshComponentAsset::appendValidatedComponentPayload(mut Vector<u8> o
     return GraphicsComponentBinaryCodec().appendCsgReceiver(this.component.asReceiver(), outBinary);
 }
 
-b8 SkinnedCsgMeshComponentAsset::loadBinary(in Span<u8> binary){
+b8 SkinnedCsgMeshComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 SkinnedCsgMeshComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 SkinnedCsgMeshComponentAsset::loadComponentPayload(const Span<u8> payload){
     return DeserializeCsgMeshReceiverPayload<1u>(payload, s_SkinnedCsgMeshLoadPayloadContext, this.component);
 }
 
@@ -301,11 +301,11 @@ b8 SkinnedCsgMeshComponentAsset::appendValidatedComponentPayload(mut Vector<u8> 
     return GraphicsComponentBinaryCodec().appendCsgReceiver(this.component.asReceiver(), outBinary);
 }
 
-b8 CsgCutterComponentAsset::loadBinary(in Span<u8> binary){
+b8 CsgCutterComponentAsset::loadBinary(const Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
 
-b8 CsgCutterComponentAsset::loadComponentPayload(in Span<u8> payload){
+b8 CsgCutterComponentAsset::loadComponentPayload(const Span<u8> payload){
     const Expected<CsgCutterComponent> component = GraphicsComponentBinaryCodec().deserializeCsgCutter(payload);
     if(!component.has_value())
         return false;

@@ -28,7 +28,7 @@ class NwbMeshObjectVertex{
 
 class MeshObjectDecodePipeline{
     [numthreads(s_MeshShaderGroupSizeX)]
-    public void compute(in NwbMeshIndexedPushConstants push){
+    public void compute(const NwbMeshIndexedPushConstants push){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
         const u32 meshletIndex = groupID.x;

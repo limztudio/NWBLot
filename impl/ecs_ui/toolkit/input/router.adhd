@@ -49,14 +49,14 @@ class InputRouter : NoCopy{
         this.m_windowPresses.reserve(s_InputMaxWindowPresses);
         this.m_pointerState.reserveGestures();
     }
-    public Expected<InputEvent> queue(in InputEvent event){ return this.m_admission.queue(event); }
-    public Expected<InputEvent> queuePointer(in PointerInput input){ return this.m_admission.queuePointer(input); }
-    public b8 setBindings(in Span<InputKeyBinding> bindings){ return this.m_admission.setBindings(bindings); }
+    public Expected<InputEvent> queue(const InputEvent event){ return this.m_admission.queue(event); }
+    public Expected<InputEvent> queuePointer(const PointerInput input){ return this.m_admission.queuePointer(input); }
+    public b8 setBindings(const Span<InputKeyBinding> bindings){ return this.m_admission.setBindings(bindings); }
     public void restoreDefaultBindings(){ this.m_admission.restoreDefaultBindings(); }
-    public in InputBindings bindings()const{ return this.m_admission.bindings(); }
+    public const InputBindings bindings()const{ return this.m_admission.bindings(); }
     public InputRoutingResult process(){
         InputRoutingResult result;
-        for(in InputEvent event : this.m_admission.events()){
+        for(const InputEvent event : this.m_admission.events()){
             if(IsPointerInputEventType(event.type))
                 this.routePointerSource(event, result);
             else if(IsCommandInputEventType(event.type))
@@ -91,7 +91,7 @@ class InputRouter : NoCopy{
         this.refreshPressedCache();
         return result;
     }
-    public b8 commitTargets(in Span<HitTarget> targets, in u64 layoutGeneration, in Span<PopupScope> popups, in u64 expectedFocusLossGeneration){
+    public b8 commitTargets(const Span<HitTarget> targets, const u64 layoutGeneration, const Span<PopupScope> popups, const u64 expectedFocusLossGeneration){
         if(!this.m_targetTable.canPublish(targets.size(), layoutGeneration))
             return false;
         b8 hasFocusOnCommit = false;
@@ -115,41 +115,41 @@ class InputRouter : NoCopy{
             this.refreshPressedCache();
         return true;
     }
-    public Expected<PopupDismissReason> consumePopupDismissal(in PopupToken token){
+    public Expected<PopupDismissReason> consumePopupDismissal(const PopupToken token){
         return this.m_popupState.consumeDismissal(token);
     }
-    public b8 dismissPopup(in PopupDismissReason reason){
+    public b8 dismissPopup(const PopupDismissReason reason){
         if(!this.m_popupState.dismiss(reason))
             return false;
         this.reconcileTargets();
         return true;
     }
-    public void closePopup(in PopupToken token){
+    public void closePopup(const PopupToken token){
         this.m_popupState.close(token);
         this.reconcileTargets();
     }
-    public void fencePopup(in PopupToken token){
+    public void fencePopup(const PopupToken token){
         this.m_popupState.fence(token);
         this.reconcileTargets();
     }
     public b8 hasPopup()const{ return !this.m_popupState.records().empty(); }
     public b8 hasBlockingPopup()const{ return HasBlockingRouterPopup(this.m_popupState.records()); }
     public usize popupCount()const{ return this.m_popupState.records().size(); }
-    public Optional<in PopupScope> popupScope(in PopupToken token)const{
+    public Optional<const PopupScope> popupScope(const PopupToken token)const{
         const Expected<usize> scopeIndex = FindRouterPopupScopeIndex(this.m_popupState.records(), token);
         if(!scopeIndex.has_value())
-            return Optional<in PopupScope>();
-        return Optional<in PopupScope>(this.m_popupState.records()[scopeIndex.value()].scope);
+            return Optional<const PopupScope>();
+        return Optional<const PopupScope>(this.m_popupState.records()[scopeIndex.value()].scope);
     }
-    public Optional<in HitTarget> findTarget(in WidgetId id)const{ return this.findTarget(id, 0u); }
-    public Optional<in HitTarget> findTarget(in WidgetId id, in u64 declarationGeneration)const{
+    public Optional<const HitTarget> findTarget(const WidgetId id)const{ return this.findTarget(id, 0u); }
+    public Optional<const HitTarget> findTarget(const WidgetId id, const u64 declarationGeneration)const{
         const Expected<usize> index = this.m_targetTable.findIndex(id, declarationGeneration);
         if(!index.has_value())
-            return Optional<in HitTarget>();
-        return Optional<in HitTarget>(this.m_targetTable.targets()[index.value()]);
+            return Optional<const HitTarget>();
+        return Optional<const HitTarget>(this.m_targetTable.targets()[index.value()]);
     }
-    public Expected<HitTarget> tryFindTarget(in WidgetId id, in u64 declarationGeneration)const{
-        const Optional<in HitTarget> target = this.findTarget(id, declarationGeneration);
+    public Expected<HitTarget> tryFindTarget(const WidgetId id, const u64 declarationGeneration)const{
+        const Optional<const HitTarget> target = this.findTarget(id, declarationGeneration);
         if(target.has_value())
             return target.value();
         return MakeUnexpected(Failure());
@@ -160,13 +160,13 @@ class InputRouter : NoCopy{
         return this.m_popupState.records().back().scope.token;
     }
     public u64 focusLossGeneration()const{ return this.m_focusLossGeneration; }
-    public void invalidateTarget(in WidgetId id){
+    public void invalidateTarget(const WidgetId id){
         this.retirePopup(id);
         if(!this.m_targetTable.invalidate(id))
             return;
         this.reconcileTargets();
     }
-    public void invalidateTargets(in Span<WidgetId> ids){
+    public void invalidateTargets(const Span<WidgetId> ids){
         if(ids.empty())
             return;
         if(ids.size() == 1u){
@@ -175,9 +175,9 @@ class InputRouter : NoCopy{
         }
         if(!this.m_popupState.records().empty()){
             for(usize index = ids.size(); index > 0u; --index){
-                in WidgetId id = ids[index - 1u];
+                const WidgetId id = ids[index - 1u];
                 b8 matchesPopup = false;
-                for(in PopupRecord popup : this.m_popupState.records()){
+                for(const PopupRecord popup : this.m_popupState.records()){
                     if(popup.scope.token.widget == id){
                         matchesPopup = true;
                         break;
@@ -196,10 +196,10 @@ class InputRouter : NoCopy{
         this.m_commandSources.clearFocus();
         this.m_commandPressedTarget = WidgetId();
     }
-    public b8 setFocus(in WidgetId target){
+    public b8 setFocus(const WidgetId target){
         if(!this.m_windowFocused || !target.valid())
             return false;
-        const Optional<in HitTarget> found = this.findTarget(target);
+        const Optional<const HitTarget> found = this.findTarget(target);
         if(!found.has_value() || !found.value().focusable)
             return false;
         if(!IsRouterTargetInteractive(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), found.value()))
@@ -214,7 +214,7 @@ class InputRouter : NoCopy{
         this.refreshPressedCache();
         return true;
     }
-    public b8 moveFocus(in FocusDirection direction){
+    public b8 moveFocus(const FocusDirection direction){
         if(!this.m_windowFocused)
             return false;
         const b8 moved = TryMoveRouterSpatialFocus(
@@ -233,11 +233,11 @@ class InputRouter : NoCopy{
     }
     public PointerCursor resolvedCursor()const{
         if(this.m_pointerState.capture().valid()){
-            const Optional<in HitTarget> captured = this.findTarget(this.m_pointerState.capture(), this.m_pointerState.captureDeclaration());
+            const Optional<const HitTarget> captured = this.findTarget(this.m_pointerState.capture(), this.m_pointerState.captureDeclaration());
             if(captured.has_value()){
                 PointerCursor resolved = captured.value().cursor;
                 if(resolved == PointerCursor::Default && captured.value().owner.valid()){
-                    const Optional<in HitTarget> owner = this.findTarget(captured.value().owner, captured.value().ownerDeclarationGeneration);
+                    const Optional<const HitTarget> owner = this.findTarget(captured.value().owner, captured.value().ownerDeclarationGeneration);
                     if(owner.has_value())
                         resolved = owner.value().cursor;
                 }
@@ -247,11 +247,11 @@ class InputRouter : NoCopy{
             }
         }
         if(this.m_hoverState.known && this.m_hoverState.target.valid()){
-            const Optional<in HitTarget> hovered = this.findTarget(this.m_hoverState.target);
+            const Optional<const HitTarget> hovered = this.findTarget(this.m_hoverState.target);
             if(hovered.has_value()){
                 PointerCursor resolved = hovered.value().cursor;
                 if(resolved == PointerCursor::Default && hovered.value().owner.valid()){
-                    const Optional<in HitTarget> owner = this.findTarget(hovered.value().owner, hovered.value().ownerDeclarationGeneration);
+                    const Optional<const HitTarget> owner = this.findTarget(hovered.value().owner, hovered.value().ownerDeclarationGeneration);
                     if(owner.has_value())
                         resolved = owner.value().cursor;
                 }
@@ -272,11 +272,11 @@ class InputRouter : NoCopy{
     }
     public void takeWindowPresses(mut Vector<WindowPressRecord> outPresses){
         outPresses.clear();
-        for(in WindowPressRecord record : this.m_windowPresses)
+        for(const WindowPressRecord record : this.m_windowPresses)
             outPresses.push_back(record);
         this.m_windowPresses.clear();
     }
-    public void cancelDeviceInput(in u64 device){
+    public void cancelDeviceInput(const u64 device){
         if(MatchesInputDeviceSource(this.m_pointerState.activeSource(), device))
             this.terminatePointerSource(this.m_pointerState.activeSource());
         this.m_admission.cancelDevice(device, this.m_pointerState.sources(), this.m_commandSources.records());
@@ -284,29 +284,29 @@ class InputRouter : NoCopy{
             this.m_hoverState.forgetSource();
         this.refreshPressedCache();
     }
-    public b8 consumeActivation(in WidgetId id){
+    public b8 consumeActivation(const WidgetId id){
         return TryConsumeRouterActivation(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), id, this.m_actions);
     }
-    public Expected<ContextMenuAction> consumeContextMenu(in WidgetId id, in u64 declarationGeneration){
+    public Expected<ContextMenuAction> consumeContextMenu(const WidgetId id, const u64 declarationGeneration){
         return TryConsumeRouterContextMenu(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_windowFocused, id, declarationGeneration, this.m_contextMenuActions);
     }
-    public Expected<ControlAction> consumeControlAction(in WidgetId host, in u64 declarationGeneration, in ControlToken token){
+    public Expected<ControlAction> consumeControlAction(const WidgetId host, const u64 declarationGeneration, const ControlToken token){
         return TryConsumeRouterControlAction(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), host, declarationGeneration, token, this.m_controlActions);
     }
-    public void fenceControl(in WidgetId host, in u64 declarationGeneration, in ControlToken token){
+    public void fenceControl(const WidgetId host, const u64 declarationGeneration, const ControlToken token){
         if(this.m_targetTable.fenceControl(host, declarationGeneration, token))
             this.reconcileTargets();
     }
-    public Expected<PointerGesture> consumePointerGesture(in WidgetId id, in u64 declarationGeneration){
+    public Expected<PointerGesture> consumePointerGesture(const WidgetId id, const u64 declarationGeneration){
         return TryConsumeRouterPointerGesture(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), id, declarationGeneration, this.m_pointerState.gestures());
     }
-    public WidgetId hitTest(in Point position)const{
-        const Optional<in HitTarget> target = this.findHitTarget(position);
+    public WidgetId hitTest(const Point position)const{
+        const Optional<const HitTarget> target = this.findHitTarget(position);
         if(target.has_value())
             return target.value().id;
         return WidgetId();
     }
-    public b8 wouldConsumePointer(in Point position)const{
+    public b8 wouldConsumePointer(const Point position)const{
         if(this.m_pointerState.primaryDown())
             return this.m_pointerState.primaryConsumed();
         if(this.m_pointerState.secondaryDown())
@@ -314,9 +314,9 @@ class InputRouter : NoCopy{
         return WouldConsumeIdlePointer(this.hasBlockingPopup(), this.m_pointerState.capture(), this.hitTest(position));
     }
     public u64 layoutGeneration()const{ return this.m_targetTable.generation(); }
-    public in Vector<HitTarget> targets()const{ return this.m_targetTable.targets(); }
-    public in InputVector<InputAction> actions()const{ return this.m_actions; }
-    public in InputVector<ControlAction> controlActions()const{ return this.m_controlActions; }
+    public const Vector<HitTarget> targets()const{ return this.m_targetTable.targets(); }
+    public const InputVector<InputAction> actions()const{ return this.m_actions; }
+    public const InputVector<ControlAction> controlActions()const{ return this.m_controlActions; }
     public b8 hasActions()const{ return !this.m_actions.empty(); }
     public b8 hasControlActions()const{ return !this.m_controlActions.empty(); }
     public b8 hasPointerGestures()const{ return !this.m_pointerState.gestures().empty(); }
@@ -325,16 +325,16 @@ class InputRouter : NoCopy{
     public WidgetId focus()const{ return this.m_commandSources.focus(); }
     public WidgetId capture()const{ return this.m_pointerState.capture(); }
     public InputSource activePointerSource()const{ return this.m_pointerState.activeSource(); }
-    public b8 acceptsPointerSource(in InputSource source)const{
+    public b8 acceptsPointerSource(const InputSource source)const{
         return this.m_pointerState.accepts(source);
     }
-    public b8 ownsPointerSource(in InputSource source, in PointerIntent intent)const{
+    public b8 ownsPointerSource(const InputSource source, const PointerIntent intent)const{
         return this.m_pointerState.owns(source, intent);
     }
     public b8 primaryDown()const{ return this.m_pointerState.primaryDown(); }
     public b8 secondaryDown()const{ return this.m_pointerState.secondaryDown(); }
     public b8 pointerKnown()const{ return this.m_hoverState.known; }
-    public in Point pointerPosition()const{ return this.m_hoverState.position; }
+    public const Point pointerPosition()const{ return this.m_hoverState.position; }
     public b8 windowFocused()const{ return this.m_windowFocused; }
     public b8 wantsPointer()const{
         return this.m_pointerState.wants(this.hasBlockingPopup(), this.m_hoverState.target);
@@ -342,23 +342,23 @@ class InputRouter : NoCopy{
     public b8 wantsCommands()const{
         return this.m_commandSources.wants(this.m_popupState.records());
     }
-    public b8 ownsKey(in i32 key)const{
+    public b8 ownsKey(const i32 key)const{
         return IsValidInputKeyCode(key) && this.ownsSource(MakeKeyboardInputSource(key));
     }
-    public b8 ownsSource(in InputSource source)const{
+    public b8 ownsSource(const InputSource source)const{
         return this.m_commandSources.owns(source);
     }
-    public b8 canEditCommand(in InputEvent event)const{
+    public b8 canEditCommand(const InputEvent event)const{
         return this.m_commandSources.canEdit(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_windowFocused, event);
     }
-    public b8 canSubmitCommand(in InputEvent event)const{
+    public b8 canSubmitCommand(const InputEvent event)const{
         return this.m_commandSources.canSubmit(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_windowFocused, event);
     }
-    public void cancelSubmitCommands(in WidgetId id){
+    public void cancelSubmitCommands(const WidgetId id){
         this.m_commandSources.cancelSubmit(id);
         this.refreshPressedCache();
     }
-    public b8 pressed(in WidgetId id)const{
+    public b8 pressed(const WidgetId id)const{
         if(!id.valid())
             return false;
         if(id == this.m_commandPressedTarget)
@@ -377,7 +377,7 @@ class InputRouter : NoCopy{
         this.m_pointerPressedCached = true;
         this.m_commandPressedTarget = WidgetId();
         if(pointerActive){
-            in Point pos = this.m_pointerState.interactionPosition();
+            const Point pos = this.m_pointerState.interactionPosition();
             if(this.m_hoverState.known && this.m_hoverState.position.x == pos.x && this.m_hoverState.position.y == pos.y){
                 if(this.m_hoverState.target == this.m_pointerState.capture())
                     this.m_pointerPressedTarget = this.m_hoverState.target;
@@ -416,7 +416,7 @@ class InputRouter : NoCopy{
         if(unfinishedHoverSource)
             this.m_hoverState.forgetSource();
     }
-    private void routePointerSource(in InputEvent event, mut InputRoutingResult result){
+    private void routePointerSource(const InputEvent event, mut InputRoutingResult result){
         if(event.type == InputEventType::PointerCaptureLost){
             AccumulateTerminatedPointerSourceResult(
                 this.ownsPointerSource(event.source, PointerIntent::Activate),
@@ -481,7 +481,7 @@ class InputRouter : NoCopy{
         if(IsPointerButtonReleaseEventType(event.type))
             RouterPointerSourceAdmission().finishRelease(heldIndex, this.m_pointerState.primaryDown(), this.m_pointerState.secondaryDown(), this.m_pointerState.sources(), this.m_pointerState.activeSource());
     }
-    private void terminatePointerSource(in InputSource source){
+    private void terminatePointerSource(const InputSource source){
         b8 unfinishedHoverSource = false;
         TerminateRouterPointerSource(
             source,
@@ -505,13 +505,13 @@ class InputRouter : NoCopy{
         if(unfinishedHoverSource)
             this.m_hoverState.forgetSource();
     }
-    private Optional<in HitTarget> findHitTarget(in Point position)const{
+    private Optional<const HitTarget> findHitTarget(const Point position)const{
         const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_targetTable.spatialIndex(), position);
         if(!hitIndex.has_value())
-            return Optional<in HitTarget>();
-        return Optional<in HitTarget>(this.m_targetTable.targets()[hitIndex.value()]);
+            return Optional<const HitTarget>();
+        return Optional<const HitTarget>(this.m_targetTable.targets()[hitIndex.value()]);
     }
-    private void routeSecondary(in InputEvent event, in b8 hasHit, in HitTarget hit, mut InputRoutingResult result){
+    private void routeSecondary(const InputEvent event, const b8 hasHit, const HitTarget hit, mut InputRoutingResult result){
         const InputPointerRouteEffects effects = this.m_pointerState.routeSecondary(event, hasHit, hit, this.m_targetTable, this.m_popupState, this.m_windowFocused, this.m_contextMenuActions, this.m_windowPresses, this.m_nextActionSequence, result);
         if(effects.dismissedPopup && !this.m_popupState.apply(effects.popupDismissal))
             TerminateInvariant();
@@ -522,13 +522,13 @@ class InputRouter : NoCopy{
             this.updateHover();
         }
     }
-    private void routeWheel(in InputEvent event, in b8 hasHit, in HitTarget hit, mut InputRoutingResult result){
+    private void routeWheel(const InputEvent event, const b8 hasHit, const HitTarget hit, mut InputRoutingResult result){
         this.m_pointerState.routeWheel(event, hasHit, hit, this.m_targetTable, this.m_popupState, this.m_controlActions, this.m_nextActionSequence, result);
     }
-    private b8 stagePopups(in Span<PopupScope> scopes){
+    private b8 stagePopups(const Span<PopupScope> scopes){
         return this.m_popupState.stage(scopes);
     }
-    private void installPopups(in u64 expectedFocusLossGeneration){
+    private void installPopups(const u64 expectedFocusLossGeneration){
         this.m_popupState.install(
             this.m_targetTable.targets(),
             this.m_targetTable.lookup(),
@@ -541,7 +541,7 @@ class InputRouter : NoCopy{
             this.m_commandSources.control()
         );
     }
-    private void retirePopup(in WidgetId id){
+    private void retirePopup(const WidgetId id){
         const Optional<InputPopupRetirement> retirement = this.m_popupState.retire(this.m_targetTable, id);
         if(!retirement.has_value())
             return;
@@ -608,7 +608,7 @@ class InputRouter : NoCopy{
     private void updateHover(){
         if(this.m_hoverState.known){
             this.m_targetTable.prepareSpatialIndex();
-            const Optional<in HitTarget> hovered = this.findHitTarget(this.m_hoverState.position);
+            const Optional<const HitTarget> hovered = this.findHitTarget(this.m_hoverState.position);
             if(hovered.has_value()){
                 this.m_hoverState.setTarget(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), true, hovered.value());
                 return;
@@ -640,7 +640,7 @@ class InputRouter : NoCopy{
             this.m_pointerState.submitArmed()
         );
     }
-    private void routePointer(in InputEvent event, in b8 hasHit, in HitTarget hit, mut InputRoutingResult result){
+    private void routePointer(const InputEvent event, const b8 hasHit, const HitTarget hit, mut InputRoutingResult result){
         const InputPointerRouteEffects effects = this.m_pointerState.routePrimary(event, hasHit, hit, this.m_targetTable, this.m_popupState, this.m_commandSources, this.m_actions, this.m_controlActions, this.m_windowPresses, this.m_nextActionSequence, result);
         if(effects.dismissedPopup && !this.m_popupState.apply(effects.popupDismissal))
             TerminateInvariant();
@@ -653,7 +653,7 @@ class InputRouter : NoCopy{
         if(!effects.ok)
             TerminateInvariant();
     }
-    private void routeCommand(in InputEvent event, mut InputRoutingResult result){
+    private void routeCommand(const InputEvent event, mut InputRoutingResult result){
         b8 dismissedPopup = false;
         PopupDismissRequest popupDismissal;
         RouteRouterCommand(
@@ -701,16 +701,16 @@ class InputRouter : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsCommandInputEventType(in InputEventType type){
+b8 IsCommandInputEventType(const InputEventType type){
     return type == InputEventType::CommandDown || type == InputEventType::CommandUp;
 }
 
 void ApplyRouterFocusLostEvent(
-    in b8 hasActivePopup,
-    in WidgetId capture,
-    in b8 primaryConsumed,
-    in b8 secondaryConsumed,
-    in b8 wantsCommands,
+    const b8 hasActivePopup,
+    const WidgetId capture,
+    const b8 primaryConsumed,
+    const b8 secondaryConsumed,
+    const b8 wantsCommands,
     mut u64 inOutFocusLossGeneration,
     mut b8 outWindowFocused,
     mut InputRoutingResult inOutResult
@@ -724,12 +724,12 @@ void ApplyRouterFocusLostEvent(
 }
 
 void FinalizeRouterProcessResult(
-    in b8 wantsPointer,
-    in b8 wantsCommands,
-    in PointerCursor cursor,
-    in WidgetId hover,
-    in WidgetId focus,
-    in WidgetId capture,
+    const b8 wantsPointer,
+    const b8 wantsCommands,
+    const PointerCursor cursor,
+    const WidgetId hover,
+    const WidgetId focus,
+    const WidgetId capture,
     mut InputRoutingResult inOutResult
 ){
     inOutResult.wantsPointer = wantsPointer;
@@ -740,27 +740,27 @@ void FinalizeRouterProcessResult(
     inOutResult.capture = capture;
 }
 
-b8 MatchesInputDeviceSource(in InputSource source, in u64 device){
+b8 MatchesInputDeviceSource(const InputSource source, const u64 device){
     return source.valid() && source.device == device;
 }
 
-b8 WouldConsumeIdlePointer(in b8 hasActivePopup, in WidgetId capture, in WidgetId hoveredTarget){
+b8 WouldConsumeIdlePointer(const b8 hasActivePopup, const WidgetId capture, const WidgetId hoveredTarget){
     return hasActivePopup || capture.valid() || hoveredTarget.valid();
 }
 
-InputSource MakeKeyboardInputSource(in i32 key){
+InputSource MakeKeyboardInputSource(const i32 key){
     return InputSource(0u, cast<u64>(key) + 1u);
 }
 
-b8 CanCheckPointerSubmitPressedTarget(in b8 primaryDown, in b8 submitArmed, in WidgetId capture, in WidgetId targetId){
+b8 CanCheckPointerSubmitPressedTarget(const b8 primaryDown, const b8 submitArmed, const WidgetId capture, const WidgetId targetId){
     return primaryDown && submitArmed && capture == targetId;
 }
 
 void AccumulateTerminatedPointerSourceResult(
-    in b8 ownsActivate,
-    in b8 ownsContextMenu,
-    in InputSource activeSource,
-    in InputSource eventSource,
+    const b8 ownsActivate,
+    const b8 ownsContextMenu,
+    const InputSource activeSource,
+    const InputSource eventSource,
     mut InputRoutingResult inOutResult
 ){
     if(ownsActivate || ownsContextMenu)
@@ -769,11 +769,11 @@ void AccumulateTerminatedPointerSourceResult(
         inOutResult.pointerRouted = true;
 }
 
-b8 IsSecondaryButtonInputEventType(in InputEventType type){
+b8 IsSecondaryButtonInputEventType(const InputEventType type){
     return type == InputEventType::SecondaryDown || type == InputEventType::SecondaryUp;
 }
 
-b8 IsPointerButtonReleaseEventType(in InputEventType type){
+b8 IsPointerButtonReleaseEventType(const InputEventType type){
     return type == InputEventType::PrimaryUp || type == InputEventType::SecondaryUp;
 }
 

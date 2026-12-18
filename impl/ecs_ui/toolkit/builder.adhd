@@ -18,7 +18,7 @@ class Builder : NoCopy{
     private Optional<mut BuilderScopeFrame> m_scope;
     private Array<ArenaObjectSlot<BuilderScopeFrame>, s_MaxNestedPopupFrames> m_popupFrames;
     private usize m_popupFrameCount = 0u;
-    private Optional<in UiSkin> m_skin;
+    private Optional<const UiSkin> m_skin;
     private WidgetStyle m_style;
     private String m_textLanguage;
     private u32 m_textScriptTag = s_TextDefaultScriptTag;
@@ -136,11 +136,11 @@ class Builder : NoCopy{
         return cast<u32>(this.m_itemSelectableStyles.size() - 1u);
     }
 
-    private in WidgetStyle itemWidgetStyle(in BuilderItem item)const{ return this.m_itemStyles[item.styleIndex]; }
+    private const WidgetStyle itemWidgetStyle(const BuilderItem item)const{ return this.m_itemStyles[item.styleIndex]; }
 
-    private in SelectableStyle itemSelectableStyle(in BuilderItem item)const{ return this.m_itemSelectableStyles[item.selectableStyleIndex]; }
+    private const SelectableStyle itemSelectableStyle(const BuilderItem item)const{ return this.m_itemSelectableStyles[item.selectableStyleIndex]; }
 
-    private in EditBoxView editViewForFrame(in BuilderEditBoxFrame frame)const{
+    private const EditBoxView editViewForFrame(const BuilderEditBoxFrame frame)const{
         return this.m_editBoxCacheEntries[frame.editViewCache].view;
     }
 
@@ -148,7 +148,7 @@ class Builder : NoCopy{
 
     private BuilderTooltipFrame makeTooltipFrame()const{ return BuilderTooltipFrame(); }
 
-    private RadioGroupFrame makeRadioGroupFrame(in borrow IListDataSource source, mut RadioGroupState state)const{
+    private RadioGroupFrame makeRadioGroupFrame(const borrow IListDataSource source, mut RadioGroupState state)const{
         return RadioGroupFrame(source, state);
     }
 
@@ -157,215 +157,215 @@ class Builder : NoCopy{
             this.m_context.fail();
     }
 
-    public b8 beginPanel(in StringView stableKey, in Rect bounds){ return this.beginPanel(stableKey, bounds, LayoutDirection::Column); }
-    public b8 beginPanel(in StringView stableKey, in Rect bounds, in LayoutDirection direction);
+    public b8 beginPanel(const StringView stableKey, const Rect bounds){ return this.beginPanel(stableKey, bounds, LayoutDirection::Column); }
+    public b8 beginPanel(const StringView stableKey, const Rect bounds, const LayoutDirection direction);
 
     public b8 endPanel();
 
-    public b8 beginWindow(in StringView stableKey, in StringView title, mut WindowState state){ return this.beginWindow(stableKey, title, WindowOptions(), state); }
-    public b8 beginWindow(in StringView stableKey, in StringView title, in WindowOptions options, mut WindowState state);
+    public b8 beginWindow(const StringView stableKey, const StringView title, mut WindowState state){ return this.beginWindow(stableKey, title, WindowOptions(), state); }
+    public b8 beginWindow(const StringView stableKey, const StringView title, const WindowOptions options, mut WindowState state);
 
     public b8 endWindow();
     public void bringWindowToFront(mut WindowState state){ state.zOrder = this.m_context.allocateWindowZOrder(); }
 
-    public b8 beginPopup(in StringView stableKey, mut PopupState state){ return this.beginPopup(stableKey, PopupOptions(), state); }
-    public b8 beginPopup(in StringView stableKey, in PopupOptions options, mut PopupState state);
+    public b8 beginPopup(const StringView stableKey, mut PopupState state){ return this.beginPopup(stableKey, PopupOptions(), state); }
+    public b8 beginPopup(const StringView stableKey, const PopupOptions options, mut PopupState state);
 
     public b8 endPopup();
 
-    public b8 beginModalDialog(in StringView stableKey, in StringView title, mut DialogState state){ return this.beginModalDialog(stableKey, title, DialogOptions(), state); }
-    public b8 beginModalDialog(in StringView stableKey, in StringView title, in DialogOptions options, mut DialogState state);
+    public b8 beginModalDialog(const StringView stableKey, const StringView title, mut DialogState state){ return this.beginModalDialog(stableKey, title, DialogOptions(), state); }
+    public b8 beginModalDialog(const StringView stableKey, const StringView title, const DialogOptions options, mut DialogState state);
     public b8 endModalDialog();
 
-    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, mut MenuBarState state){ return this.menuBar(stableKey, menus, MenuBarOptions(), state); }
-    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, in MenuBarOptions options, mut MenuBarState state);
+    public MenuBarResult menuBar(const StringView stableKey, const Span<MenuBarMenu> menus, mut MenuBarState state){ return this.menuBar(stableKey, menus, MenuBarOptions(), state); }
+    public MenuBarResult menuBar(const StringView stableKey, const Span<MenuBarMenu> menus, const MenuBarOptions options, mut MenuBarState state);
 
-    public b8 beginToolbar(in StringView stableKey){ return this.beginToolbar(stableKey, ToolbarOptions()); }
-    public b8 beginToolbar(in StringView stableKey, in ToolbarOptions options);
-    public b8 toolbarButton(in StringView stableKey, in StringView text){ return this.toolbarButton(stableKey, text, WidgetOptions()); }
-    public b8 toolbarButton(in StringView stableKey, in StringView text, in WidgetOptions options);
-    public b8 toolbarToggle(in StringView stableKey, in StringView text, mut b8 active){ return this.toolbarToggle(stableKey, text, WidgetOptions(), active); }
-    public b8 toolbarToggle(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 active);
-    public b8 toolbarSeparator(in StringView stableKey);
+    public b8 beginToolbar(const StringView stableKey){ return this.beginToolbar(stableKey, ToolbarOptions()); }
+    public b8 beginToolbar(const StringView stableKey, const ToolbarOptions options);
+    public b8 toolbarButton(const StringView stableKey, const StringView text){ return this.toolbarButton(stableKey, text, WidgetOptions()); }
+    public b8 toolbarButton(const StringView stableKey, const StringView text, const WidgetOptions options);
+    public b8 toolbarToggle(const StringView stableKey, const StringView text, mut b8 active){ return this.toolbarToggle(stableKey, text, WidgetOptions(), active); }
+    public b8 toolbarToggle(const StringView stableKey, const StringView text, const WidgetOptions options, mut b8 active);
+    public b8 toolbarSeparator(const StringView stableKey);
     public b8 endToolbar();
 
-    public b8 beginStatusBar(in StringView stableKey){ return this.beginStatusBar(stableKey, StatusBarOptions()); }
-    public b8 beginStatusBar(in StringView stableKey, in StatusBarOptions options);
-    public b8 statusBarSection(in StringView stableKey, in StringView text){ return this.statusBarSection(stableKey, text, LabelOptions()); }
-    public b8 statusBarSection(in StringView stableKey, in StringView text, in LabelOptions options);
+    public b8 beginStatusBar(const StringView stableKey){ return this.beginStatusBar(stableKey, StatusBarOptions()); }
+    public b8 beginStatusBar(const StringView stableKey, const StatusBarOptions options);
+    public b8 statusBarSection(const StringView stableKey, const StringView text){ return this.statusBarSection(stableKey, text, LabelOptions()); }
+    public b8 statusBarSection(const StringView stableKey, const StringView text, const LabelOptions options);
     public b8 endStatusBar();
 
-    public ToastResult toastStack(in StringView stableKey, mut ToastState state){ return this.toastStack(stableKey, ToastOptions(), state); }
-    public ToastResult toastStack(in StringView stableKey, in ToastOptions options, mut ToastState state);
+    public ToastResult toastStack(const StringView stableKey, mut ToastState state){ return this.toastStack(stableKey, ToastOptions(), state); }
+    public ToastResult toastStack(const StringView stableKey, const ToastOptions options, mut ToastState state);
 
-    public ColorPickerResult colorPicker(in StringView stableKey, mut ColorPickerState state){ return this.colorPicker(stableKey, ColorPickerOptions(), state); }
-    public ColorPickerResult colorPicker(in StringView stableKey, in ColorPickerOptions options, mut ColorPickerState state);
+    public ColorPickerResult colorPicker(const StringView stableKey, mut ColorPickerState state){ return this.colorPicker(stableKey, ColorPickerOptions(), state); }
+    public ColorPickerResult colorPicker(const StringView stableKey, const ColorPickerOptions options, mut ColorPickerState state);
 
-    public DragDropResult dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, mut DragDropState state){
+    public DragDropResult dragSource(const StringView stableKey, const StringView anchorKey, const DragDropPayload payload, mut DragDropState state){
         return this.dragSource(stableKey, anchorKey, payload, DragDropOptions(), state);
     }
-    public DragDropResult dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, in DragDropOptions options, mut DragDropState state);
+    public DragDropResult dragSource(const StringView stableKey, const StringView anchorKey, const DragDropPayload payload, const DragDropOptions options, mut DragDropState state);
 
-    public DragDropResult dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, mut DragDropState state){
+    public DragDropResult dropTarget(const StringView stableKey, const StringView anchorKey, const Name acceptType, mut DragDropState state){
         return this.dropTarget(stableKey, anchorKey, acceptType, DragDropOptions(), state);
     }
-    public DragDropResult dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, in DragDropOptions options, mut DragDropState state);
+    public DragDropResult dropTarget(const StringView stableKey, const StringView anchorKey, const Name acceptType, const DragDropOptions options, mut DragDropState state);
 
-    public b8 hyperlink(in StringView stableKey, in StringView text){ return this.hyperlink(stableKey, text, HyperlinkOptions()); }
-    public b8 hyperlink(in StringView stableKey, in StringView text, in HyperlinkOptions options);
+    public b8 hyperlink(const StringView stableKey, const StringView text){ return this.hyperlink(stableKey, text, HyperlinkOptions()); }
+    public b8 hyperlink(const StringView stableKey, const StringView text, const HyperlinkOptions options);
 
-    public RichTextResult richText(in StringView stableKey, in Span<RichTextSpan> spans){ return this.richText(stableKey, spans, RichTextOptions()); }
-    public RichTextResult richText(in StringView stableKey, in Span<RichTextSpan> spans, in RichTextOptions options);
+    public RichTextResult richText(const StringView stableKey, const Span<RichTextSpan> spans){ return this.richText(stableKey, spans, RichTextOptions()); }
+    public RichTextResult richText(const StringView stableKey, const Span<RichTextSpan> spans, const RichTextOptions options);
 
-    public PlotResult plot(in StringView stableKey, in Span<PlotSeries> series){ return this.plot(stableKey, series, PlotOptions()); }
-    public PlotResult plot(in StringView stableKey, in Span<PlotSeries> series, in PlotOptions options);
+    public PlotResult plot(const StringView stableKey, const Span<PlotSeries> series){ return this.plot(stableKey, series, PlotOptions()); }
+    public PlotResult plot(const StringView stableKey, const Span<PlotSeries> series, const PlotOptions options);
 
-    public PlotResult plotLine(in StringView stableKey, in Span<f32> values){ return this.plotLine(stableKey, values, PlotOptions()); }
-    public PlotResult plotLine(in StringView stableKey, in Span<f32> values, in PlotOptions options);
+    public PlotResult plotLine(const StringView stableKey, const Span<f32> values){ return this.plotLine(stableKey, values, PlotOptions()); }
+    public PlotResult plotLine(const StringView stableKey, const Span<f32> values, const PlotOptions options);
 
-    public PlotResult plotHistogram(in StringView stableKey, in Span<f32> values){ return this.plotHistogram(stableKey, values, PlotOptions()); }
-    public PlotResult plotHistogram(in StringView stableKey, in Span<f32> values, in PlotOptions options);
+    public PlotResult plotHistogram(const StringView stableKey, const Span<f32> values){ return this.plotHistogram(stableKey, values, PlotOptions()); }
+    public PlotResult plotHistogram(const StringView stableKey, const Span<f32> values, const PlotOptions options);
 
-    public CanvasResult canvas(in StringView stableKey, mut ICanvasPainter painter){ return this.canvas(stableKey, CanvasOptions(), painter); }
-    public CanvasResult canvas(in StringView stableKey, in CanvasOptions options, mut ICanvasPainter painter);
+    public CanvasResult canvas(const StringView stableKey, mut ICanvasPainter painter){ return this.canvas(stableKey, CanvasOptions(), painter); }
+    public CanvasResult canvas(const StringView stableKey, const CanvasOptions options, mut ICanvasPainter painter);
 
-    public b8 beginDockSpace(in StringView stableKey, mut DockSpaceState state){ return this.beginDockSpace(stableKey, DockSpaceOptions(), state); }
-    public b8 beginDockSpace(in StringView stableKey, in DockSpaceOptions options, mut DockSpaceState state);
-    public b8 beginDockedPanel(in StringView stableKey, in u64 panelKey, in StringView title);
+    public b8 beginDockSpace(const StringView stableKey, mut DockSpaceState state){ return this.beginDockSpace(stableKey, DockSpaceOptions(), state); }
+    public b8 beginDockSpace(const StringView stableKey, const DockSpaceOptions options, mut DockSpaceState state);
+    public b8 beginDockedPanel(const StringView stableKey, const u64 panelKey, const StringView title);
     public b8 endDockedPanel();
     public b8 endDockSpace();
 
-    public b8 beginRow(in StringView stableKey){ return this.beginRow(stableKey, ContainerOptions()); }
-    public b8 beginRow(in StringView stableKey, in ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Row, options); }
+    public b8 beginRow(const StringView stableKey){ return this.beginRow(stableKey, ContainerOptions()); }
+    public b8 beginRow(const StringView stableKey, const ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Row, options); }
 
-    public b8 beginColumn(in StringView stableKey){ return this.beginColumn(stableKey, ContainerOptions()); }
-    public b8 beginColumn(in StringView stableKey, in ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Column, options); }
+    public b8 beginColumn(const StringView stableKey){ return this.beginColumn(stableKey, ContainerOptions()); }
+    public b8 beginColumn(const StringView stableKey, const ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Column, options); }
 
-    public b8 beginOverlay(in StringView stableKey){ return this.beginOverlay(stableKey, ContainerOptions()); }
-    public b8 beginOverlay(in StringView stableKey, in ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Overlay, options); }
+    public b8 beginOverlay(const StringView stableKey){ return this.beginOverlay(stableKey, ContainerOptions()); }
+    public b8 beginOverlay(const StringView stableKey, const ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Overlay, options); }
 
-    public b8 beginGrid(in StringView stableKey){ return this.beginGrid(stableKey, ContainerOptions()); }
-    public b8 beginGrid(in StringView stableKey, in u32 columns){
+    public b8 beginGrid(const StringView stableKey){ return this.beginGrid(stableKey, ContainerOptions()); }
+    public b8 beginGrid(const StringView stableKey, const u32 columns){
         ContainerOptions options;
         options.gridColumns = columns;
         return this.beginContainer(stableKey, LayoutDirection::Grid, options);
     }
-    public b8 beginGrid(in StringView stableKey, in ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Grid, options); }
+    public b8 beginGrid(const StringView stableKey, const ContainerOptions options){ return this.beginContainer(stableKey, LayoutDirection::Grid, options); }
 
     public b8 endContainer();
 
-    public b8 beginScrollArea(in StringView stableKey, mut ScrollAreaState state){ return this.beginScrollArea(stableKey, ScrollAreaOptions(), state); }
-    public b8 beginScrollArea(in StringView stableKey, in ScrollAreaOptions options, mut ScrollAreaState state);
+    public b8 beginScrollArea(const StringView stableKey, mut ScrollAreaState state){ return this.beginScrollArea(stableKey, ScrollAreaOptions(), state); }
+    public b8 beginScrollArea(const StringView stableKey, const ScrollAreaOptions options, mut ScrollAreaState state);
 
     public b8 endScrollArea();
 
-    public b8 label(in StringView stableKey, in StringView text){ return this.label(stableKey, text, WidgetOptions()); }
-    public b8 label(in StringView stableKey, in StringView text, in WidgetOptions options){ return this.addItem(stableKey, text, WidgetKind::Label, options).has_value(); }
-    public b8 label(in StringView stableKey, in StringView text, in LabelOptions options);
+    public b8 label(const StringView stableKey, const StringView text){ return this.label(stableKey, text, WidgetOptions()); }
+    public b8 label(const StringView stableKey, const StringView text, const WidgetOptions options){ return this.addItem(stableKey, text, WidgetKind::Label, options).has_value(); }
+    public b8 label(const StringView stableKey, const StringView text, const LabelOptions options);
 
-    public b8 button(in StringView stableKey, in StringView text){ return this.button(stableKey, text, WidgetOptions()); }
-    public b8 button(in StringView stableKey, in StringView text, in WidgetOptions options);
+    public b8 button(const StringView stableKey, const StringView text){ return this.button(stableKey, text, WidgetOptions()); }
+    public b8 button(const StringView stableKey, const StringView text, const WidgetOptions options);
 
-    public b8 checkbox(in StringView stableKey, in StringView text, mut b8 checked){ return this.checkbox(stableKey, text, WidgetOptions(), checked); }
-    public b8 checkbox(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 checked);
+    public b8 checkbox(const StringView stableKey, const StringView text, mut b8 checked){ return this.checkbox(stableKey, text, WidgetOptions(), checked); }
+    public b8 checkbox(const StringView stableKey, const StringView text, const WidgetOptions options, mut b8 checked);
 
-    public b8 collapsibleHeader(in StringView stableKey, in StringView text, mut b8 expanded){ return this.collapsibleHeader(stableKey, text, CollapsibleHeaderOptions(), expanded); }
-    public b8 collapsibleHeader(in StringView stableKey, in StringView text, in CollapsibleHeaderOptions options, mut b8 expanded);
+    public b8 collapsibleHeader(const StringView stableKey, const StringView text, mut b8 expanded){ return this.collapsibleHeader(stableKey, text, CollapsibleHeaderOptions(), expanded); }
+    public b8 collapsibleHeader(const StringView stableKey, const StringView text, const CollapsibleHeaderOptions options, mut b8 expanded);
 
-    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, mut TabBarState state){ return this.tabBar(stableKey, tabs, TabBarOptions(), state); }
-    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, in TabBarOptions options, mut TabBarState state);
+    public TabBarResult tabBar(const StringView stableKey, const Span<TabBarItem> tabs, mut TabBarState state){ return this.tabBar(stableKey, tabs, TabBarOptions(), state); }
+    public TabBarResult tabBar(const StringView stableKey, const Span<TabBarItem> tabs, const TabBarOptions options, mut TabBarState state);
 
-    public b8 selectable(in StringView stableKey, in StringView text, in b8 selected){ return this.selectable(stableKey, text, selected, WidgetOptions()); }
-    public b8 selectable(in StringView stableKey, in StringView text, in b8 selected, in WidgetOptions options);
+    public b8 selectable(const StringView stableKey, const StringView text, const b8 selected){ return this.selectable(stableKey, text, selected, WidgetOptions()); }
+    public b8 selectable(const StringView stableKey, const StringView text, const b8 selected, const WidgetOptions options);
 
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state){ return this.virtualList(stableKey, source, ListOptions(), state); }
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state);
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state);
+    public ListResult virtualList(const StringView stableKey, const borrow IListDataSource source, mut ListState state){ return this.virtualList(stableKey, source, ListOptions(), state); }
+    public ListResult virtualList(const StringView stableKey, const borrow IListDataSource source, const ListOptions options, mut ListState state);
+    public ListResult virtualList(const StringView stableKey, const borrow IListDataSource source, const borrow IListRowHeightProvider rowHeights, const ListOptions options, mut ListState state);
 
-    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, mut ListResult outResult){
+    public b8 beginVirtualList(const StringView stableKey, const borrow IListDataSource source, mut ListState state, mut ListResult outResult){
         return this.beginVirtualList(stableKey, source, ListOptions(), state, outResult);
     }
-    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state, mut ListResult outResult);
-    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state, mut ListResult outResult);
-    public b8 beginVirtualListRow(in u64 index);
+    public b8 beginVirtualList(const StringView stableKey, const borrow IListDataSource source, const ListOptions options, mut ListState state, mut ListResult outResult);
+    public b8 beginVirtualList(const StringView stableKey, const borrow IListDataSource source, const borrow IListRowHeightProvider rowHeights, const ListOptions options, mut ListState state, mut ListResult outResult);
+    public b8 beginVirtualListRow(const u64 index);
     public b8 endVirtualListRow();
     public b8 endVirtualList();
 
-    public b8 beginSplitter(in StringView stableKey, mut SplitterState state){ return this.beginSplitter(stableKey, SplitterOptions(), state); }
-    public b8 beginSplitter(in StringView stableKey, in SplitterOptions options, mut SplitterState state);
+    public b8 beginSplitter(const StringView stableKey, mut SplitterState state){ return this.beginSplitter(stableKey, SplitterOptions(), state); }
+    public b8 beginSplitter(const StringView stableKey, const SplitterOptions options, mut SplitterState state);
     public b8 splitterSecondPane();
     public b8 endSplitter();
 
-    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, mut TreeState state){ return this.treeView(stableKey, source, TreeOptions(), state); }
-    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, in TreeOptions options, mut TreeState state);
+    public TreeResult treeView(const StringView stableKey, const borrow ITreeDataSource source, mut TreeState state){ return this.treeView(stableKey, source, TreeOptions(), state); }
+    public TreeResult treeView(const StringView stableKey, const borrow ITreeDataSource source, const TreeOptions options, mut TreeState state);
 
-    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, mut TableState state){ return this.dataTable(stableKey, columns, source, TableOptions(), state); }
-    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, in TableOptions options, mut TableState state);
+    public TableResult dataTable(const StringView stableKey, const Span<TableColumn> columns, const borrow ITableDataSource source, mut TableState state){ return this.dataTable(stableKey, columns, source, TableOptions(), state); }
+    public TableResult dataTable(const StringView stableKey, const Span<TableColumn> columns, const borrow ITableDataSource source, const TableOptions options, mut TableState state);
 
-    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, mut RadioGroupState state){ return this.radioGroup(stableKey, source, RadioGroupOptions(), state); }
-    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, in RadioGroupOptions options, mut RadioGroupState state);
+    public RadioGroupResult radioGroup(const StringView stableKey, const borrow IListDataSource source, mut RadioGroupState state){ return this.radioGroup(stableKey, source, RadioGroupOptions(), state); }
+    public RadioGroupResult radioGroup(const StringView stableKey, const borrow IListDataSource source, const RadioGroupOptions options, mut RadioGroupState state);
 
-    public b8 slider(in StringView stableKey, mut SliderState state){ return this.slider(stableKey, SliderOptions(), state); }
-    public b8 slider(in StringView stableKey, in SliderOptions options, mut SliderState state);
+    public b8 slider(const StringView stableKey, mut SliderState state){ return this.slider(stableKey, SliderOptions(), state); }
+    public b8 slider(const StringView stableKey, const SliderOptions options, mut SliderState state);
 
-    public b8 progress(in StringView stableKey, in f64 fraction){ return this.progress(stableKey, fraction, ProgressOptions()); }
-    public b8 progress(in StringView stableKey, in f64 fraction, in ProgressOptions options);
+    public b8 progress(const StringView stableKey, const f64 fraction){ return this.progress(stableKey, fraction, ProgressOptions()); }
+    public b8 progress(const StringView stableKey, const f64 fraction, const ProgressOptions options);
 
-    public b8 image(in StringView stableKey, in Name regionName){ return this.image(stableKey, regionName, ImageOptions()); }
-    public b8 image(in StringView stableKey, in Name regionName, in ImageOptions options);
+    public b8 image(const StringView stableKey, const Name regionName){ return this.image(stableKey, regionName, ImageOptions()); }
+    public b8 image(const StringView stableKey, const Name regionName, const ImageOptions options);
 
-    public b8 image(in StringView stableKey, in SharedImageSource source){ return this.image(stableKey, source, ImageOptions()); }
-    public b8 image(in StringView stableKey, in SharedImageSource source, in ImageOptions options);
+    public b8 image(const StringView stableKey, const SharedImageSource source){ return this.image(stableKey, source, ImageOptions()); }
+    public b8 image(const StringView stableKey, const SharedImageSource source, const ImageOptions options);
 
-    public b8 publishImageFrame(in WidgetState widget, mut ImageFrame frame);
+    public b8 publishImageFrame(const WidgetState widget, mut ImageFrame frame);
 
-    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, mut ComboState state){ return this.comboBox(stableKey, source, ComboOptions(), state); }
-    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, in ComboOptions options, mut ComboState state){ return this.declareCombo(stableKey, source, options, Optional<in SearchComboOptions>(), state); }
+    public ComboResult comboBox(const StringView stableKey, const borrow IListDataSource source, mut ComboState state){ return this.comboBox(stableKey, source, ComboOptions(), state); }
+    public ComboResult comboBox(const StringView stableKey, const borrow IListDataSource source, const ComboOptions options, mut ComboState state){ return this.declareCombo(stableKey, source, options, Optional<const SearchComboOptions>(), state); }
 
-    public SearchComboResult searchComboBox(in StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state){ return this.searchComboBox(stableKey, SearchComboOptions(), source, state); }
-    public SearchComboResult searchComboBox(in StringView stableKey, in SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state);
+    public SearchComboResult searchComboBox(const StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state){ return this.searchComboBox(stableKey, SearchComboOptions(), source, state); }
+    public SearchComboResult searchComboBox(const StringView stableKey, const SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state);
 
-    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, mut TooltipState state){ return this.tooltip(stableKey, anchorKey, text, TooltipOptions(), state); }
-    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, in TooltipOptions options, mut TooltipState state);
+    public b8 tooltip(const StringView stableKey, const StringView anchorKey, const StringView text, mut TooltipState state){ return this.tooltip(stableKey, anchorKey, text, TooltipOptions(), state); }
+    public b8 tooltip(const StringView stableKey, const StringView anchorKey, const StringView text, const TooltipOptions options, mut TooltipState state);
 
-    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, mut ContextMenuState state){ return this.contextMenu(stableKey, anchorKey, source, ContextMenuOptions(), state); }
-    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, in ContextMenuOptions options, mut ContextMenuState state);
+    public ContextMenuResult contextMenu(const StringView stableKey, const StringView anchorKey, const borrow IListDataSource source, mut ContextMenuState state){ return this.contextMenu(stableKey, anchorKey, source, ContextMenuOptions(), state); }
+    public ContextMenuResult contextMenu(const StringView stableKey, const StringView anchorKey, const borrow IListDataSource source, const ContextMenuOptions options, mut ContextMenuState state);
 
-    public b8 separator(in StringView stableKey){ return this.separator(stableKey, SeparatorOptions()); }
-    public b8 separator(in StringView stableKey, in SeparatorOptions options);
+    public b8 separator(const StringView stableKey){ return this.separator(stableKey, SeparatorOptions()); }
+    public b8 separator(const StringView stableKey, const SeparatorOptions options);
 
-    public EditBoxResult editBox(in StringView stableKey, mut EditModel model, mut EditBoxState state){ return this.editBox(stableKey, EditBoxOptions(), model, state); }
-    public EditBoxResult editBox(in StringView stableKey, in EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options, model, state); }
+    public EditBoxResult editBox(const StringView stableKey, mut EditModel model, mut EditBoxState state){ return this.editBox(stableKey, EditBoxOptions(), model, state); }
+    public EditBoxResult editBox(const StringView stableKey, const EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options, model, state); }
 
-    public EditBoxResult textArea(in StringView stableKey, mut EditModel model, mut TextAreaState state){ return this.textArea(stableKey, TextAreaOptions(), model, state); }
-    public EditBoxResult textArea(in StringView stableKey, in TextAreaOptions options, mut EditModel model, mut TextAreaState state);
+    public EditBoxResult textArea(const StringView stableKey, mut EditModel model, mut TextAreaState state){ return this.textArea(stableKey, TextAreaOptions(), model, state); }
+    public EditBoxResult textArea(const StringView stableKey, const TextAreaOptions options, mut EditModel model, mut TextAreaState state);
 
-    public NumericEditBoxResult integerEdit(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerEdit(stableKey, IntegerEditOptions(), model, state); }
-    public NumericEditBoxResult integerEdit(in StringView stableKey, in IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state);
+    public NumericEditBoxResult integerEdit(const StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerEdit(stableKey, IntegerEditOptions(), model, state); }
+    public NumericEditBoxResult integerEdit(const StringView stableKey, const IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult floatEdit(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatEdit(stableKey, FloatEditOptions(), model, state); }
-    public NumericEditBoxResult floatEdit(in StringView stableKey, in FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state);
+    public NumericEditBoxResult floatEdit(const StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatEdit(stableKey, FloatEditOptions(), model, state); }
+    public NumericEditBoxResult floatEdit(const StringView stableKey, const FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult integerSpinBox(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerSpinBox(stableKey, IntegerSpinBoxOptions(), model, state); }
-    public NumericEditBoxResult integerSpinBox(in StringView stableKey, in IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state);
+    public NumericEditBoxResult integerSpinBox(const StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerSpinBox(stableKey, IntegerSpinBoxOptions(), model, state); }
+    public NumericEditBoxResult integerSpinBox(const StringView stableKey, const IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult floatSpinBox(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatSpinBox(stableKey, FloatSpinBoxOptions(), model, state); }
-    public NumericEditBoxResult floatSpinBox(in StringView stableKey, in FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state);
+    public NumericEditBoxResult floatSpinBox(const StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatSpinBox(stableKey, FloatSpinBoxOptions(), model, state); }
+    public NumericEditBoxResult floatSpinBox(const StringView stableKey, const FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state);
 
     public b8 balanced()const{ return !this.declarationBlocked() && !this.m_scope.value().m_panelActive && !this.m_scope.value().m_windowActive && !this.m_scope.value().m_popupState.has_value(); }
 
     public void reset();
 
-    public in InputRouter input()const{ return this.m_context.input(); }
+    public const InputRouter input()const{ return this.m_context.input(); }
 
     public b8 failed()const{ return this.m_context.failed(); }
 
-    public void setSkin(in borrow UiSkin skin);
+    public void setSkin(const borrow UiSkin skin);
 
-    public b8 setTextShaping(in u32 scriptTag, in StringView language, in TextDirection direction);
-    public b8 setTextDirection(in TextDirection direction);
+    public b8 setTextShaping(const u32 scriptTag, const StringView language, const TextDirection direction);
+    public b8 setTextDirection(const TextDirection direction);
     public TextDirection textDirection()const{ return this.m_textDirection; }
-    public b8 setTextBidiMode(in TextBidiMode mode);
+    public b8 setTextBidiMode(const TextBidiMode mode);
     public TextBidiMode textBidiMode()const{ return this.m_textBidiMode; }
 
     public mut WidgetStyle style(){
@@ -507,28 +507,28 @@ class Builder : NoCopy{
         return this.m_dockSpaceStyle;
     }
 
-    public void setDeltaSeconds(in f32 delta){
+    public void setDeltaSeconds(const f32 delta){
         if(this.declarationBlocked())
             this.m_context.fail();
         else
             this.m_deltaSeconds = delta;
     }
 
-    public void setPointerBusy(in b8 busy){
+    public void setPointerBusy(const b8 busy){
         if(this.declarationBlocked())
             this.m_context.fail();
         else
             this.m_pointerBusy = busy;
     }
 
-    public void setFrameCursor(in PointerCursor cursor){
+    public void setFrameCursor(const PointerCursor cursor){
         if(this.declarationBlocked())
             this.m_context.fail();
         else
             this.m_context.setFrameCursor(cursor);
     }
 
-    public void setNextCursor(in PointerCursor cursor){
+    public void setNextCursor(const PointerCursor cursor){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -539,15 +539,15 @@ class Builder : NoCopy{
         }
     }
 
-    public b8 beginFocusScope(in StringView stableKey){
+    public b8 beginFocusScope(const StringView stableKey){
         return this.beginFocusScope(stableKey, false);
     }
 
-    public b8 beginFocusScope(in StringView stableKey, in b8 trapDirectional);
+    public b8 beginFocusScope(const StringView stableKey, const b8 trapDirectional);
 
     public b8 endFocusScope();
 
-    public void setNextFocusNeighbors(in WidgetId up, in WidgetId down, in WidgetId left, in WidgetId right){
+    public void setNextFocusNeighbors(const WidgetId up, const WidgetId down, const WidgetId left, const WidgetId right){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -559,7 +559,7 @@ class Builder : NoCopy{
         this.m_hasPendingFocusNeighbors = true;
     }
 
-    public void setNextAccessibleLabel(in StringView label){
+    public void setNextAccessibleLabel(const StringView label){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -568,7 +568,7 @@ class Builder : NoCopy{
         this.m_pendingAccessibleOverride.hasLabel = true;
     }
 
-    public void setNextAccessibleDescription(in StringView description){
+    public void setNextAccessibleDescription(const StringView description){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -577,7 +577,7 @@ class Builder : NoCopy{
         this.m_pendingAccessibleOverride.hasDescription = true;
     }
 
-    public void setNextAccessibleRole(in AccessibilityRole role){
+    public void setNextAccessibleRole(const AccessibilityRole role){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -588,7 +588,7 @@ class Builder : NoCopy{
         }
     }
 
-    public void setNextAccessibleLiveMode(in AccessibilityLiveMode mode){
+    public void setNextAccessibleLiveMode(const AccessibilityLiveMode mode){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return;
@@ -599,11 +599,11 @@ class Builder : NoCopy{
         }
     }
 
-    public b8 announce(in StringView text){
+    public b8 announce(const StringView text){
         return this.announce(text, AccessibilityLiveMode::Polite);
     }
 
-    public b8 announce(in StringView text, in AccessibilityLiveMode liveMode){
+    public b8 announce(const StringView text, const AccessibilityLiveMode liveMode){
         if(this.declarationBlocked()){
             this.m_context.fail();
             return false;
@@ -611,7 +611,7 @@ class Builder : NoCopy{
         return this.m_context.announce(text, liveMode);
     }
 
-    public in WindowMetrics windowMetrics()const{ return this.m_scope.value().m_window.metrics; }
+    public const WindowMetrics windowMetrics()const{ return this.m_scope.value().m_window.metrics; }
 
     private b8 declarationBlocked()const{ return this.m_finalizing || this.m_declaring; }
 
@@ -619,7 +619,7 @@ class Builder : NoCopy{
 
     private b8 itemDeclarationBlocked()const{ return this.panelDeclarationBlocked() || this.m_scope.value().m_items.size() >= s_LayoutMaxNodes; }
 
-    private ShapeRequest textShapeRequest(in StringView text, in f32 fontSize)const{
+    private ShapeRequest textShapeRequest(const StringView text, const f32 fontSize)const{
         ShapeRequest request;
         request.text = text;
         request.language = StringView(this.m_textLanguage);
@@ -631,30 +631,30 @@ class Builder : NoCopy{
         return request;
     }
 
-    private b8 finishRootScope(in b8 painted);
+    private b8 finishRootScope(const b8 painted);
 
-    private b8 beginContainer(in StringView stableKey, in LayoutDirection direction, in ContainerOptions options);
+    private b8 beginContainer(const StringView stableKey, const LayoutDirection direction, const ContainerOptions options);
 
-    private Expected<mut BuilderItem> addItem(in StringView stableKey, in StringView text, in WidgetKind kind, in WidgetOptions options);
+    private Expected<mut BuilderItem> addItem(const StringView stableKey, const StringView text, const WidgetKind kind, const WidgetOptions options);
 
     private Expected<u32> addTextItemInternal(
-        in StringView stableKey,
-        in StringView text,
-        in WidgetKind kind,
-        in WidgetOptions options,
-        in TextAlignment alignment,
-        in TextWrapMode wrapMode,
-        in f32 maxWidth,
-        in b8 ellipsis
+        const StringView stableKey,
+        const StringView text,
+        const WidgetKind kind,
+        const WidgetOptions options,
+        const TextAlignment alignment,
+        const TextWrapMode wrapMode,
+        const f32 maxWidth,
+        const b8 ellipsis
     );
 
-    private Expected<CachedMeasuredText> resolveEllipsisLabel(in TextLayout layout, in f32 maxWidth);
+    private Expected<CachedMeasuredText> resolveEllipsisLabel(const TextLayout layout, const f32 maxWidth);
 
-    private b8 paintLabel(in BuilderItem item, in LayoutBox box);
+    private b8 paintLabel(const BuilderItem item, const LayoutBox box);
 
-    private b8 addItemNode(in LayoutNodeDesc description, mut BuilderItem item);
+    private b8 addItemNode(const LayoutNodeDesc description, mut BuilderItem item);
 
-    private Optional<in UiSkinRegion> region(in Name preferred, in Name fallback)const;
+    private Optional<const UiSkinRegion> region(const Name preferred, const Name fallback)const;
 
     private void invalidateStyleMetricsCache(){
         this.m_metricsCacheSkinVersion = 0u;
@@ -696,129 +696,129 @@ class Builder : NoCopy{
 
     private BuilderItem makeItem();
 
-    private b8 emitAccessibleNode(in WidgetState state, in AccessibilityRole role, in Rect bounds, in StringView name, in StringView valueText, in u32 stateBits, in u32 actionBits);
+    private b8 emitAccessibleNode(const WidgetState state, const AccessibilityRole role, const Rect bounds, const StringView name, const StringView valueText, const u32 stateBits, const u32 actionBits);
 
-    private void emitTextInputAccessibleNode(in BuilderItem item, in LayoutBox box, in Rect clip, in BuilderEditBoxFrame editFrame, in EditBoxView view, in AccessibilityRole role, in u32 extraStateBits);
+    private void emitTextInputAccessibleNode(const BuilderItem item, const LayoutBox box, const Rect clip, const BuilderEditBoxFrame editFrame, const EditBoxView view, const AccessibilityRole role, const u32 extraStateBits);
 
-    private b8 emitAccessibleRangeNode(in WidgetState state, in AccessibilityRole role, in Rect bounds, in StringView name, in StringView valueText, in f64 value, in f64 minValue, in f64 maxValue, in f64 stepValue, in u32 stateBits, in u32 actionBits);
+    private b8 emitAccessibleRangeNode(const WidgetState state, const AccessibilityRole role, const Rect bounds, const StringView name, const StringView valueText, const f64 value, const f64 minValue, const f64 maxValue, const f64 stepValue, const u32 stateBits, const u32 actionBits);
 
-    private b8 emitAccessiblePartNode(in WidgetId id, in WidgetId parentId, in AccessibilityRole role, in Rect bounds, in StringView name, in u32 stateBits, in u32 actionBits, in i32 positionInSet, in i32 setSize, in i32 level);
+    private b8 emitAccessiblePartNode(const WidgetId id, const WidgetId parentId, const AccessibilityRole role, const Rect bounds, const StringView name, const u32 stateBits, const u32 actionBits, const i32 positionInSet, const i32 setSize, const i32 level);
 
-    private b8 paintItem(in BuilderItem item, in LayoutBox box);
+    private b8 paintItem(const BuilderItem item, const LayoutBox box);
 
-    private EditBoxResult declareEditBox(in StringView stableKey, in EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options,
+    private EditBoxResult declareEditBox(const StringView stableKey, const EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options,
         Optional<mut IEditActionSink>(), Optional<mut BuilderIntegerEditFrame>(), Optional<mut BuilderFloatEditFrame>(), model, state); }
     private EditBoxResult declareEditBox(
-        in StringView stableKey,
-        in EditBoxOptions options,
-        in Optional<mut IEditActionSink> actions,
-        in Optional<mut BuilderIntegerEditFrame> integerFrame,
-        in Optional<mut BuilderFloatEditFrame> floatFrame,
+        const StringView stableKey,
+        const EditBoxOptions options,
+        const Optional<mut IEditActionSink> actions,
+        const Optional<mut BuilderIntegerEditFrame> integerFrame,
+        const Optional<mut BuilderFloatEditFrame> floatFrame,
         mut EditModel model,
         mut EditBoxState state
     );
 
-    private b8 paintTextArea(in BuilderItem item, in LayoutBox box);
+    private b8 paintTextArea(const BuilderItem item, const LayoutBox box);
 
-    private b8 textAreaAvailable(in EditModel model, in TextAreaState state);
+    private b8 textAreaAvailable(const EditModel model, const TextAreaState state);
     private void snapshotTextArea(mut BuilderTextAreaFrame frame);
-    private b8 applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFrame frame, in ControlToken token);
-    private b8 paintTextAreaScrollbars(in BuilderItem item, in ScrollViewportPlacement placement, in Rect clip, in ControlToken token);
-    private b8 applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions options, mut ScrollAreaState state);
-    private b8 paintScrollAreaBegin(in BuilderItem item, in LayoutBox box);
-    private b8 paintScrollAreaEnd(in BuilderItem item, in LayoutBox box);
-    private b8 paintScrollbarsForHost(in WidgetState owner, in ScrollbarStyle scrollbarStyle, in ScrollViewportPlacement placement, in Rect clip, in ControlToken token, in b8 enabled);
-    private b8 paintScrollbarAxisForHost(in WidgetState owner, in ScrollbarPlacement bar, in Rect clip, in ControlToken token, in b8 horizontal, in u32 beforeAction, in u32 afterAction, in StringView beforeKey, in StringView afterKey, in StringView thumbKey);
-    private b8 paintTabBar(in BuilderItem item, in LayoutBox box);
+    private b8 applyTextAreaScrollInput(const BuilderItem item, const BuilderTextAreaFrame frame, const ControlToken token);
+    private b8 paintTextAreaScrollbars(const BuilderItem item, const ScrollViewportPlacement placement, const Rect clip, const ControlToken token);
+    private b8 applyScrollAreaInput(const WidgetState widget, const ScrollAreaOptions options, mut ScrollAreaState state);
+    private b8 paintScrollAreaBegin(const BuilderItem item, const LayoutBox box);
+    private b8 paintScrollAreaEnd(const BuilderItem item, const LayoutBox box);
+    private b8 paintScrollbarsForHost(const WidgetState owner, const ScrollbarStyle scrollbarStyle, const ScrollViewportPlacement placement, const Rect clip, const ControlToken token, const b8 enabled);
+    private b8 paintScrollbarAxisForHost(const WidgetState owner, const ScrollbarPlacement bar, const Rect clip, const ControlToken token, const b8 horizontal, const u32 beforeAction, const u32 afterAction, const StringView beforeKey, const StringView afterKey, const StringView thumbKey);
+    private b8 paintTabBar(const BuilderItem item, const LayoutBox box);
 
-    private b8 textAreaMatches(in BuilderTextAreaFrame frame)const;
+    private b8 textAreaMatches(const BuilderTextAreaFrame frame)const;
 
-    private b8 numericEditMatches(in BuilderItem item)const;
+    private b8 numericEditMatches(const BuilderItem item)const;
 
-    private b8 numericStateAvailable(in EditBoxState state)const;
+    private b8 numericStateAvailable(const EditBoxState state)const;
 
     private Point loadEditMinimumSize();
 
     private Insets loadEditPadding();
 
-    private b8 prepareEditBox(in EditBoxResult result, mut EditModel model, mut EditBoxState state, mut BuilderItem item, mut BuilderEditBoxFrame editFrame);
+    private b8 prepareEditBox(const EditBoxResult result, mut EditModel model, mut EditBoxState state, mut BuilderItem item, mut BuilderEditBoxFrame editFrame);
 
     private b8 prepareEditBox(
-        in EditBoxResult result,
-        in TextWrapMode wrapMode,
-        in f32 wrapWidth,
-        in u32 tabStopSpaces,
-        in b8 preserveWrapSpaces,
+        const EditBoxResult result,
+        const TextWrapMode wrapMode,
+        const f32 wrapWidth,
+        const u32 tabStopSpaces,
+        const b8 preserveWrapSpaces,
         mut EditModel model,
         mut EditBoxState state,
         mut BuilderItem item,
         mut BuilderEditBoxFrame editFrame
     );
 
-    private b8 paintEditBox(in BuilderItem item, in LayoutBox box){ return this.paintEditBox(item, box, Optional<in HitTarget>()); }
-    private b8 paintEditBox(in BuilderItem item, in LayoutBox box, in Optional<in HitTarget> navigation);
+    private b8 paintEditBox(const BuilderItem item, const LayoutBox box){ return this.paintEditBox(item, box, Optional<const HitTarget>()); }
+    private b8 paintEditBox(const BuilderItem item, const LayoutBox box, const Optional<const HitTarget> navigation);
 
-    private b8 paintSelectable(in BuilderItem item, in LayoutBox box);
+    private b8 paintSelectable(const BuilderItem item, const LayoutBox box);
 
-    private Optional<in UiSkinRegion> declareVirtualListPreamble(
-        in StringView stableKey,
-        in borrow IListDataSource source,
-        in Optional<in IListRowHeightProvider> rowHeights,
-        in ListOptions options,
-        in b8 checkScopeDepth,
+    private Optional<const UiSkinRegion> declareVirtualListPreamble(
+        const StringView stableKey,
+        const borrow IListDataSource source,
+        const Optional<const IListRowHeightProvider> rowHeights,
+        const ListOptions options,
+        const b8 checkScopeDepth,
         mut ListState state,
         mut WidgetState outWidget,
         mut BuilderListFrame outFrame,
         mut ListResult outResult
     );
     private ListResult declareVirtualList(
-        in StringView stableKey,
-        in borrow IListDataSource source,
-        in Optional<in IListRowHeightProvider> rowHeights,
-        in ListOptions options,
+        const StringView stableKey,
+        const borrow IListDataSource source,
+        const Optional<const IListRowHeightProvider> rowHeights,
+        const ListOptions options,
         mut ListState state
     );
     private b8 beginVirtualListInternal(
-        in StringView stableKey,
-        in borrow IListDataSource source,
-        in Optional<in IListRowHeightProvider> rowHeights,
-        in ListOptions options,
+        const StringView stableKey,
+        const borrow IListDataSource source,
+        const Optional<const IListRowHeightProvider> rowHeights,
+        const ListOptions options,
         mut ListState state,
         mut ListResult outResult
     );
     private b8 prepareListMetrics(mut BuilderListFrame frame);
-    private b8 paintListRows(in BuilderItem item, in BuilderListFrame frame, in ScrollPlacement placement, in Span<f64> rowOffsets);
-    private b8 paintScrollbarsAndTargets(in WidgetState widget, in b8 enabled, in ControlToken token, in ListStyle style, in ScrollViewportPlacement scrollbars, in Rect clip);
-    private b8 paintListScrollbarsAndTargets(in BuilderItem item, in BuilderListFrame frame, in ScrollViewportPlacement scrollbars, in Rect clip);
+    private b8 paintListRows(const BuilderItem item, const BuilderListFrame frame, const ScrollPlacement placement, const Span<f64> rowOffsets);
+    private b8 paintScrollbarsAndTargets(const WidgetState widget, const b8 enabled, const ControlToken token, const ListStyle style, const ScrollViewportPlacement scrollbars, const Rect clip);
+    private b8 paintListScrollbarsAndTargets(const BuilderItem item, const BuilderListFrame frame, const ScrollViewportPlacement scrollbars, const Rect clip);
 
-    private Optional<in UiSkinRegion> prepareListFrame(
-        in borrow IListDataSource source,
-        in Optional<in IListRowHeightProvider> rowHeights,
-        in ListOptions options,
-        in ControlToken token,
-        in u64 rowCount,
-        in b8 focusOnCommit,
-        in WidgetId commandFocus,
+    private Optional<const UiSkinRegion> prepareListFrame(
+        const borrow IListDataSource source,
+        const Optional<const IListRowHeightProvider> rowHeights,
+        const ListOptions options,
+        const ControlToken token,
+        const u64 rowCount,
+        const b8 focusOnCommit,
+        const WidgetId commandFocus,
         mut ListState state,
         mut BuilderListFrame outFrame
     );
 
-    private Optional<in UiSkinRegion> prepareListFrame(in borrow IListDataSource source, in ListOptions options, in ControlToken token, in u64 rowCount, in b8 focusOnCommit, in WidgetId commandFocus, mut ListState state, mut BuilderListFrame outFrame){
-        return this.prepareListFrame(source, Optional<in IListRowHeightProvider>(), options, token, rowCount, focusOnCommit, commandFocus, state, outFrame);
+    private Optional<const UiSkinRegion> prepareListFrame(const borrow IListDataSource source, const ListOptions options, const ControlToken token, const u64 rowCount, const b8 focusOnCommit, const WidgetId commandFocus, mut ListState state, mut BuilderListFrame outFrame){
+        return this.prepareListFrame(source, Optional<const IListRowHeightProvider>(), options, token, rowCount, focusOnCommit, commandFocus, state, outFrame);
     }
 
-    private b8 paintList(in BuilderItem item, in LayoutBox box);
-    private b8 paintVirtualListBegin(in BuilderItem item, in LayoutBox box);
-    private b8 paintVirtualListRow(in BuilderItem item, in LayoutBox box);
-    private b8 paintVirtualListEnd(in BuilderItem item, in LayoutBox box);
-    private b8 paintSplitterHandle(in BuilderItem item, in LayoutBox box);
-    private b8 pushSpinBoxScope(in StringView stableKey, in LayoutSize width, in LayoutSize height, in LayoutItemOptions layoutOptions, mut u32 outContainerNode);
-    private b8 appendSpinBoxStepButtons(in u32 containerNode, in f32 buttonWidth, mut u32 outDecNode, mut u32 outIncNode);
+    private b8 paintList(const BuilderItem item, const LayoutBox box);
+    private b8 paintVirtualListBegin(const BuilderItem item, const LayoutBox box);
+    private b8 paintVirtualListRow(const BuilderItem item, const LayoutBox box);
+    private b8 paintVirtualListEnd(const BuilderItem item, const LayoutBox box);
+    private b8 paintSplitterHandle(const BuilderItem item, const LayoutBox box);
+    private b8 pushSpinBoxScope(const StringView stableKey, const LayoutSize width, const LayoutSize height, const LayoutItemOptions layoutOptions, mut u32 outContainerNode);
+    private b8 appendSpinBoxStepButtons(const u32 containerNode, const f32 buttonWidth, mut u32 outDecNode, mut u32 outIncNode);
     private void popSpinBoxScope();
     private b8 prepareSpinBoxDeclaration(
-        in StringView stableKey,
-        in b8 validOptions,
-        in u64 instanceGeneration,
+        const StringView stableKey,
+        const b8 validOptions,
+        const u64 instanceGeneration,
         mut NumericEditBoxResult outResult,
         mut WidgetState outWidget,
         mut ControlToken outToken,
@@ -826,100 +826,100 @@ class Builder : NoCopy{
         mut WidgetId outIncId
     );
     private b8 beginSpinBoxContainer(
-        in StringView stableKey,
-        in WidgetState widget,
-        in u32 spinBoxIndex,
-        in LayoutSize width,
-        in LayoutSize height,
-        in LayoutItemOptions layoutOptions,
-        in b8 canStep,
-        in b8 enabled,
+        const StringView stableKey,
+        const WidgetState widget,
+        const u32 spinBoxIndex,
+        const LayoutSize width,
+        const LayoutSize height,
+        const LayoutItemOptions layoutOptions,
+        const b8 canStep,
+        const b8 enabled,
         mut u32 outContainerNode,
         mut usize outItemsBefore,
         mut u32 outBeginStyleIndex
     );
     private b8 finishSpinBoxContainer(
-        in u32 containerNode,
-        in usize itemsBefore,
-        in f32 buttonWidth,
-        in WidgetState widget,
-        in u32 spinBoxIndex,
-        in u32 beginStyleIndex,
-        in b8 enabled,
-        in NumericEditResult spinNumeric,
+        const u32 containerNode,
+        const usize itemsBefore,
+        const f32 buttonWidth,
+        const WidgetState widget,
+        const u32 spinBoxIndex,
+        const u32 beginStyleIndex,
+        const b8 enabled,
+        const NumericEditResult spinNumeric,
         mut BuilderSpinBoxFrame ioFrame,
         mut NumericEditBoxResult inOutResult
     );
-    private b8 paintSpinBoxBegin(in BuilderItem item, in LayoutBox box);
-    private b8 paintSpinBoxEnd(in BuilderItem item, in LayoutBox box);
-    private b8 paintTreeView(in BuilderItem item, in LayoutBox box);
-    private b8 paintDataTable(in BuilderItem item, in LayoutBox box);
-    private b8 popupStateTokenMatches(in u64 currentToken, in u64 expectedToken)const{ return currentToken == expectedToken && this.popupAncestorsVisible(); }
-    private b8 treeStateMatches(in BuilderTreeFrame frame)const{ return this.m_scope.value().treeStateMatches(this.m_context, frame); }
-    private b8 treeMatches(in BuilderTreeFrame frame)const{ return this.m_scope.value().treeMatches(this.m_context, frame); }
-    private b8 tableStateMatches(in BuilderTableFrame frame)const{ return this.m_scope.value().tableStateMatches(this.m_context, frame); }
-    private b8 tableMatches(in BuilderTableFrame frame)const{ return this.m_scope.value().tableMatches(this.m_context, frame); }
+    private b8 paintSpinBoxBegin(const BuilderItem item, const LayoutBox box);
+    private b8 paintSpinBoxEnd(const BuilderItem item, const LayoutBox box);
+    private b8 paintTreeView(const BuilderItem item, const LayoutBox box);
+    private b8 paintDataTable(const BuilderItem item, const LayoutBox box);
+    private b8 popupStateTokenMatches(const u64 currentToken, const u64 expectedToken)const{ return currentToken == expectedToken && this.popupAncestorsVisible(); }
+    private b8 treeStateMatches(const BuilderTreeFrame frame)const{ return this.m_scope.value().treeStateMatches(this.m_context, frame); }
+    private b8 treeMatches(const BuilderTreeFrame frame)const{ return this.m_scope.value().treeMatches(this.m_context, frame); }
+    private b8 tableStateMatches(const BuilderTableFrame frame)const{ return this.m_scope.value().tableStateMatches(this.m_context, frame); }
+    private b8 tableMatches(const BuilderTableFrame frame)const{ return this.m_scope.value().tableMatches(this.m_context, frame); }
 
-    private b8 paintRadioGroup(in BuilderItem item, in LayoutBox box);
+    private b8 paintRadioGroup(const BuilderItem item, const LayoutBox box);
 
-    private b8 radioGroupStateMatches(in RadioGroupFrame frame)const{ return this.popupAncestorsVisible() && frame.m_state.matches(frame.m_snapshot); }
+    private b8 radioGroupStateMatches(const RadioGroupFrame frame)const{ return this.popupAncestorsVisible() && frame.m_state.matches(frame.m_snapshot); }
 
-    private b8 radioGroupMatches(in RadioGroupFrame frame)const;
+    private b8 radioGroupMatches(const RadioGroupFrame frame)const;
 
     private b8 prepareRadioGroup(mut RadioGroupFrame frame);
 
     private b8 prepareSlider(mut SliderFrame frame);
 
-    private b8 paintSlider(in BuilderItem item, in LayoutBox box);
+    private b8 paintSlider(const BuilderItem item, const LayoutBox box);
 
-    private b8 paintProgress(in BuilderItem item, in LayoutBox box);
+    private b8 paintProgress(const BuilderItem item, const LayoutBox box);
 
-    private b8 paintImage(in BuilderItem item, in LayoutBox box);
+    private b8 paintImage(const BuilderItem item, const LayoutBox box);
 
-    private b8 finishClipPaint(in BuilderItem item, in Rect bounds, in Rect clip, in b8 painted);
+    private b8 finishClipPaint(const BuilderItem item, const Rect bounds, const Rect clip, const b8 painted);
 
-    private b8 applySliderInput(mut SliderFrame frame, in SliderPlacement placement, in b8 interactive);
+    private b8 applySliderInput(mut SliderFrame frame, const SliderPlacement placement, const b8 interactive);
 
-    private b8 sliderMatches(in SliderFrame frame)const{ return this.popupAncestorsVisible() && frame.m_state.matches(frame.m_snapshot); }
+    private b8 sliderMatches(const SliderFrame frame)const{ return this.popupAncestorsVisible() && frame.m_state.matches(frame.m_snapshot); }
 
-    private void publishSliderResults(in b8 valid);
+    private void publishSliderResults(const b8 valid);
 
     private ComboResult declareCombo(
-        in StringView stableKey,
-        in borrow IListDataSource source,
-        in ComboOptions options,
-        in Optional<in SearchComboOptions> searchOptions,
+        const StringView stableKey,
+        const borrow IListDataSource source,
+        const ComboOptions options,
+        const Optional<const SearchComboOptions> searchOptions,
         mut ComboState state
     ){ return this.declareCombo(stableKey, source, options, searchOptions, Optional<mut SearchComboState>(), Optional<mut ISearchableListDataSource>(), state); }
     private ComboResult declareCombo(
-        in StringView stableKey,
-        in borrow IListDataSource source,
-        in ComboOptions options,
-        in Optional<in SearchComboOptions> searchOptions,
-        in Optional<mut SearchComboState> search,
-        in Optional<mut ISearchableListDataSource> searchSource,
+        const StringView stableKey,
+        const borrow IListDataSource source,
+        const ComboOptions options,
+        const Optional<const SearchComboOptions> searchOptions,
+        const Optional<mut SearchComboState> search,
+        const Optional<mut ISearchableListDataSource> searchSource,
         mut ComboState state
     );
 
-    private b8 paintCombo(in BuilderItem item, in LayoutBox box);
+    private b8 paintCombo(const BuilderItem item, const LayoutBox box);
 
     private b8 paintCombos();
 
     private b8 paintComboPopup(mut BuilderComboFrame frame);
-    private b8 applyComboInput(in WidgetState field, mut BuilderComboFrame frame, mut ComboResult result);
+    private b8 applyComboInput(const WidgetState field, mut BuilderComboFrame frame, mut ComboResult result);
     private b8 applyComboListInput(mut BuilderComboFrame frame, mut ComboResult result);
-    private b8 prepareComboSearch(in WidgetState field, mut BuilderComboFrame frame);
+    private b8 prepareComboSearch(const WidgetState field, mut BuilderComboFrame frame);
     private void snapshotComboQuery(mut BuilderComboFrame frame);
     private b8 paintComboQuery(mut BuilderComboFrame frame, mut LayoutBox content);
 
-    private b8 comboStateMatches(in BuilderComboFrame frame)const;
+    private b8 comboStateMatches(const BuilderComboFrame frame)const;
 
-    private b8 comboMatches(in BuilderComboFrame frame)const;
+    private b8 comboMatches(const BuilderComboFrame frame)const;
 
-    private Expected<usize> annotationAnchorIndex(in StringView stableKey)const{
+    private Expected<usize> annotationAnchorIndex(const StringView stableKey)const{
         const auto id = TryMakeWidgetId(this.m_context.scopeId(), stableKey);
         if(id.has_value()){
-            in Vector<BuilderItem> items = this.m_scope.value().m_items;
+            const Vector<BuilderItem> items = this.m_scope.value().m_items;
             for(usize index = 0u; index < items.size(); ++index){
                 if(
                     items[index].state.id == id.value()
@@ -936,51 +936,51 @@ class Builder : NoCopy{
 
     private b8 paintDeferred(){ return this.paintDeferredContents() && this.validateDeferredSources() && this.validateDeferredStates(); }
 
-    private b8 menuBarMatches(in BuilderMenuBarFrame frame)const;
+    private b8 menuBarMatches(const BuilderMenuBarFrame frame)const;
     private void snapshotMenuBar(mut BuilderMenuBarFrame frame);
     private b8 applyPopupMenuListInput(
-        in WidgetState rows,
-        in ControlToken listToken,
-        in PopupToken popupToken,
-        in u32 wheelRows,
-        in borrow IListDataSource source,
-        in ListInputMatches matches,
+        const WidgetState rows,
+        const ControlToken listToken,
+        const PopupToken popupToken,
+        const u32 wheelRows,
+        const borrow IListDataSource source,
+        const ListInputMatches matches,
         mut ListState listState,
         mut b8 outActivated,
         mut u64 outActivatedKey
     );
     private b8 paintPopupListOverlay(
-        in WidgetState popupWidget,
-        in WidgetState rowsWidget,
-        in u32 listIndex,
-        in b8 enabled,
-        in PopupToken popupToken,
-        in PopupToken parentToken,
-        in PopupOptions options,
-        in PopupStyle popupStyle,
-        in UiSkinRegion background,
-        in b8 emitMenuAccessibleNode,
-        in ListInputMatches checkMatches,
+        const WidgetState popupWidget,
+        const WidgetState rowsWidget,
+        const u32 listIndex,
+        const b8 enabled,
+        const PopupToken popupToken,
+        const PopupToken parentToken,
+        const PopupOptions options,
+        const PopupStyle popupStyle,
+        const UiSkinRegion background,
+        const b8 emitMenuAccessibleNode,
+        const ListInputMatches checkMatches,
         mut PopupPlacement outPlacement
     );
     private b8 applyMenuBarListInput(mut BuilderMenuBarFrame frame, mut MenuBarResult result);
-    private b8 paintMenuBar(in BuilderItem item, in LayoutBox box);
+    private b8 paintMenuBar(const BuilderItem item, const LayoutBox box);
     private b8 paintMenuBars();
     private b8 paintMenuBarPopup(mut BuilderMenuBarFrame frame);
 
     private b8 paintToasts();
 
-    private b8 paintColorPicker(in BuilderItem item, in LayoutBox box);
+    private b8 paintColorPicker(const BuilderItem item, const LayoutBox box);
 
     private b8 paintDragDrops();
 
-    private b8 paintHyperlink(in BuilderItem item, in LayoutBox box);
-    private b8 paintRichText(in BuilderItem item, in LayoutBox box);
+    private b8 paintHyperlink(const BuilderItem item, const LayoutBox box);
+    private b8 paintRichText(const BuilderItem item, const LayoutBox box);
 
-    private b8 paintPlot(in BuilderItem item, in LayoutBox box);
-    private b8 paintCanvas(in BuilderItem item, in LayoutBox box);
+    private b8 paintPlot(const BuilderItem item, const LayoutBox box);
+    private b8 paintCanvas(const BuilderItem item, const LayoutBox box);
 
-    private b8 paintDockSpace(in BuilderItem item, in LayoutBox box);
+    private b8 paintDockSpace(const BuilderItem item, const LayoutBox box);
     private b8 paintDockSpaceOverlays();
 
     private b8 paintDeferredContents(){
@@ -999,9 +999,9 @@ class Builder : NoCopy{
 
     private void releaseDeferredLoans();
 
-    private b8 listStateMatches(in BuilderListFrame frame)const{ return this.m_scope.value().listStateMatches(this.m_context, frame); }
+    private b8 listStateMatches(const BuilderListFrame frame)const{ return this.m_scope.value().listStateMatches(this.m_context, frame); }
 
-    private b8 listMatches(in BuilderListFrame frame)const{ return this.m_scope.value().listMatches(this.m_context, frame); }
+    private b8 listMatches(const BuilderListFrame frame)const{ return this.m_scope.value().listMatches(this.m_context, frame); }
 
     private b8 paintTooltips();
 
@@ -1010,9 +1010,9 @@ class Builder : NoCopy{
     private void snapshotContextMenu(mut BuilderContextMenuFrame frame);
     private b8 paintContextMenuPopup(mut BuilderContextMenuFrame frame);
 
-    private b8 contextMenuStateMatches(in BuilderContextMenuFrame frame)const;
+    private b8 contextMenuStateMatches(const BuilderContextMenuFrame frame)const;
 
-    private b8 contextMenuMatches(in BuilderContextMenuFrame frame)const;
+    private b8 contextMenuMatches(const BuilderContextMenuFrame frame)const;
 
     private b8 paintContextMenus();
 
@@ -1020,19 +1020,19 @@ class Builder : NoCopy{
 
     private b8 synchronizePopup();
 
-    private b8 popupFrameVisible(in BuilderScopeFrame frame)const{ return frame.popupVisible(); }
+    private b8 popupFrameVisible(const BuilderScopeFrame frame)const{ return frame.popupVisible(); }
 
     private b8 popupAncestorsVisible()const{ return this.m_scope.value().popupAncestorsVisible(this.m_context); }
 
     private b8 finishPopupFamily();
 
-    private in BuilderScopeFrame readPopupFrameAt(in usize index)const{
+    private const BuilderScopeFrame readPopupFrameAt(const usize index)const{
         if(index == 0u)
             return this.m_scopeFrame;
         return this.m_popupFrames[index - 1u].read();
     }
 
-    private mut BuilderScopeFrame popupFrameAt(in usize index){
+    private mut BuilderScopeFrame popupFrameAt(const usize index){
         if(index == 0u)
             return this.m_scopeFrame;
         return this.m_popupFrames[index - 1u].value();
@@ -1044,39 +1044,39 @@ class Builder : NoCopy{
 
     private void releasePopupFamily();
 
-    private b8 reserveCompoundPopup(in WidgetState widget, in PopupToken token);
+    private b8 reserveCompoundPopup(const WidgetState widget, const PopupToken token);
 
-    private Rect visibleClip(in Rect clip)const{
-        in DisplayMetrics display = this.m_paint.displayMetrics();
+    private Rect visibleClip(const Rect clip)const{
+        const DisplayMetrics display = this.m_paint.displayMetrics();
         return IntersectUiRectsBounds(Rect(0.0f, 0.0f, display.logicalWidth, display.logicalHeight), clip);
     }
 
     private b8 numericEditStampMatches(
-        in u64 modelRevision,
-        in u64 frameRevision,
-        in EditModel draft,
-        in TextAreaModelStamp draftStamp,
-        in Optional<mut EditBoxState> state,
-        in b8 focused
+        const u64 modelRevision,
+        const u64 frameRevision,
+        const EditModel draft,
+        const TextAreaModelStamp draftStamp,
+        const Optional<mut EditBoxState> state,
+        const b8 focused
     )const{
         return modelRevision == frameRevision && this.popupAncestorsVisible() && state.has_value()
             && draft.matchesStamp(draftStamp) && state.value().matchesStamp(draftStamp, focused);
     }
 
-    private b8 numericEditFrameMatches(in BuilderIntegerEditFrame frame)const{
+    private b8 numericEditFrameMatches(const BuilderIntegerEditFrame frame)const{
         if(!frame.model.has_value())
             return false;
         return this.numericEditStampMatches(frame.model.value().revision(), frame.revision, frame.model.value().draft(), frame.draftStamp, frame.state, frame.focused);
     }
 
-    private b8 numericEditFrameMatches(in BuilderFloatEditFrame frame)const{
+    private b8 numericEditFrameMatches(const BuilderFloatEditFrame frame)const{
         if(!frame.model.has_value())
             return false;
         return this.numericEditStampMatches(frame.model.value().revision(), frame.revision, frame.model.value().draft(), frame.draftStamp, frame.state, frame.focused);
     }
 
-    private b8 hasNumericEditState<Model>(in Vector<BuilderNumericEditFrame<Model>> frames, in EditBoxState state)const{
-        for(in auto frame : frames){
+    private b8 hasNumericEditState<Model>(const Vector<BuilderNumericEditFrame<Model>> frames, const EditBoxState state)const{
+        for(const auto frame : frames){
             if(frame.state.has_value() && SameAddress(frame.state.value(), state))
                 return true;
         }

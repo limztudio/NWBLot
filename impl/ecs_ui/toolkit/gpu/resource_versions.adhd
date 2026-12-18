@@ -21,7 +21,7 @@ class GpuPageVersion<TPage> : NoCopy{
     public QueueSubmissionToken m_readinessToken;
     public u64 m_lastUsedTick = 0u;
 
-    public GpuPageVersion(mut GraphicsRuntime graphics, in TPage page){
+    public GpuPageVersion(mut GraphicsRuntime graphics, const TPage page){
         this.m_graphics = graphics;
         this.m_page = page;
     }
@@ -41,7 +41,7 @@ class GpuTextureImageVersion : NoCopy{
     public u64 m_lastUsedTick = 0u;
     public b8 m_validated = false;
 
-    public GpuTextureImageVersion(mut GraphicsRuntime graphics, in SharedImageSource source){
+    public GpuTextureImageVersion(mut GraphicsRuntime graphics, const SharedImageSource source){
         this.m_graphics = graphics;
         this.m_source = source;
     }
@@ -98,7 +98,7 @@ class GpuSharedResources : NoCopy{
         this.m_pipelineCache.reset();
     }
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
-    public Optional<GraphicsPipelineHandle> findPaintPipeline(in PaintBlendMode mode)const{
+    public Optional<GraphicsPipelineHandle> findPaintPipeline(const PaintBlendMode mode)const{
         return this.m_pipelineCache.findGraphics(
             GpuShaderId(UiPaintPipeline, "vertex"),
             GpuShaderId(UiPaintPipeline, "fragment"),
@@ -106,7 +106,7 @@ class GpuSharedResources : NoCopy{
             cast<u64>(mode)
         );
     }
-    public Optional<GraphicsPipelineHandle> findOutputPipeline(in FramebufferInfo info)const{
+    public Optional<GraphicsPipelineHandle> findOutputPipeline(const FramebufferInfo info)const{
         return this.m_pipelineCache.findGraphics(
             GpuShaderId(UiOutputPipeline, "vertex"),
             GpuShaderId(UiOutputPipeline, "fragment"),
@@ -117,7 +117,7 @@ class GpuSharedResources : NoCopy{
 }
 
 
-Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersion> target, mut GpuTaskGraph graph){
+Expected<GpuTaskId> DeclareGpuTargetInitialization(const GpuVersion<GpuTargetVersion> target, mut GpuTaskGraph graph){
     GpuGraphResourceDesc colorDesc;
     colorDesc.setIdentity(s_GpuTargetInitTextureName);
     colorDesc.setMarkerLabel(s_GpuTargetInitMarkerLabel);
@@ -137,7 +137,7 @@ Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersio
     return graph.addClearTextureTask(clearTask, clear);
 }
 
-Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versions, in u32 width, in u32 height, in Name textureName, mut GraphicsRuntime graphics){
+Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(const SharedPool versions, const u32 width, const u32 height, const Name textureName, mut GraphicsRuntime graphics){
     const Expected<GpuVersion<GpuTargetVersion>> created = versions.make<GpuTargetVersion>(graphics);
     if(!created.has_value())
         return MakeUnexpected(created.error());
@@ -165,9 +165,9 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     const GpuPhysicalQueueId queue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
     if(!queue.valid())
         return MakeUnexpected(Failure());
-    in GpuVersion<GpuTargetVersion> targetRef = target;
+    const borrow GpuVersion<GpuTargetVersion> targetRef = target;
     const Expected<QueueSubmissionToken> submitted = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[in targetRef](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareGpuTargetInitialization(targetRef, graph); }, queue);
+        lambda[const targetRef](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareGpuTargetInitialization(targetRef, graph); }, queue);
     if(!submitted.has_value())
         return MakeUnexpected(submitted.error());
     target.deref().m_readinessToken = submitted.value();
@@ -184,7 +184,7 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     return target;
 }
 
-Expected<GpuVersion<GpuTargetVersion>> CreateGpuTarget(in SharedPool versions, in u32 width, in u32 height, mut GraphicsRuntime graphics){
+Expected<GpuVersion<GpuTargetVersion>> CreateGpuTarget(const SharedPool versions, const u32 width, const u32 height, mut GraphicsRuntime graphics){
     return CreateGpuTargetNamed(versions, width, height, s_GpuLayerTextureName, graphics);
 }
 

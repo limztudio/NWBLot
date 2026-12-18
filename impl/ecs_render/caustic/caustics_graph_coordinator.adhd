@@ -17,15 +17,15 @@ class CausticsGraphContext{
     public mut RendererRayTracingSystem rayTracing;
     public mut GpuTaskGraph graph;
     public GpuTaskId shadowVisibilityTask;
-    public in b8 shadowPrepared;
+    public const b8 shadowPrepared;
     public b8 allowAsyncCompute = false;
 
     public CausticsGraphContext(
         mut RendererMeshSystem mesh,
         mut RendererRayTracingSystem rayTracing,
         mut GpuTaskGraph graph,
-        in GpuTaskId shadowVisibilityTask,
-        in borrow b8 shadowPrepared
+        const GpuTaskId shadowVisibilityTask,
+        const borrow b8 shadowPrepared
     ){
         this.mesh = mesh;
         this.rayTracing = rayTracing;
@@ -52,21 +52,21 @@ class CausticsGraphCoordinator : NoCopy{
     public CausticsGraphCoordinator(){}
 
     public b8 declareDeferredSoftwareCausticsTask(
-        in CausticsGraphContext context,
-        in b8 hardwareCaustics,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in GpuGraphResourceId worldPosition,
-        in GpuGraphResourceId depth,
-        in GpuGraphResourceId causticIrradiance,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in GpuGraphResourceId opticalScene,
-        in Span<GpuGraphResourceId> softwareTraceGeometryResources,
-        in GpuGraphResourceSetId softwareTraceGeometrySet,
-        in GpuGraphResourceSetId traceMaterialSampledTextureSet,
+        const CausticsGraphContext context,
+        const b8 hardwareCaustics,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const GpuGraphResourceId worldPosition,
+        const GpuGraphResourceId depth,
+        const GpuGraphResourceId causticIrradiance,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const GpuGraphResourceId opticalScene,
+        const Span<GpuGraphResourceId> softwareTraceGeometryResources,
+        const GpuGraphResourceSetId softwareTraceGeometrySet,
+        const GpuGraphResourceSetId traceMaterialSampledTextureSet,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticPhotonTiming,

@@ -42,7 +42,7 @@ class SoftBodyRuntimeMeshEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeSoftBodyDeformSignature(in SoftBody sb, in TransformComponent xf, in u64 gpuDeformRevision, in b8 usesExternalGpu){
+u64 ComputeSoftBodyDeformSignature(const SoftBody sb, const TransformComponent xf, const u64 gpuDeformRevision, const b8 usesExternalGpu){
     usize h = HashValue(sb.particles.size());
     h = HashCombineValue(h, sb.topologyVersion);
     if(usesExternalGpu){
@@ -73,10 +73,10 @@ u64 ComputeSoftBodyDeformSignature(in SoftBody sb, in TransformComponent xf, in 
 }
 
 NwbRuntimeMeshBounds ComputeSoftBodyLocalBoundsFromWorldAabb(
-    in b8 worldSpaceBaked,
-    in TransformComponent xf,
-    in VectorSingle wMin,
-    in VectorSingle wMax
+    const b8 worldSpaceBaked,
+    const TransformComponent xf,
+    const VectorSingle wMin,
+    const VectorSingle wMax
 ){
     if(!IsFinite(wMin.xyz) || !IsFinite(wMax.xyz))
         return NwbRuntimeMeshBounds();
@@ -109,7 +109,7 @@ NwbRuntimeMeshBounds ComputeSoftBodyLocalBoundsFromWorldAabb(
     return MakeRuntimeMeshLocalBounds(minL, maxL);
 }
 
-Expected<Name> BuildSoftBodyIndexedName(in StringView prefix, in usize index){
+Expected<Name> BuildSoftBodyIndexedName(const StringView prefix, const usize index){
     CompactString text;
     if(!text.append(prefix))
         return MakeUnexpected(Failure());
@@ -136,9 +136,9 @@ void RetireSoftBodyEntryGpuResources(
 }
 
 b8 CreateSoftBodyEntryGpuResources(
-    in EntityID entity,
-    in Name baseName,
-    in SoftBodyRuntimeMeshCpuState cpu,
+    const EntityID entity,
+    const Name baseName,
+    const SoftBodyRuntimeMeshCpuState cpu,
     mut GraphicsRuntime graphics,
     mut RuntimeMeshDynamicGpuBuffers outGpu,
     mut SoftBodyDeformGpuResources outDeform
@@ -167,8 +167,8 @@ b8 CreateSoftBodyEntryGpuResources(
 }
 
 void RecreateSoftBodyEntryGpuResources(
-    in EntityID entity,
-    in Name baseName,
+    const EntityID entity,
+    const Name baseName,
     mut GraphicsRuntime graphics,
     mut RuntimeMeshRetirementQueue retiredQueue,
     mut SoftBodyRuntimeMeshEntry entry
@@ -226,7 +226,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         mut GraphicsRuntime graphics,
         mut AssetManager assetManager,
         mut IRuntimeMeshRegistry runtimeMeshRegistry,
-        in ShaderArchivePathResolver shaderPathResolver
+        const ShaderArchivePathResolver shaderPathResolver
     ){
         this.m_world = world;
         this.m_graphics = graphics;
@@ -257,7 +257,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_gpuParticleProvider = Optional<mut ISoftBodyGpuParticleProvider>(provider);
     }
 
-    public b8 validateResources(in u32 width, in u32 height, in u32 samples)override{
+    public b8 validateResources(const u32 width, const u32 height, const u32 samples)override{
         if(width == 0u || height == 0u)
             return true;
         if(!this.m_graphics.getDevice().getDescriptorHeap().isInitialized())
@@ -284,7 +284,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return ok;
     }
 
-    private b8 ensureFrameParticlesBufferCapacity(in usize requiredCount){
+    private b8 ensureFrameParticlesBufferCapacity(const usize requiredCount){
         const usize needed = Max<usize>(requiredCount, 1u);
         if(this.m_frameParticlesBuffer.valid() && this.m_frameParticlesSrv.valid() && this.m_frameParticlesCapacity >= needed)
             return true;
@@ -339,7 +339,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         RetireSoftBodyEntryGpuResources(this.m_graphics, this.m_retiredGpuBuffers, gpu, deform);
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         return Expected<void, CpuTaskAdmissionError>();
     }
 
@@ -358,11 +358,11 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return true;
     }
 
-    public b8 prepareResources(in FramebufferPtr framebuffer)override{
+    public b8 prepareResources(const FramebufferPtr framebuffer)override{
         return this.syncFrameEntities();
     }
 
-    public void render(in FramebufferPtr framebuffer)override{
+    public void render(const FramebufferPtr framebuffer)override{
         if(this.m_runtimeMeshRegistry.isUnifiedFrameGraphActive())
             return;
         if(!this.prepareFrameGraphWork() || !this.submitStandalonePendingGraph())
@@ -396,7 +396,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_frameSynced = false;
     }
 
-    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override{
         const auto found = this.m_entries.find(entity);
         if(found == this.m_entries.end()){
             if(this.hasRuntimeMeshBinding(entity))
@@ -425,10 +425,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return desc;
     }
 
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const override{
         if(!this.m_world.hasComponent<SoftBodyComponent>(entity))
             return false;
-        in SoftBodyComponent sbComp = this.m_world.getComponent<SoftBodyComponent>(entity);
+        const SoftBodyComponent sbComp = this.m_world.getComponent<SoftBodyComponent>(entity);
         return sbComp.enabled && !sbComp.softBody.particles.empty();
     }
 
@@ -441,13 +441,13 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         }
     }
 
-    private Name resolveEntityBaseName(in EntityID entity, in Name sourceMeshName)const{
+    private Name resolveEntityBaseName(const EntityID entity, const Name sourceMeshName)const{
         return ResolveRuntimeMeshEntityBaseName<SceneEntityNameComponent>(this.m_world, entity, sourceMeshName, s_SoftBodyFallbackName);
     }
 
     private b8 rebuildEntryTopologyAndGpu(
-        in EntityID entity,
-        in Name baseName,
+        const EntityID entity,
+        const Name baseName,
         mut SoftBodyRuntimeMeshEntry entry
     ){
         if(entry.cpu.emptySurface){
@@ -470,11 +470,11 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     private void queueEntityGpuDeform(
-        in EntityID entity,
-        in SoftBody sb,
-        in TransformComponent xf,
-        in b8 usesExternalGpu,
-        in SoftBodyGpuParticleSourceDesc extGpuDesc,
+        const EntityID entity,
+        const SoftBody sb,
+        const TransformComponent xf,
+        const b8 usesExternalGpu,
+        const SoftBodyGpuParticleSourceDesc extGpuDesc,
         mut SoftBodyRuntimeMeshEntry entry
     ){
         SoftBodyGpuDeformDispatchItem item;
@@ -507,7 +507,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             const usize pCount = sb.particles.size();
             this.m_frameParticlesScratch.reserve(this.m_frameParticlesScratch.size() + pCount);
             for(usize pi = 0u; pi < pCount; ++pi){
-                in SoftBodyParticle p = sb.particles[pi];
+                const SoftBodyParticle p = sb.particles[pi];
                 this.m_frameParticlesScratch.push_back(f32x4(p.position.x, p.position.y, p.position.z, p.invMass));
             }
             item.usesExternalParticles = false;
@@ -521,7 +521,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         entry.pendingDeformUpload = false;
     }
 
-    private b8 syncSingleEntity(in EntityID entity, in SoftBodyComponent sbComp){
+    private b8 syncSingleEntity(const EntityID entity, const SoftBodyComponent sbComp){
         if(!sbComp.enabled || sbComp.softBody.particles.empty()){
             const auto existingIt = this.m_entries.find(entity);
             if(existingIt != this.m_entries.end()){
@@ -533,7 +533,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
         Name sourceMeshName = s_NameNone;
         if(this.m_world.hasComponent<MeshComponent>(entity)){
-            in MeshComponent meshComp = this.m_world.getComponent<MeshComponent>(entity);
+            const MeshComponent meshComp = this.m_world.getComponent<MeshComponent>(entity);
             if(meshComp.mesh.valid())
                 sourceMeshName = meshComp.mesh.name();
         }
@@ -732,7 +732,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             this.m_lastSoftBodyStructuralVersion = sbStructVer;
         }
 
-        for(in auto row : this.m_world.view<SoftBodyComponent>()){
+        for(const auto row : this.m_world.view<SoftBodyComponent>()){
             if(!this.syncSingleEntity(Get<0>(row), Get<1>(row)))
                 return false;
         }
@@ -751,7 +751,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return false;
     }
 
-    public void confirmEntityUpload(in EntityID entity, in u64 editRevision){
+    public void confirmEntityUpload(const EntityID entity, const u64 editRevision){
         this.m_frameSynced = false;
         this.m_deformPipelinesBeginFrameDone = false;
         const auto found = this.m_entries.find(entity);
@@ -762,7 +762,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         found.value().pendingGpuDeform = false;
     }
 
-    public void notifyPendingExternalParticlesConsumed(in QueueSubmissionToken token){
+    public void notifyPendingExternalParticlesConsumed(const QueueSubmissionToken token){
         if(token.valid() && this.m_gpuParticleProvider.has_value()){
             for(usize i = 0u; i < this.m_pendingExternalParticleEntities.size(); ++i){
                 const EntityID entity = this.m_pendingExternalParticleEntities[i];
@@ -777,7 +777,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_pendingExternalParticleEntities.clear();
     }
 
-    public void completePendingGpuDeformBatch(in b8 accepted){
+    public void completePendingGpuDeformBatch(const b8 accepted){
         if(accepted){
             for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
                 it.value().pendingTopologyUpload = false;
@@ -819,7 +819,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             }
             this.m_pendingExternalParticleEntities.clear();
             for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
-                in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
+                const SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
                 if(item.usesExternalParticles && item.entity.valid())
                     this.m_pendingExternalParticleEntities.push_back(item.entity);
             }
@@ -852,7 +852,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 const EntityID entity = it.value().entity;
                 const u64 editRevision = it.value().cpu.editRevision;
                 entityHooks.setAccepted(
-                    lambda[mut this, in entity, in editRevision](in QueueSubmissionToken token) -> void{
+                    lambda[mut this, const entity, const editRevision](const QueueSubmissionToken token) -> void{
                         if(token.valid())
                             this.confirmEntityUpload(entity, editRevision);
                     });
@@ -899,17 +899,17 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         Vector<QueueSubmissionToken> importedTokens;
         Vector<GpuExternalCompletionId> importedCompletions;
         for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
-            in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
+            const SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
             if(!ImportSoftBodyDeformBuffers(item, graph))
                 return MakeUnexpected(Failure());
             if(!item.usesExternalParticles)
                 continue;
-            in QueueSubmissionToken tok = item.externalReadyToken;
+            const QueueSubmissionToken tok = item.externalReadyToken;
             if(tok.valid() && (!tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen))
                 return MakeUnexpected(Failure());
             GpuExternalCompletionId availability;
             for(usize ti = 0u; ti < importedTokens.size(); ++ti){
-                in QueueSubmissionToken prev = importedTokens[ti];
+                const QueueSubmissionToken prev = importedTokens[ti];
                 if(
                     prev.deviceGeneration == tok.deviceGeneration
                     && prev.physicalQueueIndex == tok.physicalQueueIndex
@@ -959,7 +959,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         GpuGraphComputePass posPass(posDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         GpuGraphComputeBatch positions(posPass);
         Vector<SoftBodyParticleUploadRange> uploads;
-        for(in SoftBodyGpuDeformDispatchItem item : this.m_pendingDeformItems){
+        for(const SoftBodyGpuDeformDispatchItem item : this.m_pendingDeformItems){
             const auto entry = this.m_entries.find(item.entity);
             if(entry == this.m_entries.end())
                 return MakeUnexpected(Failure());
@@ -974,7 +974,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         }
 
         for(usize i = 0u; i < uploads.size(); ++i){
-            in SoftBodyParticleUploadRange range = uploads[i];
+            const SoftBodyParticleUploadRange range = uploads[i];
             const auto identity = BuildSoftBodyIndexedName("soft_body/frame_particles/upload_", i);
             const auto partBlob = graph.copyUploadElements<f32x4>(Span<f32x4>(this.m_frameParticlesScratch).subspan(range.offset, range.count));
             if(!identity.has_value() || !partBlob.has_value())
@@ -1006,7 +1006,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             posDesc.setDependency(this.m_uploadTasksScratch.back());
         posPass.setTaskDesc(posDesc);
         posPass.setAccepted(
-            lambda[mut this](in QueueSubmissionToken token) -> void{
+            lambda[mut this](const QueueSubmissionToken token) -> void{
                 this.notifyPendingExternalParticlesConsumed(token);
             });
         posPass.setDiscarded(
@@ -1041,7 +1041,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         ;
         GpuGraphComputePass latePass(lateDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         latePass.setAccepted(
-            lambda[mut this](in QueueSubmissionToken token) -> void{
+            lambda[mut this](const QueueSubmissionToken token) -> void{
                 this.completePendingGpuDeformBatch(token.valid());
             });
         latePass.setDiscarded(

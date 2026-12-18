@@ -10,8 +10,8 @@
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseUpdateAabbsKernel(
-    in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
-    in GpuSpan<GpuPhysicsShapeProxy> shapeProxies,
+    const GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+    const GpuSpan<GpuPhysicsShapeProxy> shapeProxies,
     out GpuSpan<GpuPhysicsShapeAabb> shapeAabbs
 ){
     const u32 idx = GpuIndex();

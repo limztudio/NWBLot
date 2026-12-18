@@ -16,7 +16,7 @@ extern enum GpuCrashDumpKind : u8{
 [cpp_name("::NWB::Core::GpuCrashMarkerTracker")]
 extern class GpuCrashMarkerTracker{
     void popEvent();
-    usize pushEvent(in StringView name);
+    usize pushEvent(const StringView name);
     void resetEventStack();
 };
 
@@ -35,7 +35,7 @@ extern class ResolvedMarker{
 
 [cpp_name("::NWB::Core::GpuCrashTracker")]
 extern class GpuCrashTracker{
-    ResolvedMarker resolveMarker(in usize hash);
+    ResolvedMarker resolveMarker(const usize hash);
 };
 
 
@@ -43,7 +43,7 @@ extern class GpuCrashTracker{
 
 
 [cpp_name("::NWB::Core::DispatchGpuCrash")]
-extern void DispatchGpuCrash(in auto a0);
+extern void DispatchGpuCrash(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

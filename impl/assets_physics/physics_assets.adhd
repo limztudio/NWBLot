@@ -50,7 +50,7 @@ class CollisionLayerMatrix{
             this.layerMasks[i] = u32.max;
     }
 
-    public u32 findLayerIndex(in Name layerName)const{
+    public u32 findLayerIndex(const Name layerName)const{
         if(layerName == s_NameNone)
             return u32.max;
         for(u32 i = 0u; i < s_MaxCollisionLayers; ++i){
@@ -60,7 +60,7 @@ class CollisionLayerMatrix{
         return u32.max;
     }
 
-    public b8 layersCollide(in u32 layerA, in u32 layerB)const{
+    public b8 layersCollide(const u32 layerA, const u32 layerB)const{
         if(layerA >= s_MaxCollisionLayers || layerB >= s_MaxCollisionLayers)
             return false;
         const u32 bitB = 1u << layerB;
@@ -68,7 +68,7 @@ class CollisionLayerMatrix{
         return ((this.layerMasks[layerA] & bitB) != 0u) && ((this.layerMasks[layerB] & bitA) != 0u);
     }
 
-    public b8 setLayersCollide(in u32 layerA, in u32 layerB, in b8 collide){
+    public b8 setLayersCollide(const u32 layerA, const u32 layerB, const b8 collide){
         if(layerA >= s_MaxCollisionLayers || layerB >= s_MaxCollisionLayers)
             return false;
         const u32 bitA = 1u << layerA;
@@ -84,7 +84,7 @@ class CollisionLayerMatrix{
         return true;
     }
 
-    public Filter makeFilter(in u32 layerIdx, in i32 groupIndex)const{
+    public Filter makeFilter(const u32 layerIdx, const i32 groupIndex)const{
         Filter f;
         if(layerIdx < s_MaxCollisionLayers){
             f.categoryBits = 1ull << layerIdx;
@@ -97,7 +97,7 @@ class CollisionLayerMatrix{
         return f;
     }
 
-    public Filter makeFilterByName(in Name layerName, in i32 groupIndex)const{
+    public Filter makeFilterByName(const Name layerName, const i32 groupIndex)const{
         const u32 idx = this.findLayerIndex(layerName);
         if(idx >= s_MaxCollisionLayers){
             Filter f;
@@ -112,14 +112,14 @@ class CollisionLayerMatrix{
 class PhysicsMaterialAsset{
     private SurfaceMaterial m_material;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setMaterial(in SurfaceMaterial mat){
+    public void setMaterial(const SurfaceMaterial mat){
         this.m_material = mat;
     }
 
-    public in SurfaceMaterial surfaceMaterial()const{
+    public const SurfaceMaterial surfaceMaterial()const{
         return this.m_material;
     }
 }
@@ -128,26 +128,26 @@ class PhysicsMaterialAsset{
 class CollisionLayerMatrixAsset{
     private CollisionLayerMatrix m_matrix;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setMatrix(in CollisionLayerMatrix inMatrix){
+    public void setMatrix(const CollisionLayerMatrix inMatrix){
         this.m_matrix = inMatrix;
     }
 
-    public in CollisionLayerMatrix layerMatrix()const{
+    public const CollisionLayerMatrix layerMatrix()const{
         return this.m_matrix;
     }
 
-    public u32 findLayerIndex(in Name layerName)const{
+    public u32 findLayerIndex(const Name layerName)const{
         return this.m_matrix.findLayerIndex(layerName);
     }
 
-    public b8 layersCollide(in u32 layerA, in u32 layerB)const{
+    public b8 layersCollide(const u32 layerA, const u32 layerB)const{
         return this.m_matrix.layersCollide(layerA, layerB);
     }
 
-    public b8 setLayersCollide(in u32 layerA, in u32 layerB, in b8 collide){
+    public b8 setLayersCollide(const u32 layerA, const u32 layerB, const b8 collide){
         return this.m_matrix.setLayersCollide(layerA, layerB, collide);
     }
 }
@@ -156,14 +156,14 @@ class CollisionLayerMatrixAsset{
 class ConvexHullAsset{
     private HullShape m_hull;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setHull(in HullShape inHull){
+    public void setHull(const HullShape inHull){
         this.m_hull = inHull;
     }
 
-    public in HullShape hullShape()const{
+    public const HullShape hullShape()const{
         return this.m_hull;
     }
 }
@@ -172,14 +172,14 @@ class ConvexHullAsset{
 class CollisionMeshAsset{
     private MeshShape m_mesh;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setMesh(in MeshShape inMesh){
+    public void setMesh(const MeshShape inMesh){
         this.m_mesh = inMesh;
     }
 
-    public in MeshShape meshShape()const{
+    public const MeshShape meshShape()const{
         return this.m_mesh;
     }
 }
@@ -188,14 +188,14 @@ class CollisionMeshAsset{
 class HeightfieldAsset{
     private HeightfieldShape m_heightfield;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setHeightfield(in HeightfieldShape inHeightfield){
+    public void setHeightfield(const HeightfieldShape inHeightfield){
         this.m_heightfield = inHeightfield;
     }
 
-    public in HeightfieldShape heightfieldShape()const{
+    public const HeightfieldShape heightfieldShape()const{
         return this.m_heightfield;
     }
 }
@@ -204,14 +204,14 @@ class HeightfieldAsset{
 class CompoundHullAsset{
     private Vector<HullShape> m_hulls;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setHulls(in Vector<HullShape> inHulls){
+    public void setHulls(const Vector<HullShape> inHulls){
         this.m_hulls = inHulls;
     }
 
-    public in Vector<HullShape> hullShapes()const{
+    public const Vector<HullShape> hullShapes()const{
         return this.m_hulls;
     }
 }
@@ -242,14 +242,14 @@ class CompoundShapeAssetData{
 class SdfAsset{
     private SdfShape m_sdf;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setSdf(in SdfShape inSdf){
+    public void setSdf(const SdfShape inSdf){
         this.m_sdf = inSdf;
     }
 
-    public in SdfShape sdfShape()const{
+    public const SdfShape sdfShape()const{
         return this.m_sdf;
     }
 }
@@ -258,14 +258,14 @@ class SdfAsset{
 class ChainShapeAsset{
     private ChainShape m_chain;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setChain(in ChainShape inChain){
+    public void setChain(const ChainShape inChain){
         this.m_chain = inChain;
     }
 
-    public in ChainShape chainShape()const{
+    public const ChainShape chainShape()const{
         return this.m_chain;
     }
 }
@@ -274,14 +274,14 @@ class ChainShapeAsset{
 class CompoundShapeAsset{
     private CompoundShapeAssetData m_compound;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setCompound(in CompoundShapeAssetData inCompound){
+    public void setCompound(const CompoundShapeAssetData inCompound){
         this.m_compound = inCompound;
     }
 
-    public in CompoundShapeAssetData compoundShape()const{
+    public const CompoundShapeAssetData compoundShape()const{
         return this.m_compound;
     }
 }

@@ -27,7 +27,7 @@ class InitializerState{
         this.throwNext = false;
     }
 
-    public void record(in u32 event){
+    public void record(const u32 event){
         if(this.eventCount >= this.events.size())
             TerminateInvariant();
         this.events[this.eventCount] = event;

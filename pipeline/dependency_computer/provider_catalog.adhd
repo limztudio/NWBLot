@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Optional<Name> ExtractParentVirtualPath(in StringView virtualPathText){
+Optional<Name> ExtractParentVirtualPath(const StringView virtualPathText){
     const Expected<StringView> parentText = ExtractParentVirtualPathText(virtualPathText);
     if(!parentText.has_value())
         return Optional<Name>();
@@ -19,7 +19,7 @@ Optional<Name> ExtractParentVirtualPath(in StringView virtualPathText){
     return Optional<Name>(parsed.value());
 }
 
-b8 ValidateDefaultDependencyEntryAsset(in Name virtualPath){
+b8 ValidateDefaultDependencyEntryAsset(const Name virtualPath){
     if(virtualPath == s_NameNone){
         error("DependencyComputer: no default entry asset registered");
         return false;
@@ -27,15 +27,15 @@ b8 ValidateDefaultDependencyEntryAsset(in Name virtualPath){
     return true;
 }
 
-void LogProjectRootMissing(in StringView virtualPathText){
+void LogProjectRootMissing(const StringView virtualPathText){
     error("DependencyComputer: no project root '{}' found in asset roots", virtualPathText);
 }
 
-void LogMultipleAssetsDeclaredForPath(in StringView providerPathText, in Name virtualPath){
+void LogMultipleAssetsDeclaredForPath(const StringView providerPathText, const Name virtualPath){
     error("DependencyComputer: provider '{}' declares multiple assets for '{}'", providerPathText, virtualPath.resolvedText());
 }
 
-void LogMissingDependencyProvider(in Name virtualPath, in Name assetType, in StringView virtualPathText){
+void LogMissingDependencyProvider(const Name virtualPath, const Name assetType, const StringView virtualPathText){
     if(assetType != s_NameNone)
         error("DependencyComputer: no typed '{}' provider for '{}'", assetType.resolvedText(), virtualPathText);
     else

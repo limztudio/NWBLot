@@ -7,13 +7,13 @@ const StringView s_AssetCacheDirectory = "__asset_cache";
 const Name s_AssetBuilderArena = "pipeline/asset_builder";
 const u32 s_MinParallelCoreCount = 1u;
 
-u32 ComputeWorkerCoreCount(in u32 cores){
+u32 ComputeWorkerCoreCount(const u32 cores){
     if(cores > s_MinParallelCoreCount)
         return cores - s_MinParallelCoreCount;
     return 0u;
 }
 
-b8 ValidateAssetBuildType(in StringView assetType, in StringView expectedAssetVolumeName){
+b8 ValidateAssetBuildType(const StringView assetType, const StringView expectedAssetVolumeName){
     if(assetType != expectedAssetVolumeName){
         error("AssetBuilder: unsupported --asset-type '{}'. Available types: graphics", assetType);
         return false;
@@ -21,7 +21,7 @@ b8 ValidateAssetBuildType(in StringView assetType, in StringView expectedAssetVo
     return true;
 }
 
-b8 ValidateAssetBuilderPathInputs(in b8 hasAssetRoots, in b8 hasOutputDirectory){
+b8 ValidateAssetBuilderPathInputs(const b8 hasAssetRoots, const b8 hasOutputDirectory){
     if(!hasAssetRoots){
         error("AssetBuilder: no asset roots specified");
         return false;
@@ -33,11 +33,11 @@ b8 ValidateAssetBuilderPathInputs(in b8 hasAssetRoots, in b8 hasOutputDirectory)
     return true;
 }
 
-b8 IsValidAssetBuildVirtualRoot(in StringView virtualRoot, in StringView engineVirtualRoot, in StringView projectVirtualRoot){
+b8 IsValidAssetBuildVirtualRoot(const StringView virtualRoot, const StringView engineVirtualRoot, const StringView projectVirtualRoot){
     return virtualRoot == engineVirtualRoot || virtualRoot == projectVirtualRoot;
 }
 
-b8 ShouldEmitShaderDebugInfo(in StringView effectiveConfiguration){
+b8 ShouldEmitShaderDebugInfo(const StringView effectiveConfiguration){
     return effectiveConfiguration != s_FinalPipelineConfig;
 }
 

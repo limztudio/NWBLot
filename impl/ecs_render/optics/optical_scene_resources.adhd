@@ -23,7 +23,7 @@ class RayTracingOpticalSceneResources : NoCopy{
     private b8 m_prepared = false;
     private b8 m_runtimeBoundsRequired = false;
 
-    public RayTracingOpticalSceneResources(mut GraphicsRuntime graphics, in Name identity){
+    public RayTracingOpticalSceneResources(mut GraphicsRuntime graphics, const Name identity){
         this.m_graphics = graphics;
         this.m_identity = identity;
         this.m_runtimeBounds = RayTracingOpticalBoundsFinalizeResources(graphics);
@@ -51,7 +51,7 @@ class RayTracingOpticalSceneResources : NoCopy{
         this.m_runtimeBoundsRequired = false;
     }
 
-    public b8 prepare(in RayTracingOpticalSceneGather gather){
+    public b8 prepare(const RayTracingOpticalSceneGather gather){
         this.m_prepared = false;
         this.m_runtimeBoundsRequired = !gather.runtimeBounds.empty();
         this.m_runtimeBoundsSnapshot.reset();
@@ -110,7 +110,7 @@ class RayTracingOpticalSceneResources : NoCopy{
         }
         if(!samePayload){
             RayTracingOpticalSceneUploadHandle upload;
-            for(in RayTracingOpticalSceneUploadHandle cached : this.m_uploads){
+            for(const RayTracingOpticalSceneUploadHandle cached : this.m_uploads){
                 if(cached.referenceCount() == 1u){
                     AtomicThreadFence(MemoryOrder::acquire);
                     upload = cached;
@@ -137,7 +137,7 @@ class RayTracingOpticalSceneResources : NoCopy{
         return this.m_prepared;
     }
 
-    public b8 prepareRuntimeBounds(in RayTracingOpticalSceneGather gather, mut RendererShaderSystem shaderSystem){
+    public b8 prepareRuntimeBounds(const RayTracingOpticalSceneGather gather, mut RendererShaderSystem shaderSystem){
         if(!this.m_prepared)
             return false;
         this.m_runtimeBoundsSnapshot.reset();
@@ -176,7 +176,7 @@ class RayTracingOpticalSceneResources : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanPublishOpticalSceneSnapshot(in b8 prepared, in b8 runtimeBoundsRequired, in b8 hasRuntimeBoundsSnapshot){
+b8 CanPublishOpticalSceneSnapshot(const b8 prepared, const b8 runtimeBoundsRequired, const b8 hasRuntimeBoundsSnapshot){
     return prepared && (!runtimeBoundsRequired || hasRuntimeBoundsSnapshot);
 }
 

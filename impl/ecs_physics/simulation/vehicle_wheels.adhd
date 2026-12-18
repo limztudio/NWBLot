@@ -9,13 +9,13 @@
 
 
 void VehicleController::updateSteerAngles(
-    in VectorSingle chassisUp,
-    in VectorSingle chassisSide,
-    in VectorSingle worldUp,
-    in f32 gravMag,
-    in usize wheelCount,
-    in f32 steerInput,
-    in f32 dt
+    const VectorSingle chassisUp,
+    const VectorSingle chassisSide,
+    const VectorSingle worldUp,
+    const f32 gravMag,
+    const usize wheelCount,
+    const f32 steerInput,
+    const f32 dt
 ){
     const b8 zeroSteer = Abs(VectorSingle(steerInput)).x < 1.0e-5f;
     const f32 maxDelta = this.engine.steerSlewRateRadPerSec * Max(0.0f, dt);
@@ -45,8 +45,8 @@ void VehicleController::updateSteerAngles(
     }
 
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
-        in VehicleWheelState wState = this.wheelStates[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelState wState = this.wheelStates[i];
         f32 directSteer = 0.0f;
         if(!zeroSteer)
             directSteer = this.computeAckermanAngle(i, steerInput);
@@ -90,11 +90,11 @@ void VehicleController::updateSteerAngles(
 }
 
 VectorSingle VehicleController::buildWheelSteerCamberQuat(
-    in VectorSingle bodyRot,
-    in VectorSingle suspDirW,
-    in VehicleWheelDef wDef,
-    in f32 steerAngle,
-    in f32 suspLength,
+    const VectorSingle bodyRot,
+    const VectorSingle suspDirW,
+    const VehicleWheelDef wDef,
+    const f32 steerAngle,
+    const f32 suspLength,
     mut f32 outDynCamberRad,
     mut f32 outDynToeRad
 )const{
@@ -133,14 +133,14 @@ VectorSingle VehicleController::buildWheelSteerCamberQuat(
 }
 
 Transform3D VehicleController::computeWheelTransformValues(
-    in VectorSingle bodyPos,
-    in VectorSingle bodyRot,
-    in usize wheelIndex,
-    in f32 suspLength,
-    in f32 steerAngle,
-    in f32 rotationAngle
+    const VectorSingle bodyPos,
+    const VectorSingle bodyRot,
+    const usize wheelIndex,
+    const f32 suspLength,
+    const f32 steerAngle,
+    const f32 rotationAngle
 )const{
-    in VehicleWheelDef wDef = this.wheelDefs[wheelIndex];
+    const VehicleWheelDef wDef = this.wheelDefs[wheelIndex];
     const VectorSingle attachW = TransformPointValues(bodyPos, bodyRot, VectorSingle(wDef.attachmentPoint));
     const VectorSingle suspDirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.suspensionDirection), bodyRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
     f32 dynCamber = 0.0f;
@@ -150,10 +150,10 @@ Transform3D VehicleController::computeWheelTransformValues(
     return BuildVehicleWheelWorldTransformVectors(attachW, suspDirW, wheelRot, axleNorm, suspLength, rotationAngle);
 }
 
-Transform3D VehicleController::computeInterpolatedWheelWorldTransform(in Transform3D chassisXf, in usize wheelIndex, in f32 alpha)const{
+Transform3D VehicleController::computeInterpolatedWheelWorldTransform(const Transform3D chassisXf, const usize wheelIndex, const f32 alpha)const{
     if(wheelIndex >= this.wheelDefs.size() || wheelIndex >= this.wheelStates.size())
         return Transform3D();
-    in VehicleWheelState wState = this.wheelStates[wheelIndex];
+    const VehicleWheelState wState = this.wheelStates[wheelIndex];
     const f32 a = Clamp(alpha, 0.0f, 1.0f);
     const f32 suspLen = wState.prevSuspensionLength + (wState.suspensionLength - wState.prevSuspensionLength) * a;
     const f32 steerA = wState.prevSteerAngle + (wState.steerAngle - wState.prevSteerAngle) * a;
@@ -168,7 +168,7 @@ Transform3D VehicleController::computeInterpolatedWheelWorldTransform(in Transfo
     );
 }
 
-void VehicleController::updateWheelWorldTransforms(in PhysicsWorld world, in Transform3D chassisXf){
+void VehicleController::updateWheelWorldTransforms(const PhysicsWorld world, const Transform3D chassisXf){
     const usize n = Min(this.wheelDefs.size(), this.wheelStates.size());
     const VectorSingle chassisPos = VectorSingle(chassisXf.position);
     const VectorSingle chassisRot = SafeNormalizeQuat(VectorSingle(chassisXf.rotation));
@@ -202,7 +202,7 @@ void VehicleController::updateWheelWorldTransforms(in PhysicsWorld world, in Tra
     }
 }
 
-void VehicleController::clampWheelFrictionEllipse(in f32 limLong, in f32 limLat, mut f32 ioLong, mut f32 ioLat)const{
+void VehicleController::clampWheelFrictionEllipse(const f32 limLong, const f32 limLat, mut f32 ioLong, mut f32 ioLat)const{
     if(limLong <= 1.0e-5f)
         ioLong = 0.0f;
     if(limLat <= 1.0e-5f)
@@ -225,7 +225,7 @@ void VehicleController::clampWheelFrictionEllipse(in f32 limLong, in f32 limLat,
     }
 }
 
-void VehicleController::resetWheelAirborneState(in usize i, in f32 maxLen){
+void VehicleController::resetWheelAirborneState(const usize i, const f32 maxLen){
     mut VehicleWheelState wState = this.wheelStates[i];
     wState.isGrounded = false;
     wState.suspensionLength = maxLen;
@@ -244,18 +244,18 @@ void VehicleController::resetWheelAirborneState(in usize i, in f32 maxLen){
 }
 
 void VehicleController::prepareWheelTransformsAndSteer(
-    in VectorSingle chassisPos,
-    in VectorSingle chassisRot,
-    in b8 hasTrailer,
-    in VectorSingle trailerPos,
-    in VectorSingle trailerRot,
-    in VectorSingle chassisUp,
-    in VectorSingle chassisSide,
-    in VectorSingle worldUp,
-    in f32 gravMag,
-    in usize wheelCount,
-    in f32 steerInput,
-    in f32 dt
+    const VectorSingle chassisPos,
+    const VectorSingle chassisRot,
+    const b8 hasTrailer,
+    const VectorSingle trailerPos,
+    const VectorSingle trailerRot,
+    const VectorSingle chassisUp,
+    const VectorSingle chassisSide,
+    const VectorSingle worldUp,
+    const f32 gravMag,
+    const usize wheelCount,
+    const f32 steerInput,
+    const f32 dt
 ){
     this.ensureWheelScratch(wheelCount);
     for(usize i = 0u; i < wheelCount; ++i){
@@ -266,7 +266,7 @@ void VehicleController::prepareWheelTransformsAndSteer(
     }
     this.updateSteerAngles(chassisUp, chassisSide, worldUp, gravMag, wheelCount, steerInput, dt);
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
         wState.prevSuspensionLength = wState.suspensionLength;
         VectorSingle bPos = chassisPos;
@@ -286,7 +286,7 @@ void VehicleController::prepareWheelTransformsAndSteer(
     }
 }
 
-void VehicleController::coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSingle localSideAxis){
+void VehicleController::coupleTrackedBeltSpeeds(const usize wheelCount, const VectorSingle localSideAxis){
     if(this.engine.archetype != VehicleArchetype::Tracked)
         return;
     f32 numNeg = 0.0f;
@@ -295,7 +295,7 @@ void VehicleController::coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSi
     f32 denPos = 0.0f;
     const b8 useCachedSides = (this.m_cachedWheelTrackSides.size() >= wheelCount);
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         if(wDef.attachedToTrailer)
             continue;
         i32 side = 0;
@@ -327,7 +327,7 @@ void VehicleController::coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSi
     if(denPos > 1.0e-6f)
         vBeltPos = numPos / denPos;
     for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
+        const VehicleWheelDef wDef = this.wheelDefs[i];
         if(wDef.attachedToTrailer)
             continue;
         i32 side = 0;
@@ -347,12 +347,12 @@ void VehicleController::coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSi
 }
 
 void VehicleController::applyBodyLinearVecAtPoint(
-    in BodyId targetBody,
-    in b8 accumulateForChassis,
-    in VectorSingle bodyCenter,
-    in VectorSingle worldPt,
-    in VectorSingle forceVec,
-    in f32 dt,
+    const BodyId targetBody,
+    const b8 accumulateForChassis,
+    const VectorSingle bodyCenter,
+    const VectorSingle worldPt,
+    const VectorSingle forceVec,
+    const f32 dt,
     mut VectorSingle ioChassisImpLin,
     mut VectorSingle ioChassisImpAng,
     mut PhysicsWorld world
@@ -366,13 +366,13 @@ void VehicleController::applyBodyLinearVecAtPoint(
 }
 
 void VehicleController::solveStaticHoldGaussSeidel(
-    in b8 forTrailer,
-    in VectorSingle ownerCenter,
-    in f32 ownerInvMass,
-    in MatrixSingle ownerInvI,
-    in usize wheelCount,
-    in f32 dt,
-    in f32 safeDt
+    const b8 forTrailer,
+    const VectorSingle ownerCenter,
+    const f32 ownerInvMass,
+    const MatrixSingle ownerInvI,
+    const usize wheelCount,
+    const f32 dt,
+    const f32 safeDt
 ){
     if(ownerInvMass <= 0.0f)
         return;

@@ -5,8 +5,8 @@
 [cpp_name("::NWB::Core::Assets::AssetRegistry")]
 extern class AssetRegistry{
     b8 registerCodec(...);
-    b8 unregisterCodec(in Name type);
-    Expected<UniquePtr<IAsset>> deserializeAsset(in Name type, in Name path, in Span<u8> bytes)const;
+    b8 unregisterCodec(const Name type);
+    Expected<UniquePtr<IAsset>> deserializeAsset(const Name type, const Name path, const Span<u8> bytes)const;
 };
 
 

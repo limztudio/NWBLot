@@ -136,7 +136,7 @@ extern class Device{
     Expected<MemoryRequirements> getBufferMemoryRequirements(...);
     b8 bindBufferMemory(...);
     b8 isBufferReadyForGpuUse(...)const;
-    b8 resolveBufferDeviceAddress(in u64 deviceAddress, out BufferHandle outBuffer, out u64 outByteOffset)const;
+    b8 resolveBufferDeviceAddress(const u64 deviceAddress, out BufferHandle outBuffer, out u64 outByteOffset)const;
     Expected<ShaderHandle> createShader(...);
     Expected<ShaderHandle> createShaderSpecialization(...);
     Expected<SamplerHandle> createSampler(...);
@@ -229,8 +229,8 @@ extern class GpuDescriptorHeap{
     mut BindingLayoutHandle getAccelStructLayout(...)const;
     b8 hasAccelStructLayout(...)const;
     u32 getRegisterSlot(...)const;
-    b8 resolveBufferSlot(in u32 slot, out BufferHandle outBuffer, out BufferRange outRange)const;
-    b8 resourceViewsOverlap(in u32 a, in u64 aOffset, in u64 aSize, in u32 b, in u64 bOffset, in u64 bSize)const;
+    b8 resolveBufferSlot(const u32 slot, out BufferHandle outBuffer, out BufferRange outRange)const;
+    b8 resourceViewsOverlap(const u32 a, const u64 aOffset, const u64 aSize, const u32 b, const u64 bOffset, const u64 bSize)const;
 };
 
 [cpp_name("::NWB::Core::GpuDescriptorHeap::PendingRecordingLease")]

@@ -38,23 +38,23 @@ class NwbCsgReceiverSurfaceEvent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCsgIntervalPeelFrameWidth(in CsgIntervalDispatchPushConstants push){
+u32 NwbCsgIntervalPeelFrameWidth(const CsgIntervalDispatchPushConstants push){
     return push.frameWidth;
 }
 
-u32 NwbCsgIntervalPeelFrameHeight(in CsgIntervalDispatchPushConstants push){
+u32 NwbCsgIntervalPeelFrameHeight(const CsgIntervalDispatchPushConstants push){
     return push.frameHeight;
 }
 
-u32 NwbCsgIntervalPeelReceiverCount(in CsgIntervalDispatchPushConstants push){
+u32 NwbCsgIntervalPeelReceiverCount(const CsgIntervalDispatchPushConstants push){
     return push.receiverCount;
 }
 
-u32 NwbCsgIntervalPeelLayerCount(in CsgIntervalDispatchPushConstants push){
+u32 NwbCsgIntervalPeelLayerCount(const CsgIntervalDispatchPushConstants push){
     return Min(push.layerCount, s_ShaderCsgPeelLayerCount);
 }
 
-f32 NwbCsgSafeHomogeneousW(in f32 w){
+f32 NwbCsgSafeHomogeneousW(const f32 w){
     if(Abs(w) >= s_ShaderCsgHomogeneousWEpsilon)
         return w;
     if(w < 0.0f)
@@ -62,16 +62,16 @@ f32 NwbCsgSafeHomogeneousW(in f32 w){
     return s_ShaderCsgHomogeneousWEpsilon;
 }
 
-f32 NwbCsgWorldToDepth(in MatrixSingle worldToClip, in VectorSingle worldPosition){
+f32 NwbCsgWorldToDepth(const MatrixSingle worldToClip, const VectorSingle worldPosition){
     const VectorSingle clipPosition = Mul(worldToClip, VectorSingle(worldPosition.xyz, 1.0f));
     return clipPosition.z / NwbCsgSafeHomogeneousW(clipPosition.w);
 }
 
 void NwbCsgBuildPixelRay(
-    in NwbMeshViewBuffer viewBuffer,
-    in MatrixSingle worldToClip,
-    in u32x2u pixel,
-    in u32x2u extent,
+    const NwbMeshViewBuffer viewBuffer,
+    const MatrixSingle worldToClip,
+    const u32x2u pixel,
+    const u32x2u extent,
     mut VectorSingle outRayBegin,
     mut VectorSingle outRayEnd
 ){
@@ -93,7 +93,7 @@ void NwbCsgBuildPixelRay(
     outRayEnd = VectorSingle((camera + direction * farDistance).xyz, 0.0f);
 }
 
-u32 NwbCsgPackIntervalId(in u32 receiverIndex){
+u32 NwbCsgPackIntervalId(const u32 receiverIndex){
     return (receiverIndex + 1u) & s_ShaderCsgReceiverIndexMask;
 }
 
@@ -108,7 +108,7 @@ NwbCsgIntervalPeelEntry NwbCsgInvalidIntervalPeelEntry(){
     return entry;
 }
 
-b8 NwbCsgFindReceiverRayRange(in NwbCsgReceiverRange receiverRange, in VectorSingle rayBegin, in VectorSingle rayEnd, mut f32 outBeginT, mut f32 outEndT){
+b8 NwbCsgFindReceiverRayRange(const NwbCsgReceiverRange receiverRange, const VectorSingle rayBegin, const VectorSingle rayEnd, mut f32 outBeginT, mut f32 outEndT){
     outBeginT = 0.0f;
     outEndT = 1.0f;
 
@@ -128,15 +128,15 @@ b8 NwbCsgFindReceiverRayRange(in NwbCsgReceiverRange receiverRange, in VectorSin
 }
 
 b8 NwbCsgBuildIntervalPeelEntry(
-    in MatrixSingle worldToClip,
-    in VectorSingle cameraPosition,
-    in VectorSingle rayBegin,
-    in VectorSingle rayVector,
-    in f32 frontT,
-    in f32 backT,
-    in b8 hasBackCap,
-    in NwbCsgCutter cutter,
-    in u32 receiverIndex,
+    const MatrixSingle worldToClip,
+    const VectorSingle cameraPosition,
+    const VectorSingle rayBegin,
+    const VectorSingle rayVector,
+    const f32 frontT,
+    const f32 backT,
+    const b8 hasBackCap,
+    const NwbCsgCutter cutter,
+    const u32 receiverIndex,
     mut NwbCsgIntervalPeelEntry outEntry
 ){
     const VectorSingle rb3 = VectorSingle(rayBegin.xyz, 0.0f);
@@ -171,7 +171,7 @@ b8 NwbCsgBuildIntervalPeelEntry(
     return outEntry.backLinearDepth >= outEntry.frontLinearDepth && outEntry.id != 0u;
 }
 
-void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries, in NwbCsgIntervalPeelEntry candidate){
+void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries, const NwbCsgIntervalPeelEntry candidate){
     if(candidate.id == 0u)
         return;
 
@@ -191,15 +191,15 @@ void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCs
 }
 
 void NwbCsgCollectCutterIntervalsOnRay(
-    in GpuBuffer<NwbCsgCutter> cutters,
-    in MatrixSingle worldToClip,
-    in VectorSingle cameraPosition,
-    in VectorSingle rayBegin,
-    in VectorSingle rayVector,
-    in f32 beginT,
-    in f32 endT,
-    in u32 receiverIndex,
-    in u32 cutterIndex,
+    const GpuBuffer<NwbCsgCutter> cutters,
+    const MatrixSingle worldToClip,
+    const VectorSingle cameraPosition,
+    const VectorSingle rayBegin,
+    const VectorSingle rayVector,
+    const f32 beginT,
+    const f32 endT,
+    const u32 receiverIndex,
+    const u32 cutterIndex,
     mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries
 ){
     const NwbCsgCutter cutter = cutters.loadUniform(cutterIndex);
@@ -234,7 +234,7 @@ void NwbCsgCollectCutterIntervalsOnRay(
 #endif
 }
 
-u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventLayerCount, mut u32 inOutFlags){
+u32 NwbCsgReceiverSpanBuildLoadEventCount(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventLayerCount, mut u32 inOutFlags){
     const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.load(u32x3u(pixel.x, pixel.y, 0u));
     if(eventCount > eventLayerCount)
         inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
@@ -242,7 +242,7 @@ u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u p
     return Min(eventCount, eventLayerCount);
 }
 
-NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventIndex){
+NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventIndex){
     const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
     const u32x2u data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
 
@@ -253,7 +253,7 @@ NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(in u32 csgContextHea
     return result;
 }
 
-void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, in u32 eventCount){
+void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, const u32 eventCount){
     [loop] for(u32 eventIndex = 1u; eventIndex < eventCount; ++eventIndex){
         const u32x3u candidate = events[eventIndex];
         u32 destination = eventIndex;

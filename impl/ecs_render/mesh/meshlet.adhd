@@ -9,7 +9,7 @@
 
 
 interface INwbMeshVertexBuilder{
-    NwbMeshGeneratedVertex buildVertex(in u32 meshletIndex, in u32 localVertexIndex, in NwbMeshSourceVertex source, in NwbMeshInstanceData instance)const;
+    NwbMeshGeneratedVertex buildVertex(const u32 meshletIndex, const u32 localVertexIndex, const NwbMeshSourceVertex source, const NwbMeshInstanceData instance)const;
 }
 
 [groupshared] Array<f32x3u, s_MeshMaxMeshletVertices> g_NwbMeshletSourcePositions;
@@ -25,11 +25,11 @@ interface INwbMeshVertexBuilder{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbMeshletPrimitiveBase(in MeshletDesc meshlet, in u32 localPrimitiveIndex){
+u32 NwbMeshletPrimitiveBase(const MeshletDesc meshlet, const u32 localPrimitiveIndex){
     return meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
 }
 
-u32x3u NwbMeshLoadMeshletPrimitive(in u32 primitiveBase){
+u32x3u NwbMeshLoadMeshletPrimitive(const u32 primitiveBase){
     return u32x3u(
         NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 0u),
         NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u),
@@ -37,7 +37,7 @@ u32x3u NwbMeshLoadMeshletPrimitive(in u32 primitiveBase){
     );
 }
 
-void NwbMeshBuildMeshletPositions(in u32 viewHeapSlot, in MeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in NwbMeshInstanceData instance, in u32 groupThreadIndex){
+void NwbMeshBuildMeshletPositions(const u32 viewHeapSlot, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const NwbMeshInstanceData instance, const u32 groupThreadIndex){
     const u32 positionCount = Min(MeshletPositionCount(meshlet), s_MeshMaxMeshletVertices);
     for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_MeshShaderGroupSizeX){
         const MeshletPositionStreamRef positionRef = NwbMeshLoadMeshletPositionRef(meshlet, decodeInfo, localPositionIndex);
@@ -51,7 +51,7 @@ void NwbMeshBuildMeshletPositions(in u32 viewHeapSlot, in MeshletDesc meshlet, i
     GroupMemoryBarrierWithGroupSync();
 }
 
-NwbMeshSourceVertex NwbMeshLoadMeshletSourceVertex(in MeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localVertexIndex){
+NwbMeshSourceVertex NwbMeshLoadMeshletSourceVertex(const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const u32 localVertexIndex){
     const NwbMeshletLocalVertexRef localVertexRef = NwbMeshLoadMeshletLocalVertexRef(meshlet, localVertexIndex);
     const u32 localPositionIndex = NwbMeshletLocalDeformedPosition(localVertexRef);
     return NwbMeshLoadSourceVertex(
@@ -65,12 +65,12 @@ NwbMeshSourceVertex NwbMeshLoadMeshletSourceVertex(in MeshletDesc meshlet, in Nw
 }
 
 NwbMeshGeneratedVertex NwbMeshBuildMeshletVertex<TBuilder : INwbMeshVertexBuilder>(
-    in TBuilder builder,
-    in u32 meshletIndex,
-    in MeshletDesc meshlet,
-    in NwbMeshletRefDecodeInfo decodeInfo,
-    in u32 localVertexIndex,
-    in NwbMeshInstanceData instance
+    const TBuilder builder,
+    const u32 meshletIndex,
+    const MeshletDesc meshlet,
+    const NwbMeshletRefDecodeInfo decodeInfo,
+    const u32 localVertexIndex,
+    const NwbMeshInstanceData instance
 ){
     return builder.buildVertex(
         meshletIndex,
@@ -90,7 +90,7 @@ NwbMeshGeneratedVertex NwbMeshBuildMeshletVertex<TBuilder : INwbMeshVertexBuilde
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshRasterVertex NwbMeshBuildRasterVertex(in NwbMeshGeneratedVertex generatedVertex){
+NwbMeshRasterVertex NwbMeshBuildRasterVertex(const NwbMeshGeneratedVertex generatedVertex){
     return NwbMeshBuildRasterVertex(
         VectorSingle(generatedVertex.position),
         NwbMeshGeneratedVertexColor(generatedVertex),

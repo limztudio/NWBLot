@@ -45,7 +45,7 @@ const u64 s_TemporalFrameInterval = 8u;
 
 [arena]
 class CsgVisibleSmokeProject : IProjectEntryCallbacks, ISmokeCapturePredicate{
-    public b8 shouldCaptureFrame(in u64 frame)const override{ return frame >= this.m_nextCaptureFrame; }
+    public b8 shouldCaptureFrame(const u64 frame)const override{ return frame >= this.m_nextCaptureFrame; }
 
     public CsgVisibleSmokeProject(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
         this.m_context = context;
@@ -151,7 +151,7 @@ class CsgVisibleSmokeProject : IProjectEntryCallbacks, ISmokeCapturePredicate{
         [essential] info("CsgVisibleSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         f32 safeDelta = 0.0f;
         if(IsFinite(VectorSingle(delta))){
             const VectorSingle deltaVec(delta);

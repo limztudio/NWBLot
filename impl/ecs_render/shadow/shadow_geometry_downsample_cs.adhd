@@ -17,11 +17,11 @@
 class ShadowGeometryDownsamplePipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> depthTex,
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuTexture2D<f32x4> normalTex,
-        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in NwbShadowGeometryDownsampleParams params,
+        const GpuTexture2D<f32x4> depthTex,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuTexture2D<f32x4> normalTex,
+        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        const NwbShadowGeometryDownsampleParams params,
         mut GpuRWTexture2D<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

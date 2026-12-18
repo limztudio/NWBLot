@@ -35,7 +35,7 @@ const u32 s_SmokeMarker24BitMask = 0xffffffu;
 
 interface ISmokeEnabledRows{
     u64 rowCount()const;
-    b8 enabled(in u64 index)const;
+    b8 enabled(const u64 index)const;
 }
 
 class UiImageSnapshot{
@@ -128,7 +128,7 @@ class UiNumberedSmokeRows : ISmokeEnabledRows{
     private b8 m_reversed = false;
 
     public UiNumberedSmokeRows(){ this.m_revision = 1u; }
-    public UiNumberedSmokeRows(in u64 initialRevision){ this.m_revision = initialRevision; }
+    public UiNumberedSmokeRows(const u64 initialRevision){ this.m_revision = initialRevision; }
 
     public u64 instanceGeneration()const{
         return this.m_generation;
@@ -146,29 +146,29 @@ class UiNumberedSmokeRows : ISmokeEnabledRows{
         return 99999u;
     }
 
-    public u64 key(in u64 index)const{
+    public u64 key(const u64 index)const{
         const u64 count = this.rowCount();
         if(index < count)
             return ArithmeticFixtureRowKey(count, this.m_removed, this.m_reversed, index);
         return 0u;
     }
 
-    public Expected<u64> indexOf(in u64 keyValue)const{
+    public Expected<u64> indexOf(const u64 keyValue)const{
         if(this.m_empty)
             return MakeUnexpected(Failure());
         return FindArithmeticFixtureRowIndex(this.rowCount(), this.m_removed, this.m_reversed, keyValue);
     }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const;
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const;
 
-    public u64 readRowKey(in u64 index){
+    public u64 readRowKey(const u64 index){
         if(this.m_empty)
             return 0u;
         ++this.m_labelReads;
         return this.key(index);
     }
 
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         return index < this.rowCount() && this.key(index) != 5u;
     }
 
@@ -177,7 +177,7 @@ class UiNumberedSmokeRows : ISmokeEnabledRows{
         ++this.m_revision;
     }
 
-    public void remove(in u64 keyValue){
+    public void remove(const u64 keyValue){
         if(keyValue == 0u || keyValue > 100000u || keyValue == this.m_removed)
             return;
         this.m_removed = keyValue;
@@ -229,26 +229,26 @@ class UiNestedPopupSmokeSourceState : ISmokeEnabledRows{
         return 5u;
     }
 
-    public u64 key(in u64 index)const{
+    public u64 key(const u64 index)const{
         if(index < this.rowCount())
             return index + 1u;
         return 0u;
     }
 
-    public Expected<u64> indexOf(in u64 keyValue)const{
+    public Expected<u64> indexOf(const u64 keyValue)const{
         if(keyValue == 0u || keyValue > this.rowCount())
             return MakeUnexpected(Failure());
         return keyValue - 1u;
     }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const;
-    public StringView readText(in u64 index);
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const;
+    public StringView readText(const u64 index);
 
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         return index < this.rowCount() && this.key(index) != 3u;
     }
 
-    public b8 filter(in StringView query);
+    public b8 filter(const StringView query);
 
     public u64 viewRevision()const{
         return this.m_viewRevision;
@@ -258,13 +258,13 @@ class UiNestedPopupSmokeSourceState : ISmokeEnabledRows{
         return this.m_count;
     }
 
-    public u64 viewKey(in u64 index)const{
+    public u64 viewKey(const u64 index)const{
         if(index < this.m_count)
             return this.key(this.m_indices[index]);
         return 0u;
     }
 
-    public Expected<u64> viewIndexOf(in u64 keyValue)const{
+    public Expected<u64> viewIndexOf(const u64 keyValue)const{
         for(u64 candidate = 0u; candidate < this.m_count; ++candidate){
             if(this.viewKey(candidate) == keyValue)
                 return candidate;
@@ -272,7 +272,7 @@ class UiNestedPopupSmokeSourceState : ISmokeEnabledRows{
         return MakeUnexpected(Failure());
     }
 
-    public Expected<u64> viewFindEnabled(in u64 start, in b8 reverse)const{
+    public Expected<u64> viewFindEnabled(const u64 start, const b8 reverse)const{
         if(start >= this.m_count)
             return MakeUnexpected(Failure());
         u64 candidate = start;
@@ -291,13 +291,13 @@ class UiNestedPopupSmokeSourceState : ISmokeEnabledRows{
         return MakeUnexpected(Failure());
     }
 
-    public StringView readViewText(in u64 index){
+    public StringView readViewText(const u64 index){
         if(index < this.m_count)
             return this.readText(this.m_indices[index]);
         return "";
     }
 
-    public b8 viewEnabled(in u64 index)const{
+    public b8 viewEnabled(const u64 index)const{
         return index < this.m_count && this.enabled(this.m_indices[index]);
     }
 
@@ -329,20 +329,20 @@ class UiPopupToolsSmokeSourceState : ISmokeEnabledRows{
         return 5u;
     }
 
-    public u64 key(in u64 index)const{
+    public u64 key(const u64 index)const{
         if(index < this.rowCount())
             return ArithmeticFixtureRowKey(this.rowCount(), 0u, this.m_reversed, index);
         return 0u;
     }
 
-    public Expected<u64> indexOf(in u64 keyValue)const{
+    public Expected<u64> indexOf(const u64 keyValue)const{
         return FindArithmeticFixtureRowIndex(this.rowCount(), 0u, this.m_reversed, keyValue);
     }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const;
-    public StringView readText(in u64 index);
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const;
+    public StringView readText(const u64 index);
 
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         return index < this.rowCount() && this.key(index) != 3u;
     }
 
@@ -391,7 +391,7 @@ class UiRadioGroupSmokeSourceState{
         return 4u;
     }
 
-    public u64 rawKey(in u64 index)const{
+    public u64 rawKey(const u64 index)const{
         const u64 count = this.rowCount();
         if(index >= count)
             return 0u;
@@ -404,11 +404,11 @@ class UiRadioGroupSmokeSourceState{
         return choice;
     }
 
-    public u64 key(in u64 index)const{
+    public u64 key(const u64 index)const{
         return this.rawKey(index);
     }
 
-    public Expected<u64> indexOf(in u64 keyValue)const{
+    public Expected<u64> indexOf(const u64 keyValue)const{
         if(keyValue < 10u || keyValue > 50u || keyValue % 10u != 0u || keyValue == this.m_removed)
             return MakeUnexpected(Failure());
         u64 forward = keyValue / 10u - 1u;
@@ -423,7 +423,7 @@ class UiRadioGroupSmokeSourceState{
         return MakeUnexpected(Failure());
     }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverseValue)const{
+    public Expected<u64> findEnabled(const u64 start, const b8 reverseValue)const{
         const u64 count = this.rowCount();
         if(start >= count)
             return MakeUnexpected(Failure());
@@ -443,9 +443,9 @@ class UiRadioGroupSmokeSourceState{
         return MakeUnexpected(Failure());
     }
 
-    public StringView readText(in u64 index);
+    public StringView readText(const u64 index);
 
-    public b8 enabled(in u64 index)const{
+    public b8 enabled(const u64 index)const{
         const u64 choice = this.rawKey(index);
         return choice != 0u && choice != 30u;
     }
@@ -455,7 +455,7 @@ class UiRadioGroupSmokeSourceState{
         ++this.m_revision;
     }
 
-    public void remove(in u64 keyValue){
+    public void remove(const u64 keyValue){
         if(keyValue < 10u || keyValue > 50u || keyValue % 10u != 0u || this.m_removed != 0u)
             return;
         this.m_removed = keyValue;
@@ -510,27 +510,27 @@ class UiSearchComboSmokeSourceState{
         return this.m_rows.rowCount();
     }
 
-    public u64 key(in u64 index)const{
+    public u64 key(const u64 index)const{
         return this.m_rows.key(index);
     }
 
-    public Expected<u64> indexOf(in u64 keyValue)const{
+    public Expected<u64> indexOf(const u64 keyValue)const{
         return this.m_rows.indexOf(keyValue);
     }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const{
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const{
         return this.m_rows.findEnabled(start, reverse);
     }
 
-    public u64 readRowKey(in u64 index){
+    public u64 readRowKey(const u64 index){
         return this.m_rows.readRowKey(index);
     }
 
-    public b8 enabled(in u64 index)const{
+    public b8 enabled(const u64 index)const{
         return this.m_rows.enabled(index);
     }
 
-    public b8 filter(in StringView query);
+    public b8 filter(const StringView query);
 
     public u64 viewRevision()const{
         return this.m_viewRevision;
@@ -540,7 +540,7 @@ class UiSearchComboSmokeSourceState{
         return this.m_filteredCount;
     }
 
-    public u64 viewKey(in u64 index)const{
+    public u64 viewKey(const u64 index)const{
         const u64 total = this.m_filteredCount;
         if(index >= total)
             return 0u;
@@ -564,7 +564,7 @@ class UiSearchComboSmokeSourceState{
         return 0u;
     }
 
-    public Expected<u64> viewIndexOf(in u64 keyValue)const{
+    public Expected<u64> viewIndexOf(const u64 keyValue)const{
         const u64 removed = this.removedKey();
         if(keyValue == 0u || keyValue > 100000u || keyValue == removed)
             return MakeUnexpected(Failure());
@@ -583,16 +583,16 @@ class UiSearchComboSmokeSourceState{
         return MakeUnexpected(Failure());
     }
 
-    public Expected<u64> viewFindEnabled(in u64 start, in b8 reverse)const;
+    public Expected<u64> viewFindEnabled(const u64 start, const b8 reverse)const;
 
-    public u64 readViewRowKey(in u64 index){
+    public u64 readViewRowKey(const u64 index){
         const Expected<u64> fullIndex = this.m_rows.indexOf(this.viewKey(index));
         if(!fullIndex.has_value())
             return 0u;
         return this.m_rows.readRowKey(fullIndex.value());
     }
 
-    public b8 viewEnabled(in u64 index)const{
+    public b8 viewEnabled(const u64 index)const{
         return index < this.m_filteredCount && this.viewKey(index) != 5u;
     }
 
@@ -600,7 +600,7 @@ class UiSearchComboSmokeSourceState{
         this.m_rows.reverse();
     }
 
-    public void remove(in u64 keyValue){
+    public void remove(const u64 keyValue){
         this.m_rows.remove(keyValue);
     }
 
@@ -620,7 +620,7 @@ class UiSearchComboSmokeSourceState{
         return this.m_rows.labelReads();
     }
 
-    private void addRange(in u64 first, in u64 past){
+    private void addRange(const u64 first, const u64 past){
         if(first >= past || this.m_rangeCount >= this.m_ranges.size())
             return;
         UiSearchComboRange range();
@@ -638,11 +638,11 @@ class UiSearchComboSmokeSourceState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SameSmokeRect(in Rect left, in Rect right){
+b8 SameSmokeRect(const Rect left, const Rect right){
     return left.x == right.x && left.y == right.y && left.width == right.width && left.height == right.height;
 }
 
-b8 SameSmokeRectSpan(in Span<Rect> left, in Span<Rect> right){
+b8 SameSmokeRectSpan(const Span<Rect> left, const Span<Rect> right){
     if(left.size() != right.size())
         return false;
     for(usize index = 0u; index < left.size(); ++index){
@@ -652,7 +652,7 @@ b8 SameSmokeRectSpan(in Span<Rect> left, in Span<Rect> right){
     return true;
 }
 
-PassiveSmokeColumns ResolvePassiveSmokeColumns(in DisplayMetrics display){
+PassiveSmokeColumns ResolvePassiveSmokeColumns(const DisplayMetrics display){
     PassiveSmokeColumns result();
     const VectorSingle minMain(300.0f);
     const VectorSingle calcMain(display.logicalWidth * 0.5f - 40.0f);
@@ -664,29 +664,29 @@ PassiveSmokeColumns ResolvePassiveSmokeColumns(in DisplayMetrics display){
     return result;
 }
 
-Color EncodeSmokeColor(in u64 value){
+Color EncodeSmokeColor(const u64 value){
     const VectorSingle channels(cast<f32>(value & 15u), cast<f32>((value >> 4u) & 15u), cast<f32>((value >> 8u) & 15u), 15.0f);
     const VectorSingle color = channels / VectorSingle(15.0f);
     return Color(color.x, color.y, color.z, 1.0f);
 }
 
-Color EncodeSmokeColor(in u32 value){
+Color EncodeSmokeColor(const u32 value){
     return EncodeSmokeColor(cast<u64>(value));
 }
 
-Color EncodeSmokeColor(in f32 value){
+Color EncodeSmokeColor(const f32 value){
     const VectorSingle v(value);
     const VectorSingle zero(0.0f);
     const f32 clamped = VectorSelect(v, zero, VectorGreater(zero, v)).x;
     return EncodeSmokeColor(cast<u64>(clamped + 0.5f));
 }
 
-Rect ScaleSmokeSceneRect(in VectorSingle extent, in f32 x, in f32 y, in f32 w, in f32 h){
+Rect ScaleSmokeSceneRect(const VectorSingle extent, const f32 x, const f32 y, const f32 w, const f32 h){
     const VectorSingle scaled = VectorSingle(x, y, w, h) * extent;
     return Rect(scaled.x, scaled.y, scaled.z, scaled.w);
 }
 
-StringView NestedPopupSmokeLabel(in u64 index){
+StringView NestedPopupSmokeLabel(const u64 index){
     switch(index){
     case 0u:
         return "Alpha";
@@ -703,7 +703,7 @@ StringView NestedPopupSmokeLabel(in u64 index){
     }
 }
 
-StringView PopupToolsSmokeLabel(in u64 rowKey){
+StringView PopupToolsSmokeLabel(const u64 rowKey){
     switch(rowKey){
     case 1u:
         return "Inspect";
@@ -720,7 +720,7 @@ StringView PopupToolsSmokeLabel(in u64 rowKey){
     }
 }
 
-StringView RadioGroupSmokeLabel(in u64 choice){
+StringView RadioGroupSmokeLabel(const u64 choice){
     switch(choice){
     case 10u:
         return "Alpha";
@@ -737,7 +737,7 @@ StringView RadioGroupSmokeLabel(in u64 choice){
     }
 }
 
-Expected<u64> ResolveAdjacentSmokeRowCandidate(in u64 rowCount, in u64 start, in b8 reverse){
+Expected<u64> ResolveAdjacentSmokeRowCandidate(const u64 rowCount, const u64 start, const b8 reverse){
     if(reverse){
         if(start == 0u)
             return MakeUnexpected(Failure());
@@ -748,7 +748,7 @@ Expected<u64> ResolveAdjacentSmokeRowCandidate(in u64 rowCount, in u64 start, in
     return start + 1u;
 }
 
-Expected<u64> FindEnabledSmokeRow(in ISmokeEnabledRows rows, in u64 start, in b8 reverse){
+Expected<u64> FindEnabledSmokeRow(const ISmokeEnabledRows rows, const u64 start, const b8 reverse){
     if(start >= rows.rowCount())
         return MakeUnexpected(Failure());
     if(rows.enabled(start))
@@ -759,7 +759,7 @@ Expected<u64> FindEnabledSmokeRow(in ISmokeEnabledRows rows, in u64 start, in b8
     return MakeUnexpected(Failure());
 }
 
-Expected<u64> UiNumberedSmokeRows::findEnabled(in u64 start, in b8 reverse)const{
+Expected<u64> UiNumberedSmokeRows::findEnabled(const u64 start, const b8 reverse)const{
     return FindEnabledSmokeRow(this, start, reverse);
 }
 
@@ -768,16 +768,16 @@ UiNestedPopupSmokeSourceState::UiNestedPopupSmokeSourceState(){
     [essential] assert(initialized, "UI nested popup smoke source must initialize");
 }
 
-Expected<u64> UiNestedPopupSmokeSourceState::findEnabled(in u64 start, in b8 reverse)const{
+Expected<u64> UiNestedPopupSmokeSourceState::findEnabled(const u64 start, const b8 reverse)const{
     return FindEnabledSmokeRow(this, start, reverse);
 }
 
-StringView UiNestedPopupSmokeSourceState::readText(in u64 index){
+StringView UiNestedPopupSmokeSourceState::readText(const u64 index){
     ++this.m_labelReads;
     return NestedPopupSmokeLabel(index);
 }
 
-b8 UiNestedPopupSmokeSourceState::filter(in StringView query){
+b8 UiNestedPopupSmokeSourceState::filter(const StringView query){
     if(this.m_viewRevision != 0u && query == StringView(this.m_query))
         return true;
     if(query.empty())
@@ -795,16 +795,16 @@ b8 UiNestedPopupSmokeSourceState::filter(in StringView query){
     return true;
 }
 
-Expected<u64> UiPopupToolsSmokeSourceState::findEnabled(in u64 start, in b8 reverse)const{
+Expected<u64> UiPopupToolsSmokeSourceState::findEnabled(const u64 start, const b8 reverse)const{
     return FindEnabledSmokeRow(this, start, reverse);
 }
 
-StringView UiPopupToolsSmokeSourceState::readText(in u64 index){
+StringView UiPopupToolsSmokeSourceState::readText(const u64 index){
     ++this.m_labelReads;
     return PopupToolsSmokeLabel(this.key(index));
 }
 
-StringView UiRadioGroupSmokeSourceState::readText(in u64 index){
+StringView UiRadioGroupSmokeSourceState::readText(const u64 index){
     ++this.m_labelReads;
     return RadioGroupSmokeLabel(this.rawKey(index));
 }
@@ -814,7 +814,7 @@ UiSearchComboSmokeSourceState::UiSearchComboSmokeSourceState(){
     [essential] assert(initialized, "UI search combo smoke source must initialize");
 }
 
-Expected<u64> UiSearchComboSmokeSourceState::viewFindEnabled(in u64 start, in b8 reverse)const{
+Expected<u64> UiSearchComboSmokeSourceState::viewFindEnabled(const u64 start, const b8 reverse)const{
     if(start >= this.m_filteredCount)
         return MakeUnexpected(Failure());
     if(this.viewEnabled(start))
@@ -825,7 +825,7 @@ Expected<u64> UiSearchComboSmokeSourceState::viewFindEnabled(in u64 start, in b8
     return MakeUnexpected(Failure());
 }
 
-b8 UiSearchComboSmokeSourceState::filter(in StringView query){
+b8 UiSearchComboSmokeSourceState::filter(const StringView query){
     if(query == StringView(this.m_query) && this.m_cachedSourceRevision == this.revision())
         return true;
     if(query.empty())

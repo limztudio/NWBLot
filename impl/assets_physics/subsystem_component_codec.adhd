@@ -128,7 +128,7 @@ class VehicleComponentBinary{
     public u32 reserved2 = 0u;
 }
 
-void CopyVehicleRigDataToComponent(in VehicleAssetData src, mut VehicleComponent dst){
+void CopyVehicleRigDataToComponent(const VehicleAssetData src, mut VehicleComponent dst){
     dst.engine = src.engine;
     dst.wheels = src.wheels;
     dst.queryFilter = src.queryFilter;
@@ -138,7 +138,7 @@ void CopyVehicleRigDataToComponent(in VehicleAssetData src, mut VehicleComponent
     dst.trailerSwingLimitRad = src.trailerSwingLimitRad;
 }
 
-void CopyRagdollRigDataToComponent(in RagdollAssetData src, mut RagdollComponent dst){
+void CopyRagdollRigDataToComponent(const RagdollAssetData src, mut RagdollComponent dst){
     dst.bones = src.bones;
     dst.mode = src.mode;
     dst.enableSelfCollision = src.enableSelfCollision;
@@ -152,7 +152,7 @@ void CopyRagdollRigDataToComponent(in RagdollAssetData src, mut RagdollComponent
     dst.boneJointIndices = src.boneJointIndices;
 }
 
-void CopyArticulationRigDataToComponent(in ArticulationAssetData src, mut ArticulationComponent dst){
+void CopyArticulationRigDataToComponent(const ArticulationAssetData src, mut ArticulationComponent dst){
     dst.links = src.links;
     dst.isFixedBase = src.isFixedBase;
     dst.subSteps = src.subSteps;
@@ -406,8 +406,8 @@ class GpuRenderTransformExportComponentBinary{
 
 
 class SubsystemPhysicsComponentBinaryCodec{
-    public b8 validCharacterControllerData(in CharacterControllerComponent c)const{
-        in CharacterControllerDef d = c.def;
+    public b8 validCharacterControllerData(const CharacterControllerComponent c)const{
+        const CharacterControllerDef d = c.def;
         if(cast<u8>(d.shapeType) >= cast<u8>(CharacterShapeType::kCount))
             return false;
         if(!d.filter.isValid())
@@ -446,18 +446,18 @@ class SubsystemPhysicsComponentBinaryCodec{
             && d.maxConstraintIterations >= 1u;
     }
 
-    public b8 validateCharacterController(in CharacterControllerComponent c, in Name virtualPath)const{
+    public b8 validateCharacterController(const CharacterControllerComponent c, const Name virtualPath)const{
         if(this.validCharacterControllerData(c))
             return true;
         error("CharacterControllerComponentAsset::validatePayload failed: invalid config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendCharacterControllerValidated(in CharacterControllerComponent c, mut Vector<u8> outBinary)const{
+    public b8 appendCharacterControllerValidated(const CharacterControllerComponent c, mut Vector<u8> outBinary)const{
         static_assert(size_of<CharacterControllerComponentBinary>() == 336u && offset_of<CharacterControllerComponentBinary>(swimLinearDamping) == 332u);
         if(!CanAppendBytes(outBinary, size_of<CharacterControllerComponentBinary>()))
             return false;
-        in CharacterControllerDef d = c.def;
+        const CharacterControllerDef d = c.def;
         CharacterControllerComponentBinary bin;
         bin.up = d.up;
         bin.boxHalfExtents = d.boxHalfExtents;
@@ -503,21 +503,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeCharacterController(in CharacterControllerComponent c, mut Vector<u8> outPayload)const{
+    public b8 serializeCharacterController(const CharacterControllerComponent c, mut Vector<u8> outPayload)const{
         if(!this.validCharacterControllerData(c))
             return false;
         outPayload.clear();
         return this.appendCharacterControllerValidated(c, outPayload);
     }
 
-    public Expected<CharacterControllerComponent> deserializeCharacterController(in Span<u8> payload)const{
+    public Expected<CharacterControllerComponent> deserializeCharacterController(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<CharacterControllerComponentBinary> res = ReadPOD<CharacterControllerComponentBinary>(payload, cursor);
         if(!res.has_value() || cursor != payload.size()){
             error("CharacterControllerComponentAsset::loadComponentPayload failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in CharacterControllerComponentBinary bin = res.value();
+        const CharacterControllerComponentBinary bin = res.value();
         if(bin.reserved0 != 0u || (bin.flags & ~s_CharCtrlAllFlagsMask) != 0u){
             error("CharacterControllerComponentAsset::loadComponentPayload failed: unsupported flags");
             return MakeUnexpected(Failure());
@@ -574,8 +574,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         return c;
     }
 
-    private b8 validVehicleComponentExtras(in VehicleComponent v)const{
-        in VehicleEngineDef eng = v.engine;
+    private b8 validVehicleComponentExtras(const VehicleComponent v)const{
+        const VehicleEngineDef eng = v.engine;
         if(
             eng.idleRpm >= eng.maxRpm
             || eng.shiftDownRpm < 0.0f
@@ -620,7 +620,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         const i32 wheelCountI = cast<i32>(v.wheels.size());
         for(usize wi = 0u; wi < v.wheels.size(); ++wi){
-            in VehicleWheelDef w = v.wheels[wi];
+            const VehicleWheelDef w = v.wheels[wi];
             if(
                 (w.suspensionReboundDamping != -1.0f && w.suspensionReboundDamping < 0.0f)
                 || w.bumpStopStiffness < 0.0f
@@ -647,20 +647,20 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validVehicleData(in VehicleComponent v)const{
+    public b8 validVehicleData(const VehicleComponent v)const{
         if(!VehicleBinaryCodec().validVehicleFields(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, true))
             return false;
         return this.validVehicleComponentExtras(v);
     }
 
-    public b8 validateVehicle(in VehicleComponent v, in Name virtualPath)const{
+    public b8 validateVehicle(const VehicleComponent v, const Name virtualPath)const{
         if(this.validVehicleData(v))
             return true;
         error("VehicleComponentAsset::validatePayload failed: invalid vehicle config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendVehicleValidated(in VehicleComponent v, mut Vector<u8> outBinary)const{
+    public b8 appendVehicleValidated(const VehicleComponent v, mut Vector<u8> outBinary)const{
         static_assert(size_of<VehicleComponentBinary>() == 296u && offset_of<VehicleComponentBinary>(reserved2) == 292u);
         if(v.wheelEntityNames.size() > cast<usize>(u32.max) || v.wheelJointIndices.size() > cast<usize>(u32.max))
             return false;
@@ -699,21 +699,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, v.wheelJointIndices).has_value();
     }
 
-    public b8 serializeVehicle(in VehicleComponent v, mut Vector<u8> outPayload)const{
+    public b8 serializeVehicle(const VehicleComponent v, mut Vector<u8> outPayload)const{
         if(!this.validVehicleData(v))
             return false;
         outPayload.clear();
         return this.appendVehicleValidated(v, outPayload);
     }
 
-    public Expected<VehicleComponent> deserializeVehicle(in Span<u8> payload)const{
+    public Expected<VehicleComponent> deserializeVehicle(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<VehicleComponentBinary> binRes = ReadPOD<VehicleComponentBinary>(payload, cursor);
         if(!binRes.has_value()){
             error("VehicleComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in VehicleComponentBinary bin = binRes.value();
+        const VehicleComponentBinary bin = binRes.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & ~s_VehicleCompAllFlagsMask) != 0u){
             error("VehicleComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -764,33 +764,33 @@ class SubsystemPhysicsComponentBinaryCodec{
         return v;
     }
 
-    private b8 validRagdollComponentExtras(in RagdollComponent r)const{
+    private b8 validRagdollComponentExtras(const RagdollComponent r)const{
         if(r.targetPose.size() > cast<usize>(u32.max)
             || r.boneEntityNames.size() > cast<usize>(u32.max)
             || r.boneMaterialAssets.size() > cast<usize>(u32.max))
             return false;
         for(usize pi = 0u; pi < r.targetPose.size(); ++pi){
-            in Transform3D xf = r.targetPose[pi];
+            const Transform3D xf = r.targetPose[pi];
             if(!IsValidPositionVec3(VectorSingle(xf.position)) || !ValidPhysicsQuaternion(VectorSingle(xf.rotation)))
                 return false;
         }
         return true;
     }
 
-    public b8 validRagdollData(in RagdollComponent r)const{
+    public b8 validRagdollData(const RagdollComponent r)const{
         if(!RagdollBinaryCodec().validRagdollFields(r.bones, r.mode, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, true))
             return false;
         return this.validRagdollComponentExtras(r);
     }
 
-    public b8 validateRagdoll(in RagdollComponent r, in Name virtualPath)const{
+    public b8 validateRagdoll(const RagdollComponent r, const Name virtualPath)const{
         if(this.validRagdollData(r))
             return true;
         error("RagdollComponentAsset::validatePayload failed: invalid ragdoll config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendRagdollValidated(in RagdollComponent r, mut Vector<u8> outBinary)const{
+    public b8 appendRagdollValidated(const RagdollComponent r, mut Vector<u8> outBinary)const{
         static_assert(
             size_of<RagdollComponentBinary>() == 336u
             && offset_of<RagdollComponentBinary>(reserved1) == 334u
@@ -852,21 +852,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeRagdoll(in RagdollComponent r, mut Vector<u8> outPayload)const{
+    public b8 serializeRagdoll(const RagdollComponent r, mut Vector<u8> outPayload)const{
         if(!this.validRagdollData(r))
             return false;
         outPayload.clear();
         return this.appendRagdollValidated(r, outPayload);
     }
 
-    public Expected<RagdollComponent> deserializeRagdoll(in Span<u8> payload)const{
+    public Expected<RagdollComponent> deserializeRagdoll(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<RagdollComponentBinary> hdrRes = ReadPOD<RagdollComponentBinary>(payload, cursor);
         if(!hdrRes.has_value()){
             error("RagdollComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in RagdollComponentBinary hdr = hdrRes.value();
+        const RagdollComponentBinary hdr = hdrRes.value();
         if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || (hdr.flags & ~s_RagdollCompAllFlagsMask) != 0u){
             error("RagdollComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -921,8 +921,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         return r;
     }
 
-    public b8 validFluidVolumeData(in FluidVolumeComponent f)const{
-        in FluidVolume v = f.volume;
+    public b8 validFluidVolumeData(const FluidVolumeComponent f)const{
+        const FluidVolume v = f.volume;
         if(cast<u8>(v.shape) >= cast<u8>(FluidVolumeShape::kCount))
             return false;
         if(!v.filter.isValid())
@@ -993,7 +993,7 @@ class SubsystemPhysicsComponentBinaryCodec{
                 return false;
         }
         for(usize i = 0u; i < v.gerstnerWaves.size(); ++i){
-            in FluidGerstnerWave w = v.gerstnerWaves[i];
+            const FluidGerstnerWave w = v.gerstnerWaves[i];
             if(
                 !IsFinite(VectorSingle(w.directionAndSteepness))
                 || !IsFinite(VectorSingle(w.amplitude, w.wavelength, w.speed, w.phase))
@@ -1014,20 +1014,20 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validateFluidVolume(in FluidVolumeComponent f, in Name virtualPath)const{
+    public b8 validateFluidVolume(const FluidVolumeComponent f, const Name virtualPath)const{
         if(this.validFluidVolumeData(f))
             return true;
         error("FluidVolumeComponentAsset::validatePayload failed: invalid fluid volume config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendFluidVolumeValidated(in FluidVolumeComponent f, mut Vector<u8> outBinary)const{
+    public b8 appendFluidVolumeValidated(const FluidVolumeComponent f, mut Vector<u8> outBinary)const{
         static_assert(
             size_of<FluidVolumeComponentBinary>() == 368u
             && offset_of<FluidVolumeComponentBinary>(reserved1) == 364u
             && size_of<FluidGerstnerWaveBinary>() == 32u
         );
-        in FluidVolume v = f.volume;
+        const FluidVolume v = f.volume;
         usize reqBytes = size_of<FluidVolumeComponentBinary>();
         if(
             !AddPayloadItemsBytes(reqBytes, v.hullVertices.size(), size_of<f32x4>())
@@ -1100,7 +1100,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             || !AppendBinaryVectorPayload(outBinary, v.riverPoints).has_value())
             return false;
         for(usize wi = 0u; wi < v.gerstnerWaves.size(); ++wi){
-            in FluidGerstnerWave w = v.gerstnerWaves[wi];
+            const FluidGerstnerWave w = v.gerstnerWaves[wi];
             FluidGerstnerWaveBinary wb;
             wb.directionAndSteepness = w.directionAndSteepness;
             wb.amplitude = w.amplitude;
@@ -1113,21 +1113,21 @@ class SubsystemPhysicsComponentBinaryCodec{
             && AppendBinaryVectorPayload(outBinary, v.waveVelocities).has_value();
     }
 
-    public b8 serializeFluidVolume(in FluidVolumeComponent f, mut Vector<u8> outPayload)const{
+    public b8 serializeFluidVolume(const FluidVolumeComponent f, mut Vector<u8> outPayload)const{
         if(!this.validFluidVolumeData(f))
             return false;
         outPayload.clear();
         return this.appendFluidVolumeValidated(f, outPayload);
     }
 
-    public Expected<FluidVolumeComponent> deserializeFluidVolume(in Span<u8> payload)const{
+    public Expected<FluidVolumeComponent> deserializeFluidVolume(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<FluidVolumeComponentBinary> res = ReadPOD<FluidVolumeComponentBinary>(payload, cursor);
         if(!res.has_value()){
             error("FluidVolumeComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in FluidVolumeComponentBinary bin = res.value();
+        const FluidVolumeComponentBinary bin = res.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || (bin.flags & ~s_FluidAllFlagsMask) != 0u){
             error("FluidVolumeComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1196,7 +1196,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             const Expected<FluidGerstnerWaveBinary> wbRes = ReadPOD<FluidGerstnerWaveBinary>(payload, cursor);
             if(!wbRes.has_value())
                 return MakeUnexpected(Failure());
-            in FluidGerstnerWaveBinary wb = wbRes.value();
+            const FluidGerstnerWaveBinary wb = wbRes.value();
             mut FluidGerstnerWave w = f.volume.gerstnerWaves[wi];
             w.directionAndSteepness = wb.directionAndSteepness;
             w.amplitude = wb.amplitude;
@@ -1217,8 +1217,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         return f;
     }
 
-    public b8 validForceFieldData(in ForceFieldComponent ff)const{
-        in ForceField field = ff.field;
+    public b8 validForceFieldData(const ForceFieldComponent ff)const{
+        const ForceField field = ff.field;
         if(cast<u8>(field.type) >= cast<u8>(ForceFieldType::kCount)
             || cast<u8>(field.shape) >= cast<u8>(ForceFieldShape::kCount)
             || cast<u8>(field.falloffMode) >= cast<u8>(ForceFieldFalloffMode::kCount))
@@ -1273,16 +1273,16 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validateForceField(in ForceFieldComponent ff, in Name virtualPath)const{
+    public b8 validateForceField(const ForceFieldComponent ff, const Name virtualPath)const{
         if(this.validForceFieldData(ff))
             return true;
         error("ForceFieldComponentAsset::validatePayload failed: invalid force field config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendForceFieldValidated(in ForceFieldComponent ff, mut Vector<u8> outBinary)const{
+    public b8 appendForceFieldValidated(const ForceFieldComponent ff, mut Vector<u8> outBinary)const{
         static_assert(size_of<ForceFieldComponentBinary>() == 288u && offset_of<ForceFieldComponentBinary>(reserved0) == 284u);
-        in ForceField field = ff.field;
+        const ForceField field = ff.field;
         usize reqBytes = size_of<ForceFieldComponentBinary>();
         if(!AddPayloadItemsBytes(reqBytes, field.vectorFieldSamples.size(), size_of<f32x4>()) || !CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -1325,21 +1325,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, field.vectorFieldSamples).has_value();
     }
 
-    public b8 serializeForceField(in ForceFieldComponent ff, mut Vector<u8> outPayload)const{
+    public b8 serializeForceField(const ForceFieldComponent ff, mut Vector<u8> outPayload)const{
         if(!this.validForceFieldData(ff))
             return false;
         outPayload.clear();
         return this.appendForceFieldValidated(ff, outPayload);
     }
 
-    public Expected<ForceFieldComponent> deserializeForceField(in Span<u8> payload)const{
+    public Expected<ForceFieldComponent> deserializeForceField(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<ForceFieldComponentBinary> res = ReadPOD<ForceFieldComponentBinary>(payload, cursor);
         if(!res.has_value()){
             error("ForceFieldComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in ForceFieldComponentBinary bin = res.value();
+        const ForceFieldComponentBinary bin = res.value();
         if(bin.reserved0 != 0u || (bin.flags & ~s_ForceFieldAllFlagsMask) != 0u){
             error("ForceFieldComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1395,7 +1395,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         return ff;
     }
 
-    private b8 validArticulationComponentExtras(in ArticulationComponent a)const{
+    private b8 validArticulationComponentExtras(const ArticulationComponent a)const{
         if(a.contactRestitution > 1.0f)
             return false;
         if(a.proxyEntityNames.size() > cast<usize>(u32.max)
@@ -1407,14 +1407,14 @@ class SubsystemPhysicsComponentBinaryCodec{
             || a.mjcfXml.size() > cast<usize>(u32.max))
             return false;
         for(usize li = 0u; li < a.links.size(); ++li){
-            in ArticulationLinkDef l = a.links[li];
+            const ArticulationLinkDef l = a.links[li];
             if(l.useFullInertiaTensor && (l.inertiaTensor.m00 <= 0.0f || l.inertiaTensor.m11 <= 0.0f || l.inertiaTensor.m22 <= 0.0f))
                 return false;
             if(l.limitRestitution > 1.0f)
                 return false;
         }
         for(usize ri = 0u; ri < a.rigidBodyConstraints.size(); ++ri){
-            in ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
+            const ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
             if(
                 !IsFinite(VectorSingle(rbc.localAnchorLink))
                 || !IsFinite(VectorSingle(rbc.localAnchorBody))
@@ -1435,7 +1435,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         )
             return false;
         for(usize ti = 0u; ti < a.ikTargets.size(); ++ti){
-            in ArticulationIkTarget tgt = a.ikTargets[ti];
+            const ArticulationIkTarget tgt = a.ikTargets[ti];
             if(
                 !IsFinite(VectorSingle(tgt.localOffset))
                 || !IsValidPositionVec3(VectorSingle(tgt.targetPosition))
@@ -1449,7 +1449,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validArticulationData(in ArticulationComponent a)const{
+    public b8 validArticulationData(const ArticulationComponent a)const{
         if(!ArticulationBinaryCodec().validArticulationFields(
             a.links,
             a.subSteps,
@@ -1478,14 +1478,14 @@ class SubsystemPhysicsComponentBinaryCodec{
         return this.validArticulationComponentExtras(a);
     }
 
-    public b8 validateArticulation(in ArticulationComponent a, in Name virtualPath)const{
+    public b8 validateArticulation(const ArticulationComponent a, const Name virtualPath)const{
         if(this.validArticulationData(a))
             return true;
         error("ArticulationComponentAsset::validatePayload failed: invalid articulation config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendArticulationValidated(in ArticulationComponent a, mut Vector<u8> outBinary)const{
+    public b8 appendArticulationValidated(const ArticulationComponent a, mut Vector<u8> outBinary)const{
         static_assert(
             size_of<ArticulationComponentBinary>() == 368u
             && offset_of<ArticulationComponentBinary>(reservedIk2) == 364u
@@ -1581,7 +1581,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(!AppendString(outBinary, StringView(a.urdfXml)) || !AppendString(outBinary, StringView(a.mjcfXml)))
             return false;
         for(usize ri = 0u; ri < a.rigidBodyConstraints.size(); ++ri){
-            in ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
+            const ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
             ArticulationRigidBodyConstraintBinary rbBin;
             rbBin.localAnchorLink = rbc.localAnchorLink;
             rbBin.localAnchorBody = rbc.localAnchorBody;
@@ -1595,7 +1595,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             AppendPOD(outBinary, rbBin);
         }
         for(usize ti = 0u; ti < a.ikTargets.size(); ++ti){
-            in ArticulationIkTarget tgt = a.ikTargets[ti];
+            const ArticulationIkTarget tgt = a.ikTargets[ti];
             ArticulationIkTargetBinary ikBin;
             ikBin.localOffset = tgt.localOffset;
             ikBin.targetPosition = tgt.targetPosition;
@@ -1610,21 +1610,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeArticulation(in ArticulationComponent a, mut Vector<u8> outPayload)const{
+    public b8 serializeArticulation(const ArticulationComponent a, mut Vector<u8> outPayload)const{
         if(!this.validArticulationData(a))
             return false;
         outPayload.clear();
         return this.appendArticulationValidated(a, outPayload);
     }
 
-    public Expected<ArticulationComponent> deserializeArticulation(in Span<u8> payload)const{
+    public Expected<ArticulationComponent> deserializeArticulation(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<ArticulationComponentBinary> hdrRes = ReadPOD<ArticulationComponentBinary>(payload, cursor);
         if(!hdrRes.has_value()){
             error("ArticulationComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in ArticulationComponentBinary hdr = hdrRes.value();
+        const ArticulationComponentBinary hdr = hdrRes.value();
         if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reservedIk0 != 0u || hdr.reservedIk1 != 0u || hdr.reservedIk2 != 0u
             || hdr.ikMethod >= cast<u8>(ArticulationIkMethod::kCount)
             || (hdr.flags & ~s_ArticulationCompAllFlagsMask) != 0u){
@@ -1717,7 +1717,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             const Expected<ArticulationRigidBodyConstraintBinary> rbRes = ReadPOD<ArticulationRigidBodyConstraintBinary>(payload, cursor);
             if(!rbRes.has_value())
                 return MakeUnexpected(Failure());
-            in ArticulationRigidBodyConstraintBinary rbBin = rbRes.value();
+            const ArticulationRigidBodyConstraintBinary rbBin = rbRes.value();
             if(rbBin.reserved0 != 0u || rbBin.reserved1 != 0u || rbBin.reserved2 != 0u || (rbBin.flags & ~s_ArticulationRbAllFlagsMask) != 0u)
                 return MakeUnexpected(Failure());
             ArticulationRigidBodyConstraint rbc;
@@ -1737,7 +1737,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             const Expected<ArticulationIkTargetBinary> ikRes = ReadPOD<ArticulationIkTargetBinary>(payload, cursor);
             if(!ikRes.has_value())
                 return MakeUnexpected(Failure());
-            in ArticulationIkTargetBinary ikBin = ikRes.value();
+            const ArticulationIkTargetBinary ikBin = ikRes.value();
             if(ikBin.reserved0 != 0u || ikBin.reserved1 != 0u || (ikBin.flags & ~s_ArticulationIkAllFlagsMask) != 0u)
                 return MakeUnexpected(Failure());
             ArticulationIkTarget tgt;
@@ -1759,8 +1759,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         return a;
     }
 
-    private b8 validSoftBodyComponentExtras(in SoftBodyComponent sb)const{
-        in SoftBody s = sb.softBody;
+    private b8 validSoftBodyComponentExtras(const SoftBodyComponent sb)const{
+        const SoftBody s = sb.softBody;
         if(s.particleRadius <= 0.0f || s.restSurfaceVolume < 0.0f || s.shapeMatchingStiffness > 1.0f)
             return false;
         for(usize pi = 0u; pi < s.particles.size(); ++pi){
@@ -1780,22 +1780,22 @@ class SubsystemPhysicsComponentBinaryCodec{
                 return false;
         }
         for(usize ai = 0u; ai < s.anisotropicConstraints.size(); ++ai){
-            in SoftBodyAnisotropicClothConstraint ac = s.anisotropicConstraints[ai];
+            const SoftBodyAnisotropicClothConstraint ac = s.anisotropicConstraints[ai];
             if(!IsFinite(VectorSingle(ac.lambdaWarp, ac.lambdaWeft, ac.lambdaShear, ac.plasticCreep)) || ac.plasticCreep > 1.0f)
                 return false;
         }
         for(usize vi = 0u; vi < s.volumeConstraints.size(); ++vi){
-            in SoftBodyVolumeConstraint v = s.volumeConstraints[vi];
+            const SoftBodyVolumeConstraint v = s.volumeConstraints[vi];
             if(!IsFinite(VectorSingle(v.lambda)) || !IsFinite(VectorSingle(v.devLambda)) || v.plasticCreep > 1.0f)
                 return false;
         }
         for(usize bsi = 0u; bsi < s.backstopConstraints.size(); ++bsi){
-            in SoftBodyBackstopConstraint bs = s.backstopConstraints[bsi];
+            const SoftBodyBackstopConstraint bs = s.backstopConstraints[bsi];
             if(!IsValidPositionVec3(VectorSingle(bs.center)) || !ValidPhysicsVec3NonZero(VectorSingle(bs.normal)))
                 return false;
         }
         for(usize gi = 0u; gi < s.goalConstraints.size(); ++gi){
-            in SoftBodyGoalConstraint gc = s.goalConstraints[gi];
+            const SoftBodyGoalConstraint gc = s.goalConstraints[gi];
             if(!IsValidPositionVec3(VectorSingle(gc.targetPosition)) || gc.stiffness > 1.0f)
                 return false;
         }
@@ -1808,20 +1808,20 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validSoftBodyData(in SoftBodyComponent sb)const{
+    public b8 validSoftBodyData(const SoftBodyComponent sb)const{
         if(!SoftBodyBinaryCodec().validSoftBodyData(sb.softBody, true))
             return false;
         return this.validSoftBodyComponentExtras(sb);
     }
 
-    public b8 validateSoftBody(in SoftBodyComponent sb, in Name virtualPath)const{
+    public b8 validateSoftBody(const SoftBodyComponent sb, const Name virtualPath)const{
         if(this.validSoftBodyData(sb))
             return true;
         error("SoftBodyComponentAsset::validatePayload failed: invalid soft body config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendSoftBodyValidated(in SoftBodyComponent sb, mut Vector<u8> outBinary)const{
+    public b8 appendSoftBodyValidated(const SoftBodyComponent sb, mut Vector<u8> outBinary)const{
         static_assert(size_of<SoftBodyComponentBinary>() == 200u && offset_of<SoftBodyComponentBinary>(reserved1) == 198u);
         if(sb.attachmentBodyEntityNames.size() > cast<usize>(u32.max))
             return false;
@@ -1851,21 +1851,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeSoftBody(in SoftBodyComponent sb, mut Vector<u8> outPayload)const{
+    public b8 serializeSoftBody(const SoftBodyComponent sb, mut Vector<u8> outPayload)const{
         if(!this.validSoftBodyData(sb))
             return false;
         outPayload.clear();
         return this.appendSoftBodyValidated(sb, outPayload);
     }
 
-    public Expected<SoftBodyComponent> deserializeSoftBody(in Span<u8> payload)const{
+    public Expected<SoftBodyComponent> deserializeSoftBody(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<SoftBodyComponentBinary> hdrRes = ReadPOD<SoftBodyComponentBinary>(payload, cursor);
         if(!hdrRes.has_value()){
             error("SoftBodyComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in SoftBodyComponentBinary hdr = hdrRes.value();
+        const SoftBodyComponentBinary hdr = hdrRes.value();
         if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || (hdr.flags & ~s_SoftBodyCompAllFlagsMask) != 0u){
             error("SoftBodyComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -1889,7 +1889,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         return sb;
     }
 
-    public b8 validFractureData(in FractureComponent fc)const{
+    public b8 validFractureData(const FractureComponent fc)const{
         if(cast<u8>(fc.pattern) >= cast<u8>(FracturePatternType::kCount) || fc.chunkCount < 2u)
             return false;
         if(!fc.collisionFilter.isValid())
@@ -1923,14 +1923,14 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validateFracture(in FractureComponent fc, in Name virtualPath)const{
+    public b8 validateFracture(const FractureComponent fc, const Name virtualPath)const{
         if(this.validFractureData(fc))
             return true;
         error("FractureComponentAsset::validatePayload failed: invalid fracture config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendFractureValidated(in FractureComponent fc, mut Vector<u8> outBinary)const{
+    public b8 appendFractureValidated(const FractureComponent fc, mut Vector<u8> outBinary)const{
         static_assert(size_of<FractureComponentBinary>() == 400u && offset_of<FractureComponentBinary>(reserved2) == 392u);
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         const b8 hasHull = fc.useCustomHull || !fc.customHull.vertices.empty();
@@ -1987,21 +1987,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeFracture(in FractureComponent fc, mut Vector<u8> outPayload)const{
+    public b8 serializeFracture(const FractureComponent fc, mut Vector<u8> outPayload)const{
         if(!this.validFractureData(fc))
             return false;
         outPayload.clear();
         return this.appendFractureValidated(fc, outPayload);
     }
 
-    public Expected<FractureComponent> deserializeFracture(in Span<u8> payload)const{
+    public Expected<FractureComponent> deserializeFracture(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<FractureComponentBinary> binRes = ReadPOD<FractureComponentBinary>(payload, cursor);
         if(!binRes.has_value()){
             error("FractureComponentAsset::loadComponentPayload failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in FractureComponentBinary bin = binRes.value();
+        const FractureComponentBinary bin = binRes.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & ~s_FractureCompAllFlagsMask) != 0u){
             error("FractureComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
@@ -2064,19 +2064,19 @@ class SubsystemPhysicsComponentBinaryCodec{
         return fc;
     }
 
-    public b8 validGpuRenderTransformExportData(in GpuRenderTransformExportComponent g)const{
+    public b8 validGpuRenderTransformExportData(const GpuRenderTransformExportComponent g)const{
         return IsFinite(VectorSingle(g.localScale))
             && cast<u32>(g.target) <= cast<u32>(GpuRenderTransformExportTarget::FractureBody);
     }
 
-    public b8 validateGpuRenderTransformExport(in GpuRenderTransformExportComponent g, in Name virtualPath)const{
+    public b8 validateGpuRenderTransformExport(const GpuRenderTransformExportComponent g, const Name virtualPath)const{
         if(this.validGpuRenderTransformExportData(g))
             return true;
         error("GpuRenderTransformExportComponentAsset::validatePayload failed: invalid export config for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 appendGpuRenderTransformExportValidated(in GpuRenderTransformExportComponent g, mut Vector<u8> outBinary)const{
+    public b8 appendGpuRenderTransformExportValidated(const GpuRenderTransformExportComponent g, mut Vector<u8> outBinary)const{
         static_assert(size_of<GpuRenderTransformExportComponentBinary>() == 32u && offset_of<GpuRenderTransformExportComponentBinary>(reserved1) == 30u);
         if(!CanAppendBytes(outBinary, size_of<GpuRenderTransformExportComponentBinary>()))
             return false;
@@ -2094,21 +2094,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeGpuRenderTransformExport(in GpuRenderTransformExportComponent g, mut Vector<u8> outPayload)const{
+    public b8 serializeGpuRenderTransformExport(const GpuRenderTransformExportComponent g, mut Vector<u8> outPayload)const{
         if(!this.validGpuRenderTransformExportData(g))
             return false;
         outPayload.clear();
         return this.appendGpuRenderTransformExportValidated(g, outPayload);
     }
 
-    public Expected<GpuRenderTransformExportComponent> deserializeGpuRenderTransformExport(in Span<u8> payload)const{
+    public Expected<GpuRenderTransformExportComponent> deserializeGpuRenderTransformExport(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<GpuRenderTransformExportComponentBinary> res = ReadPOD<GpuRenderTransformExportComponentBinary>(payload, cursor);
         if(!res.has_value() || cursor != payload.size()){
             error("GpuRenderTransformExportComponentAsset::loadComponentPayload failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in GpuRenderTransformExportComponentBinary bin = res.value();
+        const GpuRenderTransformExportComponentBinary bin = res.value();
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || (bin.enabledFlag & 0xfeu) != 0u){
             error("GpuRenderTransformExportComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());

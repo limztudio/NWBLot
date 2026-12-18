@@ -9,15 +9,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbSwBvhTransformPoint(in NwbSwBvhInstance instance, in VectorSingle point){
+VectorSingle NwbSwBvhTransformPoint(const NwbSwBvhInstance instance, const VectorSingle point){
     return NwbTransformPointRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), point);
 }
 
-VectorSingle NwbSwBvhTransformVector(in NwbSwBvhInstance instance, in VectorSingle direction){
+VectorSingle NwbSwBvhTransformVector(const NwbSwBvhInstance instance, const VectorSingle direction){
     return NwbTransformVectorRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), direction);
 }
 
-VectorSingle NwbSwBvhTransformNormal(in NwbSwBvhInstance instance, in VectorSingle objectNormal){
+VectorSingle NwbSwBvhTransformNormal(const NwbSwBvhInstance instance, const VectorSingle objectNormal){
     return NwbTransformNormalTransposeRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), objectNormal);
 }
 

@@ -453,7 +453,7 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                     calleeSignatureKnown = true;
                     recordBuiltinReturnTypeHeaders(inheritedRecvInfo->returnTypeName, inheritedRecvInfo->returnTypeArgName, inheritedRecvInfo->returnNestedTypeArgName, inheritedRecvInfo->returnErrorTypeName);
                     if(isConstThis && inheritedRecvInfo->isMutating){
-                        reportError(errors, expr.span, "cannot call non-'const' method on 'this' inside a 'const' method or 'in this' lambda");
+                        reportError(errors, expr.span, "cannot call non-'const' method on 'this' inside a 'const' method or 'const this' lambda");
                         ok = false;
                     }
                 }
@@ -468,7 +468,7 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
             if(targetCallable || (invokedFuncType && invokedFuncType->isFuncType))
                 calleeSignatureKnown = true;
             if(isConstThis && targetCallable && !targetCallable->isConst){
-                reportError(errors, expr.span, "cannot call non-'const' method on 'this' inside a 'const' method or 'in this' lambda");
+                reportError(errors, expr.span, "cannot call non-'const' method on 'this' inside a 'const' method or 'const this' lambda");
                 ok = false;
             }
         }
@@ -595,7 +595,7 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                     ok = false;
                 }
                 else if(recvIsConst && ((targetCallable && !targetCallable->isConst) || (builtinRecvInfo && builtinRecvInfo->isMutating))){
-                    reportError(errors, expr.span, "cannot call non-'const' method on 'in' or 'const' interface receiver");
+                    reportError(errors, expr.span, "cannot call non-'const' method on 'const' interface receiver");
                     ok = false;
                 }
             }
@@ -613,7 +613,7 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                     ok = false;
                 }
                 else if(recvIsConst && !targetCallable->isConst){
-                    reportError(errors, expr.span, "cannot call non-'const' method on 'in' or 'const' bounded template parameter");
+                    reportError(errors, expr.span, "cannot call non-'const' method on 'const' bounded template parameter");
                     ok = false;
                 }
             }
@@ -659,8 +659,8 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                     const ParamPassingMode::Enum refMode = m_symbols.resolveRefMode(element);
                     if(refMode != ParamPassingMode::None){
                         expr.derefNotNull = true;
-                        if(isMutationTarget && refMode == ParamPassingMode::In){
-                            reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
+                        if(isMutationTarget && refMode == ParamPassingMode::Const){
+                            reportError(errors, expr.span, "cannot mutate 'const' parameter or read-only borrow");
                             ok = false;
                         }
                     }
@@ -709,7 +709,7 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                 (targetCallable && !targetCallable->isConst)
                 || isMutatingContainerOp
                 || expr.isStringByteMutRef
-                || (isMutationTarget && builtinRecvInfo && builtinRecvInfo->returnTypeName.empty())
+                || (isMutationTarget && builtinRecvInfo && builtinRecvInfo->returnTypeName.empty() && builtinRecvInfo->returnRefMode == ParamPassingMode::None)
                 || (!isKnownCalleeMember && !recvIsConst && isPotentiallyMutableLvalueExpr(ownerClass, method, *expr.lhs->lhs, scope))
             ){
                 const b8 savedDeref = expr.lhs->lhs->derefNotNull;
@@ -975,6 +975,10 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
             reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
             ok = false;
         }
+        else if(targetBuiltinRecvInfo && targetBuiltinRecvInfo->returnRefMode == ParamPassingMode::Const){
+            reportError(errors, expr.span, "cannot mutate 'const' parameter or read-only borrow");
+            ok = false;
+        }
         else if(
             targetBuiltinMemberInfo
             && FindSpecialMethodSemantics(targetBuiltinMemberInfo->methodName) == SpecialMethodKind::Deref
@@ -987,8 +991,8 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
             ok = false;
         }
         else if(callReturnType){
-            if(callRetRefMode == ParamPassingMode::In){
-                reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
+            if(callRetRefMode == ParamPassingMode::Const){
+                reportError(errors, expr.span, "cannot mutate 'const' parameter or read-only borrow");
                 ok = false;
             }
             else if(callRetRefMode == ParamPassingMode::None){
@@ -1536,7 +1540,7 @@ b8 TypeChecker::checkGpuDispatchInterfaceCall(
         fallbackWrapper.name = targetMethod->name;
         fallbackWrapper.span = targetMethod->span;
         ParamDecl fbParam;
-        fbParam.mode = ParamPassingMode::In;
+        fbParam.mode = ParamPassingMode::Const;
         fbParam.type = targetMethod->returnType;
         fbParam.name = "__fallback";
         fbParam.span = fallbackArg->span;
@@ -2596,7 +2600,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         const b8 matchesDualAccelForAccelParam =
             kpHandleKind == GpuHandleKind::AccelStruct
             && BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(argBaseResolved);
-        const b8 canAutoStageReadOnly = !isCpuRun && takesCmdArg && kpMode == ParamPassingMode::In && argTypeRef != nullptr;
+        const b8 canAutoStageReadOnly = !isCpuRun && takesCmdArg && kpMode == ParamPassingMode::Const && argTypeRef != nullptr;
         const b8 canAutoStageWriteBack = !isCpuRun && takesCmdArg && (kpMode == ParamPassingMode::Mut || kpMode == ParamPassingMode::Out) && argTypeRef != nullptr;
         const b8 matchesAutoStageSpanOrBuffer =
             (canAutoStageReadOnly || canAutoStageWriteBack)
@@ -2641,7 +2645,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 && argUnwrapped
                 && !argUnwrapped->templateArgs.empty()
                 && argUnwrapped->templateArgs[0].type
-                && argUnwrapped->templateArgs[0].type->refMode == ParamPassingMode::In);
+                && argUnwrapped->templateArgs[0].type->refMode == ParamPassingMode::Const);
             if(!isPotentiallyMutableLvalueExpr(ownerClass, method, *arg, scope) || isConstSpanElem){
                 reportError(errors, arg->span, "cannot pass read-only host container to mutable GPU parameter");
                 paramOk = false;
@@ -2896,7 +2900,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             }
         }
         const MethodDecl* vsStage = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*effectivePipeline, "vertex");
-        const TypeRef* vsInType = (vsStage && !vsStage->params.empty() && vsStage->params[0].mode == ParamPassingMode::In
+        const TypeRef* vsInType = (vsStage && !vsStage->params.empty() && vsStage->params[0].mode == ParamPassingMode::Const
             && vsStage->params[0].shaderSemantic.empty() && vsStage->params[0].type)
             ? m_symbols.unwrapTypeAlias(resolveEffectiveParamType(vsStage->params[0].type))
             : nullptr;
@@ -3178,7 +3182,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         }
         checkSameCallGpuAliasing(firstParamIdx, [&](const usize pi) -> Pair<ParamPassingMode::Enum, const TypeRef*>{
             if(pi >= effectiveKernel->params.size())
-                return { ParamPassingMode::In, nullptr };
+                return { ParamPassingMode::Const, nullptr };
             return { effectiveKernel->params[pi].mode, resolveEffectiveParamType(effectiveKernel->params[pi].type) };
         });
         return ok;
@@ -3258,7 +3262,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     }
     checkSameCallGpuAliasing(firstParamIdx, [&](const usize pi) -> Pair<ParamPassingMode::Enum, const TypeRef*>{
         if(pi >= launchParams.size())
-            return { ParamPassingMode::In, nullptr };
+            return { ParamPassingMode::Const, nullptr };
         return { launchParams[pi].mode, launchParams[pi].type };
     });
 

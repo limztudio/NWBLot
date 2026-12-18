@@ -14,9 +14,9 @@ class PopupEndResult{
 }
 
 Expected<PopupToken> TryRegisterContextPopupScope(
-    in WidgetState state,
-    in PopupToken currentPopup,
-    in PopupScope scope,
+    const WidgetState state,
+    const PopupToken currentPopup,
+    const PopupScope scope,
     mut Vector<ContextOwnedPopup> popups
 ){
     if(
@@ -29,7 +29,7 @@ Expected<PopupToken> TryRegisterContextPopupScope(
         || !HasValidPopupScopeGeometry(scope)
     )
         return MakeUnexpected(Failure());
-    for(in ContextOwnedPopup previous : popups){
+    for(const ContextOwnedPopup previous : popups){
         if(previous.scope.token.widget == scope.token.widget)
             return MakeUnexpected(Failure());
     }
@@ -46,16 +46,16 @@ Expected<PopupToken> TryRegisterContextPopupScope(
 }
 
 Expected<u32> TryActivateContextPopupScope(
-    in PopupToken token,
-    in WidgetRoot root,
-    in PopupToken currentPopup,
-    in Span<ContextOwnedPopup> popups,
+    const PopupToken token,
+    const WidgetRoot root,
+    const PopupToken currentPopup,
+    const Span<ContextOwnedPopup> popups,
     mut Array<PopupToken, s_InputMaxPopups> popupStack,
     mut usize inOutPopupDepth
 ){
     if(!token.valid() || inOutPopupDepth == s_InputMaxPopups)
         return MakeUnexpected(Failure());
-    for(in ContextOwnedPopup owned : popups){
+    for(const ContextOwnedPopup owned : popups){
         if(owned.scope.token != token)
             continue;
         if(owned.root != root || owned.scope.parent != currentPopup)
@@ -68,9 +68,9 @@ Expected<u32> TryActivateContextPopupScope(
 }
 
 b8 TryUpdateContextPopupScope(
-    in PopupToken token,
-    in WidgetRoot root,
-    in PopupScope scope,
+    const PopupToken token,
+    const WidgetRoot root,
+    const PopupScope scope,
     mut Vector<ContextOwnedPopup> popups
 ){
     if(!token.valid() || scope.token != token || !HasValidPopupScopeGeometry(scope))
@@ -89,8 +89,8 @@ b8 TryUpdateContextPopupScope(
     return false;
 }
 
-u32 ResolveContextPopupLayer(in Span<ContextOwnedPopup> popups, in PopupToken token){
-    for(in ContextOwnedPopup owned : popups){
+u32 ResolveContextPopupLayer(const Span<ContextOwnedPopup> popups, const PopupToken token){
+    for(const ContextOwnedPopup owned : popups){
         if(owned.scope.token == token)
             return owned.scope.layer;
     }
@@ -98,7 +98,7 @@ u32 ResolveContextPopupLayer(in Span<ContextOwnedPopup> popups, in PopupToken to
 }
 
 Expected<PopupEndResult> TryEndContextPopupScope(
-    in Span<ContextOwnedPopup> popups,
+    const Span<ContextOwnedPopup> popups,
     mut Array<PopupToken, s_InputMaxPopups> popupStack,
     mut usize inOutPopupDepth,
     mut PopupToken inOutCurrentPopup
@@ -118,9 +118,9 @@ Expected<PopupEndResult> TryEndContextPopupScope(
 }
 
 Expected<b8> DiscardContextPopupScope(
-    in PopupToken token,
-    in Array<PopupToken, s_InputMaxPopups> popupStack,
-    in usize popupDepth,
+    const PopupToken token,
+    const Array<PopupToken, s_InputMaxPopups> popupStack,
+    const usize popupDepth,
     mut Vector<HitTarget> targets,
     mut Vector<WidgetRoot> targetRoots,
     mut Vector<ContextOwnedPopup> popups

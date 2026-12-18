@@ -25,24 +25,24 @@ class OpaqueComputeEmulationPlanner : NoCopy{
 
     public OpaqueComputeEmulationPlanner(
         mut RendererMaterialSystem materials,
-        in DeferredFrameTargets targets,
-        in borrow GraphicsPrefixTimingTicket ticket,
-        in borrow b8 meshReady,
-        in borrow b8 shadingReady
+        const DeferredFrameTargets targets,
+        const borrow GraphicsPrefixTimingTicket ticket,
+        const borrow b8 meshReady,
+        const borrow b8 shadingReady
     ){
         this.m_regularPayload = OpaqueRegularComputeEmulationGraphTaskPayload(materials, targets, ticket, meshReady, shadingReady);
         this.m_csgPayload = OpaqueCsgReceiverComputeEmulationGraphTaskPayload(materials, targets, ticket, meshReady, shadingReady);
     }
 
     public void capture(
-        in MaterialPassDrawItemPartitions opaqueDrawItems,
-        in CsgFrameGpuData csgFrameData,
-        in MeshFrameBindingSnapshot frameBindings,
-        in b8 hasOpaqueDrawItems,
-        in b8 materialGeometryStatesGraphOwned,
-        in b8 hasOpaqueCsgFrameWork,
-        in b8 hasCsgFrameGpuWork,
-        in b8 gbufferMaterialSampledTexturesCollected,
+        const MaterialPassDrawItemPartitions opaqueDrawItems,
+        const CsgFrameGpuData csgFrameData,
+        const MeshFrameBindingSnapshot frameBindings,
+        const b8 hasOpaqueDrawItems,
+        const b8 materialGeometryStatesGraphOwned,
+        const b8 hasOpaqueCsgFrameWork,
+        const b8 hasCsgFrameGpuWork,
+        const b8 gbufferMaterialSampledTexturesCollected,
         mut GpuTaskGraph graph,
         mut GbufferGraphTask gbufferPayload,
         mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming
@@ -125,7 +125,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
     }
     public mut OpaqueRegularComputeEmulationGraphTaskPayload regularPayload(){ return this.m_regularPayload; }
     public mut OpaqueCsgReceiverComputeEmulationGraphTaskPayload csgPayload(){ return this.m_csgPayload; }
-    public in RegularSharedComputeEmulationGraphPlan sharedPlan()const{ return this.m_sharedPlan; }
+    public const RegularSharedComputeEmulationGraphPlan sharedPlan()const{ return this.m_sharedPlan; }
     public GpuGraphResourceSetId regularOutputSet()const{ return this.m_regularOutputSet; }
     public GpuGraphResourceSetId csgOutputSet()const{ return this.m_csgOutputSet; }
     public GpuGraphResourceId sharedOutput()const{ return this.m_sharedOutput; }
@@ -139,19 +139,19 @@ class OpaqueComputeEmulationPlanner : NoCopy{
 
 
 b8 CanCaptureOpaqueRegularComputeEmulationPlan(
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
-    in b8 gbufferMaterialSampledTexturesCollected
+    const b8 materialFrameStatesGraphOwned,
+    const b8 materialGeometryStatesGraphOwned,
+    const b8 gbufferMaterialSampledTexturesCollected
 ){
     return materialFrameStatesGraphOwned && materialGeometryStatesGraphOwned && gbufferMaterialSampledTexturesCollected;
 }
 
 b8 CanCaptureOpaqueSharedComputeEmulationPlan(
-    in b8 hasOpaqueCsgFrameWork,
-    in b8 regularOutputOwned,
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
-    in b8 gbufferMaterialSampledTexturesCollected
+    const b8 hasOpaqueCsgFrameWork,
+    const b8 regularOutputOwned,
+    const b8 materialFrameStatesGraphOwned,
+    const b8 materialGeometryStatesGraphOwned,
+    const b8 gbufferMaterialSampledTexturesCollected
 ){
     return !hasOpaqueCsgFrameWork
         && !regularOutputOwned
@@ -161,11 +161,11 @@ b8 CanCaptureOpaqueSharedComputeEmulationPlan(
 }
 
 b8 CanCaptureOpaqueCsgReceiverComputeEmulationPlan(
-    in b8 hasOpaqueCsgFrameWork,
-    in b8 hasCsgFrameGpuWork,
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
-    in b8 gbufferMaterialSampledTexturesCollected
+    const b8 hasOpaqueCsgFrameWork,
+    const b8 hasCsgFrameGpuWork,
+    const b8 materialFrameStatesGraphOwned,
+    const b8 materialGeometryStatesGraphOwned,
+    const b8 gbufferMaterialSampledTexturesCollected
 ){
     return hasOpaqueCsgFrameWork
         && hasCsgFrameGpuWork

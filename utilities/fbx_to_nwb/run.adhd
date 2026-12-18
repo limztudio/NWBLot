@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<String> PromptString(in StringView label, in StringView defaultValue, mut b8 prompted){
+Expected<String> PromptString(const StringView label, const StringView defaultValue, mut b8 prompted){
     prompted = true;
     ConsoleWrite(label);
     if(!defaultValue.empty()){
@@ -34,7 +34,7 @@ Expected<String> PromptString(in StringView label, in StringView defaultValue, m
     return line;
 }
 
-b8 PromptOption(in StringView label, mut String value, mut b8 prompted){
+b8 PromptOption(const StringView label, mut String value, mut b8 prompted){
     const auto result = PromptString(label, value, prompted);
     if(!result.has_value())
         return false;
@@ -42,7 +42,7 @@ b8 PromptOption(in StringView label, mut String value, mut b8 prompted){
     return true;
 }
 
-b8 PromptBool(in StringView label, in b8 defaultValue, mut b8 prompted){
+b8 PromptBool(const StringView label, const b8 defaultValue, mut b8 prompted){
     prompted = true;
     String line;
     while(true){
@@ -58,7 +58,7 @@ b8 PromptBool(in StringView label, in b8 defaultValue, mut b8 prompted){
     }
 }
 
-f64 PromptDouble(in StringView label, in f64 defaultValue, mut b8 prompted){
+f64 PromptDouble(const StringView label, const f64 defaultValue, mut b8 prompted){
     prompted = true;
     const String prompt = StringFormat("{} [{:.6g}]: ", label, defaultValue);
     String line;
@@ -77,7 +77,7 @@ f64 PromptDouble(in StringView label, in f64 defaultValue, mut b8 prompted){
     }
 }
 
-b8 ValidateOutputOverwrite(in Path outputPath, in ImportOptions options, mut b8 prompted){
+b8 ValidateOutputOverwrite(const Path outputPath, const ImportOptions options, mut b8 prompted){
     const auto exists = FileExistsNoFollow(outputPath);
     if(!exists.has_value()){
         warning("Failed to query output path: {}", ErrorCodeMessage(exists.error()));
@@ -92,7 +92,7 @@ b8 ValidateOutputOverwrite(in Path outputPath, in ImportOptions options, mut b8 
     return PromptBool("Output already exists. Overwrite it?", false, prompted);
 }
 
-b8 ConfigurePromptsBeforeLoad(in OptionPresence presence, mut ImportOptions options, mut b8 prompted){
+b8 ConfigurePromptsBeforeLoad(const OptionPresence presence, mut ImportOptions options, mut b8 prompted){
     if(options.inputPath.empty() && (options.acceptDefaults || !PromptOption("Input FBX or NWB path", options.inputPath, prompted))){
         warning("Input FBX or NWB path is required.");
         return false;
@@ -103,7 +103,7 @@ b8 ConfigurePromptsBeforeLoad(in OptionPresence presence, mut ImportOptions opti
     return true;
 }
 
-b8 ConfigurePromptsAfterLoad(in OptionPresence presence, in Span<MeshInstance> instances, mut ImportOptions options, mut b8 prompted){
+b8 ConfigurePromptsAfterLoad(const OptionPresence presence, const Span<MeshInstance> instances, mut ImportOptions options, mut b8 prompted){
     if(!presence.assetType && !options.acceptDefaults && !PromptOption(FormatAssetTypePromptLabel(), options.assetType, prompted))
         return false;
     if(!presence.mesh && !options.acceptDefaults){
@@ -136,20 +136,20 @@ b8 ConfigurePromptsAfterLoad(in OptionPresence presence, in Span<MeshInstance> i
     return true;
 }
 
-Expected<b8> SelectedMeshesUseSkinning(in Span<MeshInstance> instances, in Span<usize> selection){
+Expected<b8> SelectedMeshesUseSkinning(const Span<MeshInstance> instances, const Span<usize> selection){
     FbxMeshSkinningSummary summary;
-    for(in usize index : selection){
+    for(const usize index : selection){
         if(index >= instances.size()){
             warning("Selected mesh index is out of range");
             return MakeUnexpected(Failure());
         }
-        in MeshInstance instance = instances[index];
+        const MeshInstance instance = instances[index];
         summary.observe(instance.mesh.valid() && instance.mesh.skinCount() != 0u);
     }
     return summary.resolve();
 }
 
-i32 RunNwbRefreshCommand(in ToolCli app, in OptionPresence presence, mut ImportOptions options, mut b8 prompted){
+i32 RunNwbRefreshCommand(const ToolCli app, const OptionPresence presence, mut ImportOptions options, mut b8 prompted){
     if(options.listMeshes)
         return app.validationExit(s_FbxToNwbListMeshesFlag, "Only valid for FBX input.");
     if(ShouldPromptRefreshOutputPath(presence.output, options.acceptDefaults)){
@@ -174,7 +174,7 @@ i32 RunNwbRefreshCommand(in ToolCli app, in OptionPresence presence, mut ImportO
     return s_FbxToNwbExitSuccess;
 }
 
-i32 ImportFbx(in ToolCli app, in OptionPresence presence, mut ImportOptions options, mut b8 prompted){
+i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOptions options, mut b8 prompted){
     auto scene = LoadScene(options);
     if(!scene.has_value())
         return s_FbxToNwbExitFailure;
@@ -238,8 +238,8 @@ i32 ImportFbx(in ToolCli app, in OptionPresence presence, mut ImportOptions opti
     const auto built = BuildMesh(instances, selection.value(), options, wantsSkinning, color.value());
     if(!built.has_value())
         return s_FbxToNwbExitFailure;
-    in MeshBuildResult result = built.value();
-    in SourceMeshStreams mesh = result.mesh;
+    const MeshBuildResult result = built.value();
+    const SourceMeshStreams mesh = result.mesh;
     if(!WriteNwbAsset(outputPath, mesh, options.assetType, options.virtualRoot, options.separateAssets,
         result.skeletonJoints, result.skeletonBindPoseMatrices, result.inverseBindMatrices))
         return s_FbxToNwbExitFailure;
@@ -264,7 +264,7 @@ i32 ImportFbx(in ToolCli app, in OptionPresence presence, mut ImportOptions opti
     return s_FbxToNwbExitSuccess;
 }
 
-i32 RunFbxCommand(in ConsoleArguments arguments, mut b8 prompted){
+i32 RunFbxCommand(const ConsoleArguments arguments, mut b8 prompted){
     ImportOptions options;
     OptionPresence presence;
     ToolCli app(s_FbxToNwbAppName);

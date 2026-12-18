@@ -52,11 +52,11 @@ class OpaqueEmulationMergeValidationResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasExpectedGraphicsPrefixTimingTaskCount(in usize taskCount){
+b8 HasExpectedGraphicsPrefixTimingTaskCount(const usize taskCount){
     return taskCount == s_GraphicsPrefixTimingTaskCount;
 }
 
-b8 MatchesBoundGraphicsPrefixPacketCount(in usize ticketCount, in usize uniquePacketCount){
+b8 MatchesBoundGraphicsPrefixPacketCount(const usize ticketCount, const usize uniquePacketCount){
     return ticketCount == 1u + uniquePacketCount;
 }
 

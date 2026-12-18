@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Transform3D InterpolatePhysicsTransform(in Transform3D prevXf, in Transform3D currXf, in f32 alpha){
+Transform3D InterpolatePhysicsTransform(const Transform3D prevXf, const Transform3D currXf, const f32 alpha){
     const f32 clampedAlpha = Clamp(alpha, 0.0f, 1.0f);
     if(clampedAlpha >= 1.0f - 1.0e-6f)
         return currXf;
@@ -218,55 +218,55 @@ class EcsPhysicsAssetCache{
     public HashMap<Name, VehicleAssetData> vehicleCache;
 }
 
-void ReleaseEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorld physicsWorld, in b8 destroyGeometries){
+void ReleaseEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorld physicsWorld, const b8 destroyGeometries){
     if(destroyGeometries){
-        for(in auto kv : cache.hullGeometries){
-            in Vector<EcsCachedHullGeometry> list = kv.second;
+        for(const auto kv : cache.hullGeometries){
+            const Vector<EcsCachedHullGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isHullGeometryValid(list[i].geometryId))
                     physicsWorld.destroyHullGeometry(list[i].geometryId);
             }
         }
-        for(in auto kv : cache.compoundHullGeometries){
-            in Vector<EcsCachedCompoundHullGeometry> list = kv.second;
+        for(const auto kv : cache.compoundHullGeometries){
+            const Vector<EcsCachedCompoundHullGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
-                in Vector<HullGeometryId> ids = list[i].geometryIds;
+                const Vector<HullGeometryId> ids = list[i].geometryIds;
                 for(usize gi = 0u; gi < ids.size(); ++gi){
                     if(physicsWorld.isHullGeometryValid(ids[gi]))
                         physicsWorld.destroyHullGeometry(ids[gi]);
                 }
             }
         }
-        for(in auto kv : cache.meshGeometries){
-            in Vector<EcsCachedMeshGeometry> list = kv.second;
+        for(const auto kv : cache.meshGeometries){
+            const Vector<EcsCachedMeshGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isMeshGeometryValid(list[i].geometryId))
                     physicsWorld.destroyMeshGeometry(list[i].geometryId);
             }
         }
-        for(in auto kv : cache.heightfieldGeometries){
-            in Vector<EcsCachedHeightfieldGeometry> list = kv.second;
+        for(const auto kv : cache.heightfieldGeometries){
+            const Vector<EcsCachedHeightfieldGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isHeightfieldGeometryValid(list[i].geometryId))
                     physicsWorld.destroyHeightfieldGeometry(list[i].geometryId);
             }
         }
-        for(in auto kv : cache.sdfGeometries){
-            in Vector<EcsCachedSdfGeometry> list = kv.second;
+        for(const auto kv : cache.sdfGeometries){
+            const Vector<EcsCachedSdfGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isSdfGeometryValid(list[i].geometryId))
                     physicsWorld.destroySdfGeometry(list[i].geometryId);
             }
         }
-        for(in auto kv : cache.chainGeometries){
-            in Vector<EcsCachedChainGeometry> list = kv.second;
+        for(const auto kv : cache.chainGeometries){
+            const Vector<EcsCachedChainGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isChainGeometryValid(list[i].geometryId))
                     physicsWorld.destroyChainGeometry(list[i].geometryId);
             }
         }
-        for(in auto kv : cache.compoundShapeGeometries){
-            in Vector<EcsCachedCompoundShapeGeometry> list = kv.second;
+        for(const auto kv : cache.compoundShapeGeometries){
+            const Vector<EcsCachedCompoundShapeGeometry> list = kv.second;
             for(usize i = 0u; i < list.size(); ++i){
                 if(physicsWorld.isCompoundGeometryValid(list[i].geometryId))
                     physicsWorld.destroyCompoundGeometry(list[i].geometryId);
@@ -289,20 +289,20 @@ void ReleaseEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorl
     cache.vehicleCache.clear();
 }
 
-void EraseEmptyAssetCacheKeys<EntryT>(in Vector<Name> emptyKeys, mut HashMap<Name, Vector<EntryT>> cacheMap){
+void EraseEmptyAssetCacheKeys<EntryT>(const Vector<Name> emptyKeys, mut HashMap<Name, Vector<EntryT>> cacheMap){
     for(usize ki = 0u; ki < emptyKeys.size(); ++ki)
         cacheMap.erase(emptyKeys[ki]);
 }
 
 void PruneUnusedGeometryCacheEntries<EntryT>(
-    in Func<64u, b8(in PhysicsWorld, in EntryT)> isEntryUsedFn,
-    in Func<64u, void(mut PhysicsWorld, in EntryT)> destroyUnusedFn,
+    const Func<64u, b8(const PhysicsWorld, const EntryT)> isEntryUsedFn,
+    const Func<64u, void(mut PhysicsWorld, const EntryT)> destroyUnusedFn,
     mut HashMap<Name, Vector<EntryT>> cacheMap,
     mut Vector<Name> emptyKeys,
     mut PhysicsWorld physicsWorld
 ){
     emptyKeys.clear();
-    for(in auto kv : cacheMap){
+    for(const auto kv : cacheMap){
         const Name key = kv.first;
         mut Vector<EntryT> list = cacheMap.at(key);
         usize writeIdx = 0u;
@@ -326,11 +326,11 @@ void PruneUnusedGeometryCacheEntries<EntryT>(
 void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorld physicsWorld){
     Vector<Name> emptyKeys;
     PruneUnusedGeometryCacheEntries<EcsCachedHullGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedHullGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedHullGeometry item) -> b8{
             const HullGeometryId id = item.geometryId;
             return pw.isHullGeometryValid(id) && (id.index < cast<u32>(pw.m_hullRefCounts.size())) && (pw.m_hullRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedHullGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedHullGeometry item) -> void{
             if(pw.isHullGeometryValid(item.geometryId))
                 pw.destroyHullGeometry(item.geometryId);
         },
@@ -339,7 +339,7 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedCompoundHullGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedCompoundHullGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedCompoundHullGeometry item) -> b8{
             for(usize gi = 0u; gi < item.geometryIds.size(); ++gi){
                 const HullGeometryId id = item.geometryIds[gi];
                 if(pw.isHullGeometryValid(id) && (id.index < cast<u32>(pw.m_hullRefCounts.size())) && (pw.m_hullRefCounts[id.index] > 0u))
@@ -347,7 +347,7 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
             }
             return false;
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedCompoundHullGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedCompoundHullGeometry item) -> void{
             for(usize gi = 0u; gi < item.geometryIds.size(); ++gi){
                 if(pw.isHullGeometryValid(item.geometryIds[gi]))
                     pw.destroyHullGeometry(item.geometryIds[gi]);
@@ -358,11 +358,11 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedMeshGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedMeshGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedMeshGeometry item) -> b8{
             const MeshGeometryId id = item.geometryId;
             return pw.isMeshGeometryValid(id) && (id.index < cast<u32>(pw.m_meshRefCounts.size())) && (pw.m_meshRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedMeshGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedMeshGeometry item) -> void{
             if(pw.isMeshGeometryValid(item.geometryId))
                 pw.destroyMeshGeometry(item.geometryId);
         },
@@ -371,11 +371,11 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedHeightfieldGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedHeightfieldGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedHeightfieldGeometry item) -> b8{
             const HeightfieldGeometryId id = item.geometryId;
             return pw.isHeightfieldGeometryValid(id) && (id.index < cast<u32>(pw.m_heightfieldRefCounts.size())) && (pw.m_heightfieldRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedHeightfieldGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedHeightfieldGeometry item) -> void{
             if(pw.isHeightfieldGeometryValid(item.geometryId))
                 pw.destroyHeightfieldGeometry(item.geometryId);
         },
@@ -384,11 +384,11 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedSdfGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedSdfGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedSdfGeometry item) -> b8{
             const SdfGeometryId id = item.geometryId;
             return pw.isSdfGeometryValid(id) && (id.index < cast<u32>(pw.m_sdfRefCounts.size())) && (pw.m_sdfRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedSdfGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedSdfGeometry item) -> void{
             if(pw.isSdfGeometryValid(item.geometryId))
                 pw.destroySdfGeometry(item.geometryId);
         },
@@ -397,11 +397,11 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedChainGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedChainGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedChainGeometry item) -> b8{
             const ChainGeometryId id = item.geometryId;
             return pw.isChainGeometryValid(id) && (id.index < cast<u32>(pw.m_chainRefCounts.size())) && (pw.m_chainRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedChainGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedChainGeometry item) -> void{
             if(pw.isChainGeometryValid(item.geometryId))
                 pw.destroyChainGeometry(item.geometryId);
         },
@@ -410,11 +410,11 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
         physicsWorld
     );
     PruneUnusedGeometryCacheEntries<EcsCachedCompoundShapeGeometry>(
-        lambda[](in PhysicsWorld pw, in EcsCachedCompoundShapeGeometry item) -> b8{
+        lambda[](const PhysicsWorld pw, const EcsCachedCompoundShapeGeometry item) -> b8{
             const CompoundGeometryId id = item.geometryId;
             return pw.isCompoundGeometryValid(id) && (id.index < cast<u32>(pw.m_compoundRefCounts.size())) && (pw.m_compoundRefCounts[id.index] > 0u);
         },
-        lambda[](mut PhysicsWorld pw, in EcsCachedCompoundShapeGeometry item) -> void{
+        lambda[](mut PhysicsWorld pw, const EcsCachedCompoundShapeGeometry item) -> void{
             if(pw.isCompoundGeometryValid(item.geometryId))
                 pw.destroyCompoundGeometry(item.geometryId);
         },
@@ -429,7 +429,7 @@ class EcsScopedEntityNames{
     public HashMap<EntityID, u32> entityToScope;
     public u32 nextScopeId = 1u;
 
-    public b8 isValidScope(in u32 scopeId)const{
+    public b8 isValidScope(const u32 scopeId)const{
         return scopeId != 0u && scopeId < this.nextScopeId;
     }
 
@@ -439,7 +439,7 @@ class EcsScopedEntityNames{
         return scopeId;
     }
 
-    public u32 scopeForEntity(in EntityID entity)const{
+    public u32 scopeForEntity(const EntityID entity)const{
         if(!entity.valid())
             return 0u;
         const auto it = this.entityToScope.find(entity);
@@ -448,11 +448,11 @@ class EcsScopedEntityNames{
         return it.value();
     }
 
-    public EntityID resolve(in EntityID requester, in Name targetName)const{
+    public EntityID resolve(const EntityID requester, const Name targetName)const{
         return this.index.findWithScope(this.scopeForEntity(requester), targetName);
     }
 
-    public EntityID findFallback(in Name targetName)const{
+    public EntityID findFallback(const Name targetName)const{
         if(targetName == s_NameNone)
             return s_InvalidEntityId;
         const auto found = this.index.fallback.find(targetName);
@@ -461,7 +461,7 @@ class EcsScopedEntityNames{
         return found.value();
     }
 
-    public void insertName(in Name tag, in EntityID entity, in b8 updateFallback){
+    public void insertName(const Name tag, const EntityID entity, const b8 updateFallback){
         if(tag == s_NameNone || !entity.valid())
             return;
         if(updateFallback)
@@ -471,7 +471,7 @@ class EcsScopedEntityNames{
             this.index.scoped.insert_or_assign(SceneScopedNameKey(scopeId, tag), entity);
     }
 
-    public void insertScopedName(in u32 scopeId, in Name tag, in EntityID entity, in b8 updateFallback){
+    public void insertScopedName(const u32 scopeId, const Name tag, const EntityID entity, const b8 updateFallback){
         if(!this.isValidScope(scopeId) || tag == s_NameNone || !entity.valid())
             return;
         this.entityToScope.insert_or_assign(entity, scopeId);
@@ -480,7 +480,7 @@ class EcsScopedEntityNames{
             this.index.fallback.insert_or_assign(tag, entity);
     }
 
-    public b8 eraseIfMatches(in Name tag, in EntityID entity){
+    public b8 eraseIfMatches(const Name tag, const EntityID entity){
         if(tag == s_NameNone)
             return false;
         b8 erasedAny = false;
@@ -500,7 +500,7 @@ class EcsScopedEntityNames{
         return erasedAny;
     }
 
-    public b8 recoverName(in Name tag, in EntityID entity, in World world){
+    public b8 recoverName(const Name tag, const EntityID entity, const World world){
         if(tag == s_NameNone || !entity.valid() || !world.alive(entity))
             return false;
         b8 recovered = false;
@@ -521,7 +521,7 @@ class EcsScopedEntityNames{
         return recovered;
     }
 
-    public b8 pruneDeadNames(in World world, mut Vector<Name> staleNames){
+    public b8 pruneDeadNames(const World world, mut Vector<Name> staleNames){
         b8 prunedAny = false;
         if(!this.index.fallback.empty()){
             staleNames.clear();
@@ -549,11 +549,11 @@ class EcsScopedEntityNames{
     }
 }
 
-b8 EcsF32x3BitEqual(in VectorSingle a, in VectorSingle b){
+b8 EcsF32x3BitEqual(const VectorSingle a, const VectorSingle b){
     return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-b8 EcsF32x4BitEqual(in VectorSingle a, in VectorSingle b){
+b8 EcsF32x4BitEqual(const VectorSingle a, const VectorSingle b){
     return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
 }
 

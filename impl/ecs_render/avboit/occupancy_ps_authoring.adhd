@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbAvboitOccupancyPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
+void NwbAvboitOccupancyPsMain<TProvider : INwbMaterialSurfaceProvider>(const TProvider provider, const NwbMeshPixelInput input, const NwbAvboitDrawPushConstants push){
     f16 alpha = 0.0h;
     if(!NwbAvboitLoadAcceptedMaterialAlpha<TProvider>(provider, input, push, alpha))
         discard;
@@ -21,7 +21,7 @@ void NwbAvboitOccupancyPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvi
 
 [gpu_pipeline]
 class NwbAvboitOccupancyPipeline<TProvider : INwbMaterialSurfaceProvider>{
-    public void fragment(in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
+    public void fragment(const NwbMeshPixelInput input, const NwbAvboitDrawPushConstants push){
         const TProvider provider = TProvider();
         NwbAvboitOccupancyPsMain<TProvider>(provider, input, push);
     }

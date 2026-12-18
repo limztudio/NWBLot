@@ -35,7 +35,7 @@ class DeferredLightingStageInputs{
     public GpuTaskId hardwareCausticsTask;
     public GpuTaskId softwareCausticsTask;
     public GpuExternalCompletionId historyReadReadyCompletion;
-    public Optional<in DeferredLaggedLightingHistoryResources> history;
+    public Optional<const DeferredLaggedLightingHistoryResources> history;
     public b8 useLaggedLightingHistory = false;
     public b8 surfelFusedUpsample = false;
     public b8 declaresHardwareCaustics = false;

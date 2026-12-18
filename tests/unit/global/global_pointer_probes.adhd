@@ -42,46 +42,46 @@ extern ObservedUnique BorrowObservedUnique(mut RefCountTarget target);
 extern ObservedShared BorrowObservedShared(mut RefCountTarget target);
 
 [cpp_name("::PointerFailureTests::PointsAt")]
-extern b8 PointsAt(in auto owner, mut RefCountTarget target);
+extern b8 PointsAt(const auto owner, mut RefCountTarget target);
 
 [cpp_name("::PointerFailureTests::ArrowPointsAt")]
-extern b8 ArrowPointsAt(in auto owner, mut RefCountTarget target);
+extern b8 ArrowPointsAt(const auto owner, mut RefCountTarget target);
 
 [cpp_name("::PointerFailureTests::Dereference")]
-extern mut RefCountTarget DereferenceOwner(in auto owner);
+extern mut RefCountTarget DereferenceOwner(const auto owner);
 
 [cpp_name("::PointerFailureTests::AssignRaw")]
 extern void AssignRaw(mut FancyOwner owner, mut RefCountTarget target);
 
 [cpp_name("::PointerFailureTests::FailObserverCopy")]
-extern void FailObserverCopy(in b8 enable);
+extern void FailObserverCopy(const b8 enable);
 
 [cpp_name("::PointerFailureTests::FailsObserverCopy")]
 extern b8 FailsObserverCopy();
 
 [cpp_name("::PointerFailureTests::HasOwner")]
-extern b8 HasOwner(in auto owner);
+extern b8 HasOwner(const auto owner);
 
 [cpp_name("NWB_TEST_LESS")]
-extern b8 RawLess(in auto lhs, in auto rhs);
+extern b8 RawLess(const auto lhs, const auto rhs);
 
 [cpp_name("NWB_TEST_NEGATED_LESS")]
-extern b8 NegatedLess(in auto lhs, in auto rhs);
+extern b8 NegatedLess(const auto lhs, const auto rhs);
 
 [cpp_name("NWB_TEST_NEGATED_OWNER")]
-extern b8 NegatedOwner(in auto lhs);
+extern b8 NegatedOwner(const auto lhs);
 
 [cpp_name("NWB_TEST_OWNER_EQUAL")]
-extern b8 OwnerEqual(in auto lhs, in auto rhs);
+extern b8 OwnerEqual(const auto lhs, const auto rhs);
 
 [cpp_name("NWB_TEST_OWNER_GREATER")]
-extern b8 OwnerGreater(in auto lhs, in auto rhs);
+extern b8 OwnerGreater(const auto lhs, const auto rhs);
 
 [cpp_name("NWB_TEST_OWNER_LESS_EQUAL")]
-extern b8 OwnerLessEqual(in auto lhs, in auto rhs);
+extern b8 OwnerLessEqual(const auto lhs, const auto rhs);
 
 [cpp_name("NWB_TEST_OWNER_GREATER_EQUAL")]
-extern b8 OwnerGreaterEqual(in auto lhs, in auto rhs);
+extern b8 OwnerGreaterEqual(const auto lhs, const auto rhs);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

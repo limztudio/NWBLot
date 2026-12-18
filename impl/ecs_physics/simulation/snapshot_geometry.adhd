@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SnapWriteManifold<TSink : ISnapshotSink>(in Manifold m, mut TSink w){
+void SnapWriteManifold<TSink : ISnapshotSink>(const Manifold m, mut TSink w){
     for(usize pi = 0u; pi < s_MaxManifoldPoints; ++pi){
         SnapWriteVec4(w, VectorSingle(m.points[pi].pointSeparation));
         SnapWriteVec4(w, VectorSingle(m.points[pi].anchorANormalImpulse));
@@ -26,7 +26,7 @@ void SnapWriteManifold<TSink : ISnapshotSink>(in Manifold m, mut TSink w){
     w.writeU32(m.materialSubShapeB);
 }
 
-b8 SnapReadManifold(in Span<u8> bytes, mut SnapshotByteReader r, mut Manifold outM){
+b8 SnapReadManifold(const Span<u8> bytes, mut SnapshotByteReader r, mut Manifold outM){
     for(usize pi = 0u; pi < s_MaxManifoldPoints; ++pi){
         if(
             !r.readVec4F(bytes, outM.points[pi].pointSeparation.x, outM.points[pi].pointSeparation.y, outM.points[pi].pointSeparation.z, outM.points[pi].pointSeparation.w)
@@ -51,7 +51,7 @@ b8 SnapReadManifold(in Span<u8> bytes, mut SnapshotByteReader r, mut Manifold ou
     return true;
 }
 
-b8 SnapWriteMeshBvhNodes<TSink : ISnapshotSink>(in Vector<MeshBvhNode> nodes, mut TSink w){
+b8 SnapWriteMeshBvhNodes<TSink : ISnapshotSink>(const Vector<MeshBvhNode> nodes, mut TSink w){
     if(!w.writeCount(nodes.size()))
         return false;
     for(usize k = 0u; k < nodes.size(); ++k){
@@ -61,7 +61,7 @@ b8 SnapWriteMeshBvhNodes<TSink : ISnapshotSink>(in Vector<MeshBvhNode> nodes, mu
     return true;
 }
 
-b8 SnapReadMeshBvhNodes(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<MeshBvhNode> outNodes){
+b8 SnapReadMeshBvhNodes(const Span<u8> bytes, mut SnapshotByteReader r, mut Vector<MeshBvhNode> outNodes){
     u32 nc = 0u;
     if(!r.readCount(bytes, 32u, nc))
         return false;
@@ -76,7 +76,7 @@ b8 SnapReadMeshBvhNodes(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<
     return true;
 }
 
-b8 SnapWriteSurfaceMaterials<TSink : ISnapshotSink>(in Vector<SurfaceMaterial> mats, mut TSink w){
+b8 SnapWriteSurfaceMaterials<TSink : ISnapshotSink>(const Vector<SurfaceMaterial> mats, mut TSink w){
     if(!w.writeCount(mats.size()))
         return false;
     for(usize k = 0u; k < mats.size(); ++k)
@@ -84,7 +84,7 @@ b8 SnapWriteSurfaceMaterials<TSink : ISnapshotSink>(in Vector<SurfaceMaterial> m
     return true;
 }
 
-b8 SnapReadSurfaceMaterials(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<SurfaceMaterial> outMats){
+b8 SnapReadSurfaceMaterials(const Span<u8> bytes, mut SnapshotByteReader r, mut Vector<SurfaceMaterial> outMats){
     u32 mc = 0u;
     if(!r.readCount(bytes, 16u, mc))
         return false;
@@ -97,10 +97,10 @@ b8 SnapReadSurfaceMaterials(in Span<u8> bytes, mut SnapshotByteReader r, mut Vec
 }
 
 b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(
-    in Vector<u32> refCounts,
-    in Vector<u16> generations,
-    in Vector<u8> ownedByUser,
-    in Vector<u32> freeIds,
+    const Vector<u32> refCounts,
+    const Vector<u16> generations,
+    const Vector<u8> ownedByUser,
+    const Vector<u32> freeIds,
     mut TSink w
 ){
     return
@@ -112,8 +112,8 @@ b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(
 }
 
 b8 SnapReadShapePoolMeta(
-    in Span<u8> bytes,
-    in usize expectedSize,
+    const Span<u8> bytes,
+    const usize expectedSize,
     mut SnapshotByteReader r,
     mut Vector<u32> outRefCounts,
     mut Vector<u16> outGenerations,
@@ -130,7 +130,7 @@ b8 SnapReadShapePoolMeta(
     return outRefCounts.size() == expectedSize && outGenerations.size() == expectedSize && outOwnedByUser.size() == expectedSize;
 }
 
-void SnapWriteWorldGlobals<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+void SnapWriteWorldGlobals<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     SnapWriteVec4(w, VectorSingle(world.m_def.gravity));
     w.writeF32(world.m_def.restitutionThreshold);
     w.writeF32(world.m_def.hitEventThreshold);
@@ -174,7 +174,7 @@ void SnapWriteWorldGlobals<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSi
     w.writeF64(world.m_worldOriginOffset.z);
 }
 
-b8 SnapReadWorldGlobals(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadWorldGlobals(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     if(
         !r.readVec4F(bytes, tmp.m_def.gravity.x, tmp.m_def.gravity.y, tmp.m_def.gravity.z, tmp.m_def.gravity.w)
         || !r.readF32(bytes, tmp.m_def.restitutionThreshold)
@@ -238,7 +238,7 @@ b8 SnapReadWorldGlobals(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
     return true;
 }
 
-void SnapWriteBody<TSink : ISnapshotSink>(in Body b, mut TSink w){
+void SnapWriteBody<TSink : ISnapshotSink>(const Body b, mut TSink w){
     w.writeU64(b.userData);
     w.writeU32(b.setIndex);
     w.writeU32(b.localIndex);
@@ -265,7 +265,7 @@ void SnapWriteBody<TSink : ISnapshotSink>(in Body b, mut TSink w){
     w.writeB8(b.alive);
 }
 
-b8 SnapReadBody(in Span<u8> bytes, mut SnapshotByteReader r, mut Body b){
+b8 SnapReadBody(const Span<u8> bytes, mut SnapshotByteReader r, mut Body b){
     u8 bType = 0u;
     if(
         !r.readU64(bytes, b.userData)
@@ -300,7 +300,7 @@ b8 SnapReadBody(in Span<u8> bytes, mut SnapshotByteReader r, mut Body b){
     return true;
 }
 
-void SnapWriteShape<TSink : ISnapshotSink>(in Shape s, mut TSink w){
+void SnapWriteShape<TSink : ISnapshotSink>(const Shape s, mut TSink w){
     SnapWriteVec4(w, VectorSingle(s.geom0));
     SnapWriteVec4(w, VectorSingle(s.geom1));
     SnapWriteAabb3D(w, s.aabb);
@@ -319,7 +319,7 @@ void SnapWriteShape<TSink : ISnapshotSink>(in Shape s, mut TSink w){
     w.writeU16(s.flags);
 }
 
-b8 SnapReadShape(in Span<u8> bytes, mut SnapshotByteReader r, mut Shape s){
+b8 SnapReadShape(const Span<u8> bytes, mut SnapshotByteReader r, mut Shape s){
     u8 sType = 0u;
     if(
         !r.readVec4F(bytes, s.geom0.x, s.geom0.y, s.geom0.z, s.geom0.w)
@@ -346,7 +346,7 @@ b8 SnapReadShape(in Span<u8> bytes, mut SnapshotByteReader r, mut Shape s){
     return true;
 }
 
-b8 SnapWriteHullShape<TSink : ISnapshotSink>(in HullShape h, mut TSink w){
+b8 SnapWriteHullShape<TSink : ISnapshotSink>(const HullShape h, mut TSink w){
     SnapWriteVec4(w, VectorSingle(h.centroidRadius));
     SnapWriteVec3U32F(w, h.halfExtentsFlags.x, h.halfExtentsFlags.y, h.halfExtentsFlags.z, h.halfExtentsFlags.w);
     SnapWriteVec4(w, VectorSingle(h.boxRotation));
@@ -375,7 +375,7 @@ b8 SnapWriteHullShape<TSink : ISnapshotSink>(in HullShape h, mut TSink w){
     return true;
 }
 
-b8 SnapReadHullShape(in Span<u8> bytes, mut SnapshotByteReader r, mut HullShape outH){
+b8 SnapReadHullShape(const Span<u8> bytes, mut SnapshotByteReader r, mut HullShape outH){
     if(
         !r.readVec4F(bytes, outH.centroidRadius.x, outH.centroidRadius.y, outH.centroidRadius.z, outH.centroidRadius.w)
         || !r.readVec3U32F(bytes, outH.halfExtentsFlags.x, outH.halfExtentsFlags.y, outH.halfExtentsFlags.z, outH.halfExtentsFlags.w)
@@ -423,7 +423,7 @@ b8 SnapReadHullShape(in Span<u8> bytes, mut SnapshotByteReader r, mut HullShape 
     return true;
 }
 
-b8 SnapWriteHullPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteHullPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_hullShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_hullShapes.size(); ++i){
@@ -437,7 +437,7 @@ b8 SnapWriteHullPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
     return SnapWriteShapePoolMeta(world.m_hullRefCounts, world.m_hullGenerations, world.m_hullOwnedByUser, world.m_freeHullShapeIds, w);
 }
 
-b8 SnapReadHullPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadHullPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 hullCount = 0u;
     if(!r.readCount(bytes, 32u, hullCount))
         return false;
@@ -457,11 +457,11 @@ b8 SnapReadHullPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorl
     return SnapReadShapePoolMeta(bytes, hullCount, r, tmp.m_hullRefCounts, tmp.m_hullGenerations, tmp.m_hullOwnedByUser, tmp.m_freeHullShapeIds);
 }
 
-b8 SnapWriteMeshPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteMeshPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_meshShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_meshShapes.size(); ++i){
-        in MeshShape m = world.m_meshShapes[i];
+        const MeshShape m = world.m_meshShapes[i];
         SnapWriteVec4(w, VectorSingle(m.localAabbMinRadius));
         SnapWriteVec3U32F(w, m.localAabbMaxMeta.x, m.localAabbMaxMeta.y, m.localAabbMaxMeta.z, m.localAabbMaxMeta.w);
         if(!w.writeCount(m.triangles.size()))
@@ -483,7 +483,7 @@ b8 SnapWriteMeshPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
     return SnapWriteShapePoolMeta(world.m_meshRefCounts, world.m_meshGenerations, world.m_meshOwnedByUser, world.m_freeMeshShapeIds, w);
 }
 
-b8 SnapReadMeshPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadMeshPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 meshCount = 0u;
     if(!r.readCount(bytes, 32u, meshCount))
         return false;
@@ -518,11 +518,11 @@ b8 SnapReadMeshPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorl
     return SnapReadShapePoolMeta(bytes, meshCount, r, tmp.m_meshRefCounts, tmp.m_meshGenerations, tmp.m_meshOwnedByUser, tmp.m_freeMeshShapeIds);
 }
 
-b8 SnapWriteHeightfieldPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteHeightfieldPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_heightfieldShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_heightfieldShapes.size(); ++i){
-        in HeightfieldShape hf = world.m_heightfieldShapes[i];
+        const HeightfieldShape hf = world.m_heightfieldShapes[i];
         w.writeU32(hf.rows);
         w.writeU32(hf.cols);
         SnapWriteVec4(w, VectorSingle(hf.scaleMinMaxY));
@@ -541,7 +541,7 @@ b8 SnapWriteHeightfieldPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TS
     return SnapWriteShapePoolMeta(world.m_heightfieldRefCounts, world.m_heightfieldGenerations, world.m_heightfieldOwnedByUser, world.m_freeHeightfieldShapeIds, w);
 }
 
-b8 SnapReadHeightfieldPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadHeightfieldPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 hfCount = 0u;
     if(!r.readCount(bytes, 32u, hfCount))
         return false;
@@ -571,15 +571,15 @@ b8 SnapReadHeightfieldPool(in Span<u8> bytes, mut SnapshotByteReader r, mut Phys
     return SnapReadShapePoolMeta(bytes, hfCount, r, tmp.m_heightfieldRefCounts, tmp.m_heightfieldGenerations, tmp.m_heightfieldOwnedByUser, tmp.m_freeHeightfieldShapeIds);
 }
 
-b8 SnapWriteCompoundPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteCompoundPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_compoundShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_compoundShapes.size(); ++i){
-        in CompoundShape comp = world.m_compoundShapes[i];
+        const CompoundShape comp = world.m_compoundShapes[i];
         if(!w.writeCount(comp.children.size()))
             return false;
         for(usize k = 0u; k < comp.children.size(); ++k){
-            in CompoundSubShape sub = comp.children[k];
+            const CompoundSubShape sub = comp.children[k];
             SnapWriteTransform3D(w, sub.localTransform);
             SnapWriteVec4(w, VectorSingle(sub.geom0));
             SnapWriteVec4(w, VectorSingle(sub.geom1));
@@ -603,7 +603,7 @@ b8 SnapWriteCompoundPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink
     return SnapWriteShapePoolMeta(world.m_compoundRefCounts, world.m_compoundGenerations, world.m_compoundOwnedByUser, world.m_freeCompoundShapeIds, w);
 }
 
-b8 SnapReadCompoundPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadCompoundPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 compCount = 0u;
     if(!r.readCount(bytes, 36u, compCount))
         return false;
@@ -653,11 +653,11 @@ b8 SnapReadCompoundPool(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
     return SnapReadShapePoolMeta(bytes, compCount, r, tmp.m_compoundRefCounts, tmp.m_compoundGenerations, tmp.m_compoundOwnedByUser, tmp.m_freeCompoundShapeIds);
 }
 
-b8 SnapWriteScaledPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteScaledPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_scaledShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_scaledShapes.size(); ++i){
-        in ScaledShape sc = world.m_scaledShapes[i];
+        const ScaledShape sc = world.m_scaledShapes[i];
         SnapWriteVec4(w, VectorSingle(sc.geom0));
         SnapWriteVec4(w, VectorSingle(sc.geom1));
         SnapWriteVec4(w, VectorSingle(sc.scale));
@@ -669,7 +669,7 @@ b8 SnapWriteScaledPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w
     return SnapWriteShapePoolMeta(world.m_scaledRefCounts, world.m_scaledGenerations, world.m_scaledOwnedByUser, world.m_freeScaledShapeIds, w);
 }
 
-b8 SnapReadScaledPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadScaledPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 scaledCount = 0u;
     if(!r.readCount(bytes, 73u, scaledCount))
         return false;
@@ -694,11 +694,11 @@ b8 SnapReadScaledPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWo
     return SnapReadShapePoolMeta(bytes, scaledCount, r, tmp.m_scaledRefCounts, tmp.m_scaledGenerations, tmp.m_scaledOwnedByUser, tmp.m_freeScaledShapeIds);
 }
 
-b8 SnapWriteChainPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteChainPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_chainShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_chainShapes.size(); ++i){
-        in ChainShape ch = world.m_chainShapes[i];
+        const ChainShape ch = world.m_chainShapes[i];
         if(
             !SnapshotWriteVec4Vec(ch.vertices, w)
             || !SnapWriteMeshBvhNodes(ch.nodes, w)
@@ -719,7 +719,7 @@ b8 SnapWriteChainPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w)
     return SnapWriteShapePoolMeta(world.m_chainRefCounts, world.m_chainGenerations, world.m_chainOwnedByUser, world.m_freeChainShapeIds, w);
 }
 
-b8 SnapReadChainPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadChainPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 chainCount = 0u;
     if(!r.readCount(bytes, 64u, chainCount))
         return false;
@@ -746,11 +746,11 @@ b8 SnapReadChainPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWor
     return SnapReadShapePoolMeta(bytes, chainCount, r, tmp.m_chainRefCounts, tmp.m_chainGenerations, tmp.m_chainOwnedByUser, tmp.m_freeChainShapeIds);
 }
 
-b8 SnapWriteSdfPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+b8 SnapWriteSdfPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     if(!w.writeCount(world.m_sdfShapes.size()))
         return false;
     for(usize i = 0u; i < world.m_sdfShapes.size(); ++i){
-        in SdfShape sdf = world.m_sdfShapes[i];
+        const SdfShape sdf = world.m_sdfShapes[i];
         if(!SnapshotWriteF32Vec(sdf.distances, w))
             return false;
         SnapWriteVec4(w, VectorSingle(sdf.boundsMin));
@@ -767,7 +767,7 @@ b8 SnapWriteSdfPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
     return SnapWriteShapePoolMeta(world.m_sdfRefCounts, world.m_sdfGenerations, world.m_sdfOwnedByUser, world.m_freeSdfShapeIds, w);
 }
 
-b8 SnapReadSdfPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 SnapReadSdfPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 sdfCount = 0u;
     if(!r.readCount(bytes, 64u, sdfCount))
         return false;
@@ -792,7 +792,7 @@ b8 SnapReadSdfPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld
     return SnapReadShapePoolMeta(bytes, sdfCount, r, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds);
 }
 
-void SnapWriteMaterialParams<TSink : ISnapshotSink>(in ContactSolverMaterialParams mat, in u32 matFlags, mut TSink w){
+void SnapWriteMaterialParams<TSink : ISnapshotSink>(const ContactSolverMaterialParams mat, const u32 matFlags, mut TSink w){
     SnapWriteVec4(w, VectorSingle(mat.surfaceVelocity));
     SnapWriteVec4(w, VectorSingle(mat.anisotropicFriction));
     SnapWriteVec4(w, VectorSingle(mat.frictionDirection));
@@ -809,7 +809,7 @@ void SnapWriteMaterialParams<TSink : ISnapshotSink>(in ContactSolverMaterialPara
     w.writeU32(matFlags);
 }
 
-b8 SnapReadMaterialParams(in Span<u8> bytes, mut SnapshotByteReader r, mut ContactSolverMaterialParams outMat, mut u32 outFlags){
+b8 SnapReadMaterialParams(const Span<u8> bytes, mut SnapshotByteReader r, mut ContactSolverMaterialParams outMat, mut u32 outFlags){
     return
         r.readVec4F(bytes, outMat.surfaceVelocity.x, outMat.surfaceVelocity.y, outMat.surfaceVelocity.z, outMat.surfaceVelocity.w)
         && r.readVec4F(bytes, outMat.anisotropicFriction.x, outMat.anisotropicFriction.y, outMat.anisotropicFriction.z, outMat.anisotropicFriction.w)
@@ -828,7 +828,7 @@ b8 SnapReadMaterialParams(in Span<u8> bytes, mut SnapshotByteReader r, mut Conta
     ;
 }
 
-void SnapWriteContact<TSink : ISnapshotSink>(in Contact c, mut TSink w){
+void SnapWriteContact<TSink : ISnapshotSink>(const Contact c, mut TSink w){
     w.writeU64(c.pairKey);
     w.writeU32(c.edges[0u].bodyId); w.writeU32(c.edges[0u].prevKey); w.writeU32(c.edges[0u].nextKey);
     w.writeU32(c.edges[1u].bodyId); w.writeU32(c.edges[1u].prevKey); w.writeU32(c.edges[1u].nextKey);
@@ -843,7 +843,7 @@ void SnapWriteContact<TSink : ISnapshotSink>(in Contact c, mut TSink w){
     SnapWriteManifold(c.manifold, w);
 }
 
-b8 SnapReadContact(in Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
+b8 SnapReadContact(const Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
     if(
         !r.readU64(bytes, c.pairKey)
         || !r.readU32(bytes, c.edges[0u].bodyId) || !r.readU32(bytes, c.edges[0u].prevKey) || !r.readU32(bytes, c.edges[0u].nextKey)
@@ -861,7 +861,7 @@ b8 SnapReadContact(in Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
     return SnapReadManifold(bytes, r, c.manifold);
 }
 
-void SnapWriteJoint<TSink : ISnapshotSink>(in Joint j, mut TSink w){
+void SnapWriteJoint<TSink : ISnapshotSink>(const Joint j, mut TSink w){
     SnapWriteVec4(w, VectorSingle(j.localAnchorALength));
     SnapWriteVec4(w, VectorSingle(j.localAnchorBMinLength));
     SnapWriteVec4(w, VectorSingle(j.localAxisAMaxLength));
@@ -913,7 +913,7 @@ void SnapWriteJoint<TSink : ISnapshotSink>(in Joint j, mut TSink w){
     w.writeU8(j.flags);
 }
 
-b8 SnapReadJoint(in Span<u8> bytes, mut SnapshotByteReader r, mut Joint j){
+b8 SnapReadJoint(const Span<u8> bytes, mut SnapshotByteReader r, mut Joint j){
     u8 jType = 0u;
     if(
         !r.readVec4F(bytes, j.localAnchorALength.x, j.localAnchorALength.y, j.localAnchorALength.z, j.localAnchorALength.w)

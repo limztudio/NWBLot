@@ -8,36 +8,36 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveAttributeSourceLabel(in b8 sawImported){
+StringView ResolveAttributeSourceLabel(const b8 sawImported){
     if(sawImported)
         return s_ImportedSourceLabel;
     return s_DefaultSourceLabel;
 }
 
-StringView ResolveBunchAssetLayoutLabel(in b8 separateAssets){
+StringView ResolveBunchAssetLayoutLabel(const b8 separateAssets){
     if(separateAssets)
         return s_SeparateAssetLayoutLabel;
     return s_DefaultOutputAssetTypeText;
 }
 
-usize ComputeReportedMeshTriangleCount(in usize indexCount){
+usize ComputeReportedMeshTriangleCount(const usize indexCount){
     return indexCount / cast<usize>(s_MeshletTriangleIndexCount);
 }
 
 String FormatFbxWriteCompletionReport(
-    in StringView outputText,
-    in usize positionCount,
-    in usize normalCount,
-    in usize vertexRefCount,
-    in usize indexCount,
-    in StringView assetTypeText,
-    in OutputAssetType assetTypeValue,
-    in b8 separateAssets,
-    in StringView normalModeText,
-    in b8 sawVertexColors,
-    in b8 sawVertexUvs,
-    in usize skeletonJointCount,
-    in SourceTangentReport tangentReport
+    const StringView outputText,
+    const usize positionCount,
+    const usize normalCount,
+    const usize vertexRefCount,
+    const usize indexCount,
+    const StringView assetTypeText,
+    const OutputAssetType assetTypeValue,
+    const b8 separateAssets,
+    const StringView normalModeText,
+    const b8 sawVertexColors,
+    const b8 sawVertexUvs,
+    const usize skeletonJointCount,
+    const SourceTangentReport tangentReport
 ){
     String report;
     report.reserve(320u + outputText.size());

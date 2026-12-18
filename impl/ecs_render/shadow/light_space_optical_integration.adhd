@@ -15,15 +15,15 @@
 
 
 b8 NwbLightSpaceOpticalIntegrateInstance(
-    in GpuBuffer<u32> events,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in u32 end,
-    in u32 instanceCount,
-    in u32 instance,
-    in f32 receiverDepth,
-    in u32x4u csgRange,
-    in b8 closed,
+    const GpuBuffer<u32> events,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const u32 end,
+    const u32 instanceCount,
+    const u32 instance,
+    const f32 receiverDepth,
+    const u32x4u csgRange,
+    const b8 closed,
     mut u32 index,
     mut VectorHalf opticalDepth,
     mut f16 interfaceProduct
@@ -112,16 +112,16 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
 }
 
 b8 NwbLightSpaceOpticalSample(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in GpuBuffer<u32> counts,
-    in GpuBuffer<u32> events,
-    in GpuBuffer<u32> csgContext,
-    in NwbCsgRayContextHeader csgHeader,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in f32 receiverDepth,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const GpuBuffer<u32> counts,
+    const GpuBuffer<u32> events,
+    const GpuBuffer<u32> csgContext,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const f32 receiverDepth,
     mut VectorHalf visibility
 ){
     const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);

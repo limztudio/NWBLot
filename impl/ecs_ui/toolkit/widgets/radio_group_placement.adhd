@@ -49,7 +49,7 @@ class RadioGroupState : NoCopy{
         return this.m_cursor;
     }
 
-    public in RadioGroupPlacement placement()const{
+    public const RadioGroupPlacement placement()const{
         return this.m_placement;
     }
 
@@ -65,11 +65,11 @@ class RadioGroupState : NoCopy{
         return value;
     }
 
-    public b8 matches(in RadioGroupSnapshot value)const{
+    public b8 matches(const RadioGroupSnapshot value)const{
         return this.snapshot() == value;
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         AdvanceNonWrappingRevision(this.m_revision);
         this.m_inputGeneration = AllocateServiceIdentity();
         this.m_selected = key;
@@ -87,7 +87,7 @@ class RadioGroupState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<RadioGroupPlacement> PlaceRadioGroup(in Rect bounds, in Rect clip, in RadioGroupChoices choices, in RadioGroupMetrics metrics){
+Expected<RadioGroupPlacement> PlaceRadioGroup(const Rect bounds, const Rect clip, const RadioGroupChoices choices, const RadioGroupMetrics metrics){
     if(!IsValidUiRect(bounds) || !IsValidUiRect(clip) || !IsValidRadioGroupMetrics(metrics) || choices.count != metrics.count || choices.rows.size() != cast<usize>(choices.count))
         return MakeUnexpected(Failure());
     RadioGroupPlacement candidate;
@@ -169,8 +169,8 @@ Expected<RadioGroupPlacement> PlaceRadioGroup(in Rect bounds, in Rect clip, in R
 }
 
 void ReconcileRadioGroupSelectionAndCursor(
-    in RadioGroupSnapshot snapshot,
-    in RadioGroupChoices candidate,
+    const RadioGroupSnapshot snapshot,
+    const RadioGroupChoices candidate,
     mut u64 outSelected,
     mut u64 outCursor
 ){
@@ -197,12 +197,12 @@ void ReconcileRadioGroupSelectionAndCursor(
 }
 
 Expected<RadioGroupSelectionOutcome> TryApplyRadioGroupControlAction(
-    in RadioGroupChoices choices,
-    in RadioGroupOptions options,
-    in ControlAction action,
-    in ControlToken stateToken,
-    in u64 currentSelected,
-    in u64 currentCursor,
+    const RadioGroupChoices choices,
+    const RadioGroupOptions options,
+    const ControlAction action,
+    const ControlToken stateToken,
+    const u64 currentSelected,
+    const u64 currentCursor,
     mut RadioGroupResult inOutResult
 ){
     RadioGroupSelectionOutcome outcome = RadioGroupSelectionOutcome();
@@ -259,11 +259,11 @@ Expected<RadioGroupSelectionOutcome> TryApplyRadioGroupControlAction(
 }
 
 void ResolveRadioGroupIndicatorNames(
-    in RadioGroupStyle style,
-    in b8 checked,
-    in b8 enabled,
-    in b8 pressed,
-    in b8 hover,
+    const RadioGroupStyle style,
+    const b8 checked,
+    const b8 enabled,
+    const b8 pressed,
+    const b8 hover,
     mut Name outPreferred,
     mut Name outFallback
 ){
@@ -298,10 +298,10 @@ void ResetRadioGroupStateFields(
 }
 
 void CommitRadioGroupReconcileState(
-    in RadioGroupSnapshot snapshot,
-    in RadioGroupChoices candidate,
-    in u64 selected,
-    in u64 cursor,
+    const RadioGroupSnapshot snapshot,
+    const RadioGroupChoices candidate,
+    const u64 selected,
+    const u64 cursor,
     mut u64 outSelected,
     mut u64 outCursor,
     mut u64 outSourceGeneration,
@@ -319,9 +319,9 @@ void CommitRadioGroupReconcileState(
 }
 
 b8 ApplyRadioGroupControlAction(
-    in RadioGroupChoices choices,
-    in RadioGroupOptions options,
-    in ControlAction action,
+    const RadioGroupChoices choices,
+    const RadioGroupOptions options,
+    const ControlAction action,
     mut RadioGroupState state,
     mut RadioGroupResult result
 ){

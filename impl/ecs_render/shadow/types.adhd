@@ -266,12 +266,12 @@ class ShadowVisibilityMergeValidationResult{
 }
 
 class SoftwareTransparentSamplingHistory{
-    public void prepareScene(in RayTracingSceneContentStamp scene){
+    public void prepareScene(const RayTracingSceneContentStamp scene){
         this.m_scene = scene;
         this.m_lightingPrepared = false;
     }
 
-    public void prepareLighting(in Span<NwbSceneLight> lights){
+    public void prepareLighting(const Span<NwbSceneLight> lights){
         NwbSceneShadingBuffer shading;
         this.m_lightHash = ComputeSceneLightingContentHash(shading, lights);
         this.m_lightingPrepared = true;
@@ -386,7 +386,7 @@ void ResetSoftShadowTemporalHistoryState(
     outSoftShadowHistoryFrontIsA = 1u;
 }
 
-GpuTaskId SelectOpaqueShadowCompletion(in b8 combinedTemporal, in b8 combinedUpsample, in GpuTaskId opaque, in GpuTaskId firstWavelet, in GpuTaskId resolve){
+GpuTaskId SelectOpaqueShadowCompletion(const b8 combinedTemporal, const b8 combinedUpsample, const GpuTaskId opaque, const GpuTaskId firstWavelet, const GpuTaskId resolve){
     if(combinedTemporal)
         return opaque;
     if(combinedUpsample)
@@ -394,7 +394,7 @@ GpuTaskId SelectOpaqueShadowCompletion(in b8 combinedTemporal, in b8 combinedUps
     return resolve;
 }
 
-Expected<u32> TryResolveShadowEdgeListCapacityRecords(in u32 width, in u32 height){
+Expected<u32> TryResolveShadowEdgeListCapacityRecords(const u32 width, const u32 height){
     const u64 edgeListCapacity = cast<u64>(width) * cast<u64>(height);
     if(edgeListCapacity > cast<u64>(u32.max)){
         error("RendererSystem: shadow edge-list capacity exceeds u32 limits");

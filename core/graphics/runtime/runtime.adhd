@@ -43,7 +43,7 @@ extern class GraphicsRuntime{
     Expected<void, CpuTaskAdmissionError> render(...);
     void requestDeviceRecreation(...)const;
     b8 runFrame(...);
-    b8 setAdapterIndex(in i32 index);
+    b8 setAdapterIndex(const i32 index);
     b8 setAsyncComputeLaneEnabled(...);
     b8 setBindlessHeapAbi(...);
     b8 setDebugRuntimeEnabled(...);
@@ -64,9 +64,9 @@ extern class GraphicsRuntime{
     Optional<mut IGpuTaskGraphOutputLayerContributor> borrowTaskGraphOutputLayerContributor()const;
     void setTaskGraphOutputLayerContributor(...);
     Expected<Vector<AdapterInfo>> enumerateAdapters(...);
-    u64 registerShaderInvalidationListener(in Func<64u, u32(in Name)> listener);
-    void unregisterShaderInvalidationListener(in u64 listenerId);
-    u32 notifyShaderInvalidated(in Name shaderAssetId);
+    u64 registerShaderInvalidationListener(const Func<64u, u32(const Name)> listener);
+    void unregisterShaderInvalidationListener(const u64 listenerId);
+    u32 notifyShaderInvalidated(const Name shaderAssetId);
 };
 
 

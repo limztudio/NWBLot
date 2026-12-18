@@ -11,18 +11,18 @@
 class FrameExecutePresentTails : NoCopy{
     private mut RendererFramePipeline m_renderer;
     private mut FrameExecuteRecovery m_recovery;
-    private in GpuCompiledGraphReadView m_compiledPlan;
+    private const GpuCompiledGraphReadView m_compiledPlan;
     private QueueSubmissionToken m_finalPresentationSubmissionToken;
 
-    public FrameExecutePresentTails(mut RendererFramePipeline renderer, mut FrameExecuteRecovery recovery, in GpuCompiledGraphReadView compiledPlan, in QueueSubmissionToken finalPresentationSubmissionToken){
+    public FrameExecutePresentTails(mut RendererFramePipeline renderer, mut FrameExecuteRecovery recovery, const GpuCompiledGraphReadView compiledPlan, const QueueSubmissionToken finalPresentationSubmissionToken){
         this.m_renderer = renderer;
         this.m_recovery = recovery;
         this.m_compiledPlan = compiledPlan;
         this.m_finalPresentationSubmissionToken = finalPresentationSubmissionToken;
     }
 
-    public b8 executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue);
-    public void executeLaggedLightingHistoryCapture(mut DeferredFrameTargets targets, in Optional<GpuPhysicalQueueInfo> historyQueue, in b8 requestsCapture, in b8 captureDeclared, in b8 laggedAsyncLightingSchedule);
+    public b8 executeSurfelCounterReadback(const Optional<GpuPhysicalQueueInfo> readbackQueue);
+    public void executeLaggedLightingHistoryCapture(mut DeferredFrameTargets targets, const Optional<GpuPhysicalQueueInfo> historyQueue, const b8 requestsCapture, const b8 captureDeclared, const b8 laggedAsyncLightingSchedule);
 }
 
 

@@ -677,7 +677,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     if(handleKind != GpuHandleKind::None){
         const TypeRef* elemType = !type.templateArgs.empty() ? type.templateArgs[0].type : nullptr;
         const ParamPassingMode::Enum fieldOrLocalMode =
-            BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind) ? ParamPassingMode::Mut : ParamPassingMode::In;
+            BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
         emitGpuHandleType(out, handleKind, fieldOrLocalMode, elemType, qualifyNamespace);
         return;
     }
@@ -952,13 +952,13 @@ void SlangTypeEmitter::appendParams(MString& out, b8& needComma, const Span<cons
         const b8 arrayReference = paramBase == "Array" && !p.isShaderPayload && p.shaderSemantic.empty() && p.shaderInterpolationMask == 0u;
         if(arrayReference && p.mode == ParamPassingMode::Mut)
             out.append("__ref ");
-        else if(arrayReference && p.mode == ParamPassingMode::In)
+        else if(arrayReference && p.mode == ParamPassingMode::Const)
             out.append("__constref ");
         else if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
             out.append("inout ");
         else if(p.mode == ParamPassingMode::Out)
             out.append("out ");
-        else if(p.mode == ParamPassingMode::In)
+        else if(p.mode == ParamPassingMode::Const)
             out.append("in ");
         if(p.isShaderPayload)
             out.append("payload ");

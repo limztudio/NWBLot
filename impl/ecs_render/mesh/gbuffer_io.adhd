@@ -24,7 +24,7 @@ class NwbMeshGBufferOutput{
 #endif
 }
 
-NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(in NwbMeshSurface surface, in NwbMeshSurfaceInputs inputs){
+NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(const NwbMeshSurface surface, const NwbMeshSurfaceInputs inputs){
     const VectorHalf clampedColor = Clamp(VectorHalf(surface.albedo), VectorHalf(0.0h), VectorHalf(1.0h));
     const VectorHalf encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
     const VectorSingle worldPosition = VectorSingle(inputs.worldPosition);

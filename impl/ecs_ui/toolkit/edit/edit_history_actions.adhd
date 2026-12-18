@@ -10,11 +10,11 @@
 
 class EditHistoryActions{
     private void commit(
-        in StringView value,
-        in Span<usize> newBoundaries,
-        in usize anchor,
-        in usize caret,
-        in isize cursorDelta,
+        const StringView value,
+        const Span<usize> newBoundaries,
+        const usize anchor,
+        const usize caret,
+        const isize cursorDelta,
         mut String inOutText,
         mut Vector<usize> inOutBoundaries,
         mut usize outAnchor,
@@ -58,11 +58,11 @@ class EditHistoryActions{
 
 
     public b8 restore(
-        in StringView value,
-        in usize anchor,
-        in usize caret,
-        in isize cursorDelta,
-        in EditTextMode textMode,
+        const StringView value,
+        const usize anchor,
+        const usize caret,
+        const isize cursorDelta,
+        const EditTextMode textMode,
         mut String inOutText,
         mut Vector<usize> inOutBoundaries,
         mut usize outAnchor,
@@ -106,8 +106,8 @@ class EditHistoryActions{
     }
 
     public b8 undo(
-        in Span<EditHistoryRecord> history,
-        in EditTextMode textMode,
+        const Span<EditHistoryRecord> history,
+        const EditTextMode textMode,
         mut String inOutText,
         mut Vector<usize> inOutBoundaries,
         mut usize outAnchor,
@@ -150,8 +150,8 @@ class EditHistoryActions{
     }
 
     public b8 redo(
-        in Span<EditHistoryRecord> history,
-        in EditTextMode textMode,
+        const Span<EditHistoryRecord> history,
+        const EditTextMode textMode,
         mut String inOutText,
         mut Vector<usize> inOutBoundaries,
         mut usize outAnchor,

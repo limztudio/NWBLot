@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAllowedUiSkinMetadataField(in StringView field){
+b8 IsAllowedUiSkinMetadataField(const StringView field){
     return
         field == s_UiSkinTextureField
         || field == s_UiSkinAtlasExtentField
@@ -20,7 +20,7 @@ b8 IsAllowedUiSkinMetadataField(in StringView field){
     ;
 }
 
-b8 IsAllowedUiSkinRegionField(in StringView field, in b8 hasSlice){
+b8 IsAllowedUiSkinRegionField(const StringView field, const b8 hasSlice){
     return
         field == s_UiSkinNameField
         || field == s_UiSkinRectField
@@ -31,15 +31,15 @@ b8 IsAllowedUiSkinRegionField(in StringView field, in b8 hasSlice){
     ;
 }
 
-b8 IsAllowedUiSkinPaletteRoleField(in StringView field){
+b8 IsAllowedUiSkinPaletteRoleField(const StringView field){
     return field == s_UiSkinNameField || field == s_UiSkinRgbaField;
 }
 
-b8 IsAllowedUiSkinTypographyField(in StringView field){
+b8 IsAllowedUiSkinTypographyField(const StringView field){
     return field == s_UiSkinDefaultFontSizeField;
 }
 
-b8 IsValidUiSkinPaletteChannelValue(in f32 value, in u64 componentIndex){
+b8 IsValidUiSkinPaletteChannelValue(const f32 value, const u64 componentIndex){
     if(value < s_UiSkinPaletteChannelMin)
         return false;
     if(componentIndex == s_UiSkinAlphaComponentIndex)
@@ -47,11 +47,11 @@ b8 IsValidUiSkinPaletteChannelValue(in f32 value, in u64 componentIndex){
     return value <= s_UiSkinPaletteRgbMax;
 }
 
-b8 IsValidUiSkinDefaultFontSize(in f32 defaultFontSize){
+b8 IsValidUiSkinDefaultFontSize(const f32 defaultFontSize){
     return defaultFontSize >= s_UiSkinMinDefaultFontSize && defaultFontSize <= s_UiSkinMaxDefaultFontSize;
 }
 
-b8 TryLoadUiSkinSliceExtents(in UiSkinRegion region, mut VectorDouble outExtents){
+b8 TryLoadUiSkinSliceExtents(const UiSkinRegion region, mut VectorDouble outExtents){
     if(region.rectangle.width == 0u || region.rectangle.height == 0u)
         return false;
     const u64 horizontal = cast<u64>(region.sliceInsets.left) + cast<u64>(region.sliceInsets.right);
@@ -70,7 +70,7 @@ b8 TryLoadUiSkinSliceExtents(in UiSkinRegion region, mut VectorDouble outExtents
     return true;
 }
 
-b8 IsValidUiSkinRegionRectAndSlices(in UiSkinRegion region, in u32 atlasWidth, in u32 atlasHeight){
+b8 IsValidUiSkinRegionRectAndSlices(const UiSkinRegion region, const u32 atlasWidth, const u32 atlasHeight){
     const UiSkinRect rectangle = region.rectangle;
     if(rectangle.x > atlasWidth || rectangle.y > atlasHeight || rectangle.width > atlasWidth - rectangle.x || rectangle.height > atlasHeight - rectangle.y)
         return false;
@@ -79,7 +79,7 @@ b8 IsValidUiSkinRegionRectAndSlices(in UiSkinRegion region, in u32 atlasWidth, i
     return TryLoadUiSkinSliceExtents(region, extents);
 }
 
-b8 IsValidUiSkinPaletteColor(in UiSkinColor color){
+b8 IsValidUiSkinPaletteColor(const UiSkinColor color){
     const VectorSingle rgba(color.r, color.g, color.b, color.a);
     return IsFinite(rgba)
         && IsValidUiSkinPaletteChannelValue(color.r, 0u)
@@ -89,7 +89,7 @@ b8 IsValidUiSkinPaletteColor(in UiSkinColor color){
     ;
 }
 
-b8 IsValidUiSkinRegion(in UiSkinRegion region, in u32 atlasWidth, in u32 atlasHeight){
+b8 IsValidUiSkinRegion(const UiSkinRegion region, const u32 atlasWidth, const u32 atlasHeight){
     if(region.name == s_NameNone || region.name == Name(""))
         return false;
     if(!IsValidUiSkinRegionRectAndSlices(region, atlasWidth, atlasHeight))
@@ -110,7 +110,7 @@ b8 IsValidUiSkinRegion(in UiSkinRegion region, in u32 atlasWidth, in u32 atlasHe
     ;
 }
 
-b8 TryLoadUiSkinMinimumSize(in UiSkinRegion region, in VectorDouble sliceExtents, in VectorDouble density, mut VectorSingle outMinimum){
+b8 TryLoadUiSkinMinimumSize(const UiSkinRegion region, const VectorDouble sliceExtents, const VectorDouble density, mut VectorSingle outMinimum){
     const VectorSingle rawMinimum(region.minimumWidth, region.minimumHeight, region.minimumWidth, region.minimumHeight);
     if(!IsFinite(rawMinimum.xy) || region.minimumWidth < 0.0f || region.minimumHeight < 0.0f)
         return false;
@@ -124,7 +124,7 @@ b8 TryLoadUiSkinMinimumSize(in UiSkinRegion region, in VectorDouble sliceExtents
     return true;
 }
 
-b8 TryLoadUiSkinMinimumSize(in UiSkinRegion region, in f64 density, mut VectorSingle outMinimum){
+b8 TryLoadUiSkinMinimumSize(const UiSkinRegion region, const f64 density, mut VectorSingle outMinimum){
     VectorDouble sliceExtents(0.0);
     if(!TryLoadUiSkinSliceExtents(region, sliceExtents))
         return false;
@@ -132,14 +132,14 @@ b8 TryLoadUiSkinMinimumSize(in UiSkinRegion region, in f64 density, mut VectorSi
 }
 
 b8 ValidateUiSkinPayloadData(
-    in AssetRef<Texture> texture,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in f32 referenceDensity,
-    in Span<UiSkinRegion> regions,
-    in Span<u32> regionIndex,
-    in UiSkinPalette palette,
-    in UiSkinTypography typography
+    const AssetRef<Texture> texture,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const f32 referenceDensity,
+    const Span<UiSkinRegion> regions,
+    const Span<u32> regionIndex,
+    const UiSkinPalette palette,
+    const UiSkinTypography typography
 ){
     if(regions.size() > cast<usize>(s_UiSkinMaxRegionCount)){
         error("UiSkin::validatePayload failed: region count {} exceeds schema limit {}", regions.size(), s_UiSkinMaxRegionCount);
@@ -187,7 +187,7 @@ b8 ValidateUiSkinPayloadData(
     return true;
 }
 
-b8 ValidateUiSkinToolkitRegions(in Span<UiSkinRegion> regions, in Span<u32> regionIndex){
+b8 ValidateUiSkinToolkitRegions(const Span<UiSkinRegion> regions, const Span<u32> regionIndex){
     for(usize index = 0u; index < s_UiSkinRequiredRegionCount; ++index){
         const UiSkinRequiredRegion required = ResolveUiSkinRequiredRegion(index);
         if(!TryFindUiSkinRegionIndex(regions, regionIndex, required.name).has_value()){
@@ -206,14 +206,14 @@ b8 ValidateUiSkinToolkitRegions(in Span<UiSkinRegion> regions, in Span<u32> regi
 }
 
 b8 ValidateUiSkinAtlasTextureParameters(
-    in Name textureVirtualPath,
-    in Name expectedTextureName,
-    in b8 isTexture2D,
-    in u32 depth,
-    in u32 width,
-    in u32 height,
-    in u32 expectedWidth,
-    in u32 expectedHeight
+    const Name textureVirtualPath,
+    const Name expectedTextureName,
+    const b8 isTexture2D,
+    const u32 depth,
+    const u32 width,
+    const u32 height,
+    const u32 expectedWidth,
+    const u32 expectedHeight
 ){
     if(
         textureVirtualPath != expectedTextureName
@@ -228,7 +228,7 @@ b8 ValidateUiSkinAtlasTextureParameters(
     return true;
 }
 
-b8 ValidateUiSkinCookRegionCount(in usize regionCount){
+b8 ValidateUiSkinCookRegionCount(const usize regionCount){
     if(regionCount <= s_UiSkinMaxRegionCount)
         return true;
 
@@ -237,11 +237,11 @@ b8 ValidateUiSkinCookRegionCount(in usize regionCount){
 }
 
 void ResetUiSkinAtlasFields(
-    in AssetRef<Texture> texture,
-    in u32 width,
-    in u32 height,
-    in f32 referenceDensity,
-    in Span<UiSkinRegion> regions,
+    const AssetRef<Texture> texture,
+    const u32 width,
+    const u32 height,
+    const f32 referenceDensity,
+    const Span<UiSkinRegion> regions,
     mut Vector<u32> outRegionIndex,
     mut AssetRef<Texture> outTexture,
     mut u32 outAtlasWidth,

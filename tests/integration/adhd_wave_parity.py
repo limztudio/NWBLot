@@ -12,7 +12,7 @@ def run_wave_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     return WaveActiveAnyTrue(true);
 }
 
-u32 Count(in b8 predicate){
+u32 Count(const b8 predicate){
     return WaveActiveCountBits(predicate);
 }
 

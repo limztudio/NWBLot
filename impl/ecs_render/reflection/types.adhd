@@ -117,7 +117,7 @@ class ReflectionFeedbackExtent{
         this.byteCount = 0u;
     }
 
-    public ReflectionFeedbackExtent(in u32 inWidth, in u32 inHeight, in u32 inTilesX, in u32 inTilesY, in u32 inEntryCount, in u32 inByteCount){
+    public ReflectionFeedbackExtent(const u32 inWidth, const u32 inHeight, const u32 inTilesX, const u32 inTilesY, const u32 inEntryCount, const u32 inByteCount){
         this.width = inWidth;
         this.height = inHeight;
         this.tilesX = inTilesX;
@@ -150,7 +150,7 @@ class ReflectionRadianceBinding{
     public ReflectionRadianceBinding(){
     }
 
-    public ReflectionRadianceBinding(in TextureHandle inTexture, in GpuTexture2D<f32x4> inSampled, in GpuRWTexture2D<f32x4> inStorage){
+    public ReflectionRadianceBinding(const TextureHandle inTexture, const GpuTexture2D<f32x4> inSampled, const GpuRWTexture2D<f32x4> inStorage){
         this.texture = inTexture;
         this.sampled = inSampled;
         this.storage = inStorage;
@@ -165,7 +165,7 @@ class ReflectionFeedbackBinding{
     public ReflectionFeedbackBinding(){
     }
 
-    public ReflectionFeedbackBinding(in BufferHandle inBuffer, in GpuRWRawBuffer inDescriptor){
+    public ReflectionFeedbackBinding(const BufferHandle inBuffer, const GpuRWRawBuffer inDescriptor){
         this.buffer = inBuffer;
         this.descriptor = inDescriptor;
     }
@@ -195,7 +195,7 @@ class ReflectionDepthPyramidSnapshot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name ResolveReflectionDepthReduceTaskName(in u32 mipIndex){
+Name ResolveReflectionDepthReduceTaskName(const u32 mipIndex){
     switch(mipIndex){
     case 0u: return Name("render.reflection.depth_reduce_0");
     case 1u: return Name("render.reflection.depth_reduce_1");
@@ -234,8 +234,8 @@ Name ResolveReflectionDepthReduceTaskName(in u32 mipIndex){
 }
 
 u32 BuildReflectionDepthPyramidMips(
-    in u32 width,
-    in u32 height,
+    const u32 width,
+    const u32 height,
     mut Array<ReflectionDepthPyramidMip, s_ReflectionMaxDepthMips> outMips
 ){
     u32 mipCount = 0u;

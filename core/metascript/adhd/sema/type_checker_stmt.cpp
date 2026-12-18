@@ -821,7 +821,7 @@ public:
                                     pv.inferredTypeName = m_symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
                                 }
                                 pv.mode = p.mode;
-                                pv.isConst = (p.mode == ParamPassingMode::In);
+                                pv.isConst = (p.mode == ParamPassingMode::Const);
                                 pv.isParam = true;
                                 methodScope.push_back(pv);
                             }
@@ -1423,7 +1423,7 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
         info.name = param.name;
         info.type = param.type;
         info.mode = param.mode;
-        info.isConst = (param.mode == ParamPassingMode::In);
+        info.isConst = (param.mode == ParamPassingMode::Const);
         info.isParam = true;
         info.retainsBorrow = param.retainsBorrow;
         scope.push_back(info);
@@ -1452,10 +1452,12 @@ b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MV
     const usize savedGpuTaskCount = m_visibleGpuTasks.size();
     b8 ok = true;
 
-    for(Stmt* stmt : statements){
+    for(usize i = 0u; i < statements.size(); ++i){
+        Stmt* stmt = statements[i];
         if(!stmt)
             continue;
-        if(!checkStatement(ownerClass, method, *stmt, scope, errors))
+        const Span<Stmt* const> remainingStatements(statements.data() + i + 1u, statements.size() - i - 1u);
+        if(!checkStatement(ownerClass, method, *stmt, scope, errors, remainingStatements))
             ok = false;
     }
 
@@ -1489,7 +1491,7 @@ b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MV
     return ok;
 }
 
-b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors){
+b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors, const Span<Stmt* const> remainingStatements){
     b8 ok = true;
 
     auto checkLoopOrParallelBody = [&](const b8 isPar) -> b8{
@@ -1529,7 +1531,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         break;
     }
     case StmtKind::VarDecl:{
-        if(!LocalVariableChecker(*this).check(ownerClass, method, stmt, scope, errors))
+        if(!LocalVariableChecker(*this).check(ownerClass, method, stmt, scope, errors, remainingStatements))
             ok = false;
         break;
     }
@@ -1788,8 +1790,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 }
                 elemTypeRef = loopVar.bindRangeElement(m_symbols, containerType);
                 if(elemTypeRef){
-                    if(stmt.rangeMode == ParamPassingMode::Mut && m_symbols.resolveRefMode(elemTypeRef) == ParamPassingMode::In){
-                        reportError(errors, stmt.span, "cannot iterate with 'mut' over a container of read-only 'in' references");
+                    if(stmt.rangeMode == ParamPassingMode::Mut && m_symbols.resolveRefMode(elemTypeRef) == ParamPassingMode::Const){
+                        reportError(errors, stmt.span, "cannot iterate with 'mut' over a container of read-only 'const' references");
                         ok = false;
                     }
                     resolvedElemName = m_symbols.resolveBaseTypeName(elemTypeRef->name);
@@ -1813,7 +1815,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         loopVar.type = elemTypeRef ? elemTypeRef : stmt.varType;
         loopVar.inferredTypeName = resolvedElemName;
         loopVar.mode = stmt.rangeMode;
-        loopVar.isConst = (stmt.rangeMode == ParamPassingMode::In);
+        loopVar.isConst = (stmt.rangeMode == ParamPassingMode::Const);
         if(stmt.expr){
             const MStringView collection = inferExprBaseType(ownerClass, &method, *stmt.expr, scope);
             if(const auto* owner = BorrowLifetimeAnalyzer(*this).localReferenceOwner(ownerClass, method, *stmt.expr, scope, !m_symbols.isBorrowViewType(collection)))
@@ -2192,7 +2194,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
         else if(stmt.gpuForIsRange){
-            const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+            const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::Const);
             if(!stmt.gpuForRangeExpr || !checkExpr(elemMut, ownerClass, scope, method, *stmt.gpuForRangeExpr, errors))
                 ok = false;
             if(!stmt.gpuForRangeElemName.empty() && FindScopedVar(scope, stmt.gpuForRangeElemName)){
@@ -2266,7 +2268,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
             if(stmt.gpuForRangeElemType && !stmt.gpuForRangeElemName.empty()){
                 rangeIdxIgnoredNames.push_back(rangeBufPlaceholderName);
-                if(stmt.gpuForRangeElemMode == ParamPassingMode::In){
+                if(stmt.gpuForRangeElemMode == ParamPassingMode::Const){
                     Expr* bufId = AllocateAstNode<Expr>(m_arena);
                     bufId->kind = ExprKind::Identifier;
                     bufId->text = rangeBufPlaceholderName;
@@ -2356,10 +2358,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                                 };
                                 ensureLambdaCapture(
                                     rangeBufPlaceholderName,
-                                    (stmt.gpuForRangeElemMode == ParamPassingMode::In) ? ParamPassingMode::In : ParamPassingMode::Mut
+                                    (stmt.gpuForRangeElemMode == ParamPassingMode::Const) ? ParamPassingMode::Const : ParamPassingMode::Mut
                                 );
                                 if(!ridxName.empty())
-                                    ensureLambdaCapture(ridxName, ParamPassingMode::In);
+                                    ensureLambdaCapture(ridxName, ParamPassingMode::Const);
                             }
                             for(const ParamDecl& p : e.lambdaParams){
                                 if(!p.name.empty()) shadowed.push_back(p.name);
@@ -2817,7 +2819,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     if(!chainMatch)
                         continue;
                     stmt.gpuForRangeArgMerged = true;
-                    const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+                    const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::Const);
                     cap.mutated |= elemMut;
                     if(stmt.gpuForRangeElemMode == ParamPassingMode::Mut){
                         cap.hasRead = true;
@@ -2878,14 +2880,14 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 thisType->templateArgs.push_back(targ);
             }
             MStringView thisErr;
-            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*thisType, ParamPassingMode::In, m_symbols, thisErr)){
+            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*thisType, ParamPassingMode::Const, m_symbols, thisErr)){
                 reportError(errors, collector.firstWholeThisSpan, thisErr);
                 ok = false;
             }
             if(GpuPartitionAnalyzer::ContainsGpuHandleField(*thisType, m_symbols, false))
                 sawNonDualHandleCapture = true;
 
-            bareThisParam.mode = ParamPassingMode::In;
+            bareThisParam.mode = ParamPassingMode::Const;
             bareThisParam.type = thisType;
             bareThisParam.name = "__adhd_this";
             bareThisParam.span = stmt.span;
@@ -2896,7 +2898,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             tvar.name = bareThisParam.name;
             tvar.type = thisType;
             tvar.inferredTypeName = ownerClass->name;
-            tvar.mode = ParamPassingMode::In;
+            tvar.mode = ParamPassingMode::Const;
             tvar.isConst = true;
             tvar.isParam = true;
             gpuScope.push_back(tvar);
@@ -2945,7 +2947,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(cap.outerVar){
                 capBase = resolveScopedVarBaseType(*cap.outerVar);
                 rawCapType = cap.outerVar->type;
-                outerReadOnly = (cap.outerVar->isConst || cap.outerVar->mode == ParamPassingMode::In);
+                outerReadOnly = (cap.outerVar->isConst || cap.outerVar->mode == ParamPassingMode::Const);
             }
             else{
                 rawCapType = cap.ownerField->type;
@@ -2955,7 +2957,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 }
                 const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(rawCapType);
                 if(fieldRefMode != ParamPassingMode::None)
-                    outerReadOnly = (fieldRefMode == ParamPassingMode::In);
+                    outerReadOnly = (fieldRefMode == ParamPassingMode::Const);
                 else
                     outerReadOnly = isThisConstInScope(method, scope);
                 if(cap.ownerField->isConst)
@@ -3170,7 +3172,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 kernelParamType = CloneTypeRef(m_arena, rawCapType);
             }
 
-            ParamPassingMode::Enum capMode = ParamPassingMode::In;
+            ParamPassingMode::Enum capMode = ParamPassingMode::Const;
             const GpuHandleKind::Enum capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kernelParamBase);
             const b8 hasWritableHandle = BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)
                 || (capHandleKind == GpuHandleKind::None && kernelParamType && GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, true));
@@ -3229,7 +3231,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             gvar.type = kernelParamType;
             gvar.inferredTypeName = kernelParamBase;
             gvar.mode = capMode;
-            gvar.isConst = (capMode == ParamPassingMode::In);
+            gvar.isConst = (capMode == ParamPassingMode::Const);
             gvar.isParam = true;
             gpuScope.push_back(gvar);
 
@@ -3280,8 +3282,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         if(stmt.gpuForIsRange && !stmt.gpuForRangeArgMerged && rangeContainerElemType && stmt.gpuForRangeExpr){
-            const b8 rangeMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
-            const ParamPassingMode::Enum rMode = rangeMut ? ParamPassingMode::Mut : ParamPassingMode::In;
+            const b8 rangeMut = (stmt.gpuForRangeElemMode != ParamPassingMode::Const);
+            const ParamPassingMode::Enum rMode = rangeMut ? ParamPassingMode::Mut : ParamPassingMode::Const;
             TypeRef* rangeGpuSpan = AllocateAstNode<TypeRef>(m_arena);
             rangeGpuSpan->name = "GpuSpan";
             rangeGpuSpan->span = stmt.span;
@@ -3484,7 +3486,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const MStringView paramBase = !axisBase.empty() ? axisBase : BuiltinTypeSemantics::UInt32ScalarTypeName();
 
             ParamDecl kp;
-            kp.mode = ParamPassingMode::In;
+            kp.mode = ParamPassingMode::Const;
             kp.type = paramType;
             kp.name = outName;
             kp.span = stmt.span;
@@ -3494,7 +3496,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             gvar.name = outName;
             gvar.type = paramType;
             gvar.inferredTypeName = paramBase;
-            gvar.mode = ParamPassingMode::In;
+            gvar.mode = ParamPassingMode::Const;
             gvar.isConst = true;
             gvar.isParam = true;
             gpuScope.push_back(gvar);
@@ -3684,7 +3686,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     lsv.name = lp.name;
                     lsv.type = lp.type;
                     lsv.mode = lp.mode;
-                    lsv.isConst = (lp.mode == ParamPassingMode::In);
+                    lsv.isConst = (lp.mode == ParamPassingMode::Const);
                     lsv.isParam = true;
                     lambdaScope.push_back(lsv);
                 }
@@ -3743,7 +3745,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         const TypeRef* unw = m_symbols.unwrapTypeAlias(lv.type);
                         lv.inferredTypeName = m_symbols.resolveBaseTypeName(unw ? unw->name : lv.type->name);
                     }
-                    lv.isConst = (s->rangeMode == ParamPassingMode::In);
+                    lv.isConst = (s->rangeMode == ParamPassingMode::Const);
                     blockScope.push_back(lv);
                     self(self, s->statements, curMethod, curScopeSpan(), shadowed);
                     blockScope.resize(innerScope);
@@ -3817,7 +3819,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     hv.inferredTypeName = m_symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
                 }
                 hv.mode = p.mode;
-                hv.isConst = (p.mode == ParamPassingMode::In);
+                hv.isConst = (p.mode == ParamPassingMode::Const);
                 hv.isParam = true;
                 hScope.push_back(hv);
             }

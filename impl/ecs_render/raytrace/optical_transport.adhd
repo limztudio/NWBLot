@@ -10,8 +10,8 @@
 
 
 interface INwbOpticalRadianceProvider{
-    VectorHalf surfaceRadiance(in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection)const;
-    VectorHalf environmentRadiance(in VectorSingle direction)const;
+    VectorHalf surfaceRadiance(const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection)const;
+    VectorHalf environmentRadiance(const VectorSingle direction)const;
 }
 
 
@@ -19,18 +19,18 @@ interface INwbOpticalRadianceProvider{
 
 
 NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
-    in GpuAccelStruct tlas,
-    in TProvider provider,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle initialOrigin,
-    in VectorSingle initialDirection,
-    in b8 exterior,
-    in b8 originInAir
+    const GpuAccelStruct tlas,
+    const TProvider provider,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle initialOrigin,
+    const VectorSingle initialDirection,
+    const b8 exterior,
+    const b8 originInAir
 #if NWB_OPTICAL_CSG_CERT_ONLY
-    , in NwbOpticalInitialHit initialHit
+    , const NwbOpticalInitialHit initialHit
 #elif NWB_OPTICAL_CSG_FAST
-    , in NwbOpticalInitialHit initialHit
-    , in u32 initialHitMode
+    , const NwbOpticalInitialHit initialHit
+    , const u32 initialHitMode
 #endif
 ){
     NwbOpticalTraceResult result;

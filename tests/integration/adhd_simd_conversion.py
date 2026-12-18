@@ -22,14 +22,14 @@ const ImportedPoint s_ImportedPoint();
     source.write_text(
         """#include "simd_constants.adhd"
 
-i32x4 Truncate(in VectorSingle value){ return value; }
-f32x3u Pack3(in VectorDouble value){ return value; }
-i16x4 SmallInts(in VectorSingle value){ return value; }
-f32 ReadPosition(in f32x3u value){ return value.y; }
-f32 ReadShort(in i16x4 value){ return cast<f32>(value.z); }
+i32x4 Truncate(const VectorSingle value){ return value; }
+f32x3u Pack3(const VectorDouble value){ return value; }
+i16x4 SmallInts(const VectorSingle value){ return value; }
+f32 ReadPosition(const f32x3u value){ return value.y; }
+f32 ReadShort(const i16x4 value){ return cast<f32>(value.z); }
 
 [gpu_kernel(1)]
-void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f64x4> wide, mut GpuSpan<f32> dst){
+void NumericLanes(const GpuSpan<i32x4> src, const GpuSpan<u32x4u> counts, const GpuSpan<f64x4> wide, mut GpuSpan<f32> dst){
     const VectorSingle a = VectorSingle(src[0u]);
     const VectorDouble b = VectorDouble(src[0u]);
     const VectorHalf h = VectorHalf(src[0u]);
@@ -99,7 +99,7 @@ void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f
     dst[31u] = ReadPosition(d);
 }
 
-[gpu_kernel(1)] void SmallLanes(in GpuSpan<i16x4> src, in GpuSpan<u8x2> src2, mut GpuSpan<f32> dst){
+[gpu_kernel(1)] void SmallLanes(const GpuSpan<i16x4> src, const GpuSpan<u8x2> src2, mut GpuSpan<f32> dst){
     const VectorSingle a = VectorSingle(src[0u]);
     const VectorHalf h = VectorHalf(src[0u]);
     const VectorDouble b = VectorDouble(src2[0u]);
@@ -150,7 +150,7 @@ const f32 s_ImportedY = s_ImportedPoint.point.y;
 const NestedSample s_Box();
 const f32 s_BoxValue = s_Box.sample.axis.z;
 const f32 s_Temporary = Samples().point.x;
-f32 AddOne(in f32 value){ return value + 1.0f; }
+f32 AddOne(const f32 value){ return value + 1.0f; }
 const f32 s_Offset = AddOne(s_CopiedSample.value);
 const f32 s_DoubledOffset = s_Offset + s_Offset;
 

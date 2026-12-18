@@ -38,37 +38,37 @@ class SoftwareBvhBuilder : NoCopy{
     }
 
     public void releaseSwBvhScratchHeapHandles();
-    public b8 ensureSceneBvhBuffers(in u32 instanceCount);
-    public b8 ensureMeshSwBvhResources(in u32 primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle);
-    public b8 meshSwBvhResourcesReady(in BufferHandle nodeBuffer, in BufferHandle parentBuffer, in GpuDescriptorHandle nodeHeapHandle, in GpuDescriptorHandle parentHeapHandle);
+    public b8 ensureSceneBvhBuffers(const u32 instanceCount);
+    public b8 ensureMeshSwBvhResources(const u32 primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle);
+    public b8 meshSwBvhResourcesReady(const BufferHandle nodeBuffer, const BufferHandle parentBuffer, const GpuDescriptorHandle nodeHeapHandle, const GpuDescriptorHandle parentHeapHandle);
     public b8 buildMeshSwBvhPrepared(
-        in u32 positionHeapSlot,
-        in u32 triangleIndexHeapSlot,
-        in u32 primitiveCount,
-        in VectorSingle aabbMin,
-        in VectorSingle aabbMax,
-        in GpuDescriptorHandle nodeHeapHandle,
-        in GpuDescriptorHandle parentHeapHandle,
+        const u32 positionHeapSlot,
+        const u32 triangleIndexHeapSlot,
+        const u32 primitiveCount,
+        const VectorSingle aabbMin,
+        const VectorSingle aabbMax,
+        const GpuDescriptorHandle nodeHeapHandle,
+        const GpuDescriptorHandle parentHeapHandle,
         mut CommandList commandList,
         mut BufferHandle nodeBuffer,
         mut BufferHandle parentBuffer
     );
     public b8 refitMeshSwBvhPrepared(
-        in u32 positionHeapSlot,
-        in u32 triangleIndexHeapSlot,
-        in u32 primitiveCount,
-        in GpuDescriptorHandle nodeHeapHandle,
-        in GpuDescriptorHandle parentHeapHandle,
+        const u32 positionHeapSlot,
+        const u32 triangleIndexHeapSlot,
+        const u32 primitiveCount,
+        const GpuDescriptorHandle nodeHeapHandle,
+        const GpuDescriptorHandle parentHeapHandle,
         mut CommandList commandList,
         mut BufferHandle nodeBuffer,
         mut BufferHandle parentBuffer
     );
     private b8 ensureBvhSortPipeline();
-    private b8 ensureBvhSortBuffers(in usize paddedCount);
-    private b8 bvhBitonicSort(mut CommandList commandList, in u32 paddedCount);
+    private b8 ensureBvhSortBuffers(const usize paddedCount);
+    private b8 bvhBitonicSort(mut CommandList commandList, const u32 paddedCount);
     private b8 ensureBvhBuildPipeline();
-    private b8 ensureBvhVisitCounterBuffer(in usize primitiveCount);
-    private b8 createMeshBvhStorage(in usize primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle);
+    private b8 ensureBvhVisitCounterBuffer(const usize primitiveCount);
+    private b8 createMeshBvhStorage(const usize primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle);
 }
 
 
@@ -85,7 +85,7 @@ class MeshHeapHandleGather{
     }
 
     public void begin();
-    public Expected<GpuDescriptorHandle> acquire(in BufferHandle bufferHandle);
+    public Expected<GpuDescriptorHandle> acquire(const BufferHandle bufferHandle);
     public void sweep();
 }
 
@@ -93,21 +93,21 @@ class MeshHeapHandleGather{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasValidMeshTriangleIndexCount(in u32 primitiveIndexCount){
+b8 HasValidMeshTriangleIndexCount(const u32 primitiveIndexCount){
     return primitiveIndexCount != 0u && (primitiveIndexCount % s_RayTracingTriangleIndexCount) == 0u;
 }
 
-u32 ComputeMeshTrianglePrimitiveCount(in u32 primitiveIndexCount){
+u32 ComputeMeshTrianglePrimitiveCount(const u32 primitiveIndexCount){
     return primitiveIndexCount / s_RayTracingTriangleIndexCount;
 }
 
 b8 MeshSwBvhResourcesReady(
-    in GpuKernelPipelineCache kernelPipelineCache,
-    in RtSceneBvhState state,
-    in BufferHandle nodeBuffer,
-    in BufferHandle parentBuffer,
-    in GpuDescriptorHandle nodeHeapHandle,
-    in GpuDescriptorHandle parentHeapHandle
+    const GpuKernelPipelineCache kernelPipelineCache,
+    const RtSceneBvhState state,
+    const BufferHandle nodeBuffer,
+    const BufferHandle parentBuffer,
+    const GpuDescriptorHandle nodeHeapHandle,
+    const GpuDescriptorHandle parentHeapHandle
 ){
     return
         nodeBuffer.valid()
@@ -127,13 +127,13 @@ b8 MeshSwBvhResourcesReady(
     ;
 }
 
-u32 AdvanceAccelerationRefitCount(in b8 performRefit, in u32 refitsSinceRebuild){
+u32 AdvanceAccelerationRefitCount(const b8 performRefit, const u32 refitsSinceRebuild){
     if(performRefit)
         return refitsSinceRebuild + 1u;
     return 0u;
 }
 
-b8 ShouldRefitRuntimeMeshAcceleration(in b8 runtimeMesh, in b8 firstBuild, in u32 refitsSinceRebuild, in u32 primitiveCount){
+b8 ShouldRefitRuntimeMeshAcceleration(const b8 runtimeMesh, const b8 firstBuild, const u32 refitsSinceRebuild, const u32 primitiveCount){
     if(!runtimeMesh || firstBuild)
         return false;
     return refitsSinceRebuild < AdaptiveRefitsBeforeRebuild(primitiveCount);

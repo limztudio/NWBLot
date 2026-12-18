@@ -10,11 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle FlushRuntimeMeshSubnormalBounds(in VectorSingle v){
+VectorSingle FlushRuntimeMeshSubnormalBounds(const VectorSingle v){
     return VectorSelect(v, VectorZero(), VectorLess(Abs(v), VectorSingle(1.17549435e-38f)));
 }
 
-NwbRuntimeMeshBounds MakeRuntimeMeshLocalBounds(in VectorSingle minVec, in VectorSingle maxVec){
+NwbRuntimeMeshBounds MakeRuntimeMeshLocalBounds(const VectorSingle minVec, const VectorSingle maxVec){
     const VectorSingle flushedMin = FlushRuntimeMeshSubnormalBounds(minVec);
     const VectorSingle flushedMax = FlushRuntimeMeshSubnormalBounds(maxVec);
     NwbRuntimeMeshBounds outBounds;
@@ -26,11 +26,11 @@ NwbRuntimeMeshBounds MakeRuntimeMeshLocalBounds(in VectorSingle minVec, in Vecto
 }
 
 void ComputeIndexedRuntimeMeshletBounds(
-    in Span<f32x3u> positions,
-    in Span<MeshletPositionStreamRef> meshletPositionStreamRefs,
-    in Span<f32x4> cachedFaceNormals,
-    in Span<u32> meshletPositionRefElementOffsets,
-    in Span<MeshletDesc> meshlets,
+    const Span<f32x3u> positions,
+    const Span<MeshletPositionStreamRef> meshletPositionStreamRefs,
+    const Span<f32x4> cachedFaceNormals,
+    const Span<u32> meshletPositionRefElementOffsets,
+    const Span<MeshletDesc> meshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
     mut Vector<NwbRuntimeMeshBounds> outMeshletLocalBounds,
     mut NwbRuntimeMeshBounds outLocalBounds
@@ -101,7 +101,7 @@ class RuntimeMeshBuffers{
             && this.meshletPrimitiveIndexBuffer.valid();
     }
 
-    public b8 sameBuffers(in RuntimeMeshBuffers other)const{
+    public b8 sameBuffers(const RuntimeMeshBuffers other)const{
         return this.positionBuffer == other.positionBuffer
             && this.normalBuffer == other.normalBuffer
             && this.tangentBuffer == other.tangentBuffer
@@ -182,7 +182,7 @@ class RuntimeMeshDynamicCpuBuffers{
     public Vector<NwbRuntimeMeshBounds> meshletLocalBounds;
     public NwbRuntimeMeshBounds localBounds;
 
-    public RuntimeMeshDynamicCpuUploadView asUploadView(in u64 editRevision)const{
+    public RuntimeMeshDynamicCpuUploadView asUploadView(const u64 editRevision)const{
         RuntimeMeshDynamicCpuUploadView view;
         view.editRevision = editRevision;
         view.positions = Span<f32x3u>(this.positions);
@@ -252,8 +252,8 @@ class RuntimeMeshDesc{
 }
 
 interface IRuntimeMeshProvider{
-    Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity);
-    b8 hasRuntimeMeshBinding(in EntityID entity)const;
+    Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity);
+    b8 hasRuntimeMeshBinding(const EntityID entity)const;
     void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests);
     b8 prepareFrameGraphWork();
     Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph);

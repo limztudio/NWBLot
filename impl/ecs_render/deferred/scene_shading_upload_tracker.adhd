@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SceneLightsBitEqual(in NwbSceneLight lhs, in NwbSceneLight rhs){
+b8 SceneLightsBitEqual(const NwbSceneLight lhs, const NwbSceneLight rhs){
     return EqualF32x4Bits(VectorSingle(lhs.position), VectorSingle(rhs.position))
         && EqualF32x4Bits(VectorSingle(lhs.direction), VectorSingle(rhs.direction))
         && EqualF32x4Bits(VectorSingle(lhs.colorIntensity), VectorSingle(rhs.colorIntensity))
@@ -19,10 +19,10 @@ b8 SceneLightsBitEqual(in NwbSceneLight lhs, in NwbSceneLight rhs){
 
 class SceneShadingUploadTracker{
     public b8 lightUploadRequired(
-        in b8 valid,
-        in u32 storedLightCount,
-        in Span<NwbSceneLight> storedLights,
-        in Span<NwbSceneLight> lights
+        const b8 valid,
+        const u32 storedLightCount,
+        const Span<NwbSceneLight> storedLights,
+        const Span<NwbSceneLight> lights
     )const{
         const u32 lightCount = cast<u32>(lights.size());
         assert(lights.size() <= storedLights.size());
@@ -40,9 +40,9 @@ class SceneShadingUploadTracker{
     }
 
     public b8 shadingUploadRequired(
-        in b8 valid,
-        in NwbSceneShadingBuffer storedShadingState,
-        in NwbSceneShadingBuffer sceneShadingState
+        const b8 valid,
+        const NwbSceneShadingBuffer storedShadingState,
+        const NwbSceneShadingBuffer sceneShadingState
     )const{
         if(!valid)
             return true;
@@ -50,10 +50,10 @@ class SceneShadingUploadTracker{
     }
 
     public void confirm(
-        in Span<NwbSceneLight> lights,
-        in b8 lightUploadRequired,
-        in NwbSceneShadingBuffer sceneShadingState,
-        in b8 sceneShadingUploadRequired,
+        const Span<NwbSceneLight> lights,
+        const b8 lightUploadRequired,
+        const NwbSceneShadingBuffer sceneShadingState,
+        const b8 sceneShadingUploadRequired,
         mut Array<NwbSceneLight, s_ShaderMaxSceneLights> inOutLightGpuData,
         mut u32 inOutLightGpuDataCount,
         mut b8 inOutLightGpuDataValid,

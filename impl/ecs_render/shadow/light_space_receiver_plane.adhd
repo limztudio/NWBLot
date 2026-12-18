@@ -26,10 +26,10 @@ const f32 s_LightSpacePlaneDenominatorError = s_LightSpacePlaneNormalError + s_L
 
 
 b8 NwbLightSpaceIntersectReceiverPlane(
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in VectorSingle origin,
-    in VectorSingle receiverNormal,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const VectorSingle origin,
+    const VectorSingle receiverNormal,
     mut VectorSingle outNdc,
     mut b8 outPoint,
     mut VectorSingle outDirection,
@@ -93,11 +93,11 @@ b8 NwbLightSpaceIntersectReceiverPlane(
 }
 
 b8 NwbLightSpaceReceiverDepth(
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in VectorSingle origin,
-    in VectorSingle receiverNormal,
-    in VectorSingle receiverPositionError,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const VectorSingle origin,
+    const VectorSingle receiverNormal,
+    const VectorSingle receiverPositionError,
     mut f32 projectedDepth,
     mut f32 linearDepth,
     mut f32 outDepthError,
@@ -191,10 +191,10 @@ b8 NwbLightSpaceReceiverDepth(
 }
 
 b8 NwbLightSpaceReceiverEstimateDepth(
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in VectorSingle origin,
-    in VectorSingle receiverNormal,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const VectorSingle origin,
+    const VectorSingle receiverNormal,
     mut f32 linearDepth
 ){
     linearDepth = 0.0f;

@@ -128,7 +128,7 @@ class FlickerTestSmokeProject : IProjectEntryCallbacks{
             Array<EntityID, 2u> lightEntities = Array<EntityID, 2u>();
             lightEntities[0u] = directionalLight;
             lightEntities[1u] = pointLight;
-            for(in EntityID lightEntity : lightEntities){
+            for(const EntityID lightEntity : lightEntities){
                 if(world.hasComponent<LightComponent>(lightEntity)){
                     mut LightComponent light = world.getComponent<LightComponent>(lightEntity);
                     light.enableCaustics = false;
@@ -157,7 +157,7 @@ class FlickerTestSmokeProject : IProjectEntryCallbacks{
         [essential] info("FlickerTestSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         f32 safeDelta = 0.0f;
         if(IsFinite(VectorSingle(delta))){
             const VectorSingle deltaVec(delta);

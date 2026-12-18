@@ -13,7 +13,7 @@
 
 
 class StressFrameGraphSnapshotWriter{
-    public String format(in FrameGraphPayload payload, in u64 graphicsFrame, in u64 completedFrames)const{
+    public String format(const FrameGraphPayload payload, const u64 graphicsFrame, const u64 completedFrames)const{
         String out = StringFormat(
             "{{\n\"type\":\"stress_frame_graph_snapshot\",\"source_frame\":{},\"graphics_frame_at_capture\":{},\"completed_frames\":{},\"diagnostic_only\":true,\"compiled_state_seed_ids_available\":false,\"compiler_extra_dependency_ids_available\":false,\"edge_scope\":\"public_analysis_edges\",\n\"nodes\":[\n",
             payload.frameIndex,
@@ -162,7 +162,7 @@ class StressFrameGraphSnapshotWriter{
         return out;
     }
 
-    private void appendJsonText(in StringView text, mut String out)const{
+    private void appendJsonText(const StringView text, mut String out)const{
         out.push_back('"');
         for(usize i = 0u; i < text.size(); ++i){
             const u8 code = cast<u8>(text[i]);
@@ -193,7 +193,7 @@ class StressFrameGraphSnapshotWriter{
         out.push_back('"');
     }
 
-    private StringView queueClassLabel(in FrameGraphQueueClass queueClass)const{
+    private StringView queueClassLabel(const FrameGraphQueueClass queueClass)const{
         if(queueClass == FrameGraphQueueClass::Graphics)
             return "Graphics";
         if(queueClass == FrameGraphQueueClass::Compute)
@@ -203,7 +203,7 @@ class StressFrameGraphSnapshotWriter{
         return "Unknown";
     }
 
-    private void appendQueue(in FrameGraphPhysicalQueueId queue, mut String out)const{
+    private void appendQueue(const FrameGraphPhysicalQueueId queue, mut String out)const{
         if(!queue.valid()){
             out.append("null");
             return;
@@ -212,7 +212,7 @@ class StressFrameGraphSnapshotWriter{
     }
 }
 
-b8 ValidateStressFrameGraphSnapshot(in FrameGraphPayload payload, in u64 sourceFrame){
+b8 ValidateStressFrameGraphSnapshot(const FrameGraphPayload payload, const u64 sourceFrame){
     if(payload.frameIndex != sourceFrame || payload.nodes.empty() || payload.edges.empty() || !payload.packetSubmissionStatisticsPresent || payload.packetSubmissionStatistics.empty() || payload.physicalQueueRuntimeStatistics.empty()){
         usize runtimeOwners = 0u;
         usize compiledTasks = 0u;
@@ -320,7 +320,7 @@ b8 ValidateStressFrameGraphSnapshot(in FrameGraphPayload payload, in u64 sourceF
     return true;
 }
 
-b8 CaptureStressFrameGraphSnapshot(in StringView outputPath, in u64 completedFrames, mut ProjectRuntimeContext context){
+b8 CaptureStressFrameGraphSnapshot(const StringView outputPath, const u64 completedFrames, mut ProjectRuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     const u64 graphicsFrame = graphics.getFrameIndex();
     if(outputPath.empty() || completedFrames == 0u || graphicsFrame == 0u){
@@ -345,7 +345,7 @@ b8 CaptureStressFrameGraphSnapshot(in StringView outputPath, in u64 completedFra
     }
     else{
         const EventView events = session.view();
-        const Optional<in EventRecord> event = events.borrowEventAt(cast<usize>(0u));
+        const Optional<const EventRecord> event = events.borrowEventAt(cast<usize>(0u));
         if(!event.has_value() || event.value().header.kind != EventKind::FrameGraphFrame || event.value().header.frameIndex != sourceFrame){
             failureReason = 2u;
         }

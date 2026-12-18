@@ -37,14 +37,14 @@ class ShadowVisibilityRouteSelection{
 }
 
 ShadowVisibilityRouteSelection ResolveShadowVisibilityRouteSelection(
-    in b8 preparedSoftTransparentFoldCandidate,
-    in b8 planCombinedSoftUpsample,
-    in b8 planCombinedSoftWaveletReady,
-    in b8 planOpaqueTemporalMergeReady,
-    in b8 planTransparentTemporalMergeReady,
-    in b8 planCombinedSoftTemporalReady,
-    in u32 opaqueResolvePassCount,
-    in u32 transparentResolvePassCount
+    const b8 preparedSoftTransparentFoldCandidate,
+    const b8 planCombinedSoftUpsample,
+    const b8 planCombinedSoftWaveletReady,
+    const b8 planOpaqueTemporalMergeReady,
+    const b8 planTransparentTemporalMergeReady,
+    const b8 planCombinedSoftTemporalReady,
+    const u32 opaqueResolvePassCount,
+    const u32 transparentResolvePassCount
 ){
     ShadowVisibilityRouteSelection selection;
     selection.splitSoftTransparentFold = preparedSoftTransparentFoldCandidate;
@@ -55,7 +55,7 @@ ShadowVisibilityRouteSelection ResolveShadowVisibilityRouteSelection(
     return selection;
 }
 
-SoftShadowSplitRoute MakeSoftShadowSplitRoute(in b8 hardwareShadowSupported, in b8 hardwareCsgShadow, in b8 csgShadow, in b8 traceGeometryStatesGraphOwned, in ShadowVisibilityRouteSelection selection){
+SoftShadowSplitRoute MakeSoftShadowSplitRoute(const b8 hardwareShadowSupported, const b8 hardwareCsgShadow, const b8 csgShadow, const b8 traceGeometryStatesGraphOwned, const ShadowVisibilityRouteSelection selection){
     SoftShadowSplitRoute route;
     route.hardwareShadowSupported = hardwareShadowSupported;
     route.hardwareCsgShadow = hardwareCsgShadow;
@@ -68,13 +68,13 @@ SoftShadowSplitRoute MakeSoftShadowSplitRoute(in b8 hardwareShadowSupported, in 
     return route;
 }
 
-b8 ResolveAllLitShadowClearMerged(in b8 hasOpaqueSplitTask, in b8 hasAllLitClearTask, in b8 clearSharesTerminalPacket){
+b8 ResolveAllLitShadowClearMerged(const b8 hasOpaqueSplitTask, const b8 hasAllLitClearTask, const b8 clearSharesTerminalPacket){
     if(hasOpaqueSplitTask)
         return !hasAllLitClearTask;
     return hasAllLitClearTask && clearSharesTerminalPacket;
 }
 
-ShadowTemporalResourceUseKind ResolveOpaqueTemporalHistoryUseKind(in b8 graphOwnsOpaqueTemporalMergeEntryStates, in b8 splitSoftTransparentFold, in b8 softShadowHistoryReadable, in b8 opaqueTemporalMergeReady, in b8 isInput){
+ShadowTemporalResourceUseKind ResolveOpaqueTemporalHistoryUseKind(const b8 graphOwnsOpaqueTemporalMergeEntryStates, const b8 splitSoftTransparentFold, const b8 softShadowHistoryReadable, const b8 opaqueTemporalMergeReady, const b8 isInput){
     if(graphOwnsOpaqueTemporalMergeEntryStates){
         if(isInput)
             return ShadowTemporalResourceUseKind::ShaderResourceRead;
@@ -93,7 +93,7 @@ ShadowTemporalResourceUseKind ResolveOpaqueTemporalHistoryUseKind(in b8 graphOwn
     return ShadowTemporalResourceUseKind::UnorderedAccessReadWrite;
 }
 
-ShadowTemporalResourceUseKind ResolveOpaqueTemporalStaticReadUseKind(in b8 softShadowHistoryReadable, in b8 splitSoftTransparentFold, in b8 graphOwnsOpaqueTemporalMergeEntryStates){
+ShadowTemporalResourceUseKind ResolveOpaqueTemporalStaticReadUseKind(const b8 softShadowHistoryReadable, const b8 splitSoftTransparentFold, const b8 graphOwnsOpaqueTemporalMergeEntryStates){
     if(softShadowHistoryReadable)
         return ShadowTemporalResourceUseKind::ShaderResourceRead;
     if(splitSoftTransparentFold && !graphOwnsOpaqueTemporalMergeEntryStates)
@@ -101,7 +101,7 @@ ShadowTemporalResourceUseKind ResolveOpaqueTemporalStaticReadUseKind(in b8 softS
     return ShadowTemporalResourceUseKind::None;
 }
 
-ShadowTemporalResourceUseKind ResolveTransparentTemporalHistoryUseKind(in b8 transparentTemporalMergeReady, in b8 softShadowHistoryReadable, in b8 isInput){
+ShadowTemporalResourceUseKind ResolveTransparentTemporalHistoryUseKind(const b8 transparentTemporalMergeReady, const b8 softShadowHistoryReadable, const b8 isInput){
     if(!transparentTemporalMergeReady)
         return ShadowTemporalResourceUseKind::None;
     if(isInput){
@@ -116,7 +116,7 @@ ShadowTemporalResourceUseKind ResolveTransparentTemporalHistoryUseKind(in b8 tra
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendShadowTemporalTexture(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, in TextureHandle texture, in Name identity, in StringView label, in ShadowTemporalResourceUseKind kind){
+b8 AppendShadowTemporalTexture(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, const TextureHandle texture, const Name identity, const StringView label, const ShadowTemporalResourceUseKind kind){
     if(!texture.valid())
         return true;
     const auto imported = ImportExternalTexture(graph, texture, identity, label);
@@ -139,7 +139,7 @@ b8 AppendShadowTemporalTexture(mut GpuTaskGraph graph, mut Vector<GpuTaskResourc
     return true;
 }
 
-b8 AppendShadowOptionalReadWriteBuffer(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, in BufferHandle buffer, in Name identity, in StringView label, in ResourceStates state){
+b8 AppendShadowOptionalReadWriteBuffer(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, const BufferHandle buffer, const Name identity, const StringView label, const ResourceStates state){
     if(!buffer.valid())
         return true;
     const auto imported = ImportExternalBuffer(graph, buffer, identity, label);
@@ -150,27 +150,27 @@ b8 AppendShadowOptionalReadWriteBuffer(mut GpuTaskGraph graph, mut Vector<GpuTas
 }
 
 b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
-    in ShadowVisibilityGraphContext context,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    in RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
-    in RayTracingSceneGraphReads hardwareSceneReads,
-    in b8 hardwareShadowSupported,
-    in GpuGraphResourceId worldPosition,
-    in GpuGraphResourceId normal,
-    in GpuGraphResourceId depth,
-    in GpuGraphResourceId shadowVisibility,
-    in GpuGraphResourceId currentBindlessSlots,
-    in GpuGraphResourceId sceneShading,
-    in GpuGraphResourceId lights,
-    in GpuGraphResourceId materialContextSlots,
-    in Span<GpuGraphResourceId> traceGeometryResources,
-    in GpuGraphResourceSetId traceGeometrySet,
-    in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-    in GpuTaskId prefixTask,
-    in GpuTaskId lightSpacePrefixTask,
-    in GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
+    const ShadowVisibilityGraphContext context,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    const RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
+    const RayTracingSceneGraphReads hardwareSceneReads,
+    const b8 hardwareShadowSupported,
+    const GpuGraphResourceId worldPosition,
+    const GpuGraphResourceId normal,
+    const GpuGraphResourceId depth,
+    const GpuGraphResourceId shadowVisibility,
+    const GpuGraphResourceId currentBindlessSlots,
+    const GpuGraphResourceId sceneShading,
+    const GpuGraphResourceId lights,
+    const GpuGraphResourceId materialContextSlots,
+    const Span<GpuGraphResourceId> traceGeometryResources,
+    const GpuGraphResourceSetId traceGeometrySet,
+    const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+    const GpuTaskId prefixTask,
+    const GpuTaskId lightSpacePrefixTask,
+    const GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> asyncTiming,
@@ -388,8 +388,8 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ShadowVisibilityMergeValidator::validate(in GpuCompiledGraphReadView compiledPlan, mut ShadowVisibilityMergeValidationResult outResult)const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+void ShadowVisibilityMergeValidator::validate(const GpuCompiledGraphReadView compiledPlan, mut ShadowVisibilityMergeValidationResult outResult)const{
+    const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = ShadowVisibilityMergeValidationResult();
     PreparedShadowVisibilityTasks tasks;
     tasks.terminal = pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask;
@@ -416,8 +416,8 @@ void ShadowVisibilityMergeValidator::validate(in GpuCompiledGraphReadView compil
 
 
 b8 ImportShadowHardwareTransparentScratchBuffers(
-    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    in b8 appendResourceUses,
+    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    const b8 appendResourceUses,
     mut GpuTaskGraph graph,
     mut ShadowVisibilityResourcePlan result
 ){
@@ -426,10 +426,10 @@ b8 ImportShadowHardwareTransparentScratchBuffers(
     buffers[1u] = rayTracingResources.hardwareTransparentOverflowListBuffer;
     buffers[2u] = rayTracingResources.hardwareTransparentOverflowArgsBuffer;
     for(usize index = 0u; index < buffers.size(); ++index){
-        in BufferHandle buffer = buffers[index];
+        const BufferHandle buffer = buffers[index];
         if(!buffer.valid())
             return false;
-        in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
+        const BufferDesc bufferDesc = buffer.deref().getCreationDescription();
         if(bufferDesc.debugName == s_NameNone)
             return false;
         GpuGraphResourceDesc scratchDesc = BufferResourceDesc(bufferDesc.debugName, s_HardwareTransparentScratchLabel);
@@ -446,7 +446,7 @@ b8 ImportShadowHardwareTransparentScratchBuffers(
     return true;
 }
 
-b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs inputs, mut ShadowVisibilityResourcePlan result){
+b8 ShadowVisibilityResourcePlanner::prepare(const ShadowVisibilityResourceInputs inputs, mut ShadowVisibilityResourcePlan result){
     const auto worldPosition = inputs.worldPosition;
     const auto normal = inputs.normal;
     const auto depth = inputs.depth;
@@ -487,7 +487,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
                 return false;
         }
         if(!traceGeometryStatesGraphOwned){
-            for(in GpuGraphResourceId resource : inputs.traceGeometryResources){
+            for(const GpuGraphResourceId resource : inputs.traceGeometryResources){
                 if(!resource.valid())
                     return false;
             }
@@ -549,7 +549,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
     if(hardwareTransparentTrace){
         if(!ImportShadowHardwareTransparentScratchBuffers(inputs.rayTracingResources, true, this.m_graph, result))
             return false;
-        for(in GpuTaskResourceUse use : inputs.hardwareSceneReads.uses)
+        for(const GpuTaskResourceUse use : inputs.hardwareSceneReads.uses)
             result.resourceUses.push_back(use);
     }
     if(!optionalResourcesImported){
@@ -570,7 +570,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
     if(materialContextSlots.valid() && !hardwareTransparentTrace)
         result.resourceUses.push_back(ReadUse(materialContextSlots, ResourceStates::ConstantBuffer));
     if(!traceGeometryStatesGraphOwned){
-        for(in GpuGraphResourceId resource : inputs.traceGeometryResources){
+        for(const GpuGraphResourceId resource : inputs.traceGeometryResources){
             if(!resource.valid())
                 return false;
             result.resourceUses.push_back(ReadUse(resource, ResourceStates::ShaderResource));

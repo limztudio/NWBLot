@@ -19,13 +19,13 @@
 class SurfelTraceHwFastCsgPipeline{
     [numthreads(s_ShaderSurfelRaysPerSurfel)]
     public void compute(
-        in GpuConstant<NwbSurfelConstants> constantsBuffer,
-        in GpuBuffer<NwbSurfel> snapshotPool,
-        in GpuBuffer<u32> snapshotCellHead,
-        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in GpuBuffer<NwbSceneLight> lightList,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuAccelStruct tlas,
+        const GpuConstant<NwbSurfelConstants> constantsBuffer,
+        const GpuBuffer<NwbSurfel> snapshotPool,
+        const GpuBuffer<u32> snapshotCellHead,
+        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        const GpuBuffer<NwbSceneLight> lightList,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuAccelStruct tlas,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<f32x4> guidePool,
         mut GpuBuffer<u32> counter,

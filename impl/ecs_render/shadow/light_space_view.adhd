@@ -34,11 +34,11 @@ class NwbLightSpaceEvent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x4u NwbLightSpaceLoadUint4(in GpuBuffer<u32> words, in u32 wordOffset){
+u32x4u NwbLightSpaceLoadUint4(const GpuBuffer<u32> words, const u32 wordOffset){
     return u32x4u(words[wordOffset], words[wordOffset + 1u], words[wordOffset + 2u], words[wordOffset + 3u]);
 }
 
-VectorSingle NwbLightSpaceProject(in LightSpaceViewGpu view, in VectorSingle world){
+VectorSingle NwbLightSpaceProject(const LightSpaceViewGpu view, const VectorSingle world){
     const VectorSingle position = VectorSingle(world.xyz, 1.0f);
     return VectorSingle(
         Dot(VectorSingle(view.worldToClipRows[0u]), position),
@@ -48,7 +48,7 @@ VectorSingle NwbLightSpaceProject(in LightSpaceViewGpu view, in VectorSingle wor
     );
 }
 
-f32 NwbLightSpaceLinearDepth(in LightSpaceViewGpu view, in VectorSingle world){
+f32 NwbLightSpaceLinearDepth(const LightSpaceViewGpu view, const VectorSingle world){
     const VectorSingle world3 = VectorSingle(world.xyz, 0.0f);
     const VectorSingle originOrDir3 = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
     if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
@@ -56,7 +56,7 @@ f32 NwbLightSpaceLinearDepth(in LightSpaceViewGpu view, in VectorSingle world){
     return Dot(world3.xyz, (-originOrDir3).xyz) - view.depthRange.z;
 }
 
-f32 NwbLightSpaceLinearDepthFromNdcZ(in LightSpaceViewGpu view, in u32x2u pixel, in f32 ndcZ){
+f32 NwbLightSpaceLinearDepthFromNdcZ(const LightSpaceViewGpu view, const u32x2u pixel, const f32 ndcZ){
     if((view.light.w & s_ShaderLightSpaceFlagPoint) == 0u)
         return ndcZ * view.depthRange.y;
 
@@ -66,28 +66,28 @@ f32 NwbLightSpaceLinearDepthFromNdcZ(in LightSpaceViewGpu view, in u32x2u pixel,
     return viewZ * Sqrt(1.0f + ndcX * ndcX + ndcY * ndcY);
 }
 
-u32 NwbLightSpacePixelIndex(in LightSpaceViewGpu view, in u32x2u pixel){
+u32 NwbLightSpacePixelIndex(const LightSpaceViewGpu view, const u32x2u pixel){
     return view.map.z + pixel.y * view.map.x + pixel.x;
 }
 
-u32 NwbLightSpaceEventChunkBase(in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
+u32 NwbLightSpaceEventChunkBase(const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32 pixelsPerView = view.map.x * view.map.y;
     const u32 localPixel = pixel.y * view.map.x + pixel.x;
     return (view.map.z * s_ShaderLightSpaceEventChunkSize + (eventIndex >> 2u) * pixelsPerView + localPixel) * s_ShaderLightSpaceEventChunkWords;
 }
 
-u32 NwbLightSpaceEventPrimaryBase(in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
+u32 NwbLightSpaceEventPrimaryBase(const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     return NwbLightSpaceEventChunkBase(view, pixel, eventIndex) + (eventIndex & 3u) * s_ShaderLightSpaceEventPrimaryWords;
 }
 
 void NwbLightSpaceStoreCaptureEvent(
     mut GpuBuffer<u32> events,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in u32 eventIndex,
-    in f32 depth,
-    in u32 instanceAndFacing,
-    in u32 primitive
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const u32 eventIndex,
+    const f32 depth,
+    const u32 instanceAndFacing,
+    const u32 primitive
 ){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
     events[primaryBase + 0u] = AsUInt(depth);
@@ -97,10 +97,10 @@ void NwbLightSpaceStoreCaptureEvent(
 
 void NwbLightSpaceStoreEvent(
     mut GpuBuffer<u32> events,
-    in LightSpaceViewGpu view,
-    in u32x2u pixel,
-    in u32 eventIndex,
-    in NwbLightSpaceEvent event
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const u32 eventIndex,
+    const NwbLightSpaceEvent event
 ){
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
@@ -112,19 +112,19 @@ void NwbLightSpaceStoreEvent(
     events[chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot] = event.primitive;
 }
 
-u32 NwbLightSpacePackTexel(in u32 viewIndex, in u32x2u pixel){
+u32 NwbLightSpacePackTexel(const u32 viewIndex, const u32x2u pixel){
     return (viewIndex << 22u) | ((pixel.y & 0x7ffu) << 11u) | (pixel.x & 0x7ffu);
 }
 
-u32 NwbLightSpaceUnpackTexelView(in u32 packed){
+u32 NwbLightSpaceUnpackTexelView(const u32 packed){
     return packed >> 22u;
 }
 
-u32x2u NwbLightSpaceUnpackTexelCoord(in u32 packed){
+u32x2u NwbLightSpaceUnpackTexelCoord(const u32 packed){
     return u32x2u(packed & 0x7ffu, (packed >> 11u) & 0x7ffu);
 }
 
-NwbLightSpaceEvent NwbLightSpaceLoadEvent(in GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
+NwbLightSpaceEvent NwbLightSpaceLoadEvent(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
     const u32x4u primary = NwbLightSpaceLoadUint4(events, chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords);
@@ -137,7 +137,7 @@ NwbLightSpaceEvent NwbLightSpaceLoadEvent(in GpuBuffer<u32> events, in LightSpac
     return event;
 }
 
-NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(in GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
+NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32x4u primary = NwbLightSpaceLoadUint4(events, NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex));
     NwbLightSpaceEvent event;
     event.depth = AsFloat(primary.x);
@@ -148,19 +148,19 @@ NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(in GpuBuffer<u32> events, in Li
     return event;
 }
 
-void NwbLightSpaceLoadEventHeader(in GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
+void NwbLightSpaceLoadEventHeader(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
     outDepth = AsFloat(events[primaryBase + 0u]);
     outInstanceAndFacing = events[primaryBase + 1u];
 }
 
-void NwbLightSpaceLoadEventHeaderMut(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
+void NwbLightSpaceLoadEventHeaderMut(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
     outDepth = AsFloat(events[primaryBase + 0u]);
     outInstanceAndFacing = events[primaryBase + 1u];
 }
 
-NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
+NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
     const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;

@@ -30,7 +30,7 @@ class ReflectionStatisticsOutcome : IStatisticsOutcome<ReflectionStatistics>{
     public Optional<ReflectionFeedbackOutcome> feedback;
 
     public ReflectionStatisticsOutcome(){}
-    public ReflectionStatisticsOutcome(in ReflectionHistoryOutcome history, in ReflectionFeedbackOutcome feedback){
+    public ReflectionStatisticsOutcome(const ReflectionHistoryOutcome history, const ReflectionFeedbackOutcome feedback){
         this.history = history;
         this.feedback = feedback;
     }
@@ -45,7 +45,7 @@ class ReflectionStatisticsOutcome : IStatisticsOutcome<ReflectionStatistics>{
             ApplyReflectionStatisticsFeedbackOutcome(this.feedback.value(), metadata);
     }
 
-    public void copyCounters(in Span<u32> counters, in ReflectionStatistics metadata, mut ReflectionStatistics latest)const override{
+    public void copyCounters(const Span<u32> counters, const ReflectionStatistics metadata, mut ReflectionStatistics latest)const override{
         CopyReflectionDiagnosticCounters(counters, metadata, latest);
     }
 }
@@ -81,7 +81,7 @@ class ReflectionStatisticsReadback : NoCopy{
         this.m_readback.pollCompleted("Reflection statistics: failed to map a completed readback");
     }
 
-    public ReflectionStatisticsReadbackSnapshot snapshot(in ReflectionStatistics metadata)const{
+    public ReflectionStatisticsReadbackSnapshot snapshot(const ReflectionStatistics metadata)const{
         ReflectionStatisticsReadbackSnapshot result;
         if(!this.m_readback.control.valid() || !this.m_readback.buffers[0u].valid())
             return result;
@@ -94,7 +94,7 @@ class ReflectionStatisticsReadback : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ResolveAcceptedReflectionOpticalTransport(in b8 metadataOpticalTransportEnabled, in b8 hardwareReady){
+b8 ResolveAcceptedReflectionOpticalTransport(const b8 metadataOpticalTransportEnabled, const b8 hardwareReady){
     return metadataOpticalTransportEnabled && hardwareReady;
 }
 

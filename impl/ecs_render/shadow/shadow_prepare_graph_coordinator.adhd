@@ -23,7 +23,7 @@ class ShadowPrepareGraphContext{
         mut GraphicsRuntime graphics,
         mut RendererMeshSystem mesh,
         mut RendererRayTracingSystem rayTracing,
-        in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor
+        const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor
     ){
         this.graph = graph;
         this.graphics = graphics;
@@ -55,14 +55,14 @@ class ShadowPrepareGraphCoordinator : NoCopy{
     private ShadowPreparationOutcome m_shadowPreparationOutcome;
 
     public b8 declareDeferredShadowPrepareTask(
-        in ShadowPrepareGraphContext context,
-        in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId materialContextSlots,
-        in Span<GpuGraphResourceId> shadowTraceGeometryResources,
-        in Span<GpuGraphResourceId> softwareBvhBuildStateResources,
-        in b8 softwareTraceResourcesPrepared,
+        const ShadowPrepareGraphContext context,
+        const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId materialContextSlots,
+        const Span<GpuGraphResourceId> shadowTraceGeometryResources,
+        const Span<GpuGraphResourceId> softwareBvhBuildStateResources,
+        const b8 softwareTraceResourcesPrepared,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket
     );

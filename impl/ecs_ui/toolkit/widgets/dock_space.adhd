@@ -124,7 +124,7 @@ class DockSpaceState : NoCopy{
     public f32 m_arrangedMinPaneExtent = 0.0f;
     public b8 m_arrangedValid = false;
 
-    private void setNodeIndex(in u32 nodeId, in usize index){
+    private void setNodeIndex(const u32 nodeId, const usize index){
         const auto found = this.m_nodeIndexById.find(nodeId);
         if(found != this.m_nodeIndexById.end())
             found.value() = index;
@@ -132,7 +132,7 @@ class DockSpaceState : NoCopy{
             this.m_nodeIndexById.try_emplace(nodeId, index);
     }
 
-    private void setPanelLeaf(in u64 panelKey, in u32 leafId){
+    private void setPanelLeaf(const u64 panelKey, const u32 leafId){
         const auto found = this.m_panelLeafByKey.find(panelKey);
         if(found != this.m_panelLeafByKey.end())
             found.value() = leafId;
@@ -140,11 +140,11 @@ class DockSpaceState : NoCopy{
             this.m_panelLeafByKey.try_emplace(panelKey, leafId);
     }
 
-    public b8 isKnownPanel(in u64 panelKey)const{
+    public b8 isKnownPanel(const u64 panelKey)const{
         return this.m_knownPanelKeySet.find(panelKey) != this.m_knownPanelKeySet.end();
     }
 
-    public void markKnownPanel(in u64 panelKey){
+    public void markKnownPanel(const u64 panelKey){
         if(panelKey != 0u && this.m_knownPanelKeySet.find(panelKey) == this.m_knownPanelKeySet.end()){
             this.m_knownPanelKeySet.insert(panelKey);
             this.m_knownPanelKeys.push_back(panelKey);
@@ -157,7 +157,7 @@ class DockSpaceState : NoCopy{
     public u64 lastClosedPanelKey()const{ return this.m_lastClosedPanelKey; }
     public u64 lastUndockedPanelKey()const{ return this.m_lastUndockedPanelKey; }
     public u32 rootNodeId()const{ return this.m_rootNodeId; }
-    public in Vector<DockNode> nodes()const{ return this.m_nodes; }
+    public const Vector<DockNode> nodes()const{ return this.m_nodes; }
 
     public u32 ensureRoot(){
         if(this.m_rootNodeId != 0u && this.findNodeIndex(this.m_rootNodeId).has_value())
@@ -176,7 +176,7 @@ class DockSpaceState : NoCopy{
         return this.m_rootNodeId;
     }
 
-    public Optional<usize> findNodeIndex(in u32 nodeId)const{
+    public Optional<usize> findNodeIndex(const u32 nodeId)const{
         if(nodeId == 0u)
             return Optional<usize>();
         const auto found = this.m_nodeIndexById.find(nodeId);
@@ -188,7 +188,7 @@ class DockSpaceState : NoCopy{
         return Optional<usize>();
     }
 
-    public u32 findPanelNodeId(in u64 panelKey)const{
+    public u32 findPanelNodeId(const u64 panelKey)const{
         if(panelKey == 0u)
             return 0u;
         const auto found = this.m_panelLeafByKey.find(panelKey);
@@ -197,7 +197,7 @@ class DockSpaceState : NoCopy{
         return 0u;
     }
 
-    private void eraseNodeById(in u32 nodeId){
+    private void eraseNodeById(const u32 nodeId){
         const Optional<usize> idxOpt = this.findNodeIndex(nodeId);
         if(!idxOpt.has_value())
             return;
@@ -224,7 +224,7 @@ class DockSpaceState : NoCopy{
         this.m_nodeIndexById.erase(nodeId);
     }
 
-    public b8 selectTab(in u32 nodeId, in u64 panelKey){
+    public b8 selectTab(const u32 nodeId, const u64 panelKey){
         const Optional<usize> idxOpt = this.findNodeIndex(nodeId);
         if(!idxOpt.has_value())
             return false;
@@ -232,7 +232,7 @@ class DockSpaceState : NoCopy{
         if(!node.isLeaf())
             return false;
         b8 found = false;
-        for(in u64 key : node.panelKeys){
+        for(const u64 key : node.panelKeys){
             if(key == panelKey){
                 found = true;
                 break;
@@ -247,7 +247,7 @@ class DockSpaceState : NoCopy{
         return true;
     }
 
-    public b8 setSplitRatio(in u32 splitNodeId, in f32 ratio){
+    public b8 setSplitRatio(const u32 splitNodeId, const f32 ratio){
         if(!IsFinite(VectorSingle(ratio)))
             return false;
         const Optional<usize> idxOpt = this.findNodeIndex(splitNodeId);
@@ -264,7 +264,7 @@ class DockSpaceState : NoCopy{
         return true;
     }
 
-    public b8 undockPanel(in u64 panelKey){
+    public b8 undockPanel(const u64 panelKey){
         const u32 leafId = this.findPanelNodeId(panelKey);
         const Optional<usize> leafIdxOpt = this.findNodeIndex(leafId);
         if(!leafIdxOpt.has_value())
@@ -325,7 +325,7 @@ class DockSpaceState : NoCopy{
         return true;
     }
 
-    public b8 autoDockPanel(in u64 panelKey){
+    public b8 autoDockPanel(const u64 panelKey){
         if(panelKey == 0u || this.isKnownPanel(panelKey))
             return false;
         this.markKnownPanel(panelKey);
@@ -358,7 +358,7 @@ class DockSpaceState : NoCopy{
         return true;
     }
 
-    public b8 dockPanel(in u64 panelKey, in u32 targetNodeId, in DockDropZone zone, in f32 splitRatio){
+    public b8 dockPanel(const u64 panelKey, const u32 targetNodeId, const DockDropZone zone, const f32 splitRatio){
         if(panelKey == 0u || zone == DockDropZone::None || !IsFinite(VectorSingle(splitRatio)))
             return false;
         this.markKnownPanel(panelKey);
@@ -438,7 +438,7 @@ class DockSpaceState : NoCopy{
         this.m_nodes[targetIdx].secondChildId = child2Id;
         this.m_nodes[targetIdx].activePanelKey = 0u;
 
-        for(in u64 movedKey : existingLeafCopy.panelKeys)
+        for(const u64 movedKey : existingLeafCopy.panelKeys)
             this.setPanelLeaf(movedKey, existingChildId);
         this.setPanelLeaf(panelKey, newChildId);
 
@@ -459,27 +459,27 @@ class DockSpaceState : NoCopy{
         return true;
     }
 
-    public b8 isPanelVisible(in u64 panelKey)const{
+    public b8 isPanelVisible(const u64 panelKey)const{
         const u32 leafId = this.findPanelNodeId(panelKey);
         const Optional<usize> idxOpt = this.findNodeIndex(leafId);
         if(!idxOpt.has_value())
             return false;
-        in DockNode node = this.m_nodes[idxOpt.value()];
+        const DockNode node = this.m_nodes[idxOpt.value()];
         return node.isLeaf() && node.activePanelKey == panelKey && node.contentRect.width > 0.0f && node.contentRect.height > 0.0f;
     }
 
-    public Rect panelContentRect(in u64 panelKey)const{
+    public Rect panelContentRect(const u64 panelKey)const{
         const u32 leafId = this.findPanelNodeId(panelKey);
         const Optional<usize> idxOpt = this.findNodeIndex(leafId);
         if(!idxOpt.has_value())
             return Rect();
-        in DockNode node = this.m_nodes[idxOpt.value()];
+        const DockNode node = this.m_nodes[idxOpt.value()];
         if(node.isLeaf() && node.activePanelKey == panelKey)
             return node.contentRect;
         return Rect();
     }
 
-    private void arrangeSubtree(in u32 nodeId, in Rect rect, in DockSpaceStyle style){
+    private void arrangeSubtree(const u32 nodeId, const Rect rect, const DockSpaceStyle style){
         const Optional<usize> idxOpt = this.findNodeIndex(nodeId);
         if(!idxOpt.has_value())
             return;
@@ -530,7 +530,7 @@ class DockSpaceState : NoCopy{
         this.arrangeSubtree(secondId, r2, style);
     }
 
-    public void arrange(in Rect bounds, in DockSpaceStyle style){
+    public void arrange(const Rect bounds, const DockSpaceStyle style){
         this.ensureRoot();
         this.m_lastBounds = bounds;
         if(
@@ -554,7 +554,7 @@ class DockSpaceState : NoCopy{
         this.m_arrangedValid = true;
     }
 
-    public b8 hitTestDropZone(in Point pt, in f32 edgeFraction, mut u32 outNodeId, mut DockDropZone outZone)const{
+    public b8 hitTestDropZone(const Point pt, const f32 edgeFraction, mut u32 outNodeId, mut DockDropZone outZone)const{
         outNodeId = 0u;
         outZone = DockDropZone::None;
         u32 curId = this.m_rootNodeId;
@@ -562,7 +562,7 @@ class DockSpaceState : NoCopy{
             const Optional<usize> idxOpt = this.findNodeIndex(curId);
             if(!idxOpt.has_value())
                 return false;
-            in DockNode node = this.m_nodes[idxOpt.value()];
+            const DockNode node = this.m_nodes[idxOpt.value()];
             if(!(node.computedRect.width > 0.0f) || !(node.computedRect.height > 0.0f) || !UiRectContainsPoint(node.computedRect, pt))
                 return false;
             if(node.isLeaf()){
@@ -605,11 +605,11 @@ class DockSpaceState : NoCopy{
         return false;
     }
 
-    public Rect computeDropPreviewRect(in u32 nodeId, in DockDropZone zone)const{
+    public Rect computeDropPreviewRect(const u32 nodeId, const DockDropZone zone)const{
         const Optional<usize> idxOpt = this.findNodeIndex(nodeId);
         if(!idxOpt.has_value() || zone == DockDropZone::None)
             return Rect();
-        in Rect r = this.m_nodes[idxOpt.value()].computedRect;
+        const Rect r = this.m_nodes[idxOpt.value()].computedRect;
         if(zone == DockDropZone::Left)
             return Rect(r.x, r.y, r.width * 0.5f, r.height);
         if(zone == DockDropZone::Right)
@@ -626,11 +626,11 @@ class DockSpaceState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidDockSpaceOptions(in DockSpaceOptions options){
+b8 IsValidDockSpaceOptions(const DockSpaceOptions options){
     return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height);
 }
 
-b8 IsValidDockSpaceStyle(in DockSpaceStyle style){
+b8 IsValidDockSpaceStyle(const DockSpaceStyle style){
     return IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.tabBarBgColor)
         && IsValidPaintColor(style.activeTabColor)
@@ -653,7 +653,7 @@ b8 IsValidDockSpaceStyle(in DockSpaceStyle style){
         && style.dropZoneEdgeFraction > 0.0f && style.dropZoneEdgeFraction < 0.5f;
 }
 
-void ApplySkinPaletteToDockSpaceStyle(in UiSkinPalette palette, mut DockSpaceStyle style){
+void ApplySkinPaletteToDockSpaceStyle(const UiSkinPalette palette, mut DockSpaceStyle style){
     style.textColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.inactiveTextColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
     style.borderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);

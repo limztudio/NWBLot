@@ -13,7 +13,7 @@ const StringView s_ManifestJsonFalseLiteral = "false";
 const StringView s_ManifestJsonQuote = "\"";
 const StringView s_ManifestJsonKeySuffix = "\": ";
 
-Expected<usize> FindGeneratedCrashJsonValueCursor(in StringView manifest, in StringView key){
+Expected<usize> FindGeneratedCrashJsonValueCursor(const StringView manifest, const StringView key){
     usize cursor = manifest.find(s_ManifestJsonQuote);
     while(cursor < manifest.size()){
         const usize keyBegin = cursor + 1u;
@@ -25,7 +25,7 @@ Expected<usize> FindGeneratedCrashJsonValueCursor(in StringView manifest, in Str
     return MakeUnexpected(Failure());
 }
 
-Expected<String> FindGeneratedCrashJsonStringValue(in StringView manifest, in StringView key){
+Expected<String> FindGeneratedCrashJsonStringValue(const StringView manifest, const StringView key){
     const Expected<usize> valueCursor = FindGeneratedCrashJsonValueCursor(manifest, key);
     if(!valueCursor.has_value())
         return MakeUnexpected(Failure());
@@ -89,7 +89,7 @@ Expected<String> FindGeneratedCrashJsonStringValue(in StringView manifest, in St
     return MakeUnexpected(Failure());
 }
 
-b8 HasGeneratedCrashJsonStringValue(in StringView manifest, in StringView key){
+b8 HasGeneratedCrashJsonStringValue(const StringView manifest, const StringView key){
     const Expected<usize> valueCursor = FindGeneratedCrashJsonValueCursor(manifest, key);
     if(!valueCursor.has_value())
         return false;
@@ -114,7 +114,7 @@ b8 HasGeneratedCrashJsonStringValue(in StringView manifest, in StringView key){
     return false;
 }
 
-Expected<u64> FindGeneratedCrashJsonUnsignedValue(in StringView manifest, in StringView key){
+Expected<u64> FindGeneratedCrashJsonUnsignedValue(const StringView manifest, const StringView key){
     const Expected<usize> valueCursor = FindGeneratedCrashJsonValueCursor(manifest, key);
     if(!valueCursor.has_value())
         return MakeUnexpected(Failure());
@@ -133,7 +133,7 @@ Expected<u64> FindGeneratedCrashJsonUnsignedValue(in StringView manifest, in Str
     return ParseU64(manifest.substr(begin, cursor - begin));
 }
 
-Expected<b8> FindGeneratedCrashJsonBoolValue(in StringView manifest, in StringView key){
+Expected<b8> FindGeneratedCrashJsonBoolValue(const StringView manifest, const StringView key){
     const Expected<usize> valueCursor = FindGeneratedCrashJsonValueCursor(manifest, key);
     if(!valueCursor.has_value())
         return MakeUnexpected(Failure());
@@ -147,11 +147,11 @@ Expected<b8> FindGeneratedCrashJsonBoolValue(in StringView manifest, in StringVi
 }
 
 b8 HasNonEmptyRequiredManifestSummary(
-    in StringView crashId,
-    in StringView platform,
-    in StringView reasonKind,
-    in StringView artifactStrategy,
-    in StringView event
+    const StringView crashId,
+    const StringView platform,
+    const StringView reasonKind,
+    const StringView artifactStrategy,
+    const StringView event
 ){
     return !crashId.empty() && !platform.empty() && !reasonKind.empty() && !artifactStrategy.empty() && !event.empty();
 }

@@ -24,7 +24,7 @@ void DestroyPhysicsSceneEntities(mut NotNullUniquePtr<World> worldHandle, mut En
     configEntity = EntityID();
 }
 
-void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, in TestbedPhysicsSceneMode mode){
+void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, const TestbedPhysicsSceneMode mode){
     mut World world = worldHandle.deref();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
@@ -50,7 +50,7 @@ void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, 
 
 
 void CreateDefaultPhysicsScene(
-    in TestbedPhysicsBackendChoice backendChoice,
+    const TestbedPhysicsBackendChoice backendChoice,
     mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
@@ -96,7 +96,7 @@ void CreateDefaultPhysicsScene(
 }
 
 void CreateStressPhysicsScene(
-    in TestbedPhysicsBackendChoice backendChoice,
+    const TestbedPhysicsBackendChoice backendChoice,
     mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
@@ -216,17 +216,17 @@ void CreateStressPhysicsScene(
 
 
 void StepTestbedShowcasePreStep(
-    in f32 fixedDt,
-    in TestbedControlMode controlMode,
-    in VectorSingle controlAxes,
-    in b8 actionPressed,
-    in VectorSingle camForward,
-    in VectorSingle camRight,
+    const f32 fixedDt,
+    const TestbedControlMode controlMode,
+    const VectorSingle controlAxes,
+    const b8 actionPressed,
+    const VectorSingle camForward,
+    const VectorSingle camRight,
     mut World world,
     mut TestbedShowcaseRefs refs
 ){
     if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
-        in RigidBodyComponent kRb = world.getComponent<RigidBodyComponent>(refs.oscKinematicEntity);
+        const RigidBodyComponent kRb = world.getComponent<RigidBodyComponent>(refs.oscKinematicEntity);
         const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
         if(kRb.type == BodyType::Kinematic && physicsSystem.has_value()){
             refs.kinematicPhase += fixedDt;
@@ -259,8 +259,8 @@ void StepTestbedShowcasePreStep(
 }
 
 void SpawnShowcaseAnchorAndBody(
-    in VectorSingle anchorPos,
-    in VectorSingle bodyPos,
+    const VectorSingle anchorPos,
+    const VectorSingle bodyPos,
     mut World world,
     mut Vector<EntityID> outEntities,
     mut EntityID outAnchor,
@@ -275,7 +275,7 @@ void SpawnShowcaseAnchorAndBody(
 }
 
 void CreateShowcasePhysicsScene(
-    in TestbedPhysicsBackendChoice backendChoice,
+    const TestbedPhysicsBackendChoice backendChoice,
     mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities,

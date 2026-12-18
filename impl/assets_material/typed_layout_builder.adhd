@@ -10,9 +10,9 @@
 
 
 Expected<u64> BuildMaterialInterfaceTypedLayoutData(
-    in StringView interfaceVirtualPath,
-    in Name contextName,
-    in AdhdExtractedMaterialInterface extracted,
+    const StringView interfaceVirtualPath,
+    const Name contextName,
+    const AdhdExtractedMaterialInterface extracted,
     mut Vector<MaterialTypedLayoutBlock> outBlocks,
     mut Vector<MaterialTypedLayoutField> outFields,
     mut Vector<u8> outBlockBytes,
@@ -32,7 +32,7 @@ Expected<u64> BuildMaterialInterfaceTypedLayoutData(
 
     usize totalFieldCount = 0u;
     usize totalByteSize = 0u;
-    for(in AdhdExtractedMaterialBlock blk : extracted.blocks){
+    for(const AdhdExtractedMaterialBlock blk : extracted.blocks){
         totalFieldCount += blk.fields.size();
         totalByteSize += cast<usize>(blk.byteSize);
     }
@@ -42,7 +42,7 @@ Expected<u64> BuildMaterialInterfaceTypedLayoutData(
     outBlockBytes.reserve(totalByteSize);
 
     MaterialTypedStorage storage = MaterialTypedStorage();
-    for(in AdhdExtractedMaterialBlock srcBlock : extracted.blocks){
+    for(const AdhdExtractedMaterialBlock srcBlock : extracted.blocks){
         MaterialTypedLayoutBlock block;
         const Expected<Name> parsedBlockName = TryParseMaterialName(StringView(srcBlock.name));
         if(!parsedBlockName.has_value() || parsedBlockName.value() == s_NameNone){
@@ -60,7 +60,7 @@ Expected<u64> BuildMaterialInterfaceTypedLayoutData(
         block.byteSize = srcBlock.byteSize;
 
         const usize blockByteBegin = outBlockBytes.size();
-        for(in AdhdExtractedMaterialField srcField : srcBlock.fields){
+        for(const AdhdExtractedMaterialField srcField : srcBlock.fields){
             MaterialTypedLayoutField field;
             const Expected<Name> parsedFieldName = TryParseMaterialName(StringView(srcField.name));
             if(!parsedFieldName.has_value() || parsedFieldName.value() == s_NameNone){

@@ -17,27 +17,27 @@ class InputCommandState : NoCopy{
         ClearRouterCommandFocusState(this.m_sources, this.m_focus, this.m_focusDeclaration, this.m_focusControl);
     }
 
-    public b8 wants(in Span<PopupRecord> popups)const{
+    public b8 wants(const Span<PopupRecord> popups)const{
         return WantsRouterCommands(popups, this.m_focus, this.m_sources);
     }
 
-    public b8 owns(in InputSource source)const{
+    public b8 owns(const InputSource source)const{
         return OwnsRouterCommandSource(this.m_sources, source);
     }
 
-    public b8 canEdit(in Span<HitTarget> targets, in Span<TargetLookup> lookup, in Span<PopupRecord> popups, in b8 windowFocused, in InputEvent event)const{
+    public b8 canEdit(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 windowFocused, const InputEvent event)const{
         return CanRouterEditCommand(targets, lookup, popups, this.m_sources, windowFocused, this.m_focus, this.m_focusDeclaration, event);
     }
 
-    public b8 canSubmit(in Span<HitTarget> targets, in Span<TargetLookup> lookup, in Span<PopupRecord> popups, in b8 windowFocused, in InputEvent event)const{
+    public b8 canSubmit(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 windowFocused, const InputEvent event)const{
         return CanRouterSubmitCommand(targets, lookup, popups, this.m_sources, windowFocused, this.m_focus, this.m_focusDeclaration, event);
     }
 
-    public void cancelSubmit(in WidgetId id){
+    public void cancelSubmit(const WidgetId id){
         CancelRouterSubmitCommands(id, this.m_sources);
     }
 
-    public b8 isPressed(in Span<HitTarget> targets, in Span<TargetLookup> lookup, in Span<PopupRecord> popups, in b8 windowFocused, in WidgetId id)const{
+    public b8 isPressed(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 windowFocused, const WidgetId id)const{
         if(!windowFocused || this.m_sources.empty() || !id.valid() || this.m_focus != id)
             return false;
         return IsRouterTargetPressedByCommand(targets, lookup, popups, this.m_sources, windowFocused, this.m_focus, this.m_focusDeclaration, id);

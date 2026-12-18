@@ -17,7 +17,7 @@ class RefractionStatisticsReadbackState : MoveOnly{
     public RefractionStatisticsReservation reservation;
     public b8 hardwareEnabled;
 
-    public RefractionStatisticsReadbackState(in RefractionStatisticsReadbackSnapshot snapshot, in b8 enabled){
+    public RefractionStatisticsReadbackState(const RefractionStatisticsReadbackSnapshot snapshot, const b8 enabled){
         this.source = snapshot.counters;
         this.reservation = StatisticsReservation<RefractionStatistics, RefractionStatisticsOutcome>(snapshot.control, snapshot.metadata);
         this.hardwareEnabled = enabled;
@@ -26,8 +26,8 @@ class RefractionStatisticsReadbackState : MoveOnly{
 
 class FrameGraphRefractionResolveInputs{
     public mut DeferredFrameTargets targets;
-    public in RayTracingSceneGraphResources sceneResources;
-    public in RayTracingRefractionGraphResources refractionResources;
+    public const RayTracingSceneGraphResources sceneResources;
+    public const RayTracingRefractionGraphResources refractionResources;
     public b8 refractionActive = false;
     public GpuGraphResourceId depth;
     public GpuGraphResourceId worldPosition;
@@ -53,14 +53,14 @@ class FrameGraphRefractionResolveInputs{
     public GpuTaskId lightingTask;
     public GpuTaskId refractionCaptureTask;
     public GpuTaskId avboitFinalTask;
-    public in b8 hardwarePreparationReady;
+    public const b8 hardwarePreparationReady;
     public mut b8 refractionHardwareLogged;
     public mut b8 refractionScreenLogged;
 
     public FrameGraphRefractionResolveInputs(
-        in RayTracingSceneGraphResources sceneResources,
-        in RayTracingRefractionGraphResources refractionResources,
-        in b8 hardwarePreparationReady,
+        const RayTracingSceneGraphResources sceneResources,
+        const RayTracingRefractionGraphResources refractionResources,
+        const b8 hardwarePreparationReady,
         mut DeferredFrameTargets targets,
         mut b8 refractionHardwareLogged,
         mut b8 refractionScreenLogged
@@ -84,18 +84,18 @@ class FrameGraphRefractionResolve : NoCopy{
         this.m_graphics = graphics;
         this.m_raytracingSystem = system;
     }
-    public Expected<GpuTaskId> declare(in FrameGraphRefractionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads);
+    public Expected<GpuTaskId> declare(const FrameGraphRefractionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsRefractionHardwareDispatchReady(in b8 hardwareEnabled, in b8 hasPreparationFlag, in b8 preparationReady){
+b8 IsRefractionHardwareDispatchReady(const b8 hardwareEnabled, const b8 hasPreparationFlag, const b8 preparationReady){
     return hardwareEnabled && hasPreparationFlag && preparationReady;
 }
 
-usize ComputeRefractionResolveResourceUseCapacity(in usize inputCount, in usize sceneUseCount, in usize csgUseCount){
+usize ComputeRefractionResolveResourceUseCapacity(const usize inputCount, const usize sceneUseCount, const usize csgUseCount){
     return inputCount + s_RefractionFixedUseCapacity + sceneUseCount + csgUseCount;
 }
 

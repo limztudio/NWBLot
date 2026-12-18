@@ -159,7 +159,7 @@ class LayoutTreeNode{
         this.nextSibling = s_LayoutNoParent;
     }
 
-    public LayoutTreeNode(in LayoutNodeDesc inDescription){
+    public LayoutTreeNode(const LayoutNodeDesc inDescription){
         this.description = inDescription;
         this.firstChild = s_LayoutNoParent;
         this.lastChild = s_LayoutNoParent;

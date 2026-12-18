@@ -15,10 +15,10 @@
 
 
 b8 ExecuteSmokeSingleTrsPatchNoSync(
-    in GpuPhysicalQueueId graphicsQueue,
-    in Name slotName,
-    in Span<u32> entityIdSpan,
-    in StringView errPrefix,
+    const GpuPhysicalQueueId graphicsQueue,
+    const Name slotName,
+    const Span<u32> entityIdSpan,
+    const StringView errPrefix,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
@@ -36,12 +36,12 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
         && readback.ensureStagingCapacity(device, totalVec4s, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/f3_patch_rb"))
         && physSys.prepareInstanceTransformPatches();
     if(ok){
-        in BufferHandle buf = slot.buffer();
-        in BufferHandle rbBuf = readback.stagingBuffer();
+        const borrow BufferHandle buf = slot.buffer();
+        const borrow BufferHandle rbBuf = readback.stagingBuffer();
         const GpuBuffer<f32x4> gpuBuf = slot.handle();
         const Span<u32> initWordSpan(initWords);
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[mut physSys, in entityIdSpan, in initWordSpan, in buf, in rbBuf, in gpuBuf, in slotName, in totalVec4s](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            lambda[mut physSys, const entityIdSpan, const initWordSpan, const buf, const rbBuf, const gpuBuf, const slotName, const totalVec4s](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 GpuGraphResourceId res;
                 GpuTaskId upTask;
                 const GpuTaskId noDep = GpuTaskId();
@@ -106,9 +106,9 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
     return ok;
 }
 
-b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system, in f32 dt){
+b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system, const f32 dt){
     world.view<PhysicsWorldConfigComponent>().each(
-        lambda[in dt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+        lambda[const dt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
             cfg.fixedDeltaTime = dt;
             cfg.backendMode = PhysicsBackendMode::Auto;
             cfg.gpuDispatchThreshold = 2u;
@@ -133,7 +133,7 @@ b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system,
     if(!world.tick(dt).has_value() || !system.isGpuResidentDirtyCpu())
         return false;
     world.view<PhysicsWorldConfigComponent>().each(
-        lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+        lambda[](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
             cfg.backendMode = PhysicsBackendMode::CpuOnly;
             cfg.dirty = true;
         });
@@ -142,7 +142,7 @@ b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system,
     return Abs(body.getComponent<TransformComponent>().position.x - 6.0f * dt * 6.0f) <= 1.0e-4f;
 }
 
-b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, in f32 dt){
+b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, const f32 dt){
     const VectorSingle startVelocity(6.0f, 0.0f, 0.0f, 0.0f);
     Entity mover = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(0.0f), startVelocity, false, VectorSingle(0.0f), 0.5f, VectorSingle(1.0f));
     for(u32 i = 0u; i < 3u; ++i){
@@ -186,7 +186,7 @@ b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, in f32 d
         return false;
     const BodyId body = system.bodyForEntity(mover.id());
     Vector<f32> observed;
-    system.setPreStepCallback(lambda[in body, mut observed](mut World entities, mut PhysicsWorld sim, in f32 stepDt) -> void{
+    system.setPreStepCallback(lambda[const body, mut observed](mut World entities, mut PhysicsWorld sim, const f32 stepDt) -> void{
         observed.push_back(sim.tryGetBodyTransform(body).value().position.x);
     });
     const b8 stepped = world.tick(2.0f * dt).has_value();
@@ -204,8 +204,8 @@ b8 CheckResidentModelChildPatch(
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
-    in GpuPhysicalQueueId graphicsQueue,
-    in f32 dt
+    const GpuPhysicalQueueId graphicsQueue,
+    const f32 dt
 ){
     // ModelSystem spawns render objects with their own entity IDs and an owner.
     // Recycle the owner's slot to exercise the generation change on scene reset.
@@ -260,7 +260,7 @@ b8 CheckResidentModelChildPatch(
     // Compare the already captured GPU patch with the model's composed pose after synchronization.
     if(!system.syncGpuResidentToWorld())
         return false;
-    in TransformComponent pose = owner.getComponent<TransformComponent>();
+    const TransformComponent pose = owner.getComponent<TransformComponent>();
     TransformComponent expected;
     if(Abs(pose.position.x - (start.x + 6.0f * dt)) > 1.0e-4f || ComputeQuatAbsDot(yaw, VectorSingle(pose.rotation)) >= 0.99999f
         || !TryDecomposeAndAssignTransformComponent(Mul(LoadTransformMatrix(pose), local), expected))
@@ -273,7 +273,7 @@ b8 CheckResidentModelChildPatch(
 b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
     mut ProjectRuntimeContext context,
-    in ActiveSceneSubsystemsRef activeSubsystems
+    const ActiveSceneSubsystemsRef activeSubsystems
 ){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -331,7 +331,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Interp"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.interpolateTransforms = true;
                 cfg.dirty = true;
@@ -371,7 +371,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(ok && !ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/f3_interp_a"), Span<u32>(entIds.data(), 1u), "StageF3_InterpA", graphics, device, heap, gpuSys, gpuPatch))
             ok = false;
         if(ok){
-            in TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
+            const TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
             if(
                 ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
                 || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
@@ -392,7 +392,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(ok && !ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/f3_interp_b"), Span<u32>(entIds.data(), 1u), "StageF3_InterpB", graphics, device, heap, gpuSys, gpuPatch))
             ok = false;
         if(ok){
-            in TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
+            const TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
             if(
                 ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
                 || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
@@ -417,7 +417,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Kinematic"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
@@ -483,10 +483,10 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
             ok = false;
         }
         if(ok){
-            in TransformComponent gpuDynXf = gpuDyn.getComponent<TransformComponent>();
-            in TransformComponent cpuDynXf = cpuDyn.getComponent<TransformComponent>();
-            in TransformComponent gpuKinXf = gpuKin.getComponent<TransformComponent>();
-            in TransformComponent cpuKinXf = cpuKin.getComponent<TransformComponent>();
+            const TransformComponent gpuDynXf = gpuDyn.getComponent<TransformComponent>();
+            const TransformComponent cpuDynXf = cpuDyn.getComponent<TransformComponent>();
+            const TransformComponent gpuKinXf = gpuKin.getComponent<TransformComponent>();
+            const TransformComponent cpuKinXf = cpuKin.getComponent<TransformComponent>();
             if(
                 ComputeVec3MaxDiff(VectorSingle(gpuDynXf.position), VectorSingle(cpuDynXf.position)) >= 0.05f
                 || ComputeVec3MaxDiff(VectorSingle(gpuKinXf.position), VectorSingle(cpuKinXf.position)) >= 0.02f
@@ -509,7 +509,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Hierarchy"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.interpolateTransforms = true;
                 cfg.dirty = true;
@@ -600,7 +600,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_SoftAndRigid"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
@@ -669,7 +669,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
             ok = false;
         }
         if(ok){
-            in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            const SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
             const f32 pY = sbComp.softBody.particles[0u].position.y;
             if(!IsFinite(VectorSingle(pY)) || pY >= 2.5f || pY < -0.5f){
                 error("PhysicsStressSmoke: StageF3 Subcase D soft body unexpected Y={:.3f}", pY);
@@ -689,7 +689,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
 b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
     mut ProjectRuntimeContext context,
-    in ActiveSceneSubsystemsRef activeSubsystems
+    const ActiveSceneSubsystemsRef activeSubsystems
 ){
     const f32 fixedDt = 1.0f / 60.0f;
 
@@ -699,7 +699,7 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "Wave5C4_PairwiseSoftAndMoveEvents"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
@@ -761,7 +761,7 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
         f32 lastObservedDynY = 2.0f;
         b8 sawLowerDynY = false;
         gpuSys.setOnBodyMoveCallback(
-            lambda[mut moveEventCount, mut lastObservedDynY, mut sawLowerDynY](in EcsBodyMoveEvent ev) -> void{
+            lambda[mut moveEventCount, mut lastObservedDynY, mut sawLowerDynY](const EcsBodyMoveEvent ev) -> void{
                 ++moveEventCount;
                 const VectorSingle pos(ev.event.positionFlags.x, ev.event.positionFlags.y, ev.event.positionFlags.z, 0.0f);
                 if(IsFinite(pos) && pos.y < 1.99f){
@@ -771,7 +771,7 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
             });
 
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
-            lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.dirty = true;
             });
@@ -810,8 +810,8 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
             ok = false;
         }
         if(ok){
-            in SoftBodyComponent sbCompA = sbAEnt.getComponent<SoftBodyComponent>();
-            in SoftBodyComponent sbCompB = sbBEnt.getComponent<SoftBodyComponent>();
+            const SoftBodyComponent sbCompA = sbAEnt.getComponent<SoftBodyComponent>();
+            const SoftBodyComponent sbCompB = sbBEnt.getComponent<SoftBodyComponent>();
             f32 avgYA = 0.0f;
             f32 avgYB = 0.0f;
             for(usize pi = 0u; pi < sbCompA.softBody.particles.size(); ++pi){

@@ -20,7 +20,7 @@ class RayTracingOpticalSceneUpload{
     public Vector<u8> bytes;
     public u32 instanceCount;
 
-    public RayTracingOpticalSceneUpload(in RayTracingOpticalSceneGather gather){
+    public RayTracingOpticalSceneUpload(const RayTracingOpticalSceneGather gather){
         this.instanceCount = OpticalSceneBinaryCodec().serialize(gather.header, Span<NwbOpticalInstance>(gather.instances), this.bytes);
     }
 }
@@ -54,7 +54,7 @@ class RayTracingOpticalUploadState : NoCopy{
     private b8 m_retired = false;
     private b8 m_quarantined = false;
 
-    public RayTracingOpticalUploadState(in BufferHandle buffer, in GpuPhysicalQueueId primaryQueue){
+    public RayTracingOpticalUploadState(const BufferHandle buffer, const GpuPhysicalQueueId primaryQueue){
         this.m_buffer = buffer;
         this.m_primaryQueue = primaryQueue;
     }
@@ -69,7 +69,7 @@ class RayTracingOpticalUploadState : NoCopy{
         this.m_acceptedToken = QueueSubmissionToken();
     }
 
-    public RayTracingOpticalUploadPlan plan(in RayTracingOpticalSceneUploadHandle upload){
+    public RayTracingOpticalUploadPlan plan(const RayTracingOpticalSceneUploadHandle upload){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         RayTracingOpticalUploadPlan result;
@@ -102,7 +102,7 @@ class RayTracingOpticalUploadState : NoCopy{
         return result;
     }
 
-    public b8 reserve(in RayTracingOpticalUploadPlan plan){
+    public b8 reserve(const RayTracingOpticalUploadPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(!CanReserveRayTracingOpticalUpload(this.matchesBuffer(plan), plan.reused, this.m_reservedSequence, plan.acceptedSequence, this.m_acceptedSequence, plan.sequence, this.m_nextSequence))
@@ -113,13 +113,13 @@ class RayTracingOpticalUploadState : NoCopy{
         return true;
     }
 
-    public b8 isReserved(in RayTracingOpticalUploadPlan plan)const{
+    public b8 isReserved(const RayTracingOpticalUploadPlan plan)const{
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         return this.matchesBuffer(plan) && plan.sequence == this.m_reservedSequence && plan.upload == this.m_reservedUpload;
     }
 
-    public void discard(in RayTracingOpticalUploadPlan plan){
+    public void discard(const RayTracingOpticalUploadPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(plan.owner == ObjectAddressKey(this) && plan.buffer.identity() == this.m_buffer.identity() && plan.sequence == this.m_reservedSequence && plan.upload == this.m_reservedUpload){
@@ -128,7 +128,7 @@ class RayTracingOpticalUploadState : NoCopy{
         }
     }
 
-    public b8 accept(in RayTracingOpticalUploadPlan plan, in QueueSubmissionToken token){
+    public b8 accept(const RayTracingOpticalUploadPlan plan, const QueueSubmissionToken token){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(!this.matchesBuffer(plan) || plan.sequence != this.m_reservedSequence || plan.upload != this.m_reservedUpload)
@@ -153,7 +153,7 @@ class RayTracingOpticalUploadState : NoCopy{
         return true;
     }
 
-    private b8 matchesBuffer(in RayTracingOpticalUploadPlan plan)const{
+    private b8 matchesBuffer(const RayTracingOpticalUploadPlan plan)const{
         return !this.m_retired && !this.m_quarantined && plan.valid() && plan.owner == ObjectAddressKey(this) && plan.buffer.identity() == this.m_buffer.identity() && plan.queue == this.m_primaryQueue
             && this.m_primaryQueue.deviceGeneration == this.m_buffer.deref().getDeviceGeneration();
     }
@@ -162,7 +162,7 @@ class RayTracingOpticalUploadState : NoCopy{
 class RayTracingOpticalUploadReservation : MoveOnly{
     private PlanReservation<RayTracingOpticalUploadControlHandle, RayTracingOpticalUploadPlan> m_lease;
 
-    public RayTracingOpticalUploadReservation(in RayTracingOpticalUploadControlHandle control, in RayTracingOpticalUploadPlan plan){
+    public RayTracingOpticalUploadReservation(const RayTracingOpticalUploadControlHandle control, const RayTracingOpticalUploadPlan plan){
         this.m_lease = PlanReservation<RayTracingOpticalUploadControlHandle, RayTracingOpticalUploadPlan>(control, plan, !plan.reused);
     }
 
@@ -173,7 +173,7 @@ class RayTracingOpticalUploadReservation : MoveOnly{
         return control.deref().isReserved(this.m_lease.plan());
     }
 
-    public b8 accept(in QueueSubmissionToken token){
+    public b8 accept(const QueueSubmissionToken token){
         if(!this.m_lease.valid())
             return false;
         const RayTracingOpticalUploadControlHandle control = this.m_lease.control();
@@ -195,15 +195,15 @@ class RayTracingOpticalUploadReservation : MoveOnly{
 
 
 b8 CanPlanRayTracingOpticalUpload(
-    in b8 retired,
-    in b8 quarantined,
-    in u64 reservedSequence,
-    in b8 hasBuffer,
-    in b8 hasUploadBytes,
-    in b8 primaryQueueValid,
-    in u64 primaryQueueGeneration,
-    in u64 bufferGeneration,
-    in u64 nextSequence
+    const b8 retired,
+    const b8 quarantined,
+    const u64 reservedSequence,
+    const b8 hasBuffer,
+    const b8 hasUploadBytes,
+    const b8 primaryQueueValid,
+    const u64 primaryQueueGeneration,
+    const u64 bufferGeneration,
+    const u64 nextSequence
 ){
     return
         !retired
@@ -218,29 +218,29 @@ b8 CanPlanRayTracingOpticalUpload(
 }
 
 b8 CanReserveRayTracingOpticalUpload(
-    in b8 matchesBuffer,
-    in b8 reused,
-    in u64 reservedSequence,
-    in u64 planAcceptedSequence,
-    in u64 acceptedSequence,
-    in u64 planSequence,
-    in u64 nextSequence
+    const b8 matchesBuffer,
+    const b8 reused,
+    const u64 reservedSequence,
+    const u64 planAcceptedSequence,
+    const u64 acceptedSequence,
+    const u64 planSequence,
+    const u64 nextSequence
 ){
     return matchesBuffer && !reused && reservedSequence == 0u && planAcceptedSequence == acceptedSequence && planSequence < nextSequence;
 }
 
 b8 ValidAcceptedOpticalSubmissionToken(
-    in b8 tokenValid,
-    in b8 isGraphicsQueue,
-    in b8 matchesPhysicalQueue,
-    in b8 hasPreviousAcceptedToken,
-    in u64 tokenValue,
-    in u64 previousTokenValue
+    const b8 tokenValid,
+    const b8 isGraphicsQueue,
+    const b8 matchesPhysicalQueue,
+    const b8 hasPreviousAcceptedToken,
+    const u64 tokenValue,
+    const u64 previousTokenValue
 ){
     return tokenValid && isGraphicsQueue && matchesPhysicalQueue && (!hasPreviousAcceptedToken || tokenValue > previousTokenValue);
 }
 
-Expected<RayTracingOpticalUploadControlHandle> CreateRayTracingOpticalUploadControl(in SharedPool pool, in BufferHandle buffer, in GpuPhysicalQueueId primaryQueue){
+Expected<RayTracingOpticalUploadControlHandle> CreateRayTracingOpticalUploadControl(const SharedPool pool, const BufferHandle buffer, const GpuPhysicalQueueId primaryQueue){
     if(!buffer.valid() || !primaryQueue.valid() || primaryQueue.deviceGeneration != buffer.deref().getDeviceGeneration())
         return MakeUnexpected(Failure());
     return pool.make<RayTracingOpticalUploadState>(buffer, primaryQueue);

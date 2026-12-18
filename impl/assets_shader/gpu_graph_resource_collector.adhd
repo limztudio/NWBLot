@@ -11,11 +11,11 @@ const usize s_GpuGraphResourceUsePromotedFactor = 4u;
 class GpuGraphResourceKey{
     public GpuGraphResourceId resource;
 
-    public GpuGraphResourceKey(in GpuGraphResourceId resourceId){
+    public GpuGraphResourceKey(const GpuGraphResourceId resourceId){
         this.resource = resourceId;
     }
 
-    public b8 operator==(in GpuGraphResourceKey other)const{
+    public b8 operator==(const GpuGraphResourceKey other)const{
         return this.resource == other.resource;
     }
 
@@ -38,9 +38,9 @@ class GpuGraphResourceUseEntry{
 type GpuGraphResourceUseIndex = HashMap<GpuGraphResourceKey, GpuGraphResourceUseInfo>;
 
 b8 MergeGpuGraphResourceUse(
-    in ResourceStates state,
-    in GpuTaskResourceAccess access,
-    in b8 allowUavSrvMerge,
+    const ResourceStates state,
+    const GpuTaskResourceAccess access,
+    const b8 allowUavSrvMerge,
     mut GpuGraphResourceUseInfo useInfo
 ){
     if(useInfo.requiredState != state){
@@ -61,8 +61,8 @@ b8 MergeGpuGraphResourceUse(
 }
 
 GpuTaskResourceUse MakeGpuGraphResourceUse(
-    in GpuGraphResourceId resource,
-    in GpuGraphResourceUseInfo useInfo
+    const GpuGraphResourceId resource,
+    const GpuGraphResourceUseInfo useInfo
 ){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
@@ -82,7 +82,7 @@ class GpuGraphResourceUseCollector<const usize Capacity>{
         this.m_allowUavSrvMerge = false;
     }
 
-    public GpuGraphResourceUseCollector(in b8 allowUavSrvMerge){
+    public GpuGraphResourceUseCollector(const b8 allowUavSrvMerge){
         this.m_allowUavSrvMerge = allowUavSrvMerge;
     }
 
@@ -97,7 +97,7 @@ class GpuGraphResourceUseCollector<const usize Capacity>{
             this.m_index.value().clear();
     }
 
-    public b8 add(in GpuGraphResourceId resource, in ResourceStates state, in GpuTaskResourceAccess access){
+    public b8 add(const GpuGraphResourceId resource, const ResourceStates state, const GpuTaskResourceAccess access){
         if(!resource.valid())
             return false;
         GpuGraphResourceUseInfo useInfo = GpuGraphResourceUseInfo();
@@ -132,13 +132,13 @@ class GpuGraphResourceUseCollector<const usize Capacity>{
     public void writeTo(mut Vector<GpuTaskResourceUse> uses)const{
         uses.resize(this.m_count);
         if(this.m_index.has_value()){
-            in GpuGraphResourceUseIndex entries = this.m_index.value();
+            const GpuGraphResourceUseIndex entries = this.m_index.value();
             for(auto it = entries.begin(); it != entries.end(); ++it)
                 uses[it.value().outputIndex] = MakeGpuGraphResourceUse(it.key().resource, it.value());
         }
         else{
             for(usize index = 0u; index < this.m_count; ++index){
-                in GpuGraphResourceUseEntry entry = this.m_inline[index];
+                const GpuGraphResourceUseEntry entry = this.m_inline[index];
                 uses[index] = MakeGpuGraphResourceUse(entry.resource, entry.useInfo);
             }
         }
@@ -153,7 +153,7 @@ class GpuGraphResourceUseCollector<const usize Capacity>{
         this.m_index = Optional<GpuGraphResourceUseIndex>(GpuGraphResourceUseIndex());
         this.m_index.value().reserve(Capacity * s_GpuGraphResourceUsePromotedFactor);
         for(usize index = 0u; index < this.m_count; ++index){
-            in GpuGraphResourceUseEntry entry = this.m_inline[index];
+            const GpuGraphResourceUseEntry entry = this.m_inline[index];
             if(!this.m_index.value().try_emplace(GpuGraphResourceKey(entry.resource), entry.useInfo).second){
                 assert(false);
                 return false;

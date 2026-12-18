@@ -16,8 +16,8 @@ class PreparedSceneSwBvhTraversal : NoCopy{
     private u32 m_preparedSceneSwBvhInstanceCount = 0u;
     private b8 m_preparedSceneSwBvhReady = false;
 
-    public b8 capture(in Span<PreparedSceneSwBvhMesh> meshes, in u32 instanceCount, in b8 storageReady, in World world);
-    public b8 matchesWorld(in World world)const;
+    public b8 capture(const Span<PreparedSceneSwBvhMesh> meshes, const u32 instanceCount, const b8 storageReady, const World world);
+    public b8 matchesWorld(const World world)const;
     public Span<PreparedSceneSwBvhMesh> meshes()const{ return Span<PreparedSceneSwBvhMesh>(this.m_preparedSceneSwBvhMeshes); }
     public u32 instanceCount()const{ return this.m_preparedSceneSwBvhInstanceCount; }
     public void clear(){

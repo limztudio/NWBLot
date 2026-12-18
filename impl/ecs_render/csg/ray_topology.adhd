@@ -12,7 +12,7 @@
 #define NWB_CSG_RAY_UNIFORM_CONTEXT 1
 #endif
 
-NwbCsgRayContextHeader NwbCsgRayLoadHeader(in u32 contextSlot){
+NwbCsgRayContextHeader NwbCsgRayLoadHeader(const u32 contextSlot){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
     return GpuBuffer<NwbCsgRayContextHeader>(contextSlot).loadUniform(0u);
 #else
@@ -20,7 +20,7 @@ NwbCsgRayContextHeader NwbCsgRayLoadHeader(in u32 contextSlot){
 #endif
 }
 
-u32 NwbCsgRayLoadU32(in u32 contextSlot, in u32 byteOffset){
+u32 NwbCsgRayLoadU32(const u32 contextSlot, const u32 byteOffset){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
     return GpuBuffer<u32>(contextSlot).loadUniform(byteOffset >> 2u);
 #else
@@ -28,11 +28,11 @@ u32 NwbCsgRayLoadU32(in u32 contextSlot, in u32 byteOffset){
 #endif
 }
 
-u32 NwbCsgRayActiveInstance(in u32 contextSlot, in NwbCsgRayContextHeader header, in u32 index){
+u32 NwbCsgRayActiveInstance(const u32 contextSlot, const NwbCsgRayContextHeader header, const u32 index){
     return NwbCsgRayLoadU32(contextSlot, header.activeReceiverByteOffset + index * cast<u32>(size_of<u32>()));
 }
 
-u32 NwbCsgRayOpaqueActiveReceiverCount(in u32 contextSlot, in NwbCsgRayContextHeader header){
+u32 NwbCsgRayOpaqueActiveReceiverCount(const u32 contextSlot, const NwbCsgRayContextHeader header){
     const u32 packedOpaqueCount = NwbCsgRayLoadU32(
         contextSlot,
         header.activeReceiverByteOffset + header.activeReceiverCount * cast<u32>(size_of<u32>())
@@ -40,7 +40,7 @@ u32 NwbCsgRayOpaqueActiveReceiverCount(in u32 contextSlot, in NwbCsgRayContextHe
     return Min(packedOpaqueCount, header.activeReceiverCount);
 }
 
-b8 NwbCsgRayPrimitiveClosed(in u32 contextSlot, in u32 membershipOffset, in u32 primitive){
+b8 NwbCsgRayPrimitiveClosed(const u32 contextSlot, const u32 membershipOffset, const u32 primitive){
     const u32 wordIndex = (membershipOffset >> 2u) + (primitive >> 5u);
     const u32 bit = primitive & 31u;
 #if NWB_CSG_RAY_UNIFORM_CONTEXT

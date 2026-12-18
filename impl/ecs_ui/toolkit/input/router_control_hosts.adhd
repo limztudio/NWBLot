@@ -9,14 +9,14 @@
 
 
 void AppendRouterControlAction(
-    in HitTarget host,
-    in HitTarget source,
-    in u64 layoutGeneration,
-    in ControlActionKind kind,
-    in f64 delta,
-    in f64 deltaX,
-    in b8 extend,
-    in b8 toggle,
+    const HitTarget host,
+    const HitTarget source,
+    const u64 layoutGeneration,
+    const ControlActionKind kind,
+    const f64 delta,
+    const f64 deltaX,
+    const b8 extend,
+    const b8 toggle,
     mut Vector<ControlAction> controlActions,
     mut u64 inOutNextActionSequence,
     mut InputRoutingResult inOutResult
@@ -50,7 +50,7 @@ void AppendRouterControlAction(
     ++inOutNextActionSequence;
 }
 
-b8 IsValidRouterControlHostTarget(in Span<PopupRecord> popups, in HitTarget target, in HitTarget host){
+b8 IsValidRouterControlHostTarget(const Span<PopupRecord> popups, const HitTarget target, const HitTarget host){
     return
         host.enabled && host.focusable && !host.owner.valid()
         && host.control.valid() && host.control == target.control && host.popup == target.popup
@@ -60,10 +60,10 @@ b8 IsValidRouterControlHostTarget(in Span<PopupRecord> popups, in HitTarget targ
 }
 
 Expected<HitTarget> TryResolveRouterControlHost(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in HitTarget target
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const HitTarget target
 ){
     HitTarget host = target;
     if(target.owner.valid()){
@@ -78,10 +78,10 @@ Expected<HitTarget> TryResolveRouterControlHost(
 }
 
 b8 IsRouterTargetInteractive(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in HitTarget target
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const HitTarget target
 ){
     return
         target.enabled
@@ -92,10 +92,10 @@ b8 IsRouterTargetInteractive(
 }
 
 Expected<usize> TryResolveRouterCommandHostIndex(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in HitTarget source
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const HitTarget source
 ){
     if(!source.textEditable || !source.commandOwner.valid() || !source.commandControl.valid() || !IsRouterTargetInteractive(targets, lookup, popups, source))
         return MakeUnexpected(Failure());
@@ -113,10 +113,10 @@ Expected<usize> TryResolveRouterCommandHostIndex(
 }
 
 b8 IsCurrentRouterControlCommandOwner(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in CommandSource held
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const CommandSource held
 ){
     const ControlCommandOwner owner = held.controlOwner;
     const TargetOwner sourceOwner = held.focusOwner;

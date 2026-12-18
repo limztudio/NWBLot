@@ -8,16 +8,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PackResidentBodyFilterTable(in PhysicsWorld world, in u32 awakeCount, mut Vector<GpuPhysicsBodyFilter> outFilters){
+void PackResidentBodyFilterTable(const PhysicsWorld world, const u32 awakeCount, mut Vector<GpuPhysicsBodyFilter> outFilters){
     outFilters.clear();
     if(awakeCount == 0u)
         return;
     outFilters.resize(awakeCount);
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const Filter defaultF = Filter();
     for(u32 idx = 0u; idx < awakeCount; ++idx){
-        in BodySim sim = awakeSet.sims[idx];
-        in Body body = world.m_bodies[sim.bodyId];
+        const BodySim sim = awakeSet.sims[idx];
+        const Body body = world.m_bodies[sim.bodyId];
         u32 primaryCat = cast<u32>(defaultF.categoryBits);
         u32 primaryMask = cast<u32>(defaultF.maskBits);
         i32 primaryGrp = defaultF.groupIndex;
@@ -26,7 +26,7 @@ void PackResidentBodyFilterTable(in PhysicsWorld world, in u32 awakeCount, mut V
         u32 extraCnt = 0u;
         u32 sId = body.headShapeId;
         while(sId != s_NullIndex){
-            in Shape sh = world.m_shapes[sId];
+            const Shape sh = world.m_shapes[sId];
             if(sh.alive() && !sh.isSensor()){
                 const u32 c = cast<u32>(sh.filter.categoryBits);
                 const u32 m = cast<u32>(sh.filter.maskBits);
@@ -61,16 +61,16 @@ void PackResidentBodyFilterTable(in PhysicsWorld world, in u32 awakeCount, mut V
 }
 
 void AppendFluidGerstnerWaves(
-    in Span<FluidVolume> fluids,
-    in b8 filterBySoft,
-    in Filter softFilter,
+    const Span<FluidVolume> fluids,
+    const b8 filterBySoft,
+    const Filter softFilter,
     mut Vector<GpuPhysicsFluidGerstnerWave> outWaves,
     mut Vector<GpuPhysicsFluidVolume> outGpuFluids
 ){
     outWaves.clear();
     outGpuFluids.clear();
     for(usize fi = 0u; fi < fluids.size(); ++fi){
-        in FluidVolume fl = fluids[fi];
+        const FluidVolume fl = fluids[fi];
         if(filterBySoft && !ShouldCollideFilters(softFilter, fl.filter))
             continue;
         const u32 waveOffset = cast<u32>(outWaves.size());
@@ -93,8 +93,8 @@ void AppendFluidGerstnerWaves(
 }
 
 void BuildSoftBodyGroupedBackstops(
-    in SoftBody softBody,
-    in u32 particleCount,
+    const SoftBody softBody,
+    const u32 particleCount,
     mut Vector<u32> outRange,
     mut Vector<u32> cursorScratch,
     mut Vector<GpuPhysicsSoftBackstop> outGrouped
@@ -105,7 +105,7 @@ void BuildSoftBodyGroupedBackstops(
         return;
 
     for(usize i = 0u; i < softBody.backstopConstraints.size(); ++i){
-        in SoftBodyBackstopConstraint bs = softBody.backstopConstraints[i];
+        const SoftBodyBackstopConstraint bs = softBody.backstopConstraints[i];
         if(bs.particleIndex < particleCount)
             ++outRange[cast<usize>(bs.particleIndex) * 2u + 1u];
     }
@@ -123,7 +123,7 @@ void BuildSoftBodyGroupedBackstops(
 
     outGrouped.resize(running);
     for(usize i = 0u; i < softBody.backstopConstraints.size(); ++i){
-        in SoftBodyBackstopConstraint bs = softBody.backstopConstraints[i];
+        const SoftBodyBackstopConstraint bs = softBody.backstopConstraints[i];
         if(bs.particleIndex >= particleCount)
             continue;
         const VectorSingle n = SafeNormalizeVec3(VectorSingle(bs.normal, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -136,15 +136,15 @@ void BuildSoftBodyGroupedBackstops(
 }
 
 b8 TryAppendSoftWorldShape(
-    in PhysicsWorld world,
-    in Filter softFilter,
-    in VectorSingle sbQueryMin,
-    in VectorSingle sbQueryMax,
-    in u32 sId,
-    in b8 skipAwake,
-    in Span<u32> shapeDataOffset,
-    in Span<u32> shapeDataMeta,
-    in u32 curStamp,
+    const PhysicsWorld world,
+    const Filter softFilter,
+    const VectorSingle sbQueryMin,
+    const VectorSingle sbQueryMax,
+    const u32 sId,
+    const b8 skipAwake,
+    const Span<u32> shapeDataOffset,
+    const Span<u32> shapeDataMeta,
+    const u32 curStamp,
     mut Vector<u32> bodyStamp,
     mut Vector<u32> bodyPoseSlot,
     mut Vector<GpuPhysicsBodyPose> outPoses,
@@ -153,13 +153,13 @@ b8 TryAppendSoftWorldShape(
 ){
     if(sId >= world.m_shapes.size())
         return true;
-    in Shape shape = world.m_shapes[sId];
+    const Shape shape = world.m_shapes[sId];
     if(!shape.alive() || shape.isSensor() || !ShouldCollideFilters(softFilter, shape.filter))
         return true;
     const u32 bId = shape.bodyId;
     if(bId >= world.m_bodies.size())
         return true;
-    in Body body = world.m_bodies[bId];
+    const Body body = world.m_bodies[bId];
     if(!body.alive || body.setIndex == s_DisabledSetIndex)
         return true;
     if(skipAwake && body.setIndex == s_AwakeSetIndex)
@@ -167,7 +167,7 @@ b8 TryAppendSoftWorldShape(
     if(body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
         return true;
 
-    in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+    const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
     const VectorSingle bPos(sim.transform.position);
     const VectorSingle bRot(sim.transform.rotation);
     VectorSingle shMin(0.0f);
@@ -220,8 +220,8 @@ b8 TryAppendSoftWorldShape(
 }
 
 void BuildSoftBodyAdjacencyCsr(
-    in SoftBody softBody,
-    in u32 particleCount,
+    const SoftBody softBody,
+    const u32 particleCount,
     mut Vector<u32> degsScratch,
     mut Vector<u32> startsScratch,
     mut Vector<u32> listScratch,
@@ -238,7 +238,7 @@ void BuildSoftBodyAdjacencyCsr(
 
     degsScratch.assign(particleCount, 0u);
     for(usize i = 0u; i < softBody.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
+        const SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
         if(dc.p0 < particleCount && dc.p1 < particleCount && dc.p0 != dc.p1){
             ++degsScratch[dc.p0];
             ++degsScratch[dc.p1];
@@ -255,7 +255,7 @@ void BuildSoftBodyAdjacencyCsr(
     listScratch.resize(total);
     cursorsScratch = startsScratch;
     for(usize i = 0u; i < softBody.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
+        const SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
         if(dc.p0 < particleCount && dc.p1 < particleCount && dc.p0 != dc.p1){
             listScratch[cursorsScratch[dc.p0]++] = dc.p1;
             listScratch[cursorsScratch[dc.p1]++] = dc.p0;
@@ -299,8 +299,8 @@ void BuildSoftBodyAdjacencyCsr(
 }
 
 void BuildSoftBodyAeroCsr(
-    in SoftBody softBody,
-    in u32 particleCount,
+    const SoftBody softBody,
+    const u32 particleCount,
     mut Vector<u32> degsScratch,
     mut Vector<u32> cursorsScratch,
     mut Vector<u32> outRange,
@@ -316,7 +316,7 @@ void BuildSoftBodyAeroCsr(
     outSurfTris.reserve(softBody.surfaceTriangles.size());
     degsScratch.assign(particleCount, 0u);
     for(usize ti = 0u; ti < softBody.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle tri = softBody.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = softBody.surfaceTriangles[ti];
         if(tri.p0 >= particleCount || tri.p1 >= particleCount || tri.p2 >= particleCount)
             continue;
         GpuPhysicsSoftSurfaceTri st;
@@ -344,7 +344,7 @@ void BuildSoftBodyAeroCsr(
     }
     outList.resize(total);
     for(u32 ti = 0u; ti < cast<u32>(outSurfTris.size()); ++ti){
-        in GpuPhysicsSoftSurfaceTri tr = outSurfTris[ti];
+        const GpuPhysicsSoftSurfaceTri tr = outSurfTris[ti];
         outList[cursorsScratch[tr.i0]++] = ti;
         if(tr.i1 != tr.i0)
             outList[cursorsScratch[tr.i1]++] = ti;
@@ -354,7 +354,7 @@ void BuildSoftBodyAeroCsr(
 }
 
 void BuildSoftBodyShapeMatchingRestRel(
-    in u32 particleCount,
+    const u32 particleCount,
     mut SoftBody softBody,
     mut Vector<f32x4> outRestRel
 ){
@@ -383,7 +383,7 @@ void BuildSoftBodyShapeMatchingRestRel(
     }
 }
 
-u32 PackGpuShapeFlags(in Shape shape, in Body body, in Vector<HullShape> hullShapes){
+u32 PackGpuShapeFlags(const Shape shape, const Body body, const Vector<HullShape> hullShapes){
     u32 flags = 0u;
     if(shape.type == ShapeType::Hull && hullShapes[shape.geometryIndex].halfExtentsFlags.w != 0u)
         flags |= s_GpuShapeFlagIsBox;
@@ -398,7 +398,7 @@ u32 PackGpuShapeFlags(in Shape shape, in Body body, in Vector<HullShape> hullSha
     return flags;
 }
 
-GpuPhysicsBodyPose PackGpuBodyPoseWithSweep(in BodySim sim, in VectorSingle sweepDisp, in u32 poseFlags){
+GpuPhysicsBodyPose PackGpuBodyPoseWithSweep(const BodySim sim, const VectorSingle sweepDisp, const u32 poseFlags){
     GpuPhysicsBodyPose outPose;
     outPose.originPad = f32x4(sim.transform.position.x, sim.transform.position.y, sim.transform.position.z, 0.0f);
     outPose.rotation = sim.transform.rotation;
@@ -407,15 +407,15 @@ GpuPhysicsBodyPose PackGpuBodyPoseWithSweep(in BodySim sim, in VectorSingle swee
     return outPose;
 }
 
-GpuPhysicsBodyPose PackGpuBodyPose(in BodySim sim){
+GpuPhysicsBodyPose PackGpuBodyPose(const BodySim sim){
     return PackGpuBodyPoseWithSweep(sim, VectorSingle(0.0f), 0u);
 }
 
 void PackGpuAwakeBodyPoseAndFlags(
-    in b8 canEnlarge,
-    in f32 dt,
-    in VectorSingle gravity,
-    in f32 specHalfThreshSq,
+    const b8 canEnlarge,
+    const f32 dt,
+    const VectorSingle gravity,
+    const f32 specHalfThreshSq,
     mut BodySim sim,
     mut BodyState state,
     mut Body body,
@@ -458,7 +458,7 @@ void PackGpuAwakeBodyPoseAndFlags(
     outPose = PackGpuBodyPoseWithSweep(sim, sweepDisp, poseFlags);
 }
 
-GpuPhysicsBodySim PackGpuBodySim(in Body body, in BodySim sim){
+GpuPhysicsBodySim PackGpuBodySim(const Body body, const BodySim sim){
     GpuPhysicsBodySim outSim;
     outSim.positionInvMass = sim.centerInvMass;
     outSim.rotation = sim.transform.rotation;
@@ -472,7 +472,7 @@ GpuPhysicsBodySim PackGpuBodySim(in Body body, in BodySim sim){
     return outSim;
 }
 
-GpuPhysicsBodyState PackGpuBodyState(in BodyState state){
+GpuPhysicsBodyState PackGpuBodyState(const BodyState state){
     GpuPhysicsBodyState outState;
     const u32 flags = state.deltaPositionFlags.w & ~(cast<u32>(BodyFlags::IsSpeedCapped) | cast<u32>(BodyFlags::LastStepGpuSolved));
     outState.linearVelocity = f32x3u(state.linearVelocity.x, state.linearVelocity.y, state.linearVelocity.z);
@@ -485,20 +485,20 @@ GpuPhysicsBodyState PackGpuBodyState(in BodyState state){
 }
 
 GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
-    in Shape shape,
-    in Body body,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<SdfShape> sdfShapes,
-    in VectorSingle localMin,
-    in VectorSingle localMax,
-    in u32 gpuBodyIdx,
-    in u32 shapeId,
-    in f32 sweepMargin,
-    in u32 dataOffset,
-    in u32 dataMeta,
-    in u32 extraShapeFlags
+    const Shape shape,
+    const Body body,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<SdfShape> sdfShapes,
+    const VectorSingle localMin,
+    const VectorSingle localMax,
+    const u32 gpuBodyIdx,
+    const u32 shapeId,
+    const f32 sweepMargin,
+    const u32 dataOffset,
+    const u32 dataMeta,
+    const u32 extraShapeFlags
 ){
     GpuPhysicsShapeProxy outProxy;
     outProxy.localTransformPos = f32x3u(0.0f, 0.0f, 0.0f);
@@ -602,7 +602,7 @@ GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
         outProxy.localRotation = f32x4(qBasis);
     }
     else if(shape.type == ShapeType::Hull){
-        in HullShape hull = hullShapes[shape.geometryIndex];
+        const HullShape hull = hullShapes[shape.geometryIndex];
         if(hull.halfExtentsFlags.w != 0u){
             VectorSingle c = VectorSingle(hull.centroidRadius, 0.0f);
             VectorSingle boxQ = VectorSingle(hull.boxRotation);
@@ -659,7 +659,7 @@ GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
         VectorSingle rawMax = localMax;
         f32 r = 0.0f;
         if(shape.geometryIndex < meshShapes.size()){
-            in MeshShape mesh = meshShapes[shape.geometryIndex];
+            const MeshShape mesh = meshShapes[shape.geometryIndex];
             r = mesh.localAabbMinRadius.w;
             if(hasLoc){
                 extraLocalFlag = s_GpuShapeFlagHasLocalTransform;
@@ -682,7 +682,7 @@ GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
         VectorSingle rawMin = localMin;
         VectorSingle rawMax = localMax;
         if(shape.geometryIndex < heightfieldShapes.size()){
-            in HeightfieldShape hf = heightfieldShapes[shape.geometryIndex];
+            const HeightfieldShape hf = heightfieldShapes[shape.geometryIndex];
             if(hf.isValid()){
                 filterW = dataOffset;
                 metaW = dataMeta;
@@ -710,7 +710,7 @@ GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
         VectorSingle rawMax = localMax;
         f32 sdfMargin = 0.0f;
         if(shape.geometryIndex < sdfShapes.size()){
-            in SdfShape sdf = sdfShapes[shape.geometryIndex];
+            const SdfShape sdf = sdfShapes[shape.geometryIndex];
             if(sdf.isValid()){
                 filterW = dataOffset;
                 metaW = dataMeta;
@@ -749,16 +749,16 @@ GpuPhysicsShapeProxy PackGpuShapeProxyWithLocalBounds(
 }
 
 void AppendBodyQueryShapes(
-    in PhysicsWorld world,
-    in Body body,
-    in u32 gpuBodyIdx,
-    in Span<u32> shapeDataOff,
-    in Span<u32> shapeDataMeta,
+    const PhysicsWorld world,
+    const Body body,
+    const u32 gpuBodyIdx,
+    const Span<u32> shapeDataOff,
+    const Span<u32> shapeDataMeta,
     mut Vector<GpuPhysicsShapeProxy> outShapes
 ){
     u32 sId = body.headShapeId;
     while(sId != s_NullIndex){
-        in Shape shape = world.m_shapes[sId];
+        const Shape shape = world.m_shapes[sId];
         const u32 nextSId = shape.nextShapeId;
         if(shape.alive()){
             VectorSingle localMin(0.0f);
@@ -777,8 +777,8 @@ void AppendBodyQueryShapes(
 }
 
 void AccumulateQueryShapeBounds(
-    in GpuPhysicsBodyPose pose,
-    in GpuPhysicsShapeProxy sp,
+    const GpuPhysicsBodyPose pose,
+    const GpuPhysicsShapeProxy sp,
     mut VectorSingle bMin,
     mut VectorSingle bMax,
     mut b8 hasBounds,
@@ -857,12 +857,12 @@ void AccumulateQueryShapeBounds(
 }
 
 void FinalizeQuerySceneBoundsForLbvh(
-    in VectorSingle bMinIn,
-    in VectorSingle bMaxIn,
-    in b8 hasBounds,
-    in VectorSingle fullMin,
-    in VectorSingle fullMax,
-    in b8 hasFull,
+    const VectorSingle bMinIn,
+    const VectorSingle bMaxIn,
+    const b8 hasBounds,
+    const VectorSingle fullMin,
+    const VectorSingle fullMax,
+    const b8 hasFull,
     mut VectorSingle outBoundsMin,
     mut VectorSingle outInvExtent
 ){
@@ -884,17 +884,17 @@ void FinalizeQuerySceneBoundsForLbvh(
     outInvExtent = VectorSingle(VectorSingle(1.0f) / span, 0.0f);
 }
 
-u32 RemapAwakeIndexToGpu(in u32 awakeIdx, in Span<u32> awakeToGpuSlot){
+u32 RemapAwakeIndexToGpu(const u32 awakeIdx, const Span<u32> awakeToGpuSlot){
     if(awakeIdx == s_NullIndex || awakeIdx >= awakeToGpuSlot.size())
         return s_NullIndex;
     return awakeToGpuSlot[awakeIdx];
 }
 
 void AppendSpatialQueryFallbackMultiHit(
-    in GpuPhysicsSpatialQueryResult hitRes,
-    in u32 queryIndex,
-    in u32 maxHitsPerQuery,
-    in b8 writeMultiHit,
+    const GpuPhysicsSpatialQueryResult hitRes,
+    const u32 queryIndex,
+    const u32 maxHitsPerQuery,
+    const b8 writeMultiHit,
     mut u32 writtenHits,
     mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
 ){
@@ -907,19 +907,19 @@ void AppendSpatialQueryFallbackMultiHit(
 }
 
 b8 ShouldTestResidentFallbackShape(
-    in PhysicsWorld world,
-    in u32 shapeIdx,
-    in u32 bodyId,
-    in Filter qFilter,
-    in b8 hitSensors,
-    in u32 rawIgnoreBodyId,
-    in u32 rawIgnoreShapeId,
-    in ShapeId ignoreShapeObj,
-    in b8 useCustomFilter
+    const PhysicsWorld world,
+    const u32 shapeIdx,
+    const u32 bodyId,
+    const Filter qFilter,
+    const b8 hitSensors,
+    const u32 rawIgnoreBodyId,
+    const u32 rawIgnoreShapeId,
+    const ShapeId ignoreShapeObj,
+    const b8 useCustomFilter
 ){
     if(shapeIdx >= world.m_shapes.size())
         return false;
-    in Shape shape = world.m_shapes[shapeIdx];
+    const Shape shape = world.m_shapes[shapeIdx];
     if(!shape.alive())
         return false;
     if(shape.isSensor() && !hitSensors)
@@ -937,7 +937,7 @@ b8 ShouldTestResidentFallbackShape(
     return true;
 }
 
-void SetQueryHitTriBary(mut GpuPhysicsSpatialQueryResult outRes, in u32 triIdx, in f32x2u bary){
+void SetQueryHitTriBary(mut GpuPhysicsSpatialQueryResult outRes, const u32 triIdx, const f32x2u bary){
     if(triIdx == s_NullIndex){
         outRes.hitBary = f32x3u(0.0f, 0.0f, 0.0f);
         outRes.hitTriangleIndex = s_NullIndex;
@@ -948,9 +948,9 @@ void SetQueryHitTriBary(mut GpuPhysicsSpatialQueryResult outRes, in u32 triIdx, 
 }
 
 GpuPhysicsShapeProxy PackQueryShapeProxy(
-    in ShapeProxy queryProxy,
-    in f32 extraRadius,
-    in Transform3D xf,
+    const ShapeProxy queryProxy,
+    const f32 extraRadius,
+    const Transform3D xf,
     mut Vector<f32x4> extraHullVerts
 ){
     GpuPhysicsShapeProxy gp;

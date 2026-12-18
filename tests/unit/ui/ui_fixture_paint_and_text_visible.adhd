@@ -29,8 +29,8 @@ class PaintTextFixture{
         ConfigurePaintFixtureSkin(this.m_skin, AssetRef<Texture>("tests/ui/texture"));
         this.begin(7u);
     }
-    public void begin(in u64 generation){ BeginPaintTextFixture(this, generation); }
-    public Expected<SharedGlyphPage> makeCoverage(in u64 identity, in u64 generation){
+    public void begin(const u64 generation){ BeginPaintTextFixture(this, generation); }
+    public Expected<SharedGlyphPage> makeCoverage(const u64 identity, const u64 generation){
         GlyphPagePixels pixels;
         pixels.resize(4u, 128u);
         GlyphPageBinding binding;
@@ -42,7 +42,7 @@ class PaintTextFixture{
         binding.height = 2u;
         return CreateGlyphPage(this.pool, binding, pixels);
     }
-    public Expected<SharedGlyphPage> makeGlyphPage(in u64 identity, in u64 generation, in u32 index){
+    public Expected<SharedGlyphPage> makeGlyphPage(const u64 identity, const u64 generation, const u32 index){
         return MakeTestGlyphPage(this.pool, identity, generation, index);
     }
     public Expected<SharedSdfAtlasPage> makeDistance(){
@@ -58,18 +58,18 @@ class PaintTextFixture{
         binding.spreadPixels = 2u;
         return CreateSdfAtlasPage(this.pool, binding, pixels);
     }
-    public Expected<SharedSdfAtlasPage> makeSdfPage(in u64 identity, in u64 generation, in u32 index, in u8 interior){
+    public Expected<SharedSdfAtlasPage> makeSdfPage(const u64 identity, const u64 generation, const u32 index, const u8 interior){
         return MakeTestSdfAtlasPage(this.pool, identity, generation, index, interior);
     }
     public Expected<SharedGlyphPage> makeCoverage(){ return this.makeCoverage(s_DefaultAtlasIdentity); }
-    public Expected<SharedGlyphPage> makeCoverage(in u64 identity){ return this.makeCoverage(identity, 1u); }
+    public Expected<SharedGlyphPage> makeCoverage(const u64 identity){ return this.makeCoverage(identity, 1u); }
     public Expected<SharedGlyphPage> makeGlyphPage(){ return this.makeGlyphPage(s_DefaultAtlasIdentity); }
-    public Expected<SharedGlyphPage> makeGlyphPage(in u64 identity){ return this.makeGlyphPage(identity, 1u); }
-    public Expected<SharedGlyphPage> makeGlyphPage(in u64 identity, in u64 generation){ return this.makeGlyphPage(identity, generation, 0u); }
+    public Expected<SharedGlyphPage> makeGlyphPage(const u64 identity){ return this.makeGlyphPage(identity, 1u); }
+    public Expected<SharedGlyphPage> makeGlyphPage(const u64 identity, const u64 generation){ return this.makeGlyphPage(identity, generation, 0u); }
     public Expected<SharedSdfAtlasPage> makeSdfPage(){ return this.makeSdfPage(s_DefaultAtlasIdentity); }
-    public Expected<SharedSdfAtlasPage> makeSdfPage(in u64 identity){ return this.makeSdfPage(identity, 1u); }
-    public Expected<SharedSdfAtlasPage> makeSdfPage(in u64 identity, in u64 generation){ return this.makeSdfPage(identity, generation, 0u); }
-    public Expected<SharedSdfAtlasPage> makeSdfPage(in u64 identity, in u64 generation, in u32 index){ return this.makeSdfPage(identity, generation, index, 255u); }
+    public Expected<SharedSdfAtlasPage> makeSdfPage(const u64 identity){ return this.makeSdfPage(identity, 1u); }
+    public Expected<SharedSdfAtlasPage> makeSdfPage(const u64 identity, const u64 generation){ return this.makeSdfPage(identity, generation, 0u); }
+    public Expected<SharedSdfAtlasPage> makeSdfPage(const u64 identity, const u64 generation, const u32 index){ return this.makeSdfPage(identity, generation, index, 255u); }
 }
 
 [extensible]
@@ -83,21 +83,21 @@ class PaintImageFixture{
         this.beginPaint(this.m_builder);
     }
     public void beginPaint(mut PaintBuilder builder){ this.beginPaint(1u, builder); }
-    public void beginPaint(in u64 generation, mut PaintBuilder builder){ BeginPaintImageFixture(this, generation, builder); }
-    public Expected<SharedGlyphPage> makeGlyph(in u64 identity, in u64 generation){ return MakeTestGlyphPage(this.pool, identity, generation, 0u); }
-    public Expected<SharedSdfAtlasPage> makeSdf(in u64 identity){ return MakeTestSdfAtlasPage(this.pool, identity, 1u, 0u, 255u); }
-    public Expected<SharedImageSource> makeImage(in StringView path, in u8 seed, in u32 width, in u32 height){
+    public void beginPaint(const u64 generation, mut PaintBuilder builder){ BeginPaintImageFixture(this, generation, builder); }
+    public Expected<SharedGlyphPage> makeGlyph(const u64 identity, const u64 generation){ return MakeTestGlyphPage(this.pool, identity, generation, 0u); }
+    public Expected<SharedSdfAtlasPage> makeSdf(const u64 identity){ return MakeTestSdfAtlasPage(this.pool, identity, 1u, 0u, 255u); }
+    public Expected<SharedImageSource> makeImage(const StringView path, const u8 seed, const u32 width, const u32 height){
         if(path.empty() || width == 0u || height == 0u)
             return MakeUnexpected(Failure());
         return MakeSeededImage(path, seed, width, height, this.pool);
     }
     public Expected<SharedGlyphPage> makeGlyph(){ return this.makeGlyph(s_DefaultAtlasIdentity); }
-    public Expected<SharedGlyphPage> makeGlyph(in u64 identity){ return this.makeGlyph(identity, 1u); }
+    public Expected<SharedGlyphPage> makeGlyph(const u64 identity){ return this.makeGlyph(identity, 1u); }
     public Expected<SharedSdfAtlasPage> makeSdf(){ return this.makeSdf(22u); }
     public Expected<SharedImageSource> makeImage(){ return this.makeImage(s_DefaultImagePath); }
-    public Expected<SharedImageSource> makeImage(in StringView path){ return this.makeImage(path, 37u); }
-    public Expected<SharedImageSource> makeImage(in StringView path, in u8 seed){ return this.makeImage(path, seed, 8u); }
-    public Expected<SharedImageSource> makeImage(in StringView path, in u8 seed, in u32 width){ return this.makeImage(path, seed, width, 4u); }
+    public Expected<SharedImageSource> makeImage(const StringView path){ return this.makeImage(path, 37u); }
+    public Expected<SharedImageSource> makeImage(const StringView path, const u8 seed){ return this.makeImage(path, seed, 8u); }
+    public Expected<SharedImageSource> makeImage(const StringView path, const u8 seed, const u32 width){ return this.makeImage(path, seed, width, 4u); }
 }
 
 [extensible]
@@ -116,7 +116,7 @@ class TextVisibleFixture{
         ASSERT_TRUE(this.installCoverageFonts());
         this.m_skin.setAtlas(AssetRef<Texture>("tests/ui/texture"), 4u, 4u, 1.0f, Vector<UiSkinRegion>());
     }
-    public b8 loadFont(in StringView filename, mut Font font){ return LoadBundledFixtureFont(filename, font); }
+    public b8 loadFont(const StringView filename, mut Font font){ return LoadBundledFixtureFont(filename, font); }
     public b8 installCoverageFonts(){
         const Array<FontSource, 2u> sources(FontSource(MakeUiFixtureAssetRef<Font>(s_TestLatinFontPath), this.m_latin, 1u), FontSource(MakeUiFixtureAssetRef<Font>(s_TestKoreanFontPath), this.m_korean, 1u));
         return this.m_text.setFonts(sources);
@@ -127,13 +127,13 @@ class TextVisibleFixture{
         TestMoveAssign<TextLayout>(this.m_layout, result.value());
         return true;
     }
-    public b8 applyLayout(in ShapeRequest request){
+    public b8 applyLayout(const ShapeRequest request){
         auto result = this.m_text.layout(request);
         return this.adoptLayout(result);
     }
-    public void beginPaint(in u64 generation){ this.beginPaint(generation, DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f)); }
-    public void beginPaint(in u64 generation, in DisplayMetrics display){ BeginTextVisibleFixturePaint(this, generation, display); }
-    public Expected<SharedGlyphPage> makePage(in u64 identity){
+    public void beginPaint(const u64 generation){ this.beginPaint(generation, DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f)); }
+    public void beginPaint(const u64 generation, const DisplayMetrics display){ BeginTextVisibleFixturePaint(this, generation, display); }
+    public Expected<SharedGlyphPage> makePage(const u64 identity){
         GlyphPagePixels pixels;
         pixels.resize(64u, 128u);
         GlyphPageBinding binding;
@@ -151,7 +151,7 @@ class TextVisibleFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<SharedGlyphPage> MakeTestGlyphPage(in SharedPool pool, in u64 identity, in u64 generation, in u32 index){
+Expected<SharedGlyphPage> MakeTestGlyphPage(const SharedPool pool, const u64 identity, const u64 generation, const u32 index){
     GlyphPagePixels pixels;
     pixels.resize(64u, 0u);
     pixels[0u] = 64u;
@@ -168,7 +168,7 @@ Expected<SharedGlyphPage> MakeTestGlyphPage(in SharedPool pool, in u64 identity,
     return CreateGlyphPage(pool, binding, pixels);
 }
 
-Expected<SharedSdfAtlasPage> MakeTestSdfAtlasPage(in SharedPool pool, in u64 identity, in u64 generation, in u32 index, in u8 interior){
+Expected<SharedSdfAtlasPage> MakeTestSdfAtlasPage(const SharedPool pool, const u64 identity, const u64 generation, const u32 index, const u8 interior){
     SdfAtlasPixels pixels;
     pixels.resize(8u * 8u * 4u, 0u);
     pixels[0u] = 32u;
@@ -187,7 +187,7 @@ Expected<SharedSdfAtlasPage> MakeTestSdfAtlasPage(in SharedPool pool, in u64 ide
     return CreateSdfAtlasPage(pool, binding, pixels);
 }
 
-void ConfigurePaintFixtureSkin(mut UiSkin skin, in AssetRef<Texture> texture){
+void ConfigurePaintFixtureSkin(mut UiSkin skin, const AssetRef<Texture> texture){
     UiSkinRegion sprite;
     sprite.name = s_UiCaseSprite;
     sprite.rectangle.width = 8u;
@@ -198,7 +198,7 @@ void ConfigurePaintFixtureSkin(mut UiSkin skin, in AssetRef<Texture> texture){
     skin.setAtlas(texture, 16u, 16u, 1.0f, regions);
 }
 
-void ExpectClippedPaintTextQuad(in DrawSnapshot snapshot){
+void ExpectClippedPaintTextQuad(const DrawSnapshot snapshot){
     ASSERT_EQ(snapshot.vertices().size(), 4u);
     const Vertex first = snapshot.vertices()[0u];
     const Vertex opposite = snapshot.vertices()[2u];
@@ -212,7 +212,7 @@ void ExpectClippedPaintTextQuad(in DrawSnapshot snapshot){
     EXPECT_FLOAT_EQ(opposite.texCoord.y, 0.625f);
 }
 
-Rect ComputePlacedGlyphOutlineRect(in PlacedGlyph glyph, in Point origin){
+Rect ComputePlacedGlyphOutlineRect(const PlacedGlyph glyph, const Point origin){
     Rect rect = Rect();
     const VectorSingle rectPos = VectorSingle(origin.x, origin.y, 0.0f, 0.0f) + VectorSingle(glyph.position.x, glyph.position.y, 0.0f, 0.0f) + VectorSingle(glyph.ink.x, glyph.ink.y, 0.0f, 0.0f);
     rect.x = rectPos.x;
@@ -222,7 +222,7 @@ Rect ComputePlacedGlyphOutlineRect(in PlacedGlyph glyph, in Point origin){
     return rect;
 }
 
-void ExpectUiSameImagePaintSnapshots(in DrawSnapshot actual, in DrawSnapshot expected){
+void ExpectUiSameImagePaintSnapshots(const DrawSnapshot actual, const DrawSnapshot expected){
     ExpectUiSameSnapshotHeader(actual, expected);
     ASSERT_EQ(actual.textureImages().size(), expected.textureImages().size());
     for(usize index = 0u; index < actual.textureImages().size(); ++index){
@@ -258,30 +258,30 @@ void ExpectUiSameImagePaintSnapshots(in DrawSnapshot actual, in DrawSnapshot exp
     ExpectUiSamePaintSnapshots(actual, expected);
 }
 
-void BeginPaintImageFixture(in PaintImageFixture self, in u64 generation, mut PaintBuilder builder){
+void BeginPaintImageFixture(const PaintImageFixture self, const u64 generation, mut PaintBuilder builder){
     builder.begin(DisplayMetrics(200.0f, 100.0f, 1.25f, 1.5f), generation, 3u, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
     builder.reserve(16u);
 }
 
-void BeginPaintTextFixture(mut PaintTextFixture self, in u64 generation){
+void BeginPaintTextFixture(mut PaintTextFixture self, const u64 generation){
     self.m_builder.begin(DisplayMetrics(100.0f, 80.0f, 1.5f, 2.0f), generation, 3u, MakeUiFixtureAssetRef<UiSkin>(s_PaintTextSkinPath), self.m_skin);
     self.m_builder.reserve(16u);
 }
 
-void BeginTextVisibleFixturePaint(mut TextVisibleFixture self, in u64 generation, in DisplayMetrics display){
+void BeginTextVisibleFixturePaint(mut TextVisibleFixture self, const u64 generation, const DisplayMetrics display){
     self.m_paint.begin(display, generation, 1u, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
 }
 
-usize UiSharedAddress<Value>(in Shared<Value> handle){
+usize UiSharedAddress<Value>(const Shared<Value> handle){
     if(handle.valid())
         return TestValueAddress<Value>(handle.deref());
     return 0u;
 }
-usize UiPaintGlyphPageAddress(in SharedGlyphPage page){ return UiSharedAddress<GlyphPage>(page); }
-u64 UiPaintGlyphPageGeneration(in SharedGlyphPage page){ return page.deref().binding().generation; }
-u8 UiPaintGlyphPagePixel(in SharedGlyphPage page, in usize index){ return page.deref().pixels()[index]; }
+usize UiPaintGlyphPageAddress(const SharedGlyphPage page){ return UiSharedAddress<GlyphPage>(page); }
+u64 UiPaintGlyphPageGeneration(const SharedGlyphPage page){ return page.deref().binding().generation; }
+u8 UiPaintGlyphPagePixel(const SharedGlyphPage page, const usize index){ return page.deref().pixels()[index]; }
 
-Expected<Rect> UiTextGlyphAtlasRect(in PlacedGlyph glyph, in SharedBakedFontAtlas atlas, in f32 size, in Point origin){
+Expected<Rect> UiTextGlyphAtlasRect(const PlacedGlyph glyph, const SharedBakedFontAtlas atlas, const f32 size, const Point origin){
     VectorDouble rectangle(0.0);
     if(!atlas.valid() || !LoadAtlasRectangle(glyph, atlas.deref(), size, origin, rectangle))
         return MakeUnexpected(Failure());

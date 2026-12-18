@@ -9,7 +9,7 @@
 
 
 class PreparedFontBinaryCodec{
-    private b8 validHeaderInputs(in usize fontByteCount, in u32 faceIndex, in usize groupCount)const{
+    private b8 validHeaderInputs(const usize fontByteCount, const u32 faceIndex, const usize groupCount)const{
         return
             fontByteCount > 0u
             && fontByteCount <= cast<usize>(s_FontMaxSourceBytes)
@@ -19,7 +19,7 @@ class PreparedFontBinaryCodec{
         ;
     }
 
-    private b8 validHeader(in u32 magic, in u32 version, in u32 faceIndex, in u32 flags)const{
+    private b8 validHeader(const u32 magic, const u32 version, const u32 faceIndex, const u32 flags)const{
         return
             magic == s_PreparedFontMagic
             && version == s_PreparedFontVersion
@@ -28,7 +28,7 @@ class PreparedFontBinaryCodec{
         ;
     }
 
-    public Expected<u64> expectedPayloadBytes(in usize fontByteCount, in usize groupCount, in u64 pixelByteCount)const{
+    public Expected<u64> expectedPayloadBytes(const usize fontByteCount, const usize groupCount, const u64 pixelByteCount)const{
         if(
             fontByteCount == 0u
             || fontByteCount > cast<usize>(s_FontMaxSourceBytes)
@@ -45,17 +45,17 @@ class PreparedFontBinaryCodec{
         ;
     }
 
-    private Expected<u32> imageByteCount(in u32 width, in u32 height, in u32 channels)const{
+    private Expected<u32> imageByteCount(const u32 width, const u32 height, const u32 channels)const{
         if(width == 0u || width > s_PreparedFontMaxSide || height == 0u || height > s_PreparedFontMaxSide || channels == 0u || channels > s_PreparedFontMaxChannelCount)
             return MakeUnexpected(Failure());
         return width * height * channels;
     }
 
     public Expected<u64, StringView> validateSerializeInputs(
-        in usize sfntByteCount,
-        in b8 hasSfntData,
-        in u32 faceIndex,
-        in Span<PreparedFontImageView> groups
+        const usize sfntByteCount,
+        const b8 hasSfntData,
+        const u32 faceIndex,
+        const Span<PreparedFontImageView> groups
     )const{
         if(!hasSfntData || !this.validHeaderInputs(sfntByteCount, faceIndex, groups.size())){
             error("Prepared font serialization: invalid font bytes, face index, or image group count");
@@ -85,16 +85,16 @@ class PreparedFontBinaryCodec{
         return expectedPayloadBytes.value();
     }
 
-    private b8 appendSha256(in Span<u8> sourceBytes, mut Vector<u8> outBinary)const{
+    private b8 appendSha256(const Span<u8> sourceBytes, mut Vector<u8> outBinary)const{
         const Array<u8, 32> digest = ComputeFontSha256Bytes(sourceBytes);
         return AppendBinaryVectorPayload(outBinary, digest).has_value();
     }
 
     public b8 appendSourceBinary(
-        in Span<u8> sfnt,
-        in u32 faceIndex,
-        in Span<PreparedFontImageView> groups,
-        in u64 expectedPayloadBytes,
+        const Span<u8> sfnt,
+        const u32 faceIndex,
+        const Span<PreparedFontImageView> groups,
+        const u64 expectedPayloadBytes,
         mut Vector<u8> outBinary
     )const{
         outBinary.clear();
@@ -135,7 +135,7 @@ class PreparedFontBinaryCodec{
     }
 
     public Expected<b8, StringView> decodeHeader(
-        in Span<u8> headerBytes,
+        const Span<u8> headerBytes,
         mut u32 outFaceIndex,
         mut u32 outFontByteCount,
         mut u32 outGroupCount
@@ -161,7 +161,7 @@ class PreparedFontBinaryCodec{
     }
 
     public Expected<b8, StringView> decodeGroupHeader(
-        in Span<u8> groupHeaderBytes,
+        const Span<u8> groupHeaderBytes,
         mut u64 inOutPixelByteCount,
         mut u32 outWidth,
         mut u32 outHeight,

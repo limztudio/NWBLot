@@ -15,16 +15,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbSwShadowTransformNormal(in NwbSwBvhInstance instance, in VectorSingle objectNormal){
+VectorSingle NwbSwShadowTransformNormal(const NwbSwBvhInstance instance, const VectorSingle objectNormal){
     const VectorSingle worldNormal = NwbSwBvhTransformNormal(instance, objectNormal);
     return NwbSafeNormalize(worldNormal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
-NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttrib(in GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, in u32 attributeIndex){
+NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttrib(const GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, const u32 attributeIndex){
     return NwbRayTraceDecodeVertexAttrib(attributes[attributeIndex]);
 }
 
-NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttribUniform(in GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, in u32 attributeIndex){
+NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttribUniform(const GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, const u32 attributeIndex){
     return NwbRayTraceDecodeVertexAttrib(attributes.loadUniform(attributeIndex));
 }
 

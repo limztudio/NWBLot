@@ -29,7 +29,7 @@ class RendererShaderSystem : NoCopy{
         this.m_shaderPathResolver = shaderPathResolver;
     }
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
         this.m_activeSceneSubsystems = subsystems;
     }
 
@@ -38,9 +38,9 @@ class RendererShaderSystem : NoCopy{
     }
 
     public b8 loadShader<TShader : IShader, SubsystemT>(
-        in AssetRef<TShader> shaderRef,
-        in StringView variantName,
-        in Name debugName,
+        const AssetRef<TShader> shaderRef,
+        const StringView variantName,
+        const Name debugName,
         mut ShaderHandle outShader
     ){
         if(!this.hasSubsystem<SubsystemT>() || !shaderRef.valid())
@@ -49,15 +49,15 @@ class RendererShaderSystem : NoCopy{
     }
 
     public b8 loadShader<TShader : IShader>(
-        in Name shaderAssetName,
-        in StringView variantName,
-        in Name debugName,
+        const Name shaderAssetName,
+        const StringView variantName,
+        const Name debugName,
         mut ShaderHandle outShader
     ){
         return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_assetManager, Optional<Name>(), ShaderLoadOptions(), this.m_graphics, this.m_shaderPathResolver, outShader);
     }
 
-    public b8 hasShaderArchiveStage(in Name shaderAssetName, in StringView variantName, in Name stageName)const{
+    public b8 hasShaderArchiveStage(const Name shaderAssetName, const StringView variantName, const Name stageName)const{
         return HasRendererShaderArchiveStage<ShaderArchivePathResolver>(this.m_shaderPathResolver, shaderAssetName, variantName, stageName);
     }
 
@@ -78,7 +78,7 @@ class RendererShaderSystem : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasRendererShaderArchiveStage<Resolver>(mut Resolver resolver, in Name shaderName, in StringView variant, in Name stage){
+b8 HasRendererShaderArchiveStage<Resolver>(mut Resolver resolver, const Name shaderName, const StringView variant, const Name stage){
     return resolver(shaderName, variant, stage).has_value();
 }
 

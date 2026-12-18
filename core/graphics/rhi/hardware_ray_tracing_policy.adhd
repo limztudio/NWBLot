@@ -13,7 +13,7 @@ extern enum HardwareRayTracingPolicy : u8{
 
 
 [cpp_name("::NWB::Core::IsValidHardwareRayTracingPolicy")]
-extern b8 IsValidHardwareRayTracingPolicy(in auto a0);
+extern b8 IsValidHardwareRayTracingPolicy(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

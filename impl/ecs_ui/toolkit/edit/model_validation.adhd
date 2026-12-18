@@ -11,12 +11,12 @@
 
 
 b8 CanEraseAroundEditSelection(
-    in usize beforeBytes,
-    in usize afterBytes,
-    in usize start,
-    in usize end,
-    in usize textSize,
-    in Span<usize> boundaries
+    const usize beforeBytes,
+    const usize afterBytes,
+    const usize start,
+    const usize end,
+    const usize textSize,
+    const Span<usize> boundaries
 ){
     if(beforeBytes > start || afterBytes > textSize - end)
         return false;
@@ -26,12 +26,12 @@ b8 CanEraseAroundEditSelection(
 
 
 b8 CanReplaceEditRange(
-    in usize begin,
-    in usize end,
-    in usize replacementSize,
-    in usize textSize,
-    in usize maxBytes,
-    in Span<usize> boundaries
+    const usize begin,
+    const usize end,
+    const usize replacementSize,
+    const usize textSize,
+    const usize maxBytes,
+    const Span<usize> boundaries
 ){
     if(begin > end || !IsEditBoundary(boundaries, begin) || !IsEditBoundary(boundaries, end) || replacementSize > maxBytes)
         return false;
@@ -39,7 +39,7 @@ b8 CanReplaceEditRange(
     return retainedBytes <= maxBytes - replacementSize;
 }
 
-usize ResolveReplacedEditCaret(in Span<usize> boundaries, in usize begin, in usize replacementSize){
+usize ResolveReplacedEditCaret(const Span<usize> boundaries, const usize begin, const usize replacementSize){
     const usize target = begin + replacementSize;
     const usize idx = LowerBoundIndex(boundaries, target);
     if(idx < boundaries.size())
@@ -52,8 +52,8 @@ usize ResolveReplacedEditCaret(in Span<usize> boundaries, in usize begin, in usi
 
 
 void CommitEditModelBuffersAndComposition(
-    in StringView candidate,
-    in Span<usize> newBoundaries,
+    const StringView candidate,
+    const Span<usize> newBoundaries,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
     mut String inOutPreedit,
@@ -84,8 +84,8 @@ void CommitEditModelBuffersAndComposition(
 }
 
 void CommitEditModelSetText(
-    in StringView value,
-    in Span<usize> newBoundaries,
+    const StringView value,
+    const Span<usize> newBoundaries,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
     mut usize outAnchor,
@@ -139,14 +139,14 @@ void CommitEditModelSetText(
 
 
 void FinalizeEditModelCommit(
-    in StringView candidate,
-    in Span<usize> newBoundaries,
-    in usize anchor,
-    in usize caret,
-    in usize maxHistoryRecords,
-    in usize maxHistoryBytes,
-    in b8 updateHistoryAndRevision,
-    in b8 recordHistory,
+    const StringView candidate,
+    const Span<usize> newBoundaries,
+    const usize anchor,
+    const usize caret,
+    const usize maxHistoryRecords,
+    const usize maxHistoryBytes,
+    const b8 updateHistoryAndRevision,
+    const b8 recordHistory,
     mut EditHistoryRules historyRules,
     mut EditHistoryRecord inOutStagedRecord,
     mut String inOutText,
@@ -202,11 +202,11 @@ void FinalizeEditModelCommit(
 }
 
 b8 CommitEditModelEraseAroundSelection(
-    in StringView candidate,
-    in Span<usize> newBoundaries,
-    in usize beforeBytes,
-    in usize maxHistoryRecords,
-    in usize maxHistoryBytes,
+    const StringView candidate,
+    const Span<usize> newBoundaries,
+    const usize beforeBytes,
+    const usize maxHistoryRecords,
+    const usize maxHistoryBytes,
     mut EditHistoryRecord inOutStagedRecord,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
@@ -278,12 +278,12 @@ b8 CommitEditModelEraseAroundSelection(
 }
 
 void CommitEditModelReplaceRange(
-    in StringView candidate,
-    in Span<usize> newBoundaries,
-    in usize begin,
-    in usize replacementSize,
-    in usize maxHistoryRecords,
-    in usize maxHistoryBytes,
+    const StringView candidate,
+    const Span<usize> newBoundaries,
+    const usize begin,
+    const usize replacementSize,
+    const usize maxHistoryRecords,
+    const usize maxHistoryBytes,
     mut EditHistoryRecord inOutStagedRecord,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
@@ -356,16 +356,16 @@ void CommitEditModelReplaceRange(
 
 
 
-b8 TryBuildEditModelBoundaries(in StringView value, in EditTextMode textMode, mut Vector<usize> outBoundaries){
+b8 TryBuildEditModelBoundaries(const StringView value, const EditTextMode textMode, mut Vector<usize> outBoundaries){
     if(textMode == EditTextMode::Multiline && !ValidateMultilineText(value))
         return false;
     return TryBuildGraphemeBoundariesInto(value, textMode == EditTextMode::SingleLine, outBoundaries);
 }
 
 b8 ApplyEditModelSetText(
-    in StringView value,
-    in usize maxBytes,
-    in EditTextMode textMode,
+    const StringView value,
+    const usize maxBytes,
+    const EditTextMode textMode,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
     mut usize outAnchor,
@@ -414,11 +414,11 @@ b8 ApplyEditModelSetText(
 }
 
 b8 ApplyEditModelEraseAroundSelection(
-    in usize beforeBytes,
-    in usize afterBytes,
-    in EditTextMode textMode,
-    in usize maxHistoryRecords,
-    in usize maxHistoryBytes,
+    const usize beforeBytes,
+    const usize afterBytes,
+    const EditTextMode textMode,
+    const usize maxHistoryRecords,
+    const usize maxHistoryBytes,
     mut EditHistoryRecord inOutStagedRecord,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,
@@ -476,13 +476,13 @@ b8 ApplyEditModelEraseAroundSelection(
 }
 
 b8 ApplyEditModelReplaceRange(
-    in usize begin,
-    in usize end,
-    in StringView replacement,
-    in usize maxBytes,
-    in EditTextMode textMode,
-    in usize maxHistoryRecords,
-    in usize maxHistoryBytes,
+    const usize begin,
+    const usize end,
+    const StringView replacement,
+    const usize maxBytes,
+    const EditTextMode textMode,
+    const usize maxHistoryRecords,
+    const usize maxHistoryBytes,
     mut EditHistoryRecord inOutStagedRecord,
     mut String inOutText,
     mut Vector<usize> inOutBoundaries,

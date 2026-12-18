@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbDeferredDispatchBxdf(in u32 shadingModel, in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
+VectorHalf NwbDeferredDispatchBxdf(const u32 shadingModel, const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources){
     return GpuDispatchInterface<INwbDeferredBxdf>(shadingModel, VectorHalf(1.0h, 0.0h, 1.0h, 0.0h)).evaluate(surface, pixel, resources);
 }
 

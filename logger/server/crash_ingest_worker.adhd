@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanFitPendingCrashUploadPath(in usize pathByteLength){
+b8 CanFitPendingCrashUploadPath(const usize pathByteLength){
     return pathByteLength < s_LogServerValueModuleMaxPendingCrashUploadPathText;
 }
 

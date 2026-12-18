@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<ScrollPlacement> CalculateScrollPlacement(in Rect bounds, in Rect inheritedClip, in Insets padding, in f32 scrollbarWidth, in f32 minimumThumb, in u64 rowCount, in f32 rowHeight, in f64 offset){
+Expected<ScrollPlacement> CalculateScrollPlacement(const Rect bounds, const Rect inheritedClip, const Insets padding, const f32 scrollbarWidth, const f32 minimumThumb, const u64 rowCount, const f32 rowHeight, const f64 offset){
     if(
         !IsValidUiRect(bounds) || !IsValidUiRect(inheritedClip) || !IsValidUiPadding(padding)
         || !IsFinite(VectorSingle(scrollbarWidth, minimumThumb, rowHeight, 0.0f))
@@ -85,7 +85,7 @@ Expected<ScrollPlacement> CalculateScrollPlacement(in Rect bounds, in Rect inher
     return candidate;
 }
 
-void CalculateVariableRowScrollRange(in Span<f64> rowOffsets, in f64 clampedStart, in f64 clampedEnd, mut u64 outFirstRow, mut u64 outEndRow){
+void CalculateVariableRowScrollRange(const Span<f64> rowOffsets, const f64 clampedStart, const f64 clampedEnd, mut u64 outFirstRow, mut u64 outEndRow){
     outFirstRow = 0u;
     outEndRow = 0u;
     if(rowOffsets.size() <= 1u)
@@ -113,7 +113,7 @@ void CalculateVariableRowScrollRange(in Span<f64> rowOffsets, in f64 clampedStar
     outEndRow = Max(outFirstRow, endLow);
 }
 
-Expected<Rect> CalculateScrollRowBounds(in u64 index, in ScrollPlacement placement, in f32 rowHeight){
+Expected<Rect> CalculateScrollRowBounds(const u64 index, const ScrollPlacement placement, const f32 rowHeight){
     if(
         index < placement.firstRow || index >= placement.endRow || index >= placement.rowCount
         || !IsValidUiRect(placement.viewport)
@@ -130,7 +130,7 @@ Expected<Rect> CalculateScrollRowBounds(in u64 index, in ScrollPlacement placeme
     return candidate;
 }
 
-Expected<Rect> CalculateVariableScrollRowBounds(in u64 index, in ScrollPlacement placement, in Span<f64> rowOffsets){
+Expected<Rect> CalculateVariableScrollRowBounds(const u64 index, const ScrollPlacement placement, const Span<f64> rowOffsets){
     if(
         index < placement.firstRow || index >= placement.endRow || index >= placement.rowCount
         || rowOffsets.size() != cast<usize>(placement.rowCount) + 1u
@@ -150,7 +150,7 @@ Expected<Rect> CalculateVariableScrollRowBounds(in u64 index, in ScrollPlacement
     return candidate;
 }
 
-b8 IsValidScrollbarPlacement(in ScrollbarPlacement bar, in ScrollAxis axis){
+b8 IsValidScrollbarPlacement(const ScrollbarPlacement bar, const ScrollAxis axis){
     if(
         !IsFinite(VectorSingle(bar.track.x, bar.track.y, bar.track.width, bar.track.height))
         || !IsFinite(VectorSingle(bar.thumb.x, bar.thumb.y, bar.thumb.width, bar.thumb.height))
@@ -197,7 +197,7 @@ b8 IsValidScrollbarPlacement(in ScrollbarPlacement bar, in ScrollAxis axis){
     return bar.viewportExtent == cast<f64>(trackHeight) && thumbX == trackX && thumbWidth == trackWidth && thumbY >= trackY && thumbHeight <= trackHeight && thumbBottom <= trackBottom;
 }
 
-Expected<MovedScrollbarThumb> TryMoveScrollbarThumb(in f64 offset, in f64 maximum, in f32 trackOrigin, in f32 trackLength, in f32 thumbLength, in b8 visible){
+Expected<MovedScrollbarThumb> TryMoveScrollbarThumb(const f64 offset, const f64 maximum, const f32 trackOrigin, const f32 trackLength, const f32 thumbLength, const b8 visible){
     MovedScrollbarThumb outMoved;
     const f64 acceptedOffset = Min(offset, maximum);
     if(!visible){
@@ -225,7 +225,7 @@ Expected<MovedScrollbarThumb> TryMoveScrollbarThumb(in f64 offset, in f64 maximu
     return outMoved;
 }
 
-b8 TryStoreScrollbarOffset(in f64 offset, in ScrollAxis axis, mut ScrollbarPlacement bar){
+b8 TryStoreScrollbarOffset(const f64 offset, const ScrollAxis axis, mut ScrollbarPlacement bar){
     f32 trackOrigin = bar.track.y;
     f32 trackLength = bar.track.height;
     f32 thumbLength = bar.thumb.height;
@@ -247,7 +247,7 @@ b8 TryStoreScrollbarOffset(in f64 offset, in ScrollAxis axis, mut ScrollbarPlace
     return !bar.visible || IsValidScrollbarPlacement(bar, axis);
 }
 
-Expected<ScrollbarPlacement> TryBuildScrollbarPlacement(in f64 contentExtent, in f64 viewportExtent, in Rect track, in f32 minThumb, in f64 offset, in ScrollAxis axis){
+Expected<ScrollbarPlacement> TryBuildScrollbarPlacement(const f64 contentExtent, const f64 viewportExtent, const Rect track, const f32 minThumb, const f64 offset, const ScrollAxis axis){
     ScrollbarPlacement candidate;
     candidate.contentExtent = contentExtent;
     candidate.viewportExtent = viewportExtent;

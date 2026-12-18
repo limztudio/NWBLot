@@ -22,10 +22,10 @@ extern class NameSymbolDocumentView{
 
 
 [cpp_name("::NWB::Core::Common::NameSymbolDocument::Append")]
-extern void NameSymbolDocumentAppend(in auto a0, mut String a1);
+extern void NameSymbolDocumentAppend(const auto a0, mut String a1);
 
 [cpp_name("::NWB::Core::Common::NameSymbolDocument::Decode")]
-extern Expected<NameSymbolDocumentRecord> NameSymbolDocumentDecode(in StringView a0, mut auto a1);
+extern Expected<NameSymbolDocumentRecord> NameSymbolDocumentDecode(const StringView a0, mut auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -13,7 +13,7 @@
 b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     Vector<StringView> sources;
     sources.reserve(entries.size());
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(!ValidateDeferredBxdfSource(entry.virtualPath, entry.bxdfSource))
             return false;
         sources.push_back(StringView(entry.bxdfSource));
@@ -28,7 +28,7 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     }
     Vector<StringView> surfaces;
     surfaces.reserve(entries.size());
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(!entry.surfaceSource.empty())
             surfaces.push_back(StringView(entry.surfaceSource));
     }
@@ -47,19 +47,19 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     return true;
 }
 
-Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(in StringView bxdfInterfaceName, in Span<MaterialCookEntry> entries){
+Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(const StringView bxdfInterfaceName, const Span<MaterialCookEntry> entries){
     if(bxdfInterfaceName.empty()){
         error("Deferred bxdf dispatch: interface name cannot be empty");
         return MakeUnexpected(Failure());
     }
     usize slots = 0u;
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(!entry.bxdfSource.empty())
             slots = Max(slots, ResolveDispatchSlotTableCapacity(true, entry.shadingModelId));
     }
     Vector<StringView> sources;
     sources.resize(slots);
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(entry.bxdfSource.empty())
             continue;
         if(!ValidateUniqueDeferredBxdfSlot(entry.shadingModelId, sources[entry.shadingModelId], entry.bxdfSource))
@@ -89,13 +89,13 @@ Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(in StringV
     return table;
 }
 
-Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(in StringView surfaceInterfaceName, in Span<MaterialInterfaceEntry> interfaces, in Span<MaterialCookEntry> entries){
+Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(const StringView surfaceInterfaceName, const Span<MaterialInterfaceEntry> interfaces, const Span<MaterialCookEntry> entries){
     if(surfaceInterfaceName.empty()){
         error("Shadow surface dispatch: interface name cannot be empty");
         return MakeUnexpected(Failure());
     }
     usize slots = 0u;
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(!entry.surfaceSource.empty())
             slots = Max(slots, ResolveDispatchSlotTableCapacity(true, entry.surfaceDispatchId));
     }
@@ -103,7 +103,7 @@ Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(in String
     Vector<StringView> interfaceNames;
     surfaces.resize(slots);
     interfaceNames.resize(slots);
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(entry.surfaceSource.empty())
             continue;
         const u32 id = entry.surfaceDispatchId;

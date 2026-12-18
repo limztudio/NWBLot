@@ -34,7 +34,7 @@ named `ProjectPatchFilesystem` whose `mount` method handles both assets and pipe
 ```adhd
 #include "project_patch_filesystem.adhd"
 
-Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, in VolumeMountDesc desc){
+Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
     UniquePtr<IFilesystem> owner = MakeUnique<ProjectPatchFilesystem>(storage);
     return owner;
 }
@@ -124,7 +124,7 @@ checks the file count and unmounts. The backend owns replacement and rollback. I
 stale entries from an earlier gather. Destruction may follow a failed operation without an unmount.
 
 For a separate transaction, use `registration GatherPublisher("patch", PublishPatch);`
-with a function accepting `in AssetFilesystemWriteRequest request` and returning `b8`.
+with a function accepting `const AssetFilesystemWriteRequest request` and returning `b8`.
 The request borrows the mount, configuration and files for that call. Use
 `request.writeFiles(filesystem)` on a mounted staging filesystem, check unmount and
 publish only on success. The volume backend

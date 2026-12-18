@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsPointerInputEventType(in InputEventType type){
+b8 IsPointerInputEventType(const InputEventType type){
     switch(type){
     case InputEventType::PointerMove:
     case InputEventType::PrimaryDown:
@@ -24,7 +24,7 @@ b8 IsPointerInputEventType(in InputEventType type){
     }
 }
 
-Expected<InputEvent> TryMakePointerInputEvent(in PointerInput input){
+Expected<InputEvent> TryMakePointerInputEvent(const PointerInput input){
     InputEvent outEvent;
     if(input.phase > PointerPhase::Scroll || input.intent > PointerIntent::ContextMenu)
         return MakeUnexpected(Failure());
@@ -66,7 +66,7 @@ Expected<InputEvent> TryMakePointerInputEvent(in PointerInput input){
     return outEvent;
 }
 
-b8 HasValidHitTargetControlProperties(in HitTarget target){
+b8 HasValidHitTargetControlProperties(const HitTarget target){
     if(
         (!target.control.empty() && !target.control.valid())
         || !IsFinite(VectorDouble(target.scrollStep, target.scrollStepX, target.gestureMaximum, target.gestureMaximumX))
@@ -94,7 +94,7 @@ b8 HasValidHitTargetControlProperties(in HitTarget target){
         && !target.horizontalNavigation;
 }
 
-Expected<ControlActionKind> TryTranslateControlNavigationCommand(in InputCommand command, in b8 horizontalNavigation){
+Expected<ControlActionKind> TryTranslateControlNavigationCommand(const InputCommand command, const b8 horizontalNavigation){
     switch(command){
     case InputCommand::Left:
     case InputCommand::WordLeft:
@@ -125,7 +125,7 @@ Expected<ControlActionKind> TryTranslateControlNavigationCommand(in InputCommand
     }
 }
 
-b8 HasValidHitTargetCommandOwnerProperties(in HitTarget source){
+b8 HasValidHitTargetCommandOwnerProperties(const HitTarget source){
     if(!source.commandOwner.valid())
         return source.commandOwnerDeclarationGeneration == 0u && source.commandControl.empty();
     return source.enabled
@@ -139,7 +139,7 @@ b8 HasValidHitTargetCommandOwnerProperties(in HitTarget source){
         && source.commandControl.valid();
 }
 
-b8 HasValidHitTargetScrollOwnerProperties(in HitTarget target){
+b8 HasValidHitTargetScrollOwnerProperties(const HitTarget target){
     if(!target.scrollOwner.valid())
         return target.scrollOwnerDeclarationGeneration == 0u;
     return target.scrollOwnerDeclarationGeneration != 0u
@@ -147,7 +147,7 @@ b8 HasValidHitTargetScrollOwnerProperties(in HitTarget target){
         && target.scrollOwner != target.owner;
 }
 
-Expected<usize> FindTargetIndexInTable(in Span<HitTarget> targets, in Span<TargetLookup> lookup, in WidgetId id, in u64 declarationGeneration){
+Expected<usize> FindTargetIndexInTable(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const WidgetId id, const u64 declarationGeneration){
     if(!id.valid() || lookup.empty())
         return MakeUnexpected(Failure());
     usize begin = 0u;
@@ -164,13 +164,13 @@ Expected<usize> FindTargetIndexInTable(in Span<HitTarget> targets, in Span<Targe
     usize targetIndex = cast<usize>(lookup[begin].index);
     if(targetIndex >= targets.size())
         return MakeUnexpected(Failure());
-    in HitTarget target = targets[targetIndex];
+    const HitTarget target = targets[targetIndex];
     if(declarationGeneration != 0u && target.declarationGeneration != declarationGeneration)
         return MakeUnexpected(Failure());
     return targetIndex;
 }
 
-b8 ValidStagedPopupTarget(in HitTarget target, in Span<PopupRecord> stagedPopups){
+b8 ValidStagedPopupTarget(const HitTarget target, const Span<PopupRecord> stagedPopups){
     if(!target.popup.widget.valid()){
         return target.layer == 0u
             && target.popup.declarationGeneration == 0u
@@ -188,7 +188,7 @@ b8 ValidStagedPopupTarget(in HitTarget target, in Span<PopupRecord> stagedPopups
     return false;
 }
 
-i32 BuildInputEventModifierMask(in InputEvent event){
+i32 BuildInputEventModifierMask(const InputEvent event){
     i32 modifiers = 0;
     if(event.shift)
         modifiers |= s_InputModifierShift;

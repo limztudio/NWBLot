@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(in RagdollInstance rag, mut TSink w){
+b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(const RagdollInstance rag, mut TSink w){
     if(!w.writeCount(rag.boneBodies.size()))
         return false;
     for(usize i = 0u; i < rag.boneBodies.size(); ++i)
@@ -34,7 +34,7 @@ b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(in RagdollInstance rag, mut T
     if(!w.writeCount(rag.disabledSelfCollisionPairs.size()))
         return false;
     for(usize i = 0u; i < rag.disabledSelfCollisionPairs.size(); ++i){
-        in RagdollSelfCollisionPair pair = rag.disabledSelfCollisionPairs[i];
+        const RagdollSelfCollisionPair pair = rag.disabledSelfCollisionPairs[i];
         w.writeU32(pair.boneA);
         w.writeU32(pair.boneB);
     }
@@ -74,7 +74,7 @@ b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(in RagdollInstance rag, mut T
     if(!w.writeCount(rag.hitReactions.size()))
         return false;
     for(usize i = 0u; i < rag.hitReactions.size(); ++i){
-        in RagdollHitReactionEntry hr = rag.hitReactions[i];
+        const RagdollHitReactionEntry hr = rag.hitReactions[i];
         w.writeU32(hr.boneIndex);
         w.writeF32(hr.remainingTime);
         w.writeF32(hr.totalDuration);
@@ -83,7 +83,7 @@ b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(in RagdollInstance rag, mut T
     return true;
 }
 
-b8 SnapReadRagdollInstance(in Span<u8> bytes, mut SnapshotByteReader r, mut RagdollInstance outRag){
+b8 SnapReadRagdollInstance(const Span<u8> bytes, mut SnapshotByteReader r, mut RagdollInstance outRag){
     u32 bodyCnt = 0u;
     if(!r.readCount(bytes, 8u, bodyCnt))
         return false;
@@ -200,8 +200,8 @@ b8 SnapReadRagdollInstance(in Span<u8> bytes, mut SnapshotByteReader r, mut Ragd
     return true;
 }
 
-b8 SnapWriteCharacterController<TSink : ISnapshotSink>(in CharacterController ch, mut TSink w){
-    in CharacterControllerDef def = ch.def;
+b8 SnapWriteCharacterController<TSink : ISnapshotSink>(const CharacterController ch, mut TSink w){
+    const CharacterControllerDef def = ch.def;
     w.writeF32(def.radius);
     w.writeF32(def.halfHeight);
     w.writeF32(def.skinWidth);
@@ -267,7 +267,7 @@ b8 SnapWriteCharacterController<TSink : ISnapshotSink>(in CharacterController ch
     if(!w.writeCount(ch.activeContacts.size()))
         return false;
     for(usize i = 0u; i < ch.activeContacts.size(); ++i){
-        in CharacterContactInfo ci = ch.activeContacts[i];
+        const CharacterContactInfo ci = ch.activeContacts[i];
         SnapWriteShapeId(w, ci.shapeId);
         w.writeU32(ci.triangleIndex);
         SnapWriteBodyId(w, ci.bodyId);
@@ -288,7 +288,7 @@ b8 SnapWriteCharacterController<TSink : ISnapshotSink>(in CharacterController ch
     return true;
 }
 
-b8 SnapReadCharacterController(in Span<u8> bytes, mut SnapshotByteReader r, mut CharacterController outCh){
+b8 SnapReadCharacterController(const Span<u8> bytes, mut SnapshotByteReader r, mut CharacterController outCh){
     mut CharacterControllerDef def = outCh.def;
     u8 shapeTypeByte = 0u;
     if(

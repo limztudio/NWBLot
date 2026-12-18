@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbHwShadowFindNextCrossing(in GpuAccelStruct tlas, in RayDesc ray, in b8 hasPrevious, in NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
+b8 NwbHwShadowFindNextCrossing(const GpuAccelStruct tlas, const RayDesc ray, const b8 hasPrevious, const NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
     next = NwbHardwareTransparentCrossing();
     b8 found = false;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
@@ -31,7 +31,7 @@ b8 NwbHwShadowFindNextCrossing(in GpuAccelStruct tlas, in RayDesc ray, in b8 has
     return found;
 }
 
-VectorHalf NwbHwShadowEvaluateContinuation(in GpuAccelStruct tlas, in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray){
+VectorHalf NwbHwShadowEvaluateContinuation(const GpuAccelStruct tlas, const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray){
     NwbHardwareTransparentStream stream = NwbHwShadowStreamBegin();
     NwbHardwareTransparentCrossing previous;
     b8 hasPrevious = false;

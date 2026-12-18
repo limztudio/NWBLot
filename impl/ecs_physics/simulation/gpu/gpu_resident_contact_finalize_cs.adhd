@@ -12,11 +12,11 @@
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentContactScatterKernel(
-    in GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
-    in GpuBuffer<u32> colorMeta,
-    in GpuBuffer<GpuPhysicsContactConstraint> rawConstraints,
-    in GpuBuffer<GpuPhysicsContactMetaFeat> rawMetaFeats,
-    in GpuBuffer<f32x4> rawAux,
+    const GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
+    const GpuBuffer<u32> colorMeta,
+    const GpuBuffer<GpuPhysicsContactConstraint> rawConstraints,
+    const GpuBuffer<GpuPhysicsContactMetaFeat> rawMetaFeats,
+    const GpuBuffer<f32x4> rawAux,
     out GpuBuffer<GpuPhysicsContactConstraint> constraints,
     out GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
     out GpuBuffer<f32x4> contactTotalImp,
@@ -57,15 +57,15 @@ void ResidentContactScatterKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentContactStoreWarmKernel(
-    in GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    in GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
-    in GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
-    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in u32 warmTableCapacity,
-    in u32 maxEvents,
-    in u32 flags,
-    in f32 hitEventThreshold,
+    const GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    const GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
+    const GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
+    const GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const u32 warmTableCapacity,
+    const u32 maxEvents,
+    const u32 flags,
+    const f32 hitEventThreshold,
     mut GpuRWRawBuffer warmNext,
     mut GpuRWRawBuffer prepCounters,
     mut GpuBuffer<GpuPhysicsEvent> events
@@ -166,9 +166,9 @@ void ResidentContactStoreWarmKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentWakeBodiesKernel(
-    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
-    in u32 residentBodyCount,
-    in u32 maxEvents,
+    const GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
+    const u32 residentBodyCount,
+    const u32 maxEvents,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer prepCounters,
@@ -196,11 +196,11 @@ void ResidentWakeBodiesKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentSleepInitKernel(
-    in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    in u32 residentBodyCount,
-    in u32 maxPairs,
-    in u32 jointCount,
-    in u32 hasConstraints,
+    const GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    const u32 residentBodyCount,
+    const u32 maxPairs,
+    const u32 jointCount,
+    const u32 hasConstraints,
     mut GpuRWRawBuffer bodyMaskWake,
     mut GpuRWRawBuffer prepCounters,
     out GpuBuffer<u32> colorIndirect
@@ -248,14 +248,14 @@ void ResidentSleepInitKernel(
 class ResidentPropagateSleepWakePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 flags,
-        in u32 residentBodyCount,
-        in u32 maxPairs,
-        in u32 jointCount,
-        in u32 sleepWakeHopIndex,
-        in GpuBuffer<GpuPhysicsContactConstraint> constraints,
-        in GpuBuffer<GpuPhysicsJointConstraint> jointConstraints,
-        in GpuBuffer<GpuPhysicsBodyState> bodyStates,
+        const u32 flags,
+        const u32 residentBodyCount,
+        const u32 maxPairs,
+        const u32 jointCount,
+        const u32 sleepWakeHopIndex,
+        const GpuBuffer<GpuPhysicsContactConstraint> constraints,
+        const GpuBuffer<GpuPhysicsJointConstraint> jointConstraints,
+        const GpuBuffer<GpuPhysicsBodyState> bodyStates,
         mut GpuRWRawBuffer bodyMaskWake,
         mut GpuRWRawBuffer prepCounters
     ){

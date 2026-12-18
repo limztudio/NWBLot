@@ -39,10 +39,10 @@ extern class BoundingFrustum{
 
 
 [cpp_name("::BoundingDoubleFrustum::CreateFromMatrix")]
-extern void BoundingDoubleFrustumCreateFromMatrix(mut auto a0, in MatrixDouble a1, in auto a2 = {});
+extern void BoundingDoubleFrustumCreateFromMatrix(mut auto a0, const MatrixDouble a1, const auto a2 = {});
 
 [cpp_name("::BoundingFrustum::CreateFromMatrix")]
-extern void BoundingFrustumCreateFromMatrix(mut auto a0, in MatrixSingle a1, in auto a2 = {});
+extern void BoundingFrustumCreateFromMatrix(mut auto a0, const MatrixSingle a1, const auto a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

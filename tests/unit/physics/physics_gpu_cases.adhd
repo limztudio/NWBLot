@@ -19,8 +19,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuPhysicsShapeProxy PackTestGpuShapeProxy(in PhysicsWorld pw, in ShapeId shapeId, in BodyId bodyId){
-    in Shape shape = pw.m_shapes[shapeId.index];
+GpuPhysicsShapeProxy PackTestGpuShapeProxy(const PhysicsWorld pw, const ShapeId shapeId, const BodyId bodyId){
+    const Shape shape = pw.m_shapes[shapeId.index];
     VectorSingle localMin(0.0f);
     VectorSingle localMax(0.0f);
     ComputeShapeLocalAabbCachedValues(shape, pw.m_hullShapes, pw.m_hullLocalAabbs, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_compoundShapes, pw.m_scaledShapes, pw.m_chainShapes, pw.m_sdfShapes, localMin, localMax);
@@ -291,7 +291,7 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
             ASSERT_TRUE(tickRes.has_value());
         }
 
-        in TransformComponent settled = testWorld.world.getComponent<TransformComponent>(dynEntity.id());
+        const TransformComponent settled = testWorld.world.getComponent<TransformComponent>(dynEntity.id());
         EXPECT_GT(settled.position.y, 0.4f);
         EXPECT_LT(settled.position.y, 0.65f);
 
@@ -307,7 +307,7 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
             ASSERT_TRUE(tickRes.has_value());
         }
 
-        in TransformComponent kinMoved = testWorld.world.getComponent<TransformComponent>(kinEntity.id());
+        const TransformComponent kinMoved = testWorld.world.getComponent<TransformComponent>(kinEntity.id());
         EXPECT_NEAR(kinMoved.position.x, 1.5f, 0.08f);
 
         mut RigidBodyComponent kRbEdit = testWorld.world.getComponent<RigidBodyComponent>(kinEntity.id());
@@ -321,7 +321,7 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
         EXPECT_EQ(physSys.value().physicsWorld().tryGetBodyType(kRbEdit.runtimeBodyId).value(), BodyType::Dynamic);
         for(u32 i = 0u; i < 30u; ++i)
             ASSERT_TRUE(testWorld.world.tick(1.0f / 60.0f).has_value());
-        in TransformComponent dynConverted = testWorld.world.getComponent<TransformComponent>(kinEntity.id());
+        const TransformComponent dynConverted = testWorld.world.getComponent<TransformComponent>(kinEntity.id());
         EXPECT_NEAR(dynConverted.position.y, 1.0f, 0.08f);
     }
 }
@@ -626,12 +626,12 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
         Vector<u32> seen;
         seen.resize(73u, s_NullIndex);
         for(u32 s = 0u; s < cast<u32>(slices.size()); ++s){
-            in SoftBodyColorSlice sl = slices[s];
+            const SoftBodyColorSlice sl = slices[s];
             EXPECT_EQ(sl.offset, totalCount);
             EXPECT_EQ(sl.count, 1u);
             totalCount += sl.count;
             for(u32 k = 0u; k < sl.count; ++k){
-                in GpuPhysicsSoftConstraint c = ordered[sl.offset + k];
+                const GpuPhysicsSoftConstraint c = ordered[sl.offset + k];
                 EXPECT_NE(seen[c.indices.x], s);
                 EXPECT_NE(seen[c.indices.y], s);
                 seen[c.indices.x] = s;
@@ -674,12 +674,12 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
         Vector<u32> seen;
         seen.resize(6u, s_NullIndex);
         for(u32 s = 0u; s < cast<u32>(volSlices.size()); ++s){
-            in SoftBodyColorSlice sl = volSlices[s];
+            const SoftBodyColorSlice sl = volSlices[s];
             EXPECT_EQ(sl.offset, totalVol);
             EXPECT_EQ(sl.count, 1u);
             totalVol += sl.count;
             for(u32 k = 0u; k < sl.count; ++k){
-                in GpuPhysicsSoftConstraint vc = volOrdered[sl.offset + k];
+                const GpuPhysicsSoftConstraint vc = volOrdered[sl.offset + k];
                 EXPECT_NE(seen[vc.indices.x], s);
                 EXPECT_NE(seen[vc.indices.y], s);
                 EXPECT_NE(seen[vc.indices.z], s);
@@ -959,8 +959,8 @@ void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
         ShapeDef sd;
         const ShapeId shapeId = pw.createMeshShape(bodyId, sd, meshGeom).value();
 
-        in Shape meshSh = pw.m_shapes[shapeId.index];
-        in Body meshBody = pw.m_bodies[bodyId.index];
+        const Shape meshSh = pw.m_shapes[shapeId.index];
+        const Body meshBody = pw.m_bodies[bodyId.index];
         VectorSingle localMin(0.0f);
         VectorSingle localMax(0.0f);
         ComputeShapeLocalAabbCachedValues(meshSh, pw.m_hullShapes, pw.m_hullLocalAabbs, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_compoundShapes, pw.m_scaledShapes, pw.m_chainShapes, pw.m_sdfShapes, localMin, localMax);
@@ -1120,7 +1120,7 @@ void VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections(){
     EXPECT_TRUE(world.sensorBeginEvents().empty());
     EXPECT_TRUE(world.sensorStayEvents().empty());
     ASSERT_EQ(world.sensorEndEvents().size(), 2u);
-    for(in SensorEndTouchEvent ev : world.sensorEndEvents()){
+    for(const SensorEndTouchEvent ev : world.sensorEndEvents()){
         EXPECT_TRUE(ev.sensorShapeId == b || ev.visitorShapeId == b);
         EXPECT_FALSE(ev.sensorShapeId == replacement || ev.visitorShapeId == replacement);
     }

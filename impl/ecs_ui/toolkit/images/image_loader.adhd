@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<SharedImageSource> LoadImageSource(in SharedPool pool, in AssetManager assets, in AssetRef<Texture> identity){
+Expected<SharedImageSource> LoadImageSource(const SharedPool pool, const AssetManager assets, const AssetRef<Texture> identity){
     if(!ValidateImageSourceLoadIdentity(identity.valid(), Name(), Name()))
         return MakeUnexpected(Failure());
     const Expected<UniquePtr<Texture>> loaded = LoadTypedAssetSync<Texture>(assets, identity.name(), "LoadImageSource");
@@ -16,7 +16,7 @@ Expected<SharedImageSource> LoadImageSource(in SharedPool pool, in AssetManager 
         return MakeUnexpected(loaded.error());
     if(!loaded.value().valid())
         return MakeUnexpected(Failure());
-    in Texture texture = loaded.value().deref();
+    const Texture texture = loaded.value().deref();
     if(!ValidateImageSourceLoadIdentity(true, texture.virtualPath(), identity.name()))
         return MakeUnexpected(Failure());
     return MakeImageSource(pool, texture);

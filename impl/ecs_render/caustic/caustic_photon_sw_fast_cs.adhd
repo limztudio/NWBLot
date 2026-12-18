@@ -26,9 +26,9 @@
 
 
 u32 NwbCausticSwFastRemapPhotonIndex(
-    in NwbCausticPhotonParams params,
-    in u32 causticLightCount,
-    in u32 dispatchIndex
+    const NwbCausticPhotonParams params,
+    const u32 causticLightCount,
+    const u32 dispatchIndex
 ){
     if(dispatchIndex >= params.photonCount || params.emissionTargetCount == 0u || causticLightCount == 0u)
         return dispatchIndex;
@@ -117,14 +117,14 @@ u32 NwbCausticSwFastRemapPhotonIndex(
 class CausticPhotonSwFastPipeline{
     [numthreads(s_CausticSwGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> depthTex,
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuBuffer<CausticEmissionTarget> emissionTargets,
-        in GpuConstant<NwbMeshViewBuffer> view,
-        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in GpuBuffer<NwbSceneLight> lightList,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in NwbCausticPhotonParams params,
+        const GpuTexture2D<f32x4> depthTex,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuBuffer<CausticEmissionTarget> emissionTargets,
+        const GpuConstant<NwbMeshViewBuffer> view,
+        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        const GpuBuffer<NwbSceneLight> lightList,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const NwbCausticPhotonParams params,
         mut GpuRWTexture2DArray<u32> accumulator,
         mut GpuBuffer<u32> deferredArgsWrite,
         mut GpuBuffer<u32> deferredQueueWrite

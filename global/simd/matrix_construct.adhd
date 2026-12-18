@@ -2,39 +2,39 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern MatrixSingle MatrixAffineTransformation(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern MatrixSingle MatrixAffineTransformation(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
-extern MatrixDouble MatrixDoubleAffineTransformation(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern MatrixDouble MatrixDoubleAffineTransformation(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 extern MatrixDouble MatrixDoubleIdentity();
 
-extern MatrixDouble MatrixDoubleRotationQuaternion(in VectorDouble a0);
+extern MatrixDouble MatrixDoubleRotationQuaternion(const VectorDouble a0);
 
-extern MatrixDouble MatrixDoubleRotationX(in auto a0);
+extern MatrixDouble MatrixDoubleRotationX(const auto a0);
 
-extern MatrixDouble MatrixDoubleRotationY(in auto a0);
+extern MatrixDouble MatrixDoubleRotationY(const auto a0);
 
-extern MatrixDouble MatrixDoubleRotationZ(in auto a0);
+extern MatrixDouble MatrixDoubleRotationZ(const auto a0);
 
-extern MatrixDouble MatrixDoubleScaling(in auto a0, in auto a1, in auto a2);
+extern MatrixDouble MatrixDoubleScaling(const auto a0, const auto a1, const auto a2);
 
-extern MatrixDouble MatrixDoubleSet(in f64 a0, in f64 a1, in f64 a2, in f64 a3, in f64 a4, in f64 a5, in f64 a6, in f64 a7, in f64 a8, in f64 a9, in f64 a10, in f64 a11, in f64 a12, in f64 a13, in f64 a14, in f64 a15);
+extern MatrixDouble MatrixDoubleSet(const f64 a0, const f64 a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const f64 a8, const f64 a9, const f64 a10, const f64 a11, const f64 a12, const f64 a13, const f64 a14, const f64 a15);
 
-extern MatrixDouble MatrixDoubleTranslation(in auto a0, in auto a1, in auto a2);
+extern MatrixDouble MatrixDoubleTranslation(const auto a0, const auto a1, const auto a2);
 
-extern MatrixDouble MatrixDoubleTranslationFromVector(in VectorDouble a0);
+extern MatrixDouble MatrixDoubleTranslationFromVector(const VectorDouble a0);
 
-extern MatrixSingle MatrixRotationQuaternion(in VectorSingle a0);
+extern MatrixSingle MatrixRotationQuaternion(const VectorSingle a0);
 
-extern MatrixSingle MatrixRotationRollPitchYaw(in auto a0, in auto a1, in auto a2);
+extern MatrixSingle MatrixRotationRollPitchYaw(const auto a0, const auto a1, const auto a2);
 
-extern MatrixSingle MatrixRotationRollPitchYawFromVector(in VectorSingle a0);
+extern MatrixSingle MatrixRotationRollPitchYawFromVector(const VectorSingle a0);
 
-extern MatrixSingle MatrixScaling(in auto a0, in auto a1, in auto a2);
+extern MatrixSingle MatrixScaling(const auto a0, const auto a1, const auto a2);
 
-extern MatrixSingle MatrixSet(in f32 a0, in f32 a1, in f32 a2, in f32 a3, in f32 a4, in f32 a5, in f32 a6, in f32 a7, in f32 a8, in f32 a9, in f32 a10, in f32 a11, in f32 a12, in f32 a13, in f32 a14, in f32 a15);
+extern MatrixSingle MatrixSet(const f32 a0, const f32 a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const f32 a8, const f32 a9, const f32 a10, const f32 a11, const f32 a12, const f32 a13, const f32 a14, const f32 a15);
 
-extern MatrixSingle MatrixTranslation(in auto a0, in auto a1, in auto a2);
+extern MatrixSingle MatrixTranslation(const auto a0, const auto a1, const auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

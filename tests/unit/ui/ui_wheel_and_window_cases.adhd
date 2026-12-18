@@ -12,8 +12,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 UiGlyphSdfDistance(in f32 encoded, in u32 spreadPixels){ return NwbUiSdfDistance(encoded, spreadPixels); }
-f32 UiGlyphSdfCoverage(in f32 distance, in f32 pixelWidth){ return NwbUiSdfCoverage(distance, pixelWidth); }
+f32 UiGlyphSdfDistance(const f32 encoded, const u32 spreadPixels){ return NwbUiSdfDistance(encoded, spreadPixels); }
+f32 UiGlyphSdfCoverage(const f32 distance, const f32 pixelWidth){ return NwbUiSdfCoverage(distance, pixelWidth); }
 
 type UiWindowTests = WidgetFixture;
 const u32 s_UiWheelWindowQuietNaNF32Bits = 0x7fc00000u;
@@ -30,11 +30,11 @@ class UiWheelInputTests{
         this.m_targets[0u] = MakeUiWheelHost();
         this.m_targets[1u] = MakeUiWheelPart(this.m_targets[0u]);
     }
-    public InputRoutingResult wheel(in f64 deltaX, in f64 deltaY){ return this.wheel(deltaX, deltaY, Point(10.0f, 10.0f)); }
-    public InputRoutingResult wheel(in f64 deltaX, in f64 deltaY, in Point position){
+    public InputRoutingResult wheel(const f64 deltaX, const f64 deltaY){ return this.wheel(deltaX, deltaY, Point(10.0f, 10.0f)); }
+    public InputRoutingResult wheel(const f64 deltaX, const f64 deltaY, const Point position){
         return SendUiWheelInput(this, deltaX, deltaY, position);
     }
-    public b8 queuePointer(in Point position, in InputEventType type){
+    public b8 queuePointer(const Point position, const InputEventType type){
         return QueueUiWheelPointer(this, position, type);
     }
 }
@@ -43,7 +43,7 @@ class UiWheelInputTests{
 class UiWindowSkinTests : WidgetFixture{
     public void configureAlternateTheme(){
         RegionVector regions;
-        for(in UiSkinRegion region : this.m_skin.regions())
+        for(const UiSkinRegion region : this.m_skin.regions())
             regions.push_back(region);
         for(mut UiSkinRegion region : regions){
             region.rectangle.x += 128u;
@@ -100,7 +100,7 @@ HitTarget MakeUiWheelHost(){
     return target;
 }
 
-HitTarget MakeUiWheelPart(in HitTarget host){
+HitTarget MakeUiWheelPart(const HitTarget host){
     HitTarget part = HitTarget();
     part.id.value = 2u;
     part.declarationGeneration = host.declarationGeneration;
@@ -116,7 +116,7 @@ HitTarget MakeUiWheelPart(in HitTarget host){
     return part;
 }
 
-InputRoutingResult SendUiWheelInput(mut UiWheelInputTests self, in f64 deltaX, in f64 deltaY, in Point position){
+InputRoutingResult SendUiWheelInput(mut UiWheelInputTests self, const f64 deltaX, const f64 deltaY, const Point position){
     InputEvent event = InputEvent();
     event.type = InputEventType::PointerWheel;
     event.position = position;
@@ -126,7 +126,7 @@ InputRoutingResult SendUiWheelInput(mut UiWheelInputTests self, in f64 deltaX, i
     return self.m_router.process();
 }
 
-b8 QueueUiWheelPointer(mut UiWheelInputTests self, in Point position, in InputEventType eventType){
+b8 QueueUiWheelPointer(mut UiWheelInputTests self, const Point position, const InputEventType eventType){
     InputEvent event = InputEvent();
     event.position = position;
     event.type = eventType;

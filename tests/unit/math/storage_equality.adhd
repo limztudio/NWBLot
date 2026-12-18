@@ -26,7 +26,7 @@ class MxcsrEqualityEnvironmentGuard{
     private u32 m_heldMxcsr = ReadMxcsr();
 
     public b8 valid()const{ return this.m_original.has_value() && this.m_held.has_value(); }
-    public void applyMode(in u32 mode)const{ WriteMxcsr((this.m_heldMxcsr & ~0x807fu) | mode); }
+    public void applyMode(const u32 mode)const{ WriteMxcsr((this.m_heldMxcsr & ~0x807fu) | mode); }
     public ~MxcsrEqualityEnvironmentGuard(){
         if(this.m_original.has_value()){
             if(!SetFloatingPointEnvironment(this.m_original.value()).has_value())
@@ -45,7 +45,7 @@ class PageBoundaryCaseResult{
     public i32 unmapStatus = -1;
 }
 
-b8 CompareStorageLanes<T>(in T lhs, in T rhs, in usize count, in b8 strict){
+b8 CompareStorageLanes<T>(const T lhs, const T rhs, const usize count, const b8 strict){
     for(usize lane = 0u; lane < count; ++lane){
         if(strict){
             if(!StrictLaneEqual(lhs, rhs, lane))
@@ -57,7 +57,7 @@ b8 CompareStorageLanes<T>(in T lhs, in T rhs, in usize count, in b8 strict){
     return true;
 }
 
-void PrepareStoragePair<T>(mut T lhs, mut T rhs, in usize count, in u32 bits, in usize exceptional, in usize mismatch, in b8 compareZero){
+void PrepareStoragePair<T>(mut T lhs, mut T rhs, const usize count, const u32 bits, const usize exceptional, const usize mismatch, const b8 compareZero){
     for(usize lane = 0u; lane < count; ++lane){
         SetStorageLane(lhs, lane, cast<f32>(lane + 1u));
         SetStorageLane(rhs, lane, cast<f32>(lane + 1u));
@@ -71,7 +71,7 @@ void PrepareStoragePair<T>(mut T lhs, mut T rhs, in usize count, in u32 bits, in
         SetStorageLane(rhs, mismatch, StorageFloatLane(rhs, mismatch) + 1.0f);
 }
 
-b8 ObserveNaNComparisonPair<T, const usize Count>(in u32 bits, in usize exceptional, in usize mismatch, mut b8 expected, mut i32 expectedFlags, mut b8 actual, mut i32 actualFlags){
+b8 ObserveNaNComparisonPair<T, const usize Count>(const u32 bits, const usize exceptional, const usize mismatch, mut b8 expected, mut i32 expectedFlags, mut b8 actual, mut i32 actualFlags){
     T lhs = ZeroStorage<T>();
     T rhs = ZeroStorage<T>();
     PrepareStoragePair<T>(lhs, rhs, Count, bits, exceptional, mismatch, false);
@@ -86,7 +86,7 @@ b8 ObserveNaNComparisonPair<T, const usize Count>(in u32 bits, in usize exceptio
     return true;
 }
 
-b8 ObserveStorageComparison<T>(in T lhs, in T rhs, in usize count, in b8 reference, in b8 strict, mut EqualityObservation result){
+b8 ObserveStorageComparison<T>(const T lhs, const T rhs, const usize count, const b8 reference, const b8 strict, mut EqualityObservation result){
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value())
         return false;
     WriteMxcsr(ReadMxcsr() & ~0x3fu);
@@ -99,7 +99,7 @@ b8 ObserveStorageComparison<T>(in T lhs, in T rhs, in usize count, in b8 referen
     return true;
 }
 
-b8 ObserveMxcsrEquality<T, const usize Count>(in u32 bits, in usize exceptional, in usize mismatch, in b8 compareZero, mut EqualityObservation strict, mut EqualityObservation actual, mut EqualityObservation defaultContext, mut EqualityObservation actualDefault){
+b8 ObserveMxcsrEquality<T, const usize Count>(const u32 bits, const usize exceptional, const usize mismatch, const b8 compareZero, mut EqualityObservation strict, mut EqualityObservation actual, mut EqualityObservation defaultContext, mut EqualityObservation actualDefault){
     T lhs = ZeroStorage<T>();
     T rhs = ZeroStorage<T>();
     PrepareStoragePair<T>(lhs, rhs, Count, bits, exceptional, mismatch, compareZero);
@@ -109,7 +109,7 @@ b8 ObserveMxcsrEquality<T, const usize Count>(in u32 bits, in usize exceptional,
         && ObserveStorageComparison<T>(lhs, rhs, Count, false, false, actualDefault);
 }
 
-void BooleanFallback<const usize Count>(in usize flip, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
+void BooleanFallback<const usize Count>(const usize flip, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
     RawEqualityStorage<b8, Count> lhs;
     RawEqualityStorage<b8, Count> rhs;
     for(usize lane = 0u; lane < Count; ++lane){
@@ -124,7 +124,7 @@ void BooleanFallback<const usize Count>(in usize flip, mut b8 initial, mut b8 fl
     restored = EqualStorage(lhs, rhs);
 }
 
-void RunBooleanFallbackStepByIndex(in usize kind, in usize lane, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
+void RunBooleanFallbackStepByIndex(const usize kind, const usize lane, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
     if(kind == 0u)
         BooleanFallback<1u>(lane, initial, flipped, legacy, restored);
     else if(kind == 1u)
@@ -139,7 +139,7 @@ void RunBooleanFallbackStepByIndex(in usize kind, in usize lane, mut b8 initial,
         BooleanFallback<33u>(lane, initial, flipped, legacy, restored);
 }
 
-PageBoundaryCaseResult ObservePageBoundary<T>(in usize count, in b8 boolean){
+PageBoundaryCaseResult ObservePageBoundary<T>(const usize count, const b8 boolean){
     PageBoundaryCaseResult result;
     const usize pageSize = VirtualPageSize();
     result.pageSizePositive = pageSize != 0u;
@@ -171,7 +171,7 @@ PageBoundaryCaseResult ObservePageBoundary<T>(in usize count, in b8 boolean){
     return result;
 }
 
-PageBoundaryCaseResult RunPageBoundaryCase(in u32 kind){
+PageBoundaryCaseResult RunPageBoundaryCase(const u32 kind){
     if(kind == 0u)
         return ObservePageBoundary<RawEqualityStorage<b8, 1u>>(1u, true);
     if(kind == 1u)

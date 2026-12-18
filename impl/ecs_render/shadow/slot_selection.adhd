@@ -18,7 +18,7 @@ const f32 s_ShadowImportanceDistanceSquaredEpsilon = 0.0001f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ShadowSlotImportance(in VectorSingle colorIntensity, in VectorSingle params, in VectorSingle lightPosition, in VectorSingle cameraPosition){
+f32 ShadowSlotImportance(const VectorSingle colorIntensity, const VectorSingle params, const VectorSingle lightPosition, const VectorSingle cameraPosition){
     const f32 radiantImportance = SceneLightRadiantImportance(colorIntensity);
     if(params.y < s_LightTypeDirectionalMax)
         return radiantImportance * s_DirectionalShadowImportanceBoost + 1.0f;
@@ -38,15 +38,15 @@ f32 ShadowSlotImportance(in VectorSingle colorIntensity, in VectorSingle params,
 }
 
 NwbSceneLight BuildUnassignedSceneLightGpuData(
-    in VectorSingle position,
-    in VectorSingle direction,
-    in VectorSingle colorIntensity,
-    in f32 range,
-    in f32 lightType,
-    in f32 causticSlot,
-    in f32 angularRadius,
-    in f32 sourceRadius,
-    in VectorSingle cameraPosition,
+    const VectorSingle position,
+    const VectorSingle direction,
+    const VectorSingle colorIntensity,
+    const f32 range,
+    const f32 lightType,
+    const f32 causticSlot,
+    const f32 angularRadius,
+    const f32 sourceRadius,
+    const VectorSingle cameraPosition,
     mut f32 outCausticImportance,
     mut f32 outShadowImportance
 ){
@@ -67,8 +67,8 @@ NwbSceneLight BuildUnassignedSceneLightGpuData(
 }
 
 void AssignShadowSlotLights(
-    in Span<f32> shadowImportance,
-    in u32 lightCount,
+    const Span<f32> shadowImportance,
+    const u32 lightCount,
     mut Span<NwbSceneLight> outLights
 ){
     u32 slotCount = s_ShaderSceneShadowSlotCount;
@@ -93,7 +93,7 @@ void AssignShadowSlotLights(
     }
 }
 
-u32 ResolveSoftShadowSlotMask(in Span<NwbSceneLight> lights){
+u32 ResolveSoftShadowSlotMask(const Span<NwbSceneLight> lights){
     u32 mask = 0u;
     for(usize i = 0u; i < lights.size(); ++i){
         const f32 slot = lights[i].params.z;
@@ -106,29 +106,29 @@ u32 ResolveSoftShadowSlotMask(in Span<NwbSceneLight> lights){
     return mask;
 }
 
-b8 CanCombineSoftShadowWavelets(in b8 combinedUpsample, in b8 pipelineReady, in b8 opaqueTemporalReady, in b8 transparentTemporalReady, in u32 opaquePassCount, in u32 transparentPassCount){
+b8 CanCombineSoftShadowWavelets(const b8 combinedUpsample, const b8 pipelineReady, const b8 opaqueTemporalReady, const b8 transparentTemporalReady, const u32 opaquePassCount, const u32 transparentPassCount){
     return combinedUpsample && pipelineReady && opaqueTemporalReady && transparentTemporalReady && opaquePassCount == 1u && transparentPassCount == 1u;
 }
 
-u32 ResolveSoftShadowLightSlotRangeCount(in u32 softShadowSlotMask){
+u32 ResolveSoftShadowLightSlotRangeCount(const u32 softShadowSlotMask){
     return BitWidthLowU32(softShadowSlotMask, s_ShaderSceneShadowSlotCount);
 }
 
-b8 SoftShadowTemporalHistoryUsable(in b8 softShadowTemporalReady, in b8 prevWorldToClipValid, in b8 softShadowTemporalSeeded){
+b8 SoftShadowTemporalHistoryUsable(const b8 softShadowTemporalReady, const b8 prevWorldToClipValid, const b8 softShadowTemporalSeeded){
     return softShadowTemporalReady && prevWorldToClipValid && softShadowTemporalSeeded;
 }
 
 u64 ComputeShadowMaterialContextHashWithTypedHash(
-    in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<NwbMeshInstanceData> instanceData,
-    in usize materialTypedByteCount,
-    in u64 materialTypedHash
+    const Span<NwbRtInstanceMaterial> instanceMaterials,
+    const Span<NwbMeshInstanceData> instanceData,
+    const usize materialTypedByteCount,
+    const u64 materialTypedHash
 ){
     assert(instanceMaterials.size() == instanceData.size());
 
     u64 hash = s_Fnv64OffsetBasis;
     hash = UpdateFnv64U32(hash, s_SceneStaticCacheHashVersion);
-    for(in NwbRtInstanceMaterial material : instanceMaterials){
+    for(const NwbRtInstanceMaterial material : instanceMaterials){
         hash = UpdateFnv64U32(hash, material.surfaceDispatchId);
         hash = UpdateFnv64U32(hash, material.flags);
         hash = UpdateFnv64U32(hash, material.shadingModelId);
@@ -145,7 +145,7 @@ u64 ComputeShadowMaterialContextHashWithTypedHash(
         hash = UpdateFnv64U32(hash, material.nodesPtrLo);
         hash = UpdateFnv64U32(hash, material.nodesPtrHi);
     }
-    for(in NwbMeshInstanceData instance : instanceData){
+    for(const NwbMeshInstanceData instance : instanceData){
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.x));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.y));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.z));

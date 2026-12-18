@@ -63,14 +63,14 @@ extern class UfbxNode{
     StringView name()const;
     UfbxNode parent()const;
     b8 visible()const;
-    in UfbxMatrix geometryToWorld()const;
+    const UfbxMatrix geometryToWorld()const;
 };
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Cluster")]
 extern class UfbxCluster{
     b8 valid()const;
     UfbxNode bone()const;
-    in UfbxMatrix geometryToBone()const;
+    const UfbxMatrix geometryToBone()const;
 };
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Skin")]
@@ -79,9 +79,9 @@ extern class UfbxSkin{
     usize clusterCount()const;
     usize vertexCount()const;
     usize weightCount()const;
-    UfbxCluster cluster(in usize index)const;
-    UfbxSkinVertex vertex(in usize index)const;
-    UfbxSkinWeight weight(in usize index)const;
+    UfbxCluster cluster(const usize index)const;
+    UfbxSkinVertex vertex(const usize index)const;
+    UfbxSkinWeight weight(const usize index)const;
 };
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Mesh")]
@@ -94,25 +94,25 @@ extern class UfbxMesh{
     usize faceCount()const;
     usize vertexCount()const;
     usize skinCount()const;
-    UfbxSkin skin(in usize index)const;
-    u32 vertexIndex(in usize corner)const;
-    UfbxFace face(in usize index)const;
-    u32 triangulate(mut Span<u32> indices, in UfbxFace face)const;
+    UfbxSkin skin(const usize index)const;
+    u32 vertexIndex(const usize corner)const;
+    UfbxFace face(const usize index)const;
+    u32 triangulate(mut Span<u32> indices, const UfbxFace face)const;
     b8 skinnedIsLocal()const;
     b8 hasPosition()const;
-    UfbxVec3 position(in u32 corner)const;
-    UfbxVec3 skinnedPosition(in u32 corner)const;
+    UfbxVec3 position(const u32 corner)const;
+    UfbxVec3 skinnedPosition(const u32 corner)const;
     b8 hasNormal()const;
-    UfbxVec3 normal(in u32 corner)const;
-    UfbxVec3 skinnedNormal(in u32 corner)const;
+    UfbxVec3 normal(const u32 corner)const;
+    UfbxVec3 skinnedNormal(const u32 corner)const;
     b8 hasTangent()const;
-    UfbxVec3 tangent(in u32 corner)const;
+    UfbxVec3 tangent(const u32 corner)const;
     b8 hasBitangent()const;
-    UfbxVec3 bitangent(in u32 corner)const;
+    UfbxVec3 bitangent(const u32 corner)const;
     b8 hasUv()const;
-    UfbxVec2 uv(in u32 corner)const;
+    UfbxVec2 uv(const u32 corner)const;
     b8 hasColor()const;
-    UfbxVec4 color(in u32 corner)const;
+    UfbxVec4 color(const u32 corner)const;
 };
 
 [cpp_header("<ufbx.h>"), cpp_name("::ufbx_coordinate_axes")]
@@ -154,34 +154,34 @@ extern enum UfbxGeometryTransformHandling : u32{
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Document")]
 extern class UfbxDocument{
-    b8 load(in StringView path, in UfbxLoadOptions options, mut UfbxError error);
+    b8 load(const StringView path, const UfbxLoadOptions options, mut UfbxError error);
     usize nodeCount()const;
-    UfbxNode node(in usize index)const;
+    UfbxNode node(const usize index)const;
 };
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::NodeMesh")]
-extern UfbxMesh UfbxNodeMesh(in UfbxNode node);
+extern UfbxMesh UfbxNodeMesh(const UfbxNode node);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::FormatError")]
-extern void FormatUfbxError(in UfbxError error, mut Span<u8> buffer, mut String text);
+extern void FormatUfbxError(const UfbxError error, mut Span<u8> buffer, mut String text);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Invert")]
-extern UfbxMatrix InvertUfbxMatrix(in UfbxMatrix matrix);
+extern UfbxMatrix InvertUfbxMatrix(const UfbxMatrix matrix);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Multiply")]
-extern UfbxMatrix MultiplyUfbxMatrices(in UfbxMatrix a, in UfbxMatrix b);
+extern UfbxMatrix MultiplyUfbxMatrices(const UfbxMatrix a, const UfbxMatrix b);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::ForNormals")]
-extern UfbxMatrix UfbxNormalMatrix(in UfbxMatrix matrix);
+extern UfbxMatrix UfbxNormalMatrix(const UfbxMatrix matrix);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::Determinant")]
-extern f64 UfbxDeterminant(in UfbxMatrix matrix);
+extern f64 UfbxDeterminant(const UfbxMatrix matrix);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::TransformPosition")]
-extern UfbxVec3 UfbxTransformPosition(in UfbxMatrix matrix, in UfbxVec3 x);
+extern UfbxVec3 UfbxTransformPosition(const UfbxMatrix matrix, const UfbxVec3 x);
 
 [cpp_name("::NWB::FbxToNwb::Ufbx::TransformDirection")]
-extern UfbxVec3 UfbxTransformDirection(in UfbxMatrix matrix, in UfbxVec3 x);
+extern UfbxVec3 UfbxTransformDirection(const UfbxMatrix matrix, const UfbxVec3 x);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<VolumeHeaderDisk> ReadVolumeHeader(in VolumeStorage storage){
-    in Path path = storage.paths.front();
+Expected<VolumeHeaderDisk> ReadVolumeHeader(const VolumeStorage storage){
+    const Path path = storage.paths.front();
     RandomAccessFile file;
     const auto opened = file.open(path, false);
     if(!opened.has_value()){
@@ -28,14 +28,14 @@ Expected<VolumeHeaderDisk> ReadVolumeHeader(in VolumeStorage storage){
     return header;
 }
 
-b8 DecodeVolumeIndex(mut VolumeStorage storage, in Span<u8> bytes, in VolumeHeaderDisk header){
+b8 DecodeVolumeIndex(mut VolumeStorage storage, const Span<u8> bytes, const VolumeHeaderDisk header){
     storage.files.reserve(cast<usize>(header.fileCount));
     usize cursor = 0u;
     for(u64 i = 0u; i < header.fileCount; ++i){
         const auto decoded = ReadPOD<VolumeIndexEntryDisk>(bytes, cursor);
         if(!decoded.has_value())
             return storage.fail("loadMetadata", "truncated metadata index entry");
-        in VolumeIndexEntryDisk entry = decoded.value();
+        const VolumeIndexEntryDisk entry = decoded.value();
         if(entry.offset < header.metadataBytes || entry.offset > header.nextFreeOffset || entry.size > header.nextFreeOffset - entry.offset)
             return storage.fail("loadMetadata", "index entry outside payload area");
         const Name name = Name(entry.hash);
@@ -55,7 +55,7 @@ b8 DecodeVolumeIndex(mut VolumeStorage storage, in Span<u8> bytes, in VolumeHead
     return true;
 }
 
-b8 LoadVolumeMetadata(mut VolumeStorage storage, in VolumeHeaderDisk header){
+b8 LoadVolumeMetadata(mut VolumeStorage storage, const VolumeHeaderDisk header){
     const u64 headerSize = size_of<VolumeHeaderDisk>();
     if(header.metadataBytes <= headerSize || header.metadataBytes >= header.segmentSize || header.nextFreeOffset < header.metadataBytes)
         return storage.fail("loadMetadata", "invalid metadata range");
@@ -84,7 +84,7 @@ b8 LoadVolumeMetadata(mut VolumeStorage storage, in VolumeHeaderDisk header){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 WriteVolumeIndex(mut VolumeStorage storage, in u64 nextFreeOffset, mut Vector<VolumeIndexEntryDisk> records){
+b8 WriteVolumeIndex(mut VolumeStorage storage, const u64 nextFreeOffset, mut Vector<VolumeIndexEntryDisk> records){
     const auto capacity = storage.logicalCapacity();
     if(!capacity.has_value() || nextFreeOffset < storage.metadataBytes || nextFreeOffset > capacity.value())
         return storage.fail("flushMetadata", "invalid next free offset");
@@ -100,7 +100,7 @@ b8 WriteVolumeIndex(mut VolumeStorage storage, in u64 nextFreeOffset, mut Vector
     header.indexBytes = required.value() - size_of<VolumeHeaderDisk>();
     header.nextFreeOffset = nextFreeOffset;
 
-    SortSequence<VolumeIndexEntryDisk>(records, lambda[](in VolumeIndexEntryDisk lhs, in VolumeIndexEntryDisk rhs) -> b8{
+    SortSequence<VolumeIndexEntryDisk>(records, lambda[](const VolumeIndexEntryDisk lhs, const VolumeIndexEntryDisk rhs) -> b8{
         return LessNameHash(lhs.hash, rhs.hash);
     });
     u64 writeEnd = storage.metadataBytes;
@@ -121,7 +121,7 @@ b8 WriteVolumeIndex(mut VolumeStorage storage, in u64 nextFreeOffset, mut Vector
     return true;
 }
 
-b8 FlushVolumeMetadata(mut VolumeStorage storage, in Name excludedPath){
+b8 FlushVolumeMetadata(mut VolumeStorage storage, const Name excludedPath){
     Vector<VolumeIndexEntryDisk> records;
     records.reserve(storage.files.size());
     for(auto it = storage.files.begin(); it != storage.files.end(); ++it){

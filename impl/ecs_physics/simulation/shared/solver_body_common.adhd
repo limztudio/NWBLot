@@ -9,19 +9,19 @@
 
 
 void NwbPhysicsApplyPointImpulse(
-    in VectorSingle pointImpulse,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in b8 dynA,
-    in b8 dynB,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle pointImpulse,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const b8 dynA,
+    const b8 dynB,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -43,11 +43,11 @@ void NwbPhysicsApplyPointImpulse(
 }
 
 void NwbPhysicsApplyAngularImpulsePair(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle impulse,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle impulse,
     mut VectorSingle wA,
     mut VectorSingle wB
 ){
@@ -56,10 +56,10 @@ void NwbPhysicsApplyAngularImpulsePair(
 }
 
 void NwbPhysicsApplyGyroscopicStepFromInertia(
-    in VectorSingle q,
-    in VectorSingle inertiaLocal0,
-    in VectorSingle inertiaLocal1,
-    in f32 h,
+    const VectorSingle q,
+    const VectorSingle inertiaLocal0,
+    const VectorSingle inertiaLocal1,
+    const f32 h,
     mut VectorSingle w
 ){
     if(Dot(w.xyz, w.xyz) <= s_NormalizeEpsilonSq)
@@ -99,7 +99,7 @@ void NwbPhysicsApplyGyroscopicStepFromInertia(
         w = NwbPhysicsQuatRotate(wLocal + dw, q);
 }
 
-void NwbPhysicsClampBodyAngVel(in f32 maxAngSpeed, mut VectorSingle w, mut u32 flags){
+void NwbPhysicsClampBodyAngVel(const f32 maxAngSpeed, mut VectorSingle w, mut u32 flags){
     if(maxAngSpeed > 0.0f){
         const f32 wLenSq = Dot(w.xyz, w.xyz);
         if(wLenSq > maxAngSpeed * maxAngSpeed && wLenSq > s_NormalizeEpsilonSq){
@@ -109,7 +109,7 @@ void NwbPhysicsClampBodyAngVel(in f32 maxAngSpeed, mut VectorSingle w, mut u32 f
     }
 }
 
-f32 NwbPhysicsResolveBodyMaxAngSpeed(in u32 flags, in f32 customMaxAngSpeed, in f32 defaultMaxAngSpeed){
+f32 NwbPhysicsResolveBodyMaxAngSpeed(const u32 flags, const f32 customMaxAngSpeed, const f32 defaultMaxAngSpeed){
     if((flags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u)
         return customMaxAngSpeed;
     if((flags & cast<u32>(BodyFlags::AllowFastRotation)) == 0u)
@@ -118,8 +118,8 @@ f32 NwbPhysicsResolveBodyMaxAngSpeed(in u32 flags, in f32 customMaxAngSpeed, in 
 }
 
 void NwbPhysicsFinalizeIntegratedBodyVelocity(
-    in f32 maxLinearVelocity,
-    in f32 maxAngSpeed,
+    const f32 maxLinearVelocity,
+    const f32 maxAngSpeed,
     mut VectorSingle v,
     mut VectorSingle w,
     mut u32 flags
@@ -148,15 +148,15 @@ class NwbPhysicsBodyVelocityStep{
 }
 
 NwbPhysicsBodyVelocityStep NwbPhysicsPrepareBodyVelocityStep(
-    in VectorSingle forceLinearDamping,
-    in VectorSingle torqueAngularDamping,
-    in f32 invMass,
-    in f32 gravityScale,
-    in VectorSingle gravity,
-    in VectorSingle invInertiaWorld0,
-    in VectorSingle invInertiaWorld1,
-    in f32 h,
-    in u32 flags
+    const VectorSingle forceLinearDamping,
+    const VectorSingle torqueAngularDamping,
+    const f32 invMass,
+    const f32 gravityScale,
+    const VectorSingle gravity,
+    const VectorSingle invInertiaWorld0,
+    const VectorSingle invInertiaWorld1,
+    const f32 h,
+    const u32 flags
 ){
     NwbPhysicsBodyVelocityStep step;
     const VectorSingle force = VectorSingle(forceLinearDamping.xyz, 0.0f);
@@ -174,8 +174,8 @@ NwbPhysicsBodyVelocityStep NwbPhysicsPrepareBodyVelocityStep(
 }
 
 void NwbPhysicsSetGyroInertiaFromInverse(
-    in VectorSingle invInertiaLocal0,
-    in VectorSingle invInertiaLocal1,
+    const VectorSingle invInertiaLocal0,
+    const VectorSingle invInertiaLocal1,
     mut NwbPhysicsBodyVelocityStep step
 ){
     VectorSingle inertia0 = VectorSingle(0.0f);
@@ -186,14 +186,14 @@ void NwbPhysicsSetGyroInertiaFromInverse(
 }
 
 void NwbPhysicsApplyBodyVelocityStep(
-    in NwbPhysicsBodyVelocityStep step,
-    in VectorSingle baseRot,
-    in VectorSingle deltaRot,
-    in VectorSingle invInertiaLocal0,
-    in VectorSingle invInertiaLocal1,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in f32 maxAngSpeed,
+    const NwbPhysicsBodyVelocityStep step,
+    const VectorSingle baseRot,
+    const VectorSingle deltaRot,
+    const VectorSingle invInertiaLocal0,
+    const VectorSingle invInertiaLocal1,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const f32 maxAngSpeed,
     mut VectorSingle v,
     mut VectorSingle w,
     mut u32 flags
@@ -222,9 +222,9 @@ void NwbPhysicsApplyBodyVelocityStep(
 }
 
 void NwbPhysicsIntegrateBodyPositionWithMaxAng(
-    in VectorSingle v,
-    in f32 h,
-    in f32 maxAngSpeed,
+    const VectorSingle v,
+    const f32 h,
+    const f32 maxAngSpeed,
     mut VectorSingle w,
     mut u32 flags,
     mut VectorSingle deltaPos,
@@ -241,15 +241,15 @@ void NwbPhysicsIntegrateBodyPositionWithMaxAng(
 }
 
 void NwbPhysicsIntegrateFreeBodySteps(
-    in NwbPhysicsBodyVelocityStep step,
-    in b8 isDynamic,
-    in VectorSingle baseRot,
-    in VectorSingle invInertiaLocal0,
-    in VectorSingle invInertiaLocal1,
-    in u32 subStepCount,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in f32 maxAngSpeed,
+    const NwbPhysicsBodyVelocityStep step,
+    const b8 isDynamic,
+    const VectorSingle baseRot,
+    const VectorSingle invInertiaLocal0,
+    const VectorSingle invInertiaLocal1,
+    const u32 subStepCount,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const f32 maxAngSpeed,
     mut VectorSingle v,
     mut VectorSingle w,
     mut u32 flags,

@@ -45,8 +45,8 @@ extern class WinStaticWindow{
 [cpp_name("::NWB::Tests::WindowsDesktop::GlobalTextLock")]
 extern class WinGlobalTextLock{
     b8 valid()const;
-    PlatformStringView view(in usize count)const;
-    u32 character(in usize index)const;
+    PlatformStringView view(const usize count)const;
+    u32 character(const usize index)const;
     b8 unlock();
 };
 
@@ -102,41 +102,41 @@ extern const i32 s_WinOpaque;
 extern const u32 s_WinInvalidMemory;
 
 [cpp_name("::SetTextColor")]
-extern u32 WinSetTextColor(in WinDcHandle dc, in u32 color);
+extern u32 WinSetTextColor(const WinDcHandle dc, const u32 color);
 
 [cpp_name("::GetTextColor")]
-extern u32 WinTextColor(in WinDcHandle dc);
+extern u32 WinTextColor(const WinDcHandle dc);
 
 [cpp_name("::GetBkMode")]
-extern i32 WinBackgroundMode(in WinDcHandle dc);
+extern i32 WinBackgroundMode(const WinDcHandle dc);
 
 [cpp_name("::SetBkMode")]
-extern i32 WinSetBackgroundMode(in WinDcHandle dc, in i32 mode);
+extern i32 WinSetBackgroundMode(const WinDcHandle dc, const i32 mode);
 
 [cpp_name("::GetPixel")]
-extern u32 WinPixel(in WinDcHandle dc, in i32 x, in i32 y);
+extern u32 WinPixel(const WinDcHandle dc, const i32 x, const i32 y);
 
 [cpp_name("RGB")]
-extern u32 WinRgb(in u8 red, in u8 green, in u8 blue);
+extern u32 WinRgb(const u8 red, const u8 green, const u8 blue);
 
 [cpp_name("::GlobalSize")]
-extern usize WinGlobalSize(in WinGlobalHandle handle);
+extern usize WinGlobalSize(const WinGlobalHandle handle);
 
 [cpp_name("::GlobalFlags")]
-extern u32 WinGlobalFlags(in WinGlobalHandle handle);
+extern u32 WinGlobalFlags(const WinGlobalHandle handle);
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::LogString")]
 extern class WinLogString;
 
 [cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::NativeText")]
-extern WinLogString NativeLogText(mut HeapStorage storage, in PlatformStringView text);
+extern WinLogString NativeLogText(mut HeapStorage storage, const PlatformStringView text);
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::MessageItem")]
 extern class WinLogRow;
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::MessageDeque")]
 extern class WinMessageDeque{
-    void emplace_back(in WinLogString text, in LogType kind);
+    void emplace_back(const WinLogString text, const LogType kind);
 };
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::ClipboardText")]
@@ -149,16 +149,16 @@ extern class WinClipboardText{
 extern class WinClipboardFailure;
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::ClipboardByteCount")]
-extern Expected<usize, ErrorCode> WinClipboardBytes(in usize textCharacters);
+extern Expected<usize, ErrorCode> WinClipboardBytes(const usize textCharacters);
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::BuildClipboardText")]
-extern Expected<WinClipboardText, WinClipboardFailure> WinBuildClipboardText(in WinMessageDeque messages);
+extern Expected<WinClipboardText, WinClipboardFailure> WinBuildClipboardText(const WinMessageDeque messages);
 
 [cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::Draw")]
-extern void WinDrawLogRow(mut WinDrawItem item, in WinLogRow row);
+extern void WinDrawLogRow(mut WinDrawItem item, const WinLogRow row);
 
 [cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::Measure")]
-extern void WinMeasureLogRow(in WinWindowHandle parent, in WinWindowHandle child, in WinLogRow row, mut WinMeasureItem item);
+extern void WinMeasureLogRow(const WinWindowHandle parent, const WinWindowHandle child, const WinLogRow row, mut WinMeasureItem item);
 
 [cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::s_FontHeight")]
 extern const u32 s_WinLogFontHeight;

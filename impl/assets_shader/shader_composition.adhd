@@ -27,10 +27,10 @@ class ShaderHotReloadProgrammaticEntry{
 
 
 b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
-    in Path sourcePath,
-    in Optional<ShaderProgrammaticInstantiation> programmaticInst,
-    in Directories directories,
-    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    const Path sourcePath,
+    const Optional<ShaderProgrammaticInstantiation> programmaticInst,
+    const Directories directories,
+    const Span<ShaderInterfaceDispatchTable> allDispatchTables,
     mut ShaderSourceFileCache cache,
     mut Vector<Dependencies> outDependencies,
     mut Vector<ShaderInterfaceDispatchTable> outMatchedTables
@@ -43,7 +43,7 @@ b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
     Vector<Path> pendingRoots;
     AppendOwnedPath(pendingRoots, sourcePath);
     if(programmaticInst.has_value()){
-        for(in String extraMod : programmaticInst.value().extraModulePaths){
+        for(const String extraMod : programmaticInst.value().extraModulePaths){
             if(!extraMod.empty())
                 AppendOwnedPath(pendingRoots, Path(StringView(extraMod)));
         }
@@ -60,19 +60,19 @@ b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
         if(!GatherShaderSourceDependenciesAndDispatchesCached(rootPath, directories, cache, localDeps, localDispatches))
             return false;
 
-        for(in Path dep : localDeps){
+        for(const Path dep : localDeps){
             const String depKey = NativePathComparisonKey(dep);
             if(seenDeps.insert(depKey).second)
                 AppendOwnedPath(outDependencies, dep);
         }
 
-        for(in String ifaceName : localDispatches){
+        for(const String ifaceName : localDispatches){
             if(!seenInterfaces.insert(ifaceName).second)
                 continue;
-            for(in ShaderInterfaceDispatchTable table : allDispatchTables){
+            for(const ShaderInterfaceDispatchTable table : allDispatchTables){
                 if(table.interfaceName == ifaceName){
                     outMatchedTables.push_back(table);
-                    for(in ShaderInterfaceDispatchEntry entry : table.entries){
+                    for(const ShaderInterfaceDispatchEntry entry : table.entries){
                         if(!entry.sourcePath.empty())
                             AppendOwnedPath(pendingRoots, Path(StringView(entry.sourcePath)));
                     }
@@ -85,10 +85,10 @@ b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
 }
 
 Expected<u64> ComputeShaderCompositionTopologyHash(
-    in Span<ShaderInterfaceDispatchTable> tables,
-    in Optional<ShaderProgrammaticInstantiation> programmaticInst,
-    in b8 emitOnlyProgrammatic,
-    in ShaderChecksumRoots roots
+    const Span<ShaderInterfaceDispatchTable> tables,
+    const Optional<ShaderProgrammaticInstantiation> programmaticInst,
+    const b8 emitOnlyProgrammatic,
+    const ShaderChecksumRoots roots
 ){
     u64 hash = s_Fnv64OffsetBasis;
     Fnv64AppendValue(hash, cast<u32>(1u));
@@ -99,24 +99,24 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
 
     Vector<ShaderInterfaceDispatchTable> sortedTables;
     sortedTables.reserve(tables.size());
-    for(in ShaderInterfaceDispatchTable table : tables)
+    for(const ShaderInterfaceDispatchTable table : tables)
         sortedTables.push_back(table);
-    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](in ShaderInterfaceDispatchTable lhs, in ShaderInterfaceDispatchTable rhs) -> b8{
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{
         return lhs.interfaceName < rhs.interfaceName;
     });
 
     ShaderSourceFingerprint fingerprint;
     Fnv64AppendValue(hash, sortedTables.size());
-    for(in ShaderInterfaceDispatchTable table : sortedTables){
+    for(const ShaderInterfaceDispatchTable table : sortedTables){
         fingerprint.appendChecksumLine(StringView(table.interfaceName), hash);
         Vector<ShaderInterfaceDispatchEntry> sortedEntries = table.entries;
-        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](in ShaderInterfaceDispatchEntry lhs, in ShaderInterfaceDispatchEntry rhs) -> b8{
+        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](const ShaderInterfaceDispatchEntry lhs, const ShaderInterfaceDispatchEntry rhs) -> b8{
             if(lhs.dispatchId != rhs.dispatchId)
                 return lhs.dispatchId < rhs.dispatchId;
             return lhs.className < rhs.className;
         });
         Fnv64AppendValue(hash, sortedEntries.size());
-        for(in ShaderInterfaceDispatchEntry entry : sortedEntries){
+        for(const ShaderInterfaceDispatchEntry entry : sortedEntries){
             Fnv64AppendValue(hash, entry.dispatchId);
             fingerprint.appendChecksumLine(StringView(entry.className), hash);
             if(entry.sourcePath.empty()){
@@ -133,15 +133,15 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
 
     if(programmaticInst.has_value()){
         Fnv64AppendValue(hash, cast<u8>(1u));
-        in ShaderProgrammaticInstantiation inst = programmaticInst.value();
+        const ShaderProgrammaticInstantiation inst = programmaticInst.value();
         fingerprint.appendChecksumLine(StringView(inst.targetName), hash);
         fingerprint.appendChecksumLine(StringView(inst.shaderCustomName), hash);
         Fnv64AppendValue(hash, inst.templateArgs.size());
-        for(in String arg : inst.templateArgs)
+        for(const String arg : inst.templateArgs)
             fingerprint.appendChecksumLine(StringView(arg), hash);
         Vector<String> canonicalModules;
         canonicalModules.reserve(inst.extraModulePaths.size());
-        for(in String modPath : inst.extraModulePaths){
+        for(const String modPath : inst.extraModulePaths){
             if(modPath.empty()){
                 canonicalModules.push_back(String(""));
                 continue;
@@ -151,9 +151,9 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
                 return MakeUnexpected(Failure());
             canonicalModules.push_back(canonical.value());
         }
-        SortSequence<String>(canonicalModules, lambda[](in String lhs, in String rhs) -> b8{ return lhs < rhs; });
+        SortSequence<String>(canonicalModules, lambda[](const String lhs, const String rhs) -> b8{ return lhs < rhs; });
         Fnv64AppendValue(hash, canonicalModules.size());
-        for(in String modText : canonicalModules)
+        for(const String modText : canonicalModules)
             fingerprint.appendChecksumLine(StringView(modText), hash);
     }
     else{
@@ -164,9 +164,9 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
 }
 
 b8 WriteShaderCompositionManifest(
-    in Path manifestPath,
-    in Span<ShaderInterfaceDispatchTable> dispatchTables,
-    in Span<ShaderHotReloadProgrammaticEntry> programmaticShaders
+    const Path manifestPath,
+    const Span<ShaderInterfaceDispatchTable> dispatchTables,
+    const Span<ShaderHotReloadProgrammaticEntry> programmaticShaders
 ){
     Vector<u8> encoded;
     AppendU32LittleEndian(encoded, s_ShaderCompositionManifestMagic);
@@ -174,20 +174,20 @@ b8 WriteShaderCompositionManifest(
 
     Vector<ShaderInterfaceDispatchTable> sortedTables;
     sortedTables.reserve(dispatchTables.size());
-    for(in ShaderInterfaceDispatchTable table : dispatchTables)
+    for(const ShaderInterfaceDispatchTable table : dispatchTables)
         sortedTables.push_back(table);
-    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](in ShaderInterfaceDispatchTable lhs, in ShaderInterfaceDispatchTable rhs) -> b8{
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{
         return lhs.interfaceName < rhs.interfaceName;
     });
 
     if(sortedTables.size() > cast<usize>(u32.max))
         return false;
     AppendU32LittleEndian(encoded, cast<u32>(sortedTables.size()));
-    for(in ShaderInterfaceDispatchTable table : sortedTables){
+    for(const ShaderInterfaceDispatchTable table : sortedTables){
         if(!AppendString(encoded, StringView(table.interfaceName)))
             return false;
         Vector<ShaderInterfaceDispatchEntry> sortedEntries = table.entries;
-        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](in ShaderInterfaceDispatchEntry lhs, in ShaderInterfaceDispatchEntry rhs) -> b8{
+        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](const ShaderInterfaceDispatchEntry lhs, const ShaderInterfaceDispatchEntry rhs) -> b8{
             if(lhs.dispatchId != rhs.dispatchId)
                 return lhs.dispatchId < rhs.dispatchId;
             return lhs.className < rhs.className;
@@ -195,7 +195,7 @@ b8 WriteShaderCompositionManifest(
         if(sortedEntries.size() > cast<usize>(u32.max))
             return false;
         AppendU32LittleEndian(encoded, cast<u32>(sortedEntries.size()));
-        for(in ShaderInterfaceDispatchEntry entry : sortedEntries){
+        for(const ShaderInterfaceDispatchEntry entry : sortedEntries){
             AppendU32LittleEndian(encoded, entry.dispatchId);
             if(!AppendString(encoded, StringView(entry.className)) || !AppendString(encoded, StringView(entry.sourcePath)))
                 return false;
@@ -204,11 +204,11 @@ b8 WriteShaderCompositionManifest(
 
     Vector<ShaderHotReloadProgrammaticEntry> sortedShaders;
     sortedShaders.reserve(programmaticShaders.size());
-    for(in ShaderHotReloadProgrammaticEntry item : programmaticShaders){
+    for(const ShaderHotReloadProgrammaticEntry item : programmaticShaders){
         if(!item.instantiation.templateArgs.empty())
             sortedShaders.push_back(item);
     }
-    SortSequence<ShaderHotReloadProgrammaticEntry>(sortedShaders, lambda[](in ShaderHotReloadProgrammaticEntry lhs, in ShaderHotReloadProgrammaticEntry rhs) -> b8{
+    SortSequence<ShaderHotReloadProgrammaticEntry>(sortedShaders, lambda[](const ShaderHotReloadProgrammaticEntry lhs, const ShaderHotReloadProgrammaticEntry rhs) -> b8{
         if(lhs.shaderName != rhs.shaderName)
             return lhs.shaderName < rhs.shaderName;
         return cast<u8>(lhs.stage) < cast<u8>(rhs.stage);
@@ -217,7 +217,7 @@ b8 WriteShaderCompositionManifest(
     if(sortedShaders.size() > cast<usize>(u32.max))
         return false;
     AppendU32LittleEndian(encoded, cast<u32>(sortedShaders.size()));
-    for(in ShaderHotReloadProgrammaticEntry item : sortedShaders){
+    for(const ShaderHotReloadProgrammaticEntry item : sortedShaders){
         if(
             !AppendString(encoded, StringView(item.shaderName))
             || !AppendString(encoded, StringView(item.sourcePath))
@@ -230,7 +230,7 @@ b8 WriteShaderCompositionManifest(
         if(item.instantiation.templateArgs.size() > cast<usize>(u32.max))
             return false;
         AppendU32LittleEndian(encoded, cast<u32>(item.instantiation.templateArgs.size()));
-        for(in String arg : item.instantiation.templateArgs){
+        for(const String arg : item.instantiation.templateArgs){
             if(!AppendString(encoded, StringView(arg)))
                 return false;
         }
@@ -238,7 +238,7 @@ b8 WriteShaderCompositionManifest(
         if(item.instantiation.extraModulePaths.size() > cast<usize>(u32.max))
             return false;
         AppendU32LittleEndian(encoded, cast<u32>(item.instantiation.extraModulePaths.size()));
-        for(in String modPath : item.instantiation.extraModulePaths){
+        for(const String modPath : item.instantiation.extraModulePaths){
             if(!AppendString(encoded, StringView(modPath)))
                 return false;
         }
@@ -246,7 +246,7 @@ b8 WriteShaderCompositionManifest(
         if(item.optionalVariantDefines.size() > cast<usize>(u32.max))
             return false;
         AppendU32LittleEndian(encoded, cast<u32>(item.optionalVariantDefines.size()));
-        for(in ShaderOwnedMacroDefinition optDef : item.optionalVariantDefines){
+        for(const ShaderOwnedMacroDefinition optDef : item.optionalVariantDefines){
             if(!AppendString(encoded, StringView(optDef.name)) || !AppendString(encoded, StringView(optDef.value)))
                 return false;
         }
@@ -260,7 +260,7 @@ b8 WriteShaderCompositionManifest(
 }
 
 b8 LoadShaderCompositionManifest(
-    in Path manifestPath,
+    const Path manifestPath,
     mut Vector<ShaderInterfaceDispatchTable> outDispatchTables,
     mut Vector<ShaderHotReloadProgrammaticEntry> outProgrammaticShaders
 ){

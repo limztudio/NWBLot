@@ -16,11 +16,11 @@
 
 
 b8 VerifyWave4CInstancePatchBuffer(
-    in Span<f32x4> buf,
-    in TransformComponent xf0,
-    in TransformComponent xf1,
-    in Span<u32> entIds,
-    in u32 passIdx
+    const Span<f32x4> buf,
+    const TransformComponent xf0,
+    const TransformComponent xf1,
+    const Span<u32> entIds,
+    const u32 passIdx
 ){
     for(u32 idx = 0u; idx < 2u; ++idx){
         TransformComponent expectedXf = xf0;
@@ -59,29 +59,29 @@ b8 VerifyWave4CInstancePatchBuffer(
 }
 
 b8 ExecuteSmokeDualBufferBatchPatch(
-    in GpuPhysicalQueueId graphicsQueue,
-    in Name slotAName,
-    in Name slotBName,
-    in Name resAName,
-    in StringView resALabel,
-    in Name upAName,
-    in StringView upALabel,
-    in Name resBName,
-    in StringView resBLabel,
-    in Name upBName,
-    in StringView upBLabel,
-    in Name batchName,
-    in Span<u32> initWordsA,
-    in Span<u32> initWordsB,
-    in Span<u32> entityIdSpan,
-    in u32 strideA,
-    in u32 baseOffsetA,
-    in GpuTaskGraphInstanceTransformPatchLayout layoutA,
-    in u32 strideB,
-    in u32 baseOffsetB,
-    in GpuTaskGraphInstanceTransformPatchLayout layoutB,
-    in b8 allowMergeAcrossConsumerFrontier,
-    in StringView errPrefix,
+    const GpuPhysicalQueueId graphicsQueue,
+    const Name slotAName,
+    const Name slotBName,
+    const Name resAName,
+    const StringView resALabel,
+    const Name upAName,
+    const StringView upALabel,
+    const Name resBName,
+    const StringView resBLabel,
+    const Name upBName,
+    const StringView upBLabel,
+    const Name batchName,
+    const Span<u32> initWordsA,
+    const Span<u32> initWordsB,
+    const Span<u32> entityIdSpan,
+    const u32 strideA,
+    const u32 baseOffsetA,
+    const GpuTaskGraphInstanceTransformPatchLayout layoutA,
+    const u32 strideB,
+    const u32 baseOffsetB,
+    const GpuTaskGraphInstanceTransformPatchLayout layoutB,
+    const b8 allowMergeAcrossConsumerFrontier,
+    const StringView errPrefix,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
@@ -100,20 +100,20 @@ b8 ExecuteSmokeDualBufferBatchPatch(
         && readbackB.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_b"))
         && physSys.prepareInstanceTransformPatches();
     if(ok){
-        in BufferHandle bufA = slotA.buffer();
-        in BufferHandle bufB = slotB.buffer();
-        in BufferHandle rbBufA = readbackA.stagingBuffer();
-        in BufferHandle rbBufB = readbackB.stagingBuffer();
+        const borrow BufferHandle bufA = slotA.buffer();
+        const borrow BufferHandle bufB = slotB.buffer();
+        const borrow BufferHandle rbBufA = readbackA.stagingBuffer();
+        const borrow BufferHandle rbBufB = readbackB.stagingBuffer();
         const GpuBuffer<f32x4> gpuBufA = slotA.handle();
         const GpuBuffer<f32x4> gpuBufB = slotB.handle();
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[
-                mut physSys, in entityIdSpan, in initWordsA, in initWordsB,
-                in bufA, in bufB, in rbBufA, in rbBufB, in gpuBufA, in gpuBufB,
-                in resAName, in resALabel, in upAName, in upALabel,
-                in resBName, in resBLabel, in upBName, in upBLabel,
-                in batchName, in strideA, in baseOffsetA, in layoutA,
-                in strideB, in baseOffsetB, in layoutB, in allowMergeAcrossConsumerFrontier
+                mut physSys, const entityIdSpan, const initWordsA, const initWordsB,
+                const bufA, const bufB, const rbBufA, const rbBufB, const gpuBufA, const gpuBufB,
+                const resAName, const resALabel, const upAName, const upALabel,
+                const resBName, const resBLabel, const upBName, const upBLabel,
+                const batchName, const strideA, const baseOffsetA, const layoutA,
+                const strideB, const baseOffsetB, const layoutB, const allowMergeAcrossConsumerFrontier
             ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 GpuGraphResourceId resA;
                 GpuGraphResourceId resB;
@@ -210,7 +210,7 @@ b8 ExecuteSmokeDualBufferBatchPatch(
 
 b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     mut ProjectRuntimeContext context,
-    in ActiveSceneSubsystemsRef activeSubsystems
+    const ActiveSceneSubsystemsRef activeSubsystems
 ){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
@@ -412,12 +412,12 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                     sbOk = false;
                 }
                 else{
-                    in BufferHandle srcPosBuf = r2.value().runtimeMesh.buffers.positionBuffer;
-                    in BufferHandle srcBoundsBuf = r2.value().runtimeMesh.localBoundsBuffer;
-                    in BufferHandle dstPosBuf = posRb.stagingBuffer();
-                    in BufferHandle dstBoundsBuf = boundsRb.stagingBuffer();
+                    const borrow BufferHandle srcPosBuf = r2.value().runtimeMesh.buffers.positionBuffer;
+                    const borrow BufferHandle srcBoundsBuf = r2.value().runtimeMesh.localBoundsBuffer;
+                    const borrow BufferHandle dstPosBuf = posRb.stagingBuffer();
+                    const borrow BufferHandle dstBoundsBuf = boundsRb.stagingBuffer();
                     const auto rbToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-                        lambda[in srcPosBuf, in srcBoundsBuf, in dstPosBuf, in dstBoundsBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                        lambda[const srcPosBuf, const srcBoundsBuf, const dstPosBuf, const dstBoundsBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                             GpuGraphResourceDesc posSrcDesc;
                             posSrcDesc.setIdentity(srcPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Pos Src")
                                 .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcPosBuf.deref().getCreationDescription().queueSharing);
@@ -552,7 +552,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
         if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "SoftBodyGpuToGpu"))
             return false;
         world.view<PhysicsWorldConfigComponent>().each(
-            lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            lambda[](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.dirty = true;
             });
@@ -628,7 +628,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
             }
         }
         if(sbGpuOk){
-            in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            const SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
             if(Abs(sbComp.softBody.particles[8u].position.y - 3.0f) >= 1.0e-5f){
                 error("PhysicsStressSmoke: SoftBodyGpuToGpu expected zero CPU readback before sync (y={})", sbComp.softBody.particles[8u].position.y);
                 sbGpuOk = false;
@@ -650,10 +650,10 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                     sbGpuOk = false;
                 }
                 else{
-                    in BufferHandle srcPosBuf = rMesh.value().runtimeMesh.buffers.positionBuffer;
-                    in BufferHandle dstPosBuf = posRb.stagingBuffer();
+                    const borrow BufferHandle srcPosBuf = rMesh.value().runtimeMesh.buffers.positionBuffer;
+                    const borrow BufferHandle dstPosBuf = posRb.stagingBuffer();
                     const auto rbToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-                        lambda[in srcPosBuf, in dstPosBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                        lambda[const srcPosBuf, const dstPosBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                             GpuGraphResourceDesc posSrcDesc;
                             posSrcDesc.setIdentity(srcPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB G2G Pos Src")
                                 .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcPosBuf.deref().getCreationDescription().queueSharing);
@@ -699,7 +699,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                 sbGpuOk = false;
             }
             else{
-                in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+                const SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
                 for(usize pi = 0u; pi < 9u; ++pi){
                     const VectorSingle cpuP(sbComp.softBody.particles[pi].position);
                     const VectorSingle gpuP(readPositions[pi].x, readPositions[pi].y, readPositions[pi].z, 0.0f);
@@ -741,7 +741,7 @@ b8 RunGpuParityWave5And6Subtest(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
     mut ProjectRuntimeContext context,
-    in ActiveSceneSubsystemsRef activeSubsystems
+    const ActiveSceneSubsystemsRef activeSubsystems
 ){
     {
         PhysicsWorld qWorld;
@@ -773,7 +773,7 @@ b8 RunGpuParityWave5And6Subtest(
             error("PhysicsStressSmoke: Wave5 mesh raycast failed");
             return false;
         }
-        in GpuPhysicsSpatialQueryResult mr = rayResults[0u];
+        const GpuPhysicsSpatialQueryResult mr = rayResults[0u];
         const f32 barySum = mr.hitBary.x + mr.hitBary.y + mr.hitBary.z;
         if(
             mr.hitIds.w == 0u

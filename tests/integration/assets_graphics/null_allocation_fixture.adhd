@@ -13,7 +13,7 @@
 [cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::NullAllocation")]
 extern class NullAllocation;
 [cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::RegisterBucket")]
-extern b8 RegisterTestCookBucket<Bucket>(mut CookEntryRegistry registry, in Name type);
+extern b8 RegisterTestCookBucket<Bucket>(mut CookEntryRegistry registry, const Name type);
 
 type NullAllocatedCodec = NameProbeCodec<NullAllocatedAsset>;
 
@@ -36,7 +36,7 @@ class ConstructorMarker{
 [asset("tests/metadata_registry/null_allocation")]
 class NullAllocatedAsset : NullAllocation{
     private ConstructorMarker m_marker;
-    public b8 loadBinary(in Span<u8> bytes){
+    public b8 loadBinary(const Span<u8> bytes){
         TestProcessValue<NullAllocationState>().loaded = true;
         return true;
     }
@@ -45,8 +45,8 @@ class NullAllocatedAsset : NullAllocation{
 class NullAllocatedBucket : ICookEntryBucket, NullAllocation{
     public NullAllocatedBucket(mut GlobalAllocator storage){}
     public usize size()const override{ return 0u; }
-    public b8 parseDocument(in GlobalPath root, in StringView virtualRoot, in GlobalPath path, in MetascriptDocument document, mut CookEntryParseContext context)override{ return false; }
-    public b8 parseValue(in Name path, in GlobalPath file, in MetascriptValue value, mut CookEntryParseContext context)override{ return false; }
+    public b8 parseDocument(const GlobalPath root, const StringView virtualRoot, const GlobalPath path, const MetascriptDocument document, mut CookEntryParseContext context)override{ return false; }
+    public b8 parseValue(const Name path, const GlobalPath file, const MetascriptValue value, mut CookEntryParseContext context)override{ return false; }
     public b8 writeCookedAssets(mut CookEntryWriteContext context)override{ return false; }
 }
 
@@ -54,7 +54,7 @@ class NullAllocatedBucket : ICookEntryBucket, NullAllocation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SerializeNullAllocatedAsset(in NullAllocatedAsset asset, mut Vector<u8> bytes){ return false; }
+b8 SerializeNullAllocatedAsset(const NullAllocatedAsset asset, mut Vector<u8> bytes){ return false; }
 
 registration AssetCodecSerialize(NullAllocatedAssetCodec, NullAllocatedAsset, SerializeNullAllocatedAsset);
 

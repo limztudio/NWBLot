@@ -21,7 +21,7 @@ class TransparentCsgIntervalGraphSnapshot{
     public usize materialTypedByteCount = 0u;
     public b8 captured = false;
 
-    public void capture(in MaterialPassDrawItemsView items, in CsgFrameGpuDataView frame, in usize instances, in usize materialBytes){
+    public void capture(const MaterialPassDrawItemsView items, const CsgFrameGpuDataView frame, const usize instances, const usize materialBytes){
         AssignVector(this.m_drawItems.meshDrawItems, items.meshDrawItems);
         AssignVector(this.m_drawItems.indexedDrawItems, items.indexedDrawItems);
         AssignVector(this.m_drawItems.computeDrawItems, items.computeDrawItems);
@@ -50,7 +50,7 @@ class TransparentCsgComputeIntervalSnapshot{
     public b8 receiverSurfaceDrawResourcesReady = false;
     public b8 captured = false;
 
-    public void capture(in CsgFrameGpuDataView frame, in usize instances, in usize materialBytes, in b8 hasReceiverDraws, in b8 receiverDrawsReady){
+    public void capture(const CsgFrameGpuDataView frame, const usize instances, const usize materialBytes, const b8 hasReceiverDraws, const b8 receiverDrawsReady){
         AssignVector(this.frameData.receiverRanges, frame.receiverRanges);
         AssignVector(this.frameData.cutters, frame.cutters);
         this.frameData.workRegion = frame.workRegion;
@@ -118,13 +118,13 @@ class TransparentCsgIntervalRecordInputs{
 }
 
 b8 EvaluateTransparentCsgIntervalReadiness(
-    in b8 csgFrameBuffersUploaded,
-    in b8 hasFramebuffer,
-    in b8 hasReceiverSurfaceDrawItems,
-    in b8 hasCsgFrameWork,
-    in b8 drawBuffersReady,
-    in b8 csgResourcesReady,
-    in b8 receiverSurfaceDrawResourcesReady
+    const b8 csgFrameBuffersUploaded,
+    const b8 hasFramebuffer,
+    const b8 hasReceiverSurfaceDrawItems,
+    const b8 hasCsgFrameWork,
+    const b8 drawBuffersReady,
+    const b8 csgResourcesReady,
+    const b8 receiverSurfaceDrawResourcesReady
 ){
     return csgFrameBuffersUploaded
         && hasFramebuffer

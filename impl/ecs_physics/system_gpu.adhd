@@ -9,14 +9,14 @@
 
 
 Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
-    in Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
-    in Span<u32> packedEntityIds,
-    in Span<u32> entityIdOffsets,
-    in Span<u32> entityIdCounts,
-    in Name batchIdentityPrefix,
-    in GpuTaskId dependency,
-    in b8 mergeWithPrevious,
-    in b8 allowMergeAcrossConsumerFrontier,
+    const Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
+    const Span<u32> packedEntityIds,
+    const Span<u32> entityIdOffsets,
+    const Span<u32> entityIdCounts,
+    const Name batchIdentityPrefix,
+    const GpuTaskId dependency,
+    const b8 mergeWithPrevious,
+    const b8 allowMergeAcrossConsumerFrontier,
     mut GpuTaskGraph graph
 ){
     if(!this.m_hasActiveInstanceTransformPatches || requests.empty() || packedEntityIds.empty())
@@ -41,7 +41,7 @@ Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
     this.m_syncScratch.exportUniqueBindCountsScratch.reserve(requests.size());
 
     for(usize ri = 0u; ri < requests.size(); ++ri){
-        in GpuTaskGraphInstanceTransformPatchRequest req = requests[ri];
+        const GpuTaskGraphInstanceTransformPatchRequest req = requests[ri];
         const u32 idOff = entityIdOffsets[ri];
         const u32 idCnt = entityIdCounts[ri];
         if(idCnt == 0u)
@@ -127,7 +127,7 @@ Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
     return Expected<GpuTaskId>(outTaskId);
 }
 
-void PhysicsSystem::processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents){
+void PhysicsSystem::processGpuResidentStepEvents(const f32 stepDt, const b8 preserveExistingMoveEvents, const b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents){
     outPopulatedMoveEvents = false;
     this.m_physicsWorld.m_inStep = true;
     if(!preserveExistingMoveEvents)
@@ -166,7 +166,7 @@ void PhysicsSystem::processGpuResidentStepEvents(in f32 stepDt, in b8 preserveEx
     this.m_syncScratch.gpuStepFallbackShapeBsScratch.clear();
     this.m_syncScratch.gpuStepSeenFallbackPairsScratch.clear();
     for(usize ei = 0u; ei < this.m_gpuResidentEventsScratch.size(); ++ei){
-        in GpuPhysicsEvent ev = this.m_gpuResidentEventsScratch[ei];
+        const GpuPhysicsEvent ev = this.m_gpuResidentEventsScratch[ei];
         const u32 evType = ev.header.x;
         if(evType == s_GpuEventFluidSplash){
             const u32 bodyId = ResolvePhysicsGpuResidentBodyId(slotToBodyId, ev.header.y);
@@ -213,11 +213,11 @@ void PhysicsSystem::processGpuResidentStepEvents(in f32 stepDt, in b8 preserveEx
         this.m_syncScratch.seenFluidIdsThisStep.clear();
         this.m_syncScratch.ecsFluidSplashScratch.clear();
         for(usize fi = 0u; fi < gpuFluidCount; ++fi){
-            in FluidVolume fl = this.m_environmentScratch.fluids[fi];
+            const FluidVolume fl = this.m_environmentScratch.fluids[fi];
             const EntityID fEnt = this.m_syncScratch.envFluidEntitiesScratch[fi];
             this.m_syncScratch.seenFluidIdsThisStep.insert(fEnt.id);
             this.m_syncScratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
-            in Vector<FluidCandidateSample> samples = this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi];
+            const Vector<FluidCandidateSample> samples = this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi];
             ReconcileFluidImmersionRecords(
                 fl,
                 fl.normalizedSurfaceNormal(),
@@ -258,10 +258,10 @@ void PhysicsSystem::processGpuResidentStepEvents(in f32 stepDt, in b8 preserveEx
             outPopulatedMoveEvents = true;
             if(!preserveExistingMoveEvents)
                 this.m_physicsWorld.m_bodyMoveEvents.clear();
-            in Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
+            const Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
             this.m_physicsWorld.m_bodyMoveEvents.reserve(awakeSims.size());
             for(usize ai = 0u; ai < awakeSims.size(); ++ai){
-                in BodySim sim = awakeSims[ai];
+                const BodySim sim = awakeSims[ai];
                 if(sim.bodyId >= this.m_physicsWorld.m_bodies.size())
                     continue;
                 mut Body body = this.m_physicsWorld.m_bodies[sim.bodyId];
@@ -322,11 +322,11 @@ void PhysicsSystem::pollGpuResidentAsyncBodyMoveEvents(){
             continue;
         if(body.setIndex >= this.m_physicsWorld.m_solverSets.size())
             continue;
-        in SolverSet setRef = this.m_physicsWorld.m_solverSets[body.setIndex];
+        const SolverSet setRef = this.m_physicsWorld.m_solverSets[body.setIndex];
         if(body.localIndex >= setRef.sims.size())
             continue;
-        in BodySim sim = setRef.sims[body.localIndex];
-        in GpuPhysicsBodyOut bo = this.m_gpuAsyncBodyOutScratch[i];
+        const BodySim sim = setRef.sims[body.localIndex];
+        const GpuPhysicsBodyOut bo = this.m_gpuAsyncBodyOutScratch[i];
         const VectorSingle newCenter(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
         const VectorSingle newRot = SafeNormalizeQuat(VectorSingle(bo.rotation));
         const VectorSingle newPos = newCenter - Vector3Rotate(VectorSingle(sim.localCenterMinExtent, 0.0f), newRot);
@@ -343,7 +343,7 @@ void PhysicsSystem::pollGpuResidentAsyncBodyMoveEvents(){
     }
 }
 
-b8 PhysicsSystem::applyExplosion(in ExplosionDef def){
+b8 PhysicsSystem::applyExplosion(const ExplosionDef def){
     const VectorSingle pos = VectorSingle(def.position);
     if(
         !IsValidPositionVec3(pos)

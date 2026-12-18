@@ -18,7 +18,7 @@ class TextureMetadataDiagnosticCase{
     public StringView m_assignment;
     public StringView m_diagnostic;
 
-    public TextureMetadataDiagnosticCase(in StringView assignment, in StringView diagnostic){
+    public TextureMetadataDiagnosticCase(const StringView assignment, const StringView diagnostic){
         this.m_assignment = assignment;
         this.m_diagnostic = diagnostic;
     }
@@ -28,7 +28,7 @@ class ShaderRayQueryMetadataCase{
     public StringView m_fields;
     public b8 m_accepted;
 
-    public ShaderRayQueryMetadataCase(in StringView fields, in b8 accepted){
+    public ShaderRayQueryMetadataCase(const StringView fields, const b8 accepted){
         this.m_fields = fields;
         this.m_accepted = accepted;
     }
@@ -38,7 +38,7 @@ class MipRecordCorruptionCase{
     public usize m_fieldOffset;
     public u32 m_value;
 
-    public MipRecordCorruptionCase(in usize fieldOffset, in u32 value){
+    public MipRecordCorruptionCase(const usize fieldOffset, const u32 value){
         this.m_fieldOffset = fieldOffset;
         this.m_value = value;
     }
@@ -51,7 +51,7 @@ class OverflowLayoutCase{
     public u32 m_depth;
     public StringView m_diagnostic;
 
-    public OverflowLayoutCase(in TextureDimensionEnum dimension, in u32 width, in u32 height, in u32 depth, in StringView diagnostic){
+    public OverflowLayoutCase(const TextureDimensionEnum dimension, const u32 width, const u32 height, const u32 depth, const StringView diagnostic){
         this.m_dimension = dimension;
         this.m_width = width;
         this.m_height = height;
@@ -60,7 +60,7 @@ class OverflowLayoutCase{
     }
 }
 
-b8 TryParseTextureMetadata(in StringView metadata, in StringView caseName, mut TestArena testArena, mut GraphicsScratchArena scratch){
+b8 TryParseTextureMetadata(const StringView metadata, const StringView caseName, mut TestArena testArena, mut GraphicsScratchArena scratch){
     MetaDocument document(testArena.arena);
     if(!document.parse(metadata))
         return false;
@@ -104,7 +104,7 @@ void VerifyAssetsGraphics_ShaderDependenciesTrackContinuedIncludesAndRejectUnpla
     unplannedIncludes.push_back("#define GENERATED_INCLUDE \"tracked.adhd\"\n#include GENERATED_INCLUDE\n");
     unplannedIncludes.push_back("#include_next \"tracked.adhd\"\n");
     unplannedIncludes.push_back("#import \"tracked.adhd\"\n");
-    for(in StringView source : unplannedIncludes){
+    for(const StringView source : unplannedIncludes){
         const ScopedTestTrace trace(source);
         ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, source));
         EXPECT_FALSE(GatherShaderDependencies(sourcePath, includeDirectories, scratch, dependencies));
@@ -192,7 +192,7 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumIncludesOrderedSearchRootsWith
     ASSERT_TRUE(GatherShaderDependencies(sourcePath, secondDirectories, scratch, secondDependencies));
     ASSERT_EQ(firstDependencies.size(), 3u);
     ASSERT_EQ(secondDependencies.size(), firstDependencies.size());
-    for(in GraphicsTestPath dependency : firstDependencies)
+    for(const GraphicsTestPath dependency : firstDependencies)
         EXPECT_TRUE(PathVectorContains(secondDependencies, dependency));
 
     const Expected<u64> firstFileUnion = ComputeSingleAliasShaderDependencyChecksum(firstDependencies, noDirectories, root, "source", scratch);
@@ -331,7 +331,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsRetiredGenericTypeAndStageField()
     retiredNwb.push_back("shader asset;\nasset.stage = \"cs\";\n");
     retiredNwb.push_back("compute_shader asset;\nasset.entry_point = \"main\";\n");
     retiredNwb.push_back("pixel_shader asset;\nasset.entry_point = \"main\";\n");
-    for(in StringView meta : retiredNwb){
+    for(const StringView meta : retiredNwb){
         const ScopedTestTrace trace(meta);
         ASSERT_TRUE(WriteGraphicsFixtureText(retiredMetaPath, meta));
         EXPECT_FALSE(BuildSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot));
@@ -345,7 +345,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsRetiredGenericTypeAndStageField()
     invalidShaders.push_back("[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n");
     invalidShaders.push_back("[shader_opt(\"maximal\")]\nvoid main(){}\n");
 
-    for(in StringView badShader : invalidShaders){
+    for(const StringView badShader : invalidShaders){
         const ScopedTestTrace trace(badShader);
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validShader));
         ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, cookCase.root, testArena));
@@ -379,7 +379,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     cases.push_back(ShaderRayQueryMetadataCase(", shader_mesh_compute_shadow(false)", false));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_mesh_compute_shadow(true)", false));
 
-    for(in ShaderRayQueryMetadataCase testCase : cases){
+    for(const ShaderRayQueryMetadataCase testCase : cases){
         const ScopedTestTrace trace(testCase.m_fields);
         TestAString source = TestAString();
         source.append("[gpu_kernel(1, 1, 1)");
@@ -394,7 +394,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     nonMeshStages.push_back("vertex");
     nonMeshStages.push_back("fragment");
     nonMeshStages.push_back("raygeneration");
-    for(in StringView stage : nonMeshStages){
+    for(const StringView stage : nonMeshStages){
         TestAString source = TestAString();
         source.append("[shader_mesh_compute_shadow(true)]\nclass TestPipe{\n    public void ");
         source.append(stage);
@@ -444,9 +444,9 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
     retiredValues.push_back("0");
     retiredValues.push_back("1");
 
-    for(in StringView transportName : transportNames){
+    for(const StringView transportName : transportNames){
         const ScopedTestTrace traceTransport(transportName);
-        for(in StringView retiredValue : retiredValues){
+        for(const StringView retiredValue : retiredValues){
             const ScopedTestTrace traceRetired(retiredValue);
             ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
             const Expected<ShaderCookEntry> validParsed = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
@@ -514,7 +514,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsDefinesThatCannotRoundTripVariant
     invalidDefinesList.push_back("\"PROJECT_QUALITY\", \"1 \"");
 
     const StringView validSource = "[gpu_kernel(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"1\")]\nvoid main(){}\n";
-    for(in StringView invalidDefineArgs : invalidDefinesList){
+    for(const StringView invalidDefineArgs : invalidDefinesList){
         const ScopedTestTrace traceDefines(invalidDefineArgs);
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
         ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
@@ -679,7 +679,7 @@ void VerifyAssetsGraphics_TextureCodecRejectsPayloadFormatNarrowingWithoutReplac
     invalidFormats.push_back(0xffffff01u);
     invalidFormats.push_back(u32.max);
 
-    for(in u32 payloadFormat : invalidFormats){
+    for(const u32 payloadFormat : invalidFormats){
         const ScopedTestTrace trace(payloadFormat);
         AssetBytes malformed = MakeAssetBytes(testArena);
         CopyAssetBytes(original, malformed);
@@ -743,7 +743,7 @@ void VerifyAssetsGraphics_TextureMipAdmissionRejectsCorruptRecordsAndRetainsExac
     corruptions.push_back(MipRecordCorruptionCase(s_TextureMipOffsetBytesOffset, 1u));
     corruptions.push_back(MipRecordCorruptionCase(s_TextureMipSizeBytesOffset, 48u));
 
-    for(in MipRecordCorruptionCase corruption : corruptions){
+    for(const MipRecordCorruptionCase corruption : corruptions){
         const ScopedTestTrace trace(corruption.m_fieldOffset);
         AssetBytes malformed = MakeAssetBytes(testArena);
         CopyAssetBytes(validBinary, malformed);
@@ -803,7 +803,7 @@ void VerifyAssetsGraphics_TextureCodecRejectsUnsupportedBinaryVersions(){
     versions.push_back(3u);
     versions.push_back(s_TextureVersion + 1u);
 
-    for(in u32 version : versions){
+    for(const u32 version : versions){
         const ScopedTestTrace trace(version);
         ASSERT_TRUE(OverwriteU32InAssetBytes(s_TextureHeaderVersionOffset, version, binary));
         EXPECT_FALSE(CanDeserializeTextureAsset(codec, texture.virtualPath(), binary, testArena));
@@ -938,7 +938,7 @@ void VerifyAssetsGraphics_TextureCookerRejectsOverflowingRawLayoutWithoutRetaini
     layouts.push_back(OverflowLayoutCase(TexturePayloadDimension::Texture3D, 65536u, 65536u, u32.max, "mip byte offsets overflow"));
     layouts.push_back(OverflowLayoutCase(TexturePayloadDimension::Texture3D, 131072u, 131072u, u32.max, "block layout exceeds supported limits"));
 
-    for(in OverflowLayoutCase layout : layouts){
+    for(const OverflowLayoutCase layout : layouts){
         const ScopedTestTrace trace(layout.m_diagnostic);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -1000,7 +1000,7 @@ void VerifyAssetsGraphics_TextureMipDecoderRejectsSrgbAndUnsupportedLdrUploadFor
     formats.push_back(Format::R8_UNORM);
     formats.push_back(Format::RGBA16_FLOAT);
 
-    for(in FormatEnum format : formats)
+    for(const FormatEnum format : formats)
         EXPECT_FALSE(CanDecodeFirstTextureMip(texture, format, decoder, scratch));
     EXPECT_EQ(logger.errorCount(), 6u);
 }
@@ -1033,7 +1033,7 @@ void VerifyAssetsGraphics_TextureCookerRejectsObsoleteAndDerivedMetadata(){
     obsoleteFields.push_back(TextureMetadataDiagnosticCase("asset.height = 5;\n", "unsupported asset field 'height'"));
     obsoleteFields.push_back(TextureMetadataDiagnosticCase("asset.depth = 1;\n", "unsupported asset field 'depth'"));
 
-    for(in TextureMetadataDiagnosticCase field : obsoleteFields){
+    for(const TextureMetadataDiagnosticCase field : obsoleteFields){
         const ScopedTestTrace trace(field.m_assignment);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -1055,7 +1055,7 @@ void VerifyAssetsGraphics_TextureCookerRejectsMissingRequiredRawLayoutDescriptor
     requiredFields.push_back(TextureMetadataDiagnosticCase("asset.alpha_mode = \"embedded_ldr\";\n", "field 'alpha_mode' is required"));
 
     const StringView baseMetadata = s_TextureTestMetadata;
-    for(in TextureMetadataDiagnosticCase field : requiredFields){
+    for(const TextureMetadataDiagnosticCase field : requiredFields){
         const ScopedTestTrace trace(field.m_assignment);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -1093,7 +1093,7 @@ void VerifyAssetsGraphics_TextureCookerRejectsInvalidRawLayoutDescriptorsBeforeR
     invalidLayouts.push_back(TextureMetadataDiagnosticCase("asset.alpha_mode = \"constant_unorm8\"; asset.alpha_constant_unorm8 = -1;", "field 'alpha_constant_unorm8' must be an integer in [0, 254]"));
     invalidLayouts.push_back(TextureMetadataDiagnosticCase("asset.alpha_mode = \"constant_unorm8\"; asset.alpha_constant_unorm8 = 0.5;", "field 'alpha_constant_unorm8' must be an integer in [0, 254]"));
 
-    for(in TextureMetadataDiagnosticCase invalid : invalidLayouts){
+    for(const TextureMetadataDiagnosticCase invalid : invalidLayouts){
         const ScopedTestTrace trace(invalid.m_assignment);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -1170,7 +1170,7 @@ void VerifyAssetsGraphics_UnifiedCpuAndGpuFileCooksWithCppExternInterop(){
     const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "unified_interop_cs.adhd");
     const GraphicsTestPath outputPath = JoinGraphicsPath(root, "unified_interop_cs.spv");
 
-    const StringView sourceText = "[cpp_header(\"<core/graphics/rhi/pipeline_state.h>\"), cpp_name(\"::NWB::Core::BlendFactor::Enum\")]\nextern enum HostBlendFactor : u8{\n    Zero,\n    One\n}\n\n[cpp_header(\"<core/graphics/rhi/shader_param.h>\"), cpp_name(\"::NWB::Core::IndirectArgs\")]\nextern class HostIndirectArgs{\n    public u32 threadGroupCountX;\n    public u32 threadGroupCountY;\n    public u32 threadGroupCountZ;\n}\n\nHostIndirectArgs MakeHostArgs(in HostBlendFactor factor){\n    HostIndirectArgs args;\n    u32 x = 1u;\n    if(factor == HostBlendFactor::One)\n        x = 2u;\n    args.threadGroupCountX = x;\n    args.threadGroupCountY = 1u;\n    args.threadGroupCountZ = 1u;\n    return args;\n}\n\n[gpu_kernel(64)]\nvoid UnifiedInteropKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    if(tid < outWords.size())\n        outWords[tid] = tid + 1u;\n}\n";
+    const StringView sourceText = "[cpp_header(\"<core/graphics/rhi/pipeline_state.h>\"), cpp_name(\"::NWB::Core::BlendFactor::Enum\")]\nextern enum HostBlendFactor : u8{\n    Zero,\n    One\n}\n\n[cpp_header(\"<core/graphics/rhi/shader_param.h>\"), cpp_name(\"::NWB::Core::IndirectArgs\")]\nextern class HostIndirectArgs{\n    public u32 threadGroupCountX;\n    public u32 threadGroupCountY;\n    public u32 threadGroupCountZ;\n}\n\nHostIndirectArgs MakeHostArgs(const HostBlendFactor factor){\n    HostIndirectArgs args;\n    u32 x = 1u;\n    if(factor == HostBlendFactor::One)\n        x = 2u;\n    args.threadGroupCountX = x;\n    args.threadGroupCountY = 1u;\n    args.threadGroupCountZ = 1u;\n    return args;\n}\n\n[gpu_kernel(64)]\nvoid UnifiedInteropKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    if(tid < outWords.size())\n        outWords[tid] = tid + 1u;\n}\n";
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, sourceText));
 
     ShaderCompilerRequest request;

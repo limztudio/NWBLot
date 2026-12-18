@@ -9,13 +9,13 @@
 
 
 NwbHardwareTransparentShadowParams MakeHardwareTransparentShadowParams(
-    in u32 width,
-    in u32 height,
-    in u32 frameIndex,
-    in u32 lightSlot,
-    in u32 sampleIndex,
-    in u32 sampleCount,
-    in u32 receiverFactor
+    const u32 width,
+    const u32 height,
+    const u32 frameIndex,
+    const u32 lightSlot,
+    const u32 sampleIndex,
+    const u32 sampleCount,
+    const u32 receiverFactor
 ){
     NwbHardwareTransparentShadowParams params;
     params.width = width;
@@ -29,11 +29,11 @@ NwbHardwareTransparentShadowParams MakeHardwareTransparentShadowParams(
 }
 
 b8 ValidateHardwareTransparentShadowScratchExtent(
-    in u32 width,
-    in u32 height,
-    in u32 receiverFactor,
-    in u64 wordsPerRay,
-    in u64 overflowArgsWords,
+    const u32 width,
+    const u32 height,
+    const u32 receiverFactor,
+    const u64 wordsPerRay,
+    const u64 overflowArgsWords,
     mut u32 outPixels,
     mut Array<u64, 3u> outSizes
 ){
@@ -52,9 +52,9 @@ b8 ValidateHardwareTransparentShadowScratchExtent(
 }
 
 NwbSwShadowOpaquePrepassParams MakeSwShadowOpaquePrepassParams(
-    in u32 width,
-    in u32 height,
-    in u32 instanceCount
+    const u32 width,
+    const u32 height,
+    const u32 instanceCount
 ){
     NwbSwShadowOpaquePrepassParams params;
     params.width = width;
@@ -64,9 +64,9 @@ NwbSwShadowOpaquePrepassParams MakeSwShadowOpaquePrepassParams(
 }
 
 NwbSwShadowTransparentCoarseParams MakeSwShadowTransparentCoarseParams(
-    in u32 coarseWidth,
-    in u32 coarseHeight,
-    in u32 instanceCount
+    const u32 coarseWidth,
+    const u32 coarseHeight,
+    const u32 instanceCount
 ){
     NwbSwShadowTransparentCoarseParams params;
     params.coarseWidth = coarseWidth;
@@ -76,11 +76,11 @@ NwbSwShadowTransparentCoarseParams MakeSwShadowTransparentCoarseParams(
 }
 
 NwbSwShadowTransparentClassifyParams MakeSwShadowTransparentClassifyParams(
-    in u32 width,
-    in u32 height,
-    in u32 coarseWidth,
-    in u32 coarseHeight,
-    in u32 edgeCapacity
+    const u32 width,
+    const u32 height,
+    const u32 coarseWidth,
+    const u32 coarseHeight,
+    const u32 edgeCapacity
 ){
     NwbSwShadowTransparentClassifyParams params;
     params.width = width;
@@ -92,11 +92,11 @@ NwbSwShadowTransparentClassifyParams MakeSwShadowTransparentClassifyParams(
 }
 
 NwbSwShadowTransparentResolveParams MakeSwShadowTransparentResolveParams(
-    in u32 width,
-    in u32 height,
-    in u32 coarseWidth,
-    in u32 coarseHeight,
-    in u32 instanceCount
+    const u32 width,
+    const u32 height,
+    const u32 coarseWidth,
+    const u32 coarseHeight,
+    const u32 instanceCount
 ){
     NwbSwShadowTransparentResolveParams params;
     params.width = width;
@@ -108,12 +108,12 @@ NwbSwShadowTransparentResolveParams MakeSwShadowTransparentResolveParams(
 }
 
 NwbSwShadowSoftOpaqueParams MakeSwShadowSoftOpaqueParams(
-    in u32 width,
-    in u32 height,
-    in u32 instanceCount,
-    in u32 frameIndex,
-    in u32 softSampleCount,
-    in u32 receiverFactor
+    const u32 width,
+    const u32 height,
+    const u32 instanceCount,
+    const u32 frameIndex,
+    const u32 softSampleCount,
+    const u32 receiverFactor
 ){
     NwbSwShadowSoftOpaqueParams params;
     params.width = width;
@@ -126,11 +126,11 @@ NwbSwShadowSoftOpaqueParams MakeSwShadowSoftOpaqueParams(
 }
 
 NwbShadowGeometryDownsampleParams MakeShadowGeometryDownsampleParams(
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 receiverFactor
+    const u32 width,
+    const u32 height,
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 receiverFactor
 ){
     NwbShadowGeometryDownsampleParams params;
     params.width = width;
@@ -142,12 +142,12 @@ NwbShadowGeometryDownsampleParams MakeShadowGeometryDownsampleParams(
 }
 
 NwbShadowResolveParams MakeShadowTerminalUpsampleParams(
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 lightSlotCount,
-    in u32 receiverFactor
+    const u32 width,
+    const u32 height,
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 lightSlotCount,
+    const u32 receiverFactor
 ){
     NwbShadowResolveParams params;
     params.width = width;
@@ -160,9 +160,9 @@ NwbShadowResolveParams MakeShadowTerminalUpsampleParams(
 }
 
 NwbShadowCombinedWaveletParams MakeShadowCombinedWaveletParams(
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 lightSlotCount
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 lightSlotCount
 ){
     NwbShadowCombinedWaveletParams params;
     params.halfWidth = halfWidth;
@@ -174,11 +174,11 @@ NwbShadowCombinedWaveletParams MakeShadowCombinedWaveletParams(
 }
 
 NwbShadowRqSoftParams MakeShadowRqSoftParams(
-    in u32 width,
-    in u32 height,
-    in u32 frameIndex,
-    in u32 softSampleCount,
-    in u32 receiverFactor
+    const u32 width,
+    const u32 height,
+    const u32 frameIndex,
+    const u32 softSampleCount,
+    const u32 receiverFactor
 ){
     NwbShadowRqSoftParams params;
     params.width = width;
@@ -190,16 +190,16 @@ NwbShadowRqSoftParams MakeShadowRqSoftParams(
 }
 
 NwbShadowResolveParams MakeShadowResolveParams(
-    in u32 receiverFactor,
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 stepWidth,
-    in u32 lightSlotStart,
-    in u32 lightSlotCount,
-    in b8 temporalMomentsValid,
-    in SoftShadowUpsampleFold fold
+    const u32 receiverFactor,
+    const u32 width,
+    const u32 height,
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 stepWidth,
+    const u32 lightSlotStart,
+    const u32 lightSlotCount,
+    const b8 temporalMomentsValid,
+    const SoftShadowUpsampleFold fold
 ){
     NwbShadowResolveParams params;
     params.receiverFactor = receiverFactor;

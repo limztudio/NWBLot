@@ -23,14 +23,14 @@
 #if NWB_RT_CSG_ENABLED
 b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in NwbOpticalTraceConfig config,
-    in u32 contextSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const NwbOpticalTraceConfig config,
+    const u32 contextSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut T visitor,
     mut NwbOpticalTraceResult result
 ){
@@ -97,15 +97,15 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
 
 NwbCausticHit NwbCausticCsgInstanceClosest(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instance,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instance,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
 ){
     NwbCausticHit hit;
     hit.t = maximum;
@@ -127,14 +127,14 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
 
 NwbCausticHit NwbCausticCsgClosestAll(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in NwbCausticHit currentHit
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const NwbCausticHit currentHit
 ){
     NwbCausticHit closest = currentHit;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);

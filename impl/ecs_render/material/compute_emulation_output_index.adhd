@@ -9,16 +9,16 @@
 
 
 class MaterialEmulationBufferIdentity{
-    private Optional<in Buffer> m_buffer;
+    private Optional<const Buffer> m_buffer;
 
     public MaterialEmulationBufferIdentity(){}
-    public MaterialEmulationBufferIdentity(in borrow BufferHandle buffer){
-        this.m_buffer = Optional<in Buffer>(buffer.deref());
+    public MaterialEmulationBufferIdentity(const borrow BufferHandle buffer){
+        this.m_buffer = Optional<const Buffer>(buffer.deref());
     }
     public usize hash()const{
         return HashValue(AddressOf(this.m_buffer.value()));
     }
-    public b8 operator==(in MaterialEmulationBufferIdentity other)const{
+    public b8 operator==(const MaterialEmulationBufferIdentity other)const{
         return SameAddress(this.m_buffer.value(), other.m_buffer.value());
     }
 }
@@ -28,17 +28,17 @@ class MaterialPassEmulationOutputIndex<T> : NoCopy{
     private HashSet<T> m_index;
     private b8 m_promoted = false;
 
-    public b8 contains(in T identity)const{
+    public b8 contains(const T identity)const{
         if(this.m_promoted)
             return this.m_index.contains(identity);
-        for(in T stored : this.m_inline){
+        for(const T stored : this.m_inline){
             if(EqualEmulationOutputIdentity(stored, identity))
                 return true;
         }
         return false;
     }
 
-    public b8 insert(in T identity){
+    public b8 insert(const T identity){
         if(this.m_promoted)
             return this.m_index.insert(identity).second;
         if(this.contains(identity))
@@ -48,7 +48,7 @@ class MaterialPassEmulationOutputIndex<T> : NoCopy{
             return true;
         }
         this.m_index.reserve(s_PromotedInlineIndexCapacity);
-        for(in T stored : this.m_inline)
+        for(const T stored : this.m_inline)
             this.m_index.insert(stored);
         this.m_index.insert(identity);
         this.m_promoted = true;
@@ -60,11 +60,11 @@ class MaterialPassEmulationOutputIndex<T> : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EqualEmulationOutputIdentity(in MaterialEmulationBufferIdentity left, in MaterialEmulationBufferIdentity right){
+b8 EqualEmulationOutputIdentity(const MaterialEmulationBufferIdentity left, const MaterialEmulationBufferIdentity right){
     return left == right;
 }
 
-b8 EqualEmulationOutputIdentity(in u32 left, in u32 right){
+b8 EqualEmulationOutputIdentity(const u32 left, const u32 right){
     return left == right;
 }
 

@@ -14,7 +14,7 @@
 
 class ReflectionResolveHwShadePipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
-    public void compute(in GpuConstant<ReflectionFrameParameters> frameParameters){
+    public void compute(const GpuConstant<ReflectionFrameParameters> frameParameters){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();
         const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);

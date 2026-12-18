@@ -39,7 +39,7 @@ class MeshletRefTotalCounts{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Array<u32, 2u> PackSkinInfluenceJoints(in SkinInfluence4 sourceSkin){
+Array<u32, 2u> PackSkinInfluenceJoints(const SkinInfluence4 sourceSkin){
     Array<u32, 2u> packed;
     for(u32 wordIndex = 0u; wordIndex < s_ShaderSkinnedMeshSkinJointWordCount; ++wordIndex){
         const u32 influenceIndex = wordIndex * 2u;
@@ -48,7 +48,7 @@ Array<u32, 2u> PackSkinInfluenceJoints(in SkinInfluence4 sourceSkin){
     return packed;
 }
 
-Expected<MeshSkinningRestToSkinnedCopyByteCounts> TryResolveMeshSkinningRestToSkinnedCopyByteCounts(in usize positionCount, in usize normalCount, in usize tangentCount){
+Expected<MeshSkinningRestToSkinnedCopyByteCounts> TryResolveMeshSkinningRestToSkinnedCopyByteCounts(const usize positionCount, const usize normalCount, const usize tangentCount){
     if(positionCount == 0u || normalCount == 0u || tangentCount == 0u)
         return MakeUnexpected(Failure());
     const usize positionBytes = positionCount * s_SkinRestPositionElementBytes;
@@ -68,13 +68,13 @@ Expected<MeshSkinningRestToSkinnedCopyByteCounts> TryResolveMeshSkinningRestToSk
 }
 
 Expected<SkinnedRuntimeMeshIdentity> TryResolveSkinnedRuntimeMeshIdentity(
-    in EntityID entity,
-    in RuntimeMeshHandle runtimeMesh,
-    in EntityID instanceEntity,
-    in RuntimeMeshDirtyFlag dirtyFlags,
-    in Name sourceName,
-    in u64 handleValue,
-    in u32 editRevision
+    const EntityID entity,
+    const RuntimeMeshHandle runtimeMesh,
+    const EntityID instanceEntity,
+    const RuntimeMeshDirtyFlag dirtyFlags,
+    const Name sourceName,
+    const u64 handleValue,
+    const u32 editRevision
 ){
     if(!runtimeMesh.valid() || instanceEntity != entity)
         return MakeUnexpected(Failure());
@@ -89,11 +89,11 @@ Expected<SkinnedRuntimeMeshIdentity> TryResolveSkinnedRuntimeMeshIdentity(
     return outIdentity;
 }
 
-b8 CanBuildMeshSkinningInfluences(in u32 skeletonJointCount, in usize skinSize){
+b8 CanBuildMeshSkinningInfluences(const u32 skeletonJointCount, const usize skinSize){
     return skeletonJointCount > 0u && skeletonJointCount <= cast<u32>(u16.max) + 1u && skinSize <= cast<usize>(u32.max);
 }
 
-b8 CanResolveGpuJointPalette(in b8 hasActiveSkin, in usize payloadSkinInfluenceCount, in usize instanceSkinSize, in usize jointCount, in usize payloadJointMatrixCount){
+b8 CanResolveGpuJointPalette(const b8 hasActiveSkin, const usize payloadSkinInfluenceCount, const usize instanceSkinSize, const usize jointCount, const usize payloadJointMatrixCount){
     return
         hasActiveSkin
         && payloadSkinInfluenceCount == instanceSkinSize
@@ -104,21 +104,21 @@ b8 CanResolveGpuJointPalette(in b8 hasActiveSkin, in usize payloadSkinInfluenceC
 }
 
 b8 HasCompleteSplitMeshSkinningPayload(
-    in usize restPositionCount,
-    in usize restNormalCount,
-    in usize restTangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize skinCount,
-    in usize meshletCount,
-    in usize meshletBoundsCount,
-    in usize meshletPositionRefDeltaCount,
-    in usize meshletAttributeRefDeltaCount,
-    in usize meshletLocalVertexRefCount,
-    in usize meshletPrimitiveIndexCount,
-    in u32 meshletPositionRefCount,
-    in u32 meshletAttributeRefCount,
-    in usize attributeSkinCount
+    const usize restPositionCount,
+    const usize restNormalCount,
+    const usize restTangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize skinCount,
+    const usize meshletCount,
+    const usize meshletBoundsCount,
+    const usize meshletPositionRefDeltaCount,
+    const usize meshletAttributeRefDeltaCount,
+    const usize meshletLocalVertexRefCount,
+    const usize meshletPrimitiveIndexCount,
+    const u32 meshletPositionRefCount,
+    const u32 meshletAttributeRefCount,
+    const usize attributeSkinCount
 ){
     return
         restPositionCount != 0u

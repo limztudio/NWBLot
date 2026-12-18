@@ -18,35 +18,35 @@ const StringView s_TextureUnsupportedDimensionHint = "has unsupported texture di
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTextureUnsignedFieldValue(in i64 rawValue, in u32 minimum, in u32 maximum){
+b8 IsValidTextureUnsignedFieldValue(const i64 rawValue, const u32 minimum, const u32 maximum){
     if(rawValue < 0)
         return false;
     const u64 unsignedValue = cast<u64>(rawValue);
     return unsignedValue >= cast<u64>(minimum) && unsignedValue <= cast<u64>(maximum);
 }
 
-usize ExpectedTextureResolutionComponentCount(in b8 isVolumeDimension){
+usize ExpectedTextureResolutionComponentCount(const b8 isVolumeDimension){
     if(isVolumeDimension)
         return s_VolumeResolutionComponentCount;
     return s_PlanarResolutionComponentCount;
 }
 
-b8 IsPositiveTextureResolutionDimension(in i64 rawValue){
+b8 IsPositiveTextureResolutionDimension(const i64 rawValue){
     return rawValue > 0 && cast<u64>(rawValue) <= cast<u64>(u32.max);
 }
 
-b8 IsValidCubeTextureResolution(in b8 isCubeDimension, in u32 width, in u32 height){
+b8 IsValidCubeTextureResolution(const b8 isCubeDimension, const u32 width, const u32 height){
     return !isCubeDimension || width == height;
 }
 
 Expected<u32> ValidateTextureUnsignedField(
-    in Path nwbFilePath,
-    in StringView fieldName,
-    in b8 present,
-    in b8 isInteger,
-    in i64 rawValue,
-    in u32 minimum,
-    in u32 maximum
+    const Path nwbFilePath,
+    const StringView fieldName,
+    const b8 present,
+    const b8 isInteger,
+    const i64 rawValue,
+    const u32 minimum,
+    const u32 maximum
 ){
     if(!present){
         error("{} '{}': field '{}' is required", s_TextureDiagnosticPrefix, nwbFilePath, fieldName);
@@ -59,7 +59,7 @@ Expected<u32> ValidateTextureUnsignedField(
     return cast<u32>(rawValue);
 }
 
-b8 ValidateTextureResolutionListCount(in Path nwbFilePath, in b8 isList, in usize listSize, in usize expectedCount){
+b8 ValidateTextureResolutionListCount(const Path nwbFilePath, const b8 isList, const usize listSize, const usize expectedCount){
     if(isList && listSize == expectedCount)
         return true;
 
@@ -67,7 +67,7 @@ b8 ValidateTextureResolutionListCount(in Path nwbFilePath, in b8 isList, in usiz
     return false;
 }
 
-Expected<u32> ValidateTextureResolutionComponent(in Path nwbFilePath, in usize component, in b8 isInteger, in i64 rawValue){
+Expected<u32> ValidateTextureResolutionComponent(const Path nwbFilePath, const usize component, const b8 isInteger, const i64 rawValue){
     if(isInteger && IsPositiveTextureResolutionDimension(rawValue))
         return cast<u32>(rawValue);
 
@@ -75,7 +75,7 @@ Expected<u32> ValidateTextureResolutionComponent(in Path nwbFilePath, in usize c
     return MakeUnexpected(Failure());
 }
 
-b8 ValidateCubeTextureSquareResolution(in Path nwbFilePath, in b8 isCubeDimension, in u32 width, in u32 height){
+b8 ValidateCubeTextureSquareResolution(const Path nwbFilePath, const b8 isCubeDimension, const u32 width, const u32 height){
     if(IsValidCubeTextureResolution(isCubeDimension, width, height))
         return true;
 
@@ -83,7 +83,7 @@ b8 ValidateCubeTextureSquareResolution(in Path nwbFilePath, in b8 isCubeDimensio
     return false;
 }
 
-b8 ValidateTextureCompleteMipChain(in Path nwbFilePath, in b8 hasCompleteMipCount){
+b8 ValidateTextureCompleteMipChain(const Path nwbFilePath, const b8 hasCompleteMipCount){
     if(hasCompleteMipCount)
         return true;
 
@@ -91,11 +91,11 @@ b8 ValidateTextureCompleteMipChain(in Path nwbFilePath, in b8 hasCompleteMipCoun
     return false;
 }
 
-Expected<u32> ReadTextureUnsignedField(in Path nwbFilePath, in MetascriptValue asset, in StringView fieldName, in u32 minimum, in u32 maximum){
+Expected<u32> ReadTextureUnsignedField(const Path nwbFilePath, const MetascriptValue asset, const StringView fieldName, const u32 minimum, const u32 maximum){
     b8 present = false;
     b8 isInteger = false;
     i64 rawValue = 0;
-    asset.visitField(fieldName, lambda[mut present, mut isInteger, mut rawValue](in MetascriptValue value) -> void{
+    asset.visitField(fieldName, lambda[mut present, mut isInteger, mut rawValue](const MetascriptValue value) -> void{
         present = true;
         if(value.isInteger()){
             isInteger = true;
@@ -105,12 +105,12 @@ Expected<u32> ReadTextureUnsignedField(in Path nwbFilePath, in MetascriptValue a
     return ValidateTextureUnsignedField(nwbFilePath, fieldName, present, isInteger, rawValue, minimum, maximum);
 }
 
-Expected<TextureAlphaMode> ParseTextureAlphaModeField(in Path nwbFilePath, in MetascriptValue asset){
+Expected<TextureAlphaMode> ParseTextureAlphaModeField(const Path nwbFilePath, const MetascriptValue asset){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, asset, s_TextureDiagnosticPrefix, s_TextureAlphaModeField, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
 
-    in StringView text = field.value().text;
+    const StringView text = field.value().text;
     if(text == s_OpaqueAlphaMode)
         return TextureAlphaMode::Opaque;
     if(text == s_EmbeddedLdrAlphaMode)
@@ -124,12 +124,12 @@ Expected<TextureAlphaMode> ParseTextureAlphaModeField(in Path nwbFilePath, in Me
     return MakeUnexpected(Failure());
 }
 
-Expected<TexturePayloadFormat> ParseTexturePayloadFormatField(in Path nwbFilePath, in MetascriptValue asset){
+Expected<TexturePayloadFormat> ParseTexturePayloadFormatField(const Path nwbFilePath, const MetascriptValue asset){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, asset, s_TextureDiagnosticPrefix, s_TextureFormatField, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
 
-    in StringView text = field.value().text;
+    const StringView text = field.value().text;
     if(text == s_UastcLdr4x4Format)
         return TexturePayloadFormat::UastcLdr4x4;
     if(text == s_UastcHdr4x4Format)
@@ -139,12 +139,12 @@ Expected<TexturePayloadFormat> ParseTexturePayloadFormatField(in Path nwbFilePat
     return MakeUnexpected(Failure());
 }
 
-Expected<TexturePayloadDimension> ParseTextureDimensionField(in Path nwbFilePath, in MetascriptValue asset){
+Expected<TexturePayloadDimension> ParseTextureDimensionField(const Path nwbFilePath, const MetascriptValue asset){
     const Expected<MetadataStringField> field = ReadMetadataStringField(nwbFilePath, asset, s_TextureDiagnosticPrefix, s_TextureDimensionField, true);
     if(!field.has_value())
         return MakeUnexpected(Failure());
 
-    in StringView text = field.value().text;
+    const StringView text = field.value().text;
     if(text == s_Texture2DDimension)
         return TexturePayloadDimension::Texture2D;
     if(text == s_TextureCubeDimension)
@@ -156,11 +156,11 @@ Expected<TexturePayloadDimension> ParseTextureDimensionField(in Path nwbFilePath
     return MakeUnexpected(Failure());
 }
 
-Expected<TextureResolution> ReadTextureResolution(in Path nwbFilePath, in MetascriptValue asset, in TexturePayloadDimension dimension){
+Expected<TextureResolution> ReadTextureResolution(const Path nwbFilePath, const MetascriptValue asset, const TexturePayloadDimension dimension){
     b8 isList = false;
     usize listSize = 0u;
     Span<MetascriptValue> listValues = Span<MetascriptValue>();
-    asset.visitField(s_TextureResolutionField, lambda[mut isList, mut listSize, mut listValues](in MetascriptValue value) -> void{
+    asset.visitField(s_TextureResolutionField, lambda[mut isList, mut listSize, mut listValues](const MetascriptValue value) -> void{
         if(value.isList()){
             isList = true;
             listValues = value.listView();
@@ -175,7 +175,7 @@ Expected<TextureResolution> ReadTextureResolution(in Path nwbFilePath, in Metasc
     u32 height = 0u;
     u32 depth = 1u;
     for(usize component = 0u; component < componentCount; ++component){
-        in MetascriptValue value = listValues[component];
+        const MetascriptValue value = listValues[component];
         const b8 isInteger = value.isInteger();
         i64 rawValue = 0;
         if(isInteger)
@@ -200,18 +200,18 @@ Expected<TextureResolution> ReadTextureResolution(in Path nwbFilePath, in Metasc
     return resolution;
 }
 
-void LogTextureSidecarReadFailed(in Path nwbFilePath, in Path dataPath, in ErrorCode errorCode){
+void LogTextureSidecarReadFailed(const Path nwbFilePath, const Path dataPath, const ErrorCode errorCode){
     const String errorMessage = StringFormat("{}", errorCode.message());
     error("{} '{}': failed to read raw texture sidecar '{}': {}", s_TextureDiagnosticPrefix, PathToString(nwbFilePath), PathToString(dataPath), errorMessage);
 }
 
-Path BuildTextureDataSidecarPath(in Path nwbFilePath){
+Path BuildTextureDataSidecarPath(const Path nwbFilePath){
     Path dataPath = nwbFilePath;
     dataPath.replaceExtension(s_TextureDataExtension);
     return dataPath;
 }
 
-b8 SerializeTextureAsset(in Texture texture, mut Vector<u8> outBinary){
+b8 SerializeTextureAsset(const Texture texture, mut Vector<u8> outBinary){
     if(!texture.validatePayload()){
         outBinary.clear();
         return false;
@@ -232,15 +232,15 @@ b8 SerializeTextureAsset(in Texture texture, mut Vector<u8> outBinary){
 }
 
 Expected<Texture> BuildTextureAssetFromCookData(
-    in Name virtualPath,
-    in TexturePayloadDimension dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in TexturePayloadFormat payloadFormat,
-    in TextureAlphaMode alphaMode,
-    in u8 alphaConstantUnorm8,
-    in Vector<u8> payloadBytes
+    const Name virtualPath,
+    const TexturePayloadDimension dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const TexturePayloadFormat payloadFormat,
+    const TextureAlphaMode alphaMode,
+    const u8 alphaConstantUnorm8,
+    const Vector<u8> payloadBytes
 ){
     Vector<TextureMipLevel> mipLevels;
     if(!BuildTextureCookMipLevels(
@@ -272,7 +272,7 @@ Expected<Texture> BuildTextureAssetFromCookData(
     return asset;
 }
 
-Expected<TextureCookEntry> ParseTextureCookMetadata(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<TextureCookEntry> ParseTextureCookMetadata(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_TextureDiagnosticPrefix))
         return MakeUnexpected(Failure());
 
@@ -281,7 +281,7 @@ Expected<TextureCookEntry> ParseTextureCookMetadata(in Name virtualPath, in Path
         return MakeUnexpected(Failure());
 
     const b8 allowAlphaConstant = alphaMode.value() == TextureAlphaMode::ConstantUnorm8;
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_TextureDiagnosticPrefix, lambda[in allowAlphaConstant](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_TextureDiagnosticPrefix, lambda[const allowAlphaConstant](const StringView fieldName) -> b8{
         return IsAllowedTextureMetadataField(fieldName, allowAlphaConstant);
     }))
         return MakeUnexpected(Failure());
@@ -323,7 +323,7 @@ Expected<TextureCookEntry> ParseTextureCookMetadata(in Name virtualPath, in Path
     return entry;
 }
 
-Expected<Texture> BuildTextureAsset(in TextureCookEntry textureEntry){
+Expected<Texture> BuildTextureAsset(const TextureCookEntry textureEntry){
     return BuildTextureAssetFromCookData(
         textureEntry.virtualPath,
         textureEntry.dimension,
@@ -341,8 +341,8 @@ Expected<Texture> BuildTextureAsset(in TextureCookEntry textureEntry){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<TextureCookEntry> ParseTextureCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument document){
-    return ParseCookMetadataDocument<TextureCookEntry>(root, virtualRoot, file, document, s_TextureDiagnosticPrefix, lambda[in file](in Name path, in MetascriptValue value) -> Expected<TextureCookEntry>{
+Expected<TextureCookEntry> ParseTextureCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<TextureCookEntry>(root, virtualRoot, file, document, s_TextureDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<TextureCookEntry>{
         return ParseTextureCookMetadata(path, file, value);
     });
 }

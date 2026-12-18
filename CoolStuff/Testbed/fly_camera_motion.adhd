@@ -31,7 +31,7 @@ class FlyCameraPointerDelta{
 
 
 class FlyCameraMotion{
-    public f32 sanitizeDelta(in f32 deltaSeconds)const{
+    public f32 sanitizeDelta(const f32 deltaSeconds)const{
         const VectorSingle ds(deltaSeconds);
         const VectorSingle zero(0.0f);
         if(IsFinite(ds))
@@ -40,10 +40,10 @@ class FlyCameraMotion{
     }
 
     private void accumulateMouseDelta(
-        in f64 xpos,
-        in f64 ypos,
-        in f64 lastMouseX,
-        in f64 lastMouseY,
+        const f64 xpos,
+        const f64 ypos,
+        const f64 lastMouseX,
+        const f64 lastMouseY,
         mut f32 inOutPendingMouseDeltaX,
         mut f32 inOutPendingMouseDeltaY
     )const{
@@ -57,13 +57,13 @@ class FlyCameraMotion{
     }
 
     public VectorSingle buildMoveAxes(
-        in b8 keyboardCaptured,
-        in b8 moveRight,
-        in b8 moveLeft,
-        in b8 moveForward,
-        in b8 moveBackward,
-        in b8 moveUp,
-        in b8 moveDown
+        const b8 keyboardCaptured,
+        const b8 moveRight,
+        const b8 moveLeft,
+        const b8 moveForward,
+        const b8 moveBackward,
+        const b8 moveUp,
+        const b8 moveDown
     )const{
         if(keyboardCaptured)
             return VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
@@ -83,10 +83,10 @@ class FlyCameraMotion{
     }
 
     public void updateMousePosition(
-        in f64 xpos,
-        in f64 ypos,
-        in b8 wantsPointer,
-        in b8 mouseLookActive,
+        const f64 xpos,
+        const f64 ypos,
+        const b8 wantsPointer,
+        const b8 mouseLookActive,
         mut b8 inOutMousePositionValid,
         mut f64 inOutLastMouseX,
         mut f64 inOutLastMouseY,
@@ -109,10 +109,10 @@ class FlyCameraMotion{
     }
 
     public void updateMouseButton(
-        in b8 wantsPointer,
-        in b8 isRightButton,
-        in b8 isPress,
-        in b8 isRelease,
+        const b8 wantsPointer,
+        const b8 isRightButton,
+        const b8 isPress,
+        const b8 isRelease,
         mut b8 inOutMouseLookActive,
         mut b8 inOutMousePositionValid
     )const{
@@ -135,13 +135,13 @@ class FlyCameraMotion{
         }
     }
 
-    private VectorSingle resolveForwardVector(in VectorSingle rotation)const{
+    private VectorSingle resolveForwardVector(const VectorSingle rotation)const{
         const VectorSingle localForward(0.0f, 0.0f, 1.0f, 0.0f);
         const VectorSingle normalized = NormalizeCameraVector3Or(Vector3Rotate(localForward, rotation), localForward);
         return Clamp(VectorSingle(normalized, 0.0f), VectorSingle(-1.0f, -1.0f, -1.0f, -1.0f), VectorSingle(1.0f, 1.0f, 1.0f, 1.0f));
     }
 
-    private VectorSingle sanitizeAngles(in f32 yawRadians, in f32 pitchRadians)const{
+    private VectorSingle sanitizeAngles(const f32 yawRadians, const f32 pitchRadians)const{
         const VectorSingle lim(s_FlyCameraPitchLimitRadians);
         const VectorSingle pVec(pitchRadians);
         f32 yaw = 0.0f;
@@ -153,7 +153,7 @@ class FlyCameraMotion{
         return VectorSingle(yaw, pitch, 0.0f, 0.0f);
     }
 
-    private VectorSingle resolveRotationAngles(in VectorSingle currentAngles, in VectorSingle mouseDelta)const{
+    private VectorSingle resolveRotationAngles(const VectorSingle currentAngles, const VectorSingle mouseDelta)const{
         f32 curYaw = 0.0f;
         if(IsFinite(VectorSingle(currentAngles.x)))
             curYaw = currentAngles.x;
@@ -173,12 +173,12 @@ class FlyCameraMotion{
     }
 
     public VectorSingle resolvePosition(
-        in VectorSingle currentPosition,
-        in VectorSingle moveAxes,
-        in VectorSingle rotation,
-        in f32 deltaSeconds,
-        in b8 boosted,
-        in f32 speedScale
+        const VectorSingle currentPosition,
+        const VectorSingle moveAxes,
+        const VectorSingle rotation,
+        const f32 deltaSeconds,
+        const b8 boosted,
+        const f32 speedScale
     )const{
         VectorSingle outPosition(0.0f, 0.0f, 0.0f, 0.0f);
         if(IsFinite(currentPosition.xyz))
@@ -222,21 +222,21 @@ class FlyCameraMotion{
         return outPosition;
     }
 
-    public VectorSingle resolveAnglesFromRotation(in VectorSingle rotation)const{
+    public VectorSingle resolveAnglesFromRotation(const VectorSingle rotation)const{
         const VectorSingle forwardVector = this.resolveForwardVector(rotation);
         const f32 yaw = ATan2(VectorSingle(forwardVector.x), VectorSingle(forwardVector.z)).x;
         const f32 pitch = -ASin(VectorSingle(forwardVector.y)).x;
         return this.sanitizeAngles(yaw, pitch);
     }
 
-    public VectorSingle resolveStepRotation(in VectorSingle currentRotation, in VectorSingle mouseDelta)const{
+    public VectorSingle resolveStepRotation(const VectorSingle currentRotation, const VectorSingle mouseDelta)const{
         const VectorSingle angles = this.resolveAnglesFromRotation(currentRotation);
         const VectorSingle rotationAngles = this.resolveRotationAngles(angles, mouseDelta);
         return QuaternionRotationRollPitchYawFromVector(rotationAngles);
     }
 
     public void resolveOrbitRotation(
-        in VectorSingle mouseDelta,
+        const VectorSingle mouseDelta,
         mut f32 inOutYawRadians,
         mut f32 inOutPitchRadians
     )const{
@@ -246,7 +246,7 @@ class FlyCameraMotion{
     }
 }
 
-VectorSingle NormalizeCameraVector3Or(in VectorSingle value, in VectorSingle fallback){
+VectorSingle NormalizeCameraVector3Or(const VectorSingle value, const VectorSingle fallback){
     const f32 lenSq = LengthSq(value.xyz);
     if(!IsFinite(VectorSingle(lenSq)) || !(lenSq > s_CameraMoveEpsilon))
         return fallback;
@@ -255,10 +255,10 @@ VectorSingle NormalizeCameraVector3Or(in VectorSingle value, in VectorSingle fal
 }
 
 void ResolveChaseCameraPose(
-    in VectorSingle targetPos,
-    in VectorSingle targetForward,
-    in f32 distance,
-    in f32 height,
+    const VectorSingle targetPos,
+    const VectorSingle targetForward,
+    const f32 distance,
+    const f32 height,
     mut VectorSingle outPos,
     mut VectorSingle outRot
 ){
@@ -274,10 +274,10 @@ void ResolveChaseCameraPose(
 }
 
 void ResolveOrbitCameraPose(
-    in VectorSingle targetPos,
-    in f32 yawRadians,
-    in f32 pitchRadians,
-    in f32 distance,
+    const VectorSingle targetPos,
+    const f32 yawRadians,
+    const f32 pitchRadians,
+    const f32 distance,
     mut VectorSingle outPos,
     mut VectorSingle outRot
 ){
@@ -320,7 +320,7 @@ class FlyCameraInput{
         this.m_pendingMouseDeltaY = 0.0f;
     }
 
-    public void updatePointer(in f64 xpos, in f64 ypos, in b8 wantsPointer){
+    public void updatePointer(const f64 xpos, const f64 ypos, const b8 wantsPointer){
         const FlyCameraMotion motion();
         motion.updateMousePosition(
             xpos,
@@ -335,7 +335,7 @@ class FlyCameraInput{
         );
     }
 
-    public void updateButton(in b8 wantsPointer, in b8 isRightButton, in b8 isPress, in b8 isRelease){
+    public void updateButton(const b8 wantsPointer, const b8 isRightButton, const b8 isPress, const b8 isRelease){
         const FlyCameraMotion motion();
         motion.updateMouseButton(
             wantsPointer,
@@ -347,7 +347,7 @@ class FlyCameraInput{
         );
     }
 
-    public FlyCameraPointerDelta takePointerDelta(in b8 pointerCaptured){
+    public FlyCameraPointerDelta takePointerDelta(const b8 pointerCaptured){
         const FlyCameraPointerDelta result(this.m_pendingMouseDeltaX, this.m_pendingMouseDeltaY);
         this.m_pendingMouseDeltaX = 0.0f;
         this.m_pendingMouseDeltaY = 0.0f;
@@ -358,13 +358,13 @@ class FlyCameraInput{
         return result;
     }
 
-    public void setKeyState(in i32 key, in b8 pressed){
+    public void setKeyState(const i32 key, const b8 pressed){
         if(key < 0 || key > s_FlyCameraMaxKeyCode)
             return;
         this.m_keyPressed[cast<usize>(key)] = pressed;
     }
 
-    public b8 keyPressed(in i32 key)const{
+    public b8 keyPressed(const i32 key)const{
         if(key < 0 || key > s_FlyCameraMaxKeyCode)
             return false;
         return this.m_keyPressed[cast<usize>(key)];

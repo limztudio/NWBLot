@@ -15,13 +15,13 @@
 
 class SurfelSpawnPipeline{
     private u32 findSpawnCoverage(
-        in u32 initialId,
-        in u32 poolCapacity,
-        in i32x3u cell,
-        in f32 radius,
-        in VectorSingle worldPosition,
-        in VectorSingle worldNormal,
-        in f32 normalBias,
+        const u32 initialId,
+        const u32 poolCapacity,
+        const i32x3u cell,
+        const f32 radius,
+        const VectorSingle worldPosition,
+        const VectorSingle worldNormal,
+        const f32 normalBias,
         [globallycoherent] mut GpuRWRawBuffer pool,
         mut u32 walk
     )const{
@@ -41,18 +41,18 @@ class SurfelSpawnPipeline{
         return s_ShaderSurfelCellInvalid;
     }
 
-    private void publishSpawnHead([globallycoherent] mut GpuBuffer<u32> cellHead, in u32 bucket, in u32 head)const{
+    private void publishSpawnHead([globallycoherent] mut GpuBuffer<u32> cellHead, const u32 bucket, const u32 head)const{
         DeviceMemoryBarrier();
         cellHead.atomicExchange(bucket, head);
     }
 
     [numthreads(s_ShaderSurfelGroupSize, s_ShaderSurfelGroupSize)]
     public void compute(
-        in GpuConstant<NwbSurfelConstants> constantsBuffer,
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuTexture2D<f32x4> normalTex,
-        in GpuBuffer<NwbSurfel> snapshotPool,
-        in GpuBuffer<u32> snapshotCellHead,
+        const GpuConstant<NwbSurfelConstants> constantsBuffer,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuTexture2D<f32x4> normalTex,
+        const GpuBuffer<NwbSurfel> snapshotPool,
+        const GpuBuffer<u32> snapshotCellHead,
         [globallycoherent] mut GpuRWRawBuffer pool,
         mut GpuBuffer<f32x4> guidePool,
         [globallycoherent] mut GpuBuffer<u32> cellHead,

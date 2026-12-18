@@ -6,11 +6,11 @@ const f32 s_DefaultSceneViewYaw = 0.82f;
 const f32 s_DefaultSceneViewPitch = 0.94f;
 const f32 s_DefaultSceneViewDepthOffset = 2.2f;
 
-VectorSingle RotateSceneVector3(in VectorSingle value, in VectorSingle rotationQuaternion){
+VectorSingle RotateSceneVector3(const VectorSingle value, const VectorSingle rotationQuaternion){
     return Vector3Rotate(VectorSingle(value, 0.0f), rotationQuaternion);
 }
 
-VectorSingle NormalizeSceneVector3Or(in VectorSingle value, in VectorSingle fallback, in f32 lengthSquaredEpsilon){
+VectorSingle NormalizeSceneVector3Or(const VectorSingle value, const VectorSingle fallback, const f32 lengthSquaredEpsilon){
     const f32 lenSq = LengthSq(value.xyz);
     if(!IsFinite(VectorSingle(lenSq)) || !(lenSq > lengthSquaredEpsilon))
         return fallback;
@@ -29,7 +29,7 @@ MatrixSingle BuildDefaultSceneViewBasis(){
     return MatrixSingle(right, up, forward, VectorSingle(0.0f, 0.0f, 0.0f, s_DefaultSceneViewDepthOffset));
 }
 
-MatrixSingle BuildSceneViewBasis(in VectorSingle position, in VectorSingle rotation){
+MatrixSingle BuildSceneViewBasis(const VectorSingle position, const VectorSingle rotation){
     const VectorSingle right = RotateSceneVector3(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rotation);
     const VectorSingle up = RotateSceneVector3(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rotation);
     const VectorSingle forward = RotateSceneVector3(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rotation);

@@ -15,14 +15,14 @@
 
 
 class FrameGraphTransparentCsgTaskInputs{
-    public in DeferredGraphResourceImportResult resources;
+    public const DeferredGraphResourceImportResult resources;
     public GraphicsPrefixTimingTicket timingTicket;
     public TransparentCsgIntervalProducerResult producer;
 
     public FrameGraphTransparentCsgTaskInputs(
-        in DeferredGraphResourceImportResult resources,
-        in GraphicsPrefixTimingTicket timingTicket,
-        in TransparentCsgIntervalProducerResult producer
+        const DeferredGraphResourceImportResult resources,
+        const GraphicsPrefixTimingTicket timingTicket,
+        const TransparentCsgIntervalProducerResult producer
     ){
         this.resources = resources;
         this.timingTicket = timingTicket;
@@ -41,7 +41,7 @@ class FrameGraphTransparentCsgTasks : NoCopy{
     }
 
     public Expected<FrameGraphTransparentCsgTaskResult> declare(
-        in FrameGraphTransparentCsgTaskInputs inputs,
+        const FrameGraphTransparentCsgTaskInputs inputs,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut AvboitPreGraphTaskPayload prePayload,
         mut TransparentCsgIntervalRecordInputs intervalCombinePayload

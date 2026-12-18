@@ -38,15 +38,15 @@ class SkeletonPoseComponent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidSkeletonSkinningMode(in u32 mode){
+b8 ValidSkeletonSkinningMode(const u32 mode){
     return mode == cast<u32>(SkeletonSkinningMode::LinearBlend) || mode == cast<u32>(SkeletonSkinningMode::DualQuaternion);
 }
 
-b8 HasSkeletonPoseData(in SkeletonPoseComponent pose){
+b8 HasSkeletonPoseData(const SkeletonPoseComponent pose){
     return !pose.localJoints.empty() || !pose.parentJoints.empty();
 }
 
-b8 ValidSkeletonPoseTopology(in SkeletonPoseComponent pose){
+b8 ValidSkeletonPoseTopology(const SkeletonPoseComponent pose){
     if(!ValidSkeletonSkinningMode(pose.skinningMode))
         return false;
     const usize jointCount = pose.localJoints.size();
@@ -60,22 +60,22 @@ b8 ValidSkeletonPoseTopology(in SkeletonPoseComponent pose){
     return true;
 }
 
-b8 CanEvaluateSkeletonPoseJoint(in SkeletonPoseComponent pose, in u32 targetJointIndex){
+b8 CanEvaluateSkeletonPoseJoint(const SkeletonPoseComponent pose, const u32 targetJointIndex){
     return HasSkeletonPoseData(pose) && ValidSkeletonPoseTopology(pose) && cast<usize>(targetJointIndex) < pose.localJoints.size();
 }
 
-void InitializeSkeletonPoseFromJoints(in Span<SkeletonJoint> joints, mut SkeletonPoseComponent outPose){
+void InitializeSkeletonPoseFromJoints(const Span<SkeletonJoint> joints, mut SkeletonPoseComponent outPose){
     outPose.parentJoints.clear();
     outPose.localJoints.clear();
     outPose.parentJoints.reserve(joints.size());
     outPose.localJoints.reserve(joints.size());
-    for(in SkeletonJoint joint : joints){
+    for(const SkeletonJoint joint : joints){
         outPose.parentJoints.push_back(joint.parentIndex);
         outPose.localJoints.push_back(joint.localBindPose);
     }
 }
 
-b8 IsInvertibleAffineJointMatrix3x4(in MatrixSingle matrix, in f32 determinantEpsilon){
+b8 IsInvertibleAffineJointMatrix3x4(const MatrixSingle matrix, const f32 determinantEpsilon){
     const VectorSingle row0 = matrix[0u];
     const VectorSingle row1 = matrix[1u];
     const VectorSingle row2 = matrix[2u];
@@ -85,17 +85,17 @@ b8 IsInvertibleAffineJointMatrix3x4(in MatrixSingle matrix, in f32 determinantEp
     return IsFinite(determinant) && Abs(determinant) > determinantEpsilon;
 }
 
-MatrixSingle MultiplyAffineJointMatrix3x4(in MatrixSingle lhs, in MatrixSingle rhs){
+MatrixSingle MultiplyAffineJointMatrix3x4(const MatrixSingle lhs, const MatrixSingle rhs){
     return Mul(lhs, rhs);
 }
 
 b8 TryResolveSkinningJointMatrix3x4Prevalidated(
-    in MatrixSingle poseJoint,
-    in b8 poseValidated,
-    in b8 hasInverseBind,
-    in MatrixSingle inverseBind,
-    in b8 inverseBindValidated,
-    in f32 inverseBindDeterminantEpsilon,
+    const MatrixSingle poseJoint,
+    const b8 poseValidated,
+    const b8 hasInverseBind,
+    const MatrixSingle inverseBind,
+    const b8 inverseBindValidated,
+    const f32 inverseBindDeterminantEpsilon,
     mut MatrixSingle outMatrix
 ){
     if(!poseValidated && !IsInvertibleAffineJointMatrix3x4(poseJoint, s_SkeletonJointDeterminantEpsilon))
@@ -113,7 +113,7 @@ b8 TryResolveSkinningJointMatrix3x4Prevalidated(
     return true;
 }
 
-b8 TryEvaluateSkeletonPoseJointMatrix(in SkeletonPoseComponent pose, in u32 targetJointIndex, mut MatrixSingle outMatrix){
+b8 TryEvaluateSkeletonPoseJointMatrix(const SkeletonPoseComponent pose, const u32 targetJointIndex, mut MatrixSingle outMatrix){
     if(!CanEvaluateSkeletonPoseJoint(pose, targetJointIndex))
         return false;
     const usize jointCount = pose.localJoints.size();
@@ -135,9 +135,9 @@ b8 TryEvaluateSkeletonPoseJointMatrix(in SkeletonPoseComponent pose, in u32 targ
 }
 
 Expected<SkeletonJointMatrix> TryResolveSkeletonPoseJointMatrixAt(
-    in SkeletonPoseComponent pose,
-    in usize jointIndex,
-    in Span<SkeletonJointMatrix> resolvedJoints
+    const SkeletonPoseComponent pose,
+    const usize jointIndex,
+    const Span<SkeletonJointMatrix> resolvedJoints
 ){
     const MatrixSingle localJoint(pose.localJoints[jointIndex]);
     if(!IsInvertibleAffineJointMatrix3x4(localJoint, s_SkeletonJointDeterminantEpsilon))
@@ -152,7 +152,7 @@ Expected<SkeletonJointMatrix> TryResolveSkeletonPoseJointMatrixAt(
 }
 
 Expected<u32> TryBuildStoredJointPaletteVectorFromSkeletonPose(
-    in SkeletonPoseComponent pose,
+    const SkeletonPoseComponent pose,
     mut Vector<SkeletonJointMatrix> outJointPalette
 ){
     outJointPalette.clear();

@@ -193,17 +193,17 @@ extern enum GamepadAxis : u32{
 
 [cpp_name("::NWB::Core::IInputEventHandler")]
 extern class IInputEventHandler{
-    void gamepadConnectionUpdate(in u32 gamepadIndex, in b8 connected);
-    b8 gamepadButtonUpdate(in u32 gamepadIndex, in i32 button, in i32 action);
-    b8 gamepadAxisUpdate(in u32 gamepadIndex, in i32 axis, in f32 value);
-    b8 keyboardCharInput(in u32 code, in i32 modifiers);
-    KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers);
-    b8 mouseButtonUpdate(in i32 button, in i32 action, in i32 modifiers);
-    b8 mousePosUpdate(in f64 x, in f64 y);
-    b8 mouseScrollUpdate(in f64 x, in f64 y);
+    void gamepadConnectionUpdate(const u32 gamepadIndex, const b8 connected);
+    b8 gamepadButtonUpdate(const u32 gamepadIndex, const i32 button, const i32 action);
+    b8 gamepadAxisUpdate(const u32 gamepadIndex, const i32 axis, const f32 value);
+    b8 keyboardCharInput(const u32 code, const i32 modifiers);
+    KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 modifiers);
+    b8 mouseButtonUpdate(const i32 button, const i32 action, const i32 modifiers);
+    b8 mousePosUpdate(const f64 x, const f64 y);
+    b8 mouseScrollUpdate(const f64 x, const f64 y);
     void pointerCaptureLost();
     void pointerLeave();
-    void windowFocusUpdate(in b8 focused);
+    void windowFocusUpdate(const b8 focused);
 };
 
 [cpp_name("::NWB::Core::KeyboardInputResult")]

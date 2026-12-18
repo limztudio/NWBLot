@@ -358,7 +358,7 @@ void SlangExprEmitter::emitArguments(MString& out, const Span<const Expr* const>
             if(isLValueArg)
                 emitExprImpl(out, *arguments[i], { .isLValue = true });
             else
-                emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
+                emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::Const ? param->type : nullptr);
         }
     }
 }
@@ -1788,7 +1788,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         if(gpuHandleKind != GpuHandleKind::None){
             const TypeRef* elemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);
             const ParamPassingMode::Enum mode =
-                BuiltinTypeSemantics::IsGpuWritableHandleKind(gpuHandleKind) ? ParamPassingMode::Mut : ParamPassingMode::In;
+                BuiltinTypeSemantics::IsGpuWritableHandleKind(gpuHandleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
             m_typeEmitter.emitGpuHandleType(out, gpuHandleKind, mode, elemType);
             out.append(".__make(");
             if(expr.arguments.empty()){
@@ -1804,8 +1804,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         if(const ClassDecl* cls = symbols.findClass(baseCallee)){
             TypeRef calleeType(m_arena);
             calleeType.name = expr.lhs->text;
-            calleeType.templateArgs = expr.callTemplateArgs;
             if(expr.arguments.empty() && SlangTypeEmitter::NeedsDefaultFactory(*cls, symbols)){
+                calleeType.templateArgs = expr.callTemplateArgs;
                 m_typeEmitter.emitTypeDefaultValue(out, calleeType);
                 return;
             }
@@ -2185,7 +2185,7 @@ b8 SlangUniformityInfo::isExprUniform(
                     if(activeMethod){
                         for(const ParamDecl& p : activeMethod->params){
                             if(p.name == target.text)
-                                return p.mode == ParamPassingMode::In || p.mode == ParamPassingMode::None;
+                                return p.mode == ParamPassingMode::Const || p.mode == ParamPassingMode::None;
                         }
                     }
                     return false;

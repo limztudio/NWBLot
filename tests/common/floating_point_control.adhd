@@ -6,13 +6,13 @@
 extern i32 ReadPowerError();
 
 [cpp_name("::NWB::Tests::FloatingPointControl::WritePowerError")]
-extern void WritePowerError(in i32 value);
+extern void WritePowerError(const i32 value);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::ReadRawStatus")]
 extern u64 ReadRawStatus();
 
 [cpp_name("::NWB::Tests::FloatingPointControl::WriteRawStatus")]
-extern void WriteRawStatus(in u64 value);
+extern void WriteRawStatus(const u64 value);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::ClearNativeStatus")]
 extern void ClearNativeStatus();
@@ -24,7 +24,7 @@ extern u32 ReadNativeStatus();
 extern u32 ReadMxcsr();
 
 [cpp_name("::NWB::Tests::FloatingPointControl::WriteMxcsr")]
-extern void WriteMxcsr(in u32 value);
+extern void WriteMxcsr(const u32 value);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::s_HasPowerStatus")]
 extern const b8 s_HasPowerStatus;
@@ -45,16 +45,16 @@ extern const i32 s_SeedPowerError;
 extern u64 ReadRawControl();
 
 [cpp_name("::NWB::Tests::FloatingPointControl::WriteRawControl")]
-extern void WriteRawControl(in u64 value);
+extern void WriteRawControl(const u64 value);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::ClearMappedStatus")]
 extern u32 ClearMappedStatus();
 
 [cpp_name("::NWB::Tests::FloatingPointControl::UpdateControl")]
-extern b8 UpdateControl(mut u32 current, in u32 value, in u32 mask);
+extern b8 UpdateControl(mut u32 current, const u32 value, const u32 mask);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::CatchHardwareException")]
-extern u32 CatchHardwareException(in auto action);
+extern u32 CatchHardwareException(const auto action);
 
 [cpp_name("::NWB::Tests::FloatingPointControl::s_HasWindowsTraps")]
 extern const b8 s_HasWindowsTraps;

@@ -3,71 +3,71 @@
 
 
 [cpp_name("::NWB::Tests::MathCases::InvokeOutOfLine<&::SdfTests::BoxNormal>")]
-extern VectorSingle EvaluateSingleBoxNormal(in VectorSingle position, in VectorSingle extents, in VectorSingle fallback, in f32 threshold);
+extern VectorSingle EvaluateSingleBoxNormal(const VectorSingle position, const VectorSingle extents, const VectorSingle fallback, const f32 threshold);
 
 [cpp_name("::NWB::Tests::MathCases::ReadFrustumPlanes")]
-extern void ReadFrustumPlanes(in BoundingFrustum frustum, mut Array<f32x4, 6u> planes);
+extern void ReadFrustumPlanes(const BoundingFrustum frustum, mut Array<f32x4, 6u> planes);
 
 [cpp_name("::NWB::Tests::MathCases::MakeDoubleConstant")]
-extern SIMDVectorDoubleConstF MakeDoubleConstant(in f64 x, in f64 y, in f64 z, in f64 w);
+extern SIMDVectorDoubleConstF MakeDoubleConstant(const f64 x, const f64 y, const f64 z, const f64 w);
 
 [cpp_name("::NWB::Tests::MathCases::DoubleConstantComponents")]
-extern f64x4 DoubleConstantComponents(in SIMDVectorDoubleConstF constant);
+extern f64x4 DoubleConstantComponents(const SIMDVectorDoubleConstF constant);
 
 [cpp_name("::NWB::Tests::MathCases::DoubleConstantVector")]
-extern VectorDouble DoubleConstantVector(in SIMDVectorDoubleConstF constant);
+extern VectorDouble DoubleConstantVector(const SIMDVectorDoubleConstF constant);
 
 [cpp_name("::NWB::Tests::MathCases::InvertWithDeterminant")]
-extern MatrixDouble InvertWithDeterminant(mut VectorDouble determinant, in MatrixDouble matrix);
+extern MatrixDouble InvertWithDeterminant(mut VectorDouble determinant, const MatrixDouble matrix);
 
 [cpp_name("::NWB::Tests::MathCases::DoubleMatrixRow")]
-extern mut VectorDouble DoubleMatrixRow(mut MatrixDouble matrix, in usize row);
+extern mut VectorDouble DoubleMatrixRow(mut MatrixDouble matrix, const usize row);
 
 [cpp_name("::NWB::Tests::MathCases::ConvertFloatsToHalves")]
-extern usize ConvertFloatsToHalves(mut auto packed, in auto source);
+extern usize ConvertFloatsToHalves(mut auto packed, const auto source);
 
 [cpp_name("::NWB::Tests::MathCases::ConvertHalvesToFloats")]
-extern usize ConvertHalvesToFloats(mut auto values, in auto packed);
+extern usize ConvertHalvesToFloats(mut auto values, const auto packed);
 
 
 [cpp_name("NWB_GTEST_LINUX_AVX2_CASE")]
 extern registration GoogleTestLinuxAvx2Case(suite, caseName, verifier);
 
 [cpp_name("::NWB::Tests::MathCases::InstallFloatingTrap")]
-extern b8 InstallFloatingTrap(in auto callback);
+extern b8 InstallFloatingTrap(const auto callback);
 
 [cpp_name("::NWB::Tests::MathCases::EnableFloatingTraps")]
 extern b8 EnableFloatingTraps();
 
 [cpp_name("::NWB::Tests::MathCases::RunDoubleComparison")]
-extern b8 RunDoubleComparison(in auto compare, in VectorDouble left, in VectorDouble right);
+extern b8 RunDoubleComparison(const auto compare, const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::RunDoubleReduction")]
-extern VectorDouble RunDoubleReduction(in auto reduction, in u32 kind, in VectorDouble left, in VectorDouble right);
+extern VectorDouble RunDoubleReduction(const auto reduction, const u32 kind, const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::VectorDouble3Equal>")]
-extern b8 CompareDouble3Floats(in VectorDouble left, in VectorDouble right);
+extern b8 CompareDouble3Floats(const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::VectorDouble3EqualInt>")]
-extern b8 CompareDouble3Bits(in VectorDouble left, in VectorDouble right);
+extern b8 CompareDouble3Bits(const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::VectorDouble4Equal>")]
-extern b8 CompareDouble4Floats(in VectorDouble left, in VectorDouble right);
+extern b8 CompareDouble4Floats(const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::VectorDouble4EqualInt>")]
-extern b8 CompareDouble4Bits(in VectorDouble left, in VectorDouble right);
+extern b8 CompareDouble4Bits(const VectorDouble left, const VectorDouble right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::Vector4Equal>")]
-extern b8 CompareSingle4Floats(in VectorSingle left, in VectorSingle right);
+extern b8 CompareSingle4Floats(const VectorSingle left, const VectorSingle right);
 
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::Vector4EqualInt>")]
-extern b8 CompareSingle4Bits(in VectorSingle left, in VectorSingle right);
+extern b8 CompareSingle4Bits(const VectorSingle left, const VectorSingle right);
 
 [cpp_name("::NWB::Tests::MathCases::InvokeOutOfLine<&::VectorDoubleMoveMask>")]
-extern u32 ExtractMask(in VectorDouble value);
+extern u32 ExtractMask(const VectorDouble value);
 
 [cpp_name("::NWB::Tests::MathCases::BaselineLaneMask")]
-extern u32 BaselineLaneMask(in VectorDouble comparison);
+extern u32 BaselineLaneMask(const VectorDouble comparison);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

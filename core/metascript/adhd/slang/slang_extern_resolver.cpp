@@ -104,7 +104,7 @@ public:
         slang::VariableReflection* sv = SlangApi::fnParam(fn, static_cast<u32>(i));
         const ParamPassingMode::Enum expectedMode = SlangApi::varHasModifier(sv, slang::Modifier::Out)
             ? ParamPassingMode::Out
-            : (SlangApi::varHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::In);
+            : (SlangApi::varHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::Const);
         if(p.mode != expectedMode)
             return false;
         if(p.type && !AreAdhdAndSlangTypesCompatible(*p.type, symbols, SlangApi::varType(sv)))
@@ -168,7 +168,7 @@ public:
 
     outReason = MString("no matching Slang overload for '", arena);
     outReason.append(decl.name.data(), decl.name.size());
-    outReason.append("' (check parameter count, passing modes 'in'/'mut'/'out', or parameter types)");
+    outReason.append("' (check parameter count, passing modes 'const'/'mut'/'out', or parameter types)");
     return false;
 }
 

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void UpdateBestMeshletCandidateFromResult(in MeshletCandidateSearchResult candidate, mut b8 found, mut MeshletFrontierCandidate outCandidate){
+void UpdateBestMeshletCandidateFromResult(const MeshletCandidateSearchResult candidate, mut b8 found, mut MeshletFrontierCandidate outCandidate){
     if(!candidate.found)
         return;
 
@@ -19,17 +19,17 @@ void UpdateBestMeshletCandidateFromResult(in MeshletCandidateSearchResult candid
     outCandidate = candidate.candidate;
 }
 
-Expected<MeshletFrontierCandidate> SelectBestMeshletCandidateFromResults(in Span<MeshletCandidateSearchResult> results){
+Expected<MeshletFrontierCandidate> SelectBestMeshletCandidateFromResults(const Span<MeshletCandidateSearchResult> results){
     b8 found = false;
     MeshletFrontierCandidate bestCandidate;
-    for(in MeshletCandidateSearchResult result : results)
+    for(const MeshletCandidateSearchResult result : results)
         UpdateBestMeshletCandidateFromResult(result, found, bestCandidate);
     if(!found)
         return MakeUnexpected(Failure());
     return bestCandidate;
 }
 
-b8 IsBetterMeshletCandidate(in f32 score, in u32 triangleIndex, in b8 hasExisting, in MeshletFrontierCandidate existing){
+b8 IsBetterMeshletCandidate(const f32 score, const u32 triangleIndex, const b8 hasExisting, const MeshletFrontierCandidate existing){
     if(!hasExisting)
         return true;
     if(score > existing.score)
@@ -37,17 +37,17 @@ b8 IsBetterMeshletCandidate(in f32 score, in u32 triangleIndex, in b8 hasExistin
     return score == existing.score && triangleIndex < existing.triangleIndex;
 }
 
-usize ResolveMeshletDisconnectedCandidateChunkCount(in usize searchCount, in u32 workerThreadCount){
+usize ResolveMeshletDisconnectedCandidateChunkCount(const usize searchCount, const u32 workerThreadCount){
     const usize workerCount = cast<usize>(workerThreadCount) + 1u;
     const usize maxChunkCount = workerCount * s_MeshletDisconnectedCandidateParallelOversubscription;
     return Min(searchCount, maxChunkCount);
 }
 
 void ResolveMeshletDisconnectedCandidateChunkRange(
-    in usize searchOffset,
-    in usize searchCount,
-    in usize chunkCount,
-    in usize chunkIndex,
+    const usize searchOffset,
+    const usize searchCount,
+    const usize chunkCount,
+    const usize chunkIndex,
     mut usize outChunkBegin,
     mut usize outChunkEnd
 ){
@@ -64,16 +64,16 @@ void ResolveMeshletDisconnectedCandidateChunkRange(
 }
 
 void UpdateBestMeshletCandidateFromPrecompute(
-    in Span<MeshletTriangleData> triangles,
-    in Span<MeshletTriangleCalculation> triangleCalculations,
-    in MeshletScoreState scoreState,
-    in UnpackedMeshletDesc meshlet,
-    in usize localVertexCount,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp,
-    in usize frontierOffset,
-    in u32 triangleIndex,
-    in b8 disconnected,
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp,
+    const usize frontierOffset,
+    const u32 triangleIndex,
+    const b8 disconnected,
     mut b8 found,
     mut MeshletFrontierCandidate outCandidate
 ){
@@ -105,14 +105,14 @@ void UpdateBestMeshletCandidateFromPrecompute(
 }
 
 Expected<MeshletFrontierCandidate> FindBestMeshletFrontierCandidateFromPrecompute(
-    in Span<MeshletTriangleData> triangles,
-    in Span<MeshletTriangleCalculation> triangleCalculations,
-    in Span<u32> frontier,
-    in MeshletScoreState scoreState,
-    in UnpackedMeshletDesc meshlet,
-    in usize localVertexCount,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u32> frontier,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp
 ){
     b8 found = false;
     MeshletFrontierCandidate candidate;
@@ -140,16 +140,16 @@ Expected<MeshletFrontierCandidate> FindBestMeshletFrontierCandidateFromPrecomput
 }
 
 Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidateRangeFromPrecompute(
-    in Span<MeshletTriangleData> triangles,
-    in Span<MeshletTriangleCalculation> triangleCalculations,
-    in Span<u8> visitedTriangles,
-    in usize searchBegin,
-    in usize searchEnd,
-    in MeshletScoreState scoreState,
-    in UnpackedMeshletDesc meshlet,
-    in usize localVertexCount,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u8> visitedTriangles,
+    const usize searchBegin,
+    const usize searchEnd,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp
 ){
     b8 found = false;
     MeshletFrontierCandidate candidate;

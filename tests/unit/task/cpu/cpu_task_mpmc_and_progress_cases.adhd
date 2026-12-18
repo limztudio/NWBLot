@@ -28,7 +28,7 @@ void VerifyCpuTaskMpmcTests_OwnerExternalAndWorkerProducersShareQueuesWithoutLos
     CpuTaskOptions anyCostOptions = CpuTaskOptions();
     anyCostOptions.cost = CpuTaskCost::Any;
     for(u32 producer = 0u; producer < workerCount; ++producer){
-        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut scope, mut state, in producer]() -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut scope, mut state, const producer]() -> void{
             const usize worker = scheduler.currentWorkerIndex();
             if(worker >= 1u && worker <= cast<usize>(s_MpmcWorkerCount)){
                 state.workerMask.fetch_or(1u << cast<u32>(worker - 1u), MemoryOrder::release);
@@ -42,7 +42,7 @@ void VerifyCpuTaskMpmcTests_OwnerExternalAndWorkerProducersShareQueuesWithoutLos
         }
     }
     for(u32 producer = 0u; producer < externalProducerCount; ++producer){
-        producers[producer] = JoiningThread(lambda[mut scheduler, mut scope, mut state, in producer]() -> void{
+        producers[producer] = JoiningThread(lambda[mut scheduler, mut scope, mut state, const producer]() -> void{
             state.ready.fetch_add(1u, MemoryOrder::release);
             Produce(scheduler, scope, state, 1u + producer);
         });
@@ -113,9 +113,9 @@ void VerifyCpuTaskMpmcTests_ExternalProducersCanWaitForMainThreadTasksWhileTheOw
             mut firstPublished,
             mut scheduler,
             mut scope,
-            in owner,
-            in joinKinds,
-            in producer
+            const owner,
+            const joinKinds,
+            const producer
         ]() -> void{
             ScopeExit finish(lambda[mut finished]() -> void{
                 finished.fetch_add(1u, MemoryOrder::release);
@@ -130,7 +130,7 @@ void VerifyCpuTaskMpmcTests_ExternalProducersCanWaitForMainThreadTasksWhileTheOw
             options.target = CpuTaskTarget::MainThread;
             for(u32 task = 0u; task < s_MpmcTasksPerProducer; ++task){
                 const u32 slot = producer * s_MpmcTasksPerProducer + task;
-                auto callback = lambda[in owner, mut scheduler, mut localWrongThread, mut visits, mut invoked, in slot]() -> void{
+                auto callback = lambda[const owner, mut scheduler, mut localWrongThread, mut visits, mut invoked, const slot]() -> void{
                     if(QueryCurrentThreadId() != owner || scheduler.currentWorkerIndex() != 0u){
                         localWrongThread.store(true, MemoryOrder::release);
                     }
@@ -231,7 +231,7 @@ void VerifyCpuTaskMpmcTests_CanceledCompletionCannotLoseConcurrentHandleScopeOrS
             scheduler.drain();
         });
         for(u32 kind = 0u; kind < joinKinds; ++kind){
-            waiters[kind] = JoiningThread(lambda[mut start, mut expired, mut entered, mut finished, mut scheduler, mut scope, in handle, in kind]() -> void{
+            waiters[kind] = JoiningThread(lambda[mut start, mut expired, mut entered, mut finished, mut scheduler, mut scope, const handle, const kind]() -> void{
                 if(!WaitUntil(start, s_MpmcGateTimeoutMS)){
                     expired.store(true, MemoryOrder::release);
                     return;
@@ -319,7 +319,7 @@ void VerifyCpuTaskProgressTests_ScopeJoinWakesForANewlyReadyUnscopedMainThreadPr
         }, mainThread, prerequisiteDeps.data(), 1u);
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
         ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
-        releaser = JoiningThread(lambda[mut joining, mut release, in round, in releaseSchedules]() -> void{
+        releaser = JoiningThread(lambda[mut joining, mut release, const round, const releaseSchedules]() -> void{
             joining.wait(false, MemoryOrder::acquire);
             if(round % releaseSchedules == 0u){
                 SleepMS(s_PollIntervalMS);

@@ -25,7 +25,7 @@ class FakeTrackedCursor : TrackedCursorService{
         return caps;
     }
 
-    public b8 applyNativeCursor(in CursorShape shape)override{
+    public b8 applyNativeCursor(const CursorShape shape)override{
         if(this.rejectNative)
             return false;
         this.lastApplied = shape;
@@ -49,7 +49,7 @@ class FakeTrackedAccessibility : TrackedAccessibilityService{
         return caps;
     }
 
-    public b8 pushTestAction(in u64 targetId, in AccessibilityActionKind kind, in f64 numericValue){
+    public b8 pushTestAction(const u64 targetId, const AccessibilityActionKind kind, const f64 numericValue){
         AccessibilityActionEvent ev;
         ev.targetId = targetId;
         ev.kind = kind;
@@ -57,11 +57,11 @@ class FakeTrackedAccessibility : TrackedAccessibilityService{
         return this.enqueueAction(ev);
     }
 
-    public void onTreePublished(in Span<AccessibilityNodeData> nodes, in StringView textStorage, in u64 focusedId, in u64 version, in f32 scaleX, in f32 scaleY)override{
+    public void onTreePublished(const Span<AccessibilityNodeData> nodes, const StringView textStorage, const u64 focusedId, const u64 version, const f32 scaleX, const f32 scaleY)override{
         ++this.callbackTrees;
     }
 
-    public void onAnnouncement(in StringView text, in AccessibilityLiveMode politeness)override{
+    public void onAnnouncement(const StringView text, const AccessibilityLiveMode politeness)override{
         ++this.callbackAnnouncements;
     }
 }

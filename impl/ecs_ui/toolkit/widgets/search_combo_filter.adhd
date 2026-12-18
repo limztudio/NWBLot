@@ -18,7 +18,7 @@ class SearchComboSourceSnapshot{
         this.count = 0u;
     }
 
-    public SearchComboSourceSnapshot(in u64 inGeneration, in u64 inRevision, in u64 inCount){
+    public SearchComboSourceSnapshot(const u64 inGeneration, const u64 inRevision, const u64 inCount){
         this.generation = inGeneration;
         this.revision = inRevision;
         this.count = inCount;
@@ -31,17 +31,17 @@ class SearchComboSourceSnapshot{
 
 class SearchComboFilterRules{
     public b8 evaluateSearchComboRebuildNeed(
-        in b8 filterValid,
-        in u64 stateSourceGeneration,
-        in u64 stateSourceRevision,
-        in u64 stateSourceCount,
-        in SearchComboSourceSnapshot full,
-        in u64 stateViewGeneration,
-        in u64 stateViewRevision,
-        in u64 stateViewCount,
-        in SearchComboSourceSnapshot previous,
-        in StringView cachedQuery,
-        in StringView currentQuery
+        const b8 filterValid,
+        const u64 stateSourceGeneration,
+        const u64 stateSourceRevision,
+        const u64 stateSourceCount,
+        const SearchComboSourceSnapshot full,
+        const u64 stateViewGeneration,
+        const u64 stateViewRevision,
+        const u64 stateViewCount,
+        const SearchComboSourceSnapshot previous,
+        const StringView cachedQuery,
+        const StringView currentQuery
     ){
         const b8 fullChanged = !filterValid || stateSourceGeneration != full.generation || stateSourceRevision != full.revision || stateSourceCount != full.count;
         const b8 viewChanged = !filterValid || stateViewGeneration != previous.generation || stateViewRevision != previous.revision || stateViewCount != previous.count;
@@ -49,27 +49,27 @@ class SearchComboFilterRules{
         return fullChanged || viewChanged || queryChanged;
     }
 
-    public b8 validateSearchComboFilteredSnapshot(in SearchComboSourceSnapshot full, in SearchComboSourceSnapshot filtered){
+    public b8 validateSearchComboFilteredSnapshot(const SearchComboSourceSnapshot full, const SearchComboSourceSnapshot filtered){
         return filtered.generation != 0u && filtered.revision != 0u && filtered.count <= full.count;
     }
 
     public b8 shouldResetSearchComboPreviewOnFilter(
-        in b8 rebuild,
-        in b8 filterValid,
-        in u64 stateQueryGeneration,
-        in u64 stateQueryExternalRevision,
-        in TextAreaModelStamp query
+        const b8 rebuild,
+        const b8 filterValid,
+        const u64 stateQueryGeneration,
+        const u64 stateQueryExternalRevision,
+        const TextAreaModelStamp query
     ){
         const b8 externalQueryChange = filterValid && (stateQueryGeneration != query.instanceGeneration || stateQueryExternalRevision != query.externalRevision);
         return rebuild || externalQueryChange;
     }
 
     public void commitSearchComboFilterState(
-        in b8 rebuild,
-        in StringView candidate,
-        in SearchComboSourceSnapshot full,
-        in SearchComboSourceSnapshot filtered,
-        in TextAreaModelStamp query,
+        const b8 rebuild,
+        const StringView candidate,
+        const SearchComboSourceSnapshot full,
+        const SearchComboSourceSnapshot filtered,
+        const TextAreaModelStamp query,
         mut String inOutFilteredQuery,
         mut u64 outSourceGeneration,
         mut u64 outSourceRevision,
@@ -116,7 +116,7 @@ class SearchComboState : NoCopy{
 
     public SearchComboState(){}
 
-    public in ComboState combo()const{
+    public const ComboState combo()const{
         return this.m_combo;
     }
 
@@ -124,7 +124,7 @@ class SearchComboState : NoCopy{
         return this.m_combo;
     }
 
-    public in EditModel query()const{
+    public const EditModel query()const{
         return this.m_query;
     }
 
@@ -132,12 +132,12 @@ class SearchComboState : NoCopy{
         return this.m_query;
     }
 
-    public in EditBoxState editorState()const{
+    public const EditBoxState editorState()const{
         return this.m_editor;
     }
 }
 
-b8 MatchesSearchComboState(in SearchComboState state, in TextAreaModelStamp query, in u64 comboGeneration, in u64 previewGeneration){
+b8 MatchesSearchComboState(const SearchComboState state, const TextAreaModelStamp query, const u64 comboGeneration, const u64 previewGeneration){
     return state.query().matchesStamp(query)
         && state.combo().inputGeneration() == comboGeneration
         && state.combo().listState().inputGeneration() == previewGeneration;

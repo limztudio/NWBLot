@@ -18,31 +18,31 @@ extern class Win32ImeGuard{
     Expected<void> release();
 };
 [cpp_name("::NWB::Tests::OsSdk::RegisterWindowClass")]
-extern b8 RegisterOsTestWindow(in PlatformStringView name, mut auto handler);
+extern b8 RegisterOsTestWindow(const PlatformStringView name, mut auto handler);
 [cpp_name("::NWB::Tests::OsSdk::CreateWindowFor")]
-extern Win32Window CreateOsTestWindow(in PlatformStringView name, in u32 style, in i32 width, in i32 height, mut auto handler);
+extern Win32Window CreateOsTestWindow(const PlatformStringView name, const u32 style, const i32 width, const i32 height, mut auto handler);
 [cpp_name("::NWB::Tests::OsSdk::PlatformWindow")]
-extern OsWindowHandle OsPlatformWindow(in Win32Window window);
+extern OsWindowHandle OsPlatformWindow(const Win32Window window);
 [cpp_name("::NWB::Tests::OsSdk::Present")]
-extern b8 OsWindowPresent(in Win32Window window);
+extern b8 OsWindowPresent(const Win32Window window);
 [cpp_name("::NWB::Tests::OsSdk::Present")]
-extern b8 OsImeContextPresent(in Win32ImeContext context);
+extern b8 OsImeContextPresent(const Win32ImeContext context);
 [cpp_name("::NWB::Tests::OsSdk::s_EmptyWindow")]
 extern const Win32Window s_EmptyOsWindow;
 [cpp_name("::SendMessageW")]
-extern isize SendWindowMessage(in Win32Window window, in u32 message, in usize wParam, in isize lParam);
+extern isize SendWindowMessage(const Win32Window window, const u32 message, const usize wParam, const isize lParam);
 [cpp_name("::DefWindowProcW")]
-extern isize DefaultWindowMessage(in Win32Window window, in u32 message, in usize wParam, in isize lParam);
+extern isize DefaultWindowMessage(const Win32Window window, const u32 message, const usize wParam, const isize lParam);
 [cpp_name("::DestroyWindow")]
-extern i32 DestroyOsWindow(in Win32Window window);
+extern i32 DestroyOsWindow(const Win32Window window);
 [cpp_name("::ImmGetContext")]
-extern Win32ImeContext GetOsImeContext(in Win32Window window);
+extern Win32ImeContext GetOsImeContext(const Win32Window window);
 [cpp_name("::NWB::Core::DispatchWin32TextInputMessage")]
-extern b8 DispatchWin32TextInputMessage(mut ITextInputService service, in u32 message, in usize wParam, in isize lParam);
+extern b8 DispatchWin32TextInputMessage(mut ITextInputService service, const u32 message, const usize wParam, const isize lParam);
 [cpp_name("::NWB::Core::ResolveWin32TextInputContextMessage")]
-extern Expected<isize> ResolveWin32TextInputContextMessage(mut ITextInputService service, in u32 message, in usize wParam, in isize lParam);
+extern Expected<isize> ResolveWin32TextInputContextMessage(mut ITextInputService service, const u32 message, const usize wParam, const isize lParam);
 [cpp_name("::NWB::Core::DecodeWin32FallbackCharInput")]
-extern Expected<u32> DecodeWin32FallbackCharInput(mut ITextInputService service, in u32 unit);
+extern Expected<u32> DecodeWin32FallbackCharInput(mut ITextInputService service, const u32 unit);
 [cpp_name("::NWB::Core::ResetWin32FallbackCharInput")]
 extern b8 ResetWin32FallbackCharInput(mut ITextInputService service);
 [cpp_name("UNICODE_NOCHAR")]
@@ -92,9 +92,9 @@ extern const isize s_Win32HitClient;
 [cpp_name("::NWB::Tests::OsSdk::s_Win32HitCaption")]
 extern const isize s_Win32HitCaption;
 [cpp_name("::NWB::Core::DispatchWin32CursorMessage")]
-extern Optional<isize> DispatchWin32CursorMessage(mut ICursorService service, in u32 message, in usize wParam, in isize lParam);
+extern Optional<isize> DispatchWin32CursorMessage(mut ICursorService service, const u32 message, const usize wParam, const isize lParam);
 [cpp_name("::NWB::Core::DispatchWin32AccessibilityMessage")]
-extern Optional<isize> DispatchWin32AccessibilityMessage(mut IAccessibilityService service, in u32 message, in usize wParam, in isize lParam);
+extern Optional<isize> DispatchWin32AccessibilityMessage(mut IAccessibilityService service, const u32 message, const usize wParam, const isize lParam);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

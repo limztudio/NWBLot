@@ -10,13 +10,13 @@
 
 
 void UpdateShockPerPointFrictionMass(
-    in b8 hasA,
-    in b8 hasB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in u32 count,
+    const b8 hasA,
+    const b8 hasB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const u32 count,
     mut ContactConstraint outSc,
     mut ContactConstraintStepCache outCache
 ){
@@ -71,13 +71,13 @@ void UpdateShockPerPointFrictionMass(
 }
 
 void RecomputeFrozenSingleBodyShockMass(
-    in b8 activeIsA,
-    in u32 flagsA,
-    in u32 flagsB,
-    in VectorSingle n,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in u32 count,
+    const b8 activeIsA,
+    const u32 flagsA,
+    const u32 flagsB,
+    const VectorSingle n,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const u32 count,
     mut ContactConstraint outSc,
     mut ContactConstraintStepCache outCache
 ){
@@ -158,10 +158,10 @@ void RecomputeFrozenSingleBodyShockMass(
 }
 
 void PrepareFrozenShockConstraint(
-    in Span<BodyState> states,
-    in ContactConstraint c,
-    in ContactConstraintStepCache cache,
-    in b8 supportIsA,
+    const Span<BodyState> states,
+    const ContactConstraint c,
+    const ContactConstraintStepCache cache,
+    const b8 supportIsA,
     mut ContactConstraint outSc,
     mut ContactConstraintStepCache outCache
 ){
@@ -203,7 +203,7 @@ void PrepareFrozenShockConstraint(
     RecomputeFrozenSingleBodyShockMass(!supportIsA, flagsA, flagsB, n, t1, t2, count, outSc, outCache);
 }
 
-void CopyShockImpulsesBack(in ContactConstraint sc, mut ContactConstraint c){
+void CopyShockImpulsesBack(const ContactConstraint sc, mut ContactConstraint c){
     const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
     for(u32 i = 0u; i < count; ++i){
         c.points[i].normalImpulse = sc.points[i].normalImpulse;
@@ -216,13 +216,13 @@ void CopyShockImpulsesBack(in ContactConstraint sc, mut ContactConstraint c){
 }
 
 void RegisterShockPropagationCandidatePacked(
-    in ContactConstraint c,
-    in u32 kind,
-    in u32 color,
-    in u32 index,
-    in VectorSingle upDir,
-    in u32 dynBit,
-    in Span<BodyState> states,
+    const ContactConstraint c,
+    const u32 kind,
+    const u32 color,
+    const u32 index,
+    const VectorSingle upDir,
+    const u32 dynBit,
+    const Span<BodyState> states,
     mut Vector<u32> outCandidates,
     mut Vector<u64> outCandidatePairs
 ){
@@ -243,17 +243,17 @@ void RegisterShockPropagationCandidatePacked(
     outCandidatePairs.push_back((cast<u64>(c.indexA) << 32u) | cast<u64>(c.indexB));
 }
 
-u32 ResolveShockBodyLevelFlat(in u32 bodyStateIdx, in u32 dynBit, in Span<BodyState> states, in Vector<u8> dynLevels){
+u32 ResolveShockBodyLevelFlat(const u32 bodyStateIdx, const u32 dynBit, const Span<BodyState> states, const Vector<u8> dynLevels){
     if(bodyStateIdx == s_NullIndex || (states[bodyStateIdx].flags() & dynBit) == 0u)
         return 0u;
     return cast<u32>(dynLevels[bodyStateIdx]);
 }
 
 b8 ComputeShockGroundedCandidates(
-    in Span<BodyState> states,
-    in u32 dynBit,
-    in Vector<u32> shockCandidates,
-    in Vector<u64> shockCandidatePairs,
+    const Span<BodyState> states,
+    const u32 dynBit,
+    const Vector<u32> shockCandidates,
+    const Vector<u64> shockCandidatePairs,
     mut Vector<u8> shockDynLevels,
     mut Vector<u32> shockGroundedRefs,
     mut Vector<ContactConstraint> shockConstraints,
@@ -329,8 +329,8 @@ b8 ComputeShockGroundedCandidates(
         return false;
 
     if(shockGroundedRefs.size() > 1u){
-        in Vector<u32> candsRef = shockCandidates;
-        SortSequence<u32>(shockGroundedRefs, lambda[in candsRef](in u32 lhs, in u32 rhs) -> b8{
+        const borrow Vector<u32> candsRef = shockCandidates;
+        SortSequence<u32>(shockGroundedRefs, lambda[const candsRef](const u32 lhs, const u32 rhs) -> b8{
             const u32 lvlL = lhs >> 24u;
             const u32 lvlR = rhs >> 24u;
             if(lvlL != lvlR)
@@ -348,16 +348,16 @@ b8 ComputeShockGroundedCandidates(
 }
 
 void RunShockPropagationSubSteps(
-    in f32 invH,
-    in b8 enableBlockSolver,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in u32 subStepStage,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in usize gCount,
+    const f32 invH,
+    const b8 enableBlockSolver,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const u32 subStepStage,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const usize gCount,
     mut Span<BodyState> states,
     mut Vector<ContactConstraint> shockConstraints,
     mut Vector<ContactConstraintStepCache> shockCaches
@@ -370,21 +370,21 @@ void RunShockPropagationSubSteps(
 }
 
 void ApplyShockPropagationColorPass(
-    in VectorSingle gravity,
-    in f32 invH,
-    in b8 enableBlockSolver,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in u32 subStepStage,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
-    in Vector<ContactConstraintStepCache> extraCaches,
-    in usize extraStart,
-    in usize extraEnd,
-    in Span<CpuContactSlotRef> colorSlotSlice,
+    const VectorSingle gravity,
+    const f32 invH,
+    const b8 enableBlockSolver,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const u32 subStepStage,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
+    const Vector<ContactConstraintStepCache> extraCaches,
+    const usize extraStart,
+    const usize extraEnd,
+    const Span<CpuContactSlotRef> colorSlotSlice,
     mut Span<BodyState> states,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
     mut Vector<ContactConstraint> extraConstraints,
@@ -452,21 +452,21 @@ void ApplyShockPropagationColorPass(
 }
 
 void ApplyShockPropagationLinearPass(
-    in VectorSingle gravity,
-    in f32 invH,
-    in b8 enableBlockSolver,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in u32 subStepStage,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in Vector<ContactConstraintStepCache> linearCaches,
-    in Vector<ContactConstraintStepCache> extraCaches,
-    in u32 linearCount,
-    in usize extraStart,
-    in usize extraEnd,
+    const VectorSingle gravity,
+    const f32 invH,
+    const b8 enableBlockSolver,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const u32 subStepStage,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const Vector<ContactConstraintStepCache> linearCaches,
+    const Vector<ContactConstraintStepCache> extraCaches,
+    const u32 linearCount,
+    const usize extraStart,
+    const usize extraEnd,
     mut Span<BodyState> states,
     mut Vector<ContactConstraint> linearConstraints,
     mut Vector<ContactConstraint> extraConstraints,

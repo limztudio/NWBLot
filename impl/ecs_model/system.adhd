@@ -15,7 +15,7 @@
 
 
 const StringView s_ModelSystemAssetLoadContext = "ModelSystem";
-type ModelObjectRendererApplyFn = Func<void(in EntityID, in AssetRef<Material>, mut World, mut Entity)>;
+type ModelObjectRendererApplyFn = Func<void(const EntityID, const AssetRef<Material>, mut World, mut Entity)>;
 type ModelObjectRendererCallback = Optional<ModelObjectRendererApplyFn>;
 type ModelObjectRendererSyncFn = Func<void(mut World)>;
 type ModelObjectRendererSyncCallback = Optional<ModelObjectRendererSyncFn>;
@@ -36,15 +36,15 @@ class ModelObjectRendererHooks{
     }
 
     public ModelObjectRendererHooks(
-        in ModelObjectRendererCallback inApply,
-        in ModelObjectRendererSyncCallback inSync,
-        in Span<ComponentAccess> inAccesses
+        const ModelObjectRendererCallback inApply,
+        const ModelObjectRendererSyncCallback inSync,
+        const Span<ComponentAccess> inAccesses
     ){
         this.apply = inApply;
         this.sync = inSync;
         this.accesses = FixedVector<ComponentAccess, 4u>();
         assert(inAccesses.size() <= 4u);
-        for(in ComponentAccess access : inAccesses)
+        for(const ComponentAccess access : inAccesses)
             this.accesses.push_back(access);
     }
 }
@@ -67,7 +67,7 @@ class ModelSystem{
         this.registerDefaultAccesses();
     }
 
-    public ModelSystem(mut World world, mut AssetManager assetManager, in ModelObjectRendererHooks rendererHooks){
+    public ModelSystem(mut World world, mut AssetManager assetManager, const ModelObjectRendererHooks rendererHooks){
         this.m_world = world;
         this.m_assetManager = assetManager;
         this.m_applyRenderer = rendererHooks.apply;
@@ -82,7 +82,7 @@ class ModelSystem{
         this.syncModelRuntimes();
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         this.updateModelObjectTransforms();
         this.updateStaticMeshAttachments();
         if(this.m_syncRenderer.has_value())
@@ -106,7 +106,7 @@ class ModelSystem{
     }
 
     private void clearInactiveModelRuntimes();
-    private void ensureModelRuntime(in EntityID entity, in ModelComponent component){
+    private void ensureModelRuntime(const EntityID entity, const ModelComponent component){
         if(!component.model.valid()){
             this.clearModelRuntime(entity);
             this.m_world.removeComponent<ModelRuntimeComponent>(entity);
@@ -131,13 +131,13 @@ class ModelSystem{
             return;
         }
 
-        in Model model = loadedModel.value().deref();
+        const Model model = loadedModel.value().deref();
         if(!this.expandModel(entity, model, runtime))
             this.clearModelRuntime(entity);
     }
-    private void clearModelRuntime(in EntityID entity);
+    private void clearModelRuntime(const EntityID entity);
 
-    private b8 expandModel(in EntityID owner, in Model model, mut ModelRuntimeComponent runtime){
+    private b8 expandModel(const EntityID owner, const Model model, mut ModelRuntimeComponent runtime){
         runtime.model = model.virtualPath();
         runtime.objectCount = 0u;
 
@@ -150,19 +150,19 @@ class ModelSystem{
         );
 
         b8 complete = true;
-        for(in ModelSkeletonObject object : model.skeletonObjects()){
+        for(const ModelSkeletonObject object : model.skeletonObjects()){
             if(this.spawnSkeletonObject(owner, object, spawnedObjects))
                 ++runtime.objectCount;
             else
                 complete = false;
         }
-        for(in ModelStaticMeshObject object : model.staticMeshObjects()){
+        for(const ModelStaticMeshObject object : model.staticMeshObjects()){
             if(this.spawnStaticMeshObject(owner, object, spawnedObjects))
                 ++runtime.objectCount;
             else
                 complete = false;
         }
-        for(in ModelSkinnedMeshObject object : model.skinnedMeshObjects()){
+        for(const ModelSkinnedMeshObject object : model.skinnedMeshObjects()){
             if(this.spawnSkinnedMeshObject(owner, object, spawnedObjects))
                 ++runtime.objectCount;
             else
@@ -172,13 +172,13 @@ class ModelSystem{
         return complete;
     }
 
-    private b8 spawnSkeletonObject(in EntityID owner, in ModelSkeletonObject object, mut HashMap<Name, EntityID> spawnedObjects){
+    private b8 spawnSkeletonObject(const EntityID owner, const ModelSkeletonObject object, mut HashMap<Name, EntityID> spawnedObjects){
         const Name skeletonName = object.skeleton.name();
         assert(skeletonName != s_NameNone);
         Expected<UniquePtr<Skeleton>> skeletonAsset = LoadTypedAssetSync<Skeleton>(this.m_assetManager, skeletonName, s_ModelSystemAssetLoadContext);
         if(!skeletonAsset.has_value() || !skeletonAsset.value().valid())
             return false;
-        in Skeleton skeleton = skeletonAsset.value().deref();
+        const Skeleton skeleton = skeletonAsset.value().deref();
 
         Entity entity = this.createSpawnedObjectEntity(owner, object.name, MatrixSingle(object.transform), ModelObjectKind::Skeleton);
         spawnedObjects.try_emplace(object.name, entity.id());
@@ -192,7 +192,7 @@ class ModelSystem{
         return true;
     }
 
-    private b8 spawnStaticMeshObject(in EntityID owner, in ModelStaticMeshObject object, mut HashMap<Name, EntityID> spawnedObjects){
+    private b8 spawnStaticMeshObject(const EntityID owner, const ModelStaticMeshObject object, mut HashMap<Name, EntityID> spawnedObjects){
         Entity entity = this.createSpawnedObjectEntity(owner, object.name, MatrixSingle(object.transform), ModelObjectKind::StaticMesh);
         this.m_world.entity(entity.id()).getComponent<ModelObjectComponent>().defaultMaterial = object.material.name();
         spawnedObjects.try_emplace(object.name, entity.id());
@@ -224,7 +224,7 @@ class ModelSystem{
                 Expected<UniquePtr<Skeleton>> skeletonAsset = LoadTypedAssetSync<Skeleton>(this.m_assetManager, skeletonName, s_ModelSystemAssetLoadContext);
                 if(!skeletonAsset.has_value() || !skeletonAsset.value().valid())
                     return false;
-                in Skeleton skeleton = skeletonAsset.value().deref();
+                const Skeleton skeleton = skeletonAsset.value().deref();
 
                 attachment.parentJointIndex = skeleton.findJointIndex(object.parentJoint);
                 if(!ValidateModelStaticMeshParentJoint(object.name, object.parentObject, object.parentJoint, attachment.parentJointIndex))
@@ -235,7 +235,7 @@ class ModelSystem{
         return true;
     }
 
-    private b8 spawnSkinnedMeshObject(in EntityID owner, in ModelSkinnedMeshObject object, mut HashMap<Name, EntityID> spawnedObjects){
+    private b8 spawnSkinnedMeshObject(const EntityID owner, const ModelSkinnedMeshObject object, mut HashMap<Name, EntityID> spawnedObjects){
         const EntityID skeletonEntity = FindSpawnedModelObjectInMap(spawnedObjects, object.skeletonObject);
         if(!ValidateModelSkinnedMeshSkeletonEntity(object.name, skeletonEntity.valid()))
             return false;
@@ -254,7 +254,7 @@ class ModelSystem{
         return true;
     }
 
-    private Entity createSpawnedObjectEntity(in EntityID owner, in Name objectName, in MatrixSingle localMatrix, in ModelObjectKind kind){
+    private Entity createSpawnedObjectEntity(const EntityID owner, const Name objectName, const MatrixSingle localMatrix, const ModelObjectKind kind){
         Entity entity = this.m_world.createEntity();
         mut ModelObjectComponent modelObject = entity.addComponent<ModelObjectComponent>();
         modelObject = MakeModelObjectComponent(owner, this.m_world.entity(owner).getComponent<ModelRuntimeComponent>().model, objectName, localMatrix, kind);
@@ -276,21 +276,21 @@ void ResetModelRuntimeState(mut ModelRuntimeComponent outRuntime){
     outRuntime.objectCount = 0u;
 }
 
-MatrixSingle ComputeModelObjectWorldMatrix(in MatrixSingle parentMatrix, in MatrixSingle localMatrix){
+MatrixSingle ComputeModelObjectWorldMatrix(const MatrixSingle parentMatrix, const MatrixSingle localMatrix){
     return Mul(parentMatrix, localMatrix);
 }
 
 MatrixSingle ComputeModelJointAttachmentWorldMatrix(
-    in MatrixSingle parentMatrix,
-    in MatrixSingle jointMatrix,
-    in MatrixSingle localMatrix
+    const MatrixSingle parentMatrix,
+    const MatrixSingle jointMatrix,
+    const MatrixSingle localMatrix
 ){
     return Mul(Mul(parentMatrix, jointMatrix), localMatrix);
 }
 
 void ResolveModelAttachmentJointQueries(
-    in Span<usize> parentOrder,
-    in World world,
+    const Span<usize> parentOrder,
+    const World world,
     mut Vector<SkeletonJointMatrix> jointPalette,
     mut Vector<ModelAttachmentJointQuery> queries
 ){
@@ -302,7 +302,7 @@ void ResolveModelAttachmentJointQueries(
 
         b8 resolvedFromPose = false;
         if(world.hasComponent<SkeletonPoseComponent>(parentEntity)){
-            in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(parentEntity);
+            const SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(parentEntity);
             if(HasSkeletonPoseData(pose)){
                 resolvedFromPose = true;
                 if(TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, jointPalette).has_value())
@@ -310,7 +310,7 @@ void ResolveModelAttachmentJointQueries(
             }
         }
         if(!resolvedFromPose && world.hasComponent<SkeletonJointPaletteComponent>(parentEntity)){
-            in SkeletonJointPaletteComponent palette = world.getComponent<SkeletonJointPaletteComponent>(parentEntity);
+            const SkeletonJointPaletteComponent palette = world.getComponent<SkeletonJointPaletteComponent>(parentEntity);
             if(!palette.joints.empty() && ValidSkeletonSkinningMode(palette.skinningMode)){
                 const Span<SkeletonJointMatrix> paletteSpan(palette.joints.data(), palette.joints.size());
                 ResolveModelAttachmentJointQueryGroup(parentOrder, paletteSpan, groupBegin, groupEnd, queries);
@@ -320,51 +320,51 @@ void ResolveModelAttachmentJointQueries(
     }
 }
 
-EntityID FindSpawnedModelObjectInMap(in HashMap<Name, EntityID> spawnedObjects, in Name objectName){
+EntityID FindSpawnedModelObjectInMap(const HashMap<Name, EntityID> spawnedObjects, const Name objectName){
     const auto found = spawnedObjects.find(objectName);
     if(found != spawnedObjects.end())
         return found.value();
     return s_InvalidEntityId;
 }
 
-b8 IsInactiveModelObjectOwner(in World world, in EntityID owner){
+b8 IsInactiveModelObjectOwner(const World world, const EntityID owner){
     return !world.hasComponent<ModelRuntimeComponent>(owner) || !world.hasComponent<ModelComponent>(owner);
 }
 
-void RemoveInactiveModelEntities(mut World world, in usize inactiveObjectCount, in usize inactiveRuntimeCount){
+void RemoveInactiveModelEntities(mut World world, const usize inactiveObjectCount, const usize inactiveRuntimeCount){
     Vector<EntityID> inactiveEntities = Vector<EntityID>();
     inactiveEntities.reserve(Max(inactiveObjectCount, inactiveRuntimeCount));
     if(inactiveObjectCount != 0u){
-        world.view<ModelObjectComponent>().each(lambda[mut world, mut inactiveEntities](in EntityID entity, in ModelObjectComponent object) -> void{
+        world.view<ModelObjectComponent>().each(lambda[mut world, mut inactiveEntities](const EntityID entity, const ModelObjectComponent object) -> void{
             if(IsInactiveModelObjectOwner(world, object.owner))
                 inactiveEntities.push_back(entity);
         });
-        for(in EntityID entity : inactiveEntities)
+        for(const EntityID entity : inactiveEntities)
             world.destroyEntity(entity);
     }
     if(inactiveRuntimeCount != 0u){
         inactiveEntities.clear();
-        world.view<ModelRuntimeComponent>().each(lambda[mut world, mut inactiveEntities](in EntityID entity, in ModelRuntimeComponent runtime) -> void{
+        world.view<ModelRuntimeComponent>().each(lambda[mut world, mut inactiveEntities](const EntityID entity, const ModelRuntimeComponent runtime) -> void{
             if(!world.hasComponent<ModelComponent>(entity))
                 inactiveEntities.push_back(entity);
         });
-        for(in EntityID entity : inactiveEntities)
+        for(const EntityID entity : inactiveEntities)
             world.removeComponent<ModelRuntimeComponent>(entity);
     }
 }
 
-void DestroyOwnedModelEntities(mut World world, in EntityID entity, in usize ownedCount){
+void DestroyOwnedModelEntities(mut World world, const EntityID entity, const usize ownedCount){
     Vector<EntityID> ownedEntities = Vector<EntityID>();
     ownedEntities.reserve(ownedCount);
-    world.view<ModelObjectComponent>().each(lambda[in entity, mut ownedEntities](in EntityID objectEntity, in ModelObjectComponent object) -> void{
+    world.view<ModelObjectComponent>().each(lambda[const entity, mut ownedEntities](const EntityID objectEntity, const ModelObjectComponent object) -> void{
         if(object.owner == entity)
             ownedEntities.push_back(objectEntity);
     });
-    for(in EntityID objectEntity : ownedEntities)
+    for(const EntityID objectEntity : ownedEntities)
         world.destroyEntity(objectEntity);
 }
 
-b8 IsPureTranslationMatrix(in MatrixSingle matrix){
+b8 IsPureTranslationMatrix(const MatrixSingle matrix){
     const VectorSingle r0 = matrix[0u];
     const VectorSingle r1 = matrix[1u];
     const VectorSingle r2 = matrix[2u];
@@ -376,7 +376,7 @@ b8 IsPureTranslationMatrix(in MatrixSingle matrix){
     ;
 }
 
-void UpdateNonStaticModelObjectTransform(in World world, in ModelObjectComponent object, mut TransformComponent outTransform){
+void UpdateNonStaticModelObjectTransform(const World world, const ModelObjectComponent object, mut TransformComponent outTransform){
     if(object.kind == ModelObjectKind::StaticMesh)
         return;
 
@@ -393,7 +393,7 @@ void UpdateNonStaticModelObjectTransform(in World world, in ModelObjectComponent
             );
             return;
         }
-        in TransformComponent owner = world.getComponent<TransformComponent>(object.owner);
+        const TransformComponent owner = world.getComponent<TransformComponent>(object.owner);
         const VectorSingle ownerPos(owner.position);
         const VectorSingle ownerRot(owner.rotation);
         const VectorSingle ownerScale(owner.scale);
@@ -432,7 +432,7 @@ void UpdateNonStaticModelObjectTransform(in World world, in ModelObjectComponent
 }
 
 void AppendModelStaticMeshAttachmentJointQuery(
-    in ModelStaticMeshAttachmentComponent attachment,
+    const ModelStaticMeshAttachmentComponent attachment,
     mut b8 inOutSharedParent,
     mut Vector<ModelAttachmentJointQuery> inOutJointQueries
 ){
@@ -443,18 +443,18 @@ void AppendModelStaticMeshAttachmentJointQuery(
     inOutJointQueries.push_back(MakeModelAttachmentJointQuery(attachment.parentEntity, attachment.parentJointIndex));
 }
 
-MatrixSingle ResolveModelStaticMeshAttachmentParentMatrix(in World world, in EntityID owner, in EntityID parentEntity){
+MatrixSingle ResolveModelStaticMeshAttachmentParentMatrix(const World world, const EntityID owner, const EntityID parentEntity){
     if(parentEntity.valid() && world.hasComponent<TransformComponent>(parentEntity))
         return LoadTransformMatrix(world.getComponent<TransformComponent>(parentEntity));
     return LoadEntityTransformMatrix(world, owner);
 }
 
 void UpdateModelStaticMeshAttachmentTransform(
-    in World world,
-    in usize queryCount,
-    in Span<ModelAttachmentJointQuery> jointQueries,
-    in ModelObjectComponent object,
-    in ModelStaticMeshAttachmentComponent attachment,
+    const World world,
+    const usize queryCount,
+    const Span<ModelAttachmentJointQuery> jointQueries,
+    const ModelObjectComponent object,
+    const ModelStaticMeshAttachmentComponent attachment,
     mut usize inOutNextQuery,
     mut TransformComponent outTransform
 ){
@@ -467,7 +467,7 @@ void UpdateModelStaticMeshAttachmentTransform(
 
     MatrixSingle jointMatrix = MatrixIdentity();
     if(queryCount > 1u){
-        in ModelAttachmentJointQuery query = jointQueries[inOutNextQuery];
+        const ModelAttachmentJointQuery query = jointQueries[inOutNextQuery];
         ++inOutNextQuery;
         if(!query.resolved)
             return;
@@ -478,7 +478,7 @@ void UpdateModelStaticMeshAttachmentTransform(
     else{
         b8 resolvedFromPose = false;
         if(world.hasComponent<SkeletonPoseComponent>(attachment.parentEntity)){
-            in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(attachment.parentEntity);
+            const SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(attachment.parentEntity);
             if(HasSkeletonPoseData(pose)){
                 resolvedFromPose = true;
                 if(!TryEvaluateSkeletonPoseJointMatrix(pose, attachment.parentJointIndex, jointMatrix))
@@ -488,7 +488,7 @@ void UpdateModelStaticMeshAttachmentTransform(
         if(!resolvedFromPose){
             if(!world.hasComponent<SkeletonJointPaletteComponent>(attachment.parentEntity))
                 return;
-            in SkeletonJointPaletteComponent palette = world.getComponent<SkeletonJointPaletteComponent>(attachment.parentEntity);
+            const SkeletonJointPaletteComponent palette = world.getComponent<SkeletonJointPaletteComponent>(attachment.parentEntity);
             if(!ValidSkeletonSkinningMode(palette.skinningMode) || cast<usize>(attachment.parentJointIndex) >= palette.joints.size())
                 return;
             jointMatrix = MatrixSingle(palette.joints[cast<usize>(attachment.parentJointIndex)]);
@@ -505,7 +505,7 @@ void UpdateModelStaticMeshAttachmentTransform(
 void ModelSystem::syncModelRuntimes(){
     this.clearInactiveModelRuntimes();
     mut ModelSystem system = this;
-    this.m_world.view<ModelComponent>().each(lambda[mut system](in EntityID entity, in ModelComponent component) -> void{
+    this.m_world.view<ModelComponent>().each(lambda[mut system](const EntityID entity, const ModelComponent component) -> void{
         system.ensureModelRuntime(entity, component);
     });
 }
@@ -515,12 +515,12 @@ void ModelSystem::clearInactiveModelRuntimes(){
     const auto objects = world.view<ModelObjectComponent>();
     const auto runtimes = world.view<ModelRuntimeComponent>();
     usize inactiveObjectCount = 0u;
-    objects.each(lambda[in world, mut inactiveObjectCount](in EntityID entity, in ModelObjectComponent object) -> void{
+    objects.each(lambda[const world, mut inactiveObjectCount](const EntityID entity, const ModelObjectComponent object) -> void{
         if(IsInactiveModelObjectOwner(world, object.owner))
             ++inactiveObjectCount;
     });
     usize inactiveRuntimeCount = 0u;
-    runtimes.each(lambda[in world, mut inactiveRuntimeCount](in EntityID entity, in ModelRuntimeComponent runtime) -> void{
+    runtimes.each(lambda[const world, mut inactiveRuntimeCount](const EntityID entity, const ModelRuntimeComponent runtime) -> void{
         if(!world.hasComponent<ModelComponent>(entity))
             ++inactiveRuntimeCount;
     });
@@ -530,10 +530,10 @@ void ModelSystem::clearInactiveModelRuntimes(){
     RemoveInactiveModelEntities(world, inactiveObjectCount, inactiveRuntimeCount);
 }
 
-void ModelSystem::clearModelRuntime(in EntityID entity){
+void ModelSystem::clearModelRuntime(const EntityID entity){
     const auto objects = this.m_world.view<ModelObjectComponent>();
     usize ownedCount = 0u;
-    objects.each(lambda[in entity, mut ownedCount](in EntityID objectEntity, in ModelObjectComponent object) -> void{
+    objects.each(lambda[const entity, mut ownedCount](const EntityID objectEntity, const ModelObjectComponent object) -> void{
         if(object.owner == entity)
             ++ownedCount;
     });
@@ -554,7 +554,7 @@ void ModelSystem::updateModelObjectTransforms(){
         objects.eachRange(
             0u,
             count,
-            lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
+            lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{
                 UpdateNonStaticModelObjectTransform(world, object, transform);
             });
         return;
@@ -565,7 +565,7 @@ void ModelSystem::updateModelObjectTransforms(){
         objects.eachRange(
             first,
             last,
-            lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
+            lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{
                 UpdateNonStaticModelObjectTransform(world, object, transform);
             });
     }
@@ -578,7 +578,7 @@ void ModelSystem::updateStaticMeshAttachments(){
     jointQueries.clear();
     if(attachments.candidateCount() > 1u){
         b8 sharedParent = true;
-        attachments.each(lambda[mut sharedParent, mut jointQueries](in EntityID entity, in ModelObjectComponent object, in ModelStaticMeshAttachmentComponent attachment, in TransformComponent transform) -> void{
+        attachments.each(lambda[mut sharedParent, mut jointQueries](const EntityID entity, const ModelObjectComponent object, const ModelStaticMeshAttachmentComponent attachment, const TransformComponent transform) -> void{
             AppendModelStaticMeshAttachmentJointQuery(attachment, sharedParent, jointQueries);
         });
         if(jointQueries.size() > 1u){
@@ -593,7 +593,7 @@ void ModelSystem::updateStaticMeshAttachments(){
 
     const usize queryCount = jointQueries.size();
     usize nextQuery = 0u;
-    attachments.each(lambda[in world, in queryCount, in jointQueries, mut nextQuery](in EntityID entity, in ModelObjectComponent object, in ModelStaticMeshAttachmentComponent attachment, mut TransformComponent transform) -> void{
+    attachments.each(lambda[const world, const queryCount, const jointQueries, mut nextQuery](const EntityID entity, const ModelObjectComponent object, const ModelStaticMeshAttachmentComponent attachment, mut TransformComponent transform) -> void{
         UpdateModelStaticMeshAttachmentTransform(world, queryCount, jointQueries, object, attachment, nextQuery, transform);
     });
 }

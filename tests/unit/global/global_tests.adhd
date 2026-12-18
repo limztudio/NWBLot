@@ -23,7 +23,7 @@ class DiagnosticCapture{
     public CapturedField message;
     public CapturedField file;
 
-    public void record(in DiagnosticEventRecord event){
+    public void record(const DiagnosticEventRecord event){
         ++this.count;
         this.name.assign(event.event);
         this.category.assign(event.category);
@@ -33,13 +33,13 @@ class DiagnosticCapture{
     }
 }
 
-void RecordTestDiagnostic(in borrow DiagnosticEventRecord event){
+void RecordTestDiagnostic(const borrow DiagnosticEventRecord event){
     mut DiagnosticCapture capture = TestProcessValue<DiagnosticCapture>();
     capture.record(event);
     CaptureDiagnosticMessage("recursive", "ignored");
 }
 
-b8 FailDirectionalMatch(in u64 index){
+b8 FailDirectionalMatch(const u64 index){
     ThrowTestException<RuntimeException>(RuntimeException("directional predicate failure"));
     return false;
 }
@@ -49,26 +49,26 @@ u64 FailDirectionalCount(){
     return 0u;
 }
 
-b8 FailValidityCheck(in u32 value){
+b8 FailValidityCheck(const u32 value){
     ThrowTestException<RuntimeException>(RuntimeException("validity predicate failure"));
     return false;
 }
 
-b8 FailDedupKey(in StableDedupValue lhs, in StableDedupValue rhs){
+b8 FailDedupKey(const StableDedupValue lhs, const StableDedupValue rhs){
     ThrowTestException<RuntimeException>(RuntimeException("deduplication predicate failure"));
     return false;
 }
 
-b8 FailIntervalEligibility(in IntervalProbe interval){
+b8 FailIntervalEligibility(const IntervalProbe interval){
     ThrowTestException<RuntimeException>(RuntimeException("interval predicate failure"));
     return false;
 }
 
-void FailIntervalVisit(in IntervalProbe interval){
+void FailIntervalVisit(const IntervalProbe interval){
     ThrowTestException<RuntimeException>(RuntimeException("interval visitor failure"));
 }
 
-IntervalProbe MakeInterval(in u64 first, in u64 last, in u32 index){
+IntervalProbe MakeInterval(const u64 first, const u64 last, const u32 index){
     IntervalProbe item;
     item.first = first;
     item.last = last;
@@ -80,7 +80,7 @@ IntervalProbe MakeInterval(in u64 first, in u64 last, in u32 index){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StableDedupValue MakeStableDedupValue(in u32 key, in u32 order){
+StableDedupValue MakeStableDedupValue(const u32 key, const u32 order){
     StableDedupValue item;
     item.key = key;
     item.order = order;
@@ -107,7 +107,7 @@ void VerifyBase64_RejectsMalformedAlphabetLengthPaddingAndUnusedBits(){
     invalid[15u] = "Zg \t";
     invalid[16u] = "Zg#=";
     invalid[17u] = "====";
-    for(in StringView text : invalid){
+    for(const StringView text : invalid){
         const Expected<usize> sizeResult = Base64DecodedSize(text, 1024u);
         EXPECT_FALSE(sizeResult.has_value());
         b8 decodedOk = true;
@@ -118,7 +118,7 @@ void VerifyBase64_RejectsMalformedAlphabetLengthPaddingAndUnusedBits(){
     {
         HeapStorage storage(s_TestArena);
         const Array<StringView, 2u> binaryInvalid(StringView("Zg\0=", 4u), StringView("Zg\xff=", 4u));
-        for(in StringView text : binaryInvalid){
+        for(const StringView text : binaryInvalid){
             EXPECT_FALSE(Base64DecodedSize(text, 1024u).has_value());
             EXPECT_FALSE(DecodeMeasuredBase64(text, storage, 1024u).has_value());
         }
@@ -246,7 +246,7 @@ void VerifyGlobal_StringTableUsesPrefixedBoundsAndRejectsEmptyAppend(){
     Vector<u8> prefixedBinary = Vector<u8>();
     prefixedBinary.reserve(17u);
     prefixedBinary.push_back(0xFFu);
-    for(in u8 byte : stringTable)
+    for(const u8 byte : stringTable)
         prefixedBinary.push_back(byte);
 
     const Expected<CompactString> parsed = ReadStringTableText(prefixedBinary, 1u, stringTable.size(), betaOffset.value());
@@ -306,7 +306,7 @@ void VerifyGlobal_FixedVectorOverflowDoesNotAdvanceBinaryCursor(){
     values[0u] = 4u;
     values[1u] = 5u;
     values[2u] = 6u;
-    for(in u16 value : values)
+    for(const u16 value : values)
         AppendPOD(vectorBinary, value);
 
     usize vectorCursor = 0u;
@@ -393,7 +393,7 @@ void VerifyGlobal_DirectionalSearchHandlesChangingCountsAndThrows(){
         ++countCalls;
         return 3u;
     };
-    const auto matchFirst = lambda[](in u64 index) -> b8{
+    const auto matchFirst = lambda[](const u64 index) -> b8{
         return index == 0u;
     };
     const Expected<u64> firstReverse = FindDirectionalIndex(2u, true, countRows, matchFirst);
@@ -405,7 +405,7 @@ void VerifyGlobal_DirectionalSearchHandlesChangingCountsAndThrows(){
     EXPECT_FALSE(FindDirectionalIndex(3u, false, countRows, matchFirst).has_value());
     EXPECT_EQ(countCalls, 1u);
 
-    const auto matchNone = lambda[](in u64 index) -> b8{
+    const auto matchNone = lambda[](const u64 index) -> b8{
         return false;
     };
     EXPECT_FALSE(FindDirectionalIndex(0u, true, countRows, matchNone).has_value());
@@ -418,7 +418,7 @@ void VerifyGlobal_DirectionalSearchHandlesChangingCountsAndThrows(){
             return 3u;
         return 1u;
     };
-    const auto trackMatch = lambda[mut matchedCalls](in u64 index) -> b8{
+    const auto trackMatch = lambda[mut matchedCalls](const u64 index) -> b8{
         ++matchedCalls;
         return true;
     };
@@ -447,12 +447,12 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
     valuesToValidate[2u] = 0u;
     Array<u32, 4> validationEvents = Array<u32, 4>();
     usize validationEventCount = 0u;
-    const auto recordValid = lambda[mut validationEvents, mut validationEventCount](in u32 value) -> b8{
+    const auto recordValid = lambda[mut validationEvents, mut validationEventCount](const u32 value) -> b8{
         validationEvents[validationEventCount] = 100u + value;
         ++validationEventCount;
         return value != 0u;
     };
-    const auto recordDuplicate = lambda[mut validationEvents, mut validationEventCount](in u32 current, in u32 previous) -> b8{
+    const auto recordDuplicate = lambda[mut validationEvents, mut validationEventCount](const u32 current, const u32 previous) -> b8{
         validationEvents[validationEventCount] = current * 10u + previous;
         ++validationEventCount;
         return current == previous;
@@ -461,7 +461,7 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
     const Span<u32> allValues = valuesToValidate;
     const Span<u32> singleValue = allValues.subspan(0u, 1u);
     EXPECT_TRUE(AllValidAndDistinct(emptyValues, recordValid, recordDuplicate));
-    const b8 singleValid = AllValidAndDistinct(singleValue, lambda[](in u32 value) -> b8{ return value != 0u; }, lambda[](in u32 lhs, in u32 rhs) -> b8{ return lhs == rhs; });
+    const b8 singleValid = AllValidAndDistinct(singleValue, lambda[](const u32 value) -> b8{ return value != 0u; }, lambda[](const u32 lhs, const u32 rhs) -> b8{ return lhs == rhs; });
     EXPECT_TRUE(singleValid);
     EXPECT_FALSE(AllValidAndDistinct(allValues, recordValid, recordDuplicate));
     EXPECT_EQ(validationEventCount, 4u);
@@ -477,14 +477,14 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
     duplicateValues[3u] = 5u;
     u32 visitedValues = 0u;
     u32 comparedValues = 0u;
-    const auto countValid = lambda[mut visitedValues](in u32 value) -> b8{
+    const auto countValid = lambda[mut visitedValues](const u32 value) -> b8{
         if(value == 0u)
             ++visitedValues;
         else
             ++visitedValues;
         return true;
     };
-    const auto countDuplicate = lambda[mut comparedValues](in u32 current, in u32 previous) -> b8{
+    const auto countDuplicate = lambda[mut comparedValues](const u32 current, const u32 previous) -> b8{
         ++comparedValues;
         return current == previous;
     };
@@ -500,18 +500,18 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
     duplicates.push_back(MakeStableDedupValue(2u, 2u));
     duplicates.push_back(MakeStableDedupValue(1u, 3u));
     duplicates.push_back(MakeStableDedupValue(3u, 4u));
-    StableDeduplicate(duplicates, lambda[](in StableDedupValue lhs, in StableDedupValue rhs) -> b8{ return lhs.key == rhs.key; });
+    StableDeduplicate(duplicates, lambda[](const StableDedupValue lhs, const StableDedupValue rhs) -> b8{ return lhs.key == rhs.key; });
     ASSERT_EQ(duplicates.size(), 3u);
     EXPECT_EQ(duplicates[0u].order, 0u);
     EXPECT_EQ(duplicates[1u].order, 1u);
     EXPECT_EQ(duplicates[2u].order, 4u);
 
     {
-        const auto sameNumber = lambda[](in u32 lhs, in u32 rhs) -> b8{ return lhs == rhs; };
+        const auto sameNumber = lambda[](const u32 lhs, const u32 rhs) -> b8{ return lhs == rhs; };
         RequireThrowingExpression(AllValidAndDistinct(emptyValues, FailValidityCheck, sameNumber));
         ExpectRuntimeException(AllValidAndDistinct(allValues, FailValidityCheck, sameNumber));
         ExpectRuntimeException(StableDeduplicate(duplicates, FailDedupKey));
-        const auto sameAssignmentKey = lambda[](in ThrowingAssignment lhs, in ThrowingAssignment rhs) -> b8{ return lhs.key == rhs.key; };
+        const auto sameAssignmentKey = lambda[](const ThrowingAssignment lhs, const ThrowingAssignment rhs) -> b8{ return lhs.key == rhs.key; };
         SmallSequence assignmentValues;
         assignmentValues[0u].key = 1u;
         assignmentValues[1u].key = 1u;
@@ -525,7 +525,7 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
         const ThrowingComparison comparison = ThrowingComparison();
         RequireThrowingExpression(StableDeduplicate(comparisonValues, comparison));
         ExpectRuntimeException(StableDeduplicate(comparisonValues, comparison));
-        const auto sameKey = lambda[](in StableDedupValue lhs, in StableDedupValue rhs) -> b8{ return lhs.key == rhs.key; };
+        const auto sameKey = lambda[](const StableDedupValue lhs, const StableDedupValue rhs) -> b8{ return lhs.key == rhs.key; };
         ThrowingIndexSequence indexValues;
         RequireThrowingExpression(StableDeduplicate(indexValues, sameKey));
         ExpectRuntimeException(StableDeduplicate(indexValues, sameKey));
@@ -541,7 +541,7 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
     projectedValues[2u] = 1;
     projectedValues[3u] = -2;
     Vector<usize> projectedIndices = Vector<usize>();
-    BuildProjectedRecordIndex(projectedIndices, projectedValues, lambda[](in i32 value) -> b8{ return value != 0; }, lambda[](in i32 lhs, in i32 rhs) -> b8{ return lhs < rhs; });
+    BuildProjectedRecordIndex(projectedIndices, projectedValues, lambda[](const i32 value) -> b8{ return value != 0; }, lambda[](const i32 lhs, const i32 rhs) -> b8{ return lhs < rhs; });
     ASSERT_EQ(projectedIndices.size(), 3u);
     EXPECT_EQ(projectedIndices[0u], 3u);
     EXPECT_EQ(projectedIndices[1u], 2u);
@@ -557,10 +557,10 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
         Vector<u8> state;
         state.resize(items.size(), 0u);
         Vector<NullableU32> sorted;
-        SortU32Pointers(NullableU32View(items), lambda[](in u32 current, in u32 dependency) -> b8{
+        SortU32Pointers(NullableU32View(items), lambda[](const u32 current, const u32 dependency) -> b8{
             return (current == 1u && dependency == 2u) || (current == 2u && dependency == 1u);
         }, state, sorted);
-        for(in NullableU32 address : sorted){
+        for(const NullableU32 address : sorted){
             if(SameU32Address(address, NullableU32()))
                 sortedValues.push_back(0u);
             else
@@ -586,9 +586,9 @@ void VerifyGlobal_IntervalCoverageHandlesOverlapAndThrows(){
         const Array<IntervalProbe, 3u> unsorted(MakeInterval(5u, 10u, 0u), MakeInterval(0u, 5u, 1u), MakeInterval(2u, 3u, 2u));
         const Span<IntervalProbe> empty = Span<IntervalProbe>();
         const Span<IntervalProbe> unsortedIntervals = unsorted;
-        const auto eligible = lambda[](in IntervalProbe interval) -> b8{ return true; };
-        const auto begin = lambda[](in IntervalProbe interval) -> u64{ return interval.first; };
-        const auto end = lambda[](in IntervalProbe interval) -> u64{ return interval.last; };
+        const auto eligible = lambda[](const IntervalProbe interval) -> b8{ return true; };
+        const auto begin = lambda[](const IntervalProbe interval) -> u64{ return interval.first; };
+        const auto end = lambda[](const IntervalProbe interval) -> u64{ return interval.last; };
         RequireNothrowExpression(CoversHalfOpenRange(0u, 0u, empty, eligible, begin, end));
         EXPECT_TRUE(CoversHalfOpenRange(0u, 0u, empty, eligible, begin, end));
         RequireThrowingExpression(CoversHalfOpenRange(0u, 1u, empty, FailIntervalEligibility, begin, end));
@@ -597,15 +597,15 @@ void VerifyGlobal_IntervalCoverageHandlesOverlapAndThrows(){
         EXPECT_FALSE(CoversHalfOpenRange(0u, 11u, unsortedIntervals, eligible, begin, end));
         const Array<IntervalProbe, 5u> sorted(MakeInterval(0u, 10u, 0u), MakeInterval(1u, 2u, 1u), MakeInterval(3u, 4u, 2u), MakeInterval(10u, 11u, 3u), MakeInterval(10u, 11u, 4u));
         const Span<IntervalProbe> sortedIntervals = sorted;
-        const auto noVisit = lambda[](in IntervalProbe interval) -> void{};
+        const auto noVisit = lambda[](const IntervalProbe interval) -> void{};
         RequireNothrowExpression(VisitOverlappingSortedIntervals(empty, begin, end, noVisit));
         RequireThrowingExpression(VisitOverlappingSortedIntervals(empty, begin, end, FailIntervalVisit));
         ExpectRuntimeException(VisitOverlappingSortedIntervals(sortedIntervals, begin, end, FailIntervalVisit));
-        VisitOverlappingSortedIntervals(sortedIntervals, begin, end, lambda[mut overlapFlags](in IntervalProbe interval) -> void{
+        VisitOverlappingSortedIntervals(sortedIntervals, begin, end, lambda[mut overlapFlags](const IntervalProbe interval) -> void{
             overlapFlags[interval.index] = 1u;
         });
     }
-    for(in u8 overlap : overlapFlags)
+    for(const u8 overlap : overlapFlags)
         EXPECT_EQ(overlap, 1u);
 }
 

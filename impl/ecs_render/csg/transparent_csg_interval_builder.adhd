@@ -19,24 +19,24 @@
 
 class TransparentCsgIntervalProducerInputs{
     public mut DeferredFrameTargets targets;
-    public in CsgFrameState csgFrameState;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in CsgGraphResourceSnapshot csgResources;
-    public in NwbMeshViewBuffer meshViewState;
-    public in DeferredGraphResourceImportResult resources;
+    public const CsgFrameState csgFrameState;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const CsgGraphResourceSnapshot csgResources;
+    public const NwbMeshViewBuffer meshViewState;
+    public const DeferredGraphResourceImportResult resources;
     public GpuTaskId prefixTask;
     public Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor;
     public b8 hasTransparentRenderers;
 
     public TransparentCsgIntervalProducerInputs(
         mut DeferredFrameTargets targets,
-        in CsgFrameState csgFrameState,
-        in MeshFrameBindingSnapshot frameBindings,
-        in CsgGraphResourceSnapshot csgResources,
-        in NwbMeshViewBuffer meshViewState,
-        in DeferredGraphResourceImportResult resources,
-        in GpuTaskId prefixTask,
-        in b8 hasTransparentRenderers
+        const CsgFrameState csgFrameState,
+        const MeshFrameBindingSnapshot frameBindings,
+        const CsgGraphResourceSnapshot csgResources,
+        const NwbMeshViewBuffer meshViewState,
+        const DeferredGraphResourceImportResult resources,
+        const GpuTaskId prefixTask,
+        const b8 hasTransparentRenderers
     ){
         this.targets = targets;
         this.csgFrameState = csgFrameState;
@@ -69,7 +69,7 @@ class TransparentCsgIntervalBuilder : NoCopy{
     }
 
     public Expected<TransparentCsgIntervalProducerResult> declare(
-        in TransparentCsgIntervalProducerInputs inputs,
+        const TransparentCsgIntervalProducerInputs inputs,
         mut AvboitPreGraphTaskPayload avboitPrePayload,
         mut TransparentCsgIntervalRecordInputs intervalCombinePayload,
         mut GraphClearTimingRecordState intervalClearTimingState,

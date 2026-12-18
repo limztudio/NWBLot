@@ -31,9 +31,9 @@ class SurfelGiLifecycleInputs{
 }
 
 class SurfelGiResourceInputs{
-    public in DeferredFrameTargets deferredTargets;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources;
+    public const DeferredFrameTargets deferredTargets;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources;
     public GpuGraphResourceId worldPosition;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId surfelIrradiance;
@@ -47,20 +47,20 @@ class SurfelGiResourceInputs{
     public b8 hasSurfelWork;
 
     public SurfelGiResourceInputs(
-        in DeferredFrameTargets deferredTargetsIn,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResourcesIn,
-        in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResourcesIn,
-        in GpuGraphResourceId worldPositionIn,
-        in GpuGraphResourceId normalIn,
-        in GpuGraphResourceId surfelIrradianceIn,
-        in GpuGraphResourceId currentBindlessSlotsIn,
-        in GpuGraphResourceId sceneShadingIn,
-        in GpuGraphResourceId lightsIn,
-        in GpuGraphResourceId materialContextSlotsIn,
-        in Span<GpuGraphResourceId> traceGeometryResourcesIn,
-        in b8 traceGeometryStatesGraphOwnedIn,
-        in b8 useHwTraceIn,
-        in b8 hasSurfelWorkIn
+        const DeferredFrameTargets deferredTargetsIn,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResourcesIn,
+        const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResourcesIn,
+        const GpuGraphResourceId worldPositionIn,
+        const GpuGraphResourceId normalIn,
+        const GpuGraphResourceId surfelIrradianceIn,
+        const GpuGraphResourceId currentBindlessSlotsIn,
+        const GpuGraphResourceId sceneShadingIn,
+        const GpuGraphResourceId lightsIn,
+        const GpuGraphResourceId materialContextSlotsIn,
+        const Span<GpuGraphResourceId> traceGeometryResourcesIn,
+        const b8 traceGeometryStatesGraphOwnedIn,
+        const b8 useHwTraceIn,
+        const b8 hasSurfelWorkIn
     ){
         this.deferredTargets = deferredTargetsIn;
         this.rayTracingResources = rayTracingResourcesIn;
@@ -128,7 +128,7 @@ class SurfelGiLifecycleBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public Expected<SurfelGiLifecycleResult> declare(in SurfelGiLifecycleInputs inputs);
+    public Expected<SurfelGiLifecycleResult> declare(const SurfelGiLifecycleInputs inputs);
 }
 
 class SurfelGiResourceBuilder : NoCopy{
@@ -140,7 +140,7 @@ class SurfelGiResourceBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public b8 prepare(in SurfelGiResourceInputs inputs, mut SurfelGiResourcePlan result);
+    public b8 prepare(const SurfelGiResourceInputs inputs, mut SurfelGiResourcePlan result);
 }
 
 class SurfelGiCounterReadbackBuilder : NoCopy{
@@ -152,7 +152,7 @@ class SurfelGiCounterReadbackBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public void declare(in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources, in GpuTaskId surfelTask, in GpuTaskId timingEndTask, mut GpuTaskId outTask);
+    public void declare(const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources, const GpuTaskId surfelTask, const GpuTaskId timingEndTask, mut GpuTaskId outTask);
 }
 
 class SurfelGiTaskBuilder : NoCopy{
@@ -165,16 +165,16 @@ class SurfelGiTaskBuilder : NoCopy{
     }
 
     public Expected<GpuTaskId> declarePhaseTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in SurfelGraphPhase phase,
+        const GpuTaskDesc desc,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const SurfelGraphPhase phase,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket
     );
     public Expected<GpuTaskId> declarePhaseTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in SurfelGraphPhase phase,
+        const GpuTaskDesc desc,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const SurfelGraphPhase phase,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming

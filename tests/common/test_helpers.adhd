@@ -3,19 +3,19 @@
 
 
 [cpp_header("<tests/common/observed_value.h>"), cpp_name("::NWB::Tests::ObserveValue")]
-extern T ObserveValue<T>(in T value);
+extern T ObserveValue<T>(const T value);
 
 [cpp_header("<tests/common/observed_value.h>"), cpp_name("::NWB::Tests::ScalarAddReference")]
-extern T ScalarAddReference<T>(in T first, in T second);
+extern T ScalarAddReference<T>(const T first, const T second);
 
 [cpp_header("<tests/common/observed_value.h>"), cpp_name("::NWB::Tests::ScalarSubtractReference")]
-extern T ScalarSubtractReference<T>(in T first, in T second);
+extern T ScalarSubtractReference<T>(const T first, const T second);
 
 [cpp_header("<tests/common/observed_value.h>"), cpp_name("::NWB::Tests::ScalarDivideReference")]
-extern T ScalarDivideReference<T>(in T first, in T second);
+extern T ScalarDivideReference<T>(const T first, const T second);
 
 [cpp_header("<tests/common/observed_value.h>"), cpp_name("::NWB::Tests::ScalarMultiplyAddReference")]
-extern T ScalarMultiplyAddReference<T>(in T first, in T second, in T addend);
+extern T ScalarMultiplyAddReference<T>(const T first, const T second, const T addend);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -29,7 +29,7 @@ const i32 s_SIMDMemoryReturnedExitCode = 83;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u8 PatternByte(in usize index){
+u8 PatternByte(const usize index){
     return cast<u8>((index * 37u + (index >> 8u) * 13u + 11u) & 0xFFu);
 }
 

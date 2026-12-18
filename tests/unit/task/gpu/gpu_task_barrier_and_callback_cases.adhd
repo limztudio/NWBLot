@@ -21,7 +21,7 @@ class GpuBarrierCallbackInvocationState{
     public mut ScratchStorageVector<u32> order;
     public b8 trackOrder;
     public u64 count = 0u;
-    public GpuBarrierCallbackInvocationState(mut ScratchStorageVector<u32> order, in b8 trackOrder){
+    public GpuBarrierCallbackInvocationState(mut ScratchStorageVector<u32> order, const b8 trackOrder){
         this.order = order;
         this.trackOrder = trackOrder;
     }
@@ -30,11 +30,11 @@ class GpuBarrierCallbackInvocationState{
 class GpuBarrierCallbackContext{
     public mut GpuBarrierCallbackInvocationState state;
     public u32 taskIndex;
-    public GpuBarrierCallbackContext(mut GpuBarrierCallbackInvocationState state, in u32 taskIndex){
+    public GpuBarrierCallbackContext(mut GpuBarrierCallbackInvocationState state, const u32 taskIndex){
         this.state = state;
         this.taskIndex = taskIndex;
     }
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         if(token.value != s_GpuBarrierAcceptedTokenValue)
             return false;
         this.recordInvocation();
@@ -47,10 +47,10 @@ class GpuBarrierCallbackContext{
     }
 }
 
-GpuTaskGraphTaskAcceptedCallback MakeBarrierCallback(in GpuTaskGraphTaskAcceptedCallback kind, in GpuTaskId task, mut GpuBarrierCallbackContext context){
+GpuTaskGraphTaskAcceptedCallback MakeBarrierCallback(const GpuTaskGraphTaskAcceptedCallback kind, const GpuTaskId task, mut GpuBarrierCallbackContext context){
     return MakeGpuTaskAcceptedCallback(task, context);
 }
-b8 InvokeBarrierCallback(in GpuTaskGraphTaskAcceptedCallback callback){
+b8 InvokeBarrierCallback(const GpuTaskGraphTaskAcceptedCallback callback){
     QueueSubmissionToken token;
     token.value = s_GpuBarrierAcceptedTokenValue;
     token.queue = CommandQueue::Graphics;
@@ -58,10 +58,10 @@ b8 InvokeBarrierCallback(in GpuTaskGraphTaskAcceptedCallback callback){
 }
 
 void CheckReorderedCallbackBindings<TCallback>(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuCompiledGraphReadView plan,
-    in Span<GpuTaskId> tasks,
-    in usize callbackCount,
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuCompiledGraphReadView plan,
+    const Span<GpuTaskId> tasks,
+    const usize callbackCount,
     mut ScratchStorage scratch
 ){
     ScratchStorageVector<u32> order(scratch);
@@ -79,10 +79,10 @@ void CheckReorderedCallbackBindings<TCallback>(
     GpuTaskCallbackBindings<TCallback> bindings(scratch);
     ASSERT_TRUE(bindings.resolve(declarations, plan, plan.allPacketRange(), TestArrayData<TCallback>(Span<TCallback>(callbacks)), callbacks.size()));
     const ArenaMemoryStats before = scratch.memoryStats();
-    for(in GpuTaskId task : tasks){
+    for(const GpuTaskId task : tasks){
         const auto callback = bindings.findCallback(task);
         ASSERT_TRUE(callback.has_value());
-        in TCallback borrowed = callback.value();
+        const TCallback borrowed = callback.value();
         ASSERT_TRUE(InvokeBarrierCallback(borrowed));
     }
     ExpectMemoryStatsEqual(before, scratch.memoryStats());
@@ -97,11 +97,11 @@ void CheckReorderedCallbackBindings<TCallback>(
 }
 
 void ExpectBindingRejectionAndReset<TCallback>(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuCompiledGraphReadView plan,
-    in GpuSubmissionPacketRange range,
-    in TestArrayData<TCallback> entries,
-    in TCallback saved,
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuCompiledGraphReadView plan,
+    const GpuSubmissionPacketRange range,
+    const TestArrayData<TCallback> entries,
+    const TCallback saved,
     mut GpuTaskCallbackBindings<TCallback> bindings,
     mut ScratchStorageVector<TCallback> callbacks
 ){
@@ -113,11 +113,11 @@ void ExpectBindingRejectionAndReset<TCallback>(
 }
 
 void CheckInvalidCallbackBindings<TCallback>(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuCompiledGraphReadView plan,
-    in GpuSubmissionPacketRange range,
-    in Span<GpuTaskId> tasks,
-    in usize callbackCount,
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuCompiledGraphReadView plan,
+    const GpuSubmissionPacketRange range,
+    const Span<GpuTaskId> tasks,
+    const usize callbackCount,
     mut ScratchStorage scratch
 ){
     ScratchStorageVector<u32> order(scratch);
@@ -162,9 +162,9 @@ void CheckInvalidCallbackBindings<TCallback>(
 
 
 GpuTaskResourceUse GpuBarrier_MakeResourceUse(
-    in GpuGraphResourceId resource,
-    in ResourceStates requiredState,
-    in GpuTaskResourceAccess access
+    const GpuGraphResourceId resource,
+    const ResourceStates requiredState,
+    const GpuTaskResourceAccess access
 ){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
@@ -173,7 +173,7 @@ GpuTaskResourceUse GpuBarrier_MakeResourceUse(
     return use;
 }
 
-Expected<GpuTaskId> GpuBarrier_AddResourceTask(in Name identity, in StringView label, in Span<GpuTaskResourceUse> resourceUses, mut GpuTaskGraph graph){
+Expected<GpuTaskId> GpuBarrier_AddResourceTask(const Name identity, const StringView label, const Span<GpuTaskResourceUse> resourceUses, mut GpuTaskGraph graph){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();
@@ -181,8 +181,8 @@ Expected<GpuTaskId> GpuBarrier_AddResourceTask(in Name identity, in StringView l
     return AddTask(identity, label, emptyDeps, resourceUses, emptySets, emptyVersions, emptyExternals, graph);
 }
 
-Optional<GpuCompiledBarrier> GpuBarrier_FindResourceBarrier(in Span<GpuCompiledBarrier> barriers, in GpuGraphResourceId resource){
-    for(in GpuCompiledBarrier barrier : barriers){
+Optional<GpuCompiledBarrier> GpuBarrier_FindResourceBarrier(const Span<GpuCompiledBarrier> barriers, const GpuGraphResourceId resource){
+    for(const GpuCompiledBarrier barrier : barriers){
         if(barrier.resource == resource)
             return Optional<GpuCompiledBarrier>(barrier);
     }
@@ -190,11 +190,11 @@ Optional<GpuCompiledBarrier> GpuBarrier_FindResourceBarrier(in Span<GpuCompiledB
 }
 
 GpuTaskResourceUse GpuBarrier_BufferUse(
-    in GpuGraphResourceId resource,
-    in u64 offset,
-    in u64 size,
-    in ResourceStates state,
-    in GpuTaskResourceAccess access
+    const GpuGraphResourceId resource,
+    const u64 offset,
+    const u64 size,
+    const ResourceStates state,
+    const GpuTaskResourceAccess access
 ){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
@@ -204,11 +204,11 @@ GpuTaskResourceUse GpuBarrier_BufferUse(
     return use;
 }
 
-GpuTaskResourceUse GpuBarrier_BufferWriteUse(in GpuGraphResourceId resource, in u64 offset, in u64 size, in ResourceStates state){
+GpuTaskResourceUse GpuBarrier_BufferWriteUse(const GpuGraphResourceId resource, const u64 offset, const u64 size, const ResourceStates state){
     return GpuBarrier_BufferUse(resource, offset, size, state, GpuTaskResourceAccess::Write);
 }
 
-Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, in Name identity, in Span<GpuTaskResourceUse> uses, in b8 compute){
+Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, const Name identity, const Span<GpuTaskResourceUse> uses, const b8 compute){
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel("Buffer Range Task");
@@ -218,16 +218,16 @@ Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, in Name iden
     return graph.addTask(desc, GraphicsCommands());
 }
 
-Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, in Name identity, in Span<GpuTaskResourceUse> uses){
+Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, const Name identity, const Span<GpuTaskResourceUse> uses){
     return GpuBarrier_AddRangeTask(graph, identity, uses, false);
 }
 
 Optional<GpuCompiledBarrier> GpuBarrier_FindRangeBarrier(
-    in Span<GpuCompiledBarrier> barriers,
-    in BufferRange range,
-    in GpuCompiledBarrierTypeEnum type
+    const Span<GpuCompiledBarrier> barriers,
+    const BufferRange range,
+    const GpuCompiledBarrierTypeEnum type
 ){
-    for(in GpuCompiledBarrier barrier : barriers){
+    for(const GpuCompiledBarrier barrier : barriers){
         if(barrier.type == type && barrier.range.bufferRange == range)
             return Optional<GpuCompiledBarrier>(barrier);
     }
@@ -313,7 +313,7 @@ void VerifyGpuBarrier_ForcesMergedSameStateWriteDependenciesAcrossResourceKinds(
     ASSERT_TRUE(HasPrologueBarriersPtr(consumerView));
     const Span<GpuCompiledBarrier> producerBarriers = PrologueBarriers(producerView);
     const Span<GpuCompiledBarrier> consumerBarriers = PrologueBarriers(consumerView);
-    for(in GpuCompiledBarrier barrier : producerBarriers)
+    for(const GpuCompiledBarrier barrier : producerBarriers)
         EXPECT_FALSE(barrier.forceMemoryDependency);
 
     Array<GpuGraphResourceId, 5> forcedResources = Array<GpuGraphResourceId, 5>();
@@ -470,7 +470,7 @@ void VerifyGpuBarrier_PlansCompositeUavDependencies(){
     ASSERT_EQ(consumerBarriers.size(), 2u);
     b8 hasTextureUavBarrier = false;
     b8 hasBufferUavBarrier = false;
-    for(in GpuCompiledBarrier barrier : consumerBarriers){
+    for(const GpuCompiledBarrier barrier : consumerBarriers){
         if(barrier.resource == texture && barrier.type == GpuCompiledBarrierType::TextureUav && barrier.before == compositeState && barrier.after == compositeState)
             hasTextureUavBarrier = true;
         if(barrier.resource == buffer && barrier.type == GpuCompiledBarrierType::BufferUav && barrier.before == compositeState && barrier.after == compositeState)
@@ -630,7 +630,7 @@ void VerifyGpuBarrier_PlansGraphInitialStateForUncoveredLaterTextureSubresources
 
     b8 hasMipZeroInitialBarrier = false;
     b8 hasTailInitialBarrier = false;
-    for(in GpuCompiledBarrier barrier : barriers){
+    for(const GpuCompiledBarrier barrier : barriers){
         if(
             barrier.type == GpuCompiledBarrierType::TextureTransition
             && barrier.resource == texture
@@ -655,11 +655,11 @@ void VerifyGpuBarrier_PlansGraphInitialStateForUncoveredLaterTextureSubresources
 }
 
 Expected<GpuTaskId> GpuBarrier_AddBoundaryReadTask(
-    in Name identity,
-    in StringView label,
-    in GpuGraphResourceId resource,
-    in GpuTaskCommandRequirements commands,
-    in b8 hasIndependentStateSource,
+    const Name identity,
+    const StringView label,
+    const GpuGraphResourceId resource,
+    const GpuTaskCommandRequirements commands,
+    const b8 hasIndependentStateSource,
     mut GpuTaskGraph graph
 ){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
@@ -898,12 +898,12 @@ void VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources(){
 }
 
 Expected<GpuTaskId> GpuBarrier_AddSeededReadTask(
-    in Name identity,
-    in StringView label,
-    in GpuGraphResourceId resource,
-    in GpuTaskCommandRequirements commands,
-    in ResourceStates state,
-    in borrow GpuTaskId dependency,
+    const Name identity,
+    const StringView label,
+    const GpuGraphResourceId resource,
+    const GpuTaskCommandRequirements commands,
+    const ResourceStates state,
+    const borrow GpuTaskId dependency,
     mut GpuTaskGraph graph
 ){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
@@ -1103,7 +1103,7 @@ void VerifyGpuBarrier_WideConsumerCollectsOlderPrefixAndTailAfterPartialOverwrit
         ASSERT_TRUE(producerPlan.has_value());
         const GpuSubmissionPacketId producerPacket = producerPlan.value().packet;
         b8 foundSeed = false;
-        for(in GpuPacketStateSeed seed : readerSeeds){
+        for(const GpuPacketStateSeed seed : readerSeeds){
             if(seed.range.bufferRange == ranges[index] && seed.sourcePacket == producerPacket)
                 foundSeed = true;
         }
@@ -1236,7 +1236,7 @@ void VerifyGpuBarrier_ExportsEveryTerminalIntervalIncludingSymbolicTail(){
         EXPECT_EQ(stateExport.value().after, ResourceStates::ShaderResource);
         EXPECT_TRUE(GpuBarrier_FindRangeBarrier(epilogueBarriers, ranges[index], GpuCompiledBarrierType::BufferOwnershipRelease).has_value());
         b8 foundSource = false;
-        for(in GpuCompiledExternalResourceExportSource source : exportSources){
+        for(const GpuCompiledExternalResourceExportSource source : exportSources){
             if(source.producerTask == producer && source.range.bufferRange == ranges[index])
                 foundSource = true;
         }
@@ -1423,7 +1423,7 @@ b8 GpuBarrier_PrepareCallbackGraph(
     mut GpuTaskGraph graph,
     mut SingleQueueCompile compilation,
     mut Vector<GpuTaskId> tasks,
-    in usize taskCount
+    const usize taskCount
 ){
     tasks.reserve(taskCount);
     for(usize index = 0u; index < taskCount; ++index){
@@ -1460,7 +1460,7 @@ b8 GpuBarrier_PrepareCallbackGraph(
         if(!packet.valid())
             return false;
         const Span<GpuTaskId> packetTasks = PacketTasks(packet);
-        for(in GpuTaskId packetTask : packetTasks)
+        for(const GpuTaskId packetTask : packetTasks)
             tasks.push_back(packetTask);
     }
     return tasks.size() == taskCount;
@@ -1469,7 +1469,7 @@ b8 GpuBarrier_PrepareCallbackGraph(
 void GpuBarrier_CheckReorderedBindings(
     mut TestArena testArena,
     mut ScratchStorage scratch,
-    in usize callbackCount
+    const usize callbackCount
 ){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
@@ -1485,7 +1485,7 @@ void GpuBarrier_CheckReorderedBindings(
 void GpuBarrier_CheckInvalidBindings(
     mut TestArena testArena,
     mut ScratchStorage scratch,
-    in usize callbackCount
+    const usize callbackCount
 ){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
@@ -1508,7 +1508,7 @@ void VerifyGpuBarrier_ReversedBindingsInvokeInMergedCompiledTaskOrderWithoutLook
     Array<usize, 2> counts = Array<usize, 2>();
     counts[0u] = s_GpuBarrierInlineCount;
     counts[1u] = s_GpuBarrierIndexedCount;
-    for(in usize count : counts){
+    for(const usize count : counts){
         GpuBarrier_CheckReorderedBindings(testArena, scratch, count);
         ASSERT_FALSE(TestHasFatalFailure());
     }
@@ -1520,7 +1520,7 @@ void VerifyGpuBarrier_FailedAdmissionClearsPriorBindingsForBothLookupPaths(){
     Array<usize, 2> counts = Array<usize, 2>();
     counts[0u] = s_GpuBarrierInlineCount;
     counts[1u] = s_GpuBarrierIndexedCount;
-    for(in usize count : counts){
+    for(const usize count : counts){
         GpuBarrier_CheckInvalidBindings(testArena, scratch, count);
         ASSERT_FALSE(TestHasFatalFailure());
     }

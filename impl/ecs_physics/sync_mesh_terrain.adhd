@@ -11,13 +11,13 @@
 
 
 u32 AppendUniqueTransformedMeshVertex(
-    in f32x3u rawPos,
-    in VectorSingle signedScale,
-    in VectorSingle row0,
-    in VectorSingle row1,
-    in VectorSingle row2,
-    in b8 hasRot,
-    in VectorSingle scaledOffset,
+    const f32x3u rawPos,
+    const VectorSingle signedScale,
+    const VectorSingle row0,
+    const VectorSingle row1,
+    const VectorSingle row2,
+    const b8 hasRot,
+    const VectorSingle scaledOffset,
     mut HashMap<u64, u32> bucketHeads,
     mut Vector<u32> vertexNext,
     mut Vector<u32x4u> outKeys,
@@ -41,7 +41,7 @@ u32 AppendUniqueTransformedMeshVertex(
         prevHead = headIt.value();
         u32 idx = prevHead;
         while(idx != s_NullIndex){
-            in u32x4u prev = outKeys[idx];
+            const u32x4u prev = outKeys[idx];
             if(prev.x == kx && prev.y == ky && prev.z == kz)
                 return idx;
             idx = vertexNext[idx];
@@ -67,12 +67,12 @@ u32 AppendUniqueTransformedMeshVertex(
 }
 
 void ExtractDeduplicatedTransformedMeshShape(
-    in MeshShape srcMesh,
-    in VectorSingle signedScale,
-    in VectorSingle localRot,
-    in b8 hasRot,
-    in VectorSingle scaledOffset,
-    in b8 isMirrored,
+    const MeshShape srcMesh,
+    const VectorSingle signedScale,
+    const VectorSingle localRot,
+    const b8 hasRot,
+    const VectorSingle scaledOffset,
+    const b8 isMirrored,
     mut Vector<f32x4> outVerts,
     mut Vector<u32> outIndices
 ){
@@ -91,7 +91,7 @@ void ExtractDeduplicatedTransformedMeshShape(
     if(hasRot)
         BuildEcsLinearTransformRows(localRot, signedScale, row0, row1, row2);
     for(usize ti = 0u; ti < triCount; ++ti){
-        in MeshTriangle tri = srcMesh.triangles[ti];
+        const MeshTriangle tri = srcMesh.triangles[ti];
         const usize baseIdx = ti * 3u;
         outIndices[baseIdx + 0u] = AppendUniqueTransformedMeshVertex(tri.v0, signedScale, row0, row1, row2, hasRot, scaledOffset, bucketHeads, vertexNext, keyVerts, outVerts);
         outIndices[baseIdx + 1u] = AppendUniqueTransformedMeshVertex(tri.v1, signedScale, row0, row1, row2, hasRot, scaledOffset, bucketHeads, vertexNext, keyVerts, outVerts);
@@ -114,24 +114,24 @@ class EcsPreparedMeshGeometry{
     public Vector<u32> triUserData;
 }
 
-Span<f32x4> ResolvePreparedMeshVertsSpan(in EcsPreparedMeshGeometry prep, in Span<f32x4> inlineVerts){
+Span<f32x4> ResolvePreparedMeshVertsSpan(const EcsPreparedMeshGeometry prep, const Span<f32x4> inlineVerts){
     if(prep.useInlineSpans)
         return inlineVerts;
     return Span<f32x4>(prep.verts.data(), prep.verts.size());
 }
 
-Span<u32> ResolvePreparedMeshIndicesSpan(in EcsPreparedMeshGeometry prep, in Span<u32> inlineIndices){
+Span<u32> ResolvePreparedMeshIndicesSpan(const EcsPreparedMeshGeometry prep, const Span<u32> inlineIndices){
     if(prep.useInlineSpans)
         return inlineIndices;
     return Span<u32>(prep.indices.data(), prep.indices.size());
 }
 
 b8 PrepareEcsMeshColliderGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPreparedMeshGeometry outGeom
 ){
     outGeom.useDirect = false;
@@ -166,7 +166,7 @@ b8 PrepareEcsMeshColliderGeometry(
         const auto cmRes = LoadTypedAssetSync<CollisionMeshAsset>(assetManager.value(), entry.collisionMeshAsset.name(), "PhysicsCollider");
         if(!cmRes.has_value())
             return false;
-        in MeshShape srcMesh = cmRes.value().deref().meshShape();
+        const MeshShape srcMesh = cmRes.value().deref().meshShape();
         if(isIdentityXform && !entry.autoConvexDecompose){
             outGeom.directMesh = srcMesh;
             if(entry.cullBackfaces)
@@ -188,7 +188,7 @@ b8 PrepareEcsMeshColliderGeometry(
                 const VectorSingle absR1 = Abs(row1) * mask3;
                 const VectorSingle absR2 = Abs(row2) * mask3;
                 for(usize ti = 0u; ti < dst.triangles.size(); ++ti){
-                    in MeshTriangle sTri = srcMesh.triangles[ti];
+                    const MeshTriangle sTri = srcMesh.triangles[ti];
                     MeshTriangle dTri = sTri;
                     const VectorSingle v0 = VectorSingle(sTri.v0, 0.0f);
                     const VectorSingle v1 = VectorSingle(sTri.v1, 0.0f);
@@ -217,7 +217,7 @@ b8 PrepareEcsMeshColliderGeometry(
             }
             else{
                 for(usize ti = 0u; ti < dst.triangles.size(); ++ti){
-                    in MeshTriangle sTri = srcMesh.triangles[ti];
+                    const MeshTriangle sTri = srcMesh.triangles[ti];
                     MeshTriangle dTri = sTri;
                     dTri.v0 = f32x3u(VectorSingle(sTri.v0, 0.0f) * sx + scaledOffset);
                     dTri.v1 = f32x3u(VectorSingle(sTri.v1, 0.0f) * sx + scaledOffset);
@@ -252,12 +252,12 @@ b8 PrepareEcsMeshColliderGeometry(
         const auto meshRes = LoadTypedAssetSync<Mesh>(assetManager.value(), entry.meshAsset.name(), "PhysicsCollider");
         if(!meshRes.has_value())
             return false;
-        in Mesh loadedMesh = meshRes.value().deref();
+        const Mesh loadedMesh = meshRes.value().deref();
         Expected<Vector<u32>> indicesRes = BuildMeshletTriangleIndices(loadedMesh);
         if(!indicesRes.has_value())
             return false;
         outGeom.indices = indicesRes.value();
-        in Vector<f32x3u> posStream = loadedMesh.positionStream();
+        const Vector<f32x3u> posStream = loadedMesh.positionStream();
         TransformEcsPointArray(Span<f32x3u>(posStream.data(), posStream.size()), signedScale, localRot, hasRot, scaledOffset, outGeom.verts);
         if(isMirrored)
             FlipMeshTriangleWindingInPlace(outGeom.indices);
@@ -280,11 +280,11 @@ b8 PrepareEcsMeshColliderGeometry(
 }
 
 Expected<MeshShape> BuildEcsMeshColliderShape(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager
 ){
     EcsPreparedMeshGeometry prep;
     if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, prep))
@@ -303,11 +303,11 @@ Expected<MeshShape> BuildEcsMeshColliderShape(
 }
 
 b8 ResolveOrCreateCachedMeshGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> meshVertices,
-    in Span<u32> meshIndices,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> meshVertices,
+    const Span<u32> meshIndices,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut MeshGeometryId outGeometryId
@@ -363,7 +363,7 @@ b8 ResolveOrCreateCachedMeshGeometry(
     return true;
 }
 
-u64 MixColliderSurfaceMaterialHash(in u64 hIn, in SurfaceMaterial m){
+u64 MixColliderSurfaceMaterialHash(const u64 hIn, const SurfaceMaterial m){
     u64 h = PhysicsHashMixF32(hIn, m.friction);
     h = PhysicsHashMixF32(h, m.staticFriction);
     h = PhysicsHashMixF32(h, m.restitution);
@@ -376,7 +376,7 @@ u64 MixColliderSurfaceMaterialHash(in u64 hIn, in SurfaceMaterial m){
     return PhysicsHashMixVec4(h, VectorSingle(m.frictionDirection));
 }
 
-u64 ComputeEcsHeightfieldOverridesHash(in ColliderShapeEntry entry, in Span<SurfaceMaterial> resolvedMaterials){
+u64 ComputeEcsHeightfieldOverridesHash(const ColliderShapeEntry entry, const Span<SurfaceMaterial> resolvedMaterials){
     u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, cast<u64>(entry.heightfieldFlipDiagonal));
     h = PhysicsHashMixU64(h, cast<u64>(resolvedMaterials.size()));
     for(usize i = 0u; i < resolvedMaterials.size(); ++i)
@@ -391,11 +391,11 @@ u64 ComputeEcsHeightfieldOverridesHash(in ColliderShapeEntry entry, in Span<Surf
 }
 
 u64 ComputeEcsMeshEntryTopologySignature(
-    in Span<u32> indices,
-    in usize vertexCount,
-    in f32 skinRadius,
-    in b8 cullBackfaces,
-    in b8 isMirrored
+    const Span<u32> indices,
+    const usize vertexCount,
+    const f32 skinRadius,
+    const b8 cullBackfaces,
+    const b8 isMirrored
 ){
     u64 h = PhysicsHashMixU64(0xD6E8FEB86659FD93u, cast<u64>(vertexCount));
     h = PhysicsHashMixU64(h, cast<u64>(indices.size()));
@@ -409,7 +409,7 @@ u64 ComputeEcsMeshEntryTopologySignature(
     return h;
 }
 
-Expected<HeightfieldShape> FinalizeScaledHeightfieldShape(mut HeightfieldShape hf, in f32 originY, in f32 scaleY){
+Expected<HeightfieldShape> FinalizeScaledHeightfieldShape(mut HeightfieldShape hf, const f32 originY, const f32 scaleY){
     for(usize i = 0u; i < hf.heights.size(); ++i){
         const f32 h = hf.heights[i];
         if(IsFinite(VectorSingle(h)) && Abs(VectorSingle(originY + h * scaleY)).x > s_HugeCoordinate)
@@ -423,11 +423,11 @@ Expected<HeightfieldShape> FinalizeScaledHeightfieldShape(mut HeightfieldShape h
 }
 
 Expected<HeightfieldShape> BuildEcsHeightfieldFromAsset(
-    in ColliderShapeEntry entry,
-    in Span<SurfaceMaterial> resolvedMaterials,
-    in VectorSingle signedScale,
-    in b8 zeroOrigin,
-    in Optional<mut AssetManager> assetManager
+    const ColliderShapeEntry entry,
+    const Span<SurfaceMaterial> resolvedMaterials,
+    const VectorSingle signedScale,
+    const b8 zeroOrigin,
+    const Optional<mut AssetManager> assetManager
 ){
     if(!entry.heightfieldAsset.valid() || !assetManager.has_value())
         return MakeUnexpected(Failure());
@@ -436,7 +436,7 @@ Expected<HeightfieldShape> BuildEcsHeightfieldFromAsset(
     const auto hfAssetRes = LoadTypedAssetSync<HeightfieldAsset>(assetManager.value(), entry.heightfieldAsset.name(), "PhysicsCollider");
     if(!hfAssetRes.has_value())
         return MakeUnexpected(Failure());
-    in HeightfieldShape srcHf = hfAssetRes.value().deref().heightfieldShape();
+    const HeightfieldShape srcHf = hfAssetRes.value().deref().heightfieldShape();
     if(!srcHf.isValid())
         return MakeUnexpected(Failure());
 
@@ -500,10 +500,10 @@ Expected<HeightfieldShape> BuildEcsHeightfieldFromAsset(
 }
 
 b8 ResolveOrCreateCachedHeightfieldGeometry(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in b8 zeroOrigin,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const b8 zeroOrigin,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut HeightfieldGeometryId outGeometryId
@@ -569,16 +569,16 @@ b8 ResolveOrCreateCachedHeightfieldGeometry(
 }
 
 Expected<SdfShape> BuildScaledSdfShapeGrid(
-    in u32 dx,
-    in u32 dy,
-    in u32 dz,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in b8 isClosed,
-    in Span<f32> srcDistances,
-    in VectorSingle signedScale,
-    in f32 rmsScale,
-    in f32 scaledMargin
+    const u32 dx,
+    const u32 dy,
+    const u32 dz,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const b8 isClosed,
+    const Span<f32> srcDistances,
+    const VectorSingle signedScale,
+    const f32 rmsScale,
+    const f32 scaledMargin
 ){
     if(dx < 2u || dy < 2u || dz < 2u)
         return MakeUnexpected(Failure());
@@ -648,9 +648,9 @@ Expected<SdfShape> BuildScaledSdfShapeGrid(
 }
 
 Expected<SdfShape> TransformEcsSdfShape(
-    in SdfShape srcSdf,
-    in VectorSingle signedScale,
-    in f32 overrideMargin
+    const SdfShape srcSdf,
+    const VectorSingle signedScale,
+    const f32 overrideMargin
 ){
     const VectorSingle absScale = Abs(signedScale);
     const f32 rmsScale = Length(absScale.xyz) * 0.577350269f;
@@ -683,9 +683,9 @@ Expected<SdfShape> TransformEcsSdfShape(
 }
 
 b8 ResolveOrCreateCachedSdfGeometry(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut SdfGeometryId outGeometryId
@@ -731,8 +731,8 @@ b8 ResolveOrCreateCachedSdfGeometry(
 }
 
 Expected<MeshShape> TransformEcsMeshShapeByScale(
-    in MeshShape srcMesh,
-    in VectorSingle signedScale
+    const MeshShape srcMesh,
+    const VectorSingle signedScale
 ){
     if(srcMesh.triangles.empty())
         return MakeUnexpected(Failure());
@@ -753,7 +753,7 @@ Expected<MeshShape> TransformEcsMeshShapeByScale(
             return Expected<MeshShape>(srcMesh);
         MeshShape dst = srcMesh;
         for(usize ti = 0u; ti < dst.triangles.size(); ++ti){
-            in MeshTriangle sTri = srcMesh.triangles[ti];
+            const MeshTriangle sTri = srcMesh.triangles[ti];
             MeshTriangle dTri = sTri;
             dTri.v0 = f32x3u(VectorSingle(sTri.v0, 0.0f) * sx);
             dTri.v1 = f32x3u(VectorSingle(sTri.v1, 0.0f) * sx);
@@ -786,8 +786,8 @@ Expected<MeshShape> TransformEcsMeshShapeByScale(
 }
 
 Expected<HeightfieldShape> TransformEcsHeightfieldShapeByScale(
-    in HeightfieldShape srcHf,
-    in VectorSingle signedScale
+    const HeightfieldShape srcHf,
+    const VectorSingle signedScale
 ){
     if(!srcHf.isValid())
         return MakeUnexpected(Failure());
@@ -813,8 +813,8 @@ Expected<HeightfieldShape> TransformEcsHeightfieldShapeByScale(
 }
 
 Expected<ChainShape> TransformEcsChainShapeByScale(
-    in ChainShape srcChain,
-    in VectorSingle signedScale
+    const ChainShape srcChain,
+    const VectorSingle signedScale
 ){
     usize minPts = 2u;
     if(srcChain.isLoop)
@@ -849,7 +849,7 @@ Expected<ChainShape> TransformEcsChainShapeByScale(
     );
 }
 
-b8 EcsSurfaceMaterialsBitEqual(in SurfaceMaterial a, in SurfaceMaterial b){
+b8 EcsSurfaceMaterialsBitEqual(const SurfaceMaterial a, const SurfaceMaterial b){
     return a.friction == b.friction
         && a.staticFriction == b.staticFriction
         && a.restitution == b.restitution
@@ -864,7 +864,7 @@ b8 EcsSurfaceMaterialsBitEqual(in SurfaceMaterial a, in SurfaceMaterial b){
         && EcsF32x3BitEqual(VectorSingle(a.frictionDirection), VectorSingle(b.frictionDirection));
 }
 
-b8 EcsHeightfieldShapesBitEqual(in HeightfieldShape a, in HeightfieldShape b){
+b8 EcsHeightfieldShapesBitEqual(const HeightfieldShape a, const HeightfieldShape b){
     if(
         a.rows != b.rows
         || a.cols != b.cols
@@ -897,7 +897,7 @@ b8 EcsHeightfieldShapesBitEqual(in HeightfieldShape a, in HeightfieldShape b){
     return true;
 }
 
-b8 EcsChainShapesBitEqual(in ChainShape a, in ChainShape b){
+b8 EcsChainShapesBitEqual(const ChainShape a, const ChainShape b){
     if(
         a.radius != b.radius
         || a.isLoop != b.isLoop
@@ -926,7 +926,7 @@ b8 EcsChainShapesBitEqual(in ChainShape a, in ChainShape b){
     return true;
 }
 
-b8 EcsSdfShapesBitEqual(in SdfShape a, in SdfShape b){
+b8 EcsSdfShapesBitEqual(const SdfShape a, const SdfShape b){
     if(
         a.dimX != b.dimX
         || a.dimY != b.dimY
@@ -946,11 +946,11 @@ b8 EcsSdfShapesBitEqual(in SdfShape a, in SdfShape b){
 }
 
 VectorSingle TransformEcsChainPoint(
-    in VectorSingle pt,
-    in VectorSingle signedScale,
-    in VectorSingle localRot,
-    in b8 hasRot,
-    in VectorSingle scaledOffset
+    const VectorSingle pt,
+    const VectorSingle signedScale,
+    const VectorSingle localRot,
+    const b8 hasRot,
+    const VectorSingle scaledOffset
 ){
     VectorSingle localP = pt;
     if(hasRot)
@@ -959,10 +959,10 @@ VectorSingle TransformEcsChainPoint(
 }
 
 Expected<ChainShape> BuildEcsChainShape(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> chainPoints,
-    in VectorSingle signedScale,
-    in SurfaceMaterial defaultMat
+    const ColliderShapeEntry entry,
+    const Span<f32x4> chainPoints,
+    const VectorSingle signedScale,
+    const SurfaceMaterial defaultMat
 ){
     usize minPoints = 2u;
     if(entry.chainClosed)
@@ -1010,7 +1010,7 @@ class EcsTempSubShapeGeometries{
     public Vector<SdfGeometryId> sdfs;
 }
 
-void ReleaseEcsTempSubShapeGeometries(in EcsTempSubShapeGeometries temp, mut PhysicsWorld physicsWorld){
+void ReleaseEcsTempSubShapeGeometries(const EcsTempSubShapeGeometries temp, mut PhysicsWorld physicsWorld){
     for(usize i = 0u; i < temp.compounds.size(); ++i){
         if(physicsWorld.isCompoundGeometryValid(temp.compounds[i]))
             physicsWorld.destroyCompoundGeometry(temp.compounds[i]);
@@ -1042,10 +1042,10 @@ void ReleaseEcsTempSubShapeGeometries(in EcsTempSubShapeGeometries temp, mut Phy
 }
 
 u64 ComputeEcsChainOverridesHash(
-    in ColliderShapeEntry entry,
-    in b8 hasOverrideDefaultMat,
-    in SurfaceMaterial overrideDefaultMat,
-    in Span<SurfaceMaterial> resolvedMaterials
+    const ColliderShapeEntry entry,
+    const b8 hasOverrideDefaultMat,
+    const SurfaceMaterial overrideDefaultMat,
+    const Span<SurfaceMaterial> resolvedMaterials
 ){
     u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, cast<u64>(entry.chainClosed));
     h = PhysicsHashMixF32(h, entry.chainRadius);
@@ -1066,19 +1066,19 @@ u64 ComputeEcsChainOverridesHash(
 }
 
 Expected<ChainShape> BuildEcsChainFromAsset(
-    in ColliderShapeEntry entry,
-    in Span<SurfaceMaterial> resolvedMaterials,
-    in VectorSingle signedScale,
-    in b8 zeroOrigin,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager
+    const ColliderShapeEntry entry,
+    const Span<SurfaceMaterial> resolvedMaterials,
+    const VectorSingle signedScale,
+    const b8 zeroOrigin,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager
 ){
     if(!entry.chainAsset.valid() || !assetManager.has_value())
         return MakeUnexpected(Failure());
     const auto chainRes = LoadTypedAssetSync<ChainShapeAsset>(assetManager.value(), entry.chainAsset.name(), "PhysicsCollider");
     if(!chainRes.has_value())
         return MakeUnexpected(Failure());
-    in ChainShape srcChain = chainRes.value().deref().chainShape();
+    const ChainShape srcChain = chainRes.value().deref().chainShape();
     const b8 effLoop = srcChain.isLoop || entry.chainClosed;
     usize minPoints = 2u;
     if(effLoop)
@@ -1146,11 +1146,11 @@ Expected<ChainShape> BuildEcsChainFromAsset(
 }
 
 b8 ResolveOrCreateCachedChainGeometry(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in b8 zeroOrigin,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const b8 zeroOrigin,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut ChainGeometryId outGeometryId
@@ -1215,11 +1215,11 @@ b8 ResolveOrCreateCachedChainGeometry(
 }
 
 Expected<ChainShape> BuildEcsInlineChainShapeWithMaterials(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> chainPoints,
-    in VectorSingle signedScale,
-    in SurfaceMaterial defaultMat,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> chainPoints,
+    const VectorSingle signedScale,
+    const SurfaceMaterial defaultMat,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache
 ){
     if(entry.chainMaterialAssets.empty())

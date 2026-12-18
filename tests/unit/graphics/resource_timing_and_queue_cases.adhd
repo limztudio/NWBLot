@@ -13,10 +13,10 @@
 
 
 [cpp_header("<core/graphics/backend_selection/raster_validation.h>"), cpp_name("::NWB::Core::GraphicsBackend::IsImplicitScissorValid")]
-extern b8 IsImplicitScissorValid(in Viewport viewport);
+extern b8 IsImplicitScissorValid(const Viewport viewport);
 
 [cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::TryAggregateGpuPacketEnvelopeMetrics")]
-extern Expected<GpuPacketEnvelopeMetrics> TryAggregateGpuPacketEnvelopeMetrics(in Span<GpuComparableTimestampRange> ranges, mut ScratchStorage scratch, mut ScratchStorageVector<GpuQueuePacketEnvelopeMetrics> metrics);
+extern Expected<GpuPacketEnvelopeMetrics> TryAggregateGpuPacketEnvelopeMetrics(const Span<GpuComparableTimestampRange> ranges, mut ScratchStorage scratch, mut ScratchStorageVector<GpuQueuePacketEnvelopeMetrics> metrics);
 
 type GpuPacketEnvelopeMetricScopeScratchVector = ScratchStorageVector<GpuPacketEnvelopeMetricScope>;
 type GpuTimingSinkSampleVector = ScratchStorageVector<GpuTimingSinkSample>;
@@ -34,25 +34,25 @@ class ThrowOnceTimingSink : TimingSink{
     private usize m_registrationAttempt = 0u;
     public ThrowOnceTimingSink(mut TimingRecorder timing){ this.m_timing = timing; }
     public b8 enabled()const override{ return true; }
-    public Expected<TimingScopeId> registerScope(in Name scopeName)override{
+    public Expected<TimingScopeId> registerScope(const Name scopeName)override{
         ++this.m_registrationAttempt;
         if(this.m_registrationAttempt == 3u)
             ThrowTestException<RegistrationSentinel>(RegistrationSentinel());
         return this.m_timing.registerScope(scopeName);
     }
-    public void recordSample(in TimingScopeId scope, in f64 seconds, in u64 frameIndex)override{
+    public void recordSample(const TimingScopeId scope, const f64 seconds, const u64 frameIndex)override{
         this.m_timing.recordSample(scope, seconds, frameIndex);
     }
-    public void publishFrame(in u64 frameIndex)override{ this.m_timing.publishFrame(frameIndex); }
+    public void publishFrame(const u64 frameIndex)override{ this.m_timing.publishFrame(frameIndex); }
 }
 
 class FailOnceTimingSink : TimingSink{
     private usize m_failureAttempt;
     private usize m_registrationAttempt = 0u;
     private u32 m_nextScopeIndex = 0u;
-    public FailOnceTimingSink(in usize failureAttempt){ this.m_failureAttempt = failureAttempt; }
+    public FailOnceTimingSink(const usize failureAttempt){ this.m_failureAttempt = failureAttempt; }
     public b8 enabled()const override{ return true; }
-    public Expected<TimingScopeId> registerScope(in Name scopeName)override{
+    public Expected<TimingScopeId> registerScope(const Name scopeName)override{
         const usize attempt = this.m_registrationAttempt;
         ++this.m_registrationAttempt;
         if(attempt == this.m_failureAttempt)
@@ -63,8 +63,8 @@ class FailOnceTimingSink : TimingSink{
         scope.generation = 1u;
         return scope;
     }
-    public void recordSample(in TimingScopeId scope, in f64 seconds, in u64 frameIndex)override{}
-    public void publishFrame(in u64 frameIndex)override{}
+    public void recordSample(const TimingScopeId scope, const f64 seconds, const u64 frameIndex)override{}
+    public void publishFrame(const u64 frameIndex)override{}
 }
 
 class CorrelatorContext{
@@ -93,7 +93,7 @@ class FailOnceTimingContext{
     public HeapStorage testArena;
     public FailOnceTimingSink timing;
     public GpuTimingMetricCorrelator correlator = GpuTimingMetricCorrelator(this.testArena, this.timing);
-    public FailOnceTimingContext(in usize failureAttempt){ this.timing = FailOnceTimingSink(failureAttempt); }
+    public FailOnceTimingContext(const usize failureAttempt){ this.timing = FailOnceTimingSink(failureAttempt); }
 }
 
 class RecorderPairContext{
@@ -107,7 +107,7 @@ class RecorderPairContext{
 class PacketMetricsScratchContext{
     public ScratchStorage scratchArena;
     public ScratchStorageVector<GpuQueuePacketEnvelopeMetrics> queueMetrics;
-    public PacketMetricsScratchContext(in Name arenaName){
+    public PacketMetricsScratchContext(const Name arenaName){
         this.scratchArena = ScratchStorage(arenaName);
         this.queueMetrics = ScratchStorageVector<GpuQueuePacketEnvelopeMetrics>(this.scratchArena);
     }
@@ -115,19 +115,19 @@ class PacketMetricsScratchContext{
 
 class GpuTimingSubscriptionCapture{
     public u32 sampleCount = 0u;
-    public void onSample(in GpuTimingSample sample){ ++this.sampleCount; }
+    public void onSample(const GpuTimingSample sample){ ++this.sampleCount; }
 }
 
-Expected<Name> DeriveIndexedScopeName(in Name prefix, in usize scopeIndex){
+Expected<Name> DeriveIndexedScopeName(const Name prefix, const usize scopeIndex){
     String suffix;
     AppendUnsignedU64Text(suffix, cast<u64>(scopeIndex));
     return DeriveName(prefix, suffix);
 }
 
 void RecordCorrelatorTimestampRange(
-    in Name name,
-    in u64 frameIndex,
-    in GpuComparableTimestampRange range,
+    const Name name,
+    const u64 frameIndex,
+    const GpuComparableTimestampRange range,
     mut GpuTimingMetricCorrelator correlator,
     mut ScratchStorage scratch,
     mut GpuTimingSinkSampleVector samples
@@ -136,7 +136,7 @@ void RecordCorrelatorTimestampRange(
 }
 
 
-GpuComparableTimestampRange MakeComparableRange(in u64 beginTicks, in u64 endTicks, in f64 secondsPerTick, in GpuPhysicalQueueId queue){
+GpuComparableTimestampRange MakeComparableRange(const u64 beginTicks, const u64 endTicks, const f64 secondsPerTick, const GpuPhysicalQueueId queue){
     GpuComparableTimestampRange range = GpuComparableTimestampRange();
     range.beginTicks = beginTicks;
     range.endTicks = endTicks;
@@ -145,21 +145,21 @@ GpuComparableTimestampRange MakeComparableRange(in u64 beginTicks, in u64 endTic
     return range;
 }
 
-GpuPacketEnvelopeMetricScope MakeEnvelopeScope(in Name scopeName, in GpuPhysicalQueueId queue){
+GpuPacketEnvelopeMetricScope MakeEnvelopeScope(const Name scopeName, const GpuPhysicalQueueId queue){
     GpuPacketEnvelopeMetricScope scope = GpuPacketEnvelopeMetricScope();
     scope.scopeName = scopeName;
     scope.physicalQueue = queue;
     return scope;
 }
 
-GpuPacketEnvelopeMetricQueueOutput MakeEnvelopeOutput(in GpuPhysicalQueueId queue, in Name idleScopeName){
+GpuPacketEnvelopeMetricQueueOutput MakeEnvelopeOutput(const GpuPhysicalQueueId queue, const Name idleScopeName){
     GpuPacketEnvelopeMetricQueueOutput output = GpuPacketEnvelopeMetricQueueOutput();
     output.physicalQueue = queue;
     output.internalIdleScopeName = idleScopeName;
     return output;
 }
 
-TimerQueryResult MakeTimerQueryResult(in u64 beginTicks, in u64 endTicks, in f64 secondsPerTick, in GpuPhysicalQueueId queue, in u32 validBits, in b8 comparable){
+TimerQueryResult MakeTimerQueryResult(const u64 beginTicks, const u64 endTicks, const f64 secondsPerTick, const GpuPhysicalQueueId queue, const u32 validBits, const b8 comparable){
     TimerQueryResult result = TimerQueryResult();
     result.beginTicks = beginTicks;
     result.endTicks = endTicks;
@@ -170,7 +170,7 @@ TimerQueryResult MakeTimerQueryResult(in u64 beginTicks, in u64 endTicks, in f64
     return result;
 }
 
-Expected<GpuPacketEnvelopeMetrics> AggregateEnvelopeMetrics(in Span<GpuComparableTimestampRange> ranges, mut PacketMetricsScratchContext context){
+Expected<GpuPacketEnvelopeMetrics> AggregateEnvelopeMetrics(const Span<GpuComparableTimestampRange> ranges, mut PacketMetricsScratchContext context){
     return TryAggregateGpuPacketEnvelopeMetrics(ranges, context.scratchArena, context.queueMetrics);
 }
 
@@ -178,14 +178,14 @@ Expected<GpuTimingSampleSubscription> SubscribeCaptureListener(mut GpuTimingReco
     return recorder.subscribeSampleListener(MakeGpuTimingSampleListener(capture));
 }
 
-void RecordAndPublishTimestampRange(in Name scopeName, in u64 frameIndex, in GpuComparableTimestampRange range, mut TimingMetricContext context){
+void RecordAndPublishTimestampRange(const Name scopeName, const u64 frameIndex, const GpuComparableTimestampRange range, mut TimingMetricContext context){
     GpuTimingSinkSampleVector performanceSamples = GpuTimingSinkSampleVector(context.scratchArena);
     RecordCorrelatorTimestampRange(scopeName, frameIndex, range, context.correlator, context.scratchArena, performanceSamples);
-    for(in GpuTimingSinkSample sample : performanceSamples)
+    for(const GpuTimingSinkSample sample : performanceSamples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
 }
 
-void ExpectEnvelopeMetricsRejected(in Span<GpuComparableTimestampRange> ranges, mut PacketMetricsScratchContext context){
+void ExpectEnvelopeMetricsRejected(const Span<GpuComparableTimestampRange> ranges, mut PacketMetricsScratchContext context){
     GpuQueuePacketEnvelopeMetrics stale = GpuQueuePacketEnvelopeMetrics();
     stale.physicalQueue = GpuPhysicalQueueId(4u, 8u);
     stale.internalIdleTicks = 13u;
@@ -228,7 +228,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_CorrelatesLargeOutOfOrderFrame(){
 
     EXPECT_FALSE(completedEarly);
     ASSERT_EQ(samples.size(), 1u + outputs.size());
-    for(in GpuTimingSinkSample sample : samples)
+    for(const GpuTimingSinkSample sample : samples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
     context.timing.publishFrame(frameIndex + 1u);
 
@@ -236,7 +236,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_CorrelatesLargeOutOfOrderFrame(){
     ASSERT_EQ(overlap.sampleCount, 1u);
     EXPECT_DOUBLE_EQ(overlap.seconds, cast<f64>(pairCount * 5u) * 0.25);
     EXPECT_EQ(overlap.firstSampleFrameIndex, frameIndex);
-    for(in GpuPacketEnvelopeMetricQueueOutput output : outputs){
+    for(const GpuPacketEnvelopeMetricQueueOutput output : outputs){
         const TimingStats idle = context.timing.stats(output.internalIdleScopeName);
         ASSERT_EQ(idle.sampleCount, 1u);
         EXPECT_DOUBLE_EQ(idle.seconds, cast<f64>((pairCount - 1u) * 10u) * 0.25);
@@ -276,7 +276,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_ReplacesDuplicateRangesWithoutCompleti
     range.physicalQueue = secondQueue;
     RecordCorrelatorTimestampRange(scopes[1u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
     ASSERT_EQ(samples.size(), 3u);
-    for(in GpuTimingSinkSample sample : samples)
+    for(const GpuTimingSinkSample sample : samples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
     context.timing.publishFrame(74u);
     EXPECT_DOUBLE_EQ(context.timing.stats(overlapScope).seconds, 2.5);
@@ -341,7 +341,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PreservesPartialFramesAcrossGrowthReje
         EXPECT_DOUBLE_EQ(samples[0u].durationSeconds, 2.5);
         EXPECT_DOUBLE_EQ(samples[1u].durationSeconds, 0.0);
         EXPECT_DOUBLE_EQ(samples[2u].durationSeconds, 0.0);
-        for(in GpuTimingSinkSample sample : samples)
+        for(const GpuTimingSinkSample sample : samples)
             EXPECT_EQ(sample.sourceFrameIndex, frameIndex);
         samples.clear();
     }
@@ -359,7 +359,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PublishesNoPartialFrameWhenOutputRegis
     Array<GpuPacketEnvelopeMetricQueueOutput, 2> outputs = Array<GpuPacketEnvelopeMetricQueueOutput, 2>();
     outputs[0u] = MakeEnvelopeOutput(firstQueue, s_GpuTimingCaseThrowingIdle0);
     outputs[1u] = MakeEnvelopeOutput(secondQueue, s_GpuTimingCaseThrowingIdle1);
-    EXPECT_TRUE(ThrowsException<RegistrationSentinel>(lambda[mut context, in scopes, in overlapScope, in outputs]() -> void{
+    EXPECT_TRUE(ThrowsException<RegistrationSentinel>(lambda[mut context, const scopes, const overlapScope, const outputs]() -> void{
         EXPECT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs));
     }));
     EXPECT_TRUE(context.correlator.hasOutputRole(overlapScope));
@@ -743,7 +743,7 @@ void VerifyGpuTimingOverlapRegistration_CatchUpBatchBoundsSourceFramesAndPreserv
     EXPECT_EQ(samples[1u].sourceFrameIndex, 50u);
     EXPECT_DOUBLE_EQ(samples[0u].durationSeconds, 3.0);
     EXPECT_DOUBLE_EQ(samples[1u].durationSeconds, 1.0);
-    for(in GpuTimingSinkSample sample : samples)
+    for(const GpuTimingSinkSample sample : samples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
     context.timing.publishFrame(52u);
 

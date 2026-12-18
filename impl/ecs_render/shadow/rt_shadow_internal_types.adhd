@@ -30,10 +30,10 @@
 
 
 class SoftShadowSplitResourceInputs{
-    public in DeferredFrameTargets targets;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
-    public in RayTracingSceneGraphReads hardwareSceneReads;
+    public const DeferredFrameTargets targets;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
+    public const RayTracingSceneGraphReads hardwareSceneReads;
     public Span<GpuGraphResourceId> hardwareTransparentScratch;
     public SoftShadowSplitRoute route;
     public Span<GpuGraphResourceId> traceGeometryResources;
@@ -49,23 +49,23 @@ class SoftShadowSplitResourceInputs{
     public GpuGraphResourceId sceneTlas;
 
     public SoftShadowSplitResourceInputs(
-        in borrow DeferredFrameTargets targets,
-        in borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
-        in borrow RayTracingSceneGraphReads hardwareSceneReads,
-        in Span<GpuGraphResourceId> hardwareTransparentScratch,
-        in SoftShadowSplitRoute route,
-        in Span<GpuGraphResourceId> traceGeometryResources,
-        in GpuGraphResourceId worldPosition,
-        in GpuGraphResourceId normal,
-        in GpuGraphResourceId depth,
-        in GpuGraphResourceId shadowVisibility,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in GpuGraphResourceId sceneGeometryDomain,
-        in GpuGraphResourceId sceneTlas
+        const borrow DeferredFrameTargets targets,
+        const borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
+        const borrow RayTracingSceneGraphReads hardwareSceneReads,
+        const Span<GpuGraphResourceId> hardwareTransparentScratch,
+        const SoftShadowSplitRoute route,
+        const Span<GpuGraphResourceId> traceGeometryResources,
+        const GpuGraphResourceId worldPosition,
+        const GpuGraphResourceId normal,
+        const GpuGraphResourceId depth,
+        const GpuGraphResourceId shadowVisibility,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const GpuGraphResourceId sceneGeometryDomain,
+        const GpuGraphResourceId sceneTlas
     ){
         this.targets = targets;
         this.rayTracingResources = rayTracingResources;
@@ -105,10 +105,10 @@ class SoftShadowSplitResourceUses{
 
 class SoftShadowSplitTaskChainInputs{
     public mut DeferredFrameTargets targets;
-    public in DeferredLightingGraphResources deferredLightingResources;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
-    public in b8 shadowPrepared;
+    public const DeferredLightingGraphResources deferredLightingResources;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
+    public const b8 shadowPrepared;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> asyncTiming;
     public mut Optional<GpuTimingMeasure> shadowVisibilityTiming;
@@ -130,21 +130,21 @@ class SoftShadowSplitTaskChainInputs{
     public GpuTaskId lightSpacePrefixTask;
 
     public SoftShadowSplitTaskChainInputs(
-        in borrow DeferredLightingGraphResources deferredLightingResources,
-        in borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
-        in borrow b8 shadowPrepared,
-        in SoftShadowSplitRoute route,
-        in Span<GpuGraphResourceId> traceGeometryResources,
-        in Span<GpuTaskResourceSetUse> traceResourceSetUses,
-        in GpuTaskResourceSetUse traceGeometrySetUse,
-        in Span<GpuExternalCompletionId> historyWriterDrainDependencies,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in GpuTaskId prefixTask,
-        in GpuTaskId lightSpacePrefixTask,
+        const borrow DeferredLightingGraphResources deferredLightingResources,
+        const borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
+        const borrow b8 shadowPrepared,
+        const SoftShadowSplitRoute route,
+        const Span<GpuGraphResourceId> traceGeometryResources,
+        const Span<GpuTaskResourceSetUse> traceResourceSetUses,
+        const GpuTaskResourceSetUse traceGeometrySetUse,
+        const Span<GpuExternalCompletionId> historyWriterDrainDependencies,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const GpuTaskId prefixTask,
+        const GpuTaskId lightSpacePrefixTask,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming,
@@ -183,11 +183,11 @@ class SoftShadowSplitTaskChainInputs{
 }
 
 class ShadowVisibilityResourceInputs{
-    public in DeferredFrameTargets deferredTargets;
-    public in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
-    public in RayTracingSceneGraphReads hardwareSceneReads;
+    public const DeferredFrameTargets deferredTargets;
+    public const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan;
+    public const RayTracingSceneGraphReads hardwareSceneReads;
     public GpuGraphResourceId worldPosition;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId depth;
@@ -206,27 +206,27 @@ class ShadowVisibilityResourceInputs{
     public b8 adaptiveCompact;
 
     public ShadowVisibilityResourceInputs(
-        in borrow DeferredFrameTargets deferredTargets,
-        in borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-        in borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
-        in borrow RayTracingSceneGraphReads hardwareSceneReads,
-        in GpuGraphResourceId worldPosition,
-        in GpuGraphResourceId normal,
-        in GpuGraphResourceId depth,
-        in GpuGraphResourceId shadowVisibility,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in Span<GpuGraphResourceId> traceGeometryResources,
-        in b8 traceGeometryStatesGraphOwned,
-        in b8 splitSoftTransparentFold,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
-        in b8 softShadowHistoryReadable,
-        in b8 opaqueHistoryFrontIsA,
-        in b8 hardwareTransparentTrace,
-        in b8 adaptiveCompact
+        const borrow DeferredFrameTargets deferredTargets,
+        const borrow RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+        const borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
+        const borrow RayTracingSceneGraphReads hardwareSceneReads,
+        const GpuGraphResourceId worldPosition,
+        const GpuGraphResourceId normal,
+        const GpuGraphResourceId depth,
+        const GpuGraphResourceId shadowVisibility,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const Span<GpuGraphResourceId> traceGeometryResources,
+        const b8 traceGeometryStatesGraphOwned,
+        const b8 splitSoftTransparentFold,
+        const b8 graphOwnsOpaqueTemporalMergeEntryStates,
+        const b8 softShadowHistoryReadable,
+        const b8 opaqueHistoryFrontIsA,
+        const b8 hardwareTransparentTrace,
+        const b8 adaptiveCompact
     ){
         this.deferredTargets = deferredTargets;
         this.rayTracingShadowResources = rayTracingShadowResources;
@@ -267,7 +267,7 @@ class SoftShadowSplitResourceUseBuilder : NoCopy{
         this.m_graph = graph;
     }
 
-    public b8 build(in SoftShadowSplitResourceInputs inputs, mut SoftShadowSplitResourceUses uses);
+    public b8 build(const SoftShadowSplitResourceInputs inputs, mut SoftShadowSplitResourceUses uses);
 }
 
 class SoftShadowSplitTaskChainBuilder : NoCopy{
@@ -281,23 +281,23 @@ class SoftShadowSplitTaskChainBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public b8 declare(in SoftShadowSplitTaskChainInputs inputs, mut SoftShadowSplitResourceUses uses, mut SoftShadowSplitTasks tasks);
+    public b8 declare(const SoftShadowSplitTaskChainInputs inputs, mut SoftShadowSplitResourceUses uses, mut SoftShadowSplitTasks tasks);
 
-    private Expected<SoftShadowLightSpaceMaps> declareLightSpaceShadowMaps(in SoftShadowSplitTaskChainInputs inputs, mut SoftShadowSplitResourceUses uses);
+    private Expected<SoftShadowLightSpaceMaps> declareLightSpaceShadowMaps(const SoftShadowSplitTaskChainInputs inputs, mut SoftShadowSplitResourceUses uses);
 
     private b8 declareOpaqueTasks(
-        in SoftShadowSplitTaskChainInputs inputs,
-        in SoftShadowSplitResourceUses uses,
-        in borrow GpuTaskId shadowTraceDependency,
-        in GpuTaskSchedulingHint tailScheduling,
+        const SoftShadowSplitTaskChainInputs inputs,
+        const SoftShadowSplitResourceUses uses,
+        const borrow GpuTaskId shadowTraceDependency,
+        const GpuTaskSchedulingHint tailScheduling,
         mut SoftShadowSplitTasks tasks
     );
 
     private b8 declareTransparentTasks(
-        in SoftShadowSplitTaskChainInputs inputs,
-        in SoftShadowSplitResourceUses uses,
-        in GpuTaskSchedulingHint tailScheduling,
-        in GpuGraphResourceId csgShadowContext,
+        const SoftShadowSplitTaskChainInputs inputs,
+        const SoftShadowSplitResourceUses uses,
+        const GpuTaskSchedulingHint tailScheduling,
+        const GpuGraphResourceId csgShadowContext,
         mut SoftShadowSplitTasks tasks
     );
 }
@@ -311,14 +311,14 @@ class ShadowVisibilityResourcePlanner : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public b8 prepare(in ShadowVisibilityResourceInputs inputs, mut ShadowVisibilityResourcePlan result);
+    public b8 prepare(const ShadowVisibilityResourceInputs inputs, mut ShadowVisibilityResourcePlan result);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ResolveShadowTraceGeometryReserveCount(in usize baseCapacity, in b8 traceGeometryStatesGraphOwned, in usize traceGeometryCount){
+usize ResolveShadowTraceGeometryReserveCount(const usize baseCapacity, const b8 traceGeometryStatesGraphOwned, const usize traceGeometryCount){
     if(traceGeometryStatesGraphOwned)
         return baseCapacity;
     return baseCapacity + traceGeometryCount;

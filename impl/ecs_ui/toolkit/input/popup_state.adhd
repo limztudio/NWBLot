@@ -15,7 +15,7 @@ class InputPopupState : NoCopy{
         this.m_popupDismissals.reserve(s_InputMaxPopups);
     }
 
-    public b8 stage(in Span<PopupScope> scopes){
+    public b8 stage(const Span<PopupScope> scopes){
         return TryStageRouterPopups(scopes, this.m_popups, this.m_stagedPopups);
     }
 
@@ -31,23 +31,23 @@ class InputPopupState : NoCopy{
         return this.m_popupDismissals.size() != s_InputMaxPopups;
     }
 
-    public b8 apply(in PopupDismissRequest request){
+    public b8 apply(const PopupDismissRequest request){
         return ApplyRouterPopupDismissRequest(request, this.m_popups, this.m_popupDismissals);
     }
 
-    public Expected<PopupDismissReason> consumeDismissal(in PopupToken token){
+    public Expected<PopupDismissReason> consumeDismissal(const PopupToken token){
         return TryConsumeRouterPopupDismissal(token, this.m_popupDismissals);
     }
 
-    public b8 dismiss(in PopupDismissReason reason){
+    public b8 dismiss(const PopupDismissReason reason){
         return TryDismissRouterPopup(reason, this.m_popups, this.m_popupDismissals);
     }
 
-    public void close(in PopupToken token){
+    public void close(const PopupToken token){
         CloseRouterPopupSubtree(token, this.m_popups);
     }
 
-    public void fence(in PopupToken token){
+    public void fence(const PopupToken token){
         FenceRouterPopup(token, this.m_popups);
     }
 
@@ -59,16 +59,16 @@ class InputPopupState : NoCopy{
         ResetRouterPopupState(this.m_popups, this.m_stagedPopups, this.m_popupDismissals);
     }
 
-    public Optional<InputPopupRetirement> retire(mut InputTargetTable targets, in WidgetId id){
+    public Optional<InputPopupRetirement> retire(mut InputTargetTable targets, const WidgetId id){
         return targets.retirePopup(id, this.m_popups, this.m_popupDismissals);
     }
 
     public void install(
-        in Span<HitTarget> targets,
-        in Span<TargetLookup> lookup,
-        in b8 windowFocused,
-        in u64 focusLossGeneration,
-        in u64 expectedFocusLossGeneration,
+        const Span<HitTarget> targets,
+        const Span<TargetLookup> lookup,
+        const b8 windowFocused,
+        const u64 focusLossGeneration,
+        const u64 expectedFocusLossGeneration,
         mut Vector<CommandSource> commandSources,
         mut WidgetId inOutFocus,
         mut u64 inOutFocusDeclaration,

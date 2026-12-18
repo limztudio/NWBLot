@@ -23,7 +23,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageDoesNotWrapSymbolOffset(mut Logger
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), "instruction_pointer_module=/tmp/overflow"));
     EXPECT_TRUE(Contains(StringView(report), "symbolication_relative_ip=unavailable"));
     RemoveTestArtifacts(group);

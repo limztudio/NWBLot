@@ -74,32 +74,32 @@ extern class ShaderSpecialization{
 };
 
 [cpp_name("::NWB::Core::ShaderSpecialization::FromBool")]
-extern ShaderSpecialization MakeShaderSpecBool(in u32 constantID, in b8 value);
+extern ShaderSpecialization MakeShaderSpecBool(const u32 constantID, const b8 value);
 
 [cpp_name("::NWB::Core::ShaderSpecialization::FromI32")]
-extern ShaderSpecialization MakeShaderSpecI32(in u32 constantID, in i32 value);
+extern ShaderSpecialization MakeShaderSpecI32(const u32 constantID, const i32 value);
 
 [cpp_name("::NWB::Core::ShaderSpecialization::FromU32")]
-extern ShaderSpecialization MakeShaderSpecU32(in u32 constantID, in u32 value);
+extern ShaderSpecialization MakeShaderSpecU32(const u32 constantID, const u32 value);
 
 [cpp_name("::NWB::Core::ShaderSpecialization::FromF32")]
-extern ShaderSpecialization MakeShaderSpecF32(in u32 constantID, in f32 value);
+extern ShaderSpecialization MakeShaderSpecF32(const u32 constantID, const f32 value);
 
 [cpp_name("::NWB::Core::HashShaderSpecializations")]
-extern u64 HashShaderSpecializations(in Span<ShaderSpecialization> constants);
+extern u64 HashShaderSpecializations(const Span<ShaderSpecialization> constants);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 [cpp_name("::NWB::Core::ShaderType::IsValid")]
-extern b8 IsShaderTypeValid(in auto a0);
+extern b8 IsShaderTypeValid(const auto a0);
 
 [cpp_name("::NWB::Core::ShaderType::ToEnum")]
-extern ShaderType ToEnum(in auto a0);
+extern ShaderType ToEnum(const auto a0);
 
 [cpp_name("::NWB::Core::ShaderType::ToMask")]
-extern ShaderTypeMask ToMask(in auto a0);
+extern ShaderTypeMask ToMask(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

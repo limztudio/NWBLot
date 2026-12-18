@@ -15,18 +15,18 @@ class MaterialPixelShaderPendingUpdate{
     public String rawShaderName;
 }
 
-b8 ShouldEmitMaterialAvboitPixelShader(in b8 transparent, in StringView surfaceSource){
+b8 ShouldEmitMaterialAvboitPixelShader(const b8 transparent, const StringView surfaceSource){
     return transparent && !surfaceSource.empty();
 }
 
-b8 ShouldEmitGeneratedMaterialPixelShader(in b8 hasExplicitShaders, in StringView surfaceSource){
+b8 ShouldEmitGeneratedMaterialPixelShader(const b8 hasExplicitShaders, const StringView surfaceSource){
     return !hasExplicitShaders && !surfaceSource.empty();
 }
 
 Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
-    in Name sharedMesh,
-    in MaterialPixelPass pass,
-    in MaterialPixelShaderPassSpec spec,
+    const Name sharedMesh,
+    const MaterialPixelPass pass,
+    const MaterialPixelShaderPassSpec spec,
     mut Span<MaterialCookEntry> entries
 ){
     if(spec.authoring.empty() || spec.pipelineClass.empty() || spec.surfaceInterface.empty() || spec.prefix.empty()){
@@ -42,7 +42,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
 
     const b8 mainPass = pass == MaterialPixelPass::Surface;
     usize count = 0u;
-    for(in MaterialCookEntry entry : entries){
+    for(const MaterialCookEntry entry : entries){
         if(mainPass && ShouldEmitGeneratedMaterialPixelShader(!entry.stageShaders.empty(), entry.surfaceSource))
             ++count;
         if(!mainPass && ShouldEmitMaterialAvboitPixelShader(entry.transparent, entry.surfaceSource))
@@ -61,7 +61,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
     String errMsg;
     String ep;
     for(usize idx = 0u; idx < entries.size(); ++idx){
-        in MaterialCookEntry entry = entries[idx];
+        const MaterialCookEntry entry = entries[idx];
         if(mainPass){
             if(!ValidateMaterialGeneratedPixelShaderEntry(entry.virtualPath, !entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.materialInterface))
                 return MakeUnexpected(Failure());
@@ -130,7 +130,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         update.rawShaderName.assign(StringView(fullName));
     }
 
-    for(in MaterialPixelShaderPendingUpdate update : pendingUpdates){
+    for(const MaterialPixelShaderPendingUpdate update : pendingUpdates){
         mut MaterialCookEntry entry = entries[update.entryIndex];
         if(mainPass){
             if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second

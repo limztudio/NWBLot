@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ResolveDispatchSlotTableCapacity(in b8 hasAnySlot, in u32 maxSlotId){
+usize ResolveDispatchSlotTableCapacity(const b8 hasAnySlot, const u32 maxSlotId){
     if(hasAnySlot)
         return cast<usize>(maxSlotId) + 1u;
     return 0u;
 }
 
-b8 ValidateUniqueDeferredBxdfSlot(in u32 shadingModelId, in StringView existingSlot, in StringView incomingSource){
+b8 ValidateUniqueDeferredBxdfSlot(const u32 shadingModelId, const StringView existingSlot, const StringView incomingSource){
     if(existingSlot.empty() || existingSlot == incomingSource)
         return true;
 
@@ -17,11 +17,11 @@ b8 ValidateUniqueDeferredBxdfSlot(in u32 shadingModelId, in StringView existingS
 }
 
 b8 ValidateUniqueShadowSurfaceDispatchSlot(
-    in u32 surfaceDispatchId,
-    in StringView existingSurface,
-    in StringView incomingSurface,
-    in StringView existingInterface,
-    in StringView incomingInterface
+    const u32 surfaceDispatchId,
+    const StringView existingSurface,
+    const StringView incomingSurface,
+    const StringView existingInterface,
+    const StringView incomingInterface
 ){
     if(!existingSurface.empty() && existingSurface != incomingSurface){
         error("Shadow surface dispatch: model id {} maps to multiple surface sources", surfaceDispatchId);

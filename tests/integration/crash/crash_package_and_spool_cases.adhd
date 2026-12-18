@@ -35,7 +35,7 @@ void VerifyCrash_SpoolAdmissionPreservesFilesystemCategoryAndCodeAfterUnlock(){
     config.applicationName = "bad-spool-admission";
     config.spoolDirectory = spoolDirectory;
     EXPECT_FALSE(InstallCrashHandler(config));
-    in CrashRuntimeState state = TestCrashState();
+    const CrashRuntimeState state = TestCrashState();
     EXPECT_FALSE(state.installed);
     EXPECT_FALSE(state.handlerStarted);
     EXPECT_FALSE(state.platformRestorePending);
@@ -48,7 +48,7 @@ void VerifyCrash_SpoolAdmissionPreservesFilesystemCategoryAndCodeAfterUnlock(){
     RemoveTestArtifacts(group);
 }
 
-void VerifyExecutableAdmission(in Path spoolDirectory, in StringView executable){
+void VerifyExecutableAdmission(const Path spoolDirectory, const StringView executable){
     CrashDiagnosticObserver observed("crash_native_lifecycle", true);
     CrashDiagnosticSubscription<CrashDiagnosticObserver> registration(observed);
     PersistentStorage installArena(s_InstallArena, PersistentArenaStructureAlignedSize(64u * 1024u));
@@ -62,7 +62,7 @@ void VerifyExecutableAdmission(in Path spoolDirectory, in StringView executable)
 
     const Optional<usize> before = ProcessHandleCount();
     ASSERT_TRUE(before.has_value());
-    in CrashRuntimeState state = TestCrashState();
+    const CrashRuntimeState state = TestCrashState();
     for(u32 attempt = 0u; attempt < 4u; ++attempt){
         EXPECT_FALSE(InstallCrashHandler(config));
         EXPECT_FALSE(state.installed);
@@ -160,7 +160,7 @@ void VerifyCrash_ConcurrentPublicWritersPublishCompleteMetadataAndBreadcrumbReco
     ASSERT_TRUE(SetCrashMetadata(key, firstText));
     TestAtomic<u32> failures(0u);
     Latch start(2);
-    JoiningThread writer(lambda[mut start, in firstText, in secondText, in key, in category, mut failures]() -> void{
+    JoiningThread writer(lambda[mut start, const firstText, const secondText, const key, const category, mut failures]() -> void{
         start.arrive_and_wait();
         for(usize i = 0u; i < iterations; ++i){
             StringView text = secondText;
@@ -176,7 +176,7 @@ void VerifyCrash_ConcurrentPublicWritersPublishCompleteMetadataAndBreadcrumbReco
         const CrashRequest request = BuildCrashDumpRequest(RequestReason::ManualDump, 0u, CrashRequestOptions());
         b8 found = false;
         for(u32 i = 0u; i < request.metadataCount; ++i){
-            in CrashMetadata metadata = request.metadata[i];
+            const CrashMetadata metadata = request.metadata[i];
             if(FixedBufferView(metadata.key) != key)
                 continue;
             const StringView value = FixedBufferView(metadata.value);
@@ -187,7 +187,7 @@ void VerifyCrash_ConcurrentPublicWritersPublishCompleteMetadataAndBreadcrumbReco
         if(!found)
             failures.fetch_add(1u, MemoryOrder::relaxed);
         for(u32 i = 0u; i < request.breadcrumbCount; ++i){
-            in CrashBreadcrumb breadcrumb = request.breadcrumbs[i];
+            const CrashBreadcrumb breadcrumb = request.breadcrumbs[i];
             if(FixedBufferView(breadcrumb.category) != category)
                 continue;
             const StringView message = FixedBufferView(breadcrumb.message);

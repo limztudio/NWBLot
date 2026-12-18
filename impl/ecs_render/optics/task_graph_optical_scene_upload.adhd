@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<RayTracingOpticalSceneGraphBuffer> ImportRayTracingOpticalSceneBuffer(in RayTracingOpticalSceneSnapshot resources, in borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
+Expected<RayTracingOpticalSceneGraphBuffer> ImportRayTracingOpticalSceneBuffer(const RayTracingOpticalSceneSnapshot resources, const borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
     const auto uploaded = ImportOpticalSceneUpload(resources, priorReadersDrained, graph);
     if(!uploaded.has_value() || !resources.finalize.valid())
         return uploaded;

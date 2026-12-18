@@ -85,40 +85,40 @@ class AvboitFrameTargets{
     public b8 valid()const;
 }
 
-void ValidateAvboitPushConstantTargets(in AvboitFrameTargets targets){
+void ValidateAvboitPushConstantTargets(const AvboitFrameTargets targets){
     if(!targets.deferredSlotsBufferDescriptor.valid())
         assert(false);
 }
 
-u32 AvboitTargetsFullWidth(in AvboitFrameTargets targets){
+u32 AvboitTargetsFullWidth(const AvboitFrameTargets targets){
     return targets.fullWidth;
 }
 
-u32 AvboitTargetsFullHeight(in AvboitFrameTargets targets){
+u32 AvboitTargetsFullHeight(const AvboitFrameTargets targets){
     return targets.fullHeight;
 }
 
-u32 AvboitTargetsLowWidth(in AvboitFrameTargets targets){
+u32 AvboitTargetsLowWidth(const AvboitFrameTargets targets){
     return targets.lowWidth;
 }
 
-u32 AvboitTargetsLowHeight(in AvboitFrameTargets targets){
+u32 AvboitTargetsLowHeight(const AvboitFrameTargets targets){
     return targets.lowHeight;
 }
 
-u32 AvboitTargetsVirtualSliceCount(in AvboitFrameTargets targets){
+u32 AvboitTargetsVirtualSliceCount(const AvboitFrameTargets targets){
     return targets.virtualSliceCount;
 }
 
-u32 AvboitTargetsPhysicalSliceCount(in AvboitFrameTargets targets){
+u32 AvboitTargetsPhysicalSliceCount(const AvboitFrameTargets targets){
     return targets.physicalSliceCount;
 }
 
-b8 AvboitTargetsHasRefractionFramebuffer(in AvboitFrameTargets targets){
+b8 AvboitTargetsHasRefractionFramebuffer(const AvboitFrameTargets targets){
     return targets.refractionFramebuffer.valid();
 }
 
-u32 AvboitTargetsDeferredSlotsBufferSlot(in AvboitFrameTargets targets){
+u32 AvboitTargetsDeferredSlotsBufferSlot(const AvboitFrameTargets targets){
     return targets.deferredSlotsBufferDescriptor.slot;
 }
 
@@ -127,12 +127,12 @@ u32 AvboitTargetsDeferredSlotsBufferSlot(in AvboitFrameTargets targets){
 
 
 b8 AreAvboitTargetDimensionsValid(
-    in u32 fullWidth,
-    in u32 fullHeight,
-    in u32 lowWidth,
-    in u32 lowHeight,
-    in u32 virtualSliceCount,
-    in u32 physicalSliceCount
+    const u32 fullWidth,
+    const u32 fullHeight,
+    const u32 lowWidth,
+    const u32 lowHeight,
+    const u32 virtualSliceCount,
+    const u32 physicalSliceCount
 ){
     return fullWidth > 0u
         && fullHeight > 0u

@@ -27,12 +27,12 @@
 #include "impl/assets_graphics/common/math.adhd"
 
 b8 NwbCsgRayPrepareHardwareRay(
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceHeapSlot,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
     mut VectorSingle queryOrigin,
     mut VectorSingle queryDirection
 ){
@@ -63,19 +63,19 @@ b8 NwbCsgRayPrepareHardwareRay(
 
 u32 NwbCsgShadowRayInstanceOptics(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 instanceIndex,
-    in NwbCsgRayInstance instance,
-    in NwbBvhNode root,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 instanceIndex,
+    const NwbCsgRayInstance instance,
+    const NwbBvhNode root,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbShadowVisibilityAccumulator accumulator
 ){
     const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
@@ -171,15 +171,15 @@ u32 NwbCsgShadowRayInstanceOptics(
 
 VectorHalf NwbCsgShadowRayVisibility(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 csgFlags,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 csgFlags,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut GpuBuffer<u32> csgContext
 ){
     if(!NwbCsgShadowEnabled(csgFlags))

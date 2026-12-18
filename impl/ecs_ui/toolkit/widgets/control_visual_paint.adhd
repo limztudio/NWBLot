@@ -32,12 +32,12 @@
 
 
 Expected<SliderResult> TryFinalizeSliderFrameResult(
-    in SliderResult frameResult,
-    in WidgetId widgetId,
-    in b8 interactive,
-    in WidgetId focusedId,
-    in b8 primaryDown,
-    in WidgetId captureId
+    const SliderResult frameResult,
+    const WidgetId widgetId,
+    const b8 interactive,
+    const WidgetId focusedId,
+    const b8 primaryDown,
+    const WidgetId captureId
 ){
     SliderResult result = frameResult;
     result.focused = interactive && focusedId == widgetId;
@@ -53,8 +53,8 @@ Expected<SliderResult> TryFinalizeSliderFrameResult(
 }
 
 void ApplyBuilderSkinStyles(
-    in UiSkinPalette palette,
-    in f32 nextDefaultFontSize,
+    const UiSkinPalette palette,
+    const f32 nextDefaultFontSize,
     mut f32 inOutSkinDefaultFontSize,
     mut WidgetStyle inOutStyle,
     mut TooltipStyle inOutTooltipStyle,
@@ -104,11 +104,11 @@ void ApplyBuilderSkinStyles(
 }
 
 b8 TryFinalizeWindowFirstUseArrangement(
-    in WindowOptions options,
-    in WindowMetrics metrics,
-    in Rect rootRectangle,
-    in b8 firstUse,
-    in DisplayMetrics display,
+    const WindowOptions options,
+    const WindowMetrics metrics,
+    const Rect rootRectangle,
+    const b8 firstUse,
+    const DisplayMetrics display,
     mut WindowState inOutState,
     mut Rect outBounds
 ){
@@ -119,14 +119,14 @@ b8 TryFinalizeWindowFirstUseArrangement(
 }
 
 b8 DidContextMenuBindingChange(
-    in WidgetId widgetId,
-    in u64 widgetDeclarationGeneration,
-    in WidgetId anchorId,
-    in u64 anchorDeclarationGeneration,
-    in WidgetId stateOwner,
-    in u64 stateOwnerDeclaration,
-    in WidgetId stateAnchorWidget,
-    in u64 stateAnchorDeclaration
+    const WidgetId widgetId,
+    const u64 widgetDeclarationGeneration,
+    const WidgetId anchorId,
+    const u64 anchorDeclarationGeneration,
+    const WidgetId stateOwner,
+    const u64 stateOwnerDeclaration,
+    const WidgetId stateAnchorWidget,
+    const u64 stateAnchorDeclaration
 ){
     return stateOwner != widgetId
         || stateOwnerDeclaration != widgetDeclarationGeneration

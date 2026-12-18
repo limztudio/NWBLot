@@ -35,7 +35,7 @@ class NwbAvboitAccumulatePixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
+NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(const TProvider provider, const NwbMeshPixelInput input, const NwbAvboitDrawPushConstants push){
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);
     const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
     const i32x3u fullTexel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
@@ -104,7 +104,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
 
 [gpu_pipeline]
 class NwbAvboitAccumulatePipeline<TProvider : INwbMaterialSurfaceProvider>{
-    public NwbAvboitAccumulatePixelOutput fragment(in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
+    public NwbAvboitAccumulatePixelOutput fragment(const NwbMeshPixelInput input, const NwbAvboitDrawPushConstants push){
         const TProvider provider = TProvider();
         return NwbAvboitAccumulatePsMain<TProvider>(provider, input, push);
     }

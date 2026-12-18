@@ -28,7 +28,7 @@ enum<u8> ExistingRuntimeMeshDisposition{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, mut MeshSkinningRuntimeInstance instance){
+b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStream, mut MeshSkinningRuntimeInstance instance){
     const Expected<MeshletRefTotalCounts> totalCounts = TrySumRuntimeMeshletRefCounts(mesh.meshlets());
     if(!totalCounts.has_value())
         return false;
@@ -81,7 +81,7 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
         runtimeAttributeRefs,
         true,
         runtimeUnpackedMeshlets,
-        lambda[](in usize meshletIndex, in auto reason) -> b8{
+        lambda[](const usize meshletIndex, const auto reason) -> b8{
             error("MeshSkinningRuntimeCache: runtime meshlet {} {}", meshletIndex, reason);
             return false;
         },
@@ -103,10 +103,10 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
 }
 
 ExistingRuntimeMeshDisposition ClassifyExistingRuntimeMesh(
-    in b8 hasExistingInstance,
-    in Name existingSourceName,
-    in Name requestedSourceName,
-    in RuntimeMeshDirtyFlag dirtyFlags
+    const b8 hasExistingInstance,
+    const Name existingSourceName,
+    const Name requestedSourceName,
+    const RuntimeMeshDirtyFlag dirtyFlags
 ){
     if(!hasExistingInstance)
         return ExistingRuntimeMeshDisposition::CreateNew;
@@ -118,9 +118,9 @@ ExistingRuntimeMeshDisposition ClassifyExistingRuntimeMesh(
 }
 
 Expected<BufferHandle> FinalizeRuntimeBufferUpload(
-    in Expected<BufferHandle, BufferSetupFailure> buffer,
-    in u64 handleValue,
-    in StringView label
+    const Expected<BufferHandle, BufferSetupFailure> buffer,
+    const u64 handleValue,
+    const StringView label
 ){
     if(buffer.has_value())
         return buffer.value();
@@ -128,7 +128,7 @@ Expected<BufferHandle> FinalizeRuntimeBufferUpload(
     return MakeUnexpected(Failure());
 }
 
-b8 ValidateRuntimeMeshUploadPayload(in MeshSkinningRuntimeInstance instance){
+b8 ValidateRuntimeMeshUploadPayload(const MeshSkinningRuntimeInstance instance){
     if(!ValidateRuntimeMeshUploadPayloadStreams(instance.sourceName, instance.hasCompleteSplitMeshPayload(), instance.restPositions.size(),
         instance.restNormals.size(), instance.restTangents.size(), instance.uv0.size(), instance.colors.size(), instance.skin.size(), instance.meshlets,
         instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas, instance.meshletLocalVertexRefs.size(), instance.meshletPrimitiveIndices.size(), instance.attributeSkins))
@@ -136,22 +136,22 @@ b8 ValidateRuntimeMeshUploadPayload(in MeshSkinningRuntimeInstance instance){
     assert(instance.skeletonJointCount > 0u && instance.skeletonJointCount <= cast<u32>(u16.max) + 1u);
     assert(ValidInverseBindMatrixCount(instance.inverseBindMatrices.size(), instance.skeletonJointCount));
 #if defined(NWB_DEBUG)
-    for(in SkeletonJointMatrix matrix : instance.inverseBindMatrices)
+    for(const SkeletonJointMatrix matrix : instance.inverseBindMatrices)
         assert(MatrixIsInvertibleAffine(LoadFloat(matrix), s_SkinValidationEpsilon, s_SkinValidationEpsilon));
-    for(in SkinInfluence4 skin : instance.skin)
+    for(const SkinInfluence4 skin : instance.skin)
         assert(ValidSkinInfluenceWeights(LoadFloat(skin.weight)) && SkinInfluenceFitsSkeleton(skin, instance.skeletonJointCount));
 #endif
     return true;
 }
 
 b8 CreateNamedRuntimeBuffer(
-    in MeshSkinningRuntimeInstance instance,
-    in StringView suffix,
-    in b8 emptyPayload,
-    in Expected<usize> byteCount,
-    in u32 structStride,
-    in BufferFlags flags,
-    in StringView label,
+    const MeshSkinningRuntimeInstance instance,
+    const StringView suffix,
+    const b8 emptyPayload,
+    const Expected<usize> byteCount,
+    const u32 structStride,
+    const BufferFlags flags,
+    const StringView label,
     mut GraphicsRuntime graphics,
     mut BufferHandle outBuffer
 ){
@@ -184,15 +184,15 @@ b8 CreateNamedRuntimeBuffer(
 }
 
 b8 CreateTypedRuntimeBuffer<T>(
-    in MeshSkinningRuntimeInstance instance,
-    in StringView suffix,
-    in Span<T> payload,
-    in StringView label,
-    in b8 writable,
-    in b8 raw,
-    in b8 buildInput,
-    in ResourceQueueSharing sharing,
-    in b8 indexBuffer,
+    const MeshSkinningRuntimeInstance instance,
+    const StringView suffix,
+    const Span<T> payload,
+    const StringView label,
+    const b8 writable,
+    const b8 raw,
+    const b8 buildInput,
+    const ResourceQueueSharing sharing,
+    const b8 indexBuffer,
     mut GraphicsRuntime graphics,
     mut BufferHandle outBuffer
 ){
@@ -210,10 +210,10 @@ b8 CreateTypedRuntimeBuffer<T>(
 }
 
 b8 CreatePaddedRawRuntimeBuffer(
-    in MeshSkinningRuntimeInstance instance,
-    in StringView suffix,
-    in Span<u8> payload,
-    in StringView label,
+    const MeshSkinningRuntimeInstance instance,
+    const StringView suffix,
+    const Span<u8> payload,
+    const StringView label,
     mut GraphicsRuntime graphics,
     mut BufferHandle outBuffer
 ){
@@ -267,22 +267,22 @@ void MeshSkinningRuntimeCache::prepareResources(mut World world){
     this.m_sources.reserve(count);
     const b8 prune = !this.m_instances.empty();
     mut MeshSkinningRuntimeCache cache = this;
-    view.each(lambda[mut cache](in EntityID entity, mut SkinnedMeshBindingComponent binding) -> void{
+    view.each(lambda[mut cache](const EntityID entity, mut SkinnedMeshBindingComponent binding) -> void{
         if(!cache.ensureRuntimeMesh(entity, binding))
             binding.runtimeMesh.reset();
     });
     if(prune){
         Vector<EntityID> stale;
-        for(in auto item : this.m_instances){
+        for(const auto item : this.m_instances){
             if(!world.hasComponent<SkinnedMeshBindingComponent>(item.first))
                 stale.push_back(item.first);
         }
-        for(in EntityID entity : stale)
+        for(const EntityID entity : stale)
             this.releaseRuntimeMesh(entity);
     }
 }
 
-b8 MeshSkinningRuntimeCache::ensureSourceLoaded(in AssetRef<Skin> ref){
+b8 MeshSkinningRuntimeCache::ensureSourceLoaded(const AssetRef<Skin> ref){
     assert(ref.valid());
     if(this.m_sources.contains(ref.name()))
         return true;
@@ -305,7 +305,7 @@ b8 MeshSkinningRuntimeCache::ensureSourceLoaded(in AssetRef<Skin> ref){
     return true;
 }
 
-b8 MeshSkinningRuntimeCache::ensureRuntimeMesh(in EntityID entity, mut SkinnedMeshBindingComponent component){
+b8 MeshSkinningRuntimeCache::ensureRuntimeMesh(const EntityID entity, mut SkinnedMeshBindingComponent component){
     const Name sourceName = component.skin.name();
     if(!component.skin.valid()){
         this.releaseRuntimeMesh(entity);
@@ -345,8 +345,8 @@ b8 MeshSkinningRuntimeCache::ensureRuntimeMesh(in EntityID entity, mut SkinnedMe
     pending.inserted = true;
     mut MeshSkinningRuntimeInstance instance = stored.first.value();
     mut MeshSkinningSource source = this.m_sources.at(sourceName);
-    in Mesh mesh = source.meshAsset.deref();
-    in Skin skin = source.skinAsset.deref();
+    const Mesh mesh = source.meshAsset.deref();
+    const Skin skin = source.skinAsset.deref();
     instance.handle.value = handle.value();
     instance.entity = entity;
     instance.sourceName = sourceName;

@@ -11,9 +11,9 @@ extern class GpuDebugLineVertex{
 [cpp_name("::NWB::Core::GpuDebugLineCollector")]
 extern class GpuDebugLineCollector{
     void clear();
-    void reserve(in usize depthTestedVertexCapacity, in usize overlayVertexCapacity);
-    void pushDepthTestedLine(in f32x4 start, in f32x4 end, in f32x4 color);
-    void pushOverlayLine(in f32x4 start, in f32x4 end, in f32x4 color);
+    void reserve(const usize depthTestedVertexCapacity, const usize overlayVertexCapacity);
+    void pushDepthTestedLine(const f32x4 start, const f32x4 end, const f32x4 color);
+    void pushOverlayLine(const f32x4 start, const f32x4 end, const f32x4 color);
     Span<GpuDebugLineVertex> depthTestedVertices()const;
     Span<GpuDebugLineVertex> overlayVertices()const;
     b8 empty()const;
@@ -22,7 +22,7 @@ extern class GpuDebugLineCollector{
 [cpp_name("::NWB::Core::IDebugLineProvider")]
 extern class IDebugLineProvider{
     b8 hasDebugLines()const;
-    void collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj);
+    void collectDebugLines(mut GpuDebugLineCollector collector, const MatrixSingle viewProj);
 };
 
 

@@ -9,16 +9,16 @@
 
 
 Expected<EditBoxPlacement> TryComputeEditBoxViewportPlacement(
-    in Rect bounds,
-    in Rect viewport,
-    in Rect clip,
-    in Point previousScroll,
-    in f32 caretWidth,
-    in b8 revealCaret,
-    in EditTextMode textMode,
-    in Rect visualBounds,
-    in Point logicalSize,
-    in Rect caretRect
+    const Rect bounds,
+    const Rect viewport,
+    const Rect clip,
+    const Point previousScroll,
+    const f32 caretWidth,
+    const b8 revealCaret,
+    const EditTextMode textMode,
+    const Rect visualBounds,
+    const Point logicalSize,
+    const Rect caretRect
 ){
     EditBoxPlacement placement;
     placement.bounds = bounds;
@@ -91,7 +91,7 @@ Expected<EditBoxPlacement> TryComputeEditBoxViewportPlacement(
     return placement;
 }
 
-b8 ValidateEditBoxArrangedSegments(in EditBoxPlacement placement, in f32 caretWidth, in Rect selectionIn, in Rect preeditUnderlineIn, in b8 composing){
+b8 ValidateEditBoxArrangedSegments(const EditBoxPlacement placement, const f32 caretWidth, const Rect selectionIn, const Rect preeditUnderlineIn, const b8 composing){
     Rect selection = selectionIn;
     Rect preeditUnderline = preeditUnderlineIn;
     if(selection.width > 0.0f){
@@ -104,7 +104,7 @@ b8 ValidateEditBoxArrangedSegments(in EditBoxPlacement placement, in f32 caretWi
     return IsValidUiRect(placement.caret) && IsValidUiRect(selection) && IsValidUiRect(preeditUnderline) && IsFinite(VectorSingle(placement.textOrigin.x, placement.textOrigin.y, 0.0f, 0.0f));
 }
 
-b8 IsValidEditBoxPaintStyle(in EditBoxStyle style){
+b8 IsValidEditBoxPaintStyle(const EditBoxStyle style){
     return IsValidPaintColor(style.background)
         && IsValidPaintColor(style.text)
         && IsValidPaintColor(style.disabledText)
@@ -117,7 +117,7 @@ b8 IsValidEditBoxPaintStyle(in EditBoxStyle style){
         && IsValidPaintColor(style.preeditConverted);
 }
 
-Name ResolvePreferredEditBoxBackgroundName(in EditBoxStyle style, in EditBoxPaintFlags flags){
+Name ResolvePreferredEditBoxBackgroundName(const EditBoxStyle style, const EditBoxPaintFlags flags){
     if(!flags.enabled)
         return style.disabled;
     if(flags.focused)
@@ -128,12 +128,12 @@ Name ResolvePreferredEditBoxBackgroundName(in EditBoxStyle style, in EditBoxPain
 }
 
 Expected<b8> ValidateTextAreaNavigationInputs(
-    in EditTextMode textMode,
-    in b8 compositionActive,
-    in EditNavigationDirection direction,
-    in f32 fontSize,
-    in f32 viewportHeight,
-    in EditNavigationSnapshot preferred
+    const EditTextMode textMode,
+    const b8 compositionActive,
+    const EditNavigationDirection direction,
+    const f32 fontSize,
+    const f32 viewportHeight,
+    const EditNavigationSnapshot preferred
 ){
     const b8 page = direction == EditNavigationDirection::PageUp || direction == EditNavigationDirection::PageDown;
     if(
@@ -151,7 +151,7 @@ Expected<b8> ValidateTextAreaNavigationInputs(
     return page;
 }
 
-Expected<f32> TryResolveTextAreaPreferredX(in EditNavigationSnapshot preferred, in Rect caret){
+Expected<f32> TryResolveTextAreaPreferredX(const EditNavigationSnapshot preferred, const Rect caret){
     f32 outPreferredX = caret.x;
     if(preferred.valid)
         outPreferredX = preferred.preferredX;
@@ -160,7 +160,7 @@ Expected<f32> TryResolveTextAreaPreferredX(in EditNavigationSnapshot preferred, 
     return outPreferredX;
 }
 
-b8 ShouldPaintEditBoxCaret(in EditBoxPaintFlags flags, in b8 composing){
+b8 ShouldPaintEditBoxCaret(const EditBoxPaintFlags flags, const b8 composing){
     if(!flags.focused || !flags.enabled || flags.readOnly)
         return false;
     if(composing)
@@ -168,7 +168,7 @@ b8 ShouldPaintEditBoxCaret(in EditBoxPaintFlags flags, in b8 composing){
     return flags.caretVisible;
 }
 
-void OffsetEditBoxSegmentOrigin(in Point textOrigin, mut Rect inOutSegment){
+void OffsetEditBoxSegmentOrigin(const Point textOrigin, mut Rect inOutSegment){
     const VectorSingle origin = VectorSingle(inOutSegment.x, inOutSegment.y, inOutSegment.x, inOutSegment.y) + VectorSingle(textOrigin.x, textOrigin.y, textOrigin.x, textOrigin.y);
     inOutSegment.x = origin.x;
     inOutSegment.y = origin.y;

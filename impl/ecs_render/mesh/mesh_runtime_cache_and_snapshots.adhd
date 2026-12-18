@@ -17,21 +17,21 @@
 
 
 b8 RuntimeMeshSourceDimensionsMatch(
-    in u64 meshVersion,
-    in u64 descVersion,
-    in u32 meshletCount,
-    in u32 descMeshletCount,
-    in u32 primitiveIndexCount,
-    in u32 descPrimitiveIndexCount
+    const u64 meshVersion,
+    const u64 descVersion,
+    const u32 meshletCount,
+    const u32 descMeshletCount,
+    const u32 primitiveIndexCount,
+    const u32 descPrimitiveIndexCount
 ){
     return meshVersion == descVersion && meshletCount == descMeshletCount && primitiveIndexCount == descPrimitiveIndexCount;
 }
 
 b8 ValidateRawBufferLogicalByteCount(
-    in BufferHandle buffer,
-    in u32 logicalByteCount,
-    in Name meshName,
-    in StringView label
+    const BufferHandle buffer,
+    const u32 logicalByteCount,
+    const Name meshName,
+    const StringView label
 ){
     if(!buffer.valid())
         return ValidateMeshRawBufferLogicalByteCount(false, 0u, 0u, logicalByteCount, meshName, label);
@@ -44,11 +44,11 @@ b8 ValidateRawBufferLogicalByteCount(
 
 
 b8 CreateUploadedMeshBuffer(
-    in Name meshName,
-    in StringView suffix,
-    in StringView label,
-    in BufferFlags flags,
-    in Func<64u, Expected<BufferHandle, BufferSetupFailure>(mut GraphicsRuntime, in Name, in BufferFlags)> createBuffer,
+    const Name meshName,
+    const StringView suffix,
+    const StringView label,
+    const BufferFlags flags,
+    const Func<64u, Expected<BufferHandle, BufferSetupFailure>(mut GraphicsRuntime, const Name, const BufferFlags)> createBuffer,
     mut GraphicsRuntime graphics,
     mut BufferHandle destination
 ){
@@ -64,7 +64,7 @@ b8 CreateUploadedMeshBuffer(
     return true;
 }
 
-b8 UploadMeshStream<T>(in Name meshName, in StringView suffix, in Span<T> payload, in StringView label, in b8 rawViews, in b8 buildInput, mut GraphicsRuntime graphics, mut BufferHandle destination){
+b8 UploadMeshStream<T>(const Name meshName, const StringView suffix, const Span<T> payload, const StringView label, const b8 rawViews, const b8 buildInput, mut GraphicsRuntime graphics, mut BufferHandle destination){
     const Span<T> payloadRef = payload;
     const BufferFlags flags(false, rawViews, buildInput, ResourceQueueSharing::GraphicsAndAsyncCompute, false);
     return CreateUploadedMeshBuffer(
@@ -72,7 +72,7 @@ b8 UploadMeshStream<T>(in Name meshName, in StringView suffix, in Span<T> payloa
         suffix,
         label,
         flags,
-        lambda[in payloadRef](mut GraphicsRuntime targetGraphics, in Name bufferName, in BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
+        lambda[const payloadRef](mut GraphicsRuntime targetGraphics, const Name bufferName, const BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
             return SetupRequiredBuffer<T>(targetGraphics, bufferName, payloadRef, bufferFlags);
         },
         graphics,
@@ -80,7 +80,7 @@ b8 UploadMeshStream<T>(in Name meshName, in StringView suffix, in Span<T> payloa
     );
 }
 
-b8 UploadMeshBytes(in Name meshName, in StringView suffix, in Span<u8> payload, in StringView label, mut GraphicsRuntime graphics, mut BufferHandle destination){
+b8 UploadMeshBytes(const Name meshName, const StringView suffix, const Span<u8> payload, const StringView label, mut GraphicsRuntime graphics, mut BufferHandle destination){
     const Span<u8> payloadRef = payload;
     const BufferFlags flags(false, true, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false);
     return CreateUploadedMeshBuffer(
@@ -88,7 +88,7 @@ b8 UploadMeshBytes(in Name meshName, in StringView suffix, in Span<u8> payload, 
         suffix,
         label,
         flags,
-        lambda[in payloadRef](mut GraphicsRuntime targetGraphics, in Name bufferName, in BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
+        lambda[const payloadRef](mut GraphicsRuntime targetGraphics, const Name bufferName, const BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
             return SetupRequiredPaddedRawByteBuffer(targetGraphics, bufferName, payloadRef, bufferFlags);
         },
         graphics,
@@ -96,7 +96,7 @@ b8 UploadMeshBytes(in Name meshName, in StringView suffix, in Span<u8> payload, 
     );
 }
 
-b8 RuntimeMeshSourceMatches(in MeshResources mesh, in RuntimeMeshDesc desc){
+b8 RuntimeMeshSourceMatches(const MeshResources mesh, const RuntimeMeshDesc desc){
     return
         RuntimeMeshSourceDimensionsMatch(mesh.runtimeMeshVersion, desc.version, mesh.meshletCount, desc.meshletCount, mesh.meshletPrimitiveIndexCount, desc.meshletPrimitiveIndexCount)
         && mesh.buffers.sameBuffers(desc.buffers)
@@ -107,14 +107,14 @@ b8 RuntimeMeshSourceMatches(in MeshResources mesh, in RuntimeMeshDesc desc){
     ;
 }
 
-void RefreshRuntimeMeshContent(mut MeshResources mesh, in RuntimeMeshDesc desc){
+void RefreshRuntimeMeshContent(mut MeshResources mesh, const RuntimeMeshDesc desc){
     mesh.runtimeGeometryContentRevision = desc.geometryContentRevision;
     mesh.dynamicMeshletBoundsFresh = desc.dynamicMeshletBoundsFresh;
     mesh.dynamicMeshletConesFresh = desc.dynamicMeshletConesFresh;
     RefreshRuntimeMeshCsgBounds(VectorSingle(desc.localBounds.minBounds, 0.0f), VectorSingle(desc.localBounds.maxBounds, 0.0f), desc.localBounds.finite(), mesh.csgLocalBounds);
 }
 
-Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<Mesh> meshAsset){
+Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetRef<Mesh> meshAsset){
     const Name meshPath = meshAsset.name();
     if(meshPath == s_NameNone){
         error("RendererSystem: renderer mesh is empty");
@@ -133,7 +133,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     if(!loadedAsset.has_value())
         return MakeUnexpected(Failure());
 
-    in Mesh mesh = loadedAsset.value().deref();
+    const Mesh mesh = loadedAsset.value().deref();
     assert(mesh.validatePayload());
     assert(mesh.meshlets().size() <= cast<usize>(u32.max));
     assert(mesh.meshletPrimitiveIndices().size() <= cast<usize>(u32.max));
@@ -241,7 +241,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     return Expected<mut MeshResources>(stored);
 }
 
-Expected<mut MeshResources> RendererMeshSystem::findMeshResources(in Name meshKey){
+Expected<mut MeshResources> RendererMeshSystem::findMeshResources(const Name meshKey){
     if(meshKey == s_NameNone)
         return MakeUnexpected(Failure());
 
@@ -255,7 +255,7 @@ Expected<mut MeshResources> RendererMeshSystem::findMeshResources(in Name meshKe
     return Expected<mut MeshResources>(stored);
 }
 
-Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(in RuntimeMeshDesc desc){
+Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(const RuntimeMeshDesc desc){
     assert(desc.valid());
 
     const auto foundMesh = this.m_meshState.m_meshes.find(desc.meshKey);
@@ -315,7 +315,7 @@ Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(in Ru
     return Expected<mut MeshResources>(stored);
 }
 
-Expected<mut MeshResources> RendererMeshSystem::findRuntimeMeshResources(in RuntimeMeshDesc desc){
+Expected<mut MeshResources> RendererMeshSystem::findRuntimeMeshResources(const RuntimeMeshDesc desc){
     assert(desc.valid());
 
     const auto foundMesh = this.m_meshState.m_meshes.find(desc.meshKey);

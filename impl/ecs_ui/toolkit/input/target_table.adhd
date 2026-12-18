@@ -16,31 +16,31 @@ class InputTargetTable : NoCopy{
         this.m_stagedLookup.reserve(s_InputMaxTargets);
     }
 
-    public b8 canPublish(in usize count, in u64 generation)const{
+    public b8 canPublish(const usize count, const u64 generation)const{
         return CanPublishRouterTargetTable(count, generation, this.m_generation);
     }
 
-    public b8 publish(in Span<HitTarget> targets, in Span<PopupRecord> stagedPopups, in u64 generation, mut b8 outHasFocusOnCommit){
+    public b8 publish(const Span<HitTarget> targets, const Span<PopupRecord> stagedPopups, const u64 generation, mut b8 outHasFocusOnCommit){
         return PublishRouterTargetTable(targets, stagedPopups, generation, this.m_targets, this.m_stagedTargets, this.m_lookup, this.m_stagedLookup, this.m_spatialIndex, this.m_generation, outHasFocusOnCommit);
     }
 
-    public Expected<usize> findIndex(in WidgetId id, in u64 declarationGeneration)const{
+    public Expected<usize> findIndex(const WidgetId id, const u64 declarationGeneration)const{
         return FindTargetIndexInTable(this.m_targets, this.m_lookup, id, declarationGeneration);
     }
 
-    public b8 invalidate(in WidgetId id){
+    public b8 invalidate(const WidgetId id){
         return InvalidateRouterTargetTable(id, this.m_lookup, this.m_targets, this.m_spatialIndex);
     }
 
-    public b8 invalidateBatch(in Span<WidgetId> ids){
+    public b8 invalidateBatch(const Span<WidgetId> ids){
         return InvalidateRouterTargetTableBatch(ids, this.m_lookup, this.m_targets, this.m_spatialIndex);
     }
 
-    public b8 fenceControl(in WidgetId host, in u64 declarationGeneration, in ControlToken token){
+    public b8 fenceControl(const WidgetId host, const u64 declarationGeneration, const ControlToken token){
         return FenceRouterControlTargets(host, declarationGeneration, token, this.m_lookup, this.m_targets);
     }
 
-    public Optional<InputPopupRetirement> retirePopup(in WidgetId id, mut Vector<PopupRecord> popups, mut Vector<PopupDismissal> dismissals){
+    public Optional<InputPopupRetirement> retirePopup(const WidgetId id, mut Vector<PopupRecord> popups, mut Vector<PopupDismissal> dismissals){
         return RetireRouterTargetTablePopup(id, popups, this.m_targets, dismissals, this.m_lookup, this.m_spatialIndex);
     }
 
@@ -52,7 +52,7 @@ class InputTargetTable : NoCopy{
         return this.m_generation;
     }
 
-    public in Vector<HitTarget> targets()const{
+    public const Vector<HitTarget> targets()const{
         return this.m_targets;
     }
 
@@ -65,7 +65,7 @@ class InputTargetTable : NoCopy{
             BuildTargetSpatialIndex(Span<HitTarget>(this.m_targets), this.m_spatialIndex);
     }
 
-    public in TargetSpatialIndex spatialIndex()const{
+    public const TargetSpatialIndex spatialIndex()const{
         return this.m_spatialIndex;
     }
 

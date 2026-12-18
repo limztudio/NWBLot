@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbUiGlyphCoverageColor(in VectorSingle premultipliedColor, in f32 coverage){
+VectorSingle NwbUiGlyphCoverageColor(const VectorSingle premultipliedColor, const f32 coverage){
     return premultipliedColor * coverage;
 }
 

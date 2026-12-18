@@ -25,13 +25,13 @@
 
 
 b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
-    in NwbRayTraceMaterialContextSlots slots,
-    in b8 cutsPossible,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
-    in f32 maximum,
+    const NwbRayTraceMaterialContextSlots slots,
+    const b8 cutsPossible,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
+    const f32 maximum,
     mut T visitor,
     mut NwbOpticalTraceResult result
 ){
@@ -117,13 +117,13 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
 }
 
 b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 instanceCount,
-    in b8 cutsPossible,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceCount,
+    const b8 cutsPossible,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut T visitor,
     mut b8 sceneOverflow,
     mut NwbOpticalTraceResult result
@@ -192,12 +192,12 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
 }
 
 void NwbCausticSwInstanceClosest(
-    in NwbRayTraceMaterialContextSlots slots,
-    in b8 cutsPossible,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
+    const NwbRayTraceMaterialContextSlots slots,
+    const b8 cutsPossible,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
     mut NwbCausticHit closest
 ){
     const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
@@ -280,7 +280,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
     public NwbRayTraceMaterialContextSlots materialContext;
     public u32 instanceCount = 0u;
 
-    public NwbCausticHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+    public NwbCausticHit traceClosest(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax)const override{
         NwbCausticHit closest;
         closest.t = tMax;
         if(this.instanceCount == 0u)
@@ -360,11 +360,11 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
     }
 
     private b8 walkRefractiveOverflowInstances<VisitorT : INwbCausticBoundaryVisitor>(
-        in b8 cutsPossible,
-        in VectorSingle origin,
-        in VectorSingle direction,
-        in f32 minimum,
-        in f32 maximum,
+        const b8 cutsPossible,
+        const VectorSingle origin,
+        const VectorSingle direction,
+        const f32 minimum,
+        const f32 maximum,
         mut VisitorT visitor,
         mut NwbOpticalTraceResult result
     )const{
@@ -376,18 +376,18 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
     }
 
 #if !NWB_RT_CSG_ENABLED
-    public NwbCausticHit traceBounceZero(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+    public NwbCausticHit traceBounceZero(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax)const override{
         return this.traceClosest(origin, direction, tMin, tMax);
     }
 #endif
 
     public b8 collectRefractiveEvents(
-        in NwbOpticalTraceConfig config,
-        in VectorSingle origin,
-        in VectorSingle direction,
-        in f32 minimum,
-        in f32 maximum,
-        in b8 reverse,
+        const NwbOpticalTraceConfig config,
+        const VectorSingle origin,
+        const VectorSingle direction,
+        const f32 minimum,
+        const f32 maximum,
+        const b8 reverse,
         mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
         mut u32 eventCount,
         mut NwbCausticBoundary boundary,
@@ -428,12 +428,12 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
     }
 
     public b8 checkRefractiveBoundary(
-        in NwbOpticalTraceConfig config,
-        in VectorSingle origin,
-        in VectorSingle direction,
-        in f32 minimum,
-        in f32 maximum,
-        in u32 expectedInstance,
+        const NwbOpticalTraceConfig config,
+        const VectorSingle origin,
+        const VectorSingle direction,
+        const f32 minimum,
+        const f32 maximum,
+        const u32 expectedInstance,
         mut b8 hasFirst,
         mut NwbOpticalBootstrapEvent firstEvent,
         mut u32 candidateCount,

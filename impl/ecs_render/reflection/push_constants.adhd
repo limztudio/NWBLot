@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ReflectionSampleBase ComputeReflectionSampleBase(in u32 sampleIndex){
+ReflectionSampleBase ComputeReflectionSampleBase(const u32 sampleIndex){
     const u64 sample = ComputeSobol2U32(sampleIndex);
     ReflectionSampleBase base;
     base.x = cast<u32>(sample);
@@ -18,7 +18,7 @@ ReflectionSampleBase ComputeReflectionSampleBase(in u32 sampleIndex){
     return base;
 }
 
-void CopyReflectionDiagnosticCounters(in Span<u32> completedCounters, in ReflectionStatistics metadata, mut ReflectionStatistics latest){
+void CopyReflectionDiagnosticCounters(const Span<u32> completedCounters, const ReflectionStatistics metadata, mut ReflectionStatistics latest){
     latest.candidates = completedCounters[s_ShaderReflectionCounterCandidates / s_ShaderReflectionDiagnosticWordBytes];
     latest.opticalCandidates = completedCounters[s_ShaderReflectionCounterOpticalCandidates / s_ShaderReflectionDiagnosticWordBytes];
     latest.csgOpticalCandidates = completedCounters[s_ShaderReflectionCounterCsgOpticalCandidates / s_ShaderReflectionDiagnosticWordBytes];
@@ -55,7 +55,7 @@ void CopyReflectionDiagnosticCounters(in Span<u32> completedCounters, in Reflect
     latest.screenLimitMisses = completedCounters[s_ShaderReflectionCounterScreenLimitMisses / s_ShaderReflectionDiagnosticWordBytes];
 }
 
-Expected<ReflectionFeedbackExtent> TryComputeReflectionFeedbackExtent(in u32 width, in u32 height){
+Expected<ReflectionFeedbackExtent> TryComputeReflectionFeedbackExtent(const u32 width, const u32 height){
     if(width == 0u || height == 0u)
         return MakeUnexpected(Failure());
     const u32 tilesX = DivideUp(width, s_ReflectionFeedbackGroupSize);
@@ -67,7 +67,7 @@ Expected<ReflectionFeedbackExtent> TryComputeReflectionFeedbackExtent(in u32 wid
     return ReflectionFeedbackExtent(width, height, tilesX, tilesY, cast<u32>(entryCount), cast<u32>(byteCount));
 }
 
-Expected<u32> TryResolveReflectionQueueCapacity(in u32 width, in u32 height, in u32 maxHardwareRaysPerFrame){
+Expected<u32> TryResolveReflectionQueueCapacity(const u32 width, const u32 height, const u32 maxHardwareRaysPerFrame){
     u64 pixelCount = cast<u64>(width) * cast<u64>(height);
     if(width == 0u || height == 0u || pixelCount > cast<u64>(0xFFFFFFFFu) / 2u)
         return MakeUnexpected(Failure());
@@ -77,7 +77,7 @@ Expected<u32> TryResolveReflectionQueueCapacity(in u32 width, in u32 height, in 
     return cast<u32>(boundedCapacity);
 }
 
-ReflectionCsgDispatchPushConstants MakeReflectionCsgDispatchPushConstants(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32 rayOffset){
+ReflectionCsgDispatchPushConstants MakeReflectionCsgDispatchPushConstants(const GpuConstant<ReflectionFrameParameters> frameParameters, const u32 rayOffset){
     ReflectionCsgDispatchPushConstants parameters;
     parameters.frameParameters = frameParameters;
     parameters.rayOffset = rayOffset;

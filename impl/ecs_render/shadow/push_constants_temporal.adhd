@@ -10,11 +10,11 @@
 
 
 NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(
-    in MatrixSingle prevWorldToClip,
-    in u32 receiverFactor,
-    in u32 lightSlotCount,
-    in b8 opaqueHistoryValid,
-    in b8 transparentHistoryValid
+    const MatrixSingle prevWorldToClip,
+    const u32 receiverFactor,
+    const u32 lightSlotCount,
+    const b8 opaqueHistoryValid,
+    const b8 transparentHistoryValid
 ){
     NwbShadowCombinedTemporalParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
@@ -28,14 +28,14 @@ NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(
 }
 
 NwbShadowReprojectMergeParams MakeShadowReprojectMergeParams(
-    in MatrixSingle prevWorldToClip,
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 lightSlotCount,
-    in u32 historyValid,
-    in u32 receiverFactor
+    const MatrixSingle prevWorldToClip,
+    const u32 width,
+    const u32 height,
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 lightSlotCount,
+    const u32 historyValid,
+    const u32 receiverFactor
 ){
     NwbShadowReprojectMergeParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
@@ -51,14 +51,14 @@ NwbShadowReprojectMergeParams MakeShadowReprojectMergeParams(
 }
 
 NwbSwTransparentSoftParams MakeSwTransparentSoftParams(
-    in MatrixSingle prevWorldToClip,
-    in u32 width,
-    in u32 height,
-    in u32 instanceCount,
-    in u32 frameIndex,
-    in u32 softSampleCount,
-    in b8 historyValid,
-    in u32 receiverFactor
+    const MatrixSingle prevWorldToClip,
+    const u32 width,
+    const u32 height,
+    const u32 instanceCount,
+    const u32 frameIndex,
+    const u32 softSampleCount,
+    const b8 historyValid,
+    const u32 receiverFactor
 ){
     NwbSwTransparentSoftParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);

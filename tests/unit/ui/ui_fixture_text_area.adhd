@@ -25,7 +25,7 @@ class UiTextAreaModelSnapshot{
     public b8 undo;
     public b8 redo;
 
-    public UiTextAreaModelSnapshot(in EditModel model){
+    public UiTextAreaModelSnapshot(const EditModel model){
         const StringView view = model.text();
         if(!view.empty())
             this.text.assign(view.data(), view.size());
@@ -43,7 +43,7 @@ class UiTextAreaModelSnapshot{
 
     public StringView textView()const{ return StringView(this.text.data(), this.text.size()); }
 
-    public void expect(in EditModel model)const{
+    public void expect(const EditModel model)const{
         EXPECT_EQ(model.text(), this.textView());
         EXPECT_EQ(model.instanceGeneration(), this.instance);
         EXPECT_EQ(model.revision(), this.revision);
@@ -97,19 +97,19 @@ class TextAreaHost : IEditBoxHost{
     public f32 seededColumn = 0.0f;
     public b8 seedColumn = false;
     public b8 focused = true;
-    public in Context m_context;
+    public const Context m_context;
     public PaintVector<AreaEvent> m_events;
     public InputBindings m_bindings;
 
-    public TextAreaHost(in borrow Context context){ this.m_context = context; }
-    public void text(in StringView value){
+    public TextAreaHost(const borrow Context context){ this.m_context = context; }
+    public void text(const StringView value){
         AreaEvent event;
         event.text.assign(value);
         this.m_events.push_back(event);
     }
-    public void key(in i32 value){ this.key(value, false); }
-    public void key(in i32 value, in b8 control){ this.key(value, control, false); }
-    public void key(in i32 value, in b8 control, in b8 shift){
+    public void key(const i32 value){ this.key(value, false); }
+    public void key(const i32 value, const b8 control){ this.key(value, control, false); }
+    public void key(const i32 value, const b8 control, const b8 shift){
         AreaEvent event;
         event.kind = UiFixtureAreaEventKind::Key;
         i32 modifiers = 0;
@@ -120,29 +120,29 @@ class TextAreaHost : IEditBoxHost{
         event.intent = this.m_bindings.resolve(value, modifiers);
         this.m_events.push_back(event);
     }
-    public void selection(in usize anchor, in usize caret){
+    public void selection(const usize anchor, const usize caret){
         AreaEvent event;
         event.kind = UiFixtureAreaEventKind::Selection;
         event.anchor = anchor;
         event.caret = caret;
         this.m_events.push_back(event);
     }
-    public void action(in EditAction value){
+    public void action(const EditAction value){
         AreaEvent event;
         event.kind = UiFixtureAreaEventKind::Action;
         event.action = value;
         this.m_events.push_back(event);
     }
-    public EditBoxResult edit(in WidgetState arg0, in EditBoxOptions arg1, mut EditModel arg2)override{
+    public EditBoxResult edit(const WidgetState arg0, const EditBoxOptions arg1, mut EditModel arg2)override{
         ++this.ordinaryLoans;
         return EditBoxResult();
     }
-    public EditBoxResult editInPopup(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
-    public EditBoxResult editActions(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{
+    public EditBoxResult editInPopup(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
+    public EditBoxResult editActions(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{
         ++this.actionLoans;
         return EditBoxResult();
     }
-    public EditBoxResult editNavigated(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink sink)override{
+    public EditBoxResult editNavigated(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink sink)override{
         ++this.loans;
         this.lastPopup = popup;
         EditBoxResult result;
@@ -154,7 +154,7 @@ class TextAreaHost : IEditBoxHost{
         if(this.seedColumn)
             result.valid = navigation.setPreferredX(this.seededColumn);
         this.seedColumn = false;
-        for(in AreaEvent event : this.m_events){
+        for(const AreaEvent event : this.m_events){
             if(!result.valid)
                 break;
             const u64 beforeRevision = model.revision();
@@ -210,7 +210,7 @@ class TextAreaHost : IEditBoxHost{
         result.selectionChanged = model.anchor() != anchor || model.caret() != caret;
         return result;
     }
-    public b8 publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions arg3)override{
+    public b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions arg3)override{
         ++this.publishes;
         this.publications.push_back(AreaPublication());
         mut AreaPublication record = this.publications.back();
@@ -225,7 +225,7 @@ class TextAreaHost : IEditBoxHost{
         }
         return true;
     }
-    public b8 applyAction(in EditAction action, in b8 readOnly, mut EditModel model, mut EditNavigationState navigation, mut IEditActionSink sink, mut EditBoxResult result){
+    public b8 applyAction(const EditAction action, const b8 readOnly, mut EditModel model, mut EditNavigationState navigation, mut IEditActionSink sink, mut EditBoxResult result){
         this.actionTexts.push_back(String(model.text()));
         if(!sink.apply(model, action, readOnly))
             return false;
@@ -242,14 +242,14 @@ class TextAreaFixture : WidgetFixture{
     public EditBoxResult m_result;
 
     public TextAreaFixture(){ this.m_host = TextAreaHost(this.m_context); }
-    public b8 beginArea(in u64 generation){ return this.beginArea(generation, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
-    public b8 beginArea(in u64 generation, in Rect bounds){
+    public b8 beginArea(const u64 generation){ return this.beginArea(generation, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
+    public b8 beginArea(const u64 generation, const Rect bounds){
         return this.begin(generation) && this.m_builder.beginPanel(s_TextAreaPanelKey, bounds);
     }
     public b8 acceptArea(){ return this.finishPanel() && this.m_context.commitFrame(this.m_context.readyGeneration()); }
-    public b8 frameArea(in u64 generation){ return this.frameArea(generation, TextAreaOptions()); }
-    public b8 frameArea(in u64 generation, in TextAreaOptions options){ return this.frameArea(generation, options, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
-    public b8 frameArea(in u64 generation, in TextAreaOptions options, in Rect bounds){
+    public b8 frameArea(const u64 generation){ return this.frameArea(generation, TextAreaOptions()); }
+    public b8 frameArea(const u64 generation, const TextAreaOptions options){ return this.frameArea(generation, options, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
+    public b8 frameArea(const u64 generation, const TextAreaOptions options, const Rect bounds){
         return FrameTextAreaFixture(this, generation, options, bounds);
     }
     public void useHost(){ this.m_builder.setEditHost(this.m_host); }
@@ -261,11 +261,11 @@ class TextAreaLoanFixture : TextAreaFixture{
     public PopupState m_child;
 
     public b8 acceptBaseline(){ return AcceptTextAreaLoanBaseline(this); }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, MakeLargeLoanParentPopupOptions(), this.m_parent);
     }
     public UiFixtureAcceptedInputState<16u> accepted()const{ return CaptureAcceptedInput<16u>(this.m_context.input()); }
-    public void expectRejected(in UiFixtureAcceptedInputState<16u> frame){
+    public void expectRejected(const UiFixtureAcceptedInputState<16u> frame){
         EXPECT_TRUE(this.m_builder.failed());
         EXPECT_TRUE(this.m_context.failed());
         EXPECT_FALSE(this.m_context.ready());
@@ -281,7 +281,7 @@ TextAreaOptions MakeTextAreaLoanFixtureOptions(){
     return options;
 }
 
-void ApplyTextAreaHostActionFlags(in EditAction action, mut EditNavigationState navigation, mut EditBoxResult result){
+void ApplyTextAreaHostActionFlags(const EditAction action, mut EditNavigationState navigation, mut EditBoxResult result){
     result.submitted = result.submitted || (action == EditAction::Submit);
     result.cancelled = result.cancelled || (action == EditAction::Cancel);
     result.blurred = result.blurred || (action == EditAction::Blur);
@@ -293,7 +293,7 @@ void ApplyTextAreaHostActionFlags(in EditAction action, mut EditNavigationState 
     }
 }
 
-b8 FrameTextAreaFixture(mut TextAreaFixture self, in u64 generation, in TextAreaOptions options, in Rect bounds){
+b8 FrameTextAreaFixture(mut TextAreaFixture self, const u64 generation, const TextAreaOptions options, const Rect bounds){
     if(!self.beginArea(generation, bounds))
         return false;
     self.m_result = self.m_builder.textArea(s_TextAreaKey, options, self.m_model, self.m_state);

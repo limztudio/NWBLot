@@ -25,46 +25,46 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasDedicatedAsyncComputeQueueFamily(in u32 graphicsFamilyIndex, in u32 computeFamilyIndex){
+b8 HasDedicatedAsyncComputeQueueFamily(const u32 graphicsFamilyIndex, const u32 computeFamilyIndex){
     return computeFamilyIndex != u32.max && computeFamilyIndex != graphicsFamilyIndex;
 }
 
-b8 ShouldUseLaggedLightingHistoryInGraph(in b8 dedicatedAsyncCompute, in b8 frameLaggedAsyncLightingEnabled, in b8 laggedLightingHistoryReady, in b8 laggedLightingHistoryReadReady){
+b8 ShouldUseLaggedLightingHistoryInGraph(const b8 dedicatedAsyncCompute, const b8 frameLaggedAsyncLightingEnabled, const b8 laggedLightingHistoryReady, const b8 laggedLightingHistoryReadReady){
     return dedicatedAsyncCompute && frameLaggedAsyncLightingEnabled && laggedLightingHistoryReady && laggedLightingHistoryReadReady;
 }
 
-b8 ShouldCaptureLaggedLightingHistoryInGraph(in b8 includeCapture, in b8 dedicatedAsyncCompute, in b8 frameLaggedAsyncLightingEnabled){
+b8 ShouldCaptureLaggedLightingHistoryInGraph(const b8 includeCapture, const b8 dedicatedAsyncCompute, const b8 frameLaggedAsyncLightingEnabled){
     return includeCapture && dedicatedAsyncCompute && frameLaggedAsyncLightingEnabled;
 }
 
-b8 ShouldRetainRefractionCapPipeline(in b8 preparedRefractionActive, in b8 hasTransparentStaticWork, in b8 hasTransparentSkinnedWork){
+b8 ShouldRetainRefractionCapPipeline(const b8 preparedRefractionActive, const b8 hasTransparentStaticWork, const b8 hasTransparentSkinnedWork){
     return preparedRefractionActive && (hasTransparentStaticWork || hasTransparentSkinnedWork);
 }
 
-b8 ShouldImportSharedHardwareOpticalSceneReads(in b8 hardwareTransparentTrace, in b8 declaresHardwareCaustics, in b8 causticOpticalReader){
+b8 ShouldImportSharedHardwareOpticalSceneReads(const b8 hardwareTransparentTrace, const b8 declaresHardwareCaustics, const b8 causticOpticalReader){
     return hardwareTransparentTrace || (declaresHardwareCaustics && causticOpticalReader);
 }
 
-b8 ShouldRequestOpticalCapture(in b8 hasTransparentRenderers, in b8 refractionEnabled, in b8 reflectionEnabled){
+b8 ShouldRequestOpticalCapture(const b8 hasTransparentRenderers, const b8 refractionEnabled, const b8 reflectionEnabled){
     return hasTransparentRenderers && (refractionEnabled || reflectionEnabled);
 }
 
-b8 IsRefractionStageActive(in b8 preparedRefractionActive, in b8 opticalCaptureRequested){
+b8 IsRefractionStageActive(const b8 preparedRefractionActive, const b8 opticalCaptureRequested){
     return preparedRefractionActive && opticalCaptureRequested;
 }
 
-b8 IsDeferredGraphTargetAndViewReady(in b8 targetsValid, in b8 bindlessValid, in b8 meshViewValid, in b8 csgEmpty, in b8 frameBindingsValid, in b8 lightingResourcesValid){
+b8 IsDeferredGraphTargetAndViewReady(const b8 targetsValid, const b8 bindlessValid, const b8 meshViewValid, const b8 csgEmpty, const b8 frameBindingsValid, const b8 lightingResourcesValid){
     return targetsValid && bindlessValid && meshViewValid && (csgEmpty || frameBindingsValid) && lightingResourcesValid;
 }
 
-b8 IsDeferredGraphPresentationAndHistoryReady(in b8 backBufferMatchesAttachment, in b8 hasTransparentRenderers, in b8 featureHasTransparentRenderers, in b8 useLaggedLightingHistory, in b8 historyValid, in b8 capturesLaggedLightingHistory, in b8 captureHistoryValid){
+b8 IsDeferredGraphPresentationAndHistoryReady(const b8 backBufferMatchesAttachment, const b8 hasTransparentRenderers, const b8 featureHasTransparentRenderers, const b8 useLaggedLightingHistory, const b8 historyValid, const b8 capturesLaggedLightingHistory, const b8 captureHistoryValid){
     return backBufferMatchesAttachment && hasTransparentRenderers == featureHasTransparentRenderers && (!useLaggedLightingHistory || historyValid) && (!capturesLaggedLightingHistory || captureHistoryValid);
 }
 
 Expected<GpuExternalCompletionId> ImportDeferredExternalCompletion(
-    in Name identity,
-    in StringView markerLabel,
-    in QueueSubmissionToken token,
+    const Name identity,
+    const StringView markerLabel,
+    const QueueSubmissionToken token,
     mut GpuTaskGraph graph
 ){
     GpuExternalCompletionDesc desc;
@@ -76,13 +76,13 @@ Expected<GpuExternalCompletionId> ImportDeferredExternalCompletion(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Span<GpuGraphResourceId> SelectFrameTraceGeometry(in FrameGraphTraceGeometryResult geometry, in b8 hardware){
+Span<GpuGraphResourceId> SelectFrameTraceGeometry(const FrameGraphTraceGeometryResult geometry, const b8 hardware){
     if(hardware)
         return Span<GpuGraphResourceId>(geometry.hardwareTraceGeometry);
     return Span<GpuGraphResourceId>(geometry.softwareTraceGeometry);
 }
 
-GpuGraphResourceSetId SelectFrameTraceGeometrySet(in FrameGraphTraceGeometryResult geometry, in b8 hardware){
+GpuGraphResourceSetId SelectFrameTraceGeometrySet(const FrameGraphTraceGeometryResult geometry, const b8 hardware){
     if(hardware)
         return geometry.hardwareTraceGeometrySet;
     return geometry.softwareTraceGeometrySet;
@@ -93,18 +93,18 @@ GpuGraphResourceSetId SelectFrameTraceGeometrySet(in FrameGraphTraceGeometryResu
 
 
 void RendererFramePipeline::buildDeferredLightingTaskGraph(
-    in RendererFrameGraphFeatures features,
-    in CsgFrameState csgFrameState,
-    in b8 clearAvboitTargets,
-    in b8 hasTransparentRenderers,
-    in b8 hasOpaqueCsgFrameWork,
-    in f32 meshViewAspectRatio,
-    in AcquiredPresentationFrame presentationFrame,
-    in borrow b8 asyncPrefixTimingSpansOnePacket,
-    in QueueSubmissionToken surfelCounterReadbackCompletionToken,
-    in QueueSubmissionToken laggedLightingHistoryReadReadyToken,
-    in QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
-    in b8 includeLaggedLightingHistoryCapture,
+    const RendererFrameGraphFeatures features,
+    const CsgFrameState csgFrameState,
+    const b8 clearAvboitTargets,
+    const b8 hasTransparentRenderers,
+    const b8 hasOpaqueCsgFrameWork,
+    const f32 meshViewAspectRatio,
+    const AcquiredPresentationFrame presentationFrame,
+    const borrow b8 asyncPrefixTimingSpansOnePacket,
+    const QueueSubmissionToken surfelCounterReadbackCompletionToken,
+    const QueueSubmissionToken laggedLightingHistoryReadReadyToken,
+    const QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
+    const b8 includeLaggedLightingHistoryCapture,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingFrameTransaction frameTimingTransaction,
     mut Optional<GpuTimingMeasure> asyncPrefixTiming,
@@ -174,22 +174,22 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const b8 useLaggedLightingHistory = ShouldUseLaggedLightingHistoryInGraph(dedicatedAsyncCompute, features.frameLaggedAsyncLightingEnabled, features.laggedLightingHistoryReady, features.laggedLightingHistoryReadReady);
     const b8 declaresHardwareCaustics = features.hardwareCaustics;
     const b8 capturesLaggedLightingHistory = ShouldCaptureLaggedLightingHistoryInGraph(includeLaggedLightingHistoryCapture, dedicatedAsyncCompute, features.frameLaggedAsyncLightingEnabled);
-    Optional<in DeferredLaggedLightingHistoryResources> history;
+    Optional<const DeferredLaggedLightingHistoryResources> history;
     if(useLaggedLightingHistory)
         history.emplace(deferredTargets.laggedLightingHistory);
-    Optional<in DeferredLaggedLightingHistoryResources> captureHistory;
+    Optional<const DeferredLaggedLightingHistoryResources> captureHistory;
     if(capturesLaggedLightingHistory)
         captureHistory.emplace(deferredTargets.laggedLightingHistory);
     if(!presentationFrame.valid())
         return;
-    in FramebufferDesc presentationFramebufferDesc = presentationFrame.framebuffer.deref().getDescription();
+    const FramebufferDesc presentationFramebufferDesc = presentationFrame.framebuffer.deref().getDescription();
     const DeferredLightingGraphResources deferredLightingResources = this.m_deferredSystem.lightingGraphResources();
     const MeshFrameBindingSnapshot frameBindings = this.m_meshSystem.meshFrameBindingSnapshot();
     const b8 retainRefractionCapPipeline = ShouldRetainRefractionCapPipeline(this.m_preparedRefractionActive, csgFrameState.hasTransparentStaticWork, csgFrameState.hasTransparentSkinnedWork);
     CsgGraphResourceSnapshot csgResources;
     if(!csgFrameState.empty())
         csgResources = this.m_csgSystem.csgGraphResourceSnapshot(retainRefractionCapPipeline);
-    in MeshViewBufferSnapshot meshViewBufferSnapshot = frameBindings.meshView;
+    const MeshViewBufferSnapshot meshViewBufferSnapshot = frameBindings.meshView;
     const b8 backBufferMatchesAttachment = presentationFramebufferDesc.colorAttachments.size() == 1u && presentationFramebufferDesc.colorAttachments[0u].hasTexture(presentationFrame.backBuffer.texture.deref());
     if(!IsDeferredGraphTargetAndViewReady(deferredTargets.valid(), deferredTargets.bindless.valid(), meshViewBufferSnapshot.valid(), csgFrameState.empty(), frameBindings.bindingValid(), deferredLightingResources.valid()))
         return;
@@ -201,7 +201,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const auto traceGeometryResult = traceGeometryImporter.declare(rayTracingShadowResources);
     if(!traceGeometryResult.has_value())
         return;
-    in FrameGraphTraceGeometryResult traceGeometry = traceGeometryResult.value();
+    const FrameGraphTraceGeometryResult traceGeometry = traceGeometryResult.value();
     DeferredGraphResourceImportBuilder deferredGraphResourceImportBuilder(this.m_deferredLightingTaskGraph);
     DeferredGraphResourceImportInputs importInputs(deferredTargets, deferredLightingResources, frameBindings, meshViewBufferSnapshot, csgResources, rayTracingGraphResources);
     importInputs.history = history;
@@ -215,7 +215,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         warning("RendererSystem: could not import deferred-lighting graph resources");
         return;
     }
-    in DeferredGraphResourceImportResult graphResources = deferredGraphResources.value();
+    const DeferredGraphResourceImportResult graphResources = deferredGraphResources.value();
 
     const ShadowPrepareGraphContext shadowPrepareContext(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_meshSystem, this.m_raytracingSystem, this.m_instanceTransformPatchContributor);
     if(!this.m_shadowPrepareGraph.declareDeferredShadowPrepareTask(shadowPrepareContext, rayTracingShadowResources, rayTracingGraphResources, graphResources.currentBindlessSlots, graphResources.materialContextSlots,

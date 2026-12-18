@@ -57,16 +57,16 @@ class ClipboardPipeContext{
     public void closeWriteEnd(){ CloseClipboardPipe(this.m_pipe.writeFd); }
     public void closeReadEnd(){ CloseClipboardPipe(this.m_pipe.readFd); }
     public i32 releaseWriteFd(){ return this.m_pipe.releaseWrite(); }
-    public isize writeRaw(in StringView bytes){ return WriteOsFd(this.m_pipe.writeFd, bytes); }
+    public isize writeRaw(const StringView bytes){ return WriteOsFd(this.m_pipe.writeFd, bytes); }
     public Expected<b8, ClipboardPipeReadFailure> readPipe(){ return ReadClipboardPipe(this.m_pipe.readFd, this.m_received); }
     public StringView receivedText()const{ return this.m_received.textView(); }
     public void clearReceived(){ this.m_received.clear(); }
-    public b8 beginWriter(in i32 fd, in StringView text){ return this.m_writer.begin(fd, text); }
+    public b8 beginWriter(const i32 fd, const StringView text){ return this.m_writer.begin(fd, text); }
     public ClipboardStatus advanceWriter(){ return this.m_writer.advance(); }
     public b8 writerFinished()const{ return this.m_writer.finished(); }
-    public i32 queryFdFlags(in i32 fd)const{ return OsFdFlags(fd, s_OsGetFileFlags); }
-    public b8 hasNonblockFlag(in i32 flags)const{ return (flags & s_OsNonBlocking) != 0; }
-    public i32 pollPipeWritable(in i32 fd)const{
+    public i32 queryFdFlags(const i32 fd)const{ return OsFdFlags(fd, s_OsGetFileFlags); }
+    public b8 hasNonblockFlag(const i32 flags)const{ return (flags & s_OsNonBlocking) != 0; }
+    public i32 pollPipeWritable(const i32 fd)const{
         OsPollFd descriptor = OsPollFd(fd, s_OsPollOut, 0);
         return PollOsFd(descriptor, 0);
     }
@@ -117,7 +117,7 @@ class X11ClipboardFixture{
         }
         return true;
     }
-    public b8 awaitServiceCompletion(in usize index, in ClipboardRequestToken token, mut ClipboardCompletion completion){
+    public b8 awaitServiceCompletion(const usize index, const ClipboardRequestToken token, mut ClipboardCompletion completion){
         const Timer deadline = TimerAddMS(TimerNow(), s_ClipboardCompletionTimeoutMS);
         while(TimerNow() < deadline){
             if(!this.pumpAll())
@@ -131,16 +131,16 @@ class X11ClipboardFixture{
         }
         return false;
     }
-    public b8 writeText(in usize index, in ClipboardChannel channel, in StringView text){
+    public b8 writeText(const usize index, const ClipboardChannel channel, const StringView text){
         ClipboardCompletion completion = ClipboardCompletion();
         const auto request = this.services[index].deref().requestWriteText(channel, text);
         return request.has_value() && request.value().valid() && this.awaitServiceCompletion(index, request.value(), completion) && completion.status == ClipboardStatus::Success;
     }
-    public Expected<ClipboardRequestToken, ClipboardAdmission> requestRead(in usize index, in ClipboardChannel channel){ return this.services[index].deref().requestReadText(channel); }
-    public Expected<ClipboardRequestToken, ClipboardAdmission> requestWrite(in usize index, in ClipboardChannel channel, in StringView text){ return this.services[index].deref().requestWriteText(channel, text); }
-    public b8 pumpService(in usize index){ return this.services[index].deref().pump(); }
-    public b8 cancelService(in usize index, in ClipboardRequestToken token){ return this.services[index].deref().cancel(token); }
-    public ClipboardPollResult pollService(in usize index, in ClipboardRequestToken token, mut ClipboardCompletion completion){ return this.services[index].deref().poll(token, completion); }
+    public Expected<ClipboardRequestToken, ClipboardAdmission> requestRead(const usize index, const ClipboardChannel channel){ return this.services[index].deref().requestReadText(channel); }
+    public Expected<ClipboardRequestToken, ClipboardAdmission> requestWrite(const usize index, const ClipboardChannel channel, const StringView text){ return this.services[index].deref().requestWriteText(channel, text); }
+    public b8 pumpService(const usize index){ return this.services[index].deref().pump(); }
+    public b8 cancelService(const usize index, const ClipboardRequestToken token){ return this.services[index].deref().cancel(token); }
+    public ClipboardPollResult pollService(const usize index, const ClipboardRequestToken token, mut ClipboardCompletion completion){ return this.services[index].deref().poll(token, completion); }
     public b8 waitForSelectionRequest(){
         const Timer deadline = TimerAddMS(TimerNow(), s_SelectionChangeTimeoutMS);
         while(!this.m_sawSelectionRequest && TimerNow() < deadline){

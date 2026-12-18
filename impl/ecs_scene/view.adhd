@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MatrixSingle LoadEntityTransformMatrix(in World world, in EntityID entity){
+MatrixSingle LoadEntityTransformMatrix(const World world, const EntityID entity){
     if(world.hasComponent<TransformComponent>(entity))
         return LoadTransformMatrix(world.getComponent<TransformComponent>(entity));
     return MatrixIdentity();

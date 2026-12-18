@@ -18,17 +18,17 @@ const StringView s_UiPopupToolsCaseAnchorKey = "anchor";
 
 
 class UiPopupRouterTests : RouterTestFixture{
-    public b8 install(in PopupScope scope, in u64 generation){
+    public b8 install(const PopupScope scope, const u64 generation){
         const auto targets = MakeUiPopupRouterTargets(scope);
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public b8 commitWithScope(in Span<HitTarget> targets, in u64 generation, in PopupScope scope){
+    public b8 commitWithScope(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public b8 commitCountWithScope(in Span<HitTarget> targets, in usize count, in u64 generation, in PopupScope scope){
+    public b8 commitCountWithScope(const Span<HitTarget> targets, const usize count, const u64 generation, const PopupScope scope){
         return this.m_router.commitTargets(targets.subspan(0u, count), generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public b8 commitSingle(in HitTarget target, in u64 generation){
+    public b8 commitSingle(const HitTarget target, const u64 generation){
         return this.m_router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max);
     }
     public void focusBase(){
@@ -51,7 +51,7 @@ class PopupToolsCaseFixture : PopupToolsFixture{
             return MakeUnexpected(Failure());
         return hit.value();
     }
-    public Expected<HitTarget> findMenuRow(in u64 key)const{
+    public Expected<HitTarget> findMenuRow(const u64 key)const{
         const auto hit = this.menuRow(key);
         if(!hit.has_value())
             return MakeUnexpected(Failure());
@@ -63,7 +63,7 @@ class PopupToolsCaseFixture : PopupToolsFixture{
     public void armResetTooltipOnText(){
         this.m_source.resetTooltipOnText.value() = Optional<mut TooltipState>(this.m_tooltip);
     }
-    public void armSelectListOnText(mut ListState list, in u64 key){
+    public void armSelectListOnText(mut ListState list, const u64 key){
         this.m_source.selectListOnText.value() = Optional<mut ListState>(list);
         this.m_source.selectListKey = key;
     }
@@ -99,12 +99,12 @@ class RevisionArmingComboSource : IListDataSource{
     public u64 instanceGeneration()const override{ return this.m_rows.instanceGeneration(); }
     public u64 revision()const override{ return this.m_rows.revision(); }
     public u64 rowCount()const override{ return this.m_rows.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_rows.key(index); }
-    public Expected<u64> indexOf(in u64 key)const override{ return this.m_rows.indexOf(key); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+    public u64 key(const u64 index)const override{ return this.m_rows.key(index); }
+    public Expected<u64> indexOf(const u64 key)const override{ return this.m_rows.indexOf(key); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
         return this.m_rows.findEnabled(start, reverse);
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         ++this.textCalls.value();
         if(!this.armed.value()){
             this.m_menuSource.closeComboOnRevision.value() = Optional<mut ComboState>(this.m_combo);
@@ -112,7 +112,7 @@ class RevisionArmingComboSource : IListDataSource{
         }
         return this.m_rows.text(index);
     }
-    public b8 enabled(in u64 index)const override{ return this.m_rows.enabled(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_rows.enabled(index); }
 }
 
 
@@ -123,7 +123,7 @@ class UiPopupToolsNavigationTests : PopupToolsCaseFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-HitTarget MakeUiPopupRouterButtonOrdered(in u64 idValue, in Rect rectangle, in u32 paintOrder){
+HitTarget MakeUiPopupRouterButtonOrdered(const u64 idValue, const Rect rectangle, const u32 paintOrder){
     HitTarget target = HitTarget();
     target.id.value = idValue;
     target.rectangle = rectangle;
@@ -134,11 +134,11 @@ HitTarget MakeUiPopupRouterButtonOrdered(in u64 idValue, in Rect rectangle, in u
     return target;
 }
 
-HitTarget MakeUiPopupRouterButton(in u64 idValue, in Rect rectangle){
+HitTarget MakeUiPopupRouterButton(const u64 idValue, const Rect rectangle){
     return MakeUiPopupRouterButtonOrdered(idValue, rectangle, 0u);
 }
 
-PopupScope MakeUiPopupRouterScopeEpoch(in u64 widgetValue, in u32 layer, in u64 openGeneration){
+PopupScope MakeUiPopupRouterScopeEpoch(const u64 widgetValue, const u32 layer, const u64 openGeneration){
     PopupScope scope = PopupScope();
     scope.token.widget.value = widgetValue;
     scope.token.declarationGeneration = 10u;
@@ -150,7 +150,7 @@ PopupScope MakeUiPopupRouterScopeEpoch(in u64 widgetValue, in u32 layer, in u64 
     return scope;
 }
 
-PopupScope MakeUiPopupRouterScopeLayer(in u64 widgetValue, in u32 layer){
+PopupScope MakeUiPopupRouterScopeLayer(const u64 widgetValue, const u32 layer){
     return MakeUiPopupRouterScopeEpoch(widgetValue, layer, 1u);
 }
 
@@ -165,7 +165,7 @@ Array<HitTarget, 2u> MakeUiPopupRouterBaseTargets(){
     return targets;
 }
 
-HitTarget MakeUiPopupRouterBarrier(in PopupScope scope){
+HitTarget MakeUiPopupRouterBarrier(const PopupScope scope){
     HitTarget target = HitTarget();
     target.id = scope.token.widget;
     target.declarationGeneration = scope.token.declarationGeneration;
@@ -177,7 +177,7 @@ HitTarget MakeUiPopupRouterBarrier(in PopupScope scope){
     return target;
 }
 
-HitTarget MakeUiPopupRouterChild(in PopupScope scope, in u64 idValue, in Rect rectangle, in u32 paintOrder){
+HitTarget MakeUiPopupRouterChild(const PopupScope scope, const u64 idValue, const Rect rectangle, const u32 paintOrder){
     HitTarget target = MakeUiPopupRouterButtonOrdered(idValue, rectangle, paintOrder);
     target.clip = scope.bounds;
     target.popup = scope.token;
@@ -185,7 +185,7 @@ HitTarget MakeUiPopupRouterChild(in PopupScope scope, in u64 idValue, in Rect re
     return target;
 }
 
-Array<HitTarget, 5u> MakeUiPopupRouterTargets(in PopupScope scope){
+Array<HitTarget, 5u> MakeUiPopupRouterTargets(const PopupScope scope){
     const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
     Array<HitTarget, 5u> targets = Array<HitTarget, 5u>();
     targets[0u] = base[0u];
@@ -196,7 +196,7 @@ Array<HitTarget, 5u> MakeUiPopupRouterTargets(in PopupScope scope){
     return targets;
 }
 
-Array<HitTarget, 7u> MakeUiPopupRouterTwoLayerTargets(in PopupScope lower, in PopupScope higher){
+Array<HitTarget, 7u> MakeUiPopupRouterTwoLayerTargets(const PopupScope lower, const PopupScope higher){
     const Array<HitTarget, 5u> lowerTargets = MakeUiPopupRouterTargets(lower);
     Array<HitTarget, 7u> targets = Array<HitTarget, 7u>();
     targets[0u] = lowerTargets[0u];
@@ -514,7 +514,7 @@ void VerifyUiPopupRouterTests_InvalidScopeDescriptionsRejectAtomicallyWithoutCha
     invalid[7u].bounds.x = bit_cast<f32>(0x7fc00000u);
     invalid[8u].bounds.x = -1.0f;
     invalid[9u].bounds.height = -1.0f;
-    for(in PopupScope candidate : invalid){
+    for(const PopupScope candidate : invalid){
         EXPECT_FALSE(self.commitWithScope(targets, 2u, candidate));
         EXPECT_EQ(self.m_router.layoutGeneration(), 1u);
         EXPECT_TRUE(self.m_router.hasPopup());
@@ -651,7 +651,7 @@ void VerifyUiPopupToolsBuilderTests_FullyClippedReplacementGeometrySuppressesPre
     EXPECT_FALSE(self.m_tooltip.visible());
     EXPECT_FLOAT_EQ(self.m_tooltip.placement().bounds.width, 0.0f);
     const DrawSnapshot snapshot = self.m_paint.freeze();
-    for(in DrawCommand command : snapshot.commands())
+    for(const DrawCommand command : snapshot.commands())
         EXPECT_EQ(command.layer, 0u);
 }
 

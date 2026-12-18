@@ -9,15 +9,15 @@
 
 
 f32 CharacterController::pushDynamicBody(
-    in ShapeId shapeId,
-    in VectorSingle hitPt,
-    in VectorSingle outNormal,
-    in VectorSingle approachVel,
-    in f32 combinedRestitution,
-    in f32 restitutionThreshold,
-    in f32 dt,
-    in b8 applyPushImpulse,
-    in b8 deferImpulse,
+    const ShapeId shapeId,
+    const VectorSingle hitPt,
+    const VectorSingle outNormal,
+    const VectorSingle approachVel,
+    const f32 combinedRestitution,
+    const f32 restitutionThreshold,
+    const f32 dt,
+    const b8 applyPushImpulse,
+    const b8 deferImpulse,
     mut PhysicsWorld world
 ){
     const f32 vC_n = Dot(approachVel.xyz, outNormal.xyz);
@@ -34,15 +34,15 @@ f32 CharacterController::pushDynamicBody(
         return 0.0f;
     }
 
-    in Body otherBodyRec = world.m_bodies[otherBody.index];
+    const Body otherBodyRec = world.m_bodies[otherBody.index];
     if(otherBodyRec.type == BodyType::Static){
         if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
             return combinedRestitution * (-vC_n);
         return 0.0f;
     }
 
-    in BodySim bSim = world.m_solverSets[otherBodyRec.setIndex].sims[otherBodyRec.localIndex];
-    in BodyState bState = world.m_solverSets[otherBodyRec.setIndex].states[otherBodyRec.localIndex];
+    const BodySim bSim = world.m_solverSets[otherBodyRec.setIndex].sims[otherBodyRec.localIndex];
+    const BodyState bState = world.m_solverSets[otherBodyRec.setIndex].states[otherBodyRec.localIndex];
     const VectorSingle r = hitPt - bSim.center();
     const VectorSingle bodyVelAtHit = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
     const f32 vB_n = Dot(bodyVelAtHit.xyz, outNormal.xyz);
@@ -91,13 +91,13 @@ f32 CharacterController::pushDynamicBody(
 }
 
 void CharacterController::depenetrateCached(
-    in b8 useMulti,
-    in ShapeProxyView skinView,
-    in Span<ShapeProxy> leafSkins,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle effRot,
-    in VectorSingle halfExt,
-    in f32 dt,
+    const b8 useMulti,
+    const ShapeProxyView skinView,
+    const Span<ShapeProxy> leafSkins,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle effRot,
+    const VectorSingle halfExt,
+    const f32 dt,
     mut PhysicsWorld world,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
@@ -125,7 +125,7 @@ void CharacterController::depenetrateCached(
         VectorSingle totalCorr(0.0f);
         f32 maxPen = 0.0f;
         for(usize i = 0u; i < hitCount; ++i){
-            in ShapeOverlapHit ov = this.m_scratchHits[i];
+            const ShapeOverlapHit ov = this.m_scratchHits[i];
             const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), this.upDirection());
             const f32 depth = ov.penetrationDepth;
             if(!this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), outN, depth))
@@ -144,7 +144,7 @@ void CharacterController::depenetrateCached(
                 if(dt > 0.0f && ov.shapeId.valid() && world.isValidShape(ov.shapeId)){
                     const u32 bodyIdx = world.m_shapes[ov.shapeId.index].bodyId;
                     if(bodyIdx < world.m_bodies.size()){
-                        in Body bRec = world.m_bodies[bodyIdx];
+                        const Body bRec = world.m_bodies[bodyIdx];
                         if(bRec.type == BodyType::Dynamic){
                             b8 seenBody = false;
                             for(usize bi = 0u; bi < impulseAppliedBodies.size(); ++bi){
@@ -155,8 +155,8 @@ void CharacterController::depenetrateCached(
                             }
                             if(!seenBody && impulseAppliedBodies.size() < 16u){
                                 impulseAppliedBodies.push_back(bodyIdx);
-                                in BodySim bSim = world.m_solverSets[bRec.setIndex].sims[bRec.localIndex];
-                                in BodyState bState = world.m_solverSets[bRec.setIndex].states[bRec.localIndex];
+                                const BodySim bSim = world.m_solverSets[bRec.setIndex].sims[bRec.localIndex];
+                                const BodyState bState = world.m_solverSets[bRec.setIndex].states[bRec.localIndex];
                                 const VectorSingle hitPt(ov.pointB);
                                 const VectorSingle r = hitPt - bSim.center();
                                 const VectorSingle bVel = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
@@ -235,7 +235,7 @@ void CharacterController::depenetrate(mut PhysicsWorld world){
     this.depenetrateCached(useMulti, singleSkin, leafSkins, leafXfs, effRot, halfExt, 0.0f, world, cacheValid, candMin, candMax, unusedMoved, unusedClean);
 }
 
-void CharacterController::pushOrMergeStepEvent(in CharacterControllerEvent ev){
+void CharacterController::pushOrMergeStepEvent(const CharacterControllerEvent ev){
     if(ev.type == CharacterControllerEventType::WallHit || ev.type == CharacterControllerEventType::CeilingHit){
         for(usize i = 0u; i < this.stepEvents.size(); ++i){
             mut CharacterControllerEvent ex = this.stepEvents[i];
@@ -254,17 +254,17 @@ void CharacterController::pushOrMergeStepEvent(in CharacterControllerEvent ev){
 }
 
 b8 CharacterController::tryStepUp(
-    in VectorSingle startPos,
-    in VectorSingle horizDelta,
-    in f32 dt,
-    in b8 useMulti,
-    in ShapeProxyView baseView,
-    in ShapeProxyView skinView,
-    in Span<ShapeProxy> leafBases,
-    in Span<ShapeProxy> leafSkins,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle effRot,
-    in VectorSingle halfExt,
+    const VectorSingle startPos,
+    const VectorSingle horizDelta,
+    const f32 dt,
+    const b8 useMulti,
+    const ShapeProxyView baseView,
+    const ShapeProxyView skinView,
+    const Span<ShapeProxy> leafBases,
+    const Span<ShapeProxy> leafSkins,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle effRot,
+    const VectorSingle halfExt,
     mut PhysicsWorld world,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
@@ -327,7 +327,7 @@ b8 CharacterController::tryStepUp(
 
     this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafXfs, effRot, halfExt, candidate, ioCacheValid, ioCandMin, ioCandMax);
     for(usize i = 0u; i < this.m_scratchHits.size(); ++i){
-        in ShapeOverlapHit ov = this.m_scratchHits[i];
+        const ShapeOverlapHit ov = this.m_scratchHits[i];
         if(ov.penetrationDepth > this.def.skinWidth){
             const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
             if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), outN, ov.penetrationDepth))
@@ -340,7 +340,7 @@ b8 CharacterController::tryStepUp(
     return true;
 }
 
-VectorSingle CharacterController::computeEffectiveProxyRotationFor(in VectorSingle rawRot)const{
+VectorSingle CharacterController::computeEffectiveProxyRotationFor(const VectorSingle rawRot)const{
     const VectorSingle baseRot = SafeNormalizeQuat(rawRot);
     const VectorSingle upW = SafeNormalizeVec3(this.upDirection(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle rotY = SafeNormalizeVec3(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), baseRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -363,8 +363,8 @@ VectorSingle CharacterController::computeEffectiveProxyRotationFor(in VectorSing
 }
 
 void CharacterController::computeCombinedGroundFriction(
-    in VectorSingle surfNormal,
-    in VectorSingle moveDir,
+    const VectorSingle surfNormal,
+    const VectorSingle moveDir,
     mut f32 outMuKinetic,
     mut f32 outMuStatic
 )const{
@@ -378,7 +378,7 @@ void CharacterController::computeCombinedGroundFriction(
     outMuStatic = Max(outMuKinetic, CombineMaterialWithMode(charMu, Max(0.0f, matStat), fricMode) * aniso);
 }
 
-void CharacterController::updateGroundMaterialAndConveyor(in PhysicsWorld world, in ShapeId shapeId, in u32 triIdx, in u32 subShapeIdx, mut VectorSingle inoutGroundVel){
+void CharacterController::updateGroundMaterialAndConveyor(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const u32 subShapeIdx, mut VectorSingle inoutGroundVel){
     this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     this.groundSubShapeIndex = subShapeIdx;
     if(!shapeId.valid() || !world.isValidShape(shapeId)){
@@ -387,7 +387,7 @@ void CharacterController::updateGroundMaterialAndConveyor(in PhysicsWorld world,
         this.groundSubShapeIndex = s_NullIndex;
         return;
     }
-    in Shape gShape = world.m_shapes[shapeId.index];
+    const Shape gShape = world.m_shapes[shapeId.index];
     this.groundMaterial = world.resolveShapeContactMaterial(gShape, triIdx, subShapeIdx);
     const VectorSingle shapeRot = ComputeBodyWorldShapeRotation(world, this.groundBodyId, gShape);
     this.m_groundShapeRot = f32x4(shapeRot);
@@ -398,7 +398,7 @@ void CharacterController::updateGroundMaterialAndConveyor(in PhysicsWorld world,
     }
 }
 
-VectorSingle CharacterController::computeGroundPointVelocity(in PhysicsWorld world, in BodyId bodyId, in VectorSingle bodyPos, in VectorSingle worldPt)const{
+VectorSingle CharacterController::computeGroundPointVelocity(const PhysicsWorld world, const BodyId bodyId, const VectorSingle bodyPos, const VectorSingle worldPt)const{
     VectorSingle gVel(0.0f);
     const Expected<f32x4> lvRes = world.tryGetLinearVelocity(bodyId);
     if(lvRes.has_value())
@@ -415,11 +415,11 @@ VectorSingle CharacterController::computeGroundPointVelocity(in PhysicsWorld wor
 }
 
 void CharacterController::applySupportedGroundHit(
-    in PhysicsWorld world,
-    in ShapeId hitShapeId,
-    in u32 hitTriIdx,
-    in u32 hitSubIdx,
-    in VectorSingle hitPt
+    const PhysicsWorld world,
+    const ShapeId hitShapeId,
+    const u32 hitTriIdx,
+    const u32 hitSubIdx,
+    const VectorSingle hitPt
 ){
     VectorSingle gVel(0.0f);
     const Expected<BodyId> bodyRes = world.tryGetShapeBody(hitShapeId);
@@ -445,18 +445,18 @@ void CharacterController::applySupportedGroundHit(
 }
 
 void CharacterController::updateGroundState(
-    in PhysicsWorld world,
-    in b8 useMulti,
-    in ShapeProxyView baseView,
-    in ShapeProxyView skinView,
-    in Span<ShapeProxy> leafBases,
-    in Span<ShapeProxy> leafSkins,
-    in Span<Transform3D> leafXfs,
-    in VectorSingle effRot,
-    in VectorSingle halfExt,
-    in b8 hasPrecomputedStickHit,
-    in ShapeCastHit stickHit,
-    in b8 reuseDepOverlaps,
+    const PhysicsWorld world,
+    const b8 useMulti,
+    const ShapeProxyView baseView,
+    const ShapeProxyView skinView,
+    const Span<ShapeProxy> leafBases,
+    const Span<ShapeProxy> leafSkins,
+    const Span<Transform3D> leafXfs,
+    const VectorSingle effRot,
+    const VectorSingle halfExt,
+    const b8 hasPrecomputedStickHit,
+    const ShapeCastHit stickHit,
+    const b8 reuseDepOverlaps,
     mut b8 ioCacheValid,
     mut VectorSingle ioCandMin,
     mut VectorSingle ioCandMax
@@ -497,7 +497,7 @@ void CharacterController::updateGroundState(
     u32 bestTriIdx = s_NullIndex;
     u32 bestSubIdx = s_NullIndex;
     for(usize i = 0u; i < this.m_scratchHits.size(); ++i){
-        in ShapeOverlapHit ov = this.m_scratchHits[i];
+        const ShapeOverlapHit ov = this.m_scratchHits[i];
         const VectorSingle n = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
         if(!this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), n, ov.penetrationDepth))
             continue;
@@ -552,7 +552,7 @@ void CharacterController::updateGroundState(
     }
 }
 
-void CharacterController::update(mut PhysicsWorld world, in f32 dt){
+void CharacterController::update(mut PhysicsWorld world, const f32 dt){
     this.stepEvents.clear();
     if(!IsPositivePhysicsTimeStep(dt))
         return;
@@ -685,7 +685,7 @@ void CharacterController::update(mut PhysicsWorld world, in f32 dt){
     if(wasGroundedAny && this.hasPrevGroundTransform && this.groundBodyId.valid() && world.isValidBody(this.groundBodyId)){
         const Expected<Transform3D> curGroundRes = world.tryGetBodyTransform(this.groundBodyId);
         if(curGroundRes.has_value()){
-            in Transform3D curG = curGroundRes.value();
+            const Transform3D curG = curGroundRes.value();
             if(world.tryGetLinearVelocity(this.groundBodyId).has_value()){
                 const VectorSingle cgV = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(curG.position), VectorSingle(this.groundPoint));
                 stepExitGroundVel = cgV + VectorSingle(this.m_groundConveyorVelocity);
@@ -772,7 +772,7 @@ void CharacterController::update(mut PhysicsWorld world, in f32 dt){
                         else{
                             this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafTransforms, activeCarryEffRot, halfExt, carriedEnd, cacheValid, candMin, candMax);
                             for(usize oi = 0u; oi < this.m_scratchHits.size(); ++oi){
-                                in ShapeOverlapHit ov = this.m_scratchHits[oi];
+                                const ShapeOverlapHit ov = this.m_scratchHits[oi];
                                 if(ov.penetrationDepth > 1.0e-5f){
                                     const VectorSingle ovN = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
                                     if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), ovN, ov.penetrationDepth) && Dot(ovN.xyz, carryDir.xyz) < -0.5f){
@@ -786,7 +786,7 @@ void CharacterController::update(mut PhysicsWorld world, in f32 dt){
                 }
 
                 for(usize ci = 0u; ci < this.m_scratchStepContacts.size(); ++ci){
-                    in CharacterContactInfo sc = this.m_scratchStepContacts[ci];
+                    const CharacterContactInfo sc = this.m_scratchStepContacts[ci];
                     this.recordContactTo(world, sc.shapeId, sc.triangleIndex, VectorSingle(sc.point), VectorSingle(sc.normal), sc.penetrationDepth, true, this.activeContacts);
                 }
             }
@@ -875,17 +875,17 @@ void CharacterController::update(mut PhysicsWorld world, in f32 dt){
             if(LengthSq(VectorSingle(hStep, 0.0f).xyz) > LengthSq(VectorSingle(hFlat, 0.0f).xyz) + 1.0e-5f){
                 flatEndPos = steppedPos;
                 for(usize pi = 0u; pi < this.m_deferredStepPushes.size(); ++pi){
-                    in CharacterDeferredPushImpulse dp = this.m_deferredStepPushes[pi];
+                    const CharacterDeferredPushImpulse dp = this.m_deferredStepPushes[pi];
                     world.applyLinearImpulseAtPoint(dp.bodyId, VectorSingle(dp.impulse), VectorSingle(dp.point), true);
                 }
                 for(usize si = 0u; si < this.m_scratchStepContacts.size(); ++si){
-                    in CharacterContactInfo sc = this.m_scratchStepContacts[si];
+                    const CharacterContactInfo sc = this.m_scratchStepContacts[si];
                     this.recordContactTo(world, sc.shapeId, sc.triangleIndex, VectorSingle(sc.point), VectorSingle(sc.normal), sc.penetrationDepth, true, this.activeContacts);
                 }
                 CharacterControllerEvent stepEv;
                 stepEv.type = CharacterControllerEventType::StepUp;
                 if(!this.m_scratchStepContacts.empty()){
-                    in CharacterContactInfo sc0 = this.m_scratchStepContacts[0u];
+                    const CharacterContactInfo sc0 = this.m_scratchStepContacts[0u];
                     stepEv.otherBodyId = sc0.bodyId;
                     stepEv.otherShapeId = sc0.shapeId;
                     stepEv.triangleIndex = sc0.triangleIndex;

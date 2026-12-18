@@ -23,12 +23,12 @@ type ClipboardChannelEnum = ClipboardChannel;
 class DelayedClipboard : QueuedClipboardService{
     public DelayedClipboard(mut HeapStorage storage){}
 
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
-    public void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView text)override{}
-    public b8 finishRequest(in ClipboardRequestToken token, in ClipboardStatus status, in StringView text){
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
+    public void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView text)override{}
+    public b8 finishRequest(const ClipboardRequestToken token, const ClipboardStatus status, const StringView text){
         return this.completeNativeRequest(token, status, text);
     }
-    public b8 finishRequest(in ClipboardRequestToken token, in ClipboardStatus status){ return this.finishRequest(token, status, ""); }
+    public b8 finishRequest(const ClipboardRequestToken token, const ClipboardStatus status){ return this.finishRequest(token, status, ""); }
 }
 
 class FakeClipboardRig{
@@ -47,7 +47,7 @@ class DelayedClipboardRig{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiTextEditOwner MakeHostEditOwner(in u64 widgetValue, in u64 declarationGeneration, in u64 modelGeneration){
+UiTextEditOwner MakeHostEditOwner(const u64 widgetValue, const u64 declarationGeneration, const u64 modelGeneration){
     UiTextEditOwner owner = UiTextEditOwner();
     owner.widget.value = widgetValue;
     owner.declarationGeneration = declarationGeneration;
@@ -55,7 +55,7 @@ UiTextEditOwner MakeHostEditOwner(in u64 widgetValue, in u64 declarationGenerati
     return owner;
 }
 
-b8 DispatchConfigurableEditCommand(mut UiConfigurableEditInputTests self, in InputCommand command){
+b8 DispatchConfigurableEditCommand(mut UiConfigurableEditInputTests self, const InputCommand command){
     InputEvent event = InputEvent();
     event.type = InputEventType::CommandDown;
     event.source = MakeUiInputSource(7u, 3u);
@@ -548,7 +548,7 @@ void VerifyUiEditBoxHostTests_GeometryPublicationShrinksAndGrowsCaretStopsWithou
     values[3u] = "";
     values[4u] = "abcdefghijklmnopqrstuvwxyzabcdef";
     ASSERT_TRUE(self.activate());
-    for(in StringView value : values){
+    for(const StringView value : values){
         ASSERT_TRUE(self.m_model.setText(value));
         ASSERT_TRUE(self.prepare(self.m_model, EditBoxOptions(), Rect(10.0f, 20.0f, 600.0f, 30.0f)));
         ASSERT_TRUE(self.commit());
@@ -769,7 +769,7 @@ void VerifyUiEditClipboard_CopiedOwnerGenerationsRejectReplacedWidgetDeclaration
     replacements[0u] = MakeHostEditOwner(52u, 2u, 3u);
     replacements[1u] = MakeHostEditOwner(51u, 4u, 3u);
     replacements[2u] = MakeHostEditOwner(51u, 2u, 5u);
-    for(in UiTextEditOwner owner : replacements){
+    for(const UiTextEditOwner owner : replacements){
         ASSERT_EQ(controller.request(baseOwner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
         ASSERT_TRUE(rig.service.pump());
         const ClipboardRequestToken old = controller.token();
@@ -912,7 +912,7 @@ void VerifyUiEditClipboard_OwnerThreadViolationCannotPollApplyOrCancelAHostReque
     UiEditClipboardStatus requestStatus = UiEditClipboardStatus::Idle;
     UiEditClipboardStatus drainStatus = UiEditClipboardStatus::Idle;
     b8 cancelled = true;
-    Thread other = Thread(lambda[mut controller, in owner, mut model, mut requestStatus, mut drainStatus, mut cancelled]() -> void{
+    Thread other = Thread(lambda[mut controller, const owner, mut model, mut requestStatus, mut drainStatus, mut cancelled]() -> void{
         requestStatus = controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status;
         drainStatus = controller.drain(owner, false, model).status;
         cancelled = controller.cancel();

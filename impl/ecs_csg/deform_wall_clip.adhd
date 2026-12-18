@@ -10,10 +10,10 @@
 
 
 Expected<u32> SplitCsgDeformEdgeVertex(
-    in u32 first,
-    in u32 second,
-    in f32 firstDistance,
-    in f32 secondDistance,
+    const u32 first,
+    const u32 second,
+    const f32 firstDistance,
+    const f32 secondDistance,
     mut Vector<CsgDeformVertex> vertices,
     mut HashMap<u64, u32> edgeSplits
 ){
@@ -35,7 +35,7 @@ Expected<u32> SplitCsgDeformEdgeVertex(
 }
 
 Expected<b8, CsgDeformViabilityReason> ClipCsgDeformShellWithDistances(
-    in Span<f32> distances,
+    const Span<f32> distances,
     mut HashMap<u64, u32> edgeSplits,
     mut Vector<CsgDeformTriangle> scratchKept,
     mut Vector<CsgDeformVertex> inOutVertices,
@@ -76,9 +76,9 @@ Expected<b8, CsgDeformViabilityReason> ClipCsgDeformShellWithDistances(
 }
 
 void PrepareCsgDeformPreviewBuffers(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in usize cutCount,
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const usize cutCount,
     mut Vector<CsgDeformVertex> outVertices,
     mut Vector<CsgDeformTriangle> outTriangles
 ){

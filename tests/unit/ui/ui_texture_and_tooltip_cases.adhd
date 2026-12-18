@@ -44,7 +44,7 @@ class UiTooltipTestBinding{
     public PopupToken popup = PopupToken();
 }
 
-static_assert(!is_cpp_constructible<TooltipState, in TooltipState>());
+static_assert(!is_cpp_constructible<TooltipState, const TooltipState>());
 static_assert(!is_cpp_constructible<TooltipState, TooltipState>());
 
 
@@ -53,19 +53,19 @@ static_assert(!is_cpp_constructible<TooltipState, TooltipState>());
 
 ImageOptions MakeUiTextureFixedOptions(){ return MakeFixedImageFixtureOptions(96.0f, 40.0f); }
 
-ImageOptions MakeUiTextureFixedOptions(in f32 width, in f32 height){ return MakeFixedImageFixtureOptions(width, height); }
+ImageOptions MakeUiTextureFixedOptions(const f32 width, const f32 height){ return MakeFixedImageFixtureOptions(width, height); }
 
-b8 UiTextureImageMatchesGeneration(in SharedImageSource source, in u64 generation){ return cast<b8>(source) && source.deref().generation() == generation; }
+b8 UiTextureImageMatchesGeneration(const SharedImageSource source, const u64 generation){ return cast<b8>(source) && source.deref().generation() == generation; }
 
-u64 UiTextureImageGeneration(in SharedImageSource source){ return source.deref().generation(); }
+u64 UiTextureImageGeneration(const SharedImageSource source){ return source.deref().generation(); }
 
-u32 UiTextureImageWidth(in SharedImageSource source){ return source.deref().texture().width(); }
+u32 UiTextureImageWidth(const SharedImageSource source){ return source.deref().texture().width(); }
 
-u8 UiTextureImageFirstByte(in SharedImageSource source){ return source.deref().texture().payloadBytes()[0u]; }
+u8 UiTextureImageFirstByte(const SharedImageSource source){ return source.deref().texture().payloadBytes()[0u]; }
 
-Expected<ImageMetrics> UiMeasureTextureImage(in ImageOptions options, in SharedImageSource source){ return MeasureImage(options, source.deref()); }
+Expected<ImageMetrics> UiMeasureTextureImage(const ImageOptions options, const SharedImageSource source){ return MeasureImage(options, source.deref()); }
 
-UiTooltipTestBinding MakeUiTooltipTestBinding(in WidgetId inAnchor, in u64 inDeclaration, in PopupToken inPopup){
+UiTooltipTestBinding MakeUiTooltipTestBinding(const WidgetId inAnchor, const u64 inDeclaration, const PopupToken inPopup){
     UiTooltipTestBinding binding = UiTooltipTestBinding();
     binding.anchor = inAnchor;
     binding.declaration = inDeclaration;
@@ -73,7 +73,7 @@ UiTooltipTestBinding MakeUiTooltipTestBinding(in WidgetId inAnchor, in u64 inDec
     return binding;
 }
 
-Expected<UiTextureImagePaintSample> SampleUiTextureImage(in DrawSnapshot snapshot, in u64 generation){
+Expected<UiTextureImagePaintSample> SampleUiTextureImage(const DrawSnapshot snapshot, const u64 generation){
     UiTextureImagePaintSample candidate = UiTextureImagePaintSample();
     f32 originX = 0.0f;
     f32 originY = 0.0f;
@@ -132,7 +132,7 @@ PopupOptions MakeUiTextureChildOptions(){
     return options;
 }
 
-InputEvent MakeUiTextureTabKeyEvent(in InputEventType eventType){
+InputEvent MakeUiTextureTabKeyEvent(const InputEventType eventType){
     InputEvent event = InputEvent();
     event.key = Key::Tab;
     event.type = eventType;
@@ -238,11 +238,11 @@ void SeedAcceptedBeforeTextureImageFrame(
 }
 
 void ExpectRejectedTextureImageFramePreservesBeforeTarget(
-    in SharedImageSource source,
-    in ImageOptions options,
-    in WidgetId before,
-    in HitTarget accepted,
-    in usize count,
+    const SharedImageSource source,
+    const ImageOptions options,
+    const WidgetId before,
+    const HitTarget accepted,
+    const usize count,
     mut UiTextureImageBuilderTests self,
     mut HitTarget outCurrent
 ){

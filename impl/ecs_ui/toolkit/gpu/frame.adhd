@@ -71,7 +71,7 @@ class GpuFrameData : MoveOnly{
     public GpuVersion<GpuCommandIrCapture> m_outputCommandIrCapture;
     public Vector<GpuVersion<GpuCommandIrCapture>> m_extraCommandIrCaptures;
 
-    public void reset(mut DrawSnapshot snapshot, in GpuVersion<GpuSkinVersion> skin){
+    public void reset(mut DrawSnapshot snapshot, const GpuVersion<GpuSkinVersion> skin){
         DrawSnapshot retired;
         MoveInto<DrawSnapshot>(retired, this.m_snapshot);
         MoveInto<DrawSnapshot>(this.m_snapshot, snapshot);
@@ -111,13 +111,13 @@ class GpuFrameData : MoveOnly{
             this.m_rasterCommandIrCapture.deref().reset();
         if(this.m_outputCommandIrCapture.valid())
             this.m_outputCommandIrCapture.deref().reset();
-        for(in auto cap : this.m_extraCommandIrCaptures){
+        for(const auto cap : this.m_extraCommandIrCaptures){
             if(cap.valid())
                 cap.deref().reset();
         }
     }
 
-    private b8 recordFrontierToken(mut Device device, mut GpuSubmissionCompletionFrontier frontier, in QueueSubmissionToken token){
+    private b8 recordFrontierToken(mut Device device, mut GpuSubmissionCompletionFrontier frontier, const QueueSubmissionToken token){
         if(!token.valid())
             return true;
         if(!token.hasPhysicalQueueIdentity())
@@ -138,7 +138,7 @@ class GpuFrameData : MoveOnly{
             || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_raster)
         )
             return false;
-        for(in QueueSubmissionToken tok : this.m_extraTokens){
+        for(const QueueSubmissionToken tok : this.m_extraTokens){
             if(!this.recordFrontierToken(device, this.m_prefixFrontier, tok))
                 return false;
         }
@@ -152,15 +152,15 @@ class GpuFrameData : MoveOnly{
             return false;
         if(this.m_scratchB.valid() && !this.recordFrontierToken(device, this.m_recycleFrontier, this.m_scratchB.deref().m_readinessToken))
             return false;
-        for(in auto page : this.m_glyphPages){
+        for(const auto page : this.m_glyphPages){
             if(!this.recordFrontierToken(device, this.m_recycleFrontier, page.deref().m_readinessToken))
                 return false;
         }
-        for(in auto page : this.m_sdfPages){
+        for(const auto page : this.m_sdfPages){
             if(!this.recordFrontierToken(device, this.m_recycleFrontier, page.deref().m_readinessToken))
                 return false;
         }
-        for(in auto image : this.m_textureImages){
+        for(const auto image : this.m_textureImages){
             if(!this.recordFrontierToken(device, this.m_recycleFrontier, image.deref().m_texture.readinessToken))
                 return false;
         }

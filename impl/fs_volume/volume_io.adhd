@@ -53,7 +53,7 @@ b8 InspectVolumeSegments(mut VolumeStorage storage){
     if(!storage.writable)
         storage.mappings.resize(storage.paths.size());
     for(usize i = 0u; i < storage.paths.size(); ++i){
-        in Path path = storage.paths[i];
+        const Path path = storage.paths[i];
         const auto size = FileSize(path);
         if(!size.has_value())
             return storage.fileError("mount", path, size.error());
@@ -71,7 +71,7 @@ b8 InspectVolumeSegments(mut VolumeStorage storage){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u64> VolumePhysicalCapacity(in VolumeStorage storage){
+Expected<u64> VolumePhysicalCapacity(const VolumeStorage storage){
     const auto logical = storage.logicalCapacity();
     if(!logical.has_value() || storage.paths.empty())
         return MakeUnexpected(Failure());
@@ -93,8 +93,8 @@ Expected<u64> VolumePhysicalCapacity(in VolumeStorage storage){
     return logical.value() - storage.segmentSize + lastSize;
 }
 
-b8 GrowLastSegment(in VolumeStorage storage, in u64 minimumBytes){
-    in Path last = storage.paths.back();
+b8 GrowLastSegment(const VolumeStorage storage, const u64 minimumBytes){
+    const Path last = storage.paths.back();
     RandomAccessFile file;
     const auto opened = file.open(last, true);
     if(!opened.has_value())
@@ -115,7 +115,7 @@ b8 GrowLastSegment(in VolumeStorage storage, in u64 minimumBytes){
     return true;
 }
 
-b8 EnsureVolumeCapacity(mut VolumeStorage storage, in u64 requiredBytes, mut VolumeTransfer output){
+b8 EnsureVolumeCapacity(mut VolumeStorage storage, const u64 requiredBytes, mut VolumeTransfer output){
     if(!storage.writable || storage.paths.empty())
         return storage.fail("ensureCapacity", "no writable segments mounted");
 
@@ -137,7 +137,7 @@ b8 EnsureVolumeCapacity(mut VolumeStorage storage, in u64 requiredBytes, mut Vol
     return false;
 }
 
-b8 TrimVolumeSegments(mut VolumeStorage storage, in u64 requiredBytes){
+b8 TrimVolumeSegments(mut VolumeStorage storage, const u64 requiredBytes){
     if(!storage.writable || storage.paths.empty() || storage.segmentSize == 0u || requiredBytes < storage.metadataBytes || requiredBytes == 0u)
         return storage.fail("trimSegments", "invalid writable segment range");
 
@@ -145,7 +145,7 @@ b8 TrimVolumeSegments(mut VolumeStorage storage, in u64 requiredBytes){
     if(count > storage.paths.size())
         return storage.fail("trimSegments", "required segment count exceeds mounted segment count");
     while(storage.paths.size() > count){
-        in Path path = storage.paths.back();
+        const Path path = storage.paths.back();
         const auto removed = RemoveFile(path);
         if(!removed.has_value())
             return storage.fileError("trimSegments", path, removed.error());
@@ -154,7 +154,7 @@ b8 TrimVolumeSegments(mut VolumeStorage storage, in u64 requiredBytes){
         storage.paths.pop_back();
     }
     const u64 requiredLast = 1ul + (requiredBytes - 1ul) % storage.segmentSize;
-    in Path last = storage.paths.back();
+    const Path last = storage.paths.back();
     const auto size = FileSize(last);
     if(!size.has_value())
         return storage.fileError("trimSegments", last, size.error());

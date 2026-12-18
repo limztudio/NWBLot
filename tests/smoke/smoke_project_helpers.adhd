@@ -14,7 +14,7 @@
 
 
 [cpp_header("<tests/smoke/test_environment.h>"), cpp_name("::NWB::Tests::Smoke::InitializeOnce")]
-extern T InitializeOnce<T>(in auto initializer);
+extern T InitializeOnce<T>(const auto initializer);
 
 const f32 s_DegreesPerTurn = 360.0f;
 const f32 s_MaxBaselineFreezeFrame = 1000000.0f;
@@ -29,7 +29,7 @@ class SmokeWindowTitleThrottle{
     private b8 m_initialized = false;
     private b8 m_lastManualControl = false;
 
-    public b8 shouldUpdate(in f32 deltaSeconds, in b8 manualControl, in b8 forceUpdate){
+    public b8 shouldUpdate(const f32 deltaSeconds, const b8 manualControl, const b8 forceUpdate){
         if(!this.m_initialized || forceUpdate || manualControl != this.m_lastManualControl){
             this.m_initialized = true;
             this.m_lastManualControl = manualControl;
@@ -46,7 +46,7 @@ class SmokeWindowTitleThrottle{
 }
 
 class ArrowYawInputHandler : IInputEventHandler{
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
         const b8 pressed = action == InputAction::Press || action == InputAction::Repeat;
         if(key == Key::Left){
             this.m_leftHeld = pressed;
@@ -79,7 +79,7 @@ class ArrowYawInputHandler : IInputEventHandler{
 }
 
 class YawSpinController{
-    public void update(in f32 safeDelta, in f32 frozenYaw, in b8 frozenYawValid, in ArrowYawInputHandler arrowYawInput, in f32 manualYawSpeed, in f32 spinSpeed, in f32 maxSpinDelta){
+    public void update(const f32 safeDelta, const f32 frozenYaw, const b8 frozenYawValid, const ArrowYawInputHandler arrowYawInput, const f32 manualYawSpeed, const f32 spinSpeed, const f32 maxSpinDelta){
         if(frozenYawValid){
             this.m_yaw = frozenYaw;
             return;
@@ -110,7 +110,7 @@ class YawSpinController{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<NotNullUniquePtr<World>> CreateSmokeWorld(in StringView projectName, mut ProjectRuntimeContext context){
+Expected<NotNullUniquePtr<World>> CreateSmokeWorld(const StringView projectName, mut ProjectRuntimeContext context){
     auto world = MakeUnique<World>(context.objectArena, context.cpuTasks);
     if(!world.valid()){
         [essential] error("{}: ECS world allocation failed", projectName);
@@ -123,7 +123,7 @@ Expected<NotNullUniquePtr<World>> CreateSmokeWorld(in StringView projectName, mu
     return TryTakeNotNullUnique<World>(world);
 }
 
-b8 SmokeContextHasQuitCallback(in ProjectRuntimeContext context){ return cast<b8>(context.requestQuit); }
+b8 SmokeContextHasQuitCallback(const ProjectRuntimeContext context){ return cast<b8>(context.requestQuit); }
 
 void RequestSmokeQuit(mut ProjectRuntimeContext context){
     if(SmokeContextHasQuitCallback(context))
@@ -136,13 +136,13 @@ NotNullUniquePtr<World> TakeSmokeWorld(mut NotNullUniquePtr<World> world){
 
 mut World SmokeWorldRef(mut NotNullUniquePtr<World> world){ return world.deref(); }
 
-void SetSmokeWindowTitleSuffix(mut ProjectRuntimeContext context, in PlatformStringView projectTitle, in StringView suffix){
+void SetSmokeWindowTitleSuffix(mut ProjectRuntimeContext context, const PlatformStringView projectTitle, const StringView suffix){
     const PlatformOwnedString title = AppendPlatformText(projectTitle, suffix);
     mut GraphicsRuntime graphics = context.graphics;
     graphics.setWindowTitle(PlatformStringView(title));
 }
 
-f32 ReadSmokeFrozenYawFromEnvironment(in StringView variableName){
+f32 ReadSmokeFrozenYawFromEnvironment(const StringView variableName){
     const Expected<f32> parsed = ReadSmokeEnvironmentF32(variableName);
     if(parsed.has_value())
         return parsed.value();
@@ -173,14 +173,14 @@ f32 RendererBaselineFixedDelta(){
     return InitializeOnce<f32>(lambda[]() -> f32{ return ParseRendererBaselineFixedDelta(); });
 }
 
-f32 RendererBaselineDelta(in f32 frameDelta){
+f32 RendererBaselineDelta(const f32 frameDelta){
     const f32 fixedDelta = RendererBaselineFixedDelta();
     if(fixedDelta > 0.0f)
         return fixedDelta;
     return frameDelta;
 }
 
-f32 SafeRendererBaselineDelta(in f32 frameDelta){
+f32 SafeRendererBaselineDelta(const f32 frameDelta){
     const f32 delta = RendererBaselineDelta(frameDelta);
     if(!IsFinite(VectorSingle(delta)))
         return 0.0f;
@@ -189,7 +189,7 @@ f32 SafeRendererBaselineDelta(in f32 frameDelta){
     return VectorSelect(zeroVec, deltaVec, VectorGreater(deltaVec, zeroVec)).x;
 }
 
-void SuspendSmokeCapture(mut GraphicsRuntime graphics, mut b8 paused, in StringView projectName, in u32 frameCount, in StringView frameUnit){
+void SuspendSmokeCapture(mut GraphicsRuntime graphics, mut b8 paused, const StringView projectName, const u32 frameCount, const StringView frameUnit){
     if(paused)
         return;
     graphics.setFrameSubmissionSuspended(true);
@@ -197,7 +197,7 @@ void SuspendSmokeCapture(mut GraphicsRuntime graphics, mut b8 paused, in StringV
     [essential] info("{}: renderer baseline capture ready after {} {}; render submission suspended", projectName, frameCount, frameUnit);
 }
 
-VectorSingle CalculateSmokeYawDisplay(in VectorSingle yaw, in VectorSingle turn){
+VectorSingle CalculateSmokeYawDisplay(const VectorSingle yaw, const VectorSingle turn){
     const f32 turnScalar = turn.x;
     f32 wrapped = VectorMod(yaw, turn).x;
     if(wrapped < 0.0f)
@@ -206,7 +206,7 @@ VectorSingle CalculateSmokeYawDisplay(in VectorSingle yaw, in VectorSingle turn)
     return VectorSingle(wrapped, degrees, wrapped, wrapped);
 }
 
-String FormatSmokeYawWindowTitleSuffix(in f32 yaw, in b8 manualControl, in f32 twoPi){
+String FormatSmokeYawWindowTitleSuffix(const f32 yaw, const b8 manualControl, const f32 twoPi){
     const VectorSingle display = CalculateSmokeYawDisplay(VectorSingle(yaw), VectorSingle(twoPi));
     const f32 radians = display.x;
     const f32 degrees = display.y;
@@ -216,7 +216,7 @@ String FormatSmokeYawWindowTitleSuffix(in f32 yaw, in b8 manualControl, in f32 t
     return StringFormat("  |  yaw {:.4f} rad ({:.2f} deg){}", radians, degrees, manualSuffix);
 }
 
-EntityID CreateSmokeCameraAt(in VectorSingle position, in VectorSingle rotation, mut World world){
+EntityID CreateSmokeCameraAt(const VectorSingle position, const VectorSingle rotation, mut World world){
     Entity activeCameraEntity = world.createEntity();
     mut ActiveCameraComponent activeCamera = activeCameraEntity.addComponent<ActiveCameraComponent>();
     activeCamera.camera = CreateSceneCameraEntity(world, position);
@@ -226,11 +226,11 @@ EntityID CreateSmokeCameraAt(in VectorSingle position, in VectorSingle rotation,
     return activeCamera.camera;
 }
 
-EntityID CreateSmokeCameraAt(in VectorSingle position, mut World world){
+EntityID CreateSmokeCameraAt(const VectorSingle position, mut World world){
     return CreateSmokeCameraAt(position, QuaternionIdentity(), world);
 }
 
-EntityID CreateSmokeCamera(in f32 cameraHeight, in f32 cameraDistance, in f32 cameraPitch, mut World world){
+EntityID CreateSmokeCamera(const f32 cameraHeight, const f32 cameraDistance, const f32 cameraPitch, mut World world){
     const VectorSingle pitchRotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(cameraPitch, 0.0f, 0.0f, 0.0f));
     return CreateSmokeCameraAt(VectorSingle(0.0f, cameraHeight, -cameraDistance, 0.0f), pitchRotation, world);
 }

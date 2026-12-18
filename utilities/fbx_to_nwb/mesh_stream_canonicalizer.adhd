@@ -43,7 +43,7 @@ class CanonicalizeMeshStreamsResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSkinnedMeshCanonicalizeCounts(in usize positionCount, in usize skinInfluenceCount){
+b8 ValidateSkinnedMeshCanonicalizeCounts(const usize positionCount, const usize skinInfluenceCount){
     if(positionCount != skinInfluenceCount){
         error("Failed to canonicalize skinned mesh: position and skin influence counts must match");
         return false;
@@ -51,11 +51,11 @@ b8 ValidateSkinnedMeshCanonicalizeCounts(in usize positionCount, in usize skinIn
     return true;
 }
 
-b8 HasExceededCanonicalStreamValueLimit(in usize uniqueCount){
+b8 HasExceededCanonicalStreamValueLimit(const usize uniqueCount){
     return uniqueCount >= cast<usize>(s_MeshMissingStreamIndex);
 }
 
-b8 LessStreamSortEntry<Value>(in StreamSortEntry<Value> lhs, in StreamSortEntry<Value> rhs){
+b8 LessStreamSortEntry<Value>(const StreamSortEntry<Value> lhs, const StreamSortEntry<Value> rhs){
     if(LessEmittedStreamValue(lhs.value, rhs.value))
         return true;
     if(LessEmittedStreamValue(rhs.value, lhs.value))
@@ -68,7 +68,7 @@ void FillIdentityRemap(mut Vector<u32> remap){
         remap[index] = cast<u32>(index);
 }
 
-CanonicalStreamResult<Value> DeduplicateCanonicalStream<Value>(in Span<Value> sourceStream, in b8 preserveIndices){
+CanonicalStreamResult<Value> DeduplicateCanonicalStream<Value>(const Span<Value> sourceStream, const b8 preserveIndices){
     CanonicalStreamResult<Value> outResult;
     outResult.remap.resize(sourceStream.size(), 0u);
     if(sourceStream.empty() || preserveIndices){
@@ -84,7 +84,7 @@ CanonicalStreamResult<Value> DeduplicateCanonicalStream<Value>(in Span<Value> so
         sortedEntries[index].sourceIndex = index;
     }
 
-    SortSequence<StreamSortEntry<Value>>(sortedEntries, lambda[](in StreamSortEntry<Value> left, in StreamSortEntry<Value> right) -> b8{
+    SortSequence<StreamSortEntry<Value>>(sortedEntries, lambda[](const StreamSortEntry<Value> left, const StreamSortEntry<Value> right) -> b8{
         return LessStreamSortEntry<Value>(left, right);
     });
 
@@ -119,7 +119,7 @@ CanonicalStreamResult<Value> DeduplicateCanonicalStream<Value>(in Span<Value> so
     return outResult;
 }
 
-b8 CheckCanonicalStream(in b8 ok, in StringView name){
+b8 CheckCanonicalStream(const b8 ok, const StringView name){
     if(!ok)
         error("Failed to canonicalize mesh: {} stream has too many unique values", name);
     return ok;
@@ -134,14 +134,14 @@ usize TakeCanonicalStream<Value>(mut CanonicalStreamResult<Value> stream, mut Ve
 }
 
 Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
-    in Span<Vec3> positions,
-    in Span<Vec3> normals,
-    in Span<Vec4> tangents,
-    in Span<Vec2> uv0,
-    in Span<Vec4> colors,
-    in Span<MeshSkinInfluence> skin,
-    in usize indexCount,
-    in PositionSkinRemap positionSkin,
+    const Span<Vec3> positions,
+    const Span<Vec3> normals,
+    const Span<Vec4> tangents,
+    const Span<Vec2> uv0,
+    const Span<Vec4> colors,
+    const Span<MeshSkinInfluence> skin,
+    const usize indexCount,
+    const PositionSkinRemap positionSkin,
     mut Span<SourceVertexRef> inOutVertexRefs
 ){
     const b8 preserveIndices = positionSkin == PositionSkinRemap::PreserveIndices;
@@ -230,7 +230,7 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     return out;
 }
 
-void ApplyCanonicalizedStreams(in CanonicalizeMeshStreamsResult canonical, mut SourceMeshStreams mesh){
+void ApplyCanonicalizedStreams(const CanonicalizeMeshStreamsResult canonical, mut SourceMeshStreams mesh){
     if(canonical.compactedPositions)
         mesh.positions = canonical.positions;
     if(canonical.compactedNormals)

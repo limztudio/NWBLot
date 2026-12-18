@@ -158,7 +158,7 @@ void PopulateTemplateParams(
         else if(SlangApi::varHasModifier(paramVar, slang::Modifier::InOut))
             p.mode = ParamPassingMode::Mut;
         else
-            p.mode = ParamPassingMode::In;
+            p.mode = ParamPassingMode::Const;
 
         if(SlangApi::varHasDefault(paramVar))
             seenDefault = true;

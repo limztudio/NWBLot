@@ -103,7 +103,7 @@ extern auto PersistentObject<Kind>(mut PersistentStorage storage, ...);
 extern auto RawObject<Kind>(mut auto storage, ...);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::DeleteRawObject")]
-extern void DeleteRawObject(mut auto storage, in auto pointer);
+extern void DeleteRawObject(mut auto storage, const auto pointer);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::OwnRawScalar")]
 extern auto OwnRawScalar(mut auto storage, mut ConstructionState state);
@@ -112,7 +112,7 @@ extern auto OwnRawScalar(mut auto storage, mut ConstructionState state);
 extern auto ConvertingArgument(mut auto storage, mut ConstructionState state);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::Present")]
-extern b8 ProbePresent(in auto value);
+extern b8 ProbePresent(const auto value);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::RejectedRaw")]
 extern b8 RejectedRaw(mut RejectingStorage rejecting, mut auto source, mut ConstructionState state);
@@ -121,10 +121,10 @@ extern b8 RejectedRaw(mut RejectingStorage rejecting, mut auto source, mut Const
 extern auto RejectedScalar(mut RejectingStorage rejecting, mut auto source, mut ConstructionState state);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::RejectedArray")]
-extern auto RejectedArray(mut RejectingStorage rejecting, mut auto source, in usize count);
+extern auto RejectedArray(mut RejectingStorage rejecting, mut auto source, const usize count);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::AdjustedBase")]
-extern b8 AdjustedBase(in auto owner);
+extern b8 AdjustedBase(const auto owner);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::SetReentry")]
 extern void SetReentry(mut PolymorphicAllocationState state, mut auto binding);
@@ -136,7 +136,7 @@ extern ProbeOwner<Kind, S> MoveProbeOwner<Kind, S>(mut auto value);
 extern auto ReleaseWithDeleter(mut auto owner);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::ConstructionStats")]
-extern ArenaMemoryStats ConstructionStats(in auto storage);
+extern ArenaMemoryStats ConstructionStats(const auto storage);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::PlacementCalls")]
 extern mut usize PlacementCalls();
@@ -148,7 +148,7 @@ extern mut usize ProbeConstructors();
 extern mut usize ProbeDestructors();
 
 [cpp_name("NWB_EXPECT_CONSTRUCTION_FAILURE")]
-extern void ExpectConstructionFailure(in auto expression);
+extern void ExpectConstructionFailure(const auto expression);
 
 [cpp_name("::NWB::Tests::GlobalCases::Construction::TransferProbe")]
 extern void TransferProbe(mut auto target, mut auto source);

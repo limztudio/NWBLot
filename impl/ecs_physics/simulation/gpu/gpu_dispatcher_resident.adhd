@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f32 dt, in u32 subStepCount, in u32 awakeCount){
+void PhysicsGpuDispatcherState::buildResidentJoints(const PhysicsWorld world, const f32 dt, const u32 subStepCount, const u32 awakeCount){
     this.m_resJointCount = 0u;
     this.m_resJointHasAux = false;
     this.m_resJointHasProjection = false;
@@ -25,15 +25,15 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
         this.m_bodyJointColorMaskScratch[b] = 0u;
 
     for(u32 jointId = 0u; jointId < cast<u32>(world.m_joints.size()); ++jointId){
-        in Joint joint = world.m_joints[jointId];
+        const Joint joint = world.m_joints[jointId];
         if(!joint.alive() || !joint.enabled())
             continue;
         const u32 bodyIdA = joint.edges[0u].bodyId;
         const u32 bodyIdB = joint.edges[1u].bodyId;
         if(bodyIdA >= world.m_bodies.size() || bodyIdB >= world.m_bodies.size())
             continue;
-        in Body bA = world.m_bodies[bodyIdA];
-        in Body bB = world.m_bodies[bodyIdB];
+        const Body bA = world.m_bodies[bodyIdA];
+        const Body bB = world.m_bodies[bodyIdB];
         if(!bA.alive || !bB.alive)
             continue;
         u32 resSlotA = s_NullIndex;
@@ -93,7 +93,7 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
 
     for(u32 ji = 0u; ji < runningOffset; ++ji){
         const u32 jointId = this.m_resJointScratchIds[ji];
-        in Joint joint = world.m_joints[jointId];
+        const Joint joint = world.m_joints[jointId];
         GpuPhysicsJointConstraint gjc;
         PrepareGpuJointConstraintDirect(
             world.m_bodies,
@@ -122,10 +122,10 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
 
         const u32 bodyIdA = joint.edges[0u].bodyId;
         const u32 bodyIdB = joint.edges[1u].bodyId;
-        in Body bodyA = world.m_bodies[bodyIdA];
-        in Body bodyB = world.m_bodies[bodyIdB];
-        in BodySim simA = world.m_solverSets[bodyA.setIndex].sims[bodyA.localIndex];
-        in BodySim simB = world.m_solverSets[bodyB.setIndex].sims[bodyB.localIndex];
+        const Body bodyA = world.m_bodies[bodyIdA];
+        const Body bodyB = world.m_bodies[bodyIdB];
+        const BodySim simA = world.m_solverSets[bodyA.setIndex].sims[bodyA.localIndex];
+        const BodySim simB = world.m_solverSets[bodyB.setIndex].sims[bodyB.localIndex];
         VectorSingle m0Vec = joint.localAnchorA();
         if(gjc.indicesTypeFlags.x == s_NullIndex)
             m0Vec = simA.center();
@@ -135,7 +135,7 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
         VectorSingle groundA(0.0f);
         VectorSingle groundB(0.0f);
         if(joint.extraDataIndex < world.m_jointExtraData.size()){
-            in JointExtraData extra = world.m_jointExtraData[joint.extraDataIndex];
+            const JointExtraData extra = world.m_jointExtraData[joint.extraDataIndex];
             groundA = VectorSingle(extra.groundAnchorA);
             groundB = VectorSingle(extra.groundAnchorB);
         }
@@ -157,15 +157,15 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
 }
 
 b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
-    in Span<GpuPhysicsBodySim> initSimsSpan,
-    in Span<GpuPhysicsBodyState> initStatesSpan,
-    in u32 awakeCount,
-    in u32 subStepCount,
-    in f32 dt,
-    in u64 awakeVersion,
-    in b8 hasLiveResidentBodies,
-    in PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode,
-    in Timer tStepStart,
+    const Span<GpuPhysicsBodySim> initSimsSpan,
+    const Span<GpuPhysicsBodyState> initStatesSpan,
+    const u32 awakeCount,
+    const u32 subStepCount,
+    const f32 dt,
+    const u64 awakeVersion,
+    const b8 hasLiveResidentBodies,
+    const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode,
+    const Timer tStepStart,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
@@ -315,9 +315,9 @@ b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
 
 b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     mut PhysicsWorld world,
-    in f32 dt,
-    in u32 subStepCount,
-    in PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode
+    const f32 dt,
+    const u32 subStepCount,
+    const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode
 ){
     if(world.m_inStep || !IsPositivePhysicsTimeStep(dt) || subStepCount == 0u)
         return false;
@@ -382,7 +382,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs"), awakeCount, false, graphics, device, heap, this.m_bodyOutSlot))
             return false;
 
-        in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+        const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
         this.m_gpuSimsScratch.resize(awakeCount);
         this.m_solverStatesScratch.resize(awakeCount);
         this.m_residentBodyIdToSlotScratch.clear();
@@ -390,7 +390,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         this.m_residentSlotToBodyIdScratch.resize(awakeCount);
         this.m_resAwakeToGpuIdentityScratch.resize(awakeCount);
         for(u32 idx = 0u; idx < awakeCount; ++idx){
-            in BodySim sim = awakeSet.sims[idx];
+            const BodySim sim = awakeSet.sims[idx];
             this.m_gpuSimsScratch[idx] = PackGpuBodySim(world.m_bodies[sim.bodyId], sim);
             this.m_solverStatesScratch[idx] = PackGpuBodyState(awakeSet.states[idx]);
             this.m_residentSlotToBodyIdScratch[idx] = sim.bodyId;
@@ -1206,14 +1206,14 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     return true;
 }
 
-b8 PhysicsGpuDispatcherState::hasAnyLiveResidentBodies(in PhysicsWorld world)const{
+b8 PhysicsGpuDispatcherState::hasAnyLiveResidentBodies(const PhysicsWorld world)const{
     return this.canSyncResidentWorld(world)
         && this.m_gpuResidentBodyCount == world.awakeBodyCount()
         && this.m_bodyStateSlot.hasValidUav()
         && this.m_solverBodySimSlot.hasValidUav();
 }
 
-u64 PhysicsGpuDispatcherState::residentPatchMembershipSignature(in PhysicsWorld world)const{
+u64 PhysicsGpuDispatcherState::residentPatchMembershipSignature(const PhysicsWorld world)const{
     if(!this.hasAnyLiveResidentBodies(world))
         return 0u;
     u64 h = s_Fnv64OffsetBasis;
@@ -1227,7 +1227,7 @@ u64 PhysicsGpuDispatcherState::residentPatchMembershipSignature(in PhysicsWorld 
     return h;
 }
 
-u32 PhysicsGpuDispatcherState::residentSlotForBodyFast(in u32 bodyIndex)const{
+u32 PhysicsGpuDispatcherState::residentSlotForBodyFast(const u32 bodyIndex)const{
     if(cast<usize>(bodyIndex) >= this.m_residentBodyIdToSlotScratch.size())
         return s_NullIndex;
     const u32 resSlot = this.m_residentBodyIdToSlotScratch[bodyIndex];
@@ -1236,7 +1236,7 @@ u32 PhysicsGpuDispatcherState::residentSlotForBodyFast(in u32 bodyIndex)const{
     return resSlot;
 }
 
-b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(in PhysicsWorld world){
+b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(const PhysicsWorld world){
     if(
         !this.m_gpuResidentValid
         || this.m_gpuResidentBodyCount == 0u
@@ -1252,7 +1252,7 @@ b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(in PhysicsWorld wor
     )
         return false;
 
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     if(cast<u32>(awakeSet.sims.size()) != this.m_gpuResidentBodyCount)
         return false;
     if(this.m_residentSlotToBodyIdScratch.size() < cast<usize>(this.m_gpuResidentBodyCount))
@@ -1266,11 +1266,11 @@ b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(in PhysicsWorld wor
         this.m_gpuColPosesScratch.resize(this.m_gpuResidentBodyCount);
 
     for(u32 idx = 0u; idx < this.m_gpuResidentBodyCount; ++idx){
-        in BodySim sim = awakeSet.sims[idx];
+        const BodySim sim = awakeSet.sims[idx];
         if(sim.bodyId != this.m_residentSlotToBodyIdScratch[idx] || sim.bodyId >= world.m_bodies.size())
             return false;
-        in Body body = world.m_bodies[sim.bodyId];
-        in BodyState state = awakeSet.states[idx];
+        const Body body = world.m_bodies[sim.bodyId];
+        const BodyState state = awakeSet.states[idx];
         this.m_gpuSimsScratch[idx] = PackGpuBodySim(body, sim);
         const GpuPhysicsBodyState packedState = PackGpuBodyState(state);
         this.m_solverStatesScratch[idx] = packedState;
@@ -1336,11 +1336,11 @@ b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(in PhysicsWorld wor
 }
 
 b8 PhysicsGpuDispatcherState::resolveOrImportExternalCompletion(
-    in Name taskPrefix,
-    in StringView suffix,
-    in StringView markerLabel,
-    in QueueSubmissionToken token,
-    in u16 activeDeviceGen,
+    const Name taskPrefix,
+    const StringView suffix,
+    const StringView markerLabel,
+    const QueueSubmissionToken token,
+    const u16 activeDeviceGen,
     mut GpuTaskGraph graph,
     mut b8 hasTriedImportCompletion,
     mut Optional<GpuExternalCompletionId> inOutReady
@@ -1367,14 +1367,14 @@ b8 PhysicsGpuDispatcherState::resolveOrImportExternalCompletion(
 }
 
 b8 PhysicsGpuDispatcherState::findOrImportPhysicsGraphBuffer(
-    in BufferHandle buffer,
-    in Name identity,
-    in StringView markerLabel,
-    in Name taskPrefix,
-    in StringView completionSuffix,
-    in StringView completionLabel,
-    in QueueSubmissionToken token,
-    in u16 activeDeviceGen,
+    const BufferHandle buffer,
+    const Name identity,
+    const StringView markerLabel,
+    const Name taskPrefix,
+    const StringView completionSuffix,
+    const StringView completionLabel,
+    const QueueSubmissionToken token,
+    const u16 activeDeviceGen,
     mut GpuTaskGraph graph,
     mut b8 hasTriedImportCompletion,
     mut Optional<GpuExternalCompletionId> inOutReady,
@@ -1398,7 +1398,7 @@ b8 PhysicsGpuDispatcherState::findOrImportPhysicsGraphBuffer(
     if(!this.resolveOrImportExternalCompletion(taskPrefix, completionSuffix, completionLabel, token, activeDeviceGen, graph, hasTriedImportCompletion, inOutReady))
         return false;
 
-    in BufferDesc rawDesc = buffer.deref().getCreationDescription();
+    const BufferDesc rawDesc = buffer.deref().getCreationDescription();
     Name importIdentity = rawDesc.debugName;
     if(importIdentity == s_NameNone)
         importIdentity = identity;
@@ -1423,7 +1423,7 @@ b8 PhysicsGpuDispatcherState::findOrImportPhysicsGraphBuffer(
 }
 
 b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
-    in u32 awakeCount,
+    const u32 awakeCount,
     mut PhysicsWorld world,
     mut GraphicsRuntime graphics,
     mut Device device,
@@ -1446,7 +1446,7 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs"), awakeCount, false, graphics, device, heap, this.m_bodyOutSlot))
         return false;
 
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     this.m_gpuSimsScratch.resize(awakeCount);
     this.m_solverStatesScratch.resize(awakeCount);
     this.m_outBodiesScratch.resize(awakeCount);
@@ -1454,9 +1454,9 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     this.m_residentBodyIdToSlotScratch.resize(world.m_bodies.size(), s_NullIndex);
     this.m_residentSlotToBodyIdScratch.resize(awakeCount);
     for(u32 idx = 0u; idx < awakeCount; ++idx){
-        in BodySim sim = awakeSet.sims[idx];
-        in Body body = world.m_bodies[sim.bodyId];
-        in BodyState state = awakeSet.states[idx];
+        const BodySim sim = awakeSet.sims[idx];
+        const Body body = world.m_bodies[sim.bodyId];
+        const BodyState state = awakeSet.states[idx];
         const GpuPhysicsBodyState packedState = PackGpuBodyState(state);
         this.m_gpuSimsScratch[idx] = PackGpuBodySim(body, sim);
         this.m_solverStatesScratch[idx] = packedState;
@@ -1475,7 +1475,7 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     return true;
 }
 
-PhysicsGpuStepResult PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+PhysicsGpuStepResult PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     if(world.m_inStep || !IsPositivePhysicsTimeStep(dt) || subStepCount == 0u || world.m_backendMode == PhysicsBackendMode::CpuOnly || !CanGpuHandleResidentWorldStep(world)){
         this.syncDirtyGpuResidentToWorld(world);
         return PhysicsGpuStepResult::Unavailable;

@@ -15,7 +15,7 @@ b8 PhysicsMaterialAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validatePhysicsMaterial(this.m_material, this.virtualPath());
 }
 
-b8 PhysicsMaterialAsset::loadBinary(in Span<u8> binary){
+b8 PhysicsMaterialAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("PhysicsMaterialAsset::loadBinary"))
         return false;
     Expected<SurfaceMaterial> decoded = PhysicsAssetBinaryCodec().deserializePhysicsMaterial(binary);
@@ -31,7 +31,7 @@ b8 CollisionLayerMatrixAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateCollisionLayerMatrix(this.m_matrix, this.virtualPath());
 }
 
-b8 CollisionLayerMatrixAsset::loadBinary(in Span<u8> binary){
+b8 CollisionLayerMatrixAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("CollisionLayerMatrixAsset::loadBinary"))
         return false;
     Expected<CollisionLayerMatrix> decoded = PhysicsAssetBinaryCodec().deserializeCollisionLayerMatrix(binary);
@@ -47,7 +47,7 @@ b8 ConvexHullAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateConvexHull(this.m_hull, this.virtualPath());
 }
 
-b8 ConvexHullAsset::loadBinary(in Span<u8> binary){
+b8 ConvexHullAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("ConvexHullAsset::loadBinary"))
         return false;
     Expected<HullShape> decoded = PhysicsAssetBinaryCodec().deserializeConvexHull(binary);
@@ -63,7 +63,7 @@ b8 CollisionMeshAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateCollisionMesh(this.m_mesh, this.virtualPath());
 }
 
-b8 CollisionMeshAsset::loadBinary(in Span<u8> binary){
+b8 CollisionMeshAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("CollisionMeshAsset::loadBinary"))
         return false;
     Expected<MeshShape> decoded = PhysicsAssetBinaryCodec().deserializeCollisionMesh(binary);
@@ -79,7 +79,7 @@ b8 HeightfieldAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateHeightfield(this.m_heightfield, this.virtualPath());
 }
 
-b8 HeightfieldAsset::loadBinary(in Span<u8> binary){
+b8 HeightfieldAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("HeightfieldAsset::loadBinary"))
         return false;
     Expected<HeightfieldShape> decoded = PhysicsAssetBinaryCodec().deserializeHeightfield(binary);
@@ -95,7 +95,7 @@ b8 CompoundHullAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateCompoundHull(this.m_hulls, this.virtualPath());
 }
 
-b8 CompoundHullAsset::loadBinary(in Span<u8> binary){
+b8 CompoundHullAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("CompoundHullAsset::loadBinary"))
         return false;
     Expected<Vector<HullShape>> decoded = PhysicsAssetBinaryCodec().deserializeCompoundHull(binary);
@@ -111,7 +111,7 @@ b8 SdfAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateSdf(this.m_sdf, this.virtualPath());
 }
 
-b8 SdfAsset::loadBinary(in Span<u8> binary){
+b8 SdfAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("SdfAsset::loadBinary"))
         return false;
     const Expected<SdfShape> decoded = PhysicsAssetBinaryCodec().deserializeSdf(binary);
@@ -128,7 +128,7 @@ b8 ChainShapeAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateChainShape(this.m_chain, this.virtualPath());
 }
 
-b8 ChainShapeAsset::loadBinary(in Span<u8> binary){
+b8 ChainShapeAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("ChainShapeAsset::loadBinary"))
         return false;
     const Expected<ChainShape> decoded = PhysicsAssetBinaryCodec().deserializeChainShape(binary);
@@ -145,7 +145,7 @@ b8 CompoundShapeAsset::validatePayload()const{
     return PhysicsAssetBinaryCodec().validateCompoundShape(this.m_compound, this.virtualPath());
 }
 
-b8 CompoundShapeAsset::loadBinary(in Span<u8> binary){
+b8 CompoundShapeAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("CompoundShapeAsset::loadBinary"))
         return false;
     const Expected<CompoundShapeAssetData> decoded = PhysicsAssetBinaryCodec().deserializeCompoundShape(binary);
@@ -162,7 +162,7 @@ b8 FractureAsset::validatePayload()const{
     return PhysicsRigBinaryCodec().validateFractureCollection(this.m_collection, this.virtualPath());
 }
 
-b8 FractureAsset::loadBinary(in Span<u8> binary){
+b8 FractureAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("FractureAsset::loadBinary"))
         return false;
     FractureCollection candidate;
@@ -179,7 +179,7 @@ b8 SoftBodyAsset::validatePayload()const{
     return PhysicsRigBinaryCodec().validateSoftBody(this.m_softBody, this.virtualPath());
 }
 
-b8 SoftBodyAsset::loadBinary(in Span<u8> binary){
+b8 SoftBodyAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("SoftBodyAsset::loadBinary"))
         return false;
     SoftBody candidate;
@@ -196,7 +196,7 @@ b8 RagdollAsset::validatePayload()const{
     return PhysicsRigBinaryCodec().validateRagdoll(this.m_ragdoll, this.virtualPath());
 }
 
-b8 RagdollAsset::loadBinary(in Span<u8> binary){
+b8 RagdollAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("RagdollAsset::loadBinary"))
         return false;
     RagdollAssetData candidate;
@@ -213,7 +213,7 @@ b8 ArticulationAsset::validatePayload()const{
     return PhysicsRigBinaryCodec().validateArticulation(this.m_articulation, this.virtualPath());
 }
 
-b8 ArticulationAsset::loadBinary(in Span<u8> binary){
+b8 ArticulationAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("ArticulationAsset::loadBinary"))
         return false;
     ArticulationAssetData candidate;
@@ -230,7 +230,7 @@ b8 VehicleAsset::validatePayload()const{
     return PhysicsRigBinaryCodec().validateVehicle(this.m_vehicle, this.virtualPath());
 }
 
-b8 VehicleAsset::loadBinary(in Span<u8> binary){
+b8 VehicleAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("VehicleAsset::loadBinary"))
         return false;
     VehicleAssetData candidate;

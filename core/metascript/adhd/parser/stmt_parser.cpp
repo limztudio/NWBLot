@@ -104,7 +104,7 @@ Stmt* StmtParser::parseStatement(){
         },
         {
             .keyword = "const",
-            .parseFn = [](StmtParser& self, const SourceSpan s){ return self.parseConstDeclaration(s); },
+            .parseFn = [](StmtParser& self, const SourceSpan s){ return self.parseConstDeclaration(s, false, true); },
             .rejectAttrMessage = "attributes are not permitted on local 'const' declarations",
         },
     }};
@@ -191,8 +191,7 @@ Stmt* StmtParser::parseStatement(){
 
     if(m_cursor.check(TokenType::Identifier)){
         const ParamPassingMode::Enum leadingMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
-        const b8 startsWithRefKeyword = leadingMode == ParamPassingMode::In
-            || leadingMode == ParamPassingMode::Mut
+        const b8 startsWithRefKeyword = leadingMode == ParamPassingMode::Mut
             || (leadingMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier);
         const b8 startsWithRefOrProhibitedType = startsWithRefKeyword
             || !KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty();
@@ -270,16 +269,35 @@ Stmt* StmtParser::parseStatement(){
     return stmt;
 }
 
-Stmt* StmtParser::parseConstDeclaration(const SourceSpan span, const b8 isExtern){
+Stmt* StmtParser::parseConstDeclaration(const SourceSpan span, const b8 isExtern, const b8 allowBorrow){
+    b8 isBorrow = false;
+    if(m_cursor.matchIdentifier(KeywordSemantics::s_Borrow)){
+        if(!allowBorrow){
+            m_cursor.error(span.line, span.column, "'const borrow' is only permitted on local variables and parameters, not file-scope constants");
+            return nullptr;
+        }
+        isBorrow = true;
+    }
+
     TypeRef* varType = m_typeParser.parseType(false, !isExtern);
     if(!varType)
         return nullptr;
+    if(isBorrow)
+        varType->refMode = ParamPassingMode::Const;
 
     if(!m_cursor.check(TokenType::Identifier)){
         m_cursor.errorExpected("expected constant name after type");
         return nullptr;
     }
-    return parseVarDeclWithType(*varType, span, true, isExtern);
+    Stmt* stmt = parseVarDeclWithType(*varType, span, true, isExtern);
+    if(stmt){
+        if(isBorrow && stmt->isCtorInit){
+            m_cursor.error(span.line, span.column, "a 'const borrow' variable must be initialized with '= expr'");
+            return nullptr;
+        }
+        stmt->isExplicitBorrow = isBorrow;
+    }
+    return stmt;
 }
 
 b8 StmtParser::rejectStatementAttributes(const Span<const ParsedAttribute> attributes, const SourceSpan span, const MStringView message){
@@ -442,10 +460,14 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
 
     ParamPassingMode::Enum rangeMode = ParamPassingMode::None;
     if(m_cursor.check(TokenType::Identifier)){
+        if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+            m_cursor.error(KeywordSemantics::s_RetiredInError);
+            return nullptr;
+        }
         const ParamPassingMode::Enum candidateMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
         if(candidateMode == ParamPassingMode::Out){
             if(m_cursor.peekNextToken().type == TokenType::Identifier){
-                m_cursor.error("'out' is not permitted in range-based loops; use 'in' or 'mut'");
+                m_cursor.error("'out' is not permitted in range-based loops; use 'const' or 'mut'");
                 return nullptr;
             }
         }
@@ -505,7 +527,7 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
     m_cursor.advance();
 
     if(m_cursor.check(TokenType::Colon)){
-        m_cursor.error("range-based loop variable must explicitly specify 'in' or 'mut' in adhd");
+        m_cursor.error("range-based loop variable must explicitly specify 'const' or 'mut' in adhd");
         return nullptr;
     }
 
@@ -737,6 +759,10 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.errorExpected("'gpu_for' supports at most 3 loop axes (x, y, z)");
                 return nullptr;
             }
+            if(m_cursor.checkIdentifier(KeywordSemantics::s_RetiredIn)){
+                m_cursor.error(KeywordSemantics::s_RetiredInError);
+                return nullptr;
+            }
             const ParamPassingMode::Enum elemMode = MatchParamPassingMode(m_cursor);
             TypeRef* indexType = m_typeParser.parseType(false, true);
             if(!indexType)
@@ -754,7 +780,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 if(!rangeExpr)
                     return nullptr;
                 stmt->gpuForIsRange = true;
-                stmt->gpuForRangeElemMode = (elemMode == ParamPassingMode::None) ? ParamPassingMode::In : elemMode;
+                stmt->gpuForRangeElemMode = (elemMode == ParamPassingMode::None) ? ParamPassingMode::Const : elemMode;
                 stmt->gpuForRangeElemType = indexType;
                 stmt->gpuForRangeElemName = indexName;
                 stmt->gpuForRangeExpr = rangeExpr;
@@ -762,7 +788,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 break;
             }
             if(elemMode != ParamPassingMode::None){
-                m_cursor.error(span.line, span.column, "indexed 'gpu_for' axis cannot specify 'in', 'mut', or 'out' before the index type");
+                m_cursor.error(span.line, span.column, "indexed 'gpu_for' axis cannot specify 'const', 'mut', or 'out' before the index type");
                 return nullptr;
             }
 

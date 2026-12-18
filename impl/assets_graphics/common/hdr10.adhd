@@ -27,7 +27,7 @@ const f32 s_Hdr10PqC3 = 18.6875f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbHdr10Rec709ToRec2020(in VectorSingle value){
+VectorSingle NwbHdr10Rec709ToRec2020(const VectorSingle value){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     return VectorSingle(
         Dot(v3.xyz, VectorSingle(s_Hdr10Rec709ToRec2020Row0R, s_Hdr10Rec709ToRec2020Row0G, s_Hdr10Rec709ToRec2020Row0B, 0.0f).xyz),
@@ -37,7 +37,7 @@ VectorSingle NwbHdr10Rec709ToRec2020(in VectorSingle value){
     );
 }
 
-VectorSingle NwbHdr10PqEncodeNits(in VectorSingle luminanceNits){
+VectorSingle NwbHdr10PqEncodeNits(const VectorSingle luminanceNits){
     const VectorSingle normalized = Saturate(Max(VectorSingle(luminanceNits.xyz, 0.0f), VectorSingle(0.0f)) / VectorSingle(s_Hdr10PqAbsolutePeakNits));
     const VectorSingle raised = Pow(normalized, VectorSingle(s_Hdr10PqM1));
     const VectorSingle num = VectorSingle(s_Hdr10PqC1) + VectorSingle(s_Hdr10PqC2) * raised;
@@ -46,31 +46,31 @@ VectorSingle NwbHdr10PqEncodeNits(in VectorSingle luminanceNits){
     return VectorSingle(encoded.xyz, 0.0f);
 }
 
-VectorSingle NwbHdr10SceneToNits(in VectorSingle linearRec709){
+VectorSingle NwbHdr10SceneToNits(const VectorSingle linearRec709){
     const VectorSingle linearRec2020 = Max(NwbHdr10Rec709ToRec2020(Max(VectorSingle(linearRec709.xyz, 0.0f), VectorSingle(0.0f))), VectorSingle(0.0f));
     const VectorSingle referenceWhiteNits = linearRec2020 * s_Hdr10SceneReferenceWhiteNits;
     const VectorSingle compressedNits = VectorSingle(s_Hdr10MasteringPeakNits) * referenceWhiteNits / (referenceWhiteNits + VectorSingle(s_Hdr10MasteringPeakNits - s_Hdr10SceneReferenceWhiteNits));
     return VectorSingle(compressedNits.xyz, 0.0f);
 }
 
-VectorSingle NwbHdr10UiLinearToNits(in VectorSingle linearRec709){
+VectorSingle NwbHdr10UiLinearToNits(const VectorSingle linearRec709){
     const VectorSingle linearRec2020 = Max(NwbHdr10Rec709ToRec2020(Max(VectorSingle(linearRec709.xyz, 0.0f), VectorSingle(0.0f))), VectorSingle(0.0f));
     return VectorSingle((linearRec2020 * s_Hdr10UiPaperWhiteNits).xyz, 0.0f);
 }
 
-VectorSingle NwbHdr10EncodeScene(in VectorSingle linearRec709){
+VectorSingle NwbHdr10EncodeScene(const VectorSingle linearRec709){
     return NwbHdr10PqEncodeNits(NwbHdr10SceneToNits(linearRec709));
 }
 
-VectorSingle NwbHdr10EncodeUiLinear(in VectorSingle linearRec709){
+VectorSingle NwbHdr10EncodeUiLinear(const VectorSingle linearRec709){
     return NwbHdr10PqEncodeNits(NwbHdr10UiLinearToNits(linearRec709));
 }
 
-VectorSingle NwbOutputLayerOver(in VectorSingle background, in VectorSingle premultipliedForeground, in f32 alpha){
+VectorSingle NwbOutputLayerOver(const VectorSingle background, const VectorSingle premultipliedForeground, const f32 alpha){
     return VectorSingle((premultipliedForeground + background * (1.0f - Saturate(alpha))).xyz, 0.0f);
 }
 
-VectorSingle NwbHdr10EncodeSceneWithUi(in VectorSingle sceneLinearRec709, in VectorSingle uiPremultipliedLinearRec709, in f32 uiAlpha){
+VectorSingle NwbHdr10EncodeSceneWithUi(const VectorSingle sceneLinearRec709, const VectorSingle uiPremultipliedLinearRec709, const f32 uiAlpha){
     return NwbHdr10PqEncodeNits(NwbOutputLayerOver(NwbHdr10SceneToNits(sceneLinearRec709), NwbHdr10UiLinearToNits(uiPremultipliedLinearRec709), uiAlpha));
 }
 

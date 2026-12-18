@@ -9,11 +9,11 @@
 
 
 b8 PhysicsWorld::closestPointChainFilteredInternal(
-    in ChainShape chain,
-    in VectorSingle localPt,
-    in ShapeId shapeId,
-    in u32 subShapeIdx,
-    in f32 maxDistSq,
+    const ChainShape chain,
+    const VectorSingle localPt,
+    const ShapeId shapeId,
+    const u32 subShapeIdx,
+    const f32 maxDistSq,
     mut VectorSingle outClosest,
     mut VectorSingle outNormal,
     mut u32 outSegIdx
@@ -28,7 +28,7 @@ b8 PhysicsWorld::closestPointChainFilteredInternal(
     b8 found = false;
     f32 bestDSq = maxDistSq;
     if(!chain.nodes.empty() && chain.bvhSegmentOrder.size() == segCount){
-        in MeshBvhNode rootNode = chain.nodes[0u];
+        const MeshBvhNode rootNode = chain.nodes[0u];
         const f32 rootDSq = LengthSq(Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
         BvhMetricSpillStack<128u> stack;
         if(rootDSq <= bestDSq)
@@ -38,7 +38,7 @@ b8 PhysicsWorld::closestPointChainFilteredInternal(
         while(stack.pop(nodeIdx, poppedDSq)){
             if(poppedDSq > bestDSq)
                 continue;
-            in MeshBvhNode node = chain.nodes[nodeIdx];
+            const MeshBvhNode node = chain.nodes[nodeIdx];
             if(node.isLeaf()){
                 const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                 for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
@@ -64,8 +64,8 @@ b8 PhysicsWorld::closestPointChainFilteredInternal(
             else{
                 const u32 leftIdx = node.leftOrFirst();
                 const u32 rightIdx = node.rightOrCount();
-                in MeshBvhNode leftNode = chain.nodes[leftIdx];
-                in MeshBvhNode rightNode = chain.nodes[rightIdx];
+                const MeshBvhNode leftNode = chain.nodes[leftIdx];
+                const MeshBvhNode rightNode = chain.nodes[rightIdx];
                 const f32 dSqL = LengthSq(Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
                 const f32 dSqR = LengthSq(Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
                 stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
@@ -95,13 +95,13 @@ b8 PhysicsWorld::closestPointChainFilteredInternal(
 }
 
 void PhysicsWorld::evalCompoundSubShapeClosest(
-    in Filter parentFilter,
-    in CompoundSubShape ch,
-    in u32 chIdx,
-    in ShapeId shapeId,
-    in VectorSingle localPt,
-    in Filter queryFilter,
-    in b8 useQueryFilter,
+    const Filter parentFilter,
+    const CompoundSubShape ch,
+    const u32 chIdx,
+    const ShapeId shapeId,
+    const VectorSingle localPt,
+    const Filter queryFilter,
+    const b8 useQueryFilter,
     mut b8 found,
     mut f32 bestDSq,
     mut VectorSingle outClosest,
@@ -145,14 +145,14 @@ void PhysicsWorld::evalCompoundSubShapeClosest(
 }
 
 b8 PhysicsWorld::closestPointLocalForShape(
-    in Shape shape,
-    in ShapeId shapeId,
-    in VectorSingle localPt,
-    in Filter queryFilter,
-    in b8 useQueryFilter,
-    in u32 currentSubShapeIdx,
-    in f32 maxDistance,
-    in f32 maxDistSq,
+    const Shape shape,
+    const ShapeId shapeId,
+    const VectorSingle localPt,
+    const Filter queryFilter,
+    const b8 useQueryFilter,
+    const u32 currentSubShapeIdx,
+    const f32 maxDistance,
+    const f32 maxDistSq,
     mut VectorSingle outClosest,
     mut VectorSingle outNormal,
     mut u32 outTriIdx,
@@ -222,13 +222,13 @@ b8 PhysicsWorld::closestPointLocalForShape(
     if(shape.type == ShapeType::Compound){
         if(shape.geometryIndex >= this.m_compoundShapes.size())
             return false;
-        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        const CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
         if(!comp.isValid())
             return false;
         b8 found = false;
         f32 bestDSq = maxDistSq;
         if(!comp.nodes.empty()){
-            in MeshBvhNode rootNode = comp.nodes[0u];
+            const MeshBvhNode rootNode = comp.nodes[0u];
             const VectorSingle rootDiff = Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
             const f32 rootDSq = LengthSq(rootDiff.xyz);
             BvhMetricSpillStack<128u> stack;
@@ -239,7 +239,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
             while(stack.pop(nodeIdx, poppedDSq)){
                 if(poppedDSq > bestDSq)
                     continue;
-                in MeshBvhNode node = comp.nodes[nodeIdx];
+                const MeshBvhNode node = comp.nodes[nodeIdx];
                 if(node.isLeaf()){
                     const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                     for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
@@ -250,8 +250,8 @@ b8 PhysicsWorld::closestPointLocalForShape(
                 else{
                     const u32 leftIdx = node.leftOrFirst();
                     const u32 rightIdx = node.rightOrCount();
-                    in MeshBvhNode leftNode = comp.nodes[leftIdx];
-                    in MeshBvhNode rightNode = comp.nodes[rightIdx];
+                    const MeshBvhNode leftNode = comp.nodes[leftIdx];
+                    const MeshBvhNode rightNode = comp.nodes[rightIdx];
                     const VectorSingle diffL = Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
                     const VectorSingle diffR = Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
                     const f32 dSqL = LengthSq(diffL.xyz);
@@ -302,7 +302,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
                 }
             }
             if(chShape.type == ShapeType::Mesh && chShape.geometryIndex < this.m_meshShapes.size()){
-                in MeshShape mesh = this.m_meshShapes[chShape.geometryIndex];
+                const MeshShape mesh = this.m_meshShapes[chShape.geometryIndex];
                 if(mesh.nodes.empty() || mesh.triangles.empty())
                     return false;
                 const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
@@ -324,13 +324,13 @@ b8 PhysicsWorld::closestPointLocalForShape(
                 while(stack.pop(nodeIdx, poppedDSq)){
                     if(poppedDSq > bestDSq)
                         continue;
-                    in MeshBvhNode node = mesh.nodes[nodeIdx];
+                    const MeshBvhNode node = mesh.nodes[nodeIdx];
                     if(node.isLeaf()){
                         const u32 endTri = node.leftOrFirst() + node.rightOrCount();
                         for(u32 ti = node.leftOrFirst(); ti < endTri; ++ti){
                             if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
                                 continue;
-                            in MeshTriangle tri = mesh.triangles[ti];
+                            const MeshTriangle tri = mesh.triangles[ti];
                             const VectorSingle sv0 = VectorSingle(tri.v0, 0.0f) * totalScale;
                             const VectorSingle sv1 = VectorSingle(tri.v1, 0.0f) * totalScale;
                             const VectorSingle sv2 = VectorSingle(tri.v2, 0.0f) * totalScale;
@@ -369,7 +369,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
                 return true;
             }
             if(chShape.type == ShapeType::Chain && chShape.geometryIndex < this.m_chainShapes.size()){
-                in ChainShape ch = this.m_chainShapes[chShape.geometryIndex];
+                const ChainShape ch = this.m_chainShapes[chShape.geometryIndex];
                 if(!ch.isValid())
                     return false;
                 const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
@@ -398,7 +398,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
                     while(stack.pop(nodeIdx, poppedDSq)){
                         if(poppedDSq > bestDSq)
                             continue;
-                        in MeshBvhNode node = ch.nodes[nodeIdx];
+                        const MeshBvhNode node = ch.nodes[nodeIdx];
                         if(node.isLeaf()){
                             const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                             for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
@@ -489,19 +489,19 @@ b8 PhysicsWorld::closestPointLocalForShape(
 }
 
 ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
-    in u32 shapeIdx,
-    in VectorSingle bodyPos,
-    in VectorSingle bodyRot,
-    in VectorSingle worldPoint,
-    in f32 maxDistance,
-    in Filter queryFilter,
-    in b8 useQueryFilter
+    const u32 shapeIdx,
+    const VectorSingle bodyPos,
+    const VectorSingle bodyRot,
+    const VectorSingle worldPoint,
+    const f32 maxDistance,
+    const Filter queryFilter,
+    const b8 useQueryFilter
 )const{
     ClosestPointHit hit;
     hit.distance = maxDistance;
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return hit;
-    in Shape shape = this.m_shapes[shapeIdx];
+    const Shape shape = this.m_shapes[shapeIdx];
     VectorSingle xfPos(0.0f);
     VectorSingle xfRot(0.0f, 0.0f, 0.0f, 1.0f);
     shape.worldTransformValues(bodyPos, bodyRot, xfPos, xfRot);
@@ -533,32 +533,32 @@ ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
 }
 
 ClosestPointHit PhysicsWorld::testClosestPointShapeAt(
-    in u32 shapeIdx,
-    in VectorSingle bodyPos,
-    in VectorSingle bodyRot,
-    in VectorSingle worldPoint,
-    in f32 maxDistance
+    const u32 shapeIdx,
+    const VectorSingle bodyPos,
+    const VectorSingle bodyRot,
+    const VectorSingle worldPoint,
+    const f32 maxDistance
 )const{
     return this.testClosestPointShapeAtFiltered(shapeIdx, bodyPos, bodyRot, worldPoint, maxDistance, Filter(), false);
 }
 
 b8 PhysicsWorld::evalClosestPointCandidate(
-    in u32 shapeIdx,
-    in VectorSingle worldPoint,
-    in Filter filterRef,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter,
+    const u32 shapeIdx,
+    const VectorSingle worldPoint,
+    const Filter filterRef,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter,
     mut ClosestPointHit best
 )const{
     if(!this.passesQueryShapeFilter(shapeIdx, filterRef, ignoreBodyId, ignoreShapeId, hitSensors, useCustomFilter, queryFilter))
         return true;
 
-    in Shape shape = this.m_shapes[shapeIdx];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D bodyXf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeIdx];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D bodyXf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     const ClosestPointHit cand = this.testClosestPointShapeAtFiltered(shapeIdx, VectorSingle(bodyXf.position), VectorSingle(bodyXf.rotation), worldPoint, best.distance, filterRef, true);
     if(cand.hit && (!best.hit || cand.distance < best.distance))
         best = cand;
@@ -566,14 +566,14 @@ b8 PhysicsWorld::evalClosestPointCandidate(
 }
 
 ClosestPointHit PhysicsWorld::closestPointImpl(
-    in VectorSingle worldPoint,
-    in f32 maxDistance,
-    in Filter filter,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter
+    const VectorSingle worldPoint,
+    const f32 maxDistance,
+    const Filter filter,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter
 )const{
     ClosestPointHit best;
     if(!IsValidPositionVec3(worldPoint) || !IsFinite(VectorSingle(maxDistance)) || maxDistance < 0.0f)
@@ -588,7 +588,7 @@ ClosestPointHit PhysicsWorld::closestPointImpl(
     u8 reqNodeFlags = s_TreeNodeHasNonSensor;
     if(hitSensors)
         reqNodeFlags = 0u;
-    in Filter filterRef = filter;
+    const borrow Filter filterRef = filter;
     for(usize t = 0u; t < s_TreeCount; ++t){
         this.m_broadPhase.trees[t].closestPointFiltered(
             worldPoint,
@@ -596,7 +596,7 @@ ClosestPointHit PhysicsWorld::closestPointImpl(
             queryMask,
             queryLayerMask,
             reqNodeFlags,
-            lambda[in this, in t, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut best](in u32 proxyId, in u32 shapeIdx) -> f32{
+            lambda[const this, const t, const worldPoint, const filterRef, const hitSensors, const ignoreBodyId, const ignoreShapeId, const useCustomFilter, const queryFilter, mut best](const u32 proxyId, const u32 shapeIdx) -> f32{
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                     return best.distance;
                 this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
@@ -613,14 +613,14 @@ ClosestPointHit PhysicsWorld::closestPointImpl(
             queryMask,
             queryLayerMask,
             reqNodeFlags,
-            lambda[in this, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut best](in u32 shapeIdx) -> b8{
+            lambda[const this, const worldPoint, const filterRef, const hitSensors, const ignoreBodyId, const ignoreShapeId, const useCustomFilter, const queryFilter, mut best](const u32 shapeIdx) -> b8{
                 return this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
             });
     }
     return best;
 }
 
-b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeId, in Filter queryFilter, in b8 useQueryFilter, in u32 currentSubShapeIdx, in VectorSingle localPt)const{
+b8 PhysicsWorld::testLocalPointInShapeInternal(const Shape shape, const ShapeId shapeId, const Filter queryFilter, const b8 useQueryFilter, const u32 currentSubShapeIdx, const VectorSingle localPt)const{
     if(shape.type == ShapeType::Sphere){
         const SphereShape sphere = shape.sphereShape();
         const VectorSingle d(localPt - sphere.center(), 0.0f);
@@ -674,7 +674,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
     if(shape.type == ShapeType::Chain){
         if(shape.geometryIndex >= this.m_chainShapes.size())
             return false;
-        in ChainShape chain = this.m_chainShapes[shape.geometryIndex];
+        const ChainShape chain = this.m_chainShapes[shape.geometryIndex];
         if(!chain.isValid())
             return false;
         VectorSingle cp(0.0f);
@@ -689,20 +689,20 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
     if(shape.type == ShapeType::Sdf){
         if(shape.geometryIndex >= this.m_sdfShapes.size())
             return false;
-        in SdfShape sdf = this.m_sdfShapes[shape.geometryIndex];
+        const SdfShape sdf = this.m_sdfShapes[shape.geometryIndex];
         return sdf.isValid() && sdf.sampleEffectiveDistance(localPt) <= 1.0e-5f;
     }
     if(shape.type == ShapeType::Compound){
         if(shape.geometryIndex >= this.m_compoundShapes.size())
             return false;
-        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        const CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
         if(!comp.isValid() || comp.nodes.empty())
             return false;
         BvhSpillStack<u32, 128u> stack;
         stack.push(0u);
         u32 nodeIdx = 0u;
         while(stack.pop(nodeIdx)){
-            in MeshBvhNode node = comp.nodes[nodeIdx];
+            const MeshBvhNode node = comp.nodes[nodeIdx];
             if(!AabbContainsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localPt, localPt))
                 continue;
             if(node.isLeaf()){
@@ -711,7 +711,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
                     const u32 chIdx = comp.bvhChildOrder[oi];
                     if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
                         continue;
-                    in CompoundSubShape ch = comp.children[chIdx];
+                    const CompoundSubShape ch = comp.children[chIdx];
                     Shape chShape;
                     if(!this.prepareCompoundQueryChild(ch, shape.filter, queryFilter, useQueryFilter, chShape))
                         continue;
@@ -740,7 +740,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
     if(shape.type == ShapeType::Mesh){
         if(shape.geometryIndex >= this.m_meshShapes.size())
             return false;
-        in MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
+        const MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
         if(mesh.nodes.empty() || mesh.triangles.empty())
             return false;
         const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
@@ -752,7 +752,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
         stack.push(0u);
         u32 nodeIdx = 0u;
         while(stack.pop(nodeIdx)){
-            in MeshBvhNode node = mesh.nodes[nodeIdx];
+            const MeshBvhNode node = mesh.nodes[nodeIdx];
             if(!AabbContainsValues(VectorSingle(node.aabbMinLeft, 0.0f) - rVec, VectorSingle(node.aabbMaxRight, 0.0f) + rVec, localPt, localPt))
                 continue;
             if(node.isLeaf()){
@@ -760,7 +760,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
                 for(u32 ti = node.leftOrFirst(); ti < endTri; ++ti){
                     if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
                         continue;
-                    in MeshTriangle tri = mesh.triangles[ti];
+                    const MeshTriangle tri = mesh.triangles[ti];
                     const VectorSingle cp = ClosestPointOnTriangleLocal(localPt, VectorSingle(tri.v0, 0.0f), VectorSingle(tri.v1, 0.0f), VectorSingle(tri.v2, 0.0f));
                     if(LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= rSq)
                         return true;
@@ -777,7 +777,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
     }
 
     if(shape.type == ShapeType::Hull){
-        in HullShape hull = this.m_hullShapes[shape.geometryIndex];
+        const HullShape hull = this.m_hullShapes[shape.geometryIndex];
         const f32 r = hull.radius();
         if(hull.isBox()){
             const VectorSingle q = SafeNormalizeQuat(VectorSingle(hull.boxRotation));
@@ -790,7 +790,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
         if(!hull.facePlanes.empty()){
             f32 maxSigned = -s_MaxF32;
             for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-                in Plane3D plane = hull.facePlanes[fi];
+                const Plane3D plane = hull.facePlanes[fi];
                 const f32 sd = Dot(VectorSingle(plane.normalOffset, 0.0f).xyz, localPt.xyz) - plane.normalOffset.w;
                 if(sd > maxSigned)
                     maxSigned = sd;
@@ -857,12 +857,12 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
     return dist.distance() <= targetProxy.radius + 1.0e-5f;
 }
 
-b8 PhysicsWorld::testPoint(in ShapeId shapeId, in VectorSingle worldPoint)const{
+b8 PhysicsWorld::testPoint(const ShapeId shapeId, const VectorSingle worldPoint)const{
     if(!this.isValidShape(shapeId) || !IsValidPositionVec3(worldPoint))
         return false;
-    in Shape shape = this.m_shapes[shapeId.index];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeId.index];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     return this.testPointInShapeWithId(shape, shapeId, VectorSingle(xf.position), VectorSingle(xf.rotation), worldPoint, Filter(), false);
 }
 

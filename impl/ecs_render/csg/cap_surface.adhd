@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface NwbCsgCapSurface(in u32 csgContextHeapSlot, in NwbCsgIntervalCapPixel cap, in NwbCsgReceiverRange receiver, in VectorSingle incidentDirection){
+NwbMeshSurface NwbCsgCapSurface(const u32 csgContextHeapSlot, const NwbCsgIntervalCapPixel cap, const NwbCsgReceiverRange receiver, const VectorSingle incidentDirection){
     NwbShadowHit hit;
     hit.meshInstanceIndex = receiver.materialContext.z;
     hit.surfaceDispatchId = receiver.materialContext.x;

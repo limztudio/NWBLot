@@ -30,7 +30,7 @@ class CameraProjection{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CameraProjection MakeCameraProjection(in VectorSingle projectionParams, in VectorSingle meta){
+CameraProjection MakeCameraProjection(const VectorSingle projectionParams, const VectorSingle meta){
     CameraProjection projection;
     projection.projectionParams = f32x4(projectionParams);
     projection.aspectRatio = meta.x;
@@ -50,7 +50,7 @@ CameraProjection MakeFallbackCameraProjection(){
     return projection;
 }
 
-Expected<f32> TryComputeCameraTanHalfVerticalFov(in f32 verticalFovRadians){
+Expected<f32> TryComputeCameraTanHalfVerticalFov(const f32 verticalFovRadians){
     if(!IsFinite(VectorSingle(verticalFovRadians)) || !(verticalFovRadians > 0.0f) || !(verticalFovRadians < s_Pi))
         return MakeUnexpected(Failure());
 
@@ -70,12 +70,12 @@ Expected<f32> TryComputeCameraTanHalfVerticalFov(in f32 verticalFovRadians){
     return tanHalfFov;
 }
 
-b8 CameraClipRangeValid(in f32 nearPlane, in f32 farPlane){
+b8 CameraClipRangeValid(const f32 nearPlane, const f32 farPlane){
     const VectorSingle clipPlanes(nearPlane, farPlane, nearPlane, farPlane);
     return IsFinite(clipPlanes.xy) && nearPlane > 0.0f && nearPlane < farPlane;
 }
 
-f32 ResolveCameraAspectRatio(in f32 cameraAspectRatio, in f32 fallbackAspectRatio){
+f32 ResolveCameraAspectRatio(const f32 cameraAspectRatio, const f32 fallbackAspectRatio){
     f32 resolvedFallback = 1.0f;
     if(IsFinite(VectorSingle(fallbackAspectRatio)) && fallbackAspectRatio > 0.0f)
         resolvedFallback = fallbackAspectRatio;
@@ -85,11 +85,11 @@ f32 ResolveCameraAspectRatio(in f32 cameraAspectRatio, in f32 fallbackAspectRati
 }
 
 b8 CameraProjectionValuesValid(
-    in VectorSingle projectionParams,
-    in f32 aspectRatio,
-    in f32 tanHalfVerticalFov,
-    in f32 nearPlane,
-    in f32 farPlane
+    const VectorSingle projectionParams,
+    const f32 aspectRatio,
+    const f32 tanHalfVerticalFov,
+    const f32 nearPlane,
+    const f32 farPlane
 ){
     const VectorSingle aspectAndTan(aspectRatio, tanHalfVerticalFov, aspectRatio, tanHalfVerticalFov);
     return
@@ -106,11 +106,11 @@ b8 CameraProjectionValuesValid(
 }
 
 Expected<CameraProjection> TryBuildCameraProjection(
-    in f32 verticalFovRadians,
-    in f32 nearPlane,
-    in f32 farPlane,
-    in f32 cameraAspectRatio,
-    in f32 fallbackAspectRatio
+    const f32 verticalFovRadians,
+    const f32 nearPlane,
+    const f32 farPlane,
+    const f32 cameraAspectRatio,
+    const f32 fallbackAspectRatio
 ){
     const Expected<f32> tanHalfFov = TryComputeCameraTanHalfVerticalFov(verticalFovRadians);
     if(!tanHalfFov.has_value() || !CameraClipRangeValid(nearPlane, farPlane))
@@ -128,7 +128,7 @@ Expected<CameraProjection> TryBuildCameraProjection(
     return MakeCameraProjection(projectionParams, VectorSingle(aspectRatio, tanHalf, nearPlane, farPlane));
 }
 
-CameraProjection StoreDefaultCameraProjection(in f32 fallbackAspectRatio){
+CameraProjection StoreDefaultCameraProjection(const f32 fallbackAspectRatio){
     const Expected<CameraProjection> defaultProjection = TryBuildCameraProjection(
         s_CameraVerticalFovRadians,
         s_CameraNearPlane,
@@ -142,7 +142,7 @@ CameraProjection StoreDefaultCameraProjection(in f32 fallbackAspectRatio){
     return MakeFallbackCameraProjection();
 }
 
-b8 IsValidCameraTransformVectors(in VectorSingle position, in VectorSingle rotation, in VectorSingle scale){
+b8 IsValidCameraTransformVectors(const VectorSingle position, const VectorSingle rotation, const VectorSingle scale){
     if(!IsFinite(position.xyz) || !IsFinite(rotation) || !IsFinite(scale.xyz))
         return false;
 
@@ -151,9 +151,9 @@ b8 IsValidCameraTransformVectors(in VectorSingle position, in VectorSingle rotat
 }
 
 b8 IsValidSceneCameraViewProjection(
-    in EntityID entity,
-    in b8 hasComponents,
-    in CameraProjection projection
+    const EntityID entity,
+    const b8 hasComponents,
+    const CameraProjection projection
 ){
     return
         entity.valid()

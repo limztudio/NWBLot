@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-String FormatFbxJointBaseName(in StringView rawName, in usize fallbackIndex){
+String FormatFbxJointBaseName(const StringView rawName, const usize fallbackIndex){
     String out;
     if(!rawName.empty()){
         out.assign(rawName);
@@ -21,15 +21,15 @@ String FormatFbxJointBaseName(in StringView rawName, in usize fallbackIndex){
     return out;
 }
 
-b8 IsUsedFbxJointName(in Span<String> usedNames, in StringView candidate){
-    for(in String used : usedNames){
+b8 IsUsedFbxJointName(const Span<String> usedNames, const StringView candidate){
+    for(const String used : usedNames){
         if(cast<StringView>(used) == candidate)
             return true;
     }
     return false;
 }
 
-String MakeUniqueFbxJointName(in StringView baseName, in Span<String> usedNames){
+String MakeUniqueFbxJointName(const StringView baseName, const Span<String> usedNames){
     String name;
     name.reserve(baseName.size() + s_UniqueNameSuffixReserve);
     name.assign(baseName);
@@ -44,10 +44,10 @@ String MakeUniqueFbxJointName(in StringView baseName, in Span<String> usedNames)
 }
 
 void AppendJointMatrixRowsText(
-    in Vec4 row0,
-    in Vec4 row1,
-    in Vec4 row2,
-    in StringView indent,
+    const Vec4 row0,
+    const Vec4 row1,
+    const Vec4 row2,
+    const StringView indent,
     mut String out
 ){
     out.append(s_ListOpenText);
@@ -58,12 +58,12 @@ void AppendJointMatrixRowsText(
 }
 
 void AppendSkeletonJointEntryText(
-    in StringView jointName,
-    in b8 hasParent,
-    in StringView parentName,
-    in Vec4 row0,
-    in Vec4 row1,
-    in Vec4 row2,
+    const StringView jointName,
+    const b8 hasParent,
+    const StringView parentName,
+    const Vec4 row0,
+    const Vec4 row1,
+    const Vec4 row2,
     mut String out
 ){
     out.append("    {\n");
@@ -82,11 +82,11 @@ void AppendSkeletonJointEntryText(
 }
 
 void AppendSkinAssetHeaderAndInfluencesText(
-    in StringView variableName,
-    in StringView meshName,
-    in StringView skeletonName,
-    in Span<MeshSkinInfluence> influences,
-    in b8 quoteReferences,
+    const StringView variableName,
+    const StringView meshName,
+    const StringView skeletonName,
+    const Span<MeshSkinInfluence> influences,
+    const b8 quoteReferences,
     mut String out
 ){
     out.append(variableName);
@@ -100,7 +100,7 @@ void AppendSkinAssetHeaderAndInfluencesText(
 
     out.append(variableName);
     out.append(".influences = [\n");
-    for(in MeshSkinInfluence influence : influences){
+    for(const MeshSkinInfluence influence : influences){
         out.append("    { \"joints\": ");
         AppendMeshTuple<u16>(influence.joint, out);
         out.append(", \"weights\": ");

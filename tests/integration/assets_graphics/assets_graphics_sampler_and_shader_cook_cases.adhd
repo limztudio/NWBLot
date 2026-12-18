@@ -27,17 +27,17 @@ const StringView s_ShaderMainCase = "MainCase_fragment";
 const StringView s_StandalonePipelineFragmentEntry = "NwbStandalonePixelPipeline_fragment";
 
 
-b8 WriteStandaloneShaderProbe(in GraphicsTestPath assetRoot){
+b8 WriteStandaloneShaderProbe(const GraphicsTestPath assetRoot){
     return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd"), s_StandaloneShaderProbeSource);
 }
 
-b8 WriteBomCompilerProbe(in GraphicsTestPath assetRoot){
+b8 WriteBomCompilerProbe(const GraphicsTestPath assetRoot){
     if(!WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, s_CompilerProbeIncludeFilename), s_BomCompilerProbeIncludeSource))
         return false;
     return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.adhd"), s_BomCompilerProbeSource);
 }
 
-b8 WriteExactEntryPointShaderProbe(in GraphicsTestPath assetRoot){
+b8 WriteExactEntryPointShaderProbe(const GraphicsTestPath assetRoot){
     return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "exact_entry_point_ps.adhd"), s_ExactEntryPointShaderProbeSource);
 }
 
@@ -60,7 +60,7 @@ void VerifyAssetsGraphics_SamplerCodecRejectsUnsupportedReductionAndFixedBorderC
     const AssetByteBuffer validBinary(binary);
 
     const Array<SamplerReductionType, 2u> reductions(SamplerReductionType::Minimum, SamplerReductionType::Maximum);
-    for(in SamplerReductionType reduction : reductions){
+    for(const SamplerReductionType reduction : reductions){
         binary = validBinary;
         const u32 reductionValue = cast<u32>(reduction);
         ASSERT_TRUE(OverwriteU32InAssetBytes(offset_of<SamplerBinaryHeader>(reductionType), reductionValue, binary));
@@ -77,7 +77,7 @@ void VerifyAssetsGraphics_SamplerCodecRejectsUnsupportedReductionAndFixedBorderC
         offset_of<SamplerBinaryHeader>(borderColorB),
         offset_of<SamplerBinaryHeader>(borderColorA)
     );
-    for(in usize borderOffset : offsets){
+    for(const usize borderOffset : offsets){
         binary = validBinary;
         const f32 nonblack = 1.0f;
         ASSERT_TRUE(OverwriteU32InAssetBytes(borderOffset, BitCast<u32>(nonblack), binary));
@@ -178,9 +178,9 @@ void VerifyAssetsGraphics_SamplerCodecRejectsWideEnumAliasesBeforeNarrowingAndPr
         offset_of<SamplerBinaryHeader>(addressW),
         offset_of<SamplerBinaryHeader>(reductionType)
     );
-    for(in usize offset : offsets){
+    for(const usize offset : offsets){
         const Array<u32, 2u> rawValues(0x100u, 0x101u);
-        for(in u32 rawValue : rawValues){
+        for(const u32 rawValue : rawValues){
             const ScopedTestTrace valueTrace(rawValue);
             const ScopedTestTrace offsetTrace(offset);
             AssetByteBuffer malformed(binary);
@@ -208,7 +208,7 @@ void VerifyAssetsGraphics_SamplerCookerRequiresTheAssetField(){
     EXPECT_TRUE(SawCapturedError(logger, "missing asset declaration 'asset'"));
 }
 
-u32 PackSpirvAsciiWord(in u8 a, in u8 b, in u8 c, in u8 d){
+u32 PackSpirvAsciiWord(const u8 a, const u8 b, const u8 c, const u8 d){
     return cast<u32>(a) | (cast<u32>(b) << 8u) | (cast<u32>(c) << 16u) | (cast<u32>(d) << 24u);
 }
 
@@ -220,7 +220,7 @@ void VerifyAssetsGraphics_SamplerCookerRejectsFixedBorderColorAndUnsupportedRedu
     unsupportedAssignments.push_back("asset.reduction = \"maximum\";\n");
 
     const StringView reductionAssignment = "asset.reduction = \"standard\";\n";
-    for(in StringView assignment : unsupportedAssignments){
+    for(const StringView assignment : unsupportedAssignments){
         const ScopedTestTrace trace(assignment);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -493,7 +493,7 @@ void VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnk
     words[5u] = (5u << 16u) | 15u;
     words[7u] = 1u;
     words[8u] = PackSpirvAsciiWord(109u, 97u, 105u, 110u);
-    for(in SpirvModelStageCase model : models){
+    for(const SpirvModelStageCase model : models){
         const ScopedTestTrace trace(model.model);
         words[6u] = model.model;
         const Expected<StringView, SpirvLookupError> entry = ResolveSpirvEntryPointName(words, s_ShaderEntryMain, model.stage);
@@ -523,7 +523,7 @@ void VerifyAssetsGraphics_SpirvEntryPointViewsRebindCopiedWordsAndRejectMalforme
     StringView copiedEntryPoint = "";
     {
         Vector<u32> sourceWords;
-        for(in u32 word : words)
+        for(const u32 word : words)
             sourceWords.push_back(word);
         const auto original = ResolveSpirvEntryPointName(Span<u32>(sourceWords), requestedName, ShaderTypeMask::Pixel);
         ASSERT_TRUE(original.has_value());
@@ -540,7 +540,7 @@ void VerifyAssetsGraphics_SpirvEntryPointViewsRebindCopiedWordsAndRejectMalforme
     EXPECT_EQ(wordBytes[8u * size_of<u32>() + copiedEntryPoint.size()], 0u);
     Vector<u8> unalignedBytes;
     unalignedBytes.push_back(0u);
-    for(in u8 byte : wordBytes)
+    for(const u8 byte : wordBytes)
         unalignedBytes.push_back(byte);
     const Span<u8> unaligned = Span<u8>(unalignedBytes).subspan(1u);
     const auto byteEntry = ResolveSpirvEntryPointName(TestByteView(unaligned, unaligned.size(), true), requestedName, ShaderTypeMask::Pixel);
@@ -669,7 +669,7 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
     EXPECT_EQ(StringView(compute.entryPoint()), StringView(cookedCompute.entryPoint()));
     {
         Vector<u8> carrier;
-        for(in u8 byte : cookedPixel.bytecode())
+        for(const u8 byte : cookedPixel.bytecode())
             carrier.push_back(byte);
         const usize payloadOffset = carrier.size() + size_of<u32>();
         const usize payloadWords = (pixelBinary.size() + 3u) / 4u;
@@ -677,7 +677,7 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
         const u32 instruction = (cast<u32>(payloadWords + 1u) << 16u) | 7u;
         for(u32 shift = 0u; shift < 32u; shift += 8u)
             carrier.push_back(cast<u8>(instruction >> shift));
-        for(in u8 byte : pixelBinary)
+        for(const u8 byte : pixelBinary)
             carrier.push_back(byte);
         carrier.resize(payloadOffset + payloadWords * size_of<u32>(), 0u);
         AssetBytes outerPayload(testArena.arena);
@@ -696,13 +696,13 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
     {
         HeapStorage otherArena;
         TestValueSlot<PixelShader> reboundSlot;
-        in PixelShader rebound = reboundSlot.constructIn(otherArena, pixel);
+        const PixelShader rebound = reboundSlot.constructIn(otherArena, pixel);
         EXPECT_EQ(rebound.entryPoint(), pixel.entryPoint());
         EXPECT_NE(TestDataAddress(rebound.bytecode()), TestDataAddress(pixel.bytecode()));
         TestValueSlot<PixelShader> copySlot;
         mut PixelShader copied = copySlot.copy(pixel);
         TestValueSlot<PixelShader> movedSlot;
-        in PixelShader moved = movedSlot.takeIn(otherArena, copied);
+        const PixelShader moved = movedSlot.takeIn(otherArena, copied);
         EXPECT_EQ(moved.entryPoint(), pixel.entryPoint());
         if(copied.bytecode().empty())
             EXPECT_TRUE(copied.entryPoint().empty());
@@ -768,7 +768,7 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
     Array<Name, 2u> shaderNames = Array<Name, 2u>();
     shaderNames[0u] = Name(s_ProjectShadersStandalonePs);
     shaderNames[1u] = Name(s_ExactEntryPointShaderPath);
-    for(in Name shaderName : shaderNames){
+    for(const Name shaderName : shaderNames){
         const Expected<Name> virtualPathResult = FindVirtualPath(records, shaderName, s_DefaultVariant, Name(s_ShaderStagePs));
         ASSERT_TRUE(virtualPathResult.has_value());
         const Expected<PixelShaderAsset> shaderResult = LoadCookedPixelShader(testArena, outputDirectory, virtualPathResult.value(), 3u);
@@ -977,7 +977,7 @@ void VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum(){
     ASSERT_TRUE(WriteGraphicsFixtureText(nativeManual, "#pragma once\nfloat NwbNativeBoostImpl(float v){ return v + 1.0f; }\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(
         computeSource,
-        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[gpu_kernel(1, 1, 1)]\nvoid main(out GpuSpan<f32> outBuf){\n    const u32 tid = GpuIndex();\n    outBuf[tid] = NativeBoost(NwbNativeScale(cast<f32>(tid)));\n}\n"
+        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(const f32 v);\n[gpu_kernel(1, 1, 1)]\nvoid main(out GpuSpan<f32> outBuf){\n    const u32 tid = GpuIndex();\n    outBuf[tid] = NativeBoost(NwbNativeScale(cast<f32>(tid)));\n}\n"
     ));
 
     ShaderCookPathVector includeDirectories(testArena.arena);
@@ -1120,11 +1120,11 @@ void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesC
     const GraphicsTestPath gpuHelperPath = JoinGraphicsPath(shadersDir, "gpu_only_helper.adhd");
     const GraphicsTestPath colocShaderPath = JoinGraphicsPath(shadersDir, "coloc_cook_cs.adhd");
 
-    const StringView cpuHelperV1 = "u32 CpuOnlyCompute(in u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    return vals[0u] + 5u;\n}\n";
-    const StringView cpuHelperV2 = "u32 CpuOnlyCompute(in u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    vals.push_back(77u);\n    return vals[0u] + cast<u32>(vals.size()) + 123u;\n}\n";
-    const StringView gpuHelperV1 = "u32 GpuHelperValue(in u32 tid){ return tid + 1u; }\n";
-    const StringView gpuHelperV2 = "u32 GpuHelperValue(in u32 tid){ return tid + 99u; }\n";
-    const StringView shaderSource = "#include <assets/shaders/cpu_only_helper.adhd>\n#include <assets/shaders/gpu_only_helper.adhd>\n\nu32 HostCallerSummary(in u32 n){ return CpuOnlyCompute(n); }\n\n[gpu_kernel(32)]\nvoid ColocPrunedKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    outWords[tid] = GpuHelperValue(tid);\n}\n";
+    const StringView cpuHelperV1 = "u32 CpuOnlyCompute(const u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    return vals[0u] + 5u;\n}\n";
+    const StringView cpuHelperV2 = "u32 CpuOnlyCompute(const u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    vals.push_back(77u);\n    return vals[0u] + cast<u32>(vals.size()) + 123u;\n}\n";
+    const StringView gpuHelperV1 = "u32 GpuHelperValue(const u32 tid){ return tid + 1u; }\n";
+    const StringView gpuHelperV2 = "u32 GpuHelperValue(const u32 tid){ return tid + 99u; }\n";
+    const StringView shaderSource = "#include <assets/shaders/cpu_only_helper.adhd>\n#include <assets/shaders/gpu_only_helper.adhd>\n\nu32 HostCallerSummary(const u32 n){ return CpuOnlyCompute(n); }\n\n[gpu_kernel(32)]\nvoid ColocPrunedKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    outWords[tid] = GpuHelperValue(tid);\n}\n";
 
     ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV1));
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV1));
@@ -1140,7 +1140,7 @@ void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesC
     const auto sidecarEntries = RecursiveDirectoryIteratorCreate(Path(sidecarDir));
     ASSERT_TRUE(sidecarEntries.has_value());
     usize depsFileCount = 0u;
-    for(in DirectoryEntry entry : sidecarEntries.value()){
+    for(const DirectoryEntry entry : sidecarEntries.value()){
         const auto regular = entry.isRegularFile();
         if(regular.has_value() && regular.value() && entry.path().extensionView() == PlatformTextLiteral(".deps"))
             ++depsFileCount;

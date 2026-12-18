@@ -67,43 +67,43 @@ class NwbMeshletRefDecodeInfo{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 MeshletVertexCount(in UnpackedMeshletDesc meshlet){
+u32 MeshletVertexCount(const UnpackedMeshletDesc meshlet){
     return meshlet.counts & s_MeshletCountMask;
 }
 
-u32 MeshletPrimitiveCount(in UnpackedMeshletDesc meshlet){
+u32 MeshletPrimitiveCount(const UnpackedMeshletDesc meshlet){
     return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
 }
 
-u32 MeshletPositionCount(in UnpackedMeshletDesc meshlet){
+u32 MeshletPositionCount(const UnpackedMeshletDesc meshlet){
     return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
 }
 
-u32 MeshletAttributeCount(in UnpackedMeshletDesc meshlet){
+u32 MeshletAttributeCount(const UnpackedMeshletDesc meshlet){
     return meshlet.counts >> s_MeshletAttributeCountShift;
 }
 
-u32 MeshletVertexCount(in MeshletDesc meshlet){
+u32 MeshletVertexCount(const MeshletDesc meshlet){
     return meshlet.counts & s_MeshletCountMask;
 }
 
-u32 MeshletPrimitiveCount(in MeshletDesc meshlet){
+u32 MeshletPrimitiveCount(const MeshletDesc meshlet){
     return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
 }
 
-u32 MeshletPositionCount(in MeshletDesc meshlet){
+u32 MeshletPositionCount(const MeshletDesc meshlet){
     return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
 }
 
-u32 MeshletAttributeCount(in MeshletDesc meshlet){
+u32 MeshletAttributeCount(const MeshletDesc meshlet){
     return meshlet.counts >> s_MeshletAttributeCountShift;
 }
 
-u32 MeshletRefEncodingWidthValue(in u32 encoding, in u32 shift){
+u32 MeshletRefEncodingWidthValue(const u32 encoding, const u32 shift){
     return (encoding >> shift) & s_MeshletRefEncodingWidthMask;
 }
 
-u32 MeshletRefDeltaByteWidthValue(in u32 width){
+u32 MeshletRefDeltaByteWidthValue(const u32 width){
     if(width == s_MeshletRefWidthU8)
         return 1u;
     if(width == s_MeshletRefWidthU16)
@@ -111,7 +111,7 @@ u32 MeshletRefDeltaByteWidthValue(in u32 width){
     return 4u;
 }
 
-NwbMeshletRefDecodeInfo NwbMeshletBuildRefDecodeInfo(in MeshletDesc meshlet){
+NwbMeshletRefDecodeInfo NwbMeshletBuildRefDecodeInfo(const MeshletDesc meshlet){
     const u32 positionCount = MeshletPositionCount(meshlet);
     const u32 attributeCount = MeshletAttributeCount(meshlet);
 

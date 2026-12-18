@@ -16,7 +16,7 @@
 
 
 class GraphicsMerge{
-    public b8 merge(in Name name, in BinaryByteView bytes, mut BinaryUpdateContext context){
+    public b8 merge(const Name name, const BinaryByteView bytes, mut BinaryUpdateContext context){
         return MergeGatheredGraphicsAsset(name, bytes, context);
     }
 }
@@ -26,12 +26,12 @@ Path GraphicsRepoPath(){
 }
 
 b8 BuildGraphicsRootsWithShadersAndConfiguration(
-    in Path root,
-    in Path output,
-    in Span<Path> assetRoots,
-    in Span<Path> shaderSources,
-    in u32 workers,
-    in StringView configuration
+    const Path root,
+    const Path output,
+    const Span<Path> assetRoots,
+    const Span<Path> shaderSources,
+    const u32 workers,
+    const StringView configuration
 ){
     CpuTaskScheduler scheduler(workers);
     AssetBuildOptions options(scheduler);
@@ -40,7 +40,7 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
     if(!material.has_value())
         return false;
     b8 useCaseRoot = !material.value();
-    for(in Path assetRoot : assetRoots){
+    for(const Path assetRoot : assetRoots){
         const Path normalized = assetRoot.lexicallyNormal();
         if(normalized != normal && !PathHasDirectoryAncestor(normalized, normal)){
             useCaseRoot = false;
@@ -53,7 +53,7 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
         options.repoRoot = GraphicsRepoPath();
     options.assetRoots.reserve(assetRoots.size());
     ScratchStorage scratch(s_BuildScratchArena);
-    for(in Path assetRoot : assetRoots){
+    for(const Path assetRoot : assetRoots){
         const Path parent = assetRoot.lexicallyNormal().parentPath();
         StringView virtualRoot = s_ProjectVirtualRoot;
         if(CanonicalGraphicsNativeText(parent.filenameView(), s_EngineDirectory, scratch))
@@ -61,7 +61,7 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
         options.assetRoots.emplace_back(assetRoot, virtualRoot);
     }
     options.shaderSources.reserve(shaderSources.size());
-    for(in Path shaderPath : shaderSources)
+    for(const Path shaderPath : shaderSources)
         options.shaderSources.emplace_back(PathToString(shaderPath));
     options.outputDirectory = output;
     if(!options.configuration.assign(configuration) || !options.assetType.assign(s_GraphicsDirectory))
@@ -69,15 +69,15 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
     return BuildAssets(options);
 }
 
-b8 BuildGraphicsRootsWithShaders(in Path root, in Path output, in Span<Path> assetRoots, in Span<Path> shaderSources, in u32 workers){
+b8 BuildGraphicsRootsWithShaders(const Path root, const Path output, const Span<Path> assetRoots, const Span<Path> shaderSources, const u32 workers){
     return BuildGraphicsRootsWithShadersAndConfiguration(root, output, assetRoots, shaderSources, workers, s_TestsConfiguration);
 }
 
-b8 BuildGraphicsRoots(in Path root, in Path output, in Span<Path> assetRoots, in u32 workers){
+b8 BuildGraphicsRoots(const Path root, const Path output, const Span<Path> assetRoots, const u32 workers){
     return BuildGraphicsRootsWithShaders(root, output, assetRoots, Span<Path>(), workers);
 }
 
-b8 GatherBuiltGraphicsDirectory(in Path built, in Path output, in StringView configuration){
+b8 GatherBuiltGraphicsDirectory(const Path built, const Path output, const StringView configuration){
     AssetGatherOptions options;
     options.inputs.emplace_back(PathToString(built));
     options.outputDirectory = PathToString(output);
@@ -91,12 +91,12 @@ b8 GatherBuiltGraphicsDirectory(in Path built, in Path output, in StringView con
 }
 
 b8 CookGraphicsRootsWithShadersAndConfiguration(
-    in Path root,
-    in Path output,
-    in Span<Path> assetRoots,
-    in Span<Path> shaderSources,
-    in u32 workers,
-    in StringView configuration
+    const Path root,
+    const Path output,
+    const Span<Path> assetRoots,
+    const Span<Path> shaderSources,
+    const u32 workers,
+    const StringView configuration
 ){
     String builtDirName("built_");
     builtDirName.append(configuration);
@@ -106,14 +106,14 @@ b8 CookGraphicsRootsWithShadersAndConfiguration(
     return GatherBuiltGraphicsDirectory(built, output, configuration);
 }
 
-b8 CookGraphicsRootsWithShaders(in Path root, in Path output, in Span<Path> assetRoots, in Span<Path> shaderSources, in u32 workers){
+b8 CookGraphicsRootsWithShaders(const Path root, const Path output, const Span<Path> assetRoots, const Span<Path> shaderSources, const u32 workers){
     const Path built = root / "built";
     if(!BuildGraphicsRootsWithShaders(root, built, assetRoots, shaderSources, workers))
         return false;
     return GatherBuiltGraphicsDirectory(built, output, s_TestsConfiguration);
 }
 
-b8 CookGraphicsRoots(in Path root, in Path output, in Span<Path> assetRoots, in u32 workers){
+b8 CookGraphicsRoots(const Path root, const Path output, const Span<Path> assetRoots, const u32 workers){
     return CookGraphicsRootsWithShaders(root, output, assetRoots, Span<Path>(), workers);
 }
 

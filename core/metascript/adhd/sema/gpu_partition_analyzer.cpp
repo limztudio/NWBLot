@@ -2754,8 +2754,11 @@ private:
             return false;
         }
         case StmtKind::VarDecl:
-            if(stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None)
-                return true;
+            if(stmt.varType){
+                const ParamPassingMode::Enum localMode = m_symbols.resolveRefMode(stmt.varType);
+                if(localMode == ParamPassingMode::Mut || (localMode == ParamPassingMode::Const && stmt.isExplicitBorrow))
+                    return true;
+            }
             break;
         case StmtKind::ForRange:
             break;
@@ -4285,12 +4288,12 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
 
     if(handleKind != GpuHandleKind::None){
         const b8 writable = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind);
-        if(writable && mode != ParamPassingMode::In && mode != ParamPassingMode::Mut && mode != ParamPassingMode::Out){
-            outError = "writable GPU handle parameter must specify 'in', 'mut', or 'out'";
+        if(writable && mode != ParamPassingMode::Const && mode != ParamPassingMode::Mut && mode != ParamPassingMode::Out){
+            outError = "writable GPU handle parameter must specify 'const', 'mut', or 'out'";
             return false;
         }
-        if(!writable && mode != ParamPassingMode::In){
-            outError = "read-only GPU handle parameter must use 'in'";
+        if(!writable && mode != ParamPassingMode::Const){
+            outError = "read-only GPU handle parameter must use 'const'";
             return false;
         }
         return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(outError, effective, handleKind, symbols);
@@ -4300,8 +4303,8 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
         outError = "GPU value parameters cannot use 'out'; write outputs to a 'mut' or 'out' GPU handle";
         return false;
     }
-    if(mode != ParamPassingMode::In && !((mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out) && ContainsGpuHandleField(effective, symbols, true))){
-        outError = "scalar/value parameters to GPU kernels must use 'in'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields";
+    if(mode != ParamPassingMode::Const && !((mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out) && ContainsGpuHandleField(effective, symbols, true))){
+        outError = "scalar/value parameters to GPU kernels must use 'const'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields";
         return false;
     }
     return IsGpuPushConstantPassableType(outError, effective, symbols, 0u);
@@ -4341,12 +4344,12 @@ b8 GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(
     }
     if((effStage == "closesthit" || effStage == "anyhit")
         && (baseName == "BuiltInTriangleIntersectionAttributes"
-            || (paramIndex == 1u && param.mode == ParamPassingMode::In && !BuiltinTypeSemantics::IsGpuHandleType(baseName) && symbols.findClass(baseName) != nullptr)))
+            || (paramIndex == 1u && param.mode == ParamPassingMode::Const && !BuiltinTypeSemantics::IsGpuHandleType(baseName) && symbols.findClass(baseName) != nullptr)))
     {
         return true;
     }
 
-    if(paramIndex == 0u && param.mode == ParamPassingMode::In
+    if(paramIndex == 0u && param.mode == ParamPassingMode::Const
         && !BuiltinTypeSemantics::IsGpuHandleType(baseName)
         && !ContainsGpuHandleField(effective, symbols, true)){
         const ClassDecl* paramCls = symbols.findClass(baseName);
@@ -4479,7 +4482,7 @@ const ClassDecl* GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(const Cla
             }
         }
     }
-    if(!vsMethod || vsMethod->params.empty() || vsMethod->params[0].mode != ParamPassingMode::In
+    if(!vsMethod || vsMethod->params.empty() || vsMethod->params[0].mode != ParamPassingMode::Const
         || !vsMethod->params[0].shaderSemantic.empty() || !vsMethod->params[0].type
         || !IsGpuPipelineStageIoParam(*vsOwner, *vsMethod, 0u, vsMethod->params[0], symbols)){
         return nullptr;
@@ -5294,7 +5297,7 @@ b8 GpuPartitionAnalyzer::GpuHelperReturnsMutable(
             }
             if(const Stmt* d = e.resolvedLocalDecl){
                 if(d->kind == StmtKind::ForRange || d->kind == StmtKind::ParallelForRange)
-                    return d->rangeMode != ParamPassingMode::In;
+                    return d->rangeMode != ParamPassingMode::Const;
                 return !d->isConst;
             }
             if(symbols.findGlobalConstant(e.text) != nullptr)
@@ -5621,7 +5624,7 @@ struct CpuRunnerAnalysisState{
         const TypeRef* unwrapped = symbols.unwrapTypeAlias(resolvedPType);
         const TypeRef& effective = unwrapped ? *unwrapped : *resolvedPType;
         if(effective.isFuncType){
-            if(p.mode != ParamPassingMode::In)
+            if(p.mode != ParamPassingMode::Const)
                 return false;
             if(effective.funcReturnType && ContainsGpuHandleTypeRecursive(effective.funcReturnType, symbols))
                 return false;
@@ -5639,7 +5642,7 @@ struct CpuRunnerAnalysisState{
             if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
                 && !effective.templateArgs.empty() && effective.templateArgs[0].type
                 && GpuPartitionAnalyzer::ContainsGpuHandleField(*effective.templateArgs[0].type, symbols, false)){
-                if(BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk) && p.mode != ParamPassingMode::In)
+                if(BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk) && p.mode != ParamPassingMode::Const)
                     return false;
                 if(!GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(*effective.templateArgs[0].type, symbols))
                     return false;

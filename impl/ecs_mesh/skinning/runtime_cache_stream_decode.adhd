@@ -8,9 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<MeshletRefTotalCounts> TrySumRuntimeMeshletRefCounts(in Span<MeshletDesc> meshlets){
+Expected<MeshletRefTotalCounts> TrySumRuntimeMeshletRefCounts(const Span<MeshletDesc> meshlets){
     MeshletRefTotalCounts counts;
-    for(in MeshletDesc meshlet : meshlets){
+    for(const MeshletDesc meshlet : meshlets){
         counts.positionRefCount += cast<usize>(MeshletPositionCount(meshlet));
         counts.attributeRefCount += cast<usize>(MeshletAttributeCount(meshlet));
     }
@@ -20,12 +20,12 @@ Expected<MeshletRefTotalCounts> TrySumRuntimeMeshletRefCounts(in Span<MeshletDes
 }
 
 Expected<MeshletPositionStreamRef> TryDecodeSourceMeshletPositionRef(
-    in Span<u8> positionRefDeltas,
-    in MeshletDesc sourceMeshlet,
-    in usize meshletIndex,
-    in u32 localPositionIndex,
-    in usize positionCount,
-    in usize skinCount
+    const Span<u8> positionRefDeltas,
+    const MeshletDesc sourceMeshlet,
+    const usize meshletIndex,
+    const u32 localPositionIndex,
+    const usize positionCount,
+    const usize skinCount
 ){
     const Expected<MeshletPositionStreamRef> sourceRef = TryDecodeMeshletPositionRef(positionRefDeltas, sourceMeshlet, localPositionIndex, false);
     if(
@@ -40,14 +40,14 @@ Expected<MeshletPositionStreamRef> TryDecodeSourceMeshletPositionRef(
 }
 
 Expected<MeshletAttributeStreamRef> TryDecodeSourceMeshletAttributeRef(
-    in Span<u8> attributeRefDeltas,
-    in MeshletDesc sourceMeshlet,
-    in usize meshletIndex,
-    in u32 localAttributeIndex,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount
+    const Span<u8> attributeRefDeltas,
+    const MeshletDesc sourceMeshlet,
+    const usize meshletIndex,
+    const u32 localAttributeIndex,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount
 ){
     const Expected<MeshletAttributeStreamRef> sourceRef = TryDecodeMeshletAttributeRef(attributeRefDeltas, sourceMeshlet, localAttributeIndex);
     if(
@@ -60,14 +60,14 @@ Expected<MeshletAttributeStreamRef> TryDecodeSourceMeshletAttributeRef(
     return sourceRef.value();
 }
 
-MeshletPositionStreamRef MakeRuntimeMeshletPositionStreamRef(in MeshletPositionStreamRef sourceRef, in usize runtimePositionIndex){
+MeshletPositionStreamRef MakeRuntimeMeshletPositionStreamRef(const MeshletPositionStreamRef sourceRef, const usize runtimePositionIndex){
     MeshletPositionStreamRef runtimeRef = sourceRef;
     runtimeRef.position = cast<u32>(runtimePositionIndex);
     runtimeRef.skin = sourceRef.position;
     return runtimeRef;
 }
 
-MeshletAttributeStreamRef MakeRuntimeMeshletAttributeStreamRef(in MeshletAttributeStreamRef sourceRef, in usize runtimeAttributeIndex){
+MeshletAttributeStreamRef MakeRuntimeMeshletAttributeStreamRef(const MeshletAttributeStreamRef sourceRef, const usize runtimeAttributeIndex){
     MeshletAttributeStreamRef runtimeRef = sourceRef;
     runtimeRef.normal = cast<u32>(runtimeAttributeIndex);
     runtimeRef.tangent = cast<u32>(runtimeAttributeIndex);
@@ -75,15 +75,15 @@ MeshletAttributeStreamRef MakeRuntimeMeshletAttributeStreamRef(in MeshletAttribu
 }
 
 b8 TryDecodeRuntimeZippedMeshletStreams(
-    in Span<MeshletDesc> sourceMeshlets,
-    in Span<u8> sourcePositionRefDeltas,
-    in Span<u8> sourceAttributeRefDeltas,
-    in Span<f32x3u> sourcePositions,
-    in Span<f16x4u> sourceNormals,
-    in Span<f16x4u> sourceTangents,
-    in usize sourceUv0Count,
-    in usize sourceColorCount,
-    in usize skinStreamCount,
+    const Span<MeshletDesc> sourceMeshlets,
+    const Span<u8> sourcePositionRefDeltas,
+    const Span<u8> sourceAttributeRefDeltas,
+    const Span<f32x3u> sourcePositions,
+    const Span<f16x4u> sourceNormals,
+    const Span<f16x4u> sourceTangents,
+    const usize sourceUv0Count,
+    const usize sourceColorCount,
+    const usize skinStreamCount,
     mut Vector<f32x3u> outRestPositions,
     mut Vector<f16x4u> outRestNormals,
     mut Vector<f16x4u> outRestTangents,
@@ -163,14 +163,14 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
     return true;
 }
 
-Expected<NwbRuntimeMeshBounds> TryBuildRuntimeMeshLocalBounds(in Name sourceName, in Span<f32x3u> restPositions){
+Expected<NwbRuntimeMeshBounds> TryBuildRuntimeMeshLocalBounds(const Name sourceName, const Span<f32x3u> restPositions){
     if(restPositions.empty()){
         error("MeshSkinningRuntimeCache: skinning source '{}' has no positions for runtime bounds", sourceName.resolvedText());
         return MakeUnexpected(Failure());
     }
     VectorSingle minBounds(f32.max, f32.max, f32.max, 0.0f);
     VectorSingle maxBounds(f32.min, f32.min, f32.min, 0.0f);
-    for(in f32x3u pos : restPositions){
+    for(const f32x3u pos : restPositions){
         const VectorSingle p(pos);
         if(!IsFinite(p.xyz)){
             error("MeshSkinningRuntimeCache: skinning source '{}' has invalid runtime bounds", sourceName.resolvedText());

@@ -21,7 +21,7 @@ class PreparedMeshSwBvhGraphResources{
 
 type PreparedMeshSwBvhGraphResourceVector = Vector<PreparedMeshSwBvhGraphResources>;
 
-Expected<PreparedMeshSwBvhGraphResourceVector> ResolvePreparedSoftwareBvhGraphResources(in GpuTaskGraph graph, in Span<PreparedMeshSwBvhBuild> builds){
+Expected<PreparedMeshSwBvhGraphResourceVector> ResolvePreparedSoftwareBvhGraphResources(const GpuTaskGraph graph, const Span<PreparedMeshSwBvhBuild> builds){
     PreparedMeshSwBvhGraphResourceVector result;
     if(builds.empty())
         return result;
@@ -29,7 +29,7 @@ Expected<PreparedMeshSwBvhGraphResourceVector> ResolvePreparedSoftwareBvhGraphRe
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     if(!declarations.valid())
         return MakeUnexpected(Failure());
-    for(in PreparedMeshSwBvhBuild build : builds){
+    for(const PreparedMeshSwBvhBuild build : builds){
         PreparedMeshSwBvhGraphResources resources;
         resources.build = build;
         resources.position = declarations.findImportedBuffer(build.positionBuffer);

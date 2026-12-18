@@ -54,12 +54,12 @@ class NwbRefractionEntry{
 
 
 b8 NwbRefractionResolvePixel(
-    in GpuBuffer<u32> tileList,
-    in GpuBuffer<u32> tileArguments,
-    in u32 width,
-    in u32 height,
-    in u32x3u groupId,
-    in u32x3u groupThreadId,
+    const GpuBuffer<u32> tileList,
+    const GpuBuffer<u32> tileArguments,
+    const u32 width,
+    const u32 height,
+    const u32x3u groupId,
+    const u32x3u groupThreadId,
     mut u32x2u pixel
 ){
     pixel = u32x2u(0u, 0u);
@@ -83,11 +83,11 @@ b8 NwbRefractionResolvePixel(
 }
 
 VectorSingle NwbRefractionReconstruct(
-    in NwbMeshViewBuffer view,
-    in u32 width,
-    in u32 height,
-    in u32x2u pixel,
-    in f32 depth
+    const NwbMeshViewBuffer view,
+    const u32 width,
+    const u32 height,
+    const u32x2u pixel,
+    const f32 depth
 ){
     const f32 u = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(width);
     const f32 v = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(height);
@@ -100,10 +100,10 @@ VectorSingle NwbRefractionReconstruct(
 }
 
 b8 NwbRefractionProject(
-    in NwbMeshViewBuffer view,
-    in u32 width,
-    in u32 height,
-    in VectorSingle world,
+    const NwbMeshViewBuffer view,
+    const u32 width,
+    const u32 height,
+    const VectorSingle world,
     mut u32x2u pixel,
     mut f32 depth
 ){
@@ -131,10 +131,10 @@ b8 NwbRefractionProject(
 }
 
 VectorHalf NwbRefractionOpaqueBackground(
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in u32 flags,
-    in u32x2u pixel
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const u32 flags,
+    const u32x2u pixel
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle opaqueSample = VectorSingle(opaqueColor.loadUniform(texel));
@@ -147,11 +147,11 @@ VectorHalf NwbRefractionOpaqueBackground(
 }
 
 VectorHalf NwbRefractionCompositeBehindBackground(
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in i32x3u texel,
-    in VectorHalf opaque,
-    in f16 behindExtinction
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const i32x3u texel,
+    const VectorHalf opaque,
+    const f16 behindExtinction
 ){
     const VectorSingle behindSample = VectorSingle(avboitAccumColor.loadUniform(texel));
     const VectorHalf behind = VectorHalf(cast<f16>(behindSample.x), cast<f16>(behindSample.y), cast<f16>(behindSample.z), 0.0h);
@@ -168,28 +168,28 @@ VectorHalf NwbRefractionCompositeBehindBackground(
     );
 }
 
-VectorHalf NwbRefractionAttenuation(in VectorHalf tint, in f32 thickness, in f16 ior, in f16 entryCosine, in f16 exitCosine){
+VectorHalf NwbRefractionAttenuation(const VectorHalf tint, const f32 thickness, const f16 ior, const f16 entryCosine, const f16 exitCosine){
     const f16 r0 = NwbDielectricR0(ior);
     const f16 fresnel = NwbDielectricFresnelTransmissionFromR0(r0, entryCosine) * NwbDielectricFresnelTransmissionFromR0(r0, exitCosine);
     const VectorHalf beer = NwbDielectricBeerTransmission(NwbDielectricAbsorptionCoefficient(tint), thickness);
     return VectorHalf((beer * fresnel).xyz, 0.0h);
 }
 
-VectorHalf NwbRefractionFallbackAttenuation(in VectorHalf tint, in f16 ior, in f16 cosine){
+VectorHalf NwbRefractionFallbackAttenuation(const VectorHalf tint, const f16 ior, const f16 cosine){
     const f16 fresnel = NwbDielectricFresnelTransmission(ior, cosine);
     const VectorHalf clampedTint = Clamp(VectorHalf(tint.xyz, 0.0h), VectorHalf(s_RefractionTintMin), VectorHalf(1.0h));
     return VectorHalf((clampedTint * (fresnel * fresnel)).xyz, 0.0h);
 }
 
 b8 NwbRefractionLoadEntry(
-    in NwbMeshViewBuffer view,
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionNormalIor,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> refractionTintCoverage,
-    in u32 width,
-    in u32 height,
-    in u32x2u pixel,
+    const NwbMeshViewBuffer view,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionNormalIor,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+    const u32 width,
+    const u32 height,
+    const u32x2u pixel,
     mut NwbRefractionEntry entry
 ){
     entry = NwbRefractionEntry();
@@ -228,18 +228,18 @@ b8 NwbRefractionLoadEntry(
 }
 
 VectorHalf NwbRefractionBackgroundForEntry(
-    in GpuTexture2D<f32x4> refractionDepth,
-    in GpuTexture2D<f32x4> refractionInstance,
-    in GpuTexture2D<f32x4> avboitAccumColor,
-    in GpuTexture2D<f32x4> avboitAccumExtinction,
-    in GpuTexture2D<f32x4> avboitForegroundExtinction,
-    in GpuTexture2D<f32x4> opaqueColor,
-    in GpuTexture2D<f32x4> opaqueReflection,
-    in u32 flags,
-    in u32x2u pixel,
-    in NwbRefractionEntry entry,
-    in b8 includeTransparency,
-    in b8 requireMatchingPrimary
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const u32 flags,
+    const u32x2u pixel,
+    const NwbRefractionEntry entry,
+    const b8 includeTransparency,
+    const b8 requireMatchingPrimary
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, flags, pixel);
@@ -259,12 +259,12 @@ VectorHalf NwbRefractionBackgroundForEntry(
 }
 
 b8 NwbRefractionScreenBackgroundPixel(
-    in NwbMeshViewBuffer view,
-    in GpuTexture2D<f32x4> gbufferDepth,
-    in u32 width,
-    in u32 height,
-    in NwbRefractionEntry entry,
-    in VectorSingle direction,
+    const NwbMeshViewBuffer view,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const u32 width,
+    const u32 height,
+    const NwbRefractionEntry entry,
+    const VectorSingle direction,
     mut u32x2u outSamplePixel
 ){
     outSamplePixel = u32x2u(0u, 0u);

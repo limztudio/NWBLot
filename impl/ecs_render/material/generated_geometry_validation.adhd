@@ -24,7 +24,7 @@ class AliasFreeComputeEmulationGraphPlan{
         this.captured = false;
     }
 
-    public b8 capture(in MaterialPassDrawItemsView source, in b8 requireCsg){
+    public b8 capture(const MaterialPassDrawItemsView source, const b8 requireCsg){
         this.reset();
         const usize count = source.computeDrawItems.size();
         if(count == 0u)
@@ -35,8 +35,8 @@ class AliasFreeComputeEmulationGraphPlan{
         this.outputHeapSlots.reserve(count);
         MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> buffers;
         MaterialPassEmulationOutputIndex<u32> slots;
-        for(in MaterialPassDrawItem item : source.computeDrawItems){
-            in MaterialPassMeshResourceSnapshot mesh = item.mesh();
+        for(const MaterialPassDrawItem item : source.computeDrawItems){
+            const MaterialPassMeshResourceSnapshot mesh = item.mesh();
             if((item.pipelineKey.csgMode != MaterialPipelineCsgMode::None) != requireCsg
                 || !mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid()
                 || !buffers.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer)) || !slots.insert(mesh.emulationVertexHeapHandle.slot())){
@@ -61,7 +61,7 @@ class AliasFreeComputeEmulationGraphPlan{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAliasFreeCaptureCountConsistent(in usize drawCount, in usize outputBufferCount, in usize outputHeapSlotCount){
+b8 IsAliasFreeCaptureCountConsistent(const usize drawCount, const usize outputBufferCount, const usize outputHeapSlotCount){
     return drawCount != 0u && drawCount == outputBufferCount && outputBufferCount == outputHeapSlotCount;
 }
 

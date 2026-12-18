@@ -3,13 +3,13 @@
 
 
 [cpp_name("::NWB::Core::Metascript::Adhd::HasAdhdExtension")]
-extern b8 HasAdhdExtension(in StringView a0);
+extern b8 HasAdhdExtension(const StringView a0);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::StripAdhdExtension")]
-extern StringView StripAdhdExtension(in StringView a0);
+extern StringView StripAdhdExtension(const StringView a0);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::ExtractAdhdFileStem")]
-extern StringView ExtractAdhdFileStem(in StringView a0);
+extern StringView ExtractAdhdFileStem(const StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

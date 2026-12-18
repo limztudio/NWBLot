@@ -29,7 +29,7 @@ static_assert(size_of<DrawIndexedIndirectArguments>() == s_ShaderLightSpaceDrawA
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ResolveLightSpaceCaptureDrawCount(in u32 viewLightFlags, in b8 casterCsg, in b8 casterTransparent, in u32 csgFlags, in u32 casterDrawCount){
+u32 ResolveLightSpaceCaptureDrawCount(const u32 viewLightFlags, const b8 casterCsg, const b8 casterTransparent, const u32 csgFlags, const u32 casterDrawCount){
     if((viewLightFlags & cast<u32>(LightSpaceFlag::Point)) != 0u)
         return casterDrawCount;
     if((csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && casterCsg && !casterTransparent)
@@ -37,7 +37,7 @@ u32 ResolveLightSpaceCaptureDrawCount(in u32 viewLightFlags, in b8 casterCsg, in
     return 1u;
 }
 
-u32 ResolveLightSpaceCaptureBatchCount(in u32 captureCount, in u32 firstDraw){
+u32 ResolveLightSpaceCaptureBatchCount(const u32 captureCount, const u32 firstDraw){
     return Min(captureCount - firstDraw, s_ShaderLightSpaceCullMaxGroupsX);
 }
 
@@ -45,7 +45,7 @@ u32 ResolveLightSpaceCaptureBatchCount(in u32 captureCount, in u32 firstDraw){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const{
+b8 LightSpaceShadowRecorder::cull(const LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const{
     if(!snapshot.ready || !snapshot.drawArguments.valid() || !snapshot.cullCasters.valid() || !snapshot.captureTransforms.valid() || snapshot.captureDrawCount == 0u || snapshot.casters.empty() || snapshot.plan.viewCount == 0u)
         return false;
     GpuBuffer<u32> csgContext = GpuBuffer<u32>();
@@ -57,7 +57,7 @@ b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuK
     cullParams.captureDrawCount = snapshot.captureDrawCount;
     cullParams.csgFlags = snapshot.csgFlags;
     u32 maxDrawCount = 1u;
-    for(in LightSpaceShadowCaster caster : snapshot.casters)
+    for(const LightSpaceShadowCaster caster : snapshot.casters)
         maxDrawCount = Max(maxDrawCount, LightSpaceCasterDrawCount(caster.meshletCount));
     const u32 groupsX = DivideUp(maxDrawCount, s_ShaderLightSpaceCullGroupSize);
     if(groupsX > s_ShaderLightSpaceCullMaxGroupsX || snapshot.casters.size() > s_ShaderLightSpaceCullMaxGroupsX)
@@ -78,9 +78,9 @@ b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuK
     );
 }
 
-b8 ValidateLightSpaceCaptureCasters(in LightSpaceShadowSnapshot snapshot, in b8 transparent){
+b8 ValidateLightSpaceCaptureCasters(const LightSpaceShadowSnapshot snapshot, const b8 transparent){
     for(usize i = 0u; i < snapshot.casters.size(); ++i){
-        in LightSpaceShadowCaster caster = snapshot.casters[i];
+        const LightSpaceShadowCaster caster = snapshot.casters[i];
         if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, transparent, caster.indexCount, snapshot.csgFlags))
             continue;
         if(!caster.triangleIndexBuffer.valid() || !caster.triangleIndexBuffer.deref().getCreationDescription().isIndexBuffer)
@@ -94,13 +94,13 @@ const u32 s_LightSpaceCaptureModeOldOpaqueCsgPs = 1u;
 const u32 s_LightSpaceCaptureModeTransparentPs = 2u;
 
 b8 FlushLightSpaceCaptureRun(
-    in LightSpaceShadowSnapshot snapshot,
-    in u32 captureMode,
-    in BufferHandle runIndexBuffer,
-    in u32 runArgumentOffset,
-    in u32 runCaptureCount,
-    in u32 runInstanceIndex,
-    in NwbLightSpaceCaptureParams baseParams,
+    const LightSpaceShadowSnapshot snapshot,
+    const u32 captureMode,
+    const BufferHandle runIndexBuffer,
+    const u32 runArgumentOffset,
+    const u32 runCaptureCount,
+    const u32 runInstanceIndex,
+    const NwbLightSpaceCaptureParams baseParams,
     mut BufferHandle boundIndexBuffer,
     mut GpuGraphicsCommandContext ctx
 ){
@@ -173,13 +173,13 @@ b8 FlushLightSpaceCaptureRun(
 }
 
 b8 RecordLightSpaceCaptureMdiPass(
-    in LightSpaceShadowSnapshot snapshot,
-    in u32 viewIndex,
-    in b8 useStream1,
-    in b8 wantTransparent,
-    in b8 requireCsg,
-    in u32 captureMode,
-    in NwbLightSpaceCaptureParams captureParams,
+    const LightSpaceShadowSnapshot snapshot,
+    const u32 viewIndex,
+    const b8 useStream1,
+    const b8 wantTransparent,
+    const b8 requireCsg,
+    const u32 captureMode,
+    const NwbLightSpaceCaptureParams captureParams,
     mut BufferHandle boundIndexBuffer,
     mut GpuGraphicsCommandContext ctx
 ){
@@ -195,7 +195,7 @@ b8 RecordLightSpaceCaptureMdiPass(
     u32 runEndDrawOffset = 0u;
     u32 runInstanceIndex = 0u;
     for(usize i = 0u; i < snapshot.casters.size(); ++i){
-        in LightSpaceShadowCaster caster = snapshot.casters[i];
+        const LightSpaceShadowCaster caster = snapshot.casters[i];
         const u32 drawCount = LightSpaceCasterDrawCount(caster.meshletCount);
         const u32 casterDrawOffset = drawOffset;
         const u32 argumentOffset = casterDrawOffset * s_ShaderLightSpaceDrawArgumentBytes;
@@ -246,10 +246,10 @@ b8 RecordLightSpaceCaptureMdiPass(
 }
 
 b8 RecordLightSpaceCaptureView(
-    in LightSpaceShadowSnapshot snapshot,
-    in u32 viewIndex,
-    in b8 transparent,
-    in FramebufferHandle framebuffer,
+    const LightSpaceShadowSnapshot snapshot,
+    const u32 viewIndex,
+    const b8 transparent,
+    const FramebufferHandle framebuffer,
     mut GpuGraphicsCommandContext ctx
 ){
     RenderPassParameters parameters;
@@ -292,7 +292,7 @@ b8 RecordLightSpaceCaptureView(
     return !ctx.hasCommandRecordingFailed();
 }
 
-b8 LightSpaceShadowRecorder::captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut GpuGraphicsCommandContext ctx)const{
+b8 LightSpaceShadowRecorder::captureAllViews(const LightSpaceShadowSnapshot snapshot, const b8 transparent, mut GpuGraphicsCommandContext ctx)const{
     if(!snapshot.ready || !snapshot.drawArguments.valid() || snapshot.plan.viewCount == 0u)
         return false;
     if(transparent && !snapshot.transparentFramebuffer.valid())
@@ -320,25 +320,25 @@ b8 LightSpaceShadowRecorder::captureAllViews(in LightSpaceShadowSnapshot snapsho
     return true;
 }
 
-GpuTimingScopeDefinition LightSpaceShadowMapTimingScope(in b8 transparent){
+GpuTimingScopeDefinition LightSpaceShadowMapTimingScope(const b8 transparent){
     if(transparent)
         return s_TimingScopeLightSpaceShadowMapTransparent;
     return s_TimingScopeLightSpaceShadowMapOpaque;
 }
 
-GpuTimingScopeDefinition LightSpaceShadowFallbackTimingScope(in b8 transparent){
+GpuTimingScopeDefinition LightSpaceShadowFallbackTimingScope(const b8 transparent){
     if(transparent)
         return s_TimingScopeLightSpaceShadowFallbackTransparent;
     return s_TimingScopeLightSpaceShadowFallbackOpaque;
 }
 
 b8 LightSpaceShadowRecorder::resolve(
-    in LightSpaceShadowSnapshot snapshot,
-    in u32 frameIndex,
-    in u32 sampleCount,
-    in TextureHandle outputTexture,
-    in GpuRWTexture2DArray<f32x4> outputStorage,
-    in b8 transparent,
+    const LightSpaceShadowSnapshot snapshot,
+    const u32 frameIndex,
+    const u32 sampleCount,
+    const TextureHandle outputTexture,
+    const GpuRWTexture2DArray<f32x4> outputStorage,
+    const b8 transparent,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut CommandList commandList,

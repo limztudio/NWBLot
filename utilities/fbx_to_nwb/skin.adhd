@@ -8,16 +8,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f64 ComputeFbxInverseScale(in f64 scale){
+f64 ComputeFbxInverseScale(const f64 scale){
     return s_UniformScaleNumerator / scale;
 }
 
-b8 ReachedSkinInfluenceJointLimit(in u32 writtenInfluenceCount){
+b8 ReachedSkinInfluenceJointLimit(const u32 writtenInfluenceCount){
     return writtenInfluenceCount == cast<u32>(s_SkinInfluenceJointCount);
 }
 
 
-Expected<Vector<u16>> BuildClusterJointMap(in MeshInstance instance, in ImportOptions options, in UfbxSkin skin, mut FbxSkinExportContext inOutContext){
+Expected<Vector<u16>> BuildClusterJointMap(const MeshInstance instance, const ImportOptions options, const UfbxSkin skin, mut FbxSkinExportContext inOutContext){
     Vector<u16> outClusterJoints;
     const Expected<usize> reservedJointCountResult = ValidateFbxSkinClusterCount(skin.clusterCount(), inOutContext.joints.size());
     if(!reservedJointCountResult.has_value())
@@ -89,7 +89,7 @@ Expected<Vector<u16>> BuildClusterJointMap(in MeshInstance instance, in ImportOp
     return outClusterJoints;
 }
 
-Expected<MeshSkinInfluence> LoadInfluence(in UfbxSkin skin, in Span<u16> clusterJoints, in u32 logicalVertex){
+Expected<MeshSkinInfluence> LoadInfluence(const UfbxSkin skin, const Span<u16> clusterJoints, const u32 logicalVertex){
     MeshSkinInfluence result;
     if(!ValidateFbxSkinLogicalVertex(logicalVertex, skin.vertexCount()))
         return MakeUnexpected(Failure());

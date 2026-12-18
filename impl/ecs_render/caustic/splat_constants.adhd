@@ -15,7 +15,7 @@ const u32 s_CausticFixedPointDepositMax = 0x10000000u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCausticFluxToFixedPoint(in f32 fluxChannel){
+u32 NwbCausticFluxToFixedPoint(const f32 fluxChannel){
     if(!NwbFiniteFloat(fluxChannel) || fluxChannel <= 0.0f)
         return 0u;
     const f32 scaled = fluxChannel * s_CausticFixedPointScale;

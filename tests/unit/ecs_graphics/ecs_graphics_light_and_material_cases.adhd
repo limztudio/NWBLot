@@ -69,8 +69,8 @@ class MaterialPipelineCacheContext{
     public CsgShapeRegistry registry;
     public HashMap<MaterialPipelineKey, u32> pipelines;
     public MaterialPipelineCacheContext(){}
-    public b8 insert(in MaterialPipelineKey key, in u32 value){ return this.pipelines.try_emplace(key, value).second; }
-    public Optional<u32> find(in MaterialPipelineKey key)const{
+    public b8 insert(const MaterialPipelineKey key, const u32 value){ return this.pipelines.try_emplace(key, value).second; }
+    public Optional<u32> find(const MaterialPipelineKey key)const{
         const auto found = this.pipelines.find(key);
         if(found == this.pipelines.end())
             return Optional<u32>();
@@ -129,7 +129,7 @@ class FrameGraphPacketStatsTestContext{
         this.packetStatistics = FrameGraphPacketSubmissionStatisticsRecords(this.testArena);
         this.builder = FrameGraphBuilder(this.scratchArena, this.nodes, this.edges, this.pendingNameEdges, this.physicalQueueStatistics, this.packetStatistics, 41u);
     }
-    public FrameGraphNodeHandle addOwnerPass(in Name name, in StringView label, in FrameGraphRuntimeStatistics statistics){
+    public FrameGraphNodeHandle addOwnerPass(const Name name, const StringView label, const FrameGraphRuntimeStatistics statistics){
         FrameGraphPassMetadata metadata;
         metadata.runtimeStatistics = statistics;
         return this.builder.addPass(name, label, metadata);
@@ -154,7 +154,7 @@ class ResetRuntimeStatisticsContext{
         this.analysis = GpuTaskGraphAnalysis(this.testArena);
         this.assignments = GpuTaskGraphQueueAssignments(this.testArena);
     }
-    public b8 compileSingleGraphicsQueue(in GpuTaskGraphDeclarationReadView declarations, in b8 allowMetadataOnly){
+    public b8 compileSingleGraphicsQueue(const GpuTaskGraphDeclarationReadView declarations, const b8 allowMetadataOnly){
         GpuPhysicalQueueInfo queue;
         queue.id.index = 0u;
         queue.id.deviceGeneration = 1u;
@@ -169,7 +169,7 @@ class ResetRuntimeStatisticsContext{
         options.allowMetadataOnlyTasks = allowMetadataOnly;
         return compiler.compile(declarations, topology, options, this.scratchArena, this.analysis, this.assignments, this.compiledGraph);
     }
-    public GpuTaskGraphRuntimeStatistics collect(in GpuCompiledGraphReadView plan){
+    public GpuTaskGraphRuntimeStatistics collect(const GpuCompiledGraphReadView plan){
         return CollectGpuTaskGraphRuntimeStatistics(this.compiledGraph, plan, this.recordedGraph, this.transaction);
     }
 }
@@ -185,11 +185,11 @@ class MaterialTypedByteRangeTestContext{
     public TestValueSlot<MaterialContentTestStorage> storage;
     public mut MaterialContentTestStorage data;
     public MaterialTypedByteRangeTestContext(){ this.data = this.storage.constructIn(this.scratchArena); }
-    public void reserveStorage(in usize byteCapacity, in usize rangeCapacity){
+    public void reserveStorage(const usize byteCapacity, const usize rangeCapacity){
         this.data.uploadBytes.reserve(byteCapacity);
         this.data.ranges.reserve(rangeCapacity);
     }
-    public Expected<MaterialTypedByteRange> findOrAppend(in Span<u8> bytes){ return this.data.ranges.findOrAppend(bytes, this.data.uploadBytes); }
+    public Expected<MaterialTypedByteRange> findOrAppend(const Span<u8> bytes){ return this.data.ranges.findOrAppend(bytes, this.data.uploadBytes); }
     public Expected<MaterialTypedByteRange> appendSelfAliasedUploadBytes(){
         const Span<u8> bytes = Span<u8>(this.data.uploadBytes);
         return this.data.ranges.findOrAppend(bytes, this.data.uploadBytes);
@@ -198,16 +198,16 @@ class MaterialTypedByteRangeTestContext{
     public usize uploadSize()const{ return this.data.uploadBytes.size(); }
     public usize uploadCapacity()const{ return this.data.uploadBytes.capacity(); }
     public usize rangeCount()const{ return this.data.ranges.size(); }
-    public b8 emplaceOwnedKey(in u64 hash, in Span<u8> bytes, in u32 offset, in u32 count){
+    public b8 emplaceOwnedKey(const u64 hash, const Span<u8> bytes, const u32 offset, const u32 count){
         MaterialTypedByteRange range;
         range.byteOffset = offset;
         range.byteCount = count;
         return this.data.ranges.insert(MaterialTypedByteContentLookup(hash, bytes), range);
     }
-    public Optional<MaterialTypedByteRange> findByLookup(in u64 hash, in Span<u8> bytes)const{
+    public Optional<MaterialTypedByteRange> findByLookup(const u64 hash, const Span<u8> bytes)const{
         return this.data.ranges.find(MaterialTypedByteContentLookup(hash, bytes));
     }
-    public void fillUploadPattern(in usize expectedSize, mut Array<u8, 32> expected){
+    public void fillUploadPattern(const usize expectedSize, mut Array<u8, 32> expected){
         this.data.uploadBytes.reserve(expectedSize);
         this.data.uploadBytes.resize(this.data.uploadBytes.capacity());
         for(usize i = 0u; i < this.data.uploadBytes.size(); ++i){
@@ -216,7 +216,7 @@ class MaterialTypedByteRangeTestContext{
                 expected[i] = this.data.uploadBytes[i];
         }
     }
-    public b8 rangeMatchesUpload(in MaterialTypedByteRange range, in Span<u8> expected)const{
+    public b8 rangeMatchesUpload(const MaterialTypedByteRange range, const Span<u8> expected)const{
         if(cast<usize>(range.byteOffset) + expected.size() > this.data.uploadBytes.size())
             return false;
         for(usize i = 0u; i < expected.size(); ++i){
@@ -225,7 +225,7 @@ class MaterialTypedByteRangeTestContext{
         }
         return true;
     }
-    public void invertUploadPrefix(in usize count){
+    public void invertUploadPrefix(const usize count){
         for(usize i = 0u; i < count && i < this.data.uploadBytes.size(); ++i)
             this.data.uploadBytes[i] ^= 255u;
     }
@@ -235,26 +235,26 @@ class MaterialTypedByteRangeTestContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MatrixSingle MakeTranslationJointMatrix(in f32 x, in f32 y, in f32 z){
+MatrixSingle MakeTranslationJointMatrix(const f32 x, const f32 y, const f32 z){
     return MatrixSingle(VectorSingle(1.0f, 0.0f, 0.0f, x), VectorSingle(0.0f, 1.0f, 0.0f, y),
         VectorSingle(0.0f, 0.0f, 1.0f, z), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 MatrixSingle MakeNonUniformScaleJointMatrix(){ return MatrixScaling(2.0f, 1.0f, 1.0f); }
 
-SkinInfluence4 MakeSingleJointSkin(in u16 joint){
+SkinInfluence4 MakeSingleJointSkin(const u16 joint){
     SkinInfluence4 skin;
     skin.joint[0u] = joint;
     skin.weight.x = 1.0f;
     return skin;
 }
 
-void AssignSingleJointSkin(in u16 joint, mut MeshSkinningRuntimeInstance instance){
+void AssignSingleJointSkin(const u16 joint, mut MeshSkinningRuntimeInstance instance){
     instance.skin.assign(instance.restPositions.size(), MakeSingleJointSkin(joint));
     instance.skeletonJointCount = Max(instance.skeletonJointCount, cast<u32>(joint) + 1u);
 }
 
-void AppendRuntimeVertex(in VectorSingle position, in f32 u, mut MeshSkinningRuntimeInstance instance){
+void AppendRuntimeVertex(const VectorSingle position, const f32 u, mut MeshSkinningRuntimeInstance instance){
     instance.restPositions.push_back(f32x3u(position));
     instance.restNormals.push_back(MakeHalf4U(0.0f, 0.0f, 1.0f, 0.0f));
     instance.restTangents.push_back(MakeHalf4U(1.0f, 0.0f, 0.0f, 1.0f));
@@ -289,9 +289,9 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
         instance.meshletLocalVertexRefs.push_back(MeshletLocalVertexRef(cast<u16>(vertex), cast<u16>(vertex)));
         instance.attributeSkins.push_back(index);
     }
-    for(in u32 index : s_TriangleIndices)
+    for(const u32 index : s_TriangleIndices)
         instance.meshletPrimitiveIndices.push_back(cast<u8>(index));
-    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, unpackedMeshlets, lambda[](in usize index, in auto reason) -> b8{ return false; },
+    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, unpackedMeshlets, lambda[](const usize index, const auto reason) -> b8{ return false; },
         instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
     assert(encoded, "Triangle fixture must encode meshlet references");
     EXPECT_TRUE(encoded);
@@ -300,7 +300,7 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     return instance;
 }
 
-SkeletonPoseComponent MakeTwoJointSkeletonPose(in MatrixSingle rootJoint, in MatrixSingle childJoint){
+SkeletonPoseComponent MakeTwoJointSkeletonPose(const MatrixSingle rootJoint, const MatrixSingle childJoint){
     SkeletonPoseComponent pose;
     pose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
     pose.parentJoints.push_back(0u);
@@ -309,7 +309,7 @@ SkeletonPoseComponent MakeTwoJointSkeletonPose(in MatrixSingle rootJoint, in Mat
     return pose;
 }
 
-b8 BuildStoredJointPaletteFromSkeletonPose(in SkeletonPoseComponent pose, mut SkeletonPoseScratch scratch){
+b8 BuildStoredJointPaletteFromSkeletonPose(const SkeletonPoseComponent pose, mut SkeletonPoseScratch scratch){
     return TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, scratch.resolvedJoints).has_value();
 }
 
@@ -428,19 +428,19 @@ GpuTaskGraphPacketSubmissionStatistics MakeValidPacketSubmissionStatistics(){
     return stats;
 }
 
-LightSpaceCaptureIdentity MakeCaptureIdentity(in u64 scene, in u64 light, in u64 view, in b8 trusted){
+LightSpaceCaptureIdentity MakeCaptureIdentity(const u64 scene, const u64 light, const u64 view, const b8 trusted){
     return LightSpaceCaptureIdentity(scene, light, view, trusted);
 }
 
-LightSpaceLightRequest MakeLightRequest(in u32 lightIndex, in u32 shadowSlot, in LightType type, in b8 castsShadows){
+LightSpaceLightRequest MakeLightRequest(const u32 lightIndex, const u32 shadowSlot, const LightType type, const b8 castsShadows){
     return LightSpaceLightRequest(lightIndex, shadowSlot, type, castsShadows);
 }
 
-LightSpaceLightRequest MakeLightRequest(in u32 lightIndex, in u32 shadowSlot, in LightType type){ return MakeLightRequest(lightIndex, shadowSlot, type, true); }
+LightSpaceLightRequest MakeLightRequest(const u32 lightIndex, const u32 shadowSlot, const LightType type){ return MakeLightRequest(lightIndex, shadowSlot, type, true); }
 
-LightSpaceLightRequest MakeLightRequest(in u32 lightIndex, in u32 shadowSlot){ return MakeLightRequest(lightIndex, shadowSlot, LightType::Directional, true); }
+LightSpaceLightRequest MakeLightRequest(const u32 lightIndex, const u32 shadowSlot){ return MakeLightRequest(lightIndex, shadowSlot, LightType::Directional, true); }
 
-LightSpaceShadowStorageCapacity MakeStorageCapacity(in LightSpacePlan plan){
+LightSpaceShadowStorageCapacity MakeStorageCapacity(const LightSpacePlan plan){
     return LightSpaceShadowStorageCapacity(plan.countByteSize, plan.eventByteSize, plan.viewByteSize, plan.drawArgumentByteSize, plan.textureResolution, plan.viewCount);
 }
 
@@ -463,13 +463,13 @@ class EcsGraphicsTestWideInterface{
 }
 
 b8 ApplyMaterialInstanceOverridesToPrefix(
-    in MaterialInstanceOverrideApplier applier,
-    in u32 entity,
-    in Name material,
-    in Name interfaceName,
-    in u64 materialTypedLayoutHash,
-    in MaterialInstanceComponent instance,
-    in usize count,
+    const MaterialInstanceOverrideApplier applier,
+    const u32 entity,
+    const Name material,
+    const Name interfaceName,
+    const u64 materialTypedLayoutHash,
+    const MaterialInstanceComponent instance,
+    const usize count,
     mut Span<u8> bytes
 ){
     return applier.apply(entity, material, interfaceName, materialTypedLayoutHash, instance, bytes.first(count));
@@ -561,7 +561,7 @@ void VerifyEcsGraphics_MaterialPipelineReadinessRejectsUnknownPathsAndMissingHan
     paths[1u] = RenderPath::VertexIndexed;
     paths[2u] = RenderPath::ComputeEmulation;
     paths[3u] = cast<RenderPathEnum>(255u);
-    for(in RenderPathEnum path : paths){
+    for(const RenderPathEnum path : paths){
         resources.renderPath = path;
         EXPECT_FALSE(resources.ready());
     }
@@ -823,7 +823,7 @@ void VerifyLightSpaceCaptureHistory_RejectedReuseAndSkippedFramesCannotExtendCap
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 prepareReuse : flags){
+    for(const b8 prepareReuse : flags){
         LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
         const LightSpaceCaptureIdentity identity = MakeCaptureIdentity(7u, 11u, 13u, true);
         history.beginFrame();
@@ -1084,7 +1084,7 @@ void VerifyLightSpacePlan_ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRa
     EXPECT_EQ(plan.value().lightCount, 0u);
 }
 
-void ClearLightSpaceShadowGraphRequiredResource(mut LightSpaceShadowGraph graph, in u32 index){
+void ClearLightSpaceShadowGraphRequiredResource(mut LightSpaceShadowGraph graph, const u32 index){
     switch(index){
     case 0u:
         graph.counts = GpuGraphResourceId();
@@ -1209,13 +1209,13 @@ void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWr
     const MaterialInstanceOverrideApplier applier = MaterialInstanceOverrideApplier();
 
     EXPECT_FALSE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes.size() - 1u, bytes));
-    for(in u8 value : bytes)
+    for(const u8 value : bytes)
         EXPECT_EQ(value, 0xABu);
     EXPECT_EQ(logger.errorCount(), 1u);
     EXPECT_TRUE(SawCapturedError(logger, "exceeds mutable storage"));
 
     EXPECT_FALSE(applier.apply(1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash + 1u, instance, bytes));
-    for(in u8 value : bytes)
+    for(const u8 value : bytes)
         EXPECT_EQ(value, 0xABu);
 
     ASSERT_TRUE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes.size(), bytes));
@@ -1242,7 +1242,7 @@ void VerifyEcsGraphics_MaterialTypedByteRangeRepeatedHitsAvoidScratchAllocations
     Array<usize, 2> byteCounts = Array<usize, 2>();
     byteCounts[0u] = 512u;
     byteCounts[1u] = 4096u;
-    for(in usize byteCount : byteCounts){
+    for(const usize byteCount : byteCounts){
         MaterialTypedByteRangeTestContext context = MaterialTypedByteRangeTestContext();
         context.reserveStorage(byteCount, 1u);
         const Span<u8> bytes = Span<u8>(sourceBytes.data(), byteCount);

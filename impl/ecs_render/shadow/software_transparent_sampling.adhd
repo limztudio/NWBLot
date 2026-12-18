@@ -20,12 +20,12 @@ const f32 s_SwTransparentMaxReprojectionMotion = 0.25f;
 
 
 b8 NwbSwTransparentSamplingReproject(
-    in u32x2u pixel,
-    in u32x2u fullExtent,
-    in u32 receiverFactor,
-    in VectorSingle world,
-    in MatrixSingle previousWorldToClip,
-    in b8 historyValid,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
+    const u32 receiverFactor,
+    const VectorSingle world,
+    const MatrixSingle previousWorldToClip,
+    const b8 historyValid,
     mut i32x2u previousPixel
 ){
     previousPixel = i32x2u(0);
@@ -55,7 +55,7 @@ b8 NwbSwTransparentSamplingReproject(
     return true;
 }
 
-b8 NwbSwTransparentSamplingGeometryMatches(in VectorHalf current, in VectorHalf previous){
+b8 NwbSwTransparentSamplingGeometryMatches(const VectorHalf current, const VectorHalf previous){
     const VectorSingle currentSingle = VectorSingle(cast<f32>(current.x), cast<f32>(current.y), cast<f32>(current.z), cast<f32>(current.w));
     const VectorSingle previousSingle = VectorSingle(cast<f32>(previous.x), cast<f32>(previous.y), cast<f32>(previous.z), cast<f32>(previous.w));
     if(!NwbFiniteFloat4(currentSingle) || !NwbFiniteFloat4(previousSingle) || current.w <= s_ShadowGeometryValidThreshold || previous.w <= s_ShadowGeometryValidThreshold)
@@ -69,7 +69,7 @@ b8 NwbSwTransparentSamplingGeometryMatches(in VectorHalf current, in VectorHalf 
         && Dot(currentNormal.xyz, previousNormal.xyz) > s_ShaderShadowTemporalNormalMin;
 }
 
-u32 NwbSwTransparentSamplingBudget(in b8 geometryAccepted, in VectorHalf previousMoments, in u32 maximumSamples){
+u32 NwbSwTransparentSamplingBudget(const b8 geometryAccepted, const VectorHalf previousMoments, const u32 maximumSamples){
     const f16 variance = previousMoments.y - previousMoments.x * previousMoments.x;
     const VectorSingle momentsSingle = VectorSingle(cast<f32>(previousMoments.x), cast<f32>(previousMoments.y), cast<f32>(previousMoments.z), 0.0f);
     const b8 settled = geometryAccepted

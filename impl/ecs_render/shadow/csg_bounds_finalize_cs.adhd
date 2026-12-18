@@ -39,7 +39,7 @@ const f32 s_CsgBoundsScalePad = 1.0e-3f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbCsgBoundsLoadFloat3(in GpuBuffer<u32> csgContext, in u32 wordBase){
+VectorSingle NwbCsgBoundsLoadFloat3(const GpuBuffer<u32> csgContext, const u32 wordBase){
     return VectorSingle(
         AsFloat(csgContext[wordBase + 0u]),
         AsFloat(csgContext[wordBase + 1u]),
@@ -48,7 +48,7 @@ VectorSingle NwbCsgBoundsLoadFloat3(in GpuBuffer<u32> csgContext, in u32 wordBas
     );
 }
 
-VectorSingle NwbCsgBoundsLoadFloat4(in GpuBuffer<u32> csgContext, in u32 wordBase){
+VectorSingle NwbCsgBoundsLoadFloat4(const GpuBuffer<u32> csgContext, const u32 wordBase){
     return VectorSingle(
         AsFloat(csgContext[wordBase + 0u]),
         AsFloat(csgContext[wordBase + 1u]),
@@ -57,7 +57,7 @@ VectorSingle NwbCsgBoundsLoadFloat4(in GpuBuffer<u32> csgContext, in u32 wordBas
     );
 }
 
-void NwbCsgBoundsStoreFloat3AsFloat4(in u32 wordBase, in VectorSingle value, mut GpuBuffer<u32> csgContext){
+void NwbCsgBoundsStoreFloat3AsFloat4(const u32 wordBase, const VectorSingle value, mut GpuBuffer<u32> csgContext){
     csgContext[wordBase + 0u] = AsUInt(value.x);
     csgContext[wordBase + 1u] = AsUInt(value.y);
     csgContext[wordBase + 2u] = AsUInt(value.z);

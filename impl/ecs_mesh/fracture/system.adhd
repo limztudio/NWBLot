@@ -54,7 +54,7 @@ class FractureRuntimeMeshCpuState{
         this.valid = false;
     }
 
-    public b8 buildFromChunkMeshWithScratch(in FractureChunkMesh chunkMesh, mut FractureMeshBuildScratch scratch){
+    public b8 buildFromChunkMeshWithScratch(const FractureChunkMesh chunkMesh, mut FractureMeshBuildScratch scratch){
         const u32 nextRev = this.editRevision + 1u;
         this.reset();
         this.editRevision = nextRev;
@@ -209,7 +209,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_runtimeMeshRegistry.unregisterRuntimeMeshProvider(this);
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         return Expected<void, CpuTaskAdmissionError>();
     }
 
@@ -221,12 +221,12 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_frameSynced = true;
     }
 
-    public b8 prepareResources(in FramebufferPtr framebuffer)override{
+    public b8 prepareResources(const FramebufferPtr framebuffer)override{
         this.syncFrameEntities();
         return true;
     }
 
-    public void render(in FramebufferPtr framebuffer)override{
+    public void render(const FramebufferPtr framebuffer)override{
         if(this.m_runtimeMeshRegistry.isUnifiedFrameGraphActive())
             return;
         if(!this.prepareFrameGraphWork() || !this.submitStandalonePendingUploads())
@@ -243,7 +243,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_frameSynced = false;
     }
 
-    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override{
         const auto found = this.m_entries.find(entity);
         if(found == this.m_entries.end()){
             if(this.hasRuntimeMeshBinding(entity))
@@ -267,10 +267,10 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return desc;
     }
 
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const override{
         if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<FractureChunkVisualComponent>(entity))
             return false;
-        in FractureChunkVisualComponent vis = this.m_world.getComponent<FractureChunkVisualComponent>(entity);
+        const FractureChunkVisualComponent vis = this.m_world.getComponent<FractureChunkVisualComponent>(entity);
         return vis.mesh.indices.size() >= 3u && !vis.mesh.positions.empty();
     }
 
@@ -291,11 +291,11 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_retiredGpuBuffers.retireGpuBuffers(this.m_graphics, gpu);
     }
 
-    private Name resolveEntityBaseName(in EntityID entity)const{
+    private Name resolveEntityBaseName(const EntityID entity)const{
         return ResolveRuntimeMeshEntityBaseName<SceneEntityNameComponent>(this.m_world, entity, s_NameNone, s_FractureMeshFallbackName);
     }
 
-    private void syncSingleEntity(in EntityID entity, in FractureChunkVisualComponent visComp){
+    private void syncSingleEntity(const EntityID entity, const FractureChunkVisualComponent visComp){
         if(visComp.mesh.positions.empty() || visComp.mesh.indices.size() < 3u){
             const auto existingIt = this.m_entries.find(entity);
             if(existingIt != this.m_entries.end()){
@@ -359,7 +359,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             this.m_lastStructuralVersion = structVer;
         }
 
-        for(in auto row : this.m_world.view<FractureChunkVisualComponent>())
+        for(const auto row : this.m_world.view<FractureChunkVisualComponent>())
             this.syncSingleEntity(Get<0>(row), Get<1>(row));
     }
 
@@ -371,7 +371,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return false;
     }
 
-    public void confirmEntityUpload(in EntityID entity, in u64 editRevision){
+    public void confirmEntityUpload(const EntityID entity, const u64 editRevision){
         this.m_frameSynced = false;
         const auto found = this.m_entries.find(entity);
         if(found == this.m_entries.end() || found.value().cpu.editRevision != editRevision)
@@ -400,7 +400,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             const u64 editRevision = it.value().cpu.editRevision;
             GpuTaskLifecycleHooks hooks;
             hooks.setAccepted(
-                lambda[mut this, in entity, in editRevision](in QueueSubmissionToken token) -> void{
+                lambda[mut this, const entity, const editRevision](const QueueSubmissionToken token) -> void{
                     if(token.valid())
                         this.confirmEntityUpload(entity, editRevision);
                 });

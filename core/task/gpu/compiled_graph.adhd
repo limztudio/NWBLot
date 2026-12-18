@@ -67,7 +67,7 @@ extern class GpuCompiledGraph{
 extern class GpuCompiledGraphReadView{
     GpuTaskGraphCompileStatistics compileStatistics(...)const;
     u16 deviceGeneration(...)const;
-    Optional<GpuPhysicalQueueInfo> findQueueInfo(in GpuPhysicalQueueId queue)const;
+    Optional<GpuPhysicalQueueInfo> findQueueInfo(const GpuPhysicalQueueId queue)const;
     Optional<GpuPhysicalQueueInfo> findQueueInfoForTask(...)const;
     GpuCompiledTaskView findTask(...)const;
     u64 generation(...)const;
@@ -76,7 +76,7 @@ extern class GpuCompiledGraphReadView{
     GpuCompiledPacketView packet(...)const;
     usize packetCount(...)const;
     GpuSubmissionPacketRange packetTimingEnvelopeRange()const;
-    GpuTaskPacketizationDecision packetizationDecisionForTask(in GpuTaskId task)const;
+    GpuTaskPacketizationDecision packetizationDecisionForTask(const GpuTaskId task)const;
     Optional<GpuCompiledPresentEndpoint> findPresentEndpoint()const;
     GpuSubmissionPacketId packetForTask(...)const;
     GpuSubmissionPacketId packetIdAt(...)const;

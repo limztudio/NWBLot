@@ -24,11 +24,11 @@ class ShadowMaterialContextPreparer : NoCopy{
     }
 
     public Expected<u64> prepareWithTypedHash(
-        in PreparedShadowMaterialContextRoute route,
-        in b8 staticScene,
-        in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> shadowInstanceData,
+        const PreparedShadowMaterialContextRoute route,
+        const b8 staticScene,
+        const usize sceneInstanceCount,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> shadowInstanceData,
         mut MaterialTypedByteDataVector shadowMaterialTypedBytes,
         mut u64 outMaterialTypedHash
     ){
@@ -42,11 +42,11 @@ class ShadowMaterialContextPreparer : NoCopy{
     }
 
     public Expected<u64> prepare(
-        in PreparedShadowMaterialContextRoute route,
-        in b8 staticScene,
-        in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> shadowInstanceData,
+        const PreparedShadowMaterialContextRoute route,
+        const b8 staticScene,
+        const usize sceneInstanceCount,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> shadowInstanceData,
         mut MaterialTypedByteDataVector shadowMaterialTypedBytes
     ){
         u64 materialTypedHash = 0u;
@@ -54,13 +54,13 @@ class ShadowMaterialContextPreparer : NoCopy{
     }
 
     private Expected<u64> prepareBytes(
-        in PreparedShadowMaterialContextRoute route,
-        in b8 staticScene,
-        in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> shadowInstanceData,
-        in Span<u8> shadowMaterialTypedBytes,
-        in u64 materialTypedHash
+        const PreparedShadowMaterialContextRoute route,
+        const b8 staticScene,
+        const usize sceneInstanceCount,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> shadowInstanceData,
+        const Span<u8> shadowMaterialTypedBytes,
+        const u64 materialTypedHash
     );
 }
 
@@ -68,7 +68,7 @@ class ShadowMaterialContextPreparer : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidPreparedShadowMaterialContextRoute(in PreparedShadowMaterialContextRoute route){
+b8 IsValidPreparedShadowMaterialContextRoute(const PreparedShadowMaterialContextRoute route){
     return route == PreparedShadowMaterialContextRoute::Hardware || route == PreparedShadowMaterialContextRoute::Software;
 }
 

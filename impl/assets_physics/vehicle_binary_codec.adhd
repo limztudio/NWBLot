@@ -154,14 +154,14 @@ class VehicleTorqueCurvePointBinary{
 
 class VehicleBinaryCodec{
     public b8 validVehicleFields(
-        in VehicleEngineDef e,
-        in Vector<VehicleWheelDef> wheels,
-        in Filter queryFilter,
-        in f32 wheelSlipEventThreshold,
-        in VectorSingle trailerLocalHitchChassis,
-        in VectorSingle trailerLocalHitchTrailer,
-        in f32 trailerSwingLimitRad,
-        in b8 allowEmptyWheels
+        const VehicleEngineDef e,
+        const Vector<VehicleWheelDef> wheels,
+        const Filter queryFilter,
+        const f32 wheelSlipEventThreshold,
+        const VectorSingle trailerLocalHitchChassis,
+        const VectorSingle trailerLocalHitchTrailer,
+        const f32 trailerSwingLimitRad,
+        const b8 allowEmptyWheels
     )const{
         if(
             !queryFilter.isValid()
@@ -207,7 +207,7 @@ class VehicleBinaryCodec{
         if(wheels.size() > cast<usize>(u32.max))
             return false;
         for(usize wi = 0u; wi < wheels.size(); ++wi){
-            in VehicleWheelDef w = wheels[wi];
+            const VehicleWheelDef w = wheels[wi];
             if(
                 cast<u8>(w.wheelCastMode) >= cast<u8>(VehicleWheelCastMode::kCount)
                 || !IsValidPositionVec3(VectorSingle(w.attachmentPoint))
@@ -237,8 +237,8 @@ class VehicleBinaryCodec{
     }
 
     public b8 vehicleFieldsPayloadBytes(
-        in VehicleEngineDef e,
-        in Vector<VehicleWheelDef> wheels,
+        const VehicleEngineDef e,
+        const Vector<VehicleWheelDef> wheels,
         mut usize outBytes
     )const{
         if(wheels.size() > cast<usize>(u32.max) || e.torqueCurvePoints.size() > 16u)
@@ -249,13 +249,13 @@ class VehicleBinaryCodec{
     }
 
     public b8 appendVehicleFieldsReserved(
-        in VehicleEngineDef e,
-        in Vector<VehicleWheelDef> wheels,
-        in Filter queryFilter,
-        in f32 wheelSlipEventThreshold,
-        in VectorSingle trailerLocalHitchChassis,
-        in VectorSingle trailerLocalHitchTrailer,
-        in f32 trailerSwingLimitRad,
+        const VehicleEngineDef e,
+        const Vector<VehicleWheelDef> wheels,
+        const Filter queryFilter,
+        const f32 wheelSlipEventThreshold,
+        const VectorSingle trailerLocalHitchChassis,
+        const VectorSingle trailerLocalHitchTrailer,
+        const f32 trailerSwingLimitRad,
         mut Vector<u8> outBinary
     )const{
         static_assert(size_of<VehiclePayloadHeaderBinary>() == 352u && size_of<VehicleWheelFullBinary>() == 240u && size_of<VehicleTorqueCurvePointBinary>() == 8u);
@@ -323,7 +323,7 @@ class VehicleBinaryCodec{
         AppendPOD(outBinary, hdr);
 
         for(usize wi = 0u; wi < wheels.size(); ++wi){
-            in VehicleWheelDef w = wheels[wi];
+            const VehicleWheelDef w = wheels[wi];
             VehicleWheelFullBinary wbin;
             wbin.attachmentPoint = w.attachmentPoint;
             wbin.suspensionDirection = w.suspensionDirection;
@@ -391,8 +391,8 @@ class VehicleBinaryCodec{
     }
 
     public b8 readVehicleFieldsInto(
-        in Span<u8> binary,
-        in b8 allowEmptyWheels,
+        const Span<u8> binary,
+        const b8 allowEmptyWheels,
         mut usize cursor,
         mut VehicleEngineDef e,
         mut Vector<VehicleWheelDef> wheels,
@@ -405,7 +405,7 @@ class VehicleBinaryCodec{
         const Expected<VehiclePayloadHeaderBinary> hdrRes = ReadPOD<VehiclePayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
             return false;
-        in VehiclePayloadHeaderBinary hdr = hdrRes.value();
+        const VehiclePayloadHeaderBinary hdr = hdrRes.value();
         if(
             hdr.reserved0 != 0u
             || hdr.reserved1 != 0u
@@ -492,7 +492,7 @@ class VehicleBinaryCodec{
             const Expected<VehicleWheelFullBinary> wRes = ReadPOD<VehicleWheelFullBinary>(binary, cursor);
             if(!wRes.has_value())
                 return false;
-            in VehicleWheelFullBinary wbin = wRes.value();
+            const VehicleWheelFullBinary wbin = wRes.value();
             if(
                 wbin.reserved0 != 0u
                 || (wbin.flags & ~s_VehicleWheelFullAllFlagsMask) != 0u

@@ -11,11 +11,11 @@
 class BvhMortonPipeline{
     [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        in GpuBuffer<f32x3u> positions,
-        in GpuBuffer<u32> indices,
-        in u32 primitiveCount,
-        in f32x3u aabbMin,
-        in f32x3u aabbMax,
+        const GpuBuffer<f32x3u> positions,
+        const GpuBuffer<u32> indices,
+        const u32 primitiveCount,
+        const f32x3u aabbMin,
+        const f32x3u aabbMax,
         out GpuBuffer<u32> keys,
         out GpuBuffer<u32> payloads
     ){

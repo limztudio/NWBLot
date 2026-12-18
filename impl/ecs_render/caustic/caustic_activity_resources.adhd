@@ -17,7 +17,7 @@ class CausticActivityResources : NoCopy{
         this.m_activity = activity;
     }
 
-    public b8 prepareCausticResolveActivity(in u32 halfWidth, in u32 halfHeight);
+    public b8 prepareCausticResolveActivity(const u32 halfWidth, const u32 halfHeight);
     public void releaseCausticResolveActivity();
 }
 

@@ -100,19 +100,19 @@ class RendererRayTracingState : NoCopy{
         return snapshot;
     }
 
-    public void restoreShadowPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot){
+    public void restoreShadowPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot){
         this.softShadow.m_softShadowFrameIndex = snapshot.softShadowFrameIndex;
         this.shadow.m_swShadowDispatchLogged = snapshot.swShadowDispatchLogged;
     }
 
-    public void restoreCausticPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot){
+    public void restoreCausticPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot){
         this.caustics.m_causticAccumulatorInitialized = snapshot.causticAccumulatorInitialized;
         this.caustics.m_swCausticDispatchLogged = snapshot.swCausticDispatchLogged;
         this.caustics.m_hwCausticDispatchLogged = snapshot.hwCausticDispatchLogged;
         this.caustics.m_causticEmissionGateLogged = snapshot.causticEmissionGateLogged;
     }
 
-    public void restoreSurfelGiPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot){
+    public void restoreSurfelGiPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot){
         this.surfelGi.m_surfelFrameIndex = snapshot.surfelFrameIndex;
         this.surfelGi.m_surfelSeeded = snapshot.surfelSeeded;
         if(snapshot.surfelCountReadbackPending){
@@ -125,7 +125,7 @@ class RendererRayTracingState : NoCopy{
         }
     }
 
-    public void restorePreparedLightingCpuState(in RayTracingFrameCpuStateSnapshot snapshot){
+    public void restorePreparedLightingCpuState(const RayTracingFrameCpuStateSnapshot snapshot){
         this.softShadow.m_softShadowSlotMask = snapshot.softShadowSlotMask;
         this.caustics.m_causticLightCount = snapshot.causticLightCount;
         this.caustics.m_causticEmissionGateLogged = snapshot.causticEmissionGateLogged;

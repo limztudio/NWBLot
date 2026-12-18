@@ -59,7 +59,7 @@ void SoftBody::prepareVolumeStepScratch(){
     this.m_hasPlasticVolumeScratch = false;
     const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
     for(usize vi = 0u; vi < vCount; ++vi){
-        in SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
+        const SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
         if(vc.youngsModulus > 0.0f){
             VectorSingle lame(0.0f);
             ComputeSoftBodyLameConstants(vc.youngsModulus, vc.poissonsRatio, vc.restVolume, lame);
@@ -74,7 +74,7 @@ void SoftBody::prepareVolumeStepScratch(){
     this.m_volLameScratchDirty = false;
 }
 
-void SoftBody::applyVolumeConstraintPlasticity(in f32 h){
+void SoftBody::applyVolumeConstraintPlasticity(const f32 h){
     if(!this.m_hasPlasticVolumeScratch || h <= 0.0f)
         return;
     const usize vCount = this.volumeConstraints.size();
@@ -99,34 +99,34 @@ void SoftBody::applyVolumeConstraintPlasticity(in f32 h){
     }
 }
 
-void SoftBody::applySurfaceClothPlasticity(in f32 h){
+void SoftBody::applySurfaceClothPlasticity(const f32 h){
     if(h <= 0.0f)
         return;
     if(this.m_surfacePlasticityDirty){
         u8 mask = 0u;
         for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
-            in SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
+            const SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
             if(dc.plasticYield > 0.0f && dc.plasticCreep > 0.0f && dc.restLength > 1.0e-6f){
                 mask |= 1u;
                 break;
             }
         }
         for(usize i = 0u; i < this.bendingConstraints.size(); ++i){
-            in SoftBodyBendingConstraint bc = this.bendingConstraints[i];
+            const SoftBodyBendingConstraint bc = this.bendingConstraints[i];
             if(bc.plasticYield > 0.0f && bc.plasticCreep > 0.0f && bc.restLength > 1.0e-6f){
                 mask |= 2u;
                 break;
             }
         }
         for(usize i = 0u; i < this.dihedralBendingConstraints.size(); ++i){
-            in SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[i];
+            const SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[i];
             if(dbc.plasticYield > 0.0f && dbc.plasticCreep > 0.0f){
                 mask |= 4u;
                 break;
             }
         }
         for(usize i = 0u; i < this.anisotropicConstraints.size(); ++i){
-            in SoftBodyAnisotropicClothConstraint ac = this.anisotropicConstraints[i];
+            const SoftBodyAnisotropicClothConstraint ac = this.anisotropicConstraints[i];
             if(ac.plasticYield > 0.0f && ac.plasticCreep > 0.0f && ac.restArea > 1.0e-7f){
                 mask |= 8u;
                 break;
@@ -255,12 +255,12 @@ void SoftBody::applySurfaceClothPlasticity(in f32 h){
     }
 }
 
-f32 SoftBody::accumulateSurfaceTrianglePressureGradients(in VectorSingle shift){
+f32 SoftBody::accumulateSurfaceTrianglePressureGradients(const VectorSingle shift){
     const usize pCount = this.particles.size();
     f32 vol6 = 0.0f;
     const f32 sixth = 1.0f / 6.0f;
     for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = this.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
             continue;
         const VectorSingle x0 = VectorSingle(this.particles[tri.p0].position) - shift;
@@ -278,7 +278,7 @@ f32 SoftBody::accumulateSurfaceTrianglePressureGradients(in VectorSingle shift){
     return vol6;
 }
 
-void SoftBody::solvePressureConstraint(in f32 invDt2){
+void SoftBody::solvePressureConstraint(const f32 invDt2){
     if(this.pressureCoeff <= 0.0f || this.surfaceTriangles.empty() || this.m_pressureShellTorn)
         return;
     const usize pCount = this.particles.size();
@@ -307,7 +307,7 @@ void SoftBody::solvePressureConstraint(in f32 invDt2){
 
         f32 denom = 0.0f;
         for(usize pi = 0u; pi < pCount; ++pi){
-            in SoftBodyParticle pt = this.particles[pi];
+            const SoftBodyParticle pt = this.particles[pi];
             if(pt.isFixed || pt.invMass <= 0.0f)
                 continue;
             const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
@@ -366,7 +366,7 @@ void SoftBody::solvePressureConstraint(in f32 invDt2){
         const usize e = Min(s + chunkSize, pCount);
         f32 acc = 0.0f;
         for(usize pi = s; pi < e; ++pi){
-            in SoftBodyParticle pt = this.particles[pi];
+            const SoftBodyParticle pt = this.particles[pi];
             if(pt.isFixed || pt.invMass <= 0.0f)
                 continue;
             const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
@@ -427,10 +427,10 @@ void SoftBody::rebuildConstraintColorsIfNeeded(){
     this.buildFourNodeColorBuckets(this.dihedralBendingConstraints, pCount, this.m_dihedralColorOffsets, this.m_dihedralColorIndices);
 }
 
-void SoftBody::solveAttachmentConstraintItem(in usize ai, in f32 invDt2){
+void SoftBody::solveAttachmentConstraintItem(const usize ai, const f32 invDt2){
     if(ai >= this.m_scratchAttValid.size() || this.m_scratchAttValid[ai] == 0u)
         return;
-    in SoftBodyAttachment att = this.attachments[ai];
+    const SoftBodyAttachment att = this.attachments[ai];
     if(att.particleIndex >= this.particles.size())
         return;
     const VectorSingle anchorW = VectorSingle(this.m_scratchAttAnchorW[ai]);
@@ -473,7 +473,7 @@ void SoftBody::solveAttachmentConstraintItem(in usize ai, in f32 invDt2){
     pt.position = f32x4(pCur + dLambda * pt.invMass, 0.0f);
 }
 
-void SoftBody::commitAttachmentImpulses(in f32 h, mut PhysicsWorld world){
+void SoftBody::commitAttachmentImpulses(const f32 h, mut PhysicsWorld world){
     const usize attCount = this.attachments.size();
     const f32 invHAtt = 1.0f / Max(h, 1.0e-5f);
     for(usize ai = 0u; ai < attCount; ++ai){
@@ -523,7 +523,7 @@ void SoftBody::solveBackstops(){
     }
 }
 
-void SoftBody::solveSubstepConstraintsAndAttachmentsSerial(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world){
+void SoftBody::solveSubstepConstraintsAndAttachmentsSerial(const f32 h, const f32 invDt2, const u32 iterCount, mut PhysicsWorld world){
     this.prepareVolumeStepScratch();
     const usize attCount = this.attachments.size();
     for(u32 it = 0u; it < iterCount; ++it){
@@ -561,7 +561,7 @@ void SoftBody::solveSubstepConstraintsAndAttachmentsSerial(in f32 h, in f32 invD
         SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], this.particles);
 }
 
-void SoftBody::solveSubstepConstraintsAndAttachmentsParallel(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world){
+void SoftBody::solveSubstepConstraintsAndAttachmentsParallel(const f32 h, const f32 invDt2, const u32 iterCount, mut PhysicsWorld world){
     this.rebuildConstraintColorsIfNeeded();
     this.prepareVolumeStepScratch();
     const usize attCount = this.attachments.size();

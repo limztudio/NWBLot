@@ -119,7 +119,7 @@ class CsgShadowSmokeProjectImpl : IProjectEntryCallbacks{
         [essential] info("CsgShadowSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         UpdateSmokeFramebufferCapture(this.m_capture);
         ++this.m_update;
         if(this.m_mode.arm == CsgShadowArm::Moved && this.m_update == s_ShadowSmokeMoveUpdate){

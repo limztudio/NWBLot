@@ -49,7 +49,7 @@ class FloatSpinBoxOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidIntegerSpinBoxOptions(in IntegerSpinBoxOptions options){
+b8 IsValidIntegerSpinBoxOptions(const IntegerSpinBoxOptions options){
     return ValidateIntegerBounds(options.edit.bounds)
         && options.step > 0ll
         && options.fastStep >= options.step
@@ -61,7 +61,7 @@ b8 IsValidIntegerSpinBoxOptions(in IntegerSpinBoxOptions options){
         && IsValidLayoutSize(options.edit.edit.height);
 }
 
-b8 IsValidFloatSpinBoxOptions(in FloatSpinBoxOptions options){
+b8 IsValidFloatSpinBoxOptions(const FloatSpinBoxOptions options){
     return ValidateFloatBounds(options.edit.bounds)
         && IsFinite(VectorDouble(options.step, options.fastStep, 0.0, 0.0))
         && options.step > 0.0
@@ -74,7 +74,7 @@ b8 IsValidFloatSpinBoxOptions(in FloatSpinBoxOptions options){
         && IsValidLayoutSize(options.edit.edit.height);
 }
 
-Expected<i64> StepIntegerSpinBoxValue(in i64 current, in i64 deltaSteps, in i64 stepSize, in IntegerBounds bounds, in b8 wrap){
+Expected<i64> StepIntegerSpinBoxValue(const i64 current, const i64 deltaSteps, const i64 stepSize, const IntegerBounds bounds, const b8 wrap){
     if(!ValidateIntegerBounds(bounds) || stepSize <= 0ll)
         return MakeUnexpected(Failure());
     i64 base = current;
@@ -125,7 +125,7 @@ Expected<i64> StepIntegerSpinBoxValue(in i64 current, in i64 deltaSteps, in i64 
     return cast<i64>(cast<u64>(bounds.maximum) - excess);
 }
 
-Expected<f64> StepFloatSpinBoxValue(in f64 current, in f64 deltaSteps, in f64 stepSize, in FloatBounds bounds, in b8 wrap){
+Expected<f64> StepFloatSpinBoxValue(const f64 current, const f64 deltaSteps, const f64 stepSize, const FloatBounds bounds, const b8 wrap){
     if(!ValidateFloatBounds(bounds) || !IsFinite(VectorDouble(current, deltaSteps, stepSize, 0.0)) || stepSize <= 0.0)
         return MakeUnexpected(Failure());
     const f64 base = Max(bounds.minimum, Min(bounds.maximum, current));

@@ -19,10 +19,10 @@ class SkinBinaryReferences{
 
 class SkinBinaryCodec{
     private SkinHeaderBinary makeHeader(
-        in NameHash meshNameHash,
-        in NameHash skeletonNameHash,
-        in usize influenceCount,
-        in usize inverseBindMatrixCount
+        const NameHash meshNameHash,
+        const NameHash skeletonNameHash,
+        const usize influenceCount,
+        const usize inverseBindMatrixCount
     )const{
         SkinHeaderBinary header;
         header.meshNameHash = meshNameHash;
@@ -32,7 +32,7 @@ class SkinBinaryCodec{
         return header;
     }
 
-    private b8 validateHeader(in SkinHeaderBinary header)const{
+    private b8 validateHeader(const SkinHeaderBinary header)const{
         if(header.padding0 == 0u)
             return true;
 
@@ -41,10 +41,10 @@ class SkinBinaryCodec{
     }
 
     public b8 serialize(
-        in NameHash meshNameHash,
-        in NameHash skeletonNameHash,
-        in Span<SkinInfluence4> influences,
-        in Span<SkeletonJointMatrix> inverseBindMatrices,
+        const NameHash meshNameHash,
+        const NameHash skeletonNameHash,
+        const Span<SkinInfluence4> influences,
+        const Span<SkeletonJointMatrix> inverseBindMatrices,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = size_of<SkinHeaderBinary>();
@@ -74,7 +74,7 @@ class SkinBinaryCodec{
         return true;
     }
 
-    public Expected<SkinBinaryReferences> deserialize(in Span<u8> binary, mut Vector<SkinInfluence4> outInfluences, mut Vector<SkeletonJointMatrix> outInverseBindMatrices)const{
+    public Expected<SkinBinaryReferences> deserialize(const Span<u8> binary, mut Vector<SkinInfluence4> outInfluences, mut Vector<SkeletonJointMatrix> outInverseBindMatrices)const{
         usize cursor = 0u;
         const Expected<SkinHeaderBinary> headerResult = ReadMagicHeaderPayload<SkinHeaderBinary>(binary, s_SkinBinaryMagic, "Skin::loadBinary", "skin", cursor);
         if(!headerResult.has_value())

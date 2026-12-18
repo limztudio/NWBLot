@@ -10,12 +10,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldAdvanceRayTraceReadToken(in b8 previousValid, in b8 matchesQueue, in u64 tokenValue, in u64 previousValue){
+b8 ShouldAdvanceRayTraceReadToken(const b8 previousValid, const b8 matchesQueue, const u64 tokenValue, const u64 previousValue){
     return !previousValid || !matchesQueue || tokenValue > previousValue;
 }
 
 b8 LoadCsgClipReceiverTransform(
-    in Optional<in TransformComponent> transform,
+    const Optional<const TransformComponent> transform,
     mut VectorSingle outPosition,
     mut VectorSingle outRotation,
     mut VectorSingle outScale
@@ -29,16 +29,16 @@ b8 LoadCsgClipReceiverTransform(
 }
 
 b8 VisitReceiverClipCutters<Visitor>(
-    in CsgShapeRegistry registry,
-    in CsgFrameReceiverLookup lookup,
-    in CsgReceiverDrawState state,
-    in b8 receiverBoundsValid,
-    in VectorSingle receiverMinBounds,
-    in VectorSingle receiverMaxBounds,
+    const CsgShapeRegistry registry,
+    const CsgFrameReceiverLookup lookup,
+    const CsgReceiverDrawState state,
+    const b8 receiverBoundsValid,
+    const VectorSingle receiverMinBounds,
+    const VectorSingle receiverMaxBounds,
     mut forward Visitor visit
 ){
     if(lookup.hasPrecomputedCutters()){
-        for(in CsgPrecomputedCutter cutter : lookup.precomputedReceiverCutters(state)){
+        for(const CsgPrecomputedCutter cutter : lookup.precomputedReceiverCutters(state)){
             if(!cutter.valid)
                 continue;
             b8 workValid = false;
@@ -64,11 +64,11 @@ b8 VisitReceiverClipCutters<Visitor>(
         }
         return true;
     }
-    for(in auto row : lookup.receiverCutters(state)){
+    for(const auto row : lookup.receiverCutters(state)){
         assert(row.has_value());
         if(!row.has_value())
             continue;
-        in CsgCutterComponent cutter = row.value().cutter;
+        const CsgCutterComponent cutter = row.value().cutter;
         const auto shape = registry.findShapeType(cutter.shapeType);
         if(!shape.has_value())
             continue;
@@ -106,11 +106,11 @@ b8 VisitReceiverClipCutters<Visitor>(
 }
 
 Expected<CsgReceiverClipDrawInfo> ResolveCsgReceiverClipDrawInfoImpl(
-    in CsgShapeRegistry registry,
-    in CsgFrameReceiverLookup lookup,
-    in CsgReceiverDrawState state,
-    in NwbCsgBounds bounds,
-    in Optional<in TransformComponent> transform
+    const CsgShapeRegistry registry,
+    const CsgFrameReceiverLookup lookup,
+    const CsgReceiverDrawState state,
+    const NwbCsgBounds bounds,
+    const Optional<const TransformComponent> transform
 ){
     CsgReceiverClipDrawInfo info;
     VectorSingle posePosition(0.0f);
@@ -121,7 +121,7 @@ Expected<CsgReceiverClipDrawInfo> ResolveCsgReceiverClipDrawInfoImpl(
     VectorSingle worldMinBounds = VectorZero();
     VectorSingle worldMaxBounds = VectorZero();
     LoadCsgReceiverWorldBoundsValuesFromTransform(bounds, posePresent, posePosition, poseRotation, poseScale, worldBoundsValid, worldMinBounds, worldMaxBounds);
-    auto accumulate = lambda[mut info](in CsgShapeTypeId shapeTypeId, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax) -> b8{
+    auto accumulate = lambda[mut info](const CsgShapeTypeId shapeTypeId, const u32 parameterByteSize, const MatrixSingle worldToShape, const Span<u8> parameters, const b8 workValid, const VectorSingle workMin, const VectorSingle workMax) -> b8{
         return TryAccumulateCsgReceiverClipDrawInfo(info);
     };
     if(!VisitReceiverClipCutters(registry, lookup, state, worldBoundsValid, worldMinBounds, worldMaxBounds, accumulate))
@@ -130,15 +130,15 @@ Expected<CsgReceiverClipDrawInfo> ResolveCsgReceiverClipDrawInfoImpl(
 }
 
 Expected<NwbCsgReceiverRange> AppendCsgReceiverClipDataImpl(
-    in CsgShapeRegistry registry,
-    in RendererMeshSystem meshes,
-    in CsgFrameReceiverLookup lookup,
-    in CsgReceiverDrawState state,
-    in NwbCsgBounds bounds,
-    in Optional<in TransformComponent> transform,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in Optional<in NwbMeshViewBuffer> preparedView,
+    const CsgShapeRegistry registry,
+    const RendererMeshSystem meshes,
+    const CsgFrameReceiverLookup lookup,
+    const CsgReceiverDrawState state,
+    const NwbCsgBounds bounds,
+    const Optional<const TransformComponent> transform,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const Optional<const NwbMeshViewBuffer> preparedView,
     mut CsgFrameGpuData data
 ){
     if(data.cutters.size() > cast<usize>(u32.max) || !bounds.valid())
@@ -177,9 +177,9 @@ Expected<NwbCsgReceiverRange> AppendCsgReceiverClipDataImpl(
     range.localBounds = bounds;
     range.rangeInfo.x = cast<u32>(data.cutters.size());
     CsgFrameWorkRegion receiverRegion;
-    in MatrixSingle worldToClipRef = worldToClip;
-    auto append = lambda[mut data, mut range, mut receiverRegion, in frameWidth, in frameHeight, in viewReady, in worldToClipRef](
-        in CsgShapeTypeId shapeTypeId, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax
+    const borrow MatrixSingle worldToClipRef = worldToClip;
+    auto append = lambda[mut data, mut range, mut receiverRegion, const frameWidth, const frameHeight, const viewReady, const worldToClipRef](
+        const CsgShapeTypeId shapeTypeId, const u32 parameterByteSize, const MatrixSingle worldToShape, const Span<u8> parameters, const b8 workValid, const VectorSingle workMin, const VectorSingle workMax
     ) -> b8{
         if(data.cutters.size() >= cast<usize>(u32.max))
             return false;
@@ -200,70 +200,70 @@ Expected<NwbCsgReceiverRange> AppendCsgReceiverClipDataImpl(
 }
 
 Expected<CsgReceiverClipDrawInfo> RendererCsgSystem::resolveCsgReceiverClipDrawInfo(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds
 )const{
-    return ResolveCsgReceiverClipDrawInfoImpl(this.m_csgShapeRegistry, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>());
+    return ResolveCsgReceiverClipDrawInfoImpl(this.m_csgShapeRegistry, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>());
 }
 
 Expected<CsgReceiverClipDrawInfo> RendererCsgSystem::resolveCsgReceiverClipDrawInfo(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds,
-    in TransformComponent transform
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds,
+    const TransformComponent transform
 )const{
-    return ResolveCsgReceiverClipDrawInfoImpl(this.m_csgShapeRegistry, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform));
+    return ResolveCsgReceiverClipDrawInfoImpl(this.m_csgShapeRegistry, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>(transform));
 }
 
 Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds,
-    in u32 frameWidth,
-    in u32 frameHeight,
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds,
+    const u32 frameWidth,
+    const u32 frameHeight,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(), frameWidth, frameHeight, Optional<in NwbMeshViewBuffer>(), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>(), frameWidth, frameHeight, Optional<const NwbMeshViewBuffer>(), csgFrameData);
 }
 
 Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds,
-    in TransformComponent transform,
-    in u32 frameWidth,
-    in u32 frameHeight,
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds,
+    const TransformComponent transform,
+    const u32 frameWidth,
+    const u32 frameHeight,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform), frameWidth, frameHeight, Optional<in NwbMeshViewBuffer>(), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>(transform), frameWidth, frameHeight, Optional<const NwbMeshViewBuffer>(), csgFrameData);
 }
 
 Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in NwbMeshViewBuffer csgWorkRegionMeshViewState,
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const NwbMeshViewBuffer csgWorkRegionMeshViewState,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(), frameWidth, frameHeight,
-        Optional<in NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>(), frameWidth, frameHeight,
+        Optional<const NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
 }
 
 Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
-    in CsgFrameReceiverLookup receiverLookup,
-    in CsgReceiverDrawState receiverDrawState,
-    in NwbCsgBounds receiverBounds,
-    in TransformComponent transform,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in NwbMeshViewBuffer csgWorkRegionMeshViewState,
+    const CsgFrameReceiverLookup receiverLookup,
+    const CsgReceiverDrawState receiverDrawState,
+    const NwbCsgBounds receiverBounds,
+    const TransformComponent transform,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const NwbMeshViewBuffer csgWorkRegionMeshViewState,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform), frameWidth, frameHeight,
-        Optional<in NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<const TransformComponent>(transform), frameWidth, frameHeight,
+        Optional<const NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
 }
 
 Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCsgTraceContextUpload(mut GpuTaskGraph graph, mut u64 outHash, mut usize outByteSize, mut usize outBufferIdentity)const{
@@ -272,14 +272,14 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCsgT
     outBufferIdentity = 0u;
     if(!this.m_shadowVisibilityTraceResourcesPreflighted || !this.m_lightSpaceShadow.m_csg.snapshot.hasCsg)
         return Optional<GpuUploadBlobId>();
-    in Vector<u8> bytes = this.m_lightSpaceShadow.m_csg.bytes;
+    const Vector<u8> bytes = this.m_lightSpaceShadow.m_csg.bytes;
     if(bytes.empty() || !this.m_rayTracingState.sceneBvh.m_csgTraceContext.valid())
         return MakeUnexpected(Failure());
 
     const usize bufferIdentity = this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer.identity();
     const usize byteSize = bytes.size();
     const u64 hash = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(bytes));
-    in RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
+    const RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
     if(
         bufferIdentity != 0u
         && sceneBvh.m_acceptedCsgTraceContextValid
@@ -298,7 +298,7 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCsgT
     return Optional<GpuUploadBlobId>(blobResult.value());
 }
 
-void RendererRayTracingSystem::confirmPreparedCsgTraceContextUpload(in u64 hash, in usize byteSize, in usize bufferIdentity){
+void RendererRayTracingSystem::confirmPreparedCsgTraceContextUpload(const u64 hash, const usize byteSize, const usize bufferIdentity){
     if(
         bufferIdentity == 0u
         || byteSize == 0u
@@ -312,7 +312,7 @@ void RendererRayTracingSystem::confirmPreparedCsgTraceContextUpload(in u64 hash,
     this.m_rayTracingState.sceneBvh.m_acceptedCsgTraceContextValid = true;
 }
 
-b8 RendererRayTracingSystem::prepareCausticOpticalReadTracking(in MeshViewBufferSnapshot meshView){
+b8 RendererRayTracingSystem::prepareCausticOpticalReadTracking(const MeshViewBufferSnapshot meshView){
     b8 admitted = false;
     if(this.m_shadowVisibilityHardwareSupported)
         admitted = this.hasHwCausticWork(meshView);
@@ -324,7 +324,7 @@ b8 RendererRayTracingSystem::prepareCausticOpticalReadTracking(in MeshViewBuffer
     return true;
 }
 
-void RendererRayTracingSystem::confirmRayTraceContextReadSubmission(in QueueSubmissionToken token){
+void RendererRayTracingSystem::confirmRayTraceContextReadSubmission(const QueueSubmissionToken token){
     if(!token.valid() || (!this.m_lightSpaceShadow.m_csg.snapshot.hasCsg && !this.m_opticalCausticReaderAdmitted))
         return;
     mut Vector<QueueSubmissionToken> readTokens = this.m_rayTracingState.shadow.m_rayTraceContextReadSubmissionTokens;
@@ -345,7 +345,7 @@ void RendererRayTracingSystem::confirmRayTraceContextReadSubmission(in QueueSubm
     }
 }
 
-b8 RendererRayTracingSystem::ensureRayTraceContextReadTracking(in b8 opticalCausticReader){
+b8 RendererRayTracingSystem::ensureRayTraceContextReadTracking(const b8 opticalCausticReader){
     mut Vector<QueueSubmissionToken> readTokens = this.m_rayTracingState.shadow.m_rayTraceContextReadSubmissionTokens;
     mut Vector<CpuTaskHandle> readTasks = this.m_rayTracingState.shadow.m_rayTraceContextReadCompletionTasks;
     if(readTasks.size() != readTokens.size())

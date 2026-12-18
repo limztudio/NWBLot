@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ReportStagedFilePairEntries(in StringView toolPrefix, in StagedFilePairPaths paths, in StagedFilePairResult result){
+void ReportStagedFilePairEntries(const StringView toolPrefix, const StagedFilePairPaths paths, const StagedFilePairResult result){
     for(u32 index = 0u; index < 2u; ++index){
         Path output = paths.primary;
         Path temporary = paths.primaryTemporary;
@@ -43,11 +43,11 @@ void ReportStagedFilePairEntries(in StringView toolPrefix, in StagedFilePairPath
 }
 
 void ReportStagedFilePairValidationFailure(
-    in StringView toolPrefix,
-    in StagedFilePairPaths paths,
-    in StagedFilePairResult result,
-    in StringView overwriteOption,
-    in StringView pairedFilesLabel
+    const StringView toolPrefix,
+    const StagedFilePairPaths paths,
+    const StagedFilePairResult result,
+    const StringView overwriteOption,
+    const StringView pairedFilesLabel
 ){
     const auto path = FailedStagedFilePairPath(paths, result);
     const String errorMessage = ErrorCodeMessage(result.error);
@@ -71,13 +71,13 @@ void ReportStagedFilePairValidationFailure(
 }
 
 void ReportStagedFilePairPublishFailure(
-    in StringView toolPrefix,
-    in StagedFilePairPaths paths,
-    in StagedFilePairResult result,
-    in StringView primaryLabel,
-    in StringView secondaryLabel,
-    in StringView overwriteOption,
-    in StringView pairedFilesLabel
+    const StringView toolPrefix,
+    const StagedFilePairPaths paths,
+    const StagedFilePairResult result,
+    const StringView primaryLabel,
+    const StringView secondaryLabel,
+    const StringView overwriteOption,
+    const StringView pairedFilesLabel
 ){
     const String message = ErrorCodeMessage(result.error);
     const StagedFilePairFailureStage stage = result.failureStage;

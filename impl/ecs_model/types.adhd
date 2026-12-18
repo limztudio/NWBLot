@@ -18,7 +18,7 @@ class ModelAttachmentJointQuery{
     public b8 resolved = false;
 }
 
-ModelObjectComponent MakeModelObjectComponent(in EntityID owner, in Name model, in Name object, in MatrixSingle localTransform, in ModelObjectKind kind){
+ModelObjectComponent MakeModelObjectComponent(const EntityID owner, const Name model, const Name object, const MatrixSingle localTransform, const ModelObjectKind kind){
     ModelObjectComponent out;
     out.owner = owner;
     out.model = model;
@@ -28,20 +28,20 @@ ModelObjectComponent MakeModelObjectComponent(in EntityID owner, in Name model, 
     return out;
 }
 
-ModelAttachmentJointQuery MakeModelAttachmentJointQuery(in EntityID parentEntity, in u32 parentJointIndex){
+ModelAttachmentJointQuery MakeModelAttachmentJointQuery(const EntityID parentEntity, const u32 parentJointIndex){
     ModelAttachmentJointQuery out;
     out.parentEntity = parentEntity;
     out.parentJointIndex = parentJointIndex;
     return out;
 }
 
-usize ResolveModelAttachmentQueryIndex(in Span<usize> parentOrder, in usize index){
+usize ResolveModelAttachmentQueryIndex(const Span<usize> parentOrder, const usize index){
     if(!parentOrder.empty())
         return parentOrder[index];
     return index;
 }
 
-usize FindModelAttachmentJointQueryGroupEnd(in Span<usize> parentOrder, in Span<ModelAttachmentJointQuery> queries, in usize groupBegin){
+usize FindModelAttachmentJointQueryGroupEnd(const Span<usize> parentOrder, const Span<ModelAttachmentJointQuery> queries, const usize groupBegin){
     const usize queryCount = queries.size();
     const EntityID parentEntity = queries[ResolveModelAttachmentQueryIndex(parentOrder, groupBegin)].parentEntity;
     usize groupEnd = groupBegin + 1u;
@@ -50,7 +50,7 @@ usize FindModelAttachmentJointQueryGroupEnd(in Span<usize> parentOrder, in Span<
     return groupEnd;
 }
 
-b8 TryResolveModelAttachmentJointQuery(in Span<SkeletonJointMatrix> jointPalette, mut ModelAttachmentJointQuery inoutQuery){
+b8 TryResolveModelAttachmentJointQuery(const Span<SkeletonJointMatrix> jointPalette, mut ModelAttachmentJointQuery inoutQuery){
     if(cast<usize>(inoutQuery.parentJointIndex) >= jointPalette.size())
         return false;
     inoutQuery.jointMatrix = jointPalette[cast<usize>(inoutQuery.parentJointIndex)];
@@ -59,10 +59,10 @@ b8 TryResolveModelAttachmentJointQuery(in Span<SkeletonJointMatrix> jointPalette
 }
 
 void ResolveModelAttachmentJointQueryGroup(
-    in Span<usize> parentOrder,
-    in Span<SkeletonJointMatrix> jointPalette,
-    in usize groupBegin,
-    in usize groupEnd,
+    const Span<usize> parentOrder,
+    const Span<SkeletonJointMatrix> jointPalette,
+    const usize groupBegin,
+    const usize groupEnd,
     mut Vector<ModelAttachmentJointQuery> inoutQueries
 ){
     for(usize queryIndex = groupBegin; queryIndex < groupEnd; ++queryIndex){
@@ -71,7 +71,7 @@ void ResolveModelAttachmentJointQueryGroup(
     }
 }
 
-b8 ValidateModelStaticMeshParentEntity(in Name objectName, in Name parentObjectName, in b8 parentEntityValid, in b8 parentIsSkeleton){
+b8 ValidateModelStaticMeshParentEntity(const Name objectName, const Name parentObjectName, const b8 parentEntityValid, const b8 parentIsSkeleton){
     if(!parentEntityValid){
         error("ModelSystem: static mesh object '{}' targets missing parent object '{}'", objectName.resolvedText(), parentObjectName.resolvedText());
         return false;
@@ -83,7 +83,7 @@ b8 ValidateModelStaticMeshParentEntity(in Name objectName, in Name parentObjectN
     return true;
 }
 
-b8 ValidateModelStaticMeshParentJoint(in Name objectName, in Name parentObjectName, in Name parentJointName, in u32 parentJointIndex){
+b8 ValidateModelStaticMeshParentJoint(const Name objectName, const Name parentObjectName, const Name parentJointName, const u32 parentJointIndex){
     if(parentJointIndex != s_SkeletonInvalidJointIndex)
         return true;
 
@@ -96,7 +96,7 @@ b8 ValidateModelStaticMeshParentJoint(in Name objectName, in Name parentObjectNa
     return false;
 }
 
-b8 ValidateModelSkinnedMeshSkeletonEntity(in Name objectName, in b8 skeletonEntityValid){
+b8 ValidateModelSkinnedMeshSkeletonEntity(const Name objectName, const b8 skeletonEntityValid){
     if(skeletonEntityValid)
         return true;
 
@@ -104,7 +104,7 @@ b8 ValidateModelSkinnedMeshSkeletonEntity(in Name objectName, in b8 skeletonEnti
     return false;
 }
 
-void BuildModelAttachmentIdentityOrder(in usize queryCount, mut Vector<usize> outOrder){
+void BuildModelAttachmentIdentityOrder(const usize queryCount, mut Vector<usize> outOrder){
     outOrder.clear();
     outOrder.reserve(queryCount);
     for(usize queryIndex = 0u; queryIndex < queryCount; ++queryIndex)
@@ -112,11 +112,11 @@ void BuildModelAttachmentIdentityOrder(in usize queryCount, mut Vector<usize> ou
 }
 
 void BuildSortedModelAttachmentParentOrder(
-    in Span<ModelAttachmentJointQuery> jointQueries,
+    const Span<ModelAttachmentJointQuery> jointQueries,
     mut Vector<usize> outOrder
 ){
     BuildModelAttachmentIdentityOrder(jointQueries.size(), outOrder);
-    SortSequence<usize>(outOrder, lambda[in jointQueries](in usize lhs, in usize rhs) -> b8{
+    SortSequence<usize>(outOrder, lambda[const jointQueries](const usize lhs, const usize rhs) -> b8{
         const EntityID lhsParent = jointQueries[lhs].parentEntity;
         const EntityID rhsParent = jointQueries[rhs].parentEntity;
         return lhsParent < rhsParent || (lhsParent == rhsParent && lhs < rhs);

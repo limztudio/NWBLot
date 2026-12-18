@@ -2,35 +2,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern usize AlignmentOffsetPowerOfTwo(in isize a0, in isize a1);
+extern usize AlignmentOffsetPowerOfTwo(const isize a0, const isize a1);
 
-extern T BitCast<T>(in auto a0);
+extern T BitCast<T>(const auto a0);
 
-extern T BitMask<T>(in isize a0);
+extern T BitMask<T>(const isize a0);
 
-extern u32 BitWidthLowU32(in u32 a0, in u32 a1);
+extern u32 BitWidthLowU32(const u32 a0, const u32 a1);
 
-extern u64 ComputeSobol2U32(in u32 a0);
+extern u64 ComputeSobol2U32(const u32 a0);
 
-extern b8 DifferentF64Bits(in f64 a0, in f64 a1);
+extern b8 DifferentF64Bits(const f64 a0, const f64 a1);
 
-extern b8 HasSingleSetBit(in isize a0);
+extern b8 HasSingleSetBit(const isize a0);
 
-extern u32 HighU32Word(in isize a0);
+extern u32 HighU32Word(const isize a0);
 
-extern b8 IsNewerSerialU32(in isize a0, in isize a1);
+extern b8 IsNewerSerialU32(const isize a0, const isize a1);
 
-extern b8 IsNotOlderSerialU32(in isize a0, in isize a1);
+extern b8 IsNotOlderSerialU32(const isize a0, const isize a1);
 
-extern b8 IsSerialU32InWindow(in isize a0, in isize a1, in isize a2);
+extern b8 IsSerialU32InWindow(const isize a0, const isize a1, const isize a2);
 
-extern u32 LowU32Word(in isize a0);
+extern u32 LowU32Word(const isize a0);
 
-extern u32 PackFourCharTag(in isize a0, in isize a1, in isize a2, in isize a3);
+extern u32 PackFourCharTag(const isize a0, const isize a1, const isize a2, const isize a3);
 
-extern u64 PackU32Words(in isize a0, in isize a1);
+extern u64 PackU32Words(const isize a0, const isize a1);
 
-extern u64 PackUnorderedU32Pair(in isize a0, in isize a1);
+extern u64 PackUnorderedU32Pair(const isize a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

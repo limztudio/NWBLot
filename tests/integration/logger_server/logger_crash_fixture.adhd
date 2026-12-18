@@ -36,7 +36,7 @@ extern class CrashIngestResult{
     b8 accepted;
 };
 [cpp_header("<logger/server/crash_ingest.h>"), cpp_name("::NWB::Log::ProcessCrashUpload")]
-extern CrashIngestResult ProcessCrashUpload(mut HeapStorage storage, in Path archive, in CrashIngestConfig config);
+extern CrashIngestResult ProcessCrashUpload(mut HeapStorage storage, const Path archive, const CrashIngestConfig config);
 
 const u32 s_ShutdownMessageCount = 32u;
 const StringView s_TestSourceFilename = "suite.adhd";
@@ -92,7 +92,7 @@ class LoggerProducerContracts{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CrashIngestMessageContains(in CrashIngestResult result, in StringView needle){
+b8 CrashIngestMessageContains(const CrashIngestResult result, const StringView needle){
     const auto nativeText = AppendPlatformText(PlatformTextLiteral(""), needle);
     return Contains(result.message, nativeText);
 }
@@ -109,37 +109,37 @@ b8 IsDesktopLoggerCrashPlatform(){
     return IsWindowsLoggerCrashPlatform() || IsDesktopLinuxLoggerCrashPlatform();
 }
 
-Path StorageDirectory(in StringView testGroup){
+Path StorageDirectory(const StringView testGroup){
     return TestCaseDirectory(testGroup) / "storage";
 }
 
-Path ArchiveInputDirectory(in StringView testGroup){
+Path ArchiveInputDirectory(const StringView testGroup){
     return TestCaseDirectory(testGroup) / "input";
 }
 
-Path ArchiveFileName(in StringView stem){
+Path ArchiveFileName(const StringView stem){
     Path fileName = Path(stem);
     fileName.replaceExtension(s_CrashUploadArchiveFileExtension);
     return fileName;
 }
 
-Path ArchivePath(in StringView testGroup, in StringView stem){
+Path ArchivePath(const StringView testGroup, const StringView stem){
     return ArchiveInputDirectory(testGroup) / ArchiveFileName(stem);
 }
 
-Path ExtractedPackageDirectory(in StringView testGroup, in StringView stem){
+Path ExtractedPackageDirectory(const StringView testGroup, const StringView stem){
     return StorageDirectory(testGroup) / s_CrashExtractedDirectoryName / stem;
 }
 
-Path RawArchivePath(in StringView testGroup, in StringView stem){
+Path RawArchivePath(const StringView testGroup, const StringView stem){
     return StorageDirectory(testGroup) / s_CrashRawDirectoryName / ArchiveFileName(stem);
 }
 
-Path InvalidArchivePath(in StringView testGroup, in StringView stem){
+Path InvalidArchivePath(const StringView testGroup, const StringView stem){
     return StorageDirectory(testGroup) / s_CrashInvalidDirectoryName / ArchiveFileName(stem);
 }
 
-void AppendArchiveFile(in StringView relativePath, in StringView content, mut String archive){
+void AppendArchiveFile(const StringView relativePath, const StringView content, mut String archive){
     archive.append(s_ArchiveFileHeaderPrefix);
     archive.append(relativePath);
     StringAppendFormat(archive, " {}\n", content.size());
@@ -148,13 +148,13 @@ void AppendArchiveFile(in StringView relativePath, in StringView content, mut St
 }
 
 String BuildManifest(
-    in StringView crashId,
-    in StringView platform,
-    in StringView event,
-    in StringView reasonKind,
-    in u64 reasonCode,
-    in ManifestEventField eventField,
-    in ManifestTriggerFields trigger
+    const StringView crashId,
+    const StringView platform,
+    const StringView event,
+    const StringView reasonKind,
+    const u64 reasonCode,
+    const ManifestEventField eventField,
+    const ManifestTriggerFields trigger
 ){
     String manifest = "{\n";
     StringAppendFormat(manifest,
@@ -180,13 +180,13 @@ String BuildManifest(
 }
 
 void BeginArchiveWithManifest(
-    in StringView crashId,
-    in StringView platform,
-    in StringView event,
-    in StringView reasonKind,
-    in u64 reasonCode,
-    in ManifestEventField eventField,
-    in ManifestTriggerFields trigger,
+    const StringView crashId,
+    const StringView platform,
+    const StringView event,
+    const StringView reasonKind,
+    const u64 reasonCode,
+    const ManifestEventField eventField,
+    const ManifestTriggerFields trigger,
     mut String archive
 ){
     archive.append(s_ArchiveHeaderText);
@@ -194,37 +194,37 @@ void BeginArchiveWithManifest(
     AppendArchiveFile(s_ManifestFileName, StringView(manifest), archive);
 }
 
-b8 WriteArchive(in StringView testGroup, in StringView stem, in StringView archive){
+b8 WriteArchive(const StringView testGroup, const StringView stem, const StringView archive){
     const Path inputDir = ArchiveInputDirectory(testGroup);
     if(!EnsureDirectories(inputDir).has_value())
         return false;
     return WriteTextFile(ArchivePath(testGroup, stem), archive);
 }
 
-CrashIngestConfig MakeIngestConfig(mut HeapStorage testArena, in StringView testGroup){
+CrashIngestConfig MakeIngestConfig(mut HeapStorage testArena, const StringView testGroup){
     CrashIngestConfig config = CrashIngestConfig(testArena);
     config.storageDirectory = StorageDirectory(testGroup);
     return config;
 }
 
-void BuildLinuxCrashArchive(in StringView crashId, mut String archive){
+void BuildLinuxCrashArchive(const StringView crashId, mut String archive){
     BeginArchiveWithManifest(crashId, s_Linux, s_Crash, s_Signal, 11u, ManifestEventField::Include, ManifestTriggerFields(), archive);
     AppendArchiveFile(s_CpuContextFileName, "fault_address=0\ninstruction_pointer=4198964\nstack_pointer=0\nframe_pointer=0\n", archive);
     AppendArchiveFile(s_CallstackFileName, "#0 0x0000000000401234\n#1 0x0000000000401240\n", archive);
     AppendArchiveFile(s_ProcMapsFileName, "00400000-00452000 r-xp 00000000 08:01 123 /tmp/nwb_loader\n", archive);
 }
 
-CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, in StringView testGroup, in StringView stem, in StringView archive, in CrashIngestConfig config){
+CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, const StringView testGroup, const StringView stem, const StringView archive, const CrashIngestConfig config){
     EXPECT_TRUE(WriteArchive(testGroup, stem, archive));
     return ProcessCrashUpload(testArena, ArchivePath(testGroup, stem), config);
 }
 
-CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, in StringView testGroup, in StringView stem, in StringView archive){
+CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, const StringView testGroup, const StringView stem, const StringView archive){
     const CrashIngestConfig config = MakeIngestConfig(testArena, testGroup);
     return ProcessCrashArchive(testArena, testGroup, stem, archive, config);
 }
 
-Expected<String> ReadServerSymbolicationText(in StringView testGroup, in StringView stem){
+Expected<String> ReadServerSymbolicationText(const StringView testGroup, const StringView stem){
     String report = "";
     const Expected<void, ErrorCode> read = ReadTextFile(ExtractedPackageDirectory(testGroup, stem) / s_ServerSymbolicationFileName, report);
     if(!read.has_value())

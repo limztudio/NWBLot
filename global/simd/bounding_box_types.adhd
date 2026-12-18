@@ -39,70 +39,70 @@ extern class BoundingDoubleBox{
 
 
 [cpp_name("::BoundingBox::ContainedByValue")]
-extern ContainmentType BoundingBoxContainedByValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5, in VectorSingle a6, in VectorSingle a7);
+extern ContainmentType BoundingBoxContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6, const VectorSingle a7);
 
 [cpp_name("::BoundingBox::ContainsPointValue")]
-extern ContainmentType BoundingBoxContainsPointValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern ContainmentType BoundingBoxContainsPointValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
 [cpp_name("::BoundingBox::ContainsTriangleValue")]
-extern ContainmentType BoundingBoxContainsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4);
+extern ContainmentType BoundingBoxContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
 
 [cpp_name("::BoundingBox::CreateFromPoints")]
-extern void BoundingBoxCreateFromPoints(mut auto a0, in auto a1, in auto a2, in auto a3 = {});
+extern void BoundingBoxCreateFromPoints(mut auto a0, const auto a1, const auto a2, const auto a3 = {});
 
 [cpp_name("::BoundingBox::CreateFromSphere")]
-extern void BoundingBoxCreateFromSphere(mut auto a0, in auto a1);
+extern void BoundingBoxCreateFromSphere(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingBox::CreateMerged")]
-extern void BoundingBoxCreateMerged(mut auto a0, in auto a1, in auto a2);
+extern void BoundingBoxCreateMerged(mut auto a0, const auto a1, const auto a2);
 
 [cpp_name("::BoundingBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingBoxIntersectsPlaneValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern PlaneIntersectionType BoundingBoxIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
 [cpp_name("::BoundingBox::IntersectsRayValue")]
-extern Expected<f32> BoundingBoxIntersectsRayValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern Expected<f32> BoundingBoxIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
 [cpp_name("::BoundingBox::IntersectsTriangleValue")]
-extern b8 BoundingBoxIntersectsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4);
+extern b8 BoundingBoxIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
 
 [cpp_name("::BoundingBox::MergeBoxValues")]
-extern void BoundingBoxMergeBoxValues(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, mut VectorSingle a4, mut VectorSingle a5);
+extern void BoundingBoxMergeBoxValues(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, mut VectorSingle a4, mut VectorSingle a5);
 
 [cpp_name("::BoundingBox::TransformBoxValue")]
-extern void BoundingBoxTransformBoxValue(in VectorSingle a0, in VectorSingle a1, in auto a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {});
+extern void BoundingBoxTransformBoxValue(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
 
 [cpp_name("::BoundingDoubleBox::ContainedByValue")]
-extern ContainmentType BoundingDoubleBoxContainedByValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5, in VectorDouble a6, in VectorDouble a7);
+extern ContainmentType BoundingDoubleBoxContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6, const VectorDouble a7);
 
 [cpp_name("::BoundingDoubleBox::ContainsPointValue")]
-extern ContainmentType BoundingDoubleBoxContainsPointValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern ContainmentType BoundingDoubleBoxContainsPointValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::BoundingDoubleBox::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleBoxContainsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4);
+extern ContainmentType BoundingDoubleBoxContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
 
 [cpp_name("::BoundingDoubleBox::CreateFromPoints")]
-extern void BoundingDoubleBoxCreateFromPoints(mut auto a0, in VectorDouble a1, in VectorDouble a2);
+extern void BoundingDoubleBoxCreateFromPoints(mut auto a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::BoundingDoubleBox::CreateFromSphere")]
-extern void BoundingDoubleBoxCreateFromSphere(mut auto a0, in auto a1);
+extern void BoundingDoubleBoxCreateFromSphere(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingDoubleBox::CreateMerged")]
-extern void BoundingDoubleBoxCreateMerged(mut auto a0, in auto a1, in auto a2);
+extern void BoundingDoubleBoxCreateMerged(mut auto a0, const auto a1, const auto a2);
 
 [cpp_name("::BoundingDoubleBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleBoxIntersectsPlaneValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern PlaneIntersectionType BoundingDoubleBoxIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::BoundingDoubleBox::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleBoxIntersectsRayValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern Expected<f64> BoundingDoubleBoxIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 [cpp_name("::BoundingDoubleBox::IntersectsTriangleValue")]
-extern b8 BoundingDoubleBoxIntersectsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4);
+extern b8 BoundingDoubleBoxIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
 
 [cpp_name("::BoundingDoubleBox::MergeBoxValues")]
-extern void BoundingDoubleBoxMergeBoxValues(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, mut VectorDouble a4, mut VectorDouble a5);
+extern void BoundingDoubleBoxMergeBoxValues(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, mut VectorDouble a4, mut VectorDouble a5);
 
 [cpp_name("::BoundingDoubleBox::TransformBoxValue")]
-extern void BoundingDoubleBoxTransformBoxValue(in VectorDouble a0, in VectorDouble a1, in auto a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {});
+extern void BoundingDoubleBoxTransformBoxValue(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

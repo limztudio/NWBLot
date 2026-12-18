@@ -40,7 +40,7 @@ const usize s_MaxSkeletonJointMatrixSpanCount = usize.max / size_of<SkeletonJoin
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EqualMeshSkinningBindlessHandles(in MeshSkinningBindlessHandles lhs, in MeshSkinningBindlessHandles rhs){
+b8 EqualMeshSkinningBindlessHandles(const MeshSkinningBindlessHandles lhs, const MeshSkinningBindlessHandles rhs){
     return
         lhs.restPosition.slot == rhs.restPosition.slot
         && lhs.skinnedPosition.slot == rhs.skinnedPosition.slot

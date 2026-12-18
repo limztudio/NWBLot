@@ -49,7 +49,7 @@ class RenderableRayTracingMeshResources{
     public MeshRayTracingResourceSnapshot meshResources;
 }
 
-Expected<RenderableRayTracingMeshResources, RenderableMeshResolution> ResolveRenderableMeshResources(mut MeshSystem meshSystem, mut RendererMeshSystem rendererMeshSystem, in EntityID entity){
+Expected<RenderableRayTracingMeshResources, RenderableMeshResolution> ResolveRenderableMeshResources(mut MeshSystem meshSystem, mut RendererMeshSystem rendererMeshSystem, const EntityID entity){
     const auto resolved = meshSystem.resolveRenderableMeshStatus(entity);
     if(!resolved.has_value())
         return MakeUnexpected(resolved.error());

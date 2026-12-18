@@ -26,7 +26,7 @@ extern class ISystem{
     void registerAccess(...);
     Name systemType(...)const;
     CpuTaskOptions taskOptions(...)const;
-    Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta);
+    Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
     void writeAccess(...);
 };
 

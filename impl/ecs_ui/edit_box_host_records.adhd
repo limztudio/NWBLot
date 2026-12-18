@@ -23,7 +23,7 @@ class UiEditSelectionRelease : NoCopy{
     private mut InputSource m_source;
     private b8 m_release;
 
-    public UiEditSelectionRelease(mut u64 sequence, mut InputSource source, in b8 release){
+    public UiEditSelectionRelease(mut u64 sequence, mut InputSource source, const b8 release){
         this.m_sequence = sequence;
         this.m_source = source;
         this.m_release = release;

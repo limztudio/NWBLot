@@ -9,11 +9,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 FluidVec4BitEqual(in VectorSingle a, in VectorSingle b){
+b8 FluidVec4BitEqual(const VectorSingle a, const VectorSingle b){
     return (VectorMoveMask(VectorEqualInt(a, b)) & 0xfu) == 0xfu;
 }
 
-b8 FluidVec3BitEqual(in VectorSingle a, in VectorSingle b){
+b8 FluidVec3BitEqual(const VectorSingle a, const VectorSingle b){
     return (VectorMoveMask(VectorEqualInt(a, b)) & 0x7u) == 0x7u;
 }
 
@@ -29,7 +29,7 @@ class FluidGerstnerWave{
     public f32 phase = 0.0f;
 }
 
-type FluidSurfaceCallback = Func<64u, f32x4(in VectorSingle, in f32)>;
+type FluidSurfaceCallback = Func<64u, f32x4(const VectorSingle, const f32)>;
 
 class FluidGerstnerSoaBlock{
     public f32x4 dirX(0.0f, 0.0f, 0.0f, 0.0f);
@@ -46,10 +46,10 @@ class FluidGerstnerSoaBlock{
 }
 
 b8 FluidRayIntersectsPositiveAabb(
-    in VectorSingle orig,
-    in VectorSingle invDir,
-    in VectorSingle bMin,
-    in VectorSingle bMax
+    const VectorSingle orig,
+    const VectorSingle invDir,
+    const VectorSingle bMin,
+    const VectorSingle bMax
 ){
     const VectorSingle t0 = (bMin - orig) * invDir;
     const VectorSingle t1 = (bMax - orig) * invDir;
@@ -59,11 +59,11 @@ b8 FluidRayIntersectsPositiveAabb(
 }
 
 b8 FluidRayHitsTriangleStrict(
-    in VectorSingle orig,
-    in VectorSingle dir,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2
+    const VectorSingle orig,
+    const VectorSingle dir,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2
 ){
     const VectorSingle e1 = v1 - v0;
     const VectorSingle e2 = v2 - v0;
@@ -84,16 +84,16 @@ b8 FluidRayHitsTriangleStrict(
 }
 
 f32 FluidStepDynamicWaveVelSpan(
-    in Vector<f32> waveHeights,
-    in usize row,
-    in usize rowStride,
-    in u32 ixStart,
-    in u32 ixEnd,
-    in f32 c2InvH2Dt,
-    in f32 dampMul,
-    in VectorSingle vC2Dt,
-    in VectorSingle vDampMul,
-    in VectorSingle vFour,
+    const Vector<f32> waveHeights,
+    const usize row,
+    const usize rowStride,
+    const u32 ixStart,
+    const u32 ixEnd,
+    const f32 c2InvH2Dt,
+    const f32 dampMul,
+    const VectorSingle vC2Dt,
+    const VectorSingle vDampMul,
+    const VectorSingle vFour,
     mut Span<f32> waveVelocities
 ){
     VectorSingle vPeak(0.0f);
@@ -128,18 +128,18 @@ f32 FluidStepDynamicWaveVelSpan(
 }
 
 f32 FluidStepDynamicWaveRowVel(
-    in Vector<f32> waveHeights,
-    in u32 iz,
-    in u32 nx,
-    in u32 nz,
-    in usize rowStride,
-    in f32 c2InvH2Dt,
-    in f32 dampInterior,
-    in f32 dampEdge,
-    in VectorSingle vC2Dt,
-    in VectorSingle vDampInt,
-    in VectorSingle vDampEdge,
-    in VectorSingle vFour,
+    const Vector<f32> waveHeights,
+    const u32 iz,
+    const u32 nx,
+    const u32 nz,
+    const usize rowStride,
+    const f32 c2InvH2Dt,
+    const f32 dampInterior,
+    const f32 dampEdge,
+    const VectorSingle vC2Dt,
+    const VectorSingle vDampInt,
+    const VectorSingle vDampEdge,
+    const VectorSingle vFour,
     mut Span<f32> waveVelocities
 ){
     const usize row = cast<usize>(iz) * rowStride;
@@ -155,15 +155,15 @@ f32 FluidStepDynamicWaveRowVel(
 
 f32 FluidStepDynamicWaveRowHeights(
     mut Span<f32> waveHeights,
-    in Vector<f32> waveVelocities,
-    in u32 iz,
-    in u32 nx,
-    in usize rowStride,
-    in f32 subDt,
-    in f32 maxAmp,
-    in VectorSingle vSubDt,
-    in VectorSingle vNegMaxAmp,
-    in VectorSingle vMaxAmp
+    const Vector<f32> waveVelocities,
+    const u32 iz,
+    const u32 nx,
+    const usize rowStride,
+    const f32 subDt,
+    const f32 maxAmp,
+    const VectorSingle vSubDt,
+    const VectorSingle vNegMaxAmp,
+    const VectorSingle vMaxAmp
 ){
     const usize row = cast<usize>(iz) * rowStride;
     f32 rowPeak = 0.0f;
@@ -270,7 +270,7 @@ class FluidVolume{
     private f32x4 m_cachedGerstnerSurfNorm(0.0f, 1.0f, 0.0f, 0.0f);
     private Vector<f32> m_waveRowPeaksScratch;
 
-    public void setSurfaceCallback(in FluidSurfaceCallback cb){
+    public void setSurfaceCallback(const FluidSurfaceCallback cb){
         this.m_surfaceCallback = cb;
     }
 
@@ -286,12 +286,12 @@ class FluidVolume{
         return this.m_waveGridPeakAbs;
     }
 
-    public void finalizeSnapshotRestore(in f32 waveGridPeakAbs){
+    public void finalizeSnapshotRestore(const f32 waveGridPeakAbs){
         this.invalidateStaticCaches();
         this.m_waveGridPeakAbs = waveGridPeakAbs;
     }
 
-    public void copySurfaceCallbackFrom(in FluidVolume src){
+    public void copySurfaceCallbackFrom(const FluidVolume src){
         this.m_surfaceCallback = src.m_surfaceCallback;
     }
 
@@ -312,7 +312,7 @@ class FluidVolume{
         const usize n = this.gerstnerWaves.size();
         u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(n));
         for(usize wi = 0u; wi < n; ++wi){
-            in FluidGerstnerWave w = this.gerstnerWaves[wi];
+            const FluidGerstnerWave w = this.gerstnerWaves[wi];
             h = PhysicsHashMixVec4(h, VectorSingle(w.directionAndSteepness));
             h = PhysicsHashMixVec4(h, VectorSingle(w.amplitude, w.wavelength, w.speed, w.phase));
         }
@@ -500,7 +500,7 @@ class FluidVolume{
                     for(usize li = 0u; li < 4u; ++li){
                         const usize wi = bi * 4u + li;
                         if(wi < wCount){
-                            in FluidGerstnerWave w = this.gerstnerWaves[wi];
+                            const FluidGerstnerWave w = this.gerstnerWaves[wi];
                             const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
                             const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Dot(rawDir.xyz, surfN.xyz), t1);
                             const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
@@ -557,7 +557,7 @@ class FluidVolume{
         }
     }
 
-    public f32 resolveWaveMaxAmplitude(in b8 trustPreparedCache)const{
+    public f32 resolveWaveMaxAmplitude(const b8 trustPreparedCache)const{
         if(this.shape == FluidVolumeShape::GerstnerOcean && !this.gerstnerWaves.empty()){
             if(trustPreparedCache && this.m_cachedGerstnerValid && this.m_cachedGerstnerCount == this.gerstnerWaves.size())
                 return this.m_cachedGerstnerMaxAmp;
@@ -587,7 +587,7 @@ class FluidVolume{
         return SafeNormalizeQuat(VectorSingle(this.obbRotation));
     }
 
-    public b8 tryGetCachedLocalAabb(in u8 shapeVal, in usize elemCount, in u64 sig, mut VectorSingle outMin, mut VectorSingle outMax)const{
+    public b8 tryGetCachedLocalAabb(const u8 shapeVal, const usize elemCount, const u64 sig, mut VectorSingle outMin, mut VectorSingle outMax)const{
         if(
             this.m_cachedLocalAabbValid
             && this.m_cachedLocalAabbShape == shapeVal
@@ -605,7 +605,7 @@ class FluidVolume{
         return this.enableDynamicWaveGrid && this.waveGridDimX >= 4u && this.waveGridDimZ >= 4u && this.waveGridCellSize > 1.0e-4f;
     }
 
-    public b8 isPreparedCacheValidForBatch(in VectorSingle surfNorm)const{
+    public b8 isPreparedCacheValidForBatch(const VectorSingle surfNorm)const{
         if(this.m_surfaceCallback.has_value())
             return false;
         if(this.shape == FluidVolumeShape::GerstnerOcean && !this.gerstnerWaves.empty()){
@@ -661,7 +661,7 @@ class FluidVolume{
             this.waveVelocities.assign(need, 0.0f);
     }
 
-    public void initDynamicWaveGrid(in VectorSingle originWorld, in u32 dimX, in u32 dimZ, in f32 cellSize){
+    public void initDynamicWaveGrid(const VectorSingle originWorld, const u32 dimX, const u32 dimZ, const f32 cellSize){
         this.enableDynamicWaveGrid = true;
         this.waveGridOrigin = f32x4(originWorld, 0.0f);
         this.waveGridDimX = Max(4u, Min(dimX, 256u));
@@ -673,7 +673,7 @@ class FluidVolume{
         this.m_waveGridPeakAbs = 0.0f;
     }
 
-    public void addWaveDisturbance(in VectorSingle worldPos, in f32 impulseVel, in f32 radius){
+    public void addWaveDisturbance(const VectorSingle worldPos, const f32 impulseVel, const f32 radius){
         if(!this.hasDynamicWaveGrid())
             return;
         this.ensureDynamicWaveGridAllocated();
@@ -715,14 +715,14 @@ class FluidVolume{
     }
 
     private void stepDynamicWaveBoundaries(
-        in u32 nx,
-        in u32 nz,
-        in usize rowStride,
-        in f32 effC,
-        in f32 subDt,
-        in f32 safeCell,
-        in f32 dampEdge,
-        in f32 maxAmp
+        const u32 nx,
+        const u32 nz,
+        const usize rowStride,
+        const f32 effC,
+        const f32 subDt,
+        const f32 safeCell,
+        const f32 dampEdge,
+        const f32 maxAmp
     ){
         if(this.openWaveBoundaries && nx >= 3u && nz >= 3u){
             const f32 alpha = (effC * subDt) / safeCell;
@@ -761,7 +761,7 @@ class FluidVolume{
         }
     }
 
-    public void stepDynamicWaveGrid(in f32 dt){
+    public void stepDynamicWaveGrid(const f32 dt){
         if(!this.hasDynamicWaveGrid() || !IsPositivePhysicsTimeStep(dt))
             return;
         const b8 useParallel = (this.waveGridDimX * this.waveGridDimZ) >= 1024u && this.waveGridDimZ > 4u;
@@ -853,7 +853,7 @@ class FluidVolume{
         this.m_waveGridPeakAbs = peakAbs;
     }
 
-    public void sampleDynamicWaveHeightAndGrad(in VectorSingle p, in VectorSingle t1, in VectorSingle t2, mut f32 outHeight, mut f32 outDhDt1, mut f32 outDhDt2)const{
+    public void sampleDynamicWaveHeightAndGrad(const VectorSingle p, const VectorSingle t1, const VectorSingle t2, mut f32 outHeight, mut f32 outDhDt1, mut f32 outDhDt2)const{
         outHeight = 0.0f;
         outDhDt1 = 0.0f;
         outDhDt2 = 0.0f;
@@ -889,11 +889,11 @@ class FluidVolume{
     }
 
     private void accumulateDynamicWaveHeightAndSlope(
-        in b8 hasDynWave,
-        in b8 wantNormal,
-        in VectorSingle p,
-        in VectorSingle waveT1,
-        in VectorSingle waveT2,
+        const b8 hasDynWave,
+        const b8 wantNormal,
+        const VectorSingle p,
+        const VectorSingle waveT1,
+        const VectorSingle waveT2,
         mut f32 inOutHeight,
         mut VectorSingle inOutSlope
     )const{
@@ -916,13 +916,13 @@ class FluidVolume{
         const Expected<HullShape> built = BuildConvexHull(Span<f32x4>(this.hullVertices), 0.0f);
         if(!built.has_value())
             return;
-        in HullShape h = built.value();
+        const HullShape h = built.value();
         this.hullPlanes.reserve(h.facePlanes.size());
         for(usize i = 0u; i < h.facePlanes.size(); ++i)
             this.hullPlanes.push_back(h.facePlanes[i].normalOffset);
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         const VectorSingle d(negDelta, 0.0f);
         if(this.enableDynamicWaveGrid || !this.waveHeights.empty())
             this.waveGridOrigin = f32x4(VectorSingle(this.waveGridOrigin, 0.0f) + d, 0.0f);
@@ -971,26 +971,26 @@ class FluidVolume{
         return SafeNormalizeVec3(VectorSingle(this.surfaceNormalOffset, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     }
 
-    public f32 effectiveDensityAtDepth(in f32 depth)const{
+    public f32 effectiveDensityAtDepth(const f32 depth)const{
         f32 rho = Max(0.0f, this.density + this.densityDepthGradient * Max(0.0f, depth));
         if(this.maxDensity > 0.0f)
             rho = Min(rho, this.maxDensity);
         return rho;
     }
 
-    private f32 computeWaveHeightOffset(in VectorSingle p, in VectorSingle waveT1, in VectorSingle waveT2, in f32 timeSec, mut VectorSingle outSlope)const{
+    private f32 computeWaveHeightOffset(const VectorSingle p, const VectorSingle waveT1, const VectorSingle waveT2, const f32 timeSec, mut VectorSingle outSlope)const{
         return NwbPhysicsFluidWaveOffsetValues(this.waveAmplitude, this.waveFrequency, this.waveSpeed, this.wavePhaseOffsetU, this.wavePhaseOffsetV, p, waveT1, waveT2, timeSec, outSlope);
     }
 
     private void evaluateSurfaceInternal(
-        in VectorSingle p,
-        in VectorSingle surfNorm,
-        in VectorSingle waveT1,
-        in VectorSingle waveT2,
-        in f32 timeSec,
-        in b8 wantNormal,
-        in b8 wantFlowVel,
-        in b8 trustPreparedCache,
+        const VectorSingle p,
+        const VectorSingle surfNorm,
+        const VectorSingle waveT1,
+        const VectorSingle waveT2,
+        const f32 timeSec,
+        const b8 wantNormal,
+        const b8 wantFlowVel,
+        const b8 trustPreparedCache,
         mut f32 outDepth,
         mut VectorSingle outFlowVel,
         mut VectorSingle outNormal
@@ -1056,7 +1056,7 @@ class FluidVolume{
                 if(useGerstnerSoa){
                     VectorSingle trochShift(0.0f);
                     for(usize bi = 0u; bi < this.m_cachedGerstnerSoa.size(); ++bi){
-                        in FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
+                        const FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
                         const VectorSingle ph0 =
                             (VectorSingle(blk.dirX) * p.x + VectorSingle(blk.dirY) * p.y + VectorSingle(blk.dirZ) * p.z) * VectorSingle(blk.kVal)
                             - VectorSingle(blk.kSpeed) * timeSec
@@ -1075,7 +1075,7 @@ class FluidVolume{
                     }
                     const VectorSingle pEval = p + trochShift;
                     for(usize bi = 0u; bi < this.m_cachedGerstnerSoa.size(); ++bi){
-                        in FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
+                        const FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
                         const VectorSingle phase =
                             (VectorSingle(blk.dirX) * pEval.x + VectorSingle(blk.dirY) * pEval.y + VectorSingle(blk.dirZ) * pEval.z) * VectorSingle(blk.kVal)
                             - VectorSingle(blk.kSpeed) * timeSec
@@ -1110,7 +1110,7 @@ class FluidVolume{
                 else{
                     VectorSingle trochShift(0.0f);
                     for(usize wi = 0u; wi < wCount; ++wi){
-                        in FluidGerstnerWave w = this.gerstnerWaves[wi];
+                        const FluidGerstnerWave w = this.gerstnerWaves[wi];
                         const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
                         const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Dot(rawDir.xyz, surfNorm.xyz), waveT1);
                         const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
@@ -1123,7 +1123,7 @@ class FluidVolume{
                     }
                     const VectorSingle pEval = p + trochShift;
                     for(usize wi = 0u; wi < wCount; ++wi){
-                        in FluidGerstnerWave w = this.gerstnerWaves[wi];
+                        const FluidGerstnerWave w = this.gerstnerWaves[wi];
                         const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
                         const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Dot(rawDir.xyz, surfNorm.xyz), waveT1);
                         const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
@@ -1297,7 +1297,7 @@ class FluidVolume{
                 bvhStack.push(0u);
                 u32 nodeIdx = 0u;
                 while(bvhStack.pop(nodeIdx)){
-                    in FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
+                    const FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
                     const VectorSingle nMin(node.bMin);
                     const VectorSingle nMax(node.bMax);
                     const b8 r0 = FluidRayIntersectsPositiveAabb(pL, invD0, nMin, nMax);
@@ -1419,7 +1419,7 @@ class FluidVolume{
                 bvhStack.push(0u);
                 u32 nodeIdx = 0u;
                 while(bvhStack.pop(nodeIdx)){
-                    in FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
+                    const FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
                     if(PointAabbDistSqValues(p, VectorSingle(node.bMin), VectorSingle(node.bMax)) >= bestSegDistSq)
                         continue;
                     if(node.left == s_NullIndex){
@@ -1535,12 +1535,12 @@ class FluidVolume{
     }
 
     public f32 signedDepthWithWaveBasisTrusted(
-        in VectorSingle p,
-        in VectorSingle surfNorm,
-        in VectorSingle waveT1,
-        in VectorSingle waveT2,
-        in f32 timeSec,
-        in b8 trustPreparedCache
+        const VectorSingle p,
+        const VectorSingle surfNorm,
+        const VectorSingle waveT1,
+        const VectorSingle waveT2,
+        const f32 timeSec,
+        const b8 trustPreparedCache
     )const{
         f32 d = 0.0f;
         VectorSingle fv(0.0f);
@@ -1549,11 +1549,11 @@ class FluidVolume{
         return d;
     }
 
-    public f32 signedDepthWithWaveBasis(in VectorSingle p, in VectorSingle surfNorm, in VectorSingle waveT1, in VectorSingle waveT2, in f32 timeSec)const{
+    public f32 signedDepthWithWaveBasis(const VectorSingle p, const VectorSingle surfNorm, const VectorSingle waveT1, const VectorSingle waveT2, const f32 timeSec)const{
         return this.signedDepthWithWaveBasisTrusted(p, surfNorm, waveT1, waveT2, timeSec, false);
     }
 
-    public void computeSurfaceTangentBasis(in VectorSingle surfNorm, mut VectorSingle outT1, mut VectorSingle outT2)const{
+    public void computeSurfaceTangentBasis(const VectorSingle surfNorm, mut VectorSingle outT1, mut VectorSingle outT2)const{
         if(
             (this.shape == FluidVolumeShape::HalfSpacePlane || this.shape == FluidVolumeShape::BoxAabb || this.shape == FluidVolumeShape::Obb || this.shape == FluidVolumeShape::SplineRiver || this.shape == FluidVolumeShape::GerstnerOcean || this.shape == FluidVolumeShape::Sphere || this.shape == FluidVolumeShape::ConvexHull || this.shape == FluidVolumeShape::Mesh)
             && (this.waveAmplitude != 0.0f || this.shape == FluidVolumeShape::GerstnerOcean || this.hasDynamicWaveGrid())
@@ -1562,13 +1562,13 @@ class FluidVolume{
     }
 
     public void evaluateSurfaceWithWaveBasisTrusted(
-        in VectorSingle p,
-        in VectorSingle surfNorm,
-        in VectorSingle waveT1,
-        in VectorSingle waveT2,
-        in f32 timeSec,
-        in b8 wantNormal,
-        in b8 trustPreparedCache,
+        const VectorSingle p,
+        const VectorSingle surfNorm,
+        const VectorSingle waveT1,
+        const VectorSingle waveT2,
+        const f32 timeSec,
+        const b8 wantNormal,
+        const b8 trustPreparedCache,
         mut f32 outDepth,
         mut VectorSingle outFlowVel,
         mut VectorSingle outNormal
@@ -1577,9 +1577,9 @@ class FluidVolume{
     }
 
     public void evaluateSurfaceAt(
-        in VectorSingle p,
-        in VectorSingle surfNorm,
-        in f32 timeSec,
+        const VectorSingle p,
+        const VectorSingle surfNorm,
+        const f32 timeSec,
         mut f32 outDepth,
         mut VectorSingle outFlowVel,
         mut VectorSingle outNormal
@@ -1590,7 +1590,7 @@ class FluidVolume{
         this.evaluateSurfaceInternal(p, surfNorm, t1, t2, timeSec, true, true, false, outDepth, outFlowVel, outNormal);
     }
 
-    public VectorSingle surfaceNormalAt(in VectorSingle p, in VectorSingle surfNorm, in f32 timeSec)const{
+    public VectorSingle surfaceNormalAt(const VectorSingle p, const VectorSingle surfNorm, const f32 timeSec)const{
         f32 d = 0.0f;
         VectorSingle fv(0.0f);
         VectorSingle fn(0.0f);
@@ -1598,7 +1598,7 @@ class FluidVolume{
         return fn;
     }
 
-    public f32 signedDepthWithNormalAtTime(in VectorSingle p, in VectorSingle surfNorm, in f32 timeSec)const{
+    public f32 signedDepthWithNormalAtTime(const VectorSingle p, const VectorSingle surfNorm, const f32 timeSec)const{
         VectorSingle t1(0.0f);
         VectorSingle t2(0.0f);
         this.computeSurfaceTangentBasis(surfNorm, t1, t2);

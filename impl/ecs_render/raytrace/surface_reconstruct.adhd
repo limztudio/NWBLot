@@ -98,23 +98,23 @@ class NwbRayTraceSurfaceHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbRayTraceTransformSurfaceNormal(in MatrixSingle worldToObject, in VectorSingle normal){
+VectorSingle NwbRayTraceTransformSurfaceNormal(const MatrixSingle worldToObject, const VectorSingle normal){
     const VectorSingle transformed = NwbTransformNormalTransposeRows(worldToObject[0u], worldToObject[1u], worldToObject[2u], normal);
     return NwbSafeNormalize(transformed, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
-VectorSingle NwbRayTraceAttribNormal(in NwbRayTraceVertexAttrib attrib){
+VectorSingle NwbRayTraceAttribNormal(const NwbRayTraceVertexAttrib attrib){
     return VectorSingle(cast<f32>(attrib.normal.x), cast<f32>(attrib.normal.y), cast<f32>(attrib.normal.z), 0.0f);
 }
 
 NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
-    in NwbRtInstanceMaterial material,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 viewHeapSlot,
-    in VectorSingle position,
-    in VectorSingle direction,
-    in NwbRayTraceGeometryHit geometry
+    const NwbRtInstanceMaterial material,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle position,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
 ){
     NwbShadowHit surfaceHit;
     surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
@@ -154,10 +154,10 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
-    in u32 instanceMaterialHeapSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbRayTraceGeometryHit geometry
+    const u32 instanceMaterialHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
 ){
     NwbRayTraceSurfaceHit hit;
 #if NWB_RT_CSG_ENABLED
@@ -203,13 +203,13 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 viewHeapSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbRayTraceGeometryHit geometry
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
 ){
     NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
@@ -219,17 +219,17 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 viewHeapSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 distance,
-    in u32 instance,
-    in u32 primitive,
-    in f32x2u bary,
-    in f32x3x4u worldToObject
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 distance,
+    const u32 instance,
+    const u32 primitive,
+    const f32x2u bary,
+    const f32x3x4u worldToObject
 ){
     NwbRayTraceGeometryHit geometry;
     geometry.hit = true;
@@ -245,13 +245,13 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in u32 materialTypedHeapSlot,
-    in u32 viewHeapSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbRayTraceGeometryHit geometry
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
 ){
     if(!geometry.hit)
         return NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);

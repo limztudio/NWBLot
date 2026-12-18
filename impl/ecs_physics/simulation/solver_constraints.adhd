@@ -10,9 +10,9 @@
 
 
 b8 PrepareColorContactConstraintsFromSpansWithCache(
-    in PhysicsWorld world,
-    in Array<Span<u32>, s_GraphColorCount> colorContactSpans,
-    in f32 h,
+    const PhysicsWorld world,
+    const Array<Span<u32>, s_GraphColorCount> colorContactSpans,
+    const f32 h,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> outConstraints,
     mut Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> outCaches
 ){
@@ -22,8 +22,8 @@ b8 PrepareColorContactConstraintsFromSpansWithCache(
     const Softness dynamicSoftness = MakeSoftness(contactHertz, contactDampingRatio, h);
     const Softness staticSoftness = MakeSoftness(2.0f * contactHertz, contactDampingRatio, h);
 
-    in PhysicsWorld worldRef = world;
-    in Array<Span<u32>, s_GraphColorCount> colorContactSpansRef = colorContactSpans;
+    const PhysicsWorld worldRef = world;
+    const Array<Span<u32>, s_GraphColorCount> colorContactSpansRef = colorContactSpans;
 
     Array<usize, s_GraphColorCount> colorStarts;
     usize totalContacts = 0u;
@@ -38,7 +38,7 @@ b8 PrepareColorContactConstraintsFromSpansWithCache(
         return true;
 
     if(IsPhysicsCpuParallelEnabled(world) && totalContacts >= s_CpuPrepareContactThreshold){
-        in Array<usize, s_GraphColorCount> colorStartsRef = colorStarts;
+        const Array<usize, s_GraphColorCount> colorStartsRef = colorStarts;
         const usize grain = ComputePhysicsGrain(totalContacts, cast<usize>(32u));
         const usize chunkCount = (totalContacts + grain - 1u) / grain;
         parallel_for(usize chunkIdx = 0u; chunkIdx < chunkCount; ++chunkIdx){
@@ -81,7 +81,7 @@ b8 PrepareColorContactConstraintsFromSpansWithCache(
     }
 
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Span<u32> ids = colorContactSpans[c];
+        const Span<u32> ids = colorContactSpans[c];
         for(usize idx = 0u; idx < ids.size(); ++idx){
             const u32 contactId = ids[idx];
             PrepareContactConstraintWithCache(
@@ -105,8 +105,8 @@ b8 PrepareColorContactConstraintsFromSpansWithCache(
 }
 
 b8 PrepareColorContactConstraintsFromGraphWithCache(
-    in PhysicsWorld world,
-    in f32 h,
+    const PhysicsWorld world,
+    const f32 h,
     mut Array<Vector<ContactConstraint>, s_GraphColorCount> outConstraints,
     mut Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> outCaches
 ){
@@ -116,7 +116,7 @@ b8 PrepareColorContactConstraintsFromGraphWithCache(
     return PrepareColorContactConstraintsFromSpansWithCache(world, spans, h, outConstraints, outCaches);
 }
 
-void EmitContactHitEventForManifold(in PhysicsWorld world, in ContactConstraint cc, in Contact contact, in Manifold manifold, mut Vector<ContactHitEvent> outEvents){
+void EmitContactHitEventForManifold(const PhysicsWorld world, const ContactConstraint cc, const Contact contact, const Manifold manifold, mut Vector<ContactHitEvent> outEvents){
     if((contact.flags & cast<u32>(ContactFlags::EnableHitEvents)) == 0u)
         return;
     f32 maxApproach = 0.0f;
@@ -138,19 +138,19 @@ void EmitContactHitEventForManifold(in PhysicsWorld world, in ContactConstraint 
     }
 }
 
-void StoreContactConstraintImpulsesAndHitEvents(mut PhysicsWorld world, in ContactConstraint cc){
+void StoreContactConstraintImpulsesAndHitEvents(mut PhysicsWorld world, const ContactConstraint cc){
     mut Contact contact = world.m_contacts[cc.contactId];
     StoreContactConstraintImpulsesToManifold(cc, contact.manifold);
     EmitContactHitEventForManifold(world, cc, contact, contact.manifold, world.m_contactHitEvents);
 }
 
 void CheckAndEmitJointBreakEvent(
-    in JointId jointId,
-    in BodyId bodyIdA,
-    in BodyId bodyIdB,
-    in JointConstraint jc,
-    in f32 invH,
-    in Joint joint,
+    const JointId jointId,
+    const BodyId bodyIdA,
+    const BodyId bodyIdB,
+    const JointConstraint jc,
+    const f32 invH,
+    const Joint joint,
     mut Vector<JointBreakEvent> outBreakEvents,
     mut Vector<u32> outBrokenJointIds
 ){
@@ -178,22 +178,22 @@ void CheckAndEmitJointBreakEvent(
 }
 
 void EmitJointBreakEventIfNeeded(
-    in JointConstraint jc,
-    in f32 invH,
-    in Joint joint,
+    const JointConstraint jc,
+    const f32 invH,
+    const Joint joint,
     mut PhysicsWorld world,
     mut Vector<u32> outBrokenJointIds
 ){
     CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, world.m_jointBreakEvents, outBrokenJointIds);
 }
 
-void StoreExtraConstraintsToWorld(in Span<ContactConstraint> extraConstraints, in b8 checkHitEvents, mut PhysicsWorld world, mut Vector<ContactHitEvent> outHitEvents){
+void StoreExtraConstraintsToWorld(const Span<ContactConstraint> extraConstraints, const b8 checkHitEvents, mut PhysicsWorld world, mut Vector<ContactHitEvent> outHitEvents){
     if(world.m_extraContactManifolds.empty() || extraConstraints.empty())
         return;
     const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
     const usize contactCount = world.m_contacts.size();
     for(usize i = 0u; i < extraConstraints.size(); ++i){
-        in ContactConstraint cc = extraConstraints[i];
+        const ContactConstraint cc = extraConstraints[i];
         if(cast<usize>(cc.contactId) >= contactCount || (world.m_contacts[cc.contactId].flags & hasExtraBit) == 0u)
             continue;
         const auto itExtras = world.m_extraContactManifolds.find(cc.contactId);
@@ -210,14 +210,14 @@ void StoreExtraConstraintsToWorld(in Span<ContactConstraint> extraConstraints, i
 }
 
 void StoreSolvedPartitionImpulsesAndEventsCpu(
-    in Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    in f32 invH,
+    const Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    const f32 invH,
     mut PhysicsWorld world,
     mut Vector<JointConstraint> jointConstraints,
     mut Vector<u32> outBrokenJointIds
 ){
     if(!world.m_cpuScratch.parImpulsesStored){
-        in Vector<JointConstraintStepCache> jCaches = world.m_cpuScratch.jointConstraintCaches;
+        const Vector<JointConstraintStepCache> jCaches = world.m_cpuScratch.jointConstraintCaches;
         for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
             mut JointConstraint jc = jointConstraints[ji];
             mut Joint joint = world.m_joints[jc.jointId];
@@ -248,11 +248,11 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
 
     if(world.m_breakableJointCount > 0u){
         for(usize b = 0u; b < usedBuckets; ++b){
-            in Vector<u32> bJoints = world.m_cpuScratch.parBucketScratch[b].brokenJointSlotIndices;
+            const Vector<u32> bJoints = world.m_cpuScratch.parBucketScratch[b].brokenJointSlotIndices;
             for(usize k = 0u; k < bJoints.size(); ++k){
                 const u32 ji = bJoints[k];
-                in JointConstraint jc = jointConstraints[ji];
-                in Joint joint = world.m_joints[jc.jointId];
+                const JointConstraint jc = jointConstraints[ji];
+                const Joint joint = world.m_joints[jc.jointId];
                 EmitJointBreakEventIfNeeded(jc, invH, joint, world, outBrokenJointIds);
             }
         }
@@ -260,10 +260,10 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
 
     if(world.m_hitEventShapeCount > 0u){
         for(usize b = 0u; b < usedBuckets; ++b){
-            in Vector<CpuContactSlotRef> hSlots = world.m_cpuScratch.parBucketScratch[b].hitSlots;
+            const Vector<CpuContactSlotRef> hSlots = world.m_cpuScratch.parBucketScratch[b].hitSlots;
             for(usize k = 0u; k < hSlots.size(); ++k){
                 const CpuContactSlotRef slot = hSlots[k];
-                in ContactConstraint cc = colorConstraints[slot.color][slot.index];
+                const ContactConstraint cc = colorConstraints[slot.color][slot.index];
                 EmitContactHitEventForManifold(world, cc, world.m_contacts[cc.contactId], world.m_contacts[cc.contactId].manifold, world.m_contactHitEvents);
             }
         }
@@ -271,10 +271,10 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
 }
 
 void PrepareJointConstraintsCpu(
-    in PhysicsWorld world,
-    in Vector<u32> jointIds,
-    in f32 jointDefaultHertz,
-    in f32 h,
+    const PhysicsWorld world,
+    const Vector<u32> jointIds,
+    const f32 jointDefaultHertz,
+    const f32 h,
     mut Vector<JointConstraint> outConstraints
 ){
     const usize count = jointIds.size();
@@ -284,7 +284,7 @@ void PrepareJointConstraintsCpu(
 
     const b8 warmStart = world.m_enableWarmStarting;
     if(IsPhysicsCpuParallelEnabled(world) && count >= s_CpuParallelThreshold){
-        in PhysicsWorld worldRef = world;
+        const PhysicsWorld worldRef = world;
         const Span<u32> jointIdSpan = Span<u32>(jointIds);
         mut Span<JointConstraint> outConstraintsSpan(outConstraints);
         const usize grain = ComputePhysicsGrain(count, cast<usize>(16u));
@@ -300,12 +300,12 @@ void PrepareJointConstraintsCpu(
 
 void RecordWorldStepStats(
     mut PhysicsWorld world,
-    in u32 pairCount,
-    in u32 cpuSolvedBodies,
-    in u32 gpuSolvedBodies,
-    in u32 cpuSolvedIslands,
-    in u32 gpuSolvedIslands,
-    in ExecutionBackendUsed backend
+    const u32 pairCount,
+    const u32 cpuSolvedBodies,
+    const u32 gpuSolvedBodies,
+    const u32 cpuSolvedIslands,
+    const u32 gpuSolvedIslands,
+    const ExecutionBackendUsed backend
 ){
     world.m_lastStats.bodyCount = world.activeBodyCount();
     world.m_lastStats.awakeBodyCount = world.awakeBodyCount();
@@ -324,8 +324,8 @@ void RecordWorldStepStats(
 }
 
 void ResizeConstraintStepCaches(
-    in Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    in Vector<JointConstraint> jointConstraints,
+    const Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    const Vector<JointConstraint> jointConstraints,
     mut Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
     mut Vector<JointConstraintStepCache> jointCaches
 ){
@@ -336,11 +336,11 @@ void ResizeConstraintStepCaches(
 
 void CommitKinematicSubstepsAndFinalize(
     mut PhysicsWorld world,
-    in Span<u32> kinSpan,
-    in Span<u32> movingKinAwakeIndices,
-    in Span<BodyState> movingKinStates,
-    in u32 subStepCount,
-    in f32 dt
+    const Span<u32> kinSpan,
+    const Span<u32> movingKinAwakeIndices,
+    const Span<BodyState> movingKinStates,
+    const u32 subStepCount,
+    const f32 dt
 ){
     if(!movingKinAwakeIndices.empty()){
         mut Vector<BodyState> states = world.m_solverSets[s_AwakeSetIndex].states;
@@ -348,7 +348,7 @@ void CommitKinematicSubstepsAndFinalize(
         const usize finOff = cast<usize>(subStepCount);
         for(usize mi = 0u; mi < movingKinAwakeIndices.size(); ++mi){
             const usize kIdx = cast<usize>(movingKinAwakeIndices[mi]);
-            in BodyState finSt = movingKinStates[mi * stride + finOff];
+            const BodyState finSt = movingKinStates[mi * stride + finOff];
             states[kIdx].deltaPositionFlags = finSt.deltaPositionFlags;
             states[kIdx].deltaRotation = finSt.deltaRotation;
         }
@@ -366,22 +366,22 @@ void CommitKinematicSubstepsAndFinalize(
 }
 
 void AppendExtraManifoldConstraintsFromList(
-    in PhysicsWorld world,
-    in u32 cId,
-    in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
+    const PhysicsWorld world,
+    const u32 cId,
+    const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
     mut Vector<ContactConstraint> outConstraints,
     mut Vector<ContactConstraintStepCache> outCaches
 ){
     const usize limit = Min(extras.size(), cast<usize>(s_MaxExtraManifoldsPerContact));
     for(usize ei = 0u; ei < limit; ++ei){
-        in ExtraManifoldRecord extraRec = extras[ei];
+        const ExtraManifoldRecord extraRec = extras[ei];
         if(extraRec.manifold.pointCount() == 0u)
             continue;
         const usize dst = outConstraints.size();
@@ -408,15 +408,15 @@ void AppendExtraManifoldConstraintsFromList(
 }
 
 void TryAppendExtraManifoldConstraints(
-    in PhysicsWorld world,
-    in u32 cId,
-    in Softness dynamicSoftness,
-    in Softness staticSoftness,
-    in f32 contactHertz,
-    in f32 contactDampingRatio,
-    in f32 h,
-    in b8 enableContactSoftening,
-    in b8 enableWarmStarting,
+    const PhysicsWorld world,
+    const u32 cId,
+    const Softness dynamicSoftness,
+    const Softness staticSoftness,
+    const f32 contactHertz,
+    const f32 contactDampingRatio,
+    const f32 h,
+    const b8 enableContactSoftening,
+    const b8 enableWarmStarting,
     mut Vector<ContactConstraint> outConstraints,
     mut Vector<ContactConstraintStepCache> outCaches
 ){

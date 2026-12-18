@@ -15,7 +15,7 @@ const u32 s_MinimumDirectoryPollMilliseconds = 1u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TextFileContains(in Path path, in StringView needle){
+b8 TextFileContains(const Path path, const StringView needle){
     String text = "";
     if(!ReadTextFile(path, text).has_value())
         return false;
@@ -23,7 +23,7 @@ b8 TextFileContains(in Path path, in StringView needle){
     return text.find(needle) < text.size();
 }
 
-Expected<b8, ErrorCode> WaitForDirectory(in Path path, in u32 timeoutMilliseconds, in u32 pollMilliseconds){
+Expected<b8, ErrorCode> WaitForDirectory(const Path path, const u32 timeoutMilliseconds, const u32 pollMilliseconds){
     u32 stepMilliseconds = pollMilliseconds;
     if(stepMilliseconds == 0u)
         stepMilliseconds = s_MinimumDirectoryPollMilliseconds;
@@ -43,23 +43,23 @@ Expected<b8, ErrorCode> WaitForDirectory(in Path path, in u32 timeoutMillisecond
     }
 }
 
-Expected<b8, ErrorCode> WaitForDirectory(in Path path, in u32 timeoutMilliseconds){
+Expected<b8, ErrorCode> WaitForDirectory(const Path path, const u32 timeoutMilliseconds){
     return WaitForDirectory(path, timeoutMilliseconds, s_DefaultDirectoryPollMilliseconds);
 }
 
-void ExpectPathExists(in Path path, in b8 expected){
+void ExpectPathExists(const Path path, const b8 expected){
     const Expected<b8, ErrorCode> query = FileExists(path);
     ASSERT_TRUE(query.has_value());
     EXPECT_EQ(query.value(), expected);
 }
 
-void ExpectIsDirectory(in Path path, in b8 expected){
+void ExpectIsDirectory(const Path path, const b8 expected){
     const Expected<b8, ErrorCode> query = IsDirectory(path);
     ASSERT_TRUE(query.has_value());
     EXPECT_EQ(query.value(), expected);
 }
 
-void ExpectIsRegularFile(in Path path, in b8 expected){
+void ExpectIsRegularFile(const Path path, const b8 expected){
     const Expected<b8, ErrorCode> query = IsRegularFile(path);
     ASSERT_TRUE(query.has_value());
     EXPECT_EQ(query.value(), expected);

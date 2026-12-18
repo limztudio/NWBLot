@@ -35,7 +35,7 @@ class InvalidTargetCase{
     public StringView source;
     public StringView message;
     public i64 retainedValue;
-    public InvalidTargetCase(in StringView source, in StringView message, in i64 expected){
+    public InvalidTargetCase(const StringView source, const StringView message, const i64 expected){
         this.source = source;
         this.message = message;
         this.retainedValue = expected;
@@ -57,7 +57,7 @@ class EndOfFileReader : ReaderWithSpan{
 
 class RejectedReader : ReaderWithSpan{
     private b8 m_oversized;
-    public RejectedReader(in b8 oversized){ this.m_oversized = oversized; }
+    public RejectedReader(const b8 oversized){ this.m_oversized = oversized; }
     public Expected<usize> readBytes(mut Span<u8> buffer)override{
         if(this.m_oversized)
             return buffer.size() + 1u;
@@ -68,7 +68,7 @@ class RejectedReader : ReaderWithSpan{
 class CountStorageObserver : ICountSnapshotObserver{
     private mut ScratchStorage m_expected;
     public CountStorageObserver(mut ScratchStorage expected){ this.m_expected = expected; }
-    public b8 inspect(in OwnedCounts counts)override{ return TestUsesStorage(counts.values, this.m_expected); }
+    public b8 inspect(const OwnedCounts counts)override{ return TestUsesStorage(counts.values, this.m_expected); }
 }
 
 static_assert(!s_InvalidCharacterDecoded && s_InvalidCharacterValue == 7);
@@ -89,38 +89,38 @@ usize FillIntegerListToCapacity(mut Value list, mut HeapStorage arena){
     return count;
 }
 
-void MetaRuntime_MakeSingleStringList(mut Value list, mut HeapStorage arena, in StringView text){
+void MetaRuntime_MakeSingleStringList(mut Value list, mut HeapStorage arena, const StringView text){
     list.makeList();
     Value item(text, arena);
     AppendMovedValue(list, item);
 }
 
-b8 HasVariable(in Document doc, in StringView name){ return doc.hasVariable(name); }
+b8 HasVariable(const Document doc, const StringView name){ return doc.hasVariable(name); }
 
-in Value RequireVariable(in Document doc, in StringView name){ return doc.borrowVariable(name).value(); }
+const Value RequireVariable(const Document doc, const StringView name){ return doc.borrowVariable(name).value(); }
 
-b8 HasDeclaration(in Document doc, in StringView name){ return doc.declarationType(name).has_value(); }
+b8 HasDeclaration(const Document doc, const StringView name){ return doc.declarationType(name).has_value(); }
 
-StringView DeclarationType(in Document doc, in StringView name){ return doc.declarationType(name).value(); }
+StringView DeclarationType(const Document doc, const StringView name){ return doc.declarationType(name).value(); }
 
-StringView DeclarationVariable(in Document doc, in StringView name){
+StringView DeclarationVariable(const Document doc, const StringView name){
     StringView result = "";
-    doc.forEachDeclaration(lambda[in name, mut result](in StringView type, in StringView variable) -> b8{
+    doc.forEachDeclaration(lambda[const name, mut result](const StringView type, const StringView variable) -> b8{
         if(name == variable){ result = variable; return false; }
         return true;
     });
     return result;
 }
 
-b8 HasValueField(in Value value, in StringView name){ return value.hasField(name); }
+b8 HasValueField(const Value value, const StringView name){ return value.hasField(name); }
 
-in Value RequireValueField(in Value value, in StringView name){ return value.borrowField(name).value(); }
+const Value RequireValueField(const Value value, const StringView name){ return value.borrowField(name).value(); }
 
-StringView DocumentErrorMessage(in Document doc, in usize index){ return StringView(doc.errors()[index].message); }
+StringView DocumentErrorMessage(const Document doc, const usize index){ return StringView(doc.errors()[index].message); }
 
-String MakeRepeatedCharString(in usize count, in u8 ch){ String result; result.assign(count, ch); return result; }
+String MakeRepeatedCharString(const usize count, const u8 ch){ String result; result.assign(count, ch); return result; }
 
-void MetaRuntime_CheckParseFailsWithMessage(in StringView source, in StringView expectedMessage){
+void MetaRuntime_CheckParseFailsWithMessage(const StringView source, const StringView expectedMessage){
     DestinationArena arena = DestinationArena();
     Document document = Document(arena.arena);
 
@@ -131,12 +131,12 @@ void MetaRuntime_CheckParseFailsWithMessage(in StringView source, in StringView 
     EXPECT_EQ(DocumentErrorMessage(document, 0u), expectedMessage);
 }
 
-void MetaRuntime_CheckStringListElement(in Value value, in StringView expected){
+void MetaRuntime_CheckStringListElement(const Value value, const StringView expected){
     ASSERT_TRUE(value.isString());
     EXPECT_EQ(value.asString(), expected);
 }
 
-void MetaRuntime_CheckSingleStringListValue(in Value value, in StringView text){
+void MetaRuntime_CheckSingleStringListValue(const Value value, const StringView text){
     ASSERT_TRUE(value.isList());
     ASSERT_EQ(value.listView().size(), 1u);
     MetaRuntime_CheckStringListElement(value.listView()[0u], text);
@@ -159,7 +159,7 @@ void VerifyMetascript_EmptyDocumentHasNoImplicitVariablesAndRejectsRetiredStruct
     ASSERT_TRUE(HasVariable(document, "empty"));
     ASSERT_TRUE(RequireVariable(document, "empty").isMap());
     u32 entryCount = 0u;
-    EXPECT_TRUE(RequireVariable(document, "empty").forEachMapEntry(lambda[mut entryCount](in StringView key, in Value value) -> b8{
+    EXPECT_TRUE(RequireVariable(document, "empty").forEachMapEntry(lambda[mut entryCount](const StringView key, const Value value) -> b8{
         ++entryCount;
         return true;
     }));
@@ -191,7 +191,7 @@ void VerifyMetascript_ReparsingClearsVariablesDeclarationsAndErrors(){
 
 void VerifyMetascript_InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValue(){
     const Array<InvalidTargetCase, 2u> cases = Array<InvalidTargetCase, 2u>(InvalidTargetCase("float asset = 7;\nmissing.value = 2;", "assignments must target a declared variable", 7), InvalidTargetCase("float asset = 9;\nasset.value = 2;", "cannot access field on non-map value", 9));
-    for(in InvalidTargetCase testCase : cases){
+    for(const InvalidTargetCase testCase : cases){
         ScopedTestTrace trace = ScopedTestTrace(testCase.message);
         DestinationArena arena = DestinationArena();
         Document document = Document(arena.arena);
@@ -342,8 +342,8 @@ void VerifyMetascript_ListAppendExistingElementCopiesBeforeReallocation(){
 
 void VerifyMetascript_AppendsFirstMiddleAndLastElementsAcrossReallocation(){
     const Array<b8, 2u> moveFlags(false, true);
-    for(in usize sourceIndex : s_ReallocationSourceIndices){
-        for(in b8 moveSource : moveFlags){
+    for(const usize sourceIndex : s_ReallocationSourceIndices){
+        for(const b8 moveSource : moveFlags){
             DestinationArena arena = DestinationArena();
             Value list = Value(arena.arena);
             const usize originalCount = FillIntegerListToCapacity(list, arena.arena);
@@ -368,7 +368,7 @@ void VerifyMetascript_AppendsFirstMiddleAndLastElementsAcrossReallocation(){
 
 void VerifyMetascript_ConcatenatesNestedListElementsAcrossReallocation(){
     const auto text = MakeRepeatedCharString(128u, 'n');
-    for(in usize sourceIndex : s_ReallocationSourceIndices){
+    for(const usize sourceIndex : s_ReallocationSourceIndices){
         DestinationArena arena = DestinationArena();
         Value list = Value(arena.arena);
         const usize originalCount = FillIntegerListToCapacity(list, arena.arena);
@@ -481,14 +481,14 @@ void VerifyAdhdReflection_RejectsInvalidContainerEntriesWithoutPublishingEmptyNa
     ASSERT_EQ(value.enumAssets.size(), 1u);
 
     Vector<Name> dependencies = Vector<Name>();
-    const b8 extracted = VisitReflectedDependencies<ReflectionContainerFixture>(input, lambda[mut dependencies](in Name name) -> void{
+    const b8 extracted = VisitReflectedDependencies<ReflectionContainerFixture>(input, lambda[mut dependencies](const Name name) -> void{
         dependencies.push_back(name);
     });
     ASSERT_TRUE(extracted);
     ASSERT_EQ(dependencies.size(), 2u);
     b8 hasProjectAsset = false;
     b8 hasEnumAsset = false;
-    for(in Name dep : dependencies){
+    for(const Name dep : dependencies){
         if(dep == Name("project/asset"))
             hasProjectAsset = true;
         if(dep == Name("project/enum_asset"))
@@ -603,7 +603,7 @@ void VerifyAdhdCompiler_SimdLaneComparisonAndFiniteChecksIgnoreInactiveAndShortC
         active64 = VectorDoubleSetInt(0ull, snan64, 0ull, 0ull);
     }
 
-    for(in i32 roundingMode : s_FloatingPointRoundingModes){
+    for(const i32 roundingMode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(roundingMode).has_value());
 
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
@@ -697,7 +697,7 @@ void VerifyDiagnosticPathsBorrowUntilFormattingAndCaptureUtf8(){
     EmitDiagnosticPathOnce(evaluations);
     EXPECT_EQ(evaluations, 1);
     EXPECT_TRUE(logger.sawErrorContainingUtf8("한글"));
-    const auto verifyCapture = lambda[mut arena](in StringView text, in b8 truncated) -> void{
+    const auto verifyCapture = lambda[mut arena](const StringView text, const b8 truncated) -> void{
         const Path path(text);
         const auto baseline = FormatOwnedDiagnosticPath(path, arena.arena);
         const auto deferred = FormatDeferredDiagnosticPath(path);
@@ -784,15 +784,15 @@ void VerifyBorrowOnlyPublisherKeepsMoveOnlySnapshotInOwnerArena(){
 void VerifyCppUnwindPreservesExceptionAcrossNestedLambdas(){
     const CppUnwindCallback probe = CppUnwindCallback();
     Func<u32()> callback = lambda[]() -> u32{ ThrowTestException<UnexpectedReadFailure>(UnexpectedReadFailure()); return 0u; };
-    in IUnwindCallback dispatch = probe;
-    EXPECT_TRUE(ThrowsException<UnexpectedReadFailure>(lambda[in dispatch, mut callback]() -> void{ dispatch.record(callback); }));
+    const borrow IUnwindCallback dispatch = probe;
+    EXPECT_TRUE(ThrowsException<UnexpectedReadFailure>(lambda[const dispatch, mut callback]() -> void{ dispatch.record(callback); }));
 }
 
 void VerifyCppUnwindParallelDrainsAcceptedWorkBeforeCaptureAndScratchDestroy(){
     const CppUnwindCallback probe = CppUnwindCallback();
     ParallelUnwindTracker tracker;
     Func<void()> callback = lambda[]() -> void{ ThrowTestException<UnexpectedReadFailure>(UnexpectedReadFailure()); };
-    EXPECT_TRUE(ThrowsException<UnexpectedReadFailure>(lambda[in probe, mut tracker, mut callback]() -> void{ probe.runParallelUnwind(tracker, callback); }));
+    EXPECT_TRUE(ThrowsException<UnexpectedReadFailure>(lambda[const probe, mut tracker, mut callback]() -> void{ probe.runParallelUnwind(tracker, callback); }));
     EXPECT_EQ(tracker.runs(), 1u);
     EXPECT_EQ(tracker.valueSum(), 7u);
     EXPECT_TRUE(tracker.finished());
@@ -857,7 +857,7 @@ void VerifySimdZeroAdditionPreservesSignedZeroAndSignalingNan(){
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
     const Array<u32, 2u> values32(0x80000000u, 0x7f800123u);
     const Array<u64, 2u> values64(0x8000000000000000ull, 0x7ff0000000000123ull);
-    for(in i32 rounding : s_FloatingPointRoundingModes){
+    for(const i32 rounding : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         for(usize i = 0u; i < 2u; ++i){
             const VectorSingle value32 = VectorSetInt(ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]));
@@ -917,7 +917,7 @@ void VerifySimdNegatedZeroPreservesSignAndAdditionFlags(){
     EXPECT_EQ(VectorDoubleGetIntX(TripleNegateZeroDouble()), 0x8000000000000000ull);
     const Array<u32, 3u> values32(0u, 0x80000000u, 0x7f800123u);
     const Array<u64, 3u> values64(0ull, 0x8000000000000000ull, 0x7ff0000000000123ull);
-    for(in i32 rounding : s_FloatingPointRoundingModes){
+    for(const i32 rounding : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         for(usize i = 0u; i < 3u; ++i){
             const VectorSingle value32 = VectorSetInt(ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]));
@@ -971,7 +971,7 @@ void VerifySimdZeroArithmeticPreservesExceptionalValuesAndFlags(){
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
     const Array<u32, 6u> values32(0u, 0x80000000u, 0x7f800000u, 0xff800000u, 0x7f800123u, 0xbf800000u);
     const Array<u64, 6u> values64(0ull, 0x8000000000000000ull, 0x7ff0000000000000ull, 0xfff0000000000000ull, 0x7ff0000000000123ull, 0xbff0000000000000ull);
-    for(in i32 rounding : s_FloatingPointRoundingModes){
+    for(const i32 rounding : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         for(usize i = 0u; i < 6u; ++i){
             const VectorSingle value32 = VectorSetInt(ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]), ObserveValue<u32>(values32[i]));
@@ -984,7 +984,7 @@ void VerifySimdZeroArithmeticPreservesExceptionalValuesAndFlags(){
                 ScopedTestTrace traceOperation(operation);
                 ScopedTestTrace traceIndex(i);
                 ScopedTestTrace traceRounding(rounding);
-                const auto apply32 = lambda[in operation, in value32, in zero32, in negativeZero32](in b8 reference) -> VectorSingle{
+                const auto apply32 = lambda[const operation, const value32, const zero32, const negativeZero32](const b8 reference) -> VectorSingle{
                     switch(operation){
                     case 0u:
                         if(reference) return VectorSubtract(value32, zero32);
@@ -1009,7 +1009,7 @@ void VerifySimdZeroArithmeticPreservesExceptionalValuesAndFlags(){
                         return NegateZeroSubSingle(value32);
                     }
                 };
-                const auto apply64 = lambda[in operation, in value64, in zero64, in negativeZero64](in b8 reference) -> VectorDouble{
+                const auto apply64 = lambda[const operation, const value64, const zero64, const negativeZero64](const b8 reference) -> VectorDouble{
                     switch(operation){
                     case 0u:
                         if(reference) return VectorDoubleSubtract(value64, zero64);

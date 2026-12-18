@@ -31,7 +31,7 @@ static_assert(is_trivially_copyable<SceneEntityNameComponent>(), "SceneEntityNam
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle SafeNormalizeSceneQuaternion(in VectorSingle q){
+VectorSingle SafeNormalizeSceneQuaternion(const VectorSingle q){
     if(!IsFinite(q))
         return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     const f32 lenSq = LengthSq(q);
@@ -41,9 +41,9 @@ VectorSingle SafeNormalizeSceneQuaternion(in VectorSingle q){
 }
 
 void ComposeSceneWorldTransform(
-    in TransformComponent parentWorld,
-    in LocalTransformComponent local,
-    in b8 inheritScale,
+    const TransformComponent parentWorld,
+    const LocalTransformComponent local,
+    const b8 inheritScale,
     mut TransformComponent outWorld
 ){
     TransformComponent normalizedParent = parentWorld;
@@ -52,9 +52,9 @@ void ComposeSceneWorldTransform(
 }
 
 void ComposeSceneWorldTransformNormalizedParent(
-    in TransformComponent parentWorld,
-    in LocalTransformComponent local,
-    in b8 inheritScale,
+    const TransformComponent parentWorld,
+    const LocalTransformComponent local,
+    const b8 inheritScale,
     mut TransformComponent outWorld
 ){
     VectorSingle pScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
@@ -69,9 +69,9 @@ void ComposeSceneWorldTransformNormalizedParent(
 }
 
 void DecomposeWorldToSceneLocalTransform(
-    in TransformComponent parentWorld,
-    in TransformComponent childWorld,
-    in b8 inheritScale,
+    const TransformComponent parentWorld,
+    const TransformComponent childWorld,
+    const b8 inheritScale,
     mut LocalTransformComponent outLocal
 ){
     const VectorSingle pRot = SafeNormalizeSceneQuaternion(VectorSingle(parentWorld.rotation));
@@ -100,12 +100,12 @@ class SceneScopedNameKey{
         this.name = s_NameNone;
     }
 
-    public SceneScopedNameKey(in u32 inScopeId, in Name inName){
+    public SceneScopedNameKey(const u32 inScopeId, const Name inName){
         this.scopeId = inScopeId;
         this.name = inName;
     }
 
-    public b8 operator==(in SceneScopedNameKey other)const{
+    public b8 operator==(const SceneScopedNameKey other)const{
         return this.scopeId == other.scopeId && this.name == other.name;
     }
 
@@ -123,12 +123,12 @@ class SceneEntityNameQueryKey{
         this.name = s_NameNone;
     }
 
-    public SceneEntityNameQueryKey(in EntityID inEntity, in Name inName){
+    public SceneEntityNameQueryKey(const EntityID inEntity, const Name inName){
         this.entity = inEntity;
         this.name = inName;
     }
 
-    public b8 operator==(in SceneEntityNameQueryKey other)const{
+    public b8 operator==(const SceneEntityNameQueryKey other)const{
         return this.entity == other.entity && this.name == other.name;
     }
 
@@ -146,7 +146,7 @@ class SceneEntityNameIndex{
         this.fallback.clear();
     }
 
-    private void addEntry(in World world, in EntityID entity, in SceneEntityNameComponent entry){
+    private void addEntry(const World world, const EntityID entity, const SceneEntityNameComponent entry){
         if(entry.name == s_NameNone || !world.alive(entity))
             return;
         this.fallback.try_emplace(entry.name, entity);
@@ -162,11 +162,11 @@ class SceneEntityNameIndex{
             return;
         this.fallback.reserve(candidateCount);
         this.scoped.reserve(candidateCount);
-        for(in auto row : nameView)
+        for(const auto row : nameView)
             this.addEntry(world, Get<0>(row), Get<1>(row));
     }
 
-    public EntityID findWithScope(in u32 requesterScopeId, in Name targetName)const{
+    public EntityID findWithScope(const u32 requesterScopeId, const Name targetName)const{
         if(targetName == s_NameNone)
             return s_InvalidEntityId;
         if(requesterScopeId != 0u){
@@ -180,7 +180,7 @@ class SceneEntityNameIndex{
         return s_InvalidEntityId;
     }
 
-    public EntityID find(mut World world, in EntityID requester, in Name targetName)const{
+    public EntityID find(mut World world, const EntityID requester, const Name targetName)const{
         if(targetName == s_NameNone)
             return s_InvalidEntityId;
         u32 requesterScopeId = 0u;
@@ -209,7 +209,7 @@ class SceneHierarchyScratch{
     public Vector<u32> directCycleIndices;
 }
 
-EntityID FindSceneEntityByName(in EntityID requester, in Name targetName, mut World world){
+EntityID FindSceneEntityByName(const EntityID requester, const Name targetName, mut World world){
     if(targetName == s_NameNone)
         return s_InvalidEntityId;
 
@@ -223,9 +223,9 @@ EntityID FindSceneEntityByName(in EntityID requester, in Name targetName, mut Wo
     EntityID scopedMatch = s_InvalidEntityId;
     EntityID fallbackMatch = s_InvalidEntityId;
     mut World worldMut = world;
-    world.view<SceneEntityNameComponent>().each(lambda[in targetName, in requesterScopeId, mut worldMut, mut scopedMatch, mut fallbackMatch](
-        in EntityID entity,
-        in SceneEntityNameComponent entry
+    world.view<SceneEntityNameComponent>().each(lambda[const targetName, const requesterScopeId, mut worldMut, mut scopedMatch, mut fallbackMatch](
+        const EntityID entity,
+        const SceneEntityNameComponent entry
     ) -> void{
         if(scopedMatch.valid() || entry.name == s_NameNone || entry.name != targetName || !worldMut.alive(entity))
             return;
@@ -244,8 +244,8 @@ EntityID FindSceneEntityByName(in EntityID requester, in Name targetName, mut Wo
 u32 AllocateSceneNameScopeId(mut World world){
     u32 maxScope = 0u;
     world.view<SceneEntityNameComponent>().each(lambda[mut maxScope](
-        in EntityID entity,
-        in SceneEntityNameComponent entry
+        const EntityID entity,
+        const SceneEntityNameComponent entry
     ) -> void{
         if(entry.scopeId > maxScope)
             maxScope = entry.scopeId;
@@ -253,7 +253,7 @@ u32 AllocateSceneNameScopeId(mut World world){
     return maxScope + 1u;
 }
 
-void ResolveSceneParentNamesWithScratch(in b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
+void ResolveSceneParentNamesWithScratch(const b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
     if(world.view<SceneParentComponent>().candidateCount() == 0u)
         return;
 
@@ -268,8 +268,8 @@ void ResolveSceneParentNamesWithScratch(in b8 useUnresolvedCache, mut World worl
     scratch.pendingNameEntities.clear();
     mut World worldMut = world;
     mut Vector<EntityID> pending = scratch.pendingNameEntities;
-    in HashSet<SceneEntityNameQueryKey> unresolved = scratch.unresolvedParentQueries;
-    world.view<SceneParentComponent>().each(lambda[mut worldMut, mut pending, in unresolved, in useUnresolvedCache](in EntityID entity, mut SceneParentComponent sp) -> void{
+    const borrow HashSet<SceneEntityNameQueryKey> unresolved = scratch.unresolvedParentQueries;
+    world.view<SceneParentComponent>().each(lambda[mut worldMut, mut pending, const unresolved, const useUnresolvedCache](const EntityID entity, mut SceneParentComponent sp) -> void{
         if(sp.parentEntityName != s_NameNone){
             b8 needsResolve = !sp.parent.valid() || sp.parent == entity || !worldMut.alive(sp.parent);
             if(!needsResolve){
@@ -291,7 +291,7 @@ void ResolveSceneParentNamesWithScratch(in b8 useUnresolvedCache, mut World worl
         return;
 
     scratch.nameIndex.build(world);
-    for(in EntityID entity : scratch.pendingNameEntities){
+    for(const EntityID entity : scratch.pendingNameEntities){
         const Optional<mut SceneParentComponent> spOpt = world.borrowComponent<SceneParentComponent>(entity);
         if(!spOpt.has_value())
             continue;
@@ -307,7 +307,7 @@ void ResolveSceneParentNamesWithScratch(in b8 useUnresolvedCache, mut World worl
     }
 }
 
-void AppendSceneHierarchyNode(mut SceneHierarchyScratch scratch, in EntityID entity, in SceneParentComponent sp){
+void AppendSceneHierarchyNode(mut SceneHierarchyScratch scratch, const EntityID entity, const SceneParentComponent sp){
     const u32 idx = cast<u32>(scratch.entities.size());
     scratch.entities.push_back(entity);
     scratch.parentIds.push_back(sp.parent);
@@ -318,7 +318,7 @@ void AppendSceneHierarchyNode(mut SceneHierarchyScratch scratch, in EntityID ent
     scratch.entityToIndex.try_emplace(entity, idx);
 }
 
-void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
+void PropagateSceneHierarchyTransformsWithScratch(const b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
     ResolveSceneParentNamesWithScratch(useUnresolvedCache, world, scratch);
     const usize parentCandidates = world.view<SceneParentComponent>().candidateCount();
     const usize localCandidates = world.view<LocalTransformComponent>().candidateCount();
@@ -335,14 +335,14 @@ void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut 
     scratch.entityToIndex.clear();
     scratch.entityToIndex.reserve(reserveCount);
 
-    for(in auto row : world.view<SceneParentComponent, LocalTransformComponent>())
+    for(const auto row : world.view<SceneParentComponent, LocalTransformComponent>())
         AppendSceneHierarchyNode(scratch, Get<0>(row), Get<1>(row));
 
     const usize entityCount = scratch.entities.size();
     if(entityCount == 0u)
         return;
 
-    for(in EntityID entity : scratch.entities){
+    for(const EntityID entity : scratch.entities){
         if(!world.hasComponent<TransformComponent>(entity))
             world.entity(entity).addComponent<TransformComponent>();
     }
@@ -431,13 +431,13 @@ void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut 
         }
     }
 
-    for(in u32 idx : scratch.directCycleIndices){
+    for(const u32 idx : scratch.directCycleIndices){
         const EntityID entity = scratch.entities[idx];
         const Optional<mut LocalTransformComponent> localOpt = world.borrowComponent<LocalTransformComponent>(entity);
         const Optional<mut TransformComponent> worldOpt = world.borrowComponent<TransformComponent>(entity);
         if(!localOpt.has_value() || !worldOpt.has_value())
             continue;
-        in LocalTransformComponent localXf = localOpt.value();
+        const LocalTransformComponent localXf = localOpt.value();
         mut TransformComponent outWorld = worldOpt.value();
         outWorld.position = localXf.position;
         outWorld.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(localXf.rotation)));
@@ -445,9 +445,9 @@ void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut 
     }
 
     for(u32 depth = 0u; depth <= maxDepth; ++depth){
-        in Vector<u32> bucket = scratch.depthBuckets[depth];
+        const Vector<u32> bucket = scratch.depthBuckets[depth];
         const b8 parentNormalized = depth > 0u;
-        for(in u32 idx : bucket){
+        for(const u32 idx : bucket){
             const EntityID entity = scratch.entities[idx];
             const EntityID parent = scratch.parentIds[idx];
             const b8 inheritScale = scratch.inheritScales[idx] != 0u;
@@ -455,7 +455,7 @@ void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut 
             const Optional<mut TransformComponent> worldOpt = world.borrowComponent<TransformComponent>(entity);
             if(!localOpt.has_value() || !worldOpt.has_value())
                 continue;
-            in LocalTransformComponent localXf = localOpt.value();
+            const LocalTransformComponent localXf = localOpt.value();
             mut TransformComponent outWorld = worldOpt.value();
             if(parent.valid() && parent != entity && world.alive(parent)){
                 const Optional<mut TransformComponent> parentOpt = world.borrowComponent<TransformComponent>(parent);
@@ -489,7 +489,7 @@ class SceneHierarchySystem{
         this.writeAccess<TransformComponent>();
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         PropagateSceneHierarchyTransformsWithScratch(true, world, this.m_scratch);
         return Expected<void, CpuTaskAdmissionError>();
     }

@@ -9,10 +9,10 @@
 
 
 Expected<CsgDeformStats, CsgDeformFailure> PreviewCsgDeformCuts(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options,
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options,
     mut Vector<CsgDeformVertex> outVertices,
     mut Vector<CsgDeformTriangle> outTriangles
 ){
@@ -21,11 +21,11 @@ Expected<CsgDeformStats, CsgDeformFailure> PreviewCsgDeformCuts(
 }
 
 Expected<CsgDeformStats, CsgDeformFailure> PreviewCsgDeformCuts(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options,
-    in CsgShapeRegistry registry,
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options,
+    const CsgShapeRegistry registry,
     mut Vector<CsgDeformVertex> outVertices,
     mut Vector<CsgDeformTriangle> outTriangles
 ){
@@ -39,21 +39,21 @@ Expected<CsgDeformStats, CsgDeformFailure> PreviewCsgDeformCuts(
 
 
 CsgDeformViability CheckCsgDeformCutsViability(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options
 ){
     CsgDeformRebuild rebuild = CsgDeformRebuild();
     return rebuild.viability(inputVertices, inputTriangles, cuts, options);
 }
 
 CsgDeformViability CheckCsgDeformCutsViability(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options,
-    in CsgShapeRegistry registry
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options,
+    const CsgShapeRegistry registry
 ){
     CsgDeformRebuild rebuild = CsgDeformRebuild();
     rebuild.bindRegistry(registry, cuts);
@@ -65,11 +65,11 @@ CsgDeformViability CheckCsgDeformCutsViability(
 
 
 Expected<CsgDeformStats, CsgDeformFailure> CommitCsgDeformCuts(
-    in AllocationIdentity destination,
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options,
+    const AllocationIdentity destination,
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options,
     mut Vector<CsgDeformVertex> outVertices,
     mut Vector<CsgDeformTriangle> outTriangles
 ){
@@ -79,12 +79,12 @@ Expected<CsgDeformStats, CsgDeformFailure> CommitCsgDeformCuts(
 }
 
 Expected<CsgDeformStats, CsgDeformFailure> CommitCsgDeformCuts(
-    in AllocationIdentity destination,
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in Span<CsgDeformCutDesc> cuts,
-    in CsgDeformBuildOptions options,
-    in CsgShapeRegistry registry,
+    const AllocationIdentity destination,
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const Span<CsgDeformCutDesc> cuts,
+    const CsgDeformBuildOptions options,
+    const CsgShapeRegistry registry,
     mut Vector<CsgDeformVertex> outVertices,
     mut Vector<CsgDeformTriangle> outTriangles
 ){

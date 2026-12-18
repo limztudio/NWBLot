@@ -11,13 +11,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BaselineCompareDouble3(in VectorDouble left, in VectorDouble right){
+b8 BaselineCompareDouble3(const VectorDouble left, const VectorDouble right){
     const VectorDouble comparison = VectorDoubleEqual(left, right);
     const u32 mask = BaselineLaneMask(comparison);
     return (mask & 7u) == 7u;
 }
 
-VectorDouble ReferenceReduction(in u32 kind, in VectorDouble input, in VectorDouble multiplier){
+VectorDouble ReferenceReduction(const u32 kind, const VectorDouble input, const VectorDouble multiplier){
     VectorDouble left = input;
     VectorDouble right = multiplier;
     if(kind < 2u){
@@ -39,7 +39,7 @@ VectorDouble ReferenceReduction(in u32 kind, in VectorDouble input, in VectorDou
     return VectorDoubleAdd(sum, VectorDoubleSplatW(values));
 }
 
-VectorDouble CurrentReduction(in u32 kind, in VectorDouble input, in VectorDouble multiplier){
+VectorDouble CurrentReduction(const u32 kind, const VectorDouble input, const VectorDouble multiplier){
     if(kind == 0u)
         return VectorDouble(Dot(input.xy, multiplier.xy));
     if(kind == 1u)
@@ -49,7 +49,7 @@ VectorDouble CurrentReduction(in u32 kind, in VectorDouble input, in VectorDoubl
     return VectorDoubleSum(input);
 }
 
-b8 ObserveReductionByIndex(in u32 kind, in VectorDouble input, in VectorDouble multiplier, mut VectorDouble expected, mut i32 expectedFlags, mut VectorDouble actual, mut i32 actualFlags){
+b8 ObserveReductionByIndex(const u32 kind, const VectorDouble input, const VectorDouble multiplier, mut VectorDouble expected, mut i32 expectedFlags, mut VectorDouble actual, mut i32 actualFlags){
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value())
         return false;
     expected = RunDoubleReduction(ReferenceReduction, kind, input, multiplier);
@@ -61,7 +61,7 @@ b8 ObserveReductionByIndex(in u32 kind, in VectorDouble input, in VectorDouble m
     return true;
 }
 
-VectorDouble ReferenceReciprocalLength(in u32 dimension, in VectorDouble input){
+VectorDouble ReferenceReciprocalLength(const u32 dimension, const VectorDouble input){
     if(dimension == 2u)
         return VectorDoubleReciprocalSqrt(VectorDouble(LengthSq(input.xy)));
     if(dimension == 3u)
@@ -69,7 +69,7 @@ VectorDouble ReferenceReciprocalLength(in u32 dimension, in VectorDouble input){
     return VectorDoubleReciprocalSqrt(VectorDouble(LengthSq(input)));
 }
 
-VectorDouble CurrentReciprocalLength(in u32 dimension, in b8 estimate, in VectorDouble input){
+VectorDouble CurrentReciprocalLength(const u32 dimension, const b8 estimate, const VectorDouble input){
     if(dimension == 2u){
         if(estimate)
             return VectorDouble2ReciprocalLengthEst(input);
@@ -85,7 +85,7 @@ VectorDouble CurrentReciprocalLength(in u32 dimension, in b8 estimate, in Vector
     return VectorDouble4ReciprocalLength(input);
 }
 
-b8 ObserveReciprocalLengthByDim(in u32 dimension, in VectorDouble input, mut VectorDouble expected, mut i32 expectedFlags, mut VectorDouble actual, mut i32 actualFlags, mut VectorDouble estimate, mut i32 estimateFlags){
+b8 ObserveReciprocalLengthByDim(const u32 dimension, const VectorDouble input, mut VectorDouble expected, mut i32 expectedFlags, mut VectorDouble actual, mut i32 actualFlags, mut VectorDouble estimate, mut i32 estimateFlags){
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value())
         return false;
     expected = ReferenceReciprocalLength(dimension, input);
@@ -105,31 +105,31 @@ b8 ObserveReciprocalLengthByDim(in u32 dimension, in VectorDouble input, mut Vec
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorDouble EvalLaneVectorDoubleEqual(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble EvalLaneVectorDoubleEqual(const VectorDouble lhs, const VectorDouble rhs){
     return VectorDoubleEqual(lhs, rhs);
 }
 
-VectorDouble EvalLaneVectorDoubleGreater(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble EvalLaneVectorDoubleGreater(const VectorDouble lhs, const VectorDouble rhs){
     return VectorDoubleGreater(lhs, rhs);
 }
 
-VectorDouble EvalLaneVectorDoubleSelect(in VectorDouble first, in VectorDouble second, in VectorDouble control){
+VectorDouble EvalLaneVectorDoubleSelect(const VectorDouble first, const VectorDouble second, const VectorDouble control){
     return VectorDoubleSelect(first, second, control);
 }
 
-VectorDouble EvalLaneVectorDoubleAddInt(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble EvalLaneVectorDoubleAddInt(const VectorDouble lhs, const VectorDouble rhs){
     return VectorDoubleAddInt(lhs, rhs);
 }
 
-VectorDouble EvalLaneVectorDoubleTanH(in VectorDouble vec){
+VectorDouble EvalLaneVectorDoubleTanH(const VectorDouble vec){
     return VectorDoubleTanH(vec);
 }
 
-VectorSingle EvalLaneVectorSetIntByIndex(in VectorSingle vec, in u32 value, in usize lane){
+VectorSingle EvalLaneVectorSetIntByIndex(const VectorSingle vec, const u32 value, const usize lane){
     return VectorSetIntByIndex(vec, value, lane);
 }
 
-VectorDouble EvalLaneVectorDoubleSetIntByIndex(in VectorDouble vec, in u64 value, in usize lane){
+VectorDouble EvalLaneVectorDoubleSetIntByIndex(const VectorDouble vec, const u64 value, const usize lane){
     return VectorDoubleSetIntByIndex(vec, value, lane);
 }
 
@@ -453,7 +453,7 @@ void VerifyMathNativeMask_PartialAndFullComparisonsPreserveSignalingLaneExceptio
     const VectorSingle referenceSingle = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);
     const VectorDouble referenceDouble = VectorDouble(1.0, 1.0, 1.0, 1.0);
 
-    for(in i32 roundingMode : s_FloatingPointRoundingModes){
+    for(const i32 roundingMode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(roundingMode).has_value());
         for(usize poisonLane = 0u; poisonLane < 4u; ++poisonLane){
             const VectorSingle single = EvalLaneVectorSetIntByIndex(referenceSingle, 0x7F801234u, poisonLane);
@@ -529,7 +529,7 @@ void VerifyMathNativeReduction_MultipleNaNsInactiveSignalingLanesAndOrderedCance
     inputRhs[6u] = MakeU64Array4(0xfff8000000000233u, 0x7ff0000000000234u, 0xfff0000000000235u, 0x7ff8000000000236u);
     inputRhs[7u] = MakeU64Array4(0xfff0000000000233u, 0x7ff8000000000234u, 0u, 0x7ff0000000000000u);
 
-    for(in i32 roundingMode : s_FloatingPointRoundingModes){
+    for(const i32 roundingMode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(roundingMode).has_value());
         for(usize index = 0u; index < 8u; ++index){
             const VectorDouble input = MakeVolatileDoubleBits(inputLhs[index][0u], inputLhs[index][1u], inputLhs[index][2u], inputLhs[index][3u]);
@@ -562,7 +562,7 @@ void VerifyMathNativeReduction_ReciprocalLengthsPreserveZeroDivisionSubnormalSqu
     cases[4u] = MakeU64Array4(0x4000000000000000u, 0x4008000000000000u, 0x4010000000000000u, 0xfff0000000000124u);
     cases[5u] = MakeU64Array4(0x7ff8000000000123u, 0xfff8000000000124u, 0x7ff8000000000125u, 0xfff0000000000126u);
 
-    for(in i32 roundingMode : s_FloatingPointRoundingModes){
+    for(const i32 roundingMode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(roundingMode).has_value());
         for(usize caseIdx = 0u; caseIdx < 6u; ++caseIdx){
             const VectorDouble input = MakeVolatileDoubleBits(cases[caseIdx][0u], cases[caseIdx][1u], cases[caseIdx][2u], cases[caseIdx][3u]);
@@ -589,7 +589,7 @@ void VerifyMathNativeReduction_PackedDot3KeepsInvalidPriorityWhenAnotherActiveLa
     const i32 child = ForkTestChild();
     ASSERT_GE(child, 0);
     if(child == 0){
-        if(!InstallFloatingTrap(lambda[](in b8 invalid) -> void{
+        if(!InstallFloatingTrap(lambda[](const b8 invalid) -> void{
             if(invalid)
                 ExitTestChild(0);
             ExitTestChild(1);

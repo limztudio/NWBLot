@@ -92,7 +92,7 @@ MeshRayTracingResourceSnapshot AcceptedRuntimeGeometry(){
     return mesh;
 }
 
-ReflectionStatistics MakeReflectionStatisticsMetadataAt(in u32 frameIndex){
+ReflectionStatistics MakeReflectionStatisticsMetadataAt(const u32 frameIndex){
     ReflectionStatistics value = ReflectionStatistics();
     value.frameIndex = frameIndex;
     value.width = 320u;
@@ -117,7 +117,7 @@ GpuTaskDesc MakeReflectionStatisticsTaskDesc(){
     return desc;
 }
 
-RefractionStatistics MakeRefractionStatisticsMetadataAt(in u32 frameIndex){
+RefractionStatistics MakeRefractionStatisticsMetadataAt(const u32 frameIndex){
     RefractionStatistics value = RefractionStatistics();
     value.frameIndex = frameIndex;
     value.graphicsFrameIndex = 100u + frameIndex;
@@ -133,7 +133,7 @@ RefractionStatistics MakeRefractionStatisticsMetadata(){
     return MakeRefractionStatisticsMetadataAt(9u);
 }
 
-QueueSubmissionToken AcceptedToken(in GpuTaskTimingKey key, in GpuPhysicalQueueId queue){
+QueueSubmissionToken AcceptedToken(const GpuTaskTimingKey key, const GpuPhysicalQueueId queue){
     QueueSubmissionToken token = QueueSubmissionToken();
     token.value = 1u;
     token.physicalQueueIndex = queue.index;
@@ -143,11 +143,11 @@ QueueSubmissionToken AcceptedToken(in GpuTaskTimingKey key, in GpuPhysicalQueueI
 }
 
 GpuTimingSample PublishedSample(
-    in GpuTimingSampleAttribution attribution,
-    in Name scopeName,
-    in GpuPhysicalQueueId queue,
-    in u64 sourceFrameIndex,
-    in f64 durationSeconds
+    const GpuTimingSampleAttribution attribution,
+    const Name scopeName,
+    const GpuPhysicalQueueId queue,
+    const u64 sourceFrameIndex,
+    const f64 durationSeconds
 ){
     GpuTimingSample sample = GpuTimingSample();
     sample.sourceFrameIndex = sourceFrameIndex;
@@ -159,7 +159,7 @@ GpuTimingSample PublishedSample(
     return sample;
 }
 
-GpuTimingSample RetiredSample(in GpuTimingSampleAttribution attribution, in GpuPhysicalQueueId queue){
+GpuTimingSample RetiredSample(const GpuTimingSampleAttribution attribution, const GpuPhysicalQueueId queue){
     GpuTimingSample sample = GpuTimingSample();
     sample.sourceFrameIndex = 0u;
     sample.durationSeconds = 0.0;
@@ -170,7 +170,7 @@ GpuTimingSample RetiredSample(in GpuTimingSampleAttribution attribution, in GpuP
     return sample;
 }
 
-void ExpectArenaMemoryUnchanged(in ArenaMemoryStats before, in ArenaMemoryStats after){
+void ExpectArenaMemoryUnchanged(const ArenaMemoryStats before, const ArenaMemoryStats after){
     EXPECT_EQ(after.reservedBytes, before.reservedBytes);
     EXPECT_EQ(after.usedBytes, before.usedBytes);
     EXPECT_EQ(after.peakUsedBytes, before.peakUsedBytes);

@@ -22,7 +22,7 @@ class ThrowingCaptureOutput{
 
     public usize size()const{ return this.m_text.size(); }
 
-    public void append(in StringView text){
+    public void append(const StringView text){
         if(text.size() > 64u - this.m_text.size())
             ThrowCaptureError("child PID output exceeded the bounded fixture buffer");
         this.m_text.append(text);
@@ -91,7 +91,7 @@ void VerifyGlobal_DirectoryRetentionPreservesPredicateErrorAndRetainsUnadmittedE
         ASSERT_TRUE(WriteTextFile(root / "a", "retained"));
         ASSERT_TRUE(WriteTextFile(root / "b", "retained"));
         const ErrorCode expectedError = MakeErrorCode(ErrorCondition::permission_denied);
-        const auto retained = ApplyDirectoryRetention(root, 1u, lambda[in expectedError](in Path path) -> Expected<b8, ErrorCode>{ return MakeUnexpected(expectedError); });
+        const auto retained = ApplyDirectoryRetention(root, 1u, lambda[const expectedError](const Path path) -> Expected<b8, ErrorCode>{ return MakeUnexpected(expectedError); });
         retentionFailedWithExpectedError = !retained.has_value() && retained.error() == expectedError;
         firstExists = FileExists(root / "a");
         secondExists = FileExists(root / "b");
@@ -367,7 +367,7 @@ void VerifyGlobal_RecursiveDirectoryIteratorDoesNotFollowDirectorySymlinks(){
         const auto directory = RecursiveDirectoryIteratorCreate(root);
         iteratorCreated = directory.has_value();
         if(iteratorCreated){
-            for(in auto entry : directory.value()){
+            for(const auto entry : directory.value()){
                 allEntriesNonEmpty = allEntriesNonEmpty && !entry.path().empty();
                 ++entryCount;
             }

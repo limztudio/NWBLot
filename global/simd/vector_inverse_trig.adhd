@@ -2,21 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle VectorACos(in VectorSingle a0);
+extern VectorSingle VectorACos(const VectorSingle a0);
 
-extern VectorSingle VectorASin(in VectorSingle a0);
+extern VectorSingle VectorASin(const VectorSingle a0);
 
-extern VectorSingle VectorATan(in VectorSingle a0);
+extern VectorSingle VectorATan(const VectorSingle a0);
 
-extern VectorSingle VectorATan2(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorATan2(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorDouble VectorDoubleACos(in VectorDouble a0);
+extern VectorDouble VectorDoubleACos(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleASin(in VectorDouble a0);
+extern VectorDouble VectorDoubleASin(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleATan(in VectorDouble a0);
+extern VectorDouble VectorDoubleATan(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleATan2(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleATan2(const VectorDouble a0, const VectorDouble a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

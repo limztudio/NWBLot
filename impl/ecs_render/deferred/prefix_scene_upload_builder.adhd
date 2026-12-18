@@ -17,7 +17,7 @@
 class PrefixSceneUploadInputs{
     public RayTracingLightingClassificationInput rayTracingLightingInput;
     public PreflightedSceneLightsView preflightedLights;
-    public in NwbMeshViewBuffer meshViewState;
+    public const NwbMeshViewBuffer meshViewState;
     public GpuGraphResourceId meshView;
     public GpuGraphResourceId lights;
     public GpuGraphResourceId sceneShading;
@@ -25,19 +25,19 @@ class PrefixSceneUploadInputs{
     public f32 meshViewAspectRatio = 1.f;
     public b8 meshViewUploadRequired = false;
     public mut Optional<GpuTimingMeasure> asyncPrefixTiming;
-    public in GraphicsPrefixTimingTicket meshViewSetupTimingTicket;
-    public in GraphicsPrefixTimingTicket sceneShadingSetupTimingTicket;
-    public in b8 asyncPrefixTimingSpansOnePacket;
-    public in GpuTaskId shadowVisibilityTask;
+    public const GraphicsPrefixTimingTicket meshViewSetupTimingTicket;
+    public const GraphicsPrefixTimingTicket sceneShadingSetupTimingTicket;
+    public const b8 asyncPrefixTimingSpansOnePacket;
+    public const GpuTaskId shadowVisibilityTask;
     public mut b8 meshViewSetupReady;
     public mut b8 sceneShadingSetupReady;
 
     public PrefixSceneUploadInputs(
-        in NwbMeshViewBuffer meshViewState,
-        in GraphicsPrefixTimingTicket meshTicket,
-        in GraphicsPrefixTimingTicket shadingTicket,
-        in b8 asyncSpansPacket,
-        in GpuTaskId shadowVisibilityTask,
+        const NwbMeshViewBuffer meshViewState,
+        const GraphicsPrefixTimingTicket meshTicket,
+        const GraphicsPrefixTimingTicket shadingTicket,
+        const b8 asyncSpansPacket,
+        const GpuTaskId shadowVisibilityTask,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
         mut b8 meshViewSetupReady,
         mut b8 sceneShadingSetupReady
@@ -94,12 +94,12 @@ class PrefixSceneUploadBuilder : NoCopy{
         setupDesc.setDependency(inputs.shadowPrepareTask);
         mut GraphicsRuntime graphicsRef = this.m_graphics;
         mut Optional<GpuTimingMeasure> asyncPrefixTiming = inputs.asyncPrefixTiming;
-        in GraphicsPrefixTimingTicket meshViewTimingTicket = inputs.meshViewSetupTimingTicket;
-        in b8 asyncPrefixTimingSpansOnePacket = inputs.asyncPrefixTimingSpansOnePacket;
-        in GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
+        const borrow GraphicsPrefixTimingTicket meshViewTimingTicket = inputs.meshViewSetupTimingTicket;
+        const borrow b8 asyncPrefixTimingSpansOnePacket = inputs.asyncPrefixTimingSpansOnePacket;
+        const borrow GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
         GpuTaskLifecycleHooks setupHooks;
         setupHooks.setRecord(
-            lambda[mut graphicsRef, mut asyncPrefixTiming, in meshViewTimingTicket, in asyncPrefixTimingSpansOnePacket, in shadowVisibilityTask](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            lambda[mut graphicsRef, mut asyncPrefixTiming, const meshViewTimingTicket, const asyncPrefixTimingSpansOnePacket, const shadowVisibilityTask](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
                 const auto queue = QueueForTask(context, shadowVisibilityTask);
                 if(!queue.has_value())
                     return false;
@@ -142,11 +142,11 @@ class PrefixSceneUploadBuilder : NoCopy{
         mut b8 meshViewSetupReady = inputs.meshViewSetupReady;
         GpuTaskLifecycleHooks commitHooks;
         commitHooks
-            .setRecord(lambda[mut meshViewSetupReady](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            .setRecord(lambda[mut meshViewSetupReady](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
                 meshViewSetupReady = true;
                 return true;
             })
-            .setAccepted(lambda[mut meshSystemRef, in uploadedViewState](in QueueSubmissionToken token) -> void{
+            .setAccepted(lambda[mut meshSystemRef, const uploadedViewState](const QueueSubmissionToken token) -> void{
                 if(uploadedViewState.has_value())
                     meshSystemRef.confirmMeshViewBufferUpload(uploadedViewState.value().deref());
             })
@@ -184,17 +184,17 @@ class PrefixSceneUploadBuilder : NoCopy{
             return MakeUnexpected(Failure());
         const Shared<SceneShadingBufferUploads> uploadsShared = uploadsSharedResult.value();
         mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
-        in GraphicsPrefixTimingTicket sceneShadingTimingTicket = inputs.sceneShadingSetupTimingTicket;
+        const borrow GraphicsPrefixTimingTicket sceneShadingTimingTicket = inputs.sceneShadingSetupTimingTicket;
         mut b8 sceneShadingSetupReady = inputs.sceneShadingSetupReady;
         GpuTaskLifecycleHooks shadingHooks;
         shadingHooks
-            .setRecord(lambda[in sceneShadingTimingTicket, mut sceneShadingSetupReady](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            .setRecord(lambda[const sceneShadingTimingTicket, mut sceneShadingSetupReady](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
                 GpuTimingTicketRecordingScope recording(sceneShadingTimingTicket.value());
                 sceneShadingSetupReady = true;
                 return true;
             })
-            .setAccepted(lambda[mut deferredSystemRef, in uploadsShared](in QueueSubmissionToken token) -> void{
-                in SceneShadingBufferUploads sharedUploads = uploadsShared.deref();
+            .setAccepted(lambda[mut deferredSystemRef, const uploadsShared](const QueueSubmissionToken token) -> void{
+                const borrow SceneShadingBufferUploads sharedUploads = uploadsShared.deref();
                 const Span<NwbSceneLight> sharedLights = sharedUploads.lightData;
                 deferredSystemRef.confirmSceneShadingBufferUploads(
                     sharedLights.subspan(0u, sharedUploads.lightCount),
@@ -226,10 +226,10 @@ class PrefixSceneUploadBuilder : NoCopy{
 
 
 b8 HasValidPrefixSceneUploadInputs(
-    in b8 meshViewValid,
-    in b8 lightsValid,
-    in b8 sceneShadingValid,
-    in b8 shadowPrepareTaskValid
+    const b8 meshViewValid,
+    const b8 lightsValid,
+    const b8 sceneShadingValid,
+    const b8 shadowPrepareTaskValid
 ){
     return meshViewValid && lightsValid && sceneShadingValid && shadowPrepareTaskValid;
 }

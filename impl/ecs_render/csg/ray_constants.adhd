@@ -68,7 +68,7 @@ const u32 s_CsgReceiverZMaskOffset = 28u;
 const f32 s_CsgReceiverMaskPadScale = 12.0f;
 
 
-u32 NwbCsgReceiverBin(in f32 point, in f32 lower, in f32 upper, in u32 count){
+u32 NwbCsgReceiverBin(const f32 point, const f32 lower, const f32 upper, const u32 count){
     const f32 unit = (point - lower) / Max(upper - lower, 1.0e-5f);
     return Min(cast<u32>(Clamp(unit, 0.0f, 1.0f) * cast<f32>(count)), count - 1u);
 }

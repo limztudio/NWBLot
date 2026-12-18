@@ -33,7 +33,7 @@ class NwbSwShadowCoarseLight{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbSwShadowCoarseLocation NwbSwShadowLocateCoarseSample(in u32x2u pixel, in u32x2u coarseSize){
+NwbSwShadowCoarseLocation NwbSwShadowLocateCoarseSample(const u32x2u pixel, const u32x2u coarseSize){
     const VectorSingle coarseCoord = VectorSingle(cast<f32>(pixel.x), cast<f32>(pixel.y), 0.0f, 0.0f) * (1.0f / cast<f32>(s_ShaderSwShadowCoarseFactor));
     const VectorSingle floored = Floor(coarseCoord);
     const u32x2u c0 = u32x2u(cast<u32>(floored.x), cast<u32>(floored.y));
@@ -46,7 +46,7 @@ NwbSwShadowCoarseLocation NwbSwShadowLocateCoarseSample(in u32x2u pixel, in u32x
     return location;
 }
 
-NwbSwShadowCoarseSamples NwbSwShadowLoadCoarseSamples(in GpuRWTexture2DArray<f32x4> coarse, in u32x2u c0, in u32x2u c1, in u32 slot){
+NwbSwShadowCoarseSamples NwbSwShadowLoadCoarseSamples(const GpuRWTexture2DArray<f32x4> coarse, const u32x2u c0, const u32x2u c1, const u32 slot){
     const VectorSingle s00 = VectorSingle(coarse.load(u32x3u(c0.x, c0.y, slot)));
     const VectorSingle s10 = VectorSingle(coarse.load(u32x3u(c1.x, c0.y, slot)));
     const VectorSingle s01 = VectorSingle(coarse.load(u32x3u(c0.x, c1.y, slot)));
@@ -59,7 +59,7 @@ NwbSwShadowCoarseSamples NwbSwShadowLoadCoarseSamples(in GpuRWTexture2DArray<f32
     return samples;
 }
 
-f16 NwbSwShadowCoarseRange(in NwbSwShadowCoarseSamples samples){
+f16 NwbSwShadowCoarseRange(const NwbSwShadowCoarseSamples samples){
     const VectorHalf v00 = VectorHalf(samples.t00, 0.0h);
     const VectorHalf v10 = VectorHalf(samples.t10, 0.0h);
     const VectorHalf v01 = VectorHalf(samples.t01, 0.0h);
@@ -70,17 +70,17 @@ f16 NwbSwShadowCoarseRange(in NwbSwShadowCoarseSamples samples){
     return Max(Max(diff.x, diff.y), diff.z);
 }
 
-VectorHalf NwbSwShadowInterpolateCoarse(in NwbSwShadowCoarseSamples samples, in VectorHalf weights){
+VectorHalf NwbSwShadowInterpolateCoarse(const NwbSwShadowCoarseSamples samples, const VectorHalf weights){
     const VectorHalf tx0 = Lerp(VectorHalf(samples.t00, 0.0h), VectorHalf(samples.t10, 0.0h), weights.x);
     const VectorHalf tx1 = Lerp(VectorHalf(samples.t01, 0.0h), VectorHalf(samples.t11, 0.0h), weights.x);
     return VectorHalf(Lerp(tx0, tx1, weights.y).xyz, 0.0h);
 }
 
 b8 NwbSwShadowLoadCoarseLight(
-    in GpuRWTexture2DArray<f32x4> coarse,
-    in NwbSwShadowCoarseLocation location,
-    in NwbSceneLight light,
-    in f16 edgeThreshold,
+    const GpuRWTexture2DArray<f32x4> coarse,
+    const NwbSwShadowCoarseLocation location,
+    const NwbSceneLight light,
+    const f16 edgeThreshold,
     mut NwbSwShadowCoarseLight outLight
 ){
     const f32 slotF = light.params.z;

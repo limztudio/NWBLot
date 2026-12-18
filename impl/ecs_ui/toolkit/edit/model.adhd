@@ -14,7 +14,7 @@
 
 
 interface IEditActionSink{
-    b8 apply(mut EditModel draft, in EditAction action, in b8 readOnly);
+    b8 apply(mut EditModel draft, const EditAction action, const b8 readOnly);
 }
 
 
@@ -51,14 +51,14 @@ class EditModel : NoCopy{
         this.initializeModel();
     }
 
-    public EditModel(in EditLimits limits){
+    public EditModel(const EditLimits limits){
         this.m_instanceGeneration = AllocateServiceIdentity();
         this.m_limits = ClampEditLimits(limits);
         this.m_textMode = EditTextMode::SingleLine;
         this.initializeModel();
     }
 
-    public EditModel(in EditLimits limits, in EditTextMode mode){
+    public EditModel(const EditLimits limits, const EditTextMode mode){
         this.m_instanceGeneration = AllocateServiceIdentity();
         this.m_limits = ClampEditLimits(limits);
         this.m_textMode = mode;
@@ -117,7 +117,7 @@ class EditModel : NoCopy{
         return this.m_boundaries;
     }
 
-    public in EditLimits limits()const{
+    public const EditLimits limits()const{
         return this.m_limits;
     }
 
@@ -138,11 +138,11 @@ class EditModel : NoCopy{
         );
     }
 
-    public b8 matchesStamp(in TextAreaModelStamp expected)const{
+    public b8 matchesStamp(const TextAreaModelStamp expected)const{
         return this.stamp() == expected;
     }
 
-    public b8 setText(in StringView value){
+    public b8 setText(const StringView value){
         return ApplyEditModelSetText(
             value,
             this.m_limits.maxBytes,
@@ -167,7 +167,7 @@ class EditModel : NoCopy{
         );
     }
 
-    public b8 setSelection(in usize anchor, in usize caret){
+    public b8 setSelection(const usize anchor, const usize caret){
         EditSelectionActions selectionActions;
         return selectionActions.setSelection(
             this.m_boundaries,
@@ -190,7 +190,7 @@ class EditModel : NoCopy{
         return this.setSelection(0u, this.m_text.size());
     }
 
-    public b8 move(in EditMove movement, in b8 extend){
+    public b8 move(const EditMove movement, const b8 extend){
         EditSelectionActions selectionActions;
         return selectionActions.move(
             this.text(),
@@ -211,19 +211,19 @@ class EditModel : NoCopy{
         );
     }
 
-    public b8 move(in EditMove movement){
+    public b8 move(const EditMove movement){
         return this.move(movement, false);
     }
 
-    public Expected<EditWordRange> wordRangeAt(in usize position)const{
+    public Expected<EditWordRange> wordRangeAt(const usize position)const{
         return ResolveEditWordRangeAt(this.text(), this.m_boundaries, position);
     }
 
-    public Expected<EditWordRange> lineRangeAt(in usize position)const{
+    public Expected<EditWordRange> lineRangeAt(const usize position)const{
         return ResolveEditLineRangeAt(this.text(), this.m_boundaries, this.m_textMode, position);
     }
 
-    public b8 replaceSelection(in StringView value){
+    public b8 replaceSelection(const StringView value){
         return this.replaceRange(this.selectionStart(), this.selectionEnd(), value);
     }
 
@@ -237,7 +237,7 @@ class EditModel : NoCopy{
         return this.replaceRange(range.begin, range.end, "");
     }
 
-    public b8 eraseSurrounding(in usize beforeBytes, in usize afterBytes){
+    public b8 eraseSurrounding(const usize beforeBytes, const usize afterBytes){
         if(!CanEraseEditSurrounding(beforeBytes, afterBytes, this.m_caret, this.m_text.size()))
             return false;
         if(beforeBytes == 0u && afterBytes == 0u)
@@ -245,7 +245,7 @@ class EditModel : NoCopy{
         return this.replaceRange(this.m_caret - beforeBytes, this.m_caret + afterBytes, "");
     }
 
-    public b8 eraseAroundSelection(in usize beforeBytes, in usize afterBytes){
+    public b8 eraseAroundSelection(const usize beforeBytes, const usize afterBytes){
         EditHistoryRecord stagedRecord = this.createHistorySlot();
         return ApplyEditModelEraseAroundSelection(
             beforeBytes,
@@ -341,9 +341,9 @@ class EditModel : NoCopy{
         );
     }
 
-    public b8 updateComposition(in StringView value, in usize anchor, in usize caret, in Span<EditPreeditClause> clauses){
+    public b8 updateComposition(const StringView value, const usize anchor, const usize caret, const Span<EditPreeditClause> clauses){
         usize prevEnd = 0u;
-        for(in EditPreeditClause clause : clauses){
+        for(const EditPreeditClause clause : clauses){
             if(clause.beginByte >= clause.endByte || clause.endByte > value.size() || clause.beginByte < prevEnd)
                 return false;
             if(!IsUtf8ScalarBoundary(value, clause.beginByte) || !IsUtf8ScalarBoundary(value, clause.endByte))
@@ -371,12 +371,12 @@ class EditModel : NoCopy{
             return false;
         this.m_preeditClauses.clear();
         this.m_preeditClauses.reserve(clauses.size());
-        for(in EditPreeditClause clause : clauses)
+        for(const EditPreeditClause clause : clauses)
             this.m_preeditClauses.push_back(clause);
         return true;
     }
 
-    public b8 commitComposition(in StringView value){
+    public b8 commitComposition(const StringView value){
         if(!this.m_compositionActive)
             return false;
         const EditWordRange range = ResolveEditCompositionRange(this.m_compositionAnchor, this.m_compositionCaret);
@@ -426,7 +426,7 @@ class EditModel : NoCopy{
         this.m_boundaries.push_back(0u);
     }
 
-    private b8 replaceRange(in usize begin, in usize end, in StringView replacement){
+    private b8 replaceRange(const usize begin, const usize end, const StringView replacement){
         EditHistoryRecord stagedRecord = this.createHistorySlot();
         return ApplyEditModelReplaceRange(
             begin,
@@ -461,15 +461,15 @@ class EditModel : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidEditTextMode(in EditTextMode mode){
+b8 IsValidEditTextMode(const EditTextMode mode){
     return mode == EditTextMode::SingleLine || mode == EditTextMode::Multiline;
 }
 
-b8 CanEraseEditSurrounding(in usize beforeBytes, in usize afterBytes, in usize caret, in usize textSize){
+b8 CanEraseEditSurrounding(const usize beforeBytes, const usize afterBytes, const usize caret, const usize textSize){
     return beforeBytes <= caret && afterBytes <= textSize - caret;
 }
 
-EditWordRange ResolveEditCompositionRange(in usize compositionAnchor, in usize compositionCaret){
+EditWordRange ResolveEditCompositionRange(const usize compositionAnchor, const usize compositionCaret){
     EditWordRange range;
     range.begin = Min(compositionAnchor, compositionCaret);
     range.end = Max(compositionAnchor, compositionCaret);

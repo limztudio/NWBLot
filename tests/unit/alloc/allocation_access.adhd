@@ -12,16 +12,16 @@
 extern void SortAllocationKeys(mut Vector<u64> keys);
 
 [cpp_name("::NWB::Tests::AllocCases::AllocateTypedBytes")]
-extern RawAllocation AllocateTypedBytes(mut auto storage, in usize count);
+extern RawAllocation AllocateTypedBytes(mut auto storage, const usize count);
 
 [cpp_name("::NWB::Tests::AllocCases::AllocateCBytes")]
-extern RawAllocation AllocateCBytes(mut auto storage, in usize count);
+extern RawAllocation AllocateCBytes(mut auto storage, const usize count);
 
 [cpp_name("::NWB::Tests::AllocCases::ResizeCBytes")]
-extern RawAllocation ResizeCBytes(mut auto storage, in RawAllocation block, in usize count);
+extern RawAllocation ResizeCBytes(mut auto storage, const RawAllocation block, const usize count);
 
 [cpp_name("::NWB::Tests::AllocCases::FreeCBytes")]
-extern void FreeCBytes(mut auto storage, in RawAllocation block);
+extern void FreeCBytes(mut auto storage, const RawAllocation block);
 
 [cpp_name("::NWB::Tests::AllocCases::s_DebugAllocator")]
 extern const b8 s_DebugAllocator;

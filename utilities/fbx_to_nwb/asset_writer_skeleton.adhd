@@ -10,11 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasSkeletonJointParentIndex(in u32 parentIndex){
+b8 HasSkeletonJointParentIndex(const u32 parentIndex){
     return parentIndex != s_MeshMissingStreamIndex;
 }
 
-String MakeSkeletonJointName(in UfbxNode node, in usize fallbackIndex, in Span<String> usedNames){
+String MakeSkeletonJointName(const UfbxNode node, const usize fallbackIndex, const Span<String> usedNames){
     const StringView name = node.name();
     if(!name.empty())
         return MakeUniqueFbxJointName(name, usedNames);
@@ -22,7 +22,7 @@ String MakeSkeletonJointName(in UfbxNode node, in usize fallbackIndex, in Span<S
     return MakeUniqueFbxJointName(fallback, usedNames);
 }
 
-Expected<SkeletonOutputData> BuildSkeletonOutputData(in Span<UfbxNode> joints, in Span<JointMatrix> bindPoseMatrices, in Span<JointMatrix> inverseBindMatrices){
+Expected<SkeletonOutputData> BuildSkeletonOutputData(const Span<UfbxNode> joints, const Span<JointMatrix> bindPoseMatrices, const Span<JointMatrix> inverseBindMatrices){
     SkeletonOutputData outData;
     if(!ValidateSkeletonOutputInputCounts(joints.size(), bindPoseMatrices.size(), inverseBindMatrices.size()))
         return MakeUnexpected(Failure());
@@ -60,7 +60,7 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(in Span<UfbxNode> joints, i
 
     Vector<u32> parentIndices;
     parentIndices.reserve(joints.size());
-    for(in UfbxNode joint : joints){
+    for(const UfbxNode joint : joints){
         const UfbxNode parent = joint.parent();
         u32 parentIndex = s_MeshMissingStreamIndex;
         if(parent.valid() && sourceJointLookup.contains(parent.identity()))
@@ -81,7 +81,7 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(in Span<UfbxNode> joints, i
     }
     const Span<u32> depths = Span<u32>(parentDepths);
     const Span<StringView> names = Span<StringView>(sortNames);
-    SortSequence<usize>(sortedJointIndices, lambda[in depths, in names](in usize lhs, in usize rhs) -> b8{
+    SortSequence<usize>(sortedJointIndices, lambda[const depths, const names](const usize lhs, const usize rhs) -> b8{
         return IsBeforeFbxSkeletonJointSortKey(depths[lhs], depths[rhs], names[lhs], names[rhs], lhs, rhs);
     });
 
@@ -90,7 +90,7 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(in Span<UfbxNode> joints, i
     outData.bindPoseMatrices.reserve(bindPoseMatrices.size());
     outData.inverseBindMatrices.reserve(inverseBindMatrices.size());
 
-    for(in usize oldJointIndex : sortedJointIndices){
+    for(const usize oldJointIndex : sortedJointIndices){
         const u32 parentIndex = parentIndices[oldJointIndex];
         if(!IsFiniteSkeletonJointMatrix(MatrixSingle(inverseBindMatrices[oldJointIndex]))){
             error("Failed to write NWB skeleton: inverse bind matrix for joint '{}' is not finite", sortNames[oldJointIndex]);
@@ -117,7 +117,7 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(in Span<UfbxNode> joints, i
     return outData;
 }
 
-Expected<PositionAlignedSkinnedMesh> BuildPositionAlignedSkinnedMesh(in SourceMeshStreams sourceMesh){
+Expected<PositionAlignedSkinnedMesh> BuildPositionAlignedSkinnedMesh(const SourceMeshStreams sourceMesh){
     if(!ValidateSkinnedModelSourceMeshRefs(CountSourceMeshStreams(sourceMesh), sourceMesh.vertexRefs, sourceMesh.indices))
         return MakeUnexpected(Failure());
 

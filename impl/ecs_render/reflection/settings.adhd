@@ -113,7 +113,7 @@ class ReflectionGraphResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SameReflectionTraceSettings(in ReflectionSettings first, in ReflectionSettings second){
+b8 SameReflectionTraceSettings(const ReflectionSettings first, const ReflectionSettings second){
     return
         first.traceMode == second.traceMode
         && first.samplingSeed == second.samplingSeed
@@ -136,7 +136,7 @@ b8 SameReflectionTraceSettings(in ReflectionSettings first, in ReflectionSetting
     ;
 }
 
-b8 ValidateReflectionSettings(in ReflectionSettings settings){
+b8 ValidateReflectionSettings(const ReflectionSettings settings){
     const u32 maxTemporalSamples = 256u;
     const u32 maxSpatialRadius = 3u;
     if(settings.temporalMaxSamples == 0u || settings.temporalMaxSamples > maxTemporalSamples || settings.spatialRadius > maxSpatialRadius)
@@ -182,7 +182,7 @@ b8 ValidateReflectionSettings(in ReflectionSettings settings){
     ;
 }
 
-b8 ValidateReflectionDebugOptions(in ReflectionDebugOptions options){
+b8 ValidateReflectionDebugOptions(const ReflectionDebugOptions options){
     if(cast<u8>(options.debugView) > cast<u8>(ReflectionDebugView::Confidence))
         return false;
     if(!CanEnableDebugRuntime() && (options.debugView != ReflectionDebugView::None || options.diagnosticsEnabled))
@@ -190,7 +190,7 @@ b8 ValidateReflectionDebugOptions(in ReflectionDebugOptions options){
     return true;
 }
 
-b8 SameReflectionEstimatorSettings(in ReflectionSettings first, in ReflectionSettings second){
+b8 SameReflectionEstimatorSettings(const ReflectionSettings first, const ReflectionSettings second){
     return first.temporalEnabled == second.temporalEnabled && first.temporalMaxSamples == second.temporalMaxSamples && SameReflectionTraceSettings(first, second);
 }
 

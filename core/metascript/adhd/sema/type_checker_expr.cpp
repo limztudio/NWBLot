@@ -86,8 +86,8 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 expr.derefNotNull = true;
 
             if(isMutationTarget){
-                if(local->mode == ParamPassingMode::In || (local->isParam && resolvedLocalRefMode == ParamPassingMode::In)){
-                    reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
+                if(local->mode == ParamPassingMode::Const || (local->isParam && resolvedLocalRefMode == ParamPassingMode::Const)){
+                    reportError(errors, expr.span, "cannot mutate 'const' parameter or read-only borrow");
                     ok = false;
                 }
                 else if(local->isConst){
@@ -133,7 +133,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
         const b8 isConstThis = isThisConstInScope(method, scope);
         if(expr.text.empty()){
             if(isMutationTarget && isConstThis){
-                reportError(errors, expr.span, "cannot mutate 'this' inside a 'const' method or 'in this' lambda");
+                reportError(errors, expr.span, "cannot mutate 'this' inside a 'const' method or 'const this' lambda");
                 ok = false;
             }
             break;
@@ -158,11 +158,11 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
 
         if(isMutationTarget){
             if(isConstThis && fieldRefMode != ParamPassingMode::Mut){
-                reportError(errors, expr.span, "cannot mutate 'this.member' inside a 'const' method or 'in this' lambda");
+                reportError(errors, expr.span, "cannot mutate 'this.member' inside a 'const' method or 'const this' lambda");
                 ok = false;
             }
-            else if(fieldRefMode == ParamPassingMode::In){
-                reportError(errors, expr.span, "cannot mutate 'in' reference member");
+            else if(fieldRefMode == ParamPassingMode::Const){
+                reportError(errors, expr.span, "cannot mutate 'const' reference member");
                 ok = false;
             }
             else if(field && field->type && m_symbols.isNonThreadSafeContainer(m_symbols.resolveBaseTypeName(field->type->name))){
@@ -567,8 +567,8 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                     const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(ft);
                     if(fieldRefMode != ParamPassingMode::None && !m_symbols.isMutableGenericBorrowView(ft))
                         expr.derefNotNull = true;
-                    if(isMutationTarget && fieldRefMode == ParamPassingMode::In){
-                        reportError(errors, expr.span, "cannot mutate 'in' reference member");
+                    if(isMutationTarget && fieldRefMode == ParamPassingMode::Const){
+                        reportError(errors, expr.span, "cannot mutate 'const' reference member");
                         ok = false;
                     }
                     else if(isMutationTarget && m_parallelDepth > 0u && ft && m_symbols.isNonThreadSafeContainer(m_symbols.resolveBaseTypeName(ft->name))){
@@ -733,8 +733,8 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 reportError(errors, expr.span, "bind the GPU subspan to a mutable variable before writing through its index");
                 ok = false;
             }
-            if(elemRefMode == ParamPassingMode::In){
-                reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
+            if(elemRefMode == ParamPassingMode::Const){
+                reportError(errors, expr.span, "cannot mutate 'const' parameter or read-only borrow");
                 ok = false;
             }
             else if((customOpIdx && customOpIdx->returnType && elemRefMode == ParamPassingMode::None) || (builtinOpIdx && !builtinOpIdx->isMutating)){
@@ -1002,11 +1002,11 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
         return true;
     if(recv.kind == ExprKind::Identifier){
         if(const ScopedVarInfo* local = FindScopedVar(scope, recv.text)){
-            if(local->mode == ParamPassingMode::In || local->isConst)
+            if(local->mode == ParamPassingMode::Const || local->isConst)
                 return true;
             const ParamPassingMode::Enum localRefMode = m_symbols.resolveRefMode(local->type);
             if(localRefMode != ParamPassingMode::None)
-                return localRefMode == ParamPassingMode::In;
+                return localRefMode == ParamPassingMode::Const;
             return false;
         }
         if(m_symbols.findShaderGlobal(recv.text))
@@ -1018,7 +1018,7 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
         if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, recv.text)){
             const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(field->type);
             if(fieldRefMode != ParamPassingMode::None)
-                return fieldRefMode == ParamPassingMode::In;
+                return fieldRefMode == ParamPassingMode::Const;
         }
         return isThisConstInScope(method, scope);
     }
@@ -1026,7 +1026,7 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
         if(const TypeRef* ft = inferExprTypeRef(ownerClass, &method, recv, scope)){
             const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(ft);
             if(fieldRefMode != ParamPassingMode::None)
-                return fieldRefMode == ParamPassingMode::In;
+                return fieldRefMode == ParamPassingMode::Const;
         }
         return isReceiverConst(ownerClass, method, *recv.lhs, scope);
     }
@@ -1034,7 +1034,7 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
         if(const TypeRef* rt = inferExprTypeRef(ownerClass, &method, recv, scope)){
             const ParamPassingMode::Enum refMode = m_symbols.resolveRefMode(rt);
             if(refMode != ParamPassingMode::None)
-                return refMode == ParamPassingMode::In;
+                return refMode == ParamPassingMode::Const;
         }
         if(recv.kind == ExprKind::Index && recv.lhs)
             return isReceiverConst(ownerClass, method, *recv.lhs, scope);
@@ -1086,7 +1086,7 @@ b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, cons
                 return false;
             const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, lhsTypeRef);
             const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(ft);
-            if(fieldRefMode == ParamPassingMode::In)
+            if(fieldRefMode == ParamPassingMode::Const)
                 return false;
             if(fieldRefMode == ParamPassingMode::Mut)
                 return true;
@@ -1103,7 +1103,7 @@ b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, cons
         const ParamPassingMode::Enum elemRefMode = m_symbols.resolveRefMode(indexedElemType);
         if(elemRefMode == ParamPassingMode::Mut)
             return true;
-        if(elemRefMode == ParamPassingMode::In)
+        if(elemRefMode == ParamPassingMode::Const)
             return false;
         const TypeRef* containerTypeRef = nullptr;
         const MStringView lhsBaseType = inferExprBaseType(ownerClass, &method, *expr.lhs, scope, &containerTypeRef);

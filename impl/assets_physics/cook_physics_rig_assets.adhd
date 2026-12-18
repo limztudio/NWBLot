@@ -60,31 +60,31 @@ class RigSkeletonLoadResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SerializeFractureAsset(in FractureAsset asset, mut Vector<u8> outBinary){
+b8 SerializeFractureAsset(const FractureAsset asset, mut Vector<u8> outBinary){
     if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeFractureCollectionUnchecked(asset.fractureCollection(), outBinary);
 }
 
-b8 SerializeSoftBodyAsset(in SoftBodyAsset asset, mut Vector<u8> outBinary){
+b8 SerializeSoftBodyAsset(const SoftBodyAsset asset, mut Vector<u8> outBinary){
     if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeSoftBodyUnchecked(asset.softBody(), outBinary);
 }
 
-b8 SerializeRagdollAsset(in RagdollAsset asset, mut Vector<u8> outBinary){
+b8 SerializeRagdollAsset(const RagdollAsset asset, mut Vector<u8> outBinary){
     if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeRagdollUnchecked(asset.ragdollData(), outBinary);
 }
 
-b8 SerializeArticulationAsset(in ArticulationAsset asset, mut Vector<u8> outBinary){
+b8 SerializeArticulationAsset(const ArticulationAsset asset, mut Vector<u8> outBinary){
     if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeArticulationUnchecked(asset.articulationData(), outBinary);
 }
 
-b8 SerializeVehicleAsset(in VehicleAsset asset, mut Vector<u8> outBinary){
+b8 SerializeVehicleAsset(const VehicleAsset asset, mut Vector<u8> outBinary){
     if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeVehicleUnchecked(asset.vehicleData(), outBinary);
@@ -101,17 +101,17 @@ registration AssetCodecSerialize(VehicleAssetCodec, VehicleAsset, SerializeVehic
 
 
 b8 ParseRigPhysicsFilterMap(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in StringView fieldName,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const StringView fieldName,
     mut Filter outFilter
 ){
     if(!mapVal.isMap()){
         error("{} '{}': field '{}' must be a map", prefix, PathToString(file), fieldName);
         return false;
     }
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outFilter](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outFilter](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "category_bits") return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outFilter.categoryBits);
         if(key == "mask_bits") return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outFilter.maskBits);
         if(key == "group_index") return ReadPhysicsI32Value(file, fieldVal, prefix, key, outFilter.groupIndex);
@@ -122,11 +122,11 @@ b8 ParseRigPhysicsFilterMap(
 }
 
 b8 ResolveSkeletonJointOverrideIndex(
-    in Path file,
-    in StringView prefix,
-    in StringView jointKey,
-    in MetascriptValue overrideVal,
-    in RigSkeletonLoadResult skel,
+    const Path file,
+    const StringView prefix,
+    const StringView jointKey,
+    const MetascriptValue overrideVal,
+    const RigSkeletonLoadResult skel,
     mut usize outIndex
 ){
     const Expected<Name> jName = ParseName(jointKey);
@@ -147,19 +147,19 @@ b8 ResolveSkeletonJointOverrideIndex(
     return true;
 }
 
-void FillIdentityJointIndices(in usize count, mut Vector<u32> outIndices){
+void FillIdentityJointIndices(const usize count, mut Vector<u32> outIndices){
     outIndices.resize(count);
     for(usize ji = 0u; ji < count; ++ji)
         outIndices[ji] = cast<u32>(ji);
 }
 
 b8 LoadRigXmlText(
-    in Path file,
-    in StringView prefix,
-    in b8 hasFile,
-    in StringView fileRef,
-    in StringView inlineXml,
-    in StringView formatLabel,
+    const Path file,
+    const StringView prefix,
+    const b8 hasFile,
+    const StringView fileRef,
+    const StringView inlineXml,
+    const StringView formatLabel,
     mut String outStorage,
     mut StringView outXmlView
 ){
@@ -177,10 +177,10 @@ b8 LoadRigXmlText(
 }
 
 b8 ParseRigPhysicsTransformMap(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in StringView fieldName,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const StringView fieldName,
     mut Transform3D outXf
 ){
     if(!mapVal.isMap()){
@@ -188,7 +188,7 @@ b8 ParseRigPhysicsTransformMap(
         return false;
     }
     u32 rotFieldCount = 0u;
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outXf, mut rotFieldCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outXf, mut rotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "position"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value()) return false;
@@ -207,13 +207,13 @@ b8 ParseRigPhysicsTransformMap(
     });
 }
 
-b8 ParseRigPhysicsBodyDefMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut BodyDef outDef){
+b8 ParseRigPhysicsBodyDefMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut BodyDef outDef){
     if(!mapVal.isMap()){
         error("{} '{}': field 'body_def' must be a map", prefix, PathToString(file));
         return false;
     }
     u32 rotFieldCount = 0u;
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outDef, mut rotFieldCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outDef, mut rotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "type") return ParsePhysicsBodyTypeValue(file, fieldVal, prefix, key, outDef.type);
         if(key == "position"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
@@ -261,12 +261,12 @@ b8 ParseRigPhysicsBodyDefMap(in Path file, in MetascriptValue mapVal, in StringV
     });
 }
 
-b8 ParseRigPhysicsShapeDefMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut ShapeDef outDef){
+b8 ParseRigPhysicsShapeDefMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut ShapeDef outDef){
     if(!mapVal.isMap()){
         error("{} '{}': field 'shape_def' must be a map", prefix, PathToString(file));
         return false;
     }
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outDef](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outDef](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "local_transform") return ParseRigPhysicsTransformMap(file, fieldVal, prefix, key, outDef.localTransform);
         if(key == "material") return ParseSurfaceMaterialWithSourceMap(file, fieldVal, prefix, "shape_def.material", outDef.material);
         if(key == "filter") return ParseRigPhysicsFilterMap(file, fieldVal, prefix, "filter", outDef.filter);
@@ -286,9 +286,9 @@ b8 ParseRigPhysicsShapeDefMap(in Path file, in MetascriptValue mapVal, in String
 }
 
 b8 LoadCookSkeletonFromNwb(
-    in Path ownerNwbFile,
-    in StringView sourceSkeletonRef,
-    in StringView prefix,
+    const Path ownerNwbFile,
+    const StringView sourceSkeletonRef,
+    const StringView prefix,
     mut RigSkeletonLoadResult outResult
 ){
     outResult = RigSkeletonLoadResult();
@@ -296,11 +296,11 @@ b8 LoadCookSkeletonFromNwb(
     ResolvePhysicsSourcePath(ownerNwbFile, sourceSkeletonRef, resolvedPath);
     b8 foundVar = false;
     b8 parseOk = false;
-    if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[in resolvedPath, in prefix, mut foundVar, mut parseOk, mut outResult](in MetascriptDocument doc) -> b8{
-        doc.forEachDeclaration(lambda[in resolvedPath, in prefix, in doc, mut foundVar, mut parseOk, mut outResult](in StringView declType, in StringView declVar) -> b8{
+    if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[const resolvedPath, const prefix, mut foundVar, mut parseOk, mut outResult](const MetascriptDocument doc) -> b8{
+        doc.forEachDeclaration(lambda[const resolvedPath, const prefix, const doc, mut foundVar, mut parseOk, mut outResult](const StringView declType, const StringView declVar) -> b8{
             if(declType == "skeleton"){
                 foundVar = true;
-                const Optional<in MetascriptValue> valOpt = doc.borrowVariable(declVar);
+                const Optional<const MetascriptValue> valOpt = doc.borrowVariable(declVar);
                 if(!valOpt.has_value() || !valOpt.value().isMap()){
                     error("{} '{}': source .nwb skeleton variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
                     parseOk = false;
@@ -339,10 +339,10 @@ b8 LoadCookSkeletonFromNwb(
 }
 
 b8 TryParseRigSourceSkeletonField(
-    in Path file,
-    in StringView key,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
     mut b8 hasSourceSkeleton,
     mut StringView sourceSkeleton,
     mut VectorSingle rootPos,
@@ -390,11 +390,11 @@ b8 TryParseRigSourceSkeletonField(
 }
 
 b8 ValidateRigSourceSkeletonRequirements(
-    in Path file,
-    in StringView prefix,
-    in b8 hasSourceSkeleton,
-    in b8 hasRootTransformFields,
-    in b8 hasJointOverrides
+    const Path file,
+    const StringView prefix,
+    const b8 hasSourceSkeleton,
+    const b8 hasRootTransformFields,
+    const b8 hasJointOverrides
 ){
     if(!hasSourceSkeleton && hasRootTransformFields){
         error("{} '{}': 'root_position'/'root_rotation' require 'source_skeleton'", prefix, PathToString(file));
@@ -411,7 +411,7 @@ b8 ValidateRigSourceSkeletonRequirements(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseFracturePatternTypeValue(in Path file, in MetascriptValue fieldVal, in StringView prefix, mut FracturePatternType outPattern){
+b8 ParseFracturePatternTypeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, mut FracturePatternType outPattern){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "pattern");
     if(!text.has_value())
         return false;
@@ -427,9 +427,9 @@ b8 ParseFracturePatternTypeValue(in Path file, in MetascriptValue fieldVal, in S
 }
 
 b8 ParseRigFractureCollectionFromMap(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
     mut FractureCollection outCollection
 ){
     FracturePatternParams params;
@@ -443,10 +443,10 @@ b8 ParseRigFractureCollectionFromMap(
     b8 hasImpactLocalPoint = false;
 
     if(!mapVal.forEachMapEntry(lambda[
-        in file, in prefix, mut params, mut useHierarchy, mut level2SiteCount, mut seedOffset,
+        const file, const prefix, mut params, mut useHierarchy, mut level2SiteCount, mut seedOffset,
         mut srcOpts, mut vertices,
         mut halfExtents, mut hasHalfExtents, mut hasImpactLocalPoint
-    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+    ](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "pattern") return ParseFracturePatternTypeValue(file, fieldVal, prefix, params.pattern);
         if(key == "chunk_count") return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.siteCount);
         if(key == "seed") return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.seed);
@@ -532,7 +532,7 @@ b8 ParseRigFractureCollectionFromMap(
         error("{} '{}': failed to generate fracture chunks", prefix, PathToString(file));
         return false;
     }
-    in FractureResult fr = res.value();
+    const FractureResult fr = res.value();
     const f32 totalVol = Max(ComputeHullBuoyancyVolume(rootHull), 1.0e-6f);
     outCollection.totalVolume = totalVol;
 
@@ -561,7 +561,7 @@ b8 ParseRigFractureCollectionFromMap(
     return true;
 }
 
-Expected<FractureCookEntry> ParseFractureCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<FractureCookEntry> ParseFractureCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     FractureCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_FractureDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_FractureDiagnosticPrefix, entry))
@@ -576,7 +576,7 @@ Expected<FractureCookEntry> ParseFractureCookMetadata(in Name virtualPath, in Pa
     return entry;
 }
 
-Expected<FractureAsset> BuildFractureAsset(in FractureCookEntry entry){
+Expected<FractureAsset> BuildFractureAsset(const FractureCookEntry entry){
     FractureAsset asset(entry.virtualPath);
     asset.setFractureCollection(entry.collection);
     if(!entry.validated && !asset.validatePayload())

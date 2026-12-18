@@ -9,9 +9,9 @@
 
 
 b8 TryRouteRouterContextMenuCommand(
-    in InputEvent event,
-    in HitTarget focused,
-    in b8 alreadyPressed,
+    const InputEvent event,
+    const HitTarget focused,
+    const b8 alreadyPressed,
     mut CommandSource inOutSource
 ){
     if(event.command != InputCommand::ContextMenu || !focused.contextMenu)
@@ -24,7 +24,7 @@ b8 TryRouteRouterContextMenuCommand(
 }
 
 void EraseRouterDeviceInputs(
-    in u64 device,
+    const u64 device,
     mut PointerSourceTable pointerSources,
     mut PointerBindingTable pointerBindings,
     mut Vector<CommandSource> commandSources,
@@ -64,13 +64,13 @@ void EraseRouterDeviceInputs(
 }
 
 b8 IsCurrentRouterCommandFocus(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
-    in WidgetId focus,
-    in u64 focusDeclaration,
-    in CommandSource source
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
+    const WidgetId focus,
+    const u64 focusDeclaration,
+    const CommandSource source
 ){
     const TargetOwner owner = source.focusOwner;
     if(!windowFocused || !source.consumed || !owner.target.valid() || focus != owner.target || focusDeclaration != owner.declarationGeneration)
@@ -87,7 +87,7 @@ b8 IsCurrentRouterCommandFocus(
     ;
 }
 
-Expected<usize> FindRouterCommandSourceIndex(in Span<CommandSource> commandSources, in InputSource source){
+Expected<usize> FindRouterCommandSourceIndex(const Span<CommandSource> commandSources, const InputSource source){
     for(usize index = 0u; index < commandSources.size(); ++index){
         if(commandSources[index].source == source)
             return index;
@@ -96,14 +96,14 @@ Expected<usize> FindRouterCommandSourceIndex(in Span<CommandSource> commandSourc
 }
 
 b8 CanRouterEditCommand(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in Span<CommandSource> commandSources,
-    in b8 windowFocused,
-    in WidgetId focus,
-    in u64 focusDeclaration,
-    in InputEvent event
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const Span<CommandSource> commandSources,
+    const b8 windowFocused,
+    const WidgetId focus,
+    const u64 focusDeclaration,
+    const InputEvent event
 ){
     const b8 tabInsert = event.command == InputCommand::FocusNext;
     if(event.type != InputEventType::CommandDown || (!event.edit && !tabInsert))
@@ -123,14 +123,14 @@ b8 CanRouterEditCommand(
 }
 
 b8 CanRouterSubmitCommand(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in Span<CommandSource> commandSources,
-    in b8 windowFocused,
-    in WidgetId focus,
-    in u64 focusDeclaration,
-    in InputEvent event
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const Span<CommandSource> commandSources,
+    const b8 windowFocused,
+    const WidgetId focus,
+    const u64 focusDeclaration,
+    const InputEvent event
 ){
     if(event.type != InputEventType::CommandUp || !event.edit || (event.command != InputCommand::Accept && event.command != InputCommand::Submit))
         return false;
@@ -146,7 +146,7 @@ b8 CanRouterSubmitCommand(
     return !source.delegated || IsCurrentRouterControlCommandOwner(targets, lookup, popups, source);
 }
 
-void CancelRouterSubmitCommands(in WidgetId id, mut Vector<CommandSource> commandSources){
+void CancelRouterSubmitCommands(const WidgetId id, mut Vector<CommandSource> commandSources){
     for(usize index = 0u; index < commandSources.size(); ++index){
         if(commandSources[index].focusOwner.target == id)
             commandSources[index].submitArmed = false;
@@ -163,12 +163,12 @@ void CancelRouterCommandPresses(mut Vector<CommandSource> commandSources){
 }
 
 void ReconcileRouterCommandPresses(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
-    in WidgetId focus,
-    in u64 focusDeclaration,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
+    const WidgetId focus,
+    const u64 focusDeclaration,
     mut Vector<CommandSource> commandSources
 ){
     for(usize index = 0u; index < commandSources.size(); ++index){

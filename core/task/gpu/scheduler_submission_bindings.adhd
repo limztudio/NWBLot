@@ -4,8 +4,8 @@
 
 [cpp_name("::NWB::Core::GpuTaskSubmissionDetail::TaskSubmissionBindings")]
 extern class GpuSubmissionBindings{
-    b8 resolve(in GpuTaskGraphDeclarationReadView declarations, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketRange range, in Span<GpuTaskGraphTaskTimingTicket> tickets, in Span<GpuTaskGraphTaskSubmissionHook> hooks);
-    b8 validateTicket(in GpuSubmissionPacketId packet, in Optional<mut GpuTimingSubmissionTicket> ticket)const;
+    b8 resolve(const GpuTaskGraphDeclarationReadView declarations, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketRange range, const Span<GpuTaskGraphTaskTimingTicket> tickets, const Span<GpuTaskGraphTaskSubmissionHook> hooks);
+    b8 validateTicket(const GpuSubmissionPacketId packet, const Optional<mut GpuTimingSubmissionTicket> ticket)const;
     GpuResolvedTimingTickets timingTickets;
 };
 
@@ -16,16 +16,16 @@ extern class GpuResolvedTimingTickets{
 
 [cpp_name("::Vector<::NotNull<::NWB::Core::GpuTimingSubmissionTicket*>, ::NWB::Core::Alloc::ScratchArena>")]
 extern class GpuSubmissionPacketTickets{
-    void reserve(in usize count);
+    void reserve(const usize count);
     usize size()const;
     b8 empty()const;
 };
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskSubmissionDetail::TaskSubmissionBindings::collectPacket>")]
-extern Optional<in QueueSubmissionPreSubmitHook> BorrowSubmissionPacketHook(in borrow GpuSubmissionBindings bindings, in GpuSubmissionPacketId packet, mut GpuSubmissionPacketTickets tickets);
+extern Optional<const QueueSubmissionPreSubmitHook> BorrowSubmissionPacketHook(const borrow GpuSubmissionBindings bindings, const GpuSubmissionPacketId packet, mut GpuSubmissionPacketTickets tickets);
 
 [cpp_name("::BorrowPointerAt")]
-extern mut GpuTimingSubmissionTicket SubmissionPacketTicketAt(in borrow GpuSubmissionPacketTickets tickets, in usize index);
+extern mut GpuTimingSubmissionTicket SubmissionPacketTicketAt(const borrow GpuSubmissionPacketTickets tickets, const usize index);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

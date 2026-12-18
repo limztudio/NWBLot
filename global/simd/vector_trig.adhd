@@ -2,25 +2,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle VectorCos(in VectorSingle a0);
+extern VectorSingle VectorCos(const VectorSingle a0);
 
-extern VectorDouble VectorDoubleCos(in VectorDouble a0);
+extern VectorDouble VectorDoubleCos(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleSin(in VectorDouble a0);
+extern VectorDouble VectorDoubleSin(const VectorDouble a0);
 
-extern void VectorDoubleSinCos(mut VectorDouble a0, mut VectorDouble a1, in VectorDouble a2);
+extern void VectorDoubleSinCos(mut VectorDouble a0, mut VectorDouble a1, const VectorDouble a2);
 
-extern VectorDouble VectorDoubleTan(in VectorDouble a0);
+extern VectorDouble VectorDoubleTan(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleTanH(in VectorDouble a0);
+extern VectorDouble VectorDoubleTanH(const VectorDouble a0);
 
-extern VectorSingle VectorSin(in VectorSingle a0);
+extern VectorSingle VectorSin(const VectorSingle a0);
 
-extern void VectorSinCos(mut VectorSingle a0, mut VectorSingle a1, in VectorSingle a2);
+extern void VectorSinCos(mut VectorSingle a0, mut VectorSingle a1, const VectorSingle a2);
 
-extern VectorSingle VectorTan(in VectorSingle a0);
+extern VectorSingle VectorTan(const VectorSingle a0);
 
-extern VectorSingle VectorTanH(in VectorSingle a0);
+extern VectorSingle VectorTanH(const VectorSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

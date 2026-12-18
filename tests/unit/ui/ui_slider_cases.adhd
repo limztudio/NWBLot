@@ -36,15 +36,15 @@ class UiSliderBehaviorTests{
     public b8 refresh(){
         return RefreshUiSliderBehaviorFixture(this);
     }
-    public b8 set(in f64 value){
+    public b8 set(const f64 value){
         return SetUiSliderBehaviorFixtureValue(this, value);
     }
-    public ControlAction key(in ControlActionKind kind)const{ return this.key(kind, 1u); }
-    public ControlAction key(in ControlActionKind kind, in u64 sequence)const{
+    public ControlAction key(const ControlActionKind kind)const{ return this.key(kind, 1u); }
+    public ControlAction key(const ControlActionKind kind, const u64 sequence)const{
         return MakeUiSliderBehaviorKeyAction(this, kind, sequence);
     }
     public PointerGesture gesture()const{ return this.gesture(true); }
-    public PointerGesture gesture(in b8 thumb)const{
+    public PointerGesture gesture(const b8 thumb)const{
         return MakeUiSliderBehaviorGesture(this, thumb);
     }
 }
@@ -73,19 +73,19 @@ class UiSliderPopupTests : SliderFixture{
         this.m_parent.open();
         this.m_child.open();
     }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return BeginUiSliderPopupParent(this, generation);
     }
     public b8 beginChild(){
         return BeginUiSliderPopupChild(this);
     }
-    public b8 declareFamily(in u64 generation){
+    public b8 declareFamily(const u64 generation){
         return DeclareUiSliderPopupFamily(this, generation);
     }
     public b8 finishParent(){
         return FinishUiSliderPopupParent(this);
     }
-    public b8 acceptFamily(in u64 generation){
+    public b8 acceptFamily(const u64 generation){
         return AcceptUiSliderPopupFamily(this, generation);
     }
 }
@@ -108,11 +108,11 @@ b8 RefreshUiSliderBehaviorFixture(mut UiSliderBehaviorTests self){
     return AdmitSliderState(self.m_state, self.m_options, self.m_placement);
 }
 
-b8 SetUiSliderBehaviorFixtureValue(mut UiSliderBehaviorTests self, in f64 value){
+b8 SetUiSliderBehaviorFixtureValue(mut UiSliderBehaviorTests self, const f64 value){
     return self.m_state.setValue(value) && RefreshUiSliderBehaviorFixture(self);
 }
 
-ControlAction MakeUiSliderBehaviorKeyAction(in UiSliderBehaviorTests self, in ControlActionKindEnum kind, in u64 sequence){
+ControlAction MakeUiSliderBehaviorKeyAction(const UiSliderBehaviorTests self, const ControlActionKindEnum kind, const u64 sequence){
     ControlAction action = ControlAction();
     action.id.target.value = 41u;
     action.id.declarationGeneration = 3u;
@@ -123,7 +123,7 @@ ControlAction MakeUiSliderBehaviorKeyAction(in UiSliderBehaviorTests self, in Co
     return action;
 }
 
-PointerGesture MakeUiSliderBehaviorGesture(in UiSliderBehaviorTests self, in b8 thumb){
+PointerGesture MakeUiSliderBehaviorGesture(const UiSliderBehaviorTests self, const b8 thumb){
     PointerGesture item = PointerGesture();
     if(thumb){
         item.id.target.value = 42u;
@@ -147,7 +147,7 @@ PointerGesture MakeUiSliderBehaviorGesture(in UiSliderBehaviorTests self, in b8 
     return item;
 }
 
-b8 BeginUiSliderPopupParent(mut UiSliderPopupTests self, in u64 generation){
+b8 BeginUiSliderPopupParent(mut UiSliderPopupTests self, const u64 generation){
     return self.begin(generation)
         && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent)
         && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_state);
@@ -158,7 +158,7 @@ b8 BeginUiSliderPopupChild(mut UiSliderPopupTests self){
         && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_childState);
 }
 
-b8 DeclareUiSliderPopupFamily(mut UiSliderPopupTests self, in u64 generation){
+b8 DeclareUiSliderPopupFamily(mut UiSliderPopupTests self, const u64 generation){
     return BeginUiSliderPopupParent(self, generation) && BeginUiSliderPopupChild(self) && self.m_builder.endPopup();
 }
 
@@ -166,19 +166,19 @@ b8 FinishUiSliderPopupParent(mut UiSliderPopupTests self){
     return self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame();
 }
 
-b8 AcceptUiSliderPopupFamily(mut UiSliderPopupTests self, in u64 generation){
+b8 AcceptUiSliderPopupFamily(mut UiSliderPopupTests self, const u64 generation){
     return DeclareUiSliderPopupFamily(self, generation) && FinishUiSliderPopupParent(self) && self.m_context.commitFrame(generation);
 }
 
 
-void ExpectUiSliderResult(in SliderResult actual, in SliderResult expected){
+void ExpectUiSliderResult(const SliderResult actual, const SliderResult expected){
     EXPECT_EQ(actual.valid, expected.valid);
     EXPECT_EQ(actual.valueChanged, expected.valueChanged);
     EXPECT_EQ(actual.focused, expected.focused);
     EXPECT_EQ(actual.dragging, expected.dragging);
 }
 
-SliderResult MakeUiSliderResult(in b8 valid, in b8 valueChanged, in b8 focused, in b8 dragging){
+SliderResult MakeUiSliderResult(const b8 valid, const b8 valueChanged, const b8 focused, const b8 dragging){
     SliderResult result = SliderResult();
     result.valid = valid;
     result.valueChanged = valueChanged;
@@ -526,7 +526,7 @@ void VerifyUiSliderLayoutTests_PaddingLargerThanTheAreaAndEmptyAreasRemainValid(
     Array<Rect, 2u> boundsList;
     boundsList[0u] = Rect(10.0f, 20.0f, 4.0f, 3.0f);
     boundsList[1u] = Rect(10.0f, 20.0f, 0.0f, 0.0f);
-    for(in Rect bounds : boundsList){
+    for(const Rect bounds : boundsList){
         const auto placement = PlaceSlider(bounds, bounds, metrics.value(), 1.0);
         ASSERT_TRUE(placement.has_value());
         EXPECT_FLOAT_EQ(placement.value().travelBounds.width, 0.0f);
@@ -960,7 +960,7 @@ void VerifyUiSliderStateTests_NonfinitePublicValuesAreRejectedAtomically(){
     invalids[0u] = bit_cast<f64>(s_UiSliderQuietNaNF64Bits);
     invalids[1u] = bit_cast<f64>(s_UiSliderPosInfF64Bits);
     invalids[2u] = bit_cast<f64>(s_UiSliderNegInfF64Bits);
-    for(in f64 invalid : invalids){
+    for(const f64 invalid : invalids){
         EXPECT_FALSE(state.setValue(invalid));
         EXPECT_TRUE(state.matches(before));
     }

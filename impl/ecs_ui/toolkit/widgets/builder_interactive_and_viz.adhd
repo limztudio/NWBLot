@@ -17,8 +17,8 @@ const f32 s_HyperlinkStrikeThickness = 1.0f;
 const f32 s_PlotMinBarWidth = 2.0f;
 
 void UpdatePlotBucketMinMax(
-    in f32 v,
-    in usize sampleIdx,
+    const f32 v,
+    const usize sampleIdx,
     mut b8 inOutHasFinite,
     mut f32 inOutMinV,
     mut f32 inOutMaxV,
@@ -48,18 +48,18 @@ void UpdatePlotBucketMinMax(
 
 
 void EmitMeasuredRichTextRun(
-    in CachedMeasuredText measured,
-    in RichTextSpan sp,
-    in f32 fontSize,
-    in f32 lineHeightMultiplier,
-    in HyperlinkStyle linkStyle,
-    in WidgetStyle widgetStyle,
-    in b8 enabled,
-    in u32 lineIndex,
+    const CachedMeasuredText measured,
+    const RichTextSpan sp,
+    const f32 fontSize,
+    const f32 lineHeightMultiplier,
+    const HyperlinkStyle linkStyle,
+    const WidgetStyle widgetStyle,
+    const b8 enabled,
+    const u32 lineIndex,
     mut f32 inOutCursorX,
     mut Vector<RichTextRun> outRuns
 ){
-    in Rect tb = measured.bounds;
+    const Rect tb = measured.bounds;
     const f32 advW = Max(0.0f, tb.width);
     const f32 advH = Max(fontSize * lineHeightMultiplier, tb.height);
     RichTextRun run;
@@ -88,16 +88,16 @@ void EmitMeasuredRichTextRun(
 }
 
 void AppendRichTextHardLine(
-    in StringView lineText,
-    in RichTextSpan sp,
-    in f32 fontSize,
-    in HyperlinkStyle linkStyle,
-    in WidgetStyle widgetStyle,
-    in b8 enabled,
-    in b8 wrap,
-    in f32 maxLineW,
-    in DisplayMetrics display,
-    in ShapeRequest baseReq,
+    const StringView lineText,
+    const RichTextSpan sp,
+    const f32 fontSize,
+    const HyperlinkStyle linkStyle,
+    const WidgetStyle widgetStyle,
+    const b8 enabled,
+    const b8 wrap,
+    const f32 maxLineW,
+    const DisplayMetrics display,
+    const ShapeRequest baseReq,
     mut TextService svc,
     mut u32 inOutLineIndex,
     mut f32 inOutCursorX,
@@ -125,7 +125,7 @@ void AppendRichTextHardLine(
         outFailed = true;
         return;
     }
-    in CachedMeasuredText fullMeasured = measured.value();
+    const CachedMeasuredText fullMeasured = measured.value();
     const f32 fullAdvW = Max(0.0f, fullMeasured.bounds.width);
     if(!wrap || !(maxLineW > 0.0f) || inOutCursorX + fullAdvW <= maxLineW){
         EmitMeasuredRichTextRun(fullMeasured, sp, fontSize, req.lineHeightMultiplier, linkStyle, widgetStyle, enabled, inOutLineIndex, inOutCursorX, outRuns);
@@ -159,11 +159,11 @@ void AppendRichTextHardLine(
 
     wordWidthsScratch.clear();
     wordWidthsScratch.resize(wordCount, 0.0f);
-    in TextLayout fullLayout = fullMeasured.layout.deref();
-    in Vector<TextCluster> clusters = fullLayout.clusters();
+    const TextLayout fullLayout = fullMeasured.layout.deref();
+    const Vector<TextCluster> clusters = fullLayout.clusters();
     if(!fullLayout.hasBidiRuns() && fullLayout.direction() == TextDirection::LeftToRight){
         usize wIdx = 0u;
-        for(in TextCluster cluster : clusters){
+        for(const TextCluster cluster : clusters){
             const usize cb = cast<usize>(cluster.byteBegin);
             while(wIdx + 1u < wordCount && cb >= wordEndsScratch[wIdx])
                 ++wIdx;
@@ -171,7 +171,7 @@ void AppendRichTextHardLine(
         }
     }
     else{
-        for(in TextCluster cluster : clusters){
+        for(const TextCluster cluster : clusters){
             const usize cb = cast<usize>(cluster.byteBegin);
             usize lo = 0u;
             usize hi = wordCount - 1u;
@@ -229,7 +229,7 @@ void AppendRichTextHardLine(
     }
 }
 
-DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, in DragDropOptions options, mut DragDropState state){
+DragDropResult Builder::dragSource(const StringView stableKey, const StringView anchorKey, const DragDropPayload payload, const DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(
@@ -246,7 +246,7 @@ DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchor
         result.valid = true;
         return result;
     }
-    in BuilderItem anchorConst = this.m_scope.value().m_items[anchorIndex.value()];
+    const BuilderItem anchorConst = this.m_scope.value().m_items[anchorIndex.value()];
     mut BuilderItem anchor = this.m_scope.value().m_items[anchorIndex.value()];
     const b8 effectiveEnabled = options.enabled && anchorConst.enabled;
     this.m_declaring = true;
@@ -255,7 +255,7 @@ DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchor
     if(!widget.has_value())
         return result;
 
-    in InputRouter inputRef = this.m_context.input();
+    const InputRouter inputRef = this.m_context.input();
     mut InputRouter input = this.m_context.input();
     const u64 currentFrame = widget.value().lastSeenFrame;
 
@@ -279,7 +279,7 @@ DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchor
             const auto gesture = this.m_context.takePointerGesture(widget.value(), true);
             if(!gesture.has_value())
                 break;
-            in PointerGesture g = gesture.value();
+            const PointerGesture g = gesture.value();
             const b8 wasDragging = state.m_active && state.m_sourceWidget == widget.value().id;
             const b8 exceeded = DragDistanceExceedsThreshold(g.origin, g.position, options.dragThreshold);
             if(g.state == PointerGestureState::Active){
@@ -342,7 +342,7 @@ DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchor
     return result;
 }
 
-DragDropResult Builder::dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, in DragDropOptions options, mut DragDropState state){
+DragDropResult Builder::dropTarget(const StringView stableKey, const StringView anchorKey, const Name acceptType, const DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(
@@ -359,7 +359,7 @@ DragDropResult Builder::dropTarget(in StringView stableKey, in StringView anchor
         result.valid = true;
         return result;
     }
-    in BuilderItem anchorConst = this.m_scope.value().m_items[anchorIndex.value()];
+    const BuilderItem anchorConst = this.m_scope.value().m_items[anchorIndex.value()];
     mut BuilderItem anchor = this.m_scope.value().m_items[anchorIndex.value()];
     const b8 effectiveEnabled = options.enabled && anchorConst.enabled;
     this.m_declaring = true;
@@ -406,7 +406,7 @@ b8 Builder::paintDragDrops(){
     for(mut auto frame : this.m_scope.value().m_dropTargets){
         if(!frame.state.has_value() || !this.popupStateTokenMatches(frame.state.value().instanceGeneration(), frame.instanceGeneration) || frame.anchorIndex >= this.m_scope.value().m_items.size())
             return false;
-        in BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
+        const BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
         const Optional<LayoutBox> anchorBox = this.m_scope.value().m_layout.box(anchor.node);
         if(!anchorBox.has_value())
             return false;
@@ -425,7 +425,7 @@ b8 Builder::paintDragDrops(){
     for(mut auto frame : this.m_scope.value().m_dragSources){
         if(!frame.state.has_value() || !this.popupStateTokenMatches(frame.state.value().instanceGeneration(), frame.instanceGeneration) || frame.anchorIndex >= this.m_scope.value().m_items.size())
             return false;
-        in BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
+        const BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
         const Optional<LayoutBox> anchorBox = this.m_scope.value().m_layout.box(anchor.node);
         if(!anchorBox.has_value())
             return false;
@@ -445,7 +445,7 @@ b8 Builder::paintDragDrops(){
         if(frame.dragging && frame.state.value().m_active){
             if(!this.m_paint.beginOverlay(frame.layer))
                 return false;
-            in DragDropState st = frame.state.value();
+            const DragDropState st = frame.state.value();
             const Point pos(st.m_pointerPosition.x + frame.style.previewOffset.x, st.m_pointerPosition.y + frame.style.previewOffset.y);
             f32 bw = s_DragPreviewFallbackWidth;
             f32 bh = s_DragPreviewFallbackHeight;
@@ -475,7 +475,7 @@ b8 Builder::paintDragDrops(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::hyperlink(in StringView stableKey, in StringView text, in HyperlinkOptions options){
+b8 Builder::hyperlink(const StringView stableKey, const StringView text, const HyperlinkOptions options){
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidHyperlinkOptions(options) || !IsValidHyperlinkStyle(this.m_hyperlinkStyle)){
         this.m_context.fail();
         return false;
@@ -516,11 +516,11 @@ b8 Builder::hyperlink(in StringView stableKey, in StringView text, in HyperlinkO
     return activated;
 }
 
-b8 Builder::paintHyperlink(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintHyperlink(const BuilderItem item, const LayoutBox box){
     if(item.hyperlink >= this.m_scope.value().m_hyperlinks.size() || !item.text.valid())
         return false;
-    in BuilderHyperlinkFrame frame = this.m_scope.value().m_hyperlinks[item.hyperlink];
-    in InputRouter input = this.m_context.input();
+    const BuilderHyperlinkFrame frame = this.m_scope.value().m_hyperlinks[item.hyperlink];
+    const InputRouter input = this.m_context.input();
     const b8 hover = item.enabled && input.hover() == item.state.id;
     const b8 pressed = item.enabled && input.pressed(item.state.id);
     const b8 focused = item.enabled && input.focus() == item.state.id;
@@ -549,7 +549,7 @@ b8 Builder::paintHyperlink(in BuilderItem item, in LayoutBox box){
     }
     const b8 innerPopped = this.m_paint.popClip();
     if(focused){
-        in WidgetStyle itemStyle = this.itemWidgetStyle(item);
+        const WidgetStyle itemStyle = this.itemWidgetStyle(item);
         this.m_paint.tryDrawRegion(itemStyle.focus, box.rectangle);
     }
     const b8 outerPopped = this.m_paint.popClip();
@@ -574,7 +574,7 @@ b8 Builder::paintHyperlink(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> spans, in RichTextOptions options){
+RichTextResult Builder::richText(const StringView stableKey, const Span<RichTextSpan> spans, const RichTextOptions options){
     RichTextResult result;
     if(
         this.itemDeclarationBlocked()
@@ -605,7 +605,7 @@ RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> 
     token.contentGeneration = 1u;
     token.contentRevision = 1u;
     mut InputRouter input = this.m_context.input();
-    in InputRouter inputRef = this.m_context.input();
+    const InputRouter inputRef = this.m_context.input();
     input.fenceControl(widget.value().id, widget.value().declarationGeneration, token);
 
     if(!options.enabled)
@@ -635,7 +635,7 @@ RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> 
     f32 maxLineW = options.maxWidth;
     if(maxLineW <= 0.0f && options.width.policy == LayoutSizePolicy::Fixed && options.width.value > 0.0f)
         maxLineW = options.width.value;
-    in DisplayMetrics display = this.m_paint.displayMetrics();
+    const DisplayMetrics display = this.m_paint.displayMetrics();
     ShapeRequest templateReq = this.textShapeRequest("", this.m_style.fontSize);
     templateReq.lineHeightMultiplier = options.lineHeightMultiplier;
     if(options.bidiMode != TextBidiMode::None)
@@ -644,7 +644,7 @@ RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> 
     u32 lineIdx = 0u;
     f32 cursorX = 0.0f;
     b8 buildFailed = false;
-    for(in RichTextSpan sp : spans){
+    for(const RichTextSpan sp : spans){
         f32 spSize = frame.widgetStyle.fontSize;
         if(sp.fontSize > 0.0f)
             spSize = sp.fontSize;
@@ -680,7 +680,7 @@ RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> 
     frame.lineWidths.resize(numLines, 0.0f);
     this.m_richTextLineHeightsScratch.clear();
     this.m_richTextLineHeightsScratch.resize(numLines, frame.widgetStyle.fontSize);
-    for(in RichTextRun run : frame.runs){
+    for(const RichTextRun run : frame.runs){
         const usize li = cast<usize>(run.lineIndex);
         if(li < numLines){
             frame.lineWidths[li] = Max(frame.lineWidths[li], run.x + run.width);
@@ -719,15 +719,15 @@ RichTextResult Builder::richText(in StringView stableKey, in Span<RichTextSpan> 
     return result;
 }
 
-b8 Builder::paintRichText(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintRichText(const BuilderItem item, const LayoutBox box){
     if(item.richText >= this.m_scope.value().m_richTexts.size())
         return false;
-    in BuilderRichTextFrame frame = this.m_scope.value().m_richTexts[item.richText];
+    const BuilderRichTextFrame frame = this.m_scope.value().m_richTexts[item.richText];
     const auto linkRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartRichLink);
     if(!linkRoot.has_value())
         return false;
     const Rect clip = this.visibleClip(box.clip);
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     HitTargetFactory targets;
 
     const HitTarget host = targets.makeFocusableHostHitTarget(box.rectangle, clip, item.enabled, item.contextMenu, frame.token);
@@ -752,7 +752,7 @@ b8 Builder::paintRichText(in BuilderItem item, in LayoutBox box){
     const f32 boxClipBottom = boxClip.y + boxClip.height;
     b8 paintOk = true;
     for(usize ri = 0u; ri < frame.runs.size(); ++ri){
-        in RichTextRun run = frame.runs[ri];
+        const RichTextRun run = frame.runs[ri];
         f32 alignOffsetX = 0.0f;
         const usize li = cast<usize>(run.lineIndex);
         if(li < lineCount){
@@ -833,7 +833,7 @@ b8 Builder::paintRichText(in BuilderItem item, in LayoutBox box){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-PlotResult Builder::plot(in StringView stableKey, in Span<PlotSeries> series, in PlotOptions options){
+PlotResult Builder::plot(const StringView stableKey, const Span<PlotSeries> series, const PlotOptions options){
     PlotResult result;
     if(
         this.itemDeclarationBlocked()
@@ -870,12 +870,12 @@ PlotResult Builder::plot(in StringView stableKey, in Span<PlotSeries> series, in
     frame.series.reserve(series.size());
 
     usize totalSamples = 0u;
-    for(in PlotSeries src : series)
+    for(const PlotSeries src : series)
         totalSamples += src.values.size();
     frame.flatValues.reserve(totalSamples);
 
-    in DisplayMetrics display = this.m_paint.displayMetrics();
-    for(in PlotSeries src : series){
+    const DisplayMetrics display = this.m_paint.displayMetrics();
+    for(const PlotSeries src : series){
         PlotSeriesCopy copy;
         copy.valueBegin = frame.flatValues.size();
         copy.valueCount = src.values.size();
@@ -899,7 +899,7 @@ PlotResult Builder::plot(in StringView stableKey, in Span<PlotSeries> series, in
         AppendOwned<PlotSeriesCopy>(frame.series, copy);
     }
 
-    in InputRouter inputRef = this.m_context.input();
+    const InputRouter inputRef = this.m_context.input();
     if(options.enabled && inputRef.pointerKnown() && frame.maxSamples > 0u){
         const auto prevTarget = inputRef.findTarget(widget.value().id);
         if(prevTarget.has_value()){
@@ -936,26 +936,26 @@ PlotResult Builder::plot(in StringView stableKey, in Span<PlotSeries> series, in
     return result;
 }
 
-PlotResult Builder::plotLine(in StringView stableKey, in Span<f32> values, in PlotOptions options){
+PlotResult Builder::plotLine(const StringView stableKey, const Span<f32> values, const PlotOptions options){
     Array<PlotSeries, 1u> single;
     single[0u].values = values;
     single[0u].kind = PlotKind::Line;
     return this.plot(stableKey, Span<PlotSeries>(single.data(), 1u), options);
 }
 
-PlotResult Builder::plotHistogram(in StringView stableKey, in Span<f32> values, in PlotOptions options){
+PlotResult Builder::plotHistogram(const StringView stableKey, const Span<f32> values, const PlotOptions options){
     Array<PlotSeries, 1u> single;
     single[0u].values = values;
     single[0u].kind = PlotKind::Bar;
     return this.plot(stableKey, Span<PlotSeries>(single.data(), 1u), options);
 }
 
-b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintPlot(const BuilderItem item, const LayoutBox box){
     if(item.plot >= this.m_scope.value().m_plots.size())
         return false;
-    in BuilderPlotFrame frame = this.m_scope.value().m_plots[item.plot];
-    in PlotStyle style = frame.style;
-    in Rect outer = box.rectangle;
+    const BuilderPlotFrame frame = this.m_scope.value().m_plots[item.plot];
+    const PlotStyle style = frame.style;
+    const Rect outer = box.rectangle;
     const Rect clip = this.visibleClip(box.clip);
     const Rect inner = InsetUiRectBounds(outer, style.padding);
 
@@ -986,14 +986,14 @@ b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
             this.m_paint.drawLine(Point(inner.x, zeroY), Point(inner.x + inner.width, zeroY), s_PlotDefaultAxisThickness, style.axisColor);
 
         u32 barSeriesCount = 0u;
-        for(in PlotSeriesCopy s : frame.series){
+        for(const PlotSeriesCopy s : frame.series){
             if(s.kind == PlotKind::Bar)
                 ++barSeriesCount;
         }
 
         mut Vector<Point> pts = this.m_plotPointsScratch;
         u32 barSeriesIdx = 0u;
-        for(in PlotSeriesCopy s : frame.series){
+        for(const PlotSeriesCopy s : frame.series){
             const usize n = s.valueCount;
             if(n == 0u)
                 continue;
@@ -1148,8 +1148,8 @@ b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
             if(s.kind == PlotKind::Area && pts.size() >= 2u){
                 const Color fillCol(s.color.r, s.color.g, s.color.b, s.color.a * style.areaFillAlpha);
                 for(usize i = 0u; i + 1u < pts.size(); ++i){
-                    in Point p0 = pts[i];
-                    in Point p1 = pts[i + 1u];
+                    const Point p0 = pts[i];
+                    const Point p1 = pts[i + 1u];
                     const b8 sameSide = (p0.y <= zeroY && p1.y <= zeroY) || (p0.y >= zeroY && p1.y >= zeroY);
                     if(sameSide){
                         Array<Point, 4u> quad;
@@ -1201,7 +1201,7 @@ b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
         if(frame.options.showLegend){
             f32 lx = inner.x + s_PlotDefaultLegendGap;
             const f32 ly = inner.y + s_PlotDefaultLegendGap;
-            for(in PlotSeriesCopy s : frame.series){
+            for(const PlotSeriesCopy s : frame.series){
                 if(!s.label.valid())
                     continue;
                 this.m_paint.fillRect(Rect(lx, ly + 2.0f, s_PlotDefaultLegendSwatchSize, s_PlotDefaultLegendSwatchSize), s.color);
@@ -1240,7 +1240,7 @@ b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, mut ICanvasPainter painter){
+CanvasResult Builder::canvas(const StringView stableKey, const CanvasOptions options, mut ICanvasPainter painter){
     CanvasResult result;
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidCanvasOptions(options)){
         this.m_context.fail();
@@ -1261,7 +1261,7 @@ CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, 
     token.contentGeneration = 1u;
     token.contentRevision = 1u;
     mut InputRouter input = this.m_context.input();
-    in InputRouter inputRef = this.m_context.input();
+    const InputRouter inputRef = this.m_context.input();
     input.fenceControl(widget.value().id, widget.value().declarationGeneration, token);
 
     const b8 active = options.enabled && options.interactive;
@@ -1277,7 +1277,7 @@ CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, 
             const auto gesture = this.m_context.takePointerGesture(widget.value(), true);
             if(!gesture.has_value())
                 break;
-            in PointerGesture g = gesture.value();
+            const PointerGesture g = gesture.value();
             result.bounds = g.targetRectangle;
             result.localPointer = Point(g.position.x - g.targetRectangle.x, g.position.y - g.targetRectangle.y);
             result.dragOrigin = Point(g.origin.x - g.targetRectangle.x, g.origin.y - g.targetRectangle.y);
@@ -1296,7 +1296,7 @@ CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, 
         }
         if(inputRef.pointerKnown() && prevTarget.has_value() && UiRectContainsPoint(prevTarget.value().rectangle, inputRef.pointerPosition())){
             result.hovered = true;
-            in Rect tr = prevTarget.value().rectangle;
+            const Rect tr = prevTarget.value().rectangle;
             result.localPointer = Point(inputRef.pointerPosition().x - tr.x, inputRef.pointerPosition().y - tr.y);
         }
     }
@@ -1320,7 +1320,7 @@ CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, 
     return result;
 }
 
-b8 Builder::paintCanvas(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintCanvas(const BuilderItem item, const LayoutBox box){
     if(item.canvas >= this.m_scope.value().m_canvases.size())
         return false;
     mut BuilderCanvasFrame frame = this.m_scope.value().m_canvases[item.canvas];

@@ -13,10 +13,10 @@
 
 class HardwareCausticsStageInputs{
     public mut DeferredFrameTargets targets;
-    public in DeferredLightingGraphResources lightingResources;
-    public in MeshViewBufferSnapshot meshViewSnapshot;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public in RendererFrameGraphFeatures features;
+    public const DeferredLightingGraphResources lightingResources;
+    public const MeshViewBufferSnapshot meshViewSnapshot;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public const RendererFrameGraphFeatures features;
     public GpuGraphResourceId worldPosition;
     public GpuGraphResourceId depth;
     public GpuGraphResourceId currentCausticIrradiance;
@@ -29,8 +29,8 @@ class HardwareCausticsStageInputs{
     public Span<GpuGraphResourceId> hardwareTraceGeometryResources;
     public GpuGraphResourceSetId traceMaterialSampledTextureSet;
     public GpuTaskId graphicsPrefixTask;
-    public in b8 shadowPreparationReady;
-    public in GpuExternalCompletionId historyWriterDrainCompletion;
+    public const b8 shadowPreparationReady;
+    public const GpuExternalCompletionId historyWriterDrainCompletion;
     public b8 declaresHardwareCaustics = false;
     public mut b8 producerDispatched;
     public mut GpuTimingSubmissionTicket timingTicket;
@@ -38,12 +38,12 @@ class HardwareCausticsStageInputs{
     public mut Optional<GpuTimingMeasure> resolveTiming;
 
     public HardwareCausticsStageInputs(
-        in DeferredLightingGraphResources lightingResources,
-        in MeshViewBufferSnapshot meshViewSnapshot,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in RendererFrameGraphFeatures features,
-        in borrow b8 shadowPreparationReady,
-        in GpuExternalCompletionId historyWriterDrainCompletion,
+        const DeferredLightingGraphResources lightingResources,
+        const MeshViewBufferSnapshot meshViewSnapshot,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const RendererFrameGraphFeatures features,
+        const borrow b8 shadowPreparationReady,
+        const GpuExternalCompletionId historyWriterDrainCompletion,
         mut DeferredFrameTargets targets,
         mut b8 producerDispatched,
         mut GpuTimingSubmissionTicket timingTicket,
@@ -88,7 +88,7 @@ class HardwareCausticsStageBuilder : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public Expected<HardwareCausticsStageResult> declare(in HardwareCausticsStageInputs inputs);
+    public Expected<HardwareCausticsStageResult> declare(const HardwareCausticsStageInputs inputs);
 }
 
 

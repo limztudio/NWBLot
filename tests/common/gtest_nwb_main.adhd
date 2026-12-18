@@ -4,9 +4,9 @@
 
 [cpp_header("<tests/common/gtest_runtime.h>"), cpp_name("::NWB::Tests::GoogleTestArguments")]
 extern class GoogleTestArguments{
-    void writeError(in StringView text)const;
+    void writeError(const StringView text)const;
     void initialize()const;
-    void setDeathTestStyle(in StringView style)const;
+    void setDeathTestStyle(const StringView style)const;
     i32 run()const;
 };
 
@@ -17,7 +17,7 @@ extern class GoogleTestArguments{
 const StringView s_ThreadsafeDeathTestStyle = "threadsafe";
 const i32 s_GoogleTestInitFailureExitCode = -1;
 
-i32 GoogleTestEntryPoint(in GoogleTestArguments arguments){
+i32 GoogleTestEntryPoint(const GoogleTestArguments arguments){
     InitializerGuard guard;
     if(!guard.initialize()){
         arguments.writeError("test common initialization failed\n");

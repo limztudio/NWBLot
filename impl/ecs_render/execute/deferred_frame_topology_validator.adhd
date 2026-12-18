@@ -20,25 +20,25 @@ class DeferredFrameTopologyResult{
 }
 
 class DeferredFrameTopologyValidator : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public DeferredFrameTopologyValidator(in RendererFramePipeline pipeline){
+    public DeferredFrameTopologyValidator(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
     public Expected<DeferredFrameTopologyResult> validate(
-        in GpuCompiledGraphReadView deferredCompiledPlan,
-        in GpuTaskGraphDeclarationReadView deferredTaskGraphView,
-        in GpuPhysicalQueueId primaryGraphicsQueue,
-        in b8 deferredGraphScheduled,
-        in b8 captureLaggedLightingHistory,
-        in b8 hardwareShadowSupported,
-        in b8 hasOpaqueCsgFrameWork,
-        in b8 hasTransparentRenderers,
-        in b8 clearAvboitTargets,
-        in b8 laggedAsyncLightingSchedule,
-        in b8 laggedLightingHistoryWriterWaitPending,
-        in b8 surfelCounterReadbackCompletionValid,
+        const GpuCompiledGraphReadView deferredCompiledPlan,
+        const GpuTaskGraphDeclarationReadView deferredTaskGraphView,
+        const GpuPhysicalQueueId primaryGraphicsQueue,
+        const b8 deferredGraphScheduled,
+        const b8 captureLaggedLightingHistory,
+        const b8 hardwareShadowSupported,
+        const b8 hasOpaqueCsgFrameWork,
+        const b8 hasTransparentRenderers,
+        const b8 clearAvboitTargets,
+        const b8 laggedAsyncLightingSchedule,
+        const b8 laggedLightingHistoryWriterWaitPending,
+        const b8 surfelCounterReadbackCompletionValid,
         mut FrameExecuteTimingState timing
     )const;
 }

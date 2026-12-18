@@ -5,25 +5,25 @@
 [cpp_name("::TString<::ArenaBase>")]
 extern class PlatformOwnedString;
 
-extern PlatformOwnedString AppendPlatformText(in PlatformStringView prefix, in StringView suffix);
+extern PlatformOwnedString AppendPlatformText(const PlatformStringView prefix, const StringView suffix);
 
-extern PlatformStringView PlatformTextLiteral(in StringView text);
+extern PlatformStringView PlatformTextLiteral(const StringView text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern u32 DecodeUtf16SurrogatePair(in isize a0, in isize a1);
+extern u32 DecodeUtf16SurrogatePair(const isize a0, const isize a1);
 
-extern b8 IsUnicodeScalarValue(in isize a0);
+extern b8 IsUnicodeScalarValue(const isize a0);
 
-extern b8 IsUnicodeSurrogate(in isize a0);
+extern b8 IsUnicodeSurrogate(const isize a0);
 
-extern b8 IsUtf16HighSurrogate(in isize a0);
+extern b8 IsUtf16HighSurrogate(const isize a0);
 
-extern b8 IsUtf16LowSurrogate(in isize a0);
+extern b8 IsUtf16LowSurrogate(const isize a0);
 
-extern b8 IsUtf8Continuation(in isize a0);
+extern b8 IsUtf8Continuation(const isize a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

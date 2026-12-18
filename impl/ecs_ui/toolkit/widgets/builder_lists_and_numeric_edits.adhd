@@ -21,31 +21,31 @@
 
 
 class NumericEditActions : IEditActionSink{
-    private in EditModel m_draft;
-    private in Context m_context;
+    private const EditModel m_draft;
+    private const Context m_context;
     private mut NumericEditResult m_result;
     private mut u64 m_revision;
     private Optional<mut IntegerEditModel> m_integer;
-    private Optional<in IntegerBounds> m_integerBounds;
+    private Optional<const IntegerBounds> m_integerBounds;
     private Optional<mut FloatEditModel> m_float;
-    private Optional<in FloatBounds> m_floatBounds;
+    private Optional<const FloatBounds> m_floatBounds;
 
-    public NumericEditActions(in borrow IntegerBounds bounds, in Context context, mut IntegerEditModel model, mut NumericEditResult result, mut u64 revision){
+    public NumericEditActions(const borrow IntegerBounds bounds, const Context context, mut IntegerEditModel model, mut NumericEditResult result, mut u64 revision){
         this.m_draft = model.draft();
         this.m_context = context;
         this.m_result = result;
         this.m_revision = revision;
         this.m_integer = Optional<mut IntegerEditModel>(model);
-        this.m_integerBounds = Optional<in IntegerBounds>(bounds);
+        this.m_integerBounds = Optional<const IntegerBounds>(bounds);
     }
 
-    public NumericEditActions(in borrow FloatBounds bounds, in Context context, mut FloatEditModel model, mut NumericEditResult result, mut u64 revision){
+    public NumericEditActions(const borrow FloatBounds bounds, const Context context, mut FloatEditModel model, mut NumericEditResult result, mut u64 revision){
         this.m_draft = model.draft();
         this.m_context = context;
         this.m_result = result;
         this.m_revision = revision;
         this.m_float = Optional<mut FloatEditModel>(model);
-        this.m_floatBounds = Optional<in FloatBounds>(bounds);
+        this.m_floatBounds = Optional<const FloatBounds>(bounds);
     }
 
     private u64 currentRevision()const{
@@ -54,7 +54,7 @@ class NumericEditActions : IEditActionSink{
         return this.m_float.value().revision();
     }
 
-    public b8 apply(mut EditModel draft, in EditAction action, in b8 readOnly)override{
+    public b8 apply(mut EditModel draft, const EditAction action, const b8 readOnly)override{
         if(this.m_context.failed() || !SameAddress(draft, this.m_draft) || this.currentRevision() != this.m_revision){
             this.m_result.valid = false;
             return false;
@@ -75,30 +75,30 @@ class NumericEditActions : IEditActionSink{
 
 
 b8 NeedsListScrollOffsetRescale(
-    in f32 scrollRowHeight,
-    in u64 scrollSourceGeneration,
-    in u64 measureSourceGeneration,
-    in f32 rowHeight
+    const f32 scrollRowHeight,
+    const u64 scrollSourceGeneration,
+    const u64 measureSourceGeneration,
+    const f32 rowHeight
 ){
     return scrollRowHeight > 0.0f && scrollSourceGeneration == measureSourceGeneration && scrollRowHeight != rowHeight;
 }
 
-b8 IsListRowsFocused(in WidgetId focusId, in WidgetId listId, in WidgetId commandFocus){
+b8 IsListRowsFocused(const WidgetId focusId, const WidgetId listId, const WidgetId commandFocus){
     return focusId == listId || (commandFocus.valid() && focusId == commandFocus);
 }
 
-Optional<in UiSkinRegion> Builder::prepareListFrame(
-    in borrow IListDataSource source,
-    in Optional<in IListRowHeightProvider> rowHeights,
-    in ListOptions options,
-    in ControlToken token,
-    in u64 rowCount,
-    in b8 focusOnCommit,
-    in WidgetId commandFocus,
+Optional<const UiSkinRegion> Builder::prepareListFrame(
+    const borrow IListDataSource source,
+    const Optional<const IListRowHeightProvider> rowHeights,
+    const ListOptions options,
+    const ControlToken token,
+    const u64 rowCount,
+    const b8 focusOnCommit,
+    const WidgetId commandFocus,
     mut ListState state,
     mut BuilderListFrame outFrame
 ){
-    outFrame.source = Optional<in IListDataSource>(source);
+    outFrame.source = Optional<const IListDataSource>(source);
     outFrame.rowHeights = rowHeights;
     outFrame.state = Optional<mut ListState>(state);
     outFrame.widgetStyle = this.m_style;
@@ -111,10 +111,10 @@ Optional<in UiSkinRegion> Builder::prepareListFrame(
     outFrame.padding = outFrame.style.padding;
     const auto background = this.region(outFrame.style.background, outFrame.style.backgroundFallback);
     if(!background.has_value())
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     outFrame.padding = MaxUiPadding(outFrame.padding, background.value().padding);
     if(!this.prepareListMetrics(outFrame))
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     return background;
 }
 
@@ -193,20 +193,20 @@ b8 Builder::prepareListMetrics(mut BuilderListFrame frame){
     return this.listMatches(frame);
 }
 
-ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state){
-    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(), options, state);
+ListResult Builder::virtualList(const StringView stableKey, const borrow IListDataSource source, const ListOptions options, mut ListState state){
+    return this.declareVirtualList(stableKey, source, Optional<const IListRowHeightProvider>(), options, state);
 }
 
-ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state){
-    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), options, state);
+ListResult Builder::virtualList(const StringView stableKey, const borrow IListDataSource source, const borrow IListRowHeightProvider rowHeights, const ListOptions options, mut ListState state){
+    return this.declareVirtualList(stableKey, source, Optional<const IListRowHeightProvider>(rowHeights), options, state);
 }
 
-Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
-    in StringView stableKey,
-    in borrow IListDataSource source,
-    in Optional<in IListRowHeightProvider> rowHeights,
-    in ListOptions options,
-    in b8 checkScopeDepth,
+Optional<const UiSkinRegion> Builder::declareVirtualListPreamble(
+    const StringView stableKey,
+    const borrow IListDataSource source,
+    const Optional<const IListRowHeightProvider> rowHeights,
+    const ListOptions options,
+    const b8 checkScopeDepth,
     mut ListState state,
     mut WidgetState outWidget,
     mut BuilderListFrame outFrame,
@@ -218,23 +218,23 @@ Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
         || !IsValidVirtualListDeclarationOptions(options)
     ){
         this.m_context.fail();
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     }
     if(!this.synchronizePopup()){
         outResult.valid = true;
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     }
     this.m_declaring = true;
     const auto widget = this.m_context.declare(stableKey, WidgetKind::VirtualList);
     if(!widget.has_value())
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     outWidget = widget.value();
     const b8 previouslyFocused = this.m_context.input().focus() == outWidget.id;
     const u64 previousSelection = state.selectedKey();
     const usize previousSelectedCount = state.selectedCount();
     if(!ReconcileListState(state, source)){
         this.m_context.fail();
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     }
     ControlToken token;
     token.instanceGeneration = state.inputGeneration();
@@ -248,9 +248,9 @@ Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
     outResult.focused = options.enabled && this.m_context.input().focus() == outWidget.id;
     ListInput input(this.m_context);
     const ListInputMatches matches = lambda[]() -> b8{ return true; };
-    const Optional<in IListDataSource> sourceLoan(source);
-    const Optional<in ListOptions> optionsLoan(options);
-    const ListInputApplyAction apply = lambda[in sourceLoan, in optionsLoan, mut state, mut outResult](in ControlAction action) -> ListActionOutcome{
+    const Optional<const IListDataSource> sourceLoan(source);
+    const Optional<const ListOptions> optionsLoan(options);
+    const ListInputApplyAction apply = lambda[const sourceLoan, const optionsLoan, mut state, mut outResult](const ControlAction action) -> ListActionOutcome{
         if(ApplyListControlAction(sourceLoan.value(), optionsLoan.value(), action, state, outResult))
             return ListActionOutcome::Continue;
         return ListActionOutcome::Failed;
@@ -265,22 +265,22 @@ Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
     )){
         this.m_context.fail();
         outResult.valid = false;
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     }
     const auto background = this.prepareListFrame(source, rowHeights, options, token, source.rowCount(), options.enabled && previouslyFocused && !outResult.focused, WidgetId(), state, outFrame);
     if(!background.has_value()){
         this.m_context.fail();
         outResult.valid = false;
-        return Optional<in UiSkinRegion>();
+        return Optional<const UiSkinRegion>();
     }
     return background;
 }
 
 ListResult Builder::declareVirtualList(
-    in StringView stableKey,
-    in borrow IListDataSource source,
-    in Optional<in IListRowHeightProvider> rowHeights,
-    in ListOptions options,
+    const StringView stableKey,
+    const borrow IListDataSource source,
+    const Optional<const IListRowHeightProvider> rowHeights,
+    const ListOptions options,
     mut ListState state
 ){
     ListResult result;
@@ -333,19 +333,19 @@ ListResult Builder::declareVirtualList(
     return result;
 }
 
-b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state, mut ListResult outResult){
-    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(), options, state, outResult);
+b8 Builder::beginVirtualList(const StringView stableKey, const borrow IListDataSource source, const ListOptions options, mut ListState state, mut ListResult outResult){
+    return this.beginVirtualListInternal(stableKey, source, Optional<const IListRowHeightProvider>(), options, state, outResult);
 }
 
-b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state, mut ListResult outResult){
-    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), options, state, outResult);
+b8 Builder::beginVirtualList(const StringView stableKey, const borrow IListDataSource source, const borrow IListRowHeightProvider rowHeights, const ListOptions options, mut ListState state, mut ListResult outResult){
+    return this.beginVirtualListInternal(stableKey, source, Optional<const IListRowHeightProvider>(rowHeights), options, state, outResult);
 }
 
 b8 Builder::beginVirtualListInternal(
-    in StringView stableKey,
-    in borrow IListDataSource source,
-    in Optional<in IListRowHeightProvider> rowHeights,
-    in ListOptions options,
+    const StringView stableKey,
+    const borrow IListDataSource source,
+    const Optional<const IListRowHeightProvider> rowHeights,
+    const ListOptions options,
     mut ListState state,
     mut ListResult outResult
 ){
@@ -502,7 +502,7 @@ b8 Builder::beginVirtualListInternal(
     return true;
 }
 
-b8 Builder::beginVirtualListRow(in u64 index){
+b8 Builder::beginVirtualListRow(const u64 index){
     if(
         this.itemDeclarationBlocked()
         || this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth
@@ -546,7 +546,7 @@ b8 Builder::beginVirtualListRow(in u64 index){
     }
     f64 rowTop = cast<f64>(index) * cast<f64>(frame.rowHeight);
     f32 rowHeight = frame.rowHeight;
-    in ListState state = frame.state.value();
+    const ListState state = frame.state.value();
     if(!state.m_rowOffsets.empty()){
         if(cast<usize>(index) + 1u >= state.m_rowOffsets.size()){
             this.m_context.fail();
@@ -646,7 +646,7 @@ b8 Builder::endVirtualList(){
         this.m_context.fail();
         return false;
     }
-    in BuilderItem beginItem = this.m_scope.value().m_items[cast<usize>(beginItemIndex)];
+    const BuilderItem beginItem = this.m_scope.value().m_items[cast<usize>(beginItemIndex)];
     auto endItem = this.makeItem();
     endItem.styleIndex = beginItem.styleIndex;
     endItem.state = beginItem.state;
@@ -660,7 +660,7 @@ b8 Builder::endVirtualList(){
     return this.m_context.popScope();
 }
 
-b8 Builder::paintScrollbarsAndTargets(in WidgetState widget, in b8 enabled, in ControlToken token, in ListStyle style, in ScrollViewportPlacement scrollbars, in Rect clip){
+b8 Builder::paintScrollbarsAndTargets(const WidgetState widget, const b8 enabled, const ControlToken token, const ListStyle style, const ScrollViewportPlacement scrollbars, const Rect clip){
     if(!scrollbars.vertical.visible && !scrollbars.horizontal.visible)
         return true;
     b8 vHover = false;
@@ -730,11 +730,11 @@ b8 Builder::paintScrollbarsAndTargets(in WidgetState widget, in b8 enabled, in C
     return true;
 }
 
-b8 Builder::paintListScrollbarsAndTargets(in BuilderItem item, in BuilderListFrame frame, in ScrollViewportPlacement scrollbars, in Rect clip){
+b8 Builder::paintListScrollbarsAndTargets(const BuilderItem item, const BuilderListFrame frame, const ScrollViewportPlacement scrollbars, const Rect clip){
     return this.paintScrollbarsAndTargets(item.state, item.enabled, frame.token, frame.style, scrollbars, clip);
 }
 
-b8 Builder::paintList(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintList(const BuilderItem item, const LayoutBox box){
     if(item.list >= this.m_scope.value().m_lists.size())
         return false;
     mut BuilderListFrame frame = this.m_scope.value().m_lists[item.list];
@@ -745,8 +745,8 @@ b8 Builder::paintList(in BuilderItem item, in LayoutBox box){
     const auto measuredPlacement = layout.measureListPlacement(frame, box, clip);
     if(!measuredPlacement.has_value())
         return false;
-    in ScrollPlacement placement = measuredPlacement.value().placement;
-    in ScrollViewportPlacement scrollbars = measuredPlacement.value().scrollbars;
+    const ScrollPlacement placement = measuredPlacement.value().placement;
+    const ScrollViewportPlacement scrollbars = measuredPlacement.value().scrollbars;
     mut ListState state = frame.state.value();
     if(!CommitListScrollState(
         placement,
@@ -814,9 +814,9 @@ b8 Builder::paintList(in BuilderItem item, in LayoutBox box){
     return this.paintListScrollbarsAndTargets(item, frame, scrollbars, clip);
 }
 
-b8 Builder::paintListRows(in BuilderItem item, in BuilderListFrame frame, in ScrollPlacement placement, in Span<f64> rowOffsets){
+b8 Builder::paintListRows(const BuilderItem item, const BuilderListFrame frame, const ScrollPlacement placement, const Span<f64> rowOffsets){
     HitTargetFactory targets;
-    in Vector<BuilderListRow> rows = frame.rows;
+    const Vector<BuilderListRow> rows = frame.rows;
     const auto rowsId = TryMakeWidgetId(item.state.id, s_WidgetPartRows);
     if(!rowsId.has_value())
         return false;
@@ -827,7 +827,7 @@ b8 Builder::paintListRows(in BuilderItem item, in BuilderListFrame frame, in Scr
     for(u64 index = placement.firstRow; index < placement.endRow; ++index){
         if(found == rows.size() || rows[found].index != index || !this.listStateMatches(frame))
             return false;
-        in BuilderListRow row = rows[found];
+        const BuilderListRow row = rows[found];
         ++found;
         const u64 key = row.key;
         const b8 enabled = item.enabled && row.enabled;
@@ -872,7 +872,7 @@ b8 Builder::paintListRows(in BuilderItem item, in BuilderListFrame frame, in Scr
     return this.listMatches(frame);
 }
 
-b8 Builder::paintVirtualListBegin(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintVirtualListBegin(const BuilderItem item, const LayoutBox box){
     if(item.list >= this.m_scope.value().m_lists.size())
         return false;
     mut BuilderListFrame frame = this.m_scope.value().m_lists[item.list];
@@ -880,14 +880,14 @@ b8 Builder::paintVirtualListBegin(in BuilderItem item, in LayoutBox box){
         return false;
     const Rect clip = this.visibleClip(box.clip);
     if(frame.options.horizontalScrollbar != ScrollbarPolicy::Never){
-        in Vector<LayoutTreeNode> treeNodes = this.m_scope.value().m_layout.nodes();
+        const Vector<LayoutTreeNode> treeNodes = this.m_scope.value().m_layout.nodes();
         for(u32 child = treeNodes[cast<usize>(item.node)].firstChild; child != s_LayoutNoParent; child = treeNodes[cast<usize>(child)].nextSibling){
             const Optional<LayoutBox> rowBox = this.m_scope.value().m_layout.box(child);
             if(rowBox.has_value())
                 frame.contentWidth = Max(frame.contentWidth, cast<f64>(rowBox.value().rectangle.width));
         }
     }
-    in ListState state = frame.state.value();
+    const ListState state = frame.state.value();
     const Span<f64> rowOffsets(state.m_rowOffsets);
     const auto placed = CalculateListScrollPlacement(
         box.rectangle,
@@ -955,14 +955,14 @@ b8 Builder::paintVirtualListBegin(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::paintVirtualListRow(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintVirtualListRow(const BuilderItem item, const LayoutBox box){
     if(item.list >= this.m_scope.value().m_lists.size())
         return false;
     mut BuilderListFrame frame = this.m_scope.value().m_lists[item.list];
     if(!this.listMatches(frame) || cast<usize>(item.listRow) >= frame.customRows.size())
         return false;
-    in BuilderCustomListRow row = frame.customRows[cast<usize>(item.listRow)];
-    in ListState state = frame.state.value();
+    const BuilderCustomListRow row = frame.customRows[cast<usize>(item.listRow)];
+    const ListState state = frame.state.value();
     const auto rowsId = TryMakeWidgetId(item.state.id, s_WidgetPartRows);
     if(!rowsId.has_value())
         return false;
@@ -974,7 +974,7 @@ b8 Builder::paintVirtualListRow(in BuilderItem item, in LayoutBox box){
     const b8 selected = state.isSelected(row.key);
     const b8 hover = this.m_context.input().hover() == part.value();
     const b8 rowFocused = focused && state.cursorKey() == row.key;
-    in SelectableStyle rowStyle = frame.style.row;
+    const SelectableStyle rowStyle = frame.style.row;
     const Optional<usize> regionIdx = ResolveSelectableRegionIndex(this.m_paint, rowStyle, enabled, selected, hover);
     if(!regionIdx.has_value())
         return false;
@@ -1013,7 +1013,7 @@ b8 Builder::paintVirtualListRow(in BuilderItem item, in LayoutBox box){
     return this.listMatches(frame);
 }
 
-b8 Builder::paintVirtualListEnd(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintVirtualListEnd(const BuilderItem item, const LayoutBox box){
     this.m_context.popAccessibleParent();
     if(!this.m_context.popScrollOwner())
         return false;
@@ -1026,8 +1026,8 @@ b8 Builder::paintVirtualListEnd(in BuilderItem item, in LayoutBox box){
         return false;
     const Rect clip = this.visibleClip(box.clip);
     mut ListState state = frame.state.value();
-    in ScrollPlacement placement = frame.placement;
-    in ScrollViewportPlacement scrollbars = frame.scrollbars;
+    const ScrollPlacement placement = frame.placement;
+    const ScrollViewportPlacement scrollbars = frame.scrollbars;
     if(!CommitListScrollState(
         placement,
         scrollbars,
@@ -1051,7 +1051,7 @@ b8 Builder::paintVirtualListEnd(in BuilderItem item, in LayoutBox box){
     return this.paintListScrollbarsAndTargets(item, frame, scrollbars, clip) && this.listMatches(frame);
 }
 
-NumericEditBoxResult Builder::integerEdit(in StringView stableKey, in IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state){
+NumericEditBoxResult Builder::integerEdit(const StringView stableKey, const IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     if(this.declarationBlocked() || !ValidateIntegerBounds(options.bounds)){
         this.m_context.fail();
@@ -1071,7 +1071,7 @@ NumericEditBoxResult Builder::integerEdit(in StringView stableKey, in IntegerEdi
     return result;
 }
 
-NumericEditBoxResult Builder::floatEdit(in StringView stableKey, in FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state){
+NumericEditBoxResult Builder::floatEdit(const StringView stableKey, const FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     if(this.declarationBlocked() || !ValidateFloatBounds(options.bounds)){
         this.m_context.fail();
@@ -1091,7 +1091,7 @@ NumericEditBoxResult Builder::floatEdit(in StringView stableKey, in FloatEditOpt
     return result;
 }
 
-b8 Builder::numericEditMatches(in BuilderItem item)const{
+b8 Builder::numericEditMatches(const BuilderItem item)const{
     if(item.integerEdit != s_LayoutNoParent){
         if(item.integerEdit >= this.m_scope.value().m_integerEdits.size() || !this.numericEditFrameMatches(this.m_scope.value().m_integerEdits[item.integerEdit]))
             return false;
@@ -1103,9 +1103,9 @@ b8 Builder::numericEditMatches(in BuilderItem item)const{
     return true;
 }
 
-b8 Builder::numericStateAvailable(in EditBoxState state)const{
+b8 Builder::numericStateAvailable(const EditBoxState state)const{
     for(usize index = 0u; index <= this.m_popupFrameCount; ++index){
-        in BuilderScopeFrame scope = this.readPopupFrameAt(index);
+        const BuilderScopeFrame scope = this.readPopupFrameAt(index);
         if(this.hasNumericEditState(scope.m_integerEdits, state) || this.hasNumericEditState(scope.m_floatEdits, state))
             return false;
     }

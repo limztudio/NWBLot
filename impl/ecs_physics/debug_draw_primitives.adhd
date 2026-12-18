@@ -13,11 +13,11 @@ class PhysicsDebugPhaseBudget{
     private u32 m_emitted = 0u;
     private u32 m_dropped = 0u;
 
-    public PhysicsDebugPhaseBudget(in u32 limit){
+    public PhysicsDebugPhaseBudget(const u32 limit){
         this.m_limit = limit;
     }
 
-    public void setPhaseLimit(in u32 limit){
+    public void setPhaseLimit(const u32 limit){
         this.m_limit = limit;
     }
 
@@ -44,15 +44,15 @@ class PhysicsDebugPhaseBudget{
 
 interface IPhysicsDebugLineSink{
     void clear();
-    void reserve(in usize capacity);
+    void reserve(const usize capacity);
     b8 full()const;
-    b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color);
+    b8 emit(const VectorSingle p0, const VectorSingle p1, const VectorSingle color);
 }
 
 b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in VectorSingle color,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -70,9 +70,9 @@ b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(
 }
 
 void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(
-    in Span<f32x4> points,
-    in b8 closed,
-    in VectorSingle color,
+    const Span<f32x4> points,
+    const b8 closed,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -87,9 +87,9 @@ void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(
 }
 
 void EmitPhysicsDebugWorldIndexedEdges<TSink : IPhysicsDebugLineSink>(
-    in Span<f32x4> points,
-    in Span<u32> edgePairs,
-    in VectorSingle color,
+    const Span<f32x4> points,
+    const Span<u32> edgePairs,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -115,10 +115,10 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
 
     public PhysicsGpuDebugLineSink(
         mut GpuDebugLineCollector collector,
-        in u32 maxLines,
-        in b8 depthTest,
-        in f32 lineThickness,
-        in MatrixSingle viewProj
+        const u32 maxLines,
+        const b8 depthTest,
+        const f32 lineThickness,
+        const MatrixSingle viewProj
     ){
         this.m_collector = collector;
         this.m_maxLines = maxLines;
@@ -143,7 +143,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         return 1u + this.m_extraPairs * 2u;
     }
 
-    public void reserve(in usize capacity)override{
+    public void reserve(const usize capacity)override{
         const usize capped = Min(cast<usize>(this.m_maxLines), capacity * cast<usize>(this.strokeCount())) * 2u;
         if(this.m_depthTest)
             this.m_collector.reserve(capped, cast<usize>(0u));
@@ -155,7 +155,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         return this.m_emittedLines >= this.m_maxLines;
     }
 
-    private void pushSegment(in VectorSingle p0, in VectorSingle p1, in VectorSingle lineColorVec){
+    private void pushSegment(const VectorSingle p0, const VectorSingle p1, const VectorSingle lineColorVec){
         const f32x4 start(p0, 0.0f);
         const f32x4 end(p1, 0.0f);
         const f32x4 lineColor(lineColorVec);
@@ -166,7 +166,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         ++this.m_emittedLines;
     }
 
-    public b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color)override{
+    public b8 emit(const VectorSingle p0, const VectorSingle p1, const VectorSingle color)override{
         if(this.m_emittedLines >= this.m_maxLines)
             return false;
         this.pushSegment(p0, p1, color);
@@ -204,11 +204,11 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
 
 }
 
-b8 IsPhysicsDebugPhaseFull<TSink : IPhysicsDebugLineSink>(in TSink sink, in PhysicsDebugPhaseBudget budget){
+b8 IsPhysicsDebugPhaseFull<TSink : IPhysicsDebugLineSink>(const TSink sink, const PhysicsDebugPhaseBudget budget){
     return budget.limitReached() || sink.full();
 }
 
-b8 CheckPhysicsDebugPhaseOverflow<TSink : IPhysicsDebugLineSink>(in TSink sink, mut PhysicsDebugPhaseBudget budget){
+b8 CheckPhysicsDebugPhaseOverflow<TSink : IPhysicsDebugLineSink>(const TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(!IsPhysicsDebugPhaseFull(sink, budget))
         return false;
     if(budget.limitReached())
@@ -217,9 +217,9 @@ b8 CheckPhysicsDebugPhaseOverflow<TSink : IPhysicsDebugLineSink>(in TSink sink, 
 }
 
 void AppendPhysicsDebugLine<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in VectorSingle color,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -227,12 +227,12 @@ void AppendPhysicsDebugLine<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArrowWithBarbs<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle start,
-    in VectorSingle end,
-    in f32 headLen,
-    in f32 headHalfWidth,
-    in b8 fourBarbs,
-    in VectorSingle color,
+    const VectorSingle start,
+    const VectorSingle end,
+    const f32 headLen,
+    const f32 headHalfWidth,
+    const b8 fourBarbs,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -266,11 +266,11 @@ void AppendPhysicsDebugArrowWithBarbs<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArrow<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle start,
-    in VectorSingle end,
-    in f32 headLen,
-    in f32 headHalfWidth,
-    in VectorSingle color,
+    const VectorSingle start,
+    const VectorSingle end,
+    const f32 headLen,
+    const f32 headHalfWidth,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -278,11 +278,11 @@ void AppendPhysicsDebugArrow<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugCompactArrow<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle start,
-    in VectorSingle end,
-    in f32 headLen,
-    in f32 headHalfWidth,
-    in VectorSingle color,
+    const VectorSingle start,
+    const VectorSingle end,
+    const f32 headLen,
+    const f32 headHalfWidth,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -290,10 +290,10 @@ void AppendPhysicsDebugCompactArrow<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle uR,
+    const VectorSingle vR,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -338,11 +338,11 @@ void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugCircle<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle axisU,
-    in VectorSingle axisV,
-    in f32 radius,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle axisU,
+    const VectorSingle axisV,
+    const f32 radius,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -350,7 +350,7 @@ void AppendPhysicsDebugCircle<TSink : IPhysicsDebugLineSink>(
 }
 
 void ComputePhysicsDebugBasisFromUnitAxis(
-    in VectorSingle axis,
+    const VectorSingle axis,
     mut VectorSingle outU,
     mut VectorSingle outV
 ){
@@ -362,7 +362,7 @@ void ComputePhysicsDebugBasisFromUnitAxis(
 }
 
 void ComputePhysicsDebugBasis(
-    in VectorSingle rawAxis,
+    const VectorSingle rawAxis,
     mut VectorSingle outU,
     mut VectorSingle outV
 ){
@@ -371,13 +371,13 @@ void ComputePhysicsDebugBasis(
 }
 
 void BuildPhysicsDebugArcPoints8(
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in f32 startSin,
-    in f32 startCos,
-    in f32 stepSin,
-    in f32 stepCos,
+    const VectorSingle center,
+    const VectorSingle uR,
+    const VectorSingle vR,
+    const f32 startSin,
+    const f32 startCos,
+    const f32 stepSin,
+    const f32 stepCos,
     mut Array<f32x4, 9u> outPts
 ){
     f32 s = startSin;
@@ -393,14 +393,14 @@ void BuildPhysicsDebugArcPoints8(
 }
 
 void AppendPhysicsDebugArcPrecomputed<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in f32 startSin,
-    in f32 startCos,
-    in f32 stepSin,
-    in f32 stepCos,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle uR,
+    const VectorSingle vR,
+    const f32 startSin,
+    const f32 startCos,
+    const f32 stepSin,
+    const f32 stepCos,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -412,12 +412,12 @@ void AppendPhysicsDebugArcPrecomputed<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArcAxesWithEndpoints<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in f32 startAngle,
-    in f32 endAngle,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle uR,
+    const VectorSingle vR,
+    const f32 startAngle,
+    const f32 endAngle,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget,
     mut VectorSingle outStartPt,
@@ -473,12 +473,12 @@ void AppendPhysicsDebugArcAxesWithEndpoints<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArcAxes<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in f32 startAngle,
-    in f32 endAngle,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle uR,
+    const VectorSingle vR,
+    const f32 startAngle,
+    const f32 endAngle,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -488,13 +488,13 @@ void AppendPhysicsDebugArcAxes<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArcWithEndpoints<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle axisU,
-    in VectorSingle axisV,
-    in f32 radius,
-    in f32 startAngle,
-    in f32 endAngle,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle axisU,
+    const VectorSingle axisV,
+    const f32 radius,
+    const f32 startAngle,
+    const f32 endAngle,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget,
     mut VectorSingle outStartPt,
@@ -504,13 +504,13 @@ void AppendPhysicsDebugArcWithEndpoints<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugArc<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle axisU,
-    in VectorSingle axisV,
-    in f32 radius,
-    in f32 startAngle,
-    in f32 endAngle,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle axisU,
+    const VectorSingle axisV,
+    const f32 radius,
+    const f32 startAngle,
+    const f32 endAngle,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -518,8 +518,8 @@ void AppendPhysicsDebugArc<TSink : IPhysicsDebugLineSink>(
 }
 
 void ExtractScaledBasisAxes(
-    in VectorSingle q,
-    in VectorSingle scale,
+    const VectorSingle q,
+    const VectorSingle scale,
     mut VectorSingle outEx,
     mut VectorSingle outEy,
     mut VectorSingle outEz
@@ -531,11 +531,11 @@ void ExtractScaledBasisAxes(
 }
 
 void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle ex,
-    in VectorSingle ey,
-    in VectorSingle ez,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle ex,
+    const VectorSingle ey,
+    const VectorSingle ez,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -564,11 +564,11 @@ void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugSphereWireframeAxes<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in VectorSingle rx,
-    in VectorSingle ry,
-    in VectorSingle rz,
-    in VectorSingle color,
+    const VectorSingle center,
+    const VectorSingle rx,
+    const VectorSingle ry,
+    const VectorSingle rz,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -578,9 +578,9 @@ void AppendPhysicsDebugSphereWireframeAxes<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugAxisAlignedSphereWireframe<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in f32 radius,
-    in VectorSingle color,
+    const VectorSingle center,
+    const f32 radius,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -596,9 +596,9 @@ void AppendPhysicsDebugAxisAlignedSphereWireframe<TSink : IPhysicsDebugLineSink>
 }
 
 void AppendPhysicsDebugCrossMarker<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle center,
-    in f32 halfExtent,
-    in VectorSingle color,
+    const VectorSingle center,
+    const f32 halfExtent,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -611,11 +611,11 @@ void AppendPhysicsDebugCrossMarker<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugCylinderWireframe<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle capA,
-    in VectorSingle capB,
-    in VectorSingle radialU,
-    in VectorSingle radialV,
-    in VectorSingle color,
+    const VectorSingle capA,
+    const VectorSingle capB,
+    const VectorSingle radialU,
+    const VectorSingle radialV,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -628,14 +628,14 @@ void AppendPhysicsDebugCylinderWireframe<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugSwingCone<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle anchorA,
-    in VectorSingle axisA,
-    in VectorSingle u,
-    in VectorSingle v,
-    in f32 swingY,
-    in f32 swingZ,
-    in f32 length,
-    in VectorSingle color,
+    const VectorSingle anchorA,
+    const VectorSingle axisA,
+    const VectorSingle u,
+    const VectorSingle v,
+    const f32 swingY,
+    const f32 swingZ,
+    const f32 length,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -661,9 +661,9 @@ void AppendPhysicsDebugSwingCone<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendPhysicsDebugAabbEdges<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle lo,
-    in VectorSingle hi,
-    in VectorSingle color,
+    const VectorSingle lo,
+    const VectorSingle hi,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -682,16 +682,16 @@ void AppendPhysicsDebugAabbEdges<TSink : IPhysicsDebugLineSink>(
     );
 }
 
-VectorSingle TransformDebugPoint(in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle localPoint){
+VectorSingle TransformDebugPoint(const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle localPoint){
     if(localPoint.x == 0.0f && localPoint.y == 0.0f && localPoint.z == 0.0f)
         return VectorSingle(xfPos, 0.0f);
     return TransformPointValues(xfPos, xfRot, localPoint);
 }
 
 void ComputeDebugTransformedVerticesAabb(
-    in Span<f32x4> localVerts,
-    in VectorSingle xPos,
-    in VectorSingle xRot,
+    const Span<f32x4> localVerts,
+    const VectorSingle xPos,
+    const VectorSingle xRot,
     mut VectorSingle outBMin,
     mut VectorSingle outBMax
 ){
@@ -705,12 +705,12 @@ void ComputeDebugTransformedVerticesAabb(
 }
 
 void AppendPhysicsDebugBoxEdges<TSink : IPhysicsDebugLineSink>(
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle localCenter,
-    in VectorSingle halfExtents,
-    in VectorSingle boxRotation,
-    in VectorSingle color,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle localCenter,
+    const VectorSingle halfExtents,
+    const VectorSingle boxRotation,
+    const VectorSingle color,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){

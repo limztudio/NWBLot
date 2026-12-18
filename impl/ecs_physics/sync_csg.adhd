@@ -24,15 +24,15 @@ void GatherActiveEcsCsgCutters(
         return;
     }
     outCutters.reserve(cutterView.candidateCount());
-    in World worldRef = world;
+    const borrow World worldRef = world;
     cutterView.each(
-        lambda[in worldRef, mut csgRegistry, mut outCutters, mut globalSig](in EntityID cutterEnt, in CsgCutterComponent cutter) -> void{
+        lambda[const worldRef, mut csgRegistry, mut outCutters, mut globalSig](const EntityID cutterEnt, const CsgCutterComponent cutter) -> void{
             if(!cutter.active)
                 return;
             const Expected<CsgShapeTypeInfo> shapeInfoRes = csgRegistry.findShapeType(cutter.shapeType);
             if(!shapeInfoRes.has_value())
                 return;
-            in CsgShapeTypeInfo shapeInfo = shapeInfoRes.value();
+            const CsgShapeTypeInfo shapeInfo = shapeInfoRes.value();
             Span<u8> resolvedBytes = cutter.parameterBytes;
             if(cutter.parameterBytes.empty())
                 resolvedBytes = shapeInfo.desc.defaultParameterBytes;
@@ -61,18 +61,18 @@ void GatherActiveEcsCsgCutters(
     outGlobalCutterSignature = globalSig;
 }
 
-b8 EcsColliderHasAnyCsgSync(in ColliderComponent col){
+b8 EcsColliderHasAnyCsgSync(const ColliderComponent col){
     if(col.primaryShape.syncCsgCuts && col.primaryShape.shapeType == ShapeType::Mesh)
         return true;
     for(usize i = 0u; i < col.extraShapes.size(); ++i){
-        in ColliderShapeEntry e = col.extraShapes[i];
+        const ColliderShapeEntry e = col.extraShapes[i];
         if(e.syncCsgCuts && e.shapeType == ShapeType::Mesh)
             return true;
     }
     return false;
 }
 
-b8 EcsCsgEntityHasAnyCarvedGeometry(in EcsCsgColliderEntityState entState){
+b8 EcsCsgEntityHasAnyCarvedGeometry(const EcsCsgColliderEntityState entState){
     if(entState.primary.hasCarvedGeometry)
         return true;
     for(usize i = 0u; i < entState.extras.size(); ++i){
@@ -83,11 +83,11 @@ b8 EcsCsgEntityHasAnyCarvedGeometry(in EcsCsgColliderEntityState entState){
 }
 
 b8 ExtractColliderBaseMeshForCsg(
-    in EntityID entity,
-    in ColliderShapeEntry entry,
-    in AssetRef<Mesh> fallbackMesh,
-    in Optional<mut AssetManager> assetManager,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID entity,
+    const ColliderShapeEntry entry,
+    const AssetRef<Mesh> fallbackMesh,
+    const Optional<mut AssetManager> assetManager,
+    const EcsScopedEntityNames scopedNames,
     mut World world,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsPhysicsSyncScratch scratch,
@@ -100,7 +100,7 @@ b8 ExtractColliderBaseMeshForCsg(
         const auto cmRes = LoadTypedAssetSync<CollisionMeshAsset>(assetManager.value(), entry.collisionMeshAsset.name(), "PhysicsCsgCollider");
         if(!cmRes.has_value())
             return false;
-        in MeshShape srcMesh = cmRes.value().deref().meshShape();
+        const MeshShape srcMesh = cmRes.value().deref().meshShape();
         if(srcMesh.triangles.empty())
             return false;
         const VectorSingle unitScale(1.0f, 1.0f, 1.0f, 0.0f);
@@ -123,12 +123,12 @@ b8 ExtractColliderBaseMeshForCsg(
         const auto meshRes = LoadTypedAssetSync<Mesh>(assetManager.value(), targetMesh.name(), "PhysicsCsgCollider");
         if(!meshRes.has_value())
             return false;
-        in Mesh loadedMesh = meshRes.value().deref();
+        const Mesh loadedMesh = meshRes.value().deref();
         const Expected<Vector<u32>> indicesRes = BuildMeshletTriangleIndices(loadedMesh);
         if(!indicesRes.has_value())
             return false;
         outIndices = indicesRes.value();
-        in Vector<f32x3u> posStream = loadedMesh.positionStream();
+        const Vector<f32x3u> posStream = loadedMesh.positionStream();
         outVertices.resize(posStream.size());
         for(usize vi = 0u; vi < posStream.size(); ++vi)
             outVertices[vi] = f32x4(posStream[vi].x, posStream[vi].y, posStream[vi].z, 0.0f);
@@ -144,15 +144,15 @@ b8 ExtractColliderBaseMeshForCsg(
 }
 
 void StoreCsgColliderInputCache(
-    in EcsWorldPose worldPose,
-    in ColliderShapeEntry entry,
-    in Name primaryMeshName,
-    in Name collisionMeshName,
-    in Name receiverGroup,
-    in u64 inlineCountsHash,
-    in u64 globalCutterSig,
-    in u64 skinPoseSig,
-    in b8 receiverDisabled,
+    const EcsWorldPose worldPose,
+    const ColliderShapeEntry entry,
+    const Name primaryMeshName,
+    const Name collisionMeshName,
+    const Name receiverGroup,
+    const u64 inlineCountsHash,
+    const u64 globalCutterSig,
+    const u64 skinPoseSig,
+    const b8 receiverDisabled,
     mut EcsCsgColliderState st
 ){
     st.lastReceiverTransform = worldPose.transform;
@@ -180,22 +180,22 @@ b8 ClearCsgEntryCarvedGeometryIfSet(mut EcsCsgColliderState st){
 }
 
 b8 RebuildSingleColliderEntryCsg(
-    in EntityID entity,
-    in ColliderShapeEntry entry,
-    in EcsWorldPose worldPose,
-    in MatrixSingle entityNoScale,
-    in MatrixSingle scaleOnlyMat,
-    in b8 hasReceiver,
-    in b8 receiverDisabled,
-    in Name receiverGroup,
-    in Optional<mut AssetManager> assetManager,
-    in EcsScopedEntityNames scopedNames,
-    in CsgShapeRegistry csgRegistry,
-    in Span<EcsGatheredCsgCutter> gatheredCutters,
-    in u64 globalCutterSig,
-    in u64 skinInputSig,
-    in b8 forceRebuild,
-    in b8 colDirty,
+    const EntityID entity,
+    const ColliderShapeEntry entry,
+    const EcsWorldPose worldPose,
+    const MatrixSingle entityNoScale,
+    const MatrixSingle scaleOnlyMat,
+    const b8 hasReceiver,
+    const b8 receiverDisabled,
+    const Name receiverGroup,
+    const Optional<mut AssetManager> assetManager,
+    const EcsScopedEntityNames scopedNames,
+    const CsgShapeRegistry csgRegistry,
+    const Span<EcsGatheredCsgCutter> gatheredCutters,
+    const u64 globalCutterSig,
+    const u64 skinInputSig,
+    const b8 forceRebuild,
+    const b8 colDirty,
     mut EcsPhysicsAssetCache assetCache,
     mut World world,
     mut EcsPhysicsSyncScratch scratch,
@@ -241,7 +241,7 @@ b8 RebuildSingleColliderEntryCsg(
     scratch.csgLocalCutsScratch.clear();
     if(!receiverDisabled){
         for(usize ci = 0u; ci < gatheredCutters.size(); ++ci){
-            in EcsGatheredCsgCutter gc = gatheredCutters[ci];
+            const EcsGatheredCsgCutter gc = gatheredCutters[ci];
             if(gc.receiverGroup != s_NameNone && (!hasReceiver || gc.receiverGroup != receiverGroup))
                 continue;
             CsgDeformCutDesc cut;
@@ -270,7 +270,7 @@ b8 RebuildSingleColliderEntryCsg(
     u64 cutterSig = 0x9E3779B97F4A7C15u;
     cutterSig = PhysicsHashMixU64(cutterSig, cast<u64>(scratch.csgLocalCutsScratch.size()));
     for(usize ci = 0u; ci < scratch.csgLocalCutsScratch.size(); ++ci){
-        in CsgDeformCutDesc cut = scratch.csgLocalCutsScratch[ci];
+        const CsgDeformCutDesc cut = scratch.csgLocalCutsScratch[ci];
         cutterSig = PhysicsHashMixU64(cutterSig, FoldNameHash64(cut.shape.shapeType.hash()));
         const MatrixSingle m(cut.shape.worldToShape);
         cutterSig = PhysicsHashMixVec4(cutterSig, m[0u]);
@@ -373,7 +373,7 @@ b8 RebuildSingleColliderEntryCsg(
             st.carvedMeshVertices[vi] = f32x4(outVerts[vi].position.x, outVerts[vi].position.y, outVerts[vi].position.z, 0.0f);
         st.carvedMeshIndices.resize(outTris.size() * 3u);
         for(usize ti = 0u; ti < outTris.size(); ++ti){
-            in CsgDeformTriangle tri = outTris[ti];
+            const CsgDeformTriangle tri = outTris[ti];
             st.carvedMeshIndices[ti * 3u + 0u] = tri.indices[0u];
             st.carvedMeshIndices[ti * 3u + 1u] = tri.indices[1u];
             st.carvedMeshIndices[ti * 3u + 2u] = tri.indices[2u];
@@ -395,14 +395,14 @@ b8 RebuildSingleColliderEntryCsg(
 }
 
 b8 RebuildSingleEntityCsgCollider(
-    in EntityID entity,
-    in Optional<mut AssetManager> assetManager,
-    in EcsScopedEntityNames scopedNames,
-    in CsgShapeRegistry csgRegistry,
-    in Span<EcsGatheredCsgCutter> gatheredCutters,
-    in u64 globalCutterSig,
-    in b8 hasAnyPhysicsParents,
-    in b8 forceRebuild,
+    const EntityID entity,
+    const Optional<mut AssetManager> assetManager,
+    const EcsScopedEntityNames scopedNames,
+    const CsgShapeRegistry csgRegistry,
+    const Span<EcsGatheredCsgCutter> gatheredCutters,
+    const u64 globalCutterSig,
+    const b8 hasAnyPhysicsParents,
+    const b8 forceRebuild,
     mut EcsPhysicsAssetCache assetCache,
     mut World world,
     mut ColliderComponent col,
@@ -440,7 +440,7 @@ b8 RebuildSingleEntityCsgCollider(
         worldPose = ResolveEntityWorldPoseMemoized(entity, world, scratch.writeBackPoseCache);
     }
     else if(world.hasComponent<TransformComponent>(entity)){
-        in TransformComponent xf = world.getComponent<TransformComponent>(entity);
+        const TransformComponent xf = world.getComponent<TransformComponent>(entity);
         worldPose.transform = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
         worldPose.scale = xf.scale;
     }
@@ -523,9 +523,9 @@ b8 RebuildSingleEntityCsgCollider(
 }
 
 void SyncEcsCsgColliderDeforms(
-    in Optional<mut AssetManager> assetManager,
-    in EcsScopedEntityNames scopedNames,
-    in b8 hasAnyPhysicsParents,
+    const Optional<mut AssetManager> assetManager,
+    const EcsScopedEntityNames scopedNames,
+    const b8 hasAnyPhysicsParents,
     mut EcsPhysicsAssetCache assetCache,
     mut CsgShapeRegistry csgRegistry,
     mut World world,
@@ -533,13 +533,13 @@ void SyncEcsCsgColliderDeforms(
 ){
     if(!scratch.csgColliderStates.empty()){
         scratch.csgEraseScratch.clear();
-        for(in auto kv : scratch.csgColliderStates){
+        for(const auto kv : scratch.csgColliderStates){
             const EntityID ent = kv.first;
             if(!ent.valid() || !world.alive(ent) || !world.hasComponent<ColliderComponent>(ent)){
                 scratch.csgEraseScratch.push_back(ent);
                 continue;
             }
-            in ColliderComponent colRef = world.getComponent<ColliderComponent>(ent);
+            const ColliderComponent colRef = world.getComponent<ColliderComponent>(ent);
             if(!EcsColliderHasAnyCsgSync(colRef)){
                 if(EcsCsgEntityHasAnyCarvedGeometry(kv.second)){
                     const Optional<mut ColliderComponent> colOpt = world.borrowComponent<ColliderComponent>(ent);
@@ -564,10 +564,10 @@ void SyncEcsCsgColliderDeforms(
     u64 globalCutterSig = 0u;
 
     colView.each(
-        lambda[in assetManager, in scopedNames, in hasAnyPhysicsParents, mut cuttersGathered, mut globalCutterSig, mut assetCache, mut csgRegistry, mut world, mut scratch](
-            in EntityID entity,
+        lambda[const assetManager, const scopedNames, const hasAnyPhysicsParents, mut cuttersGathered, mut globalCutterSig, mut assetCache, mut csgRegistry, mut world, mut scratch](
+            const EntityID entity,
             mut ColliderComponent col,
-            in TransformComponent xf
+            const TransformComponent xf
         ) -> void{
             if(!EcsColliderHasAnyCsgSync(col))
                 return;

@@ -16,7 +16,7 @@ class CsgWorkRect{
         this.maxY = 0;
     }
 
-    public CsgWorkRect(in i32 inMinX, in i32 inMaxX, in i32 inMinY, in i32 inMaxY){
+    public CsgWorkRect(const i32 inMinX, const i32 inMaxX, const i32 inMinY, const i32 inMaxY){
         this.minX = inMinX;
         this.maxX = inMaxX;
         this.minY = inMinY;
@@ -62,7 +62,7 @@ class CsgFrameWorkRegion{
         this.fullFrame = true;
     }
 
-    public void expandClamped(in i32 rectMinX, in i32 rectMaxX, in i32 rectMinY, in i32 rectMaxY, in u32 frameWidth, in u32 frameHeight){
+    public void expandClamped(const i32 rectMinX, const i32 rectMaxX, const i32 rectMinY, const i32 rectMaxY, const u32 frameWidth, const u32 frameHeight){
         if(this.fullFrame || frameWidth == 0u || frameHeight == 0u)
             return;
 
@@ -81,7 +81,7 @@ class CsgFrameWorkRegion{
         this.maxY = Max(this.maxY, cast<u32>(clampedMaxY));
     }
 
-    public void expandWorldBounds(in MatrixSingle worldToClip, in VectorSingle minBounds, in VectorSingle maxBounds, in u32 frameWidth, in u32 frameHeight){
+    public void expandWorldBounds(const MatrixSingle worldToClip, const VectorSingle minBounds, const VectorSingle maxBounds, const u32 frameWidth, const u32 frameHeight){
         if(
             frameWidth == 0u || frameHeight == 0u
             || !IsFinite(minBounds.xyz)
@@ -142,7 +142,7 @@ class CsgFrameWorkRegion{
         this.expandClamped(paddedMinX, paddedMaxX, paddedMinY, paddedMaxY, frameWidth, frameHeight);
     }
 
-    public CsgWorkRect resolveRect(in u32 frameWidth, in u32 frameHeight)const{
+    public CsgWorkRect resolveRect(const u32 frameWidth, const u32 frameHeight)const{
         if(!this.bounded())
             return CsgWorkRect(0, cast<i32>(frameWidth), 0, cast<i32>(frameHeight));
 

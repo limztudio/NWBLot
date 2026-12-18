@@ -20,7 +20,7 @@ const i32 s_PipelineExitSuccess = 0;
 const i32 s_PipelineExitFailure = 1;
 const i32 s_PipelineExitFatal = -1;
 
-String ResolveEffectivePipelineConfiguration(in StringView configuration){
+String ResolveEffectivePipelineConfiguration(const StringView configuration){
     const String canonical = BuildCanonicalSafeCacheName(configuration);
     if(canonical.empty())
         return String(s_DefaultPipelineConfig);
@@ -49,7 +49,7 @@ class PipelineOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidPipelineText(in StringView text){
+b8 ValidPipelineText(const StringView text){
     if(!text.empty() && !IsSingleLinePathText(text)){
         error("Pipeline: paths must not contain nulls or newlines");
         return false;
@@ -57,8 +57,8 @@ b8 ValidPipelineText(in StringView text){
     return true;
 }
 
-b8 ValidPipelineInputs(in Vector<String> values){
-    for(in String text : values){
+b8 ValidPipelineInputs(const Vector<String> values){
+    for(const String text : values){
         if(text.empty() || !ValidPipelineText(text)){
             error("Pipeline: input path must not be empty");
             return false;
@@ -67,7 +67,7 @@ b8 ValidPipelineInputs(in Vector<String> values){
     return true;
 }
 
-Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineTool tool, mut PipelineOptions options){
+Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const PipelineTool tool, mut PipelineOptions options){
     String inputList;
     Vector<String> shaderLists;
     String configuration;
@@ -131,14 +131,14 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
     if(!inputList.empty() && (!ValidPipelineText(inputList) || !ReadAssetInputPaths(options.inputs, Path(inputList), tool == PipelineTool::AssetGatherer)))
         return Optional<i32>(s_PipelineExitFailure);
-    for(in String listPath : shaderLists){
+    for(const String listPath : shaderLists){
         if(!ReadAssetInputPaths(options.shaderSources, Path(listPath), false))
             return Optional<i32>(s_PipelineExitFailure);
     }
     return Optional<i32>();
 }
 
-i32 RunPipelineTool<Runner>(in ConsoleArguments arguments, in PipelineTool tool, in Runner run){
+i32 RunPipelineTool<Runner>(const ConsoleArguments arguments, const PipelineTool tool, const Runner run){
     PipelineOptions options;
     const auto status = ParsePipelineOptions(arguments, tool, options);
     if(status.has_value())

@@ -16,10 +16,10 @@
 
 class OpaqueCsgReceiverComputeEmulationGraphTaskPayload{
     public mut RendererMaterialSystem materialSystem;
-    public in DeferredFrameTargets targets;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
+    public const DeferredFrameTargets targets;
+    public const GraphicsPrefixTimingTicket timingTicket;
+    public const b8 meshViewSetupReady;
+    public const b8 sceneShadingSetupReady;
     public MeshFrameBindingSnapshot frameBindings;
     public CsgGraphResourceSnapshot csgResources;
     public OpaqueCsgReceiverComputeEmulationGraphPlan plan;
@@ -30,10 +30,10 @@ class OpaqueCsgReceiverComputeEmulationGraphTaskPayload{
 
     public OpaqueCsgReceiverComputeEmulationGraphTaskPayload(
         mut RendererMaterialSystem materials,
-        in DeferredFrameTargets targets,
-        in GraphicsPrefixTimingTicket ticket,
-        in b8 meshReady,
-        in b8 shadingReady
+        const DeferredFrameTargets targets,
+        const GraphicsPrefixTimingTicket ticket,
+        const b8 meshReady,
+        const b8 shadingReady
     ){
         this.materialSystem = materials;
         this.targets = targets;
@@ -49,10 +49,10 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
     public mut GraphicsRuntime graphics;
     public mut Optional<GpuTimingMeasure> opaqueCsgTiming;
     public mut RendererMaterialSystem materialSystem;
-    public in DeferredFrameTargets targets;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
+    public const DeferredFrameTargets targets;
+    public const GraphicsPrefixTimingTicket timingTicket;
+    public const b8 meshViewSetupReady;
+    public const b8 sceneShadingSetupReady;
     public MeshFrameBindingSnapshot frameBindings;
     public CsgGraphResourceSnapshot csgResources;
     public OpaqueCsgIntervalSampleComputeEmulationGraphPlan plan;
@@ -62,10 +62,10 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
     public b8 csgFrameBuffersUploaded = false;
 
     public OpaqueCsgIntervalSampleComputeEmulationGraphTask(
-        in DeferredFrameTargets targets,
-        in GraphicsPrefixTimingTicket ticket,
-        in b8 meshReady,
-        in b8 shadingReady,
+        const DeferredFrameTargets targets,
+        const GraphicsPrefixTimingTicket ticket,
+        const b8 meshReady,
+        const b8 shadingReady,
         mut GraphicsRuntime graphics,
         mut RendererMaterialSystem materials,
         mut Optional<GpuTimingMeasure> timing

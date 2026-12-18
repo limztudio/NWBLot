@@ -3,25 +3,25 @@
 
 
 [cpp_name("::NWB::Core::Assets::ReadVectorPayload")]
-extern b8 ReadVectorPayload(in auto a0, in isize a1, in StringView a2, in StringView a3, mut usize a4, mut auto a5);
+extern b8 ReadVectorPayload(const auto a0, const isize a1, const StringView a2, const StringView a3, mut usize a4, mut auto a5);
 
 [cpp_name("::NWB::Core::Assets::ReadMagicHeaderPayload")]
-extern Expected<T> ReadMagicHeaderPayload<T>(in auto a0, in isize a1, in StringView a2, in StringView a3, mut usize a4);
+extern Expected<T> ReadMagicHeaderPayload<T>(const auto a0, const isize a1, const StringView a2, const StringView a3, mut usize a4);
 
 [cpp_name("::NWB::Core::Assets::ReadMagicVersionHeaderPayload")]
-extern Expected<T> ReadMagicVersionHeaderPayload<T>(in auto a0, in isize a1, in isize a2, in StringView a3, in StringView a4, mut usize a5);
+extern Expected<T> ReadMagicVersionHeaderPayload<T>(const auto a0, const isize a1, const isize a2, const StringView a3, const StringView a4, mut usize a5);
 
 [cpp_name("::NWB::Core::Assets::ReadExactPodPayload")]
-extern Expected<T> ReadExactPodPayload<T>(in auto a0, in StringView a1);
+extern Expected<T> ReadExactPodPayload<T>(const auto a0, const StringView a1);
 
 [cpp_name("::NWB::Core::Assets::AppendFixedPodPayload")]
-extern b8 AppendFixedPodPayload(in auto a0, mut auto a1);
+extern b8 AppendFixedPodPayload(const auto a0, mut auto a1);
 
 [cpp_name("::NWB::Core::Assets::AppendVectorPayload")]
-extern b8 AppendVectorPayload(in auto a0, in StringView a1, in StringView a2, mut auto a3);
+extern b8 AppendVectorPayload(const auto a0, const StringView a1, const StringView a2, mut auto a3);
 
 [cpp_name("::NWB::Core::Assets::ReadCompletePayload")]
-extern b8 ReadCompletePayload(in auto a0, in isize a1, in StringView a2);
+extern b8 ReadCompletePayload(const auto a0, const isize a1, const StringView a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

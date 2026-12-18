@@ -14,25 +14,25 @@ class ContextScrollOwnerEntry{
     public PopupToken popup;
 }
 
-b8 LessWindowPressSequence(in WindowPressRecord lhs, in WindowPressRecord rhs){
+b8 LessWindowPressSequence(const WindowPressRecord lhs, const WindowPressRecord rhs){
     return lhs.sequence < rhs.sequence;
 }
 
 b8 TryAppendAdmittedContextTarget(
-    in WidgetId targetId,
-    in u64 declarationGeneration,
-    in b8 setOwner,
-    in WidgetId ownerId,
-    in u64 ownerDeclarationGeneration,
-    in WidgetRoot root,
-    in PopupToken currentPopup,
-    in u32 popupLayer,
-    in u32 windowZOrder,
-    in WidgetId windowId,
-    in u64 windowDeclarationGeneration,
-    in WidgetId scrollOwnerId,
-    in u64 scrollOwnerDeclarationGeneration,
-    in HitTarget target,
+    const WidgetId targetId,
+    const u64 declarationGeneration,
+    const b8 setOwner,
+    const WidgetId ownerId,
+    const u64 ownerDeclarationGeneration,
+    const WidgetRoot root,
+    const PopupToken currentPopup,
+    const u32 popupLayer,
+    const u32 windowZOrder,
+    const WidgetId windowId,
+    const u64 windowDeclarationGeneration,
+    const WidgetId scrollOwnerId,
+    const u64 scrollOwnerDeclarationGeneration,
+    const HitTarget target,
     mut Vector<HitTarget> targets,
     mut Vector<WidgetRoot> targetRoots
 ){
@@ -72,15 +72,15 @@ b8 TryAppendAdmittedContextTarget(
 }
 
 b8 TryAppendContextTarget(
-    in WidgetState state,
-    in PopupToken currentPopup,
-    in u32 popupLayer,
-    in u32 windowZOrder,
-    in WidgetId windowId,
-    in u64 windowDeclarationGeneration,
-    in WidgetId scrollOwnerId,
-    in u64 scrollOwnerDeclarationGeneration,
-    in HitTarget target,
+    const WidgetState state,
+    const PopupToken currentPopup,
+    const u32 popupLayer,
+    const u32 windowZOrder,
+    const WidgetId windowId,
+    const u64 windowDeclarationGeneration,
+    const WidgetId scrollOwnerId,
+    const u64 scrollOwnerDeclarationGeneration,
+    const HitTarget target,
     mut Vector<HitTarget> targets,
     mut Vector<WidgetRoot> targetRoots
 ){
@@ -105,16 +105,16 @@ b8 TryAppendContextTarget(
 }
 
 b8 TryAppendContextPartTarget(
-    in WidgetState owner,
-    in WidgetId part,
-    in PopupToken currentPopup,
-    in u32 popupLayer,
-    in u32 windowZOrder,
-    in WidgetId windowId,
-    in u64 windowDeclarationGeneration,
-    in WidgetId scrollOwnerId,
-    in u64 scrollOwnerDeclarationGeneration,
-    in HitTarget target,
+    const WidgetState owner,
+    const WidgetId part,
+    const PopupToken currentPopup,
+    const u32 popupLayer,
+    const u32 windowZOrder,
+    const WidgetId windowId,
+    const u64 windowDeclarationGeneration,
+    const WidgetId scrollOwnerId,
+    const u64 scrollOwnerDeclarationGeneration,
+    const HitTarget target,
     mut Vector<HitTarget> targets,
     mut Vector<WidgetRoot> targetRoots
 ){
@@ -141,18 +141,18 @@ b8 TryAppendContextPartTarget(
 }
 
 void ExtractContextCommitPopups(
-    in Span<ContextOwnedPopup> popups,
+    const Span<ContextOwnedPopup> popups,
     mut Vector<PopupScope> commitPopups
 ){
     commitPopups.clear();
-    for(in ContextOwnedPopup owned : popups)
+    for(const ContextOwnedPopup owned : popups)
         commitPopups.push_back(owned.scope);
 }
 
 b8 TryBeginContextFrame(
-    in u64 generation,
-    in u64 focusLossGeneration,
-    in u64 readyGeneration,
+    const u64 generation,
+    const u64 focusLossGeneration,
+    const u64 readyGeneration,
     mut u64 inOutLastFrameGeneration,
     mut u64 inOutFrameGeneration,
     mut u64 outFocusLossGeneration,
@@ -184,10 +184,10 @@ b8 TryBeginContextFrame(
 }
 
 b8 TryBeginContextRoot(
-    in b8 failed,
-    in u64 frameGeneration,
-    in b8 rootActive,
-    in WidgetRoot root,
+    const b8 failed,
+    const u64 frameGeneration,
+    const b8 rootActive,
+    const WidgetRoot root,
     mut WidgetRoot outRoot,
     mut b8 outRootActive,
     mut Vector<WidgetId> scopes
@@ -206,9 +206,9 @@ b8 TryBeginContextRoot(
 }
 
 b8 TryEndContextRoot(
-    in b8 failed,
-    in usize popupDepth,
-    in PopupToken currentPopup,
+    const b8 failed,
+    const usize popupDepth,
+    const PopupToken currentPopup,
     mut b8 inOutRootActive,
     mut Vector<WidgetId> scopes
 ){
@@ -219,9 +219,9 @@ b8 TryEndContextRoot(
 }
 
 b8 TryPushContextScope(
-    in b8 failed,
-    in b8 rootActive,
-    in StringView stableKey,
+    const b8 failed,
+    const b8 rootActive,
+    const StringView stableKey,
     mut Vector<WidgetId> scopes
 ){
     if(failed || !rootActive || scopes.size() >= s_ContextMaxScopeDepth || scopes.size() == 0u)
@@ -234,8 +234,8 @@ b8 TryPushContextScope(
 }
 
 b8 TryPopContextScope(
-    in b8 failed,
-    in b8 rootActive,
+    const b8 failed,
+    const b8 rootActive,
     mut Vector<WidgetId> scopes
 ){
     if(!rootActive || scopes.size() <= 1u)
@@ -245,11 +245,11 @@ b8 TryPopContextScope(
 }
 
 b8 CanFinishContextFrame(
-    in b8 failed,
-    in u64 frameGeneration,
-    in b8 rootActive,
-    in usize popupDepth,
-    in PopupToken currentPopup
+    const b8 failed,
+    const u64 frameGeneration,
+    const b8 rootActive,
+    const usize popupDepth,
+    const PopupToken currentPopup
 ){
     return !failed && frameGeneration != 0u && !rootActive && popupDepth == 0u && !currentPopup.valid();
 }
@@ -276,7 +276,7 @@ void ResetContextPopupAndTargetState(
 }
 
 b8 TryClaimSmallContextState(
-    in ContextStateClaim claim,
+    const ContextStateClaim claim,
     mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims,
     mut usize inOutStateClaimCount
 ){
@@ -290,8 +290,8 @@ b8 TryClaimSmallContextState(
 }
 
 b8 TryClaimContextState(
-    in WidgetKind kind,
-    in u64 instanceGeneration,
+    const WidgetKind kind,
+    const u64 instanceGeneration,
     mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims,
     mut HashSet<ContextStateClaim> inOutStateClaims,
     mut usize inOutStateClaimCount
@@ -318,7 +318,7 @@ b8 TryClaimContextState(
 }
 
 void PrepareRetainedContextRoots(
-    in Span<WidgetRoot> roots,
+    const Span<WidgetRoot> roots,
     mut HashSet<WidgetRoot> inOutRetainedRoots,
     mut usize inOutRetainedRootCapacity
 ){
@@ -327,12 +327,12 @@ void PrepareRetainedContextRoots(
         inOutRetainedRoots.reserve(roots.size());
         inOutRetainedRootCapacity = roots.size();
     }
-    for(in WidgetRoot root : roots)
+    for(const WidgetRoot root : roots)
         inOutRetainedRoots.insert(root);
 }
 
 void PruneUnretainedContextTargetsAndPopups(
-    in HashSet<WidgetRoot> retainedRoots,
+    const HashSet<WidgetRoot> retainedRoots,
     mut Vector<HitTarget> inOutTargets,
     mut Vector<WidgetRoot> inOutTargetRoots,
     mut Vector<ContextOwnedPopup> inOutPopups

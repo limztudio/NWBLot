@@ -17,27 +17,27 @@ class MenuTestSource : IListDataSource{
     public u64 instanceGeneration()const override{ return this.m_generation; }
     public u64 revision()const override{ return this.m_revision; }
     public u64 rowCount()const override{ return 3u; }
-    public u64 key(in u64 index)const override{ return this.m_baseKey + index; }
-    public Expected<u64> indexOf(in u64 value)const override{
+    public u64 key(const u64 index)const override{ return this.m_baseKey + index; }
+    public Expected<u64> indexOf(const u64 value)const override{
         if(value >= this.m_baseKey && value < this.m_baseKey + 3u)
             return value - this.m_baseKey;
         return MakeUnexpected(Failure());
     }
-    public Expected<u64> findEnabled(in u64 start, in b8 backwards)const override{
+    public Expected<u64> findEnabled(const u64 start, const b8 backwards)const override{
         if(start < 3u)
             return start;
         if(backwards)
             return 2u;
         return 0u;
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         if(index == 0u)
             return "First";
         if(index == 1u)
             return "Second";
         return "Third";
     }
-    public b8 enabled(in u64 index)const override{ return index != 2u; }
+    public b8 enabled(const u64 index)const override{ return index != 2u; }
 }
 
 class ChromeModalDialogTests : WidgetFixture{
@@ -45,7 +45,7 @@ class ChromeModalDialogTests : WidgetFixture{
     public u32 m_bgClicks = 0u;
     public u32 m_okClicks = 0u;
 
-    public b8 renderFrame(in u64 generation, in DialogOptions options){
+    public b8 renderFrame(const u64 generation, const DialogOptions options){
         if(!this.begin(generation))
             return false;
         if(!this.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 240.0f))){
@@ -109,13 +109,13 @@ class ChromeMenuBarTests : WidgetFixture{
         MenuBarMenu fileMenu;
         fileMenu.key = 1u;
         fileMenu.label = "File";
-        fileMenu.items = Optional<in IListDataSource>(this.m_fileSource);
+        fileMenu.items = Optional<const IListDataSource>(this.m_fileSource);
         outMenus.push_back(fileMenu);
 
         MenuBarMenu editMenu;
         editMenu.key = 2u;
         editMenu.label = "Edit";
-        editMenu.items = Optional<in IListDataSource>(this.m_editSource);
+        editMenu.items = Optional<const IListDataSource>(this.m_editSource);
         outMenus.push_back(editMenu);
 
         MenuBarMenu helpMenu;
@@ -130,7 +130,7 @@ class ChromeMenuBarTests : WidgetFixture{
         outMenus.push_back(disabledMenu);
     }
 
-    public b8 renderBar(in u64 generation, in Span<MenuBarMenu> menus, in MenuBarOptions options){
+    public b8 renderBar(const u64 generation, const Span<MenuBarMenu> menus, const MenuBarOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 460.0f, 280.0f)))
             return false;
         this.m_result = this.m_builder.menuBar("mbar", menus, options, this.m_state);
@@ -141,11 +141,11 @@ class ChromeMenuBarTests : WidgetFixture{
         return this.id("mbar", "panel");
     }
 
-    public Point menuItemCenter(in u64 key){
+    public Point menuItemCenter(const u64 key){
         return this.partCenter(this.menuBarId(), s_WidgetPartMenuItem, key);
     }
 
-    public Point dropdownRowCenter(in u64 key){
+    public Point dropdownRowCenter(const u64 key){
         const auto listId = TryMakeWidgetId(this.menuBarId(), s_WidgetPartRows);
         EXPECT_TRUE(listId.has_value());
         if(!listId.has_value())
@@ -158,7 +158,7 @@ class ChromeToolbarStatusTests : WidgetFixture{
     public b8 m_bold = false;
     public u32 m_saveClicks = 0u;
 
-    public b8 renderFrame(in u64 generation){
+    public b8 renderFrame(const u64 generation){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 400.0f, 260.0f)))
             return false;
 
@@ -210,7 +210,7 @@ class ChromeToolbarStatusTests : WidgetFixture{
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
-    public Point widgetCenter(in StringView key, in StringView toolbarKey){
+    public Point widgetCenter(const StringView key, const StringView toolbarKey){
         const WidgetId barId = this.id(toolbarKey, "panel");
         const auto tgt = this.tryTarget(RequireUiWidgetId(barId, key));
         EXPECT_TRUE(tgt.has_value());
@@ -224,7 +224,7 @@ class ChromeToastTests : WidgetFixture{
     public ToastState m_state;
     public ToastResult m_result;
 
-    public b8 renderToasts(in u64 generation, in f32 deltaSeconds, in ToastOptions options){
+    public b8 renderToasts(const u64 generation, const f32 deltaSeconds, const ToastOptions options){
         this.m_builder.setDeltaSeconds(deltaSeconds);
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 200.0f, 200.0f)))
             return false;
@@ -236,7 +236,7 @@ class ChromeToastTests : WidgetFixture{
         return this.id("toasts", "panel");
     }
 
-    public Point closeCenter(in u64 toastId){
+    public Point closeCenter(const u64 toastId){
         return this.partCenter(this.toastWidgetId(), s_WidgetPartToastClose, toastId);
     }
 }
@@ -245,7 +245,7 @@ class ChromeColorPickerTests : WidgetFixture{
     public ColorPickerState m_state;
     public ColorPickerResult m_result;
 
-    public b8 renderPicker(in u64 generation, in ColorPickerOptions options){
+    public b8 renderPicker(const u64 generation, const ColorPickerOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 300.0f, 340.0f)))
             return false;
         this.m_result = this.m_builder.colorPicker("cp", options, this.m_state);
@@ -256,14 +256,14 @@ class ChromeColorPickerTests : WidgetFixture{
         return this.id("cp", "panel");
     }
 
-    public Point partPoint(in StringView partKey, in f32 nx, in f32 ny){
+    public Point partPoint(const StringView partKey, const f32 nx, const f32 ny){
         const auto idOpt = TryMakeWidgetId(this.pickerId(), partKey);
         EXPECT_TRUE(idOpt.has_value());
         const auto tgt = this.tryTarget(idOpt.value());
         EXPECT_TRUE(tgt.has_value());
         if(!tgt.has_value())
             return Point();
-        in Rect r = tgt.value().rectangle;
+        const Rect r = tgt.value().rectangle;
         return Point(r.x + r.width * nx, r.y + r.height * ny);
     }
 }

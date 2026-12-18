@@ -23,7 +23,7 @@ class CsgFrameGpuData{
         return !this.receiverRanges.empty() && !this.cutters.empty();
     }
 
-    public void reserve(in usize receiverCapacity, in usize cutterCapacity){
+    public void reserve(const usize receiverCapacity, const usize cutterCapacity){
         this.receiverRanges.reserve(receiverCapacity);
         this.cutters.reserve(cutterCapacity);
     }
@@ -38,13 +38,13 @@ class CsgFrameGpuDataView{
         this.workRegion = CsgFrameWorkRegion();
     }
 
-    public CsgFrameGpuDataView(in Span<NwbCsgReceiverRange> inReceiverRanges, in Span<NwbCsgCutter> inCutters, in CsgFrameWorkRegion inWorkRegion){
+    public CsgFrameGpuDataView(const Span<NwbCsgReceiverRange> inReceiverRanges, const Span<NwbCsgCutter> inCutters, const CsgFrameWorkRegion inWorkRegion){
         this.receiverRanges = inReceiverRanges;
         this.cutters = inCutters;
         this.workRegion = inWorkRegion;
     }
 
-    public CsgFrameGpuDataView(in CsgFrameGpuData frameData){
+    public CsgFrameGpuDataView(const CsgFrameGpuData frameData){
         this.receiverRanges = frameData.receiverRanges;
         this.cutters = frameData.cutters;
         this.workRegion = frameData.workRegion;
@@ -76,7 +76,7 @@ static_assert(is_trivially_copyable<NwbCsgCutter>(), "NwbCsgCutter must stay GPU
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect ToCoreRect(in CsgWorkRect rect){
+Rect ToCoreRect(const CsgWorkRect rect){
     return Rect(rect.minX, rect.maxX, rect.minY, rect.maxY);
 }
 

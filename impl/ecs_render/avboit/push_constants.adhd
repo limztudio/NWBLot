@@ -26,43 +26,43 @@ class NwbAvboitDrawPushConstants{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbAvboitPushFullWidth(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushFullWidth(const NwbAvboitPushHeader push){
     return push.nwbAvboitFrame[s_ShaderAvboitPushFrameFullWidth];
 }
 
-u32 NwbAvboitPushFullHeight(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushFullHeight(const NwbAvboitPushHeader push){
     return push.nwbAvboitFrame[s_ShaderAvboitPushFrameFullHeight];
 }
 
-u32 NwbAvboitPushLowWidth(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushLowWidth(const NwbAvboitPushHeader push){
     return push.nwbAvboitFrame[s_ShaderAvboitPushFrameLowWidth];
 }
 
-u32 NwbAvboitPushLowHeight(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushLowHeight(const NwbAvboitPushHeader push){
     return push.nwbAvboitFrame[s_ShaderAvboitPushFrameLowHeight];
 }
 
-u32 NwbAvboitPushVirtualSliceCount(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushVirtualSliceCount(const NwbAvboitPushHeader push){
     return push.nwbAvboitVolume[s_ShaderAvboitPushVolumeVirtualSliceCount];
 }
 
-u32 NwbAvboitPushPhysicalSliceCount(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushPhysicalSliceCount(const NwbAvboitPushHeader push){
     return push.nwbAvboitVolume[s_ShaderAvboitPushVolumePhysicalSliceCount];
 }
 
-u32 NwbAvboitPushExtinctionWordCount(in NwbAvboitPushHeader push){
+u32 NwbAvboitPushExtinctionWordCount(const NwbAvboitPushHeader push){
     return push.nwbAvboitVolume[s_ShaderAvboitPushVolumeExtinctionWordCount];
 }
 
-f32 NwbAvboitPushExtinctionFixedScale(in NwbAvboitPushHeader push){
+f32 NwbAvboitPushExtinctionFixedScale(const NwbAvboitPushHeader push){
     return Max(push.nwbAvboitParams[s_ShaderAvboitPushParamsExtinctionFixedScale], 1.0f);
 }
 
-b8 NwbAvboitPushRefractionEnabled(in NwbAvboitPushHeader push){
+b8 NwbAvboitPushRefractionEnabled(const NwbAvboitPushHeader push){
     return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode] == s_ShaderAvboitRefractionAccumulate;
 }
 
-GpuConstant<DeferredBindlessResourceSlots> NwbAvboitPushDeferredSlotsDescriptor(in NwbAvboitPushHeader push){
+GpuConstant<DeferredBindlessResourceSlots> NwbAvboitPushDeferredSlotsDescriptor(const NwbAvboitPushHeader push){
     return GpuConstant<DeferredBindlessResourceSlots>(push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotDeferredBindlessResources]);
 }
 

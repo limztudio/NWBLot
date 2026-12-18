@@ -23,16 +23,16 @@ const f32 s_CombinedShadowWaveletLog2E = 1.4426950408889634f;
 
 
 class ShadowResolveWaveletCombinedPipeline{
-    private VectorHalf combinedShadowWaveletGeometry(in GpuTexture2D<f32x4> geometry, in i32x2u texel)const{
+    private VectorHalf combinedShadowWaveletGeometry(const GpuTexture2D<f32x4> geometry, const i32x2u texel)const{
         const VectorSingle sampled = VectorSingle(geometry.loadUniform(i32x3u(texel.x, texel.y, 0)));
         return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
     }
 
     private VectorHalf combinedShadowWaveletVisibility(
-        in GpuTexture2DArray<f32x4> opaqueInputColor,
-        in GpuTexture2DArray<f32x4> inputColor,
-        in i32x2u texel,
-        in u32 slot
+        const GpuTexture2DArray<f32x4> opaqueInputColor,
+        const GpuTexture2DArray<f32x4> inputColor,
+        const i32x2u texel,
+        const u32 slot
     )const{
         const f16 opaque = cast<f16>(opaqueInputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)).x);
         const VectorSingle rgbSample = VectorSingle(inputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
@@ -42,10 +42,10 @@ class ShadowResolveWaveletCombinedPipeline{
     private void combinedShadowWaveletStore(
         mut GpuRWTexture2DArray<f32x4> opaqueOut,
         mut GpuRWTexture2DArray<f32x4> rgbOut,
-        in u32x2u pixel,
-        in u32 slot,
-        in f16 opaque,
-        in VectorHalf rgb
+        const u32x2u pixel,
+        const u32 slot,
+        const f16 opaque,
+        const VectorHalf rgb
     )const{
         const f32 opaqueF = cast<f32>(opaque);
         opaqueOut.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(opaqueF, opaqueF, opaqueF, 1.0f));
@@ -54,12 +54,12 @@ class ShadowResolveWaveletCombinedPipeline{
 
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> geometry,
-        in GpuTexture2DArray<f32x4> opaqueInputColor,
-        in GpuTexture2DArray<f32x4> inputColor,
-        in GpuTexture2DArray<f32x4> opaqueMoments,
-        in GpuTexture2DArray<f32x4> moments,
-        in NwbShadowCombinedWaveletParams params,
+        const GpuTexture2D<f32x4> geometry,
+        const GpuTexture2DArray<f32x4> opaqueInputColor,
+        const GpuTexture2DArray<f32x4> inputColor,
+        const GpuTexture2DArray<f32x4> opaqueMoments,
+        const GpuTexture2DArray<f32x4> moments,
+        const NwbShadowCombinedWaveletParams params,
         mut GpuRWTexture2DArray<f32x4> opaqueOutputStorage,
         mut GpuRWTexture2DArray<f32x4> outputStorage
     ){

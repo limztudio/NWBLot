@@ -15,7 +15,7 @@ extern class EmptyFallbackBinarySource : IAssetBinarySource{
 };
 
 [cpp_header("<tests/integration/assets_graphics/shader_hot_reload_test_bridge.h>"), cpp_name("::NWB::Tests::AssetsGraphics::ContainsByteSubsequence")]
-extern b8 ContainsByteSubsequence(in Span<u8> haystack, in StringView needle);
+extern b8 ContainsByteSubsequence(const Span<u8> haystack, const StringView needle);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -97,7 +97,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
 
     Vector<u8> validBytesV1;
     validBytesV1.reserve(assetBinary.size());
-    for(in u8 b : assetBinary)
+    for(const u8 b : assetBinary)
         validBytesV1.push_back(b);
     EXPECT_EQ(logger.errorCount(), 0u);
 
@@ -164,9 +164,9 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     const GraphicsTestPath outFirst = JoinGraphicsPath(workDir, "cook_out_first.spv");
     const GraphicsTestPath outSecond = JoinGraphicsPath(workDir, "cook_out_second.spv");
 
-    const StringView colocatedV1 = "f32 HostOnlyHelper(in f32 x){ return x * 2.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
-    const StringView colocatedCpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
-    const StringView colocatedGpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 2048u) return;\n    }\n}\n";
+    const StringView colocatedV1 = "f32 HostOnlyHelper(const f32 x){ return x * 2.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedCpuEdit = "f32 HostOnlyHelper(const f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedGpuEdit = "f32 HostOnlyHelper(const f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 2048u) return;\n    }\n}\n";
 
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedV1));
 
@@ -274,8 +274,8 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
     const GraphicsTestPath pixelAuthoringPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_material_ps_authoring.adhd");
     const GraphicsTestPath manifestPath = JoinGraphicsPath(cookCase.root, StringView(s_ShaderCompositionManifestFileName));
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(ifacePath, "interface INwbHotDispatchTest{\n    f32 eval(in f32 x)const;\n}\ninterface INwbHotSurfaceTest{\n    f32x4 shade()const;\n}\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(in f32 x)const override{ return x + 1.0f; }\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(ifacePath, "interface INwbHotDispatchTest{\n    f32 eval(const f32 x)const;\n}\ninterface INwbHotSurfaceTest{\n    f32x4 shade()const;\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(const f32 x)const override{ return x + 1.0f; }\n}\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(surfaceImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotSurfaceImpl : INwbHotSurfaceTest{\n    public f32x4 shade()const override{ return f32x4(0.25f, 0.5f, 0.75f, 1.0f); }\n}\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderPath, "#include \"hot_composition_iface.adhd\"\n[gpu_kernel(1, 1, 1)]\nvoid main(){\n    const f32 v = GpuDispatchInterface<INwbHotDispatchTest>(0u, 0.0f).eval(cast<f32>(GpuIndex()));\n    if(v < 0.0f) return;\n}\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(pixelAuthoringPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotPsOut{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n[gpu_pipeline]\nclass NwbHotTestMaterialPipeline<TSurface : INwbHotSurfaceTest>{\n    public NwbHotPsOut fragment(){\n        const TSurface surf = TSurface();\n        NwbHotPsOut outVal;\n        outVal.color = surf.shade();\n        return outVal;\n    }\n}\n"));
@@ -356,7 +356,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
     Vector<Name> reloadedIds;
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(in f32 x)const override{ return x + 4.5f; }\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(const f32 x)const override{ return x + 4.5f; }\n}\n"));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
     EXPECT_EQ(reloadedIds[0u], Name("assets/shaders/hot_dispatch_consumer_cs"));
@@ -386,11 +386,11 @@ void VerifyAssetsGraphics_ShaderHotReloaderPrunesCpuOnlyIncludedHeaders(){
     const GraphicsTestPath gpuHelperPath = JoinGraphicsPath(shadersDir, "gpu_only_helper.adhd");
     const GraphicsTestPath rootShaderPath = JoinGraphicsPath(shadersDir, "colocated_pruned.adhd");
 
-    const StringView cpuHelperV1 = "u32 CpuHelperSum(in u32 n){\n    Vector<u32> items;\n    items.push_back(n);\n    return items[0u] + 1u;\n}\n";
-    const StringView cpuHelperV2 = "u32 CpuHelperSum(in u32 n){\n    Vector<u32> items;\n    items.push_back(n);\n    items.push_back(2u);\n    return items[0u] + cast<u32>(items.size()) + 99u;\n}\n";
+    const StringView cpuHelperV1 = "u32 CpuHelperSum(const u32 n){\n    Vector<u32> items;\n    items.push_back(n);\n    return items[0u] + 1u;\n}\n";
+    const StringView cpuHelperV2 = "u32 CpuHelperSum(const u32 n){\n    Vector<u32> items;\n    items.push_back(n);\n    items.push_back(2u);\n    return items[0u] + cast<u32>(items.size()) + 99u;\n}\n";
     const StringView gpuHelperV1 = "f32 GpuHelperScale(){ return 2.0f; }\n";
     const StringView gpuHelperV2 = "f32 GpuHelperScale(){ return 4.0f; }\n";
-    const StringView rootSource = "#include \"cpu_only_helper.adhd\"\n#include \"gpu_only_helper.adhd\"\n\nu32 HostSideCall(in u32 n){ return CpuHelperSum(n); }\n\nclass PrunedHotPipe{\n    [numthreads(1, 1, 1)]\n    public void compute(mut GpuSpan<f32> outVals){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x == 0u)\n            outVals[0u] = GpuHelperScale();\n    }\n}\n";
+    const StringView rootSource = "#include \"cpu_only_helper.adhd\"\n#include \"gpu_only_helper.adhd\"\n\nu32 HostSideCall(const u32 n){ return CpuHelperSum(n); }\n\nclass PrunedHotPipe{\n    [numthreads(1, 1, 1)]\n    public void compute(mut GpuSpan<f32> outVals){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x == 0u)\n            outVals[0u] = GpuHelperScale();\n    }\n}\n";
 
     ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV1));
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV1));

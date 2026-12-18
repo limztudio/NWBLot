@@ -18,7 +18,7 @@ class OctEncodingBoundary{
     public f32x3u m_axis;
     public u32 m_packed;
 
-    public OctEncodingBoundary(in f32 x, in f32 y, in f32 z, in u32 packed){
+    public OctEncodingBoundary(const f32 x, const f32 y, const f32 z, const u32 packed){
         this.m_axis = f32x3u(x, y, z);
         this.m_packed = packed;
     }
@@ -28,7 +28,7 @@ class OctEncodingBoundary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CheckCanonicalNativePath(in PlatformStringView text, in StringView expected, mut ScratchStorage scratch){
+void CheckCanonicalNativePath(const PlatformStringView text, const StringView expected, mut ScratchStorage scratch){
     String reference;
     ConvertGraphicsNativeText(text, reference);
     CanonicalizeTextInPlace(reference);
@@ -130,7 +130,7 @@ void VerifyAssetsGraphics_MeshletOct16EncodingRetainsHalfStepAndFoldBoundaries()
     boundaries.push_back(OctEncodingBoundary(1.0f, 1.0f, negUlp23, 0xbfbfu));
     boundaries.push_back(OctEncodingBoundary(1.0f, 1.0f, posUlp23, 0xbfbfu));
 
-    for(in OctEncodingBoundary boundary : boundaries){
+    for(const OctEncodingBoundary boundary : boundaries){
         const ScopedTestTrace trace(boundary.m_packed);
         const f32 axisX = boundary.m_axis.x;
         const f32 axisY = boundary.m_axis.y;
@@ -340,7 +340,7 @@ void VerifyMetadataExtensionOwnership_RequireRetainsAlignedTypedPayloadAndReturn
         EXPECT_EQ(FindConstExtensionAddress<AlignedExtension>(metadata, name), TestValueAddress(first));
         EXPECT_EQ(FindExtensionAddress<AlignedExtension>(metadata, s_AssetFixtureNameTestsMetadataExtensionAbsent), 0u);
         const Name textName = s_MetadataExtensionText;
-        in TextExtension text = RequireExtension<TextExtension>(metadata, textName, textState);
+        const TextExtension text = RequireExtension<TextExtension>(metadata, textName, textState);
         EXPECT_EQ(FindExtensionAddress<TextExtension>(metadata, textName), TestValueAddress(text));
     }
     EXPECT_EQ(alignedState.constructions, 1u);
@@ -358,13 +358,13 @@ void VerifyMetadataExtensionOwnership_EraseClearAndGrowthDestroyEveryConcretePay
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
         const Name firstName = Name(s_FirstMetadataName);
-        in AlignedExtension first = RequireExtension<AlignedExtension>(metadata, firstName, state, false);
+        const AlignedExtension first = RequireExtension<AlignedExtension>(metadata, firstName, state, false);
         for(usize index = 0u; index < 80u; ++index){
             const String text = StringFormat("tests/metadata_extension/growth_{}", index);
             const auto name = ToName(StringView(text));
             ASSERT_TRUE(name.has_value());
             ASSERT_TRUE(name.value().has_value());
-            in AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name.value().value(), state, false);
+            const AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name.value().value(), state, false);
             EXPECT_EQ(created.identity, index + 2u);
         }
         EXPECT_EQ(FindExtensionAddress<AlignedExtension>(metadata, firstName), TestValueAddress(first));
@@ -428,12 +428,12 @@ void VerifyMetadataExtensionOwnership_RequireRefillsAnExplicitlyMovedOutOwner(){
     {
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
-        in AlignedExtension first = RequireExtension<AlignedExtension>(metadata, name, state, false);
+        const AlignedExtension first = RequireExtension<AlignedExtension>(metadata, name, state, false);
         TestValueSlot<ErasedExtension> detachedSlot;
         mut ErasedExtension detached = detachedSlot.take(ExtensionMap(metadata).at(name));
         EXPECT_EQ(ExtensionAddress(detached), TestValueAddress(first));
         EXPECT_EQ(FindExtensionAddress<AlignedExtension>(metadata, name), 0u);
-        in AlignedExtension replacement = RequireExtension<AlignedExtension>(metadata, name, state, false);
+        const AlignedExtension replacement = RequireExtension<AlignedExtension>(metadata, name, state, false);
         EXPECT_NE(TestValueAddress(replacement), TestValueAddress(first));
         EXPECT_EQ(replacement.identity, 2u);
         EXPECT_EQ(ExtensionMap(metadata).size(), 1u);
@@ -452,8 +452,8 @@ void VerifyMetadataExtensionOwnership_ConstructorUnwindReleasesStorageAndConstru
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
         const u64 baseline = arena.memoryStats().usedBytes;
-        EXPECT_TRUE(ThrowsException<ExtensionConstructionFailure>(lambda[mut metadata, in name, mut state]() -> void{
-            in AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name, state, true);
+        EXPECT_TRUE(ThrowsException<ExtensionConstructionFailure>(lambda[mut metadata, const name, mut state]() -> void{
+            const AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name, state, true);
             EXPECT_EQ(created.identity, 1u);
         }));
         EXPECT_TRUE(ExtensionMap(metadata).empty());
@@ -469,10 +469,10 @@ void VerifyMetadataExtensionOwnership_CallerUnwindDestroysPublishedExtensions(){
     const Name name = Name(s_CallerUnwindMetadataName);
     HeapStorage arena(name);
     MetadataExtensionState state;
-    EXPECT_TRUE(ThrowsException<ExtensionCallerFailure>(lambda[mut arena, in name, mut state]() -> void{
+    EXPECT_TRUE(ThrowsException<ExtensionCallerFailure>(lambda[mut arena, const name, mut state]() -> void{
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
-        in AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name, state, false);
+        const AlignedExtension created = RequireExtension<AlignedExtension>(metadata, name, state, false);
         EXPECT_EQ(created.identity, 1u);
         ThrowTestException(ExtensionCallerFailure());
     }));
@@ -489,7 +489,7 @@ void VerifyMetadataExtensionOwnership_ReentrantInsertionReturnsTheActualStoredVa
     {
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
-        in ReentrantExtension result = RequireExtension<ReentrantExtension>(metadata, name, name, true, metadata, state);
+        const ReentrantExtension result = RequireExtension<ReentrantExtension>(metadata, name, name, true, metadata, state);
         EXPECT_EQ(result.identity, 2u);
         EXPECT_EQ(result.nested, 0u);
         EXPECT_EQ(TestValueAddress(result), FindExtensionAddress<ReentrantExtension>(metadata, name));
@@ -536,7 +536,7 @@ void VerifyMetadataExtensionOwnership_ExtensionsRetireBeforeTheEntryRegistryThey
         ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(metadata.entryRegistry, scratch));
         expectedCount = metadata.entryRegistry.bucketCount();
         ASSERT_GE(expectedCount, 7u);
-        in RegistryBorrowingExtension created = RequireExtension<RegistryBorrowingExtension>(metadata, Name(s_RegistryLifetimeMetadataName), metadata.entryRegistry, observedCount);
+        const RegistryBorrowingExtension created = RequireExtension<RegistryBorrowingExtension>(metadata, Name(s_RegistryLifetimeMetadataName), metadata.entryRegistry, observedCount);
         EXPECT_EQ(TestValueAddress(created.registry), TestValueAddress(metadata.entryRegistry));
     }
     EXPECT_EQ(observedCount, expectedCount);
@@ -650,8 +650,8 @@ void VerifyMetadataRegistryPublication_ConcurrentMetadataRegistrationsKeepDistin
     {
         Vector<JoiningThread> threads;
         threads.reserve(tokens.size());
-        for(in StringView token : tokens){
-            threads.emplace_back(lambda[in token]() -> void{
+        for(const StringView token : tokens){
+            threads.emplace_back(lambda[const token]() -> void{
                 GraphicsScratchArena scratch(s_AssetCaseTestsMetadataRegistryConcurrentTokens);
                 ScratchString text = MakeScratchString(token, scratch);
                 RegisterNonStandaloneAssetType(Name(), StringView(text));
@@ -662,7 +662,7 @@ void VerifyMetadataRegistryPublication_ConcurrentMetadataRegistrationsKeepDistin
             thread.join();
     }
 
-    for(in StringView token : tokens)
+    for(const StringView token : tokens)
         EXPECT_TRUE(IsLikelyNonStandaloneFirstToken(token));
 }
 

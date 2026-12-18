@@ -8,20 +8,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputePhysicsGrain(in usize itemCount, in usize minGrain){
+usize ComputePhysicsGrain(const usize itemCount, const usize minGrain){
     const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
     const usize targetChunks = workerCount * 4u;
     return Max(minGrain, itemCount / targetChunks);
 }
 
-b8 CanShiftPhysicsOrigin(in VectorDouble delta){
+b8 CanShiftPhysicsOrigin(const VectorDouble delta){
     return IsFinite(delta)
         && (delta.x != 0.0 || delta.y != 0.0 || delta.z != 0.0)
         && IsFinite(ConvertVectorDoubleToSingle(delta).xyz)
     ;
 }
 
-f32 AabbPairMinDistanceSq(in VectorSingle minA, in VectorSingle maxA, in VectorSingle minB, in VectorSingle maxB){
+f32 AabbPairMinDistanceSq(const VectorSingle minA, const VectorSingle maxA, const VectorSingle minB, const VectorSingle maxB){
     const VectorSingle dMin = Max(minA - maxB, VectorSingle(0.0f));
     const VectorSingle dMax = Max(minB - maxA, VectorSingle(0.0f));
     const VectorSingle d = dMin + dMax;
@@ -29,12 +29,12 @@ f32 AabbPairMinDistanceSq(in VectorSingle minA, in VectorSingle maxA, in VectorS
 }
 
 void ComputeKinematicTargetVelocities(
-    in VectorSingle curPos,
-    in VectorSingle curQ,
-    in VectorSingle targetPos,
-    in VectorSingle targetQ,
-    in u32 bodyFlags,
-    in f32 invDt,
+    const VectorSingle curPos,
+    const VectorSingle curQ,
+    const VectorSingle targetPos,
+    const VectorSingle targetQ,
+    const u32 bodyFlags,
+    const f32 invDt,
     mut VectorSingle outLinVel,
     mut VectorSingle outAngVel
 ){
@@ -53,12 +53,12 @@ void ComputeKinematicTargetVelocities(
 }
 
 Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
-    in PlaneShape plA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in PlaneShape plB,
-    in VectorSingle posB,
-    in VectorSingle rotB
+    const PlaneShape plA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const PlaneShape plB,
+    const VectorSingle posB,
+    const VectorSingle rotB
 ){
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle nA = SafeNormalizeVec3(Vector3Rotate(plA.normal(), rotA), up);
@@ -105,13 +105,13 @@ Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
 }
 
 Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
-    in PlaneShape pl,
-    in VectorSingle posPlane,
-    in VectorSingle rotPlane,
-    in MeshShape mesh,
-    in VectorSingle posMesh,
-    in VectorSingle rotMesh,
-    in b8 flipOrder
+    const PlaneShape pl,
+    const VectorSingle posPlane,
+    const VectorSingle rotPlane,
+    const MeshShape mesh,
+    const VectorSingle posMesh,
+    const VectorSingle rotMesh,
+    const b8 flipOrder
 ){
     if(mesh.nodes.empty() || mesh.triangles.empty())
         return MakeUnexpected(Failure());
@@ -131,7 +131,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = mesh.nodes[nodeIdx];
+        const MeshBvhNode node = mesh.nodes[nodeIdx];
         const f32 nodeMinSd = ComputeAabbMinSignedDistToPlaneValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), planeNInM, planeDInM) - meshR;
         if(foundAny && nodeMinSd >= minSd)
             continue;
@@ -139,7 +139,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
             const u32 firstTri = node.leftOrFirst();
             const u32 endTri = firstTri + node.rightOrCount();
             for(u32 ti = firstTri; ti < endTri; ++ti){
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 Array<f32x3u, 3u> triPts;
                 triPts[0u] = tri.v0;
                 triPts[1u] = tri.v1;
@@ -158,8 +158,8 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
         else{
             const u32 leftIdx = node.leftOrFirst();
             const u32 rightIdx = node.rightOrCount();
-            in MeshBvhNode leftNode = mesh.nodes[leftIdx];
-            in MeshBvhNode rightNode = mesh.nodes[rightIdx];
+            const MeshBvhNode leftNode = mesh.nodes[leftIdx];
+            const MeshBvhNode rightNode = mesh.nodes[rightIdx];
             const f32 lMinSd = ComputeAabbMinSignedDistToPlaneValues(VectorSingle(leftNode.aabbMinLeft, 0.0f), VectorSingle(leftNode.aabbMaxRight, 0.0f), planeNInM, planeDInM) - meshR;
             const f32 rMinSd = ComputeAabbMinSignedDistToPlaneValues(VectorSingle(rightNode.aabbMinLeft, 0.0f), VectorSingle(rightNode.aabbMaxRight, 0.0f), planeNInM, planeDInM) - meshR;
             if(lMinSd < rMinSd){
@@ -198,13 +198,13 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
 }
 
 Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
-    in PlaneShape pl,
-    in VectorSingle posPlane,
-    in VectorSingle rotPlane,
-    in HeightfieldShape hf,
-    in VectorSingle posHf,
-    in VectorSingle rotHf,
-    in b8 flipOrder
+    const PlaneShape pl,
+    const VectorSingle posPlane,
+    const VectorSingle rotPlane,
+    const HeightfieldShape hf,
+    const VectorSingle posHf,
+    const VectorSingle rotHf,
+    const b8 flipOrder
 ){
     if(!hf.isValid())
         return MakeUnexpected(Failure());
@@ -228,11 +228,11 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
         const f32 sx = hf.cellSizeX();
         const f32 sz = hf.cellSizeZ();
         const usize topLvl = hf.hierarchy.size() - 1u;
-        in HeightfieldMipLevel topMip = hf.hierarchy[topLvl];
+        const HeightfieldMipLevel topMip = hf.hierarchy[topLvl];
         BvhSpillStack<u64, 128u> stack;
         for(u32 bz = 0u; bz < topMip.rows; ++bz){
             for(u32 bx = 0u; bx < topMip.cols; ++bx){
-                in f32x2u tmm = topMip.minMaxY[cast<usize>(bz) * cast<usize>(topMip.cols) + cast<usize>(bx)];
+                const f32x2u tmm = topMip.minMaxY[cast<usize>(bz) * cast<usize>(topMip.cols) + cast<usize>(bx)];
                 if(tmm.x <= tmm.y)
                     stack.push((cast<u64>(topLvl) << 58u) | (cast<u64>(bz) << 29u) | cast<u64>(bx));
             }
@@ -242,7 +242,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
             const u32 lvl = cast<u32>(packedNode >> 58u);
             const u32 bz = cast<u32>((packedNode >> 29u) & 0x1fffffffu);
             const u32 bx = cast<u32>(packedNode & 0x1fffffffu);
-            in HeightfieldMipLevel mip = hf.hierarchy[lvl];
+            const HeightfieldMipLevel mip = hf.hierarchy[lvl];
             if(bx >= mip.cols || bz >= mip.rows)
                 continue;
             const f32x2u mm = mip.minMaxY[cast<usize>(bz) * cast<usize>(mip.cols) + cast<usize>(bx)];
@@ -289,7 +289,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
             }
             else{
                 const u32 childLvl = lvl - 1u;
-                in HeightfieldMipLevel childMip = hf.hierarchy[childLvl];
+                const HeightfieldMipLevel childMip = hf.hierarchy[childLvl];
                 for(u32 dz = 0u; dz < 2u; ++dz){
                     const u32 cbz = bz * 2u + dz;
                     if(cbz >= childMip.rows)
@@ -298,7 +298,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
                         const u32 cbx = bx * 2u + dx;
                         if(cbx >= childMip.cols)
                             continue;
-                        in f32x2u cmm = childMip.minMaxY[cast<usize>(cbz) * cast<usize>(childMip.cols) + cast<usize>(cbx)];
+                        const f32x2u cmm = childMip.minMaxY[cast<usize>(cbz) * cast<usize>(childMip.cols) + cast<usize>(cbx)];
                         if(cmm.x <= cmm.y)
                             stack.push((cast<u64>(childLvl) << 58u) | (cast<u64>(cbz) << 29u) | cast<u64>(cbx));
                     }
@@ -361,9 +361,9 @@ class MeshDistBvhPair{
 
 
 void BuildConvexLocalAabbAndPoints(
-    in ShapeProxyView pConvex,
-    in VectorSingle posConvexInTarget,
-    in VectorSingle rotConvexInTarget,
+    const ShapeProxyView pConvex,
+    const VectorSingle posConvexInTarget,
+    const VectorSingle rotConvexInTarget,
     mut b8 outUseLocalPts,
     mut FixedVector<f32x3u, s_MaxHullVertices> outPts,
     mut VectorSingle outMin,
@@ -413,10 +413,10 @@ void BuildConvexLocalAabbAndPoints(
 }
 
 void ComputeShapeProxyViewWorldAabbValues(
-    in ShapeProxyView view,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in f32 extraRadius,
+    const ShapeProxyView view,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const f32 extraRadius,
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
@@ -462,13 +462,13 @@ void ComputeShapeProxyViewWorldAabbValues(
 }
 
 b8 LoadHeightfieldCellVerticesInCoreBound(
-    in HeightfieldShape hf,
-    in u32 cx,
-    in u32 cz,
-    in b8 hasBound,
-    in VectorSingle cMin,
-    in VectorSingle cMax,
-    in f32 bestCoreBoundSq,
+    const HeightfieldShape hf,
+    const u32 cx,
+    const u32 cz,
+    const b8 hasBound,
+    const VectorSingle cMin,
+    const VectorSingle cMax,
+    const f32 bestCoreBoundSq,
     mut VectorSingle outV00,
     mut VectorSingle outV10,
     mut VectorSingle outV01,
@@ -488,12 +488,12 @@ b8 LoadHeightfieldCellVerticesInCoreBound(
 }
 
 void TraverseHeightfieldDistanceRings<EvalCellFn>(
-    in HeightfieldShape hf,
-    in VectorSingle cMin,
-    in VectorSingle cMax,
-    in b8 stopAtZero,
-    in f32 initialBestSurfDist,
-    in EvalCellFn evalCell,
+    const HeightfieldShape hf,
+    const VectorSingle cMin,
+    const VectorSingle cMax,
+    const b8 stopAtZero,
+    const f32 initialBestSurfDist,
+    const EvalCellFn evalCell,
     mut f32 bestSurfDist,
     mut f32 bestCoreBoundSq,
     mut b8 outBestFound,
@@ -593,18 +593,18 @@ void TraverseHeightfieldDistanceRings<EvalCellFn>(
 }
 
 void EvalHeightfieldDistanceCell(
-    in HeightfieldShape hf,
-    in u32 cx,
-    in u32 cz,
-    in u32 cellCols,
-    in VectorSingle cMin,
-    in VectorSingle cMax,
-    in f32 combR,
-    in ShapeProxyView convexViewInHf,
-    in ShapeProxyView pConvex,
-    in VectorSingle posConvexInHf,
-    in VectorSingle rotConvexInHf,
-    in b8 useLocalPts,
+    const HeightfieldShape hf,
+    const u32 cx,
+    const u32 cz,
+    const u32 cellCols,
+    const VectorSingle cMin,
+    const VectorSingle cMax,
+    const f32 combR,
+    const ShapeProxyView convexViewInHf,
+    const ShapeProxyView pConvex,
+    const VectorSingle posConvexInHf,
+    const VectorSingle rotConvexInHf,
+    const b8 useLocalPts,
     mut b8 bestFound,
     mut DistanceOutput bestOut,
     mut f32 bestSurfDist,

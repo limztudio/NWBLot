@@ -102,10 +102,10 @@ class DestroyContributor : IFrameGraphContributor{
 class CacheLifetimeContributor : IFrameGraphContributor{
     private mut FrameGraphRegistry m_registry;
     private mut CaptureSession m_session;
-    private in TelemetryLabelString m_label;
+    private const TelemetryLabelString m_label;
     public b8 m_throwNext = true;
     public b8 m_reentryRejected = false;
-    public CacheLifetimeContributor(mut FrameGraphRegistry registry, mut CaptureSession session, in TelemetryLabelString label){
+    public CacheLifetimeContributor(mut FrameGraphRegistry registry, mut CaptureSession session, const TelemetryLabelString label){
         this.m_registry = registry;
         this.m_session = session;
         this.m_label = label;
@@ -170,19 +170,19 @@ b8 RecordRegistryFrameGraph(mut FrameGraphRegistry registry, mut TelemetryCaptur
     return registry.record(session);
 }
 
-FrameGraphNodeHandle MakeNodeHandle(in u32 index){
+FrameGraphNodeHandle MakeNodeHandle(const u32 index){
     FrameGraphNodeHandle handle = FrameGraphNodeHandle();
     handle.index = index;
     return handle;
 }
 
-Expected<Name> MakeDecimalScopeName(in u32 index){
+Expected<Name> MakeDecimalScopeName(const u32 index){
     String scopeText = String();
     AppendUnsignedU64Text(scopeText, cast<u64>(index));
     return ParseName(StringView(scopeText));
 }
 
-StringView FindLineWithPrefix(in StringView text, in StringView prefix){
+StringView FindLineWithPrefix(const StringView text, const StringView prefix){
     const usize begin = text.find(prefix);
     if(begin == usize.max)
         return "";
@@ -201,7 +201,7 @@ void AddReportUnmeasuredNode(mut ReportFixture fixture){
     fixture.nodes.push_back(node);
 }
 
-void AddReportOwner(mut ReportFixture fixture, in u32 packetCount, in u16 firstQueueIndex, in b8 includeQueues){
+void AddReportOwner(mut ReportFixture fixture, const u32 packetCount, const u16 firstQueueIndex, const b8 includeQueues){
     const u32 ownerIndex = cast<u32>(fixture.nodes.size());
     const FrameGraphRuntimeStatistics owner = OwnerStatistics(packetCount);
 
@@ -261,7 +261,7 @@ void AddReportOwner(mut ReportFixture fixture, in u32 packetCount, in u16 firstQ
     }
 }
 
-void AddReportOwner(mut ReportFixture fixture, in u32 packetCount, in u16 firstQueueIndex){
+void AddReportOwner(mut ReportFixture fixture, const u32 packetCount, const u16 firstQueueIndex){
     AddReportOwner(fixture, packetCount, firstQueueIndex, true);
 }
 
@@ -309,11 +309,11 @@ void SeedSnapshotValidationFixture(mut SnapshotValidationFixture fixture){
     }
 }
 
-b8 IsSnapshotValidationFixtureValid(in SnapshotValidationFixture fixture){
+b8 IsSnapshotValidationFixtureValid(const SnapshotValidationFixture fixture){
     return ValidateNormalFrameSnapshotCompletion(fixture.payload, fixture.runtime);
 }
 
-FrameGraphPhysicalQueueRuntimeStatistics QueueStatistics(in u16 queueIndex, in u32 packetCount){
+FrameGraphPhysicalQueueRuntimeStatistics QueueStatistics(const u16 queueIndex, const u32 packetCount){
     FrameGraphPhysicalQueueRuntimeStatistics stats = FrameGraphPhysicalQueueRuntimeStatistics();
     stats.graphGeneration = 71u;
     stats.planGeneration = 72u;
@@ -337,7 +337,7 @@ FrameGraphPhysicalQueueRuntimeStatistics QueueStatistics(in u16 queueIndex, in u
     return stats;
 }
 
-void PrepareFixture(in u32 packetCount, in u32 ownerCount, mut StatisticsFixture fixture){
+void PrepareFixture(const u32 packetCount, const u32 ownerCount, mut StatisticsFixture fixture){
     const u32 packetsPerOwner = packetCount / ownerCount;
     fixture.nodes.reserve(cast<usize>(ownerCount));
     fixture.queues.reserve(cast<usize>(ownerCount) * 2u);
@@ -352,7 +352,7 @@ void PrepareFixture(in u32 packetCount, in u32 ownerCount, mut StatisticsFixture
     }
 }
 
-b8 AppendFixtureStatistics(in u32 packetCount, in u32 ownerCount, mut TelemetryTestArena testArena, mut StatisticsFixture fixture){
+b8 AppendFixtureStatistics(const u32 packetCount, const u32 ownerCount, mut TelemetryTestArena testArena, mut StatisticsFixture fixture){
     FrameGraphBuilder builder = FrameGraphBuilder(testArena.scratchArena, fixture.nodes, fixture.edges, fixture.pendingEdges, fixture.queues, fixture.packets);
     const u32 packetsPerOwner = packetCount / ownerCount;
     for(u32 ownerIndex = 0u; ownerIndex < ownerCount; ++ownerIndex){
@@ -389,7 +389,7 @@ b8 AppendFixtureStatistics(in u32 packetCount, in u32 ownerCount, mut TelemetryT
     return true;
 }
 
-void ApplyRuntimeStatisticsCountMutation(mut FrameGraphRuntimeStatistics statistics, in usize mutationIndex){
+void ApplyRuntimeStatisticsCountMutation(mut FrameGraphRuntimeStatistics statistics, const usize mutationIndex){
     switch(mutationIndex){
     case 0u:
         statistics.compile.packetCount = statistics.compile.taskCount + 1u;
@@ -511,9 +511,9 @@ void ApplyRuntimeStatisticsCountMutation(mut FrameGraphRuntimeStatistics statist
 }
 
 b8 ReloadRuntimeStatisticsPayload(
-    in FrameGraphNodeDescs nodes,
-    in FrameGraphEdgeDescs edges,
-    in usize runtimeStatisticsOffset,
+    const FrameGraphNodeDescs nodes,
+    const FrameGraphEdgeDescs edges,
+    const usize runtimeStatisticsOffset,
     mut TelemetryTestArena testArena,
     mut TelemetryBytes outPayload,
     mut EncodedFrameGraphRuntimeStatistics outFirst,
@@ -754,7 +754,7 @@ void VerifyFrameGraphReport_GroupsSparseOwnersWithoutLeakingStatisticsIntoAdjace
     ScratchStorage reportScratch(s_TelemetryCaseTestsTelemetryReportWork);
     const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
     ASSERT_TRUE(reportResult.has_value());
-    in TelemetryReport report = reportResult.value();
+    const TelemetryReport report = reportResult.value();
     ASSERT_EQ(report.summary.parseFailureCount, 0u);
     ASSERT_EQ(report.summary.frameGraphNodeCount, 7u);
     const StringView json = ReportJsonView(report);
@@ -808,7 +808,7 @@ void VerifyFrameGraphReport_RestartsOwnerRangesForEveryCaptureAndReportRebuild()
     ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 919u, second.nodes, second.edges, second.queues, second.packets, 20u));
     const Expected<TelemetryReport> reportResult3 = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
     ASSERT_TRUE(reportResult3.has_value());
-    in TelemetryReport report3 = reportResult3.value();
+    const TelemetryReport report3 = reportResult3.value();
     ASSERT_EQ(report3.summary.frameGraphFrameCount, 2u);
     EXPECT_EQ(CountText(ReportJsonView(report3), s_PacketIndex), 5u);
     EXPECT_EQ(CountText(ReportGraphView(report3), "runtime_physical_queue_count=2"), 2u);
@@ -819,7 +819,7 @@ void VerifyFrameGraphReport_RestartsOwnerRangesForEveryCaptureAndReportRebuild()
     ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 920u, second.nodes, second.edges, second.queues, second.packets, 21u));
     const Expected<TelemetryReport> reportResult4 = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
     ASSERT_TRUE(reportResult4.has_value());
-    in TelemetryReport report4 = reportResult4.value();
+    const TelemetryReport report4 = reportResult4.value();
     ASSERT_EQ(report4.summary.frameGraphFrameCount, 1u);
     EXPECT_EQ(CountText(ReportJsonView(report4), s_PacketIndex), 2u);
     EXPECT_EQ(CountText(ReportGraphView(report4), s_RuntimePacketSubmissionCount2), 1u);
@@ -879,7 +879,7 @@ void VerifyFrameGraphReport_RejectsMalformedOwnerTablesBeforeReportingAndRetains
 
     const Expected<TelemetryReport> reportResult5 = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
     ASSERT_TRUE(reportResult5.has_value());
-    in TelemetryReport report = reportResult5.value();
+    const TelemetryReport report = reportResult5.value();
     EXPECT_EQ(report.summary.eventCount, 4u);
     EXPECT_EQ(report.summary.parseFailureCount, 3u);
     EXPECT_EQ(report.summary.frameGraphFrameCount, 1u);
@@ -1053,7 +1053,7 @@ void VerifyTelemetry_FrameGraphDurationTailsRejectInvalidValuesAndPreserveSigned
     invalidDurations[2u] = bit_cast<f64>(0x7FF0000000000000uLL);
     invalidDurations[3u] = bit_cast<f64>(0x7FF8000000000000uLL);
     invalidDurations[4u] = bit_cast<f64>(0x7FF0000000000001uLL);
-    for(in f64 duration : invalidDurations){
+    for(const f64 duration : invalidDurations){
         FrameGraphRuntimeStatistics owner = MakeFrameGraphRuntimeStatistics();
         FrameGraphPhysicalQueueRuntimeStatistics queue = MakeFrameGraphPhysicalQueueRuntimeStatistics(1u);
         owner.submission.submissionSeconds = duration;
@@ -1066,7 +1066,7 @@ void VerifyTelemetry_FrameGraphDurationTailsRejectInvalidValuesAndPreserveSigned
     Array<f64, 2> validDurations = Array<f64, 2>();
     validDurations[0u] = -0.0;
     validDurations[1u] = minimumSubnormal;
-    for(in f64 duration : validDurations){
+    for(const f64 duration : validDurations){
         FrameGraphRuntimeStatistics owner = MakeFrameGraphRuntimeStatistics();
         FrameGraphPhysicalQueueRuntimeStatistics queue = MakeFrameGraphPhysicalQueueRuntimeStatistics(1u);
         owner.submission.submissionSeconds = duration;

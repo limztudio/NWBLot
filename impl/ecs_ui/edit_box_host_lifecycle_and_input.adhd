@@ -9,14 +9,14 @@
 
 
 b8 ShouldCancelUnfocusedUiEditTransfers(
-    in b8 focused,
-    in UiTextEditOwner focusedOwner,
-    in b8 sessionValid,
-    in UiTextEditOwner sessionOwner,
-    in b8 clipboardPending,
-    in UiTextEditOwner clipboardOwner,
-    in b8 primaryPending,
-    in UiTextEditOwner primaryOwner
+    const b8 focused,
+    const UiTextEditOwner focusedOwner,
+    const b8 sessionValid,
+    const UiTextEditOwner sessionOwner,
+    const b8 clipboardPending,
+    const UiTextEditOwner clipboardOwner,
+    const b8 primaryPending,
+    const UiTextEditOwner primaryOwner
 ){
     return (sessionValid && (!focused || focusedOwner != sessionOwner))
         || (clipboardPending && (!focused || focusedOwner != clipboardOwner))
@@ -29,14 +29,14 @@ u64 AdvanceUiEditSelectionSequence(mut u64 inOutSelectionSequence){
 }
 
 b8 ResolveNextUiEditCompositionState(
-    in b8 currentComposing,
-    in UiEditBoxEventKind eventKind,
-    in u8 nativeEventKind,
-    in u8 preeditEventKind,
-    in u8 cancelledEventKind,
-    in u8 commitEventKind,
-    in b8 nativeTextEmpty,
-    in b8 isCancelCommand
+    const b8 currentComposing,
+    const UiEditBoxEventKind eventKind,
+    const u8 nativeEventKind,
+    const u8 preeditEventKind,
+    const u8 cancelledEventKind,
+    const u8 commitEventKind,
+    const b8 nativeTextEmpty,
+    const b8 isCancelCommand
 ){
     if(eventKind == UiEditBoxEventKind::Native){
         if(nativeEventKind == preeditEventKind)
@@ -55,9 +55,9 @@ b8 ResolveNextUiEditCompositionState(
 
 
 EditBoxResult UiEditBoxHost::editNavigated(
-    in WidgetState widget,
-    in EditBoxOptions options,
-    in PopupToken popup,
+    const WidgetState widget,
+    const EditBoxOptions options,
+    const PopupToken popup,
     mut EditModel model,
     mut EditNavigationState navigation,
     mut IEditNavigationResolver resolver,
@@ -67,7 +67,7 @@ EditBoxResult UiEditBoxHost::editNavigated(
     return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(borrowed), model);
 }
 
-b8 UiEditBoxHost::publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions options){
+b8 UiEditBoxHost::publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options){
     if(this.rejectBorrowedMutation())
         return false;
     auto entry = this.findEntry(widget.id);
@@ -88,7 +88,7 @@ b8 UiEditBoxHost::publish(in WidgetState widget, in EditBoxView view, in EditBox
     return true;
 }
 
-void UiEditBoxHost::beginFrame(in u64 generation, in DisplayMetrics display){
+void UiEditBoxHost::beginFrame(const u64 generation, const DisplayMetrics display){
     if(this.rejectBorrowedMutation())
         return;
     if(this.m_publications.pending() != 0u)
@@ -102,7 +102,7 @@ void UiEditBoxHost::finishFrame(){
     if(this.rejectBorrowedMutation())
         return;
     for(usize index = this.m_entries.size(); index > 0u; --index){
-        in auto entry = this.m_entries[index - 1u];
+        const auto entry = this.m_entries[index - 1u];
         if(entry.seen == this.m_generation)
             continue;
         if(HasPendingUiEditOwnerTransfer(entry.owner, this.m_session.owner(), this.m_clipboard.pending(), this.m_clipboardOwner, this.m_primary.pending(), this.m_primaryOwner))
@@ -114,7 +114,7 @@ void UiEditBoxHost::finishFrame(){
     this.synchronizeFocus();
 }
 
-void UiEditBoxHost::commitFrame(in u64 generation){
+void UiEditBoxHost::commitFrame(const u64 generation){
     if(this.rejectBorrowedMutation())
         return;
     if(this.m_context.input().layoutGeneration() != generation)
@@ -172,7 +172,7 @@ void UiEditBoxHost::collectNative(){
     }
 }
 
-b8 UiEditBoxHost::prepareSubmit(in InputEvent event){
+b8 UiEditBoxHost::prepareSubmit(const InputEvent event){
     if(this.rejectBorrowedMutation() || !this.m_context.input().canSubmitCommand(event))
         return false;
     const auto entry = this.findEntry(this.m_context.input().focus());
@@ -191,7 +191,7 @@ b8 UiEditBoxHost::prepareSubmit(in InputEvent event){
     return true;
 }
 
-void UiEditBoxHost::input(in InputEvent input, in WidgetId previousCapture, in b8 submit){
+void UiEditBoxHost::input(const InputEvent input, const WidgetId previousCapture, const b8 submit){
     if(this.rejectBorrowedMutation())
         return;
     const b8 selectionRelease = input.type == InputEventType::PrimaryUp && input.source == this.m_selectionSource;
@@ -213,7 +213,7 @@ void UiEditBoxHost::input(in InputEvent input, in WidgetId previousCapture, in b
             entry.dragMode = UiEditClickKind::Caret;
         }
         for(usize index = this.m_events.size(); index > 0u; --index){
-            in UiEditBoxEvent event = this.m_events[index - 1u];
+            const UiEditBoxEvent event = this.m_events[index - 1u];
             if(event.kind == UiEditBoxEventKind::Selection && event.selectionSequence == this.m_activeSelectionSequence && event.selectionSource == input.source)
                 this.m_events.erase(this.m_events.begin() + cast<isize>(index - 1u));
         }
@@ -321,7 +321,7 @@ void UiEditBoxHost::input(in InputEvent input, in WidgetId previousCapture, in b
     this.synchronizeFocus();
 }
 
-b8 UiEditBoxHost::character(in u32 unicode){
+b8 UiEditBoxHost::character(const u32 unicode){
     if(this.rejectBorrowedMutation())
         return false;
     this.synchronizeFocus();
@@ -331,7 +331,7 @@ b8 UiEditBoxHost::character(in u32 unicode){
         return true;
     if(!IsTextInputCodePoint(unicode))
         return true;
-    in UiEditBoxEntry entry = this.findEntry(this.m_context.input().focus()).value();
+    const UiEditBoxEntry entry = this.findEntry(this.m_context.input().focus()).value();
     UiEditBoxEvent event = this.makeEvent();
     event.kind = UiEditBoxEventKind::Character;
     event.owner = entry.owner;
@@ -344,7 +344,7 @@ b8 UiEditBoxHost::character(in u32 unicode){
     return true;
 }
 
-b8 UiEditBoxHost::pastePrimary(in Point position){
+b8 UiEditBoxHost::pastePrimary(const Point position){
     if(this.rejectBorrowedMutation())
         return false;
     this.synchronizeFocus();
@@ -454,7 +454,7 @@ void UiEditBoxHost::reset(){
     this.m_focusSyncDirty = true;
 }
 
-Optional<mut UiEditBoxEntry> UiEditBoxHost::findEntry(in WidgetId widget){
+Optional<mut UiEditBoxEntry> UiEditBoxHost::findEntry(const WidgetId widget){
     for(usize index = 0u; index < this.m_entries.size(); ++index){
         if(this.m_entries[index].widget.id == widget)
             return Optional<mut UiEditBoxEntry>(this.m_entries[index]);
@@ -462,25 +462,25 @@ Optional<mut UiEditBoxEntry> UiEditBoxHost::findEntry(in WidgetId widget){
     return Optional<mut UiEditBoxEntry>();
 }
 
-Optional<in UiEditBoxEntry> UiEditBoxHost::findConstEntry(in WidgetId widget)const{
+Optional<const UiEditBoxEntry> UiEditBoxHost::findConstEntry(const WidgetId widget)const{
     for(usize index = 0u; index < this.m_entries.size(); ++index){
         if(this.m_entries[index].widget.id == widget)
-            return Optional<in UiEditBoxEntry>(this.m_entries[index]);
+            return Optional<const UiEditBoxEntry>(this.m_entries[index]);
     }
-    return Optional<in UiEditBoxEntry>();
+    return Optional<const UiEditBoxEntry>();
 }
 
-Optional<in UiEditBoxEntry> UiEditBoxHost::focusedTextEntry()const{
+Optional<const UiEditBoxEntry> UiEditBoxHost::focusedTextEntry()const{
     const WidgetId focus = this.m_context.input().focus();
     if(!focus.valid())
-        return Optional<in UiEditBoxEntry>();
+        return Optional<const UiEditBoxEntry>();
     const auto entry = this.findConstEntry(focus);
     if(!entry.has_value() || !UiEditGeometry().focusedReady(entry.value().displayed, entry.value().owner, entry.value().popup))
-        return Optional<in UiEditBoxEntry>();
+        return Optional<const UiEditBoxEntry>();
     const auto target = this.m_context.input().findTarget(entry.value().widget.id, entry.value().owner.declarationGeneration);
     if(target.has_value() && target.value().enabled && target.value().textEditable && target.value().popup == entry.value().popup)
         return entry;
-    return Optional<in UiEditBoxEntry>();
+    return Optional<const UiEditBoxEntry>();
 }
 
 b8 UiEditBoxHost::append(mut UiEditBoxEvent event){
@@ -495,9 +495,9 @@ b8 UiEditBoxHost::append(mut UiEditBoxEvent event){
     return true;
 }
 
-b8 UiEditBoxHost::compositionActive(in UiEditBoxEntry entry)const{
+b8 UiEditBoxHost::compositionActive(const UiEditBoxEntry entry)const{
     b8 composing = entry.expected.m_expectedComposition.active;
-    for(in UiEditBoxEvent event : this.m_events){
+    for(const UiEditBoxEvent event : this.m_events){
         if(event.owner != entry.owner || event.focusGeneration != entry.focusGeneration)
             continue;
         composing = ResolveNextUiEditCompositionState(
@@ -514,7 +514,7 @@ b8 UiEditBoxHost::compositionActive(in UiEditBoxEntry entry)const{
     return composing;
 }
 
-void UiEditBoxHost::discard(in UiTextEditOwner owner){
+void UiEditBoxHost::discard(const UiTextEditOwner owner){
     for(usize index = this.m_events.size(); index > 0u; --index){
         if(this.m_events[index - 1u].owner == owner){
             this.m_queuedTextBytes -= this.m_events[index - 1u].native.text.size();

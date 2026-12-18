@@ -32,7 +32,7 @@ class BodyId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in BodyId rhs)const{
+    public b8 operator==(const BodyId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -46,7 +46,7 @@ class ShapeId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in ShapeId rhs)const{
+    public b8 operator==(const ShapeId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -60,7 +60,7 @@ class JointId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in JointId rhs)const{
+    public b8 operator==(const JointId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -74,7 +74,7 @@ class HullGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in HullGeometryId rhs)const{
+    public b8 operator==(const HullGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -88,7 +88,7 @@ class MeshGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in MeshGeometryId rhs)const{
+    public b8 operator==(const MeshGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -102,7 +102,7 @@ class HeightfieldGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in HeightfieldGeometryId rhs)const{
+    public b8 operator==(const HeightfieldGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -116,7 +116,7 @@ class CompoundGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in CompoundGeometryId rhs)const{
+    public b8 operator==(const CompoundGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -130,7 +130,7 @@ class ScaledGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in ScaledGeometryId rhs)const{
+    public b8 operator==(const ScaledGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -144,7 +144,7 @@ class ChainGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in ChainGeometryId rhs)const{
+    public b8 operator==(const ChainGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -158,7 +158,7 @@ class SdfGeometryId{
         return this.index != s_NullIndex && this.generation != 0u && this.worldIndex != 0u;
     }
 
-    public b8 operator==(in SdfGeometryId rhs)const{
+    public b8 operator==(const SdfGeometryId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
 }
@@ -172,7 +172,7 @@ class Transform3D{
         this.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     }
 
-    public Transform3D(in VectorSingle pos, in VectorSingle rot){
+    public Transform3D(const VectorSingle pos, const VectorSingle rot){
         this.position = f32x4(pos, 0.0f);
         this.rotation = f32x4(rot);
     }
@@ -187,7 +187,7 @@ class Transform3DDouble{
         this.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     }
 
-    public Transform3DDouble(in VectorDouble pos, in VectorSingle rot){
+    public Transform3DDouble(const VectorDouble pos, const VectorSingle rot){
         this.position = f64x4(pos.x, pos.y, pos.z, 0.0);
         this.rotation = f32x4(rot);
     }
@@ -202,7 +202,7 @@ class Aabb3D{
         this.upperBound = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    public Aabb3D(in VectorSingle lower, in VectorSingle upper){
+    public Aabb3D(const VectorSingle lower, const VectorSingle upper){
         this.lowerBound = f32x4(lower, 0.0f);
         this.upperBound = f32x4(upper, 0.0f);
     }
@@ -219,7 +219,7 @@ class Mat3{
         this.row2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
     }
 
-    public Mat3(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2){
+    public Mat3(const VectorSingle r0, const VectorSingle r1, const VectorSingle r2){
         this.row0 = f32x4(r0, 0.0f);
         this.row1 = f32x4(r1, 0.0f);
         this.row2 = f32x4(r2, 0.0f);
@@ -243,7 +243,7 @@ class SymMat3{
         this.m22 = 0.0f;
     }
 
-    public SymMat3(in f32 v00, in f32 v01, in f32 v02, in f32 v11, in f32 v12, in f32 v22){
+    public SymMat3(const f32 v00, const f32 v01, const f32 v02, const f32 v11, const f32 v12, const f32 v22){
         this.m00 = v00;
         this.m01 = v01;
         this.m02 = v02;
@@ -260,7 +260,7 @@ class Plane3D{
         this.normalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
     }
 
-    public Plane3D(in VectorSingle normal, in f32 offset){
+    public Plane3D(const VectorSingle normal, const f32 offset){
         this.normalOffset = f32x4(normal, offset);
     }
 }
@@ -312,12 +312,12 @@ class SurfaceMaterial{
         ;
     }
 
-    public void setSurfaceVelocity(in VectorSingle v){
+    public void setSurfaceVelocity(const VectorSingle v){
         this.surfaceVelocity = f32x4(v, 0.0f);
         this.hasSurfaceVelocity = true;
     }
 
-    public void setAnisotropicFriction(in VectorSingle scales, in VectorSingle direction){
+    public void setAnisotropicFriction(const VectorSingle scales, const VectorSingle direction){
         this.anisotropicFriction = f32x4(scales, 0.0f);
         this.frictionDirection = f32x4(direction, 0.0f);
         this.hasAnisotropicFriction = true;
@@ -349,7 +349,7 @@ class MassData{
         return this.centerMass.w;
     }
 
-    public void setCenterMass(in VectorSingle c, in f32 m){
+    public void setCenterMass(const VectorSingle c, const f32 m){
         this.centerMass = f32x4(c, m);
     }
 }
@@ -561,18 +561,18 @@ class PreSolveContext{
     public b8 hasSurfaceVelocity = false;
     public b8 hasAnisotropicFriction = false;
 
-    public f32 pointSeparation(in u32 idx)const{
+    public f32 pointSeparation(const u32 idx)const{
         if(idx < this.pointCount && idx < cast<u32>(s_MaxManifoldPoints))
             return this.points[idx].w;
         return 0.0f;
     }
 
-    public void setPointSeparation(in u32 idx, in f32 sep){
+    public void setPointSeparation(const u32 idx, const f32 sep){
         if(idx < this.pointCount && idx < cast<u32>(s_MaxManifoldPoints))
             this.points[idx].w = sep;
     }
 
-    public b8 addPoint(in VectorSingle worldPoint, in f32 separation){
+    public b8 addPoint(const VectorSingle worldPoint, const f32 separation){
         if(this.pointCount >= cast<u32>(s_MaxManifoldPoints))
             return false;
         const u32 idx = this.pointCount;
@@ -583,7 +583,7 @@ class PreSolveContext{
         return true;
     }
 
-    public void setPointPosition(in u32 idx, in VectorSingle worldPoint){
+    public void setPointPosition(const u32 idx, const VectorSingle worldPoint){
         if(idx < this.pointCount && idx < cast<u32>(s_MaxManifoldPoints)){
             const f32 sep = this.points[idx].w;
             this.points[idx] = f32x4(worldPoint, sep);
@@ -591,13 +591,13 @@ class PreSolveContext{
         }
     }
 
-    public b8 isPointEnabled(in u32 idx)const{
+    public b8 isPointEnabled(const u32 idx)const{
         if(idx >= cast<u32>(s_MaxManifoldPoints))
             return false;
         return (cast<u32>(this.pointEnableMask) & (1u << idx)) != 0u;
     }
 
-    public void setPointEnabled(in u32 idx, in b8 allow){
+    public void setPointEnabled(const u32 idx, const b8 allow){
         if(idx >= cast<u32>(s_MaxManifoldPoints))
             return;
         const u32 bit = 1u << idx;
@@ -625,16 +625,16 @@ class PostSolveContext{
     }
 }
 
-type CustomFilterCallback = Func<64u, b8(in ShapeId, in ShapeId)>;
+type CustomFilterCallback = Func<64u, b8(const ShapeId, const ShapeId)>;
 type PreSolveCallback = Func<64u, b8(mut PreSolveContext)>;
-type PostSolveCallback = Func<64u, void(in PostSolveContext)>;
-type TriangleFilterCallback = Func<64u, b8(in ShapeId, in u32)>;
-type SubShapeFilterCallback = Func<64u, b8(in ShapeId, in u32, in u32)>;
-type MaterialCombineCallback = Func<64u, b8(in ShapeId, in ShapeId, in SurfaceMaterial, in SurfaceMaterial, mut MaterialCombineResult)>;
-type ShapeQueryFilterCallback = Func<64u, b8(in ShapeId)>;
-type RayCastCollectorCallback = Func<64u, f32(in RayCastHit)>;
-type ShapeCastCollectorCallback = Func<64u, f32(in ShapeCastHit)>;
-type OverlapCollectorCallback = Func<64u, b8(in ShapeOverlapHit)>;
+type PostSolveCallback = Func<64u, void(const PostSolveContext)>;
+type TriangleFilterCallback = Func<64u, b8(const ShapeId, const u32)>;
+type SubShapeFilterCallback = Func<64u, b8(const ShapeId, const u32, const u32)>;
+type MaterialCombineCallback = Func<64u, b8(const ShapeId, const ShapeId, const SurfaceMaterial, const SurfaceMaterial, mut MaterialCombineResult)>;
+type ShapeQueryFilterCallback = Func<64u, b8(const ShapeId)>;
+type RayCastCollectorCallback = Func<64u, f32(const RayCastHit)>;
+type ShapeCastCollectorCallback = Func<64u, f32(const ShapeCastHit)>;
+type OverlapCollectorCallback = Func<64u, b8(const ShapeOverlapHit)>;
 
 class ExplosionDef{
     public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
@@ -783,7 +783,7 @@ class BodyMoveEvent{
         return Transform3D(VectorSingle(this.positionFlags.x, this.positionFlags.y, this.positionFlags.z, 0.0f), VectorSingle(this.rotation));
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         this.positionFlags = f32x3_u32(VectorSingle(this.positionFlags, 0.0f) + negDelta, this.positionFlags.w);
     }
 
@@ -791,7 +791,7 @@ class BodyMoveEvent{
         return (this.positionFlags.w & 1u) != 0u;
     }
 
-    public void setFellAsleep(in b8 v){
+    public void setFellAsleep(const b8 v){
         if(v)
             this.positionFlags.w |= 1u;
         else
@@ -802,7 +802,7 @@ class BodyMoveEvent{
         return (this.positionFlags.w & 2u) != 0u;
     }
 
-    public void setWokeUp(in b8 v){
+    public void setWokeUp(const b8 v){
         if(v)
             this.positionFlags.w |= 2u;
         else
@@ -831,7 +831,7 @@ class ContactHitEvent{
     public f32x4 point(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 normalApproachSpeed(0.0f, 1.0f, 0.0f, 0.0f);
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         this.point = f32x4(VectorSingle(this.point) + negDelta, this.point.w);
     }
 
@@ -947,18 +947,18 @@ class ClosestPointDoubleHit{
     public b8 hit = false;
 }
 
-type RayCastDoubleCollectorCallback = Func<64u, f32(in RayCastDoubleHit)>;
-type ShapeCastDoubleCollectorCallback = Func<64u, f32(in ShapeCastDoubleHit)>;
+type RayCastDoubleCollectorCallback = Func<64u, f32(const RayCastDoubleHit)>;
+type ShapeCastDoubleCollectorCallback = Func<64u, f32(const ShapeCastDoubleHit)>;
 
-type ContactBeginEventCallback = Func<64u, void(in ContactBeginTouchEvent)>;
-type ContactEndEventCallback = Func<64u, void(in ContactEndTouchEvent)>;
-type ContactPersistEventCallback = Func<64u, void(in ContactPersistEvent)>;
-type ContactHitEventCallback = Func<64u, void(in ContactHitEvent)>;
-type SensorBeginEventCallback = Func<64u, void(in SensorBeginTouchEvent)>;
-type SensorEndEventCallback = Func<64u, void(in SensorEndTouchEvent)>;
-type SensorStayEventCallback = Func<64u, void(in SensorStayEvent)>;
-type BodyWakeEventCallback = Func<64u, void(in BodyWakeEvent)>;
-type JointBreakEventCallback = Func<64u, void(in JointBreakEvent)>;
+type ContactBeginEventCallback = Func<64u, void(const ContactBeginTouchEvent)>;
+type ContactEndEventCallback = Func<64u, void(const ContactEndTouchEvent)>;
+type ContactPersistEventCallback = Func<64u, void(const ContactPersistEvent)>;
+type ContactHitEventCallback = Func<64u, void(const ContactHitEvent)>;
+type SensorBeginEventCallback = Func<64u, void(const SensorBeginTouchEvent)>;
+type SensorEndEventCallback = Func<64u, void(const SensorEndTouchEvent)>;
+type SensorStayEventCallback = Func<64u, void(const SensorStayEvent)>;
+type BodyWakeEventCallback = Func<64u, void(const BodyWakeEvent)>;
+type JointBreakEventCallback = Func<64u, void(const JointBreakEvent)>;
 
 class BodyEventListener{
     public Optional<ContactBeginEventCallback> onContactBegin;

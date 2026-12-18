@@ -2,19 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoubleReciprocal(in VectorDouble a0);
+extern VectorDouble VectorDoubleReciprocal(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleReciprocalSqrt(in VectorDouble a0);
+extern VectorDouble VectorDoubleReciprocalSqrt(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleReciprocalSqrtEst(in VectorDouble a0);
+extern VectorDouble VectorDoubleReciprocalSqrtEst(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleSqrt(in VectorDouble a0);
+extern VectorDouble VectorDoubleSqrt(const VectorDouble a0);
 
-extern VectorSingle VectorReciprocal(in VectorSingle a0);
+extern VectorSingle VectorReciprocal(const VectorSingle a0);
 
-extern VectorSingle VectorReciprocalSqrt(in VectorSingle a0);
+extern VectorSingle VectorReciprocalSqrt(const VectorSingle a0);
 
-extern VectorSingle VectorSqrt(in VectorSingle a0);
+extern VectorSingle VectorSqrt(const VectorSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

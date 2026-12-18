@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w){
+b8 SnapWriteArticulation<TSink : ISnapshotSink>(const Articulation art, mut TSink w){
     if(!w.writeCount(art.linkDefs.size()))
         return false;
     for(usize i = 0u; i < art.linkDefs.size(); ++i){
-        in ArticulationLinkDef d = art.linkDefs[i];
+        const ArticulationLinkDef d = art.linkDefs[i];
         w.writeU32(d.parentIndex);
         w.writeU8(cast<u8>(d.jointType));
         SnapWriteTransform3D(w, d.parentToJoint);
@@ -56,7 +56,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.linkStates.size()))
         return false;
     for(usize i = 0u; i < art.linkStates.size(); ++i){
-        in ArticulationLinkState s = art.linkStates[i];
+        const ArticulationLinkState s = art.linkStates[i];
         SnapWriteVec4(w, VectorSingle(s.q3));
         SnapWriteVec4(w, VectorSingle(s.qd3));
         SnapWriteVec4(w, VectorSingle(s.qdd3));
@@ -87,7 +87,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.mimicConstraints.size()))
         return false;
     for(usize i = 0u; i < art.mimicConstraints.size(); ++i){
-        in ArticulationMimicConstraint mc = art.mimicConstraints[i];
+        const ArticulationMimicConstraint mc = art.mimicConstraints[i];
         w.writeU32(mc.linkIndex);
         w.writeU32(mc.dofIndex);
         w.writeU32(mc.targetLinkIndex);
@@ -101,7 +101,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.tendonConstraints.size()))
         return false;
     for(usize i = 0u; i < art.tendonConstraints.size(); ++i){
-        in ArticulationTendonConstraint tc = art.tendonConstraints[i];
+        const ArticulationTendonConstraint tc = art.tendonConstraints[i];
         if(!w.writeCount(tc.linkIndices.size()))
             return false;
         for(usize k = 0u; k < tc.linkIndices.size(); ++k)
@@ -125,7 +125,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.spatialTendons.size()))
         return false;
     for(usize i = 0u; i < art.spatialTendons.size(); ++i){
-        in ArticulationSpatialTendon st = art.spatialTendons[i];
+        const ArticulationSpatialTendon st = art.spatialTendons[i];
         if(!w.writeCount(st.attachments.size()))
             return false;
         for(usize k = 0u; k < st.attachments.size(); ++k){
@@ -145,7 +145,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.loopConstraints.size()))
         return false;
     for(usize i = 0u; i < art.loopConstraints.size(); ++i){
-        in ArticulationLoopConstraint lc = art.loopConstraints[i];
+        const ArticulationLoopConstraint lc = art.loopConstraints[i];
         w.writeU32(lc.linkIndexA);
         w.writeU32(lc.linkIndexB);
         SnapWriteVec4(w, VectorSingle(lc.localAnchorA));
@@ -159,7 +159,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.rigidBodyConstraints.size()))
         return false;
     for(usize i = 0u; i < art.rigidBodyConstraints.size(); ++i){
-        in ArticulationRigidBodyConstraint rbc = art.rigidBodyConstraints[i];
+        const ArticulationRigidBodyConstraint rbc = art.rigidBodyConstraints[i];
         w.writeU32(rbc.linkIndex);
         SnapWriteBodyId(w, rbc.bodyId);
         SnapWriteVec4(w, VectorSingle(rbc.localAnchorLink));
@@ -184,7 +184,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.imuSensors.size()))
         return false;
     for(usize i = 0u; i < art.imuSensors.size(); ++i){
-        in ArticulationImuSensor sens = art.imuSensors[i];
+        const ArticulationImuSensor sens = art.imuSensors[i];
         w.writeU32(sens.linkIndex);
         SnapWriteTransform3D(w, sens.localPose);
         SnapWriteVec4(w, VectorSingle(sens.linearAccel));
@@ -194,7 +194,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.forceTorqueSensors.size()))
         return false;
     for(usize i = 0u; i < art.forceTorqueSensors.size(); ++i){
-        in ArticulationForceTorqueSensor sens = art.forceTorqueSensors[i];
+        const ArticulationForceTorqueSensor sens = art.forceTorqueSensors[i];
         w.writeU32(sens.linkIndex);
         SnapWriteTransform3D(w, sens.localPose);
         SnapWriteVec4(w, VectorSingle(sens.force));
@@ -203,7 +203,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     if(!w.writeCount(art.contactSensors.size()))
         return false;
     for(usize i = 0u; i < art.contactSensors.size(); ++i){
-        in ArticulationContactSensor sens = art.contactSensors[i];
+        const ArticulationContactSensor sens = art.contactSensors[i];
         w.writeU32(sens.linkIndex);
         w.writeU32(sens.contactCount);
         w.writeF32(sens.totalNormalImpulse);
@@ -239,7 +239,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(in Articulation art, mut TSink w
     return true;
 }
 
-b8 SnapReadArticulation(in Span<u8> bytes, mut SnapshotByteReader r, mut Articulation outArt){
+b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Articulation outArt){
     u32 linkDefCnt = 0u;
     if(!r.readCount(bytes, 32u, linkDefCnt))
         return false;

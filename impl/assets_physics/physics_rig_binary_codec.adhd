@@ -71,7 +71,7 @@ class PhysicsRigAssetHeaderBinary{
 
 
 class PhysicsRigBinaryCodec{
-    private void appendRigAssetHeader(in u32 magic, in u32 version, mut Vector<u8> outBinary)const{
+    private void appendRigAssetHeader(const u32 magic, const u32 version, mut Vector<u8> outBinary)const{
         static_assert(size_of<PhysicsRigAssetHeaderBinary>() == 16u);
         PhysicsRigAssetHeaderBinary hdr;
         hdr.magic = magic;
@@ -80,10 +80,10 @@ class PhysicsRigBinaryCodec{
     }
 
     private b8 readRigAssetHeader(
-        in Span<u8> binary,
-        in u32 expectedMagic,
-        in u32 expectedVersion,
-        in StringView diagnosticPrefix,
+        const Span<u8> binary,
+        const u32 expectedMagic,
+        const u32 expectedVersion,
+        const StringView diagnosticPrefix,
         mut usize inOutCursor
     )const{
         const Expected<PhysicsRigAssetHeaderBinary> hdrRes = ReadPOD<PhysicsRigAssetHeaderBinary>(binary, inOutCursor);
@@ -91,7 +91,7 @@ class PhysicsRigBinaryCodec{
             error("{} failed: truncated header", diagnosticPrefix);
             return false;
         }
-        in PhysicsRigAssetHeaderBinary hdr = hdrRes.value();
+        const PhysicsRigAssetHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != expectedMagic || hdr.version != expectedVersion || hdr.reserved0 != 0u || hdr.reserved1 != 0u){
             error("{} failed: invalid header or unsupported version", diagnosticPrefix);
             return false;
@@ -99,7 +99,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validFractureCollectionData(in FractureCollection col)const{
+    public b8 validFractureCollectionData(const FractureCollection col)const{
         if(col.nodes.empty())
             return false;
         if(col.nodes.size() > cast<usize>(u32.max) || col.leafNeighborPairs.size() > cast<usize>(u32.max))
@@ -110,7 +110,7 @@ class PhysicsRigBinaryCodec{
         u32 leafCount = 0u;
         const usize nodeCount = col.nodes.size();
         for(usize ni = 0u; ni < nodeCount; ++ni){
-            in FractureCollectionNode node = col.nodes[ni];
+            const FractureCollectionNode node = col.nodes[ni];
             if(node.parentIndex != s_NullIndex && cast<usize>(node.parentIndex) >= nodeCount)
                 return false;
             if(node.parentIndex != s_NullIndex && cast<usize>(node.parentIndex) == ni)
@@ -121,7 +121,7 @@ class PhysicsRigBinaryCodec{
                 if(cast<usize>(node.childIndices[ci]) >= nodeCount || cast<usize>(node.childIndices[ci]) == ni)
                     return false;
             }
-            in FractureChunkSpec ch = node.chunk;
+            const FractureChunkSpec ch = node.chunk;
             if(
                 !IsValidPositionVec3(VectorSingle(ch.localCentroid, 0.0f))
                 || !IsFinite(VectorSingle(ch.localAabbMin, 0.0f))
@@ -145,7 +145,7 @@ class PhysicsRigBinaryCodec{
         if(leafCount == 0u)
             return false;
         for(usize pi = 0u; pi < col.leafNeighborPairs.size(); ++pi){
-            in FractureNeighborPair np = col.leafNeighborPairs[pi];
+            const FractureNeighborPair np = col.leafNeighborPairs[pi];
             if(
                 np.chunkA >= leafCount
                 || np.chunkB >= leafCount
@@ -159,14 +159,14 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validateFractureCollection(in FractureCollection col, in Name virtualPath)const{
+    public b8 validateFractureCollection(const FractureCollection col, const Name virtualPath)const{
         if(this.validFractureCollectionData(col))
             return true;
         error("FractureAsset::validatePayload failed: invalid fracture collection for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 fractureCollectionPayloadBytes(in FractureCollection col, mut usize outBytes)const{
+    public b8 fractureCollectionPayloadBytes(const FractureCollection col, mut usize outBytes)const{
         if(col.nodes.size() > cast<usize>(u32.max) || col.leafNeighborPairs.size() > cast<usize>(u32.max))
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
@@ -174,7 +174,7 @@ class PhysicsRigBinaryCodec{
         if(!AddPayloadItemsBytes(outBytes, col.nodes.size(), size_of<FractureNodeBinary>()))
             return false;
         for(usize ni = 0u; ni < col.nodes.size(); ++ni){
-            in FractureCollectionNode node = col.nodes[ni];
+            const FractureCollectionNode node = col.nodes[ni];
             if(node.childIndices.size() > cast<usize>(u32.max))
                 return false;
             if(!AddPayloadItemsBytes(outBytes, node.childIndices.size(), size_of<u32>()))
@@ -193,7 +193,7 @@ class PhysicsRigBinaryCodec{
         return AddPayloadItemsBytes(outBytes, col.leafNeighborPairs.size(), size_of<FractureNeighborPairBinary>());
     }
 
-    private b8 appendFractureCollectionPayloadReserved(in FractureCollection col, mut Vector<u8> outBinary)const{
+    private b8 appendFractureCollectionPayloadReserved(const FractureCollection col, mut Vector<u8> outBinary)const{
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         FractureCollectionPayloadHeaderBinary phdr;
         phdr.nodeCount = cast<u32>(col.nodes.size());
@@ -202,7 +202,7 @@ class PhysicsRigBinaryCodec{
         AppendPOD(outBinary, phdr);
 
         for(usize ni = 0u; ni < col.nodes.size(); ++ni){
-            in FractureCollectionNode node = col.nodes[ni];
+            const FractureCollectionNode node = col.nodes[ni];
             if(node.childIndices.size() > cast<usize>(u32.max))
                 return false;
             FractureNodeBinary nbin;
@@ -228,7 +228,7 @@ class PhysicsRigBinaryCodec{
             }
         }
         for(usize pi = 0u; pi < col.leafNeighborPairs.size(); ++pi){
-            in FractureNeighborPair np = col.leafNeighborPairs[pi];
+            const FractureNeighborPair np = col.leafNeighborPairs[pi];
             FractureNeighborPairBinary npBin;
             npBin.localSharedCentroid = np.localSharedCentroid;
             npBin.chunkA = np.chunkA;
@@ -239,11 +239,11 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    private b8 readFractureCollectionPayloadInto(in Span<u8> binary, mut usize cursor, mut FractureCollection col)const{
+    private b8 readFractureCollectionPayloadInto(const Span<u8> binary, mut usize cursor, mut FractureCollection col)const{
         const Expected<FractureCollectionPayloadHeaderBinary> phdrRes = ReadPOD<FractureCollectionPayloadHeaderBinary>(binary, cursor);
         if(!phdrRes.has_value())
             return false;
-        in FractureCollectionPayloadHeaderBinary phdr = phdrRes.value();
+        const FractureCollectionPayloadHeaderBinary phdr = phdrRes.value();
         if(phdr.reserved0 != 0u)
             return false;
 
@@ -255,7 +255,7 @@ class PhysicsRigBinaryCodec{
             const Expected<FractureNodeBinary> nRes = ReadPOD<FractureNodeBinary>(binary, cursor);
             if(!nRes.has_value())
                 return false;
-            in FractureNodeBinary nbin = nRes.value();
+            const FractureNodeBinary nbin = nRes.value();
             if(nbin.reserved0 != 0u || nbin.reserved1 != 0u || nbin.reserved2 != 0u || (nbin.flags & ~(s_FractureNodeFlagIsLeaf | s_FractureNodeFlagHasHull)) != 0u)
                 return false;
             col.nodes[ni].parentIndex = nbin.parentIndex;
@@ -295,7 +295,7 @@ class PhysicsRigBinaryCodec{
         return this.validFractureCollectionData(col);
     }
 
-    public b8 serializeFractureCollectionUnchecked(in FractureCollection col, mut Vector<u8> outBinary)const{
+    public b8 serializeFractureCollectionUnchecked(const FractureCollection col, mut Vector<u8> outBinary)const{
         static_assert(size_of<FractureCollectionPayloadHeaderBinary>() == 16u && size_of<FractureNodeBinary>() == 80u && size_of<FractureNeighborPairBinary>() == 32u);
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
@@ -309,7 +309,7 @@ class PhysicsRigBinaryCodec{
         return this.appendFractureCollectionPayloadReserved(col, outBinary);
     }
 
-    public b8 deserializeFractureCollectionInto(in Span<u8> binary, mut FractureCollection outCol)const{
+    public b8 deserializeFractureCollectionInto(const Span<u8> binary, mut FractureCollection outCol)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_FractureAssetMagic, s_FractureAssetVersion, "FractureAsset::loadBinary", cursor))
             return false;
@@ -321,14 +321,14 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validateSoftBody(in SoftBody sb, in Name virtualPath)const{
+    public b8 validateSoftBody(const SoftBody sb, const Name virtualPath)const{
         if(SoftBodyBinaryCodec().validSoftBodyData(sb, false))
             return true;
         error("SoftBodyAsset::validatePayload failed: invalid soft body for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 serializeSoftBodyUnchecked(in SoftBody sb, mut Vector<u8> outBinary)const{
+    public b8 serializeSoftBodyUnchecked(const SoftBody sb, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
         if(!SoftBodyBinaryCodec().softBodyPayloadBytes(sb, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
@@ -341,13 +341,13 @@ class PhysicsRigBinaryCodec{
         return SoftBodyBinaryCodec().appendSoftBodyPayloadReserved(sb, outBinary);
     }
 
-    public b8 serializeSoftBody(in SoftBody sb, mut Vector<u8> outBinary)const{
+    public b8 serializeSoftBody(const SoftBody sb, mut Vector<u8> outBinary)const{
         if(!SoftBodyBinaryCodec().validSoftBodyData(sb, false))
             return false;
         return this.serializeSoftBodyUnchecked(sb, outBinary);
     }
 
-    public b8 deserializeSoftBodyInto(in Span<u8> binary, mut SoftBody outSb)const{
+    public b8 deserializeSoftBodyInto(const Span<u8> binary, mut SoftBody outSb)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_SoftBodyAssetMagic, s_SoftBodyAssetVersion, "SoftBodyAsset::loadBinary", cursor))
             return false;
@@ -359,7 +359,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validRagdollData(in RagdollAssetData data, in b8 allowEmptyBones)const{
+    public b8 validRagdollData(const RagdollAssetData data, const b8 allowEmptyBones)const{
         return RagdollBinaryCodec().validRagdollFields(
             data.bones,
             data.mode,
@@ -373,14 +373,14 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 validateRagdoll(in RagdollAssetData data, in Name virtualPath)const{
+    public b8 validateRagdoll(const RagdollAssetData data, const Name virtualPath)const{
         if(this.validRagdollData(data, false))
             return true;
         error("RagdollAsset::validatePayload failed: invalid ragdoll for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    private b8 appendRagdollPayloadReserved(in RagdollAssetData data, mut Vector<u8> outBinary)const{
+    private b8 appendRagdollPayloadReserved(const RagdollAssetData data, mut Vector<u8> outBinary)const{
         return RagdollBinaryCodec().appendRagdollFieldsReserved(
             data.bones,
             data.mode,
@@ -397,7 +397,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readRagdollPayloadInto(in Span<u8> binary, in b8 allowEmptyBones, mut usize cursor, mut RagdollAssetData outData)const{
+    private b8 readRagdollPayloadInto(const Span<u8> binary, const b8 allowEmptyBones, mut usize cursor, mut RagdollAssetData outData)const{
         outData = RagdollAssetData();
         return RagdollBinaryCodec().readRagdollFieldsInto(
             binary,
@@ -417,7 +417,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 serializeRagdollUnchecked(in RagdollAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeRagdollUnchecked(const RagdollAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
         if(!RagdollBinaryCodec().ragdollFieldsPayloadBytes(data.bones, data.disabledSelfCollisionPairs, data.boneKinematicMask, data.boneJointIndices, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
@@ -430,13 +430,13 @@ class PhysicsRigBinaryCodec{
         return this.appendRagdollPayloadReserved(data, outBinary);
     }
 
-    public b8 serializeRagdoll(in RagdollAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeRagdoll(const RagdollAssetData data, mut Vector<u8> outBinary)const{
         if(!this.validRagdollData(data, false))
             return false;
         return this.serializeRagdollUnchecked(data, outBinary);
     }
 
-    public b8 deserializeRagdollInto(in Span<u8> binary, mut RagdollAssetData outData)const{
+    public b8 deserializeRagdollInto(const Span<u8> binary, mut RagdollAssetData outData)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_RagdollAssetMagic, s_RagdollAssetVersion, "RagdollAsset::loadBinary", cursor))
             return false;
@@ -448,7 +448,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validArticulationData(in ArticulationAssetData data, in b8 allowEmptyLinks)const{
+    public b8 validArticulationData(const ArticulationAssetData data, const b8 allowEmptyLinks)const{
         return ArticulationBinaryCodec().validArticulationFields(
             data.links,
             data.subSteps,
@@ -475,14 +475,14 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 validateArticulation(in ArticulationAssetData data, in Name virtualPath)const{
+    public b8 validateArticulation(const ArticulationAssetData data, const Name virtualPath)const{
         if(this.validArticulationData(data, false))
             return true;
         error("ArticulationAsset::validatePayload failed: invalid articulation for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    private b8 appendArticulationPayloadReserved(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
+    private b8 appendArticulationPayloadReserved(const ArticulationAssetData data, mut Vector<u8> outBinary)const{
         return ArticulationBinaryCodec().appendArticulationFieldsReserved(
             data.links,
             data.isFixedBase,
@@ -515,7 +515,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readArticulationPayloadInto(in Span<u8> binary, in b8 allowEmptyLinks, mut usize cursor, mut ArticulationAssetData outData)const{
+    private b8 readArticulationPayloadInto(const Span<u8> binary, const b8 allowEmptyLinks, mut usize cursor, mut ArticulationAssetData outData)const{
         outData = ArticulationAssetData();
         return ArticulationBinaryCodec().readArticulationFieldsInto(
             binary,
@@ -551,7 +551,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 serializeArticulationUnchecked(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeArticulationUnchecked(const ArticulationAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
         if(!ArticulationBinaryCodec().articulationFieldsPayloadBytes(
@@ -574,13 +574,13 @@ class PhysicsRigBinaryCodec{
         return this.appendArticulationPayloadReserved(data, outBinary);
     }
 
-    public b8 serializeArticulation(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeArticulation(const ArticulationAssetData data, mut Vector<u8> outBinary)const{
         if(!this.validArticulationData(data, false))
             return false;
         return this.serializeArticulationUnchecked(data, outBinary);
     }
 
-    public b8 deserializeArticulationInto(in Span<u8> binary, mut ArticulationAssetData outData)const{
+    public b8 deserializeArticulationInto(const Span<u8> binary, mut ArticulationAssetData outData)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_ArticulationAssetMagic, s_ArticulationAssetVersion, "ArticulationAsset::loadBinary", cursor))
             return false;
@@ -592,7 +592,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 validVehicleData(in VehicleAssetData data, in b8 allowEmptyWheels)const{
+    public b8 validVehicleData(const VehicleAssetData data, const b8 allowEmptyWheels)const{
         return VehicleBinaryCodec().validVehicleFields(
             data.engine,
             data.wheels,
@@ -605,14 +605,14 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 validateVehicle(in VehicleAssetData data, in Name virtualPath)const{
+    public b8 validateVehicle(const VehicleAssetData data, const Name virtualPath)const{
         if(this.validVehicleData(data, false))
             return true;
         error("VehicleAsset::validatePayload failed: invalid vehicle for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    private b8 appendVehiclePayloadReserved(in VehicleAssetData data, mut Vector<u8> outBinary)const{
+    private b8 appendVehiclePayloadReserved(const VehicleAssetData data, mut Vector<u8> outBinary)const{
         return VehicleBinaryCodec().appendVehicleFieldsReserved(
             data.engine,
             data.wheels,
@@ -625,7 +625,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readVehiclePayloadInto(in Span<u8> binary, in b8 allowEmptyWheels, mut usize cursor, mut VehicleAssetData outData)const{
+    private b8 readVehiclePayloadInto(const Span<u8> binary, const b8 allowEmptyWheels, mut usize cursor, mut VehicleAssetData outData)const{
         outData = VehicleAssetData();
         VectorSingle hitchChassis(0.0f);
         VectorSingle hitchTrailer(0.0f);
@@ -647,7 +647,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 serializeVehicleUnchecked(in VehicleAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeVehicleUnchecked(const VehicleAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
         if(!VehicleBinaryCodec().vehicleFieldsPayloadBytes(data.engine, data.wheels, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
@@ -660,13 +660,13 @@ class PhysicsRigBinaryCodec{
         return this.appendVehiclePayloadReserved(data, outBinary);
     }
 
-    public b8 serializeVehicle(in VehicleAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeVehicle(const VehicleAssetData data, mut Vector<u8> outBinary)const{
         if(!this.validVehicleData(data, false))
             return false;
         return this.serializeVehicleUnchecked(data, outBinary);
     }
 
-    public b8 deserializeVehicleInto(in Span<u8> binary, mut VehicleAssetData outData)const{
+    public b8 deserializeVehicleInto(const Span<u8> binary, mut VehicleAssetData outData)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_VehicleAssetMagic, s_VehicleAssetVersion, "VehicleAsset::loadBinary", cursor))
             return false;

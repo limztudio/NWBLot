@@ -11,15 +11,15 @@
 
 
 [cpp_header("<global/simd/collision_detail.h>"), cpp_name("::CollisionDoubleDetail::MinMaxIntersects")]
-extern b8 GeometryMinMaxIntersects(in VectorDouble minA, in VectorDouble maxA, in VectorDouble minB, in VectorDouble maxB);
+extern b8 GeometryMinMaxIntersects(const VectorDouble minA, const VectorDouble maxA, const VectorDouble minB, const VectorDouble maxB);
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::s_HasPosixFpTraps")]
 extern const b8 s_HasGeometryTraps;
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::InstallFloatTrapExit")]
-extern b8 InstallFloatTrapExit(in i32 exitOffset);
+extern b8 InstallFloatTrapExit(const i32 exitOffset);
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::EnableFloatTraps")]
-extern b8 EnableFloatTraps(in i32 mask);
+extern b8 EnableFloatTraps(const i32 mask);
 
-type GeometryIntersection = Func<0u, b8(in VectorDouble, in VectorDouble, in VectorDouble, in VectorDouble, in VectorDouble, in VectorDouble)>;
+type GeometryIntersection = Func<0u, b8(const VectorDouble, const VectorDouble, const VectorDouble, const VectorDouble, const VectorDouble, const VectorDouble)>;
 const StringView s_ZeroAxisLabel = "zero_axis";
 const StringView s_ValidateMode = "validate";
 const StringView s_AbsoluteMode = "abs";
@@ -41,7 +41,7 @@ class TrianglePair{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 GeometryBaseline(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2){
+b8 GeometryBaseline(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2){
     const VectorDouble first0 = VectorDoubleAndInt(a0, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first1 = VectorDoubleAndInt(a1, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first2 = VectorDoubleAndInt(a2, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -61,7 +61,7 @@ b8 GeometryBaseline(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
     const VectorDouble relativeB0 = VectorDoubleSubtract(second0, first0);
     const VectorDouble relativeB1 = VectorDoubleSubtract(second1, first0);
     const VectorDouble relativeB2 = VectorDoubleSubtract(second2, first0);
-    auto differenceRoundoff = lambda[](in VectorDouble point, in VectorDouble origin, in VectorDouble difference) -> VectorDouble{
+    auto differenceRoundoff = lambda[](const VectorDouble point, const VectorDouble origin, const VectorDouble difference) -> VectorDouble{
         const VectorDouble virtualOrigin = VectorDoubleSubtract(point, difference);
         const VectorDouble virtualPoint = VectorDoubleAdd(difference, virtualOrigin);
         return VectorDoubleAdd(VectorDoubleSubtract(point, virtualPoint), VectorDoubleSubtract(virtualOrigin, origin));
@@ -77,14 +77,14 @@ b8 GeometryBaseline(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
     const VectorDouble edgeB0 = VectorDoubleSubtract(second1, second0);
     const VectorDouble edgeB1 = VectorDoubleSubtract(second2, second1);
     const VectorDouble edgeB2 = VectorDoubleSubtract(second0, second2);
-    auto crossAxis = lambda[](in VectorDouble first, in VectorDouble second) -> VectorDouble{
+    auto crossAxis = lambda[](const VectorDouble first, const VectorDouble second) -> VectorDouble{
         const VectorDouble positive = VectorDoubleMultiply(first.yzxw, second.zxyw);
         const VectorDouble negative = VectorDoubleMultiply(first.zxyw, second.yzxw);
         return VectorDoubleSubtract(positive, negative);
     };
-    auto separated = lambda[in zero, in relativeA1, in relativeA2, in relativeB0, in relativeB1, in relativeB2, in roundoffA1, in roundoffA2, in roundoffB0, in roundoffB1, in roundoffB2](in VectorDouble axis) -> b8{
+    auto separated = lambda[const zero, const relativeA1, const relativeA2, const relativeB0, const relativeB1, const relativeB2, const roundoffA1, const roundoffA2, const roundoffB0, const roundoffB1, const roundoffB2](const VectorDouble axis) -> b8{
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
-        auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble roundoff) -> VectorDouble{
+        auto projectionInterval = lambda[const absoluteAxis, const axis](const VectorDouble relative, const VectorDouble roundoff) -> VectorDouble{
             const VectorDouble projection = BaselineDot3(relative, axis);
             const VectorDouble magnitude = BaselineDot3(VectorDoubleAbs(relative), absoluteAxis);
             const VectorDouble coordinateError = BaselineDot3(VectorDoubleAbs(roundoff), absoluteAxis);
@@ -117,24 +117,24 @@ b8 GeometryBaseline(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
         const VectorDouble normal = crossAxis(directionA, directionB);
         if(separated(directionA) || separated(directionB) || separated(normal) || separated(crossAxis(directionA, normal)) || separated(crossAxis(directionB, normal)))
             return false;
-        auto parallelSeparated = lambda[in crossAxis, in separated](in VectorDouble direction) -> b8{
+        auto parallelSeparated = lambda[const crossAxis, const separated](const VectorDouble direction) -> b8{
             return separated(crossAxis(direction, VectorDouble(1.0, 0.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 1.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 0.0, 1.0, 0.0)));
         };
         return !parallelSeparated(directionA) && !parallelSeparated(directionB);
     }
 
-    auto edgeSeparated = lambda[in edgeB0, in edgeB1, in edgeB2, in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto edgeSeparated = lambda[const edgeB0, const edgeB1, const edgeB2, const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB)) || separated(crossAxis(edge, edgeB0)) || separated(crossAxis(edge, edgeB1)) || separated(crossAxis(edge, edgeB2));
     };
     if(edgeSeparated(edgeA0) || edgeSeparated(edgeA1) || edgeSeparated(edgeA2))
         return false;
-    auto secondEdgeSeparated = lambda[in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto secondEdgeSeparated = lambda[const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB));
     };
     return !secondEdgeSeparated(edgeB0) && !secondEdgeSeparated(edgeB1) && !secondEdgeSeparated(edgeB2);
 }
 
-b8 GeometryCurrentDot3Baseline(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2){
+b8 GeometryCurrentDot3Baseline(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2){
     const VectorDouble first0 = VectorDoubleAndInt(a0, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first1 = VectorDoubleAndInt(a1, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first2 = VectorDoubleAndInt(a2, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -154,7 +154,7 @@ b8 GeometryCurrentDot3Baseline(in VectorDouble a0, in VectorDouble a1, in Vector
     const VectorDouble relativeB0 = VectorDoubleSubtract(second0, first0);
     const VectorDouble relativeB1 = VectorDoubleSubtract(second1, first0);
     const VectorDouble relativeB2 = VectorDoubleSubtract(second2, first0);
-    auto differenceRoundoff = lambda[](in VectorDouble point, in VectorDouble origin, in VectorDouble difference) -> VectorDouble{
+    auto differenceRoundoff = lambda[](const VectorDouble point, const VectorDouble origin, const VectorDouble difference) -> VectorDouble{
         const VectorDouble virtualOrigin = VectorDoubleSubtract(point, difference);
         const VectorDouble virtualPoint = VectorDoubleAdd(difference, virtualOrigin);
         return VectorDoubleAdd(VectorDoubleSubtract(point, virtualPoint), VectorDoubleSubtract(virtualOrigin, origin));
@@ -170,14 +170,14 @@ b8 GeometryCurrentDot3Baseline(in VectorDouble a0, in VectorDouble a1, in Vector
     const VectorDouble edgeB0 = VectorDoubleSubtract(second1, second0);
     const VectorDouble edgeB1 = VectorDoubleSubtract(second2, second1);
     const VectorDouble edgeB2 = VectorDoubleSubtract(second0, second2);
-    auto crossAxis = lambda[](in VectorDouble first, in VectorDouble second) -> VectorDouble{
+    auto crossAxis = lambda[](const VectorDouble first, const VectorDouble second) -> VectorDouble{
         const VectorDouble positive = VectorDoubleMultiply(first.yzxw, second.zxyw);
         const VectorDouble negative = VectorDoubleMultiply(first.zxyw, second.yzxw);
         return VectorDoubleSubtract(positive, negative);
     };
-    auto separated = lambda[in zero, in relativeA1, in relativeA2, in relativeB0, in relativeB1, in relativeB2, in roundoffA1, in roundoffA2, in roundoffB0, in roundoffB1, in roundoffB2](in VectorDouble axis) -> b8{
+    auto separated = lambda[const zero, const relativeA1, const relativeA2, const relativeB0, const relativeB1, const relativeB2, const roundoffA1, const roundoffA2, const roundoffB0, const roundoffB1, const roundoffB2](const VectorDouble axis) -> b8{
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
-        auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble roundoff) -> VectorDouble{
+        auto projectionInterval = lambda[const absoluteAxis, const axis](const VectorDouble relative, const VectorDouble roundoff) -> VectorDouble{
             const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
             const VectorDouble magnitude = VectorDouble(Dot(VectorDoubleAbs(relative).xyz, absoluteAxis.xyz));
             const VectorDouble coordinateError = VectorDouble(Dot(VectorDoubleAbs(roundoff).xyz, absoluteAxis.xyz));
@@ -210,24 +210,24 @@ b8 GeometryCurrentDot3Baseline(in VectorDouble a0, in VectorDouble a1, in Vector
         const VectorDouble normal = crossAxis(directionA, directionB);
         if(separated(directionA) || separated(directionB) || separated(normal) || separated(crossAxis(directionA, normal)) || separated(crossAxis(directionB, normal)))
             return false;
-        auto parallelSeparated = lambda[in crossAxis, in separated](in VectorDouble direction) -> b8{
+        auto parallelSeparated = lambda[const crossAxis, const separated](const VectorDouble direction) -> b8{
             return separated(crossAxis(direction, VectorDouble(1.0, 0.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 1.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 0.0, 1.0, 0.0)));
         };
         return !parallelSeparated(directionA) && !parallelSeparated(directionB);
     }
 
-    auto edgeSeparated = lambda[in edgeB0, in edgeB1, in edgeB2, in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto edgeSeparated = lambda[const edgeB0, const edgeB1, const edgeB2, const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB)) || separated(crossAxis(edge, edgeB0)) || separated(crossAxis(edge, edgeB1)) || separated(crossAxis(edge, edgeB2));
     };
     if(edgeSeparated(edgeA0) || edgeSeparated(edgeA1) || edgeSeparated(edgeA2))
         return false;
-    auto secondEdgeSeparated = lambda[in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto secondEdgeSeparated = lambda[const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB));
     };
     return !secondEdgeSeparated(edgeB0) && !secondEdgeSeparated(edgeB1) && !secondEdgeSeparated(edgeB2);
 }
 
-b8 GeometryZeroAxis(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2){
+b8 GeometryZeroAxis(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2){
     const VectorDouble first0 = VectorDoubleAndInt(a0, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first1 = VectorDoubleAndInt(a1, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first2 = VectorDoubleAndInt(a2, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -247,7 +247,7 @@ b8 GeometryZeroAxis(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
     const VectorDouble relativeB0 = VectorDoubleSubtract(second0, first0);
     const VectorDouble relativeB1 = VectorDoubleSubtract(second1, first0);
     const VectorDouble relativeB2 = VectorDoubleSubtract(second2, first0);
-    auto differenceRoundoff = lambda[](in VectorDouble point, in VectorDouble origin, in VectorDouble difference) -> VectorDouble{
+    auto differenceRoundoff = lambda[](const VectorDouble point, const VectorDouble origin, const VectorDouble difference) -> VectorDouble{
         const VectorDouble virtualOrigin = VectorDoubleSubtract(point, difference);
         const VectorDouble virtualPoint = VectorDoubleAdd(difference, virtualOrigin);
         return VectorDoubleAdd(VectorDoubleSubtract(point, virtualPoint), VectorDoubleSubtract(virtualOrigin, origin));
@@ -263,16 +263,16 @@ b8 GeometryZeroAxis(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
     const VectorDouble edgeB0 = VectorDoubleSubtract(second1, second0);
     const VectorDouble edgeB1 = VectorDoubleSubtract(second2, second1);
     const VectorDouble edgeB2 = VectorDoubleSubtract(second0, second2);
-    auto crossAxis = lambda[](in VectorDouble first, in VectorDouble second) -> VectorDouble{
+    auto crossAxis = lambda[](const VectorDouble first, const VectorDouble second) -> VectorDouble{
         const VectorDouble positive = VectorDoubleMultiply(first.yzxw, second.zxyw);
         const VectorDouble negative = VectorDoubleMultiply(first.zxyw, second.yzxw);
         return VectorDoubleSubtract(positive, negative);
     };
-    auto separated = lambda[in zero, in relativeA1, in relativeA2, in relativeB0, in relativeB1, in relativeB2, in roundoffA1, in roundoffA2, in roundoffB0, in roundoffB1, in roundoffB2](in VectorDouble axis) -> b8{
+    auto separated = lambda[const zero, const relativeA1, const relativeA2, const relativeB0, const relativeB1, const relativeB2, const roundoffA1, const roundoffA2, const roundoffB0, const roundoffB1, const roundoffB2](const VectorDouble axis) -> b8{
         if(VectorDouble3Equal(axis, zero))
             return false;
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
-        auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble roundoff) -> VectorDouble{
+        auto projectionInterval = lambda[const absoluteAxis, const axis](const VectorDouble relative, const VectorDouble roundoff) -> VectorDouble{
             const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
             const VectorDouble magnitude = VectorDouble(Dot(VectorDoubleAbs(relative).xyz, absoluteAxis.xyz));
             const VectorDouble coordinateError = VectorDouble(Dot(VectorDoubleAbs(roundoff).xyz, absoluteAxis.xyz));
@@ -305,24 +305,24 @@ b8 GeometryZeroAxis(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
         const VectorDouble normal = crossAxis(directionA, directionB);
         if(separated(directionA) || separated(directionB) || separated(normal) || separated(crossAxis(directionA, normal)) || separated(crossAxis(directionB, normal)))
             return false;
-        auto parallelSeparated = lambda[in crossAxis, in separated](in VectorDouble direction) -> b8{
+        auto parallelSeparated = lambda[const crossAxis, const separated](const VectorDouble direction) -> b8{
             return separated(crossAxis(direction, VectorDouble(1.0, 0.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 1.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 0.0, 1.0, 0.0)));
         };
         return !parallelSeparated(directionA) && !parallelSeparated(directionB);
     }
 
-    auto edgeSeparated = lambda[in edgeB0, in edgeB1, in edgeB2, in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto edgeSeparated = lambda[const edgeB0, const edgeB1, const edgeB2, const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB)) || separated(crossAxis(edge, edgeB0)) || separated(crossAxis(edge, edgeB1)) || separated(crossAxis(edge, edgeB2));
     };
     if(edgeSeparated(edgeA0) || edgeSeparated(edgeA1) || edgeSeparated(edgeA2))
         return false;
-    auto secondEdgeSeparated = lambda[in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto secondEdgeSeparated = lambda[const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB));
     };
     return !secondEdgeSeparated(edgeB0) && !secondEdgeSeparated(edgeB1) && !secondEdgeSeparated(edgeB2);
 }
 
-b8 GeometryAbsHoisted(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2){
+b8 GeometryAbsHoisted(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2){
     const VectorDouble first0 = VectorDoubleAndInt(a0, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first1 = VectorDoubleAndInt(a1, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
     const VectorDouble first2 = VectorDoubleAndInt(a2, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -347,7 +347,7 @@ b8 GeometryAbsHoisted(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2
     const VectorDouble absoluteB0 = VectorDoubleAbs(relativeB0);
     const VectorDouble absoluteB1 = VectorDoubleAbs(relativeB1);
     const VectorDouble absoluteB2 = VectorDoubleAbs(relativeB2);
-    auto differenceRoundoff = lambda[](in VectorDouble point, in VectorDouble origin, in VectorDouble difference) -> VectorDouble{
+    auto differenceRoundoff = lambda[](const VectorDouble point, const VectorDouble origin, const VectorDouble difference) -> VectorDouble{
         const VectorDouble virtualOrigin = VectorDoubleSubtract(point, difference);
         const VectorDouble virtualPoint = VectorDoubleAdd(difference, virtualOrigin);
         return VectorDoubleAdd(VectorDoubleSubtract(point, virtualPoint), VectorDoubleSubtract(virtualOrigin, origin));
@@ -363,16 +363,16 @@ b8 GeometryAbsHoisted(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2
     const VectorDouble edgeB0 = VectorDoubleSubtract(second1, second0);
     const VectorDouble edgeB1 = VectorDoubleSubtract(second2, second1);
     const VectorDouble edgeB2 = VectorDoubleSubtract(second0, second2);
-    auto crossAxis = lambda[](in VectorDouble first, in VectorDouble second) -> VectorDouble{
+    auto crossAxis = lambda[](const VectorDouble first, const VectorDouble second) -> VectorDouble{
         const VectorDouble positive = VectorDoubleMultiply(first.yzxw, second.zxyw);
         const VectorDouble negative = VectorDoubleMultiply(first.zxyw, second.yzxw);
         return VectorDoubleSubtract(positive, negative);
     };
-    auto separated = lambda[in zero, in relativeA1, in relativeA2, in relativeB0, in relativeB1, in relativeB2, in absoluteA1, in absoluteA2, in absoluteB0, in absoluteB1, in absoluteB2, in roundoffA1, in roundoffA2, in roundoffB0, in roundoffB1, in roundoffB2](in VectorDouble axis) -> b8{
+    auto separated = lambda[const zero, const relativeA1, const relativeA2, const relativeB0, const relativeB1, const relativeB2, const absoluteA1, const absoluteA2, const absoluteB0, const absoluteB1, const absoluteB2, const roundoffA1, const roundoffA2, const roundoffB0, const roundoffB1, const roundoffB2](const VectorDouble axis) -> b8{
         if(VectorDouble3Equal(axis, zero))
             return false;
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
-        auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble absoluteRelative, in VectorDouble absoluteRoundoff) -> VectorDouble{
+        auto projectionInterval = lambda[const absoluteAxis, const axis](const VectorDouble relative, const VectorDouble absoluteRelative, const VectorDouble absoluteRoundoff) -> VectorDouble{
             const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
             const VectorDouble magnitude = VectorDouble(Dot(absoluteRelative.xyz, absoluteAxis.xyz));
             const VectorDouble coordinateError = VectorDouble(Dot(absoluteRoundoff.xyz, absoluteAxis.xyz));
@@ -405,45 +405,45 @@ b8 GeometryAbsHoisted(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2
         const VectorDouble normal = crossAxis(directionA, directionB);
         if(separated(directionA) || separated(directionB) || separated(normal) || separated(crossAxis(directionA, normal)) || separated(crossAxis(directionB, normal)))
             return false;
-        auto parallelSeparated = lambda[in crossAxis, in separated](in VectorDouble direction) -> b8{
+        auto parallelSeparated = lambda[const crossAxis, const separated](const VectorDouble direction) -> b8{
             return separated(crossAxis(direction, VectorDouble(1.0, 0.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 1.0, 0.0, 0.0))) || separated(crossAxis(direction, VectorDouble(0.0, 0.0, 1.0, 0.0)));
         };
         return !parallelSeparated(directionA) && !parallelSeparated(directionB);
     }
 
-    auto edgeSeparated = lambda[in edgeB0, in edgeB1, in edgeB2, in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto edgeSeparated = lambda[const edgeB0, const edgeB1, const edgeB2, const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB)) || separated(crossAxis(edge, edgeB0)) || separated(crossAxis(edge, edgeB1)) || separated(crossAxis(edge, edgeB2));
     };
     if(edgeSeparated(edgeA0) || edgeSeparated(edgeA1) || edgeSeparated(edgeA2))
         return false;
-    auto secondEdgeSeparated = lambda[in crossAxis, in separated, in normalA, in normalB](in VectorDouble edge) -> b8{
+    auto secondEdgeSeparated = lambda[const crossAxis, const separated, const normalA, const normalB](const VectorDouble edge) -> b8{
         return separated(crossAxis(edge, normalA)) || separated(crossAxis(edge, normalB));
     };
     return !secondEdgeSeparated(edgeB0) && !secondEdgeSeparated(edgeB1) && !secondEdgeSeparated(edgeB2);
 }
 
-GeometryIntersection SelectGeometryImplementation(in u32 implementation){
+GeometryIntersection SelectGeometryImplementation(const u32 implementation){
     switch(implementation){
     case 0u: return GeometryBaseline;
     case 1u: return GeometryCurrentDot3Baseline;
     case 2u: return GeometryZeroAxis;
     case 3u: return GeometryAbsHoisted;
-    default: return lambda[](in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2) -> b8{
+    default: return lambda[](const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2) -> b8{
         return DoubleTrianglesIntersect(a0, a1, a2, b0, b1, b2);
     };
     }
 }
 
-b8 EvaluateGeometryPair(in GeometryIntersection implementation, in TrianglePair pair){
+b8 EvaluateGeometryPair(const GeometryIntersection implementation, const TrianglePair pair){
     return implementation(VectorDouble(pair.first[0u]), VectorDouble(pair.first[1u]), VectorDouble(pair.first[2u]),
         VectorDouble(pair.second[0u]), VectorDouble(pair.second[1u]), VectorDouble(pair.second[2u]));
 }
 
-u64 RunGeometryBatchKernel(in u32 implId, in Span<TrianglePair> pairs, in u32 passes){
+u64 RunGeometryBatchKernel(const u32 implId, const Span<TrianglePair> pairs, const u32 passes){
     const GeometryIntersection implementation = SelectGeometryImplementation(implId);
     u64 result = 0u;
     for(u32 pass = 0u; pass < passes; ++pass){
-        for(in TrianglePair pair : pairs){
+        for(const TrianglePair pair : pairs){
             if(EvaluateGeometryPair(implementation, pair))
                 ++result;
         }
@@ -452,7 +452,7 @@ u64 RunGeometryBatchKernel(in u32 implId, in Span<TrianglePair> pairs, in u32 pa
     return result;
 }
 
-Expected<i32> GeometryTrapResult(in GeometryIntersection implementation, in TrianglePair pair, in i32 mask){
+Expected<i32> GeometryTrapResult(const GeometryIntersection implementation, const TrianglePair pair, const i32 mask){
     const i32 child = ForkTestChild();
     if(child < 0)
         return MakeUnexpected(Failure());
@@ -469,11 +469,11 @@ Expected<i32> GeometryTrapResult(in GeometryIntersection implementation, in Tria
     return status.exitCode;
 }
 
-b8 CheckTrapEquivalence(in TrianglePair pair){
+b8 CheckTrapEquivalence(const TrianglePair pair){
     if(!s_HasGeometryTraps)
         return true;
     const Array<i32, 4> masks(FE_INVALID, FE_OVERFLOW, FE_INVALID | FE_OVERFLOW, FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT);
-    for(in i32 mask : masks){
+    for(const i32 mask : masks){
         const auto baseline = GeometryTrapResult(SelectGeometryImplementation(0u), pair, mask);
         if(!baseline || baseline.value() == 127)
             return false;
@@ -490,7 +490,7 @@ b8 CheckTrapEquivalence(in TrianglePair pair){
     return true;
 }
 
-b8 CheckExceptionEquivalence(in TrianglePair pair){
+b8 CheckExceptionEquivalence(const TrianglePair pair){
     const auto originalEnvironment = HoldFloatingPointExceptions();
     if(!originalEnvironment)
         return false;
@@ -512,13 +512,13 @@ b8 CheckExceptionEquivalence(in TrianglePair pair){
     return original == reference && reference == hoisted && hoisted == production && originalFlags == referenceFlags && referenceFlags == hoistedFlags && hoistedFlags == productionFlags;
 }
 
-b8 CheckTrianglePairPermutationsKernel(in TrianglePair pair, in b8 expected){
+b8 CheckTrianglePairPermutationsKernel(const TrianglePair pair, const b8 expected){
     const Array<Array<u32, 3>, 6> permutations(
         Array<u32, 3>(0u, 1u, 2u), Array<u32, 3>(0u, 2u, 1u), Array<u32, 3>(1u, 0u, 2u),
         Array<u32, 3>(1u, 2u, 0u), Array<u32, 3>(2u, 0u, 1u), Array<u32, 3>(2u, 1u, 0u));
     b8 valid = true;
-    for(in auto firstOrder : permutations){
-        for(in auto secondOrder : permutations){
+    for(const auto firstOrder : permutations){
+        for(const auto secondOrder : permutations){
             for(u32 reverse = 0u; reverse < 2u; ++reverse){
                 TrianglePair permuted;
                 for(usize vertex = 0u; vertex < 3u; ++vertex){
@@ -543,7 +543,7 @@ b8 CheckTrianglePairPermutationsKernel(in TrianglePair pair, in b8 expected){
     return valid;
 }
 
-b8 ValidateGeometryContainmentAndTrapsKernel(in TrianglePair fixture0, in TrianglePair fixture3){
+b8 ValidateGeometryContainmentAndTrapsKernel(const TrianglePair fixture0, const TrianglePair fixture3){
     const u64 s_VerifyInitialState = 0x4f1bbcdc6762c13fu;
     const u32 s_ContainedSampleCount = 200000u;
     u64 state = s_VerifyInitialState;
@@ -633,7 +633,7 @@ b8 ValidateGeometryContainmentAndTrapsKernel(in TrianglePair fixture0, in Triang
     if(valid){
         const Array<u64, 3> activeBits(0x7ff0000000000000u, 0x7ff8000012345678u, 0x7ff0000000000001u);
         const Array<f64, 6> s_Scales(0.0, 0x1p-300, 0x1p-100, 0x1p+100, 0x1p+300, 0x1p+900);
-        for(in f64 scale : s_Scales){
+        for(const f64 scale : s_Scales){
             TrianglePair scaled = fixture3;
             for(u32 vertex = 0u; vertex < 3u; ++vertex){
                 scaled.first[vertex] = f64x4(VectorDoubleMultiply(VectorDouble(scaled.first[vertex]), VectorDoubleReplicate(scale)));
@@ -655,7 +655,7 @@ b8 ValidateGeometryContainmentAndTrapsKernel(in TrianglePair fixture0, in Triang
         extreme[0].second = Array<f64x4, 3>(f64x4(bit_cast<f64>(0x7ff0000000000000ull), 1.0, 2.0, 0.0), f64x4(-1.0, -1.0, -1.0, 0.0), f64x4(1.0, 3.0, 4.0, 0.0));
         extreme[1].first = Array<f64x4, 3>(f64x4(s_Maximum, 0.0, 0.0, 0.0), f64x4(s_Maximum, 0.0, 0.0, 0.0), f64x4(s_Maximum, 0.0, 0.0, 0.0));
         extreme[1].second = Array<f64x4, 3>(f64x4(-s_Maximum, -1.0, -1.0, 0.0), f64x4(0.0, 1.0, 1.0, 0.0), f64x4(s_Maximum, 0.0, 0.0, 0.0));
-        for(in TrianglePair pair : extreme){
+        for(const TrianglePair pair : extreme){
             if(!CheckExceptionEquivalence(pair) || !CheckTrapEquivalence(pair))
                 valid = false;
         }
@@ -663,7 +663,7 @@ b8 ValidateGeometryContainmentAndTrapsKernel(in TrianglePair fixture0, in Triang
     return valid;
 }
 
-StringView GeometryWorkloadName(in u32 kind){
+StringView GeometryWorkloadName(const u32 kind){
     switch(kind){
     case 0u: return "coplanar";
     case 1u: return "point_hull";
@@ -675,7 +675,7 @@ StringView GeometryWorkloadName(in u32 kind){
     }
 }
 
-void FillTrianglePairs(in u32 kind, mut Span<TrianglePair> pairs){
+void FillTrianglePairs(const u32 kind, mut Span<TrianglePair> pairs){
     for(usize index = 0u; index < pairs.size(); ++index){
         const f64 step = cast<f64>(index);
         const f64 tx = step * 0.25;
@@ -744,7 +744,7 @@ void FillTrianglePairs(in u32 kind, mut Span<TrianglePair> pairs){
     }
 }
 
-b8 CheckTrianglePair(in TrianglePair pair, in b8 expected){
+b8 CheckTrianglePair(const TrianglePair pair, const b8 expected){
     return CheckTrianglePairPermutationsKernel(pair, expected);
 }
 
@@ -775,7 +775,7 @@ void SortGeometryRoundValues(mut Array<f64, s_GeometryRounds> sorted){
     }
 }
 
-void PrintGeometrySummary(in StringView prefix, in StringView workload, in Array<f64, s_GeometryRounds> values){
+void PrintGeometrySummary(const StringView prefix, const StringView workload, const Array<f64, s_GeometryRounds> values){
     Array<f64, s_GeometryRounds> sorted = values;
     SortGeometryRoundValues(sorted);
     const f64 medianValue = sorted[s_GeometryRounds / 2u];
@@ -784,11 +784,11 @@ void PrintGeometrySummary(in StringView prefix, in StringView workload, in Array
     WriteBenchmarkStdout(StringFormat("{}_summary,{},{},{},{}\n", prefix, workload, medianValue, minValue, maxValue));
 }
 
-u64 RunGeometryImplementation(in u32 implId, in Array<TrianglePair, s_GeometryFixtureCount> pairs, in u32 passes){
+u64 RunGeometryImplementation(const u32 implId, const Array<TrianglePair, s_GeometryFixtureCount> pairs, const u32 passes){
     return RunGeometryBatchKernel(implId, pairs, passes);
 }
 
-i32 RunGeometryBenchmark(in b8 validationOnly, in b8 measureAbs, in b8 guardOnly){
+i32 RunGeometryBenchmark(const b8 validationOnly, const b8 measureAbs, const b8 guardOnly){
     if(!ValidateGeometryBenchmark()){
         WriteBenchmarkStderr("validation failed\n");
         return 1;
@@ -860,7 +860,7 @@ i32 RunGeometryBenchmark(in b8 validationOnly, in b8 measureAbs, in b8 guardOnly
     return 0;
 }
 
-i32 RunGeometryBenchmarkCli(in Span<StringView> args){
+i32 RunGeometryBenchmarkCli(const Span<StringView> args){
     StringView mode = "";
     if(args.size() > 1u)
         mode = args[1];

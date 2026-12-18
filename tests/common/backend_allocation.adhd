@@ -9,7 +9,7 @@
 
 
 [cpp_name("::NWB::Tests::BackendReallocate")]
-extern RawAllocation BackendReallocate(in RawAllocation block, in usize count, in usize alignment);
+extern RawAllocation BackendReallocate(const RawAllocation block, const usize count, const usize alignment);
 
 [cpp_name("::NWB::Tests::SetRangeError")]
 extern void SetRangeError();
@@ -18,22 +18,22 @@ extern void SetRangeError();
 extern i32 AllocationError();
 
 [cpp_name("::NWB::Tests::AllocateBacking")]
-extern RawAllocation AllocateBacking(in usize bytes);
+extern RawAllocation AllocateBacking(const usize bytes);
 
 [cpp_name("::NWB::Tests::AllocateAlignedBacking")]
-extern RawAllocation AllocateAlignedBacking(in usize bytes, in usize alignment);
+extern RawAllocation AllocateAlignedBacking(const usize bytes, const usize alignment);
 
 [cpp_name("::NWB::Tests::ResizeBacking")]
-extern RawAllocation ResizeBacking(in RawAllocation data, in usize bytes);
+extern RawAllocation ResizeBacking(const RawAllocation data, const usize bytes);
 
 [cpp_name("::NWB::Tests::ResizeAlignedBacking")]
-extern RawAllocation ResizeAlignedBacking(in RawAllocation data, in usize bytes, in usize alignment);
+extern RawAllocation ResizeAlignedBacking(const RawAllocation data, const usize bytes, const usize alignment);
 
 [cpp_name("::NWB::Tests::FreeBacking")]
-extern void FreeBacking(in RawAllocation data);
+extern void FreeBacking(const RawAllocation data);
 
 [cpp_name("::NWB::Tests::FreeAlignedBacking")]
-extern void FreeAlignedBacking(in RawAllocation data, in usize bytes);
+extern void FreeAlignedBacking(const RawAllocation data, const usize bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

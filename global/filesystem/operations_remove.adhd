@@ -11,13 +11,13 @@ extern class FileRemovalFailure{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<void, ErrorCode> EnsureEmptyDirectory(in Path a0);
+extern Expected<void, ErrorCode> EnsureEmptyDirectory(const Path a0);
 
-extern Expected<Path, ErrorCode> MovePathToDirectory(in Path a0, in Path a1);
+extern Expected<Path, ErrorCode> MovePathToDirectory(const Path a0, const Path a1);
 
-extern Expected<u64, FileRemovalFailure> RemoveAll(in Path a0);
+extern Expected<u64, FileRemovalFailure> RemoveAll(const Path a0);
 
-extern Expected<void, ErrorCode> RemoveAllIfExists(in Path a0);
+extern Expected<void, ErrorCode> RemoveAllIfExists(const Path a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

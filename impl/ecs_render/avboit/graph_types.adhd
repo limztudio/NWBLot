@@ -44,19 +44,19 @@ class AvboitClearChainInputs{
     }
 
     public AvboitClearChainInputs(
-        in GpuGraphResourceId accumColor,
-        in GpuGraphResourceId accumExtinction,
-        in GpuGraphResourceId foregroundColor,
-        in GpuGraphResourceId foregroundExtinction,
-        in GpuGraphResourceId transmittance,
-        in GpuGraphResourceId coverage,
-        in GpuGraphResourceId depthWarp,
-        in GpuGraphResourceId control,
-        in GpuGraphResourceId extinction,
-        in GpuGraphResourceId extinctionOverflow,
-        in GpuGraphResourceId transmittanceDirtyStart,
-        in GpuTaskId uploadTask,
-        in b8 clearTargets
+        const GpuGraphResourceId accumColor,
+        const GpuGraphResourceId accumExtinction,
+        const GpuGraphResourceId foregroundColor,
+        const GpuGraphResourceId foregroundExtinction,
+        const GpuGraphResourceId transmittance,
+        const GpuGraphResourceId coverage,
+        const GpuGraphResourceId depthWarp,
+        const GpuGraphResourceId control,
+        const GpuGraphResourceId extinction,
+        const GpuGraphResourceId extinctionOverflow,
+        const GpuGraphResourceId transmittanceDirtyStart,
+        const GpuTaskId uploadTask,
+        const b8 clearTargets
     ){
         this.accumColor = accumColor;
         this.accumExtinction = accumExtinction;
@@ -96,7 +96,7 @@ class RendererTaskGraphTransparencyStage{
         this.hasTransparentTasks = false;
     }
 
-    public RendererTaskGraphTransparencyStage(in GpuTaskId firstTask, in GpuTaskId completionTask, in b8 hasTransparentTasks){
+    public RendererTaskGraphTransparencyStage(const GpuTaskId firstTask, const GpuTaskId completionTask, const b8 hasTransparentTasks){
         this.firstTask = firstTask;
         this.completionTask = completionTask;
         this.hasTransparentTasks = hasTransparentTasks;
@@ -108,7 +108,7 @@ class RendererTaskGraphTransparencyStage{
 }
 
 
-b8 AvboitUploadCountsFit(in usize instances, in usize receivers, in usize cutters, in usize maxInstances, in usize maxReceivers, in usize maxCutters){
+b8 AvboitUploadCountsFit(const usize instances, const usize receivers, const usize cutters, const usize maxInstances, const usize maxReceivers, const usize maxCutters){
     return instances <= maxInstances && receivers <= maxReceivers && cutters <= maxCutters;
 }
 

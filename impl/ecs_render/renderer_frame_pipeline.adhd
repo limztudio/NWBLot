@@ -142,7 +142,7 @@ class RendererFramePipeline : NoCopy{
     private u64 m_shaderPrimaryInvalidationListenerId;
     private b8 m_attachedRuntimeMeshGraphHost;
 
-    public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in ShaderArchivePathResolver shaderPathResolver){
+    public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_assetManager = assetManager;
@@ -167,7 +167,7 @@ class RendererFramePipeline : NoCopy{
             error("RendererSystem: failed to register built-in CSG shape types");
         this.m_deferredTaskTimingFeedback.activate();
         this.m_shaderPrimaryInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
-            lambda[mut this](in Name shaderAssetId) -> u32{
+            lambda[mut this](const Name shaderAssetId) -> u32{
                 u32 removed = 0u;
                 removed += this.m_materialSystem.invalidateShaderPipelines(shaderAssetId);
                 removed += this.m_csgSystem.invalidateShaderPipelines(shaderAssetId);
@@ -205,21 +205,21 @@ class RendererFramePipeline : NoCopy{
         this.m_deferredTaskTimingFeedback.deactivate();
     }
 
-    public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount);
+    public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount);
 
     public void invalidateResources();
 
-    public void update(mut World world, in f32 delta);
+    public void update(mut World world, const f32 delta);
 
-    public b8 prepareResources(in FramebufferPtr framebuffer);
+    public b8 prepareResources(const FramebufferPtr framebuffer);
 
-    public void render(in FramebufferPtr framebuffer);
+    public void render(const FramebufferPtr framebuffer);
 
     public b8 appendFrameGraph(mut FrameGraphBuilder builder);
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems);
-    public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
-    public void setDebugLineProvider(in Optional<mut IDebugLineProvider> provider);
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems);
+    public void setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
+    public void setDebugLineProvider(const Optional<mut IDebugLineProvider> provider);
     public b8 addRenderFeature(mut IRendererFeature feature);
     public b8 removeRenderFeature(mut IRendererFeature feature);
     public void clearRenderFeatures();
@@ -233,44 +233,44 @@ class RendererFramePipeline : NoCopy{
         return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<CsgSubsystem>();
     }
 
-    public void setRefractionEnabled(in b8 enabled){ this.m_refractionEnabled = enabled; }
+    public void setRefractionEnabled(const b8 enabled){ this.m_refractionEnabled = enabled; }
 
-    public void setRefractionDiagnosticsEnabled(in b8 enabled){ this.m_raytracingSystem.refraction().setRefractionDiagnosticsEnabled(enabled); }
+    public void setRefractionDiagnosticsEnabled(const b8 enabled){ this.m_raytracingSystem.refraction().setRefractionDiagnosticsEnabled(enabled); }
 
     public Expected<RefractionStatistics> tryGetLatestRefractionStatistics()const{ return this.m_raytracingSystem.refraction().tryGetLatestRefractionStatistics(); }
 
-    public void setRefractionHardwareTracingEnabled(in b8 enabled){
+    public void setRefractionHardwareTracingEnabled(const b8 enabled){
         this.m_raytracingSystem.setRefractionHardwareTracingEnabled(enabled);
     }
 
-    public b8 setCausticQualitySettings(in CausticQualitySettings settings){
+    public b8 setCausticQualitySettings(const CausticQualitySettings settings){
         return this.m_raytracingSystem.setCausticQualitySettings(settings);
     }
 
-    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
+    public b8 setSurfelGiQualitySettings(const SurfelGiQualitySettings settings){
         return this.m_raytracingSystem.setSurfelGiQualitySettings(settings);
     }
 
-    public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings){
+    public b8 setSoftwareShadowSettings(const SoftwareShadowSettings settings){
         return this.m_raytracingSystem.setSoftwareShadowSettings(settings);
     }
 
-    public b8 setShadowQualitySettings(in ShadowQualitySettings settings){
+    public b8 setShadowQualitySettings(const ShadowQualitySettings settings){
         return this.m_raytracingSystem.setShadowQualitySettings(settings);
     }
 
-    public b8 setReflectionSettings(in ReflectionSettings settings);
-    public b8 setReflectionDebugOptions(in ReflectionDebugOptions options);
+    public b8 setReflectionSettings(const ReflectionSettings settings);
+    public b8 setReflectionDebugOptions(const ReflectionDebugOptions options);
 
     public Expected<ReflectionStatistics> tryGetLatestReflectionStatistics()const{ return this.m_reflectionSystem.tryGetLatestStatistics(); }
 
-    public b8 setPresentationSettings(in PresentationSettings settings){ return this.m_deferredSystem.setPresentationSettings(settings); }
+    public b8 setPresentationSettings(const PresentationSettings settings){ return this.m_deferredSystem.setPresentationSettings(settings); }
 
-    public void setFrameLaggedAsyncLightingEnabled(in b8 enabled);
+    public void setFrameLaggedAsyncLightingEnabled(const b8 enabled);
 
     public GpuTaskGraphRuntimeStatistics deferredTaskGraphRuntimeStatistics()const;
 
-    private b8 prepareDeferredGraphPacketEnvelopeMetrics(in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView compiledGraph);
+    private b8 prepareDeferredGraphPacketEnvelopeMetrics(const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView compiledGraph);
 
     private b8 declareFrameTimingBeginTask(mut GpuTimingFrameTransaction frameTimingTransaction);
 
@@ -302,18 +302,18 @@ class RendererFramePipeline : NoCopy{
     private void resetLaggedLightingHistoryTracking();
 
     private void buildDeferredLightingTaskGraph(
-        in RendererFrameGraphFeatures features,
-        in CsgFrameState csgFrameState,
-        in b8 clearAvboitTargets,
-        in b8 hasTransparentRenderers,
-        in b8 hasOpaqueCsgFrameWork,
-        in f32 meshViewAspectRatio,
-        in AcquiredPresentationFrame presentationFrame,
-        in borrow b8 asyncPrefixTimingSpansOnePacket,
-        in QueueSubmissionToken surfelCounterReadbackCompletionToken,
-        in QueueSubmissionToken laggedLightingHistoryReadReadyToken,
-        in QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
-        in b8 includeLaggedLightingHistoryCapture,
+        const RendererFrameGraphFeatures features,
+        const CsgFrameState csgFrameState,
+        const b8 clearAvboitTargets,
+        const b8 hasTransparentRenderers,
+        const b8 hasOpaqueCsgFrameWork,
+        const f32 meshViewAspectRatio,
+        const AcquiredPresentationFrame presentationFrame,
+        const borrow b8 asyncPrefixTimingSpansOnePacket,
+        const QueueSubmissionToken surfelCounterReadbackCompletionToken,
+        const QueueSubmissionToken laggedLightingHistoryReadReadyToken,
+        const QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
+        const b8 includeLaggedLightingHistoryCapture,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingFrameTransaction frameTimingTransaction,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
@@ -351,7 +351,7 @@ class RendererFramePipeline : NoCopy{
         mut GpuTimingSubmissionTicket presentTimingTicket
     );
 
-    private void reportLaggedLightingTransition(in LaggedLightingReport report, in u64 targetGeneration);
+    private void reportLaggedLightingTransition(const LaggedLightingReport report, const u64 targetGeneration);
 }
 
 

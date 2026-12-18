@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshMaterialContext NwbMeshDrawMaterialContext(in NwbMeshDrawPushConstants push){
+NwbMeshMaterialContext NwbMeshDrawMaterialContext(const NwbMeshDrawPushConstants push){
     NwbMeshMaterialContext material;
     material.materialConstantByteOffset = push.dispatch.z;
     material.meshInstanceIndex = push.dispatch.y;
@@ -20,7 +20,7 @@ NwbMeshMaterialContext NwbMeshDrawMaterialContext(in NwbMeshDrawPushConstants pu
     return material;
 }
 
-NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(in NwbMeshPixelInput input, in NwbMeshDrawPushConstants push){
+NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){
     const NwbMeshMaterialContext material = NwbMeshDrawMaterialContext(push);
     const NwbMeshSurfaceInputs inputs = NwbBuildMeshSurfaceInputs(input, material);
 #if NWB_CSG_ENABLED
@@ -29,7 +29,7 @@ NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(in NwbMeshPixelInput input, in Nwb
     return inputs;
 }
 
-NwbMeshGBufferOutput NwbMeshRunGBufferPixel<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbMeshDrawPushConstants push){
+NwbMeshGBufferOutput NwbMeshRunGBufferPixel<TProvider : INwbMaterialSurfaceProvider>(const TProvider provider, const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){
     const NwbMeshSurfaceInputs inputs = NwbMeshBeginGBufferPixel(input, push);
     const NwbMeshSurface surface = provider.evaluate(inputs);
     return NwbBuildMeshGBufferOutput(surface, inputs);

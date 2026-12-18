@@ -26,12 +26,12 @@
 
 #if NWB_GI_CSG_ENABLED
 b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
-    in GpuAccelStruct tlas,
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuAccelStruct tlas,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut GpuBuffer<u32> counterBuffer,
     mut NwbGiGeometryHit closest
 ){
@@ -63,20 +63,20 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
 #endif
 
 NwbGiTraceHit NwbGiHwTraceClosest(
-    in GpuAccelStruct tlas,
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const GpuAccelStruct tlas,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
     mut GpuBuffer<u32> counterBuffer,
-    in b8 primaryKnownCertified,
-    in b8 hasFastHint,
-    in b8 fastHintHit,
-    in u32 fastHintInst,
-    in f32 fastHintT,
-    in u32 fastHintPrim,
-    in f32x2u fastHintBary
+    const b8 primaryKnownCertified,
+    const b8 hasFastHint,
+    const b8 fastHintHit,
+    const u32 fastHintInst,
+    const f32 fastHintT,
+    const u32 fastHintPrim,
+    const f32x2u fastHintBary
 ){
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(tMax);
     RayDesc ray;
@@ -432,12 +432,12 @@ NwbGiTraceHit NwbGiHwTraceClosest(
 }
 
 b8 NwbGiHwTraceOccluded(
-    in GpuAccelStruct tlas,
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const GpuAccelStruct tlas,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
     mut GpuBuffer<u32> counterBuffer
 ){
     RayDesc ray;
@@ -470,14 +470,14 @@ b8 NwbGiHwTraceOccluded(
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
 b8 NwbGiHwTraceOccludedFast(
-    in GpuAccelStruct tlas,
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const GpuAccelStruct tlas,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
     mut GpuBuffer<u32> counterBuffer,
-    in b8 shadowNonCsgClear,
+    const b8 shadowNonCsgClear,
     mut b8 outAmbiguous,
     mut b8 outNonCsgClear
 ){
@@ -629,7 +629,7 @@ class NwbGiHwTraceBackend : INwbGiTraceBackend{
     private b8 m_shadowNonCsgClear = false;
 #endif
 
-    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, in b8 primaryKnownCertified)override{
+    public NwbGiTraceHit traceClosest(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, const b8 primaryKnownCertified)override{
 #if NWB_GI_CSG_STREAM
         const b8 hasHint = this.m_hasFastHint;
         const b8 hintHit = this.m_fastHintHit;
@@ -644,12 +644,12 @@ class NwbGiHwTraceBackend : INwbGiTraceBackend{
 #endif
     }
 
-    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)override{
+    public b8 traceOccluded(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter)override{
         return NwbGiHwTraceOccluded(this.tlas, materialSlots, origin, direction, tMin, tMax, counter);
     }
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    public b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear)override{
+    public b8 traceOccludedFast(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear)override{
         b8 shadowNonCsgClear = false;
 #if NWB_GI_CSG_STREAM
         shadowNonCsgClear = this.m_shadowNonCsgClear;
@@ -659,7 +659,7 @@ class NwbGiHwTraceBackend : INwbGiTraceBackend{
     }
 #endif
 #if NWB_GI_CSG_STREAM
-    public void setFastPrimaryHint(in b8 hit, in u32 instanceIndex, in f32 t, in u32 primitive, in f32x2u bary)override{
+    public void setFastPrimaryHint(const b8 hit, const u32 instanceIndex, const f32 t, const u32 primitive, const f32x2u bary)override{
         this.m_hasFastHint = hit;
         this.m_fastHintHit = hit;
         this.m_fastHintInst = instanceIndex;
@@ -668,7 +668,7 @@ class NwbGiHwTraceBackend : INwbGiTraceBackend{
         this.m_fastHintBary = bary;
     }
 
-    public void setShadowNonCsgClear(in b8 clear)override{
+    public void setShadowNonCsgClear(const b8 clear)override{
         this.m_shadowNonCsgClear = clear;
     }
 #endif

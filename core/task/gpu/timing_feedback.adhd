@@ -90,7 +90,7 @@ extern class GpuTaskTimingKey{
 
 
 [cpp_name("::NWB::Core::GpuTaskTimingAssignmentKeyFromHistoryKey")]
-extern GpuTaskTimingAssignmentKey GpuTaskTimingAssignmentKeyFromHistoryKey(in auto a0);
+extern GpuTaskTimingAssignmentKey GpuTaskTimingAssignmentKeyFromHistoryKey(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -101,16 +101,16 @@ extern const u32 s_DefaultGpuTaskTimingHistorySampleCount;
 
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::find>")]
-extern Optional<in GpuTaskTimingHistory> BorrowSnapshotTimingHistory(in borrow GpuTaskTimingHistorySnapshot source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue);
+extern Optional<const GpuTaskTimingHistory> BorrowSnapshotTimingHistory(const borrow GpuTaskTimingHistorySnapshot source, const GpuTaskTimingKey key, const GpuPhysicalQueueId queue);
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::findAssignment>")]
-extern Optional<in GpuTaskTimingAssignmentState> BorrowSnapshotTimingAssignment(in borrow GpuTaskTimingHistorySnapshot source, in GpuTaskTimingAssignmentKey key);
+extern Optional<const GpuTaskTimingAssignmentState> BorrowSnapshotTimingAssignment(const borrow GpuTaskTimingHistorySnapshot source, const GpuTaskTimingAssignmentKey key);
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::find>")]
-extern Optional<in GpuTaskTimingHistory> BorrowStoreTimingHistory(in borrow GpuTaskTimingHistoryStore source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue);
+extern Optional<const GpuTaskTimingHistory> BorrowStoreTimingHistory(const borrow GpuTaskTimingHistoryStore source, const GpuTaskTimingKey key, const GpuPhysicalQueueId queue);
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::findAssignment>")]
-extern Optional<in GpuTaskTimingAssignmentState> BorrowStoreTimingAssignment(in borrow GpuTaskTimingHistoryStore source, in GpuTaskTimingAssignmentKey key);
+extern Optional<const GpuTaskTimingAssignmentState> BorrowStoreTimingAssignment(const borrow GpuTaskTimingHistoryStore source, const GpuTaskTimingAssignmentKey key);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

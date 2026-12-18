@@ -11,9 +11,9 @@
 
 class EditSelectionActions{
     public b8 setSelection(
-        in Span<usize> boundaries,
-        in usize anchor,
-        in usize caret,
+        const Span<usize> boundaries,
+        const usize anchor,
+        const usize caret,
         mut usize outAnchor,
         mut usize outCaret,
         mut u64 inOutSelectionGeneration,
@@ -44,11 +44,11 @@ class EditSelectionActions{
     }
 
     public b8 move(
-        in StringView text,
-        in Span<usize> boundaries,
-        in EditTextMode textMode,
-        in EditMove movement,
-        in b8 extend,
+        const StringView text,
+        const Span<usize> boundaries,
+        const EditTextMode textMode,
+        const EditMove movement,
+        const b8 extend,
         mut usize inOutAnchor,
         mut usize inOutCaret,
         mut u64 inOutSelectionGeneration,

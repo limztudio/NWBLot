@@ -18,18 +18,18 @@ class TextureDecodeWorkItem{
     public u32 blockRowEnd = 0u;
 }
 
-f32 NormalizeTextureAlphaUnorm8(in u8 alphaUnorm8){
+f32 NormalizeTextureAlphaUnorm8(const u8 alphaUnorm8){
     const VectorSingle normalized = VectorSingle(cast<f32>(alphaUnorm8)) / VectorSingle(cast<f32>(u8.max));
     return normalized.x;
 }
 
-u8 ResolveHdrUniformAlphaUnorm8(in b8 isConstantUnorm8, in u8 alphaConstantUnorm8){
+u8 ResolveHdrUniformAlphaUnorm8(const b8 isConstantUnorm8, const u8 alphaConstantUnorm8){
     if(isConstantUnorm8)
         return alphaConstantUnorm8;
     return u8.max;
 }
 
-b8 ValidateAstcSliceByteCount(in b8 hasSource, in u64 sourceBytes, in usize uploadBytes){
+b8 ValidateAstcSliceByteCount(const b8 hasSource, const u64 sourceBytes, const usize uploadBytes){
     if(hasSource && sourceBytes == cast<u64>(uploadBytes))
         return true;
 
@@ -37,7 +37,7 @@ b8 ValidateAstcSliceByteCount(in b8 hasSource, in u64 sourceBytes, in usize uplo
     return false;
 }
 
-b8 ValidateRgba8SliceLayout(in b8 hasSource, in usize expectedBytes, in usize uploadBytes){
+b8 ValidateRgba8SliceLayout(const b8 hasSource, const usize expectedBytes, const usize uploadBytes){
     if(hasSource && expectedBytes == uploadBytes)
         return true;
 
@@ -45,7 +45,7 @@ b8 ValidateRgba8SliceLayout(in b8 hasSource, in usize expectedBytes, in usize up
     return false;
 }
 
-b8 ValidateSupportedLdrTextureUploadFormat(in b8 isSupported){
+b8 ValidateSupportedLdrTextureUploadFormat(const b8 isSupported){
     if(isSupported)
         return true;
 
@@ -53,7 +53,7 @@ b8 ValidateSupportedLdrTextureUploadFormat(in b8 isSupported){
     return false;
 }
 
-b8 ValidateSupportedHdrTextureUploadFormat(in b8 isSupported){
+b8 ValidateSupportedHdrTextureUploadFormat(const b8 isSupported){
     if(isSupported)
         return true;
 
@@ -61,7 +61,7 @@ b8 ValidateSupportedHdrTextureUploadFormat(in b8 isSupported){
     return false;
 }
 
-void LogUastcTranscodeFailure(in StringView message){
+void LogUastcTranscodeFailure(const StringView message){
     error("TextureAssetLoader: {}", message);
 }
 
@@ -77,13 +77,13 @@ const u32 s_TextureParallelStripMinBlockRows = 8u;
 const u32 s_TextureParallelStripTargetRows = 4u;
 const usize s_TextureParallelMaxStrips = 32u;
 
-b8 ShouldParallelizeTextureStrips(in TextureMipLevel mip, in b8 allowParallel){
+b8 ShouldParallelizeTextureStrips(const TextureMipLevel mip, const b8 allowParallel){
     if(!allowParallel || mip.blockCountY < s_TextureParallelStripMinBlockRows)
         return false;
     return cast<u64>(mip.blockCountX) * cast<u64>(mip.blockCountY) >= s_TextureParallelStripMinBlocks;
 }
 
-usize ComputeTextureParallelStripCount(in u32 blockCountY){
+usize ComputeTextureParallelStripCount(const u32 blockCountY){
     const usize rowGroups = cast<usize>((blockCountY + s_TextureParallelStripTargetRows - 1u) / s_TextureParallelStripTargetRows);
     if(rowGroups <= 1u)
         return 1u;
@@ -92,12 +92,12 @@ usize ComputeTextureParallelStripCount(in u32 blockCountY){
     return rowGroups;
 }
 
-u32 ComputeTextureStripBlockRow(in usize stripIndex, in u32 blockCountY, in usize stripCount){
+u32 ComputeTextureStripBlockRow(const usize stripIndex, const u32 blockCountY, const usize stripCount){
     return cast<u32>((stripIndex * cast<usize>(blockCountY)) / stripCount);
 }
 
-b8 AllParallelFlagsSucceeded(in Vector<u8> flags){
-    for(in u8 ok : flags){
+b8 AllParallelFlagsSucceeded(const Vector<u8> flags){
+    for(const u8 ok : flags){
         if(ok == 0u)
             return false;
     }
@@ -105,11 +105,11 @@ b8 AllParallelFlagsSucceeded(in Vector<u8> flags){
 }
 
 b8 DecodeUastcTexels(
-    in TextureMipLevel mip,
-    in Span<u8> source,
-    in b8 alphaOnly,
-    in usize offset,
-    in b8 allowStripParallel,
+    const TextureMipLevel mip,
+    const Span<u8> source,
+    const b8 alphaOnly,
+    const usize offset,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
@@ -128,10 +128,10 @@ b8 DecodeUastcTexels(
 }
 
 b8 TranscodeBasisAstcSliceMaybeParallel(
-    in TextureMipLevel mip,
-    in Span<u8> sourceBytes,
-    in usize offset,
-    in b8 allowStripParallel,
+    const TextureMipLevel mip,
+    const Span<u8> sourceBytes,
+    const usize offset,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
@@ -151,13 +151,13 @@ b8 TranscodeBasisAstcSliceMaybeParallel(
 }
 
 b8 TranscodeBasisImageMaybeParallel(
-    in TextureMipLevel mip,
-    in BasisTranscodeFormat target,
-    in BasisTranscodeLayout layout,
-    in Span<u8> sourceBytes,
-    in usize offset,
-    in usize count,
-    in b8 allowStripParallel,
+    const TextureMipLevel mip,
+    const BasisTranscodeFormat target,
+    const BasisTranscodeLayout layout,
+    const Span<u8> sourceBytes,
+    const usize offset,
+    const usize count,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
@@ -176,10 +176,10 @@ b8 TranscodeBasisImageMaybeParallel(
 }
 
 BasisTranscodeLayout MakeBasisTranscodeLayout(
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in u32 elementCount,
-    in u32 rowPitch
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const u32 elementCount,
+    const u32 rowPitch
 ){
     BasisTranscodeLayout layout;
     layout.width = mip.width;
@@ -193,16 +193,16 @@ BasisTranscodeLayout MakeBasisTranscodeLayout(
 }
 
 b8 DecodeLdrTextureSlice(
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in u32 slice,
-    in Format format,
-    in usize offset,
-    in usize count,
-    in u32 blockRowBegin,
-    in u32 blockRowEnd,
-    in b8 allowStripParallel,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const u32 slice,
+    const Format format,
+    const usize offset,
+    const usize count,
+    const u32 blockRowBegin,
+    const u32 blockRowEnd,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     const b8 fullSlice = blockRowBegin == 0u && blockRowEnd == mip.blockCountY;
@@ -270,14 +270,14 @@ b8 DecodeLdrTextureSlice(
 }
 
 b8 MergeHdrAlpha(
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 slice,
-    in usize offset,
-    in usize count,
-    in u32 blockRowBegin,
-    in u32 blockRowEnd,
-    in b8 allowStripParallel,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 slice,
+    const usize offset,
+    const usize count,
+    const u32 blockRowBegin,
+    const u32 blockRowEnd,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     const b8 fullSlice = blockRowBegin == 0u && blockRowEnd == mip.blockCountY;
@@ -325,16 +325,16 @@ b8 MergeHdrAlpha(
 }
 
 b8 DecodeHdrTextureSlice(
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in u32 slice,
-    in Format format,
-    in usize offset,
-    in usize count,
-    in u32 blockRowBegin,
-    in u32 blockRowEnd,
-    in b8 allowStripParallel,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const u32 slice,
+    const Format format,
+    const usize offset,
+    const usize count,
+    const u32 blockRowBegin,
+    const u32 blockRowEnd,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     const b8 fullSlice = blockRowBegin == 0u && blockRowEnd == mip.blockCountY;
@@ -367,17 +367,17 @@ b8 DecodeHdrTextureSlice(
 }
 
 b8 DecodeTextureMipSlice(
-    in b8 isHdr,
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in u32 slice,
-    in Format format,
-    in usize offset,
-    in usize count,
-    in u32 blockRowBegin,
-    in u32 blockRowEnd,
-    in b8 allowStripParallel,
+    const b8 isHdr,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const u32 slice,
+    const Format format,
+    const usize offset,
+    const usize count,
+    const u32 blockRowBegin,
+    const u32 blockRowEnd,
+    const b8 allowStripParallel,
     mut Span<u8> output
 ){
     if(isHdr)
@@ -386,14 +386,14 @@ b8 DecodeTextureMipSlice(
 }
 
 b8 DecodeTextureMipSlices(
-    in b8 isHdr,
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in Format format,
-    in usize sliceByteCount,
-    in usize totalBytes,
-    in b8 allowStripParallel,
+    const b8 isHdr,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const Format format,
+    const usize sliceByteCount,
+    const usize totalBytes,
+    const b8 allowStripParallel,
     mut Span<u8> outputBytes
 ){
     if(mip.sliceCount > 1u && totalBytes >= 65536u){
@@ -413,12 +413,12 @@ b8 DecodeTextureMipSlices(
 }
 
 Expected<TextureDecodedMipUpload> DecodeTextureMip(
-    in b8 isHdr,
-    in Texture asset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in Format format,
-    in b8 allowStripParallel
+    const b8 isHdr,
+    const Texture asset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const Format format,
+    const b8 allowStripParallel
 ){
     InitializeBasisTranscoder();
     Expected<TextureMipUploadLayout> layout = MakeUnexpected(Failure());
@@ -444,18 +444,18 @@ Expected<TextureDecodedMipUpload> DecodeTextureMip(
     return upload;
 }
 
-Expected<TextureDecodedMipUpload> TextureMipDecoder::decodeLdr(in Texture asset, in TextureMipLevel mip, in u32 mipLevel, in Format format){
+Expected<TextureDecodedMipUpload> TextureMipDecoder::decodeLdr(const Texture asset, const TextureMipLevel mip, const u32 mipLevel, const Format format){
     return DecodeTextureMip(false, asset, mip, mipLevel, format, mip.sliceCount == 1u);
 }
 
-Expected<TextureDecodedMipUpload> TextureMipDecoder::decodeHdr(in Texture asset, in TextureMipLevel mip, in u32 mipLevel, in Format format){
+Expected<TextureDecodedMipUpload> TextureMipDecoder::decodeHdr(const Texture asset, const TextureMipLevel mip, const u32 mipLevel, const Format format){
     return DecodeTextureMip(true, asset, mip, mipLevel, format, mip.sliceCount == 1u);
 }
 
 Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAndUploadStaticTextureMips(
-    in Texture asset,
-    in Format format,
-    in TextureHandle texture,
+    const Texture asset,
+    const Format format,
+    const TextureHandle texture,
     mut GraphicsRuntime graphics
 ){
     InitializeBasisTranscoder();
@@ -479,7 +479,7 @@ Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAn
         Vector<TextureDecodeWorkItem> workItems;
         workItems.reserve(mipCount * 4u);
         for(usize mipIndex = 0u; mipIndex < mipCount; ++mipIndex){
-            in TextureMipLevel mip = asset.mipLevels()[mipIndex];
+            const TextureMipLevel mip = asset.mipLevels()[mipIndex];
             mut TextureDecodedMipUpload mipUpload = decodedMips[mipIndex];
             Expected<TextureMipUploadLayout> layout = MakeUnexpected(Failure());
             if(isHdr)
@@ -512,8 +512,8 @@ Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAn
         }
 
         if(workItems.size() == 1u){
-            in TextureDecodeWorkItem item = workItems[0u];
-            in TextureMipLevel mip = asset.mipLevels()[item.mipIndex];
+            const TextureDecodeWorkItem item = workItems[0u];
+            const TextureMipLevel mip = asset.mipLevels()[item.mipIndex];
             mut TextureDecodedMipUpload mipUpload = decodedMips[item.mipIndex];
             if(!DecodeTextureMipSlice(isHdr, asset, mip, cast<u32>(item.mipIndex), item.slice, format, item.offset, item.count, item.blockRowBegin, item.blockRowEnd, false, mipUpload.bytes))
                 return MakeUnexpected(TextureUploadFailure::Decode);
@@ -523,8 +523,8 @@ Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAn
             workOk.resize(workItems.size(), 0u);
             const Span<TextureDecodeWorkItem> workSpan = Span<TextureDecodeWorkItem>(workItems);
             parallel_for(usize itemIndex = 0u; itemIndex < workItems.size(); ++itemIndex){
-                in TextureDecodeWorkItem item = workSpan[itemIndex];
-                in TextureMipLevel mip = asset.mipLevels()[item.mipIndex];
+                const TextureDecodeWorkItem item = workSpan[itemIndex];
+                const TextureMipLevel mip = asset.mipLevels()[item.mipIndex];
                 mut TextureDecodedMipUpload mipUpload = decodedMips[item.mipIndex];
                 if(DecodeTextureMipSlice(isHdr, asset, mip, cast<u32>(item.mipIndex), item.slice, format, item.offset, item.count, item.blockRowBegin, item.blockRowEnd, false, mipUpload.bytes))
                     workOk[itemIndex] = 1u;
@@ -538,8 +538,8 @@ Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAn
     const b8 volume = asset.dimension() == TexturePayloadDimension::Texture3D;
     regions.reserve(ComputeTextureUploadRegionReserveCount(asset.mipLevels(), volume));
     for(usize i = 0u; i < asset.mipLevels().size(); ++i){
-        in TextureMipLevel mip = asset.mipLevels()[i];
-        in TextureDecodedMipUpload decoded = decodedMips[i];
+        const TextureMipLevel mip = asset.mipLevels()[i];
+        const TextureDecodedMipUpload decoded = decodedMips[i];
         assert(!decoded.bytes.empty() && decoded.rowPitch != 0u && decoded.sliceByteCount != 0u && mip.sliceCount != 0u);
         StandaloneTextureUploadRegion region;
         region.rowPitch = decoded.rowPitch;

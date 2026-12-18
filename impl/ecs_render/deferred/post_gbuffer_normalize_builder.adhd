@@ -13,20 +13,20 @@
 
 
 class PostGbufferNormalizeInputs{
-    public in DeferredGraphResourceImportResult resources;
+    public const DeferredGraphResourceImportResult resources;
     public Span<GpuGraphResourceId> shadowTraceGeometryResources;
     public GpuGraphResourceSetId shadowTraceGeometrySet;
     public GpuGraphResourceSetId traceMaterialSampledTextureSet;
     public RayTracingDeferredGraphResourceSnapshot rayTracingResources;
     public GpuTaskId gbufferCompletionTask;
-    public in GpuTaskId shadowVisibilityTask;
+    public const GpuTaskId shadowVisibilityTask;
     public mut Optional<GpuTimingMeasure> asyncPrefixTiming;
-    public in GraphicsPrefixTimingTicket timingTicket;
+    public const GraphicsPrefixTimingTicket timingTicket;
 
     public PostGbufferNormalizeInputs(
-        in DeferredGraphResourceImportResult resources,
-        in GpuTaskId shadowVisibilityTask,
-        in GraphicsPrefixTimingTicket timingTicket,
+        const DeferredGraphResourceImportResult resources,
+        const GpuTaskId shadowVisibilityTask,
+        const GraphicsPrefixTimingTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming
     ){
         this.resources = resources;
@@ -76,7 +76,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
             }
             normalizeResourceUses.push_back(ReadUse(tlasResult.value(), ResourceStates::AccelStructRead));
         }
-        for(in GpuGraphResourceId resource : inputs.shadowTraceGeometryResources){
+        for(const GpuGraphResourceId resource : inputs.shadowTraceGeometryResources){
             if(!resource.valid())
                 return MakeUnexpected(Failure());
             if(!shadowTraceGeometryStatesGraphOwned)
@@ -108,11 +108,11 @@ class PostGbufferNormalizeBuilder : NoCopy{
             .setDependency(inputs.gbufferCompletionTask).setResourceUses(normalizeResourceUses).setResourceSetUses(sets);
         mut RendererRayTracingSystem raytracingSystem = this.m_raytracingSystem;
         mut Optional<GpuTimingMeasure> asyncPrefixTiming = inputs.asyncPrefixTiming;
-        in GraphicsPrefixTimingTicket timingTicket = inputs.timingTicket;
-        in GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
+        const borrow GraphicsPrefixTimingTicket timingTicket = inputs.timingTicket;
+        const borrow GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
         GpuTaskLifecycleHooks hooks;
         hooks
-            .setRecord(lambda[mut asyncPrefixTiming, in timingTicket, in shadowVisibilityTask](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            .setRecord(lambda[mut asyncPrefixTiming, const timingTicket, const shadowVisibilityTask](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
                 const auto queue = QueueForTask(context, shadowVisibilityTask);
                 if(!queue.has_value())
                     return false;
@@ -123,7 +123,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
                 }
                 return true;
             })
-            .setAccepted(lambda[mut raytracingSystem](in QueueSubmissionToken token) -> void{
+            .setAccepted(lambda[mut raytracingSystem](const QueueSubmissionToken token) -> void{
                 raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
             })
         ;
@@ -138,7 +138,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputePostGbufferNormalizeUseCapacity(in usize baseCapacity, in b8 geometrySetGraphOwned, in usize geometryResourceCount){
+usize ComputePostGbufferNormalizeUseCapacity(const usize baseCapacity, const b8 geometrySetGraphOwned, const usize geometryResourceCount){
     if(geometrySetGraphOwned)
         return baseCapacity;
     return baseCapacity + geometryResourceCount;

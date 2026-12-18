@@ -39,13 +39,13 @@ class NumericHost : IEditBoxHost{
     private Vector<NumericEvent> m_events;
     private InputBindings m_bindings;
 
-    public void text(in StringView value){
+    public void text(const StringView value){
         NumericEvent event;
         event.text.assign(value);
         this.m_events.push_back(event);
     }
-    public void key(in i32 key){ this.key(key, false); }
-    public void key(in i32 key, in b8 control){
+    public void key(const i32 key){ this.key(key, false); }
+    public void key(const i32 key, const b8 control){
         NumericEvent event;
         event.kind = UiFixtureNumericEventKind::Key;
         i32 modifiers = 0;
@@ -54,35 +54,35 @@ class NumericHost : IEditBoxHost{
         event.intent = this.m_bindings.resolve(key, modifiers);
         this.m_events.push_back(event);
     }
-    public void replace(in StringView value){
+    public void replace(const StringView value){
         this.key(cast<i32>(Key::A), true);
         this.text(value);
     }
-    public void preedit(in StringView value){
+    public void preedit(const StringView value){
         NumericEvent event;
         event.kind = UiFixtureNumericEventKind::Preedit;
         event.text.assign(value);
         this.m_events.push_back(event);
     }
-    public void action(in EditAction action){
+    public void action(const EditAction action){
         NumericEvent event;
         event.kind = UiFixtureNumericEventKind::Action;
         event.action = action;
         this.m_events.push_back(event);
     }
-    public EditBoxResult edit(in WidgetState widget, in EditBoxOptions options, mut EditModel model)override{
+    public EditBoxResult edit(const WidgetState widget, const EditBoxOptions options, mut EditModel model)override{
         ++this.ordinaryLoans;
         EditBoxResult result;
         result.valid = true;
         return result;
     }
-    public EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model)override{
+    public EditBoxResult editInPopup(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model)override{
         return EditBoxResult();
     }
     public EditBoxResult editNavigated(
-        in WidgetState widget,
-        in EditBoxOptions options,
-        in PopupToken popup,
+        const WidgetState widget,
+        const EditBoxOptions options,
+        const PopupToken popup,
         mut EditModel model,
         mut EditNavigationState navigation,
         mut IEditNavigationResolver resolver,
@@ -90,7 +90,7 @@ class NumericHost : IEditBoxHost{
     )override{
         return EditBoxResult();
     }
-    public EditBoxResult editActions(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel draft, mut IEditActionSink sink)override{
+    public EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel draft, mut IEditActionSink sink)override{
         ++this.loans;
         this.lastPopup = popup;
         EditBoxResult result;
@@ -99,7 +99,7 @@ class NumericHost : IEditBoxHost{
         const u64 revision = draft.revision();
         const usize anchor = draft.anchor();
         const usize caret = draft.caret();
-        for(in NumericEvent event : this.m_events){
+        for(const NumericEvent event : this.m_events){
             if(!ApplyNumericHostEvent(event, options, draft, sink, result))
                 break;
         }
@@ -112,7 +112,7 @@ class NumericHost : IEditBoxHost{
         result.selectionChanged = anchor != draft.anchor() || caret != draft.caret();
         return result;
     }
-    public b8 publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions options)override{
+    public b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options)override{
         ++this.publishes;
         this.displayed.assign(view.displayText());
         if(this.onPublishInteger.has_value())
@@ -133,10 +133,10 @@ class NumericFixture : WidgetFixture{
     public PopupState m_child;
     public NumericHost m_host;
 
-    public b8 beginNumeric(in u64 generation){
+    public b8 beginNumeric(const u64 generation){
         return this.begin(generation) && this.m_builder.beginPanel(s_NumericPanelKey, Rect(20.0f, 20.0f, 740.0f, 520.0f));
     }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return this.begin(generation) && this.m_builder.beginPopup("parent", MakeLargeLoanParentPopupOptions(), this.m_parent);
     }
     public b8 acceptNumeric(){ return this.finishPanel() && this.m_context.commitFrame(this.m_context.readyGeneration()); }
@@ -166,15 +166,15 @@ class PopupToolsSource : IListDataSource{
         return this.contentRevision.value();
     }
     public u64 rowCount()const override{ return this.count; }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         if(index < this.count)
             return index + 1u;
         return 0u;
     }
-    public Expected<u64> indexOf(in u64 value)const override{ return FindArithmeticFixtureRowIndex(this.count, 0u, false, value); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return FindSingleDisabledFixtureRow(this.count, 0u, false, start, reverse, 3u); }
-    public b8 enabled(in u64 index)const override{ return index < this.count && index + 1u != 3u; }
-    public StringView text(in u64 index)const override{
+    public Expected<u64> indexOf(const u64 value)const override{ return FindArithmeticFixtureRowIndex(this.count, 0u, false, value); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return FindSingleDisabledFixtureRow(this.count, 0u, false, start, reverse, 3u); }
+    public b8 enabled(const u64 index)const override{ return index < this.count && index + 1u != 3u; }
+    public StringView text(const u64 index)const override{
         if(this.changeRevisionOnText.value()){
             this.changeRevisionOnText.value() = false;
             ++this.contentRevision.value();
@@ -212,37 +212,37 @@ class PopupToolsFixture : WidgetFixture{
     public b8 m_anchorActivated = false;
 
     public void setup(){ SetUpPopupToolsFixture(this); }
-    public b8 declareTools(in u64 generation){ return this.declareTools(generation, true); }
-    public b8 declareTools(in u64 generation, in b8 tooltip){ return this.declareTools(generation, tooltip, true); }
-    public b8 declareTools(in u64 generation, in b8 tooltip, in b8 menu){ return this.declareTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
-    public b8 declareTools(in u64 generation, in b8 tooltip, in b8 menu, in Rect bounds){ return DeclarePopupToolsFixture(this, generation, tooltip, menu, bounds); }
-    public b8 prepareTools(in u64 generation){ return this.prepareTools(generation, true); }
-    public b8 prepareTools(in u64 generation, in b8 tooltip){ return this.prepareTools(generation, tooltip, true); }
-    public b8 prepareTools(in u64 generation, in b8 tooltip, in b8 menu){ return this.prepareTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
-    public b8 prepareTools(in u64 generation, in b8 tooltip, in b8 menu, in Rect bounds){ return this.declareTools(generation, tooltip, menu, bounds) && this.finishPanel(); }
-    public b8 acceptTools(in u64 generation){ return this.acceptTools(generation, true); }
-    public b8 acceptTools(in u64 generation, in b8 tooltip){ return this.acceptTools(generation, tooltip, true); }
-    public b8 acceptTools(in u64 generation, in b8 tooltip, in b8 menu){ return this.acceptTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
-    public b8 acceptTools(in u64 generation, in b8 tooltip, in b8 menu, in Rect bounds){ return this.prepareTools(generation, tooltip, menu, bounds) && this.m_context.commitFrame(generation); }
-    public b8 acceptPopupTooltip(in u64 generation){ return AcceptPopupTooltipFixture(this, generation); }
-    public Optional<in HitTarget> menuHost()const{
-        for(in HitTarget entry : this.m_context.input().targets()){
+    public b8 declareTools(const u64 generation){ return this.declareTools(generation, true); }
+    public b8 declareTools(const u64 generation, const b8 tooltip){ return this.declareTools(generation, tooltip, true); }
+    public b8 declareTools(const u64 generation, const b8 tooltip, const b8 menu){ return this.declareTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
+    public b8 declareTools(const u64 generation, const b8 tooltip, const b8 menu, const Rect bounds){ return DeclarePopupToolsFixture(this, generation, tooltip, menu, bounds); }
+    public b8 prepareTools(const u64 generation){ return this.prepareTools(generation, true); }
+    public b8 prepareTools(const u64 generation, const b8 tooltip){ return this.prepareTools(generation, tooltip, true); }
+    public b8 prepareTools(const u64 generation, const b8 tooltip, const b8 menu){ return this.prepareTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
+    public b8 prepareTools(const u64 generation, const b8 tooltip, const b8 menu, const Rect bounds){ return this.declareTools(generation, tooltip, menu, bounds) && this.finishPanel(); }
+    public b8 acceptTools(const u64 generation){ return this.acceptTools(generation, true); }
+    public b8 acceptTools(const u64 generation, const b8 tooltip){ return this.acceptTools(generation, tooltip, true); }
+    public b8 acceptTools(const u64 generation, const b8 tooltip, const b8 menu){ return this.acceptTools(generation, tooltip, menu, Rect(10.0f, 10.0f, 360.0f, 280.0f)); }
+    public b8 acceptTools(const u64 generation, const b8 tooltip, const b8 menu, const Rect bounds){ return this.prepareTools(generation, tooltip, menu, bounds) && this.m_context.commitFrame(generation); }
+    public b8 acceptPopupTooltip(const u64 generation){ return AcceptPopupTooltipFixture(this, generation); }
+    public Optional<const HitTarget> menuHost()const{
+        for(const HitTarget entry : this.m_context.input().targets()){
             if(entry.navigable && entry.popup.instanceGeneration == this.m_menu.instanceGeneration())
-                return Optional<in HitTarget>(entry);
+                return Optional<const HitTarget>(entry);
         }
-        return Optional<in HitTarget>();
+        return Optional<const HitTarget>();
     }
-    public Optional<in HitTarget> menuRow(in u64 key)const{
-        for(in HitTarget entry : this.m_context.input().targets()){
+    public Optional<const HitTarget> menuRow(const u64 key)const{
+        for(const HitTarget entry : this.m_context.input().targets()){
             if(entry.value == key && entry.popup.instanceGeneration == this.m_menu.instanceGeneration())
-                return Optional<in HitTarget>(entry);
+                return Optional<const HitTarget>(entry);
         }
-        return Optional<in HitTarget>();
+        return Optional<const HitTarget>();
     }
     public b8 moveToAnchor(){ return this.moveToAnchor(s_PopupToolsPanelKey); }
-    public b8 moveToAnchor(in StringView parent){ return MovePopupToolsToAnchor(this, parent); }
-    public void secondaryClick(in Point point){ SecondaryClickPopupTools(this, point); }
-    public b8 openBySecondary(in u64 generation){ return OpenPopupToolsBySecondary(this, generation); }
+    public b8 moveToAnchor(const StringView parent){ return MovePopupToolsToAnchor(this, parent); }
+    public void secondaryClick(const Point point){ SecondaryClickPopupTools(this, point); }
+    public b8 openBySecondary(const u64 generation){ return OpenPopupToolsBySecondary(this, generation); }
 }
 
 
@@ -257,7 +257,7 @@ PopupOptions MakePopupTooltipFixtureOptions(){
     return options;
 }
 
-b8 ApplyNumericHostEvent(in NumericEvent event, in EditBoxOptions options, mut EditModel draft, mut IEditActionSink sink, mut EditBoxResult result){
+b8 ApplyNumericHostEvent(const NumericEvent event, const EditBoxOptions options, mut EditModel draft, mut IEditActionSink sink, mut EditBoxResult result){
     if(event.kind == UiFixtureNumericEventKind::Action){
         if(!sink.apply(draft, event.action, options.readOnly)){
             result.valid = false;
@@ -305,7 +305,7 @@ b8 ApplyNumericHostEvent(in NumericEvent event, in EditBoxOptions options, mut E
     return true;
 }
 
-StringView FormatPopupToolsRowLabel(in u64 count, in u64 index){
+StringView FormatPopupToolsRowLabel(const u64 count, const u64 index){
     if(index >= count)
         return "";
     switch(index){
@@ -328,7 +328,7 @@ void SetUpPopupToolsFixture(mut PopupToolsFixture self){
     self.m_menuOptions.size = Point(240.0f, 220.0f);
 }
 
-b8 DeclarePopupToolsFixture(mut PopupToolsFixture self, in u64 generation, in b8 tooltip, in b8 menu, in Rect bounds){
+b8 DeclarePopupToolsFixture(mut PopupToolsFixture self, const u64 generation, const b8 tooltip, const b8 menu, const Rect bounds){
     if(!self.begin(generation) || !self.m_builder.beginPanel(s_PopupToolsPanelKey, bounds))
         return false;
     self.m_builder.setDeltaSeconds(self.m_deltaSeconds);
@@ -344,7 +344,7 @@ b8 DeclarePopupToolsFixture(mut PopupToolsFixture self, in u64 generation, in b8
     return true;
 }
 
-b8 AcceptPopupTooltipFixture(mut PopupToolsFixture self, in u64 generation){
+b8 AcceptPopupTooltipFixture(mut PopupToolsFixture self, const u64 generation){
     if(!self.begin(generation))
         return false;
     const PopupOptions options = MakePopupTooltipFixtureOptions();
@@ -359,7 +359,7 @@ b8 AcceptPopupTooltipFixture(mut PopupToolsFixture self, in u64 generation){
         && self.m_context.commitFrame(generation);
 }
 
-b8 MovePopupToolsToAnchor(mut PopupToolsFixture self, in StringView parent){
+b8 MovePopupToolsToAnchor(mut PopupToolsFixture self, const StringView parent){
     const WidgetId anchorId = self.id(s_AnchorKey, parent);
     const Expected<HitTarget> accepted = self.tryTarget(anchorId);
     if(!accepted.has_value())
@@ -370,7 +370,7 @@ b8 MovePopupToolsToAnchor(mut PopupToolsFixture self, in StringView parent){
     return self.send(move).hover == anchorId;
 }
 
-void SecondaryClickPopupTools(mut PopupToolsFixture self, in Point point){
+void SecondaryClickPopupTools(mut PopupToolsFixture self, const Point point){
     InputEvent down = InputEvent();
     down.position = point;
     down.type = InputEventType::SecondaryDown;
@@ -381,7 +381,7 @@ void SecondaryClickPopupTools(mut PopupToolsFixture self, in Point point){
     EXPECT_TRUE(self.send(up).pointerConsumed);
 }
 
-b8 OpenPopupToolsBySecondary(mut PopupToolsFixture self, in u64 generation){
+b8 OpenPopupToolsBySecondary(mut PopupToolsFixture self, const u64 generation){
     const Expected<HitTarget> accepted = self.tryTarget(self.id(s_AnchorKey, s_PopupToolsPanelKey));
     if(!accepted.has_value())
         return false;

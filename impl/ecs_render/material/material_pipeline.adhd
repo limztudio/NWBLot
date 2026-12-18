@@ -18,10 +18,10 @@
 
 
 StringView SelectMaterialPassPixelShaderVariant(
-    in b8 csgClipPipeline,
-    in b8 avboitCsgClipPipeline,
-    in StringView csgShaderVariant,
-    in StringView materialShaderVariant
+    const b8 csgClipPipeline,
+    const b8 avboitCsgClipPipeline,
+    const StringView csgShaderVariant,
+    const StringView materialShaderVariant
 ){
     if(csgClipPipeline && !avboitCsgClipPipeline)
         return csgShaderVariant;
@@ -29,9 +29,9 @@ StringView SelectMaterialPassPixelShaderVariant(
 }
 
 StringView SelectMaterialPassMeshShaderVariant(
-    in b8 csgClipPipeline,
-    in StringView csgShaderVariant,
-    in StringView materialShaderVariant
+    const b8 csgClipPipeline,
+    const StringView csgShaderVariant,
+    const StringView materialShaderVariant
 ){
     if(csgClipPipeline)
         return csgShaderVariant;
@@ -39,19 +39,19 @@ StringView SelectMaterialPassMeshShaderVariant(
 }
 
 b8 IsSharedComputeEmulationProgram(
-    in MaterialPipelineCsgMode csgMode,
-    in Name sharedMeshShaderAssetName,
-    in AssetRef<MeshShader> materialMeshShader,
-    in StringView meshShaderVariant,
-    in StringView defaultVariant
+    const MaterialPipelineCsgMode csgMode,
+    const Name sharedMeshShaderAssetName,
+    const AssetRef<MeshShader> materialMeshShader,
+    const StringView meshShaderVariant,
+    const StringView defaultVariant
 ){
     return csgMode == MaterialPipelineCsgMode::None && UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialMeshShader, meshShaderVariant, defaultVariant);
 }
 
 b8 CanBuildIndexedObjectGeometryPipeline(
-    in b8 sharedObjectGeometry,
-    in Name objectVertexShaderAssetName,
-    in b8 hasVertexArchiveStage
+    const b8 sharedObjectGeometry,
+    const Name objectVertexShaderAssetName,
+    const b8 hasVertexArchiveStage
 ){
     return sharedObjectGeometry && objectVertexShaderAssetName != s_NameNone && hasVertexArchiveStage;
 }
@@ -60,7 +60,7 @@ b8 CanBuildIndexedObjectGeometryPipeline(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPipeline(in MaterialSurfaceInfo materialInfo, in MaterialPipelineKey pipelineKey, mut Framebuffer framebuffer){
+Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPipeline(const MaterialSurfaceInfo materialInfo, const MaterialPipelineKey pipelineKey, mut Framebuffer framebuffer){
     const Name materialKey = materialInfo.materialName;
     const MaterialPipelinePass pass = pipelineKey.pass;
     assert(materialKey != s_NameNone);
@@ -70,8 +70,8 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     if(resources.ready())
         return Expected<mut MaterialPipelineResources>(resources);
     const b8 inserted = entry.second;
-    in MaterialPipelineKey pipelineKeyRef = pipelineKey;
-    auto failMaterialPipeline = lambda[mut this, in inserted, in pipelineKeyRef]() -> Expected<mut MaterialPipelineResources>{
+    const borrow MaterialPipelineKey pipelineKeyRef = pipelineKey;
+    auto failMaterialPipeline = lambda[mut this, const inserted, const pipelineKeyRef]() -> Expected<mut MaterialPipelineResources>{
         if(inserted)
             this.m_materialState.m_pipelines.erase(pipelineKeyRef);
         return MakeUnexpected(Failure());
@@ -190,7 +190,7 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     return Expected<mut MaterialPipelineResources>(resources);
 }
 
-Expected<mut MaterialPipelineResources> RendererMaterialSystem::findRendererPipeline(in MaterialPipelineKey pipelineKey){
+Expected<mut MaterialPipelineResources> RendererMaterialSystem::findRendererPipeline(const MaterialPipelineKey pipelineKey){
     const auto foundPipeline = this.m_materialState.m_pipelines.find(pipelineKey);
     if(foundPipeline == this.m_materialState.m_pipelines.end())
         return MakeUnexpected(Failure());
@@ -211,7 +211,7 @@ void RendererMaterialSystem::invalidateRendererPipelines(){
     this.m_materialState.m_objectGeometryPositionInputLayout.reset();
 }
 
-u32 RendererMaterialSystem::invalidateShaderPipelines(in Name shaderAssetId){
+u32 RendererMaterialSystem::invalidateShaderPipelines(const Name shaderAssetId){
     if(shaderAssetId == s_NameNone)
         return 0u;
 
@@ -253,7 +253,7 @@ u32 RendererMaterialSystem::invalidateShaderPipelines(in Name shaderAssetId){
     return removed;
 }
 
-void RendererMaterialSystem::logMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath, in b8 meshSupported){
+void RendererMaterialSystem::logMaterialRenderPathDecision(const Name materialKey, const RenderPath renderPath, const b8 meshSupported){
     const auto entry = this.m_materialState.m_loggedMaterialPaths.try_emplace(materialKey, renderPath);
     if(!entry.second){
         if(entry.first.value() == renderPath)
@@ -265,18 +265,18 @@ void RendererMaterialSystem::logMaterialRenderPathDecision(in Name materialKey, 
 }
 
 u64 PackMaterialGraphicsStateKey(
-    in FramebufferInfo fbInfo,
-    in MaterialPipelinePass pass,
-    in b8 twoSided,
-    in MaterialPipelineCsgMode csgMode,
-    in RenderPath renderPath
+    const FramebufferInfo fbInfo,
+    const MaterialPipelinePass pass,
+    const b8 twoSided,
+    const MaterialPipelineCsgMode csgMode,
+    const RenderPath renderPath
 ){
     u64 hash = s_Fnv64OffsetBasis;
     hash = UpdateFnv64U32(hash, fbInfo.sampleCount);
     hash = UpdateFnv64U32(hash, fbInfo.sampleQuality);
     hash = UpdateFnv64U32(hash, cast<u32>(fbInfo.depthFormat));
     hash = UpdateFnv64U32(hash, cast<u32>(fbInfo.colorFormats.size()));
-    for(in Format colorFormat : fbInfo.colorFormats)
+    for(const Format colorFormat : fbInfo.colorFormats)
         hash = UpdateFnv64U32(hash, cast<u32>(colorFormat));
     hash = UpdateFnv64U32(hash, cast<u32>(pass));
     hash = UpdateFnv64U32(hash, cast<u32>(twoSided));
@@ -286,7 +286,7 @@ u64 PackMaterialGraphicsStateKey(
 }
 
 b8 MaterialPipelineBuilder::resolvePassPixelShader(mut Name outPixelShaderId, mut StringView outPixelVariant){
-    in MaterialPipelineBuildInputs inputs = this.m_inputs;
+    const MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(inputs.pass == MaterialPipelinePass::Opaque){
         outPixelShaderId = inputs.materialInfo.pixelShader.name();
         outPixelVariant = inputs.pixelShaderVariant;
@@ -308,7 +308,7 @@ b8 MaterialPipelineBuilder::resolvePassPixelShader(mut Name outPixelShaderId, mu
 }
 
 b8 MaterialPipelineBuilder::buildMesh(){
-    in MaterialPipelineBuildInputs inputs = this.m_inputs;
+    const MaterialPipelineBuildInputs inputs = this.m_inputs;
     Name pixelShaderId = s_NameNone;
     StringView pixelVariant = "";
     if(!this.resolvePassPixelShader(pixelShaderId, pixelVariant))
@@ -349,7 +349,7 @@ b8 MaterialPipelineBuilder::buildMesh(){
 }
 
 b8 MaterialPipelineBuilder::buildIndexed(){
-    in MaterialPipelineBuildInputs inputs = this.m_inputs;
+    const MaterialPipelineBuildInputs inputs = this.m_inputs;
     const b8 positionOnlyVertex = inputs.pass == MaterialPipelinePass::CsgReceiverSurface;
     if(!inputs.system.createObjectGeometryPipelineResources(inputs.resources, positionOnlyVertex))
         return false;
@@ -393,7 +393,7 @@ b8 MaterialPipelineBuilder::buildIndexed(){
 }
 
 b8 MaterialPipelineBuilder::buildCompute(){
-    in MaterialPipelineBuildInputs inputs = this.m_inputs;
+    const MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(!inputs.system.createComputeEmulationResources())
         return false;
     assert(inputs.materialState.m_emulationVertexShader.valid());

@@ -29,7 +29,7 @@ const u32 s_SnapshotMaxElements = 16777216u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 SnapshotFnv1a64(in Span<u8> data){
+u64 SnapshotFnv1a64(const Span<u8> data){
     u64 h = s_Fnv64OffsetBasis;
     for(usize i = 0u; i < data.size(); ++i){
         h ^= cast<u64>(data[i]);
@@ -39,39 +39,39 @@ u64 SnapshotFnv1a64(in Span<u8> data){
 }
 
 interface ISnapshotSink{
-    void writeU8(in u8 v);
-    void writeB8(in b8 v);
-    void writeU16(in u16 v);
-    void writeI16(in i16 v);
-    void writeU32(in u32 v);
-    void writeI32(in i32 v);
-    void writeU64(in u64 v);
-    void writeF32(in f32 v);
-    void writeF64(in f64 v);
-    b8 writeCount(in usize n);
-    void writeBytes(in Span<u8> data);
-    void writeU16Span(in Span<u16> data);
-    void writeU32Span(in Span<u32> data);
-    void writeF32Span(in Span<f32> data);
+    void writeU8(const u8 v);
+    void writeB8(const b8 v);
+    void writeU16(const u16 v);
+    void writeI16(const i16 v);
+    void writeU32(const u32 v);
+    void writeI32(const i32 v);
+    void writeU64(const u64 v);
+    void writeF32(const f32 v);
+    void writeF64(const f64 v);
+    b8 writeCount(const usize n);
+    void writeBytes(const Span<u8> data);
+    void writeU16Span(const Span<u16> data);
+    void writeU32Span(const Span<u32> data);
+    void writeF32Span(const Span<f32> data);
     usize byteCount()const;
 }
 
 class SnapshotFnv1a64Sink : ISnapshotSink{
     public u64 hash = s_Fnv64OffsetBasis;
 
-    public void writeU8(in u8 v)override{
+    public void writeU8(const u8 v)override{
         this.hash ^= cast<u64>(v);
         this.hash *= s_Fnv64Prime;
     }
 
-    public void writeB8(in b8 v)override{
+    public void writeB8(const b8 v)override{
         if(v)
             this.writeU8(1u);
         else
             this.writeU8(0u);
     }
 
-    public void writeU16(in u16 v)override{
+    public void writeU16(const u16 v)override{
         u64 h = this.hash;
         h ^= cast<u64>(v & 0xffu);
         h *= s_Fnv64Prime;
@@ -80,11 +80,11 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeI16(in i16 v)override{
+    public void writeI16(const i16 v)override{
         this.writeU16(bit_cast<u16>(v));
     }
 
-    public void writeU32(in u32 v)override{
+    public void writeU32(const u32 v)override{
         u64 h = this.hash;
         h ^= cast<u64>(v & 0xffu);
         h *= s_Fnv64Prime;
@@ -97,11 +97,11 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeI32(in i32 v)override{
+    public void writeI32(const i32 v)override{
         this.writeU32(bit_cast<u32>(v));
     }
 
-    public void writeU64(in u64 v)override{
+    public void writeU64(const u64 v)override{
         u64 h = this.hash;
         const u32 lo = cast<u32>(v & 0xffffffffu);
         const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
@@ -116,22 +116,22 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeF32(in f32 v)override{
+    public void writeF32(const f32 v)override{
         this.writeU32(bit_cast<u32>(v));
     }
 
-    public void writeF64(in f64 v)override{
+    public void writeF64(const f64 v)override{
         this.writeU64(bit_cast<u64>(v));
     }
 
-    public b8 writeCount(in usize n)override{
+    public b8 writeCount(const usize n)override{
         if(n > s_SnapshotMaxElements)
             return false;
         this.writeU32(cast<u32>(n));
         return true;
     }
 
-    public void writeBytes(in Span<u8> data)override{
+    public void writeBytes(const Span<u8> data)override{
         u64 h = this.hash;
         for(usize i = 0u; i < data.size(); ++i){
             h ^= cast<u64>(data[i]);
@@ -140,7 +140,7 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeU16Span(in Span<u16> data)override{
+    public void writeU16Span(const Span<u16> data)override{
         u64 h = this.hash;
         for(usize i = 0u; i < data.size(); ++i){
             const u16 v = data[i];
@@ -150,7 +150,7 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeU32Span(in Span<u32> data)override{
+    public void writeU32Span(const Span<u32> data)override{
         u64 h = this.hash;
         for(usize i = 0u; i < data.size(); ++i){
             const u32 v = data[i];
@@ -162,7 +162,7 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
         this.hash = h;
     }
 
-    public void writeF32Span(in Span<f32> data)override{
+    public void writeF32Span(const Span<f32> data)override{
         u64 h = this.hash;
         for(usize i = 0u; i < data.size(); ++i){
             const u32 v = bit_cast<u32>(data[i]);
@@ -179,49 +179,49 @@ class SnapshotFnv1a64Sink : ISnapshotSink{
     }
 }
 
-void SnapWriteVec4<TSink : ISnapshotSink>(mut TSink w, in VectorSingle v){
+void SnapWriteVec4<TSink : ISnapshotSink>(mut TSink w, const VectorSingle v){
     w.writeF32(v.x);
     w.writeF32(v.y);
     w.writeF32(v.z);
     w.writeF32(v.w);
 }
 
-void SnapWriteVec3<TSink : ISnapshotSink>(mut TSink w, in VectorSingle v){
+void SnapWriteVec3<TSink : ISnapshotSink>(mut TSink w, const VectorSingle v){
     w.writeF32(v.x);
     w.writeF32(v.y);
     w.writeF32(v.z);
 }
 
-void SnapWriteVec2F<TSink : ISnapshotSink>(mut TSink w, in f32 x, in f32 y){
+void SnapWriteVec2F<TSink : ISnapshotSink>(mut TSink w, const f32 x, const f32 y){
     w.writeF32(x);
     w.writeF32(y);
 }
 
-void SnapWriteVec3U32F<TSink : ISnapshotSink>(mut TSink w, in f32 x, in f32 y, in f32 z, in u32 u){
+void SnapWriteVec3U32F<TSink : ISnapshotSink>(mut TSink w, const f32 x, const f32 y, const f32 z, const u32 u){
     w.writeF32(x);
     w.writeF32(y);
     w.writeF32(z);
     w.writeU32(u);
 }
 
-void SnapWriteU32x4F<TSink : ISnapshotSink>(mut TSink w, in u32 x, in u32 y, in u32 z, in u32 u){
+void SnapWriteU32x4F<TSink : ISnapshotSink>(mut TSink w, const u32 x, const u32 y, const u32 z, const u32 u){
     w.writeU32(x);
     w.writeU32(y);
     w.writeU32(z);
     w.writeU32(u);
 }
 
-void SnapWriteTransform3D<TSink : ISnapshotSink>(mut TSink w, in Transform3D xf){
+void SnapWriteTransform3D<TSink : ISnapshotSink>(mut TSink w, const Transform3D xf){
     SnapWriteVec4(w, VectorSingle(xf.position));
     SnapWriteVec4(w, VectorSingle(xf.rotation));
 }
 
-void SnapWriteAabb3D<TSink : ISnapshotSink>(mut TSink w, in Aabb3D box){
+void SnapWriteAabb3D<TSink : ISnapshotSink>(mut TSink w, const Aabb3D box){
     SnapWriteVec4(w, VectorSingle(box.lowerBound));
     SnapWriteVec4(w, VectorSingle(box.upperBound));
 }
 
-void SnapWriteSymMat3<TSink : ISnapshotSink>(mut TSink w, in SymMat3 m){
+void SnapWriteSymMat3<TSink : ISnapshotSink>(mut TSink w, const SymMat3 m){
     w.writeF32(m.m00);
     w.writeF32(m.m01);
     w.writeF32(m.m02);
@@ -230,20 +230,20 @@ void SnapWriteSymMat3<TSink : ISnapshotSink>(mut TSink w, in SymMat3 m){
     w.writeF32(m.m22);
 }
 
-void SnapWriteMat3<TSink : ISnapshotSink>(mut TSink w, in Mat3 m){
+void SnapWriteMat3<TSink : ISnapshotSink>(mut TSink w, const Mat3 m){
     SnapWriteVec4(w, VectorSingle(m.row0));
     SnapWriteVec4(w, VectorSingle(m.row1));
     SnapWriteVec4(w, VectorSingle(m.row2));
 }
 
-void SnapWriteFilter<TSink : ISnapshotSink>(mut TSink w, in Filter f){
+void SnapWriteFilter<TSink : ISnapshotSink>(mut TSink w, const Filter f){
     w.writeU64(f.categoryBits);
     w.writeU64(f.maskBits);
     w.writeI32(f.groupIndex);
     w.writeU8(f.broadPhaseLayer);
 }
 
-void SnapWriteSurfaceMaterial<TSink : ISnapshotSink>(mut TSink w, in SurfaceMaterial m){
+void SnapWriteSurfaceMaterial<TSink : ISnapshotSink>(mut TSink w, const SurfaceMaterial m){
     SnapWriteVec4(w, VectorSingle(m.surfaceVelocity));
     SnapWriteVec4(w, VectorSingle(m.anisotropicFriction));
     SnapWriteVec4(w, VectorSingle(m.frictionDirection));
@@ -262,13 +262,13 @@ class SnapshotByteReader{
     public usize cursor = 0u;
     public usize limit = 0u;
 
-    public b8 hasRemaining(in usize needed)const{
+    public b8 hasRemaining(const usize needed)const{
         if(this.cursor > this.limit)
             return false;
         return needed <= (this.limit - this.cursor);
     }
 
-    public b8 readU8(in Span<u8> data, mut u8 outVal){
+    public b8 readU8(const Span<u8> data, mut u8 outVal){
         if(!this.hasRemaining(1u))
             return false;
         outVal = data[this.cursor];
@@ -276,7 +276,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readB8(in Span<u8> data, mut b8 outVal){
+    public b8 readB8(const Span<u8> data, mut b8 outVal){
         u8 b = 0u;
         if(!this.readU8(data, b))
             return false;
@@ -284,7 +284,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readU16(in Span<u8> data, mut u16 outVal){
+    public b8 readU16(const Span<u8> data, mut u16 outVal){
         if(!this.hasRemaining(2u))
             return false;
         const u16 b0 = cast<u16>(data[this.cursor]);
@@ -294,7 +294,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readI16(in Span<u8> data, mut i16 outVal){
+    public b8 readI16(const Span<u8> data, mut i16 outVal){
         u16 bits = 0u;
         if(!this.readU16(data, bits))
             return false;
@@ -302,7 +302,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readU32(in Span<u8> data, mut u32 outVal){
+    public b8 readU32(const Span<u8> data, mut u32 outVal){
         if(!this.hasRemaining(4u))
             return false;
         const u32 b0 = cast<u32>(data[this.cursor]);
@@ -314,7 +314,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readI32(in Span<u8> data, mut i32 outVal){
+    public b8 readI32(const Span<u8> data, mut i32 outVal){
         u32 bits = 0u;
         if(!this.readU32(data, bits))
             return false;
@@ -322,7 +322,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readU64(in Span<u8> data, mut u64 outVal){
+    public b8 readU64(const Span<u8> data, mut u64 outVal){
         u32 lo = 0u;
         u32 hi = 0u;
         if(!this.readU32(data, lo) || !this.readU32(data, hi))
@@ -331,7 +331,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readF32(in Span<u8> data, mut f32 outVal){
+    public b8 readF32(const Span<u8> data, mut f32 outVal){
         u32 bits = 0u;
         if(!this.readU32(data, bits))
             return false;
@@ -339,7 +339,7 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readF64(in Span<u8> data, mut f64 outVal){
+    public b8 readF64(const Span<u8> data, mut f64 outVal){
         u64 bits = 0u;
         if(!this.readU64(data, bits))
             return false;
@@ -347,41 +347,41 @@ class SnapshotByteReader{
         return true;
     }
 
-    public b8 readVec4F(in Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz, mut f32 ow){
+    public b8 readVec4F(const Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz, mut f32 ow){
         return this.readF32(data, ox) && this.readF32(data, oy) && this.readF32(data, oz) && this.readF32(data, ow);
     }
 
-    public b8 readVec3F(in Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz){
+    public b8 readVec3F(const Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz){
         return this.readF32(data, ox) && this.readF32(data, oy) && this.readF32(data, oz);
     }
 
-    public b8 readVec2F(in Span<u8> data, mut f32 ox, mut f32 oy){
+    public b8 readVec2F(const Span<u8> data, mut f32 ox, mut f32 oy){
         return this.readF32(data, ox) && this.readF32(data, oy);
     }
 
-    public b8 readVec3U32F(in Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz, mut u32 ow){
+    public b8 readVec3U32F(const Span<u8> data, mut f32 ox, mut f32 oy, mut f32 oz, mut u32 ow){
         return this.readF32(data, ox) && this.readF32(data, oy) && this.readF32(data, oz) && this.readU32(data, ow);
     }
 
-    public b8 readU32x4F(in Span<u8> data, mut u32 ox, mut u32 oy, mut u32 oz, mut u32 ow){
+    public b8 readU32x4F(const Span<u8> data, mut u32 ox, mut u32 oy, mut u32 oz, mut u32 ow){
         return this.readU32(data, ox) && this.readU32(data, oy) && this.readU32(data, oz) && this.readU32(data, ow);
     }
 
-    public b8 readTransform3D(in Span<u8> data, mut Transform3D outXf){
+    public b8 readTransform3D(const Span<u8> data, mut Transform3D outXf){
         return
             this.readVec4F(data, outXf.position.x, outXf.position.y, outXf.position.z, outXf.position.w)
             && this.readVec4F(data, outXf.rotation.x, outXf.rotation.y, outXf.rotation.z, outXf.rotation.w)
         ;
     }
 
-    public b8 readAabb3D(in Span<u8> data, mut Aabb3D outBox){
+    public b8 readAabb3D(const Span<u8> data, mut Aabb3D outBox){
         return
             this.readVec4F(data, outBox.lowerBound.x, outBox.lowerBound.y, outBox.lowerBound.z, outBox.lowerBound.w)
             && this.readVec4F(data, outBox.upperBound.x, outBox.upperBound.y, outBox.upperBound.z, outBox.upperBound.w)
         ;
     }
 
-    public b8 readSymMat3(in Span<u8> data, mut SymMat3 outM){
+    public b8 readSymMat3(const Span<u8> data, mut SymMat3 outM){
         return
             this.readF32(data, outM.m00)
             && this.readF32(data, outM.m01)
@@ -392,7 +392,7 @@ class SnapshotByteReader{
         ;
     }
 
-    public b8 readMat3(in Span<u8> data, mut Mat3 outM){
+    public b8 readMat3(const Span<u8> data, mut Mat3 outM){
         return
             this.readVec4F(data, outM.row0.x, outM.row0.y, outM.row0.z, outM.row0.w)
             && this.readVec4F(data, outM.row1.x, outM.row1.y, outM.row1.z, outM.row1.w)
@@ -400,35 +400,35 @@ class SnapshotByteReader{
         ;
     }
 
-    public b8 readFilter(in Span<u8> data, mut Filter outF){
+    public b8 readFilter(const Span<u8> data, mut Filter outF){
         return this.readU64(data, outF.categoryBits) && this.readU64(data, outF.maskBits) && this.readI32(data, outF.groupIndex) && this.readU8(data, outF.broadPhaseLayer) && outF.isValid();
     }
 
-    private b8 readHandleParts(in Span<u8> data, mut u32 outIndex, mut u16 outGen, mut u16 outWorldIdx){
+    private b8 readHandleParts(const Span<u8> data, mut u32 outIndex, mut u16 outGen, mut u16 outWorldIdx){
         return this.readU32(data, outIndex) && this.readU16(data, outGen) && this.readU16(data, outWorldIdx);
     }
 
-    public b8 readBodyId(in Span<u8> data, mut BodyId outId){
+    public b8 readBodyId(const Span<u8> data, mut BodyId outId){
         return this.readHandleParts(data, outId.index, outId.generation, outId.worldIndex);
     }
 
-    public b8 readShapeId(in Span<u8> data, mut ShapeId outId){
+    public b8 readShapeId(const Span<u8> data, mut ShapeId outId){
         return this.readHandleParts(data, outId.index, outId.generation, outId.worldIndex);
     }
 
-    public b8 readJointId(in Span<u8> data, mut JointId outId){
+    public b8 readJointId(const Span<u8> data, mut JointId outId){
         return this.readHandleParts(data, outId.index, outId.generation, outId.worldIndex);
     }
 
-    public b8 readHullGeometryId(in Span<u8> data, mut HullGeometryId outId){
+    public b8 readHullGeometryId(const Span<u8> data, mut HullGeometryId outId){
         return this.readHandleParts(data, outId.index, outId.generation, outId.worldIndex);
     }
 
-    public b8 readCompoundGeometryId(in Span<u8> data, mut CompoundGeometryId outId){
+    public b8 readCompoundGeometryId(const Span<u8> data, mut CompoundGeometryId outId){
         return this.readHandleParts(data, outId.index, outId.generation, outId.worldIndex);
     }
 
-    public b8 readSurfaceMaterial(in Span<u8> data, mut SurfaceMaterial outM){
+    public b8 readSurfaceMaterial(const Span<u8> data, mut SurfaceMaterial outM){
         u8 fMode = 0u;
         u8 rMode = 0u;
         if(
@@ -451,7 +451,7 @@ class SnapshotByteReader{
         return outM.isValid();
     }
 
-    public b8 readCount(in Span<u8> data, in usize minBytesPerItem, mut u32 outCount){
+    public b8 readCount(const Span<u8> data, const usize minBytesPerItem, mut u32 outCount){
         if(!this.readU32(data, outCount))
             return false;
         if(outCount > s_SnapshotMaxElements)
@@ -462,56 +462,56 @@ class SnapshotByteReader{
     }
 }
 
-u16 SnapWireWorldIndex(in b8 valid){
+u16 SnapWireWorldIndex(const b8 valid){
     if(valid)
         return 1u;
     return 0u;
 }
 
-void SnapWriteHandleParts<TSink : ISnapshotSink>(mut TSink w, in u32 index, in u16 generation, in b8 valid){
+void SnapWriteHandleParts<TSink : ISnapshotSink>(mut TSink w, const u32 index, const u16 generation, const b8 valid){
     w.writeU32(index);
     w.writeU16(generation);
     w.writeU16(SnapWireWorldIndex(valid));
 }
 
-void SnapWriteBodyId<TSink : ISnapshotSink>(mut TSink w, in BodyId id){
+void SnapWriteBodyId<TSink : ISnapshotSink>(mut TSink w, const BodyId id){
     SnapWriteHandleParts(w, id.index, id.generation, id.valid());
 }
 
-void SnapWriteShapeId<TSink : ISnapshotSink>(mut TSink w, in ShapeId id){
+void SnapWriteShapeId<TSink : ISnapshotSink>(mut TSink w, const ShapeId id){
     SnapWriteHandleParts(w, id.index, id.generation, id.valid());
 }
 
-void SnapWriteHullGeometryId<TSink : ISnapshotSink>(mut TSink w, in HullGeometryId id){
+void SnapWriteHullGeometryId<TSink : ISnapshotSink>(mut TSink w, const HullGeometryId id){
     SnapWriteHandleParts(w, id.index, id.generation, id.valid());
 }
 
-void SnapWriteCompoundGeometryId<TSink : ISnapshotSink>(mut TSink w, in CompoundGeometryId id){
+void SnapWriteCompoundGeometryId<TSink : ISnapshotSink>(mut TSink w, const CompoundGeometryId id){
     SnapWriteHandleParts(w, id.index, id.generation, id.valid());
 }
 
-b8 SnapshotWriteU32Vec<TSink : ISnapshotSink>(mut TSink w, in Vector<u32> v){
+b8 SnapshotWriteU32Vec<TSink : ISnapshotSink>(mut TSink w, const Vector<u32> v){
     if(!w.writeCount(v.size()))
         return false;
     w.writeU32Span(Span<u32>(v));
     return true;
 }
 
-b8 SnapshotWriteU16Vec<TSink : ISnapshotSink>(mut TSink w, in Vector<u16> v){
+b8 SnapshotWriteU16Vec<TSink : ISnapshotSink>(mut TSink w, const Vector<u16> v){
     if(!w.writeCount(v.size()))
         return false;
     w.writeU16Span(Span<u16>(v));
     return true;
 }
 
-b8 SnapshotWriteU8Vec<TSink : ISnapshotSink>(mut TSink w, in Vector<u8> v){
+b8 SnapshotWriteU8Vec<TSink : ISnapshotSink>(mut TSink w, const Vector<u8> v){
     if(!w.writeCount(v.size()))
         return false;
     w.writeBytes(Span<u8>(v));
     return true;
 }
 
-b8 SnapshotReadU32Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u32> outV){
+b8 SnapshotReadU32Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<u32> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 4u, cnt))
         return false;
@@ -529,7 +529,7 @@ b8 SnapshotReadU32Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u32
     return true;
 }
 
-b8 SnapshotReadU16Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u16> outV){
+b8 SnapshotReadU16Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<u16> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 2u, cnt))
         return false;
@@ -545,7 +545,7 @@ b8 SnapshotReadU16Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u16
     return true;
 }
 
-b8 SnapshotReadU8Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u8> outV){
+b8 SnapshotReadU8Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<u8> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 1u, cnt))
         return false;
@@ -559,30 +559,30 @@ b8 SnapshotReadU8Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u8> 
     return true;
 }
 
-void SnapWriteJointId<TSink : ISnapshotSink>(in JointId id, mut TSink w){
+void SnapWriteJointId<TSink : ISnapshotSink>(const JointId id, mut TSink w){
     SnapWriteHandleParts(w, id.index, id.generation, id.valid());
 }
 
-void SnapWriteSpatialVec<TSink : ISnapshotSink>(in SpatialVec v, mut TSink w){
+void SnapWriteSpatialVec<TSink : ISnapshotSink>(const SpatialVec v, mut TSink w){
     SnapWriteVec4(w, VectorSingle(v.ang));
     SnapWriteVec4(w, VectorSingle(v.lin));
 }
 
-b8 SnapReadSpatialVec(in Span<u8> bytes, mut SnapshotByteReader r, mut SpatialVec outV){
+b8 SnapReadSpatialVec(const Span<u8> bytes, mut SnapshotByteReader r, mut SpatialVec outV){
     return
         r.readVec4F(bytes, outV.ang.x, outV.ang.y, outV.ang.z, outV.ang.w)
         && r.readVec4F(bytes, outV.lin.x, outV.lin.y, outV.lin.z, outV.lin.w)
     ;
 }
 
-b8 SnapshotWriteF32Vec<TSink : ISnapshotSink>(in Vector<f32> v, mut TSink w){
+b8 SnapshotWriteF32Vec<TSink : ISnapshotSink>(const Vector<f32> v, mut TSink w){
     if(!w.writeCount(v.size()))
         return false;
     w.writeF32Span(Span<f32>(v));
     return true;
 }
 
-u32 SnapDecodeU32LE(in Span<u8> data, in usize offset){
+u32 SnapDecodeU32LE(const Span<u8> data, const usize offset){
     const u32 b0 = cast<u32>(data[offset]);
     const u32 b1 = cast<u32>(data[offset + 1u]);
     const u32 b2 = cast<u32>(data[offset + 2u]);
@@ -590,13 +590,13 @@ u32 SnapDecodeU32LE(in Span<u8> data, in usize offset){
     return b0 | (b1 << 8u) | (b2 << 16u) | (b3 << 24u);
 }
 
-u64 SnapDecodeU64LE(in Span<u8> data, in usize offset){
+u64 SnapDecodeU64LE(const Span<u8> data, const usize offset){
     const u64 lo = cast<u64>(SnapDecodeU32LE(data, offset));
     const u64 hi = cast<u64>(SnapDecodeU32LE(data, offset + 4u));
     return lo | (hi << 32u);
 }
 
-b8 SnapshotReadF32Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f32> outV){
+b8 SnapshotReadF32Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<f32> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 4u, cnt))
         return false;
@@ -610,7 +610,7 @@ b8 SnapshotReadF32Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f32
     return true;
 }
 
-b8 SnapshotWriteVec4Vec<TSink : ISnapshotSink>(in Vector<f32x4> v, mut TSink w){
+b8 SnapshotWriteVec4Vec<TSink : ISnapshotSink>(const Vector<f32x4> v, mut TSink w){
     if(!w.writeCount(v.size()))
         return false;
     for(usize i = 0u; i < v.size(); ++i)
@@ -618,7 +618,7 @@ b8 SnapshotWriteVec4Vec<TSink : ISnapshotSink>(in Vector<f32x4> v, mut TSink w){
     return true;
 }
 
-b8 SnapshotReadVec4Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f32x4> outV){
+b8 SnapshotReadVec4Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<f32x4> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 16u, cnt))
         return false;
@@ -636,7 +636,7 @@ b8 SnapshotReadVec4Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f3
     return true;
 }
 
-b8 SnapshotWriteU64Vec<TSink : ISnapshotSink>(in Vector<u64> v, mut TSink w){
+b8 SnapshotWriteU64Vec<TSink : ISnapshotSink>(const Vector<u64> v, mut TSink w){
     if(!w.writeCount(v.size()))
         return false;
     for(usize i = 0u; i < v.size(); ++i)
@@ -644,7 +644,7 @@ b8 SnapshotWriteU64Vec<TSink : ISnapshotSink>(in Vector<u64> v, mut TSink w){
     return true;
 }
 
-b8 SnapshotReadU64Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u64> outV){
+b8 SnapshotReadU64Vec(const Span<u8> data, mut SnapshotByteReader r, mut Vector<u64> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 8u, cnt))
         return false;
@@ -658,33 +658,33 @@ b8 SnapshotReadU64Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u64
     return true;
 }
 
-usize EstimatePhysicsWorldSnapshotSize(in PhysicsWorld world){
+usize EstimatePhysicsWorldSnapshotSize(const PhysicsWorld world){
     usize est = 512u;
     est += world.m_bodies.size() * 100u + world.m_freeBodyIds.size() * 4u;
     est += world.m_shapes.size() * 196u + world.m_freeShapeIds.size() * 4u;
     for(usize i = 0u; i < world.m_hullShapes.size(); ++i){
-        in HullShape h = world.m_hullShapes[i];
+        const HullShape h = world.m_hullShapes[i];
         est += 64u + h.vertices.size() * 12u + h.facePlanes.size() * 16u + h.faceTopologies.size() * 2u + h.halfEdges.size() * 4u;
     }
     est += world.m_hullLocalAabbs.size() * 32u + world.m_hullRefCounts.size() * 4u + world.m_hullGenerations.size() * 2u + world.m_hullOwnedByUser.size() + world.m_freeHullShapeIds.size() * 4u;
     for(usize i = 0u; i < world.m_meshShapes.size(); ++i){
-        in MeshShape m = world.m_meshShapes[i];
+        const MeshShape m = world.m_meshShapes[i];
         est += 64u + m.triangles.size() * 48u + m.nodes.size() * 32u + m.materials.size() * 70u + m.triangleMaterialIndices.size() * 2u + m.triangleUserData.size() * 4u;
     }
     est += world.m_meshRefCounts.size() * 4u + world.m_meshGenerations.size() * 2u + world.m_meshOwnedByUser.size() + world.m_freeMeshShapeIds.size() * 4u;
     for(usize i = 0u; i < world.m_heightfieldShapes.size(); ++i){
-        in HeightfieldShape hf = world.m_heightfieldShapes[i];
+        const HeightfieldShape hf = world.m_heightfieldShapes[i];
         est += 65u + hf.heights.size() * 4u + hf.cellMaterialIndices.size() * 2u + hf.materials.size() * 70u + hf.cellHoles.size();
     }
     est += world.m_heightfieldRefCounts.size() * 4u + world.m_heightfieldGenerations.size() * 2u + world.m_heightfieldOwnedByUser.size() + world.m_freeHeightfieldShapeIds.size() * 4u;
     for(usize i = 0u; i < world.m_compoundShapes.size(); ++i){
-        in CompoundShape comp = world.m_compoundShapes[i];
+        const CompoundShape comp = world.m_compoundShapes[i];
         est += 48u + comp.children.size() * 176u + comp.childLocalAabbs.size() * 32u + comp.nodes.size() * 32u + comp.bvhChildOrder.size() * 4u;
     }
     est += world.m_compoundRefCounts.size() * 4u + world.m_compoundGenerations.size() * 2u + world.m_compoundOwnedByUser.size() + world.m_freeCompoundShapeIds.size() * 4u;
     est += world.m_scaledShapes.size() * 73u + world.m_scaledRefCounts.size() * 4u + world.m_scaledGenerations.size() * 2u + world.m_scaledOwnedByUser.size() + world.m_freeScaledShapeIds.size() * 4u;
     for(usize i = 0u; i < world.m_chainShapes.size(); ++i){
-        in ChainShape ch = world.m_chainShapes[i];
+        const ChainShape ch = world.m_chainShapes[i];
         est += 140u + ch.vertices.size() * 16u + ch.nodes.size() * 32u + ch.bvhSegmentOrder.size() * 4u + ch.materials.size() * 70u + ch.segmentMaterialIndices.size() * 2u;
     }
     est += world.m_chainRefCounts.size() * 4u + world.m_chainGenerations.size() * 2u + world.m_chainOwnedByUser.size() + world.m_freeChainShapeIds.size() * 4u;
@@ -697,12 +697,12 @@ usize EstimatePhysicsWorldSnapshotSize(in PhysicsWorld world){
         est += 324u + world.m_jointExtraData[i].pathPoints.size() * 16u;
     est += world.m_freeJointExtraData.size() * 4u;
     for(usize i = 0u; i < world.m_solverSets.size(); ++i){
-        in SolverSet ss = world.m_solverSets[i];
+        const SolverSet ss = world.m_solverSets[i];
         est += 24u + ss.sims.size() * 204u + ss.states.size() * 64u + ss.islands.size() * 4u;
     }
     est += world.m_freeSolverSetIds.size() * 4u;
     for(usize i = 0u; i < world.m_islands.size(); ++i){
-        in Island isl = world.m_islands[i];
+        const Island isl = world.m_islands[i];
         est += 32u + isl.bodies.size() * 4u + isl.contacts.size() * 12u + isl.joints.size() * 12u;
     }
     est += world.m_freeIslandIds.size() * 4u;
@@ -710,7 +710,7 @@ usize EstimatePhysicsWorldSnapshotSize(in PhysicsWorld world){
         est += 4u + world.m_graph.colors[c].contactIds.size() * 4u;
     est += world.m_graph.bodyColorMasks.size() * 4u;
     for(usize t = 0u; t < s_TreeCount; ++t){
-        in DynamicTree tree = world.m_broadPhase.trees[t];
+        const DynamicTree tree = world.m_broadPhase.trees[t];
         est += 20u + tree.nodes().size() * 46u + tree.moveIndices().size() * 4u;
     }
     est += world.m_broadPhase.moveArray.size() * 4u;

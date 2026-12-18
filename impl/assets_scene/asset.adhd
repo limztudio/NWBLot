@@ -33,9 +33,9 @@ class EntityAsset{
     private ComponentRefVector m_components;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
-    public void setName(in Name name){
+    public void setName(const Name name){
         this.m_name = name;
     }
 
@@ -43,11 +43,11 @@ class EntityAsset{
         return this.m_name;
     }
 
-    public void setComponents(in ComponentRefVector components){
+    public void setComponents(const ComponentRefVector components){
         this.m_components = components;
     }
 
-    public in ComponentRefVector components()const{
+    public const ComponentRefVector components()const{
         return this.m_components;
     }
 }
@@ -57,13 +57,13 @@ class ProjectAsset{
     private SceneRef m_startScene;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
-    public void setStartScene(in SceneRef startScene){
+    public void setStartScene(const SceneRef startScene){
         this.m_startScene = startScene;
     }
 
-    public in SceneRef startScene()const{
+    public const SceneRef startScene()const{
         return this.m_startScene;
     }
 }
@@ -75,12 +75,12 @@ class SceneAsset{
     private AssetMap m_assets;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
     public void setContents(
-        in SubsystemRefVector subsystems,
-        in AssetMap assets,
-        in EntityRefVector entities
+        const SubsystemRefVector subsystems,
+        const AssetMap assets,
+        const EntityRefVector entities
     ){
         this.m_subsystems = subsystems;
         DeduplicateSubsystemRefs(this.m_subsystems);
@@ -88,9 +88,9 @@ class SceneAsset{
         this.m_assets = assets;
     }
 
-    public in SubsystemRefVector subsystems()const{ return this.m_subsystems; }
-    public in EntityRefVector entities()const{ return this.m_entities; }
-    public in AssetMap assets()const{ return this.m_assets; }
+    public const SubsystemRefVector subsystems()const{ return this.m_subsystems; }
+    public const EntityRefVector entities()const{ return this.m_entities; }
+    public const AssetMap assets()const{ return this.m_assets; }
 }
 
 
@@ -117,7 +117,7 @@ class InstantiatedSceneEntities{
     public HashMap<Name, EntityID> namedEntities;
 
     public void clear();
-    public EntityID findByName(in Name name)const;
+    public EntityID findByName(const Name name)const;
 }
 
 
@@ -127,38 +127,38 @@ class InstantiatedSceneEntities{
 class ActiveSceneSubsystems : MoveOnly{
     private LoadedSceneContents m_contents;
 
-    public b8 loadProjectStartScene(in AssetManager assetManager, in ProjectRef project);
-    public b8 loadProjectStartScene(in AssetManager assetManager){
+    public b8 loadProjectStartScene(const AssetManager assetManager, const ProjectRef project);
+    public b8 loadProjectStartScene(const AssetManager assetManager){
         return this.loadProjectStartScene(assetManager, ProjectRef(s_DefaultProjectVirtualPath));
     }
-    public b8 loadScene(in SceneRef scene, in AssetManager assetManager);
+    public b8 loadScene(const SceneRef scene, const AssetManager assetManager);
     public void unloadScene();
     public b8 instantiateEntities(mut World world)const;
     public b8 instantiateEntities(mut World world, mut InstantiatedSceneEntities outInstantiated)const;
     public Expected<InstantiatedSceneEntities> instantiateEntitiesWithResult(mut World world)const;
-    public void destroyEntities(mut World world, in InstantiatedSceneEntities instantiated)const;
+    public void destroyEntities(mut World world, const InstantiatedSceneEntities instantiated)const;
     public void destroyEntities(mut World world, mut InstantiatedSceneEntities instantiated)const;
 
     public b8 valid()const{ return this.m_contents.scene.valid() && !this.m_contents.subsystems.empty(); }
-    public in SceneRef scene()const{ return this.m_contents.scene; }
+    public const SceneRef scene()const{ return this.m_contents.scene; }
     public usize subsystemCount()const{ return this.m_contents.subsystems.size(); }
 
-    public Optional<in SubsystemT> findSubsystem<SubsystemT>()const{
-        for(in UniquePtr<ISubsystem> loaded : this.m_contents.subsystems){
+    public Optional<const SubsystemT> findSubsystem<SubsystemT>()const{
+        for(const UniquePtr<ISubsystem> loaded : this.m_contents.subsystems){
             if(loaded.valid()){
                 const auto typed = BorrowTypedAsset<SubsystemT>(loaded.deref());
                 if(typed.has_value())
                     return typed;
             }
         }
-        return Optional<in SubsystemT>();
+        return Optional<const SubsystemT>();
     }
 
     public b8 hasSubsystem<SubsystemT>()const{
         return this.findSubsystem<SubsystemT>().has_value();
     }
 
-    public AssetRef<T> findSceneAsset<T>(in Name nickname)const{
+    public AssetRef<T> findSceneAsset<T>(const Name nickname)const{
         if(nickname == s_NameNone)
             return AssetRef<T>();
         const auto found = this.m_contents.assets.find(nickname);
@@ -167,10 +167,10 @@ class ActiveSceneSubsystems : MoveOnly{
         return AssetRef<T>(found.value().name());
     }
 
-    public SceneAssetRef findSceneAsset(in Name nickname)const{ return this.findSceneAsset<IAsset>(nickname); }
+    public SceneAssetRef findSceneAsset(const Name nickname)const{ return this.findSceneAsset<IAsset>(nickname); }
 }
 
-type ActiveSceneSubsystemsRef = Optional<in ActiveSceneSubsystems>;
+type ActiveSceneSubsystemsRef = Optional<const ActiveSceneSubsystems>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -10,7 +10,7 @@
 
 
 class NwbSmokeTextureSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         const NwbTextureSmokeInterface mat = GpuLoadMaterial<NwbTextureSmokeInterface>(inputs.material);
         const VectorSingle sampledSingle = VectorSingle(mat.texture_surface.base_color_map.sampleLevel(mat.texture_surface.base_color_sampler, inputs.uv0, 0.0f));
         const VectorHalf sampledColor = VectorHalf(cast<f16>(sampledSingle.x), cast<f16>(sampledSingle.y), cast<f16>(sampledSingle.z), 0.0h);

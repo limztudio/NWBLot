@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldRegenerateSourceTangents(in NormalMode normalMode, in b8 hasCompleteTangents){
+b8 ShouldRegenerateSourceTangents(const NormalMode normalMode, const b8 hasCompleteTangents){
     return normalMode != NormalMode::Imported || !hasCompleteTangents;
 }
 

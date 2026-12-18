@@ -31,15 +31,15 @@ const StringView s_RefractionStatisticsReadbackLabel = "Refraction Statistics Re
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRecordRefractionStatisticsReadback(in b8 hasSource, in b8 hasDestination, in b8 reservationValid){
+b8 CanRecordRefractionStatisticsReadback(const b8 hasSource, const b8 hasDestination, const b8 reservationValid){
     return hasSource && hasDestination && reservationValid;
 }
 
-b8 RequiresRefractionSceneReadsImport(in b8 sceneReadsValid, in b8 usesHardwareTrace){
+b8 RequiresRefractionSceneReadsImport(const b8 sceneReadsValid, const b8 usesHardwareTrace){
     return !sceneReadsValid && usesHardwareTrace;
 }
 
-Expected<BufferHandle> CreateRefractionTileBuffer(mut GraphicsRuntime graphics, in u64 byteSize, in Name name, in b8 indirect){
+Expected<BufferHandle> CreateRefractionTileBuffer(mut GraphicsRuntime graphics, const u64 byteSize, const Name name, const b8 indirect){
     BufferDesc desc = BufferDesc();
     desc.setByteSize(byteSize).setStructStride(s_AvboitU32WordByteSize).setCanHaveUAVs(true).setCanHaveRawViews(true).setIsDrawIndirectArgs(indirect)
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(name).enableAutomaticStateTracking(ResourceStates::Common);
@@ -49,9 +49,9 @@ Expected<BufferHandle> CreateRefractionTileBuffer(mut GraphicsRuntime graphics, 
 b8 RefractionTargetBuilder::createImages(
     mut DeferredFrameTargets createdTargets,
     mut AvboitFrameTargets avboitTargets,
-    in Format accumColorFormat,
-    in Format accumExtinctionFormat,
-    in Color transparentBlack
+    const Format accumColorFormat,
+    const Format accumExtinctionFormat,
+    const Color transparentBlack
 ){
     mut Device device = this.m_graphics.getDevice();
     Expected<TextureHandle> foregroundAccumColorResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, accumColorFormat, Name("engine/avboit/foreground_color"), transparentBlack, true);
@@ -110,7 +110,7 @@ b8 RefractionTargetBuilder::createImages(
     return true;
 }
 
-b8 RefractionTargetBuilder::createTileBuffers(in u64 tileCount, mut AvboitFrameTargets avboitTargets){
+b8 RefractionTargetBuilder::createTileBuffers(const u64 tileCount, mut AvboitFrameTargets avboitTargets){
     Expected<BufferHandle> tileList = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionTileListByteSize(tileCount), s_RenderIdentityEngineRefractionTileList, false);
     Expected<BufferHandle> tileArguments = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionTileArgumentBytes), s_RenderIdentityEngineRefractionTileArguments, true);
     if(!tileList.has_value() || !tileArguments.has_value()){
@@ -161,9 +161,9 @@ b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTarget
 }
 
 RayTracingRefractionGraphResources ResolveRefractionGraphTaskResources(
-    in RayTracingRefractionGraphResources sourceResources,
-    in b8 hasPreparationFlag,
-    in b8 preparationReady
+    const RayTracingRefractionGraphResources sourceResources,
+    const b8 hasPreparationFlag,
+    const b8 preparationReady
 ){
     RayTracingRefractionGraphResources resources = sourceResources;
     if(resources.usesHardwareTrace && !IsRefractionHardwareDispatchReady(true, hasPreparationFlag, preparationReady)){
@@ -185,16 +185,16 @@ const Array<u32, 8u> s_RefractionEmptyTileArguments(0u, 1u, 1u, 0u, 0u, 1u, 1u, 
 b8 RecordCsgRefractionResolve(
     mut RefractionRenderer renderer,
     mut GpuKernelCommandContext ctx,
-    in DeferredFrameTargets targets,
-    in RayTracingRefractionGraphResources resources
+    const DeferredFrameTargets targets,
+    const RayTracingRefractionGraphResources resources
 ){
     mut CommandList commands = ctx.commandList();
     mut GraphicsRuntime graphics = ctx.graphics();
-    in BufferHandle tileList = targets.avboit.refractionTileList;
-    in BufferHandle tileArgs = targets.avboit.refractionTileArguments;
-    in BufferHandle streamArgs = targets.avboit.refractionCsgStreamArgs;
-    in BufferHandle deferredArgs = targets.avboit.refractionCsgDeferredArgs;
-    in BufferHandle pixels = targets.avboit.refractionCsgDeferredPixels;
+    const BufferHandle tileList = targets.avboit.refractionTileList;
+    const BufferHandle tileArgs = targets.avboit.refractionTileArguments;
+    const BufferHandle streamArgs = targets.avboit.refractionCsgStreamArgs;
+    const BufferHandle deferredArgs = targets.avboit.refractionCsgDeferredArgs;
+    const BufferHandle pixels = targets.avboit.refractionCsgDeferredPixels;
     const Array<u32, 8u> emptyStream(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
     const Array<u32, 12u> emptyDeferred(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
     ctx.endRenderPass();
@@ -281,9 +281,9 @@ b8 RecordCsgRefractionResolve(
 }
 
 
-Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefractionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads){
+Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefractionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads){
     mut DeferredFrameTargets deferredTargets = inputs.targets;
-    in RayTracingSceneGraphResources sceneResources = inputs.sceneResources;
+    const RayTracingSceneGraphResources sceneResources = inputs.sceneResources;
     const RayTracingRefractionGraphResources refractionResources = inputs.refractionResources;
     const b8 refractionActive = inputs.refractionActive;
     const GpuGraphResourceId depth = inputs.depth;
@@ -384,12 +384,12 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     GpuTaskDesc tileDesc;
     tileDesc.setIdentity(s_RenderNameRenderAvboitRefractionClassifyTiles).setMarkerLabel(s_RefractionClassifyTilesLabel).setScheduling(refractionTileScheduling).setDependency(tileClearTask.value()).setResourceUses(tileUses);
     mut RefractionRenderer refractionRenderer = this.m_raytracingSystem.refraction();
-    in DeferredFrameTargets targetsRef = deferredTargets;
-    in b8 tileHardwareReadyRef = inputs.hardwarePreparationReady;
+    const borrow DeferredFrameTargets targetsRef = deferredTargets;
+    const borrow b8 tileHardwareReadyRef = inputs.hardwarePreparationReady;
     GpuGraphComputePass tilePass(tileDesc, this.m_graph, this.m_graphics, this.m_raytracingSystem.kernelPipelineCache());
     tilePass.setTimingScope(s_TimingScopeRefractionClassifyTiles);
     const auto tileTask = tilePass.submitBatch(
-        lambda[mut refractionRenderer, in targetsRef, in refractionResources, in tileHardwareReadyRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut refractionRenderer, const targetsRef, const refractionResources, const tileHardwareReadyRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, tileHardwareReadyRef);
             if(resolvedResources.usesCsgPixelList())
                 return refractionRenderer.recordRefractionPixelClassification(cmdCtx, targetsRef, resolvedResources);
@@ -436,7 +436,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
         avboitForegroundExtinction
     );
     refractionUses.reserve(ComputeRefractionResolveResourceUseCapacity(refractionInputs.size(), sceneReads.uses.size(), sceneReads.csgUses.size()));
-    for(in GpuGraphResourceId input : refractionInputs)
+    for(const GpuGraphResourceId input : refractionInputs)
         refractionUses.push_back(ReadUse(input));
     refractionUses.push_back(ReadUse(meshView, ResourceStates::ConstantBuffer));
     refractionUses.push_back(ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer));
@@ -455,9 +455,9 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
         refractionUses.push_back(ReadWriteUse(refractionCounters, ResourceStates::UnorderedAccess));
     TraceResourceSetUses refractionSets;
     if(refractionResources.usesHardwareTrace){
-        for(in GpuTaskResourceUse read : sceneReads.uses)
+        for(const GpuTaskResourceUse read : sceneReads.uses)
             refractionUses.push_back(read);
-        for(in GpuTaskResourceUse read : sceneReads.csgUses)
+        for(const GpuTaskResourceUse read : sceneReads.csgUses)
             refractionUses.push_back(read);
         refractionSets = MakeTraceResourceSetUses(hardwareTraceGeometrySet, traceMaterialSampledTextureSet);
     }
@@ -495,7 +495,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
         .setResourceSetUses(Span<GpuTaskResourceSetUse>(refractionSets.uses).first(refractionSets.useCount))
     ;
     mut RendererRayTracingSystem rtSystemRef = this.m_raytracingSystem;
-    in b8 hardwareReadyRef = inputs.hardwarePreparationReady;
+    const borrow b8 hardwareReadyRef = inputs.hardwarePreparationReady;
     const b8 usesHardwareTrace = refractionResources.usesHardwareTrace;
     mut b8 hardwareLoggedRef = inputs.refractionHardwareLogged;
     mut b8 screenLoggedRef = inputs.refractionScreenLogged;
@@ -505,7 +505,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     resolvePass.setRequiresPrimaryGraphicsQueue(refractionCounters.valid());
     resolvePass.setTimingScope(s_TimingScopeRefractionResolve);
     resolvePass.setAccepted(
-        lambda[mut rtSystemRef, in hardwareReadyRef, in usesHardwareTrace, mut hardwareLoggedRef, mut screenLoggedRef](in QueueSubmissionToken token) -> void{
+        lambda[mut rtSystemRef, const hardwareReadyRef, const usesHardwareTrace, mut hardwareLoggedRef, mut screenLoggedRef](const QueueSubmissionToken token) -> void{
             if(usesHardwareTrace && hardwareReadyRef){
                 rtSystemRef.confirmRayTraceContextReadSubmission(token);
                 LogAcceptedRefractionResolveIfNeeded(true, hardwareLoggedRef);
@@ -514,7 +514,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
                 LogAcceptedRefractionResolveIfNeeded(false, screenLoggedRef);
         });
     auto refractionResolveTask = resolvePass.submitBatch(
-        lambda[mut rtSystemRef, in targetsRef, in refractionResources, in hardwareReadyRef, in batchCsgRefraction](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut rtSystemRef, const targetsRef, const refractionResources, const hardwareReadyRef, const batchCsgRefraction](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, hardwareReadyRef);
             if(batchCsgRefraction)
                 return RecordCsgRefractionResolve(rtSystemRef.refraction(), cmdCtx, targetsRef, resolvedResources);
@@ -525,7 +525,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     if(refractionCounters.valid()){
         RefractionStatisticsReadbackState preparedState(refractionResources.statistics, refractionResources.usesHardwareTrace);
         if(preparedState.reservation.valid()){
-            in BufferHandle readback = refractionResources.statistics.buffers[preparedState.reservation.slotIndex()];
+            const BufferHandle readback = refractionResources.statistics.buffers[preparedState.reservation.slotIndex()];
             if(!readback.valid())
                 return MakeUnexpected(Failure());
             GpuGraphResourceDesc readbackDesc = BufferResourceDesc(readback.deref().getCreationDescription().debugName, s_RefractionStatisticsReadbackLabel);
@@ -541,15 +541,15 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
             const Shared<RefractionStatisticsReadbackState> state = stateResult.value();
             GpuTaskLifecycleHooks readbackHooks;
             readbackHooks
-                .setRecord(lambda[in state](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
-                    in RefractionStatisticsReadbackState st = state.deref();
+                .setRecord(lambda[const state](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
+                    const RefractionStatisticsReadbackState st = state.deref();
                     return CanRecordRefractionStatisticsReadback(st.source.valid(), st.destination.valid(), st.reservation.valid());
                 })
-                .setAccepted(lambda[in state, in hardwareReadyRef](in QueueSubmissionToken token) -> void{
+                .setAccepted(lambda[const state, const hardwareReadyRef](const QueueSubmissionToken token) -> void{
                     mut RefractionStatisticsReadbackState st = state.deref();
                     st.reservation.acceptReservation(token, st.hardwareEnabled && hardwareReadyRef);
                 })
-                .setDiscarded(lambda[in state]() -> void{
+                .setDiscarded(lambda[const state]() -> void{
                     state.deref().reservation.discard();
                 })
             ;

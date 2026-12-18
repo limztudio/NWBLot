@@ -13,12 +13,12 @@
 
 
 void NwbSwShadowIndirectTrace(
-    in u32 instanceCount,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuBuffer<u32> edgeCounter,
-    in GpuBuffer<u32> edgeList,
-    in u32 linearId,
+    const u32 instanceCount,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuBuffer<u32> edgeCounter,
+    const GpuBuffer<u32> edgeList,
+    const u32 linearId,
     mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
     if(linearId >= edgeCounter[s_ShaderSwShadowEdgeCounterTrace])
@@ -51,11 +51,11 @@ void NwbSwShadowIndirectTrace(
 class SwShadowTransparentIndirectPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        in u32 instanceCount,
-        in u32 traceGroupSize,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<u32> edgeList,
+        const u32 instanceCount,
+        const u32 traceGroupSize,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<u32> edgeList,
         mut GpuBuffer<u32> edgeCounter,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){

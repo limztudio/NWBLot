@@ -11,32 +11,32 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgClipContextSlots NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
+CsgClipContextSlots NwbCsgClipContextSlotsCurrent(const u32 csgContextHeapSlot){
     return NwbHeapCsgClipContextSlots(csgContextHeapSlot);
 }
 
-GpuBuffer<NwbCsgReceiverRange> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
+GpuBuffer<NwbCsgReceiverRange> NwbCsgReceiverRanges(const u32 csgContextHeapSlot){
     return NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges;
 }
 
-GpuBuffer<NwbCsgCutter> NwbCsgCutters(in u32 csgContextHeapSlot){
+GpuBuffer<NwbCsgCutter> NwbCsgCutters(const u32 csgContextHeapSlot){
     return NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters;
 }
 
-VectorSingle NwbCsgTransformWorldToReceiverLocal(in VectorSingle worldPosition, in NwbCsgReceiverRange receiverRange){
+VectorSingle NwbCsgTransformWorldToReceiverLocal(const VectorSingle worldPosition, const NwbCsgReceiverRange receiverRange){
     return NwbTransformPointRows(VectorSingle(receiverRange.worldToReceiverRow0), VectorSingle(receiverRange.worldToReceiverRow1), VectorSingle(receiverRange.worldToReceiverRow2), worldPosition);
 }
 
-b8 NwbCsgBoundsValid(in NwbCsgBounds bounds){
+b8 NwbCsgBoundsValid(const NwbCsgBounds bounds){
     return bounds.valid();
 }
 
-b8 NwbCsgBoundsFinite(in NwbCsgBounds bounds){
+b8 NwbCsgBoundsFinite(const NwbCsgBounds bounds){
     return bounds.finite();
 }
 
 #if !NWB_CSG_EXACT_BOX_ONLY
-b8 NwbCsgExactBoxSignedDelta(in VectorSingle worldPosition, in NwbCsgCutter cutter, out VectorSingle outQ, out f32 outMaxQ){
+b8 NwbCsgExactBoxSignedDelta(const VectorSingle worldPosition, const NwbCsgCutter cutter, out VectorSingle outQ, out f32 outMaxQ){
     const VectorSingle shapePosition = NwbCsgTransformWorldToShape(worldPosition, cutter);
     const VectorSingle param0 = cutter.parameter0;
     outQ = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
@@ -44,7 +44,7 @@ b8 NwbCsgExactBoxSignedDelta(in VectorSingle worldPosition, in NwbCsgCutter cutt
     return true;
 }
 
-b8 NwbCsgExactBoxWithinTolerance(in VectorSingle q, in f32 maxQ, in f32 tolerance){
+b8 NwbCsgExactBoxWithinTolerance(const VectorSingle q, const f32 maxQ, const f32 tolerance){
     if(maxQ <= 0.0f)
         return true;
     if(maxQ > tolerance)
@@ -53,7 +53,7 @@ b8 NwbCsgExactBoxWithinTolerance(in VectorSingle q, in f32 maxQ, in f32 toleranc
     return Dot(clamped.xyz, clamped.xyz) <= tolerance * tolerance;
 }
 
-b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
+b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
@@ -75,12 +75,12 @@ b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u3
 }
 
 u32 NwbCsgReceiverPixelClipState(
-    in u32 csgContextHeapSlot,
-    in u32 receiverIndex,
-    in VectorSingle rasterPosition,
-    in VectorSingle worldPosition,
-    in f32 worldDistanceTolerance,
-    in f32 intervalDistanceTolerance
+    const u32 csgContextHeapSlot,
+    const u32 receiverIndex,
+    const VectorSingle rasterPosition,
+    const VectorSingle worldPosition,
+    const f32 worldDistanceTolerance,
+    const f32 intervalDistanceTolerance
 ){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const u32 pad = 2u;
@@ -130,7 +130,7 @@ u32 NwbCsgReceiverPixelClipState(
     return 0u;
 }
 
-u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
+u32 NwbCsgClassifyMeshlet(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle center, const f32 radius){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     b8 intersectsAny = false;

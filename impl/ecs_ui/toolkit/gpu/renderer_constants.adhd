@@ -130,7 +130,7 @@ class GpuRasterGeometry{
         this.targetSize = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    public GpuRasterGeometry(in DisplayMetrics display, in u32 targetWidth, in u32 targetHeight){
+    public GpuRasterGeometry(const DisplayMetrics display, const u32 targetWidth, const u32 targetHeight){
         this.pixelScale = f32x4(display.pixelScaleX, display.pixelScaleY, display.pixelScaleX, display.pixelScaleY);
         this.targetSize = f32x4(cast<f32>(targetWidth), cast<f32>(targetHeight), cast<f32>(targetWidth), cast<f32>(targetHeight));
     }

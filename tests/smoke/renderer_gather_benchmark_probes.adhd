@@ -47,7 +47,7 @@ class RendererCompilerStatisticsProbe : IRenderPass{
     public RendererCompilerStatisticsProbe(mut GraphicsRuntime graphics){}
     public ~RendererCompilerStatisticsProbe(){ this.stop(); }
 
-    public b8 start(in StringView path, mut RendererSystem renderer){
+    public b8 start(const StringView path, mut RendererSystem renderer){
         if(this.m_enabled || path.empty())
             return false;
         this.m_output.assign(path);
@@ -67,14 +67,14 @@ class RendererCompilerStatisticsProbe : IRenderPass{
         this.m_renderer.reset();
     }
 
-    private StringView sampleStatus(in usize index)const{
-        in RendererCompilerSample sample = this.m_samples[index];
+    private StringView sampleStatus(const usize index)const{
+        const RendererCompilerSample sample = this.m_samples[index];
         if(index != 0u && sample.sourceFrame <= this.m_samples[index - 1u].sourceFrame)
             return "non_monotonic_frame";
         if(!sample.valid)
             return "invalid_snapshot";
         for(usize previous = 0u; previous < index; ++previous){
-            in RendererCompilerSample prior = this.m_samples[previous];
+            const RendererCompilerSample prior = this.m_samples[previous];
             if(
                 prior.valid && prior.compile.graphGeneration == sample.compile.graphGeneration
                 && prior.compile.planGeneration == sample.compile.planGeneration && prior.compile.deviceGeneration == sample.compile.deviceGeneration
@@ -98,11 +98,11 @@ class RendererCompilerStatisticsProbe : IRenderPass{
         StringAppendFormat(output, "{{\"type\":\"compiler_statistics_configuration\",\"schema\":1,\"capacity\":{}}}\n", s_CompilerStatisticsProbeCapacity);
         usize invalid = 0u;
         for(usize index = 0u; index < this.m_samples.size(); ++index){
-            in RendererCompilerSample sample = this.m_samples[index];
+            const RendererCompilerSample sample = this.m_samples[index];
             const StringView status = this.sampleStatus(index);
             StringAppendFormat(output, "{{\"type\":\"compiler_statistics\",\"sequence\":{},\"source_frame\":{},\"status\":\"{}\"", index, sample.sourceFrame, status);
             if(status == "valid"){
-                in GpuTaskGraphCompileStatistics stats = sample.compile;
+                const GpuTaskGraphCompileStatistics stats = sample.compile;
                 StringAppendFormat(output, ",\"identity\":{{\"graph_generation\":{},\"plan_generation\":{},\"device_generation\":{},\"recording_attempt_generation\":{}}},\"seconds\":{{",
                     stats.graphGeneration, stats.planGeneration, stats.deviceGeneration, sample.recordingAttempt);
                 StringAppendFormat(output, "\"declaration\":{:.17g},\"analysis\":{:.17g},\"validation\":{:.17g}", stats.declarationSeconds, stats.analysisSeconds, stats.validationSeconds);
@@ -134,7 +134,7 @@ class RendererCompilerStatisticsProbe : IRenderPass{
 
     public b8 shouldRenderUnfocused()override{ return true; }
 
-    public void render(in FramebufferPtr framebuffer)override{
+    public void render(const FramebufferPtr framebuffer)override{
         if(!this.m_renderer.has_value())
             return;
         ++this.m_attempts;
@@ -169,7 +169,7 @@ class RendererGatherGpuSample{
         this.scope = 0u;
     }
 
-    public RendererGatherGpuSample(in TimingStats stats, in u32 scopeIndex){
+    public RendererGatherGpuSample(const TimingStats stats, const u32 scopeIndex){
         this.timing = stats;
         this.scope = scopeIndex;
     }
@@ -184,7 +184,7 @@ class RendererGatherBenchmarkProbe{
         this.m_gpu.reserve((s_GatherBenchmarkWarmupFrames + s_GatherBenchmarkSampleFrames + s_GatherBenchmarkDrainFrames) * s_GatherBenchmarkGpuScopeCount);
     }
 
-    public b8 poll(in PerfSessionReport report, in b8 memoryEnabled){
+    public b8 poll(const PerfSessionReport report, const b8 memoryEnabled){
         const Expected<Name, NameTextError> frameScopeName = NameFromText(GatherBenchmarkCpuScopeName(0u));
         if(!frameScopeName.has_value())
             return false;
@@ -281,13 +281,13 @@ class RendererGatherBenchmarkProbe{
     }
 
     public b8 write(
-        in StringView path,
-        in StringView workload,
-        in b8 memoryEnabled,
-        in u32 renderers,
-        in u32 runtimeRenderers,
-        in u32 transparentRenderers,
-        in u32 runtimeOwners
+        const StringView path,
+        const StringView workload,
+        const b8 memoryEnabled,
+        const u32 renderers,
+        const u32 runtimeRenderers,
+        const u32 transparentRenderers,
+        const u32 runtimeOwners
     )const{
         const b8 complete = this.finished() && this.m_cpu.size() == s_GatherBenchmarkSampleFrames;
         StringView modeText = "timing";
@@ -314,7 +314,7 @@ class RendererGatherBenchmarkProbe{
             AppendGatherBenchmarkMemory(Span<MemorySnapshot>(this.m_memoryBaseline), out);
             out.append("}\n");
         }
-        for(in RendererGatherCpuSample sample : this.m_cpu){
+        for(const RendererGatherCpuSample sample : this.m_cpu){
             StringAppendFormat(out, "{{\"type\":\"cpu\",\"source_frame\":{},\"publish_frame\":{},\"scopes_ms\":{{", sample.sourceFrame, sample.publishFrame);
             for(u32 scope = 0u; scope < s_GatherBenchmarkCpuScopeCount; ++scope){
                 if(scope != 0u)
@@ -371,7 +371,7 @@ class RendererGatherBenchmarkProbe{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Array<f64, 12u> CompileDurations(in GpuTaskGraphCompileStatistics stats){
+Array<f64, 12u> CompileDurations(const GpuTaskGraphCompileStatistics stats){
     return Array<f64, 12u>(
         stats.declarationSeconds,
         stats.analysisSeconds,
@@ -388,7 +388,7 @@ Array<f64, 12u> CompileDurations(in GpuTaskGraphCompileStatistics stats){
     );
 }
 
-StringView GatherBenchmarkCpuScopeName(in u32 scope){
+StringView GatherBenchmarkCpuScopeName(const u32 scope){
     switch(scope){
     case 0u: return "graphics.frame";
     case 1u: return "graphics.frame_preamble";
@@ -401,7 +401,7 @@ StringView GatherBenchmarkCpuScopeName(in u32 scope){
     return "graphics.begin_frame";
 }
 
-StringView GatherBenchmarkGpuScopeName(in u32 scope){
+StringView GatherBenchmarkGpuScopeName(const u32 scope){
     switch(scope){
     case 0u: return "render.frame";
     case 1u: return "render.opaque_regular";
@@ -424,7 +424,7 @@ StringView GatherBenchmarkGpuScopeName(in u32 scope){
     return "render.reflection_spatial";
 }
 
-StringView GatherBenchmarkArenaScopeName(in u32 scope){
+StringView GatherBenchmarkArenaScopeName(const u32 scope){
     switch(scope){
     case 0u: return "impl/ecs_render/prepare";
     case 1u: return "impl/ecs_render/render";
@@ -432,7 +432,7 @@ StringView GatherBenchmarkArenaScopeName(in u32 scope){
     return "impl/ecs_render/task_graph";
 }
 
-void AppendGatherBenchmarkMemory(in Span<MemorySnapshot> snapshots, mut String out){
+void AppendGatherBenchmarkMemory(const Span<MemorySnapshot> snapshots, mut String out){
     out.push_back('{');
     for(u32 scope = 0u; scope < s_GatherBenchmarkArenaScopeCount; ++scope){
         if(scope != 0u)

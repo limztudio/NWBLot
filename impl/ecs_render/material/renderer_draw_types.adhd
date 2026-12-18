@@ -16,7 +16,7 @@
 
 
 type MaterialGeometryHeapHandles = Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount>;
-type MaterialPassMeshBufferVisitor = Func<64u, void(in BufferHandle)>;
+type MaterialPassMeshBufferVisitor = Func<64u, void(const BufferHandle)>;
 type AvboitGeometryDrawSets = Span<MaterialPassDrawItemsView>;
 
 
@@ -36,10 +36,10 @@ class MaterialPassDrawContext{
 
     public MaterialPassDrawContext(
         mut CommandList inCommandList,
-        in ViewportState inViewportState,
-        in MeshFrameBindingSnapshot inFrameBindings,
-        in MaterialPipelinePass inPass,
-        in b8 inEmulationOutputEntryStateGraphOwned
+        const ViewportState inViewportState,
+        const MeshFrameBindingSnapshot inFrameBindings,
+        const MaterialPipelinePass inPass,
+        const b8 inEmulationOutputEntryStateGraphOwned
     ){
         this.commandList = inCommandList;
         this.viewportState = inViewportState;
@@ -48,22 +48,22 @@ class MaterialPassDrawContext{
         this.emulationOutputEntryStateGraphOwned = inEmulationOutputEntryStateGraphOwned;
     }
 
-    public mut MaterialPassDrawContext setFramebuffer(in FramebufferHandle value){
+    public mut MaterialPassDrawContext setFramebuffer(const FramebufferHandle value){
         this.framebuffer = value;
         return this;
     }
 
-    public mut MaterialPassDrawContext setAvboitTargets(in AvboitFrameTargets value){
+    public mut MaterialPassDrawContext setAvboitTargets(const AvboitFrameTargets value){
         this.avboitTargets = value;
         return this;
     }
 
-    public mut MaterialPassDrawContext setCsgResources(in CsgGraphResourceSnapshot value){
+    public mut MaterialPassDrawContext setCsgResources(const CsgGraphResourceSnapshot value){
         this.csgResources = value;
         return this;
     }
 
-    public mut MaterialPassDrawContext setConservativeGeometryScissor(in b8 value){
+    public mut MaterialPassDrawContext setConservativeGeometryScissor(const b8 value){
         this.conservativeGeometryScissor = value;
         return this;
     }
@@ -116,11 +116,11 @@ class MaterialPassDrawItem{
         this.pipelineKey = MaterialPipelineKey();
     }
 
-    public in MaterialPassMeshResourceSnapshot mesh()const{
+    public const MaterialPassMeshResourceSnapshot mesh()const{
         return this.meshResources.deref();
     }
 
-    public in MaterialPassPipelineResourceSnapshot pipeline()const{
+    public const MaterialPassPipelineResourceSnapshot pipeline()const{
         return this.pipelineResources.deref();
     }
 }
@@ -148,13 +148,13 @@ class MaterialPassDrawItems{
         this.computeDrawItems.clear();
     }
 
-    public void reserve(in usize capacity){
+    public void reserve(const usize capacity){
         this.meshDrawItems.reserve(capacity);
         this.indexedDrawItems.reserve(capacity);
         this.computeDrawItems.reserve(capacity);
     }
 
-    public void reserveForPath(in b8 meshSupported, in usize capacity){
+    public void reserveForPath(const b8 meshSupported, const usize capacity){
         if(meshSupported)
             this.meshDrawItems.reserve(capacity);
         else
@@ -170,13 +170,13 @@ class MaterialPassDrawItemsView{
     public MaterialPassDrawItemsView(){
     }
 
-    public MaterialPassDrawItemsView(in Span<MaterialPassDrawItem> inMeshDrawItems, in Span<MaterialPassDrawItem> inIndexedDrawItems, in Span<MaterialPassDrawItem> inComputeDrawItems){
+    public MaterialPassDrawItemsView(const Span<MaterialPassDrawItem> inMeshDrawItems, const Span<MaterialPassDrawItem> inIndexedDrawItems, const Span<MaterialPassDrawItem> inComputeDrawItems){
         this.meshDrawItems = inMeshDrawItems;
         this.indexedDrawItems = inIndexedDrawItems;
         this.computeDrawItems = inComputeDrawItems;
     }
 
-    public MaterialPassDrawItemsView(in MaterialPassDrawItems drawItems){
+    public MaterialPassDrawItemsView(const MaterialPassDrawItems drawItems){
         this.meshDrawItems = drawItems.meshDrawItems;
         this.indexedDrawItems = drawItems.indexedDrawItems;
         this.computeDrawItems = drawItems.computeDrawItems;
@@ -202,13 +202,13 @@ class MaterialPassDrawItemPartitions{
         this.csgReceiverSurface.clear();
     }
 
-    public void reserve(in usize capacity){
+    public void reserve(const usize capacity){
         this.regular.reserve(capacity);
         this.csg.reserve(capacity);
         this.csgReceiverSurface.reserve(capacity);
     }
 
-    public void reserveForPath(in b8 meshSupported, in usize regularCapacity, in usize csgCapacity, in usize receiverSurfaceCapacity){
+    public void reserveForPath(const b8 meshSupported, const usize regularCapacity, const usize csgCapacity, const usize receiverSurfaceCapacity){
         if(regularCapacity > 0u)
             this.regular.reserveForPath(meshSupported, regularCapacity);
         if(csgCapacity > 0u)
@@ -226,18 +226,18 @@ class MaterialPassDrawItemPartitionsView{
     public MaterialPassDrawItemPartitionsView(){
     }
 
-    public MaterialPassDrawItemPartitionsView(in MaterialPassDrawItemsView inRegular, in MaterialPassDrawItemsView inCsg){
+    public MaterialPassDrawItemPartitionsView(const MaterialPassDrawItemsView inRegular, const MaterialPassDrawItemsView inCsg){
         this.regular = inRegular;
         this.csg = inCsg;
     }
 
-    public MaterialPassDrawItemPartitionsView(in MaterialPassDrawItemsView inRegular, in MaterialPassDrawItemsView inCsg, in MaterialPassDrawItemsView inCsgReceiverSurface){
+    public MaterialPassDrawItemPartitionsView(const MaterialPassDrawItemsView inRegular, const MaterialPassDrawItemsView inCsg, const MaterialPassDrawItemsView inCsgReceiverSurface){
         this.regular = inRegular;
         this.csg = inCsg;
         this.csgReceiverSurface = inCsgReceiverSurface;
     }
 
-    public MaterialPassDrawItemPartitionsView(in MaterialPassDrawItemPartitions partitions){
+    public MaterialPassDrawItemPartitionsView(const MaterialPassDrawItemPartitions partitions){
         this.regular = partitions.regular;
         this.csg = partitions.csg;
         this.csgReceiverSurface = partitions.csgReceiverSurface;
@@ -252,7 +252,7 @@ class MaterialPassDrawItemPartitionsView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ForEachMaterialPassMeshSourceBuffer(in MaterialPassMeshResourceSnapshot mesh, in MaterialPassMeshBufferVisitor handler){
+void ForEachMaterialPassMeshSourceBuffer(const MaterialPassMeshResourceSnapshot mesh, const MaterialPassMeshBufferVisitor handler){
     handler(mesh.sourceBuffers.positionBuffer);
     handler(mesh.sourceBuffers.normalBuffer);
     handler(mesh.sourceBuffers.tangentBuffer);
@@ -267,16 +267,16 @@ void ForEachMaterialPassMeshSourceBuffer(in MaterialPassMeshResourceSnapshot mes
 }
 
 b8 MatchesRetainedGeneratedGeometryOutputs(
-    in b8 captured,
-    in Span<MaterialPassDrawItem> drawItems,
-    in Span<BufferHandle> outputBuffers,
-    in Span<GeneratedGeometryOutputLayout> outputLayouts,
-    in Span<u32> outputHeapSlots
+    const b8 captured,
+    const Span<MaterialPassDrawItem> drawItems,
+    const Span<BufferHandle> outputBuffers,
+    const Span<GeneratedGeometryOutputLayout> outputLayouts,
+    const Span<u32> outputHeapSlots
 ){
     if(!captured || outputBuffers.size() != drawItems.size() || outputLayouts.size() != drawItems.size() || outputHeapSlots.size() != drawItems.size())
         return false;
     for(usize drawIndex = 0u; drawIndex < drawItems.size(); ++drawIndex){
-        in MaterialPassMeshResourceSnapshot mesh = drawItems[drawIndex].mesh();
+        const MaterialPassMeshResourceSnapshot mesh = drawItems[drawIndex].mesh();
         if(
             !mesh.emulationVertexBuffer.valid()
             || !mesh.emulationVertexHeapHandle.valid()
@@ -289,7 +289,7 @@ b8 MatchesRetainedGeneratedGeometryOutputs(
     return true;
 }
 
-b8 CompareMaterialPassDrawItems(in MaterialPassDrawItem lhs, in MaterialPassDrawItem rhs){
+b8 CompareMaterialPassDrawItems(const MaterialPassDrawItem lhs, const MaterialPassDrawItem rhs){
     if(lhs.pipelineKey.material != rhs.pipelineKey.material){
         const usize lhsHash = HashValue(lhs.pipelineKey.material);
         const usize rhsHash = HashValue(rhs.pipelineKey.material);
@@ -318,7 +318,7 @@ b8 CompareMaterialPassDrawItems(in MaterialPassDrawItem lhs, in MaterialPassDraw
 void SortMaterialPassDrawItemList(mut Vector<MaterialPassDrawItem> draws){
     if(draws.size() <= 1u)
         return;
-    SortSequence<MaterialPassDrawItem>(draws, lambda[](in MaterialPassDrawItem lhs, in MaterialPassDrawItem rhs) -> b8{
+    SortSequence<MaterialPassDrawItem>(draws, lambda[](const MaterialPassDrawItem lhs, const MaterialPassDrawItem rhs) -> b8{
         return CompareMaterialPassDrawItems(lhs, rhs);
     });
 }

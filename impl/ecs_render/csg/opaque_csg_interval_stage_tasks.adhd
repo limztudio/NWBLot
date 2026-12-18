@@ -33,7 +33,7 @@ class OpaqueIntervalReadiness{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeOpaqueCsgIntervalSampleResourceUseCapacity(in b8 hasOpaqueDrawItems, in b8 hasCsgFrameGpuWork){
+usize ComputeOpaqueCsgIntervalSampleResourceUseCapacity(const b8 hasOpaqueDrawItems, const b8 hasCsgFrameGpuWork){
     usize capacity = 2u + s_OpaqueCsgRemovedIntervalResourceUseCount + s_OpaqueCsgGbufferColorResourceUseCount;
     if(hasOpaqueDrawItems)
         capacity += s_OpaqueCsgMaterialBufferResourceUseCount;
@@ -43,10 +43,10 @@ usize ComputeOpaqueCsgIntervalSampleResourceUseCapacity(in b8 hasOpaqueDrawItems
 }
 
 b8 CanCaptureOpaqueCsgIntervalSampleComputeEmulationPlan(
-    in b8 hasCsgFrameGpuWork,
-    in b8 hasOpaqueDrawItems,
-    in b8 materialGeometryStatesGraphOwned,
-    in b8 materialSampledTexturesCollected
+    const b8 hasCsgFrameGpuWork,
+    const b8 hasOpaqueDrawItems,
+    const b8 materialGeometryStatesGraphOwned,
+    const b8 materialSampledTexturesCollected
 ){
     return hasCsgFrameGpuWork
         && hasOpaqueDrawItems
@@ -56,14 +56,14 @@ b8 CanCaptureOpaqueCsgIntervalSampleComputeEmulationPlan(
 }
 
 OpaqueCsgIntervalReadinessState EvaluateOpaqueCsgIntervalReadiness(
-    in b8 hasDeferredDrawItems,
-    in b8 materialDrawBuffersUploaded,
-    in b8 frameBindingsReady,
-    in b8 hasCsgFrameWork,
-    in b8 csgFrameBuffersUploaded,
-    in b8 csgResourcesFrameReady,
-    in b8 csgReceiverSurfaceEmpty,
-    in b8 csgReceiverSurfaceDrawResourcesReady
+    const b8 hasDeferredDrawItems,
+    const b8 materialDrawBuffersUploaded,
+    const b8 frameBindingsReady,
+    const b8 hasCsgFrameWork,
+    const b8 csgFrameBuffersUploaded,
+    const b8 csgResourcesFrameReady,
+    const b8 csgReceiverSurfaceEmpty,
+    const b8 csgReceiverSurfaceDrawResourcesReady
 ){
     OpaqueCsgIntervalReadinessState state;
     state.deferredResourcesReady = hasDeferredDrawItems && materialDrawBuffersUploaded && frameBindingsReady;
@@ -73,15 +73,15 @@ OpaqueCsgIntervalReadinessState EvaluateOpaqueCsgIntervalReadiness(
 }
 
 void OpaqueCsgIntervalStage::capturePayloads(
-    in MeshFrameBindingSnapshot frameBindings,
-    in CsgGraphResourceSnapshot csgResources,
-    in MaterialPassDrawItemPartitionsView opaqueDrawItems,
-    in CsgFrameGpuDataView csgFrameData,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 materialDrawBuffersUploaded,
-    in b8 csgFrameBuffersUploaded,
-    in b8 hasOpaqueCsgFrameWork
+    const MeshFrameBindingSnapshot frameBindings,
+    const CsgGraphResourceSnapshot csgResources,
+    const MaterialPassDrawItemPartitionsView opaqueDrawItems,
+    const CsgFrameGpuDataView csgFrameData,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 materialDrawBuffersUploaded,
+    const b8 csgFrameBuffersUploaded,
+    const b8 hasOpaqueCsgFrameWork
 ){
     this.m_computeIntervalInputs.frameBindings = frameBindings;
     this.m_intervalSamplePayload.inputs.frameBindings = frameBindings;
@@ -104,7 +104,7 @@ void OpaqueCsgIntervalStage::capturePayloads(
     CaptureGraphDrawItems(opaqueDrawItems.csg, this.m_intervalSamplePayload.csgDrawItems);
 }
 
-Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry){
+Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry){
 
     FixedVector<GpuTaskResourceUse, s_CsgIntervalCombineResourceUseCapacity> csgIntervalCombineResourceUses;
     csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventData, inputs.resources.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
@@ -156,8 +156,8 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
     intervalCombinePass.setRebindableTimingTicket(this.m_intervalCombineTimingTicket);
     intervalCombinePass.endRenderPassAfterLaunch();
     const auto intervalCombineTaskResult = intervalCombinePass.submitBatch(
-        lambda[in computeInputsShared, mut csgSystem, mut csgTargets](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
-            in OpaqueCsgIntervalRecordInputs computeInputs = computeInputsShared.deref();
+        lambda[const computeInputsShared, mut csgSystem, mut csgTargets](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
+            const borrow OpaqueCsgIntervalRecordInputs computeInputs = computeInputsShared.deref();
             if(!computeInputs.csgIntervalSnapshot.captured)
                 return false;
             const OpaqueIntervalReadiness readiness = ResolveOpaqueIntervalReadiness(computeInputs);
@@ -344,7 +344,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
             DiscardGpuTimingMeasure(emulationTimingRef);
         });
         const auto intervalSampleComputeEmulationTaskResult = emulationPass.submitBatch(
-            lambda[in emulationShared](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            lambda[const emulationShared](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
                 return emulationShared.deref().record(cmdCtx.commandList());
             });
         if(!intervalSampleComputeEmulationTaskResult.has_value()){
@@ -389,7 +389,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         });
     }
     const auto intervalSampleTaskResult = intervalSamplePass.submitBatch(
-        lambda[in sampleShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[const sampleShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             return sampleShared.deref().record(cmdCtx.commandList());
         });
     if(!intervalSampleTaskResult.has_value()){
@@ -401,7 +401,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
     return tasks;
 }
 
-OpaqueIntervalReadiness ResolveOpaqueIntervalReadiness(in OpaqueCsgIntervalRecordInputs payload){
+OpaqueIntervalReadiness ResolveOpaqueIntervalReadiness(const OpaqueCsgIntervalRecordInputs payload){
     OpaqueIntervalReadiness readiness;
     const b8 frameSetupReady = FrameSetupReady(payload.meshViewSetupReady, payload.sceneShadingSetupReady);
     b8 hasDeferredDrawItems = false;

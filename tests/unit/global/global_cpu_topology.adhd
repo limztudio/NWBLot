@@ -15,9 +15,9 @@
 extern class CpuPlacements{
     b8 empty()const;
     usize size()const;
-    in CpuWorkerPlacement front()const;
-    in CpuWorkerPlacement back()const;
-    in CpuWorkerPlacement operator[](in usize index)const;
+    const CpuWorkerPlacement front()const;
+    const CpuWorkerPlacement back()const;
+    const CpuWorkerPlacement operator[](const usize index)const;
 };
 
 [cpp_name("::QueryCpuWorkerPlacements")]
@@ -27,10 +27,10 @@ extern Expected<CpuPlacements> QueryPlacements();
 extern Optional<u32> CurrentThreadGroup();
 
 [cpp_name("::NWB::Tests::GlobalCases::RestrictProcessMask")]
-extern b8 RestrictProcessMask(in u64 mask);
+extern b8 RestrictProcessMask(const u64 mask);
 
 [cpp_name("::NWB::Tests::GlobalCases::RestrictDefaultCpuSet")]
-extern b8 RestrictDefaultCpuSet(in u32 id);
+extern b8 RestrictDefaultCpuSet(const u32 id);
 
 [cpp_name("::NWB::Tests::GlobalCases::WindowsCpuSet")]
 extern class WindowsCpuSet{
@@ -44,15 +44,15 @@ extern class WindowsCpuSet{
 [cpp_name("::NWB::Tests::GlobalCases::CpuSetBuffer")]
 extern class CpuSetBuffer{
     Optional<u32> requiredBytes()const;
-    Optional<u32> read(in u32 capacity);
-    WindowsCpuSet at(in u32 offset)const;
+    Optional<u32> read(const u32 capacity);
+    WindowsCpuSet at(const u32 offset)const;
 };
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 OnlySelectedPlacement(in CpuWorkerPlacement selected){
+b8 OnlySelectedPlacement(const CpuWorkerPlacement selected){
     const auto restricted = QueryPlacements();
     if(!restricted.has_value() || restricted.value().size() != 1u)
         return false;
@@ -129,7 +129,7 @@ void VerifyLinuxThreadAffinity(){
     u32 processor = u32.max;
     u32 usableCount = 0u;
     b8 affinityIsAny = false;
-    JoiningThread worker(lambda[in target, mut applied, mut restrictedSize, mut processor, mut usableCount, mut affinityIsAny]() -> void{
+    JoiningThread worker(lambda[const target, mut applied, mut restrictedSize, mut processor, mut usableCount, mut affinityIsAny]() -> void{
         applied = SetCurrentThreadCpuPlacement(target);
         if(!applied)
             return;

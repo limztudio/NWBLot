@@ -21,23 +21,23 @@ static_assert(offset_of<MeshSkinningInfluenceGpu>(weight) == s_ShaderSkinnedMesh
 
 
 class SkinningComponentView<T>{
-    public in T component;
+    public const T component;
 
-    public SkinningComponentView(in T value){
+    public SkinningComponentView(const T value){
         this.component = value;
     }
 }
 
-Optional<SkinningComponentView<T>> FindSkinningComponent<T>(in World world, in EntityID entity){
+Optional<SkinningComponentView<T>> FindSkinningComponent<T>(const World world, const EntityID entity){
     if(world.hasComponent<T>(entity))
         return SkinningComponentView<T>(world.getComponent<T>(entity));
     return Optional<SkinningComponentView<T>>();
 }
 
 b8 BuildRuntimeSkinPayload(
-    in MeshSkinningRuntimeInstance instance,
-    in Optional<SkinningComponentView<SkeletonJointPaletteComponent>> jointPalette,
-    in Optional<SkinningComponentView<SkeletonPoseComponent>> skeletonPose,
+    const MeshSkinningRuntimeInstance instance,
+    const Optional<SkinningComponentView<SkeletonJointPaletteComponent>> jointPalette,
+    const Optional<SkinningComponentView<SkeletonPoseComponent>> skeletonPose,
     mut RuntimeSkinPayloadScratch payload
 ){
     if(skeletonPose.has_value() && HasSkeletonPoseData(skeletonPose.value().component))
@@ -48,13 +48,13 @@ b8 BuildRuntimeSkinPayload(
     return true;
 }
 
-Expected<Vector<MeshSkinningInfluenceGpu>> BuildSkinInfluences(in MeshSkinningRuntimeInstance instance){
+Expected<Vector<MeshSkinningInfluenceGpu>> BuildSkinInfluences(const MeshSkinningRuntimeInstance instance){
     if(!ValidateMeshSkinningInfluenceStream(instance.handle.value, instance.skeletonJointCount, instance.skin))
         return MakeUnexpected(Failure());
 
     Vector<MeshSkinningInfluenceGpu> influences = Vector<MeshSkinningInfluenceGpu>();
     influences.reserve(instance.skin.size());
-    for(in SkinInfluence4 sourceSkin : instance.skin){
+    for(const SkinInfluence4 sourceSkin : instance.skin){
         MeshSkinningInfluenceGpu influence = MeshSkinningInfluenceGpu();
         influence.packedJoint = PackSkinInfluenceJoints(sourceSkin);
         influence.weight = sourceSkin.weight;

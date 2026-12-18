@@ -29,7 +29,7 @@ class GpuRendererState : NoCopy{
     public GpuFrame m_pending;
     public AcquiredPresentationFrame m_lastAcceptedAcquired;
     public Optional<mut IGpuTaskGraphPresentationContributor> m_presentationContributor;
-    public Optional<in GpuTaskGraph> m_declaredGraph;
+    public Optional<const GpuTaskGraph> m_declaredGraph;
     public GpuTaskGraphOutputLayer m_declaredLayer;
     public u64 m_graphGeneration = 0u;
     public u64 m_lastAcceptedGeneration = 0u;
@@ -40,7 +40,7 @@ class GpuRendererState : NoCopy{
     public b8 m_claimed = false;
     public b8 m_readyToDeclare = false;
 
-    public GpuRendererState(mut GraphicsRuntime graphics, mut AssetManager assets, in ShaderArchivePathResolver resolver){
+    public GpuRendererState(mut GraphicsRuntime graphics, mut AssetManager assets, const ShaderArchivePathResolver resolver){
         this.m_graphics = graphics;
         this.m_assets = assets;
         this.m_resolver = resolver;
@@ -61,13 +61,13 @@ class GpuRendererState : NoCopy{
         return this.m_versions.makePrepared<GpuFrameData>(prepared);
     }
     public b8 createResources();
-    public b8 prepareOutputPipeline(in FramebufferInfo info);
-    public b8 prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snapshot);
-    public b8 prepare(in AcquiredPresentationFrame acquired);
-    public Expected<GpuTaskGraphOutputLayer> declare(mut GpuTaskGraph graph, in b8 allowEmptySceneLayer);
+    public b8 prepareOutputPipeline(const FramebufferInfo info);
+    public b8 prepareBuffers(mut GpuFrameSlot slot, const DrawSnapshot snapshot);
+    public b8 prepare(const AcquiredPresentationFrame acquired);
+    public Expected<GpuTaskGraphOutputLayer> declare(mut GpuTaskGraph graph, const b8 allowEmptySceneLayer);
     public Expected<GpuTaskId> declareStandalone(mut GpuTaskGraph graph, mut GpuTimingFrameTransaction frameTimingTransaction);
-    public b8 renderStandalone(in AcquiredPresentationFrame frame);
-    public void acceptOutputLayer(in u64 generation, in QueueSubmissionToken token);
+    public b8 renderStandalone(const AcquiredPresentationFrame frame);
+    public void acceptOutputLayer(const u64 generation, const QueueSubmissionToken token);
 }
 
 

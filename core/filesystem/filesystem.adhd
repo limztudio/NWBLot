@@ -17,7 +17,7 @@ extern enum FileSeekOrigin : u8{
 extern class FileCursor{
     Name virtualPath;
     u64 offset;
-    b8 belongsTo(in IFilesystem owner)const;
+    b8 belongsTo(const IFilesystem owner)const;
 };
 
 [cpp_name("::NWB::Core::Filesystem::DeferredWriteItem")]
@@ -28,35 +28,35 @@ extern class DeferredWriteItem{
 
 [cpp_name("::NWB::Core::Filesystem::FileReadBuffer")]
 extern class FileReadBuffer{
-    Expected<MutableByteView> prepare(in usize size)const;
+    Expected<MutableByteView> prepare(const usize size)const;
 };
 
 [cpp_name("::NWB::Core::Filesystem::FileVisitor")]
 extern class FileVisitor{
-    b8 visit(in Span<u8> bytes)const;
+    b8 visit(const Span<u8> bytes)const;
 };
 
 [cpp_name("::NWB::Core::Filesystem::IFilesystem")]
 extern class IFilesystem{
     void closeFile(mut FileCursor cursor)const;
     u64 fileCount()const;
-    b8 fileExists(in Name path)const;
-    Expected<u64> fileSize(in Name path)const;
+    b8 fileExists(const Name path)const;
+    Expected<u64> fileSize(const Name path)const;
     b8 flush();
-    b8 mount(in VolumeMountDesc desc);
+    b8 mount(const VolumeMountDesc desc);
     b8 mounted()const;
-    Expected<FileCursor> openFile(in Name path)const;
-    b8 readFile(in Name path, mut auto bytes)const;
-    Expected<usize> readRange(in Name path, in u64 offset, in MutableByteView output)const;
-    Expected<usize> readWholeFile(in Name path, in FileReadBuffer buffer)const;
-    Optional<b8> visitWholeFile(in Name path, in FileVisitor visitor)const;
-    b8 writeBytes(in Name path, in Span<u8> bytes, in b8 deferred);
-    b8 writeFilesDeferred(in Span<DeferredWriteItem> items);
-    b8 writeFile(in Name path, in auto bytes);
-    b8 writeFileDeferred(in Name path, in auto bytes);
-    b8 removeFile(in Name path);
-    void reserveFileCapacity(in usize count);
-    b8 seekFile(mut FileCursor cursor, in i64 offset, in FileSeekOrigin origin)const;
+    Expected<FileCursor> openFile(const Name path)const;
+    b8 readFile(const Name path, mut auto bytes)const;
+    Expected<usize> readRange(const Name path, const u64 offset, const MutableByteView output)const;
+    Expected<usize> readWholeFile(const Name path, const FileReadBuffer buffer)const;
+    Optional<b8> visitWholeFile(const Name path, const FileVisitor visitor)const;
+    b8 writeBytes(const Name path, const Span<u8> bytes, const b8 deferred);
+    b8 writeFilesDeferred(const Span<DeferredWriteItem> items);
+    b8 writeFile(const Name path, const auto bytes);
+    b8 writeFileDeferred(const Name path, const auto bytes);
+    b8 removeFile(const Name path);
+    void reserveFileCapacity(const usize count);
+    b8 seekFile(mut FileCursor cursor, const i64 offset, const FileSeekOrigin origin)const;
     b8 unmount();
     b8 writable()const;
 };
@@ -65,7 +65,7 @@ extern class IFilesystem{
 extern class FilesystemFactory;
 
 [cpp_header("<core/filesystem/factory.h>"), cpp_name("::NWB::Core::Filesystem::CreateFilesystem")]
-extern Expected<UniquePtr<IFilesystem>> CreateFilesystem(mut auto storage, in VolumeMountDesc mount, in FilesystemFactory factory);
+extern Expected<UniquePtr<IFilesystem>> CreateFilesystem(mut auto storage, const VolumeMountDesc mount, const FilesystemFactory factory);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

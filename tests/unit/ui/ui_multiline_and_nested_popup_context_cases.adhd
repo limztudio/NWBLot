@@ -58,7 +58,7 @@ class UiMultilineTextBytes<const usize Count>{
 }
 
 class UiMultilineViewTests : MultilineViewFixture{
-    public Expected<TextLayout, TextLayoutStatus> buildLayout(in StringView text){
+    public Expected<TextLayout, TextLayoutStatus> buildLayout(const StringView text){
         ShapeRequest request;
         request.text = text;
         return this.m_layoutBuilder.layout(request);
@@ -79,14 +79,14 @@ class UiNestedPopupBuilderTests : WidgetFixture{
         this.m_child.open();
     }
     public WidgetOptions controlOptions()const{ return this.controlOptions(120.0f); }
-    public WidgetOptions controlOptions(in f32 width)const{ return MakeUiNestedPopupControlOptions(width); }
-    public b8 beginParent(in u64 generation){
+    public WidgetOptions controlOptions(const f32 width)const{ return MakeUiNestedPopupControlOptions(width); }
+    public b8 beginParent(const u64 generation){
         return BeginUiNestedPopupBuilderParent(this, generation);
     }
-    public b8 prepareButtons(in u64 generation){
+    public b8 prepareButtons(const u64 generation){
         return PrepareUiNestedPopupBuilderButtons(this, generation);
     }
-    public b8 acceptButtons(in u64 generation){
+    public b8 acceptButtons(const u64 generation){
         return AcceptUiNestedPopupBuilderButtons(this, generation);
     }
 }
@@ -100,18 +100,18 @@ class UiNestedPopupContextPopupDeclaration{
 }
 
 class UiNestedPopupContextTests : ContextTestFixture{
-    public b8 begin(in u64 generation){
+    public b8 begin(const u64 generation){
         return this.m_context.beginFrame(generation) && this.m_context.beginRoot(WidgetRoot(1401u, 1u));
     }
-    public Expected<WidgetState> declareState(in StringView key, in WidgetKind kind){
+    public Expected<WidgetState> declareState(const StringView key, const WidgetKind kind){
         const auto declared = this.m_context.declare(key, kind);
         EXPECT_TRUE(declared.has_value());
         if(!declared.has_value())
             return MakeUnexpected(Failure());
         return declared.value();
     }
-    public Expected<UiNestedPopupContextPopupDeclaration> reserve(in StringView key){ return this.reserve(key, Rect(60.0f, 40.0f, 120.0f, 80.0f)); }
-    public Expected<UiNestedPopupContextPopupDeclaration> reserve(in StringView key, in Rect bounds){
+    public Expected<UiNestedPopupContextPopupDeclaration> reserve(const StringView key){ return this.reserve(key, Rect(60.0f, 40.0f, 120.0f, 80.0f)); }
+    public Expected<UiNestedPopupContextPopupDeclaration> reserve(const StringView key, const Rect bounds){
         UiNestedPopupContextPopupDeclaration result;
         const auto owner = this.m_context.declare(key, WidgetKind::Popup);
         EXPECT_TRUE(owner.has_value());
@@ -130,7 +130,7 @@ class UiNestedPopupContextTests : ContextTestFixture{
         result.action = action.value();
         return result;
     }
-    public b8 publish(in UiNestedPopupContextPopupDeclaration popup){
+    public b8 publish(const UiNestedPopupContextPopupDeclaration popup){
         return PublishUiNestedPopupDeclaration(this, popup);
     }
     public b8 finish(){
@@ -159,25 +159,25 @@ class UiNestedPopupLifetimeTests : SearchFixture{
     }
     public WidgetId fieldId()const{ return RequireUiWidgetId(this.parentId(), s_ComboKey); }
     public WidgetId menuRows()const{ return RequireUiWidgetId(RequireUiWidgetId(this.parentId(), s_MenuKey), "rows"); }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return BeginUiNestedPopupLifetimeParent(this, generation);
     }
-    public b8 finishParent(in u64 generation){
+    public b8 finishParent(const u64 generation){
         return FinishUiNestedPopupLifetimeParent(this, generation);
     }
-    public b8 acceptPlain(in u64 generation){
+    public b8 acceptPlain(const u64 generation){
         return AcceptUiNestedPopupLifetimePlain(this, generation);
     }
-    public b8 acceptCombo(in u64 generation){
+    public b8 acceptCombo(const u64 generation){
         return AcceptUiNestedPopupLifetimeCombo(this, generation);
     }
-    public b8 acceptSearch(in u64 generation){
+    public b8 acceptSearch(const u64 generation){
         return AcceptUiNestedPopupLifetimeSearch(this, generation);
     }
-    public b8 acceptMenu(in u64 generation){
+    public b8 acceptMenu(const u64 generation){
         return AcceptUiNestedPopupLifetimeMenu(this, generation);
     }
-    public b8 declareReserved(in u64 generation, in b8 overflow){
+    public b8 declareReserved(const u64 generation, const b8 overflow){
         return DeclareUiNestedPopupLifetimeReserved(this, generation, overflow);
     }
     public void reopenParent(){ this.m_parent.close(); this.m_parent.open(); }
@@ -195,7 +195,7 @@ class UiMultilineTextExpectationCase{
         this.expected = "";
     }
 
-    public UiMultilineTextExpectationCase(in StringView inSource, in StringView inExpected){
+    public UiMultilineTextExpectationCase(const StringView inSource, const StringView inExpected){
         this.source = inSource;
         this.expected = inExpected;
     }
@@ -205,19 +205,19 @@ class UiMultilineTextExpectationCase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiMultilineTextBytes<3u> MakeUiMultilineTextAsciiSandwich(in u32 scalar){
+UiMultilineTextBytes<3u> MakeUiMultilineTextAsciiSandwich(const u32 scalar){
     UiMultilineTextBytes<3u> result;
     result.bytes = Array<u8, 3u>('a', cast<u8>(scalar), 'b');
     return result;
 }
 
-UiMultilineTextBytes<4u> MakeUiMultilineTextC1Sandwich(in u32 leadByte, in u32 scalar){
+UiMultilineTextBytes<4u> MakeUiMultilineTextC1Sandwich(const u32 leadByte, const u32 scalar){
     UiMultilineTextBytes<4u> result;
     result.bytes = Array<u8, 4u>('a', cast<u8>(leadByte), cast<u8>(scalar), 'b');
     return result;
 }
 
-WidgetOptions MakeUiNestedPopupControlOptions(in f32 width){
+WidgetOptions MakeUiNestedPopupControlOptions(const f32 width){
     WidgetOptions options = WidgetOptions();
     options.width.policy = LayoutSizePolicy::Fixed;
     options.width.value = width;
@@ -226,11 +226,11 @@ WidgetOptions MakeUiNestedPopupControlOptions(in f32 width){
     return options;
 }
 
-b8 BeginUiNestedPopupBuilderParent(mut UiNestedPopupBuilderTests self, in u64 generation){
+b8 BeginUiNestedPopupBuilderParent(mut UiNestedPopupBuilderTests self, const u64 generation){
     return self.begin(generation) && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent);
 }
 
-b8 PrepareUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, in u64 generation){
+b8 PrepareUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, const u64 generation){
     if(!BeginUiNestedPopupBuilderParent(self, generation))
         return false;
     self.m_beforeActivated = self.m_builder.button("before", "Before", MakeUiNestedPopupControlOptions(120.0f));
@@ -245,11 +245,11 @@ b8 PrepareUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, in u64
     return self.m_builder.endPopup() && self.finishRoot();
 }
 
-b8 AcceptUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, in u64 generation){
+b8 AcceptUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, const u64 generation){
     return PrepareUiNestedPopupBuilderButtons(self, generation) && self.m_context.commitFrame(generation);
 }
 
-b8 PublishUiNestedPopupDeclaration(mut UiNestedPopupContextTests self, in UiNestedPopupContextPopupDeclaration popup){
+b8 PublishUiNestedPopupDeclaration(mut UiNestedPopupContextTests self, const UiNestedPopupContextPopupDeclaration popup){
     HitTarget barrier = HitTarget();
     barrier.rectangle = popup.scope.bounds;
     barrier.clip = popup.scope.viewport;
@@ -267,19 +267,19 @@ b8 PublishUiNestedPopupDeclaration(mut UiNestedPopupContextTests self, in UiNest
     return self.m_context.addTarget(popup.action, action);
 }
 
-b8 BeginUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 BeginUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, const u64 generation){
     if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent))
         return false;
     const b8 activated = self.m_builder.button("before", "Before");
     return !activated;
 }
 
-b8 FinishUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 FinishUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, const u64 generation){
     const b8 activated = self.m_builder.button("after", "After");
     return !activated && self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame() && self.m_context.commitFrame(generation);
 }
 
-b8 AcceptUiNestedPopupLifetimePlain(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 AcceptUiNestedPopupLifetimePlain(mut UiNestedPopupLifetimeTests self, const u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
     self.m_childVisible = self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child);
@@ -293,21 +293,21 @@ b8 AcceptUiNestedPopupLifetimePlain(mut UiNestedPopupLifetimeTests self, in u64 
     return FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
-b8 AcceptUiNestedPopupLifetimeCombo(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 AcceptUiNestedPopupLifetimeCombo(mut UiNestedPopupLifetimeTests self, const u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
     self.m_result = self.m_builder.comboBox(s_ComboKey, self.m_source, MakeComboFixtureOptions(), self.m_state);
     return self.m_result.valid && FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
-b8 AcceptUiNestedPopupLifetimeSearch(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 AcceptUiNestedPopupLifetimeSearch(mut UiNestedPopupLifetimeTests self, const u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
     self.m_searchResult = self.m_builder.searchComboBox(s_ComboKey, MakeSearchComboFixtureOptions(), self.m_searchSource, self.m_search);
     return self.m_searchResult.combo.valid && FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
-b8 AcceptUiNestedPopupLifetimeMenu(mut UiNestedPopupLifetimeTests self, in u64 generation){
+b8 AcceptUiNestedPopupLifetimeMenu(mut UiNestedPopupLifetimeTests self, const u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
     const b8 activated = self.m_builder.button(s_AnchorKey, "Commands");
@@ -317,7 +317,7 @@ b8 AcceptUiNestedPopupLifetimeMenu(mut UiNestedPopupLifetimeTests self, in u64 g
     return self.m_menuResult.valid && FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
-b8 DeclareUiNestedPopupLifetimeReserved(mut UiNestedPopupLifetimeTests self, in u64 generation, in b8 overflow){
+b8 DeclareUiNestedPopupLifetimeReserved(mut UiNestedPopupLifetimeTests self, const u64 generation, const b8 overflow){
     if(!BeginUiNestedPopupLifetimeParent(self, generation) || !self.m_builder.comboBox(s_ComboKey, self.m_source, MakeComboFixtureOptions(), self.m_state).valid)
         return false;
     const b8 activated = self.m_builder.button(s_AnchorKey, "Commands");
@@ -342,7 +342,7 @@ b8 DeclareUiNestedPopupLifetimeReserved(mut UiNestedPopupLifetimeTests self, in 
     return !afterActivated && self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame();
 }
 
-void ExpectUiNestedPopupLifetimeParentControls(in UiNestedPopupLifetimeTests self){
+void ExpectUiNestedPopupLifetimeParentControls(const UiNestedPopupLifetimeTests self){
     const auto before = self.tryTarget(RequireUiWidgetId(self.parentId(), "before"));
     const auto after = self.tryTarget(RequireUiWidgetId(self.parentId(), "after"));
     ASSERT_TRUE(before.has_value());
@@ -352,7 +352,7 @@ void ExpectUiNestedPopupLifetimeParentControls(in UiNestedPopupLifetimeTests sel
     EXPECT_TRUE(self.m_parent.isOpen());
 }
 
-void ExpectUiMultilineTextNormalizedError(in StringView text, in usize maxBytes, in EditTextStatus status){
+void ExpectUiMultilineTextNormalizedError(const StringView text, const usize maxBytes, const EditTextStatus status){
     const auto normalized = NormalizeMultilineText(text, maxBytes);
     EXPECT_FALSE(normalized.has_value());
     if(!normalized.has_value())
@@ -420,7 +420,7 @@ void VerifyUiMultilineText_RequiresNormalizationForTabsAndEveryNoncanonicalLineS
     cases[2u] = UiMultilineTextExpectationCase(s_UiMultilineTextNextLine, "\n");
     cases[3u] = UiMultilineTextExpectationCase(s_UiMultilineTextLineSeparator, "\n");
     cases[4u] = UiMultilineTextExpectationCase(s_UiMultilineTextParagraphSeparator, "\n");
-    for(in UiMultilineTextExpectationCase test : cases){
+    for(const UiMultilineTextExpectationCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.source);
         EXPECT_FALSE(ValidateMultilineText(test.source));
         const auto normalized = NormalizeMultilineText(test.source, 1u);
@@ -441,7 +441,7 @@ void VerifyUiMultilineText_PreservesConsecutiveLeadingAndTrailingLinesWhileNorma
     cases[5u] = UiMultilineTextExpectationCase("\xC2\x85\xE2\x80\xA8\xE2\x80\xA9", "\n\n\n");
     cases[6u] = UiMultilineTextExpectationCase("last\r\n", "last\n");
     String output = String();
-    for(in UiMultilineTextExpectationCase test : cases){
+    for(const UiMultilineTextExpectationCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.source);
         auto normalized = NormalizeMultilineText(test.source, test.expected.size());
         ASSERT_TRUE(normalized.has_value());
@@ -467,7 +467,7 @@ void VerifyUiMultilineText_UnicodeScalarAndSeparatorAdjacentBoundariesPreserveEx
     cases[10u] = "\xE2\x80\x8B";
     cases[11u] = "\xE2\x80\x8D";
     String output = String();
-    for(in StringView text : cases){
+    for(const StringView text : cases){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         EXPECT_TRUE(ValidateMultilineText(text));
         auto normalized = NormalizeMultilineText(text, text.size());
@@ -505,7 +505,7 @@ void VerifyUiMultilineText_RejectsMalformedUtf8AndNonScalarSequences(){
     cases[23u] = "\xF8\x88\x80\x80\x80";
     cases[24u] = "valid\r\n\xED\xA0\x80";
     cases[25u] = StringView("a\0b", 3u);
-    for(in StringView text : cases){
+    for(const StringView text : cases){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         EXPECT_FALSE(ValidateMultilineText(text));
         ExpectUiMultilineTextNormalizedError(text, 128u, EditTextStatus::InvalidText);
@@ -521,7 +521,7 @@ void VerifyUiMultilineText_RejectedControlsAfterNormalizedPrefixesFailWithInvali
     cases[4u] = "prefix\xE2\x80\xA8\xC2\x80";
     cases[5u] = "prefix\xE2\x80\xA9\xC2\x9F";
     cases[6u] = StringView("prefix\r\n\0tail", 13u);
-    for(in StringView text : cases){
+    for(const StringView text : cases){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         ExpectUiMultilineTextNormalizedError(text, 64u, EditTextStatus::InvalidText);
     }
@@ -536,7 +536,7 @@ void VerifyUiMultilineText_LimitsNormalizedBytesAndNeverTruncatesUtf8Scalars(){
     cases[4u] = UiMultilineTextExpectationCase(s_UiMultilineTextThreeByteScalar, s_UiMultilineTextThreeByteScalar);
     cases[5u] = UiMultilineTextExpectationCase(s_UiMultilineTextFourByteScalar, s_UiMultilineTextFourByteScalar);
     cases[6u] = UiMultilineTextExpectationCase("\xED\x95\x9C\r\n\xE2\x80\xA8\t", "\xED\x95\x9C\n\n\t");
-    for(in UiMultilineTextExpectationCase test : cases){
+    for(const UiMultilineTextExpectationCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.source);
         const auto normalized = NormalizeMultilineText(test.source, test.expected.size());
         ASSERT_TRUE(normalized.has_value());
@@ -556,7 +556,7 @@ void VerifyUiMultilineText_ZeroBudgetAcceptsEmptyInputAndRejectsEveryNonemptyNor
     cases[4u] = s_UiMultilineTextNextLine;
     cases[5u] = s_UiMultilineTextLineSeparator;
     cases[6u] = s_UiMultilineTextParagraphSeparator;
-    for(in StringView text : cases){
+    for(const StringView text : cases){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         ExpectUiMultilineTextNormalizedError(text, 0u, EditTextStatus::TooLarge);
     }
@@ -1220,7 +1220,7 @@ void VerifyUiNestedPopupLifetimeTests_AutomaticChildrenReserveTheirDeclaredLayer
     ASSERT_TRUE(self.hasTarget(leafId));
     EXPECT_EQ(self.m_context.input().focus(), leafId);
     u32 previousLayer = 0u;
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         EXPECT_GE(command.layer, previousLayer);
         previousLayer = command.layer;
     }

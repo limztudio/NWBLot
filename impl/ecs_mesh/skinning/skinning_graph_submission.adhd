@@ -32,22 +32,22 @@ class UnpublishedSkinningDescriptors : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ResolveRuntimeSkinningJointCount(in b8 hasSkinPayload, in u32 skeletonJointCount){
+u32 ResolveRuntimeSkinningJointCount(const b8 hasSkinPayload, const u32 skeletonJointCount){
     if(hasSkinPayload)
         return skeletonJointCount;
     return 0u;
 }
 
-u64 ComputeJointPaletteBufferByteSize(in u32 jointCount, in usize jointMatrixByteSize){
+u64 ComputeJointPaletteBufferByteSize(const u32 jointCount, const usize jointMatrixByteSize){
     return cast<u64>(jointCount) * cast<u64>(jointMatrixByteSize);
 }
 
 Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> CreateSkinningJointPaletteBuffer(
     mut GraphicsRuntime graphics,
-    in Name debugName,
-    in u32 jointCount,
-    in usize jointMatrixByteSize,
-    in u64 handleValue
+    const Name debugName,
+    const u32 jointCount,
+    const usize jointMatrixByteSize,
+    const u64 handleValue
 ){
     BufferDesc jointPaletteBufferDesc = BufferDesc();
     jointPaletteBufferDesc
@@ -120,8 +120,8 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
 }
 
 b8 DeclareSkinningRuntimeInitialUploads(
-    in MeshSkinningRuntimeInstance instance,
-    in GpuTaskLifecycleHooks finalHooks,
+    const MeshSkinningRuntimeInstance instance,
+    const GpuTaskLifecycleHooks finalHooks,
     mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
@@ -200,7 +200,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         const u32 editRevision = it.value().editRevision;
         GpuTaskLifecycleHooks hooks;
         hooks.setAccepted(
-            lambda[mut this, in handle, in editRevision](in QueueSubmissionToken token) -> void{
+            lambda[mut this, const handle, const editRevision](const QueueSubmissionToken token) -> void{
                 if(token.valid())
                     this.m_runtimeMeshCache.confirmInitialUpload(handle, editRevision);
             });
@@ -217,7 +217,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         const u32 editRevision = it.value().editRevision;
         GpuTaskLifecycleHooks hooks;
         hooks.setAccepted(
-            lambda[mut this, in handleValue, in editRevision](in QueueSubmissionToken token) -> void{
+            lambda[mut this, const handleValue, const editRevision](const QueueSubmissionToken token) -> void{
                 if(token.valid())
                     this.confirmSkinBufferUpload(handleValue, editRevision);
             });
@@ -250,12 +250,12 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
 
     if(!BuildMeshSkinningGraphResourceUsesInto(Span<MeshSkinningGraphDispatchPlan>(dispatchPlans), this.m_frameResourceUsesScratch))
         return MakeUnexpected(Failure());
-    in MeshSkinningGraphResourceUses resourceUses = this.m_frameResourceUsesScratch.uses;
+    const MeshSkinningGraphResourceUses resourceUses = this.m_frameResourceUsesScratch.uses;
 
     mut Vector<MeshSkinningLocalBoundsDispatch> localBoundsDispatches = this.m_frameLocalBoundsDispatches;
     localBoundsDispatches.clear();
     localBoundsDispatches.reserve(dispatchPlans.size());
-    for(in MeshSkinningGraphDispatchPlan plan : dispatchPlans){
+    for(const MeshSkinningGraphDispatchPlan plan : dispatchPlans){
         if(plan.updatesMeshletBounds){
             localBoundsDispatches.push_back(MeshSkinningLocalBoundsDispatch(
                 plan.meshletLocalBoundsResource,
@@ -277,7 +277,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         mut Vector<MeshSkinningGraphDispatchPlan> deformationPlans = this.m_frameDeformationPlans;
         deformationPlans.clear();
         deformationPlans.reserve(dispatchPlans.size());
-        for(in MeshSkinningGraphDispatchPlan plan : dispatchPlans){
+        for(const MeshSkinningGraphDispatchPlan plan : dispatchPlans){
             if(plan.hasActiveSkin)
                 deformationPlans.push_back(plan);
         }
@@ -295,7 +295,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         GpuGraphComputePass deformPass(deformationDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         deformPass.setTimingScope(s_TimingScopeMeshSkinning);
         const auto deformationTaskResult = deformPass.submitBatch(
-            lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+            lambda[mut this](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
                 return this.recordGraphOwnedSkinningDeformationBatch(Span<MeshSkinningGraphDispatchPlan>(this.m_frameDeformationPlans), recordCtx, cmdCtx);
             });
         if(!deformationTaskResult.has_value()){
@@ -320,7 +320,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         postDispatchDesc.setDependency(uploadTasks.back());
     GpuGraphComputePass postPass(postDispatchDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
     const auto postDispatchTaskResult = postPass.submitBatch(
-        lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+        lambda[mut this](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningPostDispatchBatch(Span<MeshSkinningGraphDispatchPlan>(this.m_frameDispatchPlans), recordCtx, cmdCtx);
         });
     if(!postDispatchTaskResult.has_value()){
@@ -341,7 +341,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
     GpuGraphComputePass localBoundsPass(localBoundsDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
     localBoundsPass.setTimingScope(s_TimingScopeMeshSkinningLocalBounds);
     localBoundsPass.setAccepted(
-        lambda[mut this](in QueueSubmissionToken token) -> void{
+        lambda[mut this](const QueueSubmissionToken token) -> void{
             if(token.valid())
                 this.confirmAllGraphOwnedSkinningDispatches();
         });
@@ -350,7 +350,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
             this.discardAllGraphOwnedSkinningDispatches();
         });
     const auto localBoundsTaskResult = localBoundsPass.submitBatch(
-        lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+        lambda[mut this](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningLocalBoundsBatch(Span<MeshSkinningLocalBoundsDispatch>(this.m_frameLocalBoundsDispatches), recordCtx, cmdCtx);
         });
     if(!localBoundsTaskResult.has_value()){

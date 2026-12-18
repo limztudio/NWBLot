@@ -11,7 +11,7 @@
 
 
 class UiPaintContext{
-    public in DisplayMetrics display;
+    public const DisplayMetrics display;
     public mut World world;
     public mut IClipboardService clipboard;
     public mut ITextInputService textInput;
@@ -23,7 +23,7 @@ class UiPaintContext{
     public EntityID entity = s_InvalidEntityId;
     public f32 deltaSeconds = 0.0f;
 
-    public UiPaintContext(in DisplayMetrics display, mut World world, mut IClipboardService clipboard, mut ITextInputService textInput, mut ICursorService cursor, mut IAccessibilityService accessibility, mut PaintBuilder paint, mut TextService text, mut Builder ui){
+    public UiPaintContext(const DisplayMetrics display, mut World world, mut IClipboardService clipboard, mut ITextInputService textInput, mut ICursorService cursor, mut IAccessibilityService accessibility, mut PaintBuilder paint, mut TextService text, mut Builder ui){
         this.display = display;
         this.world = world;
         this.clipboard = clipboard;

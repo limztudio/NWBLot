@@ -35,7 +35,7 @@ class CompoundSubShape{
         return s;
     }
 
-    public void setSphere(in SphereShape s){
+    public void setSphere(const SphereShape s){
         this.type = ShapeType::Sphere;
         this.geom0 = s.centerRadius;
         this.geom1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -48,7 +48,7 @@ class CompoundSubShape{
         return c;
     }
 
-    public void setCapsule(in CapsuleShape c){
+    public void setCapsule(const CapsuleShape c){
         this.type = ShapeType::Capsule;
         this.geom0 = c.center1Radius;
         this.geom1 = c.center2;
@@ -61,7 +61,7 @@ class CompoundSubShape{
         return c;
     }
 
-    public void setCylinder(in CylinderShape c){
+    public void setCylinder(const CylinderShape c){
         this.type = ShapeType::Cylinder;
         this.geom0 = c.centerRadius;
         this.geom1 = c.halfHeightRadiusConvex;
@@ -74,7 +74,7 @@ class CompoundSubShape{
         return c;
     }
 
-    public void setCone(in ConeShape c){
+    public void setCone(const ConeShape c){
         this.type = ShapeType::Cone;
         this.geom0 = c.centerRadius;
         this.geom1 = c.halfHeightRadiusConvex;
@@ -87,7 +87,7 @@ class CompoundSubShape{
         return tc;
     }
 
-    public void setTaperedCapsule(in TaperedCapsuleShape tc){
+    public void setTaperedCapsule(const TaperedCapsuleShape tc){
         this.type = ShapeType::TaperedCapsule;
         this.geom0 = tc.center1Radius1;
         this.geom1 = tc.center2Radius2;
@@ -100,7 +100,7 @@ class CompoundSubShape{
         return pl;
     }
 
-    public void setPlane(in PlaneShape pl){
+    public void setPlane(const PlaneShape pl){
         this.type = ShapeType::Plane;
         this.geom0 = pl.normalOffset;
         this.geom1 = pl.halfExtent;
@@ -113,7 +113,7 @@ class CompoundSubShape{
         return seg;
     }
 
-    public void setSegment(in SegmentShape seg){
+    public void setSegment(const SegmentShape seg){
         this.type = ShapeType::Segment;
         this.geom0 = seg.point1Radius;
         this.geom1 = seg.point2Meta;
@@ -242,7 +242,7 @@ class ChainShape{
         return this.vertices.size() >= 2u && this.radius >= 0.0f;
     }
 
-    public SurfaceMaterial segmentMaterial(in u32 segIdx, in SurfaceMaterial fallback)const{
+    public SurfaceMaterial segmentMaterial(const u32 segIdx, const SurfaceMaterial fallback)const{
         if(segIdx < cast<u32>(this.segmentMaterialIndices.size())){
             const usize matIdx = cast<usize>(this.segmentMaterialIndices[segIdx]);
             if(matIdx < this.materials.size())
@@ -266,13 +266,13 @@ class SdfShape{
     public f32 cachedBuoyancyVolume = -1.0f;
 
     public void initGridHeader(
-        in u32 dimX,
-        in u32 dimY,
-        in u32 dimZ,
-        in VectorSingle boundsMin,
-        in VectorSingle boundsMax,
-        in f32 margin,
-        in b8 isClosed
+        const u32 dimX,
+        const u32 dimY,
+        const u32 dimZ,
+        const VectorSingle boundsMin,
+        const VectorSingle boundsMax,
+        const f32 margin,
+        const b8 isClosed
     ){
         this.dimX = dimX;
         this.dimY = dimY;
@@ -303,13 +303,13 @@ class SdfShape{
         ;
     }
 
-    public f32 atGrid(in u32 x, in u32 y, in u32 z)const{
+    public f32 atGrid(const u32 x, const u32 y, const u32 z)const{
         const usize idx = (cast<usize>(z) * cast<usize>(this.dimY) + cast<usize>(y)) * cast<usize>(this.dimX) + cast<usize>(x);
         return this.distances[idx];
     }
 
     private b8 sampleVoxelTrilinear(
-        in VectorSingle localP,
+        const VectorSingle localP,
         mut VectorSingle outClampedP,
         mut f32 outDistGrid,
         mut VectorSingle outRawGradUnscaled
@@ -358,7 +358,7 @@ class SdfShape{
         return true;
     }
 
-    public f32 sampleDistance(in VectorSingle localP)const{
+    public f32 sampleDistance(const VectorSingle localP)const{
         VectorSingle clampedP(0.0f);
         f32 dGrid = s_MaxF32;
         VectorSingle rawGradUnscaled(0.0f);
@@ -370,7 +370,7 @@ class SdfShape{
         return outDist;
     }
 
-    public void sampleDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
+    public void sampleDistanceAndGradient(const VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
         VectorSingle clampedP(0.0f);
         f32 dGrid = s_MaxF32;
         VectorSingle rawGradUnscaled(0.0f);
@@ -382,14 +382,14 @@ class SdfShape{
         NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, true, true, outDist, outGrad);
     }
 
-    public VectorSingle sampleGradient(in VectorSingle localP)const{
+    public VectorSingle sampleGradient(const VectorSingle localP)const{
         f32 unusedDist = 0.0f;
         VectorSingle grad(0.0f, 1.0f, 0.0f, 0.0f);
         this.sampleDistanceAndGradient(localP, unusedDist, grad);
         return grad;
     }
 
-    public f32 sampleEffectiveDistance(in VectorSingle localP)const{
+    public f32 sampleEffectiveDistance(const VectorSingle localP)const{
         VectorSingle clampedP(0.0f);
         f32 dGrid = s_MaxF32;
         VectorSingle rawGradUnscaled(0.0f);
@@ -401,7 +401,7 @@ class SdfShape{
         return outDist;
     }
 
-    public void sampleEffectiveDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
+    public void sampleEffectiveDistanceAndGradient(const VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
         VectorSingle clampedP(0.0f);
         f32 dGrid = s_MaxF32;
         VectorSingle rawGradUnscaled(0.0f);
@@ -413,7 +413,7 @@ class SdfShape{
         NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, this.isClosed, true, outDist, outGrad);
     }
 
-    public VectorSingle sampleEffectiveGradient(in VectorSingle localP)const{
+    public VectorSingle sampleEffectiveGradient(const VectorSingle localP)const{
         f32 unusedDist = 0.0f;
         VectorSingle grad(0.0f, 1.0f, 0.0f, 0.0f);
         this.sampleEffectiveDistanceAndGradient(localP, unusedDist, grad);
@@ -422,13 +422,13 @@ class SdfShape{
 }
 
 b8 ComputePrimitiveChildAabbValues(
-    in ShapeType childType,
-    in VectorSingle geom0,
-    in VectorSingle geom1,
-    in u32 geometryIndex,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in Vector<HullShape> hullShapes,
+    const ShapeType childType,
+    const VectorSingle geom0,
+    const VectorSingle geom1,
+    const u32 geometryIndex,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const Vector<HullShape> hullShapes,
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
@@ -492,12 +492,12 @@ b8 ComputePrimitiveChildAabbValues(
 }
 
 b8 ComputePrimitiveChildMass(
-    in ShapeType childType,
-    in VectorSingle geom0,
-    in VectorSingle geom1,
-    in u32 geometryIndex,
-    in Vector<HullShape> hullShapes,
-    in f32 density,
+    const ShapeType childType,
+    const VectorSingle geom0,
+    const VectorSingle geom1,
+    const u32 geometryIndex,
+    const Vector<HullShape> hullShapes,
+    const f32 density,
     mut MassData outMass
 ){
     const f32x4 g0 = f32x4(geom0);
@@ -557,7 +557,7 @@ b8 ComputePrimitiveChildMass(
     return false;
 }
 
-b8 IsValidShapeGeometry(in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 geometryIndex){
+b8 IsValidShapeGeometry(const ShapeType type, const VectorSingle geom0, const VectorSingle geom1, const u32 geometryIndex){
     if(cast<u8>(type) >= cast<u8>(ShapeType::kCount) || !IsFinite(geom0) || !IsFinite(geom1))
         return false;
     if(type == ShapeType::Sphere)
@@ -577,7 +577,7 @@ b8 IsValidShapeGeometry(in ShapeType type, in VectorSingle geom0, in VectorSingl
     return geometryIndex != s_NullIndex;
 }
 
-Expected<ScaledShape> MakeScaledShape(in ShapeType childType, in VectorSingle geom0, in VectorSingle geom1, in u32 childGeometryIndex, in VectorSingle rawScale){
+Expected<ScaledShape> MakeScaledShape(const ShapeType childType, const VectorSingle geom0, const VectorSingle geom1, const u32 childGeometryIndex, const VectorSingle rawScale){
     if(!IsValidShapeGeometry(childType, geom0, geom1, childGeometryIndex))
         return MakeUnexpected(Failure());
     const VectorSingle absScale = Abs(rawScale);
@@ -600,7 +600,7 @@ Expected<ScaledShape> MakeScaledShape(in ShapeType childType, in VectorSingle ge
     return scaled;
 }
 
-MassData ScaleMassDataDiagonal(in MassData childMd, in VectorSingle scale){
+MassData ScaleMassDataDiagonal(const MassData childMd, const VectorSingle scale){
     MassData outMass;
     const f32 m0 = childMd.mass();
     if(m0 <= 0.0f)
@@ -638,8 +638,8 @@ MassData ScaleMassDataDiagonal(in MassData childMd, in VectorSingle scale){
 }
 
 void ComputeChainSegmentGhostVertices(
-    in ChainShape chain,
-    in usize segIdx,
+    const ChainShape chain,
+    const usize segIdx,
     mut VectorSingle outPrev,
     mut VectorSingle outP1,
     mut VectorSingle outP2,
@@ -693,16 +693,16 @@ void ComputeChainSegmentGhostVertices(
 }
 
 Expected<ChainShape> MakeChainShape(
-    in Span<f32x4> points,
-    in f32 radius,
-    in b8 isLoop,
-    in SurfaceMaterial defaultMaterial,
-    in Span<SurfaceMaterial> materials,
-    in Span<u16> segmentMaterialIndices,
-    in b8 hasGhostStart,
-    in VectorSingle ghostStart,
-    in b8 hasGhostEnd,
-    in VectorSingle ghostEnd
+    const Span<f32x4> points,
+    const f32 radius,
+    const b8 isLoop,
+    const SurfaceMaterial defaultMaterial,
+    const Span<SurfaceMaterial> materials,
+    const Span<u16> segmentMaterialIndices,
+    const b8 hasGhostStart,
+    const VectorSingle ghostStart,
+    const b8 hasGhostEnd,
+    const VectorSingle ghostEnd
 ){
     if(!IsFinite(VectorSingle(radius)) || radius < 0.0f)
         return MakeUnexpected(Failure());
@@ -769,7 +769,7 @@ Expected<ChainShape> MakeChainShape(
 }
 
 
-f32 ComputeSdfVolume(in SdfShape sdf){
+f32 ComputeSdfVolume(const SdfShape sdf){
     if(!sdf.isValid())
         return 0.0f;
     const f32 voxelVol = sdf.cellSize.x * sdf.cellSize.y * sdf.cellSize.z;
@@ -795,7 +795,7 @@ f32 ComputeSdfVolume(in SdfShape sdf){
     return totalVol;
 }
 
-MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
+MassData ComputeSdfMass(const SdfShape sdf, const f32 density){
     MassData outMass;
     if(!sdf.isValid() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;
@@ -857,7 +857,7 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
     return outMass;
 }
 
-MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
+MassData ComputeMeshMass(const MeshShape mesh, const f32 density){
     MassData outMass;
     if(mesh.triangles.empty() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;
@@ -877,7 +877,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
         VectorSingle diagAccum(0.0f);
         VectorSingle offAccum(0.0f);
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-            in MeshTriangle tri = mesh.triangles[ti];
+            const MeshTriangle tri = mesh.triangles[ti];
             const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
             const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
             const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
@@ -925,7 +925,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
             const f32 halfR = 0.5f * r;
             const f32 slabDiag = (1.0f / 12.0f) * r * r;
             for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 const VectorSingle v0 = VectorSingle(tri.v0, 0.0f);
                 const VectorSingle v1 = VectorSingle(tri.v1, 0.0f);
                 const VectorSingle v2 = VectorSingle(tri.v2, 0.0f);
@@ -967,7 +967,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
     VectorSingle diagAccum(0.0f);
     VectorSingle offAccum(0.0f);
     for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-        in MeshTriangle tri = mesh.triangles[ti];
+        const MeshTriangle tri = mesh.triangles[ti];
         const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
         const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
         const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
@@ -1015,7 +1015,7 @@ class MassAccumulator{
     private f32x4 m_row1(0.0f, 0.0f, 0.0f, 0.0f);
     private f32x4 m_row2(0.0f, 0.0f, 0.0f, 0.0f);
 
-    public void add(in f32 partMass, in VectorSingle partCenter, in MatrixSingle partInertia){
+    public void add(const f32 partMass, const VectorSingle partCenter, const MatrixSingle partInertia){
         const VectorDouble center = ConvertVectorSingleToDouble(partCenter);
         if(this.m_mass == 0.0){
             this.m_mass = cast<f64>(partMass);
@@ -1049,7 +1049,7 @@ class MassAccumulator{
         return ConvertVectorDoubleToSingle(VectorDouble(this.m_center));
     }
 
-    public MatrixSingle inertia(in f32 minDiagonal)const{
+    public MatrixSingle inertia(const f32 minDiagonal)const{
         const VectorSingle diagonal = Max(VectorSingle(this.m_row0.x, this.m_row1.y, this.m_row2.z, 0.0f), VectorSingle(minDiagonal));
         return MatrixSingle(
             VectorSingle(diagonal.x, this.m_row0.y, this.m_row0.z, 0.0f),
@@ -1058,7 +1058,7 @@ class MassAccumulator{
         );
     }
 
-    public MassData result(in f32 minDiagonal)const{
+    public MassData result(const f32 minDiagonal)const{
         MassData data;
         if(this.m_mass > 0.0){
             data.setCenterMass(this.center(), this.mass());
@@ -1069,7 +1069,7 @@ class MassAccumulator{
     }
 }
 
-MassData ComputeChainMass(in ChainShape chain, in f32 density){
+MassData ComputeChainMass(const ChainShape chain, const f32 density){
     MassData outMass;
     if(!chain.isValid() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;

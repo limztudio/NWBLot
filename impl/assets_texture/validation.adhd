@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> TryComputeRgba8FallbackMipBytes(in u32 width, in u32 height){
+Expected<usize> TryComputeRgba8FallbackMipBytes(const u32 width, const u32 height){
     const u64 texelCount = cast<u64>(width) * cast<u64>(height);
     if(texelCount > cast<u64>(usize.max) / cast<u64>(s_TextureRgbaBytesPerTexel)){
         error("TextureAssetLoader: RGBA8 fallback mip size exceeds addressable memory");
@@ -18,13 +18,13 @@ Expected<usize> TryComputeRgba8FallbackMipBytes(in u32 width, in u32 height){
 }
 
 Expected<u64> ValidateTextureAssetMipLevels(
-    in Span<TextureMipLevel> mipLevels,
-    in TexturePayloadFormat payloadFormat,
-    in TexturePayloadDimension dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in StringView failureContext
+    const Span<TextureMipLevel> mipLevels,
+    const TexturePayloadFormat payloadFormat,
+    const TexturePayloadDimension dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const StringView failureContext
 ){
     const Expected<u32> mipCountResult = ComputeCompleteMipCount(dimension, width, height, depth);
     if(!mipCountResult.has_value()){
@@ -91,16 +91,16 @@ Expected<u64> ValidateTextureAssetMipLevels(
 }
 
 b8 ValidateTextureAssetPayload(
-    in Name virtualPath,
-    in TexturePayloadFormat payloadFormat,
-    in TexturePayloadDimension dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in TextureAlphaMode alphaMode,
-    in u8 alphaConstantUnorm8,
-    in Span<TextureMipLevel> mipLevels,
-    in Span<u8> payloadBytes
+    const Name virtualPath,
+    const TexturePayloadFormat payloadFormat,
+    const TexturePayloadDimension dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const TextureAlphaMode alphaMode,
+    const u8 alphaConstantUnorm8,
+    const Span<TextureMipLevel> mipLevels,
+    const Span<u8> payloadBytes
 ){
     if(!IsValidTexturePayloadFormat(payloadFormat)){
         error("Texture::validatePayload failed: texture '{}' has an invalid payload format", virtualPath.resolvedText());
@@ -167,13 +167,13 @@ b8 ValidateTextureAssetPayload(
 }
 
 b8 BuildTextureCookMipLevels(
-    in TexturePayloadFormat payloadFormat,
-    in TexturePayloadDimension dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in TextureAlphaMode alphaMode,
-    in usize payloadByteSize,
+    const TexturePayloadFormat payloadFormat,
+    const TexturePayloadDimension dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const TextureAlphaMode alphaMode,
+    const usize payloadByteSize,
     mut Vector<TextureMipLevel> outLevels
 ){
     if(!IsValidTexturePayloadFormat(payloadFormat) || !IsValidTextureResolution(dimension, width, height, depth)){

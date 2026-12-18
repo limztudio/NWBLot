@@ -41,11 +41,11 @@ class SmokeCpuGpuTimingProbe{
         this.m_owner = "";
     }
 
-    public SmokeCpuGpuTimingProbe(in StringView owner){
+    public SmokeCpuGpuTimingProbe(const StringView owner){
         this.m_owner = owner;
     }
 
-    public b8 initialize(in b8 requested, in b8 presentationTimingEnabled, in StringView outputPath){
+    public b8 initialize(const b8 requested, const b8 presentationTimingEnabled, const StringView outputPath){
         const b8 hasOutput = !outputPath.empty();
         if(hasOutput != requested || (requested && !presentationTimingEnabled) || this.m_owner.empty()){
             error("SmokeCpuGpuTimingProbe: diagnostics require an owner, presentation timing and an explicit output path");
@@ -62,7 +62,7 @@ class SmokeCpuGpuTimingProbe{
         return true;
     }
 
-    public b8 observe(in Session session, in PresentationFpsProbe presentation, in u64 successfulPresentations, in b8 complete){
+    public b8 observe(const Session session, const PresentationFpsProbe presentation, const u64 successfulPresentations, const b8 complete){
         if(!this.m_enabled || this.m_complete || !presentation.measurementStarted())
             return true;
         const auto options = session.captureOptions();
@@ -96,7 +96,7 @@ class SmokeCpuGpuTimingProbe{
         return true;
     }
 
-    public b8 hasCompletedGpuSamples(in Name name, in u64 minimumSamples)const{
+    public b8 hasCompletedGpuSamples(const Name name, const u64 minimumSamples)const{
         for(usize i = 0u; i < s_MaxScopesPerDomain; ++i){
             if(this.m_scopes[1u][i].recorded && this.m_scopes[1u][i].name == name)
                 return this.m_scopes[1u][i].eligibleSamples >= minimumSamples;
@@ -104,7 +104,7 @@ class SmokeCpuGpuTimingProbe{
         return false;
     }
 
-    private b8 capture(in TimingView timing, in b8 gpu, in u64 frame, in u64 presentations){
+    private b8 capture(const TimingView timing, const b8 gpu, const u64 frame, const u64 presentations){
         if(!timing.valid() || timing.scopeCount() > s_MaxScopesPerDomain){
             error("SmokeCpuGpuTimingProbe: timing view invalid or scope capacity exceeded");
             return false;
@@ -155,7 +155,7 @@ class SmokeCpuGpuTimingProbe{
         return true;
     }
 
-    private b8 write(in PresentationFpsSample presentation, in u64 endFrame){
+    private b8 write(const PresentationFpsSample presentation, const u64 endFrame){
         if(presentation.firstPresentationCount != this.m_firstPresentation || endFrame <= this.m_firstSourceFrame){
             error("SmokeCpuGpuTimingProbe: presentation and source-frame boundaries disagree");
             return false;
@@ -180,7 +180,7 @@ class SmokeCpuGpuTimingProbe{
                 ++scopeCount;
             }
         }
-        for(in SmokeCpuGpuTimingRecord record : this.m_records){
+        for(const SmokeCpuGpuTimingRecord record : this.m_records){
             const TimingStats stats = record.stats;
             u32 gpuFlag = 0u;
             if(record.gpu)

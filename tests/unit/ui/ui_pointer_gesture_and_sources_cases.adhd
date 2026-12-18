@@ -13,12 +13,12 @@
 class UiPointerGestureTests : RouterTestFixture{
     public Context m_context;
 
-    public b8 commitSingle(in HitTarget target, in u64 generation){
+    public b8 commitSingle(const HitTarget target, const u64 generation){
         return this.m_router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max);
     }
-    public InputRoutingResult sendToContext(in InputEvent event){ return SendUiPointerGestureToContext(this, event); }
+    public InputRoutingResult sendToContext(const InputEvent event){ return SendUiPointerGestureToContext(this, event); }
     public void complete(){ this.complete(Point(45.0f, 55.0f)); }
-    public void complete(in Point position){ CompleteUiPointerGesture(this, position); }
+    public void complete(const Point position){ CompleteUiPointerGesture(this, position); }
     public Expected<WidgetState> declarePanel(){
         const auto state = this.m_context.declare("title", WidgetKind::Panel);
         if(!state.has_value())
@@ -26,13 +26,13 @@ class UiPointerGestureTests : RouterTestFixture{
         return state.value();
     }
     public void clearRetainedRoots(){ this.m_context.retainRoots(Span<WidgetRoot>()); }
-    public Expected<WidgetState> prepare(in u64 generation){
+    public Expected<WidgetState> prepare(const u64 generation){
         WidgetRoot root;
         root.value = 91u;
         root.generation = 1u;
         return this.prepare(generation, root);
     }
-    public Expected<WidgetState> prepare(in u64 generation, in WidgetRoot root){ return PrepareUiPointerGesture(this, generation, root); }
+    public Expected<WidgetState> prepare(const u64 generation, const WidgetRoot root){ return PrepareUiPointerGesture(this, generation, root); }
 }
 
 class UiPointerGestureValueTests : RouterTestFixture{
@@ -41,7 +41,7 @@ class UiPointerGestureValueTests : RouterTestFixture{
 
     public UiPointerGestureValueTests(){ InitUiPointerGestureValueTargets(this.m_targets); }
     public b8 publish(){ return this.publish(2u); }
-    public b8 publish(in usize count){ return PublishUiPointerGestureValueTargets(this, count); }
+    public b8 publish(const usize count){ return PublishUiPointerGestureValueTargets(this, count); }
     public Expected<PointerGesture> take(){ return TakeUiPointerGestureValue(this); }
     public Expected<ControlAction> takeControl(){ return TakeUiPointerGestureValueControl(this); }
     public void focusHost(){ FocusUiPointerGestureValueHost(this); }
@@ -52,10 +52,10 @@ class UiPointerHitTests : RouterTestFixture{}
 class UiPointerHitPopupHarness{
     public InputRouter router;
 
-    public b8 commitWithPopup(in Span<HitTarget> targets, in u64 generation, in PopupScope scope){
+    public b8 commitWithPopup(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
         return this.router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public b8 commitSingle(in HitTarget target, in u64 generation){
+    public b8 commitSingle(const HitTarget target, const u64 generation){
         return this.router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max);
     }
 }
@@ -72,7 +72,7 @@ class UiPointerSourceTests : RouterTestFixture{
 }
 
 
-HitTarget MakeUiPointerGestureTarget(in u64 idValue){
+HitTarget MakeUiPointerGestureTarget(const u64 idValue){
     HitTarget target = HitTarget();
     target.id.value = idValue;
     target.rectangle = Rect(10.0f, 20.0f, 80.0f, 30.0f);
@@ -81,11 +81,11 @@ HitTarget MakeUiPointerGestureTarget(in u64 idValue){
     return target;
 }
 
-InputEvent MakeUiPointerGestureEvent(in InputEventType type){
+InputEvent MakeUiPointerGestureEvent(const InputEventType type){
     return MakeUiPointerEvent(type, Point(15.0f, 25.0f));
 }
 
-HitTarget MakeUiPointerHitTargetWithRect(in u64 idValue, in Rect rectangle){
+HitTarget MakeUiPointerHitTargetWithRect(const u64 idValue, const Rect rectangle){
     HitTarget target = HitTarget();
     target.id.value = idValue;
     target.declarationGeneration = 7u;
@@ -97,11 +97,11 @@ HitTarget MakeUiPointerHitTargetWithRect(in u64 idValue, in Rect rectangle){
     return target;
 }
 
-HitTarget MakeUiPointerHitTarget(in u64 idValue){
+HitTarget MakeUiPointerHitTarget(const u64 idValue){
     return MakeUiPointerHitTargetWithRect(idValue, Rect(0.0f, 0.0f, 100.0f, 100.0f));
 }
 
-PointerInput MakeUiPointerContactFull(in PointerPhase phase, in InputSource source, in f32 x, in f32 y, in b8 hoverCapable, in PointerIntent intent){
+PointerInput MakeUiPointerContactFull(const PointerPhase phase, const InputSource source, const f32 x, const f32 y, const b8 hoverCapable, const PointerIntent intent){
     PointerInput input = PointerInput();
     input.source = source;
     input.phase = phase;
@@ -111,15 +111,15 @@ PointerInput MakeUiPointerContactFull(in PointerPhase phase, in InputSource sour
     return input;
 }
 
-PointerInput MakeUiPointerContactHover(in PointerPhase phase, in InputSource source, in f32 x, in f32 y, in b8 hoverCapable){
+PointerInput MakeUiPointerContactHover(const PointerPhase phase, const InputSource source, const f32 x, const f32 y, const b8 hoverCapable){
     return MakeUiPointerContactFull(phase, source, x, y, hoverCapable, PointerIntent::Activate);
 }
 
-PointerInput MakeUiPointerContactAt(in PointerPhase phase, in InputSource source, in f32 x, in f32 y){
+PointerInput MakeUiPointerContactAt(const PointerPhase phase, const InputSource source, const f32 x, const f32 y){
     return MakeUiPointerContactFull(phase, source, x, y, false, PointerIntent::Activate);
 }
 
-PointerInput MakeUiPointerContact(in PointerPhase phase, in InputSource source){
+PointerInput MakeUiPointerContact(const PointerPhase phase, const InputSource source){
     return MakeUiPointerContactFull(phase, source, 20.0f, 20.0f, false, PointerIntent::Activate);
 }
 
@@ -140,7 +140,7 @@ void VerifyUiPointerGestureTests_MalformedReferenceRejectsPublicationAtomicallyA
     invalidReferences[4u] = Rect(bit_cast<f32>(0x7fc00000u), 0.0f, 0.0f, 0.0f);
     invalidReferences[5u] = Rect(0.0f, 0.0f, 1.0f, bit_cast<f32>(0x7f800000u));
     invalidReferences[6u] = Rect(f32.max, 0.0f, f32.max, 1.0f);
-    for(in Rect reference : invalidReferences){
+    for(const Rect reference : invalidReferences){
         HitTarget invalid = target;
         invalid.gestureReference = reference;
         EXPECT_FALSE(self.commitSingle(invalid, 2u));
@@ -488,7 +488,7 @@ void VerifyUiPointerGestureValueTests_InitialPressCopiesAcceptedOpaqueBitsWithou
     values[3u] = 0xfedcba9876543210u;
     values[4u] = 0x7ff8000000000042u;
     values[5u] = u64.max;
-    for(in u64 value : values){
+    for(const u64 value : values){
         const ScopedTestTrace trace = ScopedTestTrace(value);
         self.m_targets[1u].value = value;
         ASSERT_TRUE(self.publish());
@@ -904,18 +904,18 @@ void VerifyUiPointerSourceTests_CancelConsumesARetainedUiContactWithoutClaimingA
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-InputRoutingResult SendUiPointerGestureToContext(mut UiPointerGestureTests self, in InputEvent event){
+InputRoutingResult SendUiPointerGestureToContext(mut UiPointerGestureTests self, const InputEvent event){
     EXPECT_TRUE(self.m_context.input().queue(NativeInput(event)).has_value());
     return self.m_context.input().process();
 }
 
-void CompleteUiPointerGesture(mut UiPointerGestureTests self, in Point position){
+void CompleteUiPointerGesture(mut UiPointerGestureTests self, const Point position){
     EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
     EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(position.x, position.y))).pointerConsumed);
     EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(position.x, position.y))).pointerConsumed);
 }
 
-Expected<WidgetState> PrepareUiPointerGesture(mut UiPointerGestureTests self, in u64 generation, in WidgetRoot root){
+Expected<WidgetState> PrepareUiPointerGesture(mut UiPointerGestureTests self, const u64 generation, const WidgetRoot root){
     EXPECT_TRUE(self.m_context.beginFrame(generation));
     EXPECT_TRUE(self.m_context.beginRoot(root));
     const auto state = self.declarePanel();
@@ -961,7 +961,7 @@ void InitUiPointerGestureValueTargets(mut Array<HitTarget, 2u> targets){
     targets[1u] = thumb;
 }
 
-b8 PublishUiPointerGestureValueTargets(mut UiPointerGestureValueTests self, in usize count){
+b8 PublishUiPointerGestureValueTargets(mut UiPointerGestureValueTests self, const usize count){
     const u64 generation = self.m_generation + 1u;
     if(!self.m_router.commitTargets(Span<HitTarget>(self.m_targets).subspan(0u, count), generation, Span<PopupScope>(), u64.max))
         return false;
@@ -985,7 +985,7 @@ void FocusUiPointerGestureValueHost(mut UiPointerGestureValueTests self){
     EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
 }
 
-HitTarget MakeUiPointerSourceTarget(in u64 idValue, in f32 x){
+HitTarget MakeUiPointerSourceTarget(const u64 idValue, const f32 x){
     HitTarget target = HitTarget();
     target.id.value = idValue;
     target.declarationGeneration = 7u;

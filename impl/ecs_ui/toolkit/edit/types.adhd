@@ -90,14 +90,14 @@ class TextAreaModelStamp{
     }
 
     public TextAreaModelStamp(
-        in u64 inInstanceGeneration,
-        in u64 inRevision,
-        in u64 inExternalRevision,
-        in u64 inSelectionGeneration,
-        in u64 inCompositionGeneration,
-        in usize inAnchor,
-        in usize inCaret,
-        in EditTextMode inTextMode
+        const u64 inInstanceGeneration,
+        const u64 inRevision,
+        const u64 inExternalRevision,
+        const u64 inSelectionGeneration,
+        const u64 inCompositionGeneration,
+        const usize inAnchor,
+        const usize inCaret,
+        const EditTextMode inTextMode
     ){
         this.instanceGeneration = inInstanceGeneration;
         this.revision = inRevision;
@@ -109,7 +109,7 @@ class TextAreaModelStamp{
         this.textMode = inTextMode;
     }
 
-    public b8 operator==(in TextAreaModelStamp rhs)const{
+    public b8 operator==(const TextAreaModelStamp rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration
             && this.revision == rhs.revision
             && this.externalRevision == rhs.externalRevision
@@ -120,7 +120,7 @@ class TextAreaModelStamp{
             && this.textMode == rhs.textMode;
     }
 
-    public b8 operator!=(in TextAreaModelStamp rhs)const{
+    public b8 operator!=(const TextAreaModelStamp rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration
             || this.revision != rhs.revision
             || this.externalRevision != rhs.externalRevision
@@ -196,7 +196,7 @@ class EditTextStep{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditCommandRequest TranslateEditCommand(in InputCommandIntent intent, in b8 repeat, in EditTextMode mode){
+EditCommandRequest TranslateEditCommand(const InputCommandIntent intent, const b8 repeat, const EditTextMode mode){
     EditCommandRequest request;
     request.command = EditCommand::None;
     request.extend = intent.extend;
@@ -246,7 +246,7 @@ EditCommandRequest TranslateEditCommand(in InputCommandIntent intent, in b8 repe
     return request;
 }
 
-b8 IsMutatingEditCommand(in EditCommand command){
+b8 IsMutatingEditCommand(const EditCommand command){
     return
         command == EditCommand::Backspace || command == EditCommand::Delete || command == EditCommand::WordBackspace
         || command == EditCommand::WordDelete || command == EditCommand::Cut || command == EditCommand::Paste
@@ -255,11 +255,11 @@ b8 IsMutatingEditCommand(in EditCommand command){
     ;
 }
 
-b8 ShouldSuppressEditCommandRepeat(in EditCommand command){
+b8 ShouldSuppressEditCommandRepeat(const EditCommand command){
     return command == EditCommand::SelectAll || command == EditCommand::Copy || command == EditCommand::Cut || command == EditCommand::Paste || command == EditCommand::Submit || command == EditCommand::Cancel;
 }
 
-EditLimits ClampEditLimits(in EditLimits limits){
+EditLimits ClampEditLimits(const EditLimits limits){
     EditLimits bounded;
     bounded.maxBytes = Min(limits.maxBytes, s_EditMaxBytes);
     bounded.maxHistoryRecords = Min(limits.maxHistoryRecords, s_EditMaxHistoryRecords);
@@ -268,10 +268,10 @@ EditLimits ClampEditLimits(in EditLimits limits){
 }
 
 b8 MatchesEditModelSnapshotSurroundingValues(
-    in StringView modelText,
-    in TextAreaModelStamp current,
-    in StringView expectedText,
-    in TextAreaModelStamp expectedStamp
+    const StringView modelText,
+    const TextAreaModelStamp current,
+    const StringView expectedText,
+    const TextAreaModelStamp expectedStamp
 ){
     return current.revision == expectedStamp.revision
         && current.externalRevision == expectedStamp.externalRevision
@@ -282,13 +282,13 @@ b8 MatchesEditModelSnapshotSurroundingValues(
 }
 
 b8 MatchesEditModelSnapshotValues(
-    in StringView modelText,
-    in TextAreaModelStamp currentStamp,
-    in EditCompositionView currentComposition,
-    in StringView expectedText,
-    in StringView expectedPreedit,
-    in EditCompositionView expectedComposition,
-    in TextAreaModelStamp expectedStamp
+    const StringView modelText,
+    const TextAreaModelStamp currentStamp,
+    const EditCompositionView currentComposition,
+    const StringView expectedText,
+    const StringView expectedPreedit,
+    const EditCompositionView expectedComposition,
+    const TextAreaModelStamp expectedStamp
 ){
     return currentStamp == expectedStamp
         && modelText == expectedText
@@ -317,8 +317,8 @@ void ClearEditModelSnapshotValues(
 }
 
 void CaptureEditModelSnapshotSurroundingValues(
-    in StringView text,
-    in TextAreaModelStamp stamp,
+    const StringView text,
+    const TextAreaModelStamp stamp,
     mut String expectedText,
     mut TextAreaModelStamp expectedStamp,
     mut u64 expectedRevision,
@@ -335,9 +335,9 @@ void CaptureEditModelSnapshotSurroundingValues(
 }
 
 void CaptureEditModelSnapshotValues(
-    in StringView text,
-    in TextAreaModelStamp stamp,
-    in EditCompositionView composition,
+    const StringView text,
+    const TextAreaModelStamp stamp,
+    const EditCompositionView composition,
     mut String expectedText,
     mut String expectedPreedit,
     mut EditCompositionView expectedComposition,

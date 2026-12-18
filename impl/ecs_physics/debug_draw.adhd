@@ -14,12 +14,12 @@
 
 
 void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
-    in PhysicsWorld world,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in b8 hasSubsystems,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const b8 hasSubsystems,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -81,10 +81,10 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
     if(options.drawShapes || options.drawAabbs || options.drawFatAabbs || options.drawMeshBvh){
         const b8 computeInterpAabb = options.useInterpolatedTransforms && physicsSystemOpt.has_value();
         for(usize si = 0u; si < world.m_shapes.size(); ++si){
-            in Shape shape = world.m_shapes[si];
+            const Shape shape = world.m_shapes[si];
             if(!shape.alive() || shape.bodyId >= world.m_bodies.size())
                 continue;
-            in Body body = world.m_bodies[shape.bodyId];
+            const Body body = world.m_bodies[shape.bodyId];
             if(!body.alive || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex) || body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
                 continue;
 
@@ -96,7 +96,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, shape.bodyId, body, scratch, bodyPos, bodyRot);
                 hasBodyPose = true;
                 if(body.setIndex == s_AwakeSetIndex){
-                    in Transform3D simXf = world.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+                    const Transform3D simXf = world.m_solverSets[body.setIndex].sims[body.localIndex].transform;
                     const b8 samePos = Vector3LessOrEqual(Abs(bodyPos - VectorSingle(simXf.position)), VectorSingle(0.0f));
                     const b8 sameRot = Vector4LessOrEqual(Abs(bodyRot - VectorSingle(simXf.rotation)), VectorSingle(0.0f));
                     if(!(samePos && sameRot)){
@@ -138,10 +138,10 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
 
     if((options.drawBodyAxes || options.drawBodyOriginVsCom || options.drawVelocities || options.drawInertiaTensors || options.drawCcdAndFlags) && !(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)){
         for(usize bi = 0u; bi < world.m_bodies.size(); ++bi){
-            in Body body = world.m_bodies[bi];
+            const Body body = world.m_bodies[bi];
             if(!body.alive || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex) || body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
                 continue;
-            in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+            const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
             VectorSingle bodyPos(0.0f);
             VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
             ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, cast<u32>(bi), body, scratch, bodyPos, bodyRot);
@@ -161,7 +161,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
             b8 drawLinVel = false;
             b8 drawAngVel = false;
             if(options.drawVelocities && body.setIndex == s_AwakeSetIndex && body.localIndex < world.m_solverSets[body.setIndex].states.size()){
-                in BodyState st = world.m_solverSets[body.setIndex].states[body.localIndex];
+                const BodyState st = world.m_solverSets[body.setIndex].states[body.localIndex];
                 f32 velOutLen = 0.0f;
                 if(ScaleAndClampDebugVector(VectorSingle(st.linearVelocity), 0.2f, 1.0e-5f, 3.0f, linVelArrow, velOutLen)){
                     bodyCullRadius = Max(bodyCullRadius, velOutLen + 0.1f);
@@ -264,7 +264,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
         const VectorSingle rollingColor(0.98f, 0.48f, 0.65f, 0.95f);
         const VectorSingle twistColor(0.25f, 0.88f, 0.98f, 0.95f);
         for(usize ci = 0u; ci < world.m_contacts.size(); ++ci){
-            in Contact c = world.m_contacts[ci];
+            const Contact c = world.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || c.manifold.pointCount() == 0u)
                 continue;
             const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
@@ -282,7 +282,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
             VectorSingle centroidSum(0.0f);
             u32 visiblePtCount = 0u;
             for(u32 pi = 0u; pi < pCount; ++pi){
-                in ManifoldPoint mp = c.manifold.points[pi];
+                const ManifoldPoint mp = c.manifold.points[pi];
                 const VectorSingle p = mp.point();
                 centroidSum = centroidSum + p;
                 if(useProjector && !projector.isSphereVisible(p, 0.85f))
@@ -366,23 +366,23 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
         const VectorSingle motorCol(0.30f, 0.92f, 0.85f, 0.95f);
         const VectorSingle slerpCol(0.92f, 0.35f, 0.95f, 0.95f);
         for(usize ji = 0u; ji < world.m_joints.size(); ++ji){
-            in Joint j = world.m_joints[ji];
+            const Joint j = world.m_joints[ji];
             if(!j.alive())
                 continue;
             const u32 bAId = j.edges[0u].bodyId;
             const u32 bBId = j.edges[1u].bodyId;
             if(bAId >= world.m_bodies.size() || bBId >= world.m_bodies.size())
                 continue;
-            in Body bA = world.m_bodies[bAId];
-            in Body bB = world.m_bodies[bBId];
+            const Body bA = world.m_bodies[bAId];
+            const Body bB = world.m_bodies[bBId];
             if(!bA.alive || !bB.alive || (!options.drawDisabledBodies && (!j.enabled() || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)))
                 continue;
             if(bA.setIndex >= world.m_solverSets.size() || bB.setIndex >= world.m_solverSets.size())
                 continue;
             if(bA.localIndex >= world.m_solverSets[bA.setIndex].sims.size() || bB.localIndex >= world.m_solverSets[bB.setIndex].sims.size())
                 continue;
-            in BodySim simA = world.m_solverSets[bA.setIndex].sims[bA.localIndex];
-            in BodySim simB = world.m_solverSets[bB.setIndex].sims[bB.localIndex];
+            const BodySim simA = world.m_solverSets[bA.setIndex].sims[bA.localIndex];
+            const BodySim simB = world.m_solverSets[bB.setIndex].sims[bB.localIndex];
             VectorSingle posA(0.0f);
             VectorSingle rotA(0.0f, 0.0f, 0.0f, 1.0f);
             ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, bAId, bA, scratch, posA, rotA);
@@ -442,13 +442,13 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 preTargetPos = TransformPointValues(posA, rotA, j.localAnchorA() + j.linearOffset());
             }
             else if(j.type == JointType::Pulley && j.extraDataIndex < world.m_jointExtraData.size()){
-                in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                 preGroundA = VectorSingle(ex.groundAnchorA);
                 preGroundB = VectorSingle(ex.groundAnchorB);
                 hasPulleyAnchors = true;
             }
             else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
-                in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                 scratch.pathWorldScratch.clear();
                 scratch.pathWorldScratch.reserve(ex.pathPoints.size());
                 for(usize pi = 0u; pi < ex.pathPoints.size(); ++pi)
@@ -457,7 +457,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
             else if(j.type == JointType::SixDof){
                 ComputePhysicsDebugSixDofBasis(j, qA, sixU, sixV, sixW);
                 if(j.extraDataIndex < world.m_jointExtraData.size()){
-                    in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     for(u32 ax = 0u; ax < 3u; ++ax){
                         if(ex.sixDofAxes[ax].motion == JointMotion::Limited){
                             hasSixLinLimit = true;
@@ -577,7 +577,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                             AppendPhysicsDebugLine(aA, aA + SafeNormalizeVec3(curProjU, twU) * 0.18f, VectorSingle(1.0f, 0.95f, 0.45f, 0.95f), sink, budget);
                     }
                     if(j.extraDataIndex < world.m_jointExtraData.size()){
-                        in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                        const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                         if(ex.enableSlerpDrive){
                             const VectorSingle qSlerp = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(ex.targetOrientation)));
                             AppendPhysicsDebugMiniAxes(aA, qSlerp, 0.13f, sink, budget);
@@ -680,7 +680,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     AppendPhysicsDebugLine(aA, aA + sixV * 0.18f, VectorSingle(0.30f, 0.95f, 0.30f, 0.95f), sink, budget);
                     AppendPhysicsDebugLine(aA, aA + sixW * 0.18f, VectorSingle(0.30f, 0.55f, 0.98f, 0.95f), sink, budget);
                     if(j.extraDataIndex < world.m_jointExtraData.size()){
-                        in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                        const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                         if(hasSixLinLimit){
                             const VectorSingle localCenter = (sixLinLo + sixLinHi) * 0.5f;
                             const VectorSingle boxExt = Max((sixLinHi - sixLinLo) * 0.5f, VectorSingle(0.02f));
@@ -710,7 +710,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                         unitAxes[1u] = f32x4(angV, 0.0f);
                         unitAxes[2u] = f32x4(angW, 0.0f);
                         for(u32 angIdx = 0u; angIdx < 3u; ++angIdx){
-                            in SixDofAxisConfig acfg = ex.sixDofAxes[3u + angIdx];
+                            const SixDofAxisConfig acfg = ex.sixDofAxes[3u + angIdx];
                             const VectorSingle pU(unitAxes[(angIdx + 1u) % 3u]);
                             const VectorSingle pV(unitAxes[(angIdx + 2u) % 3u]);
                             const f32 rad = 0.12f + 0.025f * cast<f32>(angIdx);
@@ -776,7 +776,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     AppendPhysicsDebugLine(aB, aB + axisB * 0.2f, activeJointColor, sink, budget);
                 }
                 else if(j.type == JointType::Pulley && hasPulleyAnchors){
-                    in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     VectorSingle pulleyCol = activeJointColor;
                     if(j.enableLimit() && ex.pulleyConstant > 0.0f){
                         const f32 lenA = Length(VectorSingle(aA - preGroundA, 0.0f).xyz);
@@ -811,7 +811,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     AppendPhysicsDebugLine(aB - pinionAxis * 0.2f, aB + pinionAxis * 0.2f, activeJointColor, sink, budget);
                 }
                 else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
-                    in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     if(scratch.pathWorldScratch.size() >= 2u)
                         EmitPhysicsDebugWorldLoop(Span<f32x4>(scratch.pathWorldScratch.data(), scratch.pathWorldScratch.size()), ex.pathClosed, activeJointColor, sink, budget);
                     if(ex.pathPoints.size() >= 2u){
@@ -873,7 +873,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 b8 hasSpring = j.enableSpring();
                 b8 hasSlerp = false;
                 if(j.type == JointType::SixDof && j.extraDataIndex < world.m_jointExtraData.size()){
-                    in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     hasSlerp = ex.enableSlerpDrive;
                     for(u32 ax = 0u; ax < 6u; ++ax){
                         if(ex.sixDofAxes[ax].enableMotor)
@@ -943,7 +943,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
     }
 }
 
-void PruneDeadDebugEntityCaches(in World ecsWorld, mut PhysicsDebugDrawScratch scratch){
+void PruneDeadDebugEntityCaches(const World ecsWorld, mut PhysicsDebugDrawScratch scratch){
     PruneDeadEntityMapKeys<EcsEnvFluidSlotCache>(ecsWorld, scratch.fluidSlotCache, scratch.pruneScratch);
     PruneDeadEntityMapKeys<FluidVolume>(ecsWorld, scratch.transformedFluidCache, scratch.pruneScratch);
     PruneDeadEntityMapKeys<EcsEnvForceFieldSlotCache>(ecsWorld, scratch.forceFieldSlotCache, scratch.pruneScratch);
@@ -952,12 +952,12 @@ void PruneDeadDebugEntityCaches(in World ecsWorld, mut PhysicsDebugDrawScratch s
 }
 
 void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
-    in PhysicsWorld physicsWorld,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
-    in EcsScopedEntityNames scopedNames,
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const EcsScopedEntityNames scopedNames,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
@@ -967,7 +967,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
         return;
     {
-        for(in auto row : ecsWorld.view<CharacterControllerComponent>()){
+        for(const auto row : ecsWorld.view<CharacterControllerComponent>()){
             AppendEcsCharacterDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -979,7 +979,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     {
         const VectorSingle suspCol(0.95f, 0.65f, 0.20f, 0.95f);
         const VectorSingle wheelCol(0.35f, 0.85f, 0.98f, 0.95f);
-        for(in auto row : ecsWorld.view<VehicleComponent>()){
+        for(const auto row : ecsWorld.view<VehicleComponent>()){
             AppendEcsVehicleDebugLineItem(Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, suspCol, wheelCol, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -991,7 +991,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     {
         const VectorSingle ragBoneCol(0.98f, 0.80f, 0.25f, 0.95f);
         const VectorSingle ragJointCol(0.98f, 0.40f, 0.25f, 0.95f);
-        for(in auto row : ecsWorld.view<RagdollComponent>()){
+        for(const auto row : ecsWorld.view<RagdollComponent>()){
             AppendEcsRagdollDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scopedNames, ragBoneCol, ragJointCol, ecsWorld, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1002,7 +1002,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
 
     {
         const VectorSingle fluidCol(0.18f, 0.65f, 0.98f, 0.70f);
-        for(in auto row : ecsWorld.view<FluidVolumeComponent>()){
+        for(const auto row : ecsWorld.view<FluidVolumeComponent>()){
             AppendEcsFluidComponentDebugLineItem(Get<0>(row), Get<1>(row), projector, useProjector, fluidCol, ecsWorld, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1013,7 +1013,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
 
     {
         const VectorSingle fieldCol(0.75f, 0.35f, 0.98f, 0.80f);
-        for(in auto row : ecsWorld.view<ForceFieldComponent>()){
+        for(const auto row : ecsWorld.view<ForceFieldComponent>()){
             AppendEcsForceFieldComponentDebugLineItem(Get<0>(row), Get<1>(row), projector, useProjector, fieldCol, ecsWorld, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1024,7 +1024,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
 
     {
         const VectorSingle softCol(0.98f, 0.55f, 0.78f, 0.90f);
-        for(in auto row : ecsWorld.view<SoftBodyComponent>()){
+        for(const auto row : ecsWorld.view<SoftBodyComponent>()){
             AppendEcsSoftBodyDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, softCol, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1035,7 +1035,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
 
     {
         const VectorSingle artCol(0.95f, 0.72f, 0.28f, 0.95f);
-        for(in auto row : ecsWorld.view<ArticulationComponent>()){
+        for(const auto row : ecsWorld.view<ArticulationComponent>()){
             AppendEcsArticulationDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, artCol, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1045,7 +1045,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
         return;
 
     {
-        for(in auto row : ecsWorld.view<FractureComponent>()){
+        for(const auto row : ecsWorld.view<FractureComponent>()){
             AppendEcsFractureDebugLineItem(Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
@@ -1053,7 +1053,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     }
 }
 
-PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(in PhysicsDebugPhaseBudget budget){
+PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(const PhysicsDebugPhaseBudget budget){
     PhysicsDebugDrawStats stats;
     stats.emittedLines = budget.emitted();
     stats.droppedLines = budget.dropped();
@@ -1062,9 +1062,9 @@ PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(in PhysicsDebugPhaseBudget b
 }
 
 PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
-    in PhysicsWorld world,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
     mut TSink sink,
     mut PhysicsDebugDrawScratch scratch
 ){
@@ -1072,15 +1072,15 @@ PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink
     if(!CanEnableDebugRuntime())
         return PhysicsDebugDrawStats();
     PhysicsDebugPhaseBudget budget(options.maxLines);
-    const Optional<in PhysicsSystem> noPhysicsSystem = Optional<in PhysicsSystem>();
+    const Optional<const PhysicsSystem> noPhysicsSystem = Optional<const PhysicsSystem>();
     BuildPhysicsDebugLinesCore(world, options, projector, projector.valid(), false, noPhysicsSystem, scratch, sink, budget);
     return FinalizePhysicsDebugDrawStats(budget);
 }
 
 PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
-    in PhysicsSystem physicsSystem,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
+    const PhysicsSystem physicsSystem,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
     mut World ecsWorld,
     mut TSink sink,
     mut PhysicsDebugDrawScratch scratch
@@ -1090,10 +1090,10 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
         return PhysicsDebugDrawStats();
     PhysicsDebugPhaseBudget budget(options.maxLines);
 
-    in PhysicsWorld physicsWorld = physicsSystem.physicsWorld();
-    Optional<in PhysicsSystem> physicsSystemOpt;
+    const PhysicsWorld physicsWorld = physicsSystem.physicsWorld();
+    Optional<const PhysicsSystem> physicsSystemOpt;
     if(options.useInterpolatedTransforms)
-        physicsSystemOpt = Optional<in PhysicsSystem>(physicsSystem);
+        physicsSystemOpt = Optional<const PhysicsSystem>(physicsSystem);
 
     BuildPhysicsDebugLinesCore(physicsWorld, options, projector, projector.valid(), options.drawSubsystems, physicsSystemOpt, scratch, sink, budget);
     if(options.drawSubsystems){
@@ -1104,7 +1104,7 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
     return FinalizePhysicsDebugDrawStats(budget);
 }
 
-void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector projector, in b8 checkCache){
+void PhysicsSystem::refreshDebugWorldLabels(const PhysicsDebugScreenProjector projector, const b8 checkCache){
     if(!CanEnableDebugRuntime())
         return;
     const u64 fHash = projector.frustumHash();
@@ -1128,7 +1128,7 @@ void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector proje
     this.m_debugDrawScratch.worldLabelsCacheFrustumHash = fHash;
 }
 
-void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
+void PhysicsSystem::updateDebugLabels(const PhysicsDebugScreenProjector projector){
     this.m_debugDrawScratch.projectedLabels.clear();
     if(!this.debugDrawEnabled() || !this.m_debugDrawOptions.drawLabels){
         this.m_debugDrawScratch.worldLabels.clear();
@@ -1146,7 +1146,7 @@ void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
         ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(this.m_debugDrawScratch.worldLabels.data(), this.m_debugDrawScratch.worldLabels.size()), this.m_debugDrawScratch.projectedLabels);
 }
 
-void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj){
+void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, const MatrixSingle viewProj){
     if(!this.debugDrawEnabled())
         return;
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())

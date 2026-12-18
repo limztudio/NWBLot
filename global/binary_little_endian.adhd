@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AppendF32LittleEndian(mut auto a0, in f32 a1);
+extern void AppendF32LittleEndian(mut auto a0, const f32 a1);
 
-extern void AppendU32LittleEndian(mut auto a0, in isize a1);
+extern void AppendU32LittleEndian(mut auto a0, const isize a1);
 
-extern Expected<f32> ReadF32LittleEndian(in auto a0, mut usize a1);
+extern Expected<f32> ReadF32LittleEndian(const auto a0, mut usize a1);
 
-extern Expected<u32> ReadU32LittleEndian(in auto a0, mut usize a1);
+extern Expected<u32> ReadU32LittleEndian(const auto a0, mut usize a1);
 
-extern void WriteF32LittleEndianAt(in f32 a0, in isize a1, mut FixedVector<u8, 8> a2);
+extern void WriteF32LittleEndianAt(const f32 a0, const isize a1, mut FixedVector<u8, 8> a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -19,7 +19,7 @@ class ContextMenuState : NoCopy{
     public u64 m_revision = 1u;
     public Rect m_anchor;
 
-    public b8 open(in Rect anchor){
+    public b8 open(const Rect anchor){
         if(!IsValidUiRect(anchor))
             return false;
         this.m_popup.close();
@@ -54,11 +54,11 @@ class ContextMenuState : NoCopy{
         return this.m_list.cursorKey();
     }
 
-    public in ListState listState()const{
+    public const ListState listState()const{
         return this.m_list;
     }
 
-    public in PopupPlacement placement()const{
+    public const PopupPlacement placement()const{
         return this.m_popup.placement();
     }
 }

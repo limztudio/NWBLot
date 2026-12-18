@@ -9,10 +9,10 @@
 
 
 b8 ValidateSplitSkinSourceCounts(
-    in usize skinCount,
-    in usize skeletonJointCount,
-    in usize bindPoseMatrixCount,
-    in usize inverseBindMatrixCount
+    const usize skinCount,
+    const usize skeletonJointCount,
+    const usize bindPoseMatrixCount,
+    const usize inverseBindMatrixCount
 ){
     if(skinCount == 0u){
         error("Failed to write NWB model: skinned model requires source skin influences");
@@ -33,7 +33,7 @@ b8 ValidateSplitSkinSourceCounts(
     return true;
 }
 
-b8 ValidateSkeletonOutputInputCounts(in usize jointCount, in usize bindPoseCount, in usize inverseBindCount){
+b8 ValidateSkeletonOutputInputCounts(const usize jointCount, const usize bindPoseCount, const usize inverseBindCount){
     if(jointCount != bindPoseCount || inverseBindCount != jointCount){
         error("Failed to write NWB skeleton: joint and matrix counts differ");
         return false;
@@ -45,7 +45,7 @@ b8 ValidateSkeletonOutputInputCounts(in usize jointCount, in usize bindPoseCount
     return true;
 }
 
-Expected<u32> TryComputeSkeletonJointHierarchyDepth(in Span<u32> parentIndices, in usize jointIndex){
+Expected<u32> TryComputeSkeletonJointHierarchyDepth(const Span<u32> parentIndices, const usize jointIndex){
     u32 depth = 0u;
     u32 parentIndex = parentIndices[jointIndex];
     for(usize guard = 0u; parentIndex != s_MeshMissingStreamIndex; ++guard){
@@ -59,7 +59,7 @@ Expected<u32> TryComputeSkeletonJointHierarchyDepth(in Span<u32> parentIndices, 
     return depth;
 }
 
-b8 RemapSkinInfluence(in Span<u16> oldToNewJointIndices, mut MeshSkinInfluence inOutInfluence){
+b8 RemapSkinInfluence(const Span<u16> oldToNewJointIndices, mut MeshSkinInfluence inOutInfluence){
     for(usize slot = 0u; slot < s_SkinInfluenceJointCount; ++slot){
         const u16 oldJointIndex = inOutInfluence.joint[slot];
         if(cast<usize>(oldJointIndex) >= oldToNewJointIndices.size()){
@@ -72,9 +72,9 @@ b8 RemapSkinInfluence(in Span<u16> oldToNewJointIndices, mut MeshSkinInfluence i
 }
 
 b8 TryAccumulateFbxSkinWeight(
-    in f64 value,
-    in u32 clusterIndex,
-    in Span<u16> clusterJoints,
+    const f64 value,
+    const u32 clusterIndex,
+    const Span<u16> clusterJoints,
     mut u32 inOutWrittenInfluenceCount,
     mut f64 inOutWeightSum,
     mut MeshSkinInfluence inOutResult
@@ -97,7 +97,7 @@ b8 TryAccumulateFbxSkinWeight(
     return true;
 }
 
-b8 TryNormalizeFbxSkinInfluenceWeights(in f64 weightSum, in VectorSingle rawWeights, mut VectorSingle outWeights){
+b8 TryNormalizeFbxSkinInfluenceWeights(const f64 weightSum, const VectorSingle rawWeights, mut VectorSingle outWeights){
     if(!IsFinite(VectorDouble(weightSum)) || weightSum <= 0.0){
         error("Failed to build mesh: skinned mesh contains a vertex with no positive skin weights");
         return false;
@@ -107,7 +107,7 @@ b8 TryNormalizeFbxSkinInfluenceWeights(in f64 weightSum, in VectorSingle rawWeig
     return true;
 }
 
-b8 EqualMeshSkinInfluence(in MeshSkinInfluence lhs, in MeshSkinInfluence rhs){
+b8 EqualMeshSkinInfluence(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
     for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i){
         if(lhs.joint[i] != rhs.joint[i] || FbxFloatingHashBits(lhs.weight[i]) != FbxFloatingHashBits(rhs.weight[i]))
             return false;
@@ -115,7 +115,7 @@ b8 EqualMeshSkinInfluence(in MeshSkinInfluence lhs, in MeshSkinInfluence rhs){
     return true;
 }
 
-usize HashMeshSkinInfluence(in MeshSkinInfluence value){
+usize HashMeshSkinInfluence(const MeshSkinInfluence value){
     usize seed = HashValue(value.joint[0u]);
     for(usize i = 1u; i < s_SkinInfluenceJointCount; ++i)
         seed = HashCombineValue(seed, value.joint[i]);
@@ -124,11 +124,11 @@ usize HashMeshSkinInfluence(in MeshSkinInfluence value){
     return seed;
 }
 
-b8 SameEmittedStreamValue(in MeshSkinInfluence lhs, in MeshSkinInfluence rhs){
+b8 SameEmittedStreamValue(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
     return EqualMeshSkinInfluence(lhs, rhs);
 }
 
-b8 LessEmittedStreamValue(in MeshSkinInfluence lhs, in MeshSkinInfluence rhs){
+b8 LessEmittedStreamValue(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
     for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i){
         if(lhs.joint[i] != rhs.joint[i])
             return lhs.joint[i] < rhs.joint[i];
@@ -142,7 +142,7 @@ b8 LessEmittedStreamValue(in MeshSkinInfluence lhs, in MeshSkinInfluence rhs){
     return false;
 }
 
-b8 ValidateFbxNewSkeletonJointCapacity(in usize jointCount){
+b8 ValidateFbxNewSkeletonJointCapacity(const usize jointCount){
     if(jointCount >= s_MaxSkeletonJointCount){
         error("Failed to build mesh: skeleton has more than {} joints", s_MaxSkeletonJointCount);
         return false;
@@ -150,14 +150,14 @@ b8 ValidateFbxNewSkeletonJointCapacity(in usize jointCount){
     return true;
 }
 
-usize AccumulateFbxJointCapacity(in usize currentCount, in usize clusterCount){
+usize AccumulateFbxJointCapacity(const usize currentCount, const usize clusterCount){
     const usize remaining = s_MaxSkeletonJointCount - currentCount;
     if(clusterCount < remaining)
         return currentCount + clusterCount;
     return currentCount + remaining;
 }
 
-Expected<usize> ValidateFbxSkinClusterCount(in usize clusterCount, in usize currentJointCount){
+Expected<usize> ValidateFbxSkinClusterCount(const usize clusterCount, const usize currentJointCount){
     if(clusterCount == 0u){
         error("Failed to build mesh: skin deformer contains no clusters");
         return MakeUnexpected(Failure());
@@ -173,7 +173,7 @@ Expected<usize> ValidateFbxSkinClusterCount(in usize clusterCount, in usize curr
     return currentJointCount + clusterCount;
 }
 
-b8 ValidateFbxSkinLogicalVertex(in u32 logicalVertex, in usize vertexCount){
+b8 ValidateFbxSkinLogicalVertex(const u32 logicalVertex, const usize vertexCount){
     if(cast<usize>(logicalVertex) >= vertexCount){
         error("Failed to build mesh: skin deformer does not contain weights for every logical vertex");
         return false;
@@ -181,7 +181,7 @@ b8 ValidateFbxSkinLogicalVertex(in u32 logicalVertex, in usize vertexCount){
     return true;
 }
 
-b8 ValidateFbxSkinVertexWeightRange(in u32 weightBegin, in u32 numWeights, in usize totalWeights){
+b8 ValidateFbxSkinVertexWeightRange(const u32 weightBegin, const u32 numWeights, const usize totalWeights){
     if(cast<usize>(weightBegin) <= totalWeights && cast<usize>(numWeights) <= totalWeights - cast<usize>(weightBegin))
         return true;
 
@@ -190,12 +190,12 @@ b8 ValidateFbxSkinVertexWeightRange(in u32 weightBegin, in u32 numWeights, in us
 }
 
 b8 IsBeforeFbxSkeletonJointSortKey(
-    in u32 lhsDepth,
-    in u32 rhsDepth,
-    in StringView lhsName,
-    in StringView rhsName,
-    in usize lhsIndex,
-    in usize rhsIndex
+    const u32 lhsDepth,
+    const u32 rhsDepth,
+    const StringView lhsName,
+    const StringView rhsName,
+    const usize lhsIndex,
+    const usize rhsIndex
 ){
     if(lhsDepth != rhsDepth)
         return lhsDepth < rhsDepth;

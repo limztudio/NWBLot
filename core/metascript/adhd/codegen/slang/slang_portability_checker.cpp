@@ -213,13 +213,13 @@ namespace __hidden_adhd_slang_portability_checker{
         if(cur->kind == ExprKind::Identifier){
             if(cur->resolvedLocalDecl){
                 if(cur->resolvedLocalDecl->kind == StmtKind::ForRange)
-                    return cur->resolvedLocalDecl->rangeMode == ParamPassingMode::In;
+                    return cur->resolvedLocalDecl->rangeMode == ParamPassingMode::Const;
                 return cur->resolvedLocalDecl->isConst;
             }
             if(activeMethod){
                 for(const ParamDecl& p : activeMethod->params){
                     if(p.name == cur->text)
-                        return p.mode == ParamPassingMode::In;
+                        return p.mode == ParamPassingMode::Const;
                 }
             }
             return false;
@@ -834,7 +834,7 @@ b8 SlangPortabilityChecker::checkCallable(
             const TypeRef* pUnwFunc = m_symbols.unwrapTypeAlias(param.type);
             if(pUnwFunc && pUnwFunc->isFuncType){
                 if(isEntryMethod || param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out){
-                    ReportAdhdDiagnostic(m_arena, errors, param.span, "'Func<...>' in Slang output is only supported as an 'in' parameter on non-entrypoint helper functions");
+                    ReportAdhdDiagnostic(m_arena, errors, param.span, "'Func<...>' in Slang output is only supported as a 'const' parameter on non-entrypoint helper functions");
                     ok = false;
                 }
                 if(pUnwFunc->funcReturnType && !checkTypeRef(errors, *pUnwFunc->funcReturnType, outerTemplateParams, method.templateParams))
@@ -997,7 +997,8 @@ b8 SlangPortabilityChecker::checkStmt(
             else if(!checkTypeRef(errors, *stmt.inferredAutoType, outerTemplateParams, innerTemplateParams))
                 ok = false;
         }
-        if(stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None){
+        const ParamPassingMode::Enum localRefMode = stmt.varType ? m_symbols.resolveRefMode(stmt.varType) : ParamPassingMode::None;
+        if(localRefMode == ParamPassingMode::Mut || (localRefMode == ParamPassingMode::Const && stmt.isExplicitBorrow)){
             ReportAdhdDiagnostic(m_arena, errors, stmt.span, "local reference variables are not portable to Slang output");
             ok = false;
         }

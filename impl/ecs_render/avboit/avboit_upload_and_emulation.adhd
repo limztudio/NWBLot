@@ -12,15 +12,15 @@
 
 
 class AvboitComputeEmulationOutputPolicy{
-    public b8 isAnyComputeEmulationPlanCaptured(in b8 regularCaptured, in b8 csgCaptured)const{
+    public b8 isAnyComputeEmulationPlanCaptured(const b8 regularCaptured, const b8 csgCaptured)const{
         return regularCaptured || csgCaptured;
     }
 
-    public b8 canProceedWithGeometryReuse(in b8 generatedGeometryReused, in b8 computeEmulationOutputStatesGraphOwned)const{
+    public b8 canProceedWithGeometryReuse(const b8 generatedGeometryReused, const b8 computeEmulationOutputStatesGraphOwned)const{
         return !generatedGeometryReused || computeEmulationOutputStatesGraphOwned;
     }
 
-    public b8 isCsgComputeEmulationRecordReady(in b8 csgFrameBuffersUploaded, in b8 csgHasWork, in b8 csgResourcesFrameReady)const{
+    public b8 isCsgComputeEmulationRecordReady(const b8 csgFrameBuffersUploaded, const b8 csgHasWork, const b8 csgResourcesFrameReady)const{
         return csgFrameBuffersUploaded && csgHasWork && csgResourcesFrameReady;
     }
 }
@@ -29,19 +29,19 @@ class AvboitComputeEmulationOutputPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanCaptureRegularAvboitComputeEmulation(in b8 csgComputeDrawsEmpty, in b8 geometryOwned, in b8 sampledTexturesCollected){
+b8 CanCaptureRegularAvboitComputeEmulation(const b8 csgComputeDrawsEmpty, const b8 geometryOwned, const b8 sampledTexturesCollected){
     return csgComputeDrawsEmpty && geometryOwned && sampledTexturesCollected;
 }
 
-b8 CanCaptureCsgAvboitComputeEmulation(in b8 regularComputeDrawsEmpty, in b8 csgStreamsUploaded, in b8 intervalOutputsGraphOwned, in b8 geometryOwned, in b8 sampledTexturesCollected){
+b8 CanCaptureCsgAvboitComputeEmulation(const b8 regularComputeDrawsEmpty, const b8 csgStreamsUploaded, const b8 intervalOutputsGraphOwned, const b8 geometryOwned, const b8 sampledTexturesCollected){
     return regularComputeDrawsEmpty && csgStreamsUploaded && intervalOutputsGraphOwned && geometryOwned && sampledTexturesCollected;
 }
 
-b8 CanCaptureSharedAvboitComputeEmulation(in b8 regularCaptured, in b8 regularMeshDrawsEmpty, in b8 regularIndexedDrawsEmpty, in b8 csgDrawsEmpty, in b8 geometryOwned, in b8 sampledTexturesCollected){
+b8 CanCaptureSharedAvboitComputeEmulation(const b8 regularCaptured, const b8 regularMeshDrawsEmpty, const b8 regularIndexedDrawsEmpty, const b8 csgDrawsEmpty, const b8 geometryOwned, const b8 sampledTexturesCollected){
     return !regularCaptured && regularMeshDrawsEmpty && regularIndexedDrawsEmpty && csgDrawsEmpty && geometryOwned && sampledTexturesCollected;
 }
 
-b8 IsAvboitComputeEmulationFrameReady(in b8 planMatches, in b8 materialDrawBuffersUploaded, in b8 frameBindingsReady){
+b8 IsAvboitComputeEmulationFrameReady(const b8 planMatches, const b8 materialDrawBuffersUploaded, const b8 frameBindingsReady){
     return planMatches && materialDrawBuffersUploaded && frameBindingsReady;
 }
 
@@ -50,9 +50,9 @@ b8 IsAvboitComputeEmulationFrameReady(in b8 planMatches, in b8 materialDrawBuffe
 
 
 Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
-    in FrameGraphAvboitStageInputs inputs,
-    in FramebufferHandle framebuffer,
-    in MaterialPipelinePass pass,
+    const FrameGraphAvboitStageInputs inputs,
+    const FramebufferHandle framebuffer,
+    const MaterialPipelinePass pass,
     mut RendererMaterialSystem materials,
     mut MaterialPassDrawItemPartitions drawItems,
     mut InstanceGpuDataVector instanceData,
@@ -68,7 +68,7 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
         true,
         inputs.csgFrameState,
         RendererResourceLookupMode::PreparedOnly,
-        Optional<in NwbMeshViewBuffer>(inputs.meshViewState),
+        Optional<const NwbMeshViewBuffer>(inputs.meshViewState),
         drawItems,
         instanceData,
         csgFrameData,
@@ -103,13 +103,13 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
 }
 
 Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::declare(
-    in FrameGraphAvboitStageInputs inputs,
-    in FramebufferHandle framebuffer,
-    in MaterialPipelinePass pass,
-    in AvboitGeometryPhase phase,
-    in GpuTaskId uploadTask,
-    in b8 intervalOutputsGraphOwned,
-    in b8 hasTransparentRenderers,
+    const FrameGraphAvboitStageInputs inputs,
+    const FramebufferHandle framebuffer,
+    const MaterialPipelinePass pass,
+    const AvboitGeometryPhase phase,
+    const GpuTaskId uploadTask,
+    const b8 intervalOutputsGraphOwned,
+    const b8 hasTransparentRenderers,
     mut AvboitRasterPassTaskPayload rasterPayload,
     mut AvboitComputeEmulationTaskPayload computeEmulationPayload,
     mut AvboitGeneratedGeometryReuse generatedGeometry,
@@ -195,7 +195,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
         (result.regularComputeEmulationPlanCaptured && !result.reusedGeometryProducer.valid())
         || result.csgComputeEmulationPlanCaptured
         || result.sharedComputeEmulationPlanCaptured;
-    in FramebufferInfoEx fbInfo = framebuffer.deref().getFramebufferInfo();
+    const FramebufferInfoEx fbInfo = framebuffer.deref().getFramebufferInfo();
     u32 csgFbWidth = fbInfo.width;
     u32 csgFbHeight = fbInfo.height;
     if(pass == MaterialPipelinePass::AvboitOccupancy){
@@ -239,7 +239,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AvboitGeometryPreparationResult> PrepareAvboitMaterialGeometry(mut GpuTaskGraph graph, mut RendererMaterialSystem materialSystem, in AvboitGeometryPreparationInputs inputs){
+Expected<AvboitGeometryPreparationResult> PrepareAvboitMaterialGeometry(mut GpuTaskGraph graph, mut RendererMaterialSystem materialSystem, const AvboitGeometryPreparationInputs inputs){
     AvboitGeometryPreparationResult result;
     if(inputs.drawItemSets.empty())
         return MakeUnexpected(Failure());
@@ -267,7 +267,7 @@ Expected<AvboitGeometryPreparationResult> PrepareAvboitMaterialGeometry(mut GpuT
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name ResolveAvboitPhysicsTransformPatchPrefix(in AvboitGeometryPhase phase){
+Name ResolveAvboitPhysicsTransformPatchPrefix(const AvboitGeometryPhase phase){
     switch(phase){
     case AvboitGeometryPhase::Accumulation:
         return Name("render.avboit.accumulation.physics_patch");
@@ -278,13 +278,13 @@ Name ResolveAvboitPhysicsTransformPatchPrefix(in AvboitGeometryPhase phase){
 }
 
 Expected<b8> DeclareAvboitMaterialUploads(
-    in FrameGraphAvboitStageInputs inputs,
-    in AvboitGeometryPhase phase,
-    in Span<NwbMeshInstanceData> instanceData,
-    in Span<u8> materialTypedBytes,
-    in CsgFrameGpuDataView csgFrameData,
-    in b8 uploadMaterialStreams,
-    in b8 uploadCsgStreams,
+    const FrameGraphAvboitStageInputs inputs,
+    const AvboitGeometryPhase phase,
+    const Span<NwbMeshInstanceData> instanceData,
+    const Span<u8> materialTypedBytes,
+    const CsgFrameGpuDataView csgFrameData,
+    const b8 uploadMaterialStreams,
+    const b8 uploadCsgStreams,
     mut GpuTaskGraph graph,
     mut RendererCsgSystem csgSystem,
     mut GpuTaskId inOutUploadTask
@@ -375,13 +375,13 @@ Expected<b8> DeclareAvboitMaterialUploads(
 
 
 void CaptureAvboitEmulationPlans(
-    in MaterialPassDrawItemPartitionsView drawItems,
-    in CsgFrameGpuDataView frame,
-    in b8 geometryOwned,
-    in b8 sampledTexturesCollected,
-    in b8 intervalOutputsGraphOwned,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
+    const MaterialPassDrawItemPartitionsView drawItems,
+    const CsgFrameGpuDataView frame,
+    const b8 geometryOwned,
+    const b8 sampledTexturesCollected,
+    const b8 intervalOutputsGraphOwned,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
     mut AliasFreeComputeEmulationGraphPlan plan,
     mut OpaqueCsgIntervalSampleComputeEmulationGraphPlan csgPlan,
     mut FrameGraphAvboitMaterialUploadResult result
@@ -416,9 +416,9 @@ void CaptureAvboitEmulationPlans(
 
 
 b8 PrepareAvboitEmulationOutputs(
-    in FrameGraphAvboitMaterialUploadResult upload,
-    in AvboitRasterRecordPhaseDesc phaseDesc,
-    in AvboitComputeEmulationTaskPayload computeEmulationPayload,
+    const FrameGraphAvboitMaterialUploadResult upload,
+    const AvboitRasterRecordPhaseDesc phaseDesc,
+    const AvboitComputeEmulationTaskPayload computeEmulationPayload,
     mut GpuTaskGraph graph,
     mut AvboitRasterPassTaskPayload rasterPayload,
     mut Optional<GpuTimingMeasure> computeEmulationTiming,
@@ -520,17 +520,17 @@ b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands)const{
 }
 
 b8 AvboitSharedComputeEmulation::record(
-    in DeferredFrameTargets targets,
-    in MaterialPipelinePass pass,
-    in MeshFrameBindingSnapshot frameBindings,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 materialDrawBuffersUploaded,
-    in RegularSharedComputeEmulationGraphPlan plan,
-    in usize drawIndex,
-    in b8 beginTiming,
-    in b8 finishTiming,
-    in SharedComputeEmulationPhase phase,
+    const DeferredFrameTargets targets,
+    const MaterialPipelinePass pass,
+    const MeshFrameBindingSnapshot frameBindings,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 materialDrawBuffersUploaded,
+    const RegularSharedComputeEmulationGraphPlan plan,
+    const usize drawIndex,
+    const b8 beginTiming,
+    const b8 finishTiming,
+    const SharedComputeEmulationPhase phase,
     mut GraphicsRuntime graphics,
     mut RendererMaterialSystem materialSystem,
     mut Optional<GpuTimingMeasure> timing,

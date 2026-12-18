@@ -31,23 +31,23 @@ class RadioChoiceVisualFlags{
 }
 
 class RadioGroupPopupLoan{
-    public in PopupState state;
+    public const PopupState state;
     public PopupToken token;
 
-    public RadioGroupPopupLoan(in PopupState state, in PopupToken token){
+    public RadioGroupPopupLoan(const PopupState state, const PopupToken token){
         this.state = state;
         this.token = token;
     }
 }
 
 class RadioGroupPopupGuard : IRadioGroupReconcileGuard{
-    private in Context m_context;
+    private const Context m_context;
     private Array<Optional<RadioGroupPopupLoan>, s_InputMaxPopups> m_popups;
     private usize m_count = 0u;
 
-    public RadioGroupPopupGuard(in Context context){ this.m_context = context; }
+    public RadioGroupPopupGuard(const Context context){ this.m_context = context; }
 
-    public b8 add(in PopupState state, in PopupToken token){
+    public b8 add(const PopupState state, const PopupToken token){
         if(this.m_count == s_InputMaxPopups)
             return false;
         this.m_popups[this.m_count] = RadioGroupPopupLoan(state, token);
@@ -59,7 +59,7 @@ class RadioGroupPopupGuard : IRadioGroupReconcileGuard{
         if(this.m_context.failed())
             return false;
         for(usize index = 0u; index < this.m_count; ++index){
-            in RadioGroupPopupLoan loan = this.m_popups[index].value();
+            const RadioGroupPopupLoan loan = this.m_popups[index].value();
             if(!IsPopupLoanCurrent(loan.state.isOpen(), loan.state.instanceGeneration(), loan.state.openGeneration(), loan.token))
                 return false;
         }
@@ -71,22 +71,22 @@ class RadioGroupPopupGuard : IRadioGroupReconcileGuard{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsPopupLoanCurrent(in b8 isOpen, in u64 stateInstanceGeneration, in u64 stateOpenGeneration, in PopupToken token){
+b8 IsPopupLoanCurrent(const b8 isOpen, const u64 stateInstanceGeneration, const u64 stateOpenGeneration, const PopupToken token){
     return isOpen && stateInstanceGeneration == token.instanceGeneration && stateOpenGeneration == token.openGeneration;
 }
 
 RadioChoiceVisualFlags BuildRadioChoiceVisualFlags(
-    in b8 groupEnabled,
-    in b8 rowEnabled,
-    in u64 selectedKey,
-    in u64 cursorKey,
-    in u64 rowKey,
-    in WidgetId hoverId,
-    in WidgetId partId,
-    in b8 partPressed,
-    in b8 groupPressed,
-    in WidgetId focusId,
-    in WidgetId groupId
+    const b8 groupEnabled,
+    const b8 rowEnabled,
+    const u64 selectedKey,
+    const u64 cursorKey,
+    const u64 rowKey,
+    const WidgetId hoverId,
+    const WidgetId partId,
+    const b8 partPressed,
+    const b8 groupPressed,
+    const WidgetId focusId,
+    const WidgetId groupId
 ){
     RadioChoiceVisualFlags flags;
     flags.enabled = groupEnabled && rowEnabled;
@@ -97,7 +97,7 @@ RadioChoiceVisualFlags BuildRadioChoiceVisualFlags(
     return flags;
 }
 
-b8 ResolveSliderThumbPressedState(in b8 interactive, in b8 primaryDown, in WidgetId captureId, in WidgetId trackId, in WidgetId thumbId){
+b8 ResolveSliderThumbPressedState(const b8 interactive, const b8 primaryDown, const WidgetId captureId, const WidgetId trackId, const WidgetId thumbId){
     return interactive && primaryDown && (captureId == trackId || captureId == thumbId);
 }
 
@@ -107,7 +107,7 @@ PopupOptions BuildCompoundPopupReservationOptions(){
     return options;
 }
 
-b8 Builder::beginPopup(in StringView stableKey, in PopupOptions options, mut PopupState state){
+b8 Builder::beginPopup(const StringView stableKey, const PopupOptions options, mut PopupState state){
     const b8 nested = this.m_scope.value().m_popupState.has_value() && this.m_scope.value().m_panelActive;
     if(this.declarationBlocked() || (!this.balanced() && !nested) || !this.m_skin.has_value() || this.m_context.failed()){
         this.m_context.fail();
@@ -227,7 +227,7 @@ b8 Builder::endPopup(){
 b8 Builder::synchronizePopup(){
     auto ancestor = this.m_scope;
     while(ancestor.has_value()){
-        in BuilderScopeFrame frame = ancestor.value();
+        const BuilderScopeFrame frame = ancestor.value();
         if(frame.m_popupState.has_value() && !this.popupFrameVisible(frame)){
             this.m_context.input().closePopup(frame.m_popupToken);
             return false;
@@ -314,7 +314,7 @@ void Builder::releasePopupFamily(){
     this.m_scope = Optional<mut BuilderScopeFrame>(this.m_scopeFrame);
 }
 
-b8 Builder::reserveCompoundPopup(in WidgetState widget, in PopupToken token){
+b8 Builder::reserveCompoundPopup(const WidgetState widget, const PopupToken token){
     const PopupOptions options = BuildCompoundPopupReservationOptions();
     const auto placement = PlacePopup(options, this.m_paint.displayMetrics());
     if(!placement.has_value())
@@ -329,7 +329,7 @@ b8 Builder::paintPopup(){
     if(!panel.has_value() || !background.has_value())
         return false;
     if(this.m_scope.value().m_popupOptions.modal){
-        in Color color = this.m_scope.value().m_popupPaintStyle.backdrop;
+        const Color color = this.m_scope.value().m_popupPaintStyle.backdrop;
         if(!IsValidPaintColor(color))
             return false;
         this.m_paint.fillRect(this.m_scope.value().m_popupPlacement.viewport, color);
@@ -363,7 +363,7 @@ b8 Builder::paintPopup(){
     return itemsOk;
 }
 
-RadioGroupResult Builder::radioGroup(in StringView stableKey, in borrow IListDataSource source, in RadioGroupOptions options, mut RadioGroupState state){
+RadioGroupResult Builder::radioGroup(const StringView stableKey, const borrow IListDataSource source, const RadioGroupOptions options, mut RadioGroupState state){
     RadioGroupResult result;
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value()){
         this.m_context.fail();
@@ -392,7 +392,7 @@ RadioGroupResult Builder::radioGroup(in StringView stableKey, in borrow IListDat
     RadioGroupPopupGuard guard(this.m_context);
     auto ancestor = this.m_scope;
     while(ancestor.has_value()){
-        in BuilderScopeFrame scope = ancestor.value();
+        const BuilderScopeFrame scope = ancestor.value();
         if(scope.m_popupState.has_value() && !guard.add(scope.m_popupState.value(), scope.m_popupToken)){
             this.m_context.fail();
             return result;
@@ -457,7 +457,7 @@ RadioGroupResult Builder::radioGroup(in StringView stableKey, in borrow IListDat
     return result;
 }
 
-b8 Builder::radioGroupMatches(in RadioGroupFrame frame)const{
+b8 Builder::radioGroupMatches(const RadioGroupFrame frame)const{
     for(u32 pass = 0u; pass < s_RadioGroupStampFencePassCount; ++pass){
         if(
             !this.radioGroupStateMatches(frame)
@@ -500,7 +500,7 @@ b8 Builder::prepareRadioGroup(mut RadioGroupFrame frame){
     return this.radioGroupMatches(frame);
 }
 
-b8 Builder::paintRadioGroup(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintRadioGroup(const BuilderItem item, const LayoutBox box){
     if(item.radioGroup >= this.m_scope.value().m_radioGroups.size())
         return false;
     mut RadioGroupFrame frame = this.m_scope.value().m_radioGroups[item.radioGroup];
@@ -530,15 +530,15 @@ b8 Builder::paintRadioGroup(in BuilderItem item, in LayoutBox box){
     if(!choices.has_value())
         return false;
     ControlVisualPainter painter;
-    Optional<in UiSkinRegion> mark;
+    Optional<const UiSkinRegion> mark;
     if(placement.value().count != 0u)
         mark = this.region(frame.m_style.mark, frame.m_style.markFallback);
     for(u32 index = 0u; index < placement.value().count; ++index){
-        in RadioGroupChoicePlacement row = placement.value().rows[index];
+        const RadioGroupChoicePlacement row = placement.value().rows[index];
         const auto part = TryMakeWidgetPartId(choices.value(), row.key);
         if(!part.has_value())
             return false;
-        in InputRouter input = this.m_context.input();
+        const InputRouter input = this.m_context.input();
         const RadioChoiceVisualFlags visualFlags = BuildRadioChoiceVisualFlags(
             frame.m_options.enabled,
             row.enabled,
@@ -596,7 +596,7 @@ b8 Builder::paintRadioGroup(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::slider(in StringView stableKey, in SliderOptions options, mut SliderState state){
+b8 Builder::slider(const StringView stableKey, const SliderOptions options, mut SliderState state){
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value()){
         this.m_context.fail();
         return false;
@@ -662,8 +662,8 @@ b8 Builder::prepareSlider(mut SliderFrame frame){
     return this.sliderMatches(frame);
 }
 
-void Builder::publishSliderResults(in b8 valid){
-    in InputRouter input = this.m_context.input();
+void Builder::publishSliderResults(const b8 valid){
+    const InputRouter input = this.m_context.input();
     for(mut auto frame : this.m_scope.value().m_sliders){
         SliderResult result;
         if(valid && frame.m_result.valid && this.sliderMatches(frame)){
@@ -686,7 +686,7 @@ void Builder::publishSliderResults(in b8 valid){
     }
 }
 
-b8 Builder::paintSlider(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintSlider(const BuilderItem item, const LayoutBox box){
     if(item.slider >= this.m_scope.value().m_sliders.size())
         return false;
     mut SliderFrame frame = this.m_scope.value().m_sliders[item.slider];

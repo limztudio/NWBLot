@@ -46,11 +46,11 @@ class ShadowTraceBufferIndex : NoCopy{
     private Optional<HashMap<usize, ShadowTraceBufferRecord>> m_map;
     private usize m_capacity;
 
-    public ShadowTraceBufferIndex(in usize capacity){
+    public ShadowTraceBufferIndex(const usize capacity){
         this.m_capacity = capacity;
     }
 
-    public void add(in usize key, in u32 member, in usize meshIndex){
+    public void add(const usize key, const u32 member, const usize meshIndex){
         if(this.m_map.has_value()){
             ShadowTraceBufferRecord initial;
             initial.firstMesh[member] = meshIndex;
@@ -76,14 +76,14 @@ class ShadowTraceBufferIndex : NoCopy{
         }
         this.m_map = Optional<HashMap<usize, ShadowTraceBufferRecord>>(HashMap<usize, ShadowTraceBufferRecord>());
         this.m_map.value().reserve(this.m_capacity);
-        for(in ShadowTraceIndexEntry entry : this.m_entries){
+        for(const ShadowTraceIndexEntry entry : this.m_entries){
             if(!this.m_map.value().try_emplace(entry.key, entry.record).second)
                 TerminateInvariant();
         }
         this.m_map.value().try_emplace(key, next.record);
     }
 
-    public b8 markAccepted(in usize key){
+    public b8 markAccepted(const usize key){
         if(this.m_map.has_value()){
             const auto found = this.m_map.value().find(key);
             if(found == this.m_map.value().end())
@@ -101,10 +101,10 @@ class ShadowTraceBufferIndex : NoCopy{
     }
 
     public b8 appendBuffer(
-        in BufferHandle buffer,
-        in MeshRayTracingResourceSnapshot mesh,
-        in StringView suffix,
-        in PreparedShadowTraceGeometryRole role,
+        const BufferHandle buffer,
+        const MeshRayTracingResourceSnapshot mesh,
+        const StringView suffix,
+        const PreparedShadowTraceGeometryRole role,
         mut PreparedShadowTraceGeometryBufferVector prepared
     ){
         if(!buffer.valid())
@@ -124,19 +124,19 @@ class ShadowTraceBufferIndex : NoCopy{
     }
 
     public b8 appendSelectedBuffer(
-        in usize key,
-        in Span<MeshRayTracingResourceSnapshot> meshes,
-        in u32 member,
-        in StringView suffix,
-        in PreparedShadowTraceGeometryRole role,
+        const usize key,
+        const Span<MeshRayTracingResourceSnapshot> meshes,
+        const u32 member,
+        const StringView suffix,
+        const PreparedShadowTraceGeometryRole role,
         mut PreparedShadowTraceGeometryBufferVector prepared
     ){
         if(this.m_map.has_value()){
             const auto found = this.m_map.value().find(key);
             if(found == this.m_map.value().end() || found.value().firstMesh[member] == s_ShadowTraceMissingIndex)
                 return false;
-            in MeshRayTracingResourceSnapshot mesh = meshes[found.value().firstMesh[member]];
-            in BufferHandle memberBuffer = ShadowTraceMember(mesh, member);
+            const MeshRayTracingResourceSnapshot mesh = meshes[found.value().firstMesh[member]];
+            const BufferHandle memberBuffer = ShadowTraceMember(mesh, member);
             if(!memberBuffer.valid())
                 return false;
             return AppendShadowTraceBufferRecord(memberBuffer, mesh, suffix, role, found.value(), prepared);
@@ -145,8 +145,8 @@ class ShadowTraceBufferIndex : NoCopy{
             if(this.m_entries[i].key == key){
                 if(this.m_entries[i].record.firstMesh[member] == s_ShadowTraceMissingIndex)
                     return false;
-                in MeshRayTracingResourceSnapshot mesh = meshes[this.m_entries[i].record.firstMesh[member]];
-                in BufferHandle memberBuffer = ShadowTraceMember(mesh, member);
+                const MeshRayTracingResourceSnapshot mesh = meshes[this.m_entries[i].record.firstMesh[member]];
+                const BufferHandle memberBuffer = ShadowTraceMember(mesh, member);
                 if(!memberBuffer.valid())
                     return false;
                 return AppendShadowTraceBufferRecord(memberBuffer, mesh, suffix, role, this.m_entries[i].record, prepared);
@@ -160,21 +160,21 @@ class ShadowTraceBufferIndex : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldAppendPendingBlasBuildInputs(in b8 runtimeMesh, in b8 blasBuildPending){
+b8 ShouldAppendPendingBlasBuildInputs(const b8 runtimeMesh, const b8 blasBuildPending){
     return runtimeMesh || blasBuildPending;
 }
 
-b8 ShouldAppendPendingSwBvhBuildInputs(in b8 runtimeMesh, in b8 swBvhBuildPending){
+b8 ShouldAppendPendingSwBvhBuildInputs(const b8 runtimeMesh, const b8 swBvhBuildPending){
     return runtimeMesh || swBvhBuildPending;
 }
 
-Expected<usize> TryComputeShadowTraceBucketCapacity(in usize meshCount){
+Expected<usize> TryComputeShadowTraceBucketCapacity(const usize meshCount){
     if(meshCount > usize.max / s_ShadowTraceBucketsPerMesh)
         return MakeUnexpected(Failure());
     return meshCount * s_ShadowTraceBucketsPerMesh;
 }
 
-Expected<usize> TryComputeAcceptedShadowTraceBufferCapacity(in usize acceptedCount, in usize preparedCount, in usize maxCapacity){
+Expected<usize> TryComputeAcceptedShadowTraceBufferCapacity(const usize acceptedCount, const usize preparedCount, const usize maxCapacity){
     if(acceptedCount > usize.max - preparedCount)
         return MakeUnexpected(Failure());
     const usize total = acceptedCount + preparedCount;
@@ -183,7 +183,7 @@ Expected<usize> TryComputeAcceptedShadowTraceBufferCapacity(in usize acceptedCou
     return total;
 }
 
-in BufferHandle ShadowTraceMember(in MeshRayTracingResourceSnapshot mesh, in u32 member){
+const BufferHandle ShadowTraceMember(const MeshRayTracingResourceSnapshot mesh, const u32 member){
     switch(member){
     case s_ShadowTracePositionMember: return mesh.positionBuffer;
     case s_ShadowTraceIndexMember: return mesh.triangleIndexBuffer;
@@ -193,10 +193,10 @@ in BufferHandle ShadowTraceMember(in MeshRayTracingResourceSnapshot mesh, in u32
 }
 
 b8 AppendShadowTraceBufferRecord(
-    in BufferHandle buffer,
-    in MeshRayTracingResourceSnapshot mesh,
-    in StringView suffix,
-    in PreparedShadowTraceGeometryRole role,
+    const BufferHandle buffer,
+    const MeshRayTracingResourceSnapshot mesh,
+    const StringView suffix,
+    const PreparedShadowTraceGeometryRole role,
     mut ShadowTraceBufferRecord record,
     mut PreparedShadowTraceGeometryBufferVector prepared
 ){
@@ -221,10 +221,10 @@ b8 AppendShadowTraceBufferRecord(
 }
 
 b8 AppendShadowTraceBuffer(
-    in BufferHandle buffer,
-    in MeshRayTracingResourceSnapshot mesh,
-    in StringView suffix,
-    in PreparedShadowTraceGeometryRole role,
+    const BufferHandle buffer,
+    const MeshRayTracingResourceSnapshot mesh,
+    const StringView suffix,
+    const PreparedShadowTraceGeometryRole role,
     mut ShadowTraceBufferIndex index,
     mut PreparedShadowTraceGeometryBufferVector prepared
 ){
@@ -232,11 +232,11 @@ b8 AppendShadowTraceBuffer(
 }
 
 b8 AppendSelectedShadowTraceBuffers(
-    in Span<mut Buffer> selected,
-    in Span<MeshRayTracingResourceSnapshot> meshes,
-    in u32 member,
-    in StringView suffix,
-    in PreparedShadowTraceGeometryRole role,
+    const Span<mut Buffer> selected,
+    const Span<MeshRayTracingResourceSnapshot> meshes,
+    const u32 member,
+    const StringView suffix,
+    const PreparedShadowTraceGeometryRole role,
     mut ShadowTraceBufferIndex index,
     mut PreparedShadowTraceGeometryBufferVector prepared
 ){
@@ -249,8 +249,8 @@ b8 AppendSelectedShadowTraceBuffers(
 }
 
 b8 FreezePreparedShadowTraceGeometryBuffers(
-    in Span<MeshRayTracingResourceSnapshot> meshes,
-    in ShadowTraceGeometrySelection selection,
+    const Span<MeshRayTracingResourceSnapshot> meshes,
+    const ShadowTraceGeometrySelection selection,
     mut Vector<BufferHandle> accepted,
     mut PreparedShadowTraceGeometryBufferVector prepared
 ){
@@ -290,7 +290,7 @@ b8 FreezePreparedShadowTraceGeometryBuffers(
             && AppendSelectedShadowTraceBuffers(selection.hardwareAttributes, meshes, s_ShadowTraceAttributeMember, s_ShadowTraceHardwareAttributeIdentitySuffix, PreparedShadowTraceGeometryRole::HardwareAttribute, index, prepared)
         ;
         for(usize i = 0u; collected && i < meshes.size(); ++i){
-            in MeshRayTracingResourceSnapshot mesh = meshes[i];
+            const MeshRayTracingResourceSnapshot mesh = meshes[i];
             if(!ShouldAppendPendingBlasBuildInputs(mesh.runtimeMesh, mesh.blasBuildPending))
                 continue;
             collected =
@@ -307,7 +307,7 @@ b8 FreezePreparedShadowTraceGeometryBuffers(
             && AppendSelectedShadowTraceBuffers(selection.softwareAttributes, meshes, s_ShadowTraceAttributeMember, s_ShadowTraceSoftwareAttributeIdentitySuffix, PreparedShadowTraceGeometryRole::SoftwareAttribute, index, prepared)
         ;
         for(usize i = 0u; collected && i < meshes.size(); ++i){
-            in MeshRayTracingResourceSnapshot mesh = meshes[i];
+            const MeshRayTracingResourceSnapshot mesh = meshes[i];
             if(!ShouldAppendPendingSwBvhBuildInputs(mesh.runtimeMesh, mesh.swBvhBuildPending))
                 continue;
             collected =

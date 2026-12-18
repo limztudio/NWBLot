@@ -18,9 +18,9 @@ class GbufferGraphTask{
     public mut RendererMaterialSystem materialSystem;
     public mut RendererCsgSystem csgSystem;
     public mut DeferredFrameTargets targets;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
+    public const GraphicsPrefixTimingTicket timingTicket;
+    public const b8 meshViewSetupReady;
+    public const b8 sceneShadingSetupReady;
     public MeshFrameBindingSnapshot frameBindings;
     public CsgGraphResourceSnapshot csgResources;
     public OpaqueMaterialPassGraphSnapshot opaqueDrawSnapshot;
@@ -37,9 +37,9 @@ class GbufferGraphTask{
         mut RendererMaterialSystem materials,
         mut RendererCsgSystem csg,
         mut DeferredFrameTargets targets,
-        in GraphicsPrefixTimingTicket ticket,
-        in b8 meshReady,
-        in b8 shadingReady
+        const GraphicsPrefixTimingTicket ticket,
+        const b8 meshReady,
+        const b8 shadingReady
     ){
         this.graphics = graphics;
         this.materialSystem = materials;

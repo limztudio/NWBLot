@@ -49,7 +49,7 @@ class RefractionLifecyclePhase{
         this.enabled = false;
     }
 
-    public RefractionLifecyclePhase(in StringView phaseName, in f32 x, in b8 phaseEnabled){
+    public RefractionLifecyclePhase(const StringView phaseName, const f32 x, const b8 phaseEnabled){
         this.name = phaseName;
         this.glassX = x;
         this.enabled = phaseEnabled;
@@ -61,23 +61,23 @@ class RefractionLifecyclePhase{
 }
 
 class RefractionGalleryBuilder{
-    public RefractionGalleryBuilder(in b8 preview, mut World world){
+    public RefractionGalleryBuilder(const b8 preview, mut World world){
         this.m_world = world;
         this.m_preview = preview;
     }
 
     public void object(
-        in SmokeMeshRef mesh,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in b8 second,
-        in f32 coverage,
-        in f32 yaw,
-        in f32 roll,
-        in f32 pitch,
-        in Name opticalGroup,
-        in i32 opticalPriority,
-        in OpticalVolumeCoincidence opticalCoincidence
+        const SmokeMeshRef mesh,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const b8 second,
+        const f32 coverage,
+        const f32 yaw,
+        const f32 roll,
+        const f32 pitch,
+        const Name opticalGroup,
+        const i32 opticalPriority,
+        const OpticalVolumeCoincidence opticalCoincidence
     ){
         VectorSingle firstTint = VectorSingle(0.90f, 0.98f, 1.0f, coverage);
         VectorSingle secondTint = VectorSingle(1.0f, 0.94f, 0.88f, coverage);
@@ -117,27 +117,27 @@ class RefractionGalleryBuilder{
     }
 
     public void object(
-        in SmokeMeshRef mesh,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in b8 second,
-        in f32 coverage,
-        in f32 yaw,
-        in f32 roll,
-        in f32 pitch
+        const SmokeMeshRef mesh,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const b8 second,
+        const f32 coverage,
+        const f32 yaw,
+        const f32 roll,
+        const f32 pitch
     ){
         this.object(mesh, position, scale, second, coverage, yaw, roll, pitch, s_NameNone, 0, OpticalVolumeCoincidence::Independent);
     }
 
     public void sphere(
-        in f32 x,
-        in f32 z,
-        in f32 radius,
-        in b8 second,
-        in f32 coverage,
-        in Name opticalGroup,
-        in i32 opticalPriority,
-        in OpticalVolumeCoincidence opticalCoincidence
+        const f32 x,
+        const f32 z,
+        const f32 radius,
+        const b8 second,
+        const f32 coverage,
+        const Name opticalGroup,
+        const i32 opticalPriority,
+        const OpticalVolumeCoincidence opticalCoincidence
     ){
         this.object(
             s_RefractionGallerySphereMesh,
@@ -154,19 +154,19 @@ class RefractionGalleryBuilder{
         );
     }
 
-    public void sphere(in f32 x, in f32 z, in f32 radius, in b8 second, in f32 coverage){
+    public void sphere(const f32 x, const f32 z, const f32 radius, const b8 second, const f32 coverage){
         this.sphere(x, z, radius, second, coverage, s_NameNone, 0, OpticalVolumeCoincidence::Independent);
     }
 
-    public void sphere(in f32 x, in f32 z, in f32 radius, in b8 second){
+    public void sphere(const f32 x, const f32 z, const f32 radius, const b8 second){
         this.sphere(x, z, radius, second, 0.0f, s_NameNone, 0, OpticalVolumeCoincidence::Independent);
     }
 
-    public void sphere(in f32 x, in f32 z, in f32 radius){
+    public void sphere(const f32 x, const f32 z, const f32 radius){
         this.sphere(x, z, radius, false, 0.0f, s_NameNone, 0, OpticalVolumeCoincidence::Independent);
     }
 
-    public b8 applyOpticalParameters(in EntityID entity, in f32 ior, in VectorSingle transmission){
+    public b8 applyOpticalParameters(const EntityID entity, const f32 ior, const VectorSingle transmission){
         if(this.m_preview)
             return true;
         return SetSmokeOpticalMaterialParameters(
@@ -179,10 +179,10 @@ class RefractionGalleryBuilder{
     }
 
     public Expected<EntityID> csgSlab(
-        in StringView caseName,
-        in VectorSingle tint,
-        in SmokeMaterialRef material,
-        in NameTextAscii surfaceInterface
+        const StringView caseName,
+        const VectorSingle tint,
+        const SmokeMaterialRef material,
+        const NameTextAscii surfaceInterface
     ){
         const b8 reference = caseName == s_RefractionGalleryCaseCsgReference;
         const b8 middle = caseName == s_RefractionGalleryCaseCsgMiddle;
@@ -230,12 +230,12 @@ class RefractionGalleryBuilder{
         return entity;
     }
 
-    public b8 farPlaneReceiver(in EntityID entity, in Name group){
+    public b8 farPlaneReceiver(const EntityID entity, const Name group){
         AddStaticCsgMeshReceiver(entity, group, false, true, this.m_world);
         return CreateSmokeCsgPlaneCutter(group, s_CsgPlaneShapeName, true, VectorSingle(-1.0f, 0.0f, 0.0f, 10.0f), this.m_world).valid();
     }
 
-    public b8 identitySlab(in StringView caseName){
+    public b8 identitySlab(const StringView caseName){
         const VectorSingle transmissionVec = VectorSingle(s_RefractionGalleryOpticalTransmission);
         f32 alpha = 0.0f;
         if(this.m_preview)
@@ -312,7 +312,7 @@ class RefractionGalleryBuilder{
         return this.farPlaneReceiver(entity, s_SmokeNameSmokeRefractionCsgCrossingOverflow);
     }
 
-    public b8 nearAirSlab(in b8 csg){
+    public b8 nearAirSlab(const b8 csg){
         SmokeMaterialRef material = s_RefractionGalleryOpticalVolumeMaterial;
         NameTextAscii surfaceInterface = NameTextAscii(s_RefractionGalleryOpticalInterface);
         f32 alpha = 0.0f;
@@ -340,13 +340,13 @@ class RefractionGalleryBuilder{
     }
 
     public void panel(
-        in SmokeMaterialRef material,
-        in VectorSingle tint,
-        in f32 x,
-        in f32 y,
-        in f32 z,
-        in f32 halfWidth,
-        in f32 halfHeight
+        const SmokeMaterialRef material,
+        const VectorSingle tint,
+        const f32 x,
+        const f32 y,
+        const f32 z,
+        const f32 halfWidth,
+        const f32 halfHeight
     ){
         const EntityID entity = CreateTintedStaticMeshEntity(
             s_RefractionGalleryPlaneMesh,
@@ -413,11 +413,11 @@ class RefractionGalleryBuilder{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldCaptureRefractionQueryDiagnostics(in b8 reported, in u64 graphicsFrame, in u64 sourceFrame){
+b8 ShouldCaptureRefractionQueryDiagnostics(const b8 reported, const u64 graphicsFrame, const u64 sourceFrame){
     return reported && graphicsFrame > sourceFrame;
 }
 
-b8 CreateRefractionGalleryScene(in StringView caseName, in b8 geometryPreview, mut World world){
+b8 CreateRefractionGalleryScene(const StringView caseName, const b8 geometryPreview, mut World world){
     const EntityID camera = CreateSmokeCamera(s_RefractionGalleryCenterHeight, s_RefractionGalleryCameraDistance, 0.0f, world);
     const EntityID light = CreateSmokeDirectionalLight(0.6f, 0.4f, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, false, world);
     if(!camera.valid() || !light.valid())

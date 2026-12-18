@@ -16,7 +16,7 @@ const StringView s_AftermathAdmissionFailedDetail = "detail=Aftermath runtime ad
 const StringView s_AftermathDetailTruncatedTrueSuffix = "\nnative_detail_truncated=true\n";
 const StringView s_AftermathDetailTruncatedFalseSuffix = "\nnative_detail_truncated=false\n";
 
-usize ComputeAftermathBoundedJsonLength(in u32 jsonSize){
+usize ComputeAftermathBoundedJsonLength(const u32 jsonSize){
     usize jsonLength = 0u;
     if(jsonSize > 0u)
         jsonLength = cast<usize>(jsonSize) - 1u;
@@ -25,19 +25,19 @@ usize ComputeAftermathBoundedJsonLength(in u32 jsonSize){
     return jsonLength;
 }
 
-StringView SelectAftermathLoadFailureHeader(in StringView operation){
+StringView SelectAftermathLoadFailureHeader(const StringView operation){
     if(operation == s_CrashSymbolicateAftermathLoadRuntimeOperation)
         return s_AftermathSkippedSectionReport;
     return s_AftermathDecodeFailedSectionReport;
 }
 
-StringView SelectAftermathDetailTruncatedSuffix(in b8 truncated){
+StringView SelectAftermathDetailTruncatedSuffix(const b8 truncated){
     if(truncated)
         return s_AftermathDetailTruncatedTrueSuffix;
     return s_AftermathDetailTruncatedFalseSuffix;
 }
 
-void AppendBoundedAftermathJson(in StringView jsonText, in u32 jsonSize, mut String outReport){
+void AppendBoundedAftermathJson(const StringView jsonText, const u32 jsonSize, mut String outReport){
     const usize boundedLength = Min(jsonText.size(), ComputeAftermathBoundedJsonLength(jsonSize));
     const StringView boundedJson = jsonText.substr(0u, boundedLength);
     outReport.append(s_CrashSymbolicateAftermathSectionHeader);

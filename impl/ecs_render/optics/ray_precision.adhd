@@ -16,7 +16,7 @@ const f32 s_OpticsPositionToleranceScale = 4.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbOpticsPositionUncertainty(in VectorSingle position){
+f32 NwbOpticsPositionUncertainty(const VectorSingle position){
     return Max(
         s_OpticsPositionUncertaintyMin,
         s_OpticsPositionUncertaintyEpsilonScale * s_FloatEpsilon * Max(1.0f, Max(Abs(position.x), Max(Abs(position.y), Abs(position.z))))

@@ -6,9 +6,9 @@
 extern class TrackedCursorService : ICursorService{
     CursorCapabilities capabilities()const;
     b8 isOwnerThread()const;
-    b8 setCursor(in CursorShape shape);
+    b8 setCursor(const CursorShape shape);
     CursorShape currentCursor()const;
-    b8 applyNativeCursor(in CursorShape shape);
+    b8 applyNativeCursor(const CursorShape shape);
 };
 
 

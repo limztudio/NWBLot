@@ -39,7 +39,7 @@ extern class TextureCopyContract{
 
 
 [cpp_name("::NWB::Core::GraphicsBackend::TextureQueueRequirementSatisfied")]
-extern b8 TextureQueueRequirementSatisfied(in auto a0, in auto a1, in auto a2);
+extern b8 TextureQueueRequirementSatisfied(const auto a0, const auto a1, const auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

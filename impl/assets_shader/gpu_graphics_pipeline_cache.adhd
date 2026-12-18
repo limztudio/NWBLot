@@ -15,16 +15,16 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     private BindingLayoutHandle m_graphicsPushLayout;
     private HashMap<Name, Vector<CachedStagePairPipeline<GraphicsPipelineHandle>>> m_graphicsPipelines;
     private HashMap<Name, Vector<CachedStagePairPipeline<MeshletPipelineHandle>>> m_meshletPipelines;
-    private Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in b8, in GpuGraphicsShaderLoadOptions)>> m_autoAcquireGraphics;
-    private Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64, in b8, in GpuMeshletShaderLoadOptions)>> m_autoAcquireMeshlet;
-    private Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>> m_declaredShaderLoader;
+    private Optional<Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)>> m_autoAcquireGraphics;
+    private Optional<Func<64u, Expected<MeshletPipelineHandle>(const Name, const Name, const Name, const StringView, const u64, const b8, const GpuMeshletShaderLoadOptions)>> m_autoAcquireMeshlet;
+    private Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>> m_declaredShaderLoader;
     private GpuSpillParamAllocator m_spillAllocator;
     private u64 m_shaderInvalidationListenerId;
 
     public GpuGraphicsPipelineCache(mut GraphicsRuntime graphics){
         this.m_graphics = graphics;
         this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
-            lambda[mut this](in Name shaderAssetId) -> u32{
+            lambda[mut this](const Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
             });
     }
@@ -56,27 +56,27 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         return this.m_spillAllocator.beginFrame(this.m_graphics);
     }
 
-    public void recordSpillSubmission(in QueueSubmissionToken token){
+    public void recordSpillSubmission(const QueueSubmissionToken token){
         this.m_spillAllocator.recordSubmission(this.m_graphics.getDevice(), token);
     }
 
-    public void recordSpillSubmissionForFrame(in u64 frameIndex, in QueueSubmissionToken token)override{
+    public void recordSpillSubmissionForFrame(const u64 frameIndex, const QueueSubmissionToken token)override{
         this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.getDevice(), frameIndex, token);
     }
 
-    public void setAutoAcquireGraphics(in Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in b8, in GpuGraphicsShaderLoadOptions)> acquireFn){
+    public void setAutoAcquireGraphics(const Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquireGraphics = Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in b8, in GpuGraphicsShaderLoadOptions)>>(acquireFn);
+        this.m_autoAcquireGraphics = Optional<Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)>>(acquireFn);
     }
 
-    public void setAutoAcquireMeshlet(in Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64, in b8, in GpuMeshletShaderLoadOptions)> acquireFn){
+    public void setAutoAcquireMeshlet(const Func<64u, Expected<MeshletPipelineHandle>(const Name, const Name, const Name, const StringView, const u64, const b8, const GpuMeshletShaderLoadOptions)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquireMeshlet = Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64, in b8, in GpuMeshletShaderLoadOptions)>>(acquireFn);
+        this.m_autoAcquireMeshlet = Optional<Func<64u, Expected<MeshletPipelineHandle>(const Name, const Name, const Name, const StringView, const u64, const b8, const GpuMeshletShaderLoadOptions)>>(acquireFn);
     }
 
-    public void setDeclaredShaderLoader(in Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)> loaderFn){
+    public void setDeclaredShaderLoader(const Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)> loaderFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_declaredShaderLoader = Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>>(loaderFn);
+        this.m_declaredShaderLoader = Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>>(loaderFn);
     }
 
     public b8 hasDeclaredShaderLoader()const{
@@ -89,144 +89,144 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphics.getDevice(), this.m_graphicsPushLayout);
     }
 
-    public in BindingLayoutHandle pushBindingLayout()const{
+    public const BindingLayoutHandle pushBindingLayout()const{
         return this.m_graphicsPushLayout;
     }
 
     public Optional<GraphicsPipelineHandle> findGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in b8 includeAccelStruct,
-        in u64 loadOptionsKey
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const b8 includeAccelStruct,
+        const u64 loadOptionsKey
     )const{
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         return FindCachedStagePairPipeline<GraphicsPipelineHandle>(this.m_graphicsPipelines, s_NameNone, hullShaderId, domainShaderId, geometryShaderId, vertexShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey);
     }
 
     public Optional<GraphicsPipelineHandle> findGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in b8 includeAccelStruct
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const b8 includeAccelStruct
     )const{
         return this.findGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, 0u);
     }
 
     public Optional<GraphicsPipelineHandle> findGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey
     )const{
         return this.findGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, false, 0u);
     }
 
-    public Optional<GraphicsPipelineHandle> findGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct, in u64 loadOptionsKey)const{
+    public Optional<GraphicsPipelineHandle> findGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct, const u64 loadOptionsKey)const{
         return this.findGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey);
     }
 
-    public Optional<GraphicsPipelineHandle> findGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct)const{
+    public Optional<GraphicsPipelineHandle> findGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct)const{
         return this.findGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, includeAccelStruct, 0u);
     }
 
-    public Optional<GraphicsPipelineHandle> findGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey)const{
+    public Optional<GraphicsPipelineHandle> findGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey)const{
         return this.findGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, false, 0u);
     }
 
-    public Optional<MeshletPipelineHandle> findMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct, in u64 loadOptionsKey)const{
+    public Optional<MeshletPipelineHandle> findMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct, const u64 loadOptionsKey)const{
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         return FindCachedStagePairPipeline<MeshletPipelineHandle>(this.m_meshletPipelines, amplificationShaderId, s_NameNone, s_NameNone, s_NameNone, meshShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey);
     }
 
-    public Optional<MeshletPipelineHandle> findMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct)const{
+    public Optional<MeshletPipelineHandle> findMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct)const{
         return this.findMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, 0u);
     }
 
-    public Optional<MeshletPipelineHandle> findMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey)const{
+    public Optional<MeshletPipelineHandle> findMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey)const{
         return this.findMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, false, 0u);
     }
 
     public b8 registerGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineHandle pipeline,
-        in b8 includeAccelStruct,
-        in u64 loadOptionsKey
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineHandle pipeline,
+        const b8 includeAccelStruct,
+        const u64 loadOptionsKey
     ){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         return RegisterCachedStagePairPipeline<GraphicsPipelineHandle>(this.m_graphicsPipelines, s_NameNone, hullShaderId, domainShaderId, geometryShaderId, vertexShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey, pipeline, pipeline.valid());
     }
 
     public b8 registerGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineHandle pipeline,
-        in b8 includeAccelStruct
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineHandle pipeline,
+        const b8 includeAccelStruct
     ){
         return this.registerGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, pipeline, includeAccelStruct, 0u);
     }
 
     public b8 registerGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineHandle pipeline
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineHandle pipeline
     ){
         return this.registerGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, pipeline, false, 0u);
     }
 
-    public b8 registerGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in GraphicsPipelineHandle pipeline, in b8 includeAccelStruct, in u64 loadOptionsKey){
+    public b8 registerGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const GraphicsPipelineHandle pipeline, const b8 includeAccelStruct, const u64 loadOptionsKey){
         return this.registerGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, pipeline, includeAccelStruct, loadOptionsKey);
     }
 
-    public b8 registerGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in GraphicsPipelineHandle pipeline, in b8 includeAccelStruct){
+    public b8 registerGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const GraphicsPipelineHandle pipeline, const b8 includeAccelStruct){
         return this.registerGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, pipeline, includeAccelStruct, 0u);
     }
 
-    public b8 registerGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in GraphicsPipelineHandle pipeline){
+    public b8 registerGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const GraphicsPipelineHandle pipeline){
         return this.registerGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, pipeline, false, 0u);
     }
 
-    public b8 registerMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in MeshletPipelineHandle pipeline, in b8 includeAccelStruct, in u64 loadOptionsKey){
+    public b8 registerMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const MeshletPipelineHandle pipeline, const b8 includeAccelStruct, const u64 loadOptionsKey){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         return RegisterCachedStagePairPipeline<MeshletPipelineHandle>(this.m_meshletPipelines, amplificationShaderId, s_NameNone, s_NameNone, s_NameNone, meshShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey, pipeline, pipeline.valid());
     }
 
-    public b8 registerMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in MeshletPipelineHandle pipeline, in b8 includeAccelStruct){
+    public b8 registerMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const MeshletPipelineHandle pipeline, const b8 includeAccelStruct){
         return this.registerMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, pipeline, includeAccelStruct, 0u);
     }
 
-    public b8 registerMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in MeshletPipelineHandle pipeline){
+    public b8 registerMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const MeshletPipelineHandle pipeline){
         return this.registerMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, pipeline, false, 0u);
     }
 
-    public u32 invalidateShader(in Name shaderAssetId){
+    public u32 invalidateShader(const Name shaderAssetId){
         if(shaderAssetId == s_NameNone)
             return 0u;
         const FutexGuard lock = AcquireFutex(this.m_mutex);
@@ -244,19 +244,19 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in b8 includeAccelStruct,
-        in GpuGraphicsShaderLoadOptions loadOptions
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const b8 includeAccelStruct,
+        const GpuGraphicsShaderLoadOptions loadOptions
     ){
         const u64 loadOptionsKey = loadOptions.cacheKey();
         Optional<GraphicsPipelineHandle> existing;
-        Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in b8, in GpuGraphicsShaderLoadOptions)>> autoAcquire;
+        Optional<Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<GraphicsPipelineHandle>(this.m_graphicsPipelines, s_NameNone, hullShaderId, domainShaderId, geometryShaderId, vertexShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey);
@@ -274,46 +274,46 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in b8 includeAccelStruct
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const b8 includeAccelStruct
     ){
         return this.acquireOrFindGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, GpuGraphicsShaderLoadOptions());
     }
 
     public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey
     ){
         return this.acquireOrFindGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, stateKey, false, GpuGraphicsShaderLoadOptions());
     }
 
-    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct, in GpuGraphicsShaderLoadOptions loadOptions){
+    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct, const GpuGraphicsShaderLoadOptions loadOptions){
         return this.acquireOrFindGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptions);
     }
 
-    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct){
+    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct){
         return this.acquireOrFindGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, includeAccelStruct, GpuGraphicsShaderLoadOptions());
     }
 
-    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey){
+    public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(const Name vertexShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey){
         return this.acquireOrFindGraphics(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, stateKey, false, GpuGraphicsShaderLoadOptions());
     }
 
-    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct, in GpuMeshletShaderLoadOptions loadOptions){
+    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct, const GpuMeshletShaderLoadOptions loadOptions){
         const u64 loadOptionsKey = loadOptions.cacheKey();
         Optional<MeshletPipelineHandle> existing;
-        Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64, in b8, in GpuMeshletShaderLoadOptions)>> autoAcquire;
+        Optional<Func<64u, Expected<MeshletPipelineHandle>(const Name, const Name, const Name, const StringView, const u64, const b8, const GpuMeshletShaderLoadOptions)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<MeshletPipelineHandle>(this.m_meshletPipelines, amplificationShaderId, s_NameNone, s_NameNone, s_NameNone, meshShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, loadOptionsKey);
@@ -330,20 +330,20 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         return Optional<MeshletPipelineHandle>(acquired.value());
     }
 
-    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey, in b8 includeAccelStruct){
+    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey, const b8 includeAccelStruct){
         return this.acquireOrFindMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, includeAccelStruct, GpuMeshletShaderLoadOptions());
     }
 
-    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey){
+    public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 stateKey){
         return this.acquireOrFindMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, false, GpuMeshletShaderLoadOptions());
     }
 
     private b8 loadDeclaredOptionalStage(
-        in Name shaderId,
-        in StringView variantName,
-        in ShaderType stageType,
-        in ShaderLoadOptions stageOpts,
-        in Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)> loaderFn,
+        const Name shaderId,
+        const StringView variantName,
+        const ShaderType stageType,
+        const ShaderLoadOptions stageOpts,
+        const Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)> loaderFn,
         mut ShaderHandle outShader
     )const{
         if(shaderId == s_NameNone)
@@ -356,12 +356,12 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Optional<GraphicsPipelineHandle> acquireDeclaredGraphicsPipeline<PipelineT>(
-        in StringView variantName,
-        in u64 stateKey,
-        in FramebufferInfo fbInfo,
-        in b8 hasFbInfo,
-        in b8 includeAccelStruct,
-        in GpuGraphicsShaderLoadOptions loadOptions
+        const StringView variantName,
+        const u64 stateKey,
+        const FramebufferInfo fbInfo,
+        const b8 hasFbInfo,
+        const b8 includeAccelStruct,
+        const GpuGraphicsShaderLoadOptions loadOptions
     ){
         Name vsId = s_NameNone;
         Name hsId = s_NameNone;
@@ -382,7 +382,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
 
         Optional<GraphicsPipelineHandle> existing;
-        Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>> declaredLoader;
+        Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>> declaredLoader;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<GraphicsPipelineHandle>(
@@ -399,11 +399,11 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             return Optional<GraphicsPipelineHandle>();
 
         mut Device device = this.m_graphics.getDevice();
-        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return Optional<GraphicsPipelineHandle>();
 
-        in auto loaderFn = declaredLoader.value();
+        const auto loaderFn = declaredLoader.value();
         ShaderHandle vsShader;
         ShaderHandle hsShader;
         ShaderHandle dsShader;
@@ -452,12 +452,12 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Optional<MeshletPipelineHandle> acquireDeclaredMeshletPipeline<PipelineT>(
-        in StringView variantName,
-        in u64 stateKey,
-        in FramebufferInfo fbInfo,
-        in b8 hasFbInfo,
-        in b8 includeAccelStruct,
-        in GpuMeshletShaderLoadOptions loadOptions
+        const StringView variantName,
+        const u64 stateKey,
+        const FramebufferInfo fbInfo,
+        const b8 hasFbInfo,
+        const b8 includeAccelStruct,
+        const GpuMeshletShaderLoadOptions loadOptions
     ){
         Name asId = s_NameNone;
         Name msId = s_NameNone;
@@ -474,7 +474,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
 
         Optional<MeshletPipelineHandle> existing;
-        Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>> declaredLoader;
+        Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>> declaredLoader;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<MeshletPipelineHandle>(
@@ -491,11 +491,11 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             return Optional<MeshletPipelineHandle>();
 
         mut Device device = this.m_graphics.getDevice();
-        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return Optional<MeshletPipelineHandle>();
 
-        in auto loaderFn = declaredLoader.value();
+        const auto loaderFn = declaredLoader.value();
         ShaderHandle asShader;
         ShaderHandle msShader;
         ShaderHandle psShader;
@@ -528,22 +528,22 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView vertexVariantName,
-        in StringView hullVariantName,
-        in StringView domainVariantName,
-        in StringView geometryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
-        in GpuGraphicsShaderLoadOptions loadOptions,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView vertexVariantName,
+        const StringView hullVariantName,
+        const StringView domainVariantName,
+        const StringView geometryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
+        const GpuGraphicsShaderLoadOptions loadOptions,
         mut PathResolverT shaderPathResolver
     ){
         const StringView effectiveVertex = ResolveEffectiveShaderVariant(vertexVariantName);
@@ -561,7 +561,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             return MakeUnexpected(Failure());
 
         mut Device device = this.m_graphics.getDevice();
-        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
 
@@ -619,21 +619,21 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView vertexVariantName,
-        in StringView hullVariantName,
-        in StringView domainVariantName,
-        in StringView geometryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView vertexVariantName,
+        const StringView hullVariantName,
+        const StringView domainVariantName,
+        const StringView geometryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -658,20 +658,20 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView vertexVariantName,
-        in StringView hullVariantName,
-        in StringView domainVariantName,
-        in StringView geometryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView vertexVariantName,
+        const StringView hullVariantName,
+        const StringView domainVariantName,
+        const StringView geometryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -695,17 +695,17 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         StringView vertexVariant = StringView();
@@ -735,16 +735,16 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -764,15 +764,15 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView primaryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView primaryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -796,14 +796,14 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView primaryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView primaryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -821,14 +821,14 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -848,13 +848,13 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 stateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 stateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
@@ -871,18 +871,18 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<MeshletPipelineHandle> acquireMeshlet<PathResolverT>(
-        in Name amplificationShaderId,
-        in Name meshShaderId,
-        in Name fragmentShaderId,
-        in StringView amplificationVariantName,
-        in StringView primaryVariantName,
-        in StringView fragmentVariantName,
-        in u64 stateKey,
-        in MeshletPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
-        in GpuMeshletShaderLoadOptions loadOptions,
+        const Name amplificationShaderId,
+        const Name meshShaderId,
+        const Name fragmentShaderId,
+        const StringView amplificationVariantName,
+        const StringView primaryVariantName,
+        const StringView fragmentVariantName,
+        const u64 stateKey,
+        const MeshletPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
+        const GpuMeshletShaderLoadOptions loadOptions,
         mut PathResolverT shaderPathResolver
     ){
         const StringView effectiveAmplification = ResolveEffectiveShaderVariant(amplificationVariantName);
@@ -898,7 +898,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             return MakeUnexpected(Failure());
 
         mut Device device = this.m_graphics.getDevice();
-        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
 
@@ -930,17 +930,17 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireDeclaredGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 declaredStateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 declaredStateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         const u64 effectiveKey = CombinePipelineStateKeyWithFramebuffer(declaredStateKey, framebufferInfo);
@@ -961,16 +961,16 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireDeclaredGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name hullShaderId,
-        in Name domainShaderId,
-        in Name geometryShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 declaredStateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 declaredStateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireDeclaredGraphics<PathResolverT>(
@@ -990,14 +990,14 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireDeclaredGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 declaredStateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
-        in b8 includeAccelStruct,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 declaredStateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
+        const b8 includeAccelStruct,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireDeclaredGraphics<PathResolverT>(
@@ -1017,13 +1017,13 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     }
 
     public Expected<GraphicsPipelineHandle> acquireDeclaredGraphics<PathResolverT>(
-        in Name vertexShaderId,
-        in Name fragmentShaderId,
-        in StringView variantName,
-        in u64 declaredStateKey,
-        in GraphicsPipelineDesc baseDesc,
-        in FramebufferInfo framebufferInfo,
-        in AssetManager assetManager,
+        const Name vertexShaderId,
+        const Name fragmentShaderId,
+        const StringView variantName,
+        const u64 declaredStateKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        const AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
         return this.acquireDeclaredGraphics<PathResolverT>(

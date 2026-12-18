@@ -41,8 +41,19 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
             b8 isDanglingReturn = false;
             if(stmt.expr->kind == ExprKind::Identifier){
                 const ScopedVarInfo* local = m_checker.FindScopedVar(scope, stmt.expr->text);
-                if(local && !local->isParam && m_checker.m_symbols.resolveRefMode(local->type) == ParamPassingMode::None && local->mode == ParamPassingMode::None)
-                    isDanglingReturn = true;
+                if(local && !local->isParam){
+                    if(m_checker.m_symbols.resolveRefMode(local->type) == ParamPassingMode::None && local->mode == ParamPassingMode::None){
+                        isDanglingReturn = true;
+                    }
+                    else if(!local->referenceOwnerName.empty()){
+                        if(const ScopedVarInfo* owner = m_checker.FindScopedVar(scope, local->referenceOwnerName)){
+                            if(m_checker.isOwnedStackLocalVar(*owner)
+                                || (owner->isParam && !owner->retainsBorrow && owner->type && m_checker.m_symbols.isSmallValueType(owner->type->name))){
+                                isDanglingReturn = true;
+                            }
+                        }
+                    }
+                }
             }
             else if(m_checker.isRvalueTemporaryExpr(ownerClass, &method, *stmt.expr, scope)){
                 isDanglingReturn = true;
@@ -89,7 +100,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
     }
     if(stmt.expr && retRefMode == ParamPassingMode::None)
         m_checker.markSimdResultWrapperAdaptation(unwrappedRetType, *stmt.expr);
-    if(stmt.expr && retRefMode == ParamPassingMode::In)
+    if(stmt.expr && retRefMode == ParamPassingMode::Const)
         PromoteStringByteReadToConstRef(*stmt.expr);
     if(activeRetType && stmt.expr && retRefMode == ParamPassingMode::None){
         const MStringView baseRetTypeName = m_checker.m_symbols.resolveBaseTypeName(activeRetType->name);

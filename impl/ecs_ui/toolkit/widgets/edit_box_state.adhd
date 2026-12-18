@@ -14,23 +14,23 @@
 
 
 interface IEditBoxHost : NoCopy{
-    EditBoxResult edit(in WidgetState widget, in EditBoxOptions options, mut EditModel model);
+    EditBoxResult edit(const WidgetState widget, const EditBoxOptions options, mut EditModel model);
 
-    EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model);
+    EditBoxResult editInPopup(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model);
 
-    EditBoxResult editActions(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, mut IEditActionSink actions);
+    EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut IEditActionSink actions);
 
     EditBoxResult editNavigated(
-        in WidgetState widget,
-        in EditBoxOptions options,
-        in PopupToken popup,
+        const WidgetState widget,
+        const EditBoxOptions options,
+        const PopupToken popup,
         mut EditModel model,
         mut EditNavigationState navigation,
         mut IEditNavigationResolver resolver,
         mut IEditActionSink actions
     );
 
-    b8 publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions options);
+    b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options);
 }
 
 

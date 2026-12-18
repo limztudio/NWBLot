@@ -20,14 +20,14 @@ const f16 s_DeferredFiniteHalfMax = 65504.0h;
 
 
 NwbFullscreenTrianglePixelOutput NwbEvaluateDeferredPresentation(
-    in VectorHalf compositeHalf,
-    in f32x2u uv,
-    in GpuSampler linearSampler,
-    in u32 presentationMode,
-    in u32 toneMap,
-    in f32 exposure,
-    in f32 shoulder,
-    in GpuTexture2D<f32x4> outputLayerTexture
+    const VectorHalf compositeHalf,
+    const f32x2u uv,
+    const GpuSampler linearSampler,
+    const u32 presentationMode,
+    const u32 toneMap,
+    const f32 exposure,
+    const f32 shoulder,
+    const GpuTexture2D<f32x4> outputLayerTexture
 ){
     const VectorHalf clampedComposite = Clamp(compositeHalf, VectorHalf(0.0h), VectorHalf(s_DeferredFiniteHalfMax));
     const VectorSingle clampedSingle = VectorSingle(cast<f32>(clampedComposite.x), cast<f32>(clampedComposite.y), cast<f32>(clampedComposite.z), 0.0f);
@@ -53,19 +53,19 @@ NwbFullscreenTrianglePixelOutput NwbEvaluateDeferredPresentation(
 
 [raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class DeferredCompositePipeline{
-    public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] in u32 vertexIndex){
+    public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] const u32 vertexIndex){
         return NwbFullscreenTriangleVertex(vertexIndex);
     }
 
     public NwbFullscreenTrianglePixelOutput fragment(
-        in NwbFullscreenTriangleVertexOutput input,
-        in GpuTexture2D<f32x4> compositeTexture,
-        in GpuSampler linearSampler,
-        in u32 presentationMode,
-        in u32 toneMap,
-        in f32 exposure,
-        in f32 shoulder,
-        in GpuTexture2D<f32x4> outputLayerTexture
+        const NwbFullscreenTriangleVertexOutput input,
+        const GpuTexture2D<f32x4> compositeTexture,
+        const GpuSampler linearSampler,
+        const u32 presentationMode,
+        const u32 toneMap,
+        const f32 exposure,
+        const f32 shoulder,
+        const GpuTexture2D<f32x4> outputLayerTexture
     ){
         const VectorSingle compositeSample = VectorSingle(compositeTexture.sampleUniform(linearSampler, input.uv));
         const VectorHalf compositeHalf = VectorHalf(cast<f16>(compositeSample.x), cast<f16>(compositeSample.y), cast<f16>(compositeSample.z), 0.0h);

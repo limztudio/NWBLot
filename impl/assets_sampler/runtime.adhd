@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSamplerFilterFlagEnabled(in u32 filterFlag){
+b8 IsSamplerFilterFlagEnabled(const u32 filterFlag){
     return filterFlag != 0u;
 }
 
@@ -30,14 +30,14 @@ b8 Sampler::validatePayload()const{
     );
 }
 
-b8 Sampler::loadBinary(in Span<u8> binary){
+b8 Sampler::loadBinary(const Span<u8> binary){
     const Expected<SamplerBinaryHeader> headerResult = DeserializeSamplerBinaryHeader(binary);
     if(!headerResult.has_value())
         return false;
     if(!this.checkVirtualPath(s_SamplerValidatePayloadContext))
         return false;
 
-    in SamplerBinaryHeader header = headerResult.value();
+    const SamplerBinaryHeader header = headerResult.value();
     this.m_description.borderColor = Color(header.borderColorR, header.borderColorG, header.borderColorB, header.borderColorA);
     this.m_description.maxAnisotropy = header.maxAnisotropy;
     this.m_description.mipBias = header.mipBias;

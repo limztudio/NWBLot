@@ -14,7 +14,7 @@
 #endif
 
 #if NWB_CSG_RAY_RETAINED_POSE
-b8 NwbCsgRayPrepareHardwareRay(in u32 contextSlot, in u32 materialSlot, in u32 instanceHeapSlot, in u32 instanceIndex, in VectorSingle worldOrigin, in VectorSingle worldDirection, mut VectorSingle queryOrigin, mut VectorSingle queryDirection);
+b8 NwbCsgRayPrepareHardwareRay(const u32 contextSlot, const u32 materialSlot, const u32 instanceHeapSlot, const u32 instanceIndex, const VectorSingle worldOrigin, const VectorSingle worldDirection, mut VectorSingle queryOrigin, mut VectorSingle queryDirection);
 #endif
 
 
@@ -22,22 +22,22 @@ b8 NwbCsgRayPrepareHardwareRay(in u32 contextSlot, in u32 materialSlot, in u32 i
 
 
 NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
-    in GpuAccelStruct tlas,
-    in u32 contextSlot,
-    in u32 materialSlot,
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
-    in u32 instanceHeapSlot,
+    const u32 instanceHeapSlot,
 #endif
-    in VectorSingle segment,
-    in u32 instanceIndex,
-    in u32 membershipOffset,
-    in b8 allClosed,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount,
+    const VectorSingle segment,
+    const u32 instanceIndex,
+    const u32 membershipOffset,
+    const b8 allClosed,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut T openVisitor

@@ -34,7 +34,7 @@ class GiTestSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicate{
         return this.m_complexLiveWarmupComplete;
     }
 
-    public b8 shouldCaptureFrame(in u64 frame)const override{
+    public b8 shouldCaptureFrame(const u64 frame)const override{
         return this.shouldCaptureComplex();
     }
 
@@ -157,7 +157,7 @@ class GiTestSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicate{
         [essential] info("GiTestSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_csgGiScene.active()){
             this.m_csgGiScene.update();
             return TickSmokeWorld(1.0f / 60.0f, SmokeWorldRef(this.m_world));
@@ -271,7 +271,7 @@ class GiTestSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicate{
         return true;
     }
 
-    private EntityID createWall(in VectorSingle position, in VectorSingle colorTint, in f32 yawDeg, in f32 width, in f32 height){
+    private EntityID createWall(const VectorSingle position, const VectorSingle colorTint, const f32 yawDeg, const f32 width, const f32 height){
         SmokeMaterialRef material = s_GiGroundOpaqueMaterial;
         if(this.m_complexSceneEnabled)
             material = s_GiDiffuseMaterial;

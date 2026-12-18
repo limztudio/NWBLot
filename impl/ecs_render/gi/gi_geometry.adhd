@@ -42,32 +42,32 @@ class NwbGiGeometryHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbGiGeometryHit NwbGiEmptyGeometryHit(in f32 maximum){
+NwbGiGeometryHit NwbGiEmptyGeometryHit(const f32 maximum){
     NwbGiGeometryHit hit;
     hit.distance = maximum;
     return hit;
 }
 
-VectorSingle NwbGiTransformNormal(in MatrixSingle worldToObject, in VectorSingle objectNormal){
+VectorSingle NwbGiTransformNormal(const MatrixSingle worldToObject, const VectorSingle objectNormal){
     return NwbTransformNormalTransposeRows(worldToObject[0u], worldToObject[1u], worldToObject[2u], objectNormal);
 }
 
 #if NWB_GI_CSG_ENABLED
-void NwbGiReportGeometryFailure(mut GpuBuffer<u32> counterBuffer, in u32 failure){
+void NwbGiReportGeometryFailure(mut GpuBuffer<u32> counterBuffer, const u32 failure){
     counterBuffer.atomicOr(s_ShaderSurfelCounterTraceGeometryFailure, failure);
 }
 
 NwbGiGeometryHit NwbGiCsgGeometryHit(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut GpuBuffer<u32> counterBuffer
 ){
 #if NWB_CSG_RAY_HARDWARE
@@ -110,15 +110,15 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
 
 b8 NwbGiCsgOccluded(
 #if NWB_CSG_RAY_HARDWARE
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut GpuBuffer<u32> counterBuffer
 ){
 #if NWB_CSG_RAY_HARDWARE
@@ -135,12 +135,12 @@ b8 NwbGiCsgOccluded(
 #endif
 
 NwbGiTraceHit NwbGiReconstructHit(
-    in NwbRayTraceMaterialContextSlots slots,
-    in NwbGiGeometryHit geometry,
-    in u32 materialSlot,
-    in MatrixSingle worldToObject,
-    in VectorSingle origin,
-    in VectorSingle direction
+    const NwbRayTraceMaterialContextSlots slots,
+    const NwbGiGeometryHit geometry,
+    const u32 materialSlot,
+    const MatrixSingle worldToObject,
+    const VectorSingle origin,
+    const VectorSingle direction
 ){
     NwbGiTraceHit closest;
     closest.hit = geometry.hit;

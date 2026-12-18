@@ -11,12 +11,12 @@
 
 
 b8 ValidateShadowMaterialContextUploadBatch(
-    in b8 instanceMaterialsBlobValid,
-    in b8 instancesBlobValid,
-    in b8 materialTypedBlobValid,
-    in b8 instanceMaterialsImported,
-    in b8 instancesImported,
-    in b8 materialTypedImported
+    const b8 instanceMaterialsBlobValid,
+    const b8 instancesBlobValid,
+    const b8 materialTypedBlobValid,
+    const b8 instanceMaterialsImported,
+    const b8 instancesImported,
+    const b8 materialTypedImported
 ){
     if(instanceMaterialsBlobValid != instancesBlobValid || instanceMaterialsBlobValid != materialTypedBlobValid){
         warning("RendererSystem: incomplete frozen shadow material-context upload batch");
@@ -29,7 +29,7 @@ b8 ValidateShadowMaterialContextUploadBatch(
     return true;
 }
 
-b8 ValidateSceneBvhUploadBatch(in b8 nodesBlobValid, in b8 instancesBlobValid, in b8 nodesImported, in b8 instancesImported){
+b8 ValidateSceneBvhUploadBatch(const b8 nodesBlobValid, const b8 instancesBlobValid, const b8 nodesImported, const b8 instancesImported){
     if(nodesBlobValid != instancesBlobValid){
         warning("RendererSystem: incomplete frozen software scene-BVH upload pair");
         return false;
@@ -41,28 +41,28 @@ b8 ValidateSceneBvhUploadBatch(in b8 nodesBlobValid, in b8 instancesBlobValid, i
     return true;
 }
 
-Name SelectCausticEmissionTargetsIdentity(in b8 hardwareRayTracingSupported, in Name hardwareIdentity, in Name softwareIdentity){
+Name SelectCausticEmissionTargetsIdentity(const b8 hardwareRayTracingSupported, const Name hardwareIdentity, const Name softwareIdentity){
     if(hardwareRayTracingSupported)
         return hardwareIdentity;
     return softwareIdentity;
 }
 
 b8 CanReusePreparedShadowMaterialContext(
-    in PreparedShadowMaterialContextRoute route,
-    in b8 staticScene,
-    in b8 hwHashValid,
-    in u64 hwHash,
-    in b8 swHashValid,
-    in u64 swHash,
-    in u64 expectedHash,
-    in b8 buffersReady
+    const PreparedShadowMaterialContextRoute route,
+    const b8 staticScene,
+    const b8 hwHashValid,
+    const u64 hwHash,
+    const b8 swHashValid,
+    const u64 swHash,
+    const u64 expectedHash,
+    const b8 buffersReady
 ){
     if(!staticScene || !buffersReady)
         return false;
     return MatchesPreparedShadowMaterialContextHash(route, hwHashValid, hwHash, swHashValid, swHash, expectedHash);
 }
 
-Expected<Name> FormatCsgQueueReadCompleteIdentity(in u32 physicalQueueIndex){
+Expected<Name> FormatCsgQueueReadCompleteIdentity(const u32 physicalQueueIndex){
     CompactString text = CompactString("render.raytrace.csg_queue_");
     AppendUnsignedU64Text(text, cast<u64>(physicalQueueIndex));
     if(!text.append(".read_complete"))
@@ -70,7 +70,7 @@ Expected<Name> FormatCsgQueueReadCompleteIdentity(in u32 physicalQueueIndex){
     return ParseName(text.view());
 }
 
-Expected<GpuGraphResourceId> ImportOptionalShadowPrepareExternalBuffer(mut GpuTaskGraph graph, in BufferHandle buffer, in Name identity, in StringView label){
+Expected<GpuGraphResourceId> ImportOptionalShadowPrepareExternalBuffer(mut GpuTaskGraph graph, const BufferHandle buffer, const Name identity, const StringView label){
     if(!buffer.valid())
         return GpuGraphResourceId();
     return ImportExternalBuffer(graph, buffer, identity, label);
@@ -81,12 +81,12 @@ Expected<GpuGraphResourceId> ImportOptionalShadowPrepareExternalBuffer(mut GpuTa
 
 
 Expected<GpuTaskId> AppendChainedUploadBufferTask(
-    in Name identity,
-    in StringView markerLabel,
-    in GpuTaskCostHint cost,
-    in GpuUploadBlobId source,
-    in GpuGraphResourceId destination,
-    in StringView warningMessage,
+    const Name identity,
+    const StringView markerLabel,
+    const GpuTaskCostHint cost,
+    const GpuUploadBlobId source,
+    const GpuGraphResourceId destination,
+    const StringView warningMessage,
     mut GpuTaskGraph graph,
     mut Vector<GpuExternalCompletionId> pendingReadCompletions,
     mut GpuTaskId inOutDependencyTask
@@ -122,7 +122,7 @@ Expected<GpuTaskId> AppendChainedUploadBufferTask(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
     chain.completionTask = GpuTaskId();
 
     chain.currentBindlessSlotsGraphOwned = !inputs.targets.bindless.slotsUploaded;
@@ -164,7 +164,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(in ShadowPr
     chain.pendingContextReadCompletions.clear();
     if(!inputs.rayTracingResources.rayTraceContextReadSubmissionTokens.empty()){
         chain.pendingContextReadCompletions.reserve(inputs.rayTracingResources.rayTraceContextReadSubmissionTokens.size());
-        for(in QueueSubmissionToken token : inputs.rayTracingResources.rayTraceContextReadSubmissionTokens){
+        for(const QueueSubmissionToken token : inputs.rayTracingResources.rayTraceContextReadSubmissionTokens){
             if(!token.valid())
                 continue;
             const Expected<Name> completionIdentity = FormatCsgQueueReadCompleteIdentity(token.physicalQueueIndex);
@@ -316,7 +316,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(in ShadowPr
     return true;
 }
 
-b8 ShadowPrepareUploadChainBuilder::declareSurfelFrameConstantsUpload(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+b8 ShadowPrepareUploadChainBuilder::declareSurfelFrameConstantsUpload(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
     const auto surfelFrameConstantsResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.surfelFrameConstantsBuffer, Name(s_SurfelConstantsName), s_SurfelConstantsLabel);
     if(!surfelFrameConstantsResult.has_value()){
         warning("RendererSystem: could not import preflighted surfel constants");
@@ -345,7 +345,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSurfelFrameConstantsUpload(in ShadowP
     return true;
 }
 
-b8 ShadowPrepareUploadChainBuilder::declareShadowMaterialContextUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+b8 ShadowPrepareUploadChainBuilder::declareShadowMaterialContextUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
     const auto shadowInstanceMaterialsResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.shadowInstanceMaterialBuffer, Name(s_SceneShadowInstanceMaterialName), s_SceneShadowInstanceMaterialLabel);
     const auto shadowInstancesResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.shadowInstanceBuffer, Name(s_SceneShadowInstancesName), s_SceneShadowInstancesLabel);
     const auto shadowMaterialTypedResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.shadowMaterialTypedBuffer, Name(s_SceneShadowMaterialTypedName), s_SceneShadowMaterialTypedLabel);
@@ -396,7 +396,7 @@ b8 ShadowPrepareUploadChainBuilder::declareShadowMaterialContextUploads(in Shado
     return true;
 }
 
-b8 ShadowPrepareUploadChainBuilder::declareSceneBvhUploads(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+b8 ShadowPrepareUploadChainBuilder::declareSceneBvhUploads(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
     const auto sceneBvhNodesResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.sceneBvhNodeBuffer, Name(s_SceneBvhNodesName), s_SceneBvhNodesLabel);
     const auto sceneBvhInstancesResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingResources.sceneInstanceBuffer, Name(s_SceneInstancesName), s_SceneInstancesLabel);
     if(!sceneBvhNodesResult.has_value() || !sceneBvhInstancesResult.has_value()){
@@ -436,7 +436,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSceneBvhUploads(in ShadowPrepareUploa
     return true;
 }
 
-b8 ShadowPrepareUploadChainBuilder::declareSceneTlasInstanceUpload(in ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
+b8 ShadowPrepareUploadChainBuilder::declareSceneTlasInstanceUpload(const ShadowPrepareUploadInputs inputs, mut ShadowPrepareUploadChain chain){
     if(!this.m_raytracingSystem.preparedSceneTlasUsesInstanceBuffer())
         return true;
     const auto tlasInstancesResult = ImportOptionalShadowPrepareExternalBuffer(this.m_graph, inputs.rayTracingShadowResources.tlasInstanceBuffer, Name("shadow.prepare.tlas_instances"), "Scene TLAS Instances");
@@ -478,13 +478,13 @@ b8 ShadowPrepareUploadChainBuilder::declareSceneTlasInstanceUpload(in ShadowPrep
 
 
 Expected<u64> ShadowMaterialContextPreparer::prepareBytes(
-    in PreparedShadowMaterialContextRoute route,
-    in b8 staticScene,
-    in usize sceneInstanceCount,
-    in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<NwbMeshInstanceData> shadowInstanceData,
-    in Span<u8> shadowMaterialTypedBytes,
-    in u64 materialTypedHash
+    const PreparedShadowMaterialContextRoute route,
+    const b8 staticScene,
+    const usize sceneInstanceCount,
+    const Span<NwbRtInstanceMaterial> instanceMaterials,
+    const Span<NwbMeshInstanceData> shadowInstanceData,
+    const Span<u8> shadowMaterialTypedBytes,
+    const u64 materialTypedHash
 ){
 
     const usize materialTypedUploadBytes = ResolveMaterialTypedUploadByteCount(shadowMaterialTypedBytes);

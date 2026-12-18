@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<HullShape> PhysicsWorld::tryGetHullShape(in ShapeId shapeId)const{
+Expected<HullShape> PhysicsWorld::tryGetHullShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Hull)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -17,7 +17,7 @@ Expected<HullShape> PhysicsWorld::tryGetHullShape(in ShapeId shapeId)const{
     return this.m_hullShapes[gIdx];
 }
 
-Expected<MeshShape> PhysicsWorld::tryGetMeshShape(in ShapeId shapeId)const{
+Expected<MeshShape> PhysicsWorld::tryGetMeshShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Mesh)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -26,7 +26,7 @@ Expected<MeshShape> PhysicsWorld::tryGetMeshShape(in ShapeId shapeId)const{
     return this.m_meshShapes[gIdx];
 }
 
-Expected<HeightfieldShape> PhysicsWorld::tryGetHeightfieldShape(in ShapeId shapeId)const{
+Expected<HeightfieldShape> PhysicsWorld::tryGetHeightfieldShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Heightfield)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -35,7 +35,7 @@ Expected<HeightfieldShape> PhysicsWorld::tryGetHeightfieldShape(in ShapeId shape
     return this.m_heightfieldShapes[gIdx];
 }
 
-Expected<CompoundShape> PhysicsWorld::tryGetCompoundShape(in ShapeId shapeId)const{
+Expected<CompoundShape> PhysicsWorld::tryGetCompoundShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -44,7 +44,7 @@ Expected<CompoundShape> PhysicsWorld::tryGetCompoundShape(in ShapeId shapeId)con
     return this.m_compoundShapes[gIdx];
 }
 
-Expected<ScaledShape> PhysicsWorld::tryGetScaledShape(in ShapeId shapeId)const{
+Expected<ScaledShape> PhysicsWorld::tryGetScaledShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Scaled)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -53,7 +53,7 @@ Expected<ScaledShape> PhysicsWorld::tryGetScaledShape(in ShapeId shapeId)const{
     return this.m_scaledShapes[gIdx];
 }
 
-Expected<ChainShape> PhysicsWorld::tryGetChainShape(in ShapeId shapeId)const{
+Expected<ChainShape> PhysicsWorld::tryGetChainShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Chain)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -62,7 +62,7 @@ Expected<ChainShape> PhysicsWorld::tryGetChainShape(in ShapeId shapeId)const{
     return this.m_chainShapes[gIdx];
 }
 
-Expected<SdfShape> PhysicsWorld::tryGetSdfShape(in ShapeId shapeId)const{
+Expected<SdfShape> PhysicsWorld::tryGetSdfShape(const ShapeId shapeId)const{
     if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Sdf)
         return MakeUnexpected(Failure());
     const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
@@ -71,7 +71,7 @@ Expected<SdfShape> PhysicsWorld::tryGetSdfShape(in ShapeId shapeId)const{
     return this.m_sdfShapes[gIdx];
 }
 
-b8 PhysicsWorld::setShapeEnableContactEvents(in ShapeId shapeId, in b8 enabled){
+b8 PhysicsWorld::setShapeEnableContactEvents(const ShapeId shapeId, const b8 enabled){
     if(!this.isValidShape(shapeId))
         return false;
     if(this.m_shapes[shapeId.index].enableContactEvents() == enabled)
@@ -82,7 +82,7 @@ b8 PhysicsWorld::setShapeEnableContactEvents(in ShapeId shapeId, in b8 enabled){
     return true;
 }
 
-b8 PhysicsWorld::setShapeEnableHitEvents(in ShapeId shapeId, in b8 enabled){
+b8 PhysicsWorld::setShapeEnableHitEvents(const ShapeId shapeId, const b8 enabled){
     if(!this.isValidShape(shapeId))
         return false;
     if(this.m_shapes[shapeId.index].enableHitEvents() == enabled)
@@ -97,7 +97,7 @@ b8 PhysicsWorld::setShapeEnableHitEvents(in ShapeId shapeId, in b8 enabled){
     return true;
 }
 
-b8 PhysicsWorld::setShapeEnableSensorEvents(in ShapeId shapeId, in b8 enabled){
+b8 PhysicsWorld::setShapeEnableSensorEvents(const ShapeId shapeId, const b8 enabled){
     if(!this.isValidShape(shapeId))
         return false;
     mut Shape shape = this.m_shapes[shapeId.index];
@@ -117,7 +117,7 @@ b8 PhysicsWorld::setShapeEnableSensorEvents(in ShapeId shapeId, in b8 enabled){
     return true;
 }
 
-b8 PhysicsWorld::setShapeEnablePreSolveEvents(in ShapeId shapeId, in b8 enabled){
+b8 PhysicsWorld::setShapeEnablePreSolveEvents(const ShapeId shapeId, const b8 enabled){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 shapeIdx = shapeId.index;
@@ -133,7 +133,7 @@ b8 PhysicsWorld::setShapeEnablePreSolveEvents(in ShapeId shapeId, in b8 enabled)
     return true;
 }
 
-b8 PhysicsWorld::setShapeEnablePostSolveEvents(in ShapeId shapeId, in b8 enabled){
+b8 PhysicsWorld::setShapeEnablePostSolveEvents(const ShapeId shapeId, const b8 enabled){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 shapeIdx = shapeId.index;
@@ -147,12 +147,12 @@ b8 PhysicsWorld::setShapeEnablePostSolveEvents(in ShapeId shapeId, in b8 enabled
     return true;
 }
 
-b8 PhysicsWorld::setShapeMaterial(in ShapeId shapeId, in SurfaceMaterial material){
+b8 PhysicsWorld::setShapeMaterial(const ShapeId shapeId, const SurfaceMaterial material){
     if(!this.isValidShape(shapeId) || !material.isValid())
         return false;
 
     const u32 shapeIdx = shapeId.index;
-    in SurfaceMaterial curMat = this.m_shapes[shapeIdx].material;
+    const SurfaceMaterial curMat = this.m_shapes[shapeIdx].material;
     if(
         curMat.friction == material.friction
         && curMat.staticFriction == material.staticFriction
@@ -193,12 +193,12 @@ b8 PhysicsWorld::setShapeMaterial(in ShapeId shapeId, in SurfaceMaterial materia
     return true;
 }
 
-b8 PhysicsWorld::setShapeFilter(in ShapeId shapeId, in Filter filter){
+b8 PhysicsWorld::setShapeFilter(const ShapeId shapeId, const Filter filter){
     if(!this.isValidShape(shapeId) || !filter.isValid())
         return false;
 
     const u32 shapeIdx = shapeId.index;
-    in Filter curFilter = this.m_shapes[shapeIdx].filter;
+    const Filter curFilter = this.m_shapes[shapeIdx].filter;
     if(
         curFilter.categoryBits == filter.categoryBits
         && curFilter.maskBits == filter.maskBits
@@ -265,7 +265,7 @@ b8 PhysicsWorld::setShapeFilter(in ShapeId shapeId, in Filter filter){
     return true;
 }
 
-b8 PhysicsWorld::setShapeSensor(in ShapeId shapeId, in b8 isSensor){
+b8 PhysicsWorld::setShapeSensor(const ShapeId shapeId, const b8 isSensor){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 shapeIdx = shapeId.index;
@@ -281,7 +281,7 @@ b8 PhysicsWorld::setShapeSensor(in ShapeId shapeId, in b8 isSensor){
         while(edgeKey != s_NullIndex){
             const u32 cId = DecodeContactKeyId(edgeKey);
             const u32 edgeIdx = DecodeContactKeyEdge(edgeKey);
-            in Contact c = this.m_contacts[cId];
+            const Contact c = this.m_contacts[cId];
             if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx)
                 refreshContacts.push_back(cId);
             edgeKey = c.edges[edgeIdx].nextKey;
@@ -314,7 +314,7 @@ b8 PhysicsWorld::setShapeSensor(in ShapeId shapeId, in b8 isSensor){
     return true;
 }
 
-b8 PhysicsWorld::setShapeDensity(in ShapeId shapeId, in f32 density, in b8 updateBodyMass){
+b8 PhysicsWorld::setShapeDensity(const ShapeId shapeId, const f32 density, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !IsFinite(VectorSingle(density)) || density < 0.0f)
         return false;
     const u32 shapeIdx = shapeId.index;
@@ -341,11 +341,11 @@ b8 PhysicsWorld::setShapeDensity(in ShapeId shapeId, in f32 density, in b8 updat
     return true;
 }
 
-b8 PhysicsWorld::invokeShapeContactCreation(in ShapeId shapeId){
+b8 PhysicsWorld::invokeShapeContactCreation(const ShapeId shapeId){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 shapeIdx = shapeId.index;
-    in Shape shape = this.m_shapes[shapeIdx];
+    const Shape shape = this.m_shapes[shapeIdx];
     if(shape.bodyId >= this.m_bodies.size() || !this.m_bodies[shape.bodyId].alive || this.m_bodies[shape.bodyId].setIndex == s_DisabledSetIndex)
         return true;
     this.ensureCpuBroadphaseSynced();
@@ -373,7 +373,7 @@ b8 PhysicsWorld::invokeShapeContactCreation(in ShapeId shapeId){
             queryMask,
             queryLayerMask,
             reqFlags,
-            lambda[mut this, in shapeIdx](in u32 proxyId, in u32 otherShapeIdx) -> b8{
+            lambda[mut this, const shapeIdx](const u32 proxyId, const u32 otherShapeIdx) -> b8{
                 if(otherShapeIdx != shapeIdx)
                     this.createContactInternal(shapeIdx, otherShapeIdx);
                 return true;
@@ -382,7 +382,7 @@ b8 PhysicsWorld::invokeShapeContactCreation(in ShapeId shapeId){
     return true;
 }
 
-void PhysicsWorld::refreshShapeGeometryAndContacts(in u32 shapeIdx, in b8 updateBodyMass){
+void PhysicsWorld::refreshShapeGeometryAndContacts(const u32 shapeIdx, const b8 updateBodyMass){
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
     if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
         return;
@@ -391,8 +391,8 @@ void PhysicsWorld::refreshShapeGeometryAndContacts(in u32 shapeIdx, in b8 update
     this.wakeShapeNeighbors(shapeIdx);
     this.zeroShapeContactWarmStart(shapeIdx);
 
-    in Body body = this.m_bodies[bodyIdx];
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Body body = this.m_bodies[bodyIdx];
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     VectorSingle aabbMin(0.0f);
     VectorSingle aabbMax(0.0f);
     ComputeShapeWorldAabbValues(this.m_shapes[shapeIdx], VectorSingle(xf.position), VectorSingle(xf.rotation), this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, aabbMin, aabbMax);
@@ -430,7 +430,7 @@ void PhysicsWorld::refreshShapeGeometryAndContacts(in u32 shapeIdx, in b8 update
     this.markSetTopologyDirty(this.m_bodies[bodyIdx].setIndex);
 }
 
-b8 PhysicsWorld::setSphereShape(in ShapeId shapeId, in SphereShape sphere, in b8 updateBodyMass){
+b8 PhysicsWorld::setSphereShape(const ShapeId shapeId, const SphereShape sphere, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !IsValidPositionVec3(sphere.center()) || !IsFinite(VectorSingle(sphere.radius())) || sphere.radius() <= 0.0f)
         return false;
     const u32 idx = shapeId.index;
@@ -451,7 +451,7 @@ b8 PhysicsWorld::setSphereShape(in ShapeId shapeId, in SphereShape sphere, in b8
     return true;
 }
 
-b8 PhysicsWorld::setCapsuleShape(in ShapeId shapeId, in CapsuleShape capsule, in b8 updateBodyMass){
+b8 PhysicsWorld::setCapsuleShape(const ShapeId shapeId, const CapsuleShape capsule, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const VectorSingle c1 = capsule.center1();
@@ -482,14 +482,14 @@ b8 PhysicsWorld::setCapsuleShape(in ShapeId shapeId, in CapsuleShape capsule, in
     return true;
 }
 
-b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updateBodyMass){
+b8 PhysicsWorld::setHullShape(const ShapeId shapeId, const HullShape hull, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     if(!this.validateHullShape(hull))
         return false;
     const u32 idx = shapeId.index;
     if(!updateBodyMass && this.m_shapes[idx].type == ShapeType::Hull && this.m_shapes[idx].geometryIndex < this.m_hullShapes.size()){
-        in HullShape cur = this.m_hullShapes[this.m_shapes[idx].geometryIndex];
+        const HullShape cur = this.m_hullShapes[this.m_shapes[idx].geometryIndex];
         if(
             cur.halfExtentsFlags.w == hull.halfExtentsFlags.w
             && cur.centroidRadius.x == hull.centroidRadius.x
@@ -517,8 +517,8 @@ b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updat
             ){
                 b8 allEqual = true;
                 for(usize vi = 0u; vi < hull.vertices.size(); ++vi){
-                    in f32x3u a = cur.vertices[vi];
-                    in f32x3u b = hull.vertices[vi];
+                    const f32x3u a = cur.vertices[vi];
+                    const f32x3u b = hull.vertices[vi];
                     if(a.x != b.x || a.y != b.y || a.z != b.z){
                         allEqual = false;
                         break;
@@ -526,8 +526,8 @@ b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updat
                 }
                 if(allEqual){
                     for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-                        in f32x4 a = cur.facePlanes[fi].normalOffset;
-                        in f32x4 b = hull.facePlanes[fi].normalOffset;
+                        const f32x4 a = cur.facePlanes[fi].normalOffset;
+                        const f32x4 b = hull.facePlanes[fi].normalOffset;
                         if(a.x != b.x || a.y != b.y || a.z != b.z || a.w != b.w){
                             allEqual = false;
                             break;
@@ -536,8 +536,8 @@ b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updat
                 }
                 if(allEqual){
                     for(usize ti = 0u; ti < hull.faceTopologies.size(); ++ti){
-                        in HullFaceTopology a = cur.faceTopologies[ti];
-                        in HullFaceTopology b = hull.faceTopologies[ti];
+                        const HullFaceTopology a = cur.faceTopologies[ti];
+                        const HullFaceTopology b = hull.faceTopologies[ti];
                         if(a.edge != b.edge || a.vertexCount != b.vertexCount){
                             allEqual = false;
                             break;
@@ -546,8 +546,8 @@ b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updat
                 }
                 if(allEqual){
                     for(usize ei = 0u; ei < hull.halfEdges.size(); ++ei){
-                        in HalfEdge a = cur.halfEdges[ei];
-                        in HalfEdge b = hull.halfEdges[ei];
+                        const HalfEdge a = cur.halfEdges[ei];
+                        const HalfEdge b = hull.halfEdges[ei];
                         if(a.tail != b.tail || a.face != b.face || a.next != b.next || a.twin != b.twin){
                             allEqual = false;
                             break;
@@ -566,7 +566,7 @@ b8 PhysicsWorld::setHullShape(in ShapeId shapeId, in HullShape hull, in b8 updat
     return true;
 }
 
-b8 PhysicsWorld::setMeshShape(in ShapeId shapeId, in MeshShape mesh){
+b8 PhysicsWorld::setMeshShape(const ShapeId shapeId, const MeshShape mesh){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 idx = shapeId.index;
@@ -584,7 +584,7 @@ b8 PhysicsWorld::setMeshShape(in ShapeId shapeId, in MeshShape mesh){
     return true;
 }
 
-b8 PhysicsWorld::setShapeHullGeometry(in ShapeId shapeId, in HullGeometryId id, in b8 updateBodyMass){
+b8 PhysicsWorld::setShapeHullGeometry(const ShapeId shapeId, const HullGeometryId id, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !this.isHullGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -602,7 +602,7 @@ b8 PhysicsWorld::setShapeHullGeometry(in ShapeId shapeId, in HullGeometryId id, 
     return true;
 }
 
-b8 PhysicsWorld::setShapeCompoundGeometry(in ShapeId shapeId, in CompoundGeometryId id, in b8 updateBodyMass){
+b8 PhysicsWorld::setShapeCompoundGeometry(const ShapeId shapeId, const CompoundGeometryId id, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !this.isCompoundGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -627,7 +627,7 @@ b8 PhysicsWorld::setShapeCompoundGeometry(in ShapeId shapeId, in CompoundGeometr
     return true;
 }
 
-b8 PhysicsWorld::setShapeMeshGeometry(in ShapeId shapeId, in MeshGeometryId id){
+b8 PhysicsWorld::setShapeMeshGeometry(const ShapeId shapeId, const MeshGeometryId id){
     if(!this.isValidShape(shapeId) || !this.isMeshGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -647,7 +647,7 @@ b8 PhysicsWorld::setShapeMeshGeometry(in ShapeId shapeId, in MeshGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::updateMeshSlotVerticesInternal(in u32 meshSlot, in Span<f32x4> newVertices, in u32 directShapeIdx){
+b8 PhysicsWorld::updateMeshSlotVerticesInternal(const u32 meshSlot, const Span<f32x4> newVertices, const u32 directShapeIdx){
     if(meshSlot >= this.m_meshShapes.size())
         return false;
     if(this.m_meshRefitCaches.size() < this.m_meshShapes.size())
@@ -664,7 +664,7 @@ b8 PhysicsWorld::updateMeshSlotVerticesInternal(in u32 meshSlot, in Span<f32x4> 
     ++this.m_meshPoolVersion;
     if(directShapeIdx != s_NullIndex){
         if(cast<usize>(directShapeIdx) < this.m_shapes.size()){
-            in Shape ds = this.m_shapes[directShapeIdx];
+            const Shape ds = this.m_shapes[directShapeIdx];
             if(ds.alive() && ds.type == ShapeType::Mesh && ds.geometryIndex == meshSlot){
                 const b8 isDyn = ds.bodyId < this.m_bodies.size() && this.m_bodies[ds.bodyId].alive && this.m_bodies[ds.bodyId].type == BodyType::Dynamic;
                 this.refreshShapeGeometryAndContacts(directShapeIdx, isDyn);
@@ -675,10 +675,10 @@ b8 PhysicsWorld::updateMeshSlotVerticesInternal(in u32 meshSlot, in Span<f32x4> 
     return this.refreshGeometryDependents(ShapeType::Mesh, meshSlot, true, s_NullIndex);
 }
 
-b8 PhysicsWorld::updateShapeMeshVertices(in ShapeId shapeId, in Span<f32x4> newVertices){
+b8 PhysicsWorld::updateShapeMeshVertices(const ShapeId shapeId, const Span<f32x4> newVertices){
     if(!this.isValidShape(shapeId))
         return false;
-    in Shape s = this.m_shapes[shapeId.index];
+    const Shape s = this.m_shapes[shapeId.index];
     if(
         s.type != ShapeType::Mesh
         || s.geometryIndex >= this.m_meshShapes.size()
@@ -692,7 +692,7 @@ b8 PhysicsWorld::updateShapeMeshVertices(in ShapeId shapeId, in Span<f32x4> newV
     return this.updateMeshSlotVerticesInternal(meshSlot, newVertices, shapeId.index);
 }
 
-b8 PhysicsWorld::setCompoundShape(in ShapeId shapeId, in CompoundShape compound, in b8 updateBodyMass){
+b8 PhysicsWorld::setCompoundShape(const ShapeId shapeId, const CompoundShape compound, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !this.validateCompoundShape(compound))
         return false;
     const u32 idx = shapeId.index;
@@ -709,7 +709,7 @@ b8 PhysicsWorld::setCompoundShape(in ShapeId shapeId, in CompoundShape compound,
     return true;
 }
 
-b8 PhysicsWorld::setCompoundShape(in ShapeId shapeId, in Span<CompoundSubShape> children, in b8 updateBodyMass){
+b8 PhysicsWorld::setCompoundShape(const ShapeId shapeId, const Span<CompoundSubShape> children, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const Expected<CompoundShape> built = MakeCompoundShape(
@@ -727,7 +727,7 @@ b8 PhysicsWorld::setCompoundShape(in ShapeId shapeId, in Span<CompoundSubShape> 
     return this.setCompoundShape(shapeId, built.value(), updateBodyMass);
 }
 
-b8 PhysicsWorld::setScaledShape(in ShapeId shapeId, in ScaledShape scaled, in b8 updateBodyMass){
+b8 PhysicsWorld::setScaledShape(const ShapeId shapeId, const ScaledShape scaled, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 idx = shapeId.index;
@@ -750,7 +750,7 @@ b8 PhysicsWorld::setScaledShape(in ShapeId shapeId, in ScaledShape scaled, in b8
     return true;
 }
 
-b8 PhysicsWorld::setShapeScaledGeometry(in ShapeId shapeId, in ScaledGeometryId id, in b8 updateBodyMass){
+b8 PhysicsWorld::setShapeScaledGeometry(const ShapeId shapeId, const ScaledGeometryId id, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !this.isScaledGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -775,7 +775,7 @@ b8 PhysicsWorld::setShapeScaledGeometry(in ShapeId shapeId, in ScaledGeometryId 
     return true;
 }
 
-b8 PhysicsWorld::setChainShape(in ShapeId shapeId, in ChainShape chain){
+b8 PhysicsWorld::setChainShape(const ShapeId shapeId, const ChainShape chain){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 idx = shapeId.index;
@@ -792,7 +792,7 @@ b8 PhysicsWorld::setChainShape(in ShapeId shapeId, in ChainShape chain){
     return true;
 }
 
-b8 PhysicsWorld::setShapeChainGeometry(in ShapeId shapeId, in ChainGeometryId id){
+b8 PhysicsWorld::setShapeChainGeometry(const ShapeId shapeId, const ChainGeometryId id){
     if(!this.isValidShape(shapeId) || !this.isChainGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -809,7 +809,7 @@ b8 PhysicsWorld::setShapeChainGeometry(in ShapeId shapeId, in ChainGeometryId id
     return true;
 }
 
-b8 PhysicsWorld::setSdfShape(in ShapeId shapeId, in SdfShape sdf, in b8 updateBodyMass){
+b8 PhysicsWorld::setSdfShape(const ShapeId shapeId, const SdfShape sdf, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !sdf.isValid())
         return false;
     const u32 idx = shapeId.index;
@@ -821,7 +821,7 @@ b8 PhysicsWorld::setSdfShape(in ShapeId shapeId, in SdfShape sdf, in b8 updateBo
     return true;
 }
 
-b8 PhysicsWorld::setShapeSdfGeometry(in ShapeId shapeId, in SdfGeometryId id, in b8 updateBodyMass){
+b8 PhysicsWorld::setShapeSdfGeometry(const ShapeId shapeId, const SdfGeometryId id, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId) || !this.isSdfGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -839,7 +839,7 @@ b8 PhysicsWorld::setShapeSdfGeometry(in ShapeId shapeId, in SdfGeometryId id, in
     return true;
 }
 
-b8 PhysicsWorld::setShapeHeightfieldGeometry(in ShapeId shapeId, in HeightfieldGeometryId id){
+b8 PhysicsWorld::setShapeHeightfieldGeometry(const ShapeId shapeId, const HeightfieldGeometryId id){
     if(!this.isValidShape(shapeId) || !this.isHeightfieldGeometryValid(id))
         return false;
     const u32 idx = shapeId.index;
@@ -857,7 +857,7 @@ b8 PhysicsWorld::setShapeHeightfieldGeometry(in ShapeId shapeId, in HeightfieldG
     return true;
 }
 
-b8 PhysicsWorld::setShapeHeightfield(in ShapeId shapeId, in HeightfieldShape hf){
+b8 PhysicsWorld::setShapeHeightfield(const ShapeId shapeId, const HeightfieldShape hf){
     if(!this.isValidShape(shapeId) || !hf.isValid())
         return false;
     const u32 idx = shapeId.index;
@@ -871,7 +871,7 @@ b8 PhysicsWorld::setShapeHeightfield(in ShapeId shapeId, in HeightfieldShape hf)
     return true;
 }
 
-b8 PhysicsWorld::setCylinderShape(in ShapeId shapeId, in CylinderShape cyl, in b8 updateBodyMass){
+b8 PhysicsWorld::setCylinderShape(const ShapeId shapeId, const CylinderShape cyl, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     if(!IsValidPositionVec3(cyl.center()) || !IsFinite(VectorSingle(cyl.radius(), cyl.halfHeight(), cyl.convexRadius(), 0.0f)) || cyl.radius() <= 0.0f || cyl.halfHeight() <= 0.0f || cyl.convexRadius() < 0.0f)
@@ -896,7 +896,7 @@ b8 PhysicsWorld::setCylinderShape(in ShapeId shapeId, in CylinderShape cyl, in b
     return true;
 }
 
-b8 PhysicsWorld::setConeShape(in ShapeId shapeId, in ConeShape cone, in b8 updateBodyMass){
+b8 PhysicsWorld::setConeShape(const ShapeId shapeId, const ConeShape cone, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     if(!IsValidPositionVec3(cone.center()) || !IsFinite(VectorSingle(cone.radius(), cone.halfHeight(), cone.convexRadius(), 0.0f)) || cone.radius() <= 0.0f || cone.halfHeight() <= 0.0f || cone.convexRadius() < 0.0f)
@@ -921,7 +921,7 @@ b8 PhysicsWorld::setConeShape(in ShapeId shapeId, in ConeShape cone, in b8 updat
     return true;
 }
 
-b8 PhysicsWorld::setTaperedCapsuleShape(in ShapeId shapeId, in TaperedCapsuleShape tc, in b8 updateBodyMass){
+b8 PhysicsWorld::setTaperedCapsuleShape(const ShapeId shapeId, const TaperedCapsuleShape tc, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const VectorSingle c1 = tc.center1();
@@ -953,7 +953,7 @@ b8 PhysicsWorld::setTaperedCapsuleShape(in ShapeId shapeId, in TaperedCapsuleSha
     return true;
 }
 
-b8 PhysicsWorld::setPlaneShape(in ShapeId shapeId, in PlaneShape plane, in b8 updateBodyMass){
+b8 PhysicsWorld::setPlaneShape(const ShapeId shapeId, const PlaneShape plane, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const u32 idx = shapeId.index;
@@ -974,7 +974,7 @@ b8 PhysicsWorld::setPlaneShape(in ShapeId shapeId, in PlaneShape plane, in b8 up
     return true;
 }
 
-b8 PhysicsWorld::setSegmentShape(in ShapeId shapeId, in SegmentShape seg, in b8 updateBodyMass){
+b8 PhysicsWorld::setSegmentShape(const ShapeId shapeId, const SegmentShape seg, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
     const VectorSingle p1 = seg.point1();
@@ -992,7 +992,7 @@ b8 PhysicsWorld::setSegmentShape(in ShapeId shapeId, in SegmentShape seg, in b8 
     return true;
 }
 
-b8 PhysicsWorld::setShapeLocalTransform(in ShapeId shapeId, in Transform3D localXf){
+b8 PhysicsWorld::setShapeLocalTransform(const ShapeId shapeId, const Transform3D localXf){
     if(!this.isValidShape(shapeId))
         return false;
     if(!IsValidPositionVec3(VectorSingle(localXf.position)) || !IsFinite(VectorSingle(localXf.rotation)))

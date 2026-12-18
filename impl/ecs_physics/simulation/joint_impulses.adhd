@@ -10,8 +10,8 @@
 
 void WarmStartJointConstraintWithExtra(
     mut Span<BodyState> states,
-    in JointConstraint jc,
-    in Span<JointExtraData> jointExtraData
+    const JointConstraint jc,
+    const Span<JointExtraData> jointExtraData
 ){
     const f32 invMassA = jc.invMassA();
     const f32 invMassB = jc.invMassB();
@@ -83,7 +83,7 @@ void WarmStartJointConstraintWithExtra(
         );
         const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
         for(u32 i = 0u; i < termCount; ++i){
-            in GearRackSlotTerm term = terms[i];
+            const GearRackSlotTerm term = terms[i];
             mut BodyState st = states[term.bodyStateIdx];
             const u32 fl = st.flags();
             if((fl & dynBit) == 0u)
@@ -110,7 +110,7 @@ void WarmStartJointConstraintWithExtra(
     if(jc.type == JointType::Path){
         if(jc.extraDataIndex >= jointExtraData.size())
             return;
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         if(extra.pathPoints.size() < 2u)
             return;
         const VectorSingle qA0 = VectorSingle(jc.qA0);
@@ -139,7 +139,7 @@ void WarmStartJointConstraintWithExtra(
     if(jc.type == JointType::SixDof){
         if(jc.extraDataIndex >= jointExtraData.size())
             return;
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         const VectorSingle qA0 = VectorSingle(jc.qA0);
         VectorSingle e0(0.0f);
         VectorSingle e1(0.0f);
@@ -272,7 +272,7 @@ void WarmStartJointConstraintWithExtra(
             }
         }
         if(jc.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const JointExtraData extra = jointExtraData[jc.extraDataIndex];
             if(extra.enableSlerpDrive)
                 angP = angP + VectorSingle(extra.slerpImpulse, 0.0f);
         }
@@ -313,8 +313,8 @@ void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Sp
 }
 
 void ComputeJointConstraintTotalImpulsesWithExtra(
-    in JointConstraint jc,
-    in Span<JointExtraData> jointExtraData,
+    const JointConstraint jc,
+    const Span<JointExtraData> jointExtraData,
     mut VectorSingle outLinP,
     mut VectorSingle outAngL
 ){
@@ -361,7 +361,7 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
     }
     else if(jc.type == JointType::Path){
         if(jc.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const JointExtraData extra = jointExtraData[jc.extraDataIndex];
             if(extra.pathPoints.size() >= 2u){
                 const VectorSingle qA = VectorSingle(jc.qA0);
                 const VectorSingle d0 = jc.baseCenterDelta() + jc.rB0() - jc.rA0();
@@ -379,7 +379,7 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
         outLinP = VectorSingle(0.0f);
         outAngL = VectorSingle(0.0f);
         if(jc.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const JointExtraData extra = jointExtraData[jc.extraDataIndex];
             const VectorSingle qA = VectorSingle(jc.qA0);
             VectorSingle e0(0.0f);
             VectorSingle e1(0.0f);
@@ -457,7 +457,7 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
             }
         }
         if(jc.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const JointExtraData extra = jointExtraData[jc.extraDataIndex];
             if(extra.enableSlerpDrive)
                 outAngL = outAngL + VectorSingle(extra.slerpImpulse, 0.0f);
         }
@@ -465,9 +465,9 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
 }
 
 void ComputeJointConstraintTotalImpulsesWithExtraCached(
-    in JointConstraint jc,
-    in Span<JointExtraData> jointExtraData,
-    in JointConstraintStepCache cache,
+    const JointConstraint jc,
+    const Span<JointExtraData> jointExtraData,
+    const JointConstraintStepCache cache,
     mut VectorSingle outLinP,
     mut VectorSingle outAngL
 ){
@@ -480,10 +480,10 @@ void ComputeJointConstraintTotalImpulsesWithExtraCached(
 }
 
 void InitJointConstraintStepCacheFromJoint(
-    in Joint joint,
-    in Vector<JointExtraData> jointExtraData,
-    in JointConstraint jc,
-    in f32 h,
+    const Joint joint,
+    const Vector<JointExtraData> jointExtraData,
+    const JointConstraint jc,
+    const f32 h,
     mut JointConstraintStepCache outCache
 ){
     outCache.hasRevoluteAngle = false;
@@ -519,7 +519,7 @@ void InitJointConstraintStepCacheFromJoint(
     }
 
     if((jc.type == JointType::Spherical || jc.type == JointType::SixDof) && jc.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         if(extra.enableSlerpDrive && extra.slerpHertz > 0.0f){
             outCache.slerpSoftness = MakeSoftness(extra.slerpHertz, Max(extra.slerpDampingRatio, 0.0f), h);
             outCache.slerpSoftnessReady = true;
@@ -528,7 +528,7 @@ void InitJointConstraintStepCacheFromJoint(
     }
 }
 
-void BuildJointConstraintStepCache(in Span<BodyState> states, in JointConstraint jc, mut JointConstraintStepCache outCache){
+void BuildJointConstraintStepCache(const Span<BodyState> states, const JointConstraint jc, mut JointConstraintStepCache outCache){
     outCache.hasCachedPose = false;
     outCache.cachedPointMassValid = false;
     outCache.sixDofSoftnessReady = false;

@@ -45,7 +45,7 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
         this.captured = false;
     }
 
-    public b8 capture(in MaterialPassDrawItemsView receiverSurfaceDrawItems, in MaterialPassDrawItemsView sourceRegularDrawItems, in CsgFrameGpuDataView csgFrameData){
+    public b8 capture(const MaterialPassDrawItemsView receiverSurfaceDrawItems, const MaterialPassDrawItemsView sourceRegularDrawItems, const CsgFrameGpuDataView csgFrameData){
         this.reset();
         if(receiverSurfaceDrawItems.computeDrawItems.empty() || !csgFrameData.hasWork())
             return false;
@@ -62,8 +62,8 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
         this.regularOutputBuffers.reserve(this.regularDrawItems.size());
         this.regularOutputLayouts.reserve(this.regularDrawItems.size());
         MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> outputs;
-        for(in MaterialPassDrawItem regularDrawItem : this.regularDrawItems){
-            in MaterialPassMeshResourceSnapshot regularMesh = regularDrawItem.mesh();
+        for(const MaterialPassDrawItem regularDrawItem : this.regularDrawItems){
+            const MaterialPassMeshResourceSnapshot regularMesh = regularDrawItem.mesh();
             if(!regularMesh.emulationVertexBuffer.valid() || !regularMesh.emulationVertexHeapHandle.valid()){
                 this.reset();
                 return false;
@@ -72,12 +72,12 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
             this.regularOutputLayouts.push_back(MakeGeneratedGeometryOutputLayout(regularMesh.emulationIndexByteOffset, regularDrawItem.pipeline().indexedGeometryOutput));
             outputs.insert(MaterialEmulationBufferIdentity(regularMesh.emulationVertexBuffer));
         }
-        for(in MaterialPassDrawItem drawItem : receiverSurfaceDrawItems.computeDrawItems){
+        for(const MaterialPassDrawItem drawItem : receiverSurfaceDrawItems.computeDrawItems){
             if(drawItem.pipelineKey.csgMode == MaterialPipelineCsgMode::None){
                 this.reset();
                 return false;
             }
-            in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+            const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
             if(!mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid()){
                 this.reset();
                 return false;
@@ -112,7 +112,7 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
             return false;
         MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> receiverOutputs;
         for(usize drawIndex = 0u; drawIndex < this.drawItems.size(); ++drawIndex){
-            in MaterialPassMeshResourceSnapshot mesh = this.drawItems[drawIndex].mesh();
+            const MaterialPassMeshResourceSnapshot mesh = this.drawItems[drawIndex].mesh();
             if(
                 !mesh.emulationVertexBuffer.valid()
                 || !mesh.emulationVertexHeapHandle.valid()
@@ -123,7 +123,7 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
             receiverOutputs.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer));
         }
         for(usize drawIndex = 0u; drawIndex < this.regularDrawItems.size(); ++drawIndex){
-            in MaterialPassMeshResourceSnapshot mesh = this.regularDrawItems[drawIndex].mesh();
+            const MaterialPassMeshResourceSnapshot mesh = this.regularDrawItems[drawIndex].mesh();
             if(
                 !mesh.emulationVertexBuffer.valid()
                 || !mesh.emulationVertexHeapHandle.valid()
@@ -151,7 +151,7 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphPlan{
         this.workRegion = CsgFrameWorkRegion();
     }
 
-    public b8 capture(in MaterialPassDrawItemsView draws, in CsgFrameGpuDataView frame){
+    public b8 capture(const MaterialPassDrawItemsView draws, const CsgFrameGpuDataView frame){
         this.reset();
         if(!frame.hasWork() || !this.geometry.capture(draws, true))
             return false;
@@ -173,13 +173,13 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphPlan{
 
 
 b8 ValidateOpaqueCsgReceiverPlanArraySizes(
-    in b8 captured,
-    in usize drawItemCount,
-    in usize outputBufferCount,
-    in usize outputLayoutCount,
-    in usize regularDrawItemCount,
-    in usize regularOutputBufferCount,
-    in usize regularOutputLayoutCount
+    const b8 captured,
+    const usize drawItemCount,
+    const usize outputBufferCount,
+    const usize outputLayoutCount,
+    const usize regularDrawItemCount,
+    const usize regularOutputBufferCount,
+    const usize regularOutputLayoutCount
 ){
     return captured
         && outputBufferCount == drawItemCount

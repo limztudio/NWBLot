@@ -10,13 +10,13 @@
 
 [cpp_name("::NWB::Tests::EcsGraphics::TestFallbackBinarySource")]
 extern class TestFallbackBinarySource : IAssetBinarySource{
-    TestFallbackBinarySource(in auto arena);
-    void put(in Name virtualPath, in Span<u8> bytes);
+    TestFallbackBinarySource(const auto arena);
+    void put(const Name virtualPath, const Span<u8> bytes);
 };
 
 [cpp_name("::NWB::Tests::EcsGraphics::PipelineCacheTestContext")]
 extern class PipelineCacheTestContext : NoCopy{
-    PipelineCacheTestContext(in auto arena);
+    PipelineCacheTestContext(const auto arena);
     mut GraphicsRuntime graphics();
     ComputePipelineHandle makeComputePipelineHandle();
     GraphicsPipelineHandle makeGraphicsPipelineHandle();
@@ -35,23 +35,23 @@ extern class HeadlessVulkanDeviceFixture : NoCopy{
 [cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibraryView")]
 extern class CompiledTestShaderLibraryView{
     CompiledTestShaderLibraryView();
-    ComputePipelineHandle createBindlessComputePipeline(mut Device device, in BindingLayoutHandle pushLayout, in Name shaderId, in b8 includeAccelStruct)const;
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, const BindingLayoutHandle pushLayout, const Name shaderId, const b8 includeAccelStruct)const;
 };
 
 [cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibrary")]
 extern class CompiledTestShaderLibrary : NoCopy{
     CompiledTestShaderLibrary();
-    CompiledTestShaderLibrary(in StringView moduleName);
+    CompiledTestShaderLibrary(const StringView moduleName);
     b8 initialized()const;
     CompiledTestShaderLibraryView view()const;
-    ComputePipelineHandle createBindlessComputePipeline(mut Device device, in BindingLayoutHandle pushLayout, in Name shaderId, in b8 includeAccelStruct)const;
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, const BindingLayoutHandle pushLayout, const Name shaderId, const b8 includeAccelStruct)const;
 };
 
 [cpp_name("::NWB::Tests::EcsGraphics::ExecuteAsyncExternalCompletionTest")]
 extern b8 ExecuteAsyncExternalCompletionTest(
-    in Func<64u, b8(in CpuTaskHandle, mut CpuTaskScheduler)> bindFn,
-    in Func<64u, void()> onCompleteFn,
-    in Func<64u, b8()> flushFn
+    const Func<64u, b8(const CpuTaskHandle, mut CpuTaskScheduler)> bindFn,
+    const Func<64u, void()> onCompleteFn,
+    const Func<64u, b8()> flushFn
 );
 
 [cpp_name("::NWB::Tests::EcsGraphics::RecordAdhdAdapterInventory")]
@@ -69,12 +69,12 @@ extern class HeadlessGraphicsRuntimeFixture : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, in CompiledTestShaderLibrary shaderLib){
+b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, const CompiledTestShaderLibrary shaderLib){
     if(!shaderLib.initialized() || !kernelCache.beginFrame() || !kernelCache.ensureBindingLayout())
         return false;
     const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
     const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
-    kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+    kernelCache.setAutoAcquire(lambda[const shaderLibView, mut device, const pushLayout](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
         const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
         if(!pipe.valid())
             return MakeUnexpected(Failure());

@@ -16,8 +16,8 @@ extern class WindowClassResult{
 
 [cpp_header("<core/graphics/runtime/render_pass_collection.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::RenderPassCollection")]
 extern class RenderPassCollection{
-    void addToBack(mut IRenderPass pass, in u32 width, in u32 height, in u32 samples);
-    b8 validateResources(in u32 width, in u32 height, in u32 samples);
+    void addToBack(mut IRenderPass pass, const u32 width, const u32 height, const u32 samples);
+    b8 validateResources(const u32 width, const u32 height, const u32 samples);
     void remove(mut IRenderPass pass);
 };
 
@@ -25,7 +25,7 @@ extern class RenderPassCollection{
 extern WinInstance CurrentInstance();
 
 [cpp_name("::NWB::Tests::FrameCases::HasInstance")]
-extern b8 HasInstance(in WinInstance instance);
+extern b8 HasInstance(const WinInstance instance);
 
 [cpp_name("::NWB::Tests::FrameCases::FrameWindow")]
 extern WinWindow FrameWindow(mut Frame frame);
@@ -34,7 +34,7 @@ extern WinWindow FrameWindow(mut Frame frame);
 extern void DeactivateFrame(mut Frame frame);
 
 [cpp_name("::NWB::Tests::FrameCases::HasWindow")]
-extern b8 HasWindow(in WinWindow window);
+extern b8 HasWindow(const WinWindow window);
 
 [cpp_name("::NWB::Tests::FrameCases::PerMonitorDpiEnabled")]
 extern b8 PerMonitorDpiEnabled();
@@ -43,34 +43,34 @@ extern b8 PerMonitorDpiEnabled();
 extern b8 EnablePerMonitorDpi();
 
 [cpp_name("::NWB::Tests::FrameCases::QueryFrameClass")]
-extern WindowClassResult QueryFrameClass(in WinInstance instance);
+extern WindowClassResult QueryFrameClass(const WinInstance instance);
 
 [cpp_name("::NWB::Tests::FrameCases::RemoveQuitMessage")]
 extern b8 RemoveQuitMessage();
 
 [cpp_name("::NWB::Tests::FrameCases::PostQuitToThread")]
-extern b8 PostQuitToThread(in u32 thread);
+extern b8 PostQuitToThread(const u32 thread);
 
 [cpp_name("::NWB::Tests::FrameCases::PostCloseToWindow")]
-extern b8 PostCloseToWindow(in WinWindow window);
+extern b8 PostCloseToWindow(const WinWindow window);
 
 [cpp_name("::NWB::Tests::FrameCases::SetFrameUpdateObserver")]
 extern void SetFrameUpdateObserver(mut Frame frame, mut auto observer);
 
 [cpp_name("::NWB::Tests::FrameCases::RenderPassCount")]
-extern usize RenderPassCount(in RenderPassCollection collection);
+extern usize RenderPassCount(const RenderPassCollection collection);
 
 [cpp_name("::NWB::Tests::FrameCases::FirstRenderPass")]
-extern in IRenderPass FirstRenderPass(in RenderPassCollection collection);
+extern const IRenderPass FirstRenderPass(const RenderPassCollection collection);
 
 [cpp_name("::NWB::Tests::FrameCases::LastRenderPass")]
-extern in IRenderPass LastRenderPass(in RenderPassCollection collection);
+extern const IRenderPass LastRenderPass(const RenderPassCollection collection);
 
 [cpp_name("::NWB::Tests::FrameCases::PrintFrameLog")]
-extern void PrintFrameLog(in StringView message);
+extern void PrintFrameLog(const StringView message);
 
 [cpp_header("<windows.h>"), cpp_name("::GetSystemMetrics")]
-extern i32 ScreenMetric(in i32 metric);
+extern i32 ScreenMetric(const i32 metric);
 
 [cpp_header("<windows.h>"), cpp_name("::GetCurrentThreadId")]
 extern u32 NativeThreadId();
@@ -82,7 +82,7 @@ extern u32 NativeError();
 extern u64 TickMilliseconds();
 
 [cpp_header("<windows.h>"), cpp_name("::IsWindowVisible")]
-extern b8 WindowVisible(in WinWindow window);
+extern b8 WindowVisible(const WinWindow window);
 
 [cpp_header("<windows.h>"), cpp_name("SM_CXSCREEN")]
 extern const i32 s_ScreenWidthMetric;
@@ -94,7 +94,7 @@ extern const i32 s_ScreenHeightMetric;
 extern const u32 s_ClassDoesNotExist;
 
 [cpp_header("<core/frame/frame_detail.h>"), cpp_name("::NWB::Core::FrameDetail::LogicalDimensionForPixels")]
-extern i32 LogicalDimensionForPixels(in u16 pixels, in i32 scale);
+extern i32 LogicalDimensionForPixels(const u16 pixels, const i32 scale);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

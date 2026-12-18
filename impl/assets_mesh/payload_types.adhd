@@ -75,7 +75,7 @@ class MeshletAttributeRefEncodingLayout{
     public MeshletRefDeltaWidth colorWidth = MeshletRefDeltaWidth::U8;
 }
 
-b8 MeshBaseHeaderComplete(in MeshBinaryHeader header){
+b8 MeshBaseHeaderComplete(const MeshBinaryHeader header){
     return
         header.positionCount != 0u
         && header.normalCount != 0u
@@ -92,42 +92,42 @@ b8 MeshBaseHeaderComplete(in MeshBinaryHeader header){
     ;
 }
 
-u32 PackMeshletCounts(in u32 vertexCount, in u32 primitiveCount, in u32 positionCount, in u32 attributeCount){
+u32 PackMeshletCounts(const u32 vertexCount, const u32 primitiveCount, const u32 positionCount, const u32 attributeCount){
     return (vertexCount & s_MeshletCountMask)
         | ((primitiveCount & s_MeshletCountMask) << s_MeshletPrimitiveCountShift)
         | ((positionCount & s_MeshletCountMask) << s_MeshletPositionCountShift)
         | ((attributeCount & s_MeshletCountMask) << s_MeshletAttributeCountShift);
 }
 
-MeshletRefDeltaWidth MeshletRefEncodingWidth(in u32 encoding, in u32 shift){
+MeshletRefDeltaWidth MeshletRefEncodingWidth(const u32 encoding, const u32 shift){
     return cast<MeshletRefDeltaWidth>(MeshletRefEncodingWidthValue(encoding, shift));
 }
 
-b8 MeshletRefDeltaFitsWidth(in u32 delta, in MeshletRefDeltaWidth width){
+b8 MeshletRefDeltaFitsWidth(const u32 delta, const MeshletRefDeltaWidth width){
     return width == MeshletRefDeltaWidth::U32 || (width == MeshletRefDeltaWidth::U16 && delta <= 0xffffu) || (width == MeshletRefDeltaWidth::U8 && delta <= 0xffu);
 }
 
-u32 MeshletConeFlags(in MeshletBounds bounds){
+u32 MeshletConeFlags(const MeshletBounds bounds){
     return bounds.conePacked >> s_MeshletConeFlagShift;
 }
 
-u32 MeshletConePackedCutoff(in MeshletBounds bounds){
+u32 MeshletConePackedCutoff(const MeshletBounds bounds){
     return (bounds.conePacked >> s_MeshletConeCutoffShift) & s_MeshletPackedByteMask;
 }
 
-b8 MeshletConeEnabled(in MeshletBounds bounds){
+b8 MeshletConeEnabled(const MeshletBounds bounds){
     return (MeshletConeFlags(bounds) & s_MeshletConeFlagEnabled) != 0u;
 }
 
-b8 MeshletRefDeltaWidthValid(in MeshletRefDeltaWidth width){
+b8 MeshletRefDeltaWidthValid(const MeshletRefDeltaWidth width){
     return width == MeshletRefDeltaWidth::U8 || width == MeshletRefDeltaWidth::U16 || width == MeshletRefDeltaWidth::U32;
 }
 
-u32 MeshletRefDeltaByteWidth(in MeshletRefDeltaWidth width){
+u32 MeshletRefDeltaByteWidth(const MeshletRefDeltaWidth width){
     return MeshletRefDeltaByteWidthValue(cast<u32>(width));
 }
 
-b8 MeshletPositionRefInRange(in MeshletPositionStreamRef streamRef, in usize positionCount, in usize skinCount, in b8 skinRequired){
+b8 MeshletPositionRefInRange(const MeshletPositionStreamRef streamRef, const usize positionCount, const usize skinCount, const b8 skinRequired){
     if(cast<usize>(streamRef.position) >= positionCount)
         return false;
     if(skinRequired)
@@ -135,22 +135,22 @@ b8 MeshletPositionRefInRange(in MeshletPositionStreamRef streamRef, in usize pos
     return streamRef.skin == s_MeshMissingStreamIndex;
 }
 
-b8 MeshletAttributeRefInRange(in MeshletAttributeStreamRef streamRef, in usize normalCount, in usize tangentCount, in usize uv0Count, in usize colorCount){
+b8 MeshletAttributeRefInRange(const MeshletAttributeStreamRef streamRef, const usize normalCount, const usize tangentCount, const usize uv0Count, const usize colorCount){
     return cast<usize>(streamRef.normal) < normalCount && cast<usize>(streamRef.tangent) < tangentCount && cast<usize>(streamRef.uv0) < uv0Count && cast<usize>(streamRef.color) < colorCount;
 }
 
 MeshBinaryHeader MakeMeshBinaryHeader(
-    in usize positionCount,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize meshletCount,
-    in usize meshletBoundCount,
-    in usize meshletPositionRefDeltaByteCount,
-    in usize meshletAttributeRefDeltaByteCount,
-    in usize meshletLocalVertexRefCount,
-    in usize meshletPrimitiveIndexCount
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize meshletCount,
+    const usize meshletBoundCount,
+    const usize meshletPositionRefDeltaByteCount,
+    const usize meshletAttributeRefDeltaByteCount,
+    const usize meshletLocalVertexRefCount,
+    const usize meshletPrimitiveIndexCount
 ){
     MeshBinaryHeader outHeader;
     outHeader.positionCount = cast<u64>(positionCount);

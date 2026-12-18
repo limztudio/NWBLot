@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern StringView FixedBufferView(in auto buffer);
+extern StringView FixedBufferView(const auto buffer);
 
-extern void CopyFixedBuffer(mut auto buffer, in StringView text);
+extern void CopyFixedBuffer(mut auto buffer, const StringView text);
 
-extern void AppendUnsignedU64Bytes(mut auto output, in u64 value);
+extern void AppendUnsignedU64Bytes(mut auto output, const u64 value);
 
-extern void AppendUnsignedU64Text(mut auto output, in u64 value);
+extern void AppendUnsignedU64Text(mut auto output, const u64 value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

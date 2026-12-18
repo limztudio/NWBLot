@@ -40,7 +40,7 @@ const f32 s_SoftShadowMaxSpinDelta = 1.0f / 15.0f;
 
 
 class SoftShadowScene{
-    public b8 create(mut World world, in b8 timingEnabled, in f32 angularRadius, in f32 sourceRadius){
+    public b8 create(mut World world, const b8 timingEnabled, const f32 angularRadius, const f32 sourceRadius){
         const EntityID activeCamera = CreateSmokeCamera(s_SoftShadowCameraHeight, s_SoftShadowCameraDistance, s_SoftShadowCameraPitch, world);
         const EntityID directionalLight = CreateDirectionalLightEntity(world, s_SoftShadowDirectionalLightPitch, s_SoftShadowDirectionalLightYaw, 0.0f, VectorSingle(1.00f, 0.96f, 0.88f, 0.0f), s_SoftShadowDirectionalLightIntensity);
         if(world.hasComponent<LightComponent>(directionalLight)){
@@ -128,12 +128,12 @@ class SoftShadowScene{
             lights[0u] = directionalLight;
             lights[1u] = pointLight;
             lights[2u] = spotLight;
-            for(in EntityID lightEntity : lights){
+            for(const EntityID lightEntity : lights){
                 if(!world.hasComponent<LightComponent>(lightEntity)){
                     error("ShadowTimingProbe: timing light policy unavailable");
                     return false;
                 }
-                in LightComponent light = world.entity(lightEntity).getComponent<LightComponent>();
+                const LightComponent light = world.entity(lightEntity).getComponent<LightComponent>();
                 if(light.enableCaustics){
                     error("ShadowTimingProbe: timing light policy unavailable");
                     return false;
@@ -143,7 +143,7 @@ class SoftShadowScene{
         return true;
     }
 
-    public void spinCasters(mut World world, in f32 yaw)const{
+    public void spinCasters(mut World world, const f32 yaw)const{
         const f32x4 rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, yaw, 0.0f, 0.0f)));
         SetSmokeEntityRotationIfPresent(this.m_characterOwner, VectorSingle(rotation), world);
         SetSmokeEntityRotationIfPresent(this.m_glassOwner, VectorSingle(rotation), world);
@@ -210,7 +210,7 @@ class SoftShadowTestSmokeProject : IProjectEntryCallbacks{
         [essential] info("SoftShadowTestSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
         if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
             SuspendSmokeCapture(this.m_context.graphics, this.m_rendererBaselineCapturePaused, "SoftShadowTestSmokeProject", this.m_rendererBaselineRenderedFrameCount, "update callbacks");

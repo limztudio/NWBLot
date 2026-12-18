@@ -16,7 +16,7 @@ enum<u8> GpuAnalysisReadyOrderShape{
     kCount
 }
 
-GpuGraphResourceVersionId GpuAnalysis_MakeResourceVersionId(in u64 generation, in u32 index){
+GpuGraphResourceVersionId GpuAnalysis_MakeResourceVersionId(const u64 generation, const u32 index){
     GpuGraphResourceVersionId id = GpuGraphResourceVersionId();
     id.generation = generation;
     id.index = index;
@@ -24,11 +24,11 @@ GpuGraphResourceVersionId GpuAnalysis_MakeResourceVersionId(in u64 generation, i
 }
 
 GpuTaskDependencyEdge GpuAnalysis_MakeEdge(
-    in GpuTaskId producer,
-    in GpuTaskId consumer,
-    in GpuGraphResourceId resource,
-    in GpuGraphResourceVersionId resourceVersion,
-    in GpuTaskHazardTypeEnum hazard
+    const GpuTaskId producer,
+    const GpuTaskId consumer,
+    const GpuGraphResourceId resource,
+    const GpuGraphResourceVersionId resourceVersion,
+    const GpuTaskHazardTypeEnum hazard
 ){
     GpuTaskDependencyEdge edge = GpuTaskDependencyEdge();
     edge.producer = producer;
@@ -39,7 +39,7 @@ GpuTaskDependencyEdge GpuAnalysis_MakeEdge(
     return edge;
 }
 
-void GpuAnalysis_CheckPacketQueries(in usize taskCount){
+void GpuAnalysis_CheckPacketQueries(const usize taskCount){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
 
     TestArena testArena = TestArena();
@@ -173,10 +173,10 @@ void VerifyGpuAnalysis_RejectsPartialColorWithoutAReadyTask(){
 
 void GpuAnalysis_BuildVersionChain(
     mut GpuTaskGraph graph,
-    in GpuGraphResourceVersionOriginEnum origin,
-    in usize taskCount,
-    in b8 disjointClobber,
-    in b8 overlappingClobber
+    const GpuGraphResourceVersionOriginEnum origin,
+    const usize taskCount,
+    const b8 disjointClobber,
+    const b8 overlappingClobber
 ){
     usize minTasks = 2u;
     if(overlappingClobber)
@@ -268,7 +268,7 @@ void VerifyGpuAnalysis_ResourceVersionsWithoutOverlappingClobbersPreserveStableO
     Array<GpuGraphResourceVersionOriginEnum, 2> origins = Array<GpuGraphResourceVersionOriginEnum, 2>();
     origins[0u] = GpuGraphResourceVersionOrigin::ImportedRoot;
     origins[1u] = GpuGraphResourceVersionOrigin::TaskProduced;
-    for(in GpuGraphResourceVersionOriginEnum origin : origins){
+    for(const GpuGraphResourceVersionOriginEnum origin : origins){
         const ScopedTestTrace trace = ScopedTestTrace(origin);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -284,7 +284,7 @@ void VerifyGpuAnalysis_ResourceVersionsWithoutOverlappingClobbersPreserveStableO
         EXPECT_EQ(analysis.resourceVersionEdgeCount(), expectedVersionEdges);
         for(usize index = 0u; index < analysis.topologicalOrder().size(); ++index)
             EXPECT_EQ(analysis.topologicalOrder()[index].index, index);
-        for(in GpuTaskDependencyEdge edge : analysis.inferredEdges())
+        for(const GpuTaskDependencyEdge edge : analysis.inferredEdges())
             EXPECT_NE(edge.hazard, GpuTaskHazardType::VersionLifetime);
     }
 }
@@ -295,7 +295,7 @@ void VerifyGpuAnalysis_VersionLifetimeConstraintsDoNotInventProducedVersionOrder
     Array<b8, 2> reversedDeclarations = Array<b8, 2>();
     reversedDeclarations[0u] = false;
     reversedDeclarations[1u] = true;
-    for(in b8 reversed : reversedDeclarations){
+    for(const b8 reversed : reversedDeclarations){
         const ScopedTestTrace trace = ScopedTestTrace(reversed);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -362,7 +362,7 @@ void VerifyGpuAnalysis_VersionLifetimeConstraintsDoNotInventProducedVersionOrder
         usize lifetimeEdges = 0u;
         b8 protectsFirst = false;
         b8 protectsSecond = false;
-        for(in GpuTaskDependencyEdge edge : analysis.inferredEdges()){
+        for(const GpuTaskDependencyEdge edge : analysis.inferredEdges()){
             if(edge.hazard != GpuTaskHazardType::VersionLifetime)
                 continue;
             ++lifetimeEdges;
@@ -485,7 +485,7 @@ void VerifyGpuAnalysis_ResourceVersionPreBirthReachabilityHandlesFrozenSemanticC
     EXPECT_EQ(edges[0u].consumer, tasks[0u]);
     EXPECT_EQ(edges[1u].producer, tasks[3u]);
     EXPECT_EQ(edges[1u].consumer, tasks[4u]);
-    for(in GpuTaskDependencyEdge edge : edges)
+    for(const GpuTaskDependencyEdge edge : edges)
         EXPECT_EQ(edge.hazard, GpuTaskHazardType::VersionDependency);
 
     GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
@@ -499,7 +499,7 @@ void VerifyGpuAnalysis_VersionLifetimeEdgesPreserveDistinctTaskAndVersionOrder()
     Array<b8, 2> reversedDeclarations = Array<b8, 2>();
     reversedDeclarations[0u] = false;
     reversedDeclarations[1u] = true;
-    for(in b8 reversed : reversedDeclarations){
+    for(const b8 reversed : reversedDeclarations){
         const ScopedTestTrace trace = ScopedTestTrace(reversed);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -667,9 +667,9 @@ void VerifyGpuAnalysis_ReportsEarlierUncoveredVersionUseBeforeLaterDuplicate(){
 
 Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(
     mut GpuTaskGraph graph,
-    in usize taskIndex,
-    in Span<GpuTaskId> dependencies,
-    in Span<GpuTaskResourceUse> resourceUses
+    const usize taskIndex,
+    const Span<GpuTaskId> dependencies,
+    const Span<GpuTaskResourceUse> resourceUses
 ){
     GpuTaskDesc desc = GpuTaskDesc();
     const auto resourceNameResult = IndexedName(s_GpuCaseTaskGraphAnalysisTask, taskIndex);
@@ -682,18 +682,18 @@ Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(
     return graph.addTask(desc);
 }
 
-Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(mut GpuTaskGraph graph, in usize taskIndex, in Span<GpuTaskId> dependencies){
+Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(mut GpuTaskGraph graph, const usize taskIndex, const Span<GpuTaskId> dependencies){
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();
     return GpuAnalysis_AddIndexedTask(graph, taskIndex, dependencies, emptyUses);
 }
 
-Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(mut GpuTaskGraph graph, in usize taskIndex){
+Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(mut GpuTaskGraph graph, const usize taskIndex){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();
     return GpuAnalysis_AddIndexedTask(graph, taskIndex, emptyDeps, emptyUses);
 }
 
-void GpuAnalysis_ExpectEdgeEqual(in GpuTaskDependencyEdge expected, in GpuTaskDependencyEdge actual){
+void GpuAnalysis_ExpectEdgeEqual(const GpuTaskDependencyEdge expected, const GpuTaskDependencyEdge actual){
     EXPECT_EQ(actual.producer, expected.producer);
     EXPECT_EQ(actual.consumer, expected.consumer);
     EXPECT_EQ(actual.resource, expected.resource);
@@ -702,8 +702,8 @@ void GpuAnalysis_ExpectEdgeEqual(in GpuTaskDependencyEdge expected, in GpuTaskDe
 }
 
 void GpuAnalysis_ExpectDagAnalysis(
-    in GpuTaskGraph graph,
-    in Span<GpuTaskDependencyEdge> expectedEdges,
+    const GpuTaskGraph graph,
+    const Span<GpuTaskDependencyEdge> expectedEdges,
     mut TestScratchArena scratch,
     mut GpuTaskGraphAnalysis analysis
 ){
@@ -725,7 +725,7 @@ void GpuAnalysis_ExpectDagAnalysis(
     indegrees.resize(taskCount, 0u);
     Vector<u8> emitted = Vector<u8>();
     emitted.resize(taskCount, 0u);
-    for(in GpuTaskDependencyEdge edge : expectedEdges){
+    for(const GpuTaskDependencyEdge edge : expectedEdges){
         const usize matrixIndex = edge.producer.index * taskCount + edge.consumer.index;
         ASSERT_EQ(adjacency[matrixIndex], 0u);
         adjacency[matrixIndex] = 1u;
@@ -796,7 +796,7 @@ void GpuAnalysis_ExpectDagAnalysis(
         const GpuTaskGraphSchedulingTaskIndexView producers = analysis.schedulingProducers(task);
         usize consumerOffset = 0u;
         usize producerOffset = 0u;
-        for(in usize edgeIndex : reducedEdgeIndices){
+        for(const usize edgeIndex : reducedEdgeIndices){
             const GpuTaskDependencyEdge edge = expectedEdges[edgeIndex];
             if(edge.producer == task){
                 ASSERT_LT(consumerOffset, consumers.taskCount);
@@ -814,7 +814,7 @@ void GpuAnalysis_ExpectDagAnalysis(
     }
 }
 
-void GpuAnalysis_DeclareShortcutChain(mut GpuTaskGraph graph, in usize taskCount, in b8 reversed){
+void GpuAnalysis_DeclareShortcutChain(mut GpuTaskGraph graph, const usize taskCount, const b8 reversed){
     u64 generation = 0u;
     {
         const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
@@ -839,7 +839,7 @@ void GpuAnalysis_DeclareShortcutChain(mut GpuTaskGraph graph, in usize taskCount
     }
 }
 
-void GpuAnalysis_ExpectReducedShortcutChain(in GpuTaskGraphAnalysis analysis, in usize taskCount, in b8 reversed){
+void GpuAnalysis_ExpectReducedShortcutChain(const GpuTaskGraphAnalysis analysis, const usize taskCount, const b8 reversed){
     ASSERT_EQ(analysis.edges().size(), taskCount * 2u - 3u);
     ASSERT_EQ(analysis.schedulingEdges().size(), taskCount - 1u);
     for(usize edgeIndex = 0u; edgeIndex + 1u < taskCount; ++edgeIndex){
@@ -855,7 +855,7 @@ void GpuAnalysis_ExpectReducedShortcutChain(in GpuTaskGraphAnalysis analysis, in
     }
 }
 
-void GpuAnalysis_DeclareReadyOrderGraph(mut GpuTaskGraph graph, in usize taskCount, in GpuAnalysisReadyOrderShape shape){
+void GpuAnalysis_DeclareReadyOrderGraph(mut GpuTaskGraph graph, const usize taskCount, const GpuAnalysisReadyOrderShape shape){
     u64 generation = 0u;
     {
         const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
@@ -889,7 +889,7 @@ void GpuAnalysis_DeclareReadyOrderGraph(mut GpuTaskGraph graph, in usize taskCou
     }
 }
 
-void GpuAnalysis_ExpectReadyOrder(in GpuTaskGraphAnalysis analysis, in usize taskCount, in GpuAnalysisReadyOrderShape shape){
+void GpuAnalysis_ExpectReadyOrder(const GpuTaskGraphAnalysis analysis, const usize taskCount, const GpuAnalysisReadyOrderShape shape){
     ASSERT_EQ(analysis.topologicalOrder().size(), taskCount);
     for(usize index = 0u; index < taskCount; ++index){
         usize expected = index;
@@ -914,8 +914,8 @@ void VerifyGpuAnalysis_PreservesLowestReadyIdAcrossRepeatedBackwardReleasesAndPa
     shapes[0u] = GpuAnalysisReadyOrderShape::ConsumerFirstPairs;
     shapes[1u] = GpuAnalysisReadyOrderShape::ProducerFirstPairs;
     shapes[2u] = GpuAnalysisReadyOrderShape::ReverseChain;
-    for(in usize count : counts){
-        for(in GpuAnalysisReadyOrderShape shape : shapes){
+    for(const usize count : counts){
+        for(const GpuAnalysisReadyOrderShape shape : shapes){
             const ScopedTestTrace traceCount = ScopedTestTrace(count);
             const ScopedTestTrace traceShape = ScopedTestTrace(cast<u32>(shape));
             TestArena testArena = TestArena();
@@ -978,7 +978,7 @@ void VerifyGpuAnalysis_ReducesShortcutEdgesAtTheLastDirectConsumerBeforeLongTail
     Array<b8, 2> reversedDeclarations = Array<b8, 2>();
     reversedDeclarations[0u] = false;
     reversedDeclarations[1u] = true;
-    for(in b8 reversed : reversedDeclarations){
+    for(const b8 reversed : reversedDeclarations){
         const ScopedTestTrace trace = ScopedTestTrace(reversed);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -1011,8 +1011,8 @@ void VerifyGpuAnalysis_MatchesIndependentReferenceForPermutedDagsAndDuplicateDep
     Array<u32, 2> seeds = Array<u32, 2>();
     seeds[0u] = 17u;
     seeds[1u] = 91u;
-    for(in usize taskCount : taskCounts){
-        for(in u32 seed : seeds){
+    for(const usize taskCount : taskCounts){
+        for(const u32 seed : seeds){
             const ScopedTestTrace traceCount = ScopedTestTrace(taskCount);
             const ScopedTestTrace traceSeed = ScopedTestTrace(seed);
             TestArena testArena = TestArena();
@@ -1235,8 +1235,8 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
     EXPECT_EQ(after.usedBytes, before.usedBytes);
     EXPECT_EQ(after.peakUsedBytes, before.peakUsedBytes);
 
-    for(in GpuTaskId source : tasks){
-        for(in GpuTaskId destination : tasks){
+    for(const GpuTaskId source : tasks){
+        for(const GpuTaskId destination : tasks){
             EXPECT_FALSE(reachability.reaches(source, destination));
             EXPECT_EQ(reachability.transitivelyIndependent(source, destination), source != destination);
         }
@@ -1245,7 +1245,7 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
     invalidTasks[0u] = GpuTaskId();
     invalidTasks[1u] = MakeGpuTaskId(tasks[0u].generation + 1u, tasks[0u].index);
     invalidTasks[2u] = MakeGpuTaskId(tasks[0u].generation, cast<u32>(taskCount));
-    for(in GpuTaskId invalid : invalidTasks){
+    for(const GpuTaskId invalid : invalidTasks){
         EXPECT_FALSE(reachability.reaches(tasks[0u], invalid));
         EXPECT_FALSE(reachability.reaches(invalid, tasks[0u]));
         EXPECT_FALSE(reachability.transitivelyIndependent(tasks[0u], invalid));
@@ -1373,7 +1373,7 @@ void VerifyGpuAnalysis_ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics
         const GpuPhysicalQueueTopology topology = MakeTopology(queues);
         GpuTaskGraphQueueAssignments assignments = GpuTaskGraphQueueAssignments(testArena.arena);
         ASSERT_TRUE(Assign(assignments, operationScratch, graph, analysis, topology));
-        for(in GpuTaskId task : tasks){
+        for(const GpuTaskId task : tasks){
             const Optional<GpuTaskQueueAssignment> assignment = FindQueueAssignment(assignments, task);
             ASSERT_TRUE(assignment.has_value());
             EXPECT_EQ(assignment.value().queue, graphicsQueue.id);

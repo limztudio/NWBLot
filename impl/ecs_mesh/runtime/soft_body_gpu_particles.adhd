@@ -15,9 +15,9 @@ class SoftBodyGpuParticleSourceDesc{
 }
 
 interface ISoftBodyGpuParticleProvider{
-    b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const;
-    void notifySoftBodyGpuParticlesConsumed(in EntityID entity, in QueueSubmissionToken consumerToken);
-    b8 syncSoftBodyGpuToCpu(in EntityID entity);
+    b8 tryResolveSoftBodyGpuParticles(const EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const;
+    void notifySoftBodyGpuParticlesConsumed(const EntityID entity, const QueueSubmissionToken consumerToken);
+    b8 syncSoftBodyGpuToCpu(const EntityID entity);
 }
 
 

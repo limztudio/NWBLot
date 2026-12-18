@@ -36,7 +36,7 @@ class ReflectionTimingRenderPass{
         this.m_pass = TimingProbeUnfocusedPass(graphics);
     }
 
-    public b8 start(in u32 width, in u32 height){
+    public b8 start(const u32 width, const u32 height){
         if(this.m_pass.registered())
             return true;
         u32 mipCount = 0u;
@@ -86,7 +86,7 @@ class ReflectionCpuTimingProbe{
         this.m_publications = SmokeCpuGpuTimingProbe(ReflectionCpuTimingOwnerLabel());
     }
 
-    public b8 initialize(in StringView caseName){
+    public b8 initialize(const StringView caseName){
         const b8 hasQuitCallback = SmokeContextHasQuitCallback(this.m_context);
         if((caseName != "optical_csg_cap" && caseName != "optical_csg_reference") || !hasQuitCallback){
             error("ReflectionCpuTiming: requires the cap or matched slab fixture and a quit callback");
@@ -201,11 +201,11 @@ class ReflectionSmokeConfiguration{
     public b8 configure(
         mut RendererSystem renderer,
         mut GraphicsRuntime graphics,
-        in b8 extendedCase,
-        in b8 feedbackCase,
-        in b8 opticalCase,
-        in b8 furnace,
-        in b8 opticalTir
+        const b8 extendedCase,
+        const b8 feedbackCase,
+        const b8 opticalCase,
+        const b8 furnace,
+        const b8 opticalTir
     ){
         this.settingsData.environmentTop = f32x3u(0.0f, 0.0f, 0.0f);
         this.settingsData.environmentBottom = f32x3u(0.0f, 0.0f, 0.0f);
@@ -362,7 +362,7 @@ class ReflectionSpatialOwnerProbe{
         this.m_radii[3u] = 1u;
     }
 
-    public b8 configure(in StringView selection, in ReflectionDebugOptions debugOptions, mut ReflectionSettings settings){
+    public b8 configure(const StringView selection, const ReflectionDebugOptions debugOptions, mut ReflectionSettings settings){
         if(selection == "fresh1")
             this.m_radii[0u] = 1u;
         else if(selection == "fresh2")
@@ -403,7 +403,7 @@ class ReflectionSpatialOwnerProbe{
         return true;
     }
 
-    public b8 update(in ReflectionStatistics statistics, in TimingView timing, mut ReflectionSettings settings, mut RendererSystem renderer){
+    public b8 update(const ReflectionStatistics statistics, const TimingView timing, mut ReflectionSettings settings, mut RendererSystem renderer){
         if(!this.observeTiming(timing))
             return false;
         if(this.m_finalReset || statistics.sequence == 0u || !statistics.hardwareReady || !statistics.historyEligible)
@@ -456,11 +456,11 @@ class ReflectionSpatialOwnerProbe{
         return true;
     }
 
-    public b8 shouldCapture(in u64 graphicsFrame)const{
+    public b8 shouldCapture(const u64 graphicsFrame)const{
         return this.m_finalReset && graphicsFrame == this.m_finalSource;
     }
 
-    public b8 canFinish(in ReflectionStatistics statistics, in u64 capturedSource)const{
+    public b8 canFinish(const ReflectionStatistics statistics, const u64 capturedSource)const{
         return this.m_finalReset
             && capturedSource == this.m_finalSource
             && this.m_captureWork.valid()
@@ -471,7 +471,7 @@ class ReflectionSpatialOwnerProbe{
             && statistics.graphicsFrameIndex >= Max(capturedSource, this.m_captureWork.lastSampleFrameIndex);
     }
 
-    private b8 observeTiming(in TimingView timing){
+    private b8 observeTiming(const TimingView timing){
         const TimingStats work = timing.stats(s_TimingScopeReflectionSpatial.identity);
         if(!work.valid() || (this.m_hasPublication && work.publishFrameIndex == this.m_lastPublish))
             return true;
@@ -901,7 +901,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         [essential] info("ReflectionSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         const ReflectionStatistics latestBefore = this.m_statisticsReporter.latest();
         if(this.m_hasCpuTimingProbe){
             if(!this.m_cpuTimingProbe.update())
@@ -941,7 +941,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         return true;
     }
 
-    public b8 shouldCapture(in u64 graphicsFrame)const{
+    public b8 shouldCapture(const u64 graphicsFrame)const{
         if(this.m_hasSpatialOwnerProbe)
             return this.m_spatialOwnerProbe.shouldCapture(graphicsFrame);
         if(this.m_hasFeedbackScene && this.m_feedbackScene.mutationCase())
@@ -963,7 +963,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         return latest.frameIndex >= Max(this.m_configuration.targetSamples(), 3u);
     }
 
-    public b8 shouldCaptureFrame(in u64 graphicsFrame)const override{
+    public b8 shouldCaptureFrame(const u64 graphicsFrame)const override{
         return this.shouldCapture(graphicsFrame);
     }
 
@@ -1174,7 +1174,7 @@ ProjectFrameClientSize QueryReflectionSmokeFrameClientSize(){
     return result;
 }
 
-b8 ReadReflectionSmokeFlag(in StringView name, mut b8 value){
+b8 ReadReflectionSmokeFlag(const StringView name, mut b8 value){
     const Expected<String> text = ReadSmokeEnvironmentString(name);
     if(!text.has_value())
         return true;
@@ -1190,7 +1190,7 @@ b8 ReadReflectionSmokeFlag(in StringView name, mut b8 value){
     return true;
 }
 
-b8 ReadReflectionSmokeU32(in StringView name, in u32 minimum, in u32 maximum, mut u32 value){
+b8 ReadReflectionSmokeU32(const StringView name, const u32 minimum, const u32 maximum, mut u32 value){
     const Expected<String> text = ReadSmokeEnvironmentString(name);
     if(!text.has_value())
         return true;

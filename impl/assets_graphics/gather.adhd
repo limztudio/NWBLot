@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateGatheredShaderRecordIdentity(in b8 hasExpectedPath, in Name expectedPath, in NameHash recordVirtualPathHash){
+b8 ValidateGatheredShaderRecordIdentity(const b8 hasExpectedPath, const Name expectedPath, const NameHash recordVirtualPathHash){
     if(hasExpectedPath && expectedPath.hash() == recordVirtualPathHash)
         return true;
 
@@ -10,7 +10,7 @@ b8 ValidateGatheredShaderRecordIdentity(in b8 hasExpectedPath, in Name expectedP
     return false;
 }
 
-b8 ValidateUniqueGatheredShaderRecordIndex(in b8 inserted){
+b8 ValidateUniqueGatheredShaderRecordIndex(const b8 inserted){
     if(inserted)
         return true;
 
@@ -18,7 +18,7 @@ b8 ValidateUniqueGatheredShaderRecordIndex(in b8 inserted){
     return false;
 }
 
-Expected<usize> TryComputeMergedGraphicsShaderRecordCapacity(in usize existingCount, in usize incomingCount){
+Expected<usize> TryComputeMergedGraphicsShaderRecordCapacity(const usize existingCount, const usize incomingCount){
     if(incomingCount > usize.max - existingCount){
         error("GraphicsGather: merged shader index size overflows");
         return MakeUnexpected(Failure());
@@ -27,16 +27,16 @@ Expected<usize> TryComputeMergedGraphicsShaderRecordCapacity(in usize existingCo
 }
 
 b8 ValidateMatchingGatheredShaderRecord(
-    in Name previousShaderName,
-    in Name previousStage,
-    in StringView previousVariantName,
-    in u64 previousSourceChecksum,
-    in u64 previousBytecodeChecksum,
-    in Name incomingShaderName,
-    in Name incomingStage,
-    in StringView incomingVariantName,
-    in u64 incomingSourceChecksum,
-    in u64 incomingBytecodeChecksum
+    const Name previousShaderName,
+    const Name previousStage,
+    const StringView previousVariantName,
+    const u64 previousSourceChecksum,
+    const u64 previousBytecodeChecksum,
+    const Name incomingShaderName,
+    const Name incomingStage,
+    const StringView incomingVariantName,
+    const u64 incomingSourceChecksum,
+    const u64 incomingBytecodeChecksum
 ){
     if(
         previousShaderName == incomingShaderName
@@ -56,7 +56,7 @@ b8 ValidateMatchingGatheredShaderRecord(
     return false;
 }
 
-b8 ValidateGatheredShaderArchiveRecordIdentity(in Record record){
+b8 ValidateGatheredShaderArchiveRecordIdentity(const Record record){
     const Expected<Name> expectedPath = BuildVirtualPathName(record.shaderName, record.variantName, record.stage);
     Name resolvedPath = s_NameNone;
     if(expectedPath.has_value())
@@ -64,7 +64,7 @@ b8 ValidateGatheredShaderArchiveRecordIdentity(in Record record){
     return ValidateGatheredShaderRecordIdentity(expectedPath.has_value(), resolvedPath, record.virtualPathHash);
 }
 
-b8 MergeShaderArchiveIndexRecords(in Span<Record> incomingRecords, mut Vector<Record> inOutRecords){
+b8 MergeShaderArchiveIndexRecords(const Span<Record> incomingRecords, mut Vector<Record> inOutRecords){
     const Expected<usize> mergedCapacity = TryComputeMergedGraphicsShaderRecordCapacity(inOutRecords.size(), incomingRecords.size());
     if(!mergedCapacity.has_value())
         return false;
@@ -79,7 +79,7 @@ b8 MergeShaderArchiveIndexRecords(in Span<Record> incomingRecords, mut Vector<Re
             return false;
     }
 
-    for(in Record record : incomingRecords){
+    for(const Record record : incomingRecords){
         if(!ValidateGatheredShaderArchiveRecordIdentity(record))
             return false;
         if(!recordIndices.contains(record.virtualPathHash)){
@@ -113,7 +113,7 @@ b8 MergeShaderArchiveIndexRecords(in Span<Record> incomingRecords, mut Vector<Re
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MergeGatheredGraphicsAsset(in Name virtualPath, in BinaryByteView incoming, mut BinaryUpdateContext context){
+b8 MergeGatheredGraphicsAsset(const Name virtualPath, const BinaryByteView incoming, mut BinaryUpdateContext context){
     if(virtualPath != s_IndexVirtualPathName || (!incoming.empty() && !incoming.hasData()))
         return false;
 

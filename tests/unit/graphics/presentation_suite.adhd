@@ -16,7 +16,7 @@ type CooperativeVectorDataTypeEnum = CooperativeVectorDataType;
 type CooperativeVectorMatrixLayoutEnum = CooperativeVectorMatrixLayout;
 type HardwareRayTracingPolicyEnum = HardwareRayTracingPolicy;
 
-AcquiredBackBuffer MakeAcquisition(in u64 value, in u32 imageIndex){
+AcquiredBackBuffer MakeAcquisition(const u64 value, const u32 imageIndex){
     AcquiredBackBuffer acquired = AcquiredBackBuffer();
     acquired.availabilityCompletion.value = value;
     acquired.availabilityCompletion.physicalQueueIndex = 3u;
@@ -95,7 +95,7 @@ void VerifyPresentationReceipt_EqualTimelineValuesOnDifferentQueuesDevicesOrImag
     variants[2u].availabilityCompletion.queue = CommandQueue::Compute;
     ++variants[3u].index;
     variants[4u].nativeInitialState = ResourceStates::Unknown;
-    for(in AcquiredBackBuffer variant : variants)
+    for(const AcquiredBackBuffer variant : variants)
         EXPECT_EQ(receipt.status(variant), PresentationReceiptStatus::Pending);
     EXPECT_EQ(receipt.status(acquired), PresentationReceiptStatus::Accepted);
 }
@@ -113,7 +113,7 @@ void VerifyPresentationReceipt_InvalidTokensAndImageStatesNeverPublishEvidence()
     variants[5u].nativeInitialState = ResourceStates::ShaderResource;
     variants[6u] = AcquiredBackBuffer();
     PresentationReceipt receipt = PresentationReceipt();
-    for(in AcquiredBackBuffer variant : variants){
+    for(const AcquiredBackBuffer variant : variants){
         receipt.record(acquired, true);
         EXPECT_EQ(receipt.status(variant), PresentationReceiptStatus::Pending);
         receipt.record(variant, true);

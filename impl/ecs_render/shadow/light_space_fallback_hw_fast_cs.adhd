@@ -27,16 +27,16 @@ const u32 s_LightSpaceHwTransparentMaxCrossings = 12u;
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
 b8 NwbLightSpaceHwTransparentFastTraceRay(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceCount,
-    in u32 csgFlags,
-    in GpuAccelStruct tlas,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in RayDesc csgRay,
-    in u32 contextSlot,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceCount,
+    const u32 csgFlags,
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const RayDesc csgRay,
+    const u32 contextSlot,
     mut VectorHalf outVisibility
 ){
     if(!NwbCsgRayHitsTransparentReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum))
@@ -207,7 +207,7 @@ b8 NwbLightSpaceHwTransparentFastTraceRay(
     return true;
 }
 #else
-b8 NwbLightSpaceHwIsOpaqueCsgInstance(in u32 contextSlot, in u32 hitInstance, in u32 instanceCount){
+b8 NwbLightSpaceHwIsOpaqueCsgInstance(const u32 contextSlot, const u32 hitInstance, const u32 instanceCount){
     if(g_NwbHwFastHasOpaqueCsgMask != 0u){
         if(hitInstance >= 32u)
             return false;
@@ -219,12 +219,12 @@ b8 NwbLightSpaceHwIsOpaqueCsgInstance(in u32 contextSlot, in u32 hitInstance, in
 }
 
 b8 NwbLightSpaceHwOpaqueHitUncutCertified(
-    in u32 contextSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in u32 hitInstance,
-    in u32 instanceCount,
-    in f32 hitT
+    const u32 contextSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const u32 hitInstance,
+    const u32 instanceCount,
+    const f32 hitT
 ){
     if(hitInstance >= instanceCount)
         return false;
@@ -242,7 +242,7 @@ b8 NwbLightSpaceHwOpaqueHitUncutCertified(
     return true;
 }
 
-b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(in VectorSingle point){
+b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(const VectorSingle point){
     if(NwbCsgRayPointOutsideOpaqueReceivers(g_NwbHwFastCsgHeader, point, 0.0f))
         return true;
     if(g_NwbHwFastHasActiveBounds == 0u)
@@ -257,13 +257,13 @@ b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(in VectorSingle point){
 }
 
 u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
-    in GpuAccelStruct tlas,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in RayDesc csgRay,
-    in f32 firstHitT
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const RayDesc csgRay,
+    const f32 firstHitT
 ){
     if(g_NwbHwFastHasSharedCutter == 0u || !NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader))
         return 0u;
@@ -317,17 +317,17 @@ u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 b8 NwbLightSpaceHwDirectTraceRay(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceCount,
-    in u32 csgFlags,
-    in GpuAccelStruct tlas,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in RayDesc csgRay,
-    in u32 contextSlot,
-    in b8 skipCsg,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceCount,
+    const u32 csgFlags,
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const RayDesc csgRay,
+    const u32 contextSlot,
+    const b8 skipCsg,
     mut VectorHalf outVisibility
 ){
     const b8 directHwOpaque = (csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
@@ -459,16 +459,16 @@ b8 NwbLightSpaceHwDirectTraceRay(
 #endif
 
 b8 NwbLightSpaceHwStreamTraceRay(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceCount,
-    in u32 csgFlags,
-    in GpuAccelStruct tlas,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in RayDesc csgRay,
-    in u32 contextSlot,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceCount,
+    const u32 csgFlags,
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const RayDesc csgRay,
+    const u32 contextSlot,
     mut VectorHalf outVisibility
 ){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
@@ -539,9 +539,9 @@ b8 NwbLightSpaceHwStreamTraceRay(
 }
 
 void NwbLightSpaceHwDirectLightPreCull(
-    in VectorSingle position,
-    in VectorSingle normal,
-    in NwbSceneLight light,
+    const VectorSingle position,
+    const VectorSingle normal,
+    const NwbSceneLight light,
     out b8 outBackfacing,
     out b8 outSkipCsg
 ){
@@ -605,14 +605,14 @@ void NwbLightSpaceHwDirectLightPreCull(
 }
 
 b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbLightSpaceFallbackParams params,
-    in GpuAccelStruct tlas,
-    in u32x2u pixel,
-    in u32x2u fullExtent,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbLightSpaceFallbackParams params,
+    const GpuAccelStruct tlas,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext
 ){
@@ -858,14 +858,14 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
 }
 
 b8 NwbLightSpaceHwDirectTracePixel(
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbLightSpaceFallbackParams params,
-    in GpuAccelStruct tlas,
-    in u32x2u pixel,
-    in u32x2u fullExtent,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbLightSpaceFallbackParams params,
+    const GpuAccelStruct tlas,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext
 ){
@@ -877,14 +877,14 @@ b8 NwbLightSpaceHwDirectTracePixel(
 }
 
 b8 NwbLightSpaceHwStreamTracePixel(
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuConstant<NwbMeshViewBuffer> receiverView,
-    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in NwbLightSpaceFallbackParams params,
-    in GpuAccelStruct tlas,
-    in u32x2u pixel,
-    in u32x2u fullExtent,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbLightSpaceFallbackParams params,
+    const GpuAccelStruct tlas,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext
 ){
@@ -895,14 +895,14 @@ b8 NwbLightSpaceHwStreamTracePixel(
 class LightSpaceFallbackHwFastPipeline{
     [numthreads(s_ShaderLightSpaceFallbackGroupSize)]
     public void compute(
-        in GpuBuffer<u32> fallbackArgs,
-        in GpuBuffer<u32> fallbackList,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuConstant<NwbMeshViewBuffer> receiverView,
-        in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-        in NwbLightSpaceFallbackParams params,
-        in GpuAccelStruct tlas,
+        const GpuBuffer<u32> fallbackArgs,
+        const GpuBuffer<u32> fallbackList,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbMeshViewBuffer> receiverView,
+        const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        const NwbLightSpaceFallbackParams params,
+        const GpuAccelStruct tlas,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> deferredFallbackList,
@@ -938,12 +938,12 @@ class LightSpaceFallbackHwFastPipeline{
 class LightSpaceDirectHwCsgPipeline{
     [numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize)]
     public void compute(
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuConstant<NwbMeshViewBuffer> receiverView,
-        in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-        in NwbLightSpaceFallbackParams params,
-        in GpuAccelStruct tlas,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbMeshViewBuffer> receiverView,
+        const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        const NwbLightSpaceFallbackParams params,
+        const GpuAccelStruct tlas,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> deferredFallbackList,

@@ -18,12 +18,12 @@ type MaterialTypedInstanceRangeVector = Vector<MaterialTypedInstanceRanges>;
 class MaterialTypedByteBucket{
     public u64 byteHash;
     public usize byteCount;
-    public MaterialTypedByteBucket(in MaterialTypedByteContentLookup lookup){
+    public MaterialTypedByteBucket(const MaterialTypedByteContentLookup lookup){
         this.byteHash = lookup.byteHash;
         this.byteCount = lookup.bytes.size();
     }
     public usize hash()const{ return HashMaterialTypedByteContent(this.byteHash, this.byteCount); }
-    public b8 operator==(in MaterialTypedByteBucket other)const{
+    public b8 operator==(const MaterialTypedByteBucket other)const{
         return this.byteHash == other.byteHash && this.byteCount == other.byteCount;
     }
 }
@@ -64,14 +64,14 @@ class MaterialTypedByteContentRangeMap : NoCopy{
     private Vector<MaterialTypedByteEntry> m_entries;
     private Vector<u8> m_storage;
 
-    private Span<u8> entrySpan(in MaterialTypedByteEntry entry)const{
+    private Span<u8> entrySpan(const MaterialTypedByteEntry entry)const{
         return Span<u8>(this.m_storage).subspan(entry.storageOffset, entry.storageSize);
     }
 
-    private Optional<MaterialTypedByteRange> findInChain(in usize headIndex, in MaterialTypedByteContentLookup lookup)const{
+    private Optional<MaterialTypedByteRange> findInChain(const usize headIndex, const MaterialTypedByteContentLookup lookup)const{
         usize chainIndex = headIndex;
         while(chainIndex != usize.max){
-            in MaterialTypedByteEntry existing = this.m_entries[chainIndex];
+            const MaterialTypedByteEntry existing = this.m_entries[chainIndex];
             if(EqualMaterialTypedByteContent(lookup.byteHash, this.entrySpan(existing), lookup.byteHash, lookup.bytes))
                 return Optional<MaterialTypedByteRange>(existing.range);
             chainIndex = existing.next;
@@ -79,7 +79,7 @@ class MaterialTypedByteContentRangeMap : NoCopy{
         return Optional<MaterialTypedByteRange>();
     }
 
-    private mut MaterialTypedByteEntry copyBytes(in Span<u8> bytes){
+    private mut MaterialTypedByteEntry copyBytes(const Span<u8> bytes){
         const usize index = this.m_entries.size();
         const usize storageOffset = this.m_storage.size();
         AppendTriviallyCopyableVector(this.m_storage, bytes);
@@ -91,7 +91,7 @@ class MaterialTypedByteContentRangeMap : NoCopy{
     }
 
     public usize size()const{ return this.m_entries.size(); }
-    public void reserve(in usize count){
+    public void reserve(const usize count){
         this.m_heads.reserve(count);
         this.m_entries.reserve(count);
     }
@@ -102,14 +102,14 @@ class MaterialTypedByteContentRangeMap : NoCopy{
         this.m_storage.clear();
     }
 
-    public Optional<MaterialTypedByteRange> find(in MaterialTypedByteContentLookup lookup)const{
+    public Optional<MaterialTypedByteRange> find(const MaterialTypedByteContentLookup lookup)const{
         const auto head = this.m_heads.find(MaterialTypedByteBucket(lookup));
         if(head != this.m_heads.end())
             return this.findInChain(head.value(), lookup);
         return Optional<MaterialTypedByteRange>();
     }
 
-    public b8 insert(in MaterialTypedByteContentLookup lookup, in MaterialTypedByteRange range){
+    public b8 insert(const MaterialTypedByteContentLookup lookup, const MaterialTypedByteRange range){
         const auto head = this.m_heads.try_emplace(MaterialTypedByteBucket(lookup), usize.max);
         if(!head.second && this.findInChain(head.first.value(), lookup).has_value())
             return false;
@@ -123,7 +123,7 @@ class MaterialTypedByteContentRangeMap : NoCopy{
         return true;
     }
 
-    public Expected<MaterialTypedByteRange> findOrAppend(in Span<u8> bytes, mut Vector<u8> upload){
+    public Expected<MaterialTypedByteRange> findOrAppend(const Span<u8> bytes, mut Vector<u8> upload){
         if(bytes.empty())
             return MaterialTypedByteRange();
         const MaterialTypedByteContentLookup lookup(HashMaterialTypedBytesFast(bytes), bytes);
@@ -155,7 +155,7 @@ class MaterialTypedByteContentRangeMap : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 HashMaterialTypedBytesFast(in Span<u8> bytes){
+u64 HashMaterialTypedBytesFast(const Span<u8> bytes){
     const usize count = bytes.size();
     u64 hash = 0x9e3779b97f4a7c15u ^ cast<u64>(count);
     usize offset = 0u;
@@ -193,9 +193,9 @@ u64 HashMaterialTypedBytesFast(in Span<u8> bytes){
 }
 
 Expected<MaterialTypedByteRange> FindOrAppendMaterialConstantTypedByteRange(
-    in Name materialName,
-    in u64 typedLayoutHash,
-    in Span<u8> bytes,
+    const Name materialName,
+    const u64 typedLayoutHash,
+    const Span<u8> bytes,
     mut Vector<u8> upload,
     mut MaterialTypedConstantRangeMap ranges
 ){

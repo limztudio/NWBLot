@@ -12,7 +12,7 @@
 
 static_assert(size_of<FontBinaryHeader>() == 24u && align_of<FontBinaryHeader>() == 1u, "Font payload header layout drifted");
 
-b8 Font::loadBinary(in Span<u8> binary){
+b8 Font::loadBinary(const Span<u8> binary){
     Font candidate(this.virtualPath());
     const Expected<u32> faceIndex = FontBinaryCodec().deserialize(binary, candidate.m_fontBytes);
     if(!faceIndex.has_value())
@@ -29,7 +29,7 @@ b8 Font::validatePayload()const{
 }
 
 
-b8 FontSourceValidator::validate(in Span<u8> bytes, in u32 faceIndex)const{
+b8 FontSourceValidator::validate(const Span<u8> bytes, const u32 faceIndex)const{
     if(!ValidateFontSourceDirectory(bytes, faceIndex))
         return false;
 

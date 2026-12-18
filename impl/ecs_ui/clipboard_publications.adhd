@@ -28,7 +28,7 @@ class UiClipboardPublications : NoCopy{
             TerminateInvariant();
     }
 
-    public UiClipboardPublicationStatus request(in StringView text, in ClipboardChannel channel){
+    public UiClipboardPublicationStatus request(const StringView text, const ClipboardChannel channel){
         if(!this.m_service.isOwnerThread())
             return UiClipboardPublicationStatus::WrongThread;
         if(cast<u8>(channel) > cast<u8>(ClipboardChannel::PrimarySelection) || !this.m_service.capabilities(channel).writeText)
@@ -50,7 +50,7 @@ class UiClipboardPublications : NoCopy{
         return UiClipboardPublicationStatus::Pending;
     }
 
-    public UiClipboardPublicationStatus request(in StringView text){
+    public UiClipboardPublicationStatus request(const StringView text){
         return this.request(text, ClipboardChannel::Clipboard);
     }
 
@@ -88,7 +88,7 @@ class UiClipboardPublications : NoCopy{
         if(!this.m_service.isOwnerThread())
             return false;
         b8 cancelled = true;
-        for(in UiClipboardPublicationRecord publication : this.m_requests){
+        for(const UiClipboardPublicationRecord publication : this.m_requests){
             if(!this.m_service.cancel(publication.token) && this.m_service.poll(publication.token, this.m_completion) != ClipboardPollResult::InvalidRequest)
                 cancelled = false;
         }
@@ -106,7 +106,7 @@ class UiClipboardPublications : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiClipboardPublicationStatus MapUiClipboardPublicationStatus(in ClipboardStatus status){
+UiClipboardPublicationStatus MapUiClipboardPublicationStatus(const ClipboardStatus status){
     switch(status){
     case ClipboardStatus::Success: return UiClipboardPublicationStatus::Published;
     case ClipboardStatus::Unsupported: return UiClipboardPublicationStatus::Unsupported;
@@ -116,13 +116,13 @@ UiClipboardPublicationStatus MapUiClipboardPublicationStatus(in ClipboardStatus 
     }
 }
 
-UiClipboardPublicationStatus ResolveUiClipboardAdmissionFailure(in b8 wrongThread){
+UiClipboardPublicationStatus ResolveUiClipboardAdmissionFailure(const b8 wrongThread){
     if(wrongThread)
         return UiClipboardPublicationStatus::WrongThread;
     return UiClipboardPublicationStatus::QueueFull;
 }
 
-void RecordUiClipboardDrainOutcome(in UiClipboardPublicationStatus status, mut UiClipboardPublicationResult inOutResult){
+void RecordUiClipboardDrainOutcome(const UiClipboardPublicationStatus status, mut UiClipboardPublicationResult inOutResult){
     if(status == UiClipboardPublicationStatus::Published)
         ++inOutResult.published;
     else{

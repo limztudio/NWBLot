@@ -16,15 +16,15 @@
 class RefractionResolveHwShadePipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
-        in GpuConstant<NwbMeshViewBuffer> view,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in GpuBuffer<NwbSceneLight> lightList,
-        in GpuBuffer<u32> deferredArgs,
-        in GpuBuffer<u32> deferredPixels,
-        in u32 width,
-        in u32 height,
-        in u32 deferredCapacity,
+        const GpuConstant<NwbMeshViewBuffer> view,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        const GpuBuffer<NwbSceneLight> lightList,
+        const GpuBuffer<u32> deferredArgs,
+        const GpuBuffer<u32> deferredPixels,
+        const u32 width,
+        const u32 height,
+        const u32 deferredCapacity,
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 idx = GpuIndex3().x;
@@ -83,23 +83,23 @@ class RefractionResolveHwShadePipeline{
 class RefractionResolveHwScreenFallbackPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> refractionDepth,
-        in GpuTexture2D<f32x4> refractionNormalIor,
-        in GpuTexture2D<f32x4> refractionTintCoverage,
-        in GpuTexture2D<f32x4> refractionInstance,
-        in GpuTexture2D<f32x4> avboitAccumColor,
-        in GpuTexture2D<f32x4> avboitAccumExtinction,
-        in GpuTexture2D<f32x4> avboitForegroundExtinction,
-        in GpuTexture2D<f32x4> opaqueColor,
-        in GpuTexture2D<f32x4> opaqueReflection,
-        in GpuTexture2D<f32x4> gbufferDepth,
-        in GpuConstant<NwbMeshViewBuffer> view,
-        in GpuBuffer<u32> deferredArgs,
-        in GpuBuffer<u32> deferredPixels,
-        in u32 width,
-        in u32 height,
-        in u32 flags,
-        in u32 deferredCapacity,
+        const GpuTexture2D<f32x4> refractionDepth,
+        const GpuTexture2D<f32x4> refractionNormalIor,
+        const GpuTexture2D<f32x4> refractionTintCoverage,
+        const GpuTexture2D<f32x4> refractionInstance,
+        const GpuTexture2D<f32x4> avboitAccumColor,
+        const GpuTexture2D<f32x4> avboitAccumExtinction,
+        const GpuTexture2D<f32x4> avboitForegroundExtinction,
+        const GpuTexture2D<f32x4> opaqueColor,
+        const GpuTexture2D<f32x4> opaqueReflection,
+        const GpuTexture2D<f32x4> gbufferDepth,
+        const GpuConstant<NwbMeshViewBuffer> view,
+        const GpuBuffer<u32> deferredArgs,
+        const GpuBuffer<u32> deferredPixels,
+        const u32 width,
+        const u32 height,
+        const u32 flags,
+        const u32 deferredCapacity,
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 idx = GpuIndex3().x;

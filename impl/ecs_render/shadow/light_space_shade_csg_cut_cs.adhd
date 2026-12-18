@@ -18,12 +18,12 @@
 class LightSpaceShadeCsgCutPipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
-        in GpuBuffer<LightSpaceViewGpu> views,
-        in GpuBuffer<u32> cutShadeTexels,
-        in GpuBuffer<u32> cutShadeArgs,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<u32> csgContext,
-        in NwbLightSpaceShadeParams params,
+        const GpuBuffer<LightSpaceViewGpu> views,
+        const GpuBuffer<u32> cutShadeTexels,
+        const GpuBuffer<u32> cutShadeArgs,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<u32> csgContext,
+        const NwbLightSpaceShadeParams params,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
         mut GpuBuffer<u32> csgOpaqueDepth

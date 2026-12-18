@@ -33,11 +33,11 @@ class NwbRtMaterialPtrView{
     public const Ptr<NwbBvhNode> nodesPtr;
 }
 
-NwbRtMaterialPtrView NwbRtLoadMaterialPtrs(in u32 instanceMaterialHeapSlot, in u32 instance){
+NwbRtMaterialPtrView NwbRtLoadMaterialPtrs(const u32 instanceMaterialHeapSlot, const u32 instance){
     return GpuBuffer<NwbRtMaterialPtrView>(instanceMaterialHeapSlot).loadUniform(instance);
 }
 
-VectorSingle NwbRayTraceScaleGeometryVector(in VectorSingle value){
+VectorSingle NwbRayTraceScaleGeometryVector(const VectorSingle value){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     if(!IsFinite(v3))
         return VectorSingle(0.0f);
@@ -48,7 +48,7 @@ VectorSingle NwbRayTraceScaleGeometryVector(in VectorSingle value){
     return VectorSingle((v3 / scale).xyz, 0.0f);
 }
 
-VectorSingle NwbRayTraceNormalizeGeometryVector(in VectorSingle value){
+VectorSingle NwbRayTraceNormalizeGeometryVector(const VectorSingle value){
     const VectorSingle scaled = NwbRayTraceScaleGeometryVector(value);
     const f32 lengthSquared = Dot(scaled.xyz, scaled.xyz);
     if(lengthSquared == 0.0f)
@@ -56,7 +56,7 @@ VectorSingle NwbRayTraceNormalizeGeometryVector(in VectorSingle value){
     return VectorSingle((scaled * Rsqrt(lengthSquared)).xyz, 0.0f);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormalFromVertices(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in MatrixSingle worldToObject){
+VectorSingle NwbRayTraceTriangleGeometricNormalFromVertices(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const MatrixSingle worldToObject){
     const VectorSingle edge0 = NwbRayTraceScaleGeometryVector(v1 - v0);
     const VectorSingle edge1 = NwbRayTraceScaleGeometryVector(v2 - v0);
     const VectorSingle normal = NwbRayTraceScaleGeometryVector(Cross(edge0.xyz, edge1.xyz));
@@ -72,7 +72,7 @@ VectorSingle NwbRayTraceTriangleGeometricNormalFromVertices(in VectorSingle v0, 
     return NwbRayTraceNormalizeGeometryVector(worldNormal);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormalPtr(in Ptr<u32> indexBuffer, in Ptr<f32x3u> positionBuffer, in u32 primitive, in MatrixSingle worldToObject){
+VectorSingle NwbRayTraceTriangleGeometricNormalPtr(const Ptr<u32> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 primitive, const MatrixSingle worldToObject){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
     const u32 i0 = indexBuffer[triangleBase + 0u];
     const u32 i1 = indexBuffer[triangleBase + 1u];
@@ -83,12 +83,12 @@ VectorSingle NwbRayTraceTriangleGeometricNormalPtr(in Ptr<u32> indexBuffer, in P
     return NwbRayTraceTriangleGeometricNormalFromVertices(v0, v1, v2, worldToObject);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormalAt(in u32 instanceMaterialHeapSlot, in u32 instance, in u32 primitive, in MatrixSingle worldToObject){
+VectorSingle NwbRayTraceTriangleGeometricNormalAt(const u32 instanceMaterialHeapSlot, const u32 instance, const u32 primitive, const MatrixSingle worldToObject){
     const NwbRtMaterialPtrView ptrs = NwbRtLoadMaterialPtrs(instanceMaterialHeapSlot, instance);
     return NwbRayTraceTriangleGeometricNormalPtr(ptrs.indicesPtr, ptrs.positionsPtr, primitive, worldToObject);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive, in MatrixSingle worldToObject){
+VectorSingle NwbRayTraceTriangleGeometricNormal(const NwbRtInstanceMaterial material, const u32 primitive, const MatrixSingle worldToObject){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
     const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[triangleBase + 0u];
@@ -101,7 +101,7 @@ VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial materia
     return NwbRayTraceTriangleGeometricNormalFromVertices(v0, v1, v2, worldToObject);
 }
 
-b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in u32 firstPrimitive, in u32 secondPrimitive){
+b8 NwbRayTraceCoplanarSeam(const u32 instanceMaterialHeapSlot, const u32 instance, const u32 firstPrimitive, const u32 secondPrimitive){
     if(firstPrimitive == secondPrimitive)
         return true;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instance);
@@ -138,7 +138,7 @@ b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in 
     return IsFinite(determinant) && IsFinite(error) && Dot(normal.xyz, normal.xyz) > 0.0f && Abs(determinant) <= error;
 }
 
-b8 NwbRayTraceIncidentBoundary(in NwbRtInstanceMaterial material, in u32 firstPrimitive, in VectorSingle firstBarycentrics, in u32 secondPrimitive, in VectorSingle secondBarycentrics){
+b8 NwbRayTraceIncidentBoundary(const NwbRtInstanceMaterial material, const u32 firstPrimitive, const VectorSingle firstBarycentrics, const u32 secondPrimitive, const VectorSingle secondBarycentrics){
     const VectorSingle firstWeights = VectorSingle(1.0f - firstBarycentrics.x - firstBarycentrics.y, firstBarycentrics.x, firstBarycentrics.y, 0.0f);
     const VectorSingle secondWeights = VectorSingle(1.0f - secondBarycentrics.x - secondBarycentrics.y, secondBarycentrics.x, secondBarycentrics.y, 0.0f);
     const f32 supportEpsilon = s_RaytraceIncidentSupportEpsilonScale * s_FloatEpsilon;

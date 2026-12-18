@@ -83,7 +83,7 @@ class PlotResult{
 }
 
 interface ICanvasPainter{
-    b8 paint(mut PaintBuilder paint, mut TextService text, in Rect bounds, in Rect clip);
+    b8 paint(mut PaintBuilder paint, mut TextService text, const Rect bounds, const Rect clip);
 }
 
 class CanvasOptions{
@@ -115,8 +115,8 @@ class CanvasResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidPlotSeriesSpan(in Span<PlotSeries> series){
-    for(in PlotSeries s : series){
+b8 IsValidPlotSeriesSpan(const Span<PlotSeries> series){
+    for(const PlotSeries s : series){
         if(s.kind >= PlotKind::kCount)
             return false;
         if(!IsValidPaintColor(s.color))
@@ -127,13 +127,13 @@ b8 IsValidPlotSeriesSpan(in Span<PlotSeries> series){
     return true;
 }
 
-b8 IsValidPlotOptions(in PlotOptions options){
+b8 IsValidPlotOptions(const PlotOptions options){
     return IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && (options.autoScaleY || (IsFinite(VectorSingle(options.minY, options.maxY, 0.0f, 0.0f)) && options.maxY > options.minY));
 }
 
-b8 IsValidPlotStyle(in PlotStyle style){
+b8 IsValidPlotStyle(const PlotStyle style){
     return IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.gridColor)
@@ -146,19 +146,19 @@ b8 IsValidPlotStyle(in PlotStyle style){
         && style.areaFillAlpha >= 0.0f && style.areaFillAlpha <= 1.0f;
 }
 
-b8 IsValidCanvasOptions(in CanvasOptions options){
+b8 IsValidCanvasOptions(const CanvasOptions options){
     return IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && (!options.fillBackground || IsValidPaintColor(options.backgroundColor))
         && (!options.drawBorder || IsValidPaintColor(options.borderColor));
 }
 
-b8 ComputePlotAutoRangeSimd(in Span<PlotSeries> series, mut f32 outMinY, mut f32 outMaxY){
+b8 ComputePlotAutoRangeSimd(const Span<PlotSeries> series, mut f32 outMinY, mut f32 outMaxY){
     b8 hasFinite = false;
     VectorSingle minVec(s_UiMaxFloat);
     VectorSingle maxVec(-s_UiMaxFloat);
-    for(in PlotSeries s : series){
-        in Span<f32> vals = s.values;
+    for(const PlotSeries s : series){
+        const Span<f32> vals = s.values;
         const usize n = vals.size();
         usize i = 0u;
         while(i + 4u <= n){
@@ -208,7 +208,7 @@ b8 ComputePlotAutoRangeSimd(in Span<PlotSeries> series, mut f32 outMinY, mut f32
     return true;
 }
 
-void ApplySkinPaletteToPlotStyle(in UiSkinPalette palette, mut PlotStyle style){
+void ApplySkinPaletteToPlotStyle(const UiSkinPalette palette, mut PlotStyle style){
     style.textColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.borderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }

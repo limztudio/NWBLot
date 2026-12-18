@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-String FormatMeshRefreshList<Value>(in Span<Value> values, in usize bytesPerRow){
+String FormatMeshRefreshList<Value>(const Span<Value> values, const usize bytesPerRow){
     String out;
     out.reserve(16u + values.size() * bytesPerRow);
     out.append(s_ListOpenText);
@@ -17,7 +17,7 @@ String FormatMeshRefreshList<Value>(in Span<Value> values, in usize bytesPerRow)
     return out;
 }
 
-String FormatMeshRefreshIndexList(in Span<u32> indices){
+String FormatMeshRefreshIndexList(const Span<u32> indices){
     String out;
     out.reserve(16u + indices.size() * 10u);
     out.append(s_ListOpenText);

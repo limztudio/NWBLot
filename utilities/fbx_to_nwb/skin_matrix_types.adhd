@@ -20,18 +20,18 @@ const StringView s_JointFallbackNamePrefix = "joint_";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle LoadUfbxVector(in UfbxVec3 value){
+VectorSingle LoadUfbxVector(const UfbxVec3 value){
     return VectorSingle(cast<f32>(value.x), cast<f32>(value.y), cast<f32>(value.z), 0.0f);
 }
 
-b8 IsFiniteFbxMatrix4x4(in MatrixSingle matrix){
+b8 IsFiniteFbxMatrix4x4(const MatrixSingle matrix){
     return IsFiniteSkeletonJointRow(matrix[0u])
         && IsFiniteSkeletonJointRow(matrix[1u])
         && IsFiniteSkeletonJointRow(matrix[2u])
         && IsFiniteSkeletonJointRow(matrix[3u]);
 }
 
-b8 TryInvertFbxJointMatrix(in MatrixSingle matrix, mut MatrixSingle outMatrix){
+b8 TryInvertFbxJointMatrix(const MatrixSingle matrix, mut MatrixSingle outMatrix){
     if(!IsFiniteFbxMatrix4x4(matrix))
         return false;
     const f32 determinant = Dot(matrix[0u].xyz, Cross(matrix[1u].xyz, matrix[2u].xyz));
@@ -45,9 +45,9 @@ b8 TryInvertFbxJointMatrix(in MatrixSingle matrix, mut MatrixSingle outMatrix){
 }
 
 b8 TryBuildFbxLocalBindPoseMatrix(
-    in MatrixSingle globalBindPose,
-    in b8 hasParentGlobalBindPose,
-    in MatrixSingle parentGlobalBindPose,
+    const MatrixSingle globalBindPose,
+    const b8 hasParentGlobalBindPose,
+    const MatrixSingle parentGlobalBindPose,
     mut MatrixSingle outMatrix
 ){
     if(!IsFiniteFbxMatrix4x4(globalBindPose))
@@ -66,29 +66,29 @@ b8 TryBuildFbxLocalBindPoseMatrix(
     return true;
 }
 
-b8 IsFiniteFbxMatrixDoubleRow(in VectorDouble row){
+b8 IsFiniteFbxMatrixDoubleRow(const VectorDouble row){
     return IsFinite(row);
 }
 
-b8 FiniteUfbxMatrix(in MatrixDouble matrix){
+b8 FiniteUfbxMatrix(const MatrixDouble matrix){
     return IsFiniteFbxMatrixDoubleRow(matrix[0u])
         && IsFiniteFbxMatrixDoubleRow(matrix[1u])
         && IsFiniteFbxMatrixDoubleRow(matrix[2u]);
 }
 
 MatrixDouble MakeUfbxMatrixDouble(
-    in f64 m00,
-    in f64 m01,
-    in f64 m02,
-    in f64 m03,
-    in f64 m10,
-    in f64 m11,
-    in f64 m12,
-    in f64 m13,
-    in f64 m20,
-    in f64 m21,
-    in f64 m22,
-    in f64 m23
+    const f64 m00,
+    const f64 m01,
+    const f64 m02,
+    const f64 m03,
+    const f64 m10,
+    const f64 m11,
+    const f64 m12,
+    const f64 m13,
+    const f64 m20,
+    const f64 m21,
+    const f64 m22,
+    const f64 m23
 ){
     return MatrixDouble(
         VectorDouble(m00, m01, m02, m03),
@@ -98,7 +98,7 @@ MatrixDouble MakeUfbxMatrixDouble(
     );
 }
 
-MatrixDouble LoadUfbxMatrix(in UfbxMatrix matrix){
+MatrixDouble LoadUfbxMatrix(const UfbxMatrix matrix){
     return MakeUfbxMatrixDouble(
         cast<f64>(matrix.m00), cast<f64>(matrix.m01), cast<f64>(matrix.m02), cast<f64>(matrix.m03),
         cast<f64>(matrix.m10), cast<f64>(matrix.m11), cast<f64>(matrix.m12), cast<f64>(matrix.m13),
@@ -106,11 +106,11 @@ MatrixDouble LoadUfbxMatrix(in UfbxMatrix matrix){
     );
 }
 
-VectorSingle ConvertFbxJointRowDoubleToSingle(in VectorDouble row){
+VectorSingle ConvertFbxJointRowDoubleToSingle(const VectorDouble row){
     return ConvertVectorDoubleToSingle(row);
 }
 
-MatrixSingle ConvertJointMatrix(in MatrixDouble matrix){
+MatrixSingle ConvertJointMatrix(const MatrixDouble matrix){
     return MatrixSingle(
         ConvertFbxJointRowDoubleToSingle(matrix[0u]),
         ConvertFbxJointRowDoubleToSingle(matrix[1u]),
@@ -119,7 +119,7 @@ MatrixSingle ConvertJointMatrix(in MatrixDouble matrix){
     );
 }
 
-b8 TryConvertFbxInverseBindMatrix(in MatrixDouble inverseBindDouble, in f64 determinant, mut MatrixSingle outMatrix){
+b8 TryConvertFbxInverseBindMatrix(const MatrixDouble inverseBindDouble, const f64 determinant, mut MatrixSingle outMatrix){
     if(!FiniteUfbxMatrix(inverseBindDouble) || !IsFinite(VectorDouble(determinant)) || Abs(VectorDouble(determinant)).x <= s_InvertibleMatrixDeterminantEpsilon){
         error("Failed to build mesh: skin cluster inverse bind matrix is not finite and invertible");
         return false;
@@ -133,7 +133,7 @@ b8 TryConvertFbxInverseBindMatrix(in MatrixDouble inverseBindDouble, in f64 dete
     return true;
 }
 
-b8 TryConvertFbxBindPoseMatrix(in MatrixDouble bindPoseDouble, mut MatrixSingle outMatrix){
+b8 TryConvertFbxBindPoseMatrix(const MatrixDouble bindPoseDouble, mut MatrixSingle outMatrix){
     if(!FiniteUfbxMatrix(bindPoseDouble)){
         error("Failed to build mesh: skin cluster bind pose matrix is not finite");
         return false;
@@ -147,7 +147,7 @@ b8 TryConvertFbxBindPoseMatrix(in MatrixDouble bindPoseDouble, mut MatrixSingle 
     return true;
 }
 
-b8 NearlyEqualFbxJointMatrices(in MatrixSingle lhs, in MatrixSingle rhs){
+b8 NearlyEqualFbxJointMatrices(const MatrixSingle lhs, const MatrixSingle rhs){
     for(usize rowIndex = 0u; rowIndex < s_SkeletonJointMatrixRowCount; ++rowIndex){
         const VectorSingle diff = Abs(lhs[rowIndex] - rhs[rowIndex]);
         if(!IsFinite(diff) || !Vector4LessOrEqual(diff, VectorSingle(s_JointMatrixRowEpsilon)))

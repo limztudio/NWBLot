@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSupportedTexConvInputPath(in Path path){
+b8 IsSupportedTexConvInputPath(const Path path){
     Array<StringView, 8u> extensions;
     extensions[0u] = s_PngExtension;
     extensions[1u] = s_JpgExtension;
@@ -22,14 +22,14 @@ b8 IsSupportedTexConvInputPath(in Path path){
     return PathHasListedExtension(path, extensions);
 }
 
-b8 IsHdrTexConvInputPath(in Path path){
+b8 IsHdrTexConvInputPath(const Path path){
     Array<StringView, 2u> extensions;
     extensions[0u] = s_ExrExtension;
     extensions[1u] = s_HdrExtension;
     return PathHasListedExtension(path, extensions);
 }
 
-b8 IsNwbTexConvOutputPath(in Path path){
+b8 IsNwbTexConvOutputPath(const Path path){
     Array<StringView, 1u> extensions;
     extensions[0u] = s_NwbOutputExtension;
     return PathHasListedExtension(path, extensions);

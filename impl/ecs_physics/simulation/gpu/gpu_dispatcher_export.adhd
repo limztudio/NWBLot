@@ -9,10 +9,10 @@
 
 
 void PhysicsGpuDispatcherState::appendExportRenderTransformSpans(
-    in PhysicsWorld world,
-    in Span<GpuPhysicsRenderTransformBinding> bindings,
-    in Span<GpuPhysicsExportPose> customPoses,
-    in u32 poseBaseOffset,
+    const PhysicsWorld world,
+    const Span<GpuPhysicsRenderTransformBinding> bindings,
+    const Span<GpuPhysicsExportPose> customPoses,
+    const u32 poseBaseOffset,
     mut u32 outMaxDstCount
 ){
     outMaxDstCount = cast<u32>(bindings.size());
@@ -44,13 +44,13 @@ void PhysicsGpuDispatcherState::appendExportRenderTransformSpans(
                 continue;
             }
         }
-        in Body body = world.m_bodies[bodyId];
-        in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        const Body body = world.m_bodies[bodyId];
+        const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
         const u32 poseIdx = cast<u32>(this.m_exportPosesScratch.size()) - poseBaseOffset;
         VectorSingle linVel(0.0f);
         VectorSingle angVel(0.0f);
         if(body.localIndex < world.m_solverSets[body.setIndex].states.size()){
-            in BodyState bState = world.m_solverSets[body.setIndex].states[body.localIndex];
+            const BodyState bState = world.m_solverSets[body.setIndex].states[body.localIndex];
             linVel = VectorSingle(bState.linearVelocity);
             angVel = VectorSingle(bState.angularVelocity);
         }
@@ -80,7 +80,7 @@ void PhysicsGpuDispatcherState::reclaimRetiredExportBuffers(mut Device device, m
     for(usize i = 0u; i < this.m_retiredExportBuffers.size(); ++i){
         RetiredPhysicsGpuExportBuffer entry = this.m_retiredExportBuffers[i];
         if(!entry.tokenBoundToUsingGraph){
-            in PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[entry.ringSlotIndex];
+            const PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[entry.ringSlotIndex];
             if(entry.retiredFrameStamp != 0u && tracker.lastSubmittedFrameStamp >= entry.retiredFrameStamp){
                 entry.retireAfterTokens = tracker.queueTokens;
                 entry.tokenBoundToUsingGraph = true;
@@ -93,7 +93,7 @@ void PhysicsGpuDispatcherState::reclaimRetiredExportBuffers(mut Device device, m
         if(entry.tokenBoundToUsingGraph){
             canFree = true;
             for(usize ti = 0u; ti < entry.retireAfterTokens.size(); ++ti){
-                in QueueSubmissionToken tok = entry.retireAfterTokens[ti];
+                const QueueSubmissionToken tok = entry.retireAfterTokens[ti];
                 if(!tok.valid() || !tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen)
                     continue;
                 if(!device.isSubmissionTokenComplete(tok)){
@@ -115,7 +115,7 @@ void PhysicsGpuDispatcherState::reclaimRetiredExportBuffers(mut Device device, m
     this.m_retiredExportBuffers.resize(keepIdx);
 }
 
-b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, in u32 estimatedPoses){
+b8 PhysicsGpuDispatcherState::beginRenderExportFrame(const u32 estimatedBindings, const u32 estimatedPoses){
     if(!this.validateResources() || !this.isReady())
         return true;
 
@@ -178,15 +178,15 @@ b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, i
 }
 
 b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
-    in PhysicsWorld world,
-    in Span<GpuPhysicsRenderTransformBinding> packedBindings,
-    in Span<GpuPhysicsExportPose> customPoses,
-    in Span<PhysicsBatchExportTargetInput> targets,
-    in Name passIdentityPrefix,
-    in b8 mergeWithPrevious,
-    in b8 allowMergeAcrossConsumerFrontier,
-    in f32 interpolationAlpha,
-    in GpuTaskId dependency,
+    const PhysicsWorld world,
+    const Span<GpuPhysicsRenderTransformBinding> packedBindings,
+    const Span<GpuPhysicsExportPose> customPoses,
+    const Span<PhysicsBatchExportTargetInput> targets,
+    const Name passIdentityPrefix,
+    const b8 mergeWithPrevious,
+    const b8 allowMergeAcrossConsumerFrontier,
+    const f32 interpolationAlpha,
+    const GpuTaskId dependency,
     mut GpuTaskGraph graph,
     mut GpuTaskId outTaskId
 ){
@@ -231,7 +231,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     u32 totalPoseBindCount = 0u;
 
     for(usize ti = 0u; ti < targets.size(); ++ti){
-        in PhysicsBatchExportTargetInput t = targets[ti];
+        const PhysicsBatchExportTargetInput t = targets[ti];
         if(t.bindingCount == 0u)
             continue;
         if(!t.targetResource.valid() || !t.targetBuffer.valid() || t.instanceStrideFloat4 < 3u)
@@ -660,21 +660,21 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     taskDesc.setResourceUses(Span<GpuTaskResourceUse>(this.m_batchExportUsesScratch.data(), this.m_batchExportUsesScratch.size()));
     GpuGraphComputePass exportPass(taskDesc, graph, graphics, this.m_pipelineCache.deref());
     exportPass.setRequiresPrimaryGraphicsQueue(mergeWithPrevious);
-    exportPass.setAccepted(lambda[mut activeTracker, in exportFrameStamp](in QueueSubmissionToken token) -> void{
+    exportPass.setAccepted(lambda[mut activeTracker, const exportFrameStamp](const QueueSubmissionToken token) -> void{
         activeTracker.accept(token, exportFrameStamp);
     });
-    exportPass.setDiscarded(lambda[mut activeTracker, in exportFrameStamp]() -> void{
+    exportPass.setDiscarded(lambda[mut activeTracker, const exportFrameStamp]() -> void{
         activeTracker.discard(exportFrameStamp);
     });
     const auto addRes = exportPass.submitBatch(
-        lambda[in this, in batchState](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+        lambda[const this, const batchState](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{
             if(batchState.dispatchCount == 0u || batchState.ringIndex >= s_PhysicsGpuExportRingSlots)
                 return false;
-            in Vector<PhysicsBatchExportTargetDispatch> dispatches = this.m_exportGraphDispatches[batchState.ringIndex];
+            const Vector<PhysicsBatchExportTargetDispatch> dispatches = this.m_exportGraphDispatches[batchState.ringIndex];
             if(batchState.dispatchOffset > dispatches.size() || batchState.dispatchCount > dispatches.size() - batchState.dispatchOffset)
                 return false;
             for(usize di = 0u; di < batchState.dispatchCount; ++di){
-                in PhysicsBatchExportTargetDispatch d = dispatches[batchState.dispatchOffset + di];
+                const PhysicsBatchExportTargetDispatch d = dispatches[batchState.dispatchOffset + di];
                 if(!RecordExportRenderTransformsDispatchesBody(
                     ctx,
                     batchState.bindings,

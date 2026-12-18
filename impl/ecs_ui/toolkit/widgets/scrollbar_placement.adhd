@@ -88,7 +88,7 @@ class MovedScrollbarThumb{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SameScrollbarPlacementGeometry(in ScrollbarPlacement first, in ScrollbarPlacement second){
+b8 SameScrollbarPlacementGeometry(const ScrollbarPlacement first, const ScrollbarPlacement second){
     return EqualUiRect(first.track, second.track)
         && first.thumb.width == second.thumb.width
         && first.thumb.height == second.thumb.height
@@ -98,7 +98,7 @@ b8 SameScrollbarPlacementGeometry(in ScrollbarPlacement first, in ScrollbarPlace
         && first.visible == second.visible;
 }
 
-b8 SameScrollViewportPlacementGeometry(in ScrollViewportPlacement first, in ScrollViewportPlacement second){
+b8 SameScrollViewportPlacementGeometry(const ScrollViewportPlacement first, const ScrollViewportPlacement second){
     return EqualUiRect(first.viewport, second.viewport)
         && EqualUiRect(first.contentClip, second.contentClip)
         && EqualUiRect(first.corner, second.corner)
@@ -106,19 +106,19 @@ b8 SameScrollViewportPlacementGeometry(in ScrollViewportPlacement first, in Scro
         && SameScrollbarPlacementGeometry(first.vertical, second.vertical);
 }
 
-Expected<f64> TrySetScrollOffset(in f64 offset){
+Expected<f64> TrySetScrollOffset(const f64 offset){
     if(!IsFinite(VectorDouble(offset)) || offset < 0.0)
         return MakeUnexpected(Failure());
     return offset;
 }
 
-void ApplySkinPaletteToScrollbarStyle(in UiSkinPalette palette, mut ScrollbarStyle style){
+void ApplySkinPaletteToScrollbarStyle(const UiSkinPalette palette, mut ScrollbarStyle style){
     style.trackColor = ResolveUiSkinColor(palette, UiSkinColorRole::ScrollbarTrack);
     style.thumbColor = ResolveUiSkinColor(palette, UiSkinColorRole::ScrollbarThumb);
     style.disabledColor = ResolveUiSkinColor(palette, UiSkinColorRole::ScrollbarDisabled);
 }
 
-Expected<f64> TryEnsureScrollVisible(in f64 currentOffset, in f64 start, in f64 end, in f64 viewportHeight){
+Expected<f64> TryEnsureScrollVisible(const f64 currentOffset, const f64 start, const f64 end, const f64 viewportHeight){
     if(!IsFinite(VectorDouble(start, end, viewportHeight, 0.0)) || start < 0.0 || end < start || viewportHeight < 0.0)
         return MakeUnexpected(Failure());
     f64 candidate = currentOffset;
@@ -129,7 +129,7 @@ Expected<f64> TryEnsureScrollVisible(in f64 currentOffset, in f64 start, in f64 
     return candidate;
 }
 
-Expected<f64> TryScrollByOffset(in f64 currentOffset, in f64 delta, in f64 contentHeight, in f64 viewportHeight){
+Expected<f64> TryScrollByOffset(const f64 currentOffset, const f64 delta, const f64 contentHeight, const f64 viewportHeight){
     if(!IsFinite(VectorDouble(delta, contentHeight, viewportHeight, 0.0)) || contentHeight < 0.0 || viewportHeight < 0.0)
         return MakeUnexpected(Failure());
     const f64 maxOffset = Max(0.0, contentHeight - viewportHeight);
@@ -139,7 +139,7 @@ Expected<f64> TryScrollByOffset(in f64 currentOffset, in f64 delta, in f64 conte
     return Max(0.0, base + delta);
 }
 
-Expected<f64> TryClampScrollOffset(in f64 currentOffset, in f64 contentHeight, in f64 viewportHeight){
+Expected<f64> TryClampScrollOffset(const f64 currentOffset, const f64 contentHeight, const f64 viewportHeight){
     if(!IsFinite(VectorDouble(contentHeight, viewportHeight, 0.0, 0.0)) || contentHeight < 0.0 || viewportHeight < 0.0)
         return MakeUnexpected(Failure());
     return Min(currentOffset, Max(0.0, contentHeight - viewportHeight));

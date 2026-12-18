@@ -31,7 +31,7 @@ class UiTextRegionTests : WidgetFixture{
         if(HasFatalTestFailure())
             return;
         RegionVector regions;
-        for(in UiSkinRegion existing : this.m_skin.regions())
+        for(const UiSkinRegion existing : this.m_skin.regions())
             regions.push_back(existing);
         const Array<StringView, 4u> names(s_UiTextRegionCheckboxNormalRegion, "checkbox.hover", "checkbox.checked", "checkbox.disabled");
         for(u32 index = 0u; index < names.size(); ++index){
@@ -52,7 +52,7 @@ class UiTextRegionTests : WidgetFixture{
     }
     public void useDefaultButtonPadding(){
         RegionVector regions;
-        for(in UiSkinRegion existing : this.m_skin.regions())
+        for(const UiSkinRegion existing : this.m_skin.regions())
             regions.push_back(existing);
         for(mut UiSkinRegion region : regions){
             if(region.name == Name("button.normal") || region.name == Name("button.hover") || region.name == Name("button.pressed") || region.name == Name("button.disabled")){
@@ -66,7 +66,7 @@ class UiTextRegionTests : WidgetFixture{
     }
     public void useAsymmetricSelectableButtons(){
         RegionVector regions;
-        for(in UiSkinRegion existing : this.m_skin.regions())
+        for(const UiSkinRegion existing : this.m_skin.regions())
             regions.push_back(existing);
         for(mut UiSkinRegion region : regions){
             if(region.name == Name("button.normal"))
@@ -86,8 +86,8 @@ class UiTextRegionTests : WidgetFixture{
         ASSERT_TRUE(this.m_skin.validatePayload());
         this.m_builder.setSkin(this.m_skin);
     }
-    public void checkContentButtonRow(in StringView firstText, in StringView secondText, in f32 fontSize, in f32 scale, in u64 generation){ this.checkContentButtonRow(firstText, secondText, fontSize, scale, generation, false); }
-    public void checkContentButtonRow(in StringView firstText, in StringView secondText, in f32 fontSize, in f32 scale, in u64 generation, in b8 fixedHeight){
+    public void checkContentButtonRow(const StringView firstText, const StringView secondText, const f32 fontSize, const f32 scale, const u64 generation){ this.checkContentButtonRow(firstText, secondText, fontSize, scale, generation, false); }
+    public void checkContentButtonRow(const StringView firstText, const StringView secondText, const f32 fontSize, const f32 scale, const u64 generation, const b8 fixedHeight){
         const ScopedTestTrace sizeTrace(fontSize);
         const ScopedTestTrace scaleTrace(scale);
         const ScopedTestTrace heightTrace(fixedHeight);
@@ -142,9 +142,9 @@ class UiTextRegionTests : WidgetFixture{
         const DrawSnapshot actual = this.m_paint.freeze();
         ASSERT_TRUE(this.m_context.commitFrame(generation));
         const WidgetId rowId = this.id("navigation", s_UiTextRegionPanelKey);
-        const Optional<in HitTarget> first = this.target(RequireUiWidgetId(rowId, "previous"));
-        const Optional<in HitTarget> second = this.target(RequireUiWidgetId(rowId, "next"));
-        const Optional<in HitTarget> after = this.target(this.id("after", s_UiTextRegionPanelKey));
+        const Optional<const HitTarget> first = this.target(RequireUiWidgetId(rowId, "previous"));
+        const Optional<const HitTarget> second = this.target(RequireUiWidgetId(rowId, "next"));
+        const Optional<const HitTarget> after = this.target(this.id("after", s_UiTextRegionPanelKey));
         ASSERT_TRUE(first.has_value());
         ASSERT_TRUE(second.has_value());
         ASSERT_TRUE(after.has_value());
@@ -161,8 +161,8 @@ class UiTextRegionTests : WidgetFixture{
         const Array<Rect, 2u> controls(first.value().rectangle, second.value().rectangle);
         const Array<Rect, 2u> measured(firstMeasured.value(), secondMeasured.value());
         for(u32 index = 0u; index < 2u; ++index){
-            in Rect bounds = controls[index];
-            in Rect visual = measured[index];
+            const Rect bounds = controls[index];
+            const Rect visual = measured[index];
             const VectorSingle zero(0.0f);
             const VectorSingle rawSlack = ((VectorSingle(bounds.width, bounds.height, 0.0f, 0.0f) - VectorSingle(16.0f)) - VectorSingle(visual.width, visual.height, 0.0f, 0.0f)) * VectorSingle(0.5f);
             const VectorSingle clampedSlack = VectorSelect(rawSlack, zero, VectorGreater(zero, rawSlack));
@@ -194,7 +194,7 @@ class UiTextRegionTests : WidgetFixture{
 class TextVisibleBakedTests : TextVisibleFixture{
     public FontAtlas m_baked = FontAtlas(Name(s_UiCaseTestsUiFontsVisibleAtlas));
 
-    public b8 installBaked(in StringView text){
+    public b8 installBaked(const StringView text){
         if(!this.installCoverageFonts())
             return false;
         auto layout = this.m_text.layout(MakeUiShapeRequest(text, 32.0f));
@@ -203,7 +203,7 @@ class TextVisibleBakedTests : TextVisibleFixture{
         TestMoveAssign<TextLayout>(this.m_layout, layout.value());
         FontAtlasPayload payload;
         payload.font = AssetRef<Font>(s_TestLatinFontPath);
-        in Vector<u8> bytes = this.m_latin.fontBytes();
+        const Vector<u8> bytes = this.m_latin.fontBytes();
         payload.fontSha256 = ComputeSha256(bytes);
         PopulateBakedFontTables(bytes, payload);
         payload.bakePpem = 32u;
@@ -213,7 +213,7 @@ class TextVisibleBakedTests : TextVisibleFixture{
         for(u32 glyphIndex = 0u; glyphIndex < payload.sourceGlyphCount; ++glyphIndex)
             payload.glyphs[glyphIndex].glyphId = glyphIndex;
         const f32 unitsPerPixel = cast<f32>(payload.unitsPerEm) / 32.0f;
-        for(in PlacedGlyph placed : this.m_layout.glyphs()){
+        for(const PlacedGlyph placed : this.m_layout.glyphs()){
             if(placed.face.deref().identity() != payload.font || placed.glyphId >= payload.glyphs.size())
                 return false;
             mut FontAtlasGlyph glyph = payload.glyphs[placed.glyphId];
@@ -269,17 +269,17 @@ class TextVisibleCoverageTests : TextVisibleFixture{
     public GlyphBitmap m_bitmap;
     public FontAtlas m_measuredBaked = FontAtlas(Name(s_UiCaseTestsUiFontsMeasuredSdf));
 
-    public b8 paintClipped(in TextLayout layout, in Rect clip){ return this.paintClipped(layout, clip, Point(20.0f, 20.0f)); }
-    public b8 paintClipped(in TextLayout layout, in Rect clip, in Point origin){
+    public b8 paintClipped(const TextLayout layout, const Rect clip){ return this.paintClipped(layout, clip, Point(20.0f, 20.0f)); }
+    public b8 paintClipped(const TextLayout layout, const Rect clip, const Point origin){
         return PaintUiTextVisibleClipped(this, layout, clip, origin);
     }
-    public Expected<Rect> rasterRectangle(in PlacedGlyph glyph, in f32 fontSize, in DisplayMetrics display, in Point origin){
+    public Expected<Rect> rasterRectangle(const PlacedGlyph glyph, const f32 fontSize, const DisplayMetrics display, const Point origin){
         return ComputeUiTextVisibleRasterRect(this, glyph, fontSize, display, origin);
     }
-    public b8 installMeasuredSdfAtlas(in u32 targetGlyphId){
+    public b8 installMeasuredSdfAtlas(const u32 targetGlyphId){
         FontAtlasPayload payload;
         payload.font = AssetRef<Font>(s_TestLatinFontPath);
-        in Vector<u8> bytes = this.m_latin.fontBytes();
+        const Vector<u8> bytes = this.m_latin.fontBytes();
         payload.fontSha256 = ComputeSha256(bytes);
         PopulateBakedFontTables(bytes, payload);
         payload.bakePpem = 32u;
@@ -327,25 +327,25 @@ class TextVisibleCoverageTests : TextVisibleFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<f64> UiTextRegionGlyphCoverageArea(in DrawSnapshot snapshot){
+Expected<f64> UiTextRegionGlyphCoverageArea(const DrawSnapshot snapshot){
     f64 area = 0.0;
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material == PaintMaterial::SdfGlyph)
             return MakeUnexpected(Failure());
         if(command.material != PaintMaterial::Glyph)
             continue;
         if(command.glyphPageIndex >= snapshot.glyphPages().size() || command.indexCount % 6u != 0u || cast<usize>(command.firstIndex) + command.indexCount > snapshot.indices().size())
             return MakeUnexpected(Failure());
-        in GlyphPage page = snapshot.glyphPages()[command.glyphPageIndex].deref();
-        in GlyphPageBinding binding = page.binding();
+        const GlyphPage page = snapshot.glyphPages()[command.glyphPageIndex].deref();
+        const GlyphPageBinding binding = page.binding();
         if(page.pixels().size() != cast<usize>(binding.width) * binding.height)
             return MakeUnexpected(Failure());
         const VectorDouble textureSize = VectorDouble(cast<f64>(binding.width), cast<f64>(binding.height), cast<f64>(binding.width), cast<f64>(binding.height));
         for(u32 index = command.firstIndex; index < command.firstIndex + command.indexCount; index += 6u){
             if(snapshot.indices()[index] >= snapshot.vertices().size() || snapshot.indices()[index + 2u] >= snapshot.vertices().size())
                 return MakeUnexpected(Failure());
-            in Vertex first = snapshot.vertices()[snapshot.indices()[index]];
-            in Vertex last = snapshot.vertices()[snapshot.indices()[index + 2u]];
+            const Vertex first = snapshot.vertices()[snapshot.indices()[index]];
+            const Vertex last = snapshot.vertices()[snapshot.indices()[index + 2u]];
             const VectorDouble texel = VectorDouble(first.texCoord.x, first.texCoord.y, last.texCoord.x, last.texCoord.y) * textureSize;
             const f64 left = texel.x;
             const f64 top = texel.y;
@@ -388,15 +388,15 @@ Expected<f64> UiTextRegionGlyphCoverageArea(in DrawSnapshot snapshot){
     return area;
 }
 
-f32 SampleUiSdfChannel(in SdfAtlasPage page, in u32 channel, in i32 column, in i32 row){
-    in SdfAtlasPageBinding binding = page.binding();
+f32 SampleUiSdfChannel(const SdfAtlasPage page, const u32 channel, const i32 column, const i32 row){
+    const SdfAtlasPageBinding binding = page.binding();
     const u32 x = cast<u32>(Clamp(column, 0, cast<i32>(binding.width) - 1));
     const u32 y = cast<u32>(Clamp(row, 0, cast<i32>(binding.height) - 1));
     return cast<f32>(page.pixels()[(cast<usize>(y) * binding.width + x) * binding.channelCount + channel]);
 }
 
-f32 SampleUiMeasuredSdfDistance(in SharedSdfAtlasPage handle, in u32 channel, in VectorSingle texel){
-    in SdfAtlasPage page = handle.deref();
+f32 SampleUiMeasuredSdfDistance(const SharedSdfAtlasPage handle, const u32 channel, const VectorSingle texel){
+    const SdfAtlasPage page = handle.deref();
     const VectorSingle position = texel - VectorSingle(0.5f);
     const VectorSingle cell = VectorFloor(position);
     const i32 x = cast<i32>(cell.x);
@@ -422,7 +422,7 @@ void SortUiGlyphIds(mut Vector<u32> ids){
     }
 }
 
-usize CountUiTextRegionGlyphIndices(in DrawSnapshot snapshot){
+usize CountUiTextRegionGlyphIndices(const DrawSnapshot snapshot){
     usize count = 0u;
     const usize commandCount = snapshot.commands().size();
     for(usize cmdIndex = 0u; cmdIndex < commandCount; ++cmdIndex){
@@ -433,7 +433,7 @@ usize CountUiTextRegionGlyphIndices(in DrawSnapshot snapshot){
     return count;
 }
 
-void ExpectUiTextGlyphRegion(in DrawSnapshot snapshot, in Rect expected){
+void ExpectUiTextGlyphRegion(const DrawSnapshot snapshot, const Rect expected){
     const VectorSingle expectedEnd = VectorSingle(expected.x, expected.y, 0.0f, 0.0f) + VectorSingle(expected.width, expected.height, 0.0f, 0.0f);
     usize count = 0u;
     const usize commandCount = snapshot.commands().size();
@@ -456,7 +456,7 @@ void ExpectUiTextGlyphRegion(in DrawSnapshot snapshot, in Rect expected){
     EXPECT_GT(count, 0u);
 }
 
-Rect UiTextVisibleBakedRect(in PlacedGlyph glyph, in Point origin){
+Rect UiTextVisibleBakedRect(const PlacedGlyph glyph, const Point origin){
     const FontAtlasGlyph record = FontFaceBakedGlyph(glyph.face, glyph.glyphId);
     const f32 scale = 32.0f / cast<f32>(FontFaceBakedUnitsPerEm(glyph.face));
     const VectorSingle originPos = VectorSingle(origin.x, origin.y, 0.0f, 0.0f) + VectorSingle(glyph.position.x, glyph.position.y, 0.0f, 0.0f);
@@ -464,14 +464,14 @@ Rect UiTextVisibleBakedRect(in PlacedGlyph glyph, in Point origin){
     return Rect(plane.x, plane.y, plane.z, plane.w);
 }
 
-b8 PaintUiTextVisibleClipped(mut TextVisibleCoverageTests self, in TextLayout layout, in Rect clip, in Point origin){
+b8 PaintUiTextVisibleClipped(mut TextVisibleCoverageTests self, const TextLayout layout, const Rect clip, const Point origin){
     self.m_paint.pushClip(clip);
     const b8 painted = self.m_text.paint(self.m_paint, layout, origin, Color());
     const b8 popped = self.m_paint.popClip();
     return painted && popped;
 }
 
-Expected<Rect> ComputeUiTextVisibleRasterRect(mut TextVisibleCoverageTests self, in PlacedGlyph glyph, in f32 fontSize, in DisplayMetrics display, in Point origin){
+Expected<Rect> ComputeUiTextVisibleRasterRect(mut TextVisibleCoverageTests self, const PlacedGlyph glyph, const f32 fontSize, const DisplayMetrics display, const Point origin){
     const VectorSingle scaleX(display.pixelScaleX);
     const VectorSingle scaleY(display.pixelScaleY);
     const f32 physicalSize = VectorCeiling(VectorSingle(fontSize * VectorSelect(scaleY, scaleX, VectorGreater(scaleX, scaleY)).x)).x;
@@ -491,7 +491,7 @@ Expected<Rect> ComputeUiTextVisibleRasterRect(mut TextVisibleCoverageTests self,
     return rectangle;
 }
 
-SelectablePaintFlags MakeUiSelectablePaintFlags(in b8 enabled, in b8 selected, in b8 hovered, in b8 focused){
+SelectablePaintFlags MakeUiSelectablePaintFlags(const b8 enabled, const b8 selected, const b8 hovered, const b8 focused){
     SelectablePaintFlags flags = SelectablePaintFlags();
     flags.enabled = enabled;
     flags.selected = selected;
@@ -500,12 +500,12 @@ SelectablePaintFlags MakeUiSelectablePaintFlags(in b8 enabled, in b8 selected, i
     return flags;
 }
 
-Rect UiTextVisibleBakedOutlineCenterClip(in PlacedGlyph glyph, in Point origin){
+Rect UiTextVisibleBakedOutlineCenterClip(const PlacedGlyph glyph, const Point origin){
     const Rect outline = ComputePlacedGlyphOutlineRect(glyph, origin);
     return Rect(outline.x + (outline.width * 0.5f), outline.y + (outline.height * 0.5f), 1.0f, 1.0f);
 }
 
-Rect ComputeUiTextVisibleRasterFringe(in Rect raster, in Rect outline){
+Rect ComputeUiTextVisibleRasterFringe(const Rect raster, const Rect outline){
     const VectorSingle fringeCap(0.05f);
     if(raster.x + 0.001f < outline.x){
         const VectorSingle diff((outline.x - raster.x) * 0.5f);

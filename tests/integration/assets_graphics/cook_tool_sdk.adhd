@@ -14,63 +14,63 @@
 extern GatherMergeCallback BindGatherMerge<Policy>();
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::OwnPath")]
-extern GlobalPath OwnGraphicsPath(mut auto storage, in auto path);
+extern GlobalPath OwnGraphicsPath(mut auto storage, const auto path);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::AppendCatalogFile")]
-extern void AppendTestCatalogFile(mut CookFileCatalog catalog, in Path root, in Path file, in StringView normalized, in StringView virtualRoot);
+extern void AppendTestCatalogFile(mut CookFileCatalog catalog, const Path root, const Path file, const StringView normalized, const StringView virtualRoot);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::CurrentTestName")]
 extern StringView GraphicsCurrentTestName();
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::MergeOutput")]
 extern mut HeapStorageVector<u8> TestGatherOutput(mut BinaryUpdateContext context);
 [cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest")]
-extern b8 AppendTestCookPayload(mut CookPackManifest manifest, in Name name, in Span<u8> bytes, in u64 key);
+extern b8 AppendTestCookPayload(mut CookPackManifest manifest, const Name name, const Span<u8> bytes, const u64 key);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::TakeAssetValue")]
 extern Expected<Asset> TakeTestAssetValue<Asset>(mut IAsset source);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::DeriveOwnedPath")]
-extern Expected<GlobalString> DeriveOwnedPathText(in auto root, in StringView virtualRoot, in auto source, mut HeapStorage owner, mut auto scratch);
+extern Expected<GlobalString> DeriveOwnedPathText(const auto root, const StringView virtualRoot, const auto source, mut HeapStorage owner, mut auto scratch);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::RegistryEntries")]
-extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntryRegistry registry, in Name type);
+extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntryRegistry registry, const Name type);
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
-extern b8 HasCookEntryRegistryBucket(in CookEntryRegistry registry, in Name type);
+extern b8 HasCookEntryRegistryBucket(const CookEntryRegistry registry, const Name type);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
-extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, in auto files, in auto cache);
+extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, const auto files, const auto cache);
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::CopyPairedSidecarRules")]
 extern void CopyGraphicsSidecarRules(mut ScratchStorageVector<AssetPairedSidecarRule> rules);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ResolveVirtualAssetPath")]
-extern Expected<GlobalPath> ResolveGraphicsVirtualPath(in auto roots, in StringView path, mut auto owner, mut auto scratch);
+extern Expected<GlobalPath> ResolveGraphicsVirtualPath(const auto roots, const StringView path, mut auto owner, mut auto scratch);
 [cpp_header("<global/basic_string.h>"), cpp_name("::WriteConvertedText<char>")]
-extern void CountGraphicsNativeBytes(mut CountingByteOutput counter, in PlatformStringView text);
+extern void CountGraphicsNativeBytes(mut CountingByteOutput counter, const PlatformStringView text);
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::EncodeAssetInputList")]
-extern Expected<PathScratchString> EncodeGraphicsInputs(in auto inputs, mut auto scratch);
+extern Expected<PathScratchString> EncodeGraphicsInputs(const auto inputs, mut auto scratch);
 
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::std::pair<::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet::iterator, bool>")]
 extern class InsertedPath{ b8 second; };
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet")]
 extern class DiscoveredPathSet{
-    void reserve(in usize count);
-    InsertedPath insert(in PathScratchString path);
+    void reserve(const usize count);
+    InsertedPath insert(const PathScratchString path);
     usize bucket_count()const;
     usize size()const;
 };
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::DiscoveredPaths")]
 extern DiscoveredPathSet NewDiscoveredPaths(mut auto storage);
 [cpp_name("::Hasher<AStringView>{}")]
-extern usize HashDiscoveredPath(in StringView path);
+extern usize HashDiscoveredPath(const StringView path);
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::CStringByte")]
-extern u8 GraphicsStringByte(in auto text, in usize index);
+extern u8 GraphicsStringByte(const auto text, const usize index);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::TestAString")]
 extern class TestAString{
     void append(...);
     void assign(...);
-    void reserve(in usize count);
+    void reserve(const usize count);
     usize size()const;
     b8 empty()const;
-    void push_back(in u8 byte);
+    void push_back(const u8 byte);
 };
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::NwbFileAssetCacheRecord")]
 extern class NwbFileAssetCacheRecord{
@@ -102,45 +102,45 @@ extern class AssetRootResolutionError{
     ErrorCode error;
 };
 [cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolveAssetRoots")]
-extern Expected<HeapStorageVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveGraphicsRoots(in auto root, in auto sources, in b8 infer, in AssetRootDuplicatePolicy policy, mut auto scratch);
+extern Expected<HeapStorageVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveGraphicsRoots(const auto root, const auto sources, const b8 infer, const AssetRootDuplicatePolicy policy, mut auto scratch);
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::PrepareCacheRecord")]
 extern void PrepareGraphicsCacheRecord(...);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildDerivedAssetVirtualPathText")]
-extern Expected<PathScratchString> DeriveGraphicsScratchPath(in auto root, in StringView virtualRoot, in auto source, mut auto output, mut auto scratch);
+extern Expected<PathScratchString> DeriveGraphicsScratchPath(const auto root, const StringView virtualRoot, const auto source, mut auto output, mut auto scratch);
 [cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::ReserveAssetVolumePackManifest")]
-extern b8 ReserveGraphicsManifest(in usize count, mut CookPackManifest manifest);
+extern b8 ReserveGraphicsManifest(const usize count, mut CookPackManifest manifest);
 [cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::WriteBuiltAssets")]
-extern b8 WriteGraphicsBuiltAssets(in auto path, in Span<NwbFileAssetCacheRecord> records, in CookPackManifest manifest, mut auto scratch);
+extern b8 WriteGraphicsBuiltAssets(const auto path, const Span<NwbFileAssetCacheRecord> records, const CookPackManifest manifest, mut auto scratch);
 
 [cpp_header("<global/filesystem/operations.h>"), cpp_name("::EnsureDirectories")]
-extern Expected<void, ErrorCode> GraphicsEnsureDirectories(in GlobalPath path);
+extern Expected<void, ErrorCode> GraphicsEnsureDirectories(const GlobalPath path);
 [cpp_header("<global/filesystem/operations_remove.h>"), cpp_name("::EnsureEmptyDirectory")]
-extern Expected<void, ErrorCode> GraphicsEnsureEmptyDirectory(in GlobalPath path);
+extern Expected<void, ErrorCode> GraphicsEnsureEmptyDirectory(const GlobalPath path);
 [cpp_header("<global/filesystem/operations.h>"), cpp_name("::FileExists")]
-extern Expected<b8, ErrorCode> GraphicsFileExists(in GlobalPath path);
+extern Expected<b8, ErrorCode> GraphicsFileExists(const GlobalPath path);
 [cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::ReadBinaryFile")]
-extern Expected<void, ErrorCode> GraphicsReadBinaryFile(in GlobalPath path, mut auto bytes);
+extern Expected<void, ErrorCode> GraphicsReadBinaryFile(const GlobalPath path, mut auto bytes);
 [cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::ReadTextFile")]
-extern Expected<void, ErrorCode> GraphicsReadTextFile(in GlobalPath path, mut auto text);
+extern Expected<void, ErrorCode> GraphicsReadTextFile(const GlobalPath path, mut auto text);
 [cpp_header("<global/filesystem/operations_remove.h>"), cpp_name("::RemoveAllIfExists")]
-extern Expected<void, ErrorCode> GraphicsRemoveAllIfExists(in GlobalPath path);
+extern Expected<void, ErrorCode> GraphicsRemoveAllIfExists(const GlobalPath path);
 [cpp_header("<global/filesystem/operations_remove.h>"), cpp_name("::RemoveFile")]
-extern Expected<b8, ErrorCode> GraphicsRemoveFile(in GlobalPath path);
+extern Expected<b8, ErrorCode> GraphicsRemoveFile(const GlobalPath path);
 [cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::WriteBinaryFile")]
-extern b8 GraphicsWriteBinaryFile(in GlobalPath path, in auto bytes);
+extern b8 GraphicsWriteBinaryFile(const GlobalPath path, const auto bytes);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildRelativeAssetPathText")]
-extern b8 WriteGraphicsRelativePath(in auto path, mut PathScratchString text);
+extern b8 WriteGraphicsRelativePath(const auto path, mut PathScratchString text);
 [cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::WriteTextFile")]
-extern b8 WriteGraphicsText(in GlobalPath path, in StringView text);
+extern b8 WriteGraphicsText(const GlobalPath path, const StringView text);
 
 [cpp_header("<global/basic_string.h>"), cpp_name("::StringAppendFormat")]
-extern void GraphicsStringAppendFormat(mut auto text, in StringView format, ...);
+extern void GraphicsStringAppendFormat(mut auto text, const StringView format, ...);
 [cpp_header("<core/assets/module.h>"), cpp_name("static_cast<::NWB::Core::Assets::AssetBytes&>")]
 extern mut AssetByteBuffer GraphicsCodecBytes(mut auto buffer);
 
 
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::ReadAssetInputList")]
-extern b8 ReadGraphicsInputList(mut auto outputs, mut auto scratch, in auto path, in b8 resolve);
+extern b8 ReadGraphicsInputList(mut auto outputs, mut auto scratch, const auto path, const b8 resolve);
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetMagic")]
 extern const u32 s_BuiltAssetMagic;
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetVersion")]
@@ -148,9 +148,9 @@ extern const u16 s_BuiltAssetVersion;
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetFlagStandalone")]
 extern const u32 s_BuiltAssetFlagStandalone;
 [cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyFindOrBuildMaterialTypedLayoutOom")]
-extern b8 VerifyFindOrBuildMaterialTypedLayoutOom(in auto entryA, in Name nameA, in auto entryB, in Name nameB);
+extern b8 VerifyFindOrBuildMaterialTypedLayoutOom(const auto entryA, const Name nameA, const auto entryB, const Name nameB);
 [cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard")]
-extern b8 VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard(in auto textureAsset);
+extern b8 VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard(const auto textureAsset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

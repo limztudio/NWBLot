@@ -14,7 +14,7 @@ class StructuralSplitterTests : WidgetFixture{
     public u32 m_firstClicks = 0u;
     public u32 m_secondClicks = 0u;
 
-    public b8 renderSplitter(in u64 generation, in SplitterOptions options, in b8 includeSecond){
+    public b8 renderSplitter(const u64 generation, const SplitterOptions options, const b8 includeSecond){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 400.0f, 200.0f)))
             return false;
         if(!this.m_builder.beginSplitter("split", options, this.m_splitter)){
@@ -43,21 +43,21 @@ class StructuralSpinBoxTests : NumericFixture{
     public ScrollAreaState m_scroll;
     public NumericEditBoxResult m_lastNumeric;
 
-    public b8 renderIntSpin(in u64 generation, in IntegerSpinBoxOptions options){
+    public b8 renderIntSpin(const u64 generation, const IntegerSpinBoxOptions options){
         if(!this.beginNumeric(generation))
             return false;
         this.m_lastNumeric = this.m_builder.integerSpinBox("spin", options, this.m_integer, this.m_integerState);
         return this.acceptNumeric();
     }
 
-    public b8 renderFloatSpin(in u64 generation, in FloatSpinBoxOptions options){
+    public b8 renderFloatSpin(const u64 generation, const FloatSpinBoxOptions options){
         if(!this.beginNumeric(generation))
             return false;
         this.m_lastNumeric = this.m_builder.floatSpinBox("spin", options, this.m_float, this.m_floatState);
         return this.acceptNumeric();
     }
 
-    public b8 renderIntSpinInScroll(in u64 generation, in IntegerSpinBoxOptions options){
+    public b8 renderIntSpinInScroll(const u64 generation, const IntegerSpinBoxOptions options){
         if(!this.beginNumeric(generation))
             return false;
         ScrollAreaOptions saOpts;
@@ -94,7 +94,7 @@ class TestTreeDataSource : ITreeDataSource{
     public b8 m_duplicateChildKey = false;
     public b8 m_selfCycle = false;
 
-    public void addNode(in u64 key, in u64 parentKey, in StringView labelText, in b8 hasChildren, in b8 enabled){
+    public void addNode(const u64 key, const u64 parentKey, const StringView labelText, const b8 hasChildren, const b8 enabled){
         TestTreeNodeData node;
         node.key = key;
         node.parentKey = parentKey;
@@ -107,11 +107,11 @@ class TestTreeDataSource : ITreeDataSource{
     public u64 instanceGeneration()const override{ return this.m_generation; }
     public u64 revision()const override{ return this.m_revision; }
 
-    public u64 childCount(in u64 parentKey)const override{
+    public u64 childCount(const u64 parentKey)const override{
         if(this.m_selfCycle && parentKey == 10u)
             return 1u;
         u64 count = 0u;
-        for(in TestTreeNodeData n : this.m_nodes){
+        for(const TestTreeNodeData n : this.m_nodes){
             if(n.parentKey == parentKey)
                 ++count;
         }
@@ -120,13 +120,13 @@ class TestTreeDataSource : ITreeDataSource{
         return count;
     }
 
-    public u64 childKey(in u64 parentKey, in u64 childIndex)const override{
+    public u64 childKey(const u64 parentKey, const u64 childIndex)const override{
         if(this.m_selfCycle && parentKey == 10u && childIndex == 0u)
             return 10u;
         if(this.m_duplicateChildKey && parentKey == 0u)
             return this.m_nodes[0u].key;
         u64 seen = 0u;
-        for(in TestTreeNodeData n : this.m_nodes){
+        for(const TestTreeNodeData n : this.m_nodes){
             if(n.parentKey == parentKey){
                 if(seen == childIndex)
                     return n.key;
@@ -136,26 +136,26 @@ class TestTreeDataSource : ITreeDataSource{
         return 0u;
     }
 
-    public b8 hasChildren(in u64 nodeKey)const override{
+    public b8 hasChildren(const u64 nodeKey)const override{
         if(this.m_selfCycle && nodeKey == 10u)
             return true;
-        for(in TestTreeNodeData n : this.m_nodes){
+        for(const TestTreeNodeData n : this.m_nodes){
             if(n.key == nodeKey)
                 return n.hasChildren;
         }
         return false;
     }
 
-    public StringView label(in u64 nodeKey)const override{
-        for(in TestTreeNodeData n : this.m_nodes){
+    public StringView label(const u64 nodeKey)const override{
+        for(const TestTreeNodeData n : this.m_nodes){
             if(n.key == nodeKey)
                 return StringView(n.label);
         }
         return "";
     }
 
-    public b8 enabled(in u64 nodeKey)const override{
-        for(in TestTreeNodeData n : this.m_nodes){
+    public b8 enabled(const u64 nodeKey)const override{
+        for(const TestTreeNodeData n : this.m_nodes){
             if(n.key == nodeKey)
                 return n.enabled;
         }
@@ -168,7 +168,7 @@ class StructuralTreeTests : WidgetFixture{
     public TreeState m_state;
     public TreeResult m_result;
 
-    public b8 renderTree(in u64 generation, in TreeOptions options){
+    public b8 renderTree(const u64 generation, const TreeOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 400.0f, 320.0f)))
             return false;
         this.m_result = this.m_builder.treeView("tree", this.m_source, options, this.m_state);
@@ -179,11 +179,11 @@ class StructuralTreeTests : WidgetFixture{
         return this.id("tree", "panel");
     }
 
-    public Point rowCenter(in u64 key){
+    public Point rowCenter(const u64 key){
         return this.partCenter(this.treeId(), s_WidgetPartRows, key);
     }
 
-    public Point toggleCenter(in u64 key){
+    public Point toggleCenter(const u64 key){
         return this.partCenter(this.treeId(), s_WidgetPartTreeToggle, key);
     }
 }
@@ -203,7 +203,7 @@ class TestTableDataSource : ITableDataSource{
     public u64 m_revision = 1u;
     public TestObserved<u64> m_offscreenCol4Calls;
 
-    public void addRow(in u64 key, in StringView name, in i64 score, in StringView note, in b8 enabled){
+    public void addRow(const u64 key, const StringView name, const i64 score, const StringView note, const b8 enabled){
         TestTableRowData row;
         row.key = key;
         row.name.assign(name);
@@ -220,20 +220,20 @@ class TestTableDataSource : ITableDataSource{
     public u64 revision()const override{ return this.m_revision; }
     public u64 rowCount()const override{ return cast<u64>(this.m_rows.size()); }
 
-    public u64 rowKey(in u64 rowIndex)const override{
+    public u64 rowKey(const u64 rowIndex)const override{
         if(rowIndex >= this.m_rows.size())
             return 0u;
         return this.m_rows[cast<usize>(rowIndex)].key;
     }
 
-    public b8 rowEnabled(in u64 rowIndex)const override{
+    public b8 rowEnabled(const u64 rowIndex)const override{
         return rowIndex < this.m_rows.size() && this.m_rows[cast<usize>(rowIndex)].enabled;
     }
 
-    public StringView cellText(in u64 rowIndex, in u64 columnKey)const override{
+    public StringView cellText(const u64 rowIndex, const u64 columnKey)const override{
         if(rowIndex >= this.m_rows.size())
             return "";
-        in TestTableRowData row = this.m_rows[cast<usize>(rowIndex)];
+        const TestTableRowData row = this.m_rows[cast<usize>(rowIndex)];
         if(columnKey == 1u)
             return StringView(row.name);
         if(columnKey == 2u)
@@ -247,9 +247,9 @@ class TestTableDataSource : ITableDataSource{
         return "";
     }
 
-    public i32 compareRows(in u64 lhsRowIndex, in u64 rhsRowIndex, in u64 columnKey)const override{
-        in TestTableRowData lhs = this.m_rows[cast<usize>(lhsRowIndex)];
-        in TestTableRowData rhs = this.m_rows[cast<usize>(rhsRowIndex)];
+    public i32 compareRows(const u64 lhsRowIndex, const u64 rhsRowIndex, const u64 columnKey)const override{
+        const TestTableRowData lhs = this.m_rows[cast<usize>(lhsRowIndex)];
+        const TestTableRowData rhs = this.m_rows[cast<usize>(rhsRowIndex)];
         if(columnKey == 1u){
             if(StringView(lhs.name) < StringView(rhs.name))
                 return -1;
@@ -273,7 +273,7 @@ class StructuralTableTests : WidgetFixture{
     public TableState m_state;
     public TableResult m_result;
 
-    public b8 renderTable(in u64 generation, in Span<TableColumn> cols, in TableOptions options){
+    public b8 renderTable(const u64 generation, const Span<TableColumn> cols, const TableOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 300.0f)))
             return false;
         this.m_result = this.m_builder.dataTable("table", cols, this.m_source, options, this.m_state);
@@ -284,20 +284,20 @@ class StructuralTableTests : WidgetFixture{
         return this.id("table", "panel");
     }
 
-    public Point rowCenter(in u64 key){
+    public Point rowCenter(const u64 key){
         return this.partCenter(this.tableId(), s_WidgetPartRows, key);
     }
 
-    public Point headerCenter(in u64 colKey){
+    public Point headerCenter(const u64 colKey){
         return this.partCenter(this.tableId(), s_WidgetPartTableHeader, colKey);
     }
 
-    public Point resizeCenter(in u64 colKey){
+    public Point resizeCenter(const u64 colKey){
         return this.partCenter(this.tableId(), s_WidgetPartTableResize, colKey);
     }
 }
 
-void SpinBoxModifiedClick(mut WidgetFixture self, in Point pos, in b8 extend, in b8 toggle){
+void SpinBoxModifiedClick(mut WidgetFixture self, const Point pos, const b8 extend, const b8 toggle){
     InputEvent down = InputEvent();
     down.type = InputEventType::PrimaryDown;
     down.position = pos;
@@ -314,7 +314,7 @@ void SpinBoxModifiedClick(mut WidgetFixture self, in Point pos, in b8 extend, in
     EXPECT_TRUE(self.send(up).pointerConsumed);
 }
 
-void TreeModifiedClick(mut WidgetFixture self, in Point pos, in b8 extend, in b8 toggle){
+void TreeModifiedClick(mut WidgetFixture self, const Point pos, const b8 extend, const b8 toggle){
     SpinBoxModifiedClick(self, pos, extend, toggle);
 }
 

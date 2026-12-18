@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
+b8 Articulation::applyFluidVolumeInternal(const PhysicsWorld world, const FluidVolume fluid, const f32 timeSec, const f32 dt){
     if(!fluid.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return false;
     const usize n = this.linkDefs.size();
@@ -48,8 +48,8 @@ b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume 
     for(usize i = 0u; i < n; ++i){
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in Transform3D lXf = this.linkStates[i].worldTransform;
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const Transform3D lXf = this.linkStates[i].worldTransform;
         const VectorSingle posL(lXf.position);
         const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
         const VectorSingle comLocal(d.comLocal);
@@ -68,12 +68,12 @@ b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume 
                 const ShapeId sId = this.m_selfColAllShapesScratch[slot];
                 if(!world.isValidShape(sId))
                     continue;
-                in Shape s = world.m_shapes[sId.index];
+                const Shape s = world.m_shapes[sId.index];
                 if(s.type == ShapeType::Plane && !s.planeShape().isFiniteExtent())
                     continue;
                 if(!ShouldCollideFilters(s.filter, fluid.filter))
                     continue;
-                in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
+                const Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
                 AccumulateShapeSubmersion(
                     world,
                     s,
@@ -174,7 +174,7 @@ b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume 
     return anySubmerged;
 }
 
-void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt){
+void Articulation::applyForceField(const PhysicsWorld world, const ForceField field, const f32 timeSec, const f32 dt){
     if(!field.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     if(field.type == ForceFieldType::LocalGravityOverride)
@@ -184,7 +184,7 @@ void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, i
     this.applyForceFieldInternal(world, field, timeSec, dt, true, this.m_envGravSubtractedScratch);
 }
 
-void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
+void Articulation::applyEnvironment(const PhysicsWorld world, const f32 dt, mut PhysicsEnvironment env){
     if(!IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     b8 anyFluidSubmerged = false;
@@ -199,8 +199,8 @@ void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut Physic
         for(usize li = 0u; li < nLinks; ++li){
             if(this.isLinkDetached(li))
                 continue;
-            in ArticulationLinkDef d = this.linkDefs[li];
-            in ArticulationLinkState s = this.linkStates[li];
+            const ArticulationLinkDef d = this.linkDefs[li];
+            const ArticulationLinkState s = this.linkStates[li];
             const VectorSingle lPos(s.worldTransform.position);
             const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(s.worldTransform.rotation));
             const VectorSingle comW = TransformPointValues(lPos, lRot, VectorSingle(d.comLocal));
@@ -213,7 +213,7 @@ void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut Physic
     }
     b8 hasLocalGravOverride = false;
     for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-        in ForceField ff = env.forceFields[ffi];
+        const ForceField ff = env.forceFields[ffi];
         if(ff.enabled && ff.type == ForceFieldType::LocalGravityOverride){
             hasLocalGravOverride = true;
             break;
@@ -227,15 +227,15 @@ void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut Physic
         this.applyForceFieldInternal(world, env.forceFields[ffi], env.elapsedTimeSec, dt, true, this.m_envGravSubtractedScratch);
 }
 
-void Articulation::updateSensors(in VectorSingle gravity){
+void Articulation::updateSensors(const VectorSingle gravity){
     const usize n = this.linkStates.size();
     for(usize si = 0u; si < this.imuSensors.size(); ++si){
         mut ArticulationImuSensor sens = this.imuSensors[si];
         const usize idx = cast<usize>(sens.linkIndex);
         if(idx >= n || this.isLinkDetached(idx))
             continue;
-        in Transform3D lXf = this.linkStates[idx].worldTransform;
-        in SpatialVec vel = this.linkStates[idx].spatialVelocity;
+        const Transform3D lXf = this.linkStates[idx].worldTransform;
+        const SpatialVec vel = this.linkStates[idx].spatialVelocity;
         SpatialVec acc;
         if(idx < this.m_imuTotalAccelScratch.size())
             acc = this.m_imuTotalAccelScratch[idx];
@@ -260,7 +260,7 @@ void Articulation::updateSensors(in VectorSingle gravity){
         const usize idx = cast<usize>(sens.linkIndex);
         if(idx >= n || this.isLinkDetached(idx))
             continue;
-        in SpatialVec reac = this.linkStates[idx].measuredReactionForce;
+        const SpatialVec reac = this.linkStates[idx].measuredReactionForce;
         const VectorSingle sPos(sens.localPose.position);
         const VectorSingle qRelS = SafeNormalizeQuat(VectorSingle(sens.localPose.rotation));
         const VectorSingle tauAtSensorLink = VectorSingle(reac.ang) - Cross(sPos, VectorSingle(reac.lin));
@@ -270,7 +270,7 @@ void Articulation::updateSensors(in VectorSingle gravity){
     if(this.contactSensors.size() > 1u && !this.m_contactConstraintsScratch.empty()){
         this.m_sensorAccumScratch.assign(n, ArticulationContactSensorAccum());
         for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
-            in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+            const ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
             const f32 imp = Max(0.0f, c.lambdaN);
             if(c.linkIdx < n){
                 mut ArticulationContactSensorAccum accA = this.m_sensorAccumScratch[c.linkIdx];
@@ -304,7 +304,7 @@ void Articulation::updateSensors(in VectorSingle gravity){
             const usize idx = cast<usize>(sens.linkIndex);
             if(idx >= n)
                 continue;
-            in ArticulationContactSensorAccum acc = this.m_sensorAccumScratch[idx];
+            const ArticulationContactSensorAccum acc = this.m_sensorAccumScratch[idx];
             if(acc.contactCount == 0u)
                 continue;
             sens.contactCount = acc.contactCount;
@@ -336,7 +336,7 @@ void Articulation::updateSensors(in VectorSingle gravity){
         VectorSingle sumPt(0.0f);
         VectorSingle sumN(0.0f);
         for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
-            in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+            const ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
             b8 matches = (c.linkIdx == idx);
             b8 flipN = false;
             if(!matches && c.isSelfCollision && c.linkIdxB == idx){

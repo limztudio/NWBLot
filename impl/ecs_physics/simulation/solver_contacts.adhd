@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EmitSensorTouchEvents(mut PhysicsWorld world, in Contact c, in b8 isBegin){
+void EmitSensorTouchEvents(mut PhysicsWorld world, const Contact c, const b8 isBegin){
     if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
         if(isBegin){
             SensorBeginTouchEvent ev;
@@ -39,22 +39,22 @@ void EmitSensorTouchEvents(mut PhysicsWorld world, in Contact c, in b8 isBegin){
     }
 }
 
-b8 IsBodyAwakeForWaking(in PhysicsWorld world, in u32 bodyId){
+b8 IsBodyAwakeForWaking(const PhysicsWorld world, const u32 bodyId){
     if(bodyId >= world.m_bodies.size())
         return false;
-    in Body b = world.m_bodies[bodyId];
+    const Body b = world.m_bodies[bodyId];
     if(!b.alive || b.setIndex != s_AwakeSetIndex)
         return false;
     if(b.type == BodyType::Dynamic)
         return true;
     if(b.type == BodyType::Kinematic && b.localIndex < world.m_solverSets[s_AwakeSetIndex].states.size()){
-        in BodyState st = world.m_solverSets[s_AwakeSetIndex].states[b.localIndex];
+        const BodyState st = world.m_solverSets[s_AwakeSetIndex].states[b.localIndex];
         return LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f;
     }
     return false;
 }
 
-void EmitSensorStayEvents(mut PhysicsWorld world, in Contact c){
+void EmitSensorStayEvents(mut PhysicsWorld world, const Contact c){
     if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
         SensorStayEvent ev;
         ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
@@ -70,10 +70,10 @@ void EmitSensorStayEvents(mut PhysicsWorld world, in Contact c){
 }
 
 void PopulatePreSolveContextManifoldAndShapes(
-    in PhysicsWorld world,
-    in u32 shapeIdA,
-    in u32 shapeIdB,
-    in Manifold newM,
+    const PhysicsWorld world,
+    const u32 shapeIdA,
+    const u32 shapeIdB,
+    const Manifold newM,
     mut PreSolveContext ctx
 ){
     ctx.shapeIdA = world.makeShapeId(shapeIdA);
@@ -83,7 +83,7 @@ void PopulatePreSolveContextManifoldAndShapes(
     ctx.pointCount = ptCount;
     u32 enableMask = 0u;
     for(u32 p = 0u; p < ptCount; ++p){
-        in ManifoldPoint mp = newM.points[p];
+        const ManifoldPoint mp = newM.points[p];
         ctx.points[p] = f32x4(mp.point(), mp.separation());
         enableMask |= (1u << p);
     }
@@ -91,7 +91,7 @@ void PopulatePreSolveContextManifoldAndShapes(
     ctx.enabled = true;
 }
 
-void PopulatePreSolveContextFromContactAndManifold(in PhysicsWorld world, in Contact c, in Manifold newM, mut PreSolveContext ctx){
+void PopulatePreSolveContextFromContactAndManifold(const PhysicsWorld world, const Contact c, const Manifold newM, mut PreSolveContext ctx){
     PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, newM, ctx);
     ctx.surfaceVelocity = c.material.surfaceVelocity;
     ctx.anisotropicFriction = c.material.anisotropicFriction;
@@ -110,7 +110,7 @@ void PopulatePreSolveContextFromContactAndManifold(in PhysicsWorld world, in Con
     ctx.maxNormalImpulse = c.material.maxNormalImpulse;
 }
 
-void PopulatePreSolveContextFromExtraRecord(in PhysicsWorld world, in Contact c, in ExtraManifoldRecord rec, mut PreSolveContext ctx){
+void PopulatePreSolveContextFromExtraRecord(const PhysicsWorld world, const Contact c, const ExtraManifoldRecord rec, mut PreSolveContext ctx){
     PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, rec.manifold, ctx);
     ctx.surfaceVelocity = rec.material.surfaceVelocity;
     ctx.anisotropicFriction = rec.material.anisotropicFriction;
@@ -130,9 +130,9 @@ void PopulatePreSolveContextFromExtraRecord(in PhysicsWorld world, in Contact c,
 }
 
 void ApplyPreSolveContextMaterialAndManifold(
-    in PreSolveContext ctx,
-    in VectorSingle posA,
-    in VectorSingle posB,
+    const PreSolveContext ctx,
+    const VectorSingle posA,
+    const VectorSingle posB,
     mut f32 outFriction,
     mut f32 outStaticFriction,
     mut f32 outRestitution,
@@ -250,9 +250,9 @@ void ApplyPreSolveContextMaterialAndManifold(
 }
 
 void ApplyPreSolveContextToMaterialParams(
-    in PreSolveContext ctx,
-    in VectorSingle posA,
-    in VectorSingle posB,
+    const PreSolveContext ctx,
+    const VectorSingle posA,
+    const VectorSingle posB,
     mut ContactSolverMaterialParams outMat,
     mut u32 ioFlags,
     mut Manifold ioManifold
@@ -285,16 +285,16 @@ void ApplyPreSolveContextToMaterialParams(
     outMat.frictionDirection = f32x4(fd);
 }
 
-void ApplyPreSolveContextToContactAndManifold(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut Contact c, mut Manifold newM){
+void ApplyPreSolveContextToContactAndManifold(const PreSolveContext ctx, const VectorSingle posA, const VectorSingle posB, mut Contact c, mut Manifold newM){
     ApplyPreSolveContextToMaterialParams(ctx, posA, posB, c.material, c.flags, newM);
 }
 
-void ApplyPreSolveContextToExtraRecord(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut ExtraManifoldRecord rec){
+void ApplyPreSolveContextToExtraRecord(const PreSolveContext ctx, const VectorSingle posA, const VectorSingle posB, mut ExtraManifoldRecord rec){
     ApplyPreSolveContextToMaterialParams(ctx, posA, posB, rec.material, rec.material.flags, rec.manifold);
     rec.hasMaterialOverride = true;
 }
 
-b8 ComputeManifoldHasTouchingPoint(in Manifold m, in f32 touchThreshold){
+b8 ComputeManifoldHasTouchingPoint(const Manifold m, const f32 touchThreshold){
     const u32 ptCount = m.pointCount();
     if(ptCount == 0u)
         return false;
@@ -308,9 +308,9 @@ b8 ComputeManifoldHasTouchingPoint(in Manifold m, in f32 touchThreshold){
 }
 
 void SyncContactWakeGraphAndIsland(
-    in u32 cId,
-    in b8 hasAnyPoint,
-    in b8 isTouching,
+    const u32 cId,
+    const b8 hasAnyPoint,
+    const b8 isTouching,
     mut PhysicsWorld world,
     mut b8 outAnyBodyWoke
 ){
@@ -358,12 +358,12 @@ void SyncContactWakeGraphAndIsland(
 
 void EmitContactTouchTransitionEvents(
     mut PhysicsWorld world,
-    in u32 cId,
-    in b8 emitTouchTransition,
-    in b8 emitPersist,
-    in b8 isTouching
+    const u32 cId,
+    const b8 emitTouchTransition,
+    const b8 emitPersist,
+    const b8 isTouching
 ){
-    in Contact c = world.m_contacts[cId];
+    const Contact c = world.m_contacts[cId];
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
     if(emitTouchTransition){
         if(isSensor){
@@ -395,7 +395,7 @@ void EmitContactTouchTransitionEvents(
     }
 }
 
-void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, in u32 cId, in b8 wasTouching, in b8 hasAnyPoint, in b8 isTouching){
+void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, const u32 cId, const b8 wasTouching, const b8 hasAnyPoint, const b8 isTouching){
     mut Contact c = world.m_contacts[cId];
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
     if(isTouching)
@@ -416,7 +416,7 @@ void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, in u32 cI
         EmitContactTouchTransitionEvents(world, cId, wasTouching != isTouching, wasTouching && isTouching, isTouching);
 }
 
-b8 IsMultiManifoldShapeType(in ShapeType t){
+b8 IsMultiManifoldShapeType(const ShapeType t){
     return t == ShapeType::Mesh
         || t == ShapeType::Heightfield
         || t == ShapeType::Compound
@@ -427,8 +427,8 @@ b8 IsMultiManifoldShapeType(in ShapeType t){
 }
 
 void MatchExtraManifoldFromExistingList(
-    in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existingExtras,
-    in b8 enableWarmStarting,
+    const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existingExtras,
+    const b8 enableWarmStarting,
     mut u8 ioUsedMask,
     mut Manifold ioExtraM,
     mut usize outBestPrevIdx,
@@ -466,9 +466,9 @@ void MatchExtraManifoldFromExistingList(
 }
 
 void UpdateExtraManifoldsWithWarmStart(
-    in u32 cId,
-    in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras,
-    in b8 enableWarmStarting,
+    const u32 cId,
+    const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras,
+    const b8 enableWarmStarting,
     mut PhysicsWorld world,
     mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> outMatchedExtras
 ){
@@ -476,13 +476,13 @@ void UpdateExtraManifoldsWithWarmStart(
     if(evaluatedExtras.empty())
         return;
 
-    in Contact c = world.m_contacts[cId];
-    in Shape sA = world.m_shapes[c.shapeIdA];
-    in Shape sB = world.m_shapes[c.shapeIdB];
-    in Body bA = world.m_bodies[sA.bodyId];
-    in Body bB = world.m_bodies[sB.bodyId];
-    in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-    in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const Contact c = world.m_contacts[cId];
+    const Shape sA = world.m_shapes[c.shapeIdA];
+    const Shape sB = world.m_shapes[c.shapeIdB];
+    const Body bA = world.m_bodies[sA.bodyId];
+    const Body bB = world.m_bodies[sB.bodyId];
+    const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
     const VectorSingle rotA(xfA.rotation);
     const VectorSingle rotB(xfB.rotation);
     const u32 dynMatMask = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial);
@@ -580,7 +580,7 @@ void UpdateExtraManifoldsWithWarmStart(
     }
 }
 
-b8 ShapeTypeNeedsTriangleFilter(in ShapeType t){
+b8 ShapeTypeNeedsTriangleFilter(const ShapeType t){
     return
         t == ShapeType::Mesh
         || t == ShapeType::Heightfield
@@ -590,7 +590,7 @@ b8 ShapeTypeNeedsTriangleFilter(in ShapeType t){
     ;
 }
 
-void ApplyExtraManifoldsPreSolveToStorage(in u32 cId, in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras, mut PhysicsWorld world, mut b8 outAnySurvives, mut b8 outAnyTouching){
+void ApplyExtraManifoldsPreSolveToStorage(const u32 cId, const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras, mut PhysicsWorld world, mut b8 outAnySurvives, mut b8 outAnyTouching){
     outAnySurvives = false;
     outAnyTouching = false;
     if(evaluatedExtras.empty()){
@@ -598,7 +598,7 @@ void ApplyExtraManifoldsPreSolveToStorage(in u32 cId, in FixedVector<Manifold, s
         return;
     }
 
-    in Contact c = world.m_contacts[cId];
+    const Contact c = world.m_contacts[cId];
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
     if(isSensor){
         world.clearContactExtraManifolds(cId);
@@ -608,14 +608,14 @@ void ApplyExtraManifoldsPreSolveToStorage(in u32 cId, in FixedVector<Manifold, s
     FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
     UpdateExtraManifoldsWithWarmStart(cId, evaluatedExtras, world.m_enableWarmStarting, world, matchedExtras);
 
-    in Shape sA = world.m_shapes[c.shapeIdA];
-    in Shape sB = world.m_shapes[c.shapeIdB];
+    const Shape sA = world.m_shapes[c.shapeIdA];
+    const Shape sB = world.m_shapes[c.shapeIdB];
     const b8 runPreSolve = world.m_preSolveCallback.has_value() && (sA.enablePreSolveEvents() || sB.enablePreSolveEvents());
     VectorSingle posA(0.0f);
     VectorSingle posB(0.0f);
     if(runPreSolve){
-        in Body bA = world.m_bodies[sA.bodyId];
-        in Body bB = world.m_bodies[sB.bodyId];
+        const Body bA = world.m_bodies[sA.bodyId];
+        const Body bB = world.m_bodies[sB.bodyId];
         posA = VectorSingle(world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform.position);
         posB = VectorSingle(world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform.position);
     }
@@ -645,15 +645,15 @@ void ApplyExtraManifoldsPreSolveToStorage(in u32 cId, in FixedVector<Manifold, s
     world.setContactExtraManifolds(cId, survivingExtras);
 }
 
-void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId, in Manifold evaluatedManifold, in b8 hasExtras, in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras){
+void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, const u32 cId, const Manifold evaluatedManifold, const b8 hasExtras, const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras){
     mut Contact c = world.m_contacts[cId];
     const b8 wasTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
     const Manifold oldM = c.manifold;
     Manifold newM = evaluatedManifold;
     MatchManifoldImpulses(oldM, world.m_enableWarmStarting, newM);
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
-    in Shape sA = world.m_shapes[c.shapeIdA];
-    in Shape sB = world.m_shapes[c.shapeIdB];
+    const Shape sA = world.m_shapes[c.shapeIdA];
+    const Shape sB = world.m_shapes[c.shapeIdB];
     if(!isSensor){
         if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
             c.material.invMassScaleA = 1.0f;
@@ -673,10 +673,10 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId,
         c.manifold.materialTriangleB = newM.materialTriangleB;
         c.manifold.materialSubShapeA = newM.materialSubShapeA;
         c.manifold.materialSubShapeB = newM.materialSubShapeB;
-        in Body bA = world.m_bodies[sA.bodyId];
-        in Body bB = world.m_bodies[sB.bodyId];
-        in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-        in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+        const Body bA = world.m_bodies[sA.bodyId];
+        const Body bB = world.m_bodies[sB.bodyId];
+        const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+        const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
         if(
             triMatChanged
             || subMatChanged
@@ -724,7 +724,7 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId,
     FinalizeContactTouchingWakeGraphAndEvents(world, cId, wasTouching, hasAnyPoint, isTouching);
 }
 
-u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, in usize requiredSize){
+u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, const usize requiredSize){
     ++stampCounter;
     if(stampCounter == 0u){
         stampCounter = 1u;
@@ -737,35 +737,35 @@ u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, in usize requ
 }
 
 void CollectActiveAwakeJointIds(
-    in PhysicsWorld world,
+    const PhysicsWorld world,
     mut Vector<u32> visitStamps,
     mut u32 visitStamp,
     mut Vector<u32> outJointIds
 ){
     outJointIds.clear();
-    in Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
     if(awakeSims.empty() || world.m_joints.empty())
         return;
 
     const u32 stamp = NextPhysicsStamp(visitStamps, visitStamp, world.m_joints.size());
     for(usize bi = 0u; bi < awakeSims.size(); ++bi){
         const u32 bodyId = awakeSims[bi].bodyId;
-        in Body body = world.m_bodies[bodyId];
+        const Body body = world.m_bodies[bodyId];
         if(!body.alive || body.type != BodyType::Dynamic)
             continue;
         u32 jKey = body.headJointKey;
         while(jKey != s_NullIndex){
             const u32 jId = DecodeJointKeyId(jKey);
             const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-            in Joint joint = world.m_joints[jId];
+            const Joint joint = world.m_joints[jId];
             jKey = joint.edges[edgeIdx].nextKey;
             if(visitStamps[jId] == stamp)
                 continue;
             visitStamps[jId] = stamp;
             if(!joint.alive() || !joint.enabled())
                 continue;
-            in Body bA = world.m_bodies[joint.edges[0u].bodyId];
-            in Body bB = world.m_bodies[joint.edges[1u].bodyId];
+            const Body bA = world.m_bodies[joint.edges[0u].bodyId];
+            const Body bB = world.m_bodies[joint.edges[1u].bodyId];
             if(!bA.alive || !bB.alive || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)
                 continue;
             outJointIds.push_back(jId);
@@ -774,29 +774,29 @@ void CollectActiveAwakeJointIds(
     if(world.m_def.deterministicMode && outJointIds.size() > 1u){
         SortSequence<u32>(
             outJointIds,
-            lambda[](in u32 lhs, in u32 rhs) -> b8{
+            lambda[](const u32 lhs, const u32 rhs) -> b8{
                 return lhs < rhs;
             });
     }
 }
 
 u8 CollideSingleContactNoPreSolveTxMulti(
-    in Shape sA,
-    in Shape sB,
-    in Body bA,
-    in Body bB,
-    in PhysicsWorld worldRef,
-    in VectorSingle gravity,
-    in f32 dt,
-    in b8 enableContinuous,
-    in b8 enableWarmStarting,
-    in b8 captureExtras,
+    const Shape sA,
+    const Shape sB,
+    const Body bA,
+    const Body bB,
+    const PhysicsWorld worldRef,
+    const VectorSingle gravity,
+    const f32 dt,
+    const b8 enableContinuous,
+    const b8 enableWarmStarting,
+    const b8 captureExtras,
     mut Contact c,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
     outExtraManifolds.clear();
-    in Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-    in Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    const Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
     const VectorSingle posA(xfA.position);
     const VectorSingle rotA(xfA.rotation);
     const VectorSingle posB(xfB.position);
@@ -909,7 +909,7 @@ u8 CollideSingleContactNoPreSolveTxMulti(
     b8 hasExtraPoints = false;
     if(!isSensor && !outExtraManifolds.empty()){
         for(usize ei = 0u; ei < outExtraManifolds.size(); ++ei){
-            in Manifold extraM = outExtraManifolds[ei];
+            const Manifold extraM = outExtraManifolds[ei];
             if(extraM.pointCount() > 0u){
                 hasExtraPoints = true;
                 if(!isTouching && ComputeManifoldHasTouchingPoint(extraM, s_LinearSlop))
@@ -953,22 +953,22 @@ u8 CollideSingleContactNoPreSolveTxMulti(
 
 u8 CollideSingleContactNoPreSolveTx(
     mut Contact c,
-    in Shape sA,
-    in Shape sB,
-    in Body bA,
-    in Body bB,
-    in PhysicsWorld worldRef,
-    in VectorSingle gravity,
-    in f32 dt,
-    in b8 enableContinuous,
-    in b8 enableWarmStarting
+    const Shape sA,
+    const Shape sB,
+    const Body bA,
+    const Body bB,
+    const PhysicsWorld worldRef,
+    const VectorSingle gravity,
+    const f32 dt,
+    const b8 enableContinuous,
+    const b8 enableWarmStarting
 ){
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtras;
     return CollideSingleContactNoPreSolveTxMulti(sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting, false, c, unusedExtras);
 }
 
-void ProcessSingleContactTransition(mut PhysicsWorld world, mut b8 outAnyBodyWoke, in u32 cId, in u8 txFlags){
-    in Contact c = world.m_contacts[cId];
+void ProcessSingleContactTransition(mut PhysicsWorld world, mut b8 outAnyBodyWoke, const u32 cId, const u8 txFlags){
+    const Contact c = world.m_contacts[cId];
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
     const b8 isTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
     const b8 hasExtrasFlag = (c.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u;
@@ -979,7 +979,7 @@ void ProcessSingleContactTransition(mut PhysicsWorld world, mut b8 outAnyBodyWok
         EmitContactTouchTransitionEvents(world, cId, (txFlags & 2u) != 0u, (txFlags & 4u) != 0u, isTouching);
 }
 
-void RelinkAwokenActiveContact(mut PhysicsWorld world, in u32 cId){
+void RelinkAwokenActiveContact(mut PhysicsWorld world, const u32 cId){
     mut Contact c = world.m_contacts[cId];
     if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
         return;
@@ -1009,12 +1009,12 @@ void RelinkAwokenActiveContact(mut PhysicsWorld world, in u32 cId){
     }
 }
 
-void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
+void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     mut Vector<u32> activeContactIds = world.m_cpuScratch.activeContactIds;
     mut Vector<u32> pruneContactIds = world.m_cpuScratch.pruneContactIds;
     activeContactIds.clear();
     pruneContactIds.clear();
-    in Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
     const usize contactCount = world.m_contacts.size();
     const b8 allowStaticStaticSensors = world.m_def.enableStaticStaticSensorEvents;
     if(contactCount == 0u || (awakeSims.empty() && !allowStaticStaticSensors))
@@ -1057,15 +1057,15 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             usize multiSlotCount = 0u;
             const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
             for(usize ci = 0u; ci < contactCount; ++ci){
-                in Contact cRead = world.m_contacts[ci];
+                const Contact cRead = world.m_contacts[ci];
                 if((cRead.flags & cast<u32>(ContactFlags::Alive)) != 0u && (cRead.flags & sensorBit) == 0u){
                     const u32 bodyIdA = cRead.edges[0u].bodyId;
                     const u32 bodyIdB = cRead.edges[1u].bodyId;
-                    in Body bA = world.m_bodies[bodyIdA];
-                    in Body bB = world.m_bodies[bodyIdB];
+                    const Body bA = world.m_bodies[bodyIdA];
+                    const Body bB = world.m_bodies[bodyIdB];
                     if(((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex)) && bA.alive && bB.alive){
-                        in Shape sA = world.m_shapes[cRead.shapeIdA];
-                        in Shape sB = world.m_shapes[cRead.shapeIdB];
+                        const Shape sA = world.m_shapes[cRead.shapeIdA];
+                        const Shape sB = world.m_shapes[cRead.shapeIdB];
                         if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
                             evaluatedExtraSlots[ci] = cast<u32>(multiSlotCount);
                             ++multiSlotCount;
@@ -1077,7 +1077,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             }
             evaluatedExtraManifolds.resize(multiSlotCount);
         }
-        in PhysicsWorld worldRef = world;
+        const PhysicsWorld worldRef = world;
         mut Span<Contact> contactsMut(world.m_contacts);
         mut Span<u8> collectFlagsSpan(collectFlags);
         const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
@@ -1087,17 +1087,17 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
         const usize grain = ((rawGrain + 63u) / 64u) * 64u;
         parallel_for(usize ci = 0u; ci < contactCount; ci += grain){
             u8 status = 0u;
-            in Contact cRead = worldRef.m_contacts[ci];
+            const Contact cRead = worldRef.m_contacts[ci];
             if((cRead.flags & cast<u32>(ContactFlags::Alive)) != 0u){
                 const u32 bodyIdA = cRead.edges[0u].bodyId;
                 const u32 bodyIdB = cRead.edges[1u].bodyId;
-                in Body bA = worldRef.m_bodies[bodyIdA];
-                in Body bB = worldRef.m_bodies[bodyIdB];
+                const Body bA = worldRef.m_bodies[bodyIdA];
+                const Body bB = worldRef.m_bodies[bodyIdB];
                 if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((cRead.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
                     status = 32u;
                     if(bA.alive && bB.alive){
-                        in Shape sA = worldRef.m_shapes[cRead.shapeIdA];
-                        in Shape sB = worldRef.m_shapes[cRead.shapeIdB];
+                        const Shape sA = worldRef.m_shapes[cRead.shapeIdA];
+                        const Shape sB = worldRef.m_shapes[cRead.shapeIdB];
                         if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && worldRef.shouldCollideShapePair(sA, sB)){
                             b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
                             if(!aabbOverlap){
@@ -1156,7 +1156,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             if(!world.m_extraContactManifolds.empty()){
                 mut Vector<u32> eraseExtraIds = world.m_cpuScratch.brokenJointIds;
                 eraseExtraIds.clear();
-                for(in auto entry : world.m_extraContactManifolds){
+                for(const auto entry : world.m_extraContactManifolds){
                     const u32 cId = entry.first;
                     if(cast<usize>(cId) < contactCount){
                         const u8 st = collectFlags[cId];
@@ -1165,7 +1165,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
                     }
                 }
                 if(world.m_def.deterministicMode && eraseExtraIds.size() > 1u){
-                    SortSequence<u32>(eraseExtraIds, lambda[](in u32 lhs, in u32 rhs) -> b8{
+                    SortSequence<u32>(eraseExtraIds, lambda[](const u32 lhs, const u32 rhs) -> b8{
                         return lhs < rhs;
                     });
                 }
@@ -1215,14 +1215,14 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             if((cRef.flags & cast<u32>(ContactFlags::Alive)) != 0u){
                 const u32 bodyIdA = cRef.edges[0u].bodyId;
                 const u32 bodyIdB = cRef.edges[1u].bodyId;
-                in Body bA = world.m_bodies[bodyIdA];
-                in Body bB = world.m_bodies[bodyIdB];
+                const Body bA = world.m_bodies[bodyIdA];
+                const Body bB = world.m_bodies[bodyIdB];
                 const b8 isStaticStaticSensor = allowStaticStaticSensors && ((cRef.flags & sensorBit) != 0u);
                 if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || isStaticStaticSensor){
                     status = 32u;
                     if(bA.alive && bB.alive){
-                        in Shape sA = world.m_shapes[cRef.shapeIdA];
-                        in Shape sB = world.m_shapes[cRef.shapeIdB];
+                        const Shape sA = world.m_shapes[cRef.shapeIdA];
+                        const Shape sB = world.m_shapes[cRef.shapeIdB];
                         if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && world.shouldCollideShapePair(sA, sB)){
                             b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
                             if(!aabbOverlap){
@@ -1287,23 +1287,23 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
     if(parEnabled && !hasCustomFilter && contactCount >= 128u && contactCount <= awakeSims.size() * 16u){
         mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
         collectFlags.resize(contactCount);
-        in PhysicsWorld worldRef = world;
+        const PhysicsWorld worldRef = world;
         mut Span<u8> collectFlagsSpan(collectFlags);
         const usize rawGrain = ComputePhysicsGrain(contactCount, cast<usize>(64u));
         const usize grain = ((rawGrain + 63u) / 64u) * 64u;
         parallel_for(usize ci = 0u; ci < contactCount; ci += grain){
             u8 status = 0u;
-            in Contact c = worldRef.m_contacts[ci];
+            const Contact c = worldRef.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u){
                 const u32 bodyIdA = c.edges[0u].bodyId;
                 const u32 bodyIdB = c.edges[1u].bodyId;
-                in Body bA = worldRef.m_bodies[bodyIdA];
-                in Body bB = worldRef.m_bodies[bodyIdB];
+                const Body bA = worldRef.m_bodies[bodyIdA];
+                const Body bB = worldRef.m_bodies[bodyIdB];
                 if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
                     status = 2u;
                     if(bA.alive && bB.alive){
-                        in Shape sA = worldRef.m_shapes[c.shapeIdA];
-                        in Shape sB = worldRef.m_shapes[c.shapeIdB];
+                        const Shape sA = worldRef.m_shapes[c.shapeIdA];
+                        const Shape sB = worldRef.m_shapes[c.shapeIdB];
                         if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && worldRef.shouldCollideShapePair(sA, sB)){
                             b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
                             if(!aabbOverlap){
@@ -1339,7 +1339,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             while(cKey != s_NullIndex){
                 const u32 cId = DecodeContactKeyId(cKey);
                 const u32 edgeIdx = DecodeContactKeyEdge(cKey);
-                in Contact c = world.m_contacts[cId];
+                const Contact c = world.m_contacts[cId];
                 cKey = c.edges[edgeIdx].nextKey;
                 if(contactVisitStamps[cId] == visitStamp)
                     continue;
@@ -1353,8 +1353,8 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
                     continue;
                 }
 
-                in Shape sA = world.m_shapes[c.shapeIdA];
-                in Shape sB = world.m_shapes[c.shapeIdB];
+                const Shape sA = world.m_shapes[c.shapeIdA];
+                const Shape sB = world.m_shapes[c.shapeIdB];
                 if(sA.proxyKey == s_NullIndex || sB.proxyKey == s_NullIndex){
                     pruneContactIds.push_back(cId);
                     continue;
@@ -1395,7 +1395,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
                 const usize ci = cast<usize>(cId);
                 if(ci >= contactCount || contactVisitStamps[ci] == visitStamp)
                     continue;
-                in Contact c = world.m_contacts[ci];
+                const Contact c = world.m_contacts[ci];
                 if((c.flags & aliveSensorMask) != aliveSensorMask)
                     continue;
                 contactVisitStamps[ci] = visitStamp;
@@ -1405,8 +1405,8 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
                     pruneContactIds.push_back(cId);
                     continue;
                 }
-                in Shape sA = world.m_shapes[c.shapeIdA];
-                in Shape sB = world.m_shapes[c.shapeIdB];
+                const Shape sA = world.m_shapes[c.shapeIdA];
+                const Shape sB = world.m_shapes[c.shapeIdB];
                 if(sA.proxyKey == s_NullIndex || sB.proxyKey == s_NullIndex || !world.shouldCollideShapePair(sA, sB)){
                     pruneContactIds.push_back(cId);
                     continue;
@@ -1460,10 +1460,10 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             usize multiSlotCount = 0u;
             const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
             for(usize idx = 0u; idx < count; ++idx){
-                in Contact cRead = world.m_contacts[activeContactIds[idx]];
+                const Contact cRead = world.m_contacts[activeContactIds[idx]];
                 if((cRead.flags & sensorBit) == 0u){
-                    in Shape sA = world.m_shapes[cRead.shapeIdA];
-                    in Shape sB = world.m_shapes[cRead.shapeIdB];
+                    const Shape sA = world.m_shapes[cRead.shapeIdA];
+                    const Shape sB = world.m_shapes[cRead.shapeIdB];
                     if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
                         evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
                         ++multiSlotCount;
@@ -1478,7 +1478,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
         if(parEnabled && !hasTriFilter && !hasMatCombine && count >= s_CpuParallelThreshold){
             const usize rawGrain = ComputePhysicsGrain(count, cast<usize>(64u));
             const usize grain = ((rawGrain + 63u) / 64u) * 64u;
-            in PhysicsWorld worldRef = world;
+            const PhysicsWorld worldRef = world;
             mut Span<Contact> contactsMut(world.m_contacts);
             const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
             const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
@@ -1486,10 +1486,10 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
             mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> extraManifoldsSpan(evaluatedExtraManifolds);
             parallel_for(usize idx = 0u; idx < count; idx += grain){
                 mut Contact cRef = contactsMut[activeContactSpan[idx]];
-                in Shape sA = worldRef.m_shapes[cRef.shapeIdA];
-                in Shape sB = worldRef.m_shapes[cRef.shapeIdB];
-                in Body bA = worldRef.m_bodies[cRef.edges[0u].bodyId];
-                in Body bB = worldRef.m_bodies[cRef.edges[1u].bodyId];
+                const Shape sA = worldRef.m_shapes[cRef.shapeIdA];
+                const Shape sB = worldRef.m_shapes[cRef.shapeIdB];
+                const Body bA = worldRef.m_bodies[cRef.edges[0u].bodyId];
+                const Body bB = worldRef.m_bodies[cRef.edges[1u].bodyId];
                 u32 eSlot = s_NullIndex;
                 if(hasMultiManifoldShapes)
                     eSlot = extraSlotSpan[idx];
@@ -1509,10 +1509,10 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
         else{
             for(usize idx = 0u; idx < count; ++idx){
                 mut Contact cRef = world.m_contacts[activeContactIds[idx]];
-                in Shape sA = world.m_shapes[cRef.shapeIdA];
-                in Shape sB = world.m_shapes[cRef.shapeIdB];
-                in Body bA = world.m_bodies[cRef.edges[0u].bodyId];
-                in Body bB = world.m_bodies[cRef.edges[1u].bodyId];
+                const Shape sA = world.m_shapes[cRef.shapeIdA];
+                const Shape sB = world.m_shapes[cRef.shapeIdB];
+                const Body bA = world.m_bodies[cRef.edges[0u].bodyId];
+                const Body bB = world.m_bodies[cRef.edges[1u].bodyId];
                 u32 eSlot = s_NullIndex;
                 if(hasMultiManifoldShapes)
                     eSlot = evaluatedExtraSlots[idx];
@@ -1566,10 +1566,10 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
         usize multiSlotCount = 0u;
         const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
         for(usize idx = 0u; idx < count; ++idx){
-            in Contact cRead = world.m_contacts[activeContactIds[idx]];
+            const Contact cRead = world.m_contacts[activeContactIds[idx]];
             if((cRead.flags & sensorBit) == 0u){
-                in Shape sA = world.m_shapes[cRead.shapeIdA];
-                in Shape sB = world.m_shapes[cRead.shapeIdB];
+                const Shape sA = world.m_shapes[cRead.shapeIdA];
+                const Shape sB = world.m_shapes[cRead.shapeIdB];
                 if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
                     evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
                     ++multiSlotCount;
@@ -1583,20 +1583,20 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
 
     if(parEnabled && !hasTriFilter && count >= s_CpuParallelThreshold){
         const usize grain = ComputePhysicsGrain(count, cast<usize>(16u));
-        in PhysicsWorld worldRef = world;
+        const PhysicsWorld worldRef = world;
         const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
         const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
         mut Span<Manifold> evaluatedManifoldSpan(evaluatedManifolds);
         mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifoldSpan(evaluatedExtraManifolds);
         parallel_for(usize idx = 0u; idx < count; idx += grain){
             const u32 cId = activeContactSpan[idx];
-            in Contact c = worldRef.m_contacts[cId];
-            in Shape sA = worldRef.m_shapes[c.shapeIdA];
-            in Shape sB = worldRef.m_shapes[c.shapeIdB];
-            in Body bA = worldRef.m_bodies[c.edges[0u].bodyId];
-            in Body bB = worldRef.m_bodies[c.edges[1u].bodyId];
-            in Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-            in Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const Contact c = worldRef.m_contacts[cId];
+            const Shape sA = worldRef.m_shapes[c.shapeIdA];
+            const Shape sB = worldRef.m_shapes[c.shapeIdB];
+            const Body bA = worldRef.m_bodies[c.edges[0u].bodyId];
+            const Body bB = worldRef.m_bodies[c.edges[1u].bodyId];
+            const Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            const Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
             const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
             const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (worldRef.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
             const ShapeId shapeIdA = worldRef.makeShapeId(c.shapeIdA);
@@ -1675,13 +1675,13 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
     else{
         for(usize idx = 0u; idx < count; ++idx){
             const u32 cId = activeContactIds[idx];
-            in Contact c = world.m_contacts[cId];
-            in Shape sA = world.m_shapes[c.shapeIdA];
-            in Shape sB = world.m_shapes[c.shapeIdB];
-            in Body bA = world.m_bodies[c.edges[0u].bodyId];
-            in Body bB = world.m_bodies[c.edges[1u].bodyId];
-            in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-            in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const Contact c = world.m_contacts[cId];
+            const Shape sA = world.m_shapes[c.shapeIdA];
+            const Shape sB = world.m_shapes[c.shapeIdB];
+            const Body bA = world.m_bodies[c.edges[0u].bodyId];
+            const Body bB = world.m_bodies[c.edges[1u].bodyId];
+            const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
             const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
             const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (world.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
             const ShapeId shapeIdA = world.makeShapeId(c.shapeIdA);

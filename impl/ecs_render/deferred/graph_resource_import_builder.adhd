@@ -15,26 +15,26 @@
 static_assert(GpuGraphResourceId().generation == 0u && GpuGraphResourceId().index == s_DeferredGraphInvalidIndex);
 
 class DeferredGraphResourceImportInputs{
-    public in DeferredFrameTargets targets;
-    public in DeferredLightingGraphResources lightingResources;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in MeshViewBufferSnapshot meshViewSnapshot;
-    public in CsgGraphResourceSnapshot csgResources;
-    public in RayTracingDeferredGraphResourceSnapshot rayTracingResources;
-    public Optional<in DeferredLaggedLightingHistoryResources> history;
-    public Optional<in DeferredLaggedLightingHistoryResources> captureHistory;
+    public const DeferredFrameTargets targets;
+    public const DeferredLightingGraphResources lightingResources;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const MeshViewBufferSnapshot meshViewSnapshot;
+    public const CsgGraphResourceSnapshot csgResources;
+    public const RayTracingDeferredGraphResourceSnapshot rayTracingResources;
+    public Optional<const DeferredLaggedLightingHistoryResources> history;
+    public Optional<const DeferredLaggedLightingHistoryResources> captureHistory;
     public b8 clearAvboitTargets = false;
     public b8 clearAvboitTransmittance = false;
     public b8 capturesLaggedLightingHistory = false;
     public b8 hasCsgFrameWork = false;
 
     public DeferredGraphResourceImportInputs(
-        in DeferredFrameTargets targets,
-        in DeferredLightingGraphResources lightingResources,
-        in MeshFrameBindingSnapshot frameBindings,
-        in MeshViewBufferSnapshot meshViewSnapshot,
-        in CsgGraphResourceSnapshot csgResources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources
+        const DeferredFrameTargets targets,
+        const DeferredLightingGraphResources lightingResources,
+        const MeshFrameBindingSnapshot frameBindings,
+        const MeshViewBufferSnapshot meshViewSnapshot,
+        const CsgGraphResourceSnapshot csgResources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources
     ){
         this.targets = targets;
         this.lightingResources = lightingResources;
@@ -49,7 +49,7 @@ class DeferredGraphResourceImportBuilder : NoCopy{
     private mut GpuTaskGraph m_graph;
     public DeferredGraphResourceImportBuilder(mut GpuTaskGraph graph){ this.m_graph = graph; }
 
-    public Expected<DeferredGraphResourceImportResult> declare(in DeferredGraphResourceImportInputs inputs)const;
+    public Expected<DeferredGraphResourceImportResult> declare(const DeferredGraphResourceImportInputs inputs)const;
 }
 
 

@@ -22,14 +22,14 @@ const u64 s_TreeInitialWidthProbeRows = 128u;
 
 
 b8 TryHandleScrollTrackClick(
-    in ControlAction action,
-    in WidgetId vBefore,
-    in WidgetId vAfter,
-    in WidgetId hBefore,
-    in WidgetId hAfter,
-    in b8 allowHorizontal,
-    in ScrollPlacement placement,
-    in ScrollViewportPlacement scrollbars,
+    const ControlAction action,
+    const WidgetId vBefore,
+    const WidgetId vAfter,
+    const WidgetId hBefore,
+    const WidgetId hAfter,
+    const b8 allowHorizontal,
+    const ScrollPlacement placement,
+    const ScrollViewportPlacement scrollbars,
     mut ScrollState scroll,
     mut ScrollState scrollX,
     mut b8 outEnsureCursor,
@@ -79,7 +79,7 @@ class ScrollWidgetPartIds{
 }
 
 interface ITreeTableScrollActionHandler : NoCopy{
-    ListActionOutcome apply(in ControlAction action);
+    ListActionOutcome apply(const ControlAction action);
 }
 
 class TreeTableScrollSink<StateT> : IScrollInputSink{
@@ -88,7 +88,7 @@ class TreeTableScrollSink<StateT> : IScrollInputSink{
     private mut StateT m_state;
     private mut ITreeTableScrollActionHandler m_handler;
 
-    public TreeTableScrollSink(in ScrollWidgetPartIds scrollIds, in b8 allowHorizontal, mut StateT state, mut ITreeTableScrollActionHandler handler){
+    public TreeTableScrollSink(const ScrollWidgetPartIds scrollIds, const b8 allowHorizontal, mut StateT state, mut ITreeTableScrollActionHandler handler){
         this.m_scrollIds = scrollIds;
         this.m_allowHorizontal = allowHorizontal;
         this.m_state = state;
@@ -97,7 +97,7 @@ class TreeTableScrollSink<StateT> : IScrollInputSink{
 
     public b8 matches()const override{ return true; }
 
-    public ListActionOutcome applyHorizontal(in PointerGesture gesture)override{
+    public ListActionOutcome applyHorizontal(const PointerGesture gesture)override{
         const auto offsetX = TryComputeListGestureScrollOffset(gesture, true);
         if(!offsetX.has_value() || !this.m_state.m_scrollX.setOffset(offsetX.value()))
             return ListActionOutcome::Failed;
@@ -105,7 +105,7 @@ class TreeTableScrollSink<StateT> : IScrollInputSink{
         return ListActionOutcome::Continue;
     }
 
-    public ListActionOutcome applyVertical(in PointerGesture gesture)override{
+    public ListActionOutcome applyVertical(const PointerGesture gesture)override{
         const auto offsetY = TryComputeListGestureScrollOffset(gesture, false);
         if(!offsetY.has_value() || !this.m_state.m_scroll.setOffset(offsetY.value()))
             return ListActionOutcome::Failed;
@@ -113,7 +113,7 @@ class TreeTableScrollSink<StateT> : IScrollInputSink{
         return ListActionOutcome::Continue;
     }
 
-    public ListActionOutcome applyAction(in ControlAction action)override{
+    public ListActionOutcome applyAction(const ControlAction action)override{
         b8 trackHandled = false;
         if(!TryHandleScrollTrackClick(
             action,
@@ -137,16 +137,16 @@ class TreeTableScrollSink<StateT> : IScrollInputSink{
 }
 
 class TreeViewScrollActionHandler : ITreeTableScrollActionHandler{
-    private in ITreeDataSource m_source;
-    private in TreeOptions m_options;
+    private const ITreeDataSource m_source;
+    private const TreeOptions m_options;
     private WidgetId m_toggleRootId;
     private mut TreeState m_state;
     private mut TreeResult m_result;
 
     public TreeViewScrollActionHandler(
-        in borrow ITreeDataSource source,
-        in TreeOptions options,
-        in WidgetId toggleRootId,
+        const borrow ITreeDataSource source,
+        const TreeOptions options,
+        const WidgetId toggleRootId,
         mut TreeState state,
         mut TreeResult result
     ){
@@ -157,7 +157,7 @@ class TreeViewScrollActionHandler : ITreeTableScrollActionHandler{
         this.m_result = result;
     }
 
-    public ListActionOutcome apply(in ControlAction action)override{
+    public ListActionOutcome apply(const ControlAction action)override{
         b8 isToggle = false;
         if(action.kind == ControlActionKind::Activate){
             const auto toggleId = TryMakeWidgetPartId(this.m_toggleRootId, action.value);
@@ -181,17 +181,17 @@ class TreeViewScrollActionHandler : ITreeTableScrollActionHandler{
 
 class DataTableScrollActionHandler : ITreeTableScrollActionHandler{
     private Span<TableColumn> m_columns;
-    private in ITableDataSource m_source;
-    private in TableOptions m_options;
+    private const ITableDataSource m_source;
+    private const TableOptions m_options;
     private WidgetId m_headerRootId;
     private mut TableState m_state;
     private mut TableResult m_result;
 
     public DataTableScrollActionHandler(
-        in Span<TableColumn> columns,
-        in borrow ITableDataSource source,
-        in TableOptions options,
-        in WidgetId headerRootId,
+        const Span<TableColumn> columns,
+        const borrow ITableDataSource source,
+        const TableOptions options,
+        const WidgetId headerRootId,
         mut TableState state,
         mut TableResult result
     ){
@@ -203,7 +203,7 @@ class DataTableScrollActionHandler : ITreeTableScrollActionHandler{
         this.m_result = result;
     }
 
-    public ListActionOutcome apply(in ControlAction action)override{
+    public ListActionOutcome apply(const ControlAction action)override{
         b8 isHeader = false;
         if(action.kind == ControlActionKind::Activate){
             const auto headerId = TryMakeWidgetPartId(this.m_headerRootId, action.value);
@@ -222,7 +222,7 @@ class DataTableScrollActionHandler : ITreeTableScrollActionHandler{
     }
 }
 
-b8 TryResolveScrollWidgetPartIds(in WidgetId ownerId, mut ScrollWidgetPartIds outIds){
+b8 TryResolveScrollWidgetPartIds(const WidgetId ownerId, mut ScrollWidgetPartIds outIds){
     const auto vThumbId = TryMakeWidgetId(ownerId, s_WidgetPartScrollbar);
     const auto hThumbId = TryMakeWidgetId(ownerId, s_WidgetPartScrollHorizontalThumb);
     const auto vBeforeId = TryMakeWidgetId(ownerId, s_WidgetPartScrollVerticalBefore);
@@ -241,10 +241,10 @@ b8 TryResolveScrollWidgetPartIds(in WidgetId ownerId, mut ScrollWidgetPartIds ou
 }
 
 b8 ConsumeTreeTableScrollStreams<StateT>(
-    in WidgetState widget,
-    in ScrollWidgetPartIds scrollIds,
-    in b8 allowHorizontal,
-    in ControlToken token,
+    const WidgetState widget,
+    const ScrollWidgetPartIds scrollIds,
+    const b8 allowHorizontal,
+    const ControlToken token,
     mut Context context,
     mut StateT state,
     mut ITreeTableScrollActionHandler handler
@@ -263,7 +263,7 @@ b8 ConsumeTreeTableScrollStreams<StateT>(
     );
 }
 
-f32 ResolveAlignedCellTextInsetX(in TextAlignment alignment, in f32 colWidth, in Insets cellPadding, in Rect textBounds){
+f32 ResolveAlignedCellTextInsetX(const TextAlignment alignment, const f32 colWidth, const Insets cellPadding, const Rect textBounds){
     if(alignment == TextAlignment::Center)
         return Max(cellPadding.left, (colWidth - textBounds.width) * s_RectCenterFraction);
     if(alignment == TextAlignment::Trailing)
@@ -272,10 +272,10 @@ f32 ResolveAlignedCellTextInsetX(in TextAlignment alignment, in f32 colWidth, in
 }
 
 void ResolveVisibleTableColumnRange(
-    in Span<f32> colOffsets,
-    in f32 startX,
-    in f32 viewLeft,
-    in f32 viewRight,
+    const Span<f32> colOffsets,
+    const f32 startX,
+    const f32 viewLeft,
+    const f32 viewRight,
     mut usize outBeginCol,
     mut usize outEndCol
 ){
@@ -312,7 +312,7 @@ void ResolveVisibleTableColumnRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource source, in TreeOptions options, mut TreeState state){
+TreeResult Builder::treeView(const StringView stableKey, const borrow ITreeDataSource source, const TreeOptions options, mut TreeState state){
     TreeResult result;
     if(
         this.itemDeclarationBlocked()
@@ -330,7 +330,7 @@ TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource 
     this.m_declaring = true;
     BuilderOperationEnd finish(this.m_declaring);
     const auto metrics = this.loadSelectableMetrics();
-    const Optional<in UiSkinRegion> panelRegion = this.region(this.m_treeStyle.list.background, this.m_treeStyle.list.backgroundFallback);
+    const Optional<const UiSkinRegion> panelRegion = this.region(this.m_treeStyle.list.background, this.m_treeStyle.list.backgroundFallback);
     if(!metrics.has_value() || !panelRegion.has_value()){
         this.m_context.fail();
         return result;
@@ -409,7 +409,7 @@ TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource 
     if(allowHorizontal && contentWidth <= 0.0 && visibleCount > 0u){
         const u64 probeCount = Min(visibleCount, s_TreeInitialWidthProbeRows);
         for(u64 idx = 0u; idx < probeCount; ++idx){
-            in TreeVisibleNode node = state.m_visibleNodes[cast<usize>(idx)];
+            const TreeVisibleNode node = state.m_visibleNodes[cast<usize>(idx)];
             const StringView lbl = source.label(node.key);
             if(!MatchesTreeSource(source, token.contentGeneration, token.contentRevision)){
                 this.m_context.fail();
@@ -457,7 +457,7 @@ TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource 
     }
     BuilderTreeFrame frame;
     frame.widget = widget;
-    frame.source = Optional<in ITreeDataSource>(source);
+    frame.source = Optional<const ITreeDataSource>(source);
     frame.state = Optional<mut TreeState>(state);
     frame.widgetStyle = this.m_style;
     frame.style = resolvedStyle;
@@ -478,14 +478,14 @@ TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource 
     return result;
 }
 
-b8 Builder::paintTreeView(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
     if(item.treeView >= this.m_scope.value().m_treeViews.size())
         return false;
     mut BuilderTreeFrame frame = this.m_scope.value().m_treeViews[item.treeView];
     if(!this.treeMatches(frame))
         return false;
     mut TreeState state = frame.state.value();
-    in ITreeDataSource source = frame.source.value();
+    const ITreeDataSource source = frame.source.value();
     const Rect clip = this.visibleClip(box.clip);
     Span<f64> emptyOffsets;
     u64 cursorIndex = 0u;
@@ -516,8 +516,8 @@ b8 Builder::paintTreeView(in BuilderItem item, in LayoutBox box){
     );
     if(!placed.has_value())
         return false;
-    in ScrollPlacement placement = placed.value().placement;
-    in ScrollViewportPlacement scrollbars = placed.value().scrollbars;
+    const ScrollPlacement placement = placed.value().placement;
+    const ScrollViewportPlacement scrollbars = placed.value().scrollbars;
     if(!CommitListScrollState(
         placement,
         scrollbars,
@@ -584,17 +584,17 @@ b8 Builder::paintTreeView(in BuilderItem item, in LayoutBox box){
     const auto langSlice = ReadBinaryTextSlice(Span<u8>(frame.measureKey.language), 0u, frame.measureKey.languageLength);
     if(!langSlice.has_value())
         return false;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const b8 treeFocused = item.enabled && input.focus() == frame.widget.id;
     const b8 allowHorizontal = frame.options.horizontalScrollbar != ScrollbarPolicy::Never;
-    in SelectableStyle rowStyle = frame.style.list.row;
-    in Insets rowPad = rowStyle.padding;
+    const SelectableStyle rowStyle = frame.style.list.row;
+    const Insets rowPad = rowStyle.padding;
     const Rect rowClip = placement.contentClip;
     f64 nextContentWidth = frame.contentWidth;
     for(u64 visIdx = placement.firstRow; visIdx < placement.endRow; ++visIdx){
         if(!this.treeMatches(frame) || visIdx >= cast<u64>(state.m_visibleNodes.size()))
             return false;
-        in TreeVisibleNode node = state.m_visibleNodes[cast<usize>(visIdx)];
+        const TreeVisibleNode node = state.m_visibleNodes[cast<usize>(visIdx)];
         const Expected<Rect> rowBoundsOpt = CalculateScrollRowBounds(visIdx, placement, frame.rowHeight);
         if(!rowBoundsOpt.has_value())
             return false;
@@ -734,10 +734,10 @@ b8 Builder::paintTreeView(in BuilderItem item, in LayoutBox box){
 }
 
 TableResult Builder::dataTable(
-    in StringView stableKey,
-    in Span<TableColumn> columns,
-    in borrow ITableDataSource source,
-    in TableOptions options,
+    const StringView stableKey,
+    const Span<TableColumn> columns,
+    const borrow ITableDataSource source,
+    const TableOptions options,
     mut TableState state
 ){
     TableResult result;
@@ -758,7 +758,7 @@ TableResult Builder::dataTable(
     this.m_declaring = true;
     BuilderOperationEnd finish(this.m_declaring);
     const auto metrics = this.loadSelectableMetrics();
-    const Optional<in UiSkinRegion> panelRegion = this.region(this.m_tableStyle.list.background, this.m_tableStyle.list.backgroundFallback);
+    const Optional<const UiSkinRegion> panelRegion = this.region(this.m_tableStyle.list.background, this.m_tableStyle.list.backgroundFallback);
     if(!metrics.has_value() || !panelRegion.has_value()){
         this.m_context.fail();
         return result;
@@ -797,7 +797,7 @@ TableResult Builder::dataTable(
     result.focused = options.enabled && this.m_context.input().focus() == widget.id;
     const b8 allowHorizontal = options.horizontalScrollbar != ScrollbarPolicy::Never;
     if(options.enabled){
-        for(in TableColumn col : columns){
+        for(const TableColumn col : columns){
             const auto resizeId = TryMakeWidgetPartId(resizeRoot.value(), col.key);
             if(!resizeId.has_value()){
                 this.m_context.fail();
@@ -898,7 +898,7 @@ TableResult Builder::dataTable(
     }
     BuilderTableFrame frame;
     frame.widget = widget;
-    frame.source = Optional<in ITableDataSource>(source);
+    frame.source = Optional<const ITableDataSource>(source);
     frame.state = Optional<mut TableState>(state);
     frame.widgetStyle = this.m_style;
     frame.style = resolvedStyle;
@@ -916,7 +916,7 @@ TableResult Builder::dataTable(
     frame.focusOnCommit = result.focused;
     frame.columns.reserve(columns.size());
     frame.columnTitles.reserve(columns.size());
-    for(in TableColumn col : columns){
+    for(const TableColumn col : columns){
         TableColumn storedCol = col;
         storedCol.width = ClampTableColumnWidth(state.columnWidth(col.key, col.width), col.minWidth, col.maxWidth);
         frame.columns.push_back(storedCol);
@@ -929,14 +929,14 @@ TableResult Builder::dataTable(
     return result;
 }
 
-b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
     if(item.dataTable >= this.m_scope.value().m_dataTables.size())
         return false;
     mut BuilderTableFrame frame = this.m_scope.value().m_dataTables[item.dataTable];
     if(!this.tableMatches(frame))
         return false;
     mut TableState state = frame.state.value();
-    in ITableDataSource source = frame.source.value();
+    const ITableDataSource source = frame.source.value();
     const Rect clip = this.visibleClip(box.clip);
     const Optional<usize> panelIdx = this.m_paint.resolveRegionIndex(frame.style.list.background, frame.style.list.backgroundFallback);
     if(!panelIdx.has_value())
@@ -986,8 +986,8 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
     );
     if(!placed.has_value())
         return false;
-    in ScrollPlacement placement = placed.value().placement;
-    in ScrollViewportPlacement scrollbars = placed.value().scrollbars;
+    const ScrollPlacement placement = placed.value().placement;
+    const ScrollViewportPlacement scrollbars = placed.value().scrollbars;
     if(!CommitListScrollState(
         placement,
         scrollbars,
@@ -1052,7 +1052,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
     const auto langSlice = ReadBinaryTextSlice(Span<u8>(frame.measureKey.language), 0u, frame.measureKey.languageLength);
     if(!langSlice.has_value())
         return false;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const b8 tableFocused = item.enabled && input.focus() == frame.widget.id;
     const Rect viewportHeaderClip = IntersectUiRectsBounds(
         Rect(headerOuter.x, headerOuter.y, placement.viewport.width, headerOuter.height),
@@ -1085,7 +1085,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
         this.m_paint.pushClip(viewportHeaderClip);
         for(usize colIdx = headerBeginCol; colIdx < headerEndCol; ++colIdx){
-            in TableColumn col = frame.columns[colIdx];
+            const TableColumn col = frame.columns[colIdx];
             const Rect cellRect(headerStartX + colOffsets[colIdx], headerOuter.y, col.width, headerOuter.height);
             const auto headerId = TryMakeWidgetPartId(headerRoot.value(), col.key);
             if(!headerId.has_value())
@@ -1171,7 +1171,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
         if(!this.m_paint.popClip())
             return false;
     }
-    in SelectableStyle rowStyle = frame.style.list.row;
+    const SelectableStyle rowStyle = frame.style.list.row;
     const Rect rowClip = placement.contentClip;
     for(u64 displayRow = placement.firstRow; displayRow < placement.endRow; ++displayRow){
         if(!this.tableMatches(frame) || displayRow >= cast<u64>(state.m_sortedOrder.size()))
@@ -1208,7 +1208,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
         StringView rowName = StringView();
         b8 hasRowName = false;
         for(usize colIdx = bodyBeginCol; colIdx < bodyEndCol; ++colIdx){
-            in TableColumn col = frame.columns[colIdx];
+            const TableColumn col = frame.columns[colIdx];
             const Rect cellRect(rowStartX + colOffsets[colIdx], rowRect.y, col.width, rowRect.height);
             const StringView cellStr = source.cellText(srcIdx, col.key);
             if(!this.tableMatches(frame))
@@ -1277,7 +1277,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
     }
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
         for(usize colIdx = headerBeginCol; colIdx < headerEndCol; ++colIdx){
-            in TableColumn col = frame.columns[colIdx];
+            const TableColumn col = frame.columns[colIdx];
             const Rect cellRect(headerStartX + colOffsets[colIdx], headerOuter.y, col.width, headerOuter.height);
             const auto headerId = TryMakeWidgetPartId(headerRoot.value(), col.key);
             if(!headerId.has_value())
@@ -1320,7 +1320,7 @@ b8 Builder::paintDataTable(in BuilderItem item, in LayoutBox box){
             resizeEndCol
         );
         for(usize colIdx = resizeBeginCol; colIdx < resizeEndCol; ++colIdx){
-            in TableColumn col = frame.columns[colIdx];
+            const TableColumn col = frame.columns[colIdx];
             const f32 colStartX = headerStartX + colOffsets[colIdx];
             const Rect cellRect(colStartX, headerOuter.y, col.width, headerOuter.height);
             const f32 rightEdge = colStartX + col.width;

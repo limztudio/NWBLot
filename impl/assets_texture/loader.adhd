@@ -47,39 +47,39 @@ class TextureGpuResource : NoCopy{
 
 class TextureMipDecoder : NoCopy{
     public Expected<TextureDecodedMipUpload> decode(
-        in Texture textureAsset,
-        in TextureMipLevel mip,
-        in u32 mipLevel,
-        in Format format
+        const Texture textureAsset,
+        const TextureMipLevel mip,
+        const u32 mipLevel,
+        const Format format
     );
 
     public Expected<QueueSubmissionToken, TextureUploadFailure> decodeAndUploadStaticTextureMips(
-        in Texture textureAsset,
-        in Format format,
-        in TextureHandle texture,
+        const Texture textureAsset,
+        const Format format,
+        const TextureHandle texture,
         mut GraphicsRuntime graphics
     );
 
     private Expected<TextureDecodedMipUpload> decodeLdr(
-        in Texture textureAsset,
-        in TextureMipLevel mip,
-        in u32 mipLevel,
-        in Format format
+        const Texture textureAsset,
+        const TextureMipLevel mip,
+        const u32 mipLevel,
+        const Format format
     );
 
     private Expected<TextureDecodedMipUpload> decodeHdr(
-        in Texture textureAsset,
-        in TextureMipLevel mip,
-        in u32 mipLevel,
-        in Format format
+        const Texture textureAsset,
+        const TextureMipLevel mip,
+        const u32 mipLevel,
+        const Format format
     );
 };
 
 Expected<TextureDecodedMipUpload> TextureMipDecoder::decode(
-    in Texture textureAsset,
-    in TextureMipLevel mip,
-    in u32 mipLevel,
-    in Format format
+    const Texture textureAsset,
+    const TextureMipLevel mip,
+    const u32 mipLevel,
+    const Format format
 ){
     if(textureAsset.payloadFormat() == TexturePayloadFormat::UastcLdr4x4)
         return this.decodeLdr(textureAsset, mip, mipLevel, format);
@@ -94,42 +94,42 @@ Expected<TextureDecodedMipUpload> TextureMipDecoder::decode(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name ResolveTextureUploadDebugName(in Name debugName, in Name virtualPath){
+Name ResolveTextureUploadDebugName(const Name debugName, const Name virtualPath){
     if(debugName != s_NameNone)
         return debugName;
     return virtualPath;
 }
 
-b8 HasPartiallyInitializedTextureGpuResource(in b8 hasTexture, in b8 hasDescriptor, in b8 hasKnownFormat){
+b8 HasPartiallyInitializedTextureGpuResource(const b8 hasTexture, const b8 hasDescriptor, const b8 hasKnownFormat){
     return hasTexture || hasDescriptor || hasKnownFormat;
 }
 
 b8 ShouldRetryTextureCreateWithFallback(
-    in b8 isLdrPayload,
-    in b8 isRgba8Format,
-    in b8 isHdrPayload,
-    in b8 isOpaqueAlpha
+    const b8 isLdrPayload,
+    const b8 isRgba8Format,
+    const b8 isHdrPayload,
+    const b8 isOpaqueAlpha
 ){
     return (isLdrPayload && !isRgba8Format) || (isHdrPayload && isOpaqueAlpha);
 }
 
 usize ComputeTextureUploadRegionReserveCount(
-    in Span<TextureMipLevel> mipLevels,
-    in b8 isVolumeTexture
+    const Span<TextureMipLevel> mipLevels,
+    const b8 isVolumeTexture
 ){
     if(isVolumeTexture)
         return mipLevels.size();
     usize totalRegions = 0u;
-    for(in TextureMipLevel mip : mipLevels)
+    for(const TextureMipLevel mip : mipLevels)
         totalRegions += cast<usize>(mip.sliceCount);
     return totalRegions;
 }
 
-b8 SupportsTextureFormat(in Format format, mut Device device){
+b8 SupportsTextureFormat(const Format format, mut Device device){
     return (device.queryFormatSupport(format) & s_RequiredTextureFormatSupport) == s_RequiredTextureFormatSupport;
 }
 
-Format SelectTextureUploadFormat(in Texture textureAsset, mut Device device){
+Format SelectTextureUploadFormat(const Texture textureAsset, mut Device device){
     if(textureAsset.payloadFormat() == TexturePayloadFormat::UastcHdr4x4){
         if(textureAsset.alphaMode() == TextureAlphaMode::Opaque){
             if(SupportsTextureFormat(Format::ASTC_4x4_FLOAT, device))
@@ -155,7 +155,7 @@ Format SelectTextureUploadFormat(in Texture textureAsset, mut Device device){
     return Format::UNKNOWN;
 }
 
-Format SelectHdrOpaqueUploadFallback(in Format failedFormat, mut Device device){
+Format SelectHdrOpaqueUploadFallback(const Format failedFormat, mut Device device){
     if(failedFormat == Format::ASTC_4x4_FLOAT && SupportsTextureFormat(Format::BC6H_UFLOAT, device))
         return Format::BC6H_UFLOAT;
     if(failedFormat != Format::RGBA16_FLOAT && SupportsTextureFormat(Format::RGBA16_FLOAT, device))
@@ -163,7 +163,7 @@ Format SelectHdrOpaqueUploadFallback(in Format failedFormat, mut Device device){
     return Format::UNKNOWN;
 }
 
-Format SelectLdrUploadFallback(in Format failedFormat, mut Device device){
+Format SelectLdrUploadFallback(const Format failedFormat, mut Device device){
     if(failedFormat == Format::ASTC_4x4_UNORM && SupportsTextureFormat(Format::BC7_UNORM, device))
         return Format::BC7_UNORM;
     if(failedFormat != Format::RGBA8_UNORM && SupportsTextureFormat(Format::RGBA8_UNORM, device))
@@ -171,14 +171,14 @@ Format SelectLdrUploadFallback(in Format failedFormat, mut Device device){
     return Format::UNKNOWN;
 }
 
-Format SelectNextTextureUploadFallback(in TexturePayloadFormat payloadFormat, in Format failedFormat, mut Device device){
+Format SelectNextTextureUploadFallback(const TexturePayloadFormat payloadFormat, const Format failedFormat, mut Device device){
     if(payloadFormat == TexturePayloadFormat::UastcLdr4x4)
         return SelectLdrUploadFallback(failedFormat, device);
     return SelectHdrOpaqueUploadFallback(failedFormat, device);
 }
 
 Expected<TextureHandle> TryCreateStaticTexture(
-    in Texture textureAsset,
+    const Texture textureAsset,
     mut TextureDesc textureDesc,
     mut GraphicsRuntime graphics,
     mut Device device,
@@ -205,7 +205,7 @@ Expected<TextureHandle> TryCreateStaticTexture(
     }
 }
 
-TextureDimension ToCoreTextureDimension(in TexturePayloadDimension dimension){
+TextureDimension ToCoreTextureDimension(const TexturePayloadDimension dimension){
     switch(dimension){
     case TexturePayloadDimension::Texture2D:
         return TextureDimension::Texture2D;
@@ -218,7 +218,7 @@ TextureDimension ToCoreTextureDimension(in TexturePayloadDimension dimension){
     }
 }
 
-GpuDescriptorClass ToSampledImageDescriptorClass(in TexturePayloadDimension dimension){
+GpuDescriptorClass ToSampledImageDescriptorClass(const TexturePayloadDimension dimension){
     switch(dimension){
     case TexturePayloadDimension::Texture2D:
         return GpuDescriptorClass::SampledImage;
@@ -231,7 +231,7 @@ GpuDescriptorClass ToSampledImageDescriptorClass(in TexturePayloadDimension dime
     }
 }
 
-b8 CreateTextureGpuResource(in Texture textureAsset, in Name debugName, in StringView ownerName, mut GraphicsRuntime graphics, mut TextureGpuResource outResource){
+b8 CreateTextureGpuResource(const Texture textureAsset, const Name debugName, const StringView ownerName, mut GraphicsRuntime graphics, mut TextureGpuResource outResource){
     assert(!outResource.valid());
     if(HasPartiallyInitializedTextureGpuResource(outResource.texture.valid(), outResource.sampledImageHeapHandle.valid(), outResource.format != Format::UNKNOWN)){
         error("{}: texture resource is partially initialized; release it before recreating", ownerName);
@@ -308,7 +308,7 @@ b8 CreateTextureGpuResource(in Texture textureAsset, in Name debugName, in Strin
     return true;
 }
 
-b8 LoadTextureGpuResource(in AssetRef<Texture> textureAsset, in Name debugName, in StringView ownerName, in AssetManager assetManager, mut GraphicsRuntime graphics, mut TextureGpuResource outResource){
+b8 LoadTextureGpuResource(const AssetRef<Texture> textureAsset, const Name debugName, const StringView ownerName, const AssetManager assetManager, mut GraphicsRuntime graphics, mut TextureGpuResource outResource){
     if(!CheckAssetLoaderEnter(textureAsset, outResource, ownerName))
         return outResource.valid();
 

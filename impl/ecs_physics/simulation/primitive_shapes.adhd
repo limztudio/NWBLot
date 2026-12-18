@@ -187,7 +187,7 @@ class SegmentShape{
     }
 }
 
-void AppendBoxHalfEdge(mut HullShape hull, in u8 tail, in u8 face, in u8 next, in u8 twin){
+void AppendBoxHalfEdge(mut HullShape hull, const u8 tail, const u8 face, const u8 next, const u8 twin){
     HalfEdge edge;
     edge.tail = tail;
     edge.face = face;
@@ -196,7 +196,7 @@ void AppendBoxHalfEdge(mut HullShape hull, in u8 tail, in u8 face, in u8 next, i
     hull.halfEdges.push_back(edge);
 }
 
-void AppendBoxFace(mut HullShape hull, in VectorSingle normal, in f32 offset, in u8 startEdge){
+void AppendBoxFace(mut HullShape hull, const VectorSingle normal, const f32 offset, const u8 startEdge){
     HullFaceTopology topo;
     topo.edge = startEdge;
     topo.vertexCount = 4u;
@@ -204,7 +204,7 @@ void AppendBoxFace(mut HullShape hull, in VectorSingle normal, in f32 offset, in
     hull.faceTopologies.push_back(topo);
 }
 
-Expected<HullShape> MakeBoxHull(in f32 halfX, in f32 halfY, in f32 halfZ, in f32 radius){
+Expected<HullShape> MakeBoxHull(const f32 halfX, const f32 halfY, const f32 halfZ, const f32 radius){
     if(!IsFinite(VectorSingle(halfX, halfY, halfZ, radius)))
         return MakeUnexpected(Failure());
     if(halfX <= 0.0f || halfY <= 0.0f || halfZ <= 0.0f || radius < 0.0f)
@@ -270,7 +270,7 @@ Expected<HullShape> MakeBoxHull(in f32 halfX, in f32 halfY, in f32 halfZ, in f32
     return hull;
 }
 
-Expected<SphereShape> MakeSphereShape(in VectorSingle center, in f32 radius){
+Expected<SphereShape> MakeSphereShape(const VectorSingle center, const f32 radius){
     if(!IsValidPositionVec3(center) || !IsFinite(VectorSingle(radius)) || radius <= 0.0f)
         return MakeUnexpected(Failure());
     SphereShape s;
@@ -278,7 +278,7 @@ Expected<SphereShape> MakeSphereShape(in VectorSingle center, in f32 radius){
     return s;
 }
 
-Expected<CapsuleShape> MakeCapsuleShape(in VectorSingle center1, in VectorSingle center2, in f32 radius){
+Expected<CapsuleShape> MakeCapsuleShape(const VectorSingle center1, const VectorSingle center2, const f32 radius){
     if(!IsValidPositionVec3(center1) || !IsValidPositionVec3(center2) || !IsFinite(VectorSingle(radius)) || radius <= 0.0f)
         return MakeUnexpected(Failure());
     const f32 lenSq = LengthSq(VectorSingle(center2 - center1, 0.0f).xyz);
@@ -290,7 +290,7 @@ Expected<CapsuleShape> MakeCapsuleShape(in VectorSingle center1, in VectorSingle
     return c;
 }
 
-MassData ComputeSphereMass(in SphereShape sphere, in f32 density){
+MassData ComputeSphereMass(const SphereShape sphere, const f32 density){
     MassData outMass;
     const f32 r = sphere.radius();
     if(!IsFinite(VectorSingle(density)) || density <= 0.0f || r <= 0.0f)
@@ -309,7 +309,7 @@ MassData ComputeSphereMass(in SphereShape sphere, in f32 density){
     return outMass;
 }
 
-MassData ComputeCapsuleMass(in CapsuleShape capsule, in f32 density){
+MassData ComputeCapsuleMass(const CapsuleShape capsule, const f32 density){
     MassData outMass;
     const f32 r = capsule.radius();
     if(!IsFinite(VectorSingle(density)) || density <= 0.0f || r <= 0.0f)
@@ -354,7 +354,7 @@ MassData ComputeCapsuleMass(in CapsuleShape capsule, in f32 density){
     return outMass;
 }
 
-f32 ComputeRoundedBoxVolume(in VectorSingle he, in f32 r){
+f32 ComputeRoundedBoxVolume(const VectorSingle he, const f32 r){
     const VectorSingle clHe = Max(he, VectorSingle(0.0f));
     const f32 clR = Max(0.0f, r);
     const f32 coreVol = 8.0f * clHe.x * clHe.y * clHe.z;
@@ -366,7 +366,7 @@ f32 ComputeRoundedBoxVolume(in VectorSingle he, in f32 r){
         + (4.0f / 3.0f) * s_Pi * clR * clR * clR;
 }
 
-f32 ComputeRoundedBoxAxisSecondMomentIntegral(in f32 a, in f32 b, in f32 c, in f32 r){
+f32 ComputeRoundedBoxAxisSecondMomentIntegral(const f32 a, const f32 b, const f32 c, const f32 r){
     const f32 ar = a + r;
     const f32 aSq = a * a;
     const f32 aCb = aSq * a;
@@ -379,7 +379,7 @@ f32 ComputeRoundedBoxAxisSecondMomentIntegral(in f32 a, in f32 b, in f32 c, in f
     return slabs + axEdges + perpEdges + corners;
 }
 
-MassData ComputeHullMass(in HullShape hull, in f32 density){
+MassData ComputeHullMass(const HullShape hull, const f32 density){
     MassData outMass;
     if(!IsFinite(VectorSingle(density)) || density <= 0.0f || hull.faceTopologies.empty() || hull.vertices.empty())
         return outMass;
@@ -417,7 +417,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
     f32 iyz = 0.0f;
 
     for(usize fIdx = 0u; fIdx < hull.faceTopologies.size(); ++fIdx){
-        in HullFaceTopology face = hull.faceTopologies[fIdx];
+        const HullFaceTopology face = hull.faceTopologies[fIdx];
         if(face.vertexCount < 3u)
             continue;
         u8 eIdx = face.edge;
@@ -483,7 +483,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
     const f32 halfR = 0.5f * r;
     const f32 slabDiag = (1.0f / 12.0f) * r * r;
     for(usize fIdx = 0u; fIdx < hull.faceTopologies.size(); ++fIdx){
-        in HullFaceTopology face = hull.faceTopologies[fIdx];
+        const HullFaceTopology face = hull.faceTopologies[fIdx];
         if(face.vertexCount < 3u)
             continue;
         u8 eIdx = face.edge;
@@ -533,7 +533,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
     return outMass;
 }
 
-void ComputeHullBuoyancyCoreAndTotal(in HullShape hull, mut f32 outCoreVol, mut b8 outFlipWinding, mut f32 outTotalVol){
+void ComputeHullBuoyancyCoreAndTotal(const HullShape hull, mut f32 outCoreVol, mut b8 outFlipWinding, mut f32 outTotalVol){
     const f32 r = Max(0.0f, hull.radius());
     if(hull.isBox()){
         const VectorSingle he = hull.halfExtents();
@@ -552,7 +552,7 @@ void ComputeHullBuoyancyCoreAndTotal(in HullShape hull, mut f32 outCoreVol, mut 
     f32 volume6 = 0.0f;
     f32 skinVol = 0.0f;
     for(usize fIdx = 0u; fIdx < hull.faceTopologies.size(); ++fIdx){
-        in HullFaceTopology face = hull.faceTopologies[fIdx];
+        const HullFaceTopology face = hull.faceTopologies[fIdx];
         if(face.vertexCount < 3u)
             continue;
         u8 eIdx = face.edge;
@@ -590,7 +590,7 @@ void ComputeHullBuoyancyCoreAndTotal(in HullShape hull, mut f32 outCoreVol, mut 
         outTotalVol += skinVol + (4.0f / 3.0f) * s_Pi * r * r * r;
 }
 
-f32 ComputeHullBuoyancyVolume(in HullShape hull){
+f32 ComputeHullBuoyancyVolume(const HullShape hull){
     f32 coreVol = 0.0f;
     b8 flipWinding = false;
     f32 totalVol = 0.0f;
@@ -602,7 +602,7 @@ void PrepareHullBuoyancyCaches(mut HullShape hull){
     ComputeHullBuoyancyCoreAndTotal(hull, hull.cachedCoreVolume, hull.cachedFlipWinding, hull.cachedBuoyancyVolume);
 }
 
-void ComputeSphereAabbValues(in SphereShape sphere, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeSphereAabbValues(const SphereShape sphere, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle wc = TransformPointValues(xfPos, xfRot, sphere.center());
     const f32 rad = sphere.radius();
     const VectorSingle r = VectorSingle(rad, rad, rad, 0.0f);
@@ -610,7 +610,7 @@ void ComputeSphereAabbValues(in SphereShape sphere, in VectorSingle xfPos, in Ve
     outMax = wc + r;
 }
 
-void ComputeCapsuleAabbValues(in CapsuleShape capsule, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeCapsuleAabbValues(const CapsuleShape capsule, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle p1 = TransformPointValues(xfPos, xfRot, capsule.center1());
     const VectorSingle p2 = TransformPointValues(xfPos, xfRot, capsule.center2Vec());
     const f32 rad = capsule.radius();
@@ -619,7 +619,7 @@ void ComputeCapsuleAabbValues(in CapsuleShape capsule, in VectorSingle xfPos, in
     outMax = Max(p1, p2) + r;
 }
 
-void ComputeHullAabbValues(in HullShape hull, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeHullAabbValues(const HullShape hull, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const f32 r = hull.radius();
     if(hull.isBox()){
         const VectorSingle localCenter = hull.centroid();
@@ -666,7 +666,7 @@ void ComputeHullAabbValues(in HullShape hull, in VectorSingle xfPos, in VectorSi
     outMax = xfPos + maxPt + rv;
 }
 
-VectorSingle QuatFromUnitYToVec(in VectorSingle axis){
+VectorSingle QuatFromUnitYToVec(const VectorSingle axis){
     if(axis.y > 0.999999f)
         return QuaternionIdentity();
     if(axis.y < -0.999999f)
@@ -674,7 +674,7 @@ VectorSingle QuatFromUnitYToVec(in VectorSingle axis){
     return SafeNormalizeQuat(VectorSingle(axis.z, 0.0f, -axis.x, 1.0f + axis.y));
 }
 
-Expected<CylinderShape> MakeCylinderShape(in VectorSingle center, in f32 halfHeight, in f32 radius, in f32 convexRadius){
+Expected<CylinderShape> MakeCylinderShape(const VectorSingle center, const f32 halfHeight, const f32 radius, const f32 convexRadius){
     if(!IsValidPositionVec3(center) || !IsFinite(VectorSingle(halfHeight, radius, convexRadius, 0.0f)))
         return MakeUnexpected(Failure());
     if(halfHeight <= 0.0f || radius <= 0.0f || convexRadius < 0.0f)
@@ -685,7 +685,7 @@ Expected<CylinderShape> MakeCylinderShape(in VectorSingle center, in f32 halfHei
     return c;
 }
 
-Expected<ConeShape> MakeConeShape(in VectorSingle center, in f32 halfHeight, in f32 radius, in f32 convexRadius){
+Expected<ConeShape> MakeConeShape(const VectorSingle center, const f32 halfHeight, const f32 radius, const f32 convexRadius){
     if(!IsValidPositionVec3(center) || !IsFinite(VectorSingle(halfHeight, radius, convexRadius, 0.0f)))
         return MakeUnexpected(Failure());
     if(halfHeight <= 0.0f || radius <= 0.0f || convexRadius < 0.0f)
@@ -696,7 +696,7 @@ Expected<ConeShape> MakeConeShape(in VectorSingle center, in f32 halfHeight, in 
     return c;
 }
 
-Expected<TaperedCapsuleShape> MakeTaperedCapsuleShape(in VectorSingle center1, in VectorSingle center2, in f32 radius1, in f32 radius2){
+Expected<TaperedCapsuleShape> MakeTaperedCapsuleShape(const VectorSingle center1, const VectorSingle center2, const f32 radius1, const f32 radius2){
     if(!IsValidPositionVec3(center1) || !IsValidPositionVec3(center2) || !IsFinite(VectorSingle(radius1, radius2, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
     if(radius1 <= 0.0f || radius2 <= 0.0f)
@@ -710,7 +710,7 @@ Expected<TaperedCapsuleShape> MakeTaperedCapsuleShape(in VectorSingle center1, i
     return tc;
 }
 
-Expected<PlaneShape> MakePlaneShape(in VectorSingle normal, in f32 offset, in VectorSingle halfExtent){
+Expected<PlaneShape> MakePlaneShape(const VectorSingle normal, const f32 offset, const VectorSingle halfExtent){
     if(!IsFinite(normal.xyz) || !IsFinite(VectorSingle(offset, halfExtent.x, halfExtent.z, 0.0f)))
         return MakeUnexpected(Failure());
     if(halfExtent.x < 0.0f || halfExtent.z < 0.0f || Abs(VectorSingle(offset)).x > s_HugeCoordinate)
@@ -725,7 +725,7 @@ Expected<PlaneShape> MakePlaneShape(in VectorSingle normal, in f32 offset, in Ve
     return pl;
 }
 
-Expected<SegmentShape> MakeSegmentShape(in VectorSingle point1, in VectorSingle point2, in f32 radius){
+Expected<SegmentShape> MakeSegmentShape(const VectorSingle point1, const VectorSingle point2, const f32 radius){
     if(!IsValidPositionVec3(point1) || !IsValidPositionVec3(point2) || !IsFinite(VectorSingle(radius)) || radius < 0.0f)
         return MakeUnexpected(Failure());
     const f32 lenSq = LengthSq(VectorSingle(point2 - point1, 0.0f).xyz);
@@ -737,7 +737,7 @@ Expected<SegmentShape> MakeSegmentShape(in VectorSingle point1, in VectorSingle 
     return seg;
 }
 
-MassData ComputeCylinderMass(in CylinderShape cyl, in f32 density){
+MassData ComputeCylinderMass(const CylinderShape cyl, const f32 density){
     MassData outMass;
     const f32 r = cyl.radius() + cyl.convexRadius();
     const f32 h = 2.0f * (cyl.halfHeight() + cyl.convexRadius());
@@ -756,7 +756,7 @@ MassData ComputeCylinderMass(in CylinderShape cyl, in f32 density){
     return outMass;
 }
 
-MassData ComputeConeMass(in ConeShape cone, in f32 density){
+MassData ComputeConeMass(const ConeShape cone, const f32 density){
     MassData outMass;
     const f32 r = cone.radius() + cone.convexRadius();
     const f32 hh = cone.halfHeight() + cone.convexRadius();
@@ -777,7 +777,7 @@ MassData ComputeConeMass(in ConeShape cone, in f32 density){
     return outMass;
 }
 
-MassData ComputeTaperedCapsuleMass(in TaperedCapsuleShape tc, in f32 density){
+MassData ComputeTaperedCapsuleMass(const TaperedCapsuleShape tc, const f32 density){
     MassData outMass;
     const f32 r1 = tc.radius1();
     const f32 r2 = tc.radius2();
@@ -892,7 +892,7 @@ MassData ComputeTaperedCapsuleMass(in TaperedCapsuleShape tc, in f32 density){
     return outMass;
 }
 
-MassData ComputePlaneMass(in PlaneShape plane, in f32 density){
+MassData ComputePlaneMass(const PlaneShape plane, const f32 density){
     MassData outMass;
     if(!plane.isFiniteExtent() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;
@@ -922,7 +922,7 @@ MassData ComputePlaneMass(in PlaneShape plane, in f32 density){
     return outMass;
 }
 
-MassData ComputeSegmentMass(in SegmentShape seg, in f32 density){
+MassData ComputeSegmentMass(const SegmentShape seg, const f32 density){
     if(seg.radius() > 0.0f){
         CapsuleShape cap;
         cap.center1Radius = seg.point1Radius;
@@ -953,7 +953,7 @@ MassData ComputeSegmentMass(in SegmentShape seg, in f32 density){
     return outMass;
 }
 
-void ComputeCylinderAabbValues(in CylinderShape cyl, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeCylinderAabbValues(const CylinderShape cyl, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle wc = TransformPointValues(xfPos, xfRot, cyl.center());
     const VectorSingle ax = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), xfRot);
     const f32 r = cyl.radius();
@@ -967,7 +967,7 @@ void ComputeCylinderAabbValues(in CylinderShape cyl, in VectorSingle xfPos, in V
     outMax = wc + ext;
 }
 
-void ComputeConeAabbValues(in ConeShape cone, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeConeAabbValues(const ConeShape cone, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle wc = TransformPointValues(xfPos, xfRot, cone.center());
     const VectorSingle ax = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), xfRot);
     const f32 r = cone.radius();
@@ -982,7 +982,7 @@ void ComputeConeAabbValues(in ConeShape cone, in VectorSingle xfPos, in VectorSi
     outMax = wc + Max(tipOff, -tipOff + radProj) + crVec;
 }
 
-void ComputeTaperedCapsuleAabbValues(in TaperedCapsuleShape tc, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeTaperedCapsuleAabbValues(const TaperedCapsuleShape tc, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle p1 = TransformPointValues(xfPos, xfRot, tc.center1());
     const VectorSingle p2 = TransformPointValues(xfPos, xfRot, tc.center2());
     const f32 r1 = tc.radius1();
@@ -993,7 +993,7 @@ void ComputeTaperedCapsuleAabbValues(in TaperedCapsuleShape tc, in VectorSingle 
     outMax = Max(p1 + v1, p2 + v2);
 }
 
-void ComputePlaneAabbValues(in PlaneShape plane, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputePlaneAabbValues(const PlaneShape plane, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle nLocal = plane.normal();
     VectorSingle t1Local(0.0f);
     VectorSingle t2Local(0.0f);
@@ -1021,7 +1021,7 @@ void ComputePlaneAabbValues(in PlaneShape plane, in VectorSingle xfPos, in Vecto
     outMax = c + ext;
 }
 
-void ComputeSegmentAabbValues(in SegmentShape seg, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeSegmentAabbValues(const SegmentShape seg, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle p1 = TransformPointValues(xfPos, xfRot, seg.point1());
     const VectorSingle p2 = TransformPointValues(xfPos, xfRot, seg.point2());
     const f32 rad = Max(seg.radius(), s_LinearSlop);

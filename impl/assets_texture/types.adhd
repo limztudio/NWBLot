@@ -71,7 +71,7 @@ class PrimaryUastcSlice{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAllowedTextureMetadataField(in StringView fieldName, in b8 allowAlphaConstant){
+b8 IsAllowedTextureMetadataField(const StringView fieldName, const b8 allowAlphaConstant){
     return
         fieldName == s_TextureFormatField
         || fieldName == s_TextureDimensionField
@@ -81,7 +81,7 @@ b8 IsAllowedTextureMetadataField(in StringView fieldName, in b8 allowAlphaConsta
     ;
 }
 
-Expected<UastcSliceLayout> TryComputeUastcSliceLayout(in TextureMipLevel mip, in u32 sliceIndex){
+Expected<UastcSliceLayout> TryComputeUastcSliceLayout(const TextureMipLevel mip, const u32 sliceIndex){
     if(
         mip.sliceCount == 0u
         || sliceIndex >= mip.sliceCount
@@ -106,7 +106,7 @@ Expected<UastcSliceLayout> TryComputeUastcSliceLayout(in TextureMipLevel mip, in
     return layout;
 }
 
-Expected<u64> TryComputeUastcSliceAbsoluteOffset(in TextureMipLevel mip, in UastcSliceLayout layout){
+Expected<u64> TryComputeUastcSliceAbsoluteOffset(const TextureMipLevel mip, const UastcSliceLayout layout){
     if(mip.offsetBytes > u64.max - layout.offsetBytes)
         return MakeUnexpected(Failure());
 
@@ -114,10 +114,10 @@ Expected<u64> TryComputeUastcSliceAbsoluteOffset(in TextureMipLevel mip, in Uast
 }
 
 b8 IsUastcSliceRangeWithinPrimaryPayload(
-    in u64 sliceOffsetBytes,
-    in u64 sliceByteCount,
-    in u64 primaryPayloadByteCount,
-    in usize totalPayloadByteCount
+    const u64 sliceOffsetBytes,
+    const u64 sliceByteCount,
+    const u64 primaryPayloadByteCount,
+    const usize totalPayloadByteCount
 ){
     return primaryPayloadByteCount <= cast<u64>(totalPayloadByteCount)
         && sliceOffsetBytes <= primaryPayloadByteCount
@@ -126,9 +126,9 @@ b8 IsUastcSliceRangeWithinPrimaryPayload(
 }
 
 Expected<TextureMipPitch> TryComputeTextureMipUploadPitchAndSliceBytes(
-    in u32 rowUnits,
-    in u64 bytesPerUnit,
-    in u32 rowCount
+    const u32 rowUnits,
+    const u64 bytesPerUnit,
+    const u32 rowCount
 ){
     if(rowUnits != 0u && bytesPerUnit > u64.max / cast<u64>(rowUnits))
         return MakeUnexpected(Failure());
@@ -149,8 +149,8 @@ Expected<TextureMipPitch> TryComputeTextureMipUploadPitchAndSliceBytes(
 }
 
 Expected<usize> TryComputeTextureMipUploadTotalBytes(
-    in usize sliceByteCount,
-    in u32 sliceCount
+    const usize sliceByteCount,
+    const u32 sliceCount
 ){
     if(sliceCount == 0u || sliceByteCount > usize.max / cast<usize>(sliceCount))
         return MakeUnexpected(Failure());
@@ -158,7 +158,7 @@ Expected<usize> TryComputeTextureMipUploadTotalBytes(
     return sliceByteCount * cast<usize>(sliceCount);
 }
 
-u64 ComputeTexturePrimaryPayloadByteCount(in Span<TextureMipLevel> mipLevels){
+u64 ComputeTexturePrimaryPayloadByteCount(const Span<TextureMipLevel> mipLevels){
     if(mipLevels.empty())
         return 0u;
     const TextureMipLevel lastMip = mipLevels[mipLevels.size() - 1u];
@@ -166,10 +166,10 @@ u64 ComputeTexturePrimaryPayloadByteCount(in Span<TextureMipLevel> mipLevels){
 }
 
 Expected<PrimaryUastcSlice> TryGetPrimaryUastcSlice(
-    in Span<u8> payloadBytes,
-    in u64 primaryPayloadByteCount,
-    in TextureMipLevel mip,
-    in u32 sliceIndex
+    const Span<u8> payloadBytes,
+    const u64 primaryPayloadByteCount,
+    const TextureMipLevel mip,
+    const u32 sliceIndex
 ){
     const Expected<UastcSliceLayout> layout = TryComputeUastcSliceLayout(mip, sliceIndex);
     if(!layout.has_value()){
@@ -193,11 +193,11 @@ Expected<PrimaryUastcSlice> TryGetPrimaryUastcSlice(
 }
 
 Expected<Span<u8>> TryGetSeparateAlphaUastcSlice(
-    in Span<u8> payloadBytes,
-    in u64 primaryPayloadByteCount,
-    in b8 hasSeparateAlpha,
-    in TextureMipLevel mip,
-    in u32 sliceIndex
+    const Span<u8> payloadBytes,
+    const u64 primaryPayloadByteCount,
+    const b8 hasSeparateAlpha,
+    const TextureMipLevel mip,
+    const u32 sliceIndex
 ){
     if(!hasSeparateAlpha){
         error("TextureAssetLoader: texture does not have a separate UASTC alpha stream");
@@ -223,7 +223,7 @@ Expected<Span<u8>> TryGetSeparateAlphaUastcSlice(
     return payloadBytes.subspan(cast<usize>(primaryPayloadByteCount + alphaSliceOffsetBytes.value()), cast<usize>(layout.value().byteCount));
 }
 
-Expected<TextureMipUploadLayout> ValidateAndComputeLdrMipUploadLayout(in TextureMipLevel mip, in b8 isRgba8Format){
+Expected<TextureMipUploadLayout> ValidateAndComputeLdrMipUploadLayout(const TextureMipLevel mip, const b8 isRgba8Format){
     Expected<TextureMipPitch> pitch = MakeUnexpected(Failure());
     if(!isRgba8Format){
         pitch = TryComputeTextureMipUploadPitchAndSliceBytes(mip.blockCountX, s_TextureUastcBytesPerBlock, mip.blockCountY);
@@ -251,7 +251,7 @@ Expected<TextureMipUploadLayout> ValidateAndComputeLdrMipUploadLayout(in Texture
     return result;
 }
 
-Expected<TextureMipUploadLayout> ValidateAndComputeHdrMipUploadLayout(in TextureMipLevel mip, in b8 compressedOutput){
+Expected<TextureMipUploadLayout> ValidateAndComputeHdrMipUploadLayout(const TextureMipLevel mip, const b8 compressedOutput){
     u32 rowUnits = mip.width;
     u64 bytesPerUnit = cast<u64>(s_TextureRgba16FloatBytesPerTexel);
     u32 rowCount = mip.height;
@@ -278,10 +278,10 @@ Expected<TextureMipUploadLayout> ValidateAndComputeHdrMipUploadLayout(in Texture
 }
 
 Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(
-    in TextureMipLevel mip,
-    in PrimaryUastcSlice source,
-    in b8 compressedOutput,
-    in usize outUploadByteSize
+    const TextureMipLevel mip,
+    const PrimaryUastcSlice source,
+    const b8 compressedOutput,
+    const usize outUploadByteSize
 ){
     const u64 texelCount = cast<u64>(mip.width) * cast<u64>(mip.height);
     u64 outputElementCount = texelCount;
@@ -306,7 +306,7 @@ Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(
     return result;
 }
 
-b8 ValidateBc7UastcTranscodeLayout(in PrimaryUastcSlice source, in usize outUploadByteSize){
+b8 ValidateBc7UastcTranscodeLayout(const PrimaryUastcSlice source, const usize outUploadByteSize){
     if(
         source.bytes.size() > cast<usize>(u32.max)
         || source.blockCount > cast<u64>(u32.max)
@@ -319,8 +319,8 @@ b8 ValidateBc7UastcTranscodeLayout(in PrimaryUastcSlice source, in usize outUplo
 }
 
 Expected<usize> ValidateHdrRgba16FloatAlphaMergeLayout(
-    in TextureMipLevel mip,
-    in usize outRgba16FloatByteSize
+    const TextureMipLevel mip,
+    const usize outRgba16FloatByteSize
 ){
     const u64 texelCount = cast<u64>(mip.width) * cast<u64>(mip.height);
     if(

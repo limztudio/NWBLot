@@ -6,7 +6,7 @@
 extern class RgdDecodedText;
 
 [cpp_name("::NWB::Log::Rgd::DecodeCrashDumpToText")]
-extern Expected<RgdDecodedText, StringView> DecodeRgdCrashDump(in StringView filePath);
+extern Expected<RgdDecodedText, StringView> DecodeRgdCrashDump(const StringView filePath);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

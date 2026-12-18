@@ -23,7 +23,7 @@ extern class InitializerTestArguments{
 class InitializerProbe : Initializerable{
     private u32 m_index;
 
-    public InitializerProbe(in u32 index){ this.m_index = index; }
+    public InitializerProbe(const u32 index){ this.m_index = index; }
 
     public b8 initialize()override{
         mut InitializerState state = TestProcessValue<InitializerState>();
@@ -65,7 +65,7 @@ class InitializerProbes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ResetInitializerState(in b8 failNext, in b8 throwNext){
+void ResetInitializerState(const b8 failNext, const b8 throwNext){
     mut InitializerState state = TestProcessValue<InitializerState>();
     state.reset();
     state.failNext = failNext;
@@ -112,7 +112,7 @@ void VerifyCommonInitializerLifetime_ThrowingInitializationRollsBackOnlyTheSucce
                 return 0;
             return -1;
         },
-        lambda[](in InitializerFailure error) -> i32{ return error.code; },
+        lambda[](const InitializerFailure error) -> i32{ return error.code; },
         lambda[]() -> i32{ return -1; }
     );
     EXPECT_EQ(result, s_InitializationFailureCode);
@@ -184,7 +184,7 @@ void VerifyCommonInitializerLifetime_GuardUnwindFinalizesAllItemsBeforeTheTermin
             ThrowTestException<InitializerFailure>(failure);
             return -1;
         },
-        lambda[](in InitializerFailure error) -> i32{ return error.code; },
+        lambda[](const InitializerFailure error) -> i32{ return error.code; },
         lambda[]() -> i32{ return -1; }
     );
     EXPECT_EQ(result, s_OwnerFailureCode);
@@ -211,16 +211,16 @@ NWB_ADHD_GTEST(CommonInitializerLifetime, GuardUnwindFinalizesAllItemsBeforeTheT
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunInitializerTests(in InitializerTestArguments arguments){
+i32 RunInitializerTests(const InitializerTestArguments arguments){
     return InvokeTerminalEntry<InitializerFailure>(
-        lambda[in arguments]() -> i32{
+        lambda[const arguments]() -> i32{
             mut InitializerProbes probes = TestProcessValue<InitializerProbes>();
             if(!SameAddress(probes, TestProcessValue<InitializerProbes>()))
                 return -1;
             arguments.initialize();
             return arguments.run();
         },
-        lambda[](in InitializerFailure error) -> i32{ return -1; },
+        lambda[](const InitializerFailure error) -> i32{ return -1; },
         lambda[]() -> i32{ return -1; }
     );
 }

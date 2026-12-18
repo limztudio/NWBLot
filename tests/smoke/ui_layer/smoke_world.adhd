@@ -49,7 +49,7 @@ class UiSmokeInputSubscription<T : IUiSmokeInputScene> : IInputEventHandler, IUi
     private mut InputDispatcher m_input;
     public Shared<T> scene;
 
-    public UiSmokeInputSubscription(in Shared<T> scene, mut InputDispatcher input){
+    public UiSmokeInputSubscription(const Shared<T> scene, mut InputDispatcher input){
         this.m_input = input;
         this.scene = scene;
         input.addHandlerToBack(this);
@@ -59,7 +59,7 @@ class UiSmokeInputSubscription<T : IUiSmokeInputScene> : IInputEventHandler, IUi
         this.m_input.removeHandler(this);
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
         return this.scene.deref().keyboardUpdate(key, scancode, action, mods);
     }
 
@@ -124,7 +124,7 @@ UiLayerSmokeModeFlags ResolveUiLayerSmokeModes(){
     return modes;
 }
 
-void LogSmokeSkinIfEnabled(in b8 enabled, in StringView tag, in b8 alternateSkin){
+void LogSmokeSkinIfEnabled(const b8 enabled, const StringView tag, const b8 alternateSkin){
     if(!enabled)
         return;
     StringView skinName = "default";
@@ -133,7 +133,7 @@ void LogSmokeSkinIfEnabled(in b8 enabled, in StringView tag, in b8 alternateSkin
     [essential] info("{}: skin={}", tag, skinName);
 }
 
-void LogActiveUiLayerSmokeSkins(in UiLayerSmokeModeFlags modes){
+void LogActiveUiLayerSmokeSkins(const UiLayerSmokeModeFlags modes){
     LogSmokeSkinIfEnabled(modes.windowSmoke, "UiWindowSmoke", modes.alternateSkin);
     LogSmokeSkinIfEnabled(modes.popupSmoke, "UiPopupSmoke", modes.alternateSkin);
     LogSmokeSkinIfEnabled(modes.listSmoke, "UiListSmoke", modes.alternateSkin);
@@ -165,7 +165,7 @@ b8 CheckUiLayerSmokePersistentState(mut ProjectRuntimeContext context){
     if(!first.has_value() || !second.has_value() || !readback.has_value())
         return false;
 
-    in GpuTaskScheduler scheduler = context.graphics.gpuTasks();
+    const GpuTaskScheduler scheduler = context.graphics.gpuTasks();
     GpuTaskGraph graph(context.objectArena);
     GpuTaskGraphAnalysis analysis(context.objectArena);
     GpuTaskGraphQueueAssignments assignments(context.objectArena);
@@ -271,7 +271,7 @@ b8 ConfigureSmokeLayerInputProfile(mut UiLayerSystem layer){
     const InputBindings defaults();
     Vector<InputKeyBinding> bindings = Vector<InputKeyBinding>();
     bindings.reserve(defaults.bindings().size() + 4u);
-    for(in InputKeyBinding binding : defaults.bindings()){
+    for(const InputKeyBinding binding : defaults.bindings()){
         if(binding.key != s_SmokeKeyTab)
             bindings.push_back(binding);
     }
@@ -329,11 +329,11 @@ void SpawnManySmokeRootsIfEnabled(mut World world){
     lastPaint.paint.setCallback(last);
 }
 
-b8 InstallUiSmokePaint<T : IUiSmokeScene>(mut UiPaintSlot slot, in Expected<Shared<T>> created, in StringView message){
+b8 InstallUiSmokePaint<T : IUiSmokeScene>(mut UiPaintSlot slot, const Expected<Shared<T>> created, const StringView message){
     if(!created.has_value())
         return false;
     const Shared<T> scene = created.value();
-    UiPaintCallback callback = lambda[in scene, in message](mut UiPaintContext paintContext) -> void{
+    UiPaintCallback callback = lambda[const scene, const message](mut UiPaintContext paintContext) -> void{
         if(!scene.deref().paint(paintContext))
             error("UiLayerSmokeProject: {}", message);
     };
@@ -342,8 +342,8 @@ b8 InstallUiSmokePaint<T : IUiSmokeScene>(mut UiPaintSlot slot, in Expected<Shar
 }
 
 Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmokeInputScene>(
-    in SharedPool pool,
-    in Expected<Shared<T>> created,
+    const SharedPool pool,
+    const Expected<Shared<T>> created,
     mut InputDispatcher input
 ){
     if(!created.has_value())
@@ -351,7 +351,7 @@ Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmoke
     return pool.make<UiSmokeInputSubscription<T>>(created.value(), input);
 }
 
-b8 AttachUiLayerSmokeScene(in UiLayerSmokeModeFlags modes, mut ProjectRuntimeContext context, mut World world){
+b8 AttachUiLayerSmokeScene(const UiLayerSmokeModeFlags modes, mut ProjectRuntimeContext context, mut World world){
     SharedPool pool();
     auto entity = world.createEntity();
     mut UiPaintComponent paint = entity.addComponent<UiPaintComponent>();
@@ -411,7 +411,7 @@ b8 AttachUiLayerSmokeScene(in UiLayerSmokeModeFlags modes, mut ProjectRuntimeCon
         auto laterEntity = world.createEntity();
         mut UiPaintComponent laterPaint = laterEntity.addComponent<UiPaintComponent>();
         laterPaint.order = 100;
-        UiPaintCallback later = lambda[in popup](mut UiPaintContext paintContext) -> void{
+        UiPaintCallback later = lambda[const popup](mut UiPaintContext paintContext) -> void{
             if(!popup.deref().scene.deref().paintLaterRoot(paintContext))
                 error("UiLayerSmokeProject: later popup root paint failed");
         };
@@ -429,7 +429,7 @@ b8 AttachUiLayerSmokeScene(in UiLayerSmokeModeFlags modes, mut ProjectRuntimeCon
     return InstallUiSmokePaint<UiDefaultSmokeScene>(paint.paint, pool.make<UiDefaultSmokeScene>(), "default UI paint failed");
 }
 
-b8 InitUiLayerSmokeSystem(mut ProjectRuntimeContext context, mut World world, in b8 alternateSkin){
+b8 InitUiLayerSmokeSystem(mut ProjectRuntimeContext context, mut World world, const b8 alternateSkin){
     AssetRef<UiSkin> skin();
     if(alternateSkin)
         skin = AssetRef<UiSkin>("alternate_skin");
@@ -525,7 +525,7 @@ b8 ConfigureUiLayerSmokeStartup(
     return ConfigureSmokeFramebufferCapture("UiLayerSmokeProject", s_DefaultCaptureFrameCount, captureOptions, context, outFramebufferCapture);
 }
 
-b8 TickUiLayerSmokeWorld(in f32 delta, mut NotNullUniquePtr<World> world, mut UniquePtr<FramebufferCapture> framebufferCapture){
+b8 TickUiLayerSmokeWorld(const f32 delta, mut NotNullUniquePtr<World> world, mut UniquePtr<FramebufferCapture> framebufferCapture){
     return TickSmokeWorldWithCapture(delta, SmokeWorldRef(world), framebufferCapture);
 }
 

@@ -14,8 +14,8 @@
 class RigidBodyComponentAsset : IComponent{
     public RigidBodyComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut RigidBodyComponent dst = entity.addComponent<RigidBodyComponent>();
@@ -31,8 +31,8 @@ class RigidBodyComponentAsset : IComponent{
 class ColliderComponentAsset : IComponent{
     public ColliderComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut ColliderComponent dst = entity.addComponent<ColliderComponent>();
@@ -50,8 +50,8 @@ class ColliderComponentAsset : IComponent{
 class JointComponentAsset : IComponent{
     public JointComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut JointComponent dst = entity.addComponent<JointComponent>();
@@ -82,8 +82,8 @@ class JointComponentAsset : IComponent{
 class PhysicsParentComponentAsset : IComponent{
     public PhysicsParentComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut PhysicsParentComponent dst = entity.addComponent<PhysicsParentComponent>();
@@ -98,8 +98,8 @@ class PhysicsParentComponentAsset : IComponent{
 class PhysicsWorldConfigComponentAsset : IComponent{
     public PhysicsWorldConfigComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut PhysicsWorldConfigComponent dst = entity.addComponent<PhysicsWorldConfigComponent>();
@@ -114,8 +114,8 @@ class PhysicsWorldConfigComponentAsset : IComponent{
 class CharacterControllerComponentAsset : IComponent{
     public CharacterControllerComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut CharacterControllerComponent dst = entity.addComponent<CharacterControllerComponent>();
@@ -135,8 +135,8 @@ class CharacterControllerComponentAsset : IComponent{
 class VehicleComponentAsset : IComponent{
     public VehicleComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut VehicleComponent dst = entity.addComponent<VehicleComponent>();
@@ -155,8 +155,8 @@ class VehicleComponentAsset : IComponent{
 class RagdollComponentAsset : IComponent{
     public RagdollComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut RagdollComponent dst = entity.addComponent<RagdollComponent>();
@@ -175,8 +175,8 @@ class RagdollComponentAsset : IComponent{
 class FluidVolumeComponentAsset : IComponent{
     public FluidVolumeComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut FluidVolumeComponent dst = entity.addComponent<FluidVolumeComponent>();
@@ -191,8 +191,8 @@ class FluidVolumeComponentAsset : IComponent{
 class ForceFieldComponentAsset : IComponent{
     public ForceFieldComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut ForceFieldComponent dst = entity.addComponent<ForceFieldComponent>();
@@ -206,8 +206,8 @@ class ForceFieldComponentAsset : IComponent{
 class ArticulationComponentAsset : IComponent{
     public ArticulationComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut ArticulationComponent dst = entity.addComponent<ArticulationComponent>();
@@ -227,8 +227,8 @@ class ArticulationComponentAsset : IComponent{
 class SoftBodyComponentAsset : IComponent{
     public SoftBodyComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut SoftBodyComponent dst = entity.addComponent<SoftBodyComponent>();
@@ -242,8 +242,8 @@ class SoftBodyComponentAsset : IComponent{
 class FractureComponentAsset : IComponent{
     public FractureComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut FractureComponent dst = entity.addComponent<FractureComponent>();
@@ -262,8 +262,8 @@ class FractureComponentAsset : IComponent{
 class GpuRenderTransformExportComponentAsset : IComponent{
     public GpuRenderTransformExportComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut GpuRenderTransformExportComponent dst = entity.addComponent<GpuRenderTransformExportComponent>();

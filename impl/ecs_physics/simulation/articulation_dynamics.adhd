@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, in f32 subDt, in b8 runSyncAndCache, in b8 computeReactions){
+void Articulation::computeForwardDynamicsAbaCore(const VectorSingle gravityWorld, const f32 subDt, const b8 runSyncAndCache, const b8 computeReactions){
     const usize n = this.linkDefs.size();
     if(n == 0u)
         return;
@@ -45,8 +45,8 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
 
     this.ensureForwardKinematicsValid();
 
-    in Vector<Transform3D> relP2C = this.m_relP2C;
-    in Vector<ArticulationSubspace> jointS = this.m_linkSubspaces;
+    const Vector<Transform3D> relP2C = this.m_relP2C;
+    const Vector<ArticulationSubspace> jointS = this.m_linkSubspaces;
     mut Vector<SpatialVec> biasC = this.m_biasC;
     mut Vector<SpatialVec> zeroBias = this.m_zeroAccelBiasForce;
     mut Vector<SpatialMat6> iaList = this.m_iaList;
@@ -55,9 +55,9 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
     mut Vector<SpatialVec> accel = this.m_accel;
 
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         mut ArticulationLinkState s = this.linkStates[i];
-        in SpatialMat6 iBody = this.m_linkSpatialInertia[i];
+        const SpatialMat6 iBody = this.m_linkSpatialInertia[i];
         iaList[i] = iBody;
 
         if(i == 0u){
@@ -85,8 +85,8 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
             continue;
         }
         else{
-            in Transform3D rp = relP2C[i];
-            in ArticulationSubspace sub = jointS[i];
+            const Transform3D rp = relP2C[i];
+            const ArticulationSubspace sub = jointS[i];
             if(s.isKinematic)
                 s.qd3 = s.kinematicTargetVel3;
             SpatialVec vJ;
@@ -129,9 +129,9 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
             abcList[i] = ArticulationAbcLinkData();
             continue;
         }
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in ArticulationLinkState s = this.linkStates[i];
-        in ArticulationSubspace sub = jointS[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkState s = this.linkStates[i];
+        const ArticulationSubspace sub = jointS[i];
         mut ArticulationAbcLinkData fac = abcList[i];
         const usize pIdx = cast<usize>(d.parentIndex);
 
@@ -140,7 +140,7 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
             fac.uTau = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             const SpatialVec iaBiasKin = SpatialMulMat6Vec(iaList[i], biasC[i]);
             const SpatialVec pFullKin = SpatialAdd(pAList[i], iaBiasKin);
-            in Transform3D rpKin = relP2C[i];
+            const Transform3D rpKin = relP2C[i];
             const VectorSingle rpPosKin = VectorSingle(rpKin.position);
             const VectorSingle rpRotKin = VectorSingle(rpKin.rotation);
             iaList[pIdx] = SpatialMat6Add(iaList[pIdx], SpatialTransformInertiaC2P(rpPosKin, rpRotKin, iaList[i]));
@@ -342,7 +342,7 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
         const SpatialVec iaBias = SpatialMulMat6Vec(iaMod, biasC[i]);
         const SpatialVec pFull = SpatialAdd(paMod, iaBias);
 
-        in Transform3D rp = relP2C[i];
+        const Transform3D rp = relP2C[i];
         const VectorSingle rpPos = VectorSingle(rp.position);
         const VectorSingle rpRot = VectorSingle(rp.rotation);
         iaList[pIdx] = SpatialMat6Add(iaList[pIdx], SpatialTransformInertiaC2P(rpPos, rpRot, iaMod));
@@ -371,10 +371,10 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
             accel[i] = SpatialVec();
             continue;
         }
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in ArticulationSubspace sub = jointS[i];
-        in ArticulationAbcLinkData fac = abcList[i];
-        in Transform3D rp = relP2C[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationSubspace sub = jointS[i];
+        const ArticulationAbcLinkData fac = abcList[i];
+        const Transform3D rp = relP2C[i];
         const SpatialVec aPrime = SpatialAdd(SpatialTransformMotionP2C(VectorSingle(rp.position), VectorSingle(rp.rotation), accel[d.parentIndex]), biasC[i]);
         if(sub.dofCount > 0u && fac.dValid){
             Array<f32, 3u> uArr;
@@ -423,14 +423,14 @@ void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, i
                 s.measuredJointTorque3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 continue;
             }
-            in ArticulationLinkDef d = this.linkDefs[i];
-            in ArticulationSubspace sub = jointS[i];
+            const ArticulationLinkDef d = this.linkDefs[i];
+            const ArticulationSubspace sub = jointS[i];
             Array<f32, 3u> tauM;
             tauM[0u] = 0.0f; tauM[1u] = 0.0f; tauM[2u] = 0.0f;
             for(u32 a = 0u; a < sub.dofCount; ++a)
                 tauM[a] = SpatialDot(sub.cols[a], reac[i]);
             s.measuredJointTorque3 = f32x4(tauM[0u], tauM[1u], tauM[2u], 0.0f);
-            in Transform3D rp = relP2C[i];
+            const Transform3D rp = relP2C[i];
             reac[d.parentIndex] = SpatialAdd(reac[d.parentIndex], SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), reac[i]));
         }
     }
@@ -445,7 +445,7 @@ void Articulation::computeLinkSpatialVelocitiesInternal(){
         return;
     this.ensureForwardKinematicsValid();
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         mut ArticulationLinkState s = this.linkStates[i];
         if(i == 0u){
             if(this.fixedBase && !this.baseKinematicVelocityDriven)
@@ -463,8 +463,8 @@ void Articulation::computeLinkSpatialVelocitiesInternal(){
             s.spatialVelocity = SpatialVec();
         }
         else{
-            in Transform3D rp = this.m_relP2C[i];
-            in ArticulationSubspace sub = this.m_linkSubspaces[i];
+            const Transform3D rp = this.m_relP2C[i];
+            const ArticulationSubspace sub = this.m_linkSubspaces[i];
             SpatialVec vJ;
             Array<f32, 3u> qdArr;
             qdArr[0u] = s.qd3.x; qdArr[1u] = s.qd3.y; qdArr[2u] = s.qd3.z;

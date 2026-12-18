@@ -20,13 +20,13 @@ class GlyphAtlasKey{
     public u32 glyphId;
     public u32 pixelSize;
 
-    public GlyphAtlasKey(in u64 faceIdentity, in u32 glyphId, in u32 pixelSize){
+    public GlyphAtlasKey(const u64 faceIdentity, const u32 glyphId, const u32 pixelSize){
         this.faceIdentity = faceIdentity;
         this.glyphId = glyphId;
         this.pixelSize = pixelSize;
     }
 
-    public b8 operator==(in GlyphAtlasKey other)const{
+    public b8 operator==(const GlyphAtlasKey other)const{
         return this.faceIdentity == other.faceIdentity && this.glyphId == other.glyphId && this.pixelSize == other.pixelSize;
     }
 
@@ -46,13 +46,13 @@ class AtlasPage{
     public b8 dirty = false;
     public b8 isColor;
 
-    public AtlasPage(in SharedFontFace face){
+    public AtlasPage(const SharedFontFace face){
         this.face = face;
         this.isColor = false;
         this.pixels.resize(cast<usize>(s_GlyphAtlasPageExtent) * s_GlyphAtlasPageExtent, 0u);
     }
 
-    public AtlasPage(in SharedFontFace face, in b8 isColor){
+    public AtlasPage(const SharedFontFace face, const b8 isColor){
         this.face = face;
         this.isColor = isColor;
         usize ch = 1u;
@@ -86,16 +86,16 @@ class GlyphAtlas : NoCopy{
     public usize glyphCount()const{ return this.m_glyphs.size(); }
     public u64 identity()const{ return this.m_identity; }
 
-    public Optional<in AtlasGlyph> find(in SharedFontFace face, in u32 glyphId, in u32 pixelSize)const{
+    public Optional<const AtlasGlyph> find(const SharedFontFace face, const u32 glyphId, const u32 pixelSize)const{
         if(!face.valid())
-            return Optional<in AtlasGlyph>();
+            return Optional<const AtlasGlyph>();
         const auto found = this.m_index.find(GlyphAtlasKey(face.deref().faceIdentity(), glyphId, pixelSize));
         if(found == this.m_index.end())
-            return Optional<in AtlasGlyph>();
-        return Optional<in AtlasGlyph>(this.m_glyphs[found.value()]);
+            return Optional<const AtlasGlyph>();
+        return Optional<const AtlasGlyph>(this.m_glyphs[found.value()]);
     }
 
-    private void appendGlyph(in AtlasGlyph record){
+    private void appendGlyph(const AtlasGlyph record){
         const GlyphAtlasKey key(record.face.deref().faceIdentity(), record.glyphId, record.pixelSize);
         const usize index = this.m_glyphs.size();
         this.m_glyphs.push_back(record);
@@ -103,15 +103,15 @@ class GlyphAtlas : NoCopy{
             TerminateInvariant();
     }
 
-    public Optional<in AtlasGlyph> prepareAndFind(in SharedFontFace face, in u32 glyphId, in u32 pixelSize){
+    public Optional<const AtlasGlyph> prepareAndFind(const SharedFontFace face, const u32 glyphId, const u32 pixelSize){
         if(!face.valid() || !face.deref().valid() || pixelSize == 0u)
-            return Optional<in AtlasGlyph>();
+            return Optional<const AtlasGlyph>();
         const GlyphAtlasKey key(face.deref().faceIdentity(), glyphId, pixelSize);
         const auto found = this.m_index.find(key);
         if(found != this.m_index.end())
-            return Optional<in AtlasGlyph>(this.m_glyphs[found.value()]);
+            return Optional<const AtlasGlyph>(this.m_glyphs[found.value()]);
         if(this.m_glyphs.size() >= s_GlyphAtlasMaxGlyphs || !face.deref().rasterize(glyphId, pixelSize, this.m_bitmap))
-            return Optional<in AtlasGlyph>();
+            return Optional<const AtlasGlyph>();
         AtlasGlyph record;
         record.face = face;
         record.glyphId = glyphId;
@@ -122,16 +122,16 @@ class GlyphAtlas : NoCopy{
         record.isColor = this.m_bitmap.isColor;
         if(this.m_bitmap.width == 0u || this.m_bitmap.height == 0u){
             this.appendGlyph(record);
-            return Optional<in AtlasGlyph>(this.m_glyphs[this.m_glyphs.size() - 1u]);
+            return Optional<const AtlasGlyph>(this.m_glyphs[this.m_glyphs.size() - 1u]);
         }
         if(!CanPackGlyphBitmapExtent(this.m_bitmap.width, this.m_bitmap.height))
-            return Optional<in AtlasGlyph>();
+            return Optional<const AtlasGlyph>();
         const u32 paddedWidth = this.m_bitmap.width + s_GlyphAtlasGlyphGutter;
         const u32 paddedHeight = this.m_bitmap.height + s_GlyphAtlasGlyphGutter;
         GlyphAtlasPlacement placement;
         usize pageIndex = 0u;
         while(pageIndex < this.m_pages.size()){
-            in AtlasPage existing = this.m_pages[pageIndex];
+            const AtlasPage existing = this.m_pages[pageIndex];
             if(existing.face == face && existing.isColor == this.m_bitmap.isColor){
                 const Expected<GlyphAtlasPlacement> placed = TryPlaceGlyphAtlasBitmap(existing.cursorX, existing.cursorY, existing.rowHeight, paddedWidth, paddedHeight);
                 if(placed.has_value()){
@@ -143,7 +143,7 @@ class GlyphAtlas : NoCopy{
         }
         if(pageIndex == this.m_pages.size()){
             if(this.m_pages.size() >= s_GlyphAtlasMaxPages)
-                return Optional<in AtlasGlyph>();
+                return Optional<const AtlasGlyph>();
             this.m_pages.emplace_back(face, this.m_bitmap.isColor);
             placement = MakeInitialGlyphAtlasPlacement(paddedHeight);
         }
@@ -159,14 +159,14 @@ class GlyphAtlas : NoCopy{
         page.rowHeight = placement.rowHeight;
         page.dirty = true;
         this.appendGlyph(record);
-        return Optional<in AtlasGlyph>(this.m_glyphs[this.m_glyphs.size() - 1u]);
+        return Optional<const AtlasGlyph>(this.m_glyphs[this.m_glyphs.size() - 1u]);
     }
 
-    public b8 prepare(in SharedFontFace face, in u32 glyphId, in u32 pixelSize){
+    public b8 prepare(const SharedFontFace face, const u32 glyphId, const u32 pixelSize){
         return this.prepareAndFind(face, glyphId, pixelSize).has_value();
     }
 
-    public Expected<SharedGlyphPage> page(in u32 index){
+    public Expected<SharedGlyphPage> page(const u32 index){
         if(index >= this.m_pages.size())
             return MakeUnexpected(Failure());
         mut AtlasPage page = this.m_pages[index];
@@ -192,16 +192,16 @@ class GlyphAtlas : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanPackGlyphBitmapExtent(in u32 width, in u32 height){
+b8 CanPackGlyphBitmapExtent(const u32 width, const u32 height){
     const u32 maxGlyphExtent = s_GlyphAtlasPageExtent - s_GlyphAtlasGlyphGutter;
     return width <= maxGlyphExtent && height <= maxGlyphExtent;
 }
 
-Rect MakePlacedGlyphAtlasPixelRect(in u32 placementX, in u32 placementY, in u32 width, in u32 height){
+Rect MakePlacedGlyphAtlasPixelRect(const u32 placementX, const u32 placementY, const u32 width, const u32 height){
     return Rect(cast<f32>(placementX + 1u), cast<f32>(placementY + 1u), cast<f32>(width), cast<f32>(height));
 }
 
-GlyphAtlasPlacement MakeInitialGlyphAtlasPlacement(in u32 paddedHeight){
+GlyphAtlasPlacement MakeInitialGlyphAtlasPlacement(const u32 paddedHeight){
     GlyphAtlasPlacement placement;
     placement.x = 0u;
     placement.y = 0u;
@@ -210,12 +210,12 @@ GlyphAtlasPlacement MakeInitialGlyphAtlasPlacement(in u32 paddedHeight){
 }
 
 Expected<GlyphPageBindingRecord<TFont>> TryMakeNextGlyphPageBinding<TFont>(
-    in AssetRef<TFont> font,
-    in u64 fontGeneration,
-    in u64 atlasIdentity,
-    in u64 currentGeneration,
-    in u32 pageIndex,
-    in u32 channelCount
+    const AssetRef<TFont> font,
+    const u64 fontGeneration,
+    const u64 atlasIdentity,
+    const u64 currentGeneration,
+    const u32 pageIndex,
+    const u32 channelCount
 ){
     if(currentGeneration == u64.max)
         return MakeUnexpected(Failure());

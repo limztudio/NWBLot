@@ -10,8 +10,8 @@
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SolverIntegratePositionsKernel(
-    in GpuSpan<GpuPhysicsBodySim> bodySims,
-    in f32 deltaTime,
+    const GpuSpan<GpuPhysicsBodySim> bodySims,
+    const f32 deltaTime,
     mut GpuSpan<GpuPhysicsBodyState> bodyStates
 ){
     const u32 idx = GpuIndex();

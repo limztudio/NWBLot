@@ -39,7 +39,7 @@ class NwbReflectionShadeRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, in u32 index, in NwbReflectionInitialHit hit){
+void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionInitialHit hit){
     const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
     u32 instanceBits = hit.instance & 0x7fffffffu;
     if(hit.frontFace)
@@ -51,7 +51,7 @@ void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, in u32 index, in Nw
     buffer[baseWord + 4u] = AsUInt(hit.barycentrics.y);
 }
 
-NwbReflectionInitialHit NwbReflectionLoadInitialHit(in GpuBuffer<u32> buffer, in u32 index){
+NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer, const u32 index){
     const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
     NwbReflectionInitialHit hit;
     const u32 instanceBits = buffer[baseWord + 0u];
@@ -63,7 +63,7 @@ NwbReflectionInitialHit NwbReflectionLoadInitialHit(in GpuBuffer<u32> buffer, in
     return hit;
 }
 
-void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, in u32 index, in NwbReflectionShadeRecord rec){
+void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionShadeRecord rec){
     const u32 baseWord = index * s_ShaderReflectionShadeRecordWords;
     u32 packedWord0 = rec.packedPixel & 0x7fffffffu;
     if(rec.applyDistanceFade)
@@ -97,7 +97,7 @@ void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, in u32 index, in N
     buffer[baseWord + 13u] = AsUInt(rec.distance);
 }
 
-NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(in GpuBuffer<u32> buffer, in u32 index){
+NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 index){
     const u32 baseWord = index * s_ShaderReflectionShadeRecordWords;
     NwbReflectionShadeRecord rec;
     const u32 packedWord0 = buffer[baseWord + 0u];
@@ -130,10 +130,10 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(in GpuBuffer<u32> buffer, 
 }
 
 f32x3x4u NwbReflectionReconstructWorldToObject(
-    in u32 csgContextSlot,
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in u32 instanceIndex
+    const u32 csgContextSlot,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex
 ){
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
     if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){

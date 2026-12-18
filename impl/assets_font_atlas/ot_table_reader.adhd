@@ -14,7 +14,7 @@ class FontAtlasOtTableReader{
         this.m_budget = s_FontAtlasValidationWorkBudget;
     }
 
-    public FontAtlasOtTableReader(in Span<u8> bytes, in u32 glyphCount){
+    public FontAtlasOtTableReader(const Span<u8> bytes, const u32 glyphCount){
         this.m_bytes = bytes;
         this.m_glyphCount = glyphCount;
         this.m_budget = s_FontAtlasValidationWorkBudget;
@@ -24,27 +24,27 @@ class FontAtlasOtTableReader{
         return this.m_glyphCount;
     }
 
-    public b8 spend(in u32 count){
+    public b8 spend(const u32 count){
         if(count > this.m_budget)
             return false;
         this.m_budget -= count;
         return true;
     }
 
-    public b8 range(in u64 offset, in u64 count){
+    public b8 range(const u64 offset, const u64 count){
         const u64 byteCount = cast<u64>(this.m_bytes.size());
         return this.spend(1u) && offset <= byteCount && count <= byteCount - offset;
     }
 
-    public u16 u16At(in u64 offset)const{
+    public u16 u16At(const u64 offset)const{
         return ReadFontSfntU16BigEndian(this.m_bytes, cast<usize>(offset));
     }
 
-    public u32 u32At(in u64 offset)const{
+    public u32 u32At(const u64 offset)const{
         return ReadFontSfntU32BigEndian(this.m_bytes, cast<usize>(offset));
     }
 
-    public Expected<u32> coverage(in u64 offset){
+    public Expected<u32> coverage(const u64 offset){
         if(!this.range(offset, s_FontAtlasCoverageHeaderBytes))
             return MakeUnexpected(Failure());
         const u16 format = this.u16At(offset);
@@ -72,7 +72,7 @@ class FontAtlasOtTableReader{
         return glyphCount;
     }
 
-    public b8 classDef(in u64 offset, in u32 classCount){
+    public b8 classDef(const u64 offset, const u32 classCount){
         if(offset == 0u)
             return true;
         if(!this.range(offset, s_FontAtlasClassDefRangeHeaderBytes))
@@ -107,7 +107,7 @@ class FontAtlasOtTableReader{
         return true;
     }
 
-    public b8 device(in u64 parent, in u32 offset){
+    public b8 device(const u64 parent, const u32 offset){
         if(offset == 0u)
             return true;
         const u64 table = parent + offset;
@@ -124,7 +124,7 @@ class FontAtlasOtTableReader{
         return this.range(table + s_FontAtlasDeviceHeaderBytes, cast<u64>(((end - start + 1u) * bits + s_FontAtlasDeviceDeltaWordRoundUp) / s_FontAtlasDeviceDeltaWordBits * s_FontAtlasOtU16Bytes));
     }
 
-    public u32 valueSize(in u16 format)const{
+    public u32 valueSize(const u16 format)const{
         u32 bitCount = 0u;
         const u32 masked = cast<u32>(format) & s_FontAtlasValueFormatFieldMask;
         for(u32 bit = 0u; bit < s_FontAtlasValueFormatFieldBitCount; ++bit)
@@ -133,7 +133,7 @@ class FontAtlasOtTableReader{
         return bitCount * s_FontAtlasOtU16Bytes;
     }
 
-    public b8 value(in u64 offset, in u16 format, in u64 parent){
+    public b8 value(const u64 offset, const u16 format, const u64 parent){
         if((cast<u32>(format) & s_FontAtlasValueFormatReservedMask) != 0u || !this.range(offset, this.valueSize(format)))
             return false;
         u32 field = 0u;
@@ -147,7 +147,7 @@ class FontAtlasOtTableReader{
         return true;
     }
 
-    public b8 langSys(in u64 offset, in u32 featureCount){
+    public b8 langSys(const u64 offset, const u32 featureCount){
         if(!this.range(offset, s_FontAtlasLangSysHeaderBytes) || this.u16At(offset) != 0u)
             return false;
         const u32 required = cast<u32>(this.u16At(offset + s_FontAtlasLangSysRequiredFeatureOffset));
@@ -160,7 +160,7 @@ class FontAtlasOtTableReader{
         return true;
     }
 
-    public b8 scriptList(in u64 offset, in u32 featureCount){
+    public b8 scriptList(const u64 offset, const u32 featureCount){
         if(!this.range(offset, s_FontAtlasOtU16Bytes))
             return false;
         const u32 count = cast<u32>(this.u16At(offset));
@@ -184,7 +184,7 @@ class FontAtlasOtTableReader{
         return true;
     }
 
-    public b8 featureList(in u64 offset, in u32 lookupCount){
+    public b8 featureList(const u64 offset, const u32 lookupCount){
         if(!this.range(offset, s_FontAtlasOtU16Bytes))
             return false;
         const u32 count = cast<u32>(this.u16At(offset));

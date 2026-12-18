@@ -23,11 +23,11 @@ const Array<f32x4, 8u> s_PhysicsLockAxisMasks = Array<f32x4, 8u>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbPhysicsQuatConj(in VectorSingle q){
+VectorSingle NwbPhysicsQuatConj(const VectorSingle q){
     return q * VectorSingle(-1.0f, -1.0f, -1.0f, 1.0f);
 }
 
-VectorSingle NwbPhysicsQuatMul(in VectorSingle a, in VectorSingle b){
+VectorSingle NwbPhysicsQuatMul(const VectorSingle a, const VectorSingle b){
     const VectorSingle t0 = VectorSingle(a.wwww) * b;
     const VectorSingle t1 = VectorSingle(a.xxxx) * VectorSingle(b.wzyx) * VectorSingle(1.0f, -1.0f, 1.0f, -1.0f);
     const VectorSingle t2 = VectorSingle(a.yyyy) * VectorSingle(b.zwxy) * VectorSingle(1.0f, 1.0f, -1.0f, -1.0f);
@@ -35,7 +35,7 @@ VectorSingle NwbPhysicsQuatMul(in VectorSingle a, in VectorSingle b){
     return t0 + t1 + t2 + t3;
 }
 
-VectorSingle NwbPhysicsQuatNormalize(in VectorSingle q){
+VectorSingle NwbPhysicsQuatNormalize(const VectorSingle q){
     if(!IsFinite(q))
         return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     const f32 lenSq = Dot(q, q);
@@ -44,24 +44,24 @@ VectorSingle NwbPhysicsQuatNormalize(in VectorSingle q){
     return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-VectorSingle NwbPhysicsCombineOptionalLocalRot(in VectorSingle worldRot, in VectorSingle localRot){
+VectorSingle NwbPhysicsCombineOptionalLocalRot(const VectorSingle worldRot, const VectorSingle localRot){
     if(localRot.w >= 0.999999f)
         return worldRot;
     return NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(worldRot, localRot));
 }
 
-VectorSingle NwbPhysicsQuatRotate(in VectorSingle v, in VectorSingle q){
+VectorSingle NwbPhysicsQuatRotate(const VectorSingle v, const VectorSingle q){
     const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
     const VectorSingle qv = VectorSingle(q.xyz, 0.0f);
     const VectorSingle t = Cross(qv.xyz, v3.xyz) * 2.0f;
     return VectorSingle((v3 + t * q.w + Cross(qv.xyz, t.xyz)).xyz, 0.0f);
 }
 
-VectorSingle NwbPhysicsQuatInvRotate(in VectorSingle v, in VectorSingle q){
+VectorSingle NwbPhysicsQuatInvRotate(const VectorSingle v, const VectorSingle q){
     return NwbPhysicsQuatRotate(v, NwbPhysicsQuatConj(q));
 }
 
-void NwbPhysicsQuatToAxes(in VectorSingle q, mut VectorSingle outX, mut VectorSingle outY, mut VectorSingle outZ){
+void NwbPhysicsQuatToAxes(const VectorSingle q, mut VectorSingle outX, mut VectorSingle outY, mut VectorSingle outZ){
     const VectorSingle q2 = q + q;
     const VectorSingle qx = q2 * q.x;
     const VectorSingle qy = q2 * q.y;
@@ -72,7 +72,7 @@ void NwbPhysicsQuatToAxes(in VectorSingle q, mut VectorSingle outX, mut VectorSi
     outZ = VectorSingle(qx.z + qw.y, qy.z - qw.x, 1.0f - (qx.x + qy.y), 0.0f);
 }
 
-VectorSingle NwbPhysicsIntegrateDeltaQuat(in VectorSingle q, in VectorSingle omega, in f32 h){
+VectorSingle NwbPhysicsIntegrateDeltaQuat(const VectorSingle q, const VectorSingle omega, const f32 h){
     if(omega.x == 0.0f && omega.y == 0.0f && omega.z == 0.0f)
         return q;
     const VectorSingle dq = VectorSingle((VectorSingle(omega.xyz, 0.0f) * (0.5f * h)).xyz, 0.0f);
@@ -80,7 +80,7 @@ VectorSingle NwbPhysicsIntegrateDeltaQuat(in VectorSingle q, in VectorSingle ome
     return NwbPhysicsQuatNormalize(combined);
 }
 
-VectorSingle NwbPhysicsSafeNormal(in VectorSingle v, in VectorSingle fallback){
+VectorSingle NwbPhysicsSafeNormal(const VectorSingle v, const VectorSingle fallback){
     const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
     const f32 lenSq = Dot(v3.xyz, v3.xyz);
     if(IsFinite(v3) && IsFinite(lenSq) && lenSq > s_NormalizeEpsilonSq)
@@ -88,7 +88,7 @@ VectorSingle NwbPhysicsSafeNormal(in VectorSingle v, in VectorSingle fallback){
     return VectorSingle(fallback.xyz, 0.0f);
 }
 
-VectorSingle NwbPhysicsClampVecLen(in VectorSingle v, in f32 maxLen){
+VectorSingle NwbPhysicsClampVecLen(const VectorSingle v, const f32 maxLen){
     const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
     const f32 lenSq = Dot(v3.xyz, v3.xyz);
     if(lenSq > maxLen * maxLen && lenSq > s_NormalizeEpsilonSq)
@@ -96,7 +96,7 @@ VectorSingle NwbPhysicsClampVecLen(in VectorSingle v, in f32 maxLen){
     return v3;
 }
 
-void NwbPhysicsComputeTangentBasisFromUnitNormal(in VectorSingle n, mut VectorSingle outU1, mut VectorSingle outU2){
+void NwbPhysicsComputeTangentBasisFromUnitNormal(const VectorSingle n, mut VectorSingle outU1, mut VectorSingle outU2){
     const VectorSingle n3 = VectorSingle(n.xyz, 0.0f);
     VectorSingle up = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     if(Abs(n3.y) > 0.9f)
@@ -105,12 +105,12 @@ void NwbPhysicsComputeTangentBasisFromUnitNormal(in VectorSingle n, mut VectorSi
     outU2 = VectorSingle(Cross(n3.xyz, outU1.xyz).xyz, 0.0f);
 }
 
-void NwbPhysicsComputeTangentBasis(in VectorSingle normal, mut VectorSingle outU1, mut VectorSingle outU2){
+void NwbPhysicsComputeTangentBasis(const VectorSingle normal, mut VectorSingle outU1, mut VectorSingle outU2){
     const VectorSingle n = NwbPhysicsSafeNormal(normal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     NwbPhysicsComputeTangentBasisFromUnitNormal(n, outU1, outU2);
 }
 
-f32 NwbPhysicsSelectFloat4Lane(in VectorSingle v, in u32 lane){
+f32 NwbPhysicsSelectFloat4Lane(const VectorSingle v, const u32 lane){
     if(lane == 0u)
         return v.x;
     if(lane == 1u)
@@ -120,7 +120,7 @@ f32 NwbPhysicsSelectFloat4Lane(in VectorSingle v, in u32 lane){
     return v.w;
 }
 
-void NwbPhysicsSetFloat4Lane(mut VectorSingle v, in u32 lane, in f32 val){
+void NwbPhysicsSetFloat4Lane(mut VectorSingle v, const u32 lane, const f32 val){
     if(lane == 0u)
         v.x = val;
     else if(lane == 1u)
@@ -131,7 +131,7 @@ void NwbPhysicsSetFloat4Lane(mut VectorSingle v, in u32 lane, in f32 val){
         v.w = val;
 }
 
-VectorSingle NwbPhysicsApplyLinearLocks(in VectorSingle v, in u32 flags){
+VectorSingle NwbPhysicsApplyLinearLocks(const VectorSingle v, const u32 flags){
     const u32 maskBits = flags & 7u;
     const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
     if(maskBits == 0u)
@@ -139,7 +139,7 @@ VectorSingle NwbPhysicsApplyLinearLocks(in VectorSingle v, in u32 flags){
     return VectorSingle((v3 * VectorSingle(s_PhysicsLockAxisMasks[maskBits])).xyz, 0.0f);
 }
 
-VectorSingle NwbPhysicsApplyAngularLocks(in VectorSingle w, in u32 flags){
+VectorSingle NwbPhysicsApplyAngularLocks(const VectorSingle w, const u32 flags){
     const u32 maskBits = (flags >> 3u) & 7u;
     const VectorSingle w3 = VectorSingle(w.xyz, 0.0f);
     if(maskBits == 0u)
@@ -147,7 +147,7 @@ VectorSingle NwbPhysicsApplyAngularLocks(in VectorSingle w, in u32 flags){
     return VectorSingle((w3 * VectorSingle(s_PhysicsLockAxisMasks[maskBits])).xyz, 0.0f);
 }
 
-f32 NwbPhysicsLinearInvMassDot(in VectorSingle a, in VectorSingle b, in f32 invMass, in u32 flags){
+f32 NwbPhysicsLinearInvMassDot(const VectorSingle a, const VectorSingle b, const f32 invMass, const u32 flags){
     if(invMass <= 0.0f)
         return 0.0f;
     VectorSingle ma = VectorSingle(a.xyz, 0.0f);
@@ -156,14 +156,14 @@ f32 NwbPhysicsLinearInvMassDot(in VectorSingle a, in VectorSingle b, in f32 invM
     return invMass * Dot(ma.xyz, VectorSingle(b.xyz, 0.0f).xyz);
 }
 
-VectorSingle NwbPhysicsMulSymmetric3(in VectorSingle m0, in VectorSingle m1, in VectorSingle v){
+VectorSingle NwbPhysicsMulSymmetric3(const VectorSingle m0, const VectorSingle m1, const VectorSingle v){
     const VectorSingle c0 = VectorSingle(m0.x, m0.y, m0.z, 0.0f);
     const VectorSingle c1 = VectorSingle(m0.y, m0.w, m1.x, 0.0f);
     const VectorSingle c2 = VectorSingle(m0.z, m1.x, m1.y, 0.0f);
     return VectorSingle((c0 * v.x + c1 * v.y + c2 * v.z).xyz, 0.0f);
 }
 
-void NwbPhysicsMaskInvInertia(in VectorSingle inI0, in VectorSingle inI1, in u32 flags, mut VectorSingle outI0, mut VectorSingle outI1){
+void NwbPhysicsMaskInvInertia(const VectorSingle inI0, const VectorSingle inI1, const u32 flags, mut VectorSingle outI0, mut VectorSingle outI1){
     const u32 maskBits = (flags >> 3u) & 7u;
     if(maskBits == 0u){
         outI0 = inI0;
@@ -177,7 +177,7 @@ void NwbPhysicsMaskInvInertia(in VectorSingle inI0, in VectorSingle inI1, in u32
     outI1 = VectorSingle(inI1.x * m1.x, inI1.y * m1.y, 0.0f, 0.0f);
 }
 
-void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in VectorSingle loc1, mut VectorSingle outW0, mut VectorSingle outW1){
+void NwbPhysicsRotateSymMat3(const VectorSingle q, const VectorSingle loc0, const VectorSingle loc1, mut VectorSingle outW0, mut VectorSingle outW1){
     if(Dot(q.xyz, q.xyz) <= s_NormalizeEpsilonSq){
         outW0 = loc0;
         outW1 = VectorSingle(loc1.xy, 0.0f, 0.0f);
@@ -215,8 +215,8 @@ void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in VectorS
 }
 
 void NwbPhysicsInvertSymmetric3(
-    in VectorSingle a0,
-    in VectorSingle a1,
+    const VectorSingle a0,
+    const VectorSingle a1,
     mut VectorSingle inv0,
     mut VectorSingle inv1
 ){
@@ -289,10 +289,10 @@ void NwbPhysicsInvertSymmetric3(
 }
 
 void NwbPhysicsInvertSymmetric2(
-    in f32 k00,
-    in f32 k01,
-    in f32 k11,
-    in f32 detTol,
+    const f32 k00,
+    const f32 k01,
+    const f32 k11,
+    const f32 detTol,
     mut f32 outM00,
     mut f32 outM01,
     mut f32 outM11
@@ -315,9 +315,9 @@ void NwbPhysicsInvertSymmetric2(
 }
 
 void NwbPhysicsMakeSoftness(
-    in f32 hertz,
-    in f32 zeta,
-    in f32 h,
+    const f32 hertz,
+    const f32 zeta,
+    const f32 h,
     mut f32 outBiasRate,
     mut f32 outMassScale,
     mut f32 outImpulseScale
@@ -337,13 +337,13 @@ void NwbPhysicsMakeSoftness(
     outImpulseScale = a3;
 }
 
-b8 NwbPhysicsFiltersMatch(in u32 catA, in u32 maskA, in i32 groupA, in u32 catB, in u32 maskB, in i32 groupB){
+b8 NwbPhysicsFiltersMatch(const u32 catA, const u32 maskA, const i32 groupA, const u32 catB, const u32 maskB, const i32 groupB){
     if(groupA != 0 && groupA == groupB)
         return groupA > 0;
     return ((catA & maskB) != 0u) && ((catB & maskA) != 0u);
 }
 
-u32 NwbPhysicsResolveCombineMode(in u32 modeA, in u32 modeB, in u32 defaultMode){
+u32 NwbPhysicsResolveCombineMode(const u32 modeA, const u32 modeB, const u32 defaultMode){
     if(modeA == modeB)
         return modeA;
     if(modeA == defaultMode)
@@ -355,7 +355,7 @@ u32 NwbPhysicsResolveCombineMode(in u32 modeA, in u32 modeB, in u32 defaultMode)
     return modeB;
 }
 
-f32 NwbPhysicsCombineMaterialVal(in f32 a, in f32 b, in u32 mode){
+f32 NwbPhysicsCombineMaterialVal(const f32 a, const f32 b, const u32 mode){
     if(mode == cast<u32>(MaterialCombineMode::Average))
         return 0.5f * (a + b);
     if(mode == cast<u32>(MaterialCombineMode::Min))
@@ -368,12 +368,12 @@ f32 NwbPhysicsCombineMaterialVal(in f32 a, in f32 b, in u32 mode){
 }
 
 void NwbPhysicsCombineShapeMaterials(
-    in VectorSingle fricA,
-    in VectorSingle fricB,
-    in u32 matFA,
-    in u32 matFB,
-    in f32 tanSpeedA,
-    in f32 tanSpeedB,
+    const VectorSingle fricA,
+    const VectorSingle fricB,
+    const u32 matFA,
+    const u32 matFB,
+    const f32 tanSpeedA,
+    const f32 tanSpeedB,
     mut f32 outFriction,
     mut f32 outRestitution,
     mut f32 outRollingResistance,
@@ -391,19 +391,19 @@ void NwbPhysicsCombineShapeMaterials(
     outFricMode = fricMode;
 }
 
-b8 NwbPhysicsAabbOverlaps(in VectorSingle minA, in VectorSingle maxA, in VectorSingle minB, in VectorSingle maxB){
+b8 NwbPhysicsAabbOverlaps(const VectorSingle minA, const VectorSingle maxA, const VectorSingle minB, const VectorSingle maxB){
     const VectorSingle ok = Step(VectorSingle(minA.xyz, 0.0f), VectorSingle(maxB.xyz, 0.0f))
         * Step(VectorSingle(minB.xyz, 0.0f), VectorSingle(maxA.xyz, 0.0f));
     return Dot(ok.xyz, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f).xyz) > 2.5f;
 }
 
-f32 NwbPhysicsAabbDistSq(in VectorSingle p, in VectorSingle bMin, in VectorSingle bMax){
+f32 NwbPhysicsAabbDistSq(const VectorSingle p, const VectorSingle bMin, const VectorSingle bMax){
     const VectorSingle p3 = VectorSingle(p.xyz, 0.0f);
     const VectorSingle d = Max(VectorSingle(0.0f), Max(VectorSingle(bMin.xyz, 0.0f) - p3, p3 - VectorSingle(bMax.xyz, 0.0f)));
     return Dot(d.xyz, d.xyz);
 }
 
-VectorSingle NwbPhysicsSafeInvDir(in VectorSingle dir){
+VectorSingle NwbPhysicsSafeInvDir(const VectorSingle dir){
     const VectorSingle d3 = VectorSingle(dir.xyz, 0.0f);
     if(!IsFinite(d3))
         return VectorSingle(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
@@ -414,12 +414,12 @@ VectorSingle NwbPhysicsSafeInvDir(in VectorSingle dir){
 }
 
 b8 NwbPhysicsRayAabbSlab(
-    in VectorSingle origin,
-    in VectorSingle invDir,
-    in VectorSingle bMin,
-    in VectorSingle bMax,
-    in f32 minFrac,
-    in f32 maxFrac,
+    const VectorSingle origin,
+    const VectorSingle invDir,
+    const VectorSingle bMin,
+    const VectorSingle bMax,
+    const f32 minFrac,
+    const f32 maxFrac,
     mut f32 outTEnter,
     mut f32 outTExit
 ){
@@ -435,9 +435,9 @@ b8 NwbPhysicsRayAabbSlab(
 }
 
 void NwbPhysicsProjectAnisotropicFrictionBasisAndScales(
-    in VectorSingle unitNormal,
-    in VectorSingle frictionDir,
-    in VectorSingle anisoScales,
+    const VectorSingle unitNormal,
+    const VectorSingle frictionDir,
+    const VectorSingle anisoScales,
     mut VectorSingle outT1,
     mut VectorSingle outT2,
     mut f32 outScale1,
@@ -469,7 +469,7 @@ void NwbPhysicsProjectAnisotropicFrictionBasisAndScales(
     outScale2 = Length((afVec * c2).xyz);
 }
 
-VectorSingle NwbPhysicsLengthAndNormalize(in VectorSingle v, in VectorSingle fallback, mut f32 outLen){
+VectorSingle NwbPhysicsLengthAndNormalize(const VectorSingle v, const VectorSingle fallback, mut f32 outLen){
     const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
     const f32 lenSq = Dot(v3.xyz, v3.xyz);
     if(lenSq > s_NormalizeEpsilonSq){
@@ -481,18 +481,18 @@ VectorSingle NwbPhysicsLengthAndNormalize(in VectorSingle v, in VectorSingle fal
     return VectorSingle(fallback.xyz, 0.0f);
 }
 
-f32 NwbPhysicsQuatAngle(in VectorSingle q0, in VectorSingle q1){
+f32 NwbPhysicsQuatAngle(const VectorSingle q0, const VectorSingle q1){
     const f32 d = Abs(Clamp(Dot(q0, q1), -1.0f, 1.0f));
     return 2.0f * ACos(d);
 }
 
 void NwbPhysicsEvalSweepPose(
-    in VectorSingle c0,
-    in VectorSingle c1,
-    in VectorSingle q0,
-    in VectorSingle q1,
-    in VectorSingle localCenter,
-    in f32 t,
+    const VectorSingle c0,
+    const VectorSingle c1,
+    const VectorSingle q0,
+    const VectorSingle q1,
+    const VectorSingle localCenter,
+    const f32 t,
     mut VectorSingle outOrigin,
     mut VectorSingle outRot
 ){

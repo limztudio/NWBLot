@@ -10,14 +10,14 @@
 
 
 b8 NwbPhysicsSubsysCollideParticleShape(
-    in GpuPhysicsShapeProxy sp,
-    in VectorSingle sOrig,
-    in VectorSingle sRot,
-    in GpuRawBuffer geomArena,
-    in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-    in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-    in VectorSingle curPos,
-    in f32 pRadius,
+    const GpuPhysicsShapeProxy sp,
+    const VectorSingle sOrig,
+    const VectorSingle sRot,
+    const GpuRawBuffer geomArena,
+    const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+    const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+    const VectorSingle curPos,
+    const f32 pRadius,
     mut VectorSingle outNormal,
     mut f32 outPen
 ){
@@ -395,21 +395,21 @@ b8 NwbPhysicsSubsysCollideParticleShape(
 class SoftCollideWorldPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 itemCount,
-        in u32 shapeBaseOffset,
-        in u32 worldShapeCount,
-        in u32 softCatBits,
-        in u32 softMaskBits,
-        in i32 softGroupIndex,
-        in f32 frictionScale,
-        in f32 restitution,
-        in f32 particleRadius,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-        in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
-        in GpuRawBuffer geomArena,
-        in GpuBuffer<GpuPhysicsShapeAabb> worldAabbs,
-        in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-        in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+        const u32 itemCount,
+        const u32 shapeBaseOffset,
+        const u32 worldShapeCount,
+        const u32 softCatBits,
+        const u32 softMaskBits,
+        const i32 softGroupIndex,
+        const f32 frictionScale,
+        const f32 restitution,
+        const f32 particleRadius,
+        const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        const GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+        const GpuRawBuffer geomArena,
+        const GpuBuffer<GpuPhysicsShapeAabb> worldAabbs,
+        const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+        const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
         mut GpuBuffer<f32x4> particles,
         mut GpuBuffer<GpuPhysicsSoftParticleState> states
     ){
@@ -579,9 +579,9 @@ void SoftSelfClearKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SoftSelfInsertKernel(
-    in GpuBuffer<f32x4> particles,
-    in u32 selfTableMask,
-    in f32 minDist,
+    const GpuBuffer<f32x4> particles,
+    const u32 selfTableMask,
+    const f32 minDist,
     mut GpuBuffer<u32> hashHeads,
     out GpuBuffer<u32> hashNext
 ){
@@ -602,17 +602,17 @@ void SoftSelfInsertKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SoftSelfSolveKernel(
-    in GpuBuffer<f32x4> particles,
-    in GpuBuffer<GpuPhysicsSoftParticleState> states,
-    in GpuBuffer<u32> adjRanges,
-    in GpuBuffer<u32> adjList,
-    in GpuBuffer<u32> hashHeads,
-    in GpuBuffer<u32> hashNext,
-    in u32 particleCount,
-    in u32 selfTableMask,
-    in f32 minDist,
-    in f32 selfStiffness,
-    in f32 selfFriction,
+    const GpuBuffer<f32x4> particles,
+    const GpuBuffer<GpuPhysicsSoftParticleState> states,
+    const GpuBuffer<u32> adjRanges,
+    const GpuBuffer<u32> adjList,
+    const GpuBuffer<u32> hashHeads,
+    const GpuBuffer<u32> hashNext,
+    const u32 particleCount,
+    const u32 selfTableMask,
+    const f32 minDist,
+    const f32 selfStiffness,
+    const f32 selfFriction,
     out GpuBuffer<f32x4> particlesOut
 ){
     const u32 tid = GpuIndex();
@@ -719,8 +719,8 @@ void SoftSelfSolveKernel(
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SoftBackstopKernel(
     mut GpuBuffer<f32x4> particles,
-    in GpuBuffer<GpuPhysicsSoftBackstop> backstops,
-    in GpuBuffer<u32> backstopRanges
+    const GpuBuffer<GpuPhysicsSoftBackstop> backstops,
+    const GpuBuffer<u32> backstopRanges
 ){
     const u32 tid = GpuIndex();
     const VectorSingle posInvMass = particles[tid];
@@ -748,7 +748,7 @@ void SoftBackstopKernel(
 const f32 s_GpuSoftPairDeltaScale = 1048576.0f;
 const f32 s_GpuSoftPairDeltaInvScale = 1.0f / 1048576.0f;
 
-void NwbPhysicsSoftPairAccumDelta(mut GpuBuffer<i32> deltas, in u32 pIdx, in VectorSingle corr){
+void NwbPhysicsSoftPairAccumDelta(mut GpuBuffer<i32> deltas, const u32 pIdx, const VectorSingle corr){
     const VectorSingle clamped = Clamp(VectorSingle(corr.xyz, 0.0f), VectorSingle(-64.0f), VectorSingle(64.0f));
     const VectorSingle scaled = Round(clamped * s_GpuSoftPairDeltaScale);
     const i32 qx = cast<i32>(scaled.x);
@@ -771,7 +771,7 @@ void SoftPairClearDeltaKernel(
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SoftPairApplyDeltaKernel(
     mut GpuBuffer<f32x4> particles,
-    in GpuBuffer<i32> deltas
+    const GpuBuffer<i32> deltas
 ){
     const u32 tid = GpuIndex();
     const u32 baseIdx = tid * 4u;
@@ -794,17 +794,17 @@ void SoftPairApplyDeltaKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SoftPairParticleSolveKernel(
-    in GpuBuffer<f32x4> selfParticles,
-    in GpuBuffer<GpuPhysicsSoftParticleState> selfStates,
-    in GpuBuffer<f32x4> otherParticles,
-    in GpuBuffer<GpuPhysicsSoftParticleState> otherStates,
-    in GpuBuffer<u32> otherHashHeads,
-    in GpuBuffer<u32> otherHashNext,
-    in u32 otherParticleCount,
-    in u32 tableMask,
-    in f32 minDist,
-    in f32 stiff,
-    in f32 fric,
+    const GpuBuffer<f32x4> selfParticles,
+    const GpuBuffer<GpuPhysicsSoftParticleState> selfStates,
+    const GpuBuffer<f32x4> otherParticles,
+    const GpuBuffer<GpuPhysicsSoftParticleState> otherStates,
+    const GpuBuffer<u32> otherHashHeads,
+    const GpuBuffer<u32> otherHashNext,
+    const u32 otherParticleCount,
+    const u32 tableMask,
+    const f32 minDist,
+    const f32 stiff,
+    const f32 fric,
     out GpuBuffer<f32x4> selfParticlesOut
 ){
     const u32 tid = GpuIndex();
@@ -887,18 +887,18 @@ void SoftPairParticleSolveKernel(
 class SoftPairPointTriPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 ptCount,
-        in u32 triCount,
-        in u32 triParticleCount,
-        in f32 minDist,
-        in f32 stiff,
-        in f32 fric,
-        in GpuBuffer<GpuPhysicsSoftParticleState> ptStates,
-        in GpuBuffer<f32x4> triPos,
-        in GpuBuffer<GpuPhysicsSoftParticleState> triStates,
-        in GpuBuffer<GpuPhysicsSoftSurfaceTri> triList,
-        in GpuBuffer<f32x4> ptStats,
-        in GpuBuffer<f32x4> triStats,
+        const u32 ptCount,
+        const u32 triCount,
+        const u32 triParticleCount,
+        const f32 minDist,
+        const f32 stiff,
+        const f32 fric,
+        const GpuBuffer<GpuPhysicsSoftParticleState> ptStates,
+        const GpuBuffer<f32x4> triPos,
+        const GpuBuffer<GpuPhysicsSoftParticleState> triStates,
+        const GpuBuffer<GpuPhysicsSoftSurfaceTri> triList,
+        const GpuBuffer<f32x4> ptStats,
+        const GpuBuffer<f32x4> triStats,
         mut GpuBuffer<f32x4> ptPos,
         mut GpuBuffer<i32> triDeltas
     ){
@@ -1155,21 +1155,21 @@ class SoftPairPointTriPipeline{
 class SoftPairEdgeEdgePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 edgeCountA,
-        in u32 edgeCountB,
-        in u32 pCountA,
-        in u32 pCountB,
-        in f32 minDist,
-        in f32 stiff,
-        in f32 fric,
-        in GpuBuffer<f32x4> posA,
-        in GpuBuffer<GpuPhysicsSoftParticleState> statesA,
-        in GpuBuffer<GpuPhysicsSoftConstraint> edgesA,
-        in GpuBuffer<f32x4> statsA,
-        in GpuBuffer<f32x4> posB,
-        in GpuBuffer<GpuPhysicsSoftParticleState> statesB,
-        in GpuBuffer<GpuPhysicsSoftConstraint> edgesB,
-        in GpuBuffer<f32x4> statsB,
+        const u32 edgeCountA,
+        const u32 edgeCountB,
+        const u32 pCountA,
+        const u32 pCountB,
+        const f32 minDist,
+        const f32 stiff,
+        const f32 fric,
+        const GpuBuffer<f32x4> posA,
+        const GpuBuffer<GpuPhysicsSoftParticleState> statesA,
+        const GpuBuffer<GpuPhysicsSoftConstraint> edgesA,
+        const GpuBuffer<f32x4> statsA,
+        const GpuBuffer<f32x4> posB,
+        const GpuBuffer<GpuPhysicsSoftParticleState> statesB,
+        const GpuBuffer<GpuPhysicsSoftConstraint> edgesB,
+        const GpuBuffer<f32x4> statsB,
         mut GpuBuffer<i32> deltasA,
         mut GpuBuffer<i32> deltasB
     ){

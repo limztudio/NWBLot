@@ -16,15 +16,15 @@ const StringView s_FontAtlasValidatePayloadContext = "FontAtlas::validatePayload
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeFontAtlasInitialBinaryBytes(in u32 headerBytes, in u32 glyphBytes, in usize glyphCount){
+usize ComputeFontAtlasInitialBinaryBytes(const u32 headerBytes, const u32 glyphBytes, const usize glyphCount){
     return cast<usize>(headerBytes) + glyphCount * cast<usize>(glyphBytes);
 }
 
-usize AccumulateFontAtlasChunkBytes(in usize currentBytes, in u32 chunkHeaderBytes, in usize chunkPayloadBytes){
+usize AccumulateFontAtlasChunkBytes(const usize currentBytes, const u32 chunkHeaderBytes, const usize chunkPayloadBytes){
     return currentBytes + cast<usize>(chunkHeaderBytes) + chunkPayloadBytes;
 }
 
-b8 HasConsumedExactFontAtlasBinaryPayload(in usize cursor, in usize totalBytes){
+b8 HasConsumedExactFontAtlasBinaryPayload(const usize cursor, const usize totalBytes){
     return cursor == totalBytes;
 }
 
@@ -32,7 +32,7 @@ void LogFontAtlasBinaryDeserializeFailed(){
     error("FontAtlas binary failed: malformed, noncanonical, unsupported, or invalid content");
 }
 
-b8 ValidateFontAtlasIdentityAndFace(in b8 hasFont, in b8 hasNonZeroDigest, in u32 faceIndex){
+b8 ValidateFontAtlasIdentityAndFace(const b8 hasFont, const b8 hasNonZeroDigest, const u32 faceIndex){
     if(hasFont && hasNonZeroDigest && faceIndex == 0u)
         return true;
 
@@ -40,7 +40,7 @@ b8 ValidateFontAtlasIdentityAndFace(in b8 hasFont, in b8 hasNonZeroDigest, in u3
     return false;
 }
 
-b8 ValidateFontAtlasPositioningTableCount(in usize count, in usize maxCount){
+b8 ValidateFontAtlasPositioningTableCount(const usize count, const usize maxCount){
     if(count <= maxCount)
         return true;
 
@@ -48,7 +48,7 @@ b8 ValidateFontAtlasPositioningTableCount(in usize count, in usize maxCount){
     return false;
 }
 
-b8 ValidateFontAtlasExportedPositioningTableMatch(in b8 matched){
+b8 ValidateFontAtlasExportedPositioningTableMatch(const b8 matched){
     if(matched)
         return true;
 
@@ -56,7 +56,7 @@ b8 ValidateFontAtlasExportedPositioningTableMatch(in b8 matched){
     return false;
 }
 
-b8 ValidateFontAtlasMatchedPositioningTableCount(in usize matched, in usize exportedCount){
+b8 ValidateFontAtlasMatchedPositioningTableCount(const usize matched, const usize exportedCount){
     if(matched == exportedCount)
         return true;
 
@@ -64,7 +64,7 @@ b8 ValidateFontAtlasMatchedPositioningTableCount(in usize matched, in usize expo
     return false;
 }
 
-Expected<Sha256Digest> ReadFontAtlasSha256Digest(in Span<u8> bytes, mut usize cursor){
+Expected<Sha256Digest> ReadFontAtlasSha256Digest(const Span<u8> bytes, mut usize cursor){
     const usize digestBytes = cast<usize>(s_Sha256DigestByteCount);
     if(!CanReadBytes(bytes, cursor, digestBytes))
         return MakeUnexpected(Failure());
@@ -76,9 +76,9 @@ Expected<Sha256Digest> ReadFontAtlasSha256Digest(in Span<u8> bytes, mut usize cu
     return digest;
 }
 
-b8 CheckFontAtlasGuardedOverlap(in FontAtlasPayload payload){
+b8 CheckFontAtlasGuardedOverlap(const FontAtlasPayload payload){
     for(usize groupIndex = 0u; groupIndex < payload.groups.size(); ++groupIndex){
-        in FontImageGroup group = payload.groups[groupIndex];
+        const FontImageGroup group = payload.groups[groupIndex];
         if(!ValidateFontAtlasGroupGuardedOverlap(
             payload.glyphs,
             cast<u32>(groupIndex),
@@ -92,7 +92,7 @@ b8 CheckFontAtlasGuardedOverlap(in FontAtlasPayload payload){
     return true;
 }
 
-b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verifyPixelDigests){
+b8 ValidateFontAtlasPayloadWithOptions(const FontAtlasPayload payload, const b8 verifyPixelDigests){
     if(!ValidateFontAtlasIdentityAndFace(payload.font.valid(), IsFontAtlasDigestNonZero(payload.fontSha256.bytes), payload.faceIndex))
         return false;
     if(!ValidateFontAtlasHeaderParameters(
@@ -110,7 +110,7 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
     ))
         return false;
     u64 pixelBytes = 0u;
-    for(in FontImageGroup group : payload.groups){
+    for(const FontImageGroup group : payload.groups){
         if(!ValidateFontAtlasGroupPixelChunkWithDigestOption(
             group.width,
             group.height,
@@ -124,12 +124,12 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
     }
     const f32 unitsPerPixel = ComputeFontAtlasUnitsPerPixel(payload.unitsPerEm, payload.bakePpem);
     for(usize index = 0u; index < payload.glyphs.size(); ++index){
-        in FontAtlasGlyph glyph = payload.glyphs[index];
+        const FontAtlasGlyph glyph = payload.glyphs[index];
         if(!ValidateFontAtlasGlyphRecord(glyph, index, payload.groups.size(), unitsPerPixel))
             return false;
         if(glyph.drawable == 0u)
             continue;
-        in FontImageGroup group = payload.groups[glyph.group];
+        const FontImageGroup group = payload.groups[glyph.group];
         if(!ValidateFontAtlasGlyphGroupRect(glyph, index, group.width, group.height, group.channelCount, payload.guardTexels))
             return false;
     }
@@ -139,7 +139,7 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
         return false;
     u64 positioningBytes = 0u;
     u32 previousTag = 0u;
-    for(in FontAtlasPositioningTable table : payload.positioningTables){
+    for(const FontAtlasPositioningTable table : payload.positioningTables){
         if(!ValidateFontAtlasPositioningTableEntry(
             table.tag,
             table.bytes,
@@ -153,11 +153,11 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
     return true;
 }
 
-b8 ValidateFontAtlasPayload(in FontAtlasPayload payload){
+b8 ValidateFontAtlasPayload(const FontAtlasPayload payload){
     return ValidateFontAtlasPayloadWithOptions(payload, true);
 }
 
-b8 ValidateFontAtlasSourceMatch(in FontAtlasPayload payload, in Font font){
+b8 ValidateFontAtlasSourceMatch(const FontAtlasPayload payload, const Font font){
     const Expected<FontSfntDirectory> directoryResult = ValidateFontAtlasSourceHeaderAndMetrics(
         payload.font.name(),
         font.virtualPath(),
@@ -181,7 +181,7 @@ b8 ValidateFontAtlasSourceMatch(in FontAtlasPayload payload, in Font font){
         if(!IsFontAtlasPositioningTableTag(tag) || tableEntry.bytes.empty())
             continue;
         b8 matchedTable = false;
-        for(in FontAtlasPositioningTable exported : payload.positioningTables){
+        for(const FontAtlasPositioningTable exported : payload.positioningTables){
             if(exported.tag == tag){
                 matchedTable = BytesMatch(Span<u8>(exported.bytes), tableEntry.bytes);
                 break;
@@ -194,7 +194,7 @@ b8 ValidateFontAtlasSourceMatch(in FontAtlasPayload payload, in Font font){
     return ValidateFontAtlasMatchedPositioningTableCount(matched, payload.positioningTables.size());
 }
 
-Expected<Vector<FontAtlasPositioningTable>> CopyFontAtlasPositioningTables(in Span<u8> fontBytes, in u32 faceIndex, in u32 sourceGlyphCount){
+Expected<Vector<FontAtlasPositioningTable>> CopyFontAtlasPositioningTables(const Span<u8> fontBytes, const u32 faceIndex, const u32 sourceGlyphCount){
     if(faceIndex != 0u)
         return MakeUnexpected(Failure());
     const Expected<FontSfntDirectory> directory = ReadFontSfntDirectory(fontBytes);
@@ -207,7 +207,7 @@ Expected<Vector<FontAtlasPositioningTable>> CopyFontAtlasPositioningTables(in Sp
     Vector<FontAtlasPositioningTable> tables = Vector<FontAtlasPositioningTable>();
     tables.reserve(cast<usize>(s_FontAtlasMaxPositioningTableCount));
     u64 totalBytes = 0u;
-    for(in u32 tag : tags){
+    for(const u32 tag : tags){
         const Expected<Span<u8>> sourceBytesResult = FindFontAtlasSourcePositioningTableBytes(directory.value(), tag, sourceGlyphCount, totalBytes);
         if(!sourceBytesResult.has_value())
             return MakeUnexpected(Failure());
@@ -223,7 +223,7 @@ Expected<Vector<FontAtlasPositioningTable>> CopyFontAtlasPositioningTables(in Sp
     return tables;
 }
 
-b8 DeserializeFontAtlasBinaryInto(in Span<u8> bytes, mut FontAtlasPayload outPayload){
+b8 DeserializeFontAtlasBinaryInto(const Span<u8> bytes, mut FontAtlasPayload outPayload){
     usize cursor = 0u;
     const Expected<Array<u64, s_FontAtlasIdentityLaneCount>> identityQwords = TryReadFontAtlasBinaryPreambleAndIdentity(bytes, cursor);
     if(!identityQwords.has_value())
@@ -299,11 +299,11 @@ b8 DeserializeFontAtlasBinaryInto(in Span<u8> bytes, mut FontAtlasPayload outPay
     return HasConsumedExactFontAtlasBinaryPayload(cursor, bytes.size()) && ValidateFontAtlasPayload(outPayload);
 }
 
-b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vector<u8> outBinary){
+b8 SerializeFontAtlasPayloadValidatedInto(const FontAtlasPayload payload, mut Vector<u8> outBinary){
     usize size = ComputeFontAtlasInitialBinaryBytes(s_FontAtlasBinaryHeaderBytes, s_FontAtlasBinaryGlyphBytes, payload.glyphs.size());
-    for(in FontImageGroup group : payload.groups)
+    for(const FontImageGroup group : payload.groups)
         size = AccumulateFontAtlasChunkBytes(size, s_FontAtlasBinaryGroupHeaderBytes, group.pixels.size());
-    for(in FontAtlasPositioningTable table : payload.positioningTables)
+    for(const FontAtlasPositioningTable table : payload.positioningTables)
         size = AccumulateFontAtlasChunkBytes(size, s_FontAtlasBinaryTableHeaderBytes, table.bytes.size());
     outBinary.clear();
     outBinary.reserve(size);
@@ -333,13 +333,13 @@ b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vecto
         outBinary
     );
     AppendFontAtlasGlyphsBinary(payload.glyphs, outBinary);
-    for(in FontImageGroup group : payload.groups){
+    for(const FontImageGroup group : payload.groups){
         if(!AppendFontAtlasGroupChunk(group.width, group.height, group.channelCount, group.sha256.bytes, group.pixels, outBinary)){
             outBinary.clear();
             return false;
         }
     }
-    for(in FontAtlasPositioningTable table : payload.positioningTables){
+    for(const FontAtlasPositioningTable table : payload.positioningTables){
         if(!AppendFontAtlasTableChunk(table.tag, table.sha256.bytes, table.bytes, outBinary)){
             outBinary.clear();
             return false;
@@ -348,20 +348,20 @@ b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vecto
     return true;
 }
 
-b8 SerializeFontAtlasPayloadInto(in FontAtlasPayload payload, mut Vector<u8> outBinary){
+b8 SerializeFontAtlasPayloadInto(const FontAtlasPayload payload, mut Vector<u8> outBinary){
     if(!ValidateFontAtlasPayload(payload))
         return false;
     return SerializeFontAtlasPayloadValidatedInto(payload, outBinary);
 }
 
-Expected<Vector<u8>> SerializeFontAtlasPayload(in FontAtlasPayload payload){
+Expected<Vector<u8>> SerializeFontAtlasPayload(const FontAtlasPayload payload){
     Vector<u8> binary = Vector<u8>();
     if(!SerializeFontAtlasPayloadInto(payload, binary))
         return MakeUnexpected(Failure());
     return binary;
 }
 
-Expected<FontAtlasPayload> DeserializeFontAtlasPayload(in Span<u8> binary){
+Expected<FontAtlasPayload> DeserializeFontAtlasPayload(const Span<u8> binary){
     FontAtlasPayload payload = FontAtlasPayload();
     if(!DeserializeFontAtlasBinaryInto(binary, payload)){
         LogFontAtlasBinaryDeserializeFailed();

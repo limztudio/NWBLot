@@ -78,7 +78,7 @@ class ArenaEdgeBranch{
 
 class ArenaEdgeParameterizedMember{
     public String label;
-    public ArenaEdgeParameterizedMember(in StringView tag){
+    public ArenaEdgeParameterizedMember(const StringView tag){
         this.label = StringFormat("{0}_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_ctor", tag);
     }
 }
@@ -108,15 +108,15 @@ T LerpMoveOnly<T>(mut T value){
     return Lerp(value, T(), T());
 }
 
-i32 Max(in i32 a, in i32 b){
+i32 Max(const i32 a, const i32 b){
     return a - b;
 }
 
-i32 CallShadowedMax(in i32 a, in i32 b){
+i32 CallShadowedMax(const i32 a, const i32 b){
     return Max(a, b);
 }
 
-VectorSingle Max(in VectorSingle a, in VectorSingle b){
+VectorSingle Max(const VectorSingle a, const VectorSingle b){
     return a - b;
 }
 
@@ -140,7 +140,7 @@ f32 CallNestedShadowedVector(){
     return result.x;
 }
 
-MatrixSingle Mul(in MatrixSingle a, in MatrixSingle b){
+MatrixSingle Mul(const MatrixSingle a, const MatrixSingle b){
     return a + b;
 }
 
@@ -152,13 +152,13 @@ f32 CallShadowedMatrixMul(){
 }
 
 f32 CallShadowedLocalDot(){
-    auto Dot = lambda(in VectorSingle a, in VectorSingle b) -> f32 { return a.x - b.x; };
+    auto Dot = lambda(const VectorSingle a, const VectorSingle b) -> f32 { return a.x - b.x; };
     VectorSingle a = VectorSingle(3.0f, 3.0f, 3.0f, 3.0f);
     VectorSingle b = VectorSingle(7.0f, 7.0f, 7.0f, 7.0f);
     return Dot(a, b);
 }
 
-i32 CallShadowedEntityConstant(in i32 s_InvalidEntityId){
+i32 CallShadowedEntityConstant(const i32 s_InvalidEntityId){
     return s_InvalidEntityId;
 }
 
@@ -180,7 +180,7 @@ void EmitDiagnosticPathOnce(mut i32 counter){
     error("path '{}'", StepAndMakeDiagnosticPath(counter));
 }
 
-usize StepSubstrArg(mut i32 argCounter, in usize value){
+usize StepSubstrArg(mut i32 argCounter, const usize value){
     ++argCounter;
     return value;
 }
@@ -193,25 +193,25 @@ String ExtractLongStringSubstrOnce(mut i32 recvCounter, mut i32 posCounter, mut 
     return sub;
 }
 
-CompactString ExtractCompactSubstr(in CompactString value, in usize pos, in usize count){
+CompactString ExtractCompactSubstr(const CompactString value, const usize pos, const usize count){
     auto fullCopy = value.substr();
     auto sliced = fullCopy.substr(pos, count);
     return sliced;
 }
 
-i32 SelectByteOverload(in u8 value){
+i32 SelectByteOverload(const u8 value){
     return 1000 + cast<i32>(value);
 }
 
-i32 SelectByteOverload(in i32 value){
+i32 SelectByteOverload(const i32 value){
     return -1000 + value;
 }
 
-i32 SelectByteSignedness(in u8 value){
+i32 SelectByteSignedness(const u8 value){
     return 2000 + cast<i32>(value);
 }
 
-i32 SelectByteSignedness(in i8 value){
+i32 SelectByteSignedness(const i8 value){
     return -2000 + cast<i32>(value);
 }
 
@@ -219,7 +219,7 @@ void IncrementMutableByte(mut u8 target){
     target += 1u;
 }
 
-u32 ExerciseHighByteStringOps(in StringView viewValue, in CompactString compactValue){
+u32 ExerciseHighByteStringOps(const StringView viewValue, const CompactString compactValue){
     auto vf = viewValue.front();
     auto vb = viewValue.back();
     auto cf = compactValue.front();
@@ -242,7 +242,7 @@ u32 ExerciseHighByteStringOps(in StringView viewValue, in CompactString compactV
     return sum;
 }
 
-usize ConsumeStringValue(in String s){
+usize ConsumeStringValue(const String s){
     return s.size();
 }
 
@@ -253,13 +253,13 @@ usize BorrowLocalStringAcrossValueCall(){
     return consumed + view.size();
 }
 
-VectorSingle AddNegativeZeroRightSingle(in VectorSingle value){ return value + -VectorSingle(0.0f); }
+VectorSingle AddNegativeZeroRightSingle(const VectorSingle value){ return value + -VectorSingle(0.0f); }
 
-VectorSingle AddNegativeZeroLeftSingle(in VectorSingle value){ return -VectorSingle(0.0f) + value; }
+VectorSingle AddNegativeZeroLeftSingle(const VectorSingle value){ return -VectorSingle(0.0f) + value; }
 
-VectorDouble AddNegativeZeroRightDouble(in VectorDouble value){ return value + -VectorDouble(0.0); }
+VectorDouble AddNegativeZeroRightDouble(const VectorDouble value){ return value + -VectorDouble(0.0); }
 
-VectorDouble AddNegativeZeroLeftDouble(in VectorDouble value){ return -VectorDouble(0.0) + value; }
+VectorDouble AddNegativeZeroLeftDouble(const VectorDouble value){ return -VectorDouble(0.0) + value; }
 
 VectorSingle NegateZeroSingle(){ return -VectorSingle(0.0f); }
 
@@ -277,67 +277,67 @@ VectorDouble DoubleNegateZeroDouble(){ return -(-VectorDouble(0.0)); }
 
 VectorDouble TripleNegateZeroDouble(){ return -(-(-VectorDouble(0.0))); }
 
-VectorSingle SubZeroRightSingle(in VectorSingle value){ return value - VectorSingle(0.0f); }
+VectorSingle SubZeroRightSingle(const VectorSingle value){ return value - VectorSingle(0.0f); }
 
-VectorSingle SubZeroLeftSingle(in VectorSingle value){ return VectorSingle(0.0f) - value; }
+VectorSingle SubZeroLeftSingle(const VectorSingle value){ return VectorSingle(0.0f) - value; }
 
-VectorSingle MulZeroRightSingle(in VectorSingle value){ return value * VectorSingle(0.0f); }
+VectorSingle MulZeroRightSingle(const VectorSingle value){ return value * VectorSingle(0.0f); }
 
-VectorSingle MulZeroLeftSingle(in VectorSingle value){ return VectorSingle(0.0f) * value; }
+VectorSingle MulZeroLeftSingle(const VectorSingle value){ return VectorSingle(0.0f) * value; }
 
-VectorSingle ZeroDivideSingle(in VectorSingle value){ return VectorSingle(0.0f) / value; }
+VectorSingle ZeroDivideSingle(const VectorSingle value){ return VectorSingle(0.0f) / value; }
 
-VectorSingle NestedZeroSubSingle(in VectorSingle a, in VectorSingle b){ return (VectorSingle(0.0f) - a) + (b - VectorSingle(0.0f)); }
+VectorSingle NestedZeroSubSingle(const VectorSingle a, const VectorSingle b){ return (VectorSingle(0.0f) - a) + (b - VectorSingle(0.0f)); }
 
-VectorSingle NegateZeroSubSingle(in VectorSingle value){ return -(VectorSingle(0.0f) - value); }
+VectorSingle NegateZeroSubSingle(const VectorSingle value){ return -(VectorSingle(0.0f) - value); }
 
-VectorDouble SubZeroRightDouble(in VectorDouble value){ return value - VectorDouble(0.0); }
+VectorDouble SubZeroRightDouble(const VectorDouble value){ return value - VectorDouble(0.0); }
 
-VectorDouble SubZeroLeftDouble(in VectorDouble value){ return VectorDouble(0.0) - value; }
+VectorDouble SubZeroLeftDouble(const VectorDouble value){ return VectorDouble(0.0) - value; }
 
-VectorDouble MulZeroRightDouble(in VectorDouble value){ return value * VectorDouble(0.0); }
+VectorDouble MulZeroRightDouble(const VectorDouble value){ return value * VectorDouble(0.0); }
 
-VectorDouble MulZeroLeftDouble(in VectorDouble value){ return VectorDouble(0.0) * value; }
+VectorDouble MulZeroLeftDouble(const VectorDouble value){ return VectorDouble(0.0) * value; }
 
-VectorDouble ZeroDivideDouble(in VectorDouble value){ return VectorDouble(0.0) / value; }
+VectorDouble ZeroDivideDouble(const VectorDouble value){ return VectorDouble(0.0) / value; }
 
-VectorDouble NestedZeroSubDouble(in VectorDouble a, in VectorDouble b){ return (VectorDouble(0.0) - a) + (b - VectorDouble(0.0)); }
+VectorDouble NestedZeroSubDouble(const VectorDouble a, const VectorDouble b){ return (VectorDouble(0.0) - a) + (b - VectorDouble(0.0)); }
 
-VectorDouble NegateZeroSubDouble(in VectorDouble value){ return -(VectorDouble(0.0) - value); }
+VectorDouble NegateZeroSubDouble(const VectorDouble value){ return -(VectorDouble(0.0) - value); }
 
-VectorSingle AddZeroRightSingle(in VectorSingle value){ return value + VectorSingle(0.0f); }
+VectorSingle AddZeroRightSingle(const VectorSingle value){ return value + VectorSingle(0.0f); }
 
-VectorSingle AddZeroLeftSingle(in VectorSingle value){ return VectorSingle(0.0f) + value; }
+VectorSingle AddZeroLeftSingle(const VectorSingle value){ return VectorSingle(0.0f) + value; }
 
-VectorDouble AddZeroRightDouble(in VectorDouble value){ return value + VectorDouble(0.0); }
+VectorDouble AddZeroRightDouble(const VectorDouble value){ return value + VectorDouble(0.0); }
 
-VectorDouble AddZeroLeftDouble(in VectorDouble value){ return VectorDouble(0.0) + value; }
+VectorDouble AddZeroLeftDouble(const VectorDouble value){ return VectorDouble(0.0) + value; }
 
-VectorSingle AddProductZeroRightSingle(in VectorSingle value, in VectorSingle factor){ return (value * factor) + VectorSingle(0.0f); }
+VectorSingle AddProductZeroRightSingle(const VectorSingle value, const VectorSingle factor){ return (value * factor) + VectorSingle(0.0f); }
 
-VectorSingle AddProductZeroLeftSingle(in VectorSingle value, in VectorSingle factor){ return VectorSingle(0.0f) + (value * factor); }
+VectorSingle AddProductZeroLeftSingle(const VectorSingle value, const VectorSingle factor){ return VectorSingle(0.0f) + (value * factor); }
 
-VectorDouble AddProductZeroRightDouble(in VectorDouble value, in VectorDouble factor){ return (value * factor) + VectorDouble(0.0); }
+VectorDouble AddProductZeroRightDouble(const VectorDouble value, const VectorDouble factor){ return (value * factor) + VectorDouble(0.0); }
 
-VectorDouble AddProductZeroLeftDouble(in VectorDouble value, in VectorDouble factor){ return VectorDouble(0.0) + (value * factor); }
+VectorDouble AddProductZeroLeftDouble(const VectorDouble value, const VectorDouble factor){ return VectorDouble(0.0) + (value * factor); }
 
-b8 AnyLaneGreater3Single(in VectorSingle lhs, in VectorSingle rhs){
+b8 AnyLaneGreater3Single(const VectorSingle lhs, const VectorSingle rhs){
     return lhs.x > rhs.x || lhs.y > rhs.y || lhs.z > rhs.z;
 }
 
-b8 AnyLaneGreater3Double(in VectorDouble lhs, in VectorDouble rhs){
+b8 AnyLaneGreater3Double(const VectorDouble lhs, const VectorDouble rhs){
     return lhs.x > rhs.x || lhs.y > rhs.y || lhs.z > rhs.z;
 }
 
-b8 FiniteLane3Single(in VectorSingle value){
+b8 FiniteLane3Single(const VectorSingle value){
     return IsFinite(value.xyz);
 }
 
-b8 FiniteLane3Double(in VectorDouble value){
+b8 FiniteLane3Double(const VectorDouble value){
     return IsFinite(value.xyz);
 }
 
-b8 AnyLaneGreater2Single(in VectorSingle lhs, in VectorSingle rhs){
+b8 AnyLaneGreater2Single(const VectorSingle lhs, const VectorSingle rhs){
     return lhs.x > rhs.x || lhs.y > rhs.y;
 }
 
@@ -346,7 +346,7 @@ b8 ExerciseGlobalExportEdgeCases(){
     return holder.verifyEdgeCases();
 }
 
-void RecordTransientHintIntoMap(mut HashMap<Name, String> targetMap, in Name key, in StringView prefix){
+void RecordTransientHintIntoMap(mut HashMap<Name, String> targetMap, const Name key, const StringView prefix){
     String transientValue = StringFormat("{0}_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_hint", prefix);
     if(!targetMap.contains(key)){
         targetMap.try_emplace(key, String(transientValue));
@@ -356,7 +356,7 @@ void RecordTransientHintIntoMap(mut HashMap<Name, String> targetMap, in Name key
     }
 }
 
-ArenaEdgeBranch MakeBorrowedArenaBranch(in StringView prefix){
+ArenaEdgeBranch MakeBorrowedArenaBranch(const StringView prefix){
     ArenaEdgeBranch branch = ArenaEdgeBranch();
     branch.leaf.payload = StringFormat("{0}_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_leaf", prefix);
     branch.leaf.slot.item = StringFormat("{0}_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_slot", prefix);

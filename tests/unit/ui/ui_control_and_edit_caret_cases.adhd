@@ -31,8 +31,8 @@ class UiControlInputTests : RouterTestFixture{
         this.m_targets[2u].gestureMaximum = this.m_targets[0u].gestureMaximum;
     }
     public InputRoutingResult wheel(){ return this.wheel(-1.0); }
-    public InputRoutingResult wheel(in f64 delta){ return this.wheel(delta, Point(10.0f, 10.0f)); }
-    public InputRoutingResult wheel(in f64 delta, in Point position){
+    public InputRoutingResult wheel(const f64 delta){ return this.wheel(delta, Point(10.0f, 10.0f)); }
+    public InputRoutingResult wheel(const f64 delta, const Point position){
         InputEvent event = Pointer(InputEventType::PointerWheel, position);
         event.scrollY = delta;
         return this.send(event);
@@ -45,7 +45,7 @@ class UiControlInputTests : RouterTestFixture{
         for(mut HitTarget target : this.m_targets)
             ++target.control.contentRevision;
     }
-    public b8 queueNative(in InputEvent event){
+    public b8 queueNative(const InputEvent event){
         return this.m_router.queue(NativeInput(event)).has_value();
     }
     public Expected<ControlAction> take(){
@@ -64,8 +64,8 @@ class EditBoxLayoutTests{
     public b8 shapeView(){
         return ShapeEditBoxView(this.m_model, this.m_view, this.m_builder);
     }
-    public b8 tryAdoptBuiltLayout(in StringView text){ return this.tryAdoptBuiltLayout(text, TextDirection::LeftToRight); }
-    public b8 tryAdoptBuiltLayout(in StringView text, in TextDirection direction){
+    public b8 tryAdoptBuiltLayout(const StringView text){ return this.tryAdoptBuiltLayout(text, TextDirection::LeftToRight); }
+    public b8 tryAdoptBuiltLayout(const StringView text, const TextDirection direction){
         ShapeRequest request;
         request.text = text;
         request.direction = direction;
@@ -75,16 +75,16 @@ class EditBoxLayoutTests{
     }
     public void moveViewTo(mut EditBoxView destination){ TestMoveAssign<EditBoxView>(destination, this.m_view); }
     public void configureSkin(mut UiSkin skin){ this.configureSkin(skin, false); }
-    public void configureSkin(mut UiSkin skin, in b8 includeButtonRegion){
+    public void configureSkin(mut UiSkin skin, const b8 includeButtonRegion){
         Vector<UiSkinRegion> regions;
         if(includeButtonRegion)
             regions.push_back(UiSkinRegion(Name(s_UiCaseNameButtonNormal), UiSkinRect(0u, 0u, 4u, 4u), UiSkinSliceInsets(), UiSkinInsets()));
         skin.setAtlas(AssetRef<Texture>("tests/ui/edit_box/texture"), 4u, 4u, 1.0f, regions);
     }
-    public void beginSkinPaint(mut PaintBuilder paint, in UiSkin skin, in u64 generation){ this.beginSkinPaint(paint, skin, generation, 200.0f); }
-    public void beginSkinPaint(mut PaintBuilder paint, in UiSkin skin, in u64 generation, in f32 width){ this.beginSkinPaint(paint, skin, generation, width, 100.0f); }
-    public void beginSkinPaint(mut PaintBuilder paint, in UiSkin skin, in u64 generation, in f32 width, in f32 height){ this.beginSkinPaint(paint, skin, generation, width, height, 1.0f); }
-    public void beginSkinPaint(mut PaintBuilder paint, in UiSkin skin, in u64 generation, in f32 width, in f32 height, in f32 scale){
+    public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation){ this.beginSkinPaint(paint, skin, generation, 200.0f); }
+    public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation, const f32 width){ this.beginSkinPaint(paint, skin, generation, width, 100.0f); }
+    public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation, const f32 width, const f32 height){ this.beginSkinPaint(paint, skin, generation, width, height, 1.0f); }
+    public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation, const f32 width, const f32 height, const f32 scale){
         paint.begin(DisplayMetrics(width, height, scale, scale), generation, 1u, AssetRef<UiSkin>("tests/ui/edit_box/skin"), skin);
     }
     public b8 installBundledLatinFont(mut Font font, mut TextService service){
@@ -94,15 +94,15 @@ class EditBoxLayoutTests{
         return service.setFonts(sources);
     }
     public b8 place(){ return this.place(100.0f); }
-    public b8 place(in f32 width){ return this.place(width, 0.0f); }
-    public b8 place(in f32 width, in f32 scroll){
+    public b8 place(const f32 width){ return this.place(width, 0.0f); }
+    public b8 place(const f32 width, const f32 scroll){
         const auto placement = this.m_view.arrange(Rect(10.0f, 20.0f, width, 20.0f), Insets(), Rect(0.0f, 0.0f, 500.0f, 500.0f), Point(scroll, 0.0f), 1.0f, true);
         if(!placement.has_value())
             return false;
         this.m_placement = placement.value();
         return true;
     }
-    public Expected<Rect> rangeRect(in EditBoxRange range)const{
+    public Expected<Rect> rangeRect(const EditBoxRange range)const{
         auto rect = this.m_view.caretGeometry().rangeOnLine(range, 0u, this.m_placement.caret.width);
         if(!rect.has_value())
             return MakeUnexpected(Failure());
@@ -117,7 +117,7 @@ class EditBoxLayoutTests{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-HitTarget MakeControlInputPart(in HitTarget host, in u64 id, in Rect rectangle, in u64 value){
+HitTarget MakeControlInputPart(const HitTarget host, const u64 id, const Rect rectangle, const u64 value){
     HitTarget target;
     target.id = WidgetId(id);
     target.rectangle = rectangle;
@@ -143,11 +143,11 @@ b8 UiEditCaretAdoptMismatchedSource(mut EditCaretFixture self){
     return !adopted && candidate.utf8() == "new";
 }
 
-b8 UiEditCaretAdoptBuiltLayout(mut EditCaretFixture self, in StringView layoutText, in StringView sourceText, in usize committedBytes, in EditTextMode mode){
+b8 UiEditCaretAdoptBuiltLayout(mut EditCaretFixture self, const StringView layoutText, const StringView sourceText, const usize committedBytes, const EditTextMode mode){
     return UiEditCaretAdoptBuiltLayout(self, layoutText, sourceText, committedBytes, mode, TextDirection::LeftToRight);
 }
 
-b8 UiEditCaretAdoptBuiltLayout(mut EditCaretFixture self, in StringView layoutText, in StringView sourceText, in usize committedBytes, in EditTextMode mode, in TextDirection direction){
+b8 UiEditCaretAdoptBuiltLayout(mut EditCaretFixture self, const StringView layoutText, const StringView sourceText, const usize committedBytes, const EditTextMode mode, const TextDirection direction){
     auto candidate = self.layout(layoutText, direction);
     EXPECT_TRUE(candidate.has_value());
     return candidate.has_value() && self.m_geometry.adoptLayout(candidate.value(), sourceText, self.m_mapping, committedBytes, mode, Span<usize>());
@@ -167,7 +167,7 @@ b8 UiEditCaretAdoptNonfinitePlacement(mut EditCaretFixture self){
     return self.identityMapping("ab") && self.m_geometry.adoptLayout(malformed, "ab", self.m_mapping, 2u, EditTextMode::SingleLine, Span<usize>());
 }
 
-b8 UiEditCaretAdoptMutatedLineRecord(mut EditCaretFixture self, in u32 mutation){
+b8 UiEditCaretAdoptMutatedLineRecord(mut EditCaretFixture self, const u32 mutation){
     auto layout = self.layout("a\nb");
     EXPECT_TRUE(layout.has_value());
     if(!layout.has_value())
@@ -178,21 +178,21 @@ b8 UiEditCaretAdoptMutatedLineRecord(mut EditCaretFixture self, in u32 mutation)
     return self.m_geometry.adoptLayout(malformed, "a\nb", self.m_mapping, 3u, EditTextMode::Multiline, Span<usize>());
 }
 
-EditBoxRange MakeUiEditCaretRange(in usize begin, in usize end){
+EditBoxRange MakeUiEditCaretRange(const usize begin, const usize end){
     EditBoxRange range = EditBoxRange();
     range.begin = begin;
     range.end = end;
     return range;
 }
 
-EditCaretMapping MakeUiEditCaretMapping(in usize committedByte, in usize displayByte){
+EditCaretMapping MakeUiEditCaretMapping(const usize committedByte, const usize displayByte){
     EditCaretMapping mapping = EditCaretMapping();
     mapping.committedByte = committedByte;
     mapping.displayByte = displayByte;
     return mapping;
 }
 
-HitTarget MakeUiControlInputHost(in u64 id, in f32 x){
+HitTarget MakeUiControlInputHost(const u64 id, const f32 x){
     HitTarget target = HitTarget();
     target.id.value = id;
     target.declarationGeneration = 7u;
@@ -673,15 +673,15 @@ void VerifyEditBoxLayoutTests_EmptyTextKeepsOneCaretAndCanPaintWithoutAFontOrEdi
     flags.caretVisible = false;
     const EditBoxStyle style = EditBoxStyle();
     self.beginSkinPaint(paint, skin, 1u);
-    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<in TextLayout>()));
+    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<const TextLayout>()));
     EXPECT_EQ(paint.freeze().vertices().size(), 4u);
     flags.caretVisible = true;
     self.beginSkinPaint(paint, skin, 2u);
-    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<in TextLayout>()));
+    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<const TextLayout>()));
     EXPECT_EQ(paint.freeze().vertices().size(), 8u);
     flags.readOnly = true;
     self.beginSkinPaint(paint, skin, 3u);
-    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<in TextLayout>()));
+    ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<const TextLayout>()));
     EXPECT_EQ(paint.freeze().vertices().size(), 4u);
 }
 
@@ -701,12 +701,12 @@ void VerifyEditBoxLayoutTests_EmptySelectionRejectsInvalidCaretWidthsAndRestores
     widths[0u] = -1.0f;
     widths[1u] = bit_cast<f32>(0x7fc00000u);
     widths[2u] = bit_cast<f32>(0x7f800000u);
-    for(in f32 width : widths){
+    for(const f32 width : widths){
         EditBoxPlacement placement = self.m_placement;
         placement.caret.width = width;
         ++generation;
         self.beginSkinPaint(paint, skin, generation);
-        EXPECT_FALSE(self.m_view.paint(service, paint, skin, placement, style, flags, Optional<in TextLayout>()));
+        EXPECT_FALSE(self.m_view.paint(service, paint, skin, placement, style, flags, Optional<const TextLayout>()));
         EXPECT_FALSE(paint.popClip());
         EXPECT_EQ(paint.freeze().vertices().size(), 4u);
     }
@@ -720,7 +720,7 @@ void VerifyEditBoxLayoutTests_NegativeZeroScrollClampsToPositiveZero(mut EditBox
     Array<b8, 2u> revealChoices = Array<b8, 2u>();
     revealChoices[0u] = false;
     revealChoices[1u] = true;
-    for(in b8 revealCaret : revealChoices){
+    for(const b8 revealCaret : revealChoices){
         const Expected<EditBoxPlacement> placement = self.m_view.arrange(
             Rect(10.0f, 20.0f, 26.0f, 20.0f),
             Insets(),
@@ -987,7 +987,7 @@ void VerifyEditCaretFixture_InvalidDirectionAndMalformedClusterCoverageCannotRep
     faults[1u] = UiFixtureShaperFault::TrailingGap;
     faults[2u] = UiFixtureShaperFault::Overlap;
     faults[3u] = UiFixtureShaperFault::InconsistentGlyphEnd;
-    for(in UiFixtureShaperFault fault : faults){
+    for(const UiFixtureShaperFault fault : faults){
         const ScopedTestTrace trace = ScopedTestTrace(cast<u32>(fault));
         self.m_shaper.fault = fault;
         EXPECT_FALSE(UiEditCaretAdoptBuiltLayout(self, text, text, 3u, EditTextMode::SingleLine));
@@ -1049,7 +1049,7 @@ void VerifyEditCaretFixture_InvalidCoordinatesAndCaretOffsetsRejectQueries(mut E
     Array<Point, 2u> invalid = Array<Point, 2u>();
     invalid[0u] = Point(bit_cast<f32>(0x7fc00000u), 0.0f);
     invalid[1u] = Point(0.0f, bit_cast<f32>(0x7f800000u));
-    for(in Point point : invalid)
+    for(const Point point : invalid)
         EXPECT_FALSE(self.m_geometry.hitTest(point).has_value());
     EXPECT_FALSE(self.m_geometry.verticalTarget(2u, true, 10.0f).has_value());
     EXPECT_FALSE(self.m_geometry.verticalTarget(0u, true, bit_cast<f32>(0x7fc00000u)).has_value());
@@ -1075,7 +1075,7 @@ void VerifyEditCaretRangeFixture_InvalidRangeEndpointsAndLineIndicesRejectQuerie
     invalid[1u] = MakeUiEditCaretRange(0u, 6u);
     invalid[2u] = MakeUiEditCaretRange(2u, 3u);
     invalid[3u] = MakeUiEditCaretRange(1u, 2u);
-    for(in EditBoxRange range : invalid)
+    for(const EditBoxRange range : invalid)
         EXPECT_FALSE(self.m_geometry.rangeOnLine(range, 0u, 1.0f).has_value());
     EXPECT_FALSE(self.m_geometry.rangeOnLine(MakeUiEditCaretRange(0u, 1u), 2u, 1.0f).has_value());
 }
@@ -1087,7 +1087,7 @@ void VerifyEditCaretRangeFixture_InvalidBreakCapsRejectEvenCollapsedRanges(mut E
     invalid[1u] = bit_cast<f32>(0x7fc00000u);
     invalid[2u] = bit_cast<f32>(0x7f800000u);
     invalid[3u] = -bit_cast<f32>(0x7f800000u);
-    for(in f32 cap : invalid){
+    for(const f32 cap : invalid){
         EXPECT_FALSE(self.m_geometry.rangeOnLine(MakeUiEditCaretRange(0u, 3u), 0u, cap).has_value());
         EXPECT_FALSE(self.m_geometry.rangeOnLine(MakeUiEditCaretRange(1u, 1u), 0u, cap).has_value());
     }

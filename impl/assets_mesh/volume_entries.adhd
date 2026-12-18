@@ -13,11 +13,11 @@
 
 register_asset SkinningSubsystem using SubsystemCookRegistration<SkinningSubsystem>;
 
-Expected<Skin> CookSkinVolumeEntry(in SkinCookEntry entry){
+Expected<Skin> CookSkinVolumeEntry(const SkinCookEntry entry){
     return BuildSkinAsset(entry);
 }
 
-b8 ExtractSkinDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSkinDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<AssetRef<Mesh>> meshRef = ReadMetadataAssetRefField<Mesh>(context.nwbFilePath, context.asset, s_SkinMetaDiagnosticPrefix, s_SkinMetaMeshField, true);
     if(!meshRef.has_value())
         return false;

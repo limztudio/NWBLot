@@ -10,7 +10,7 @@ const f32 s_ShaderUiSdfPixelWidthMin = 0.001f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbUiSdfChannel(in VectorSingle sampled, in u32 channel){
+f32 NwbUiSdfChannel(const VectorSingle sampled, const u32 channel){
     if(channel == 0u)
         return sampled.x;
     if(channel == 1u)
@@ -20,11 +20,11 @@ f32 NwbUiSdfChannel(in VectorSingle sampled, in u32 channel){
     return sampled.w;
 }
 
-f32 NwbUiSdfDistance(in f32 encoded, in u32 spreadPixels){
+f32 NwbUiSdfDistance(const f32 encoded, const u32 spreadPixels){
     return (encoded * s_ShaderUiSdfByteMax - s_ShaderUiSdfZeroLevel) * cast<f32>(spreadPixels) / s_ShaderUiSdfZeroLevel;
 }
 
-f32 NwbUiSdfCoverage(in f32 distance, in f32 pixelWidth){
+f32 NwbUiSdfCoverage(const f32 distance, const f32 pixelWidth){
     return Saturate(0.5f + distance / Max(pixelWidth, s_ShaderUiSdfPixelWidthMin));
 }
 

@@ -4,7 +4,7 @@
 
 [cpp_name("::NWB::Core::Telemetry::TextLogCaptureLogger")]
 extern class TextLogCaptureLogger{
-    void enqueue(in auto message, in LogType type);
+    void enqueue(const auto message, const LogType type);
     u64 droppedTextLogCount(...)const;
     u64 frameIndex(...)const;
     void setFrameIndex(...);

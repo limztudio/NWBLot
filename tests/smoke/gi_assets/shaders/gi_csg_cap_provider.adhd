@@ -19,7 +19,7 @@ const f16x4 s_SmokeGiCsgCapColor = f16x4(0.02h, 1.0h, 0.02h, 0.0h);
 
 
 class NwbSmokeGiCsgCapSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         const b8 cap = Abs(inputs.worldPosition.z - s_SmokeGiCsgCapPlaneZ) < s_SmokeGiCsgCapPlaneZTolerance && inputs.normal.z < s_SmokeGiCsgCapNormalZThreshold;
         VectorHalf albedo = VectorHalf(0.0h);
         if(cap)

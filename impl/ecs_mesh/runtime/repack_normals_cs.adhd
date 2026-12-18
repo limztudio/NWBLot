@@ -14,12 +14,12 @@
 class RuntimeMeshRepackNormalsPipeline{
     [numthreads(s_RuntimeMeshRepackGroupSizeX)]
     public void compute(
-        in GpuBuffer<MeshletDesc> meshletDesc,
-        in GpuRawBuffer attributeRefDeltas,
-        in GpuBuffer<u32> localVertexRefs,
-        in GpuRawBuffer primitiveIndices,
-        in GpuBuffer<u32x2u> normals,
-        in u32 meshletCount,
+        const GpuBuffer<MeshletDesc> meshletDesc,
+        const GpuRawBuffer attributeRefDeltas,
+        const GpuBuffer<u32> localVertexRefs,
+        const GpuRawBuffer primitiveIndices,
+        const GpuBuffer<u32x2u> normals,
+        const u32 meshletCount,
         mut GpuBuffer<NwbRayTracePackedVertexAttrib> outAttributes
     ){
         const u32x3u groupThreadID = GpuLocalIndex3();

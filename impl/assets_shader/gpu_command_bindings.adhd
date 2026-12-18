@@ -53,8 +53,8 @@ extern class GpuResourceBinding{
 [cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceBindings")]
 extern class GpuResourceBindings<const usize N>{
     usize size(...)const;
-    in GpuResourceBinding operator[](in usize idx)const;
-    mut GpuResourceBinding operator[](in usize idx);
+    const GpuResourceBinding operator[](const usize idx)const;
+    mut GpuResourceBinding operator[](const usize idx);
 };
 
 
@@ -74,8 +74,8 @@ interface IGpuCommandListProvider{
 interface IGpuGraphCommandContext{
     mut GraphicsRuntime graphics();
     mut CommandList commandList();
-    void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle);
-    void setAccelStructHandles(in Span<GpuDescriptorHandle> accelStructHandles);
+    void setAccelStructHandle(const GpuDescriptorHandle accelStructHandle);
+    void setAccelStructHandles(const Span<GpuDescriptorHandle> accelStructHandles);
     void endRenderPass();
     b8 lastBindSucceeded()const;
 }
@@ -85,7 +85,7 @@ class GpuPassUpload<TaskT>{
     public StringView markerLabel;
     public TaskT upload;
 
-    public GpuPassUpload(in Name id, in StringView label, in TaskT task){
+    public GpuPassUpload(const Name id, const StringView label, const TaskT task){
         this.identity = id;
         this.markerLabel = label;
         this.upload = task;
@@ -98,21 +98,21 @@ type GpuPassTextureUpload = GpuPassUpload<GpuUploadTextureTaskDesc>;
 interface IGpuGraphPass{
     mut GpuTaskGraph graph();
     mut GraphicsRuntime graphics();
-    void addRequiredCapabilities(in GpuQueueCapability capabilities);
-    void addTaskDependency(in GpuTaskId dep);
-    void stageBufferUpload(in GpuPassBufferUpload upload);
-    void stageTextureUpload(in GpuPassTextureUpload upload);
+    void addRequiredCapabilities(const GpuQueueCapability capabilities);
+    void addTaskDependency(const GpuTaskId dep);
+    void stageBufferUpload(const GpuPassBufferUpload upload);
+    void stageTextureUpload(const GpuPassTextureUpload upload);
     void markResourcePreparationFailed();
-    void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn);
-    void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn);
-    void addDiscardedHook(in Func<96u, void()> fn);
+    void addBeforeLaunchCommandHook(const Func<64u, void(mut CommandList)> fn);
+    void addAcceptedHook(const Func<96u, void(const QueueSubmissionToken)> fn);
+    void addDiscardedHook(const Func<96u, void()> fn);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendUniqueAccelStructHandle(mut GpuBoundAccelStructList handles, in GpuDescriptorHandle handle){
+b8 AppendUniqueAccelStructHandle(mut GpuBoundAccelStructList handles, const GpuDescriptorHandle handle){
     if(!handle.valid() || handle.descriptorClass() != GpuDescriptorClass::AccelStruct)
         return false;
     for(usize i = 0u; i < handles.size(); ++i){
@@ -125,10 +125,10 @@ b8 AppendUniqueAccelStructHandle(mut GpuBoundAccelStructList handles, in GpuDesc
     return true;
 }
 
-b8 CollectBoundAccelStructHandles<const usize N>(in GpuResourceBindings<N> bindings, mut GpuBoundAccelStructList outHandles){
+b8 CollectBoundAccelStructHandles<const usize N>(const GpuResourceBindings<N> bindings, mut GpuBoundAccelStructList outHandles){
     outHandles.clear();
     for(usize i = 0u; i < N; ++i){
-        in GpuResourceBinding binding = bindings[i];
+        const GpuResourceBinding binding = bindings[i];
         if(binding.kind == GpuResourceKind::AccelStruct && binding.slot != s_BindlessInvalidSlot){
             const GpuDescriptorHandle handle = GpuDescriptorHandleMake(GpuDescriptorClass::AccelStruct, binding.slot);
             if(!AppendUniqueAccelStructHandle(outHandles, handle)){
@@ -141,8 +141,8 @@ b8 CollectBoundAccelStructHandles<const usize N>(in GpuResourceBindings<N> bindi
 }
 
 b8 MergeUniqueAccelStructHandles(
-    in GpuBoundAccelStructList primary,
-    in GpuBoundAccelStructList secondary,
+    const GpuBoundAccelStructList primary,
+    const GpuBoundAccelStructList secondary,
     mut GpuBoundAccelStructList outMerged
 ){
     outMerged.clear();
@@ -161,7 +161,7 @@ b8 MergeUniqueAccelStructHandles(
     return true;
 }
 
-b8 AccelStructHandleListsEqual(in GpuBoundAccelStructList lhs, in GpuBoundAccelStructList rhs){
+b8 AccelStructHandleListsEqual(const GpuBoundAccelStructList lhs, const GpuBoundAccelStructList rhs){
     if(lhs.size() != rhs.size())
         return false;
     for(usize i = 0u; i < lhs.size(); ++i){
@@ -182,11 +182,11 @@ class ResolvedIndirectBuffer{
     public u64 byteSize = 0u;
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in ResolvedIndirectBuffer resolved){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, const ResolvedIndirectBuffer resolved){
     return resolved;
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in BufferHandle buffer){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, const BufferHandle buffer){
     ResolvedIndirectBuffer resolved;
     resolved.buffer = buffer;
     if(resolved.buffer.valid()){
@@ -197,7 +197,7 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in Buff
     return resolved;
 }
 
-ResolvedIndirectBuffer ResolveWholeSlotIndirectBuffer(mut Device device, in u32 slot){
+ResolvedIndirectBuffer ResolveWholeSlotIndirectBuffer(mut Device device, const u32 slot){
     ResolvedIndirectBuffer resolved;
     BufferRange slotRange;
     if(!device.getDescriptorHeap().resolveBufferSlot(slot, resolved.buffer, slotRange) || !resolved.buffer.valid()){
@@ -215,11 +215,11 @@ ResolvedIndirectBuffer ResolveWholeSlotIndirectBuffer(mut Device device, in u32 
     return resolved;
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in GpuBuffer<T> buffer){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, const GpuBuffer<T> buffer){
     return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in GpuSpan<T> span){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, const GpuSpan<T> span){
     ResolvedIndirectBuffer resolved;
     BufferRange rawSlotRange;
     if(!device.getDescriptorHeap().resolveBufferSlot(span.slot, resolved.buffer, rawSlotRange) || !resolved.buffer.valid()){
@@ -244,15 +244,15 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in G
     return resolved;
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in GpuRawBuffer buffer){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, const GpuRawBuffer buffer){
     return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in GpuRWRawBuffer buffer){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, const GpuRWRawBuffer buffer){
     return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
 }
 
-ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in Ptr<T> ptr){
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, const Ptr<T> ptr){
     ResolvedIndirectBuffer resolved;
     u64 offsetBytes = 0u;
     if(!ptr.valid() || ptr.raw() % cast<u64>(align_of<T>()) != 0ull)
@@ -275,7 +275,7 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in P
     return resolved;
 }
 
-b8 ComputeIndirectEffectiveOffset<CommandT>(in ResolvedIndirectBuffer indirect, in u32 relativeByteOffset, in u32 commandCount, out u32 outEffectiveOffset){
+b8 ComputeIndirectEffectiveOffset<CommandT>(const ResolvedIndirectBuffer indirect, const u32 relativeByteOffset, const u32 commandCount, out u32 outEffectiveOffset){
     outEffectiveOffset = 0u;
     if(!indirect.buffer.valid())
         return false;
@@ -296,7 +296,7 @@ b8 ComputeIndirectEffectiveOffset<CommandT>(in ResolvedIndirectBuffer indirect, 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PushDecimalDigit(mut String dst, in usize digit){
+void PushDecimalDigit(mut String dst, const usize digit){
     switch(digit){
     case 0u: dst.push_back('0'); break;
     case 1u: dst.push_back('1'); break;
@@ -315,7 +315,7 @@ void PushDecimalDigit(mut String dst, in usize digit){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendDecimalU64(mut String out, in u64 inputValue){
+void AppendDecimalU64(mut String out, const u64 inputValue){
     out.push_back('_');
     String rev;
     u64 value = inputValue;
@@ -332,7 +332,7 @@ void AppendDecimalU64(mut String out, in u64 inputValue){
         out.push_back(rev[ri - 1u]);
 }
 
-Name FormatIndexedIdentityName(in StringView prefix, in usize index){
+Name FormatIndexedIdentityName(const StringView prefix, const usize index){
     String out(prefix);
     AppendDecimalU64(out, cast<u64>(index));
     const Expected<Optional<Name>, NameTextError> parsed = ToName(StringView(out));
@@ -341,7 +341,7 @@ Name FormatIndexedIdentityName(in StringView prefix, in usize index){
     return s_NameNone;
 }
 
-Name FormatDualUploadIdentityName(in StringView prefix, in usize resourceId, in u64 revision, in u64 sequence){
+Name FormatDualUploadIdentityName(const StringView prefix, const usize resourceId, const u64 revision, const u64 sequence){
     String out(prefix);
     AppendDecimalU64(out, cast<u64>(resourceId));
     AppendDecimalU64(out, revision);
@@ -352,7 +352,7 @@ Name FormatDualUploadIdentityName(in StringView prefix, in usize resourceId, in 
     return s_NameNone;
 }
 
-Name FormatCpuTaskDependencyIdentityName(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
+Name FormatCpuTaskDependencyIdentityName(const CpuTaskHandle cpuTask, const GpuCpuDependencyStage stage){
     String out("gpu_cpu_dep");
     AppendDecimalU64(out, cpuTask.domainIdentity);
     AppendDecimalU64(out, cast<u64>(cpuTask.index));

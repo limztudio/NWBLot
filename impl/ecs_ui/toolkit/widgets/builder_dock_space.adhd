@@ -17,7 +17,7 @@ const f32 s_DockCloseThickness = 1.5f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ComputeDockSplitRatioFromGesture(in PointerGesture gesture, in DockSplitDirection dir){
+f32 ComputeDockSplitRatioFromGesture(const PointerGesture gesture, const DockSplitDirection dir){
     if(!IsValidUiRect(gesture.referenceRectangle) || !(gesture.referenceRectangle.width > 0.0f) || !(gesture.referenceRectangle.height > 0.0f))
         return 0.5f;
     if(dir == DockSplitDirection::Horizontal)
@@ -25,7 +25,7 @@ f32 ComputeDockSplitRatioFromGesture(in PointerGesture gesture, in DockSplitDire
     return (gesture.position.y - gesture.referenceRectangle.y) / gesture.referenceRectangle.height;
 }
 
-f32 ComputeDockTabWidth(in DockNode node, in u64 panelKey, in Vector<DockPanelTitleEntry> titles, in HashMap<u64, usize> titleIndex, in DockSpaceStyle style, in b8 allowClose){
+f32 ComputeDockTabWidth(const DockNode node, const u64 panelKey, const Vector<DockPanelTitleEntry> titles, const HashMap<u64, usize> titleIndex, const DockSpaceStyle style, const b8 allowClose){
     f32 textW = 48.0f;
     const auto found = titleIndex.find(panelKey);
     if(found != titleIndex.end()){
@@ -42,7 +42,7 @@ f32 ComputeDockTabWidth(in DockNode node, in u64 panelKey, in Vector<DockPanelTi
     return Min(desired, maxPerTab);
 }
 
-b8 FindDockTitleLayout(in u64 panelKey, in Vector<DockPanelTitleEntry> titles, in HashMap<u64, usize> titleIndex, mut SharedTextLayout outLayout, mut Rect outBounds){
+b8 FindDockTitleLayout(const u64 panelKey, const Vector<DockPanelTitleEntry> titles, const HashMap<u64, usize> titleIndex, mut SharedTextLayout outLayout, mut Rect outBounds){
     const auto found = titleIndex.find(panelKey);
     if(found != titleIndex.end()){
         const usize idx = found.value();
@@ -55,7 +55,7 @@ b8 FindDockTitleLayout(in u64 panelKey, in Vector<DockPanelTitleEntry> titles, i
     return false;
 }
 
-b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options, mut DockSpaceState state){
+b8 Builder::beginDockSpace(const StringView stableKey, const DockSpaceOptions options, mut DockSpaceState state){
     if(
         this.itemDeclarationBlocked()
         || !this.m_skin.has_value()
@@ -110,7 +110,7 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
         if(options.allowSplitResize && state.m_nodes.size() > 1u){
             state.m_branchIdsScratch.clear();
             state.m_branchDirsScratch.clear();
-            for(in DockNode n : state.m_nodes){
+            for(const DockNode n : state.m_nodes){
                 if(!n.isLeaf()){
                     state.m_branchIdsScratch.push_back(n.id);
                     state.m_branchDirsScratch.push_back(n.splitDirection);
@@ -134,7 +134,7 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
             const auto action = this.m_context.takeControlAction(widget.value(), true, token);
             if(!action.has_value())
                 break;
-            in ControlAction act = action.value();
+            const ControlAction act = action.value();
             if(act.kind != ControlActionKind::Activate || act.value == 0u)
                 continue;
             const Expected<WidgetId> closePart = TryMakeWidgetPartId(closeRoot.value(), act.value);
@@ -152,10 +152,10 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
 
         if(options.allowDragDock){
             state.m_panelKeysScratch.clear();
-            for(in DockNode n : state.m_nodes){
+            for(const DockNode n : state.m_nodes){
                 if(!n.isLeaf())
                     continue;
-                for(in u64 pk : n.panelKeys)
+                for(const u64 pk : n.panelKeys)
                     state.m_panelKeysScratch.push_back(pk);
             }
             for(usize pki = 0u; pki < state.m_panelKeysScratch.size(); ++pki){
@@ -167,7 +167,7 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
                     const auto g = this.m_context.takePartPointerGesture(widget.value(), tabPart.value(), true);
                     if(!g.has_value())
                         break;
-                    in PointerGesture gesture = g.value();
+                    const PointerGesture gesture = g.value();
                     const VectorSingle d = VectorSingle(gesture.position.x, gesture.position.y, 0.0f, 0.0f) - VectorSingle(gesture.origin.x, gesture.origin.y, 0.0f, 0.0f);
                     const b8 exceeded = LengthSq(d.xy) >= (s_DockDefaultDragThreshold * s_DockDefaultDragThreshold);
                     const b8 wasDragging = state.m_dragActive && state.m_draggingPanelKey == pk;
@@ -260,7 +260,7 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
     return true;
 }
 
-b8 Builder::beginDockedPanel(in StringView stableKey, in u64 panelKey, in StringView title){
+b8 Builder::beginDockedPanel(const StringView stableKey, const u64 panelKey, const StringView title){
     if(
         this.declarationBlocked()
         || panelKey == 0u
@@ -375,14 +375,14 @@ b8 Builder::endDockSpace(){
     return this.m_context.popScope();
 }
 
-b8 Builder::paintDockSpace(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintDockSpace(const BuilderItem item, const LayoutBox box){
     if(item.dockSpace >= this.m_scope.value().m_dockSpaces.size())
         return false;
-    in BuilderDockSpaceFrame frame = this.m_scope.value().m_dockSpaces[item.dockSpace];
+    const BuilderDockSpaceFrame frame = this.m_scope.value().m_dockSpaces[item.dockSpace];
     if(!frame.state.has_value())
         return false;
     mut DockSpaceState state = frame.state.value();
-    in DockSpaceStyle style = frame.style;
+    const DockSpaceStyle style = frame.style;
     const Rect clip = this.visibleClip(box.clip);
     const Rect dockRect = box.rectangle;
     state.arrange(dockRect, style);
@@ -394,7 +394,7 @@ b8 Builder::paintDockSpace(in BuilderItem item, in LayoutBox box){
         return false;
 
     HitTargetFactory targets;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const HitTarget host = targets.makeFocusableHostHitTarget(dockRect, clip, item.enabled, false, frame.token);
     if(!this.m_context.addTarget(frame.widget, host))
         return false;
@@ -413,7 +413,7 @@ b8 Builder::paintDockSpace(in BuilderItem item, in LayoutBox box){
     this.m_paint.strokeRect(dockRect, s_DockBorderThickness, style.borderColor);
 
     b8 paintOk = true;
-    for(in DockNode node : state.m_nodes){
+    for(const DockNode node : state.m_nodes){
         if(!node.isLeaf()){
             if(node.splitterRect.width > 0.0f && node.splitterRect.height > 0.0f){
                 const Expected<WidgetId> splitId = TryMakeWidgetPartId(splitRoot.value(), cast<u64>(node.id));
@@ -445,7 +445,7 @@ b8 Builder::paintDockSpace(in BuilderItem item, in LayoutBox box){
             this.m_paint.pushClip(IntersectUiRectsBounds(node.tabBarRect, clip));
             this.m_paint.fillRect(node.tabBarRect, style.tabBarBgColor);
             f32 curX = node.tabBarRect.x;
-            for(in u64 pk : node.panelKeys){
+            for(const u64 pk : node.panelKeys){
                 const f32 tabW = ComputeDockTabWidth(node, pk, frame.panelTitles, frame.panelTitleIndex, style, frame.options.allowTabClose);
                 const Rect tabRect(curX, node.tabBarRect.y, tabW, node.tabBarRect.height);
                 curX += tabW;
@@ -558,10 +558,10 @@ b8 Builder::paintDockSpace(in BuilderItem item, in LayoutBox box){
 }
 
 b8 Builder::paintDockSpaceOverlays(){
-    for(in BuilderDockSpaceFrame frame : this.m_scope.value().m_dockSpaces){
+    for(const BuilderDockSpaceFrame frame : this.m_scope.value().m_dockSpaces){
         if(!frame.state.has_value() || !this.popupStateTokenMatches(frame.state.value().revision(), frame.revision))
             return false;
-        in DockSpaceState state = frame.state.value();
+        const DockSpaceState state = frame.state.value();
         if(!state.m_dragActive || state.m_hoverTargetNodeId == 0u || state.m_hoverDropZone == DockDropZone::None)
             continue;
         const Rect preview = state.computeDropPreviewRect(state.m_hoverTargetNodeId, state.m_hoverDropZone);

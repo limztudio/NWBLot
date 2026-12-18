@@ -6,10 +6,10 @@
 extern class ReservedAssetRefParser;
 
 [cpp_name("::NWB::Core::Assets::ReservedAssetRefParser::ParseText")]
-extern Expected<AssetRef<T>> ParseReservedAssetRefText<T>(in Path file, in StringView prefix, in StringView field, in StringView text);
+extern Expected<AssetRef<T>> ParseReservedAssetRefText<T>(const Path file, const StringView prefix, const StringView field, const StringView text);
 
 [cpp_name("::NWB::Core::Assets::ReservedAssetRefParser::ParseValue")]
-extern Expected<AssetRef<T>> ParseReservedAssetRefValue<T>(in Path file, in StringView prefix, in StringView field, in MetascriptValue value, in StringView nonStringError);
+extern Expected<AssetRef<T>> ParseReservedAssetRefValue<T>(const Path file, const StringView prefix, const StringView field, const MetascriptValue value, const StringView nonStringError);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -21,28 +21,28 @@ class RefractionRenderer : NoCopy{
     }
 
     private b8 diagnosticsEnabled()const{ return CanEnableDebugRuntime() && this.m_diagnosticsEnabled; }
-    public void setRefractionDiagnosticsEnabled(in b8 enabled){ this.m_diagnosticsEnabled = CanEnableDebugRuntime() && enabled; }
+    public void setRefractionDiagnosticsEnabled(const b8 enabled){ this.m_diagnosticsEnabled = CanEnableDebugRuntime() && enabled; }
     public void pollRefractionStatistics(){ this.m_statistics.pollCompleted(); }
     public Expected<RefractionStatistics> tryGetLatestRefractionStatistics()const{ return this.m_statistics.latestStatistics(); }
     public void invalidateResources(){ this.m_statistics.invalidateResources(); }
     public b8 prepareRefractionResources();
-    public RayTracingRefractionGraphResources snapshotRefractionGraphResources(in u32 width, in u32 height, in u32 frameIndex)const;
-    public b8 recordRefractionTileClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolve(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveFastTirCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveAnalyticCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
-    public b8 recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
+    public RayTracingRefractionGraphResources snapshotRefractionGraphResources(const u32 width, const u32 height, const u32 frameIndex)const;
+    public b8 recordRefractionTileClassification(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolve(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveFastTirCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveAnalyticCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRecordRefractionPass(in b8 resourcesValid, in b8 bindlessValid, in u32 width, in u32 height){
+b8 CanRecordRefractionPass(const b8 resourcesValid, const b8 bindlessValid, const u32 width, const u32 height){
     return resourcesValid && bindlessValid && width != 0u && height != 0u;
 }
 

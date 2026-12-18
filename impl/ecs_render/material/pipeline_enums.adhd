@@ -63,7 +63,7 @@ class MaterialPipelineCsgBindingUse{
 }
 
 class GeneratedGeometryOutputLayout{
-    public b8 matches(in u32 indexByteOffset, in b8 indexed)const{
+    public b8 matches(const u32 indexByteOffset, const b8 indexed)const{
         return this.indexByteOffset == indexByteOffset && this.indexed == indexed;
     }
 
@@ -73,17 +73,17 @@ class GeneratedGeometryOutputLayout{
 
 class GeneratedGeometryEquivalenceKey{
     public b8 matches(
-        in Name drawMeshKey,
-        in Name drawMaterial,
-        in MaterialPipelinePass drawPass,
-        in MaterialPipelineCsgMode drawCsgMode,
-        in u32 drawInstanceIndex,
-        in u32 drawMaterialConstantByteOffset,
-        in u32 drawShadingModelId,
-        in b8 outputHeapValid,
-        in u32 drawOutputHeapSlot,
-        in u32 drawEmulationIndexByteOffset,
-        in b8 drawIndexedGeometryOutput
+        const Name drawMeshKey,
+        const Name drawMaterial,
+        const MaterialPipelinePass drawPass,
+        const MaterialPipelineCsgMode drawCsgMode,
+        const u32 drawInstanceIndex,
+        const u32 drawMaterialConstantByteOffset,
+        const u32 drawShadingModelId,
+        const b8 outputHeapValid,
+        const u32 drawOutputHeapSlot,
+        const u32 drawEmulationIndexByteOffset,
+        const b8 drawIndexedGeometryOutput
     )const{
         return
             drawMeshKey == this.meshKey
@@ -115,7 +115,7 @@ class GeneratedGeometryEquivalenceKey{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GeneratedGeometryOutputLayout MakeGeneratedGeometryOutputLayout(in u32 offset, in b8 indexed){
+GeneratedGeometryOutputLayout MakeGeneratedGeometryOutputLayout(const u32 offset, const b8 indexed){
     GeneratedGeometryOutputLayout layout;
     layout.indexByteOffset = offset;
     layout.indexed = indexed;
@@ -123,16 +123,16 @@ GeneratedGeometryOutputLayout MakeGeneratedGeometryOutputLayout(in u32 offset, i
 }
 
 GeneratedGeometryEquivalenceKey MakeGeneratedGeometryEquivalenceKey(
-    in Name meshKey,
-    in Name material,
-    in MaterialPipelinePass pass,
-    in u32 instanceIndex,
-    in u32 materialConstantByteOffset,
-    in u32 shadingModelId,
-    in b8 outputHeapValid,
-    in u32 outputHeapSlot,
-    in u32 emulationIndexByteOffset,
-    in b8 indexedGeometryOutput
+    const Name meshKey,
+    const Name material,
+    const MaterialPipelinePass pass,
+    const u32 instanceIndex,
+    const u32 materialConstantByteOffset,
+    const u32 shadingModelId,
+    const b8 outputHeapValid,
+    const u32 outputHeapSlot,
+    const u32 emulationIndexByteOffset,
+    const b8 indexedGeometryOutput
 ){
     GeneratedGeometryEquivalenceKey key;
     key.meshKey = meshKey;

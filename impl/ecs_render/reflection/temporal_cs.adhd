@@ -13,15 +13,15 @@ class ReflectionTemporalPipeline{
     [numthreads(s_ShaderReflectionTemporalGroupSize, s_ShaderReflectionTemporalGroupSize)]
     public void compute(
         mut GpuRWTexture2D<f32x4> currentRadiance,
-        in GpuTexture2D<f32x4> previousRadiance,
-        in GpuTexture2D<f32x4> opaqueSpecular,
-        in u32 width,
-        in u32 height,
-        in u32 previousSampleCount,
-        in u32 maxSampleCount,
-        in u32 historyValid,
-        in u32 sampleIndex,
-        in u32 samplingSeed
+        const GpuTexture2D<f32x4> previousRadiance,
+        const GpuTexture2D<f32x4> opaqueSpecular,
+        const u32 width,
+        const u32 height,
+        const u32 previousSampleCount,
+        const u32 maxSampleCount,
+        const u32 historyValid,
+        const u32 sampleIndex,
+        const u32 samplingSeed
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);

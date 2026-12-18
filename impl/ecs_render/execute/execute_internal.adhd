@@ -11,15 +11,15 @@
 
 
 class GraphicsPrefixTimingResolver : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public GraphicsPrefixTimingResolver(in RendererFramePipeline pipeline){
+    public GraphicsPrefixTimingResolver(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
     public void resolve(
-        in GpuCompiledGraphReadView compiledPlan,
-        in Span<GraphicsPrefixTimingTicket> ownedTickets,
+        const GpuCompiledGraphReadView compiledPlan,
+        const Span<GraphicsPrefixTimingTicket> ownedTickets,
         mut Span<GraphicsPrefixTimingTicket> timingTickets,
         mut Span<GpuTaskId> timingTasks,
         mut b8 asyncSpansOnePacket,
@@ -50,37 +50,37 @@ class SurfelCausticsMergeValidationResult{
 }
 
 class OpaqueEmulationMergeValidator : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public OpaqueEmulationMergeValidator(in RendererFramePipeline pipeline){
+    public OpaqueEmulationMergeValidator(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
-    private b8 sharedPhasesMerge(in GpuCompiledGraphReadView compiledPlan, in Optional<GpuPhysicalQueueInfo> opaqueSharedComputeEmulationQueue)const;
+    private b8 sharedPhasesMerge(const GpuCompiledGraphReadView compiledPlan, const Optional<GpuPhysicalQueueInfo> opaqueSharedComputeEmulationQueue)const;
 
-    private b8 intervalSampleMerges(in GpuCompiledGraphReadView compiledPlan, in Optional<GpuPhysicalQueueInfo> opaqueCsgIntervalSampleComputeEmulationQueue)const;
+    private b8 intervalSampleMerges(const GpuCompiledGraphReadView compiledPlan, const Optional<GpuPhysicalQueueInfo> opaqueCsgIntervalSampleComputeEmulationQueue)const;
 
     public void validate(
-        in GpuCompiledGraphReadView compiledPlan,
-        in Span<GpuTaskId> timingTasks,
-        in b8 timingBindingsValid,
-        in b8 hasOpaqueCsgFrameWork,
+        const GpuCompiledGraphReadView compiledPlan,
+        const Span<GpuTaskId> timingTasks,
+        const b8 timingBindingsValid,
+        const b8 hasOpaqueCsgFrameWork,
         mut OpaqueEmulationMergeValidationResult outResult
     )const;
 }
 
 class SurfelCausticsMergeValidator : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public SurfelCausticsMergeValidator(in RendererFramePipeline pipeline){
+    public SurfelCausticsMergeValidator(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
     public void validate(
-        in GpuCompiledGraphReadView compiledPlan,
-        in GpuTaskId causticsTask,
-        in GpuTaskId terminalPresentationTask,
-        in b8 captureLaggedLightingHistory,
+        const GpuCompiledGraphReadView compiledPlan,
+        const GpuTaskId causticsTask,
+        const GpuTaskId terminalPresentationTask,
+        const b8 captureLaggedLightingHistory,
         mut SurfelCausticsMergeValidationResult outResult
     )const;
 }

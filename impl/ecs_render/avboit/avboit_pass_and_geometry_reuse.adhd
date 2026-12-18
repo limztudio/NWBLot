@@ -25,34 +25,34 @@ const u32 s_AvboitIntegrateGroupSizeX = 64u;
 
 class AvboitReuseDrawScalarComparisonPolicy{
     public b8 matchesScalarDrawFields(
-        in Name leftMeshKey,
-        in Name rightMeshKey,
-        in u32 leftInstanceIndex,
-        in u32 rightInstanceIndex,
-        in Name leftMaterial,
-        in Name rightMaterial,
-        in b8 leftTwoSided,
-        in b8 rightTwoSided,
-        in u32 leftMaterialConstantOffset,
-        in u32 rightMaterialConstantOffset,
-        in u32 leftShadingModelId,
-        in u32 rightShadingModelId,
-        in b8 leftConeCullScaleSafe,
-        in b8 rightConeCullScaleSafe,
-        in u32 leftMeshletCount,
-        in u32 rightMeshletCount,
-        in u32 leftPrimitiveIndexCount,
-        in u32 rightPrimitiveIndexCount,
-        in b8 leftRuntimeMesh,
-        in b8 rightRuntimeMesh,
-        in b8 leftDynamicBoundsFresh,
-        in b8 rightDynamicBoundsFresh,
-        in b8 leftDynamicConesFresh,
-        in b8 rightDynamicConesFresh,
-        in usize leftEmulationIndexByteOffset,
-        in usize rightEmulationIndexByteOffset,
-        in b8 leftIndexedOutput,
-        in b8 rightIndexedOutput
+        const Name leftMeshKey,
+        const Name rightMeshKey,
+        const u32 leftInstanceIndex,
+        const u32 rightInstanceIndex,
+        const Name leftMaterial,
+        const Name rightMaterial,
+        const b8 leftTwoSided,
+        const b8 rightTwoSided,
+        const u32 leftMaterialConstantOffset,
+        const u32 rightMaterialConstantOffset,
+        const u32 leftShadingModelId,
+        const u32 rightShadingModelId,
+        const b8 leftConeCullScaleSafe,
+        const b8 rightConeCullScaleSafe,
+        const u32 leftMeshletCount,
+        const u32 rightMeshletCount,
+        const u32 leftPrimitiveIndexCount,
+        const u32 rightPrimitiveIndexCount,
+        const b8 leftRuntimeMesh,
+        const b8 rightRuntimeMesh,
+        const b8 leftDynamicBoundsFresh,
+        const b8 rightDynamicBoundsFresh,
+        const b8 leftDynamicConesFresh,
+        const b8 rightDynamicConesFresh,
+        const usize leftEmulationIndexByteOffset,
+        const usize rightEmulationIndexByteOffset,
+        const b8 leftIndexedOutput,
+        const b8 rightIndexedOutput
     )const{
         return leftMeshKey == rightMeshKey
             && leftInstanceIndex == rightInstanceIndex
@@ -75,19 +75,19 @@ class AvboitReuseDrawScalarComparisonPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRenderAvboitTransparentCsgIntervals(in b8 hasFramebuffer, in b8 receiverDrawsEmpty, in b8 csgHasWork, in b8 csgResourcesReady, in b8 frameBindingsValid){
+b8 CanRenderAvboitTransparentCsgIntervals(const b8 hasFramebuffer, const b8 receiverDrawsEmpty, const b8 csgHasWork, const b8 csgResourcesReady, const b8 frameBindingsValid){
     return hasFramebuffer && !receiverDrawsEmpty && csgHasWork && csgResourcesReady && frameBindingsValid;
 }
 
 b8 IsEligibleAvboitReuseGroupHeader(
-    in b8 passUsesAvboit,
-    in b8 regularComputeDrawsEmpty,
-    in b8 regularMeshDrawsEmpty,
-    in b8 csgDrawsEmpty,
-    in b8 csgReceiverSurfaceEmpty,
-    in b8 frameBindingsValid,
-    in usize instanceBufferCapacity,
-    in usize instanceCount
+    const b8 passUsesAvboit,
+    const b8 regularComputeDrawsEmpty,
+    const b8 regularMeshDrawsEmpty,
+    const b8 csgDrawsEmpty,
+    const b8 csgReceiverSurfaceEmpty,
+    const b8 frameBindingsValid,
+    const usize instanceBufferCapacity,
+    const usize instanceCount
 ){
     return passUsesAvboit
         && !regularComputeDrawsEmpty
@@ -98,15 +98,15 @@ b8 IsEligibleAvboitReuseGroupHeader(
         && instanceBufferCapacity >= instanceCount;
 }
 
-b8 CanMatchAvboitReusableGeometry(in b8 captured, in b8 producerValid, in b8 eligibleGroup, in usize cachedDrawCount, in usize currentDrawCount){
+b8 CanMatchAvboitReusableGeometry(const b8 captured, const b8 producerValid, const b8 eligibleGroup, const usize cachedDrawCount, const usize currentDrawCount){
     return captured && producerValid && eligibleGroup && cachedDrawCount == currentDrawCount;
 }
 
-b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets){
-    return this.prepareAvboitPassResources(csgFrameState, Optional<in NwbMeshViewBuffer>(), targets);
+b8 RendererAvboitSystem::prepareAvboitPassResources(const CsgFrameState csgFrameState, mut DeferredFrameTargets targets){
+    return this.prepareAvboitPassResources(csgFrameState, Optional<const NwbMeshViewBuffer>(), targets);
 }
 
-b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState, mut DeferredFrameTargets targets){
+b8 RendererAvboitSystem::prepareAvboitPassResources(const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState, mut DeferredFrameTargets targets){
     this.m_kernelPipelineCache.beginFrame();
     mut AvboitFrameTargets avboitTargets = targets.avboit;
     if(!avboitTargets.valid())
@@ -125,12 +125,12 @@ b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameSta
 }
 
 void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
-    in MaterialPassDrawItemsView receiverSurfaceDrawItems,
-    in CsgFrameGpuDataView csgFrameData,
-    in CsgGraphResourceSnapshot csgResources,
-    in MeshFrameBindingSnapshot frameBindings,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
+    const MaterialPassDrawItemsView receiverSurfaceDrawItems,
+    const CsgFrameGpuDataView csgFrameData,
+    const CsgGraphResourceSnapshot csgResources,
+    const MeshFrameBindingSnapshot frameBindings,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
     mut Optional<GpuTimingMeasure> intervalTiming
@@ -186,7 +186,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
         return;
 }
 
-void RendererAvboitSystem::dispatchAvboitDepthWarp(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
+void RendererAvboitSystem::dispatchAvboitDepthWarp(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitDepthWarp, this.m_graphics.getDevice(), commandList, timingAttribution);
 
     timingRecorded = timing.valid();
@@ -195,7 +195,7 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(in GpuTimingSampleAttribution
     GpuDispatchGroups(ctx, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
 }
 
-void RendererAvboitSystem::dispatchAvboitIntegration(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
+void RendererAvboitSystem::dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
     const u32 groupCountX = DivideUpWrappingU32(targets.lowWidth * targets.lowHeight, s_AvboitIntegrateGroupSizeX);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitIntegration, this.m_graphics.getDevice(), commandList, timingAttribution);
 
@@ -206,18 +206,18 @@ void RendererAvboitSystem::dispatchAvboitIntegration(in GpuTimingSampleAttributi
 }
 
 void RendererAvboitSystem::renderAvboitMaterialPass(
-    in FramebufferHandle framebuffer,
-    in MaterialPipelinePass pass,
-    in MaterialPassDrawItemPartitionsView preparedDrawItems,
-    in CsgFrameGpuDataView preparedCsgFrameData,
-    in CsgGraphResourceSnapshot preparedCsgResources,
-    in MeshFrameBindingSnapshot preparedFrameBindings,
-    in usize preparedInstanceCount,
-    in usize preparedMaterialTypedByteCount,
-    in b8 computeEmulationOutputStatesGraphOwned,
-    in b8 csgComputeEmulationOutputStatesGraphOwned,
-    in b8 generatedGeometryReused,
-    in Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
+    const FramebufferHandle framebuffer,
+    const MaterialPipelinePass pass,
+    const MaterialPassDrawItemPartitionsView preparedDrawItems,
+    const CsgFrameGpuDataView preparedCsgFrameData,
+    const CsgGraphResourceSnapshot preparedCsgResources,
+    const MeshFrameBindingSnapshot preparedFrameBindings,
+    const usize preparedInstanceCount,
+    const usize preparedMaterialTypedByteCount,
+    const b8 computeEmulationOutputStatesGraphOwned,
+    const b8 csgComputeEmulationOutputStatesGraphOwned,
+    const b8 generatedGeometryReused,
+    const Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
     mut CommandList commandList,
     mut AvboitFrameTargets avboitTargets
 ){
@@ -242,9 +242,9 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
     commandList.endRenderPass();
 }
 
-b8 DrawInputsMatch(in MaterialPassDrawItem left, in MaterialPassDrawItem right){
-    in MaterialPassMeshResourceSnapshot leftMesh = left.mesh();
-    in MaterialPassMeshResourceSnapshot rightMesh = right.mesh();
+b8 DrawInputsMatch(const MaterialPassDrawItem left, const MaterialPassDrawItem right){
+    const MaterialPassMeshResourceSnapshot leftMesh = left.mesh();
+    const MaterialPassMeshResourceSnapshot rightMesh = right.mesh();
     if(
         !AvboitReuseDrawScalarComparisonPolicy().matchesScalarDrawFields(
             left.meshKey,
@@ -288,7 +288,7 @@ b8 DrawInputsMatch(in MaterialPassDrawItem left, in MaterialPassDrawItem right){
     return true;
 }
 
-b8 FrameBindingsMatch(in MeshFrameBindingSnapshot left, in MeshFrameBindingSnapshot right){
+b8 FrameBindingsMatch(const MeshFrameBindingSnapshot left, const MeshFrameBindingSnapshot right){
     return
         left.instanceBuffer == right.instanceBuffer && left.materialTypedBuffer == right.materialTypedBuffer
         && left.meshView.buffer == right.meshView.buffer && left.meshView.heapHandle.descriptor == right.meshView.heapHandle.descriptor
@@ -302,14 +302,14 @@ b8 FrameBindingsMatch(in MeshFrameBindingSnapshot left, in MeshFrameBindingSnaps
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EligibleAvboitReuseGroup(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot bindings, in MaterialPipelinePass pass){
+b8 EligibleAvboitReuseGroup(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot bindings, const MaterialPipelinePass pass){
     if(!IsEligibleAvboitReuseGroupHeader(MaterialPipelinePassUsesRendererAvboit(pass), draws.regular.computeDrawItems.empty(),
         draws.regular.meshDrawItems.empty(), draws.csg.empty(), draws.csgReceiverSurface.empty(), bindings.bindingValid(), bindings.instanceBufferCapacity, instances.size()))
         return false;
     MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> outputs;
     MaterialPassEmulationOutputIndex<u32> slots;
-    for(in MaterialPassDrawItem draw : draws.regular.computeDrawItems){
-        in MaterialPassMeshResourceSnapshot mesh = draw.mesh();
+    for(const MaterialPassDrawItem draw : draws.regular.computeDrawItems){
+        const MaterialPassMeshResourceSnapshot mesh = draw.mesh();
         if(draw.pipelineKey.pass != pass || draw.pipelineKey.csgMode != MaterialPipelineCsgMode::None
             || !draw.pipeline().sharedGeometryComputeProgram || draw.instanceIndex >= instances.size()
             || !mesh.valid() || !mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid()
@@ -329,13 +329,13 @@ void AvboitGeneratedGeometryReuse::reset(){
     this.m_captured = false;
 }
 
-b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass){
+b8 AvboitGeneratedGeometryReuse::capture(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot frameBindings, const NwbMeshViewBuffer view, const MaterialPipelinePass pass){
     this.reset();
     if(!EligibleAvboitReuseGroup(draws, instances, frameBindings, pass))
         return false;
     this.m_draws.reserve(draws.regular.computeDrawItems.size());
     this.m_instances.reserve(draws.regular.computeDrawItems.size());
-    for(in MaterialPassDrawItem draw : draws.regular.computeDrawItems){
+    for(const MaterialPassDrawItem draw : draws.regular.computeDrawItems){
         this.m_draws.push_back(draw);
         this.m_instances.push_back(instances[draw.instanceIndex]);
     }
@@ -345,7 +345,7 @@ b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView d
     return true;
 }
 
-b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass){
+b8 AvboitGeneratedGeometryReuse::matches(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot frameBindings, const NwbMeshViewBuffer view, const MaterialPipelinePass pass){
     const MeshViewStatePolicy viewPolicy = MeshViewStatePolicy();
     const b8 eligible = this.m_captured && this.m_producer.valid() && EligibleAvboitReuseGroup(draws, instances, frameBindings, pass);
     if(!CanMatchAvboitReusableGeometry(this.m_captured, this.m_producer.valid(), eligible, this.m_draws.size(), draws.regular.computeDrawItems.size())
@@ -354,7 +354,7 @@ b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView d
         return false;
     }
     for(usize index = 0u; index < this.m_draws.size(); ++index){
-        in MaterialPassDrawItem current = draws.regular.computeDrawItems[index];
+        const MaterialPassDrawItem current = draws.regular.computeDrawItems[index];
         if(!DrawInputsMatch(this.m_draws[index], current)
             || !viewPolicy.equalInstanceDataBits(this.m_instances[index], instances[current.instanceIndex])){
             this.reset();
@@ -364,7 +364,7 @@ b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView d
     return true;
 }
 
-b8 AvboitGeneratedGeometryReuse::publishProducer(in GpuTaskId task){
+b8 AvboitGeneratedGeometryReuse::publishProducer(const GpuTaskId task){
     if(!CanPublishAvboitReusableGeometryProducer(this.m_captured, task.valid())){
         this.reset();
         return false;

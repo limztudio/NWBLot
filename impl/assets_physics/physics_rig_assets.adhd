@@ -102,14 +102,14 @@ class VehicleAssetData{
 class FractureAsset{
     private FractureCollection m_collection;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setFractureCollection(in FractureCollection inCollection){
+    public void setFractureCollection(const FractureCollection inCollection){
         this.m_collection = inCollection;
     }
 
-    public in FractureCollection fractureCollection()const{
+    public const FractureCollection fractureCollection()const{
         return this.m_collection;
     }
 }
@@ -118,14 +118,14 @@ class FractureAsset{
 class SoftBodyAsset{
     private SoftBody m_softBody;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setSoftBody(in SoftBody inSoftBody){
+    public void setSoftBody(const SoftBody inSoftBody){
         this.m_softBody = inSoftBody;
     }
 
-    public in SoftBody softBody()const{
+    public const SoftBody softBody()const{
         return this.m_softBody;
     }
 }
@@ -134,14 +134,14 @@ class SoftBodyAsset{
 class RagdollAsset{
     private RagdollAssetData m_ragdoll;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setRagdoll(in RagdollAssetData inRagdoll){
+    public void setRagdoll(const RagdollAssetData inRagdoll){
         this.m_ragdoll = inRagdoll;
     }
 
-    public in RagdollAssetData ragdollData()const{
+    public const RagdollAssetData ragdollData()const{
         return this.m_ragdoll;
     }
 }
@@ -150,14 +150,14 @@ class RagdollAsset{
 class ArticulationAsset{
     private ArticulationAssetData m_articulation;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setArticulation(in ArticulationAssetData inArticulation){
+    public void setArticulation(const ArticulationAssetData inArticulation){
         this.m_articulation = inArticulation;
     }
 
-    public in ArticulationAssetData articulationData()const{
+    public const ArticulationAssetData articulationData()const{
         return this.m_articulation;
     }
 }
@@ -166,14 +166,14 @@ class ArticulationAsset{
 class VehicleAsset{
     private VehicleAssetData m_vehicle;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setVehicle(in VehicleAssetData inVehicle){
+    public void setVehicle(const VehicleAssetData inVehicle){
         this.m_vehicle = inVehicle;
     }
 
-    public in VehicleAssetData vehicleData()const{
+    public const VehicleAssetData vehicleData()const{
         return this.m_vehicle;
     }
 }

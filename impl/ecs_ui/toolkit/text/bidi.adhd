@@ -105,7 +105,7 @@ class BidiScratch{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-BidiClass ClassifyBidiCodePoint(in u32 cp){
+BidiClass ClassifyBidiCodePoint(const u32 cp){
     if(cp == 0x061Cu)
         return BidiClass::AL;
     if(cp == 0x200Eu)
@@ -206,32 +206,32 @@ BidiClass ClassifyBidiCodePoint(in u32 cp){
     return BidiClass::L;
 }
 
-b8 IsBidiIsolateInitiator(in BidiClass cls){
+b8 IsBidiIsolateInitiator(const BidiClass cls){
     return cls == BidiClass::LRI || cls == BidiClass::RLI || cls == BidiClass::FSI;
 }
 
-b8 IsBidiRemovedByX9(in BidiClass cls){
+b8 IsBidiRemovedByX9(const BidiClass cls){
     return cls == BidiClass::LRE || cls == BidiClass::RLE || cls == BidiClass::LRO || cls == BidiClass::RLO || cls == BidiClass::PDF || cls == BidiClass::BN;
 }
 
-b8 IsBidiResetByL1(in BidiClass cls){
+b8 IsBidiResetByL1(const BidiClass cls){
     return cls == BidiClass::WS || cls == BidiClass::FSI || cls == BidiClass::LRI || cls == BidiClass::RLI || cls == BidiClass::PDI || IsBidiRemovedByX9(cls);
 }
 
-BidiClass BidiLevelDirectionClass(in u8 level){
+BidiClass BidiLevelDirectionClass(const u8 level){
     if((level & 1u) != 0u)
         return BidiClass::R;
     return BidiClass::L;
 }
 
-u8 ComputeBidiBaseLevel(in Span<BidiCharEntry> chars, in usize startIndex, in b8 stopOnPdi, in TextBidiMode mode){
+u8 ComputeBidiBaseLevel(const Span<BidiCharEntry> chars, const usize startIndex, const b8 stopOnPdi, const TextBidiMode mode){
     if(mode == TextBidiMode::ForceLeftToRight)
         return 0u;
     if(mode == TextBidiMode::ForceRightToLeft)
         return 1u;
     usize isolateDepth = 0u;
     for(usize idx = startIndex; idx < chars.size(); ++idx){
-        in BidiClass cls = chars[idx].origClass;
+        const BidiClass cls = chars[idx].origClass;
         if(IsBidiIsolateInitiator(cls)){
             ++isolateDepth;
             continue;
@@ -253,7 +253,7 @@ u8 ComputeBidiBaseLevel(in Span<BidiCharEntry> chars, in usize startIndex, in b8
     return 0u;
 }
 
-u32 FindMatchingBidiBracketClose(in u32 cp){
+u32 FindMatchingBidiBracketClose(const u32 cp){
     if(cp == 0x28u) return 0x29u;
     if(cp == 0x5Bu) return 0x5Du;
     if(cp == 0x7Bu) return 0x7Du;
@@ -265,7 +265,7 @@ u32 FindMatchingBidiBracketClose(in u32 cp){
     return 0u;
 }
 
-u32 FindMatchingBidiBracketOpen(in u32 cp){
+u32 FindMatchingBidiBracketOpen(const u32 cp){
     if(cp == 0x29u) return 0x28u;
     if(cp == 0x5Du) return 0x5Bu;
     if(cp == 0x7Du) return 0x7Bu;
@@ -277,25 +277,25 @@ u32 FindMatchingBidiBracketOpen(in u32 cp){
     return 0u;
 }
 
-b8 IsBidiStrongForNeutral(in BidiClass cls){
+b8 IsBidiStrongForNeutral(const BidiClass cls){
     return cls == BidiClass::L || cls == BidiClass::R || cls == BidiClass::EN || cls == BidiClass::AN;
 }
 
-BidiClass ToBidiStrongNeutralSide(in BidiClass cls){
+BidiClass ToBidiStrongNeutralSide(const BidiClass cls){
     if(cls == BidiClass::L)
         return BidiClass::L;
     return BidiClass::R;
 }
 
-b8 IsBidiNeutralClass(in BidiClass cls){
+b8 IsBidiNeutralClass(const BidiClass cls){
     return cls == BidiClass::ON || cls == BidiClass::WS || cls == BidiClass::B || cls == BidiClass::S || cls == BidiClass::LRI || cls == BidiClass::RLI || cls == BidiClass::FSI || cls == BidiClass::PDI;
 }
 
 void ResolveBidiIsolateSequence(
-    in Span<usize> indices,
-    in BidiClass sos,
-    in BidiClass eos,
-    in u8 seqLevel,
+    const Span<usize> indices,
+    const BidiClass sos,
+    const BidiClass eos,
+    const u8 seqLevel,
     mut Vector<BidiCharEntry> chars
 ){
     if(indices.empty())
@@ -309,7 +309,7 @@ void ResolveBidiIsolateSequence(
             if(i == 0u)
                 chars[ci].resolvedClass = sos;
             else{
-                in BidiClass prevCls = chars[indices[i - 1u]].resolvedClass;
+                const BidiClass prevCls = chars[indices[i - 1u]].resolvedClass;
                 if(IsBidiIsolateInitiator(prevCls) || prevCls == BidiClass::PDI)
                     chars[ci].resolvedClass = BidiClass::ON;
                 else
@@ -321,7 +321,7 @@ void ResolveBidiIsolateSequence(
     BidiClass lastStrongW2 = sos;
     for(usize i = 0u; i < n; ++i){
         const usize ci = indices[i];
-        in BidiClass cls = chars[ci].resolvedClass;
+        const BidiClass cls = chars[ci].resolvedClass;
         if(cls == BidiClass::L || cls == BidiClass::R || cls == BidiClass::AL)
             lastStrongW2 = cls;
         else if(cls == BidiClass::EN && lastStrongW2 == BidiClass::AL)
@@ -336,9 +336,9 @@ void ResolveBidiIsolateSequence(
 
     for(usize i = 1u; i + 1u < n; ++i){
         const usize ci = indices[i];
-        in BidiClass cur = chars[ci].resolvedClass;
-        in BidiClass prev = chars[indices[i - 1u]].resolvedClass;
-        in BidiClass next = chars[indices[i + 1u]].resolvedClass;
+        const BidiClass cur = chars[ci].resolvedClass;
+        const BidiClass prev = chars[indices[i - 1u]].resolvedClass;
+        const BidiClass next = chars[indices[i + 1u]].resolvedClass;
         if(cur == BidiClass::ES && prev == BidiClass::EN && next == BidiClass::EN)
             chars[ci].resolvedClass = BidiClass::EN;
         else if(cur == BidiClass::CS){
@@ -371,7 +371,7 @@ void ResolveBidiIsolateSequence(
 
     for(usize i = 0u; i < n; ++i){
         const usize ci = indices[i];
-        in BidiClass cur = chars[ci].resolvedClass;
+        const BidiClass cur = chars[ci].resolvedClass;
         if(cur == BidiClass::ES || cur == BidiClass::ET || cur == BidiClass::CS)
             chars[ci].resolvedClass = BidiClass::ON;
     }
@@ -379,7 +379,7 @@ void ResolveBidiIsolateSequence(
     BidiClass lastStrongW7 = sos;
     for(usize i = 0u; i < n; ++i){
         const usize ci = indices[i];
-        in BidiClass cls = chars[ci].resolvedClass;
+        const BidiClass cls = chars[ci].resolvedClass;
         if(cls == BidiClass::L || cls == BidiClass::R)
             lastStrongW7 = cls;
         else if(cls == BidiClass::EN && lastStrongW7 == BidiClass::L)
@@ -391,7 +391,7 @@ void ResolveBidiIsolateSequence(
     BidiClass lastStrongN0 = ToBidiStrongNeutralSide(sos);
     for(usize i = 0u; i < n; ++i){
         const usize ci = indices[i];
-        in BidiClass curCls = chars[ci].resolvedClass;
+        const BidiClass curCls = chars[ci].resolvedClass;
         if(IsBidiStrongForNeutral(curCls)){
             const BidiClass side = ToBidiStrongNeutralSide(curCls);
             lastStrongN0 = side;
@@ -499,7 +499,7 @@ void ResolveBidiIsolateSequence(
     const b8 evenLevel = (seqLevel & 1u) == 0u;
     for(usize i = 0u; i < n; ++i){
         const usize ci = indices[i];
-        in BidiClass cls = chars[ci].resolvedClass;
+        const BidiClass cls = chars[ci].resolvedClass;
         if(evenLevel){
             if(cls == BidiClass::R)
                 chars[ci].level = seqLevel + 1u;
@@ -517,7 +517,7 @@ void ResolveBidiIsolateSequence(
     }
 }
 
-b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratch scratch, mut BidiParagraph outParagraph){
+b8 ResolveBidiParagraph(const StringView text, const TextBidiMode mode, mut BidiScratch scratch, mut BidiParagraph outParagraph){
     outParagraph.chars.clear();
     outParagraph.baseLevel = 0u;
     outParagraph.baseDirection = TextDirection::LeftToRight;
@@ -567,8 +567,8 @@ b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratc
 
     const usize charCount = outParagraph.chars.size();
     for(usize idx = 0u; idx < charCount; ++idx){
-        in BidiClass orig = outParagraph.chars[idx].origClass;
-        in BidiStatusEntry top = statusStack[statusStackSize - 1u];
+        const BidiClass orig = outParagraph.chars[idx].origClass;
+        const BidiStatusEntry top = statusStack[statusStackSize - 1u];
         if(orig == BidiClass::RLE || orig == BidiClass::LRE || orig == BidiClass::RLO || orig == BidiClass::LRO){
             const b8 isRtlDir = orig == BidiClass::RLE || orig == BidiClass::RLO;
             u8 nextLevel = 0u;
@@ -635,7 +635,7 @@ b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratc
                     --statusStackSize;
                 --validIsolateCount;
             }
-            in BidiStatusEntry nowTop = statusStack[statusStackSize - 1u];
+            const BidiStatusEntry nowTop = statusStack[statusStackSize - 1u];
             outParagraph.chars[idx].level = nowTop.level;
             if(nowTop.overrideStatus == BidiDirectionalOverride::L)
                 outParagraph.chars[idx].resolvedClass = BidiClass::L;
@@ -684,7 +684,7 @@ b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratc
         const u8 lvl = outParagraph.chars[pos].level;
         usize end = pos + 1u;
         while(end < charCount){
-            in BidiCharEntry c = outParagraph.chars[end];
+            const BidiCharEntry c = outParagraph.chars[end];
             if(IsBidiRemovedByX9(c.origClass)){
                 ++end;
                 continue;
@@ -708,7 +708,7 @@ b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratc
         while(lastNonBn > levelRuns[ri].startChar && IsBidiRemovedByX9(outParagraph.chars[lastNonBn - 1u].origClass))
             --lastNonBn;
         for(usize ci = levelRuns[ri].startChar; ci < levelRuns[ri].endChar; ++ci){
-            in BidiClass oc = outParagraph.chars[ci].origClass;
+            const BidiClass oc = outParagraph.chars[ci].origClass;
             if(IsBidiIsolateInitiator(oc)){
                 usize pushedRun = usize.max;
                 if(lastNonBn > levelRuns[ri].startChar && ci + 1u == lastNonBn)
@@ -768,7 +768,7 @@ b8 ResolveBidiParagraph(in StringView text, in TextBidiMode mode, mut BidiScratc
     return true;
 }
 
-usize FindFirstBidiCharInRange(in Span<BidiCharEntry> chars, in u32 rangeBegin){
+usize FindFirstBidiCharInRange(const Span<BidiCharEntry> chars, const u32 rangeBegin){
     usize lo = 0u;
     usize hi = chars.size();
     while(lo < hi){
@@ -781,7 +781,7 @@ usize FindFirstBidiCharInRange(in Span<BidiCharEntry> chars, in u32 rangeBegin){
     return lo;
 }
 
-void ResolveBidiLogicalRuns(in BidiParagraph paragraph, in u32 rangeBegin, in u32 rangeEnd, mut Vector<BidiVisualRun> outRuns){
+void ResolveBidiLogicalRuns(const BidiParagraph paragraph, const u32 rangeBegin, const u32 rangeEnd, mut Vector<BidiVisualRun> outRuns){
     outRuns.clear();
     if(rangeBegin >= rangeEnd || paragraph.chars.empty())
         return;
@@ -789,7 +789,7 @@ void ResolveBidiLogicalRuns(in BidiParagraph paragraph, in u32 rangeBegin, in u3
     BidiVisualRun current;
     const usize startIdx = FindFirstBidiCharInRange(Span<BidiCharEntry>(paragraph.chars), rangeBegin);
     for(usize idx = startIdx; idx < paragraph.chars.size(); ++idx){
-        in BidiCharEntry c = paragraph.chars[idx];
+        const BidiCharEntry c = paragraph.chars[idx];
         if(c.byteBegin >= rangeEnd)
             break;
         TextDirection dir = TextDirection::LeftToRight;
@@ -817,7 +817,7 @@ void ResolveBidiLogicalRuns(in BidiParagraph paragraph, in u32 rangeBegin, in u3
         outRuns.push_back(current);
 }
 
-void ResolveBidiVisualRuns(in BidiParagraph paragraph, in u32 lineByteBegin, in u32 lineByteEnd, mut BidiScratch scratch, mut Vector<BidiVisualRun> outRuns){
+void ResolveBidiVisualRuns(const BidiParagraph paragraph, const u32 lineByteBegin, const u32 lineByteEnd, mut BidiScratch scratch, mut Vector<BidiVisualRun> outRuns){
     outRuns.clear();
     if(lineByteBegin >= lineByteEnd || paragraph.chars.empty())
         return;
@@ -828,7 +828,7 @@ void ResolveBidiVisualRuns(in BidiParagraph paragraph, in u32 lineByteBegin, in 
     lineLevels.clear();
     const usize startIdx = FindFirstBidiCharInRange(Span<BidiCharEntry>(paragraph.chars), lineByteBegin);
     for(usize idx = startIdx; idx < paragraph.chars.size(); ++idx){
-        in BidiCharEntry c = paragraph.chars[idx];
+        const BidiCharEntry c = paragraph.chars[idx];
         if(c.byteBegin >= lineByteEnd)
             break;
         lineCharIndices.push_back(idx);
@@ -839,7 +839,7 @@ void ResolveBidiVisualRuns(in BidiParagraph paragraph, in u32 lineByteBegin, in 
 
     const usize m = lineCharIndices.size();
     for(usize k = 0u; k < m; ++k){
-        in BidiClass oc = paragraph.chars[lineCharIndices[k]].origClass;
+        const BidiClass oc = paragraph.chars[lineCharIndices[k]].origClass;
         if(oc == BidiClass::B || oc == BidiClass::S)
             lineLevels[k] = paragraph.baseLevel;
     }
@@ -849,7 +849,7 @@ void ResolveBidiVisualRuns(in BidiParagraph paragraph, in u32 lineByteBegin, in 
         lineLevels[trail] = paragraph.baseLevel;
     }
     for(usize k = 0u; k < m; ++k){
-        in BidiClass oc = paragraph.chars[lineCharIndices[k]].origClass;
+        const BidiClass oc = paragraph.chars[lineCharIndices[k]].origClass;
         if(oc == BidiClass::B || oc == BidiClass::S){
             usize back = k;
             while(back > 0u && IsBidiResetByL1(paragraph.chars[lineCharIndices[back - 1u]].origClass)){
@@ -862,8 +862,8 @@ void ResolveBidiVisualRuns(in BidiParagraph paragraph, in u32 lineByteBegin, in 
     u8 maxLevel = 0u;
     u8 minOddLevel = u8.max;
     for(usize k = 0u; k < m; ++k){
-        in u8 lvl = lineLevels[k];
-        in BidiCharEntry c = paragraph.chars[lineCharIndices[k]];
+        const u8 lvl = lineLevels[k];
+        const BidiCharEntry c = paragraph.chars[lineCharIndices[k]];
         if(lvl > maxLevel)
             maxLevel = lvl;
         if((lvl & 1u) != 0u && lvl < minOddLevel)

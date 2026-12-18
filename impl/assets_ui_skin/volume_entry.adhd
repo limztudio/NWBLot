@@ -11,13 +11,13 @@
 
 register_asset UiSubsystem using SubsystemCookRegistration<UiSubsystem>;
 
-Expected<UiSkin> CookUiSkinVolumeEntry(in UiSkinCookEntry entry){
+Expected<UiSkin> CookUiSkinVolumeEntry(const UiSkinCookEntry entry){
     return BuildUiSkinAsset(entry);
 }
 
-b8 ExtractUiSkinDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    in CookDependencyItemContext contextRef = context;
-    return context.visitDocument(lambda[in contextRef, mut collector](in MetascriptDocument doc) -> b8{
+b8 ExtractUiSkinDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const borrow CookDependencyItemContext contextRef = context;
+    return context.visitDocument(lambda[const contextRef, mut collector](const MetascriptDocument doc) -> b8{
         const Expected<UiSkinCookEntry> entry = ParseUiSkinCookMetadata(contextRef.assetRoot, contextRef.virtualRoot, contextRef.nwbFilePath, doc);
         if(!entry.has_value())
             return false;

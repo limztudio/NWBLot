@@ -145,7 +145,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             out.append("auto ");
             out.append(stmt.name.data(), stmt.name.size());
             out.append(" = ([&]()").append(lambdaExceptionSpec());
-            out.append(stmt.varType->refMode == ParamPassingMode::In ? "{ const auto& __adhd_ref = (" : "{ auto& __adhd_ref = (");
+            out.append(stmt.varType->refMode == ParamPassingMode::Const ? "{ const auto& __adhd_ref = (" : "{ auto& __adhd_ref = (");
             emitExpr(out, *stmt.expr);
             out.append("); return ::MakeNotNull(::AddressOf(__adhd_ref)); }());\r\n");
             break;
@@ -385,10 +385,10 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         emitIndent(out, loopIndent);
         out.append("for(");
         if(m_inGpuCpuRunner && stmt.varType && GpuPartitionAnalyzer::ContainsGpuHandleField(*stmt.varType, m_symbols, false)){
-            out.append(stmt.rangeMode == ParamPassingMode::In ? "const auto& " : "auto& ");
+            out.append(stmt.rangeMode == ParamPassingMode::Const ? "const auto& " : "auto& ");
         }
         else{
-            if(stmt.rangeMode == ParamPassingMode::In)
+            if(stmt.rangeMode == ParamPassingMode::Const)
                 out.append("const ");
             if(stmt.varType)
                 m_typeEmitter.emitTypeCpp(out, *stmt.varType);

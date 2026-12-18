@@ -4,7 +4,7 @@
 
 [cpp_header("<tests/unit/metascript/parallel_unwind_probe.h>"), cpp_name("::NWB::Tests::Metascript::ParallelUnwindTracker")]
 extern class ParallelUnwindTracker{
-    void completeWork(in u32 seed)const;
+    void completeWork(const u32 seed)const;
     void invokeAfterWorkerStarts(mut Func<void()> callback)const;
     u32 runs()const;
     u32 valueSum()const;
@@ -28,7 +28,7 @@ interface IUnwindCallback{
 
 class CppUnwindCallback : IUnwindCallback{
     public u32 record(mut Func<u32()> callback)const override;
-    public void runParallelUnwind(in ParallelUnwindTracker tracker, mut Func<void()> callback)const;
+    public void runParallelUnwind(const ParallelUnwindTracker tracker, mut Func<void()> callback)const;
     public b8 ready()const{
         return true;
     }
@@ -44,7 +44,7 @@ u32 CppUnwindCallback::record(mut Func<u32()> callback)const{
     return outer();
 }
 
-void CppUnwindCallback::runParallelUnwind(in ParallelUnwindTracker tracker, mut Func<void()> callback)const{
+void CppUnwindCallback::runParallelUnwind(const ParallelUnwindTracker tracker, mut Func<void()> callback)const{
     Vector<u32> preScratch;
     preScratch.push_back(7u);
     ParallelLifetimeProbe preProbe(tracker, false);

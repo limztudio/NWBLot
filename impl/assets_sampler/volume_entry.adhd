@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Sampler> CookSamplerVolumeEntry(in SamplerCookEntry entry){
+Expected<Sampler> CookSamplerVolumeEntry(const SamplerCookEntry entry){
     return BuildSamplerAsset(entry);
 }
 

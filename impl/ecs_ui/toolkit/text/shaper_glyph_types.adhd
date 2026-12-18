@@ -100,7 +100,7 @@ enum<u8> TextBidiMode{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 MakeOpenTypeTag(in u8 a, in u8 b, in u8 c, in u8 d){
+u32 MakeOpenTypeTag(const u8 a, const u8 b, const u8 c, const u8 d){
     return (cast<u32>(a) << 24u) | (cast<u32>(b) << 16u) | (cast<u32>(c) << 8u) | cast<u32>(d);
 }
 
@@ -111,23 +111,23 @@ class FontDescriptor{
         this.slant = FontSlant::Normal;
     }
 
-    public FontDescriptor(in Name inFamily){
+    public FontDescriptor(const Name inFamily){
         this.family = inFamily;
         this.weight = FontWeight::Regular;
         this.slant = FontSlant::Normal;
     }
 
-    public FontDescriptor(in Name inFamily, in FontWeight inWeight, in FontSlant inSlant){
+    public FontDescriptor(const Name inFamily, const FontWeight inWeight, const FontSlant inSlant){
         this.family = inFamily;
         this.weight = inWeight;
         this.slant = inSlant;
     }
 
-    public b8 operator==(in FontDescriptor rhs)const{
+    public b8 operator==(const FontDescriptor rhs)const{
         return this.family == rhs.family && this.weight == rhs.weight && this.slant == rhs.slant;
     }
 
-    public b8 operator!=(in FontDescriptor rhs)const{
+    public b8 operator!=(const FontDescriptor rhs)const{
         return this.family != rhs.family || this.weight != rhs.weight || this.slant != rhs.slant;
     }
 
@@ -150,18 +150,18 @@ class OpenTypeFeature{
         this.end = u32.max;
     }
 
-    public OpenTypeFeature(in u32 inTag, in u32 inValue){
+    public OpenTypeFeature(const u32 inTag, const u32 inValue){
         this.tag = inTag;
         this.value = inValue;
         this.start = 0u;
         this.end = u32.max;
     }
 
-    public b8 operator==(in OpenTypeFeature rhs)const{
+    public b8 operator==(const OpenTypeFeature rhs)const{
         return this.tag == rhs.tag && this.value == rhs.value && this.start == rhs.start && this.end == rhs.end;
     }
 
-    public b8 operator!=(in OpenTypeFeature rhs)const{
+    public b8 operator!=(const OpenTypeFeature rhs)const{
         return this.tag != rhs.tag || this.value != rhs.value || this.start != rhs.start || this.end != rhs.end;
     }
 
@@ -210,7 +210,7 @@ class GlyphCoverageBounds{
         this.known = false;
     }
 
-    public GlyphCoverageBounds(in Rect inInk, in b8 inKnown){
+    public GlyphCoverageBounds(const Rect inInk, const b8 inKnown){
         this.ink = inInk;
         this.known = inKnown;
     }
@@ -226,7 +226,7 @@ class RawShapedGlyph{
         this.byteEnd = 0u;
     }
 
-    public RawShapedGlyph(in u32 inGlyphId, in u32 inByteBegin, in u32 inByteEnd, in Point inOffset, in Point inAdvance, in Rect inInk, in GlyphCoverageBounds inCoverage){
+    public RawShapedGlyph(const u32 inGlyphId, const u32 inByteBegin, const u32 inByteEnd, const Point inOffset, const Point inAdvance, const Rect inInk, const GlyphCoverageBounds inCoverage){
         this.glyphId = inGlyphId;
         this.byteBegin = inByteBegin;
         this.byteEnd = inByteEnd;
@@ -254,7 +254,7 @@ class TextFontSpan{
         this.byteEnd = 0u;
     }
 
-    public TextFontSpan(in usize inFontIndex, in usize inGlyphBegin, in usize inGlyphEnd, in u32 inByteBegin, in u32 inByteEnd){
+    public TextFontSpan(const usize inFontIndex, const usize inGlyphBegin, const usize inGlyphEnd, const u32 inByteBegin, const u32 inByteEnd){
         this.fontIndex = inFontIndex;
         this.glyphBegin = inGlyphBegin;
         this.glyphEnd = inGlyphEnd;
@@ -277,13 +277,13 @@ class ShapedGlyphRecord<TFace>{
     }
 
     public ShapedGlyphRecord(
-        in TFace inFace,
-        in u32 inGlyphId,
-        in u32 inByteBegin,
-        in u32 inByteEnd,
-        in Point inOffset,
-        in Point inAdvance,
-        in Rect inInk
+        const TFace inFace,
+        const u32 inGlyphId,
+        const u32 inByteBegin,
+        const u32 inByteEnd,
+        const Point inOffset,
+        const Point inAdvance,
+        const Rect inInk
     ){
         this.face = inFace;
         this.glyphId = inGlyphId;
@@ -295,14 +295,14 @@ class ShapedGlyphRecord<TFace>{
     }
 
     public ShapedGlyphRecord(
-        in TFace inFace,
-        in u32 inGlyphId,
-        in u32 inByteBegin,
-        in u32 inByteEnd,
-        in Point inOffset,
-        in Point inAdvance,
-        in Rect inInk,
-        in GlyphCoverageBounds inCoverage
+        const TFace inFace,
+        const u32 inGlyphId,
+        const u32 inByteBegin,
+        const u32 inByteEnd,
+        const Point inOffset,
+        const Point inAdvance,
+        const Rect inInk,
+        const GlyphCoverageBounds inCoverage
     ){
         this.face = inFace;
         this.glyphId = inGlyphId;

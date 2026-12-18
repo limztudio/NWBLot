@@ -53,16 +53,16 @@ extern class EventHeader{
 
 
 [cpp_name("::NWB::Core::Telemetry::AnyCapture")]
-extern b8 AnyCapture(in auto a0);
+extern b8 AnyCapture(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::CaptureFlagForEventKind")]
-extern TelemetryCaptureFlag CaptureFlagForEventKind(in auto a0);
+extern TelemetryCaptureFlag CaptureFlagForEventKind(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::HasCapture")]
-extern b8 HasCapture(in auto a0, in auto a1);
+extern b8 HasCapture(const auto a0, const auto a1);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidEventKind")]
-extern b8 IsValidEventKind(in auto a0);
+extern b8 IsValidEventKind(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::CaptureOptions::All")]
 extern TelemetryCaptureOptions TelemetryCaptureOptionsAll();

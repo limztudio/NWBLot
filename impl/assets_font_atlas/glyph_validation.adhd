@@ -18,12 +18,12 @@ class FontAtlasGuardedRect{
 }
 
 FontAtlasGroupCompactBounds ComputeFontAtlasGroupCompactBounds(
-    in Span<FontAtlasGlyph> glyphs,
-    in u32 groupIndex,
-    in u32 groupWidth,
-    in u32 groupHeight,
-    in u32 groupChannelCount,
-    in u32 guardTexels
+    const Span<FontAtlasGlyph> glyphs,
+    const u32 groupIndex,
+    const u32 groupWidth,
+    const u32 groupHeight,
+    const u32 groupChannelCount,
+    const u32 guardTexels
 ){
     u32 firstX = groupWidth;
     u32 firstY = groupHeight;
@@ -51,7 +51,7 @@ FontAtlasGroupCompactBounds ComputeFontAtlasGroupCompactBounds(
     return out;
 }
 
-void OffsetFontAtlasGroupGlyph(in u32 groupIndex, in u32 firstX, in u32 firstY, mut FontAtlasGlyph inoutGlyph){
+void OffsetFontAtlasGroupGlyph(const u32 groupIndex, const u32 firstX, const u32 firstY, mut FontAtlasGlyph inoutGlyph){
     if(inoutGlyph.drawable != 0u && inoutGlyph.group == groupIndex){
         inoutGlyph.x -= firstX;
         inoutGlyph.y -= firstY;
@@ -59,10 +59,10 @@ void OffsetFontAtlasGroupGlyph(in u32 groupIndex, in u32 firstX, in u32 firstY, 
 }
 
 b8 ValidateFontAtlasGlyphRecord(
-    in FontAtlasGlyph glyph,
-    in usize expectedIndex,
-    in usize groupCount,
-    in f32 unitsPerPixel
+    const FontAtlasGlyph glyph,
+    const usize expectedIndex,
+    const usize groupCount,
+    const f32 unitsPerPixel
 ){
     if(
         cast<usize>(glyph.glyphId) != expectedIndex
@@ -99,18 +99,18 @@ b8 ValidateFontAtlasGlyphRecord(
 
 
 b8 ValidateFontAtlasGroupGuardedOverlap(
-    in Span<FontAtlasGlyph> glyphs,
-    in u32 groupIndex,
-    in u32 groupWidth,
-    in u32 groupHeight,
-    in u32 groupChannelCount,
-    in u32 guardTexels
+    const Span<FontAtlasGlyph> glyphs,
+    const u32 groupIndex,
+    const u32 groupWidth,
+    const u32 groupHeight,
+    const u32 groupChannelCount,
+    const u32 guardTexels
 ){
     if(!IsValidFontAtlasGroupDimensions(groupWidth, groupHeight, groupChannelCount))
         return false;
     Vector<FontAtlasGuardedRect> rects;
     rects.reserve(glyphs.size());
-    for(in FontAtlasGlyph glyph : glyphs){
+    for(const FontAtlasGlyph glyph : glyphs){
         if(glyph.drawable == 0u || glyph.group != groupIndex)
             continue;
         FontAtlasGuardedRect rect;
@@ -125,7 +125,7 @@ b8 ValidateFontAtlasGroupGuardedOverlap(
     if(rects.size() <= 1u)
         return true;
 
-    SortSequence<FontAtlasGuardedRect>(rects, lambda[](in FontAtlasGuardedRect lhs, in FontAtlasGuardedRect rhs) -> b8{
+    SortSequence<FontAtlasGuardedRect>(rects, lambda[](const FontAtlasGuardedRect lhs, const FontAtlasGuardedRect rhs) -> b8{
         if(lhs.channel != rhs.channel)
             return lhs.channel < rhs.channel;
         if(lhs.firstY != rhs.firstY)
@@ -151,17 +151,17 @@ b8 ValidateFontAtlasGroupGuardedOverlap(
 }
 
 b8 ValidateFontAtlasHeaderParameters(
-    in u32 unitsPerEm,
-    in u32 sourceGlyphCount,
-    in usize glyphCount,
-    in u32 bakePpem,
-    in u32 spreadPixels,
-    in u32 guardTexels,
-    in FontAtlasRasterMode rasterMode,
-    in f32 ascenderUnits,
-    in f32 descenderUnits,
-    in f32 lineGapUnits,
-    in usize groupCount
+    const u32 unitsPerEm,
+    const u32 sourceGlyphCount,
+    const usize glyphCount,
+    const u32 bakePpem,
+    const u32 spreadPixels,
+    const u32 guardTexels,
+    const FontAtlasRasterMode rasterMode,
+    const f32 ascenderUnits,
+    const f32 descenderUnits,
+    const f32 lineGapUnits,
+    const usize groupCount
 ){
     if(
         unitsPerEm < s_FontAtlasMinUnitsPerEm

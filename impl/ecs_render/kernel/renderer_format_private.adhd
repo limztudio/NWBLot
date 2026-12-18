@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Format SelectSupportedFormat(in Span<Format> candidates, in FormatSupport requiredSupport, mut Device device){
-    for(in Format format : candidates){
+Format SelectSupportedFormat(const Span<Format> candidates, const FormatSupport requiredSupport, mut Device device){
+    for(const Format format : candidates){
         if((device.queryFormatSupport(format) & requiredSupport) == requiredSupport)
             return format;
     }
     return Format::UNKNOWN;
 }
 
-b8 CreateClampSampler(in b8 linearFiltering, mut Device device, mut SamplerHandle sampler){
+b8 CreateClampSampler(const b8 linearFiltering, mut Device device, mut SamplerHandle sampler){
     if(sampler.valid())
         return true;
 

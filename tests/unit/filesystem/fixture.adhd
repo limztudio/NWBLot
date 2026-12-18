@@ -35,22 +35,22 @@ class FilesystemVolumeTest{
 
 class CreatedFilesystem{
     private Expected<UniquePtr<IFilesystem>> m_owner;
-    public CreatedFilesystem(mut HeapStorage storage, in VolumeMountDesc desc, in VolumeOptions options){ this.m_owner = CreateFilesystem(storage, desc, VolumeFilesystemFactory(options)); }
+    public CreatedFilesystem(mut HeapStorage storage, const VolumeMountDesc desc, const VolumeOptions options){ this.m_owner = CreateFilesystem(storage, desc, VolumeFilesystemFactory(options)); }
     public b8 valid()const{ return this.m_owner.has_value() && cast<b8>(this.m_owner.value()); }
     public mut IFilesystem get(){ return this.m_owner.value().deref(); }
     public void reset(){ if(this.m_owner.has_value()) this.m_owner.value().reset(); }
 }
 
 class ThrowingPublishLogger : Utf8LogSink{
-    public void receive(in StringView text, in LogType kind)override{ ThrowTestException<i32>(s_FilesystemPublishLogFailure); }
+    public void receive(const StringView text, const LogType kind)override{ ThrowTestException<i32>(s_FilesystemPublishLogFailure); }
 }
 
 class BlockingRestoreLogger : Utf8LogSink{
     private Path m_path;
     private b8 m_throws;
     private b8 m_received = false;
-    public BlockingRestoreLogger(in Path path, in b8 throws){ this.m_path = path; this.m_throws = throws; }
-    public void receive(in StringView text, in LogType kind)override{
+    public BlockingRestoreLogger(const Path path, const b8 throws){ this.m_path = path; this.m_throws = throws; }
+    public void receive(const StringView text, const LogType kind)override{
         this.m_received = EnsureDirectories(this.m_path).has_value();
         if(this.m_throws) ThrowTestException<i32>(s_FilesystemPublishLogFailure);
     }
@@ -61,7 +61,7 @@ class RestoreSegment{
     private Path m_live;
     private Path m_backup;
     private mut b8 m_restored;
-    public RestoreSegment(in Path live, in Path backup, mut b8 restored){
+    public RestoreSegment(const Path live, const Path backup, mut b8 restored){
         this.m_live = live;
         this.m_backup = backup;
         this.m_restored = restored;
@@ -88,7 +88,7 @@ class RejectingFileVisitor{
     public usize lastSize = 0u;
     public u8 lastByte = 0u;
 
-    public b8 visit(in Span<u8> bytes){
+    public b8 visit(const Span<u8> bytes){
         ++this.calls;
         this.lastSize = bytes.size();
         if(!bytes.empty())

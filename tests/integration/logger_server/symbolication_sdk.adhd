@@ -19,7 +19,7 @@ extern class DumpScratchPath;
 extern class DumpReportText;
 
 [cpp_header("<logger/server/crash_symbolicate.h>"), cpp_name("::NWB::Log::BuildCrashSymbolicationReport")]
-extern DumpReportText SymbolicateDump(in DumpScratchPath directory, in CrashPackageSummary summary, in DumpSymbolicationConfig config, mut HeapStorage storage, mut ScratchStorage scratch);
+extern DumpReportText SymbolicateDump(const DumpScratchPath directory, const CrashPackageSummary summary, const DumpSymbolicationConfig config, mut HeapStorage storage, mut ScratchStorage scratch);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

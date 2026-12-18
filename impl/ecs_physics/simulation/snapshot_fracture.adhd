@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapWriteBodyIdVec<TSink : ISnapshotSink>(in Vector<BodyId> v, mut TSink w){
+b8 SnapWriteBodyIdVec<TSink : ISnapshotSink>(const Vector<BodyId> v, mut TSink w){
     if(!w.writeCount(v.size()))
         return false;
     for(usize i = 0u; i < v.size(); ++i)
@@ -16,7 +16,7 @@ b8 SnapWriteBodyIdVec<TSink : ISnapshotSink>(in Vector<BodyId> v, mut TSink w){
     return true;
 }
 
-b8 SnapReadBodyIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<BodyId> outV){
+b8 SnapReadBodyIdVec(const Span<u8> bytes, mut SnapshotByteReader r, mut Vector<BodyId> outV){
     u32 cnt = 0u;
     if(!r.readCount(bytes, 8u, cnt))
         return false;
@@ -28,7 +28,7 @@ b8 SnapReadBodyIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<Bod
     return true;
 }
 
-b8 SnapWriteShapeIdVec<TSink : ISnapshotSink>(in Vector<ShapeId> v, mut TSink w){
+b8 SnapWriteShapeIdVec<TSink : ISnapshotSink>(const Vector<ShapeId> v, mut TSink w){
     if(!w.writeCount(v.size()))
         return false;
     for(usize i = 0u; i < v.size(); ++i)
@@ -36,7 +36,7 @@ b8 SnapWriteShapeIdVec<TSink : ISnapshotSink>(in Vector<ShapeId> v, mut TSink w)
     return true;
 }
 
-b8 SnapReadShapeIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<ShapeId> outV){
+b8 SnapReadShapeIdVec(const Span<u8> bytes, mut SnapshotByteReader r, mut Vector<ShapeId> outV){
     u32 cnt = 0u;
     if(!r.readCount(bytes, 8u, cnt))
         return false;
@@ -48,7 +48,7 @@ b8 SnapReadShapeIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<Sh
     return true;
 }
 
-b8 SnapWriteFractureChunkSpec<TSink : ISnapshotSink>(in FractureChunkSpec ch, mut TSink w){
+b8 SnapWriteFractureChunkSpec<TSink : ISnapshotSink>(const FractureChunkSpec ch, mut TSink w){
     if(!SnapWriteHullShape(ch.hull, w))
         return false;
     SnapWriteVec4(w, VectorSingle(ch.localCentroid));
@@ -60,7 +60,7 @@ b8 SnapWriteFractureChunkSpec<TSink : ISnapshotSink>(in FractureChunkSpec ch, mu
     return true;
 }
 
-b8 SnapReadFractureChunkSpec(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkSpec outCh){
+b8 SnapReadFractureChunkSpec(const Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkSpec outCh){
     return
         SnapReadHullShape(bytes, r, outCh.hull)
         && r.readVec4F(bytes, outCh.localCentroid.x, outCh.localCentroid.y, outCh.localCentroid.z, outCh.localCentroid.w)
@@ -72,7 +72,7 @@ b8 SnapReadFractureChunkSpec(in Span<u8> bytes, mut SnapshotByteReader r, mut Fr
     ;
 }
 
-b8 SnapWriteFractureChunkMesh<TSink : ISnapshotSink>(in FractureChunkMesh m, mut TSink w){
+b8 SnapWriteFractureChunkMesh<TSink : ISnapshotSink>(const FractureChunkMesh m, mut TSink w){
     if(!w.writeCount(m.positions.size()))
         return false;
     for(usize i = 0u; i < m.positions.size(); ++i)
@@ -98,7 +98,7 @@ b8 SnapWriteFractureChunkMesh<TSink : ISnapshotSink>(in FractureChunkMesh m, mut
     return true;
 }
 
-b8 SnapReadFractureChunkMesh(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkMesh outM){
+b8 SnapReadFractureChunkMesh(const Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkMesh outM){
     u32 posCnt = 0u;
     if(!r.readCount(bytes, 12u, posCnt))
         return false;
@@ -143,7 +143,7 @@ b8 SnapReadFractureChunkMesh(in Span<u8> bytes, mut SnapshotByteReader r, mut Fr
     return true;
 }
 
-b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(in FractureClusterBody fc, mut TSink w){
+b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(const FractureClusterBody fc, mut TSink w){
     SnapWriteBodyId(w, fc.rootBodyId);
     SnapWriteShapeId(w, fc.rootShapeId);
 
@@ -160,7 +160,7 @@ b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(in FractureClusterBody fc
     if(!w.writeCount(fc.bonds.size()))
         return false;
     for(usize i = 0u; i < fc.bonds.size(); ++i){
-        in FractureClusterBond b = fc.bonds[i];
+        const FractureClusterBond b = fc.bonds[i];
         w.writeU32(b.chunkA);
         w.writeU32(b.chunkB);
         SnapWriteVec4(w, VectorSingle(b.localAnchor));
@@ -182,7 +182,7 @@ b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(in FractureClusterBody fc
     if(!w.writeCount(fc.subClusters.size()))
         return false;
     for(usize i = 0u; i < fc.subClusters.size(); ++i){
-        in FractureSubCluster sc = fc.subClusters[i];
+        const FractureSubCluster sc = fc.subClusters[i];
         SnapWriteBodyId(w, sc.bodyId);
         SnapWriteShapeId(w, sc.shapeId);
         if(!SnapshotWriteU32Vec(w, sc.chunkIndices))
@@ -233,7 +233,7 @@ b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(in FractureClusterBody fc
     return true;
 }
 
-b8 SnapReadFractureClusterBody(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureClusterBody outFc){
+b8 SnapReadFractureClusterBody(const Span<u8> bytes, mut SnapshotByteReader r, mut FractureClusterBody outFc){
     if(!r.readBodyId(bytes, outFc.rootBodyId) || !r.readShapeId(bytes, outFc.rootShapeId))
         return false;
 
@@ -354,13 +354,13 @@ b8 SnapReadFractureClusterBody(in Span<u8> bytes, mut SnapshotByteReader r, mut 
     return true;
 }
 
-b8 SnapWriteFractureBondGraph<TSink : ISnapshotSink>(in FractureBondGraph bg, mut TSink w){
+b8 SnapWriteFractureBondGraph<TSink : ISnapshotSink>(const FractureBondGraph bg, mut TSink w){
     if(!SnapWriteBodyIdVec(bg.chunkBodies, w))
         return false;
     if(!w.writeCount(bg.bonds.size()))
         return false;
     for(usize i = 0u; i < bg.bonds.size(); ++i){
-        in FractureBond b = bg.bonds[i];
+        const FractureBond b = bg.bonds[i];
         w.writeU32(b.chunkA);
         w.writeU32(b.chunkB);
         SnapWriteJointId(b.jointId, w);
@@ -375,7 +375,7 @@ b8 SnapWriteFractureBondGraph<TSink : ISnapshotSink>(in FractureBondGraph bg, mu
     return true;
 }
 
-b8 SnapReadFractureBondGraph(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureBondGraph outBg){
+b8 SnapReadFractureBondGraph(const Span<u8> bytes, mut SnapshotByteReader r, mut FractureBondGraph outBg){
     if(!SnapReadBodyIdVec(bytes, r, outBg.chunkBodies))
         return false;
     u32 bondCnt = 0u;
@@ -401,12 +401,12 @@ b8 SnapReadFractureBondGraph(in Span<u8> bytes, mut SnapshotByteReader r, mut Fr
     return true;
 }
 
-b8 SnapWriteFractureCollection<TSink : ISnapshotSink>(in FractureCollection col, mut TSink w){
+b8 SnapWriteFractureCollection<TSink : ISnapshotSink>(const FractureCollection col, mut TSink w){
     w.writeF32(col.totalVolume);
     if(!w.writeCount(col.nodes.size()))
         return false;
     for(usize i = 0u; i < col.nodes.size(); ++i){
-        in FractureCollectionNode node = col.nodes[i];
+        const FractureCollectionNode node = col.nodes[i];
         w.writeU32(node.parentIndex);
         w.writeU32(node.level);
         if(!SnapWriteFractureChunkSpec(node.chunk, w))
@@ -418,7 +418,7 @@ b8 SnapWriteFractureCollection<TSink : ISnapshotSink>(in FractureCollection col,
     if(!w.writeCount(col.leafNeighborPairs.size()))
         return false;
     for(usize i = 0u; i < col.leafNeighborPairs.size(); ++i){
-        in FractureNeighborPair pair = col.leafNeighborPairs[i];
+        const FractureNeighborPair pair = col.leafNeighborPairs[i];
         w.writeU32(pair.chunkA);
         w.writeU32(pair.chunkB);
         w.writeF32(pair.sharedArea);
@@ -427,7 +427,7 @@ b8 SnapWriteFractureCollection<TSink : ISnapshotSink>(in FractureCollection col,
     return true;
 }
 
-b8 SnapReadFractureCollection(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureCollection outCol){
+b8 SnapReadFractureCollection(const Span<u8> bytes, mut SnapshotByteReader r, mut FractureCollection outCol){
     if(!r.readF32(bytes, outCol.totalVolume))
         return false;
     u32 nodeCnt = 0u;

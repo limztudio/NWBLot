@@ -9,11 +9,11 @@ const u32 s_SwShadowEdgePixelMask = 0xffffu;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbSwShadowPackPixel(in u32x2u pixel){
+u32 NwbSwShadowPackPixel(const u32x2u pixel){
     return (pixel.x << s_SwShadowEdgePixelBits) | (pixel.y & s_SwShadowEdgePixelMask);
 }
 
-u32x2u NwbSwShadowUnpackPixel(in u32 word){
+u32x2u NwbSwShadowUnpackPixel(const u32 word){
     return u32x2u(word >> s_SwShadowEdgePixelBits, word & s_SwShadowEdgePixelMask);
 }
 

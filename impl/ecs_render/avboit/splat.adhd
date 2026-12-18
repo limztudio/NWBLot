@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbAvboitMarkCoverageSlice(in NwbAvboitDrawPushConstants push, in u32 virtualSlice){
+void NwbAvboitMarkCoverageSlice(const NwbAvboitDrawPushConstants push, const u32 virtualSlice){
     const u32 word = virtualSlice >> s_ShaderAvboitCoverageWordShift;
     const u32 bit = 1u << (virtualSlice & s_ShaderAvboitCoverageBitMask);
     GpuBuffer<u32> coverageWords = NwbAvboitCoverageWordsUav(push);
@@ -16,7 +16,7 @@ void NwbAvboitMarkCoverageSlice(in NwbAvboitDrawPushConstants push, in u32 virtu
         coverageWords.atomicOr(word, bit);
 }
 
-void NwbAvboitSplatVirtualExtinction(in NwbAvboitDrawPushConstants push, in u32x2u lowPixel, in u32 virtualSlice, in f32 extinction){
+void NwbAvboitSplatVirtualExtinction(const NwbAvboitDrawPushConstants push, const u32x2u lowPixel, const u32 virtualSlice, const f32 extinction){
     if(extinction <= 0.0f)
         return;
 
@@ -41,7 +41,7 @@ void NwbAvboitSplatVirtualExtinction(in NwbAvboitDrawPushConstants push, in u32x
     }
 }
 
-void NwbAvboitMarkAndSplatVirtualExtinctionFromDepth(in NwbAvboitDrawPushConstants push, in u32x2u lowPixel, in f32 depth, in f32 extinction){
+void NwbAvboitMarkAndSplatVirtualExtinctionFromDepth(const NwbAvboitDrawPushConstants push, const u32x2u lowPixel, const f32 depth, const f32 extinction){
     u32 virtualSlice0 = 0u;
     u32 virtualSlice1 = 0u;
     f16 sliceWeight0 = 0.0h;

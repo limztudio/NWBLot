@@ -21,12 +21,12 @@ void BeginPaintEffectsBuilder(mut PaintEffectsTests self){
     self.m_builder.reserve(32u);
 }
 
-f32 ComputeTriangulatedArea(in Span<Point> verts, in Span<u32> indices){
+f32 ComputeTriangulatedArea(const Span<Point> verts, const Span<u32> indices){
     f32 area = 0.0f;
     for(usize i = 0u; i + 2u < indices.size(); i += 3u){
-        in Point a = verts[cast<usize>(indices[i])];
-        in Point b = verts[cast<usize>(indices[i + 1u])];
-        in Point c = verts[cast<usize>(indices[i + 2u])];
+        const Point a = verts[cast<usize>(indices[i])];
+        const Point b = verts[cast<usize>(indices[i + 1u])];
+        const Point c = verts[cast<usize>(indices[i + 2u])];
         area += 0.5f * Abs(VectorSingle((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))).x;
     }
     return area;
@@ -54,7 +54,7 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     ASSERT_EQ(snapshot.effectCommands().size(), 2u);
     ASSERT_EQ(snapshot.commands().size(), 1u);
 
-    in PaintEffectLayer layer = snapshot.effectLayers()[0u];
+    const PaintEffectLayer layer = snapshot.effectLayers()[0u];
     EXPECT_EQ(layer.commandBegin, 0u);
     EXPECT_EQ(layer.commandEnd, 2u);
     EXPECT_NEAR(layer.opacity, 0.8f, 1.0e-5f);
@@ -62,7 +62,7 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     EXPECT_NE(layer.blurHorizontalIndex, s_ShaderUiInvalidEffectIndex);
     EXPECT_NE(layer.blurVerticalIndex, s_ShaderUiInvalidEffectIndex);
 
-    in UiBlurRecord blurHRec = snapshot.blurs()[cast<usize>(layer.blurHorizontalIndex)];
+    const UiBlurRecord blurHRec = snapshot.blurs()[cast<usize>(layer.blurHorizontalIndex)];
     EXPECT_NEAR(blurHRec.texelStep.x, 1.0f / 400.0f, 1.0e-6f);
     EXPECT_NEAR(blurHRec.texelStep.y, 0.0f, 1.0e-6f);
     const u32 pairCount = blurHRec.pairCount;
@@ -70,7 +70,7 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     ASSERT_LE(pairCount, s_ShaderUiMaxBlurTapPairs);
     f32 blurWeightSum = blurHRec.centerWeight;
     for(u32 p = 0u; p < pairCount; ++p){
-        in f32x4 grp = blurHRec.tapPairs[cast<usize>(p >> 1u)];
+        const f32x4 grp = blurHRec.tapPairs[cast<usize>(p >> 1u)];
         f32 wt = grp.y;
         if((p & 1u) != 0u)
             wt = grp.w;
@@ -78,7 +78,7 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     }
     EXPECT_NEAR(blurWeightSum, 1.0f, 1.0e-5f);
 
-    in DrawCommand compositeCmd = snapshot.commands()[0u];
+    const DrawCommand compositeCmd = snapshot.commands()[0u];
     EXPECT_EQ(compositeCmd.material, PaintMaterial::EffectLayerComposite);
     EXPECT_EQ(compositeCmd.effectIndex, 0u);
     EXPECT_EQ(compositeCmd.blendMode, PaintBlendMode::Screen);

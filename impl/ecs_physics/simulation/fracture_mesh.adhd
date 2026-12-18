@@ -14,10 +14,10 @@ class FractureMeshCutSeg{
 }
 
 u32 AppendFractureMeshVertexWithTangentOption(
-    in VectorSingle pos,
-    in VectorSingle normal,
-    in f32x2u uv,
-    in b8 computeTangents,
+    const VectorSingle pos,
+    const VectorSingle normal,
+    const f32x2u uv,
+    const b8 computeTangents,
     mut FractureChunkMesh mesh
 ){
     const u32 idx = cast<u32>(mesh.positions.size());
@@ -34,10 +34,10 @@ u32 AppendFractureMeshVertexWithTangentOption(
 }
 
 u32 AppendFractureMeshVertex(
-    in VectorSingle pos,
-    in VectorSingle normal,
-    in VectorSingle tangentU,
-    in f32x2u uv,
+    const VectorSingle pos,
+    const VectorSingle normal,
+    const VectorSingle tangentU,
+    const f32x2u uv,
     mut FractureChunkMesh mesh
 ){
     const u32 idx = cast<u32>(mesh.positions.size());
@@ -49,10 +49,10 @@ u32 AppendFractureMeshVertex(
 }
 
 b8 IsPointInTriangle2D(
-    in f32x2u a,
-    in f32x2u b,
-    in f32x2u c,
-    in f32x2u p
+    const f32x2u a,
+    const f32x2u b,
+    const f32x2u c,
+    const f32x2u p
 ){
     const f32 c1 = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
     const f32 c2 = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x);
@@ -61,9 +61,9 @@ b8 IsPointInTriangle2D(
 }
 
 f32 ComputeVertexCross2D(
-    in Vector<u32> active,
-    in usize posIdx,
-    in Vector<f32x2u> pts2d
+    const Vector<u32> active,
+    const usize posIdx,
+    const Vector<f32x2u> pts2d
 ){
     const usize m = active.size();
     const u32 prev = active[(posIdx + m - 1u) % m];
@@ -76,9 +76,9 @@ f32 ComputeVertexCross2D(
 }
 
 void UpdateReflexVertexStateAt(
-    in Vector<u32> active,
-    in usize posIdx,
-    in Vector<f32x2u> pts2d,
+    const Vector<u32> active,
+    const usize posIdx,
+    const Vector<f32x2u> pts2d,
     mut Vector<u8> isReflex,
     mut Vector<u32> reflexList
 ){
@@ -130,11 +130,11 @@ class FractureMeshClipScratch{
 }
 
 void EarClipAndAppendCapLoop(
-    in Span<f32x4> loopPts3D,
-    in VectorSingle capPlaneN,
-    in f32 interiorUvScale,
-    in b8 computeTangents,
-    in b8 reverseWinding,
+    const Span<f32x4> loopPts3D,
+    const VectorSingle capPlaneN,
+    const f32 interiorUvScale,
+    const b8 computeTangents,
+    const b8 reverseWinding,
     mut FractureMeshClipScratch scratch,
     mut FractureChunkMesh mesh
 ){
@@ -329,14 +329,14 @@ void FinalizeFractureChunkMeshVolume(mut FractureChunkMesh mesh){
 }
 
 void AppendUnclippedExteriorTri(
-    in u32 ia, in u32 ib, in u32 ic,
-    in Span<f32x3u> positions,
-    in Span<f32x3u> vertexNormals,
-    in Span<f32x2u> uv0,
-    in b8 hasNormals,
-    in b8 hasUv,
-    in u32 matIdx,
-    in b8 computeTangents,
+    const u32 ia, const u32 ib, const u32 ic,
+    const Span<f32x3u> positions,
+    const Span<f32x3u> vertexNormals,
+    const Span<f32x2u> uv0,
+    const b8 hasNormals,
+    const b8 hasUv,
+    const u32 matIdx,
+    const b8 computeTangents,
     mut Vector<u32> vertRemap,
     mut FractureChunkMesh mesh
 ){
@@ -384,11 +384,11 @@ void AppendUnclippedExteriorTri(
 }
 
 void AppendClippedExteriorTri(
-    in VectorSingle p0, in VectorSingle n0, in f32x2u uv0,
-    in VectorSingle p1, in VectorSingle n1, in f32x2u uv1,
-    in VectorSingle p2, in VectorSingle n2, in f32x2u uv2,
-    in u32 matIdx,
-    in b8 computeTangents,
+    const VectorSingle p0, const VectorSingle n0, const f32x2u uv0,
+    const VectorSingle p1, const VectorSingle n1, const f32x2u uv1,
+    const VectorSingle p2, const VectorSingle n2, const f32x2u uv2,
+    const u32 matIdx,
+    const b8 computeTangents,
     mut FractureChunkMesh mesh
 ){
     const VectorSingle e1 = p1 - p0;
@@ -409,7 +409,7 @@ void AppendClippedExteriorTri(
     mesh.triangleMaterialIndices.push_back(matIdx);
 }
 
-b8 IsPointInPoly2D(in Span<f32x2u> poly, in f32x2u pt){
+b8 IsPointInPoly2D(const Span<f32x2u> poly, const f32x2u pt){
     const usize n = poly.size();
     if(n < 3u)
         return false;
@@ -432,7 +432,7 @@ b8 IsPointInPoly2D(in Span<f32x2u> poly, in f32x2u pt){
     return inside;
 }
 
-void NormalizeFractureCapLoopWinding(mut FractureCapLoop loop, in b8 wantCcw){
+void NormalizeFractureCapLoopWinding(mut FractureCapLoop loop, const b8 wantCcw){
     const usize n = loop.pts3D.size();
     if(n < 3u)
         return;
@@ -463,9 +463,9 @@ void NormalizeFractureCapLoopWinding(mut FractureCapLoop loop, in b8 wantCcw){
 }
 
 void BridgeHoleIntoOuterCapLoop(
-    in FractureCapLoop hole,
-    in VectorSingle tU,
-    in VectorSingle tV,
+    const FractureCapLoop hole,
+    const VectorSingle tU,
+    const VectorSingle tV,
     mut FractureMeshClipScratch scratch,
     mut Vector<f32x4> ioOuter3D,
     mut Vector<f32x2u> ioOuter2D
@@ -596,12 +596,12 @@ void BridgeHoleIntoOuterCapLoop(
 }
 
 void StitchAndCapCutSegments(
-    in Span<FractureMeshCutSeg> cutSegs,
-    in VectorSingle planeN,
-    in f32 interiorUvScale,
-    in b8 capNeg,
-    in b8 capPos,
-    in b8 computeTangents,
+    const Span<FractureMeshCutSeg> cutSegs,
+    const VectorSingle planeN,
+    const f32 interiorUvScale,
+    const b8 capNeg,
+    const b8 capPos,
+    const b8 computeTangents,
     mut FractureMeshClipScratch scratch,
     mut FractureChunkMesh negMesh,
     mut FractureChunkMesh posMesh
@@ -791,16 +791,16 @@ void StitchAndCapCutSegments(
 }
 
 b8 ClipTriangleMeshByPlaneInternal(
-    in Span<f32x3u> positions,
-    in Span<f32x3u> vertexNormals,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<u32> triangleMaterialIndices,
-    in VectorSingle planeNormal,
-    in f32 planeOffset,
-    in f32 interiorUvScale,
-    in b8 emitPos,
-    in b8 computeTangents,
+    const Span<f32x3u> positions,
+    const Span<f32x3u> vertexNormals,
+    const Span<u32> indices,
+    const Span<f32x2u> uv0,
+    const Span<u32> triangleMaterialIndices,
+    const VectorSingle planeNormal,
+    const f32 planeOffset,
+    const f32 interiorUvScale,
+    const b8 emitPos,
+    const b8 computeTangents,
     mut FractureMeshClipScratch scratch,
     mut FractureChunkMesh outNegMesh,
     mut FractureChunkMesh outPosMesh
@@ -995,14 +995,14 @@ b8 ClipTriangleMeshByPlaneInternal(
 }
 
 b8 SliceTriangleMeshByPlane(
-    in Span<f32x3u> positions,
-    in Span<f32x3u> normals,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<u32> triangleMaterialIndices,
-    in VectorSingle planeNormal,
-    in f32 planeOffset,
-    in f32 interiorUvScale,
+    const Span<f32x3u> positions,
+    const Span<f32x3u> normals,
+    const Span<u32> indices,
+    const Span<f32x2u> uv0,
+    const Span<u32> triangleMaterialIndices,
+    const VectorSingle planeNormal,
+    const f32 planeOffset,
+    const f32 interiorUvScale,
     mut FractureMeshSliceResult outResult
 ){
     outResult.hasNeg = false;
@@ -1043,11 +1043,11 @@ b8 SliceTriangleMeshByPlane(
 }
 
 b8 ClipTriangleMeshByPlaneNegOnlyWithOptions(
-    in FractureChunkMesh inMesh,
-    in VectorSingle planeN,
-    in f32 planeD,
-    in f32 interiorUvScale,
-    in b8 computeTangents,
+    const FractureChunkMesh inMesh,
+    const VectorSingle planeN,
+    const f32 planeD,
+    const f32 interiorUvScale,
+    const b8 computeTangents,
     mut FractureMeshClipScratch scratch,
     mut FractureChunkMesh outNegMesh
 ){
@@ -1071,8 +1071,8 @@ b8 ClipTriangleMeshByPlaneNegOnlyWithOptions(
 }
 
 void ComputeChunkMeshSpatialBounds(
-    in Span<f32x3u> positions,
-    in VectorSingle siteOrigin,
+    const Span<f32x3u> positions,
+    const VectorSingle siteOrigin,
     mut VectorSingle outMin,
     mut VectorSingle outMax,
     mut f32 outMaxRadSq
@@ -1093,11 +1093,11 @@ void ComputeChunkMeshSpatialBounds(
 }
 
 i32 StepPingPongClipMeshByPlane(
-    in FractureChunkMesh baseMesh,
-    in VectorSingle planeN,
-    in f32 planeD,
-    in f32 interiorUvScale,
-    in VectorSingle boundsOrigin,
+    const FractureChunkMesh baseMesh,
+    const VectorSingle planeN,
+    const f32 planeD,
+    const f32 interiorUvScale,
+    const VectorSingle boundsOrigin,
     mut FractureMeshClipScratch clipScratch,
     mut FractureChunkMesh workA,
     mut FractureChunkMesh workB,
@@ -1138,10 +1138,10 @@ i32 StepPingPongClipMeshByPlane(
 }
 
 void TryBuildNormalizedFractureBaseMesh(
-    in FractureChunkMesh baseMesh,
-    in b8 hasNormals,
-    in f32 planeD,
-    in f32 interiorUvScale,
+    const FractureChunkMesh baseMesh,
+    const b8 hasNormals,
+    const f32 planeD,
+    const f32 interiorUvScale,
     mut FractureChunkMesh outNormalizedMesh,
     mut b8 outHasNormalized
 ){
@@ -1156,15 +1156,15 @@ void TryBuildNormalizedFractureBaseMesh(
 }
 
 void BuildVoronoiSiteChunkMesh(
-    in FractureChunkMesh baseMesh,
-    in FractureChunkMesh normalizedBaseMesh,
-    in b8 hasNormalizedBase,
-    in Span<f32x4> sites,
-    in u32 siteIdx,
-    in f32 interiorUvScale,
-    in f32 minChunkVol,
-    in VectorSingle baseMin,
-    in VectorSingle baseMax,
+    const FractureChunkMesh baseMesh,
+    const FractureChunkMesh normalizedBaseMesh,
+    const b8 hasNormalizedBase,
+    const Span<f32x4> sites,
+    const u32 siteIdx,
+    const f32 interiorUvScale,
+    const f32 minChunkVol,
+    const VectorSingle baseMin,
+    const VectorSingle baseMax,
     mut FractureChunkMesh workA,
     mut FractureChunkMesh workB,
     mut FractureMeshClipScratch clipScratch,
@@ -1242,10 +1242,10 @@ void BuildVoronoiSiteChunkMesh(
 }
 
 void BuildFractureBaseChunkMesh(
-    in Span<f32x3u> positions,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<f32x3u> normals,
+    const Span<f32x3u> positions,
+    const Span<u32> indices,
+    const Span<f32x2u> uv0,
+    const Span<f32x3u> normals,
     mut FractureChunkMesh outBaseMesh,
     mut b8 outHasNormals
 ){
@@ -1279,12 +1279,12 @@ void BuildFractureBaseChunkMesh(
 }
 
 b8 GenerateVoronoiFractureMeshes(
-    in Span<f32x3u> positions,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<f32x3u> normals,
-    in FracturePatternParams params,
-    in f32 interiorUvScale,
+    const Span<f32x3u> positions,
+    const Span<u32> indices,
+    const Span<f32x2u> uv0,
+    const Span<f32x3u> normals,
+    const FracturePatternParams params,
+    const f32 interiorUvScale,
     mut Vector<FractureChunkMesh> outChunkMeshes
 ){
     outChunkMeshes.clear();
@@ -1408,12 +1408,12 @@ b8 GenerateVoronoiFractureMeshes(
 }
 
 b8 GenerateFractureMeshesFromChunks(
-    in Span<f32x3u> positions,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<f32x3u> normals,
-    in Span<FractureChunkSpec> chunks,
-    in f32 interiorUvScale,
+    const Span<f32x3u> positions,
+    const Span<u32> indices,
+    const Span<f32x2u> uv0,
+    const Span<f32x3u> normals,
+    const Span<FractureChunkSpec> chunks,
+    const f32 interiorUvScale,
     mut Vector<FractureChunkMesh> outChunkMeshes
 ){
     outChunkMeshes.clear();
@@ -1442,7 +1442,7 @@ b8 GenerateFractureMeshesFromChunks(
     f32 totalVol = 0.0f;
     b8 anyValid = false;
     for(usize ci = 0u; ci < chunks.size(); ++ci){
-        in HullShape hull = chunks[ci].hull;
+        const HullShape hull = chunks[ci].hull;
         if(hull.facePlanes.empty()){
             outChunkMeshes[ci] = FractureChunkMesh();
             continue;
@@ -1453,7 +1453,7 @@ b8 GenerateFractureMeshesFromChunks(
         b8 useA = true;
         b8 survived = true;
         for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-            in Plane3D hp = hull.facePlanes[fi];
+            const Plane3D hp = hull.facePlanes[fi];
             const VectorSingle planeVec(hp.normalOffset);
             const VectorSingle planeN = SafeNormalizeVec3(VectorSetW(planeVec, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const f32 planeD = VectorGetW(planeVec);
@@ -1499,11 +1499,11 @@ b8 GenerateFractureMeshesFromChunks(
 
 
 void AccumulateHullVerticesNearOtherHull(
-    in HullShape srcHull,
-    in VectorSingle srcCenter,
-    in HullShape otherHull,
-    in VectorSingle otherCenter,
-    in f32 adjTol,
+    const HullShape srcHull,
+    const VectorSingle srcCenter,
+    const HullShape otherHull,
+    const VectorSingle otherCenter,
+    const f32 adjTol,
     mut VectorSingle nearSum,
     mut VectorSingle nearMin,
     mut VectorSingle nearMax,
@@ -1516,7 +1516,7 @@ void AccumulateHullVerticesNearOtherHull(
         const VectorSingle pInOther = pRoot - otherCenter;
         f32 maxSigned = -s_MaxF32;
         for(usize fi = 0u; fi < otherHull.facePlanes.size(); ++fi){
-            in Plane3D hp = otherHull.facePlanes[fi];
+            const Plane3D hp = otherHull.facePlanes[fi];
             const f32 d = Dot(VectorSingle(hp.normalOffset, 0.0f).xyz, pInOther.xyz) - hp.normalOffset.w;
             if(d > maxSigned){
                 maxSigned = d;
@@ -1534,8 +1534,8 @@ void AccumulateHullVerticesNearOtherHull(
 }
 
 b8 TryComputeChunkPairAdjacency(
-    in FractureChunkSpec specA,
-    in FractureChunkSpec specB,
+    const FractureChunkSpec specA,
+    const FractureChunkSpec specB,
     mut FractureNeighborPair outPair
 ){
     const VectorSingle cA(specA.localCentroid);
@@ -1560,8 +1560,8 @@ b8 TryComputeChunkPairAdjacency(
     VectorSingle nearMax(-s_MaxF32);
     u32 nearCount = 0u;
 
-    in HullShape hA = specA.hull;
-    in HullShape hB = specB.hull;
+    const HullShape hA = specA.hull;
+    const HullShape hB = specB.hull;
     AccumulateHullVerticesNearOtherHull(hA, cA, hB, cB, adjTol, nearSum, nearMin, nearMax, nearCount);
     AccumulateHullVerticesNearOtherHull(hB, cB, hA, cA, adjTol, nearSum, nearMin, nearMax, nearCount);
 
@@ -1605,7 +1605,7 @@ b8 TryComputeChunkPairAdjacency(
 }
 
 void ComputePaddedChunkAdjacencyBounds(
-    in FractureChunkSpec sp,
+    const FractureChunkSpec sp,
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
@@ -1619,8 +1619,8 @@ void ComputePaddedChunkAdjacencyBounds(
 }
 
 void BuildChunkCandidatePairsWithBvh(
-    in Vector<f32x4> chunkMins,
-    in Vector<f32x4> chunkMaxs,
+    const Vector<f32x4> chunkMins,
+    const Vector<f32x4> chunkMaxs,
     mut Vector<u64> outPackedPairs
 ){
     outPackedPairs.clear();
@@ -1641,7 +1641,7 @@ void BuildChunkCandidatePairsWithBvh(
         bvhStack.push(0u);
         u32 nodeIdx = 0u;
         while(bvhStack.pop(nodeIdx)){
-            in FlatBvhNode node = bvhNodes[nodeIdx];
+            const FlatBvhNode node = bvhNodes[nodeIdx];
             if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                 continue;
             if(node.left == s_NullIndex){
@@ -1657,7 +1657,7 @@ void BuildChunkCandidatePairsWithBvh(
                 bvhStack.push(node.left);
             }
         }
-        SortSequence<u32>(candJs, lambda[](in u32 a, in u32 b) -> b8{ return a < b; });
+        SortSequence<u32>(candJs, lambda[](const u32 a, const u32 b) -> b8{ return a < b; });
         const u64 hi = cast<u64>(i) << 32u;
         for(usize k = 0u; k < candJs.size(); ++k)
             outPackedPairs.push_back(hi | cast<u64>(candJs[k]));

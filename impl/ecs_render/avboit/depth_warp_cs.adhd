@@ -21,12 +21,12 @@ const u32 s_ShaderAvboitDepthWarpMaxShifts = 16u;
 
 
 class AvboitDepthWarpPipeline{
-    private u32 coverageWord(in GpuBuffer<u32> coverageWords, in u32 wordIndex, in u32 virtualSliceCount)const{
+    private u32 coverageWord(const GpuBuffer<u32> coverageWords, const u32 wordIndex, const u32 virtualSliceCount)const{
         const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - (wordIndex << s_ShaderAvboitCoverageWordShift));
         return coverageWords[wordIndex] & (~0u >> (s_ShaderAvboitCoverageSlicesPerWord - validSliceCount));
     }
 
-    private u32 coarsenCoverageWord(in u32 initialWord, in u32 compressionShift)const{
+    private u32 coarsenCoverageWord(const u32 initialWord, const u32 compressionShift)const{
         u32 coverageWord = initialWord;
         if(compressionShift > 0u)
             coverageWord = (coverageWord | (coverageWord >> 1u)) & s_ShaderAvboitCoverageMarkerMaskBin2;
@@ -41,7 +41,7 @@ class AvboitDepthWarpPipeline{
         return coverageWord;
     }
 
-    private u32 coarseBinCount(in u32 virtualSliceCount, in u32 compressionShift)const{
+    private u32 coarseBinCount(const u32 virtualSliceCount, const u32 compressionShift)const{
         u32 remainder = 0u;
         if((virtualSliceCount & ((1u << compressionShift) - 1u)) != 0u)
             remainder = 1u;
@@ -49,10 +49,10 @@ class AvboitDepthWarpPipeline{
     }
 
     private b8 coarseBinOccupied(
-        in GpuBuffer<u32> coverageWords,
-        in u32 virtualSliceCount,
-        in u32 coarseBin,
-        in u32 compressionShift,
+        const GpuBuffer<u32> coverageWords,
+        const u32 virtualSliceCount,
+        const u32 coarseBin,
+        const u32 compressionShift,
         mut u32 cachedWordIndex,
         mut u32 cachedCoverageWord
     )const{
@@ -76,7 +76,7 @@ class AvboitDepthWarpPipeline{
         return false;
     }
 
-    private u32 countOccupiedBins(in GpuBuffer<u32> coverageWords, in u32 virtualSliceCount, in u32 compressionShift)const{
+    private u32 countOccupiedBins(const GpuBuffer<u32> coverageWords, const u32 virtualSliceCount, const u32 compressionShift)const{
         u32 occupiedCount = 0u;
         if(compressionShift <= s_ShaderAvboitCoverageWordShift){
             u32 remainder = 0u;
@@ -100,11 +100,11 @@ class AvboitDepthWarpPipeline{
 
     private void writeControl(
         mut GpuBuffer<u32> control,
-        in NwbAvboitPushHeader pushHeader,
-        in u32 occupiedCount,
-        in u32 compressionShift,
-        in u32 virtualSliceCount,
-        in u32 physicalSliceCount
+        const NwbAvboitPushHeader pushHeader,
+        const u32 occupiedCount,
+        const u32 compressionShift,
+        const u32 virtualSliceCount,
+        const u32 physicalSliceCount
     )const{
         control[s_ShaderAvboitControlActivePhysicalSlices] = Min(Max(occupiedCount, 1u), physicalSliceCount);
         control[s_ShaderAvboitControlCompressionShift] = compressionShift;
@@ -117,7 +117,7 @@ class AvboitDepthWarpPipeline{
     }
 
     [numthreads(s_ShaderAvboitDepthWarpGroupSizeX)]
-    public void compute(in NwbAvboitPushHeader pushHeader){
+    public void compute(const NwbAvboitPushHeader pushHeader){
         const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
         GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
         GpuBuffer<u32> control = NwbAvboitControl(pushHeader);

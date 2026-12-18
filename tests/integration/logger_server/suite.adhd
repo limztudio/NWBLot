@@ -71,7 +71,7 @@ void VerifyCrashManifestTests_FindsExactKeysAtBoundaries(){
     EXPECT_EQ(quoted.value(), 7u);
 }
 
-void ExerciseMessageProgressesWhileTelemetryBacklogRemains(mut ShutdownCaptureServer server, in u16 port){
+void ExerciseMessageProgressesWhileTelemetryBacklogRemains(mut ShutdownCaptureServer server, const u16 port){
     ProtocolClient client = ProtocolClient();
     ServerFirstRequestReleaseGuard releaseGate = ServerFirstRequestReleaseGuard(server);
     const String url = StringFormat("http://127.0.0.1:{}", port);
@@ -101,7 +101,7 @@ void VerifyLogClientShutdown_MessageProgressesWhileTelemetryBacklogRemains(){
     ExerciseMessageProgressesWhileTelemetryBacklogRemains(server, port);
 }
 
-void ExerciseTelemetryProgressesWhileMessageBacklogRemains(mut ShutdownCaptureServer server, in u16 port){
+void ExerciseTelemetryProgressesWhileMessageBacklogRemains(mut ShutdownCaptureServer server, const u16 port){
     ProtocolClient client = ProtocolClient();
     ServerFirstRequestReleaseGuard releaseGate = ServerFirstRequestReleaseGuard(server);
     const String url = StringFormat("http://127.0.0.1:{}", port);
@@ -131,7 +131,7 @@ void VerifyLogClientShutdown_TelemetryProgressesWhileMessageBacklogRemains(){
     ExerciseTelemetryProgressesWhileMessageBacklogRemains(server, port);
 }
 
-void ExerciseRetriesRejectedPayloadClient(mut ShutdownCaptureServer server, in u16 port){
+void ExerciseRetriesRejectedPayloadClient(mut ShutdownCaptureServer server, const u16 port){
     ProtocolClient client = ProtocolClient();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
@@ -196,7 +196,7 @@ void VerifyLogClientShutdown_TransportFailureIsVisibleWithoutDiagnosticCallback(
     EXPECT_TRUE(Contains(StringView(stderrText), "stopped with an unsent payload"));
 }
 
-void ExercisePermanentBadRequestClient(mut ShutdownCaptureServer server, in u16 port){
+void ExercisePermanentBadRequestClient(mut ShutdownCaptureServer server, const u16 port){
     ProtocolClient client = ProtocolClient();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
@@ -217,7 +217,7 @@ void VerifyLogClientShutdown_PermanentBadRequestDoesNotBlockLaterMessages(){
     EXPECT_FALSE(server.firstPayloadRetried());
 }
 
-void ExerciseOversizedMessageClient(mut ShutdownCaptureServer server, in u16 port){
+void ExerciseOversizedMessageClient(mut ShutdownCaptureServer server, const u16 port){
     ProtocolClient client = ProtocolClient();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
@@ -249,7 +249,7 @@ void VerifyLogClientShutdown_OversizedTelemetryIsRejectedBeforeReadingItsBuffer(
     EXPECT_EQ(client.rejectedPayloadCount(), 1u);
 }
 
-void EnqueueShutdownMessages(in u16 port){
+void EnqueueShutdownMessages(const u16 port){
     ProtocolClient client = ProtocolClient();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
@@ -328,7 +328,7 @@ void VerifyLoggerServerCrash_LinuxAssertCrashProducesObservableLoggerReport(mut 
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), s_PlatformLinux));
     EXPECT_TRUE(Contains(StringView(report), "reason=manual_dump"));
     EXPECT_TRUE(Contains(StringView(report), s_Event));
@@ -370,7 +370,7 @@ void VerifyLoggerServerCrash_RecoverableErrorDiagnosticProducesObservableLoggerR
     EXPECT_TRUE(installed);
     b8 continuedAfterError = false;
     if(installed){
-        ObserveStackFrame<CaptureRecoverableErrorForCrashObservation>(lambda[in errorMessage]() -> void{
+        ObserveStackFrame<CaptureRecoverableErrorForCrashObservation>(lambda[const errorMessage]() -> void{
             DiagnosticEventRecord record;
             record.event = s_DiagnosticEventError;
             record.category = s_ObservedErrorCategory;
@@ -404,7 +404,7 @@ void VerifyLoggerServerCrash_RecoverableErrorDiagnosticProducesObservableLoggerR
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), s_Event));
     EXPECT_TRUE(Contains(StringView(report), "event=error"));
     EXPECT_TRUE(Contains(StringView(report), errorMessage));
@@ -440,7 +440,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsMissingProcMaps(mut LoggerS
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), s_PlatformLinux));
     EXPECT_TRUE(Contains(StringView(report), "proc_maps=missing"));
     EXPECT_TRUE(Contains(StringView(report), "proc maps missing for module lookup"));
@@ -464,7 +464,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsUnmappedInstructionPointer(
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), s_PlatformLinux));
     EXPECT_TRUE(Contains(StringView(report), "proc_maps=present"));
     EXPECT_TRUE(Contains(StringView(report), "instruction pointer was not found in proc maps"));
@@ -487,7 +487,7 @@ void VerifyLoggerServerCrash_AndroidCrashPackageReportsTombstoneWithoutFrames(mu
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), "platform=android"));
     EXPECT_TRUE(Contains(StringView(report), "status=not_decoded"));
     EXPECT_TRUE(Contains(StringView(report), "android_tombstone=present"));
@@ -510,7 +510,7 @@ void VerifyLoggerServerCrash_WindowsCrashPackageReportsMissingMinidump(mut Logge
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), "platform=windows"));
     EXPECT_TRUE(Contains(StringView(report), s_Event));
     EXPECT_TRUE(Contains(StringView(report), "event=crash"));
@@ -541,7 +541,7 @@ void VerifyLoggerServerCrash_WindowsCrashPackageDecodesGpuDetectiveCaptureInProc
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
     ASSERT_TRUE(reportResult.has_value());
-    in String report = reportResult.value();
+    const String report = reportResult.value();
     EXPECT_TRUE(Contains(StringView(report), "[gpu_detective]"));
     EXPECT_TRUE(Contains(StringView(report), "status=decode_failed"));
 

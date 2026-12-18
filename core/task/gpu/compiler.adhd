@@ -112,17 +112,17 @@ extern class GpuTaskGraphPacketTimingEnvelopeOptions{
 
 [cpp_name("::NWB::Core::GpuTaskGraphQueueAssignmentOptions")]
 extern class GpuTaskGraphQueueAssignmentOptions{
-    void setQueueLoads(in Span<GpuTaskQueueLoad> values);
+    void setQueueLoads(const Span<GpuTaskQueueLoad> values);
     usize queueLoadCount;
     GpuTaskTimingFeedbackPolicy timingFeedbackPolicy;
     u64 timingFrameIndex;
     void clearTimingHistory();
-    void setTimingHistory(in borrow GpuTaskTimingHistorySnapshot snapshot);
+    void setTimingHistory(const borrow GpuTaskTimingHistorySnapshot snapshot);
 };
 
 [cpp_name("::NWB::Core::GpuTaskGraphQueueAssignments")]
 extern class GpuTaskGraphQueueAssignments{
-    Optional<GpuTaskQueueAssignment> findAssignment(in GpuTaskId task)const;
+    Optional<GpuTaskQueueAssignment> findAssignment(const GpuTaskId task)const;
     GpuTaskQueueAssignmentDiagnostic diagnostic(...)const;
     void reset(...);
     b8 valid(...)const;
@@ -132,7 +132,7 @@ extern class GpuTaskGraphQueueAssignments{
 extern class GpuTaskGraphSchedulingTaskIndexView{
     usize taskCount;
     b8 empty(...)const;
-    u32 operator[](in usize a0)const;
+    u32 operator[](const usize a0)const;
 };
 
 [cpp_name("::NWB::Core::GpuTaskQueueAssignment")]

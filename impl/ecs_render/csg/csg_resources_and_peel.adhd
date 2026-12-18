@@ -27,15 +27,15 @@ class CsgIntervalComputeDispatchPlan{
 }
 
 CsgIntervalComputeDispatchPlan BuildCsgIntervalComputeDispatchPlan(
-    in CsgFrameWorkRegion workRegion,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in u32 csgPeelLayerCount,
-    in u32 receiverCount,
-    in GpuConstant<NwbMeshViewBuffer> meshView,
-    in GpuConstant<CsgClipContextSlots> csgContext,
-    in u32 groupSizeX,
-    in u32 groupSizeY
+    const CsgFrameWorkRegion workRegion,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const u32 csgPeelLayerCount,
+    const u32 receiverCount,
+    const GpuConstant<NwbMeshViewBuffer> meshView,
+    const GpuConstant<CsgClipContextSlots> csgContext,
+    const u32 groupSizeX,
+    const u32 groupSizeY
 ){
     CsgIntervalComputeDispatchPlan plan;
     plan.pushConstants = ResolveCsgIntervalDispatchPushConstants(
@@ -56,14 +56,14 @@ CsgIntervalComputeDispatchPlan BuildCsgIntervalComputeDispatchPlan(
 }
 
 b8 HasValidCsgIntervalSampleTargetState(
-    in b8 hasReceiverEventData,
-    in b8 hasReceiverEventCount,
-    in b8 hasRemovedIntervalDepth,
-    in b8 hasRemovedIntervalCapNormal,
-    in b8 hasRemovedIntervalData,
-    in b8 hasRemovedIntervalCount,
-    in u32 receiverEventLayerCount,
-    in u32 removedIntervalLayerCount
+    const b8 hasReceiverEventData,
+    const b8 hasReceiverEventCount,
+    const b8 hasRemovedIntervalDepth,
+    const b8 hasRemovedIntervalCapNormal,
+    const b8 hasRemovedIntervalData,
+    const b8 hasRemovedIntervalCount,
+    const u32 receiverEventLayerCount,
+    const u32 removedIntervalLayerCount
 ){
     return hasReceiverEventData
         && hasReceiverEventCount
@@ -77,14 +77,14 @@ b8 HasValidCsgIntervalSampleTargetState(
 }
 
 b8 HasValidCsgIntervalPeelTargetState(
-    in b8 hasCapBackNormal,
-    in b8 hasIntervalDepth,
-    in b8 hasIntervalId,
-    in b8 hasReceiverSpanData,
-    in b8 hasReceiverSpanCount,
-    in u32 peelLayerCount,
-    in u32 receiverSpanLayerCount,
-    in b8 sampleTargetsValid
+    const b8 hasCapBackNormal,
+    const b8 hasIntervalDepth,
+    const b8 hasIntervalId,
+    const b8 hasReceiverSpanData,
+    const b8 hasReceiverSpanCount,
+    const u32 peelLayerCount,
+    const u32 receiverSpanLayerCount,
+    const b8 sampleTargetsValid
 ){
     return sampleTargetsValid
         && hasCapBackNormal
@@ -98,13 +98,13 @@ b8 HasValidCsgIntervalPeelTargetState(
 }
 
 Expected<TextureHandle> CreateCsgTargetTexture(
-    in u32 width,
-    in u32 height,
-    in Format format,
-    in Name name,
-    in u32 layerCount,
-    in b8 renderTarget,
-    in StringView errorMessage,
+    const u32 width,
+    const u32 height,
+    const Format format,
+    const Name name,
+    const u32 layerCount,
+    const b8 renderTarget,
+    const StringView errorMessage,
     mut GraphicsRuntime graphics
 ){
     TextureDesc desc;
@@ -121,10 +121,10 @@ Expected<TextureHandle> CreateCsgTargetTexture(
 }
 
 CsgIntervalComputeDispatchPlan BuildCsgIntervalDispatchPlan(
-    in DeferredFrameTargets targets,
-    in CsgFrameGpuDataView csgFrameData,
-    in GpuConstant<CsgClipContextSlots> csgContext,
-    in GpuConstant<NwbMeshViewBuffer> meshView
+    const DeferredFrameTargets targets,
+    const CsgFrameGpuDataView csgFrameData,
+    const GpuConstant<CsgClipContextSlots> csgContext,
+    const GpuConstant<NwbMeshViewBuffer> meshView
 ){
     return BuildCsgIntervalComputeDispatchPlan(
         csgFrameData.workRegion,
@@ -210,7 +210,7 @@ b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
     return true;
 }
 
-b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets targets, in b8 capFillRequired){
+b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets targets, const b8 capFillRequired){
     mut Device device = this.m_graphics.getDevice();
     if(!this.createCsgClipResources())
         return false;
@@ -314,7 +314,7 @@ b8 RendererCsgSystem::createCsgIntervalSampleResources(mut DeferredFrameTargets 
     return true;
 }
 
-b8 RendererCsgSystem::prepareRefractionIntervalCapResources(in DeferredFrameTargets targets){
+b8 RendererCsgSystem::prepareRefractionIntervalCapResources(const DeferredFrameTargets targets){
     if(!targets.avboit.refractionFramebuffer.valid())
         return false;
     if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem<DeferredSubsystem>() || !this.m_shaderSystem.hasSubsystem<CsgSubsystem>()){
@@ -347,12 +347,12 @@ b8 DispatchCsgIntervalCompute<DispatchFnT>(
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
-    in CsgFrameGpuDataView csgFrameData,
-    in CsgGraphResourceSnapshot csgResources,
-    in GpuConstant<NwbMeshViewBuffer> meshView,
-    in b8 endRenderPass,
-    in GpuTimingScopeDefinition timingScope,
-    in DispatchFnT dispatchFn
+    const CsgFrameGpuDataView csgFrameData,
+    const CsgGraphResourceSnapshot csgResources,
+    const GpuConstant<NwbMeshViewBuffer> meshView,
+    const b8 endRenderPass,
+    const GpuTimingScopeDefinition timingScope,
+    const DispatchFnT dispatchFn
 ){
     if(!csgFrameData.hasWork())
         return true;
@@ -377,14 +377,14 @@ b8 DispatchCsgIntervalCompute<DispatchFnT>(
 b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
-    in CsgFrameGpuDataView csgFrameData,
-    in CsgGraphResourceSnapshot csgResources,
-    in MeshFrameBindingSnapshot frameBindings
+    const CsgFrameGpuDataView csgFrameData,
+    const CsgGraphResourceSnapshot csgResources,
+    const MeshFrameBindingSnapshot frameBindings
 ){
     if(!csgFrameData.hasWork())
         return true;
     b8 allExactBoxes = true;
-    for(in NwbCsgCutter cutter : csgFrameData.cutters){
+    for(const NwbCsgCutter cutter : csgFrameData.cutters){
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
             allExactBoxes = false;
             break;
@@ -405,12 +405,12 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
         frameBindings.meshView.heapHandle.handle,
         true,
         s_TimingScopeCsgIntervalCombine,
-        lambda[in exactAxis](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
+        lambda[const exactAxis](mut GpuKernelCommandContext ctx, const CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
             return GpuDispatchGroupsVariant(ctx, CsgIntervalCombinePipeline, exactAxis, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
         });
 }
 
-b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
+b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources){
     assert(this.m_csgState.m_intervalCapFillPipeline.valid());
     assert(csgResources.frameReady(csgFrameData));
     assert(targets.framebuffer.valid());
@@ -430,7 +430,7 @@ b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut Def
     return GpuDraw(ctx, CsgIntervalCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants);
 }
 
-b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Span<CsgRefractionCapDraw> capDraws){
+b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const Span<CsgRefractionCapDraw> capDraws){
     assert(csgResources.refractionCapFillPipeline.valid());
     assert(csgResources.bindingValid());
     assert(targets.avboit.refractionFramebuffer.valid());
@@ -443,7 +443,7 @@ b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, 
     i32 unionMaxX = framebufferRect.minX;
     i32 unionMinY = framebufferRect.maxY;
     i32 unionMaxY = framebufferRect.minY;
-    for(in CsgRefractionCapDraw capDraw : capDraws){
+    for(const CsgRefractionCapDraw capDraw : capDraws){
         if(!capDraw.scissorRect.validScissor() || capDraw.scissorRect.width() <= 0 || capDraw.scissorRect.height() <= 0)
             continue;
         unionMinX = Min(unionMinX, Max(capDraw.scissorRect.minX, framebufferRect.minX));

@@ -18,13 +18,13 @@
 
 
 class TextAreaEditActions : IEditActionSink{
-    private in EditModel m_model;
-    private in TextAreaState m_state;
-    private in Context m_context;
+    private const EditModel m_model;
+    private const TextAreaState m_state;
+    private const Context m_context;
     private u64 m_instanceGeneration;
     private u64 m_revision;
 
-    public TextAreaEditActions(in EditModel model, in TextAreaState state, in Context context){
+    public TextAreaEditActions(const EditModel model, const TextAreaState state, const Context context){
         this.m_model = model;
         this.m_state = state;
         this.m_context = context;
@@ -32,7 +32,7 @@ class TextAreaEditActions : IEditActionSink{
         this.m_revision = state.revision();
     }
 
-    public b8 apply(mut EditModel model, in EditAction action, in b8 readOnly)override{
+    public b8 apply(mut EditModel model, const EditAction action, const b8 readOnly)override{
         return !this.m_context.failed() && SameAddress(model, this.m_model)
             && model.instanceGeneration() == this.m_instanceGeneration && this.m_state.revision() == this.m_revision
             && action <= EditAction::Abandon;
@@ -43,33 +43,33 @@ class TextAreaEditActions : IEditActionSink{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTextAreaWheelLines(in f32 wheelLines){
+b8 IsValidTextAreaWheelLines(const f32 wheelLines){
     return IsFinite(VectorSingle(wheelLines)) && wheelLines > 0.0f;
 }
 
-f32 ResolveTextAreaBaseLineHeight(in b8 linesEmpty, in f32 fontSize, in f32 firstLineHeight){
+f32 ResolveTextAreaBaseLineHeight(const b8 linesEmpty, const f32 fontSize, const f32 firstLineHeight){
     if(linesEmpty)
         return fontSize;
     return firstLineHeight;
 }
 
-b8 ShouldRestoreInitialTextAreaScroll(in b8 firstBinding, in b8 revealCaret){
+b8 ShouldRestoreInitialTextAreaScroll(const b8 firstBinding, const b8 revealCaret){
     return firstBinding && !revealCaret;
 }
 
 b8 IsTooltipHoverEligible(
-    in b8 optionsEnabled,
-    in b8 anchorEnabled,
-    in b8 windowFocused,
-    in b8 pointerKnown,
-    in b8 pointerBusy,
-    in b8 primaryDown,
-    in b8 secondaryDown,
-    in b8 captureValid,
-    in b8 acceptedEnabled,
-    in PopupToken acceptedPopup,
-    in PopupToken currentPopup,
-    in b8 overAnchor
+    const b8 optionsEnabled,
+    const b8 anchorEnabled,
+    const b8 windowFocused,
+    const b8 pointerKnown,
+    const b8 pointerBusy,
+    const b8 primaryDown,
+    const b8 secondaryDown,
+    const b8 captureValid,
+    const b8 acceptedEnabled,
+    const PopupToken acceptedPopup,
+    const PopupToken currentPopup,
+    const b8 overAnchor
 ){
     return optionsEnabled && anchorEnabled && windowFocused && pointerKnown
         && !pointerBusy && !primaryDown && !secondaryDown && !captureValid
@@ -77,17 +77,17 @@ b8 IsTooltipHoverEligible(
 }
 
 b8 ShouldDismissPaintedTooltip(
-    in b8 anchorEnabled,
-    in b8 pointerKnown,
-    in b8 windowFocused,
-    in b8 pointerBusy,
-    in b8 primaryDown,
-    in b8 secondaryDown,
-    in PopupToken topPopup,
-    in PopupToken statePopup,
-    in Rect anchorRect,
-    in Rect clip,
-    in Point pointer
+    const b8 anchorEnabled,
+    const b8 pointerKnown,
+    const b8 windowFocused,
+    const b8 pointerBusy,
+    const b8 primaryDown,
+    const b8 secondaryDown,
+    const PopupToken topPopup,
+    const PopupToken statePopup,
+    const Rect anchorRect,
+    const Rect clip,
+    const Point pointer
 ){
     return !anchorEnabled || !pointerKnown || !windowFocused || pointerBusy
         || primaryDown || secondaryDown
@@ -95,7 +95,7 @@ b8 ShouldDismissPaintedTooltip(
         || !UiRectIntersectionContainsPoint(anchorRect, clip, pointer);
 }
 
-b8 Builder::tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, in TooltipOptions options, mut TooltipState state){
+b8 Builder::tooltip(const StringView stableKey, const StringView anchorKey, const StringView text, const TooltipOptions options, mut TooltipState state){
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(this.panelDeclarationBlocked() || !anchorIndex.has_value() || this.m_scope.value().m_tooltips.size() >= s_LayoutMaxNodes){
         this.m_context.fail();
@@ -110,7 +110,7 @@ b8 Builder::tooltip(in StringView stableKey, in StringView anchorKey, in StringV
         state.m_owner = widget.value().id;
         state.m_ownerDeclaration = widget.value().declarationGeneration;
     }
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const auto accepted = input.findTarget(anchor.state.id, anchor.state.declarationGeneration);
     const auto hovered = input.findTarget(input.hover());
     const b8 overAnchor = hovered.has_value() && (hovered.value().id == anchor.state.id || hovered.value().owner == anchor.state.id);
@@ -174,15 +174,15 @@ b8 Builder::paintTooltips(){
     for(mut BuilderTooltipFrame frame : this.m_scope.value().m_tooltips){
         if(!frame.state.has_value() || frame.state.value().revision() != frame.revision || frame.anchorIndex >= this.m_scope.value().m_items.size())
             return false;
-        in BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
+        const BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
         const Optional<LayoutBox> box = this.m_scope.value().m_layout.box(anchor.node);
         if(!box.has_value() || anchor.state.id != frame.anchor.id || anchor.state.declarationGeneration != frame.anchor.declarationGeneration)
             return false;
         if(!frame.state.value().visible())
             continue;
         const Rect clip = this.visibleClip(box.value().clip);
-        in Point pointer = this.m_context.input().pointerPosition();
-        in InputRouter input = this.m_context.input();
+        const Point pointer = this.m_context.input().pointerPosition();
+        const InputRouter input = this.m_context.input();
         if(ShouldDismissPaintedTooltip(
             anchor.enabled,
             input.pointerKnown(),
@@ -227,7 +227,7 @@ b8 Builder::paintTooltips(){
     return true;
 }
 
-EditBoxResult Builder::textArea(in StringView stableKey, in TextAreaOptions options, mut EditModel model, mut TextAreaState state){
+EditBoxResult Builder::textArea(const StringView stableKey, const TextAreaOptions options, mut EditModel model, mut TextAreaState state){
     if(
         this.itemDeclarationBlocked()
         || !IsValidTextAreaWheelLines(options.wheelLines)
@@ -363,10 +363,10 @@ EditBoxResult Builder::textArea(in StringView stableKey, in TextAreaOptions opti
     return result;
 }
 
-b8 Builder::textAreaAvailable(in EditModel model, in TextAreaState state){
+b8 Builder::textAreaAvailable(const EditModel model, const TextAreaState state){
     for(usize index = 0u; index <= this.m_popupFrameCount; ++index){
-        in BuilderScopeFrame scope = this.popupFrameAt(index);
-        for(in auto frame : scope.m_textAreas){
+        const BuilderScopeFrame scope = this.popupFrameAt(index);
+        for(const auto frame : scope.m_textAreas){
             if((frame.model.has_value() && SameAddress(frame.model.value(), model)) || (frame.state.has_value() && SameAddress(frame.state.value(), state)))
                 return false;
         }
@@ -380,7 +380,7 @@ void Builder::snapshotTextArea(mut BuilderTextAreaFrame frame){
     frame.modelStamp = frame.model.value().stamp();
 }
 
-b8 Builder::textAreaMatches(in BuilderTextAreaFrame frame)const{
+b8 Builder::textAreaMatches(const BuilderTextAreaFrame frame)const{
     return
         this.popupAncestorsVisible() && frame.model.has_value() && frame.state.has_value()
         && frame.state.value().revision() == frame.stateRevision && frame.state.value().navigation().matches(frame.navigation)
@@ -389,11 +389,11 @@ b8 Builder::textAreaMatches(in BuilderTextAreaFrame frame)const{
     ;
 }
 
-b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintTextArea(const BuilderItem item, const LayoutBox box){
     if(item.textArea >= this.m_scope.value().m_textAreas.size() || item.editBox >= this.m_scope.value().m_editBoxes.size())
         return false;
-    in BuilderTextAreaFrame frame = this.m_scope.value().m_textAreas[item.textArea];
-    in BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
+    const BuilderTextAreaFrame frame = this.m_scope.value().m_textAreas[item.textArea];
+    const BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
     if(!this.textAreaMatches(frame))
         return false;
     mut TextAreaState state = frame.state.value();
@@ -408,7 +408,7 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
         state.m_lastWrapBoxWidth = 0.0f;
         state.m_lastWrapBoxHeight = 0.0f;
         state.m_lastWrapStamp = TextAreaModelStamp();
-        in Rect visualBounds = this.editViewForFrame(editFrame).visualBounds();
+        const Rect visualBounds = this.editViewForFrame(editFrame).visualBounds();
         viewport = CalculateScrollViewportPlacement(box.rectangle, clip, item.padding, Point(visualBounds.width, visualBounds.height), caretWidth, state.scroll(), editFrame.scrollbarStyle.thickness, editFrame.scrollbarStyle.minimumThumb);
     }
     else{
@@ -430,7 +430,7 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
             && cached.tabStopSpaces == frame.tabStopSpaces
             && cached.preserveWrapSpaces;
         if(steadyState){
-            in Rect visualBounds = cached.view.visualBounds();
+            const Rect visualBounds = cached.view.visualBounds();
             viewport = CalculateScrollViewportPlacementWithPolicies(
                 box.rectangle,
                 clip,
@@ -445,7 +445,7 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
         }
         else{
             f32 targetWrapWidth = fullWidth;
-            in DisplayMetrics display = this.m_paint.displayMetrics();
+            const DisplayMetrics display = this.m_paint.displayMetrics();
             for(u32 pass = 0u; pass < 2u; ++pass){
                 if(targetWrapWidth > 0.0f){
                     ShapeRequest wrapRequest = this.textShapeRequest("", this.m_style.fontSize);
@@ -466,7 +466,7 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
                     cached.atlasIdentity = this.m_text.atlasIdentity();
                     cached.atlasGlyphCount = this.m_text.atlasGlyphCount();
                 }
-                in Rect visualBounds = cached.view.visualBounds();
+                const Rect visualBounds = cached.view.visualBounds();
                 viewport = CalculateScrollViewportPlacementWithPolicies(
                     box.rectangle,
                     clip,
@@ -499,8 +499,8 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
     }
     if(!viewport.has_value())
         return false;
-    in EditBoxView view = this.editViewForFrame(editFrame);
-    in Vector<TextLine> lines = view.layout().lines();
+    const EditBoxView view = this.editViewForFrame(editFrame);
+    const Vector<TextLine> lines = view.layout().lines();
     f32 firstLineHeight = 0.0f;
     if(!lines.empty())
         firstLineHeight = lines[0u].height;
@@ -516,13 +516,13 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
     const auto arranged = view.arrangeViewport(box.rectangle, viewport.value().viewport, clip, state.scroll(), caretWidth, state.m_revealCaret);
     if(!arranged.has_value())
         return false;
-    in EditBoxPlacement placement = arranged.value();
+    const EditBoxPlacement placement = arranged.value();
     const Point clampedScroll = Point(Min(placement.scroll, cast<f32>(state.m_scrollInput.placement.horizontal.maximum)), placement.scrollY);
     if(!TryUpdateScrollViewportOffsets(clampedScroll, state.m_scrollInput.placement))
         return false;
-    Optional<in TextLayout> placeholderLayout;
+    Optional<const TextLayout> placeholderLayout;
     if(editFrame.placeholder.valid())
-        placeholderLayout = Optional<in TextLayout>(editFrame.placeholder.deref());
+        placeholderLayout = Optional<const TextLayout>(editFrame.placeholder.deref());
     if(!view.paint(this.m_text, this.m_paint, this.m_skin.value(), placement, editFrame.editStyle, editFrame.editFlags, placeholderLayout) || !this.textAreaMatches(frame))
         return false;
     state.m_visual.placement = placement;
@@ -548,7 +548,7 @@ b8 Builder::paintTextArea(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFrame frame, in ControlToken token){
+b8 Builder::applyTextAreaScrollInput(const BuilderItem item, const BuilderTextAreaFrame frame, const ControlToken token){
     if(item.editBox >= this.m_scope.value().m_editBoxes.size())
         return false;
     mut TextAreaState state = frame.state.value();
@@ -561,7 +561,7 @@ b8 Builder::applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFram
         return false;
     Point scroll = state.scroll();
     b8 manual = false;
-    const ScrollGestureApplyFn onHorizontal = lambda[mut scroll, mut manual](in PointerGesture gesture) -> ListActionOutcome{
+    const ScrollGestureApplyFn onHorizontal = lambda[mut scroll, mut manual](const PointerGesture gesture) -> ListActionOutcome{
         const auto dragged = TryDragScrollbarOffset(gesture, true);
         if(!dragged.has_value())
             return ListActionOutcome::Failed;
@@ -569,7 +569,7 @@ b8 Builder::applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFram
         manual = true;
         return ListActionOutcome::Continue;
     };
-    const ScrollGestureApplyFn onVertical = lambda[mut scroll, mut manual](in PointerGesture gesture) -> ListActionOutcome{
+    const ScrollGestureApplyFn onVertical = lambda[mut scroll, mut manual](const PointerGesture gesture) -> ListActionOutcome{
         const auto dragged = TryDragScrollbarOffset(gesture, false);
         if(!dragged.has_value())
             return ListActionOutcome::Failed;
@@ -577,7 +577,7 @@ b8 Builder::applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFram
         manual = true;
         return ListActionOutcome::Continue;
     };
-    const ScrollActionApplyFn onAction = lambda[mut state, mut scroll, mut manual](in ControlAction act) -> ListActionOutcome{
+    const ScrollActionApplyFn onAction = lambda[mut state, mut scroll, mut manual](const ControlAction act) -> ListActionOutcome{
         if(!TryApplyTextAreaScrollControlAction(act, state.scrollbars(), scroll, manual))
             return ListActionOutcome::Failed;
         return ListActionOutcome::Continue;
@@ -592,10 +592,10 @@ b8 Builder::applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFram
     return true;
 }
 
-b8 Builder::paintTextAreaScrollbars(in BuilderItem item, in ScrollViewportPlacement placement, in Rect clip, in ControlToken token){
+b8 Builder::paintTextAreaScrollbars(const BuilderItem item, const ScrollViewportPlacement placement, const Rect clip, const ControlToken token){
     if(item.editBox >= this.m_scope.value().m_editBoxes.size())
         return false;
-    in BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
+    const BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
     return this.paintScrollbarsForHost(item.state, editFrame.scrollbarStyle, placement, clip, token, editFrame.editOptions.enabled);
 }
 

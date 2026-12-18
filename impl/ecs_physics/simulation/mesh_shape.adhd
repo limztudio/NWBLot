@@ -35,12 +35,12 @@ class MeshBvhNode{
         return (this.aabbMaxRight.w & 0x80000000u) != 0u;
     }
 
-    public void setAabb(in Aabb3D box){
+    public void setAabb(const Aabb3D box){
         this.aabbMinLeft = f32x3_u32(box.lowerBound.x, box.lowerBound.y, box.lowerBound.z, this.aabbMinLeft.w);
         this.aabbMaxRight = f32x3_u32(box.upperBound.x, box.upperBound.y, box.upperBound.z, this.aabbMaxRight.w);
     }
 
-    public void setChildren(in u32 left, in u32 right, in b8 leaf){
+    public void setChildren(const u32 left, const u32 right, const b8 leaf){
         this.aabbMinLeft.w = left;
         u32 encoded = right & 0x7fffffffu;
         if(leaf)
@@ -91,7 +91,7 @@ class MeshShape{
         return MeshSidedness::DoubleSided;
     }
 
-    public void setSidedness(in MeshSidedness s){
+    public void setSidedness(const MeshSidedness s){
         if(s == MeshSidedness::SingleSided)
             this.localAabbMaxMeta.w |= 0x40000000u;
         else
@@ -102,7 +102,7 @@ class MeshShape{
         return this.localAabbMaxMeta.w & 0x3fffffffu;
     }
 
-    public u8 triangleEdgeFlag(in u32 triIdx)const{
+    public u8 triangleEdgeFlag(const u32 triIdx)const{
         const u32 bvhCount = this.bvhNodeCount();
         const usize slot = cast<usize>(bvhCount + (triIdx >> 3u));
         if(slot >= this.nodes.size())
@@ -113,7 +113,7 @@ class MeshShape{
         return cast<u8>((this.nodes[slot].aabbMaxRight.w >> shift) & 0xffu);
     }
 
-    public SurfaceMaterial triangleMaterial(in u32 triIdx, in SurfaceMaterial fallback)const{
+    public SurfaceMaterial triangleMaterial(const u32 triIdx, const SurfaceMaterial fallback)const{
         if(triIdx < cast<u32>(this.triangleMaterialIndices.size())){
             const usize matIdx = cast<usize>(this.triangleMaterialIndices[triIdx]);
             if(matIdx < this.materials.size())
@@ -122,7 +122,7 @@ class MeshShape{
         return fallback;
     }
 
-    public u32 triangleUserDataAt(in u32 triIdx)const{
+    public u32 triangleUserDataAt(const u32 triIdx)const{
         if(triIdx < cast<u32>(this.triangleUserData.size()))
             return this.triangleUserData[triIdx];
         return 0u;
@@ -132,12 +132,12 @@ class MeshShape{
         return Aabb3D(VectorSingle(this.localAabbMinRadius, 0.0f), VectorSingle(this.localAabbMaxMeta, 0.0f));
     }
 
-    public void setLocalAabb(in Aabb3D box){
+    public void setLocalAabb(const Aabb3D box){
         this.localAabbMinRadius = f32x4(VectorSingle(box.lowerBound), this.localAabbMinRadius.w);
         this.localAabbMaxMeta = f32x3_u32(box.upperBound.x, box.upperBound.y, box.upperBound.z, this.localAabbMaxMeta.w);
     }
 
-    public u32 triangleMetaWordAt(in usize wordIdx)const{
+    public u32 triangleMetaWordAt(const usize wordIdx)const{
         const u32 bvhCount = this.bvhNodeCount();
         const usize flagSlots = (this.triangles.size() + 7u) >> 3u;
         const usize slot = cast<usize>(bvhCount) + flagSlots + (wordIdx >> 1u);
@@ -148,7 +148,7 @@ class MeshShape{
         return this.nodes[slot].aabbMaxRight.w;
     }
 
-    public b8 refitBvhWithCache(in Span<f32x4> newVertices, in u32 cacheGen, mut MeshRefitNeighborCache cache, mut Vector<u8> edgeFlagsScratch, mut Vector<u8> sharpVertsScratch);
+    public b8 refitBvhWithCache(const Span<f32x4> newVertices, const u32 cacheGen, mut MeshRefitNeighborCache cache, mut Vector<u8> edgeFlagsScratch, mut Vector<u8> sharpVertsScratch);
 }
 
 class MeshEdgeAdjacency{
@@ -158,15 +158,15 @@ class MeshEdgeAdjacency{
     public u32 count = 0u;
 }
 
-f32 MeshTriCentroidAxis(in Aabb3D box, in usize axis){
+f32 MeshTriCentroidAxis(const Aabb3D box, const usize axis){
     return (VectorGetByIndex(VectorSingle(box.lowerBound), cast<isize>(axis)) + VectorGetByIndex(VectorSingle(box.upperBound), cast<isize>(axis))) * 0.5f;
 }
 
 void PartitionMeshBvhMedian(
-    in Span<Aabb3D> triAabbs,
-    in usize beginIdx,
-    in usize endIdx,
-    in usize axis,
+    const Span<Aabb3D> triAabbs,
+    const usize beginIdx,
+    const usize endIdx,
+    const usize axis,
     mut Vector<u32> triOrder
 ){
     const usize count = endIdx - beginIdx;
@@ -211,24 +211,24 @@ void PartitionMeshBvhMedian(
     }
 }
 
-isize FloorToIsize(in f32 v){
+isize FloorToIsize(const f32 v){
     const isize t = cast<isize>(v);
     if(cast<f32>(t) > v)
         return t - 1;
     return t;
 }
 
-f32 MeshBvhBoxHalfArea(in VectorSingle bMin, in VectorSingle bMax){
+f32 MeshBvhBoxHalfArea(const VectorSingle bMin, const VectorSingle bMax){
     const VectorSingle e = Max(VectorSingle(0.0f), VectorSingle(bMax - bMin, 0.0f));
     return e.x * e.y + e.y * e.z + e.z * e.x;
 }
 
 u32 BuildAabbBvhRecursive(
-    in Span<Aabb3D> itemAabbs,
-    in usize maxLeafItems,
-    in usize beginIdx,
-    in usize endIdx,
-    in u32 depth,
+    const Span<Aabb3D> itemAabbs,
+    const usize maxLeafItems,
+    const usize beginIdx,
+    const usize endIdx,
+    const u32 depth,
     mut Vector<MeshBvhNode> outNodes,
     mut Vector<u32> itemOrder
 ){
@@ -240,7 +240,7 @@ u32 BuildAabbBvhRecursive(
     VectorSingle centMin = (boxMin + boxMax) * 0.5f;
     VectorSingle centMax = centMin;
     for(usize i = beginIdx + 1u; i < endIdx; ++i){
-        in Aabb3D itemBox = itemAabbs[itemOrder[i]];
+        const Aabb3D itemBox = itemAabbs[itemOrder[i]];
         const VectorSingle lo(itemBox.lowerBound);
         const VectorSingle hi(itemBox.upperBound);
         boxMin = Min(boxMin, lo);
@@ -282,7 +282,7 @@ u32 BuildAabbBvhRecursive(
             }
 
             for(usize i = beginIdx; i < endIdx; ++i){
-                in Aabb3D itemBox = itemAabbs[itemOrder[i]];
+                const Aabb3D itemBox = itemAabbs[itemOrder[i]];
                 const f32 cVal = MeshTriCentroidAxis(itemBox, axis);
                 const isize rawBin = cast<isize>((cVal - cAxisMin) * invScale);
                 u32 bi = 0u;
@@ -377,7 +377,7 @@ u32 BuildAabbBvhRecursive(
     return nodeIdx;
 }
 
-void WeldMeshVerticesByPosition(in Span<f32x4> vertices, mut Vector<u32> outWeldedVerts){
+void WeldMeshVerticesByPosition(const Span<f32x4> vertices, mut Vector<u32> outWeldedVerts){
     outWeldedVerts.resize(vertices.size(), 0u);
     Vector<u32> nextSameCell;
     nextSameCell.resize(vertices.size(), s_NullIndex);
@@ -431,10 +431,10 @@ void WeldMeshVerticesByPosition(in Span<f32x4> vertices, mut Vector<u32> outWeld
 }
 
 void AccumulateTriangleMeshEdgeAdjacency(
-    in usize triIdx,
-    in u32 v0,
-    in u32 v1,
-    in u32 v2,
+    const usize triIdx,
+    const u32 v0,
+    const u32 v1,
+    const u32 v2,
     mut HashMap<u64, MeshEdgeAdjacency> ioEdgeMap
 ){
     Array<u32, 3u> vIds;
@@ -475,9 +475,9 @@ void AccumulateTriangleMeshEdgeAdjacency(
 }
 
 void ComputeMeshInternalEdgeFlags(
-    in Vector<MeshTriangle> triangles,
-    in Vector<u32x4> weldedTriIndices,
-    in Span<f32x4> vertices,
+    const Vector<MeshTriangle> triangles,
+    const Vector<u32x4> weldedTriIndices,
+    const Span<f32x4> vertices,
     mut Vector<u8> outEdgeFlags,
     mut b8 outClosedMesh
 ){
@@ -491,8 +491,8 @@ void ComputeMeshInternalEdgeFlags(
     outEdgeFlags.clear();
     outEdgeFlags.resize(triangles.size(), 0u);
     outClosedMesh = true;
-    for(in auto kv : edgeMap){
-        in MeshEdgeAdjacency rec = kv.second;
+    for(const auto kv : edgeMap){
+        const MeshEdgeAdjacency rec = kv.second;
         if(rec.count != 2u || rec.forward[0u] == rec.forward[1u]){
             outClosedMesh = false;
             continue;
@@ -554,7 +554,7 @@ void ComputeMeshInternalEdgeFlags(
     }
 }
 
-VectorSingle GetMeshTriangleCornerPos(in MeshTriangle tri, in u32 slot){
+VectorSingle GetMeshTriangleCornerPos(const MeshTriangle tri, const u32 slot){
     if(slot == 0u)
         return VectorSingle(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
     if(slot == 1u)
@@ -562,7 +562,7 @@ VectorSingle GetMeshTriangleCornerPos(in MeshTriangle tri, in u32 slot){
     return VectorSingle(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
 }
 
-void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut b8 outFlipWinding, mut f32 outTotalVol){
+void ComputeMeshBuoyancyCoreAndTotal(const MeshShape mesh, mut f32 outCoreVol, mut b8 outFlipWinding, mut f32 outTotalVol){
     if(mesh.triangles.empty()){
         outCoreVol = 0.0f;
         outFlipWinding = false;
@@ -575,7 +575,7 @@ void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut 
         f32 volume6 = 0.0f;
         f32 skinVol = 0.0f;
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-            in MeshTriangle tri = mesh.triangles[ti];
+            const MeshTriangle tri = mesh.triangles[ti];
             const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
             const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
             const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
@@ -595,7 +595,7 @@ void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut 
     outCoreVol = 0.0f;
     f32 surfArea = 0.0f;
     for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-        in MeshTriangle tri = mesh.triangles[ti];
+        const MeshTriangle tri = mesh.triangles[ti];
         const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
         const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
         const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
@@ -605,7 +605,7 @@ void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut 
     outTotalVol = surfArea * Max(2.0f * r, 0.02f);
 }
 
-f32 ComputeMeshBuoyancyVolume(in MeshShape mesh){
+f32 ComputeMeshBuoyancyVolume(const MeshShape mesh){
     f32 coreVol = 0.0f;
     b8 flipWinding = false;
     f32 totalVol = 0.0f;
@@ -613,7 +613,7 @@ f32 ComputeMeshBuoyancyVolume(in MeshShape mesh){
     return totalVol;
 }
 
-void PrepareMeshNeighborCache(in MeshShape mesh, in u32 cacheGen, mut MeshRefitNeighborCache outCache){
+void PrepareMeshNeighborCache(const MeshShape mesh, const u32 cacheGen, mut MeshRefitNeighborCache outCache){
     const usize tCount = mesh.triangles.size();
     outCache.triNeighbors.resize(tCount);
     outCache.weldedTriVerts.resize(tCount);
@@ -634,7 +634,7 @@ void PrepareMeshNeighborCache(in MeshShape mesh, in u32 cacheGen, mut MeshRefitN
     Vector<f32x4> cornerVerts;
     cornerVerts.resize(tCount * 3u);
     for(usize ti = 0u; ti < tCount; ++ti){
-        in MeshTriangle tri = mesh.triangles[ti];
+        const MeshTriangle tri = mesh.triangles[ti];
         cornerVerts[ti * 3u + 0u] = f32x4(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
         cornerVerts[ti * 3u + 1u] = f32x4(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
         cornerVerts[ti * 3u + 2u] = f32x4(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
@@ -669,8 +669,8 @@ void PrepareMeshNeighborCache(in MeshShape mesh, in u32 cacheGen, mut MeshRefitN
         AccumulateTriangleMeshEdgeAdjacency(ti, v0, v1, v2, edgeMap);
     }
 
-    for(in auto kv : edgeMap){
-        in MeshEdgeAdjacency rec = kv.second;
+    for(const auto kv : edgeMap){
+        const MeshEdgeAdjacency rec = kv.second;
         if(rec.count != 2u || rec.forward[0u] == rec.forward[1u])
             continue;
         const u32 tA = rec.triIdx[0u];
@@ -689,13 +689,13 @@ void PrepareMeshBuoyancyVolumeCache(mut MeshShape mesh){
 }
 
 Expected<MeshShape> MakeMeshShapeWithMaterials(
-    in Span<f32x4> vertices,
-    in Span<u32> indices,
-    in f32 radius,
-    in MeshSidedness sidedness,
-    in Span<SurfaceMaterial> materials,
-    in Span<u16> triangleMaterialIndices,
-    in Span<u32> triangleUserData
+    const Span<f32x4> vertices,
+    const Span<u32> indices,
+    const f32 radius,
+    const MeshSidedness sidedness,
+    const Span<SurfaceMaterial> materials,
+    const Span<u16> triangleMaterialIndices,
+    const Span<u32> triangleUserData
 ){
     if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u || !IsFinite(VectorSingle(radius)) || radius < 0.0f)
         return MakeUnexpected(Failure());
@@ -853,8 +853,8 @@ Expected<MeshShape> MakeMeshShapeWithMaterials(
 }
 
 b8 MeshShape::refitBvhWithCache(
-    in Span<f32x4> newVertices,
-    in u32 cacheGen,
+    const Span<f32x4> newVertices,
+    const u32 cacheGen,
     mut MeshRefitNeighborCache cache,
     mut Vector<u8> edgeFlagsScratch,
     mut Vector<u8> sharpVertsScratch
@@ -902,7 +902,7 @@ b8 MeshShape::refitBvhWithCache(
     sharpVertsScratch.assign(cast<usize>(cache.weldedVertCount), 0u);
     b8 closedMesh = true;
     for(usize ti = 0u; ti < tCount; ++ti){
-        in MeshTriangle triA = this.triangles[ti];
+        const MeshTriangle triA = this.triangles[ti];
         const VectorSingle nA(triA.normal.x, triA.normal.y, triA.normal.z, 0.0f);
         for(u32 e = 0u; e < 3u; ++e){
             const u32 packed = cache.triNeighbors[ti][e];
@@ -915,7 +915,7 @@ b8 MeshShape::refitBvhWithCache(
                 continue;
             const u32 oppEdge = (packed >> 4u) & 0x3u;
             const u32 oppOppSlot = (packed >> 2u) & 0x3u;
-            in MeshTriangle triB = this.triangles[oppTri];
+            const MeshTriangle triB = this.triangles[oppTri];
             const VectorSingle nB(triB.normal.x, triB.normal.y, triB.normal.z, 0.0f);
             const VectorSingle pEdgeA = GetMeshTriangleCornerPos(triA, e);
             const VectorSingle pOppB = GetMeshTriangleCornerPos(triB, oppOppSlot);
@@ -929,7 +929,7 @@ b8 MeshShape::refitBvhWithCache(
     }
     const usize wVertCap = sharpVertsScratch.size();
     for(usize ti = 0u; ti < tCount; ++ti){
-        in Array<u32, 3u> iv = cache.weldedTriVerts[ti];
+        const Array<u32, 3u> iv = cache.weldedTriVerts[ti];
         const u8 ef = edgeFlagsScratch[ti];
         for(u32 c = 0u; c < 3u; ++c){
             const u32 ePrev = (c + 2u) % 3u;
@@ -940,7 +940,7 @@ b8 MeshShape::refitBvhWithCache(
         }
     }
     for(usize ti = 0u; ti < tCount; ++ti){
-        in Array<u32, 3u> iv = cache.weldedTriVerts[ti];
+        const Array<u32, 3u> iv = cache.weldedTriVerts[ti];
         if(cast<usize>(iv[0u]) < wVertCap && sharpVertsScratch[iv[0u]] == 0u)
             edgeFlagsScratch[ti] |= 0x08u;
         if(cast<usize>(iv[1u]) < wVertCap && sharpVertsScratch[iv[1u]] == 0u)
@@ -970,19 +970,19 @@ b8 MeshShape::refitBvhWithCache(
 
     for(u32 ni = bvhCount; ni > 0u; --ni){
         const u32 nodeIdx = ni - 1u;
-        in MeshBvhNode node = this.nodes[nodeIdx];
+        const MeshBvhNode node = this.nodes[nodeIdx];
         if(node.isLeaf()){
             const u32 firstTri = node.leftOrFirst();
             const u32 endTri = firstTri + node.rightOrCount();
             if(firstTri < endTri && endTri <= cast<u32>(tCount)){
-                in MeshTriangle firstT = this.triangles[firstTri];
+                const MeshTriangle firstT = this.triangles[firstTri];
                 const VectorSingle fv0(firstT.v0.x, firstT.v0.y, firstT.v0.z, 0.0f);
                 const VectorSingle fv1(firstT.v1.x, firstT.v1.y, firstT.v1.z, 0.0f);
                 const VectorSingle fv2(firstT.v2.x, firstT.v2.y, firstT.v2.z, 0.0f);
                 VectorSingle bMin = Min(fv0, Min(fv1, fv2));
                 VectorSingle bMax = Max(fv0, Max(fv1, fv2));
                 for(u32 ti = firstTri + 1u; ti < endTri; ++ti){
-                    in MeshTriangle tr = this.triangles[ti];
+                    const MeshTriangle tr = this.triangles[ti];
                     const VectorSingle tv0(tr.v0.x, tr.v0.y, tr.v0.z, 0.0f);
                     const VectorSingle tv1(tr.v1.x, tr.v1.y, tr.v1.z, 0.0f);
                     const VectorSingle tv2(tr.v2.x, tr.v2.y, tr.v2.z, 0.0f);
@@ -993,8 +993,8 @@ b8 MeshShape::refitBvhWithCache(
             }
         }
         else{
-            in MeshBvhNode leftN = this.nodes[node.leftOrFirst()];
-            in MeshBvhNode rightN = this.nodes[node.rightOrCount()];
+            const MeshBvhNode leftN = this.nodes[node.leftOrFirst()];
+            const MeshBvhNode rightN = this.nodes[node.rightOrCount()];
             const VectorSingle bMin = Min(VectorSingle(leftN.aabbMinLeft, 0.0f), VectorSingle(rightN.aabbMinLeft, 0.0f));
             const VectorSingle bMax = Max(VectorSingle(leftN.aabbMaxRight, 0.0f), VectorSingle(rightN.aabbMaxRight, 0.0f));
             this.nodes[nodeIdx].setAabb(Aabb3D(bMin, bMax));
@@ -1015,7 +1015,7 @@ b8 MeshShape::refitBvhWithCache(
     return true;
 }
 
-Expected<MeshShape> MakeMeshShape(in Span<f32x4> vertices, in Span<u32> indices, in f32 radius){
+Expected<MeshShape> MakeMeshShape(const Span<f32x4> vertices, const Span<u32> indices, const f32 radius){
     Vector<SurfaceMaterial> emptyMats;
     Vector<u16> emptyMatIdx;
     Vector<u32> emptyUserData;
@@ -1030,7 +1030,7 @@ Expected<MeshShape> MakeMeshShape(in Span<f32x4> vertices, in Span<u32> indices,
     );
 }
 
-void ComputeMeshAabbValues(in MeshShape mesh, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+void ComputeMeshAabbValues(const MeshShape mesh, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     if(mesh.nodes.empty()){
         outMin = VectorSingle(0.0f);
         outMax = VectorSingle(0.0f);

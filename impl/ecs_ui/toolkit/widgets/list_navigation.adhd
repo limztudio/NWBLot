@@ -10,7 +10,7 @@
 
 
 void SelectListKey(
-    in u64 key,
+    const u64 key,
     mut u64 outInputGeneration,
     mut Vector<u64> outSelectedKeys,
     mut HashSet<u64> outSelectedKeySet,
@@ -47,11 +47,11 @@ void ClearListSelection(
 }
 
 b8 ApplyListWheelScroll(
-    in ControlAction action,
-    in u64 expectedInputGeneration,
-    in b8 allowHorizontal,
-    in b8 allowZeroDeltaY,
-    in u64 currentInputGeneration,
+    const ControlAction action,
+    const u64 expectedInputGeneration,
+    const b8 allowHorizontal,
+    const b8 allowZeroDeltaY,
+    const u64 currentInputGeneration,
     mut ScrollState inOutScroll,
     mut ScrollState inOutScrollX,
     mut b8 outEnsureCursor
@@ -81,12 +81,12 @@ b8 ApplyListWheelScroll(
 }
 
 b8 ApplyListHorizontalKeyScroll(
-    in ControlAction action,
-    in ScrollbarPolicy horizontalScrollbar,
-    in f32 wheelColumns,
-    in f64 fallbackMaximumX,
-    in u64 expectedInputGeneration,
-    in u64 currentInputGeneration,
+    const ControlAction action,
+    const ScrollbarPolicy horizontalScrollbar,
+    const f32 wheelColumns,
+    const f64 fallbackMaximumX,
+    const u64 expectedInputGeneration,
+    const u64 currentInputGeneration,
     mut ScrollState inOutScrollX,
     mut b8 outEnsureCursor
 ){
@@ -109,21 +109,21 @@ b8 ApplyListHorizontalKeyScroll(
 }
 
 Expected<ListScrollPlacementResult> PlaceListScrollWithCursor(
-    in Rect bounds,
-    in Rect clip,
-    in Insets padding,
-    in f32 scrollbarWidth,
-    in f32 minimumThumb,
-    in u64 rowCount,
-    in f32 rowHeight,
-    in Span<f64> rowOffsets,
-    in f64 contentWidth,
-    in f64 scrollX,
-    in f64 initialScrollY,
-    in ScrollbarPolicy horizontalScrollbar,
-    in ScrollbarPolicy verticalScrollbar,
-    in b8 hasCursorIndex,
-    in u64 cursorIndex
+    const Rect bounds,
+    const Rect clip,
+    const Insets padding,
+    const f32 scrollbarWidth,
+    const f32 minimumThumb,
+    const u64 rowCount,
+    const f32 rowHeight,
+    const Span<f64> rowOffsets,
+    const f64 contentWidth,
+    const f64 scrollX,
+    const f64 initialScrollY,
+    const ScrollbarPolicy horizontalScrollbar,
+    const ScrollbarPolicy verticalScrollbar,
+    const b8 hasCursorIndex,
+    const u64 cursorIndex
 ){
     f64 scrollY = initialScrollY;
     auto placed = CalculateListScrollPlacement(
@@ -154,13 +154,13 @@ Expected<ListScrollPlacementResult> PlaceListScrollWithCursor(
 }
 
 b8 CommitListScrollState(
-    in ScrollPlacement placement,
-    in ScrollViewportPlacement scrollbars,
-    in f32 rowHeight,
-    in u64 contentGeneration,
-    in b8 revealCursor,
-    in u64 frameCursorKey,
-    in u64 currentCursorKey,
+    const ScrollPlacement placement,
+    const ScrollViewportPlacement scrollbars,
+    const f32 rowHeight,
+    const u64 contentGeneration,
+    const b8 revealCursor,
+    const u64 frameCursorKey,
+    const u64 currentCursorKey,
     mut ScrollState inOutScroll,
     mut ScrollState inOutScrollX,
     mut f32 outScrollRowHeight,
@@ -229,7 +229,7 @@ class ListState : NoCopy{
         return this.m_anchor;
     }
 
-    public in Vector<u64> selectedKeys()const{
+    public const Vector<u64> selectedKeys()const{
         return this.m_selectedKeys;
     }
 
@@ -237,7 +237,7 @@ class ListState : NoCopy{
         return this.m_selectedKeys.size();
     }
 
-    public b8 isSelected(in u64 key)const{
+    public b8 isSelected(const u64 key)const{
         return key != 0u && (this.m_selected == key || this.m_selectedKeySet.find(key) != this.m_selectedKeySet.end());
     }
 
@@ -249,11 +249,11 @@ class ListState : NoCopy{
         return this.m_scrollX.offset();
     }
 
-    public in ScrollPlacement placement()const{
+    public const ScrollPlacement placement()const{
         return this.m_placement;
     }
 
-    public in ScrollViewportPlacement scrollbars()const{
+    public const ScrollViewportPlacement scrollbars()const{
         return this.m_scrollbars;
     }
 
@@ -265,7 +265,7 @@ class ListState : NoCopy{
         return this.m_visibleEndRow;
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         SelectListKey(
             key,
             this.m_inputGeneration,
@@ -278,7 +278,7 @@ class ListState : NoCopy{
         );
     }
 
-    public void setSelected(in u64 key, in b8 selected){
+    public void setSelected(const u64 key, const b8 selected){
         if(key == 0u)
             return;
         this.m_inputGeneration = AllocateServiceIdentity();
@@ -315,7 +315,7 @@ class ListState : NoCopy{
         ClearListSelection(this.m_inputGeneration, this.m_selectedKeys, this.m_selectedKeySet, this.m_selected, this.m_anchor);
     }
 
-    public b8 scrollTo(in f64 offset){
+    public b8 scrollTo(const f64 offset){
         if(!this.m_scroll.setOffset(offset))
             return false;
         this.m_inputGeneration = AllocateServiceIdentity();
@@ -323,7 +323,7 @@ class ListState : NoCopy{
         return true;
     }
 
-    public b8 scrollToX(in f64 offset){
+    public b8 scrollToX(const f64 offset){
         if(!this.m_scrollX.setOffset(offset))
             return false;
         this.m_inputGeneration = AllocateServiceIdentity();
@@ -335,7 +335,7 @@ class ListState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ResolveIndexNavigationStart(in u64 count, in b8 currentPresent, in u64 currentIndex, in ControlAction action){
+u64 ResolveIndexNavigationStart(const u64 count, const b8 currentPresent, const u64 currentIndex, const ControlAction action){
     const b8 reverse = IsReverseListControlAction(action.kind);
     u64 start = 0u;
     if(reverse)
@@ -356,11 +356,11 @@ u64 ResolveIndexNavigationStart(in u64 count, in b8 currentPresent, in u64 curre
     return start;
 }
 
-u64 ResolveListNavigationStartIndex(in u64 count, in ListKeyResolution current, in ControlAction action){
+u64 ResolveListNavigationStartIndex(const u64 count, const ListKeyResolution current, const ControlAction action){
     return ResolveIndexNavigationStart(count, current.present, current.index, action);
 }
 
-b8 ValidateListEnabledSearchIndex(in u64 index, in u64 count, in u64 start, in b8 reverse){
+b8 ValidateListEnabledSearchIndex(const u64 index, const u64 count, const u64 start, const b8 reverse){
     if(index >= count)
         return false;
     if(reverse)
@@ -368,7 +368,7 @@ b8 ValidateListEnabledSearchIndex(in u64 index, in u64 count, in u64 start, in b
     return index >= start;
 }
 
-b8 ValidateListControlActionHeader(in ListOptions options, in ControlToken token, in ControlAction action){
+b8 ValidateListControlActionHeader(const ListOptions options, const ControlToken token, const ControlAction action){
     return IsValidListOptions(options)
         && token.valid()
         && action.control == token
@@ -377,9 +377,9 @@ b8 ValidateListControlActionHeader(in ListOptions options, in ControlToken token
 }
 
 void ApplyListCandidateSelection(
-    in ListOptions options,
-    in b8 activate,
-    in u64 candidate,
+    const ListOptions options,
+    const b8 activate,
+    const u64 candidate,
     mut u64 inOutSelected,
     mut u64 outCursor,
     mut b8 outEnsureCursor,
@@ -397,7 +397,7 @@ void ApplyListCandidateSelection(
     inOutResult.valid = true;
 }
 
-u64 ComputeListHostPageRows(in f32 viewportHeight, in f32 rowHeight, in u64 rowCount){
+u64 ComputeListHostPageRows(const f32 viewportHeight, const f32 rowHeight, const u64 rowCount){
     const f64 page = VectorDoubleFloor(VectorDouble(cast<f64>(viewportHeight) / cast<f64>(rowHeight))).x;
     if(page >= cast<f64>(rowCount))
         return Max(cast<u64>(1u), rowCount);
@@ -405,12 +405,12 @@ u64 ComputeListHostPageRows(in f32 viewportHeight, in f32 rowHeight, in u64 rowC
 }
 
 f64 ComputeListExpandedScrollOffset(
-    in f32 contentClipY,
-    in f32 viewportY,
-    in f64 candidateOffset,
-    in u64 candidateFirstRow,
-    in f32 oldRowHeight,
-    in f32 newRowHeight
+    const f32 contentClipY,
+    const f32 viewportY,
+    const f64 candidateOffset,
+    const u64 candidateFirstRow,
+    const f32 oldRowHeight,
+    const f32 newRowHeight
 ){
     const f64 clippedTop = cast<f64>(contentClipY) - cast<f64>(viewportY);
     const f64 firstRow = cast<f64>(candidateFirstRow);
@@ -420,18 +420,18 @@ f64 ComputeListExpandedScrollOffset(
 }
 
 f64 ComputeListRescaledScrollOffset(
-    in f32 contentClipY,
-    in f32 viewportY,
-    in f64 scrollOffset,
-    in f32 oldRowHeight,
-    in f32 newRowHeight
+    const f32 contentClipY,
+    const f32 viewportY,
+    const f64 scrollOffset,
+    const f32 oldRowHeight,
+    const f32 newRowHeight
 ){
     const f64 clippedTop = cast<f64>(contentClipY) - cast<f64>(viewportY);
     const f64 anchor = Max(0.0, scrollOffset + clippedTop) / cast<f64>(oldRowHeight);
     return Max(0.0, anchor * cast<f64>(newRowHeight) - clippedTop);
 }
 
-Expected<f64> TryComputeListGestureScrollOffset(in PointerGesture gesture, in b8 horizontal){
+Expected<f64> TryComputeListGestureScrollOffset(const PointerGesture gesture, const b8 horizontal){
     f64 travel = cast<f64>(gesture.referenceRectangle.height) - cast<f64>(gesture.targetRectangle.height);
     f64 start = cast<f64>(gesture.targetRectangle.y) - cast<f64>(gesture.referenceRectangle.y);
     f64 delta = cast<f64>(gesture.position.y) - cast<f64>(gesture.origin.y);
@@ -449,26 +449,26 @@ Expected<f64> TryComputeListGestureScrollOffset(in PointerGesture gesture, in b8
     return fraction * gesture.maximum;
 }
 
-Expected<f64> TryComputeListHorizontalWheelOffset(in f64 current, in f64 deltaX, in f64 stepX, in f64 maximumX){
+Expected<f64> TryComputeListHorizontalWheelOffset(const f64 current, const f64 deltaX, const f64 stepX, const f64 maximumX){
     if(!IsFinite(VectorDouble(deltaX, stepX, maximumX, 0.0)) || stepX <= 0.0 || maximumX < 0.0)
         return MakeUnexpected(Failure());
     return TryComputeListWheelOffset(current, -deltaX, stepX, maximumX);
 }
 
 Expected<ListMeasureKey> TryBuildListMeasureKey(
-    in u64 sourceGeneration,
-    in u64 sourceRevision,
-    in u64 rowCount,
-    in u64 textIdentity,
-    in u64 textGeneration,
-    in f32 fontSize,
-    in DisplayMetrics display,
-    in SelectableMetrics metrics,
-    in u32 scriptTag,
-    in StringView textLanguage,
-    in TextDirection textDirection,
-    in u64 rowHeightRevision,
-    in b8 variableRowHeights
+    const u64 sourceGeneration,
+    const u64 sourceRevision,
+    const u64 rowCount,
+    const u64 textIdentity,
+    const u64 textGeneration,
+    const f32 fontSize,
+    const DisplayMetrics display,
+    const SelectableMetrics metrics,
+    const u32 scriptTag,
+    const StringView textLanguage,
+    const TextDirection textDirection,
+    const u64 rowHeightRevision,
+    const b8 variableRowHeights
 ){
     ListMeasureKey key;
     if(textLanguage.size() >= key.language.size())
@@ -501,17 +501,17 @@ Expected<ListMeasureKey> TryBuildListMeasureKey(
 }
 
 Expected<ListMeasureKey> TryBuildListMeasureKey(
-    in u64 sourceGeneration,
-    in u64 sourceRevision,
-    in u64 rowCount,
-    in u64 textIdentity,
-    in u64 textGeneration,
-    in f32 fontSize,
-    in DisplayMetrics display,
-    in SelectableMetrics metrics,
-    in u32 scriptTag,
-    in StringView textLanguage,
-    in TextDirection textDirection
+    const u64 sourceGeneration,
+    const u64 sourceRevision,
+    const u64 rowCount,
+    const u64 textIdentity,
+    const u64 textGeneration,
+    const f32 fontSize,
+    const DisplayMetrics display,
+    const SelectableMetrics metrics,
+    const u32 scriptTag,
+    const StringView textLanguage,
+    const TextDirection textDirection
 ){
     return TryBuildListMeasureKey(
         sourceGeneration,
@@ -530,7 +530,7 @@ Expected<ListMeasureKey> TryBuildListMeasureKey(
     );
 }
 
-Rect ResolveListProbeRect(in UiSkinRegion background, in Insets padding, in f32 scrollbarWidth, in f32 rowHeight){
+Rect ResolveListProbeRect(const UiSkinRegion background, const Insets padding, const f32 scrollbarWidth, const f32 rowHeight){
     const f32 minimumWidth = Max(s_StyleMinimumFieldWidth, background.minimumWidth);
     const f32 paddedWidth = padding.left + padding.right + scrollbarWidth + rowHeight;
     const f32 paddedHeight = rowHeight + padding.top + padding.bottom;
@@ -540,23 +540,23 @@ Rect ResolveListProbeRect(in UiSkinRegion background, in Insets padding, in f32 
     return Rect(0.0f, 0.0f, probeWidth, probeHeight);
 }
 
-Point ResolveListIntrinsicSize(in UiSkinRegion background, in Insets padding, in f32 rowHeight){
+Point ResolveListIntrinsicSize(const UiSkinRegion background, const Insets padding, const f32 rowHeight){
     const f32 paddedHeight = rowHeight + padding.top + padding.bottom;
     const VectorSingle size = Max(VectorSingle(background.minimumWidth, background.minimumHeight, background.minimumWidth, background.minimumHeight), VectorSingle(s_StyleMinimumFieldWidth, paddedHeight, s_StyleMinimumFieldWidth, paddedHeight));
     return Point(size.x, size.y);
 }
 
-f32 ResolveListRowBaseHeight(in SelectableMetrics metrics, in f32 textHeight){
+f32 ResolveListRowBaseHeight(const SelectableMetrics metrics, const f32 textHeight){
     return Max(metrics.minimum.y, textHeight + metrics.padding.top + metrics.padding.bottom);
 }
 
 void CommitListReconcileState(
-    in u64 generation,
-    in u64 revision,
-    in b8 selectedPresent,
-    in b8 cursorPresent,
-    in u64 candidateSelected,
-    in u64 candidateCursor,
+    const u64 generation,
+    const u64 revision,
+    const b8 selectedPresent,
+    const b8 cursorPresent,
+    const u64 candidateSelected,
+    const u64 candidateCursor,
     mut u64 outSelected,
     mut u64 outCursor,
     mut b8 inOutEnsureCursor,

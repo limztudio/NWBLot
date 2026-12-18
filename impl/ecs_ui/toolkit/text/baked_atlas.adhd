@@ -18,8 +18,8 @@ class BakedFontAtlas : NoCopy{
     private u32 m_bakePpem;
     private b8 m_ready;
 
-    public BakedFontAtlas(in SharedPool pool, in FontAtlas atlas, in u64 fontGeneration){
-        in FontAtlasPayload payload = atlas.payload();
+    public BakedFontAtlas(const SharedPool pool, const FontAtlas atlas, const u64 fontGeneration){
+        const FontAtlasPayload payload = atlas.payload();
         this.m_identity = AllocateServiceIdentity();
         this.m_unitsPerEm = payload.unitsPerEm;
         this.m_bakePpem = payload.bakePpem;
@@ -27,8 +27,8 @@ class BakedFontAtlas : NoCopy{
         this.m_ready = this.installPages(pool, atlas, fontGeneration);
     }
 
-    private b8 installPages(in SharedPool pool, in FontAtlas atlas, in u64 fontGeneration){
-        in FontAtlasPayload payload = atlas.payload();
+    private b8 installPages(const SharedPool pool, const FontAtlas atlas, const u64 fontGeneration){
+        const FontAtlasPayload payload = atlas.payload();
         this.m_pages.reserve(payload.groups.size());
         for(u32 group = 0u; group < payload.groups.size(); ++group){
             Expected<SharedSdfAtlasPage> page = CreateSdfAtlasPage(pool, atlas, fontGeneration, this.m_identity, group);
@@ -43,13 +43,13 @@ class BakedFontAtlas : NoCopy{
     public u64 identity()const{ return this.m_identity; }
     public u32 unitsPerEm()const{ return this.m_unitsPerEm; }
     public u32 bakePpem()const{ return this.m_bakePpem; }
-    public b8 hasGlyph(in u32 glyphId)const{ return glyphId < this.m_glyphs.size(); }
-    public in FontAtlasGlyph glyph(in u32 glyphId)const{
+    public b8 hasGlyph(const u32 glyphId)const{ return glyphId < this.m_glyphs.size(); }
+    public const FontAtlasGlyph glyph(const u32 glyphId)const{
         if(!this.hasGlyph(glyphId))
             TerminateInvariant();
         return this.m_glyphs[glyphId];
     }
-    public in SharedSdfAtlasPage page(in u32 group)const{
+    public const SharedSdfAtlasPage page(const u32 group)const{
         if(group >= this.m_pages.size())
             TerminateInvariant();
         return this.m_pages[group];
@@ -60,7 +60,7 @@ class BakedFontAtlas : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<SharedBakedFontAtlas> CreateBakedFontAtlas(in SharedPool pool, in FontAtlas atlas, in u64 fontGeneration){
+Expected<SharedBakedFontAtlas> CreateBakedFontAtlas(const SharedPool pool, const FontAtlas atlas, const u64 fontGeneration){
     Expected<SharedBakedFontAtlas> candidate = pool.make<BakedFontAtlas>(pool, atlas, fontGeneration);
     if(!candidate.has_value() || !candidate.value().deref().valid())
         return MakeUnexpected(Failure());

@@ -53,9 +53,9 @@ void DestroyTrackedRagdoll(
 }
 
 void RegisterTrackedRagdollSlots(
-    in EntityID entity,
-    in RagdollInstance inst,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const RagdollInstance inst,
+    const PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
     mut Vector<EcsSlotOwner> jointIndexToEntity,
@@ -94,7 +94,7 @@ void PruneRemovedEcsRagdolls(
         return;
 
     scratchRemove.clear();
-    for(in auto kv : activeRagdolls){
+    for(const auto kv : activeRagdolls){
         const EntityID ent = kv.first;
         if(!ent.valid() || !world.alive(ent)){
             scratchRemove.push_back(ent);
@@ -123,12 +123,12 @@ void PruneRemovedEcsRagdolls(
 }
 
 b8 BuildEcsRagdollSkeletonWorldTargetPose(
-    in EntityID entity,
-    in EntityID skelEnt,
-    in RagdollComponent rc,
-    in Span<Transform3D> boneToJointLocalOffsets,
-    in b8 hasAnyPhysicsParents,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const EntityID skelEnt,
+    const RagdollComponent rc,
+    const Span<Transform3D> boneToJointLocalOffsets,
+    const b8 hasAnyPhysicsParents,
+    const PhysicsWorld physicsWorld,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<SkeletonJointMatrix> skeletonModelJointsScratch,
@@ -179,16 +179,16 @@ b8 BuildEcsRagdollSkeletonWorldTargetPose(
 }
 
 Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(
-    in Skeleton skeleton,
-    in RagdollAutoGenParams params
+    const Skeleton skeleton,
+    const RagdollAutoGenParams params
 ){
-    in JointVector srcJoints = skeleton.joints();
+    const JointVector srcJoints = skeleton.joints();
     if(srcJoints.empty())
         return MakeUnexpected(Failure());
     Vector<RagdollSkeletonJointInput> inputs;
     inputs.resize(srcJoints.size());
     for(usize i = 0u; i < srcJoints.size(); ++i){
-        in SkeletonJoint src = srcJoints[i];
+        const SkeletonJoint src = srcJoints[i];
         mut RagdollSkeletonJointInput dst = inputs[i];
         if(src.parentIndex == s_SkeletonInvalidJointIndex)
             dst.parentIndex = s_NullIndex;
@@ -200,8 +200,8 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(
 }
 
 Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(
-    in SkeletonPoseComponent pose,
-    in RagdollAutoGenParams params
+    const SkeletonPoseComponent pose,
+    const RagdollAutoGenParams params
 ){
     if(!ValidSkeletonPoseTopology(pose))
         return MakeUnexpected(Failure());
@@ -220,7 +220,7 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(
 }
 
 void ComputeRagdollBoneToJointOffsetsFromDef(
-    in RagdollComponent rc,
+    const RagdollComponent rc,
     mut Vector<Transform3D> outOffsets
 ){
     const usize boneCount = rc.bones.size();
@@ -228,7 +228,7 @@ void ComputeRagdollBoneToJointOffsetsFromDef(
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
     for(usize bi = 0u; bi < boneCount; ++bi){
         outOffsets[bi] = Transform3D();
-        in RagdollBoneDef bDef = rc.bones[bi];
+        const RagdollBoneDef bDef = rc.bones[bi];
         const VectorSingle bPos(bDef.bodyDef.position);
         const VectorSingle bRot = SafeNormalizeQuat(VectorSingle(bDef.bodyDef.rotation));
         const VectorSingle jAnchor(bDef.jointAnchorWorld);
@@ -248,7 +248,7 @@ void ComputeRagdollBoneToJointOffsetsFromDef(
     }
 }
 
-b8 RagdollSelfCollisionPairsEqual(in Vector<RagdollSelfCollisionPair> a, in Vector<RagdollSelfCollisionPair> b){
+b8 RagdollSelfCollisionPairsEqual(const Vector<RagdollSelfCollisionPair> a, const Vector<RagdollSelfCollisionPair> b){
     if(a.size() != b.size())
         return false;
     for(usize i = 0u; i < a.size(); ++i){
@@ -259,12 +259,12 @@ b8 RagdollSelfCollisionPairsEqual(in Vector<RagdollSelfCollisionPair> a, in Vect
 }
 
 VectorSingle ScaleRagdollShapeCommon(
-    in VectorSingle signedScale,
-    in VectorSingle absScale,
-    in f32 maxS,
-    in Name collisionLayer,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in VectorSingle boxHalfExtents,
+    const VectorSingle signedScale,
+    const VectorSingle absScale,
+    const f32 maxS,
+    const Name collisionLayer,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const VectorSingle boxHalfExtents,
     mut CapsuleShape capsule,
     mut SphereShape sphere,
     mut FixedVector<f32x4, 32u> hullVertices,
@@ -283,7 +283,7 @@ VectorSingle ScaleRagdollShapeCommon(
     return Max(boxHalfExtents * absScale, VectorSingle(0.01f));
 }
 
-void InitTrackedRagdollFromComponent(in RagdollComponent rc, mut EcsTrackedRagdoll outTracked){
+void InitTrackedRagdollFromComponent(const RagdollComponent rc, mut EcsTrackedRagdoll outTracked){
     outTracked.syncedMode = rc.mode;
     outTracked.syncedAutoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
     outTracked.syncedKinematic = rc.kinematic;
@@ -300,11 +300,11 @@ void InitTrackedRagdollFromComponent(in RagdollComponent rc, mut EcsTrackedRagdo
 }
 
 void RebuildEcsRagdollComponent(
-    in EntityID entity,
-    in b8 hasAnyPhysicsParents,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in EcsScopedEntityNames scopedNames,
-    in Optional<mut AssetManager> assetManager,
+    const EntityID entity,
+    const b8 hasAnyPhysicsParents,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const EcsScopedEntityNames scopedNames,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut World world,
     mut PhysicsWorld physicsWorld,
@@ -361,7 +361,7 @@ void RebuildEcsRagdollComponent(
     b8 autoGeneratedThisRebuild = false;
     if(rc.autoGenerateFromSkeleton && rc.bones.empty()){
         if(skelEnt.valid() && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
-            in SkeletonPoseComponent skelPose = world.getComponent<SkeletonPoseComponent>(skelEnt);
+            const SkeletonPoseComponent skelPose = world.getComponent<SkeletonPoseComponent>(skelEnt);
             const Expected<Vector<RagdollBoneDef>> genBones = BuildRagdollBonesFromSkeletonPose(skelPose, rc.autoGenParams);
             if(genBones.has_value()){
                 rc.bones = genBones.value();
@@ -493,7 +493,7 @@ void RebuildEcsRagdollComponent(
             if(!hasModelJoints && rc.skeletonAsset.valid() && assetManager.has_value()){
                 const auto skelRes = LoadTypedAssetSync<Skeleton>(assetManager.value(), rc.skeletonAsset.name(), "PhysicsRagdoll");
                 if(skelRes.has_value()){
-                    in JointVector jv = skelRes.value().deref().joints();
+                    const JointVector jv = skelRes.value().deref().joints();
                     if(!jv.empty()){
                         SkeletonPoseComponent tmpPose;
                         InitializeSkeletonPoseFromJoints(Span<SkeletonJoint>(jv.data(), jv.size()), tmpPose);
@@ -527,9 +527,9 @@ void RebuildEcsRagdollComponent(
 }
 
 void BuildRagdollWorldTargetPose(
-    in Span<Transform3D> localPose,
-    in EcsWorldPose rootPose,
-    in b8 hasRootPose,
+    const Span<Transform3D> localPose,
+    const EcsWorldPose rootPose,
+    const b8 hasRootPose,
     mut Vector<Transform3D> outWorldPose
 ){
     if(!hasRootPose){
@@ -543,7 +543,7 @@ void BuildRagdollWorldTargetPose(
     const VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(rootPose.transform.rotation));
     outWorldPose.resize(localPose.size());
     for(usize i = 0u; i < localPose.size(); ++i){
-        in Transform3D src = localPose[i];
+        const Transform3D src = localPose[i];
         const VectorSingle scaledLocal = VectorSingle(src.position) * signedScale;
         const VectorSingle wPos = TransformPointValues(rootPos, rootRot, scaledLocal);
         const VectorSingle wRot = SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(src.rotation))));
@@ -552,13 +552,13 @@ void BuildRagdollWorldTargetPose(
 }
 
 void WriteBackEcsRagdollRootPoses(
-    in PhysicsWorld physicsWorld,
-    in EcsScopedEntityNames scopedNames,
-    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
-    in Vector<u32> bodyTransformSnapshotMeta,
-    in b8 interpolateTransforms,
-    in f32 interpolationAlpha,
-    in b8 hasAnyPhysicsParents,
+    const PhysicsWorld physicsWorld,
+    const EcsScopedEntityNames scopedNames,
+    const Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    const Vector<u32> bodyTransformSnapshotMeta,
+    const b8 interpolateTransforms,
+    const f32 interpolationAlpha,
+    const b8 hasAnyPhysicsParents,
     mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
@@ -566,14 +566,14 @@ void WriteBackEcsRagdollRootPoses(
     const auto ragdollView = world.view<RagdollComponent>();
     if(ragdollView.candidateCount() == 0u)
         return;
-    in PhysicsWorld physRef = physicsWorld;
-    in EcsScopedEntityNames scopedRef = scopedNames;
-    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
-    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const borrow PhysicsWorld physRef = physicsWorld;
+    const borrow EcsScopedEntityNames scopedRef = scopedNames;
+    const borrow Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    const borrow Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     ragdollView.each(
-        lambda[in physRef, in scopedRef, mut activeRagdolls, in snapsRef, in snapMetaRef, in doInterp, in interpolateTransforms, in alpha, in hasAnyPhysicsParents, mut world, mut scratch](in EntityID entity, in RagdollComponent rc) -> void{
+        lambda[const physRef, const scopedRef, mut activeRagdolls, const snapsRef, const snapMetaRef, const doInterp, const interpolateTransforms, const alpha, const hasAnyPhysicsParents, mut world, mut scratch](const EntityID entity, const RagdollComponent rc) -> void{
             if(!rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
                 return;
             const auto ragIt = activeRagdolls.find(entity);

@@ -8,17 +8,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView SelectPromptBoolSuffix(in b8 defaultValue){
+StringView SelectPromptBoolSuffix(const b8 defaultValue){
     if(defaultValue)
         return " [Y/n]: ";
     return " [y/N]: ";
 }
 
-b8 ShouldPromptPreserveSpace(in b8 hasPreserveSpace, in b8 acceptDefaults, in b8 listMeshes){
+b8 ShouldPromptPreserveSpace(const b8 hasPreserveSpace, const b8 acceptDefaults, const b8 listMeshes){
     return !hasPreserveSpace && !acceptDefaults && !listMeshes;
 }
 
-Expected<b8> ParseFbxConfirmText(in StringView rawText){
+Expected<b8> ParseFbxConfirmText(const StringView rawText){
     const StringView view = TrimView(rawText);
     if(EqualsAsciiIgnoreCase(view, "y") || EqualsAsciiIgnoreCase(view, "yes") || EqualsAsciiIgnoreCase(view, "true") || view == "1")
         return true;
@@ -45,7 +45,7 @@ String FormatNormalModePromptLabel(){
     return prompt;
 }
 
-StringView UnquoteFbxInputText(in StringView text){
+StringView UnquoteFbxInputText(const StringView text){
     StringView view = TrimView(text);
     if(view.size() >= 2u){
         const u8 first = view[0u];

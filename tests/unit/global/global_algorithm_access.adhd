@@ -10,20 +10,20 @@
 
 
 [cpp_name("::NWB::Tests::GlobalCases::SameU32Address")]
-extern b8 SameU32Address(in NullableU32 lhs, in NullableU32 rhs);
+extern b8 SameU32Address(const NullableU32 lhs, const NullableU32 rhs);
 
 [cpp_name("::NWB::Tests::GlobalCases::Base64Bytes")]
 extern class Base64Bytes{
     usize size()const;
     b8 empty()const;
-    u8 operator[](in usize index)const;
+    u8 operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::Base64Text")]
 extern class Base64Text;
 
 [cpp_name("::NWB::Tests::GlobalCases::Base64View")]
-extern StringView Base64View(in Base64Text text);
+extern StringView Base64View(const Base64Text text);
 
 [cpp_name("::NWB::Tests::GlobalCases::NullableU32")]
 extern class NullableU32;
@@ -32,10 +32,10 @@ extern class NullableU32;
 extern class NullableU32View;
 
 [cpp_name("::NWB::Tests::GlobalCases::AddressU32")]
-extern NullableU32 AddressU32(in borrow u32 value);
+extern NullableU32 AddressU32(const borrow u32 value);
 
 [cpp_name("::NWB::Tests::GlobalCases::ReadU32Address")]
-extern u32 ReadU32Address(in NullableU32 value);
+extern u32 ReadU32Address(const NullableU32 value);
 
 [cpp_name("::NWB::Tests::GlobalCases::U32VectorView")]
 extern class U32VectorView;
@@ -48,12 +48,12 @@ extern const NullableFormat s_NullFormat;
 
 [cpp_name("::NWB::Tests::GlobalCases::CapturedField")]
 extern class CapturedField{
-    void assign(in StringView text);
+    void assign(const StringView text);
     StringView view()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::HasTextAddress")]
-extern b8 HasTextAddress(in StringView text);
+extern b8 HasTextAddress(const StringView text);
 
 [cpp_name("::NWB::Tests::GlobalCases::ThrowingAssignment")]
 extern class ThrowingAssignment{
@@ -62,7 +62,7 @@ extern class ThrowingAssignment{
 
 [cpp_name("::NWB::Tests::GlobalCases::SmallSequence")]
 extern class SmallSequence{
-    mut ThrowingAssignment operator[](in usize index);
+    mut ThrowingAssignment operator[](const usize index);
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::ThrowingComparison")]
@@ -75,26 +75,26 @@ extern class ThrowingIndexSequence;
 extern class ThrowingResizeSequence;
 
 [cpp_name("::DecodeBase64<::NWB::Tests::GlobalCases::Base64Bytes>")]
-extern Expected<Base64Bytes> DecodeMeasuredBase64(in StringView text, mut HeapStorage storage, in usize maxBytes);
+extern Expected<Base64Bytes> DecodeMeasuredBase64(const StringView text, mut HeapStorage storage, const usize maxBytes);
 
 [cpp_name("::EncodeBase64<::NWB::Tests::GlobalCases::Base64Text>")]
-extern Expected<Base64Text> EncodeMeasuredBase64(in BinaryByteView bytes, mut HeapStorage storage);
+extern Expected<Base64Text> EncodeMeasuredBase64(const BinaryByteView bytes, mut HeapStorage storage);
 
 [cpp_name("::TopologicallySortPointers<u32>")]
-extern void SortU32Pointers(in NullableU32View items, in auto depends, mut auto state, mut auto sorted);
+extern void SortU32Pointers(const NullableU32View items, const auto depends, mut auto state, mut auto sorted);
 
-extern b8 CoversHalfOpenRange(in u64 first, in u64 last, in Span<IntervalProbe> items, in auto eligible, in auto begin, in auto end);
+extern b8 CoversHalfOpenRange(const u64 first, const u64 last, const Span<IntervalProbe> items, const auto eligible, const auto begin, const auto end);
 
-extern void VisitOverlappingSortedIntervals(in Span<IntervalProbe> intervals, in auto begin, in auto end, in auto visitor);
+extern void VisitOverlappingSortedIntervals(const Span<IntervalProbe> intervals, const auto begin, const auto end, const auto visitor);
 
 [cpp_name("::NWB::Tests::GlobalCases::NullableFormat")]
 extern class NullableFormat;
 
 [cpp_name("::MakeDiagnosticEventText")]
-extern DiagnosticEventText FormatWideDiagnostic(in WideStringView format, in u32 value);
+extern DiagnosticEventText FormatWideDiagnostic(const WideStringView format, const u32 value);
 
 [cpp_name("::MakeDiagnosticEventText")]
-extern DiagnosticEventText FormatNullableDiagnostic(in NullableFormat format, in u32 value);
+extern DiagnosticEventText FormatNullableDiagnostic(const NullableFormat format, const u32 value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

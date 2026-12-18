@@ -10,31 +10,31 @@
 
 
 type ListInputMatches = Func<64u, b8()>;
-type ListInputApplyAction = Func<64u, ListActionOutcome(in ControlAction)>;
-type ScrollGestureApplyFn = Func<64u, ListActionOutcome(in PointerGesture)>;
-type ScrollActionApplyFn = Func<64u, ListActionOutcome(in ControlAction)>;
+type ListInputApplyAction = Func<64u, ListActionOutcome(const ControlAction)>;
+type ScrollGestureApplyFn = Func<64u, ListActionOutcome(const PointerGesture)>;
+type ScrollActionApplyFn = Func<64u, ListActionOutcome(const ControlAction)>;
 
 interface IScrollInputSink : NoCopy{
     b8 matches()const;
-    ListActionOutcome applyHorizontal(in PointerGesture gesture);
-    ListActionOutcome applyVertical(in PointerGesture gesture);
-    ListActionOutcome applyAction(in ControlAction action);
+    ListActionOutcome applyHorizontal(const PointerGesture gesture);
+    ListActionOutcome applyVertical(const PointerGesture gesture);
+    ListActionOutcome applyAction(const ControlAction action);
 }
 
 interface IListActionHandler : NoCopy{
     b8 matches()const;
-    ListActionOutcome apply(in ControlAction action);
+    ListActionOutcome apply(const ControlAction action);
 }
 
 class FuncScrollInputSink : IScrollInputSink{
-    private in ScrollGestureApplyFn m_applyHorizontal;
-    private in ScrollGestureApplyFn m_applyVertical;
-    private in ScrollActionApplyFn m_applyAction;
+    private const ScrollGestureApplyFn m_applyHorizontal;
+    private const ScrollGestureApplyFn m_applyVertical;
+    private const ScrollActionApplyFn m_applyAction;
 
     public FuncScrollInputSink(
-        in ScrollGestureApplyFn applyHorizontal,
-        in ScrollGestureApplyFn applyVertical,
-        in ScrollActionApplyFn applyAction
+        const ScrollGestureApplyFn applyHorizontal,
+        const ScrollGestureApplyFn applyVertical,
+        const ScrollActionApplyFn applyAction
     ){
         this.m_applyHorizontal = applyHorizontal;
         this.m_applyVertical = applyVertical;
@@ -42,44 +42,44 @@ class FuncScrollInputSink : IScrollInputSink{
     }
 
     public b8 matches()const override{ return true; }
-    public ListActionOutcome applyHorizontal(in PointerGesture gesture)override{ return this.m_applyHorizontal(gesture); }
-    public ListActionOutcome applyVertical(in PointerGesture gesture)override{ return this.m_applyVertical(gesture); }
-    public ListActionOutcome applyAction(in ControlAction action)override{ return this.m_applyAction(action); }
+    public ListActionOutcome applyHorizontal(const PointerGesture gesture)override{ return this.m_applyHorizontal(gesture); }
+    public ListActionOutcome applyVertical(const PointerGesture gesture)override{ return this.m_applyVertical(gesture); }
+    public ListActionOutcome applyAction(const ControlAction action)override{ return this.m_applyAction(action); }
 }
 
 class FuncListActionHandler : IListActionHandler{
-    private in ListInputMatches m_matches;
-    private in ListInputApplyAction m_applyAction;
+    private const ListInputMatches m_matches;
+    private const ListInputApplyAction m_applyAction;
 
-    public FuncListActionHandler(in ListInputMatches matches, in ListInputApplyAction applyAction){
+    public FuncListActionHandler(const ListInputMatches matches, const ListInputApplyAction applyAction){
         this.m_matches = matches;
         this.m_applyAction = applyAction;
     }
 
     public b8 matches()const override{ return this.m_matches(); }
-    public ListActionOutcome apply(in ControlAction action)override{ return this.m_applyAction(action); }
+    public ListActionOutcome apply(const ControlAction action)override{ return this.m_applyAction(action); }
 }
 
-Expected<PointerGesture> NextScrollGestureStream(mut Context context, in WidgetState owner, in WidgetId thumb, in b8 enabled, in b8 inPopup){
+Expected<PointerGesture> NextScrollGestureStream(mut Context context, const WidgetState owner, const WidgetId thumb, const b8 enabled, const b8 inPopup){
     if(inPopup)
         return context.input().consumePointerGesture(thumb, owner.declarationGeneration);
     return context.takePartPointerGesture(owner, thumb, enabled);
 }
 
-Expected<ControlAction> NextScrollActionStream(mut Context context, in WidgetState owner, in ControlToken token, in b8 enabled, in b8 inPopup){
+Expected<ControlAction> NextScrollActionStream(mut Context context, const WidgetState owner, const ControlToken token, const b8 enabled, const b8 inPopup){
     if(inPopup)
         return context.input().consumeControlAction(owner.id, owner.declarationGeneration, token);
     return context.takeControlAction(owner, enabled, token);
 }
 
 b8 ConsumeScrollInputStreams(
-    in WidgetState owner,
-    in WidgetId horizontalThumb,
-    in WidgetId verticalThumb,
-    in ControlToken token,
-    in b8 enabled,
-    in b8 inPopup,
-    in PopupToken popup,
+    const WidgetState owner,
+    const WidgetId horizontalThumb,
+    const WidgetId verticalThumb,
+    const ControlToken token,
+    const b8 enabled,
+    const b8 inPopup,
+    const PopupToken popup,
     mut Context context,
     mut IScrollInputSink sink
 ){
@@ -133,16 +133,16 @@ b8 ConsumeScrollInputStreams(
 
 b8 ConsumeScrollInputStreams(
     mut Context context,
-    in WidgetState owner,
-    in WidgetId horizontalThumb,
-    in WidgetId verticalThumb,
-    in ControlToken token,
-    in b8 enabled,
-    in b8 inPopup,
-    in PopupToken popup,
-    in ScrollGestureApplyFn applyHorizontal,
-    in ScrollGestureApplyFn applyVertical,
-    in ScrollActionApplyFn applyAction
+    const WidgetState owner,
+    const WidgetId horizontalThumb,
+    const WidgetId verticalThumb,
+    const ControlToken token,
+    const b8 enabled,
+    const b8 inPopup,
+    const PopupToken popup,
+    const ScrollGestureApplyFn applyHorizontal,
+    const ScrollGestureApplyFn applyVertical,
+    const ScrollActionApplyFn applyAction
 ){
     FuncScrollInputSink sink(applyHorizontal, applyVertical, applyAction);
     return ConsumeScrollInputStreams(owner, horizontalThumb, verticalThumb, token, enabled, inPopup, popup, context, sink);
@@ -161,10 +161,10 @@ class ListScrollInputSink : IScrollInputSink{
     private mut IListActionHandler m_handler;
 
     public ListScrollInputSink(
-        in WidgetId vBeforeId,
-        in WidgetId vAfterId,
-        in WidgetId hBeforeId,
-        in WidgetId hAfterId,
+        const WidgetId vBeforeId,
+        const WidgetId vAfterId,
+        const WidgetId hBeforeId,
+        const WidgetId hAfterId,
         mut ListState state,
         mut IListActionHandler handler
     ){
@@ -180,7 +180,7 @@ class ListScrollInputSink : IScrollInputSink{
         return this.m_handler.matches();
     }
 
-    public ListActionOutcome applyHorizontal(in PointerGesture gesture)override{
+    public ListActionOutcome applyHorizontal(const PointerGesture gesture)override{
         if(!this.m_handler.matches())
             return ListActionOutcome::Failed;
         const Expected<f64> offsetX = TryComputeListGestureScrollOffset(gesture, true);
@@ -189,7 +189,7 @@ class ListScrollInputSink : IScrollInputSink{
         return ListActionOutcome::Continue;
     }
 
-    public ListActionOutcome applyVertical(in PointerGesture gesture)override{
+    public ListActionOutcome applyVertical(const PointerGesture gesture)override{
         if(!this.m_handler.matches())
             return ListActionOutcome::Failed;
         const Expected<f64> offset = TryComputeListGestureScrollOffset(gesture, false);
@@ -201,7 +201,7 @@ class ListScrollInputSink : IScrollInputSink{
         return ListActionOutcome::Continue;
     }
 
-    public ListActionOutcome applyAction(in ControlAction act)override{
+    public ListActionOutcome applyAction(const ControlAction act)override{
         if(!this.m_handler.matches())
             return ListActionOutcome::Failed;
         if(act.kind == ControlActionKind::Activate && (act.source == this.m_vBeforeId || act.source == this.m_vAfterId)){
@@ -247,11 +247,11 @@ class ListInput{
     }
 
     private b8 consumeQueued(
-        in WidgetState rows,
-        in ControlToken token,
-        in b8 enabled,
-        in b8 inPopup,
-        in PopupToken popup,
+        const WidgetState rows,
+        const ControlToken token,
+        const b8 enabled,
+        const b8 inPopup,
+        const PopupToken popup,
         mut ListState state,
         mut IListActionHandler handler
     ){
@@ -267,20 +267,20 @@ class ListInput{
         return ConsumeScrollInputStreams(rows, hThumb.value(), vThumb.value(), token, enabled, inPopup, popup, this.m_context, sink);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, mut ListState state, mut IListActionHandler handler){
+    public b8 consume(const WidgetState rows, const ControlToken token, const b8 enabled, mut ListState state, mut IListActionHandler handler){
         return this.consumeQueued(rows, token, enabled, false, PopupToken(), state, handler);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in PopupToken popup, mut ListState state, mut IListActionHandler handler){
+    public b8 consume(const WidgetState rows, const ControlToken token, const b8 enabled, const PopupToken popup, mut ListState state, mut IListActionHandler handler){
         return this.consumeQueued(rows, token, enabled, true, popup, state, handler);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in ListInputMatches matches, in ListInputApplyAction applyAction, mut ListState state){
+    public b8 consume(const WidgetState rows, const ControlToken token, const b8 enabled, const ListInputMatches matches, const ListInputApplyAction applyAction, mut ListState state){
         FuncListActionHandler handler(matches, applyAction);
         return this.consumeQueued(rows, token, enabled, false, PopupToken(), state, handler);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in PopupToken popup, in ListInputMatches matches, in ListInputApplyAction applyAction, mut ListState state){
+    public b8 consume(const WidgetState rows, const ControlToken token, const b8 enabled, const PopupToken popup, const ListInputMatches matches, const ListInputApplyAction applyAction, mut ListState state){
         FuncListActionHandler handler(matches, applyAction);
         return this.consumeQueued(rows, token, enabled, true, popup, state, handler);
     }

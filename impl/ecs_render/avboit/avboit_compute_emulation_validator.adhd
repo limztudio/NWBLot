@@ -8,15 +8,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanOrderReusedAvboitGeometry(in b8 localProducerValid, in usize sharedPhaseCount, in b8 sourceMatchesConsumer){
+b8 CanOrderReusedAvboitGeometry(const b8 localProducerValid, const usize sharedPhaseCount, const b8 sourceMatchesConsumer){
     return !localProducerValid && sharedPhaseCount == 0u && !sourceMatchesConsumer;
 }
 
 b8 HasValidAvboitSharedPhaseBounds(
-    in usize phaseCount,
-    in usize sharedTaskCapacity,
-    in b8 regularComputeEmulationValid,
-    in b8 streamTaskValid
+    const usize phaseCount,
+    const usize sharedTaskCapacity,
+    const b8 regularComputeEmulationValid,
+    const b8 streamTaskValid
 ){
     return phaseCount <= sharedTaskCapacity
         && IsSupportedSharedComputeEmulationPhaseCount(phaseCount)
@@ -28,18 +28,18 @@ b8 HasValidAvboitSharedPhaseBounds(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAvboitQueueOnClass(in Optional<GpuPhysicalQueueInfo> queue, in CommandQueue queueClass){
+b8 IsAvboitQueueOnClass(const Optional<GpuPhysicalQueueInfo> queue, const CommandQueue queueClass){
     return queue.has_value() && queue.value().queueClass == queueClass;
 }
 
-b8 IsAvboitCompiledTaskValid(in GpuCompiledGraphReadView compiledGraph, in GpuTaskId task){
+b8 IsAvboitCompiledTaskValid(const GpuCompiledGraphReadView compiledGraph, const GpuTaskId task){
     return compiledGraph.valid() && task.valid() && compiledGraph.findTask(task).valid();
 }
 
 b8 IsOptionalAvboitTaskPrecedingInSharedPacket(
-    in GpuCompiledGraphReadView compiledGraph,
-    in GpuTaskId optionalTask,
-    in GpuTaskId consumerTask
+    const GpuCompiledGraphReadView compiledGraph,
+    const GpuTaskId optionalTask,
+    const GpuTaskId consumerTask
 ){
     return !optionalTask.valid()
         || !compiledGraph.tasksSharePacket(optionalTask, consumerTask)
@@ -47,9 +47,9 @@ b8 IsOptionalAvboitTaskPrecedingInSharedPacket(
 }
 
 b8 IsAvboitTaskBoundaryOrdered(
-    in GpuCompiledGraphReadView compiledGraph,
-    in GpuTaskId producerTask,
-    in GpuTaskId consumerTask
+    const GpuCompiledGraphReadView compiledGraph,
+    const GpuTaskId producerTask,
+    const GpuTaskId consumerTask
 ){
     if(!producerTask.valid() || !consumerTask.valid())
         return false;
@@ -59,11 +59,11 @@ b8 IsAvboitTaskBoundaryOrdered(
 }
 
 b8 IsAvboitReusedGeometryOrdered(
-    in GpuCompiledGraphReadView compiledGraph,
-    in GpuTaskId source,
-    in GpuTaskId consumer,
-    in GpuTaskId localProducer,
-    in usize sharedPhaseCount
+    const GpuCompiledGraphReadView compiledGraph,
+    const GpuTaskId source,
+    const GpuTaskId consumer,
+    const GpuTaskId localProducer,
+    const usize sharedPhaseCount
 ){
     return !source.valid()
         || (CanOrderReusedAvboitGeometry(localProducer.valid(), sharedPhaseCount, source == consumer)
@@ -72,12 +72,12 @@ b8 IsAvboitReusedGeometryOrdered(
 }
 
 b8 IsAvboitComputeEmulationMerged(
-    in GpuCompiledGraphReadView compiledGraph,
-    in GpuTaskId computeEmulationTask,
-    in GpuTaskId rasterTask,
-    in GpuTaskId streamTask,
-    in Optional<GpuPhysicalQueueInfo> computeEmulationQueue,
-    in Optional<GpuPhysicalQueueInfo> rasterQueue
+    const GpuCompiledGraphReadView compiledGraph,
+    const GpuTaskId computeEmulationTask,
+    const GpuTaskId rasterTask,
+    const GpuTaskId streamTask,
+    const Optional<GpuPhysicalQueueInfo> computeEmulationQueue,
+    const Optional<GpuPhysicalQueueInfo> rasterQueue
 ){
     if(!computeEmulationTask.valid())
         return true;
@@ -97,17 +97,17 @@ b8 IsAvboitComputeEmulationMerged(
 }
 
 b8 IsAvboitSharedComputeEmulationChainValid(
-    in GpuCompiledGraphReadView compiledGraph,
-    in Span<GpuTaskId> sharedTasks,
-    in usize phaseCount,
-    in GpuTaskId regularComputeEmulationTask,
-    in GpuTaskId rasterTask,
-    in GpuTaskId streamTask,
-    in Optional<GpuPhysicalQueueInfo> sharedQueue,
-    in Optional<GpuPhysicalQueueInfo> rasterQueue
+    const GpuCompiledGraphReadView compiledGraph,
+    const Span<GpuTaskId> sharedTasks,
+    const usize phaseCount,
+    const GpuTaskId regularComputeEmulationTask,
+    const GpuTaskId rasterTask,
+    const GpuTaskId streamTask,
+    const Optional<GpuPhysicalQueueInfo> sharedQueue,
+    const Optional<GpuPhysicalQueueInfo> rasterQueue
 ){
     if(phaseCount == 0u){
-        for(in GpuTaskId task : sharedTasks){
+        for(const GpuTaskId task : sharedTasks){
             if(task.valid())
                 return false;
         }

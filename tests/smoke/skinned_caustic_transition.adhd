@@ -28,7 +28,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         this.m_context = context;
     }
 
-    public b8 shouldCaptureFrame(in u64 frame)const override{
+    public b8 shouldCaptureFrame(const u64 frame)const override{
         return this.m_transitionStarted && frame >= this.m_nextCaptureFrame;
     }
 
@@ -70,7 +70,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         return true;
     }
 
-    public b8 installTransitionCutter(in EntityID character, mut World world){
+    public b8 installTransitionCutter(const EntityID character, mut World world){
         const EntityID meshEntity = FindSpawnedModelObject(character, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
         if(!meshEntity.valid())
             return false;
@@ -174,7 +174,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
     }
 
     private void foldTransitionTiming(
-        in Name scope,
+        const Name scope,
         mut u64 lastPublication,
         mut Array<u64, s_SkinnedCausticTransitionPhaseCount> phaseSamples
     ){
@@ -190,7 +190,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         }
     }
 
-    private void recordTransitionRoute(in u64 frame, mut World world){
+    private void recordTransitionRoute(const u64 frame, mut World world){
         if(!this.m_transitionPhotonsEnabled || frame <= this.m_transitionFirstFrame)
             return;
         const u64 sourceFrame = frame - 1u;
@@ -218,7 +218,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         else{
             const auto primaryGraphics = this.m_context.graphics.getDevice().getPrimaryPhysicalQueue(CommandQueue::Graphics);
             graphicsQueueIndex = primaryGraphics.index;
-            for(in FrameGraphNodeDesc node : graph.nodes){
+            for(const FrameGraphNodeDesc node : graph.nodes){
                 if(
                     node.name != s_SmokeTimingNameRenderHardwareCausticsPhotons
                     || !node.queueAssignment.present
@@ -227,7 +227,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
                     || node.queueAssignment.acceptance == FrameGraphQueueAssignmentAcceptance::NotAccepted
                 )
                     continue;
-                for(in FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
+                for(const FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
                     if(
                         packet.packetIndex != node.compiledTask.packetIndex
                         || packet.packetGeneration != node.compiledTask.planGeneration

@@ -21,20 +21,20 @@
 class SkinningGraphResourceStorage{
     public MeshSkinningGraphResourceUseScratch scratch;
 
-    public b8 build(in Span<MeshSkinningGraphDispatchPlan> plans){
+    public b8 build(const Span<MeshSkinningGraphDispatchPlan> plans){
         return BuildMeshSkinningGraphResourceUsesInto(plans, this.scratch);
     }
 }
 
-Span<MeshSkinningGraphDispatchPlan> FirstDispatchPlan(in Span<MeshSkinningGraphDispatchPlan> plans){
+Span<MeshSkinningGraphDispatchPlan> FirstDispatchPlan(const Span<MeshSkinningGraphDispatchPlan> plans){
     return plans.subspan(0u, 1u);
 }
 
-b8 BuildRuntimeSkinPayloadFromPalette(in MeshSkinningRuntimeInstance instance, in SkeletonJointPaletteComponent palette, mut RuntimeSkinPayloadScratch payload){
+b8 BuildRuntimeSkinPayloadFromPalette(const MeshSkinningRuntimeInstance instance, const SkeletonJointPaletteComponent palette, mut RuntimeSkinPayloadScratch payload){
     return BuildRuntimeSkinPayload(instance, SkinningComponentView<SkeletonJointPaletteComponent>(palette), Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
 }
 
-b8 BuildRuntimeSkinPayloadFromPose(in MeshSkinningRuntimeInstance instance, in SkeletonJointPaletteComponent palette, in SkeletonPoseComponent pose, mut RuntimeSkinPayloadScratch payload){
+b8 BuildRuntimeSkinPayloadFromPose(const MeshSkinningRuntimeInstance instance, const SkeletonJointPaletteComponent palette, const SkeletonPoseComponent pose, mut RuntimeSkinPayloadScratch payload){
     return BuildRuntimeSkinPayload(instance, SkinningComponentView<SkeletonJointPaletteComponent>(palette), SkinningComponentView<SkeletonPoseComponent>(pose), payload);
 }
 
@@ -42,7 +42,7 @@ b8 BuildRuntimeSkinPayloadFromPose(in MeshSkinningRuntimeInstance instance, in S
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MeshSkinningGraphDispatchPlan MakePlan(in u32 offset, in u64 generation){
+MeshSkinningGraphDispatchPlan MakePlan(const u32 offset, const u64 generation){
     MeshSkinningGraphDispatchPlan plan = MeshSkinningGraphDispatchPlan();
     plan.restPositionResource = MakeGpuResourceId(generation, offset + 2u);
     plan.restNormalResource = MakeGpuResourceId(generation, offset + 3u);
@@ -69,7 +69,7 @@ MeshSkinningGraphDispatchPlan MakePlan(in u32 offset, in u64 generation){
     return plan;
 }
 
-MeshSkinningGraphDispatchPlan MakePlan(in u32 offset){
+MeshSkinningGraphDispatchPlan MakePlan(const u32 offset){
     return MakePlan(offset, cast<u64>(1u));
 }
 
@@ -77,7 +77,7 @@ MeshSkinningGraphDispatchPlan MakePlan(){
     return MakePlan(0u, cast<u64>(1u));
 }
 
-SkeletonJointMatrix MakeTranslationJoint(in f32 x, in f32 y, in f32 z){
+SkeletonJointMatrix MakeTranslationJoint(const f32 x, const f32 y, const f32 z){
     SkeletonJointMatrix joint = MatrixIdentity<f32x3x4>();
     joint._14 = x;
     joint._24 = y;
@@ -85,21 +85,21 @@ SkeletonJointMatrix MakeTranslationJoint(in f32 x, in f32 y, in f32 z){
     return joint;
 }
 
-SkinInfluence4 MakeSkinInfluence(in u16 joint){
+SkinInfluence4 MakeSkinInfluence(const u16 joint){
     SkinInfluence4 influence = SkinInfluence4();
     influence.joint[0u] = joint;
     influence.weight.x = 1.0f;
     return influence;
 }
 
-void ExpectEmptyRuntimePayload(in RuntimeSkinPayloadScratch payload){
+void ExpectEmptyRuntimePayload(const RuntimeSkinPayloadScratch payload){
     EXPECT_FALSE(payload.hasActiveSkin());
     EXPECT_EQ(payload.skinInfluenceCount, 0u);
     EXPECT_TRUE(payload.jointMatrices.empty());
     EXPECT_TRUE(payload.poseJoints.empty());
 }
 
-TangentFrameRebuildVertex MakeTangentVertex(in f32 x, in f32 y, in f32 z, in f32 u, in f32 v){
+TangentFrameRebuildVertex MakeTangentVertex(const f32 x, const f32 y, const f32 z, const f32 u, const f32 v){
     TangentFrameRebuildVertex vertex = TangentFrameRebuildVertex();
     vertex.position = f32x4(x, y, z, 0.0f);
     vertex.normal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -584,7 +584,7 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
 }
 
 
-Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(in Span<u32> indices, in f64 threshold, mut Span<TangentFrameRebuildVertex> vertices){
+Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(const Span<u32> indices, const f64 threshold, mut Span<TangentFrameRebuildVertex> vertices){
     return RebuildTangentFrames(vertices, indices, threshold);
 }
 
@@ -604,7 +604,7 @@ void VerifyMesh_DegenerateUvsUseStableTangentFallback(){
     EXPECT_EQ(stats.degenerateUvTriangleCount, 2u);
     EXPECT_EQ(stats.fallbackTangentVertexCount, vertices.size());
 
-    for(in TangentFrameRebuildVertex vertex : vertices){
+    for(const TangentFrameRebuildVertex vertex : vertices){
         const VectorSingle normal = VectorSingle(vertex.normal.x, vertex.normal.y, vertex.normal.z, vertex.normal.w);
         const VectorSingle tangent = VectorSingle(vertex.tangent.x, vertex.tangent.y, vertex.tangent.z, vertex.tangent.w);
         EXPECT_TRUE(NearlyEqual3(normal, 0.0f, 0.0f, 1.0f));
@@ -640,7 +640,7 @@ void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
     ASSERT_TRUE(rightResult.has_value());
     EXPECT_EQ(rightResult.value().degenerateUvTriangleCount, 0u);
     EXPECT_EQ(rightResult.value().fallbackTangentVertexCount, 0u);
-    for(in TangentFrameRebuildVertex vertex : rightHanded){
+    for(const TangentFrameRebuildVertex vertex : rightHanded){
         const VectorSingle normal = VectorSingle(vertex.normal.x, vertex.normal.y, vertex.normal.z, vertex.normal.w);
         const VectorSingle tangent = VectorSingle(vertex.tangent.x, vertex.tangent.y, vertex.tangent.z, vertex.tangent.w);
         EXPECT_TRUE(NearlyEqual3(normal, 0.0f, 0.0f, 1.0f));
@@ -657,7 +657,7 @@ void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
     ASSERT_TRUE(leftResult.has_value());
     EXPECT_EQ(leftResult.value().degenerateUvTriangleCount, 0u);
     EXPECT_EQ(leftResult.value().fallbackTangentVertexCount, 0u);
-    for(in TangentFrameRebuildVertex vertex : leftHanded){
+    for(const TangentFrameRebuildVertex vertex : leftHanded){
         const VectorSingle normal = VectorSingle(vertex.normal.x, vertex.normal.y, vertex.normal.z, vertex.normal.w);
         const VectorSingle tangent = VectorSingle(vertex.tangent.x, vertex.tangent.y, vertex.tangent.z, vertex.tangent.w);
         EXPECT_TRUE(NearlyEqual3(normal, 0.0f, 0.0f, 1.0f));

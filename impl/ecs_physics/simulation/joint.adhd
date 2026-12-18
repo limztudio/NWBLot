@@ -10,15 +10,15 @@
 
 MatrixSingle ResolveJointPointEffectiveMass(
     mut JointConstraintStepCache cache,
-    in f32 invMassA,
-    in f32 invMassB,
-    in MatrixSingle invIA,
-    in MatrixSingle invIB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in b8 zeroDeltaRot
+    const f32 invMassA,
+    const f32 invMassB,
+    const MatrixSingle invIA,
+    const MatrixSingle invIB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const b8 zeroDeltaRot
 ){
     if(zeroDeltaRot)
         return MatrixSingle(VectorSingle(cache.pointEffectiveMass0.row0), VectorSingle(cache.pointEffectiveMass0.row1), VectorSingle(cache.pointEffectiveMass0.row2));
@@ -31,15 +31,15 @@ MatrixSingle ResolveJointPointEffectiveMass(
 }
 
 void Solve2DAngularPerpRows(
-    in VectorSingle crossErr,
-    in VectorSingle u1,
-    in VectorSingle u2,
-    in b8 useBias,
-    in SymMat3 sumInvI,
-    in MatrixSingle invIAMat,
-    in MatrixSingle invIBMat,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle crossErr,
+    const VectorSingle u1,
+    const VectorSingle u2,
+    const b8 useBias,
+    const SymMat3 sumInvI,
+    const MatrixSingle invIAMat,
+    const MatrixSingle invIBMat,
+    const u32 flagsA,
+    const u32 flagsB,
     mut JointConstraint jc,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -67,12 +67,12 @@ void Solve2DAngularPerpRows(
 }
 
 void SolveJointConstraintCachedWithExtraWithKinematics(
-    in f32 h,
-    in b8 useBias,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage,
+    const f32 h,
+    const b8 useBias,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage,
     mut Span<BodyState> states,
     mut JointConstraint jc,
     mut JointConstraintStepCache cache,
@@ -85,7 +85,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     VectorSingle deltaRotA(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle deltaPosA(0.0f);
     if(jc.indexA != s_NullIndex){
-        in BodyState stateA = states[jc.indexA];
+        const BodyState stateA = states[jc.indexA];
         flagsA = stateA.flags();
         vA = VectorSingle(stateA.linearVelocity);
         wA = VectorSingle(stateA.angularVelocity);
@@ -101,7 +101,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     VectorSingle deltaRotB(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle deltaPosB(0.0f);
     if(jc.indexB != s_NullIndex){
-        in BodyState stateB = states[jc.indexB];
+        const BodyState stateB = states[jc.indexB];
         flagsB = stateB.flags();
         vB = VectorSingle(stateB.linearVelocity);
         wB = VectorSingle(stateB.angularVelocity);
@@ -609,7 +609,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             mut JointExtraData extra = jointExtraData[jc.extraDataIndex];
             if(!cache.sixDofSoftnessReady){
                 for(usize ax = 0u; ax < 6u; ++ax){
-                    in SixDofAxisConfig scfg = extra.sixDofAxes[ax];
+                    const SixDofAxisConfig scfg = extra.sixDofAxes[ax];
                     if(scfg.enableSpring && scfg.springHertz > 0.0f)
                         cache.sixDofSpringSoftness[ax] = MakeSoftness(scfg.springHertz, Max(scfg.springDampingRatio, 0.0f), h);
                 }
@@ -632,7 +632,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             b8 needRelVel = true;
             VectorSingle relPointVel(0.0f);
             for(usize k = 0u; k < 3u; ++k){
-                in SixDofAxisConfig cfg = extra.sixDofAxes[k];
+                const SixDofAxisConfig cfg = extra.sixDofAxes[k];
                 if(cfg.motion == JointMotion::Free && !cfg.enableMotor && !cfg.enableSpring)
                     continue;
                 if(needRelVel){
@@ -684,7 +684,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
             b8 anySixDofAngActive = (extra.sixDofSwingLimitMode != SixDofSwingLimitMode::None) || (useBias && cache.slerpSoftnessReady && extra.enableSlerpDrive);
             for(usize k = 0u; k < 3u; ++k){
-                in SixDofAxisConfig cfg = extra.sixDofAxes[3u + k];
+                const SixDofAxisConfig cfg = extra.sixDofAxes[3u + k];
                 if(cfg.motion != JointMotion::Free || cfg.enableMotor || cfg.enableSpring){
                     anySixDofAngActive = true;
                     break;
@@ -709,7 +709,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 angLockImps[2u] = jc.angularImpulseMax.z;
                 for(usize k = 0u; k < 3u; ++k){
                     const usize axIdx = 3u + k;
-                    in SixDofAxisConfig cfg = extra.sixDofAxes[axIdx];
+                    const SixDofAxisConfig cfg = extra.sixDofAxes[axIdx];
                     JointMotion axisMotion = cfg.motion;
                     f32 axisLo = cfg.lowerLimit;
                     f32 axisHi = cfg.upperLimit;
@@ -825,7 +825,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         cache.phaseErrorFinal = cErr;
         f32 kEff = 0.0f;
         for(u32 i = 0u; i < termCount; ++i){
-            in GearRackSlotTerm term = terms[i];
+            const GearRackSlotTerm term = terms[i];
             const u32 fl = states[term.bodyStateIdx].flags();
             if((fl & dynBit) == 0u)
                 continue;
@@ -849,7 +849,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             else
                 jc.linearImpulseMax.x = oldImp + dImp;
             for(u32 i = 0u; i < termCount; ++i){
-                in GearRackSlotTerm term = terms[i];
+                const GearRackSlotTerm term = terms[i];
                 const u32 idx = term.bodyStateIdx;
                 if(idx == jc.indexA){
                     if((flagsA & dynBit) == 0u)
@@ -920,7 +920,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
     else if(jc.type == JointType::Path){
         if(jc.extraDataIndex < jointExtraData.size()){
-            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const JointExtraData extra = jointExtraData[jc.extraDataIndex];
             if(extra.pathPoints.size() >= 2u){
                 VectorSingle cpLocal(0.0f);
                 VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
@@ -1085,8 +1085,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 }
 
 void SolveJointConstraintCachedWithExtra(
-    in f32 h,
-    in b8 useBias,
+    const f32 h,
+    const b8 useBias,
     mut Span<BodyState> states,
     mut JointConstraint jc,
     mut JointConstraintStepCache cache,
@@ -1095,7 +1095,7 @@ void SolveJointConstraintCachedWithExtra(
     SolveJointConstraintCachedWithExtraWithKinematics(h, useBias, Span<u32>(), Span<BodyState>(), 0u, 0u, states, jc, cache, jointExtraData);
 }
 
-void StoreJointConstraintImpulsesWithExtra(in JointConstraint jc, in f32 invDt, in Vector<JointExtraData> jointExtraData, mut Joint joint){
+void StoreJointConstraintImpulsesWithExtra(const JointConstraint jc, const f32 invDt, const Vector<JointExtraData> jointExtraData, mut Joint joint){
     joint.setLinearImpulse(jc.linearImpulse());
     joint.setAngularImpulse(jc.angularImpulse());
     joint.setMotorImpulse(jc.motorImpulse);
@@ -1111,9 +1111,9 @@ void StoreJointConstraintImpulsesWithExtra(in JointConstraint jc, in f32 invDt, 
 }
 
 void StoreJointConstraintImpulsesWithExtraCached(
-    in f32 invDt,
-    in Vector<JointExtraData> jointExtraData,
-    in JointConstraintStepCache cache,
+    const f32 invDt,
+    const Vector<JointExtraData> jointExtraData,
+    const JointConstraintStepCache cache,
     mut JointConstraint jc,
     mut Joint joint
 ){
@@ -1149,12 +1149,12 @@ void StoreJointConstraintImpulsesWithExtraCached(
 }
 
 b8 ProjectJointConstraintWithKinematics(
-    in JointConstraint jc,
-    in Span<JointExtraData> jointExtraData,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    in u32 kinStage,
+    const JointConstraint jc,
+    const Span<JointExtraData> jointExtraData,
+    const Span<u32> movingKinSlots,
+    const Span<BodyState> movingKinStates,
+    const u32 kinStride,
+    const u32 kinStage,
     mut Span<BodyState> states,
     mut JointConstraintStepCache cache
 ){
@@ -1168,7 +1168,7 @@ b8 ProjectJointConstraintWithKinematics(
     VectorSingle deltaPosA(0.0f);
     VectorSingle deltaRotA(0.0f, 0.0f, 0.0f, 1.0f);
     if(jc.indexA != s_NullIndex){
-        in BodyState stA = states[jc.indexA];
+        const BodyState stA = states[jc.indexA];
         flagsA = stA.flags();
         deltaPosA = stA.deltaPosition();
         deltaRotA = VectorSingle(stA.deltaRotation);
@@ -1179,7 +1179,7 @@ b8 ProjectJointConstraintWithKinematics(
     VectorSingle deltaPosB(0.0f);
     VectorSingle deltaRotB(0.0f, 0.0f, 0.0f, 1.0f);
     if(jc.indexB != s_NullIndex){
-        in BodyState stB = states[jc.indexB];
+        const BodyState stB = states[jc.indexB];
         flagsB = stB.flags();
         deltaPosB = stB.deltaPosition();
         deltaRotB = VectorSingle(stB.deltaRotation);
@@ -1231,7 +1231,7 @@ b8 ProjectJointConstraintWithKinematics(
             linErr = u * (dist - jc.maxLength());
     }
     else if(jc.type == JointType::Path && jc.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         if(extra.pathPoints.size() >= 2u){
             VectorSingle cpLocal(0.0f);
             VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
@@ -1271,7 +1271,7 @@ b8 ProjectJointConstraintWithKinematics(
         }
     }
     else if(jc.type == JointType::SixDof && jc.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         VectorSingle e0(0.0f);
         VectorSingle e1(0.0f);
         VectorSingle e2(0.0f);
@@ -1281,7 +1281,7 @@ b8 ProjectJointConstraintWithKinematics(
         axes[1u] = f32x4(e1);
         axes[2u] = f32x4(e2);
         for(usize k = 0u; k < 3u; ++k){
-            in SixDofAxisConfig cfg = extra.sixDofAxes[k];
+            const SixDofAxisConfig cfg = extra.sixDofAxes[k];
             const VectorSingle axis(axes[k]);
             const f32 p = Dot(d.xyz, axis.xyz);
             if(cfg.motion == JointMotion::Locked)
@@ -1453,7 +1453,7 @@ b8 ProjectJointConstraintWithKinematics(
         if(Abs(VectorSingle(cErr)).x > projTol){
             f32 kEff = 0.0f;
             for(u32 i = 0u; i < termCount; ++i){
-                in GearRackSlotTerm term = terms[i];
+                const GearRackSlotTerm term = terms[i];
                 const u32 fl = states[term.bodyStateIdx].flags();
                 if((fl & dynBit) == 0u)
                     continue;
@@ -1462,7 +1462,7 @@ b8 ProjectJointConstraintWithKinematics(
             if(kEff > 1.0e-12f){
                 const f32 corr = -cErr / kEff;
                 for(u32 i = 0u; i < termCount; ++i){
-                    in GearRackSlotTerm term = terms[i];
+                    const GearRackSlotTerm term = terms[i];
                     mut BodyState st = states[term.bodyStateIdx];
                     const u32 fl = st.flags();
                     if((fl & dynBit) == 0u)
@@ -1562,7 +1562,7 @@ b8 ProjectJointConstraintWithKinematics(
         }
     }
     else if(jc.type == JointType::Path && jc.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         if(extra.pathLockRotation && extra.pathPoints.size() >= 2u){
             VectorSingle tanLocal = savedPathTanLocal;
             if(!hasSavedPathTan || anyProjected){
@@ -1583,7 +1583,7 @@ b8 ProjectJointConstraintWithKinematics(
         angErr = NwbPhysicsComputeAxisAlignmentError(axleA, axleB);
     }
     else if(jc.type == JointType::SixDof && jc.extraDataIndex < jointExtraData.size()){
-        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const JointExtraData extra = jointExtraData[jc.extraDataIndex];
         VectorSingle e0(0.0f);
         VectorSingle e1(0.0f);
         VectorSingle e2(0.0f);
@@ -1603,7 +1603,7 @@ b8 ProjectJointConstraintWithKinematics(
         angErrs[1u] = swingY;
         angErrs[2u] = swingZ;
         for(usize k = 0u; k < 3u; ++k){
-            in SixDofAxisConfig cfg = extra.sixDofAxes[3u + k];
+            const SixDofAxisConfig cfg = extra.sixDofAxes[3u + k];
             JointMotion axisMotion = cfg.motion;
             f32 axisLo = cfg.lowerLimit;
             f32 axisHi = cfg.upperLimit;
@@ -1653,8 +1653,8 @@ b8 ProjectJointConstraintWithKinematics(
 }
 
 b8 ProjectJointConstraint(
-    in JointConstraint jc,
-    in Span<JointExtraData> jointExtraData,
+    const JointConstraint jc,
+    const Span<JointExtraData> jointExtraData,
     mut Span<BodyState> states,
     mut JointConstraintStepCache cache
 ){

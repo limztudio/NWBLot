@@ -8,23 +8,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbTryEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+b8 NwbTryEvalCsgShape(const u32 shapeType, const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample){
     outSample = NwbInvalidCsgShapeSample();
     return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, false).tryEvaluate(shapePosition, cutter, outSample);
 }
 
-NwbCsgSample NwbEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
+NwbCsgSample NwbEvalCsgShape(const u32 shapeType, const VectorSingle shapePosition, const NwbCsgCutter cutter){
     NwbCsgSample sample = NwbInvalidCsgShapeSample();
     GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, false).tryEvaluate(shapePosition, cutter, sample);
     return sample;
 }
 
-u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbTryEvalCsgShapeInterval(const u32 shapeType, const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, s_CsgIntervalResultUnhandled).evaluateInterval(origin, direction, cutter, interval);
 }
 
-b8 NwbCsgShapeNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
+b8 NwbCsgShapeNormalUnique(const u32 shapeType, const VectorSingle worldPosition, const NwbCsgCutter cutter){
     return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, true).isNormalUnique(worldPosition, cutter);
 }
 

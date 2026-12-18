@@ -24,7 +24,7 @@ type SoftwareSceneRefitHandle = Shared<SoftwareSceneRefitSnapshot>;
 
 
 class SoftwareSceneBvhValidationPolicy{
-    public b8 validateSceneRefitCounts(in usize instanceCount, in usize meshNodeCount, in u32 nodeCount)const{
+    public b8 validateSceneRefitCounts(const usize instanceCount, const usize meshNodeCount, const u32 nodeCount)const{
         return instanceCount != 0u
             && meshNodeCount != 0u
             && meshNodeCount <= instanceCount
@@ -32,31 +32,31 @@ class SoftwareSceneBvhValidationPolicy{
             && ComputeBinaryBvhNodeCount(instanceCount) == cast<usize>(nodeCount);
     }
 
-    public b8 validateSceneNodeBufferBytes(in u32 nodeCount, in u64 sceneByteSize)const{
+    public b8 validateSceneNodeBufferBytes(const u32 nodeCount, const u64 sceneByteSize)const{
         return sceneByteSize >= cast<u64>(nodeCount) * cast<u64>(size_of<NwbBvhNode>());
     }
 
-    public b8 validateTraversalCaptureCounts(in usize meshCount, in u32 instanceCount)const{
+    public b8 validateTraversalCaptureCounts(const usize meshCount, const u32 instanceCount)const{
         return meshCount != 0u && meshCount <= cast<usize>(u32.max) && instanceCount != 0u;
     }
 
-    public b8 validateTraversalMeshMetadata(in Name meshName, in u32 primitiveCount, in usize nodeByteSize, in usize positionByteSize, in usize triangleIndexByteSize, in usize attributeByteSize)const{
+    public b8 validateTraversalMeshMetadata(const Name meshName, const u32 primitiveCount, const usize nodeByteSize, const usize positionByteSize, const usize triangleIndexByteSize, const usize attributeByteSize)const{
         return meshName != Name() && primitiveCount != 0u && nodeByteSize != 0u && positionByteSize != 0u && triangleIndexByteSize != 0u && attributeByteSize != 0u;
     }
 
     public b8 matchesTraversalTableSizes(
-        in u32 swShadowMeshCount,
-        in usize preparedMeshCount,
-        in u32 sceneBvhInstanceCount,
-        in u32 preparedInstanceCount,
-        in usize nodeBufferCount,
-        in usize positionBufferCount,
-        in usize indexBufferCount,
-        in usize attributeBufferCount,
-        in usize nodeHandleCount,
-        in usize positionHandleCount,
-        in usize indexHandleCount,
-        in usize attributeHandleCount
+        const u32 swShadowMeshCount,
+        const usize preparedMeshCount,
+        const u32 sceneBvhInstanceCount,
+        const u32 preparedInstanceCount,
+        const usize nodeBufferCount,
+        const usize positionBufferCount,
+        const usize indexBufferCount,
+        const usize attributeBufferCount,
+        const usize nodeHandleCount,
+        const usize positionHandleCount,
+        const usize indexHandleCount,
+        const usize attributeHandleCount
     )const{
         return swShadowMeshCount == cast<u32>(preparedMeshCount) && sceneBvhInstanceCount == preparedInstanceCount
             && nodeBufferCount == preparedMeshCount && positionBufferCount == preparedMeshCount && indexBufferCount == preparedMeshCount && attributeBufferCount == preparedMeshCount
@@ -160,10 +160,10 @@ class SoftwareSceneRefitResources : NoCopy{
         this.m_inputUploadPatchMembershipSig = 0u;
     }
 
-    public void confirmAccepted(in SoftwareSceneRefitHandle snapshotHandle){
+    public void confirmAccepted(const SoftwareSceneRefitHandle snapshotHandle){
         if(!snapshotHandle.valid())
             return;
-        in SoftwareSceneRefitSnapshot snapshot = snapshotHandle.deref();
+        const SoftwareSceneRefitSnapshot snapshot = snapshotHandle.deref();
         this.m_parentsInitialized = true;
         this.m_parentsSceneNodesIdentity = snapshot.sceneNodes.identity();
         this.m_parentsBufferIdentity = snapshot.parentBuffer.identity();
@@ -181,16 +181,16 @@ class SoftwareSceneRefitResources : NoCopy{
     }
 
     public Expected<SoftwareSceneRefitHandle> prepare(
-        in Span<NwbSceneRefitInstance> inputs,
-        in Span<BufferHandle> meshNodes,
-        in Span<u32> instanceEntityIds,
-        in BufferHandle sceneNodes,
-        in GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> sceneDescriptor,
-        in u32 nodeCount,
-        in b8 staticScene,
-        in b8 sceneBvhRebuilt,
-        in b8 gpuPatched,
-        in u64 patchMembershipSig,
+        const Span<NwbSceneRefitInstance> inputs,
+        const Span<BufferHandle> meshNodes,
+        const Span<u32> instanceEntityIds,
+        const BufferHandle sceneNodes,
+        const GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> sceneDescriptor,
+        const u32 nodeCount,
+        const b8 staticScene,
+        const b8 sceneBvhRebuilt,
+        const b8 gpuPatched,
+        const u64 patchMembershipSig,
         mut RendererShaderSystem shaderSystem
     ){
         const SoftwareSceneBvhValidationPolicy validationPolicy = SoftwareSceneBvhValidationPolicy();
@@ -203,7 +203,7 @@ class SoftwareSceneRefitResources : NoCopy{
         )
             return MakeUnexpected(Failure());
         mut Device device = this.m_graphics.getDevice();
-        in BufferDesc sceneDesc = sceneNodes.deref().getCreationDescription();
+        const BufferDesc sceneDesc = sceneNodes.deref().getCreationDescription();
         if(sceneNodes.deref().getDeviceGeneration() != device.getDeviceGeneration() || !sceneDesc.canHaveUAVs || !validationPolicy.validateSceneNodeBufferBytes(nodeCount, sceneDesc.byteSize))
             return MakeUnexpected(Failure());
         if(this.m_input.owned.buffer.valid() && this.m_input.owned.buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
@@ -227,7 +227,7 @@ class SoftwareSceneRefitResources : NoCopy{
         )
             return MakeUnexpected(Failure());
         SoftwareSceneRefitHandle snapshot;
-        for(in SoftwareSceneRefitHandle cached : this.m_snapshots){
+        for(const SoftwareSceneRefitHandle cached : this.m_snapshots){
             if(cached.referenceCount() == 1u){
                 AtomicThreadFence(MemoryOrder::acquire);
                 snapshot = cached;
@@ -286,7 +286,7 @@ class SoftwareSceneRefitResources : NoCopy{
             snapshot.deref().inputs.push_back(inputs[index]);
             snapshot.deref().instanceEntityIds.push_back(instanceEntityIds[index]);
         }
-        for(in BufferHandle root : meshNodes){
+        for(const BufferHandle root : meshNodes){
             if(!root.valid() || root.deref().getDeviceGeneration() != device.getDeviceGeneration() || root.deref().getCreationDescription().byteSize < cast<u64>(size_of<NwbBvhNode>()))
                 return MakeUnexpected(Failure());
             snapshot.deref().meshNodes.push_back(root);
@@ -317,10 +317,10 @@ static_assert(offset_of<NwbSceneRefitInstance>(meshNodes) == s_ShaderSceneBvhRef
 
 
 Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
-    in SoftwareSceneRefitHandle snapshot,
-    in GpuGraphResourceId sceneNodes,
-    in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor,
-    in borrow GpuTaskId dependency,
+    const SoftwareSceneRefitHandle snapshot,
+    const GpuGraphResourceId sceneNodes,
+    const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor,
+    const borrow GpuTaskId dependency,
     mut GpuTaskGraph graph
 ){
     if(!snapshot.valid() || !sceneNodes.valid() || snapshot.deref().inputs.empty())
@@ -361,7 +361,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
         const GpuTaskGraphDeclarationReadView declarations(graph);
         if(!declarations.valid())
             return MakeUnexpected(Failure());
-        for(in BufferHandle root : snapshot.deref().meshNodes){
+        for(const BufferHandle root : snapshot.deref().meshNodes){
             const GpuGraphResourceId resource = declarations.findImportedBuffer(root);
             if(!resource.valid())
                 return MakeUnexpected(Failure());
@@ -423,7 +423,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
         GpuGraphComputePass initPass(initDesc, Span<GpuTaskResourceUse>(meshNodeUses), graph, snapshot.deref().graphics, snapshot.deref().pipelineCache);
         initPass.endRenderPassBeforeLaunch();
         initPass.setRequiresPrimaryGraphicsQueue(true);
-        initPass.setRecordGuard(lambda[in keepAlive, in expectedQueue](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        initPass.setRecordGuard(lambda[const keepAlive, const expectedQueue](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
             if(context.hasCommandIrCapture() || context.queue != expectedQueue || !keepAlive.valid())
                 return GpuGraphPassGuardResult::Fail;
             return GpuGraphPassGuardResult::Proceed;
@@ -452,7 +452,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
     GpuGraphComputePass refitPass(desc, Span<GpuTaskResourceUse>(meshNodeUses), graph, snapshot.deref().graphics, snapshot.deref().pipelineCache);
     refitPass.endRenderPassBeforeLaunch();
     refitPass.setRequiresPrimaryGraphicsQueue(true);
-    refitPass.setRecordGuard(lambda[in keepAlive, in expectedQueue](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+    refitPass.setRecordGuard(lambda[const keepAlive, const expectedQueue](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture() || context.queue != expectedQueue || !keepAlive.valid())
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;

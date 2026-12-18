@@ -9,11 +9,11 @@
 
 
 void NwbPhysicsClampAnisoFrictionImpulse(
-    in f32 auxScale1,
-    in f32 auxScale2,
-    in f32 friction,
-    in f32 staticFriction,
-    in f32 normalImpulse,
+    const f32 auxScale1,
+    const f32 auxScale2,
+    const f32 friction,
+    const f32 staticFriction,
+    const f32 normalImpulse,
     mut VectorSingle inoutNewF
 ){
     const f32 posNormal = Max(normalImpulse, 0.0f);
@@ -66,16 +66,16 @@ void NwbPhysicsClampAnisoFrictionImpulse(
 }
 
 void NwbPhysicsApplyContactVelocityDelta(
-    in b8 dynA,
-    in b8 dynB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in VectorSingle normal,
-    in f32 normalImpulse,
-    in VectorSingle angDeltaA,
-    in VectorSingle angDeltaB,
+    const b8 dynA,
+    const b8 dynB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const VectorSingle normal,
+    const f32 normalImpulse,
+    const VectorSingle angDeltaA,
+    const VectorSingle angDeltaB,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -96,20 +96,20 @@ void NwbPhysicsApplyContactVelocityDelta(
 }
 
 void NwbPhysicsApplyContactNormalImpulse(
-    in b8 dynA,
-    in b8 dynB,
-    in f32 invMassA,
-    in f32 invMassB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle normal,
-    in VectorSingle angAxisA,
-    in VectorSingle angAxisB,
-    in f32 normalImpulse,
+    const b8 dynA,
+    const b8 dynB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle normal,
+    const VectorSingle angAxisA,
+    const VectorSingle angAxisB,
+    const f32 normalImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -125,17 +125,17 @@ void NwbPhysicsApplyContactNormalImpulse(
 }
 
 b8 NwbPhysicsComputeContactPointBiasAndSoftnessFromSep(
-    in f32 sep,
-    in b8 useBias,
-    in f32 oldImp,
-    in f32 invH,
-    in b8 enableSplitImpulse,
-    in b8 enableXpbdContacts,
-    in f32 xpbdAlpha,
-    in f32 normalMass,
-    in f32 biasRate,
-    in f32 massScaleCfg,
-    in f32 impulseScaleCfg,
+    const f32 sep,
+    const b8 useBias,
+    const f32 oldImp,
+    const f32 invH,
+    const b8 enableSplitImpulse,
+    const b8 enableXpbdContacts,
+    const f32 xpbdAlpha,
+    const f32 normalMass,
+    const f32 biasRate,
+    const f32 massScaleCfg,
+    const f32 impulseScaleCfg,
     mut f32 outBias,
     mut f32 outMassScale,
     mut f32 outImpulseScale
@@ -168,19 +168,19 @@ b8 NwbPhysicsComputeContactPointBiasAndSoftnessFromSep(
 }
 
 b8 NwbPhysicsComputeContactPointBiasAndSoftness(
-    in f32 baseSep,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in f32 baseDeltaPosN,
-    in b8 hasRotDelta,
-    in VectorSingle rotDeltaNA,
-    in VectorSingle rotDeltaNB,
-    in b8 useBias,
-    in f32 oldImp,
-    in f32 invH,
-    in f32 biasRate,
-    in f32 massScaleCfg,
-    in f32 impulseScaleCfg,
+    const f32 baseSep,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const f32 baseDeltaPosN,
+    const b8 hasRotDelta,
+    const VectorSingle rotDeltaNA,
+    const VectorSingle rotDeltaNB,
+    const b8 useBias,
+    const f32 oldImp,
+    const f32 invH,
+    const f32 biasRate,
+    const f32 massScaleCfg,
+    const f32 impulseScaleCfg,
     mut f32 outBias,
     mut f32 outMassScale,
     mut f32 outImpulseScale
@@ -192,11 +192,11 @@ b8 NwbPhysicsComputeContactPointBiasAndSoftness(
 }
 
 b8 NwbPhysicsSolveLinear4x4Reg(
-    in VectorSingle inR0,
-    in VectorSingle inR1,
-    in VectorSingle inR2,
-    in VectorSingle inR3,
-    in VectorSingle inB,
+    const VectorSingle inR0,
+    const VectorSingle inR1,
+    const VectorSingle inR2,
+    const VectorSingle inR3,
+    const VectorSingle inB,
     mut VectorSingle outX
 ){
     VectorSingle r0 = inR0;
@@ -364,13 +364,13 @@ b8 NwbPhysicsSolveLinear4x4Reg(
 }
 
 f32 NwbPhysicsBlockMassEntry(
-    in f32 stepInvMassSum,
-    in b8 dynA,
-    in b8 dynB,
-    in VectorSingle rnAi,
-    in VectorSingle iRnAj,
-    in VectorSingle rnBi,
-    in VectorSingle iRnBj
+    const f32 stepInvMassSum,
+    const b8 dynA,
+    const b8 dynB,
+    const VectorSingle rnAi,
+    const VectorSingle iRnAj,
+    const VectorSingle rnBi,
+    const VectorSingle iRnBj
 ){
     f32 kij = stepInvMassSum;
     if(dynA)
@@ -381,11 +381,11 @@ f32 NwbPhysicsBlockMassEntry(
 }
 
 void NwbPhysicsCheckPrimalLane(
-    in u32 idx,
-    in u32 freeMask,
-    in f32 xVal,
-    in f32 maxNormalImpulse,
-    in b8 hasUpper,
+    const u32 idx,
+    const u32 freeMask,
+    const f32 xVal,
+    const f32 maxNormalImpulse,
+    const b8 hasUpper,
     mut b8 anyViol,
     mut u32 worstIdx,
     mut u32 worstNextState,
@@ -408,12 +408,12 @@ void NwbPhysicsCheckPrimalLane(
 }
 
 void NwbPhysicsCheckDualLane(
-    in u32 idx,
-    in u32 dualMask,
-    in u32 upperMask,
-    in VectorSingle mRow,
-    in VectorSingle xSol,
-    in f32 rhsVal,
+    const u32 idx,
+    const u32 dualMask,
+    const u32 upperMask,
+    const VectorSingle mRow,
+    const VectorSingle xSol,
+    const f32 rhsVal,
     mut b8 anyViol,
     mut u32 worstIdx,
     mut f32 worstMag
@@ -437,16 +437,16 @@ void NwbPhysicsCheckDualLane(
 }
 
 void NwbPhysicsComputePointEffectiveMass(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle kInv0,
     mut VectorSingle kInv1
 ){
@@ -477,20 +477,20 @@ void NwbPhysicsComputePointEffectiveMass(
 }
 
 void NwbPhysicsSolve3DPointRow(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle bias,
-    in f32 mScale,
-    in f32 iScale,
-    in f32 maxImpulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle bias,
+    const f32 mScale,
+    const f32 iScale,
+    const f32 maxImpulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle inOutImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -514,22 +514,22 @@ void NwbPhysicsSolve3DPointRow(
 }
 
 void NwbPhysicsSolve2DLinearPlaneRows(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle u1,
-    in VectorSingle u2,
-    in f32 c1,
-    in f32 c2,
-    in VectorSingle soft,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle u1,
+    const VectorSingle u2,
+    const f32 c1,
+    const f32 c2,
+    const VectorSingle soft,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle inOutImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -591,24 +591,24 @@ void NwbPhysicsSolve2DLinearPlaneRows(
         vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
 }
 
-VectorSingle NwbPhysicsComputeJointRelQuatError(in VectorSingle qA, in VectorSingle qB, in VectorSingle refQ){
+VectorSingle NwbPhysicsComputeJointRelQuatError(const VectorSingle qA, const VectorSingle qB, const VectorSingle refQ){
     const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refQ));
     return NwbPhysicsQuatMul(qB, NwbPhysicsQuatConj(qTarget));
 }
 
 void NwbPhysicsSolve3DAngularLockRow(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle qA,
-    in VectorSingle qB,
-    in VectorSingle refQ,
-    in f32 biasRate,
-    in b8 clampBias,
-    in f32 mScale,
-    in f32 iScale,
-    in f32 maxImpulse,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle qA,
+    const VectorSingle qB,
+    const VectorSingle refQ,
+    const f32 biasRate,
+    const b8 clampBias,
+    const f32 mScale,
+    const f32 iScale,
+    const f32 maxImpulse,
     mut VectorSingle inOutImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -640,15 +640,15 @@ void NwbPhysicsSolve3DAngularLockRow(
 }
 
 void NwbPhysicsSolve2DAngularPerpRowsFromBasis(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle crossErr,
-    in VectorSingle u1,
-    in VectorSingle u2,
-    in VectorSingle angSoft,
-    in b8 useBias,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle crossErr,
+    const VectorSingle u1,
+    const VectorSingle u2,
+    const VectorSingle angSoft,
+    const b8 useBias,
     mut VectorSingle inOutImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -695,14 +695,14 @@ void NwbPhysicsSolve2DAngularPerpRowsFromBasis(
 }
 
 void NwbPhysicsSolve2DAngularPerpRows(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle axisA,
-    in VectorSingle axisB,
-    in VectorSingle angSoft,
-    in b8 useBias,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle axisA,
+    const VectorSingle axisB,
+    const VectorSingle angSoft,
+    const b8 useBias,
     mut VectorSingle inOutImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -716,7 +716,7 @@ void NwbPhysicsSolve2DAngularPerpRows(
     NwbPhysicsSolve2DAngularPerpRowsFromBasis(invIA0, invIA1, invIB0, invIB1, crossAB, u1, u2, angSoft, useBias, inOutImpulse, wA, wB);
 }
 
-VectorSingle NwbPhysicsExtractRotationAngleVec(in VectorSingle qIn){
+VectorSingle NwbPhysicsExtractRotationAngleVec(const VectorSingle qIn){
     VectorSingle q = qIn;
     if(q.w < 0.0f)
         q = -q;
@@ -730,15 +730,15 @@ VectorSingle NwbPhysicsExtractRotationAngleVec(in VectorSingle qIn){
 }
 
 f32 NwbPhysicsComputeLimitImpulseStep(
-    in f32 cErr,
-    in f32 vRel,
-    in f32 effMass,
-    in VectorSingle limitSoft,
-    in f32 restitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in b8 isLower,
-    in f32 oldImp
+    const f32 cErr,
+    const f32 vRel,
+    const f32 effMass,
+    const VectorSingle limitSoft,
+    const f32 restitution,
+    const f32 restitutionThreshold,
+    const b8 useBias,
+    const b8 isLower,
+    const f32 oldImp
 ){
     if(effMass <= 0.0f)
         return oldImp;
@@ -770,15 +770,15 @@ f32 NwbPhysicsComputeLimitImpulseStep(
 }
 
 f32 NwbPhysicsStepJointLimitScalar(
-    in b8 active,
-    in f32 err,
-    in f32 relVel,
-    in f32 effMass,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in b8 isLower,
+    const b8 active,
+    const f32 err,
+    const f32 relVel,
+    const f32 effMass,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const b8 useBias,
+    const b8 isLower,
     mut f32 imp
 ){
     const f32 oldImp = imp;
@@ -794,23 +794,23 @@ f32 NwbPhysicsStepJointLimitScalar(
 }
 
 void NwbPhysicsSolve1DLinearLimits(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle iRnA,
-    in VectorSingle iRnB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle axis,
-    in f32 coord,
-    in f32 lowLim,
-    in f32 highLim,
-    in f32 effMass,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle iRnA,
+    const VectorSingle iRnB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle axis,
+    const f32 coord,
+    const f32 lowLim,
+    const f32 highLim,
+    const f32 effMass,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 lowImp,
     mut f32 highImp,
     mut VectorSingle vA,
@@ -851,15 +851,15 @@ void NwbPhysicsSolve1DLinearLimits(
     }
 }
 
-f32 NwbPhysicsWrapAnglePi(in f32 angle){
+f32 NwbPhysicsWrapAnglePi(const f32 angle){
     if(!IsFinite(angle))
         return 0.0f;
     return angle - s_PhysicsTwoPi * Floor((angle + s_PhysicsPi) * s_PhysicsInvTwoPi);
 }
 
 void NwbPhysicsDecomposeSwingTwist(
-    in VectorSingle qIn,
-    in VectorSingle twistAxisUnit,
+    const VectorSingle qIn,
+    const VectorSingle twistAxisUnit,
     mut VectorSingle outSwing,
     mut VectorSingle outTwist
 ){
@@ -881,10 +881,10 @@ void NwbPhysicsDecomposeSwingTwist(
 }
 
 f32 NwbPhysicsExtractJointTwistAngle(
-    in VectorSingle qA,
-    in VectorSingle qB,
-    in VectorSingle refQ,
-    in VectorSingle twistAxisUnit,
+    const VectorSingle qA,
+    const VectorSingle qB,
+    const VectorSingle refQ,
+    const VectorSingle twistAxisUnit,
     mut VectorSingle outSwing,
     mut VectorSingle outTwist
 ){
@@ -894,9 +894,9 @@ f32 NwbPhysicsExtractJointTwistAngle(
 }
 
 void NwbPhysicsComputeSixDofBasis(
-    in VectorSingle localAxisA,
-    in VectorSingle localAxisB,
-    in VectorSingle qA,
+    const VectorSingle localAxisA,
+    const VectorSingle localAxisB,
+    const VectorSingle qA,
     mut VectorSingle outE0,
     mut VectorSingle outE1,
     mut VectorSingle outE2
@@ -925,8 +925,8 @@ void NwbPhysicsComputeSixDofBasis(
 }
 
 void NwbPhysicsResolveSixDofSwingAxisLimits(
-    in u32 swingMode,
-    in f32 swingLim,
+    const u32 swingMode,
+    const f32 swingLim,
     mut u32 axisMotion,
     mut f32 axisLo,
     mut f32 axisHi
@@ -949,14 +949,14 @@ void NwbPhysicsResolveSixDofSwingAxisLimits(
 }
 
 b8 NwbPhysicsComputeSixDofConeSwingAxisAndViolation(
-    in VectorSingle e1,
-    in VectorSingle e2,
-    in VectorSingle swingVec,
-    in f32 swingY,
-    in f32 swingZ,
-    in u32 swingMode,
-    in f32 limYRaw,
-    in f32 limZRaw,
+    const VectorSingle e1,
+    const VectorSingle e2,
+    const VectorSingle swingVec,
+    const f32 swingY,
+    const f32 swingZ,
+    const u32 swingMode,
+    const f32 limYRaw,
+    const f32 limZRaw,
     mut VectorSingle outSwingDir,
     mut f32 outViolation
 ){
@@ -989,12 +989,12 @@ b8 NwbPhysicsComputeSixDofConeSwingAxisAndViolation(
 }
 
 void NwbPhysicsComputeSphericalConeSwingAxisAndViolation(
-    in VectorSingle localAxisA,
-    in VectorSingle qA,
-    in VectorSingle axisA,
-    in VectorSingle axisB,
-    in f32 swingLimit,
-    in f32 swingLimitY,
+    const VectorSingle localAxisA,
+    const VectorSingle qA,
+    const VectorSingle axisA,
+    const VectorSingle axisB,
+    const f32 swingLimit,
+    const f32 swingLimitY,
     mut VectorSingle outSwingAxis,
     mut f32 outViolation
 ){
@@ -1066,25 +1066,25 @@ void NwbPhysicsComputeSphericalConeSwingAxisAndViolation(
 }
 
 void NwbPhysicsSolveSixDofAxisConstraint(
-    in u32 motion,
-    in f32 lowLim,
-    in f32 highLim,
-    in b8 enableMotor,
-    in f32 motorTargetVel,
-    in b8 enableSpring,
-    in f32 springTargetPos,
-    in f32 maxMotForce,
-    in f32 springHertz,
-    in VectorSingle springSoft,
-    in VectorSingle lockSoft,
-    in VectorSingle limitSoft,
-    in f32 limitRest,
-    in f32 restitutionThreshold,
-    in f32 posErr,
-    in f32 vRel,
-    in f32 effMass,
-    in f32 h,
-    in b8 useBias,
+    const u32 motion,
+    const f32 lowLim,
+    const f32 highLim,
+    const b8 enableMotor,
+    const f32 motorTargetVel,
+    const b8 enableSpring,
+    const f32 springTargetPos,
+    const f32 maxMotForce,
+    const f32 springHertz,
+    const VectorSingle springSoft,
+    const VectorSingle lockSoft,
+    const VectorSingle limitSoft,
+    const f32 limitRest,
+    const f32 restitutionThreshold,
+    const f32 posErr,
+    const f32 vRel,
+    const f32 effMass,
+    const f32 h,
+    const b8 useBias,
     mut f32 inOutLockImp,
     mut f32 inOutLowImp,
     mut f32 inOutHighImp,
@@ -1144,18 +1144,18 @@ void NwbPhysicsSolveSixDofAxisConstraint(
 }
 
 void NwbPhysicsSolveSlerpAngularDrive(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle qA,
-    in VectorSingle qB,
-    in VectorSingle refQ,
-    in VectorSingle targetOrient,
-    in VectorSingle slerpSoft,
-    in f32 slerpMaxTorque,
-    in b8 useBias,
-    in f32 h,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle qA,
+    const VectorSingle qB,
+    const VectorSingle refQ,
+    const VectorSingle targetOrient,
+    const VectorSingle slerpSoft,
+    const f32 slerpMaxTorque,
+    const b8 useBias,
+    const f32 h,
     mut VectorSingle inOutSlerpImp,
     mut VectorSingle wA,
     mut VectorSingle wB

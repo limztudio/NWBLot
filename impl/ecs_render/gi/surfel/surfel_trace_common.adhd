@@ -64,11 +64,11 @@ const u32 s_SurfelCachedHitFastPrimary = 2u;
 
 
 VectorHalf NwbSurfelBounceGather(
-    in NwbSurfelConstants constants,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in VectorSingle worldPosition,
-    in VectorSingle queryNormal
+    const NwbSurfelConstants constants,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const VectorSingle worldPosition,
+    const VectorSingle queryNormal
 ){
     const u32 poolCapacity = constants.poolCapacity;
     VectorHalf irradiance = VectorHalf(0.0h);
@@ -77,11 +77,11 @@ VectorHalf NwbSurfelBounceGather(
 }
 
 void NwbSurfelResolveRayCounts(
-    in u32 sampleCount,
-    in u32 maximumRayCount,
-    in u32 frameIndex,
-    in u32 updateDivisor,
-    in u32 rawGroup,
+    const u32 sampleCount,
+    const u32 maximumRayCount,
+    const u32 frameIndex,
+    const u32 updateDivisor,
+    const u32 rawGroup,
     out u32 outRayCount,
     out u32 outUniformRayCount,
     out b8 outUpdateGuide
@@ -98,7 +98,7 @@ void NwbSurfelResolveRayCounts(
 }
 
 void NwbSurfelBuildOrthonormalBasis(
-    in VectorSingle n,
+    const VectorSingle n,
     out VectorSingle outTangent,
     out VectorSingle outBitangent
 ){
@@ -110,15 +110,15 @@ void NwbSurfelBuildOrthonormalBasis(
 }
 
 void NwbSurfelPrepareRay(
-    in NwbSurfelConstants constants,
-    in u32 surfelIndex,
-    in u32 rayIndex,
-    in u32 rayCount,
-    in u32 uniformRayCount,
-    in NwbSurfelGuide guide,
-    in VectorSingle tangent,
-    in VectorSingle bitangent,
-    in VectorSingle n,
+    const NwbSurfelConstants constants,
+    const u32 surfelIndex,
+    const u32 rayIndex,
+    const u32 rayCount,
+    const u32 uniformRayCount,
+    const NwbSurfelGuide guide,
+    const VectorSingle tangent,
+    const VectorSingle bitangent,
+    const VectorSingle n,
     out u32 outBin,
     out f32 outInversePdf,
     out VectorSingle outRayDir
@@ -150,18 +150,18 @@ void NwbSurfelPrepareRay(
 
 u32 NwbSurfelTracePreparedRay<T : INwbGiTraceBackend>(
     mut T backend,
-    in NwbSurfelConstants constants,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in VectorSingle pos,
-    in VectorSingle n,
-    in VectorSingle rayDir,
-    in f32 inversePdf,
-    in b8 primaryKnownCertified,
-    in b8 useCachedHit,
+    const NwbSurfelConstants constants,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const VectorSingle pos,
+    const VectorSingle n,
+    const VectorSingle rayDir,
+    const f32 inversePdf,
+    const b8 primaryKnownCertified,
+    const b8 useCachedHit,
     mut NwbGiTraceHit inOutHit,
     mut GpuBuffer<u32> counter,
     out f32x4 outShR,
@@ -221,23 +221,23 @@ u32 NwbSurfelTracePreparedRay<T : INwbGiTraceBackend>(
 #if !NWB_SURFEL_RAY_LIST
 u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     mut T backend,
-    in NwbSurfelConstants constants,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in u32 surfelIndex,
-    in u32 rayIndex,
-    in u32 rayCount,
-    in u32 uniformRayCount,
-    in b8 updateGuide,
-    in u32 guideBase,
-    in VectorSingle pos,
-    in VectorSingle n,
-    in VectorSingle tangent,
-    in VectorSingle bitangent,
-    in u32 storageIndex,
+    const NwbSurfelConstants constants,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32 surfelIndex,
+    const u32 rayIndex,
+    const u32 rayCount,
+    const u32 uniformRayCount,
+    const b8 updateGuide,
+    const u32 guideBase,
+    const VectorSingle pos,
+    const VectorSingle n,
+    const VectorSingle tangent,
+    const VectorSingle bitangent,
+    const u32 storageIndex,
     mut GpuBuffer<u32> counter
 ){
     NwbSurfelGuide guide;
@@ -301,10 +301,10 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
 }
 
 f32 NwbSurfelComputeUpdatedGuideBin(
-    in u32 binIndex,
-    in u32 obsStart,
-    in u32 rayCount,
-    in u32 guideBase
+    const u32 binIndex,
+    const u32 obsStart,
+    const u32 rayCount,
+    const u32 guideBase
 ){
     f32 observed = 0.0f;
     u32 observations = 0u;
@@ -323,15 +323,15 @@ f32 NwbSurfelComputeUpdatedGuideBin(
 }
 
 void NwbSurfelWriteSurfelResult(
-    in NwbSurfelConstants constants,
-    in u32 surfelIndex,
-    in u32 sampleCount,
-    in u32 rayCount,
-    in b8 updateGuide,
-    in VectorSingle shRSum,
-    in VectorSingle shGSum,
-    in VectorSingle shBSum,
-    in u32 guideUpdatedBase,
+    const NwbSurfelConstants constants,
+    const u32 surfelIndex,
+    const u32 sampleCount,
+    const u32 rayCount,
+    const b8 updateGuide,
+    const VectorSingle shRSum,
+    const VectorSingle shGSum,
+    const VectorSingle shBSum,
+    const u32 guideUpdatedBase,
     mut GpuBuffer<NwbSurfel> pool,
     mut GpuBuffer<f32x4> guidePool
 ){
@@ -365,9 +365,9 @@ void NwbSurfelWriteSurfelResult(
 
 #if NWB_GI_CSG_FAST
 void NwbSurfelComputePartialGuideLane(
-    in u32 obsStart,
-    in u32 rayCount,
-    in u32 baseBin,
+    const u32 obsStart,
+    const u32 rayCount,
+    const u32 baseBin,
     out f32x4 outObs,
     out u32x4u outCount
 ){
@@ -394,20 +394,20 @@ void NwbSurfelComputePartialGuideLane(
 }
 
 void NwbSurfelEmitPartialSurfel(
-    in NwbSurfelConstants constants,
-    in u32 surfelIndex,
-    in u32 sampleCount,
-    in u32 rayCount,
-    in u32 uniformRayCount,
-    in b8 updateGuide,
-    in VectorSingle shRSum,
-    in VectorSingle shGSum,
-    in VectorSingle shBSum,
-    in u32 obsStart,
-    in u32 maskLow,
-    in u32 maskHigh,
-    in u32 shadowMaskLow,
-    in u32 shadowMaskHigh,
+    const NwbSurfelConstants constants,
+    const u32 surfelIndex,
+    const u32 sampleCount,
+    const u32 rayCount,
+    const u32 uniformRayCount,
+    const b8 updateGuide,
+    const VectorSingle shRSum,
+    const VectorSingle shGSum,
+    const VectorSingle shBSum,
+    const u32 obsStart,
+    const u32 maskLow,
+    const u32 maskHigh,
+    const u32 shadowMaskLow,
+    const u32 shadowMaskHigh,
     mut GpuBuffer<u32> streamRayList,
     mut GpuBuffer<u32> streamRayArgs,
     mut GpuBuffer<NwbSurfelCsgPartialState> partialStates,
@@ -512,14 +512,14 @@ void NwbSurfelEmitPartialSurfel(
 
 void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
     mut T backend,
-    in u32x3u groupID,
-    in u32x3u groupThreadID,
-    in GpuConstant<NwbSurfelConstants> constantsBuffer,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32x3u groupID,
+    const u32x3u groupThreadID,
+    const GpuConstant<NwbSurfelConstants> constantsBuffer,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     mut GpuBuffer<NwbSurfel> pool,
     mut GpuBuffer<f32x4> guidePool,
     mut GpuBuffer<u32> counter
@@ -830,18 +830,18 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
 #else
 b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     mut T backend,
-    in NwbSurfelConstants constants,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<f32x4> guidePool,
-    in GpuBuffer<u32> streamRayList,
-    in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
-    in u32 globalRayIdx,
-    in b8 writeOnAmbiguous,
+    const NwbSurfelConstants constants,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<f32x4> guidePool,
+    const GpuBuffer<u32> streamRayList,
+    const GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+    const u32 globalRayIdx,
+    const b8 writeOnAmbiguous,
     mut GpuBuffer<u32> counter,
     mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults
 ){
@@ -933,19 +933,19 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
 
 void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
     mut T backend,
-    in u32x3u groupID,
-    in u32x3u groupThreadID,
-    in GpuConstant<NwbSurfelConstants> constantsBuffer,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<f32x4> guidePool,
-    in GpuBuffer<u32> streamRayList,
-    in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
-    in GpuBuffer<u32> streamRayArgs,
+    const u32x3u groupID,
+    const u32x3u groupThreadID,
+    const GpuConstant<NwbSurfelConstants> constantsBuffer,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<f32x4> guidePool,
+    const GpuBuffer<u32> streamRayList,
+    const GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+    const GpuBuffer<u32> streamRayArgs,
     mut GpuBuffer<u32> counter,
     mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
     mut GpuBuffer<u32> outFallbackRayList,
@@ -1010,20 +1010,20 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
 
 void NwbSurfelTraceDeferredRayDispatch<T : INwbGiTraceBackend>(
     mut T backend,
-    in u32x3u groupID,
-    in u32x3u groupThreadID,
-    in GpuConstant<NwbSurfelConstants> constantsBuffer,
-    in GpuBuffer<NwbSurfel> snapshotPool,
-    in GpuBuffer<u32> snapshotCellHead,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<f32x4> guidePool,
-    in GpuBuffer<u32> streamRayList,
-    in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
-    in GpuBuffer<u32> fallbackArgs,
-    in GpuBuffer<u32> fallbackRayList,
+    const u32x3u groupID,
+    const u32x3u groupThreadID,
+    const GpuConstant<NwbSurfelConstants> constantsBuffer,
+    const GpuBuffer<NwbSurfel> snapshotPool,
+    const GpuBuffer<u32> snapshotCellHead,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<f32x4> guidePool,
+    const GpuBuffer<u32> streamRayList,
+    const GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+    const GpuBuffer<u32> fallbackArgs,
+    const GpuBuffer<u32> fallbackRayList,
     mut GpuBuffer<u32> counter,
     mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults
 ){

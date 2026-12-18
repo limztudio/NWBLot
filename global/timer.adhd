@@ -12,17 +12,17 @@ extern class Timer;
 
 extern T ConsumeTimerDeltaSeconds<T>(mut Timer a0);
 
-extern T DurationInMS<T>(in Timer a0, in Timer a1 = {});
+extern T DurationInMS<T>(const Timer a0, const Timer a1 = {});
 
-extern T DurationInNS<T>(in Timer a0, in Timer a1 = {});
+extern T DurationInNS<T>(const Timer a0, const Timer a1 = {});
 
-extern T DurationInSeconds<T>(in Timer a0, in Timer a1 = {});
+extern T DurationInSeconds<T>(const Timer a0, const Timer a1 = {});
 
-extern TimerDelta DurationInTimeDelta(in Timer a0, in Timer a1 = {});
+extern TimerDelta DurationInTimeDelta(const Timer a0, const Timer a1 = {});
 
 extern Expected<LocalTime> GetLocalTime();
 
-extern Timer TimerAddMS(in Timer a0, in isize a1);
+extern Timer TimerAddMS(const Timer a0, const isize a1);
 
 extern Timer TimerNow();
 

@@ -9,17 +9,17 @@
 
 
 void PhysicsWorld::evalCompoundSubShapeOverlap(
-    in ShapeProxyView queryView,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in Filter parentFilter,
-    in CompoundSubShape ch,
-    in u32 chIdx,
-    in ShapeId targetShapeId,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in Filter queryFilter,
-    in b8 useQueryFilter,
+    const ShapeProxyView queryView,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const Filter parentFilter,
+    const CompoundSubShape ch,
+    const u32 chIdx,
+    const ShapeId targetShapeId,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const Filter queryFilter,
+    const b8 useQueryFilter,
     mut f32 bestSep,
     mut Manifold outManifold,
     mut u32 outSubShapeIdx,
@@ -59,17 +59,17 @@ void PhysicsWorld::evalCompoundSubShapeOverlap(
 }
 
 void PhysicsWorld::testChainSegmentOverlap(
-    in ShapeProxyView queryView,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in ChainShape ch,
-    in ShapeId targetShapeId,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in b8 hasTriFilter,
-    in u32 currentSubShapeIdx,
-    in usize vCount,
-    in u32 segIdx,
+    const ShapeProxyView queryView,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const ChainShape ch,
+    const ShapeId targetShapeId,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const b8 hasTriFilter,
+    const u32 currentSubShapeIdx,
+    const usize vCount,
+    const u32 segIdx,
     mut f32 ioBestSep,
     mut Manifold outManifold,
     mut u32 outSegmentIdx
@@ -100,16 +100,16 @@ void PhysicsWorld::testChainSegmentOverlap(
 }
 
 void PhysicsWorld::collideProxyViewWithShapeForOverlap(
-    in ShapeProxyView queryView,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in Shape targetShape,
-    in ShapeId targetShapeId,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in Filter queryFilter,
-    in b8 useQueryFilter,
-    in u32 currentSubShapeIdx,
+    const ShapeProxyView queryView,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const Shape targetShape,
+    const ShapeId targetShapeId,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const Filter queryFilter,
+    const b8 useQueryFilter,
+    const u32 currentSubShapeIdx,
     mut Manifold outManifold,
     mut u32 outSubShapeIdx,
     mut u32 outSegmentIdx
@@ -137,7 +137,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
     }
     if(targetShape.type == ShapeType::Chain){
         if(targetShape.geometryIndex < this.m_chainShapes.size()){
-            in ChainShape ch = this.m_chainShapes[targetShape.geometryIndex];
+            const ChainShape ch = this.m_chainShapes[targetShape.geometryIndex];
             if(!this.m_subShapeFilterCallback.has_value()){
                 FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
                 CollideConvexProxyAndChainMulti(queryView, queryPos, queryRot, ch, posB, rotB, 0.0f, targetShapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outManifold, dummyExtras);
@@ -159,7 +159,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
                     stack.push(0u);
                     u32 nodeIdx = 0u;
                     while(stack.pop(nodeIdx)){
-                        in MeshBvhNode node = ch.nodes[nodeIdx];
+                        const MeshBvhNode node = ch.nodes[nodeIdx];
                         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qLocalMin, qLocalMax))
                             continue;
                         if(node.isLeaf()){
@@ -193,7 +193,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
     if(targetShape.type == ShapeType::Compound){
         if(targetShape.geometryIndex >= this.m_compoundShapes.size())
             return;
-        in CompoundShape comp = this.m_compoundShapes[targetShape.geometryIndex];
+        const CompoundShape comp = this.m_compoundShapes[targetShape.geometryIndex];
         if(!comp.isValid())
             return;
         f32 bestSep = s_MaxF32;
@@ -207,7 +207,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
             stack.push(0u);
             u32 nodeIdx = 0u;
             while(stack.pop(nodeIdx)){
-                in MeshBvhNode node = comp.nodes[nodeIdx];
+                const MeshBvhNode node = comp.nodes[nodeIdx];
                 if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qLocalMin, qLocalMax))
                     continue;
                 if(node.isLeaf()){
@@ -275,18 +275,18 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
 }
 
 b8 PhysicsWorld::evalOverlapShapeSingleCandidate(
-    in u32 shapeIdx,
-    in ShapeProxyView queryViewRef,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in Filter filterRef,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter,
-    in SphereShape qSphereRef,
-    in CapsuleShape qCapRef,
+    const u32 shapeIdx,
+    const ShapeProxyView queryViewRef,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const Filter filterRef,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter,
+    const SphereShape qSphereRef,
+    const CapsuleShape qCapRef,
     mut u8 queryKind,
     mut b8 queryHullAttempted,
     mut HullShape queryHull,
@@ -297,7 +297,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCandidate(
     if(!this.passesQueryShapeFilter(shapeIdx, filterRef, ignoreBodyId, ignoreShapeId, hitSensors, useCustomFilter, queryFilter))
         return true;
     if(!queryHullAttempted && queryKind == 0u && queryViewRef.scaleMinMargin.w < 0.0f && queryViewRef.kind == ProxyKind::PointCloud && queryViewRef.points.size() >= 3u){
-        in ShapeType st = this.m_shapes[shapeIdx].type;
+        const ShapeType st = this.m_shapes[shapeIdx].type;
         if(st != ShapeType::Plane && st != ShapeType::Heightfield){
             queryHullAttempted = true;
             FixedVector<f32x4, s_MaxHullVertices> hullPts;
@@ -326,21 +326,21 @@ b8 PhysicsWorld::evalOverlapShapeSingleCandidate(
 }
 
 b8 PhysicsWorld::evalOverlapShapeSingleCore(
-    in u32 shapeIdx,
-    in ShapeProxyView queryViewRef,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in Filter filterRef,
-    in u8 queryKind,
-    in SphereShape qSphereRef,
-    in CapsuleShape qCapRef,
-    in HullShape qHullRef,
+    const u32 shapeIdx,
+    const ShapeProxyView queryViewRef,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const Filter filterRef,
+    const u8 queryKind,
+    const SphereShape qSphereRef,
+    const CapsuleShape qCapRef,
+    const HullShape qHullRef,
     mut ShapeOverlapHit outHit,
     mut b8 outHasHit
 )const{
-    in Shape shape = this.m_shapes[shapeIdx];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D bodyXfB = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeIdx];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D bodyXfB = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     VectorSingle posB(0.0f);
     VectorSingle rotB(0.0f, 0.0f, 0.0f, 1.0f);
     shape.worldTransformValues(VectorSingle(bodyXfB.position), VectorSingle(bodyXfB.rotation), posB, rotB);
@@ -454,7 +454,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
         && !(shape.type == ShapeType::Scaled && !IsConvexShapeForProxy(shape, this.m_scaledShapes))
     ){
         if(shape.type == ShapeType::Mesh){
-            in MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
+            const borrow MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
             VectorSingle posQueryInMesh(0.0f);
             VectorSingle rotQueryInMesh(0.0f, 0.0f, 0.0f, 1.0f);
             RelativeTransformValues(posB, rotB, queryPos, queryRot, posQueryInMesh, rotQueryInMesh);
@@ -478,10 +478,10 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
                 const f32 cullR = ComputeProxyViewBoundingRadius(queryViewRef, ComputeProxyViewCenter(queryViewRef)) + mesh.radius();
 
                 const b8 hasTriFilter = effTriFilter.has_value();
-                const auto evalOverlapFallbackTriangle = lambda[in shapeId, in hasTriFilter, in effTriFilter, in mesh, in cullBackFaces, in shapeCenterB, in cullR, in useLocalPts, in qViewInMesh, in queryViewRef, in posQueryInMesh, in rotQueryInMesh, in combR, mut foundFallback, mut bestFallbackTri, mut bestFallbackDist](in u32 ti) -> b8{
+                const auto evalOverlapFallbackTriangle = lambda[const shapeId, const hasTriFilter, const effTriFilter, const mesh, const cullBackFaces, const shapeCenterB, const cullR, const useLocalPts, const qViewInMesh, const queryViewRef, const posQueryInMesh, const rotQueryInMesh, const combR, mut foundFallback, mut bestFallbackTri, mut bestFallbackDist](const u32 ti) -> b8{
                     if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
                         return false;
-                    in MeshTriangle tri = mesh.triangles[ti];
+                    const MeshTriangle tri = mesh.triangles[ti];
                     const VectorSingle tv0(tri.v0, 0.0f);
                     const VectorSingle triN(tri.normal, 0.0f);
                     if(cullBackFaces && Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -cullR - s_LinearSlop)
@@ -526,7 +526,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
                     stack.push(0u);
                     u32 nodeIdx = 0u;
                     while(stack.pop(nodeIdx)){
-                        in MeshBvhNode node = mesh.nodes[nodeIdx];
+                        const MeshBvhNode node = mesh.nodes[nodeIdx];
                         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localMin, localMax))
                             continue;
                         if(node.isLeaf()){
@@ -535,7 +535,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
                             for(u32 ti = firstTri; ti < endTri; ++ti){
                                 if(foundFallback && ti >= bestFallbackTri)
                                     continue;
-                                in MeshTriangle tri = mesh.triangles[ti];
+                                const MeshTriangle tri = mesh.triangles[ti];
                                 const VectorSingle tv0(tri.v0, 0.0f);
                                 const VectorSingle tv1(tri.v1, 0.0f);
                                 const VectorSingle tv2(tri.v2, 0.0f);
@@ -604,12 +604,12 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
 }
 
 ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
-    in ShapeId shapeId,
-    in ShapeType shapeType,
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in Manifold m,
-    in b8 flipOrder
+    const ShapeId shapeId,
+    const ShapeType shapeType,
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const Manifold m,
+    const b8 flipOrder
 )const{
     u32 bestPt = 0u;
     f32 bestSep = m.points[0u].separation();
@@ -619,7 +619,7 @@ ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
             bestPt = pi;
         }
     }
-    in ManifoldPoint mp = m.points[bestPt];
+    const ManifoldPoint mp = m.points[bestPt];
     ShapeOverlapHit ov;
     ov.shapeId = shapeId;
     ov.penetrationDepth = Max(0.0f, -bestSep);
@@ -657,32 +657,32 @@ ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
 }
 
 void PhysicsWorld::overlapShapeCollectView(
-    in ShapeProxyView queryView,
-    in Transform3D queryTransform,
-    in Filter filter,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in OverlapCollectorCallback collector
+    const ShapeProxyView queryView,
+    const Transform3D queryTransform,
+    const Filter filter,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const OverlapCollectorCallback collector
 )const{
     const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
     this.overlapShapeCollectImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, collector);
 }
 
 b8 PhysicsWorld::evalOverlapShapeCollectCandidate(
-    in u32 shapeIdx,
-    in ShapeProxyView queryViewRef,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in Filter filterRef,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter,
-    in SphereShape qSphereRef,
-    in CapsuleShape qCapRef,
-    in OverlapCollectorCallback collectorRef,
+    const u32 shapeIdx,
+    const ShapeProxyView queryViewRef,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const Filter filterRef,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter,
+    const SphereShape qSphereRef,
+    const CapsuleShape qCapRef,
+    const OverlapCollectorCallback collectorRef,
     mut u8 queryKind,
     mut b8 queryHullAttempted,
     mut HullShape queryHull,
@@ -703,15 +703,15 @@ b8 PhysicsWorld::evalOverlapShapeCollectCandidate(
 }
 
 void PhysicsWorld::overlapShapeCollectImpl(
-    in ShapeProxyView queryView,
-    in Transform3D queryTransform,
-    in Filter filter,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter,
-    in OverlapCollectorCallback collector
+    const ShapeProxyView queryView,
+    const Transform3D queryTransform,
+    const Filter filter,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter,
+    const OverlapCollectorCallback collector
 )const{
     const VectorSingle queryPos(queryTransform.position);
     const VectorSingle rawQueryRot(queryTransform.rotation);
@@ -750,18 +750,18 @@ void PhysicsWorld::overlapShapeCollectImpl(
     }
 
     b8 stopped = false;
-    in ShapeProxyView queryViewRef = queryView;
-    in Filter filterRef = filter;
-    in SphereShape qSphereRef = querySphere;
-    in CapsuleShape qCapRef = queryCapsule;
-    in OverlapCollectorCallback collectorRef = collector;
+    const borrow ShapeProxyView queryViewRef = queryView;
+    const borrow Filter filterRef = filter;
+    const borrow SphereShape qSphereRef = querySphere;
+    const borrow CapsuleShape qCapRef = queryCapsule;
+    const borrow OverlapCollectorCallback collectorRef = collector;
     for(usize t = 0u; t < s_TreeCount; ++t){
         this.m_broadPhase.trees[t].queryAabbFiltered(
             queryBox,
             queryMask,
             queryLayerMask,
             reqNodeFlags,
-            lambda[in this, in t, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, in qSphereRef, in qCapRef, in collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](in u32 proxyId, in u32 shapeIdx) -> b8{
+            lambda[const this, const t, const queryViewRef, const queryPos, const queryRot, const filterRef, const hitSensors, const ignoreBodyId, const ignoreShapeId, const useCustomFilter, const queryFilter, const qSphereRef, const qCapRef, const collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](const u32 proxyId, const u32 shapeIdx) -> b8{
                 if(stopped)
                     return false;
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
@@ -777,21 +777,21 @@ void PhysicsWorld::overlapShapeCollectImpl(
         queryMask,
         queryLayerMask,
         reqNodeFlags,
-        lambda[in this, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, in qSphereRef, in qCapRef, in collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](in u32 shapeIdx) -> b8{
+        lambda[const this, const queryViewRef, const queryPos, const queryRot, const filterRef, const hitSensors, const ignoreBodyId, const ignoreShapeId, const useCustomFilter, const queryFilter, const qSphereRef, const qCapRef, const collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](const u32 shapeIdx) -> b8{
             return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
         });
 }
 
 void PhysicsWorld::overlapShapeCollectByIdImpl(
-    in ShapeId queryShapeId,
-    in Transform3D queryTransform,
-    in Filter filter,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter,
-    in OverlapCollectorCallback collector
+    const ShapeId queryShapeId,
+    const Transform3D queryTransform,
+    const Filter filter,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter,
+    const OverlapCollectorCallback collector
 )const{
     Vector<ShapeId> unusedOutShapes;
     this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, true, Optional<OverlapCollectorCallback>(collector), unusedOutShapes);

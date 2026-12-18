@@ -25,11 +25,11 @@ enum<u8> DumpMemoryRangeMatch{
     kCount
 }
 
-b8 IsRepresentableDumpMemoryRange(in u64 begin, in u64 size){
+b8 IsRepresentableDumpMemoryRange(const u64 begin, const u64 size){
     return size <= u64.max - begin;
 }
 
-DumpMemoryRangeMatch ClassifyDumpMemoryRangeRead(in u64 rangeBegin, in u64 rangeSize, in u64 baseAddress, in u64 readSize, mut usize outOffset){
+DumpMemoryRangeMatch ClassifyDumpMemoryRangeRead(const u64 rangeBegin, const u64 rangeSize, const u64 baseAddress, const u64 readSize, mut usize outOffset){
     outOffset = 0u;
     if(baseAddress < rangeBegin)
         return DumpMemoryRangeMatch::Outside;

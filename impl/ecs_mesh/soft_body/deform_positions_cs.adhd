@@ -10,10 +10,10 @@
 
 [gpu_kernel(s_SoftBodyDeformWorkgroupSize)]
 void SoftBodyDeformPositionsDirectKernel(
-    in GpuBuffer<f32x4> particles,
-    in GpuSpan<u32> vertToParticle,
-    in u32 particleOffset,
-    in SoftBodyDeformTransformParams worldToLocal,
+    const GpuBuffer<f32x4> particles,
+    const GpuSpan<u32> vertToParticle,
+    const u32 particleOffset,
+    const SoftBodyDeformTransformParams worldToLocal,
     out GpuSpan<f32x3u> outPositions
 ){
     const u32 idx = GpuIndex();
@@ -25,11 +25,11 @@ void SoftBodyDeformPositionsDirectKernel(
 
 [gpu_kernel(s_SoftBodyDeformWorkgroupSize)]
 void SoftBodyDeformPositionsCageKernel(
-    in GpuBuffer<f32x4> particles,
-    in GpuSpan<u32x4> cageParticleIndices,
-    in GpuSpan<f32x4> cageBaryWeights,
-    in u32 particleOffset,
-    in SoftBodyDeformTransformParams worldToLocal,
+    const GpuBuffer<f32x4> particles,
+    const GpuSpan<u32x4> cageParticleIndices,
+    const GpuSpan<f32x4> cageBaryWeights,
+    const u32 particleOffset,
+    const SoftBodyDeformTransformParams worldToLocal,
     mut GpuSpan<f32x3u> outPositions
 ){
     const u32 idx = GpuIndex();

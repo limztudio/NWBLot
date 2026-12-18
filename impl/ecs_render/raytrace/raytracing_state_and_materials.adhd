@@ -22,23 +22,23 @@
 
 class RayTraceSceneQueryReadinessPolicy{
     public b8 canPrepareSceneQuery(
-        in b8 hardwareSupported,
-        in b8 traceResourcesPreflighted,
-        in b8 rayQuerySupported,
-        in b8 heapInitialized,
-        in b8 heapHasAccelStructLayout,
-        in b8 hasTlas,
-        in b8 tlasHeapHandleValid,
-        in b8 hasInstanceMaterialBuffer,
-        in b8 hasMaterialTypedBuffer,
-        in b8 hasInstanceBuffer,
-        in b8 hasMaterialContextSlotsBuffer
+        const b8 hardwareSupported,
+        const b8 traceResourcesPreflighted,
+        const b8 rayQuerySupported,
+        const b8 heapInitialized,
+        const b8 heapHasAccelStructLayout,
+        const b8 hasTlas,
+        const b8 tlasHeapHandleValid,
+        const b8 hasInstanceMaterialBuffer,
+        const b8 hasMaterialTypedBuffer,
+        const b8 hasInstanceBuffer,
+        const b8 hasMaterialContextSlotsBuffer
     )const{
         return hardwareSupported && traceResourcesPreflighted && rayQuerySupported && heapInitialized && heapHasAccelStructLayout
             && hasTlas && tlasHeapHandleValid && hasInstanceMaterialBuffer && hasMaterialTypedBuffer && hasInstanceBuffer && hasMaterialContextSlotsBuffer;
     }
 
-    public b8 canPublishHardwareSceneGraphResources(in b8 hardwareSupported, in b8 traceResourcesPreflighted, in b8 materialContextSlotsValid)const{
+    public b8 canPublishHardwareSceneGraphResources(const b8 hardwareSupported, const b8 traceResourcesPreflighted, const b8 materialContextSlotsValid)const{
         return hardwareSupported && traceResourcesPreflighted && materialContextSlotsValid;
     }
 }
@@ -59,7 +59,7 @@ static_assert(offset_of<NwbRayTraceMaterialContextSlots>(opticalScene) == 20u);
 static_assert(offset_of<NwbRayTraceMaterialContextSlots>(opticalInstanceCount) == 24u);
 static_assert(offset_of<NwbRayTraceMaterialContextSlots>(csgContext) == 28u);
 
-b8 RayTraceMaterialContextSlotsEqual(in NwbRayTraceMaterialContextSlots lhs, in NwbRayTraceMaterialContextSlots rhs){
+b8 RayTraceMaterialContextSlotsEqual(const NwbRayTraceMaterialContextSlots lhs, const NwbRayTraceMaterialContextSlots rhs){
     return lhs.sceneBvhNodes.slot == rhs.sceneBvhNodes.slot
         && lhs.sceneInstances.slot == rhs.sceneInstances.slot
         && lhs.instanceMaterial.slot == rhs.instanceMaterial.slot
@@ -71,16 +71,16 @@ b8 RayTraceMaterialContextSlotsEqual(in NwbRayTraceMaterialContextSlots lhs, in 
 }
 
 NwbRayTraceMaterialContextSlots PackRayTraceMaterialContextSlots(
-    in GpuBuffer<NwbBvhNode> sceneBvhNodes,
-    in GpuBuffer<NwbSwBvhInstance> sceneInstances,
-    in GpuBuffer<NwbRtInstanceMaterial> instanceMaterial,
-    in GpuRawBuffer materialTyped,
-    in GpuBuffer<NwbMeshInstanceData> meshInstances,
-    in b8 opticalValid,
-    in GpuRawBuffer opticalScene,
-    in u32 opticalInstanceCount,
-    in b8 hasCsgContext,
-    in GpuRawBuffer csgContext
+    const GpuBuffer<NwbBvhNode> sceneBvhNodes,
+    const GpuBuffer<NwbSwBvhInstance> sceneInstances,
+    const GpuBuffer<NwbRtInstanceMaterial> instanceMaterial,
+    const GpuRawBuffer materialTyped,
+    const GpuBuffer<NwbMeshInstanceData> meshInstances,
+    const b8 opticalValid,
+    const GpuRawBuffer opticalScene,
+    const u32 opticalInstanceCount,
+    const b8 hasCsgContext,
+    const GpuRawBuffer csgContext
 ){
     NwbRayTraceMaterialContextSlots slots;
     slots.sceneBvhNodes = sceneBvhNodes;
@@ -102,7 +102,7 @@ NwbRayTraceMaterialContextSlots PackRayTraceMaterialContextSlots(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<HandleT> ResolveRayTraceStorageHandle<HandleT>(in BufferHandle buffer, in GpuDescriptorHandle handle){
+Expected<HandleT> ResolveRayTraceStorageHandle<HandleT>(const BufferHandle buffer, const GpuDescriptorHandle handle){
     if(!buffer.valid())
         return HandleT();
     if(!IsDescriptorClass(handle, GpuDescriptorClass::StorageBuffer))
@@ -128,7 +128,7 @@ b8 RendererRayTracingSystem::prepareSceneQueryResources(){
 }
 
 RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResources()const{
-    in RendererRayTracingState state = this.m_rayTracingState;
+    const RendererRayTracingState state = this.m_rayTracingState;
     RayTracingSceneGraphResources resources;
     if(this.m_shadowVisibilityResourcesPreflighted && this.m_shadowVisibilityTraceResourcesPreflighted){
         resources.contentStamp = this.m_preparedSceneContentStamp;
@@ -149,7 +149,7 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
         resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
         resources.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
         b8 allExactBoxes = true;
-        for(in NwbCsgCutter cutter : this.m_lightSpaceShadow.m_csg.snapshot.cutters){
+        for(const NwbCsgCutter cutter : this.m_lightSpaceShadow.m_csg.snapshot.cutters){
             if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
                 allExactBoxes = false;
                 break;
@@ -221,10 +221,10 @@ Expected<NwbRayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayT
 }
 
 b8 RendererRayTracingSystem::rayTraceMaterialContextSlotsUploadNeeded(
-    in NwbRayTraceMaterialContextSlots slots,
-    in usize bufferIdentity
+    const NwbRayTraceMaterialContextSlots slots,
+    const usize bufferIdentity
 )const{
-    in RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
+    const RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
     if(
         bufferIdentity != 0u
         && sceneBvh.m_acceptedRayTraceMaterialContextSlotsValid
@@ -236,8 +236,8 @@ b8 RendererRayTracingSystem::rayTraceMaterialContextSlotsUploadNeeded(
 }
 
 void RendererRayTracingSystem::confirmPreparedRayTraceMaterialContextSlotsUpload(
-    in NwbRayTraceMaterialContextSlots slots,
-    in usize bufferIdentity
+    const NwbRayTraceMaterialContextSlots slots,
+    const usize bufferIdentity
 ){
     if(
         bufferIdentity == 0u
@@ -316,7 +316,7 @@ b8 RayTraceMaterialResources::ensureRayTraceMaterialContextSlotsHeapHandle(){
     return true;
 }
 
-b8 RayTraceMaterialResources::ensureRayTraceStorageHeapHandle(mut Buffer buffer, mut GpuDescriptorHandle handle, in b8 writable){
+b8 RayTraceMaterialResources::ensureRayTraceStorageHeapHandle(mut Buffer buffer, mut GpuDescriptorHandle handle, const b8 writable){
     if(handle.valid())
         return true;
 
@@ -334,7 +334,7 @@ b8 RayTraceMaterialResources::ensureRayTraceStorageHeapHandle(mut Buffer buffer,
     return true;
 }
 
-b8 RayTraceMaterialResources::replaceRayTraceStorageHeapHandle(mut Buffer buffer, mut GpuDescriptorHandle handle, in b8 writable){
+b8 RayTraceMaterialResources::replaceRayTraceStorageHeapHandle(mut Buffer buffer, mut GpuDescriptorHandle handle, const b8 writable){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized()){

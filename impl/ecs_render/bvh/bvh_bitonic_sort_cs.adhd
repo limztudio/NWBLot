@@ -9,13 +9,13 @@
 
 
 class BvhBitonicSortPipeline{
-    private b8 sortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB)const{
+    private b8 sortPairLess(const u32 keyA, const u32 payloadA, const u32 keyB, const u32 payloadB)const{
         if(keyA != keyB)
             return keyA < keyB;
         return payloadA < payloadB;
     }
 
-    private void swapPairIfNeeded(in b8 ascending, mut u32 keyA, mut u32 payloadA, mut u32 keyB, mut u32 payloadB)const{
+    private void swapPairIfNeeded(const b8 ascending, mut u32 keyA, mut u32 payloadA, mut u32 keyB, mut u32 payloadB)const{
         const b8 aLessB = this.sortPairLess(keyA, payloadA, keyB, payloadB);
         if(ascending != aLessB){
             const u32 tmpKey = keyA;
@@ -31,9 +31,9 @@ class BvhBitonicSortPipeline{
     public void compute(
         mut GpuBuffer<u32> keys,
         mut GpuBuffer<u32> payloads,
-        in u32 compareDistance,
-        in u32 sequenceSize,
-        in u32 mode
+        const u32 compareDistance,
+        const u32 sequenceSize,
+        const u32 mode
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupID = GpuGroupId3();

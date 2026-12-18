@@ -32,51 +32,51 @@ class EqualityObservation{
     public u32 rawFlags = 0u;
 }
 
-void ExpectSingleDirectionNear(in VectorSingle actual, in VectorSingle expected){
+void ExpectSingleDirectionNear(const VectorSingle actual, const VectorSingle expected){
     EXPECT_NEAR(actual.x, expected.x, s_SingleDirectionEpsilon);
     EXPECT_NEAR(actual.y, expected.y, s_SingleDirectionEpsilon);
     EXPECT_NEAR(actual.z, expected.z, s_SingleDirectionEpsilon);
 }
 
-void ExpectDoubleDirectionNear(in VectorDouble actual, in VectorDouble expected){
+void ExpectDoubleDirectionNear(const VectorDouble actual, const VectorDouble expected){
     EXPECT_NEAR(actual.x, expected.x, s_DoubleDirectionEpsilon);
     EXPECT_NEAR(actual.y, expected.y, s_DoubleDirectionEpsilon);
     EXPECT_NEAR(actual.z, expected.z, s_DoubleDirectionEpsilon);
 }
 
-VectorSingle MakeVolatileSingleBits(in u32 x, in u32 y, in u32 z, in u32 w){
+VectorSingle MakeVolatileSingleBits(const u32 x, const u32 y, const u32 z, const u32 w){
     return VectorSetInt(ObserveValue<u32>(x), ObserveValue<u32>(y), ObserveValue<u32>(z), ObserveValue<u32>(w));
 }
 
-VectorDouble MakeVolatileDoubleBits(in u64 x, in u64 y, in u64 z, in u64 w){
+VectorDouble MakeVolatileDoubleBits(const u64 x, const u64 y, const u64 z, const u64 w){
     return VectorDoubleSetInt(ObserveValue<u64>(x), ObserveValue<u64>(y), ObserveValue<u64>(z), ObserveValue<u64>(w));
 }
 
-VectorSingle MakeVolatileSingleFloats(in f32 x, in f32 y, in f32 z, in f32 w){
+VectorSingle MakeVolatileSingleFloats(const f32 x, const f32 y, const f32 z, const f32 w){
     return VectorSingle(ObserveValue<f32>(x), ObserveValue<f32>(y), ObserveValue<f32>(z), ObserveValue<f32>(w));
 }
 
-VectorDouble MakeVolatileDoubleFloats(in f64 x, in f64 y, in f64 z, in f64 w){
+VectorDouble MakeVolatileDoubleFloats(const f64 x, const f64 y, const f64 z, const f64 w){
     return VectorDouble(ObserveValue<f64>(x), ObserveValue<f64>(y), ObserveValue<f64>(z), ObserveValue<f64>(w));
 }
 
-u32 GetSingleLaneBits(in VectorSingle vec, in usize lane){
+u32 GetSingleLaneBits(const VectorSingle vec, const usize lane){
     return VectorGetIntByIndex(vec, lane);
 }
 
-u64 GetDoubleLaneBits(in VectorDouble vec, in usize lane){
+u64 GetDoubleLaneBits(const VectorDouble vec, const usize lane){
     return VectorDoubleGetIntByIndex(vec, lane);
 }
 
-f32 GetSingleLaneFloat(in VectorSingle vec, in usize lane){
+f32 GetSingleLaneFloat(const VectorSingle vec, const usize lane){
     return VectorGetByIndex(vec, lane);
 }
 
-f64 GetDoubleLaneFloat(in VectorDouble vec, in usize lane){
+f64 GetDoubleLaneFloat(const VectorDouble vec, const usize lane){
     return vec[lane];
 }
 
-Array<u32, 4> MakeU32Array4(in u32 x, in u32 y, in u32 z, in u32 w){
+Array<u32, 4> MakeU32Array4(const u32 x, const u32 y, const u32 z, const u32 w){
     Array<u32, 4> values = Array<u32, 4>();
     values[0u] = x;
     values[1u] = y;
@@ -85,7 +85,7 @@ Array<u32, 4> MakeU32Array4(in u32 x, in u32 y, in u32 z, in u32 w){
     return values;
 }
 
-Array<u64, 4> MakeU64Array4(in u64 x, in u64 y, in u64 z, in u64 w){
+Array<u64, 4> MakeU64Array4(const u64 x, const u64 y, const u64 z, const u64 w){
     Array<u64, 4> values = Array<u64, 4>();
     values[0u] = x;
     values[1u] = y;
@@ -94,7 +94,7 @@ Array<u64, 4> MakeU64Array4(in u64 x, in u64 y, in u64 z, in u64 w){
     return values;
 }
 
-Array<f32, 4> MakeF32Array4(in f32 x, in f32 y, in f32 z, in f32 w){
+Array<f32, 4> MakeF32Array4(const f32 x, const f32 y, const f32 z, const f32 w){
     Array<f32, 4> values = Array<f32, 4>();
     values[0u] = x;
     values[1u] = y;
@@ -103,7 +103,7 @@ Array<f32, 4> MakeF32Array4(in f32 x, in f32 y, in f32 z, in f32 w){
     return values;
 }
 
-Array<f64, 4> MakeF64Array4(in f64 x, in f64 y, in f64 z, in f64 w){
+Array<f64, 4> MakeF64Array4(const f64 x, const f64 y, const f64 z, const f64 w){
     Array<f64, 4> values = Array<f64, 4>();
     values[0u] = x;
     values[1u] = y;
@@ -112,7 +112,7 @@ Array<f64, 4> MakeF64Array4(in f64 x, in f64 y, in f64 z, in f64 w){
     return values;
 }
 
-Array<f32x4, 4> MakeF32x4Array4(in VectorSingle a, in VectorSingle b, in VectorSingle c, in VectorSingle d){
+Array<f32x4, 4> MakeF32x4Array4(const VectorSingle a, const VectorSingle b, const VectorSingle c, const VectorSingle d){
     Array<f32x4, 4> values = Array<f32x4, 4>();
     values[0u] = f32x4(a);
     values[1u] = f32x4(b);
@@ -121,7 +121,7 @@ Array<f32x4, 4> MakeF32x4Array4(in VectorSingle a, in VectorSingle b, in VectorS
     return values;
 }
 
-Array<f64x4, 4> MakeF64x4Array4(in VectorDouble a, in VectorDouble b, in VectorDouble c, in VectorDouble d){
+Array<f64x4, 4> MakeF64x4Array4(const VectorDouble a, const VectorDouble b, const VectorDouble c, const VectorDouble d){
     Array<f64x4, 4> values = Array<f64x4, 4>();
     values[0u] = f64x4(a);
     values[1u] = f64x4(b);

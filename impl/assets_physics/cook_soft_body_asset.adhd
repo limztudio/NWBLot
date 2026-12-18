@@ -64,15 +64,15 @@ b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
 }
 
 b8 BuildSoftBodyFromExternalTetMesh(
-    in Path file,
-    in Vector<f32x4> verts4,
-    in Vector<u32> tetIndices,
-    in f32 totalMass,
-    in f32 edgeCompliance,
-    in f32 volumeCompliance,
-    in f32 youngsModulus,
-    in f32 poissonsRatio,
-    in StringView prefix,
+    const Path file,
+    const Vector<f32x4> verts4,
+    const Vector<u32> tetIndices,
+    const f32 totalMass,
+    const f32 edgeCompliance,
+    const f32 volumeCompliance,
+    const f32 youngsModulus,
+    const f32 poissonsRatio,
+    const StringView prefix,
     mut SoftBody outSb
 ){
     if(verts4.size() < 4u || verts4.size() > 2097151u || tetIndices.empty() || (tetIndices.size() % 4u) != 0u){
@@ -216,11 +216,11 @@ b8 BuildSoftBodyFromExternalTetMesh(
 }
 
 b8 ParseRigSoftBodyDataFromMapWithExtra(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
-    in Func<64u, b8(in usize, in usize, in StringView, in MetascriptValue, mut b8)> onAttachmentExtraField,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const Func<64u, b8(const StringView, const MetascriptValue, mut b8)> onExtraField,
+    const Func<64u, b8(const usize, const usize, const StringView, const MetascriptValue, mut b8)> onAttachmentExtraField,
     mut SoftBody outSb
 ){
     StringView meshMode = "cloth";
@@ -332,7 +332,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     f32 impactThresholdVal = 0.02f;
 
     if(!mapVal.forEachMapEntry(lambda[
-        in file, in prefix, mut outSb,
+        const file, const prefix, mut outSb,
         mut meshMode, mut tetCellSize, mut meshParams,
         mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
         mut tetTotalMass, mut tetEdgeCompliance, mut tetVolumeCompliance, mut tetYoungsModulus, mut tetPoissonsRatio,
@@ -356,8 +356,8 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         mut hasSubSteps, mut subStepsVal, mut hasSolverIter, mut solverIterVal,
         mut hasCollisionFilter, mut collisionFilterVal, mut hasCollideWithWorld, mut collideWithWorldVal,
         mut hasImpactThreshold, mut impactThresholdVal,
-        in onExtraField, in onAttachmentExtraField
-    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+        const onExtraField, const onAttachmentExtraField
+    ](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "wind_velocity"){ hasWind = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, windVel); }
         if(key == "reference_frame_position"){ hasRefPos = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, refPos); }
         b8 refRotOk = false;
@@ -448,7 +448,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                 return false;
             }
             buildAnisoCloth = true;
-            return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut anisoWarp, mut anisoWeft, mut anisoShear, mut anisoUvs](in StringView aKey, in MetascriptValue aVal) -> b8{
+            return fieldVal.forEachMapEntry(lambda[const file, const prefix, mut anisoWarp, mut anisoWeft, mut anisoShear, mut anisoUvs](const StringView aKey, const MetascriptValue aVal) -> b8{
                 if(aKey == "warp_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoWarp);
                 if(aKey == "weft_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoWeft);
                 if(aKey == "shear_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoShear);
@@ -484,7 +484,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                 return false;
             }
             buildTethers = true;
-            return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut tetherMaxStretch, mut tetherCompliance](in StringView tKey, in MetascriptValue tVal) -> b8{
+            return fieldVal.forEachMapEntry(lambda[const file, const prefix, mut tetherMaxStretch, mut tetherCompliance](const StringView tKey, const MetascriptValue tVal) -> b8{
                 if(tKey == "max_stretch_scale") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tetherMaxStretch);
                 if(tKey == "compliance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tetherCompliance);
                 error("{} '{}': unsupported 'build_tethers' field '{}'", prefix, PathToString(file), tKey);
@@ -499,8 +499,8 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             }
             hasRodChain = true;
             return fieldVal.forEachMapEntry(lambda[
-                in file, in prefix, mut rodPoints, mut rodFixed, mut rodMass, mut rodStretch, mut rodBend, mut rodTwist
-            ](in StringView rodKey, in MetascriptValue rodVal) -> b8{
+                const file, const prefix, mut rodPoints, mut rodFixed, mut rodMass, mut rodStretch, mut rodBend, mut rodTwist
+            ](const StringView rodKey, const MetascriptValue rodVal) -> b8{
                 if(rodKey == "points") return ReadPhysicsFloat3ArrayValue(file, rodVal, prefix, rodKey, rodPoints);
                 if(rodKey == "mass_per_node") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodMass);
                 if(rodKey == "stretch_shear_compliance") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodStretch);
@@ -533,9 +533,9 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             b8 addDihedral = false;
             Vector<u32> gridFixed;
             if(!fieldVal.forEachMapEntry(lambda[
-                in file, in prefix, mut origin, mut rightDir, mut forwardDir, mut cols, mut rows,
+                const file, const prefix, mut origin, mut rightDir, mut forwardDir, mut cols, mut rows,
                 mut spacing, mut particleMass, mut structComp, mut bendComp, mut addDihedral, mut gridFixed
-            ](in StringView gKey, in MetascriptValue gVal) -> b8{
+            ](const StringView gKey, const MetascriptValue gVal) -> b8{
                 if(gKey == "origin") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, origin);
                 if(gKey == "right_dir") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, rightDir);
                 if(gKey == "forward_dir") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, forwardDir);
@@ -581,8 +581,8 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             f32 volComp = 1.0e-4f;
             Vector<u32> boxFixed;
             if(!fieldVal.forEachMapEntry(lambda[
-                in file, in prefix, mut center, mut halfExtents, mut totalMass, mut edgeComp, mut volComp, mut boxFixed
-            ](in StringView tKey, in MetascriptValue tVal) -> b8{
+                const file, const prefix, mut center, mut halfExtents, mut totalMass, mut edgeComp, mut volComp, mut boxFixed
+            ](const StringView tKey, const MetascriptValue tVal) -> b8{
                 if(tKey == "center") return DecodePhysicsFloat3Value(file, tVal, prefix, tKey, center);
                 if(tKey == "half_extents") return DecodePhysicsFloat3Value(file, tVal, prefix, tKey, halfExtents);
                 if(tKey == "total_mass") return ReadPhysicsF32Value(file, tVal, prefix, tKey, totalMass);
@@ -620,7 +620,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyParticle pt = outSb.particles[pi];
-                if(!items[pi].forEachMapEntry(lambda[in file, in prefix, mut pt](in StringView pKey, in MetascriptValue pVal) -> b8{
+                if(!items[pi].forEachMapEntry(lambda[const file, const prefix, mut pt](const StringView pKey, const MetascriptValue pVal) -> b8{
                     if(pKey == "position" || pKey == "velocity" || pKey == "external_force"){
                         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, pVal, prefix, pKey, 0.0f);
                         if(!v.has_value()) return false;
@@ -656,7 +656,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyDistanceConstraint dc = outSb.distanceConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut dc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut dc](const StringView cKey, const MetascriptValue cVal) -> b8{
                     if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dc.p0);
                     if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dc.p1);
                     if(cKey == "rest_length") return ReadPhysicsF32Value(file, cVal, prefix, cKey, dc.restLength);
@@ -683,7 +683,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyBendingConstraint bc = outSb.bendingConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut bc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut bc](const StringView cKey, const MetascriptValue cVal) -> b8{
                     if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, bc.p0);
                     if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, bc.p1);
                     if(cKey == "rest_length") return ReadPhysicsF32Value(file, cVal, prefix, cKey, bc.restLength);
@@ -710,7 +710,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyDihedralBendingConstraint dbc = outSb.dihedralBendingConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut dbc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut dbc](const StringView cKey, const MetascriptValue cVal) -> b8{
                     if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p0);
                     if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p1);
                     if(cKey == "p2") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p2);
@@ -739,7 +739,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyVolumeConstraint vc = outSb.volumeConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut vc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut vc](const StringView cKey, const MetascriptValue cVal) -> b8{
                     if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p0);
                     if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p1);
                     if(cKey == "p2") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p2);
@@ -809,7 +809,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyAttachment att = outSb.attachments[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, in i, in attachCount, mut att, in onAttachmentExtraField](in StringView aKey, in MetascriptValue aVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, const i, const attachCount, mut att, const onAttachmentExtraField](const StringView aKey, const MetascriptValue aVal) -> b8{
                     if(aKey == "particle_index") return ReadPhysicsU32Value(file, aVal, prefix, aKey, att.particleIndex);
                     if(aKey == "local_anchor"){
                         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, aVal, prefix, aKey, 0.0f);
@@ -844,7 +844,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyBackstopConstraint bs = outSb.backstopConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut bs](in StringView bKey, in MetascriptValue bVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut bs](const StringView bKey, const MetascriptValue bVal) -> b8{
                     if(bKey == "particle_index") return ReadPhysicsU32Value(file, bVal, prefix, bKey, bs.particleIndex);
                     if(bKey == "center" || bKey == "normal"){
                         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, bVal, prefix, bKey, 0.0f);
@@ -876,7 +876,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyGoalConstraint gc = outSb.goalConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut gc](in StringView gKey, in MetascriptValue gVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut gc](const StringView gKey, const MetascriptValue gVal) -> b8{
                     if(gKey == "particle_index") return ReadPhysicsU32Value(file, gVal, prefix, gKey, gc.particleIndex);
                     if(gKey == "target_position"){
                         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, gVal, prefix, gKey, 0.0f);
@@ -909,7 +909,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyShapeMatchCluster cl = outSb.shapeMatchClusters[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut cl](in StringView cKey, in MetascriptValue cVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut cl](const StringView cKey, const MetascriptValue cVal) -> b8{
                     if(cKey == "particle_indices") return ReadPhysicsU32ArrayValue(file, cVal, prefix, cKey, cl.particleIndices);
                     if(cKey == "rest_local_positions") return ReadPhysicsFloat3ArrayValue(file, cVal, prefix, cKey, cl.restLocalPositions);
                     if(cKey == "stiffness") return ReadPhysicsF32Value(file, cVal, prefix, cKey, cl.stiffness);
@@ -940,7 +940,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyTetherConstraint tc = outSb.tetherConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut tc](in StringView tKey, in MetascriptValue tVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut tc](const StringView tKey, const MetascriptValue tVal) -> b8{
                     if(tKey == "anchor_index") return ReadPhysicsU32Value(file, tVal, prefix, tKey, tc.anchorIndex);
                     if(tKey == "particle_index") return ReadPhysicsU32Value(file, tVal, prefix, tKey, tc.particleIndex);
                     if(tKey == "max_distance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tc.maxDistance);
@@ -967,7 +967,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     return false;
                 }
                 mut SoftBodyAnisotropicClothConstraint ac = outSb.anisotropicConstraints[i];
-                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut ac](in StringView aKey, in MetascriptValue aVal) -> b8{
+                if(!items[i].forEachMapEntry(lambda[const file, const prefix, mut ac](const StringView aKey, const MetascriptValue aVal) -> b8{
                     if(aKey == "p0") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p0);
                     if(aKey == "p1") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p1);
                     if(aKey == "p2") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p2);
@@ -1095,7 +1095,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             return false;
         }
         particleRadiusVal = generatedBody.particleRadius;
-        for(in u32 fixedIndex : rodFixed)
+        for(const u32 fixedIndex : rodFixed)
             fixedParticleList.push_back(fixedIndex);
         if(!rodFixed.empty())
             hasFixedParticleList = true;
@@ -1186,7 +1186,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     return true;
 }
 
-Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     SoftBodyCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_SoftBodyDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SoftBodyDiagnosticPrefix, entry))
@@ -1196,11 +1196,11 @@ Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Pa
         file,
         value,
         s_SoftBodyDiagnosticPrefix,
-        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+        lambda[](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
         },
-        lambda[](in usize attachIdx, in usize attachCount, in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+        lambda[](const usize attachIdx, const usize attachCount, const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
         },
@@ -1214,7 +1214,7 @@ Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Pa
     return entry;
 }
 
-Expected<SoftBodyAsset> BuildSoftBodyAsset(in SoftBodyCookEntry entry){
+Expected<SoftBodyAsset> BuildSoftBodyAsset(const SoftBodyCookEntry entry){
     SoftBodyAsset asset(entry.virtualPath);
     asset.setSoftBody(entry.softBody);
     if(!entry.validated && !asset.validatePayload())

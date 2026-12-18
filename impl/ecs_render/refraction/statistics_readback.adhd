@@ -29,7 +29,7 @@ class RefractionStatisticsOutcome : IStatisticsOutcome<RefractionStatistics>{
         metadata.csgHardwareEnabled = ResolveAcceptedRefractionCsgHardwareEnabled(metadata.csgHardwareEnabled, metadata.hardwareReady);
     }
 
-    public void copyCounters(in Span<u32> counters, in RefractionStatistics metadata, mut RefractionStatistics latest)const override{
+    public void copyCounters(const Span<u32> counters, const RefractionStatistics metadata, mut RefractionStatistics latest)const override{
         CopyRefractionDiagnosticCounters(counters, latest);
     }
 }
@@ -89,7 +89,7 @@ class RefractionStatisticsReadback : NoCopy{
         this.m_readback.pollCompleted("Refraction statistics: failed to map a completed readback");
     }
 
-    public RefractionStatisticsReadbackSnapshot snapshot(in RefractionStatistics metadata)const{
+    public RefractionStatisticsReadbackSnapshot snapshot(const RefractionStatistics metadata)const{
         RefractionStatisticsReadbackSnapshot result;
         if(!CanSnapshotRefractionStatisticsReadback(this.m_readback.control.valid(), this.m_counters.valid(), this.m_counterDescriptor.valid(), this.m_readback.buffers[0u].valid()))
             return result;
@@ -104,19 +104,19 @@ class RefractionStatisticsReadback : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsRefractionStatisticsResourcesReady(in b8 hasCounters, in b8 counterDescriptorValid, in b8 hasBuffer0){
+b8 IsRefractionStatisticsResourcesReady(const b8 hasCounters, const b8 counterDescriptorValid, const b8 hasBuffer0){
     return hasCounters && counterDescriptorValid && hasBuffer0;
 }
 
-b8 ResolveAcceptedRefractionCsgHardwareEnabled(in b8 csgHardwareEnabled, in b8 hardwareReady){
+b8 ResolveAcceptedRefractionCsgHardwareEnabled(const b8 csgHardwareEnabled, const b8 hardwareReady){
     return csgHardwareEnabled && hardwareReady;
 }
 
 b8 CanSnapshotRefractionStatisticsReadback(
-    in b8 hasControl,
-    in b8 hasCounters,
-    in b8 counterDescriptorValid,
-    in b8 hasPrimaryReadbackBuffer
+    const b8 hasControl,
+    const b8 hasCounters,
+    const b8 counterDescriptorValid,
+    const b8 hasPrimaryReadbackBuffer
 ){
     return hasControl && hasCounters && counterDescriptorValid && hasPrimaryReadbackBuffer;
 }

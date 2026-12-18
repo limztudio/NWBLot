@@ -55,46 +55,46 @@ extern class FrameGraphPayload{
 
 
 [cpp_name("::NWB::Core::Telemetry::BuildFrameGraphPayload")]
-extern b8 BuildFrameGraphPayload(in isize a0, in auto a1, in auto a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {});
+extern b8 BuildFrameGraphPayload(const isize a0, const auto a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphCompiledTask")]
-extern b8 IsValidFrameGraphCompiledTask(in auto a0);
+extern b8 IsValidFrameGraphCompiledTask(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphEdgeKind")]
-extern b8 IsValidFrameGraphEdgeKind(in auto a0);
+extern b8 IsValidFrameGraphEdgeKind(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphNodeKind")]
-extern b8 IsValidFrameGraphNodeKind(in auto a0);
+extern b8 IsValidFrameGraphNodeKind(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPacketSubmissionStatistics")]
-extern b8 IsValidFrameGraphPacketSubmissionStatistics(in auto a0);
+extern b8 IsValidFrameGraphPacketSubmissionStatistics(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatistics")]
-extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatistics(in auto a0);
+extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatistics(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner")]
-extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(in auto a0, in auto a1);
+extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(const auto a0, const auto a1);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignment")]
-extern b8 IsValidFrameGraphQueueAssignment(in auto a0);
+extern b8 IsValidFrameGraphQueueAssignment(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentAcceptance")]
-extern b8 IsValidFrameGraphQueueAssignmentAcceptance(in auto a0);
+extern b8 IsValidFrameGraphQueueAssignmentAcceptance(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentReason")]
-extern b8 IsValidFrameGraphQueueAssignmentReason(in auto a0);
+extern b8 IsValidFrameGraphQueueAssignmentReason(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueClass")]
-extern b8 IsValidFrameGraphQueueClass(in auto a0);
+extern b8 IsValidFrameGraphQueueClass(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphRuntimeStatistics")]
-extern b8 IsValidFrameGraphRuntimeStatistics(in auto a0);
+extern b8 IsValidFrameGraphRuntimeStatistics(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphTaskPacketizationDecision")]
-extern b8 IsValidFrameGraphTaskPacketizationDecision(in auto a0);
+extern b8 IsValidFrameGraphTaskPacketizationDecision(const auto a0);
 
 [cpp_name("::NWB::Core::Telemetry::RecordFrameGraph")]
-extern b8 RecordFrameGraph(mut auto a0, mut auto a1, in isize a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {}, in auto a7 = {});
+extern b8 RecordFrameGraph(mut auto a0, mut auto a1, const isize a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {}, const auto a7 = {});
 
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDescs")]
@@ -102,11 +102,11 @@ extern class FrameGraphNodeDescs{
     usize size()const;
     b8 empty()const;
     void clear();
-    void reserve(in usize count);
-    void resize(in usize count);
-    void push_back(in FrameGraphNodeDesc value);
-    mut FrameGraphNodeDesc operator[](in usize index);
-    in FrameGraphNodeDesc operator[](in usize index)const;
+    void reserve(const usize count);
+    void resize(const usize count);
+    void push_back(const FrameGraphNodeDesc value);
+    mut FrameGraphNodeDesc operator[](const usize index);
+    const FrameGraphNodeDesc operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeDescs")]
@@ -114,11 +114,11 @@ extern class FrameGraphEdgeDescs{
     usize size()const;
     b8 empty()const;
     void clear();
-    void reserve(in usize count);
-    void resize(in usize count);
-    void push_back(in FrameGraphEdgeDesc value);
-    mut FrameGraphEdgeDesc operator[](in usize index);
-    in FrameGraphEdgeDesc operator[](in usize index)const;
+    void reserve(const usize count);
+    void resize(const usize count);
+    void push_back(const FrameGraphEdgeDesc value);
+    mut FrameGraphEdgeDesc operator[](const usize index);
+    const FrameGraphEdgeDesc operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueRuntimeStatisticsRecords")]
@@ -126,11 +126,11 @@ extern class FrameGraphPhysicalQueueRuntimeStatisticsRecords{
     usize size()const;
     b8 empty()const;
     void clear();
-    void reserve(in usize count);
-    void resize(in usize count);
-    void push_back(in FrameGraphPhysicalQueueRuntimeStatisticsRecord value);
-    mut FrameGraphPhysicalQueueRuntimeStatisticsRecord operator[](in usize index);
-    in FrameGraphPhysicalQueueRuntimeStatisticsRecord operator[](in usize index)const;
+    void reserve(const usize count);
+    void resize(const usize count);
+    void push_back(const FrameGraphPhysicalQueueRuntimeStatisticsRecord value);
+    mut FrameGraphPhysicalQueueRuntimeStatisticsRecord operator[](const usize index);
+    const FrameGraphPhysicalQueueRuntimeStatisticsRecord operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphPacketSubmissionStatisticsRecords")]
@@ -138,16 +138,16 @@ extern class FrameGraphPacketSubmissionStatisticsRecords{
     usize size()const;
     b8 empty()const;
     void clear();
-    void reserve(in usize count);
-    void resize(in usize count);
-    void push_back(in FrameGraphPacketSubmissionStatisticsRecord value);
-    mut FrameGraphPacketSubmissionStatisticsRecord operator[](in usize index);
-    in FrameGraphPacketSubmissionStatisticsRecord operator[](in usize index)const;
+    void reserve(const usize count);
+    void resize(const usize count);
+    void push_back(const FrameGraphPacketSubmissionStatisticsRecord value);
+    mut FrameGraphPacketSubmissionStatisticsRecord operator[](const usize index);
+    const FrameGraphPacketSubmissionStatisticsRecord operator[](const usize index)const;
 };
 
 
 [cpp_name("::NWB::Core::Telemetry::ParseFrameGraphPayload")]
-extern Expected<FrameGraphPayload> ParseFrameGraphPayload(mut auto storage, mut auto scratch, in Span<u8> payload);
+extern Expected<FrameGraphPayload> ParseFrameGraphPayload(mut auto storage, mut auto scratch, const Span<u8> payload);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

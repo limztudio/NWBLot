@@ -22,7 +22,7 @@ enum<u8> UiLayerPresentation{
 }
 
 class UiFrameDelta{
-    public void add(in f32 deltaSeconds){
+    public void add(const f32 deltaSeconds){
         if(!IsFinite(VectorSingle(deltaSeconds)) || deltaSeconds < 0.0f)
             return;
         const VectorDouble candSec(this.m_pendingSeconds + cast<f64>(deltaSeconds));
@@ -52,7 +52,7 @@ class UiLiveRoot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidUiMouseCoordinate(in f64 xpos, in f64 ypos){
+b8 ValidUiMouseCoordinate(const f64 xpos, const f64 ypos){
     const VectorDouble position(xpos, ypos, xpos, ypos);
     if(!IsFinite(position.xy))
         return false;
@@ -60,28 +60,28 @@ b8 ValidUiMouseCoordinate(in f64 xpos, in f64 ypos){
     return magnitude.x <= s_MaxUiFrameDeltaSeconds && magnitude.y <= s_MaxUiFrameDeltaSeconds;
 }
 
-b8 ValidUiMouseScroll(in f64 xoffset, in f64 yoffset){
+b8 ValidUiMouseScroll(const f64 xoffset, const f64 yoffset){
     return IsFinite(VectorDouble(xoffset, yoffset, xoffset, yoffset).xy);
 }
 
-usize ResolveUiNativeKeySlot(in i32 key){
+usize ResolveUiNativeKeySlot(const i32 key){
     return cast<usize>(key + 1);
 }
 
-b8 IsUiLiveRootOrderedBefore(in UiLiveRoot lhs, in UiLiveRoot rhs){
+b8 IsUiLiveRootOrderedBefore(const UiLiveRoot lhs, const UiLiveRoot rhs){
     if(lhs.order != rhs.order)
         return lhs.order < rhs.order;
     return lhs.entity.id < rhs.entity.id;
 }
 
-void LogUiInputRoutingOverflows(in b8 activationOverflow, in b8 gestureOverflow){
+void LogUiInputRoutingOverflows(const b8 activationOverflow, const b8 gestureOverflow){
     if(activationOverflow)
         warning("UiLayerSystem: bounded activation queue is full");
     if(gestureOverflow)
         warning("UiLayerSystem: bounded pointer gesture queue is full");
 }
 
-b8 ValidateUiSubsystemFontCount(in usize fontCount, in usize maxFontSources){
+b8 ValidateUiSubsystemFontCount(const usize fontCount, const usize maxFontSources){
     if(fontCount > 0u && fontCount <= maxFontSources)
         return true;
 
@@ -90,8 +90,8 @@ b8 ValidateUiSubsystemFontCount(in usize fontCount, in usize maxFontSources){
 }
 
 void ResolveUiNativeKeyAdmission(
-    in u8 storedOwner,
-    in b8 routerOwnsKey,
+    const u8 storedOwner,
+    const b8 routerOwnsKey,
     mut b8 outHeld,
     mut u8 outPreviousOwner,
     mut b8 outCustomOwned
@@ -108,10 +108,10 @@ void ResolveUiNativeKeyAdmission(
 }
 
 void FinalizeUiNativeKeyState(
-    in b8 isRelease,
-    in b8 held,
-    in u8 previousOwner,
-    in b8 routerClaimsKey,
+    const b8 isRelease,
+    const b8 held,
+    const u8 previousOwner,
+    const b8 routerClaimsKey,
     mut u8 outStoredOwner,
     mut b8 inOutBlockNativeChars,
     mut b8 outConsumed

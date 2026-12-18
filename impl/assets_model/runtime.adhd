@@ -10,7 +10,7 @@
 
 
 b8 DeserializeModelBinaryPayload(
-    in Span<u8> binary,
+    const Span<u8> binary,
     mut Vector<ModelSkeletonObject> outSkeletonObjects,
     mut Vector<ModelStaticMeshObject> outStaticMeshObjects,
     mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects
@@ -26,7 +26,7 @@ b8 Model::validatePayload()const{
     return ValidateModelPayloadObjects(this.m_skeletonObjects, this.m_staticMeshObjects, this.m_skinnedMeshObjects);
 }
 
-b8 Model::loadBinary(in Span<u8> binary){
+b8 Model::loadBinary(const Span<u8> binary){
     Model candidate(this.virtualPath());
     if(!DeserializeModelBinaryPayload(binary, candidate.m_skeletonObjects, candidate.m_staticMeshObjects, candidate.m_skinnedMeshObjects) || !candidate.validatePayload())
         return false;

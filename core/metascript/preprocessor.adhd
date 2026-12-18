@@ -25,13 +25,13 @@ extern class MetascriptPreprocessorMacro{
 
 
 [cpp_name("::NWB::Core::Metascript::Preprocessor::AppendPreprocessorNumber")]
-extern usize MetascriptPreprocessorAppendPreprocessorNumber(in StringView a0, in isize a1, in b8 a2, mut String a3);
+extern usize MetascriptPreprocessorAppendPreprocessorNumber(const StringView a0, const isize a1, const b8 a2, mut String a3);
 
 [cpp_name("::NWB::Core::Metascript::Preprocessor::FindRawStringClosing")]
-extern b8 MetascriptPreprocessorFindRawStringClosing(in StringView a0, in isize a1, in StringView a2, mut usize a3);
+extern b8 MetascriptPreprocessorFindRawStringClosing(const StringView a0, const isize a1, const StringView a2, mut usize a3);
 
 [cpp_name("::NWB::Core::Metascript::Preprocessor::TryParseRawStringOpening")]
-extern b8 MetascriptPreprocessorTryParseRawStringOpening(in StringView a0, in isize a1, mut auto a2);
+extern b8 MetascriptPreprocessorTryParseRawStringOpening(const StringView a0, const isize a1, mut auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

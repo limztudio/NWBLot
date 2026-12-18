@@ -22,7 +22,7 @@ class RayTracingOpticalRuntimeBounds{
         this.instanceIndex = 0u;
     }
 
-    public RayTracingOpticalRuntimeBounds(in BufferHandle inBuffer, in GpuDescriptorHandle inDescriptor, in MatrixSingle inObjectToWorld, in u32 inInstanceIndex){
+    public RayTracingOpticalRuntimeBounds(const BufferHandle inBuffer, const GpuDescriptorHandle inDescriptor, const MatrixSingle inObjectToWorld, const u32 inInstanceIndex){
         this.buffer = inBuffer;
         this.descriptor = inDescriptor;
         this.objectToWorld = f32x3x4(inObjectToWorld);
@@ -41,11 +41,11 @@ class RayTracingOpticalSceneGather{
 
     public RayTracingOpticalSceneGather(){}
 
-    public RayTracingOpticalSceneGather(in usize capacity){
+    public RayTracingOpticalSceneGather(const usize capacity){
         this.instances.reserve(capacity);
     }
 
-    public void reset(in usize capacity){
+    public void reset(const usize capacity){
         this.header = NwbOpticalSceneHeader();
         this.instances.clear();
         this.runtimeBounds.clear();
@@ -56,7 +56,7 @@ class RayTracingOpticalSceneGather{
         this.hasUnspecifiedBoundaries = false;
     }
 
-    public void append(in EntityID entity, in RendererComponent renderer, in b8 transparent, in VectorSingle boundsMin, in VectorSingle boundsMax, in b8 boundsValid){
+    public void append(const EntityID entity, const RendererComponent renderer, const b8 transparent, const VectorSingle boundsMin, const VectorSingle boundsMax, const b8 boundsValid){
         const NwbOpticalInstance instance = BuildRayTracingOpticalInstance(
             entity,
             renderer,
@@ -73,7 +73,7 @@ class RayTracingOpticalSceneGather{
         this.instances.push_back(instance);
     }
 
-    public void appendRuntime(in EntityID entity, in RendererComponent renderer, in BufferHandle boundsBuffer, in GpuDescriptorHandle boundsDescriptor, in MatrixSingle objectToWorld){
+    public void appendRuntime(const EntityID entity, const RendererComponent renderer, const BufferHandle boundsBuffer, const GpuDescriptorHandle boundsDescriptor, const MatrixSingle objectToWorld){
         const b8 staticComplete = this.boundsCompleteExceptRuntime;
         const u32 instanceIndex = cast<u32>(this.instances.size());
         this.append(entity, renderer, true, VectorSingle(), VectorSingle(), false);
@@ -95,7 +95,7 @@ class RayTracingOpticalSceneGather{
             !this.runtimeBounds.empty(),
             this.boundsCompleteExceptRuntime
         );
-        for(in RayTracingOpticalRuntimeBounds bounds : this.runtimeBounds)
+        for(const RayTracingOpticalRuntimeBounds bounds : this.runtimeBounds)
             hash = builder.updateRuntimeBounds(hash, MatrixSingle(bounds.objectToWorld), bounds.instanceIndex);
         return hash;
     }
@@ -114,37 +114,37 @@ static_assert(offset_of<RayTracingOpticalRuntimeBounds>(objectToWorld) % 16u == 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<OpticalWorldBounds> ComputeOpticalWorldBounds(in MatrixSingle objectToWorld, in VectorSingle localMin, in VectorSingle localMax){
+Expected<OpticalWorldBounds> ComputeOpticalWorldBounds(const MatrixSingle objectToWorld, const VectorSingle localMin, const VectorSingle localMax){
     return OpticalBoundsEvaluator().computeWorldBounds(objectToWorld, localMin, localMax);
 }
 
-b8 ValidOpticalRuntimeBoundsHandle(in b8 hasBuffer, in b8 descriptorValid, in b8 isStorageBufferClass){
+b8 ValidOpticalRuntimeBoundsHandle(const b8 hasBuffer, const b8 descriptorValid, const b8 isStorageBufferClass){
     return hasBuffer && descriptorValid && isStorageBufferClass;
 }
 
-b8 MaterialParticipatesInOpticalVolumeSelection(in b8 transparent, in b8 refractive, in b8 closedBoundary){
+b8 MaterialParticipatesInOpticalVolumeSelection(const b8 transparent, const b8 refractive, const b8 closedBoundary){
     return transparent && (refractive || closedBoundary);
 }
 
-usize ComputeOpticalRuntimeInputsByteSize(in usize runtimeCount, in usize inputByteSize){
+usize ComputeOpticalRuntimeInputsByteSize(const usize runtimeCount, const usize inputByteSize){
     return runtimeCount * inputByteSize;
 }
 
-usize ComputeOpticalResolvedSceneByteSize(in usize headerBytes, in usize instanceCount, in usize instanceBytes){
+usize ComputeOpticalResolvedSceneByteSize(const usize headerBytes, const usize instanceCount, const usize instanceBytes){
     return headerBytes + instanceCount * instanceBytes;
 }
 
 b8 ValidOpticalBoundsFinalizeRecordState(
-    in b8 hasSource,
-    in b8 hasFinalize,
-    in b8 hasInputs,
-    in b8 commandIrCapture,
-    in b8 matchesQueue,
-    in b8 hasPipeline,
-    in b8 hasInputBuffer,
-    in b8 hasOutputBuffer,
-    in usize blobByteSize,
-    in usize expectedByteSize
+    const b8 hasSource,
+    const b8 hasFinalize,
+    const b8 hasInputs,
+    const b8 commandIrCapture,
+    const b8 matchesQueue,
+    const b8 hasPipeline,
+    const b8 hasInputBuffer,
+    const b8 hasOutputBuffer,
+    const usize blobByteSize,
+    const usize expectedByteSize
 ){
     return
         hasSource
@@ -160,11 +160,11 @@ b8 ValidOpticalBoundsFinalizeRecordState(
 }
 
 b8 ValidOpticalBoundsFinalizeDeclareInputs(
-    in b8 hasFinalize,
-    in b8 hasUploadBuffer,
-    in b8 sourceValid,
-    in usize inputCount,
-    in usize boundsBufferCount
+    const b8 hasFinalize,
+    const b8 hasUploadBuffer,
+    const b8 sourceValid,
+    const usize inputCount,
+    const usize boundsBufferCount
 ){
     return hasFinalize && hasUploadBuffer && sourceValid && inputCount != 0u && inputCount == boundsBufferCount;
 }

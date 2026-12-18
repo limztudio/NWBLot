@@ -73,7 +73,7 @@ interface IProjectUiLayerPainter{
 }
 
 interface IProjectPreStepHandler{
-    void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, in f32 fixedDt);
+    void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, const f32 fixedDt);
 }
 
 
@@ -144,7 +144,7 @@ void BindTestbedPhysicsPreStepCallback(mut NotNullUniquePtr<World> worldHandle, 
     const Optional<mut PhysicsSystem> physicsSystem = worldHandle.deref().borrowSystem<PhysicsSystem>();
     if(!physicsSystem.has_value())
         return;
-    EcsPhysicsPreStepCallback cb = lambda[mut handler](mut World world, mut PhysicsWorld pw, in f32 fixedDt) -> void{
+    EcsPhysicsPreStepCallback cb = lambda[mut handler](mut World world, mut PhysicsWorld pw, const f32 fixedDt) -> void{
         handler.onPhysicsPreStep(world, pw, fixedDt);
     };
     physicsSystem.value().setPreStepCallback(cb);
@@ -254,7 +254,7 @@ void DestroyInitialProjectWorld(mut ProjectRuntimeContext context, mut NotNullUn
     worldHandle.owner().reset();
 }
 
-void BindActiveSceneSubsystemsToWorld(mut NotNullUniquePtr<World> worldHandle, in borrow ActiveSceneSubsystems sceneSubsystems){
+void BindActiveSceneSubsystemsToWorld(mut NotNullUniquePtr<World> worldHandle, const borrow ActiveSceneSubsystems sceneSubsystems){
     mut World world = worldHandle.deref();
     const ActiveSceneSubsystemsRef subsystems = ActiveSceneSubsystemsRef(sceneSubsystems);
 
@@ -306,7 +306,7 @@ b8 CreateStartupCameraAndLights(mut NotNullUniquePtr<World> worldHandle){
 }
 
 b8 InstantiateSceneSubsystemsEntities(
-    in ActiveSceneSubsystems sceneSubsystems,
+    const ActiveSceneSubsystems sceneSubsystems,
     mut NotNullUniquePtr<World> worldHandle,
     mut InstantiatedSceneEntities outInstantiated
 ){
@@ -323,7 +323,7 @@ b8 InstantiateSceneSubsystemsEntities(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplyPhysicsBackendSettings(in TestbedPhysicsBackendChoice choice, mut PhysicsWorldConfigComponent cfg){
+void ApplyPhysicsBackendSettings(const TestbedPhysicsBackendChoice choice, mut PhysicsWorldConfigComponent cfg){
     if(choice == TestbedPhysicsBackendChoice::CpuOnly){
         cfg.backendMode = PhysicsBackendMode::CpuOnly;
         cfg.enableGpuCollision = false;
@@ -348,7 +348,7 @@ void ApplyPhysicsBackendSettings(in TestbedPhysicsBackendChoice choice, mut Phys
     cfg.dirty = true;
 }
 
-EntityID CreateDefaultPhysicsWorldConfigEntity(mut World world, in TestbedPhysicsBackendChoice backendChoice){
+EntityID CreateDefaultPhysicsWorldConfigEntity(mut World world, const TestbedPhysicsBackendChoice backendChoice){
     Entity cfgEntity = world.createEntity();
     mut PhysicsWorldConfigComponent cfg = cfgEntity.addComponent<PhysicsWorldConfigComponent>();
     cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
@@ -358,7 +358,7 @@ EntityID CreateDefaultPhysicsWorldConfigEntity(mut World world, in TestbedPhysic
     return cfgEntity.id();
 }
 
-f64 ClampNonNegativeFiniteF64(in f64 val, in f64 maxVal){
+f64 ClampNonNegativeFiniteF64(const f64 val, const f64 maxVal){
     if(IsFinite(VectorDouble(val)) && val > 0.0){
         const VectorDouble valVec(val);
         const VectorDouble maxVec(maxVal);
@@ -367,14 +367,14 @@ f64 ClampNonNegativeFiniteF64(in f64 val, in f64 maxVal){
     return 0.0;
 }
 
-b8 HasValidPhysicsConfig(in World world, in EntityID configEntity){
+b8 HasValidPhysicsConfig(const World world, const EntityID configEntity){
     return configEntity.valid() && world.alive(configEntity) && world.hasComponent<PhysicsWorldConfigComponent>(configEntity);
 }
 
 void ApplyTestbedPhysicsRuntimeParams(
     mut NotNullUniquePtr<World> worldHandle,
-    in EntityID configEntity,
-    in TestbedPhysicsRuntimeParams params
+    const EntityID configEntity,
+    const TestbedPhysicsRuntimeParams params
 ){
     mut World world = worldHandle.deref();
     if(!HasValidPhysicsConfig(world, configEntity))
@@ -418,7 +418,7 @@ b8 CaptureTestbedPhysicsSnapshot(mut NotNullUniquePtr<World> worldHandle, mut Ve
     return physicsSystem.value().captureWorldSnapshot(outBytes);
 }
 
-b8 RestoreTestbedPhysicsSnapshot(mut NotNullUniquePtr<World> worldHandle, in Span<u8> bytes){
+b8 RestoreTestbedPhysicsSnapshot(mut NotNullUniquePtr<World> worldHandle, const Span<u8> bytes){
     if(bytes.empty())
         return false;
     const Optional<mut PhysicsSystem> physicsSystem = worldHandle.deref().borrowSystem<PhysicsSystem>();
@@ -430,7 +430,7 @@ b8 RestoreTestbedPhysicsSnapshot(mut NotNullUniquePtr<World> worldHandle, in Spa
     return true;
 }
 
-void SetPhysicsPaused(mut NotNullUniquePtr<World> worldHandle, in EntityID configEntity, in b8 paused){
+void SetPhysicsPaused(mut NotNullUniquePtr<World> worldHandle, const EntityID configEntity, const b8 paused){
     mut World world = worldHandle.deref();
     if(!HasValidPhysicsConfig(world, configEntity))
         return;
@@ -439,7 +439,7 @@ void SetPhysicsPaused(mut NotNullUniquePtr<World> worldHandle, in EntityID confi
     cfg.dirty = true;
 }
 
-void SetPhysicsInterpolateTransforms(mut NotNullUniquePtr<World> worldHandle, in EntityID configEntity, in b8 enabled){
+void SetPhysicsInterpolateTransforms(mut NotNullUniquePtr<World> worldHandle, const EntityID configEntity, const b8 enabled){
     mut World world = worldHandle.deref();
     if(!HasValidPhysicsConfig(world, configEntity))
         return;
@@ -448,7 +448,7 @@ void SetPhysicsInterpolateTransforms(mut NotNullUniquePtr<World> worldHandle, in
     cfg.dirty = true;
 }
 
-void ApplyPhysicsBackendChoice(mut NotNullUniquePtr<World> worldHandle, in EntityID configEntity, in TestbedPhysicsBackendChoice choice){
+void ApplyPhysicsBackendChoice(mut NotNullUniquePtr<World> worldHandle, const EntityID configEntity, const TestbedPhysicsBackendChoice choice){
     mut World world = worldHandle.deref();
     if(!HasValidPhysicsConfig(world, configEntity))
         return;
@@ -459,7 +459,7 @@ TestbedPhysicsHudStats QueryPhysicsStats(mut NotNullUniquePtr<World> worldHandle
     TestbedPhysicsHudStats outStats = TestbedPhysicsHudStats();
     const Optional<mut PhysicsSystem> physicsSystem = worldHandle.deref().borrowSystem<PhysicsSystem>();
     if(physicsSystem.has_value()){
-        in WorldStepStats stats = physicsSystem.value().lastStepStats();
+        const WorldStepStats stats = physicsSystem.value().lastStepStats();
         outStats.bodyCount = stats.bodyCount;
         outStats.awakeBodyCount = stats.awakeBodyCount;
         outStats.contactCount = stats.contactCount;
@@ -489,7 +489,7 @@ void SyncWorldModelRuntimes(mut NotNullUniquePtr<World> worldHandle){
         modelSystem.value().syncModelRuntimes();
 }
 
-b8 TickProjectWorld(mut NotNullUniquePtr<World> worldHandle, in f32 safeDelta){
+b8 TickProjectWorld(mut NotNullUniquePtr<World> worldHandle, const f32 safeDelta){
     const Expected<void, CpuTaskAdmissionError> updated = worldHandle.deref().tick(safeDelta);
     if(!updated.has_value()){
         error("Project: world update rejected CPU work: {}", cast<u32>(updated.error()));
@@ -501,7 +501,7 @@ b8 TickProjectWorld(mut NotNullUniquePtr<World> worldHandle, in f32 safeDelta){
 void QueryUiCaptureState(mut NotNullUniquePtr<World> worldHandle, mut b8 outPointerCaptured, mut b8 outKeyboardCaptured){
     const Optional<mut UiLayerSystem> uiLayerSystem = worldHandle.deref().borrowSystem<UiLayerSystem>();
     if(uiLayerSystem.has_value()){
-        in UiLayerSystem ui = uiLayerSystem.value();
+        const UiLayerSystem ui = uiLayerSystem.value();
         outPointerCaptured = ui.wantsPointer();
         outKeyboardCaptured = ui.wantsKeyboard();
     }
@@ -523,11 +523,11 @@ b8 WantsUiPointer(mut NotNullUniquePtr<World> worldHandle){
 
 void ApplyFlyCameraTransform(
     mut TransformComponent transform,
-    in VectorSingle moveAxes,
-    in b8 boosted,
-    in VectorSingle mouseDelta,
-    in f32 deltaSeconds,
-    in f32 speedScale
+    const VectorSingle moveAxes,
+    const b8 boosted,
+    const VectorSingle mouseDelta,
+    const f32 deltaSeconds,
+    const f32 speedScale
 ){
     const FlyCameraMotion motion = FlyCameraMotion();
     const f32x4 rotationValue = transform.rotation;
@@ -542,11 +542,11 @@ void ApplyFlyCameraTransform(
 
 void ApplyFlyCameraInputToMainCamera(
     mut NotNullUniquePtr<World> worldHandle,
-    in VectorSingle moveAxes,
-    in b8 boosted,
-    in VectorSingle mouseDelta,
-    in f32 deltaSeconds,
-    in f32 speedScale
+    const VectorSingle moveAxes,
+    const b8 boosted,
+    const VectorSingle mouseDelta,
+    const f32 deltaSeconds,
+    const f32 speedScale
 ){
     mut World world = worldHandle.deref();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
@@ -566,7 +566,7 @@ void QueryMainCameraBasis(
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
         return;
-    in TransformComponent camXf = cameraView.components.value().transform;
+    const TransformComponent camXf = cameraView.components.value().transform;
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     outRight = basis[0u];
     outForward = basis[2u];

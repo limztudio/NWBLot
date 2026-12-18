@@ -42,47 +42,47 @@ class SpatialMat6{
     }
 }
 
-MatrixSingle Matrix3FromMat3(in Mat3 m){
+MatrixSingle Matrix3FromMat3(const Mat3 m){
     return MatrixSingle(VectorSingle(m.row0), VectorSingle(m.row1), VectorSingle(m.row2));
 }
 
-Mat3 Mat3FromMatrix3(in MatrixSingle m){
+Mat3 Mat3FromMatrix3(const MatrixSingle m){
     return Mat3(m[0u], m[1u], m[2u]);
 }
 
-SpatialVec SpatialVecMake(in VectorSingle a, in VectorSingle l){
+SpatialVec SpatialVecMake(const VectorSingle a, const VectorSingle l){
     SpatialVec r;
     r.ang = f32x4(a, 0.0f);
     r.lin = f32x4(l, 0.0f);
     return r;
 }
 
-SpatialVec SpatialAdd(in SpatialVec a, in SpatialVec b){
+SpatialVec SpatialAdd(const SpatialVec a, const SpatialVec b){
     SpatialVec r;
     r.ang = f32x4(VectorSingle(a.ang) + VectorSingle(b.ang), 0.0f);
     r.lin = f32x4(VectorSingle(a.lin) + VectorSingle(b.lin), 0.0f);
     return r;
 }
 
-SpatialVec SpatialSub(in SpatialVec a, in SpatialVec b){
+SpatialVec SpatialSub(const SpatialVec a, const SpatialVec b){
     SpatialVec r;
     r.ang = f32x4(VectorSingle(a.ang) - VectorSingle(b.ang), 0.0f);
     r.lin = f32x4(VectorSingle(a.lin) - VectorSingle(b.lin), 0.0f);
     return r;
 }
 
-SpatialVec SpatialScale(in SpatialVec a, in f32 s){
+SpatialVec SpatialScale(const SpatialVec a, const f32 s){
     SpatialVec r;
     r.ang = f32x4(VectorSingle(a.ang) * s, 0.0f);
     r.lin = f32x4(VectorSingle(a.lin) * s, 0.0f);
     return r;
 }
 
-f32 SpatialDot(in SpatialVec a, in SpatialVec b){
+f32 SpatialDot(const SpatialVec a, const SpatialVec b){
     return Dot(VectorSingle(a.ang).xyz, VectorSingle(b.ang).xyz) + Dot(VectorSingle(a.lin).xyz, VectorSingle(b.lin).xyz);
 }
 
-SpatialVec SpatialCrossMotion(in SpatialVec v, in SpatialVec m){
+SpatialVec SpatialCrossMotion(const SpatialVec v, const SpatialVec m){
     const VectorSingle va(v.ang);
     const VectorSingle vl(v.lin);
     const VectorSingle ma(m.ang);
@@ -90,7 +90,7 @@ SpatialVec SpatialCrossMotion(in SpatialVec v, in SpatialVec m){
     return SpatialVecMake(Cross(va, ma), Cross(va, ml) + Cross(vl, ma));
 }
 
-SpatialVec SpatialCrossForce(in SpatialVec v, in SpatialVec f){
+SpatialVec SpatialCrossForce(const SpatialVec v, const SpatialVec f){
     const VectorSingle va(v.ang);
     const VectorSingle vl(v.lin);
     const VectorSingle fa(f.ang);
@@ -98,7 +98,7 @@ SpatialVec SpatialCrossForce(in SpatialVec v, in SpatialVec f){
     return SpatialVecMake(Cross(va, fa) + Cross(vl, fl), Cross(va, fl));
 }
 
-SpatialVec SpatialMulMat6Vec(in SpatialMat6 m, in SpatialVec v){
+SpatialVec SpatialMulMat6Vec(const SpatialMat6 m, const SpatialVec v){
     const VectorSingle va(v.ang);
     const VectorSingle vl(v.lin);
     const MatrixSingle tl = Matrix3FromMat3(m.tl);
@@ -108,7 +108,7 @@ SpatialVec SpatialMulMat6Vec(in SpatialMat6 m, in SpatialVec v){
     return SpatialVecMake(Matrix3MulVec(tl, va) + Matrix3MulVec(tr, vl), Matrix3MulVec(bl, va) + Matrix3MulVec(br, vl));
 }
 
-SpatialMat6 SpatialMat6Add(in SpatialMat6 a, in SpatialMat6 b){
+SpatialMat6 SpatialMat6Add(const SpatialMat6 a, const SpatialMat6 b){
     SpatialMat6 r;
     r.tl = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.tl), Matrix3FromMat3(b.tl)));
     r.tr = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.tr), Matrix3FromMat3(b.tr)));
@@ -117,7 +117,7 @@ SpatialMat6 SpatialMat6Add(in SpatialMat6 a, in SpatialMat6 b){
     return r;
 }
 
-SpatialMat6 SpatialMat6Sub(in SpatialMat6 a, in SpatialMat6 b){
+SpatialMat6 SpatialMat6Sub(const SpatialMat6 a, const SpatialMat6 b){
     SpatialMat6 r;
     r.tl = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.tl), Matrix3FromMat3(b.tl)));
     r.tr = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.tr), Matrix3FromMat3(b.tr)));
@@ -126,7 +126,7 @@ SpatialMat6 SpatialMat6Sub(in SpatialMat6 a, in SpatialMat6 b){
     return r;
 }
 
-SpatialMat6 SpatialMat6FromOuter(in SpatialVec u, in SpatialVec v, in f32 scale){
+SpatialMat6 SpatialMat6FromOuter(const SpatialVec u, const SpatialVec v, const f32 scale){
     const VectorSingle ua = VectorSingle(u.ang) * scale;
     const VectorSingle ul = VectorSingle(u.lin) * scale;
     const VectorSingle va = VectorSingle(v.ang);
@@ -139,7 +139,7 @@ SpatialMat6 SpatialMat6FromOuter(in SpatialVec u, in SpatialVec v, in f32 scale)
     return m;
 }
 
-SpatialMat6 SpatialInertiaMatrix(in f32 mass, in VectorSingle comLocal, in SymMat3 inertiaLocal){
+SpatialMat6 SpatialInertiaMatrix(const f32 mass, const VectorSingle comLocal, const SymMat3 inertiaLocal){
     const MatrixSingle cSkew = Matrix3SkewSymmetric(comLocal);
     const MatrixSingle cSkewT = Matrix3Transpose(cSkew);
     const MatrixSingle mC = Matrix3Scale(cSkew, mass);
@@ -160,20 +160,20 @@ SpatialMat6 SpatialInertiaMatrix(in f32 mass, in VectorSingle comLocal, in SymMa
     return m;
 }
 
-SpatialVec SpatialTransformMotionP2C(in VectorSingle relPos, in VectorSingle relRot, in SpatialVec vParent){
+SpatialVec SpatialTransformMotionP2C(const VectorSingle relPos, const VectorSingle relRot, const SpatialVec vParent){
     const VectorSingle qInv = QuaternionConjugate(relRot);
     const VectorSingle wC = Vector3Rotate(VectorSingle(vParent.ang), qInv);
     const VectorSingle vC = Vector3Rotate(VectorSingle(vParent.lin) + Cross(VectorSingle(vParent.ang), relPos), qInv);
     return SpatialVecMake(wC, vC);
 }
 
-SpatialVec SpatialTransformForceC2P(in VectorSingle relPos, in VectorSingle relRot, in SpatialVec fChild){
+SpatialVec SpatialTransformForceC2P(const VectorSingle relPos, const VectorSingle relRot, const SpatialVec fChild){
     const VectorSingle fP = Vector3Rotate(VectorSingle(fChild.lin), relRot);
     const VectorSingle tP = Vector3Rotate(VectorSingle(fChild.ang), relRot) + Cross(relPos, fP);
     return SpatialVecMake(tP, fP);
 }
 
-MatrixSingle MulSkewLeft(in VectorSingle r, in MatrixSingle m){
+MatrixSingle MulSkewLeft(const VectorSingle r, const MatrixSingle m){
     const VectorSingle r0 = m[0u];
     const VectorSingle r1 = m[1u];
     const VectorSingle r2 = m[2u];
@@ -184,7 +184,7 @@ MatrixSingle MulSkewLeft(in VectorSingle r, in MatrixSingle m){
     );
 }
 
-MatrixSingle MulSkewRight(in MatrixSingle m, in VectorSingle r){
+MatrixSingle MulSkewRight(const MatrixSingle m, const VectorSingle r){
     return MatrixSingle(
         Cross(m[0u], r),
         Cross(m[1u], r),
@@ -192,7 +192,7 @@ MatrixSingle MulSkewRight(in MatrixSingle m, in VectorSingle r){
     );
 }
 
-SpatialMat6 SpatialTransformInertiaC2P(in VectorSingle relPos, in VectorSingle relRot, in SpatialMat6 iaChild){
+SpatialMat6 SpatialTransformInertiaC2P(const VectorSingle relPos, const VectorSingle relRot, const SpatialMat6 iaChild){
     const MatrixSingle rMat = MatrixRotationQuaternion(relRot);
     const MatrixSingle rT = Matrix3Transpose(rMat);
     const MatrixSingle jr = Matrix3Mul(rMat, Matrix3Mul(Matrix3FromMat3(iaChild.tl), rT));
@@ -211,7 +211,7 @@ SpatialMat6 SpatialTransformInertiaC2P(in VectorSingle relPos, in VectorSingle r
     return outM;
 }
 
-b8 TryInvertSymmetricMat3Simd(in MatrixSingle m, mut MatrixSingle outInv){
+b8 TryInvertSymmetricMat3Simd(const MatrixSingle m, mut MatrixSingle outInv){
     const VectorSingle r0 = m[0u];
     const VectorSingle r1 = m[1u];
     const VectorSingle r2 = m[2u];
@@ -237,7 +237,7 @@ class Spatial6x6Factor{
     public b8 valid = false;
 }
 
-Spatial6x6Factor FactorSpatial6x6(in SpatialMat6 mat){
+Spatial6x6Factor FactorSpatial6x6(const SpatialMat6 mat){
     Spatial6x6Factor f;
     MatrixSingle a = Matrix3FromMat3(mat.tl);
     const MatrixSingle b = Matrix3FromMat3(mat.tr);
@@ -266,7 +266,7 @@ Spatial6x6Factor FactorSpatial6x6(in SpatialMat6 mat){
     return f;
 }
 
-SpatialVec SolveSpatial6x6Factor(in Spatial6x6Factor factor, in SpatialVec rhs){
+SpatialVec SolveSpatial6x6Factor(const Spatial6x6Factor factor, const SpatialVec rhs){
     if(!factor.valid)
         return SpatialVec();
     const VectorSingle x0 = Matrix3MulVec(Matrix3FromMat3(factor.invA), VectorSingle(rhs.ang));
@@ -278,11 +278,11 @@ SpatialVec SolveSpatial6x6Factor(in Spatial6x6Factor factor, in SpatialVec rhs){
     return SpatialVecMake(y0, y1);
 }
 
-SpatialVec SolveSpatial6x6(in SpatialMat6 mat, in SpatialVec rhs){
+SpatialVec SolveSpatial6x6(const SpatialMat6 mat, const SpatialVec rhs){
     return SolveSpatial6x6Factor(FactorSpatial6x6(mat), rhs);
 }
 
-b8 InvertArticulationDMatrix(in Array<f32, 9u> dMat, in u32 dofCount, mut Array<f32, 9u> outDInv){
+b8 InvertArticulationDMatrix(const Array<f32, 9u> dMat, const u32 dofCount, mut Array<f32, 9u> outDInv){
     for(usize k = 0u; k < 9u; ++k)
         outDInv[k] = 0.0f;
     if(dofCount == 0u)
@@ -328,7 +328,7 @@ b8 InvertArticulationDMatrix(in Array<f32, 9u> dMat, in u32 dofCount, mut Array<
     return true;
 }
 
-VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
+VectorSingle ArticulationQuatFromRotVec(const VectorSingle rotVec){
     const f32 angSq = LengthSq(rotVec.xyz);
     if(angSq <= 1.0e-12f)
         return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
@@ -336,7 +336,7 @@ VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
     return QuaternionRotationNormal(rotVec * (1.0f / ang), ang);
 }
 
-void ResolveArticulationLinkJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
+void ResolveArticulationLinkJointBasis(const ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
     outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
     const VectorSingle perp = rawSec - outAxis0 * Dot(outAxis0.xyz, rawSec.xyz);
@@ -349,7 +349,7 @@ void ResolveArticulationLinkJointBasis(in ArticulationLinkDef d, mut VectorSingl
     }
 }
 
-VectorSingle ArticulationRotVecFromQuat(in VectorSingle qIn){
+VectorSingle ArticulationRotVecFromQuat(const VectorSingle qIn){
     VectorSingle q = SafeNormalizeQuat(qIn);
     if(q.w < 0.0f)
         q = -q;
@@ -362,10 +362,10 @@ VectorSingle ArticulationRotVecFromQuat(in VectorSingle qIn){
 }
 
 void DecomposeSwingTwistAroundAxis(
-    in VectorSingle qIn,
-    in VectorSingle twistAxis,
-    in VectorSingle swingAxisY,
-    in VectorSingle swingAxisZ,
+    const VectorSingle qIn,
+    const VectorSingle twistAxis,
+    const VectorSingle swingAxisY,
+    const VectorSingle swingAxisZ,
     mut f32 outTwistAngle,
     mut f32 outSwingY,
     mut f32 outSwingZ

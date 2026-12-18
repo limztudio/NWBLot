@@ -24,13 +24,13 @@ class EditCaretStopTable{
 
 
 Expected<Rect> ResolveEditCaretRectOnLine(
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in u32 lineIndex,
-    in usize byte,
-    in TextDirection direction
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const u32 lineIndex,
+    const usize byte,
+    const TextDirection direction
 ){
     if(cast<usize>(lineIndex) >= lines.size() || !IsUtf8ScalarBoundary(text, byte))
         return MakeUnexpected(Failure());
@@ -84,19 +84,19 @@ Expected<Rect> ResolveEditCaretRectOnLine(
 }
 
 Expected<Rect> ResolveEditCaretRect(
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in usize byte,
-    in TextDirection direction
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const usize byte,
+    const TextDirection direction
 ){
     if(lines.empty() || !IsUtf8ScalarBoundary(text, byte))
         return MakeUnexpected(Failure());
     return ResolveEditCaretRectOnLine(text, lines, clusters, boundaries, LineForEditCaretByte(lines, byte), byte, direction);
 }
 
-EditCaretLine MakeEditCaretLine(in TextLine line){
+EditCaretLine MakeEditCaretLine(const TextLine line){
     EditCaretLine caretLine;
     caretLine.byteBegin = cast<usize>(line.byteBegin);
     caretLine.byteEnd = cast<usize>(line.byteEnd);
@@ -110,13 +110,13 @@ EditCaretLine MakeEditCaretLine(in TextLine line){
 }
 
 Expected<EditBoxCaretStop> TryMakeEditCaretStop(
-    in StringView expectedText,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in usize committedBytes,
-    in EditCaretMapping item,
-    in TextDirection direction,
+    const StringView expectedText,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const usize committedBytes,
+    const EditCaretMapping item,
+    const TextDirection direction,
     mut usize inOutPreviousCommitted,
     mut usize inOutPreviousDisplay
 ){
@@ -137,16 +137,16 @@ Expected<EditBoxCaretStop> TryMakeEditCaretStop(
 }
 
 Expected<usize> ResolveEditCaretVerticalTarget(
-    in StringView text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in Span<EditBoxCaretStop> stops,
-    in usize displayCaret,
-    in b8 down,
-    in f32 preferredX,
-    in TextDirection direction
+    const StringView text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const Span<EditBoxCaretStop> stops,
+    const usize displayCaret,
+    const b8 down,
+    const f32 preferredX,
+    const TextDirection direction
 ){
     if(!IsFinite(VectorSingle(preferredX)))
         return MakeUnexpected(Failure());
@@ -180,15 +180,15 @@ Expected<usize> ResolveEditCaretVerticalTarget(
 }
 
 Expected<Rect> ResolveEditCaretRangeOnLine(
-    in StringView text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in EditBoxRange range,
-    in u32 lineIndex,
-    in f32 breakWidth,
-    in TextDirection direction
+    const StringView text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const EditBoxRange range,
+    const u32 lineIndex,
+    const f32 breakWidth,
+    const TextDirection direction
 ){
     if(
         cast<usize>(lineIndex) >= caretLines.size() || range.begin > range.end || range.end > text.size()
@@ -224,13 +224,13 @@ Expected<Rect> ResolveEditCaretRangeOnLine(
 }
 
 b8 BuildEditCaretStopsAndLinesInto(
-    in StringView expectedText,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in usize committedBytes,
-    in Span<EditCaretMapping> mapping,
-    in TextDirection direction,
+    const StringView expectedText,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const usize committedBytes,
+    const Span<EditCaretMapping> mapping,
+    const TextDirection direction,
     mut Vector<EditBoxCaretStop> outStops,
     mut Vector<EditCaretLine> outLines
 ){
@@ -238,11 +238,11 @@ b8 BuildEditCaretStopsAndLinesInto(
     outLines.reserve(textLines.size());
     outStops.clear();
     outLines.clear();
-    for(in TextLine line : textLines)
+    for(const TextLine line : textLines)
         outLines.push_back(MakeEditCaretLine(line));
     usize previousCommitted = 0u;
     usize previousDisplay = 0u;
-    for(in EditCaretMapping item : mapping){
+    for(const EditCaretMapping item : mapping){
         const Expected<EditBoxCaretStop> stop = TryMakeEditCaretStop(expectedText, textLines, clusters, boundaries, committedBytes, item, direction, previousCommitted, previousDisplay);
         if(!stop.has_value())
             return false;
@@ -258,19 +258,19 @@ b8 BuildEditCaretStopsAndLinesInto(
 }
 
 b8 AdoptEditCaretGeometryInto(
-    in StringView layoutText,
-    in f32 layoutFontSize,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in usize glyphCount,
-    in Point measure,
-    in Rect ink,
-    in StringView expectedText,
-    in Span<EditCaretMapping> mapping,
-    in usize committedBytes,
-    in EditTextMode mode,
-    in TextDirection direction,
-    in Span<usize> requiredCarets,
+    const StringView layoutText,
+    const f32 layoutFontSize,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const usize glyphCount,
+    const Point measure,
+    const Rect ink,
+    const StringView expectedText,
+    const Span<EditCaretMapping> mapping,
+    const usize committedBytes,
+    const EditTextMode mode,
+    const TextDirection direction,
+    const Span<usize> requiredCarets,
     mut Vector<usize> outBoundaries,
     mut Vector<EditBoxCaretStop> outStops,
     mut Vector<EditCaretLine> outLines
@@ -284,7 +284,7 @@ b8 AdoptEditCaretGeometryInto(
     Vector<EditCaretLine> lines;
     if(!BuildEditCaretStopsAndLinesInto(expectedText, textLines, clusters, boundaries, committedBytes, mapping, direction, stops, lines))
         return false;
-    for(in usize caret : requiredCarets){
+    for(const usize caret : requiredCarets){
         if(!ResolveEditCaretRect(expectedText, textLines, clusters, boundaries, caret, direction).has_value())
             return false;
     }
@@ -295,26 +295,26 @@ b8 AdoptEditCaretGeometryInto(
 }
 
 Expected<EditBoxPlacement> TryArrangeEditBoxViewport(
-    in b8 ready,
-    in Rect bounds,
-    in Rect viewport,
-    in Rect clip,
-    in Point previousScroll,
-    in f32 caretWidth,
-    in b8 revealCaret,
-    in EditTextMode textMode,
-    in Rect visualBounds,
-    in Point logicalSize,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in usize displayCaret,
-    in EditBoxRange selectionRange,
-    in EditBoxRange preeditRange,
-    in b8 composing,
-    in TextDirection direction
+    const b8 ready,
+    const Rect bounds,
+    const Rect viewport,
+    const Rect clip,
+    const Point previousScroll,
+    const f32 caretWidth,
+    const b8 revealCaret,
+    const EditTextMode textMode,
+    const Rect visualBounds,
+    const Point logicalSize,
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const usize displayCaret,
+    const EditBoxRange selectionRange,
+    const EditBoxRange preeditRange,
+    const b8 composing,
+    const TextDirection direction
 ){
     if(!ready || !ValidateEditBoxViewportArrangeInputs(bounds, viewport, clip, previousScroll, caretWidth))
         return MakeUnexpected(Failure());
@@ -340,26 +340,26 @@ Expected<EditBoxPlacement> TryArrangeEditBoxViewport(
 }
 
 Expected<EditBoxPlacement> TryArrangeEditBox(
-    in b8 ready,
-    in Rect bounds,
-    in Insets padding,
-    in Rect clip,
-    in Point previousScroll,
-    in f32 caretWidth,
-    in b8 revealCaret,
-    in EditTextMode textMode,
-    in Rect visualBounds,
-    in Point logicalSize,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in usize displayCaret,
-    in EditBoxRange selectionRange,
-    in EditBoxRange preeditRange,
-    in b8 composing,
-    in TextDirection direction
+    const b8 ready,
+    const Rect bounds,
+    const Insets padding,
+    const Rect clip,
+    const Point previousScroll,
+    const f32 caretWidth,
+    const b8 revealCaret,
+    const EditTextMode textMode,
+    const Rect visualBounds,
+    const Point logicalSize,
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const usize displayCaret,
+    const EditBoxRange selectionRange,
+    const EditBoxRange preeditRange,
+    const b8 composing,
+    const TextDirection direction
 ){
     if(!ready)
         return MakeUnexpected(Failure());
@@ -391,12 +391,12 @@ Expected<EditBoxPlacement> TryArrangeEditBox(
 }
 
 Expected<usize> TryHitTestEditBoxView(
-    in b8 viewReady,
-    in b8 geometryReady,
-    in Point point,
-    in EditBoxPlacement placement,
-    in Span<EditCaretLine> lines,
-    in Span<EditBoxCaretStop> stops
+    const b8 viewReady,
+    const b8 geometryReady,
+    const Point point,
+    const EditBoxPlacement placement,
+    const Span<EditCaretLine> lines,
+    const Span<EditBoxCaretStop> stops
 ){
     if(!viewReady || !geometryReady || !IsFinite(VectorSingle(point.x, point.y, placement.textOrigin.x, placement.textOrigin.y)))
         return MakeUnexpected(Failure());
@@ -405,13 +405,13 @@ Expected<usize> TryHitTestEditBoxView(
 }
 
 Expected<Rect> TryResolveEditCaretRectWhenReady(
-    in b8 ready,
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in usize byte,
-    in TextDirection direction
+    const b8 ready,
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const usize byte,
+    const TextDirection direction
 ){
     if(!ready)
         return MakeUnexpected(Failure());
@@ -419,10 +419,10 @@ Expected<Rect> TryResolveEditCaretRectWhenReady(
 }
 
 Expected<usize> TryHitTestEditCaretGeometryWhenReady(
-    in b8 ready,
-    in Span<EditCaretLine> lines,
-    in Span<EditBoxCaretStop> stops,
-    in Point localPoint
+    const b8 ready,
+    const Span<EditCaretLine> lines,
+    const Span<EditBoxCaretStop> stops,
+    const Point localPoint
 ){
     if(!ready)
         return MakeUnexpected(Failure());
@@ -430,17 +430,17 @@ Expected<usize> TryHitTestEditCaretGeometryWhenReady(
 }
 
 Expected<usize> TryResolveEditCaretVerticalTargetWhenReady(
-    in b8 ready,
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in Span<EditBoxCaretStop> stops,
-    in usize displayCaret,
-    in b8 down,
-    in f32 preferredX,
-    in TextDirection direction
+    const b8 ready,
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const Span<EditBoxCaretStop> stops,
+    const usize displayCaret,
+    const b8 down,
+    const f32 preferredX,
+    const TextDirection direction
 ){
     if(!ready)
         return MakeUnexpected(Failure());
@@ -448,16 +448,16 @@ Expected<usize> TryResolveEditCaretVerticalTargetWhenReady(
 }
 
 Expected<Rect> TryResolveEditCaretRangeOnLineWhenReady(
-    in b8 ready,
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in EditBoxRange range,
-    in u32 lineIndex,
-    in f32 breakWidth,
-    in TextDirection direction
+    const b8 ready,
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const EditBoxRange range,
+    const u32 lineIndex,
+    const f32 breakWidth,
+    const TextDirection direction
 ){
     if(!ready)
         return MakeUnexpected(Failure());
@@ -465,20 +465,20 @@ Expected<Rect> TryResolveEditCaretRangeOnLineWhenReady(
 }
 
 Expected<EditNavigationResult> TryResolveTextAreaNavigationTarget(
-    in b8 geometryReady,
-    in b8 page,
-    in EditNavigationDirection direction,
-    in EditNavigationSnapshot preferred,
-    in f32 viewportHeight,
-    in usize modelCaret,
-    in usize displayCaret,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in Span<EditBoxCaretStop> stops,
-    in TextDirection textDirection
+    const b8 geometryReady,
+    const b8 page,
+    const EditNavigationDirection direction,
+    const EditNavigationSnapshot preferred,
+    const f32 viewportHeight,
+    const usize modelCaret,
+    const usize displayCaret,
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const Span<EditBoxCaretStop> stops,
+    const TextDirection textDirection
 ){
     const Expected<Rect> caret = TryResolveEditCaretRectWhenReady(geometryReady, utf8Text, textLines, clusters, boundaries, displayCaret, textDirection);
     if(!caret.has_value())

@@ -40,7 +40,7 @@ class LayoutScratch{
     public Vector<b8> flexFrozenMain;
 }
 
-b8 CanAddLayoutTreeNode(in Span<LayoutTreeNode> nodes, in u32 maxNodes, in b8 buildFailed, in u32 parent, in LayoutNodeDesc description){
+b8 CanAddLayoutTreeNode(const Span<LayoutTreeNode> nodes, const u32 maxNodes, const b8 buildFailed, const u32 parent, const LayoutNodeDesc description){
     if(buildFailed || nodes.size() >= cast<usize>(maxNodes) || !IsValidLayoutNodeDesc(description))
         return false;
     if(nodes.empty())
@@ -50,15 +50,15 @@ b8 CanAddLayoutTreeNode(in Span<LayoutTreeNode> nodes, in u32 maxNodes, in b8 bu
     return nodes[cast<usize>(parent)].description.direction != LayoutDirection::Leaf;
 }
 
-VectorDouble ComputeFlowChildOuterSizeF64(in LayoutNodeDesc childDesc, in Point measured){
+VectorDouble ComputeFlowChildOuterSizeF64(const LayoutNodeDesc childDesc, const Point measured){
     const f64 outerX = cast<f64>(measured.x) + cast<f64>(childDesc.margin.left) + cast<f64>(childDesc.margin.right);
     const f64 outerY = cast<f64>(measured.y) + cast<f64>(childDesc.margin.top) + cast<f64>(childDesc.margin.bottom);
     return VectorDouble(outerX, outerY, 0.0, 0.0);
 }
 
 b8 BuildLayoutGridPlacements(
-    in Span<LayoutTreeNode> nodes,
-    in u32 index,
+    const Span<LayoutTreeNode> nodes,
+    const u32 index,
     mut Vector<u32> colOccupiedUntil,
     mut Vector<LayoutGridCellPlacement> outPlacements,
     mut u32 outRowCount
@@ -66,7 +66,7 @@ b8 BuildLayoutGridPlacements(
     outPlacements.clear();
     colOccupiedUntil.clear();
     outRowCount = 0u;
-    in LayoutTreeNode parent = nodes[cast<usize>(index)];
+    const LayoutTreeNode parent = nodes[cast<usize>(index)];
     const u32 cols = parent.description.gridColumns;
     if(cols == 0u)
         return false;
@@ -74,7 +74,7 @@ b8 BuildLayoutGridPlacements(
     u32 cursorCol = 0u;
     u32 maxRow = 0u;
     for(u32 child = parent.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
         if(childDesc.positionMode == LayoutPositionMode::Absolute)
             continue;
         u32 colSpan = childDesc.gridColumnSpan;
@@ -140,17 +140,17 @@ b8 BuildLayoutGridPlacements(
 }
 
 b8 MeasureLayoutWrappedNodeF64(
-    in Span<LayoutTreeNode> nodes,
-    in Span<LayoutBox> boxes,
-    in u32 index,
-    in f64 mainLimit,
+    const Span<LayoutTreeNode> nodes,
+    const Span<LayoutBox> boxes,
+    const u32 index,
+    const f64 mainLimit,
     mut f64 outExtentX,
     mut f64 outExtentY
 ){
     outExtentX = 0.0;
     outExtentY = 0.0;
-    in LayoutTreeNode parent = nodes[cast<usize>(index)];
-    in LayoutNodeDesc description = parent.description;
+    const LayoutTreeNode parent = nodes[cast<usize>(index)];
+    const LayoutNodeDesc description = parent.description;
     const b8 row = description.direction == LayoutDirection::Row;
     const f64 mainGap = cast<f64>(description.gap);
     const f64 crossGap = ResolveLayoutCrossGapF64(description);
@@ -161,7 +161,7 @@ b8 MeasureLayoutWrappedNodeF64(
     u32 lineItemCount = 0u;
     u32 lineCount = 0u;
     for(u32 child = parent.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
         if(childDesc.positionMode == LayoutPositionMode::Absolute)
             continue;
         const VectorDouble outer = ComputeFlowChildOuterSizeF64(childDesc, boxes[cast<usize>(child)].measuredSize);
@@ -208,10 +208,10 @@ b8 MeasureLayoutWrappedNodeF64(
 }
 
 void ResolveLayoutGridAxisTracksF64(
-    in b8 hasAvail,
-    in f64 availExtent,
-    in f64 trackGap,
-    in Vector<f64> stretchWeights,
+    const b8 hasAvail,
+    const f64 availExtent,
+    const f64 trackGap,
+    const Vector<f64> stretchWeights,
     mut Vector<b8> frozen,
     mut Vector<f64> trackSizes
 ){
@@ -265,15 +265,15 @@ void ResolveLayoutGridAxisTracksF64(
 }
 
 b8 ResolveLayoutGridTracksFromPlacementsF64(
-    in Span<LayoutTreeNode> nodes,
-    in Span<LayoutBox> boxes,
-    in u32 index,
-    in b8 hasAvailW,
-    in f64 availW,
-    in b8 hasAvailH,
-    in f64 availH,
-    in Span<LayoutGridCellPlacement> placements,
-    in u32 rowCount,
+    const Span<LayoutTreeNode> nodes,
+    const Span<LayoutBox> boxes,
+    const u32 index,
+    const b8 hasAvailW,
+    const f64 availW,
+    const b8 hasAvailH,
+    const f64 availH,
+    const Span<LayoutGridCellPlacement> placements,
+    const u32 rowCount,
     mut Vector<f64> colWeights,
     mut Vector<f64> rowWeights,
     mut Vector<b8> frozen,
@@ -289,14 +289,14 @@ b8 ResolveLayoutGridTracksFromPlacementsF64(
     if(placements.empty())
         return true;
     u32 usedCols = 0u;
-    for(in auto placed : placements){
+    for(const auto placed : placements){
         const u32 endCol = placed.col + placed.colSpan;
         if(endCol > usedCols)
             usedCols = endCol;
     }
     if(usedCols == 0u || rowCount == 0u)
         return true;
-    in LayoutNodeDesc description = nodes[cast<usize>(index)].description;
+    const LayoutNodeDesc description = nodes[cast<usize>(index)].description;
     const f64 colGap = cast<f64>(description.gap);
     const f64 rowGap = ResolveLayoutCrossGapF64(description);
     outColWidths.resize(cast<usize>(usedCols), 0.0);
@@ -305,8 +305,8 @@ b8 ResolveLayoutGridTracksFromPlacementsF64(
     rowWeights.clear();
     colWeights.resize(cast<usize>(usedCols), 0.0);
     rowWeights.resize(cast<usize>(rowCount), 0.0);
-    for(in auto placed : placements){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(placed.child)].description;
+    for(const auto placed : placements){
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(placed.child)].description;
         const VectorDouble outer = ComputeFlowChildOuterSizeF64(childDesc, boxes[cast<usize>(placed.child)].measuredSize);
         if(placed.colSpan == 1u){
             const usize c = cast<usize>(placed.col);
@@ -331,8 +331,8 @@ b8 ResolveLayoutGridTracksFromPlacementsF64(
             }
         }
     }
-    for(in auto placed : placements){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(placed.child)].description;
+    for(const auto placed : placements){
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(placed.child)].description;
         const VectorDouble outer = ComputeFlowChildOuterSizeF64(childDesc, boxes[cast<usize>(placed.child)].measuredSize);
         if(placed.colSpan > 1u){
             if(childDesc.width.policy == LayoutSizePolicy::Stretch){
@@ -374,10 +374,10 @@ b8 ResolveLayoutGridTracksFromPlacementsF64(
     ResolveLayoutGridAxisTracksF64(hasAvailW, availW, colGap, colWeights, frozen, outColWidths);
     ResolveLayoutGridAxisTracksF64(hasAvailH, availH, rowGap, rowWeights, frozen, outRowHeights);
     f64 sumX = colGap * cast<f64>(usedCols - 1u);
-    for(in f64 w : outColWidths)
+    for(const f64 w : outColWidths)
         sumX += w;
     f64 sumY = rowGap * cast<f64>(rowCount - 1u);
-    for(in f64 h : outRowHeights)
+    for(const f64 h : outRowHeights)
         sumY += h;
     if(sumX > s_UiMaxFloatF64 || sumY > s_UiMaxFloatF64)
         return false;
@@ -387,13 +387,13 @@ b8 ResolveLayoutGridTracksFromPlacementsF64(
 }
 
 b8 MeasureLayoutGridTracksF64(
-    in Span<LayoutTreeNode> nodes,
-    in Span<LayoutBox> boxes,
-    in u32 index,
-    in b8 hasAvailW,
-    in f64 availW,
-    in b8 hasAvailH,
-    in f64 availH,
+    const Span<LayoutTreeNode> nodes,
+    const Span<LayoutBox> boxes,
+    const u32 index,
+    const b8 hasAvailW,
+    const f64 availW,
+    const b8 hasAvailH,
+    const f64 availH,
     mut LayoutScratch scratch,
     mut f64 outExtentX,
     mut f64 outExtentY
@@ -426,9 +426,9 @@ b8 MeasureLayoutGridTracksF64(
     );
 }
 
-Expected<Point> MeasureLayoutTreeNode(in Span<LayoutTreeNode> nodes, in Span<LayoutBox> boxes, in u32 index, mut LayoutScratch scratch, mut Point outContentSize){
-    in LayoutTreeNode node = nodes[cast<usize>(index)];
-    in LayoutNodeDesc description = node.description;
+Expected<Point> MeasureLayoutTreeNode(const Span<LayoutTreeNode> nodes, const Span<LayoutBox> boxes, const u32 index, mut LayoutScratch scratch, mut Point outContentSize){
+    const LayoutTreeNode node = nodes[cast<usize>(index)];
+    const LayoutNodeDesc description = node.description;
     f64 extentX = 0.0;
     f64 extentY = 0.0;
     if(node.firstChild != s_LayoutNoParent){
@@ -463,7 +463,7 @@ Expected<Point> MeasureLayoutTreeNode(in Span<LayoutTreeNode> nodes, in Span<Lay
             }
             else{
                 for(u32 child = node.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-                    in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+                    const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
                     if(childDesc.positionMode == LayoutPositionMode::Absolute)
                         continue;
                     const VectorDouble outer = ComputeFlowChildOuterSizeF64(childDesc, boxes[cast<usize>(child)].measuredSize);
@@ -513,7 +513,7 @@ Expected<Point> MeasureLayoutTreeNode(in Span<LayoutTreeNode> nodes, in Span<Lay
         else{
             VectorDouble extentVec(extentX, extentY, 0.0, 0.0);
             for(u32 child = node.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-                in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+                const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
                 if(childDesc.positionMode == LayoutPositionMode::Absolute)
                     continue;
                 const VectorDouble outer = ComputeFlowChildOuterSizeF64(childDesc, boxes[cast<usize>(child)].measuredSize);
@@ -554,10 +554,10 @@ Expected<Point> MeasureLayoutTreeNode(in Span<LayoutTreeNode> nodes, in Span<Lay
 
 Expected<u32> TryAppendLayoutTreeNode(
     mut Vector<LayoutTreeNode> nodes,
-    in u32 maxNodes,
-    in b8 buildFailed,
-    in u32 parent,
-    in LayoutNodeDesc description
+    const u32 maxNodes,
+    const b8 buildFailed,
+    const u32 parent,
+    const LayoutNodeDesc description
 ){
     if(!CanAddLayoutTreeNode(nodes, maxNodes, buildFailed, parent, description))
         return MakeUnexpected(Failure());
@@ -574,7 +574,7 @@ Expected<u32> TryAppendLayoutTreeNode(
     return index;
 }
 
-b8 MeasureLayoutTreeNodes(in Span<LayoutTreeNode> nodes, mut LayoutScratch scratch, mut Vector<LayoutBox> boxes){
+b8 MeasureLayoutTreeNodes(const Span<LayoutTreeNode> nodes, mut LayoutScratch scratch, mut Vector<LayoutBox> boxes){
     const Span<LayoutBox> boxSpan = Span<LayoutBox>(boxes);
     for(usize reverse = nodes.size(); reverse > 0u; --reverse){
         const u32 index = cast<u32>(reverse - 1u);

@@ -21,15 +21,15 @@ class Skeleton{
     private JointVector m_joints;
     private JointIndexMap m_jointIndices;
 
-    public void setJoints(in JointVector joints, in JointIndexMap jointIndices){
+    public void setJoints(const JointVector joints, const JointIndexMap jointIndices){
         this.m_joints = joints;
         this.m_jointIndices = jointIndices;
     }
 
-    public in JointVector joints()const{ return this.m_joints; }
-    public in JointIndexMap jointIndices()const{ return this.m_jointIndices; }
+    public const JointVector joints()const{ return this.m_joints; }
+    public const JointIndexMap jointIndices()const{ return this.m_jointIndices; }
     public u32 jointCount()const{ return cast<u32>(this.m_joints.size()); }
-    public u32 findJointIndex(in Name jointName)const{
+    public u32 findJointIndex(const Name jointName)const{
         const auto found = this.m_jointIndices.find(jointName);
         if(found == this.m_jointIndices.end())
             return s_SkeletonInvalidJointIndex;
@@ -37,7 +37,7 @@ class Skeleton{
     }
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 }
 
 

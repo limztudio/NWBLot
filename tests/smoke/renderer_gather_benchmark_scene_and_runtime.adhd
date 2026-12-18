@@ -52,7 +52,7 @@ class GatherBenchmarkTimingPass : IRenderPass{
 }
 
 class RendererGatherBenchmarkScene{
-    public b8 build(in StringView workload, in b8 runtime, mut World world){
+    public b8 build(const StringView workload, const b8 runtime, mut World world){
         this.m_runtime = runtime;
         const EntityID cameraEntity = CreateSmokeCamera(2.6f, 9.0f, 0.0f, world);
         if(!cameraEntity.valid())
@@ -124,7 +124,7 @@ class RendererGatherBenchmarkScene{
         return this.m_counts;
     }
 
-    public void setResolvedCounts(in u32 renderers, in u32 runtimeRenderers){
+    public void setResolvedCounts(const u32 renderers, const u32 runtimeRenderers){
         this.m_counts.renderers = renderers;
         this.m_counts.runtimeRenderers = runtimeRenderers;
     }
@@ -150,7 +150,7 @@ class RendererGatherBenchmarkScene{
         return true;
     }
 
-    private b8 createRuntime(in u32 index, in VectorSingle position, mut World world){
+    private b8 createRuntime(const u32 index, const VectorSingle position, mut World world){
         const SmokeTintedModelEntityResult modelResult = CreateTintedModelEntity(
             s_GatherBenchmarkCharacterModel,
             s_GatherBenchmarkOpaqueMaterial,
@@ -305,7 +305,7 @@ class RendererGatherBenchmarkProjectImpl : IProjectEntryCallbacks{
         [essential] info("RendererGatherBenchmark: shutdown successful frames {}", this.m_probe.successfulFrames());
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(!this.m_probe.poll(this.m_context.perfSession.report(), this.m_memoryEnabled)){
             error("RendererGatherBenchmark: incomplete or mismatched successful CPU frame");
             return false;
@@ -327,7 +327,7 @@ class RendererGatherBenchmarkProjectImpl : IProjectEntryCallbacks{
         u32 readyRuntimeRenderers = 0u;
         mut World world = SmokeWorldRef(this.m_world);
         const Optional<mut MeshSystem> meshes = world.borrowSystem<MeshSystem>();
-        for(in auto row : world.view<RendererComponent>()){
+        for(const auto row : world.view<RendererComponent>()){
             if(!Get<1>(row).visible)
                 continue;
             const auto mesh = meshes.value().resolveRenderableMeshStatus(Get<0>(row));

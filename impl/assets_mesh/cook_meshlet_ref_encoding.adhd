@@ -61,7 +61,7 @@ class MeshletRefChannelWidths{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MeshletRefDeltaWidth MeshletRefDeltaWidthForMaxDelta(in u32 maxDelta){
+MeshletRefDeltaWidth MeshletRefDeltaWidthForMaxDelta(const u32 maxDelta){
     if(maxDelta <= 0xffu)
         return MeshletRefDeltaWidth::U8;
     if(maxDelta <= 0xffffu)
@@ -69,11 +69,11 @@ MeshletRefDeltaWidth MeshletRefDeltaWidthForMaxDelta(in u32 maxDelta){
     return MeshletRefDeltaWidth::U32;
 }
 
-u32 PackMeshletRefEncodingWidth(in MeshletRefDeltaWidth width, in u32 shift){
+u32 PackMeshletRefEncodingWidth(const MeshletRefDeltaWidth width, const u32 shift){
     return (cast<u32>(width) & s_MeshletRefEncodingWidthMask) << shift;
 }
 
-u32 PackMeshletRefEncoding(in MeshletRefDeltaWidth positionWidth, in MeshletRefDeltaWidth skinWidth, in MeshletRefDeltaWidth normalWidth, in MeshletRefDeltaWidth tangentWidth, in MeshletRefDeltaWidth uv0Width, in MeshletRefDeltaWidth colorWidth){
+u32 PackMeshletRefEncoding(const MeshletRefDeltaWidth positionWidth, const MeshletRefDeltaWidth skinWidth, const MeshletRefDeltaWidth normalWidth, const MeshletRefDeltaWidth tangentWidth, const MeshletRefDeltaWidth uv0Width, const MeshletRefDeltaWidth colorWidth){
     return
         PackMeshletRefEncodingWidth(positionWidth, s_MeshletRefEncodingPositionShift)
         | PackMeshletRefEncodingWidth(skinWidth, s_MeshletRefEncodingSkinShift)
@@ -84,30 +84,30 @@ u32 PackMeshletRefEncoding(in MeshletRefDeltaWidth positionWidth, in MeshletRefD
     ;
 }
 
-void AddMeshletRefEncodeIndex(in u32 index, mut MeshletRefEncodeRange range){
+void AddMeshletRefEncodeIndex(const u32 index, mut MeshletRefEncodeRange range){
     range.minimum = Min(range.minimum, index);
     range.maximum = Max(range.maximum, index);
 }
 
-void AddMeshletAttributeRefEncodeRanges(in MeshletAttributeStreamRef streamRef, mut MeshletAttributeRefEncodeRanges ranges){
+void AddMeshletAttributeRefEncodeRanges(const MeshletAttributeStreamRef streamRef, mut MeshletAttributeRefEncodeRanges ranges){
     AddMeshletRefEncodeIndex(streamRef.normal, ranges.normal);
     AddMeshletRefEncodeIndex(streamRef.tangent, ranges.tangent);
     AddMeshletRefEncodeIndex(streamRef.uv0, ranges.uv0);
     AddMeshletRefEncodeIndex(streamRef.color, ranges.color);
 }
 
-void StoreMeshletAttributeRefEncodeBases(in MeshletAttributeRefEncodeRanges ranges, mut MeshletDesc meshlet){
+void StoreMeshletAttributeRefEncodeBases(const MeshletAttributeRefEncodeRanges ranges, mut MeshletDesc meshlet){
     meshlet.normalBase = ranges.normal.minimum;
     meshlet.tangentBase = ranges.tangent.minimum;
     meshlet.uv0Base = ranges.uv0.minimum;
     meshlet.colorBase = ranges.color.minimum;
 }
 
-MeshletRefDeltaWidth MeshletRefEncodeRangeWidth(in MeshletRefEncodeRange range){
+MeshletRefDeltaWidth MeshletRefEncodeRangeWidth(const MeshletRefEncodeRange range){
     return MeshletRefDeltaWidthForMaxDelta(range.maximum - range.minimum);
 }
 
-b8 MeshletDecodedPositionRefMatches(in MeshletPositionStreamRef decoded, in MeshletPositionStreamRef source, in b8 skinRequired){
+b8 MeshletDecodedPositionRefMatches(const MeshletPositionStreamRef decoded, const MeshletPositionStreamRef source, const b8 skinRequired){
     if(decoded.position != source.position)
         return false;
     if(skinRequired)
@@ -115,7 +115,7 @@ b8 MeshletDecodedPositionRefMatches(in MeshletPositionStreamRef decoded, in Mesh
     return decoded.skin == s_MeshMissingStreamIndex;
 }
 
-b8 MeshletDecodedAttributeRefMatches(in MeshletAttributeStreamRef decoded, in MeshletAttributeStreamRef source){
+b8 MeshletDecodedAttributeRefMatches(const MeshletAttributeStreamRef decoded, const MeshletAttributeStreamRef source){
     return decoded.normal == source.normal && decoded.tangent == source.tangent && decoded.uv0 == source.uv0 && decoded.color == source.color;
 }
 

@@ -98,7 +98,7 @@ class RendererGpuTimingScopeReservations{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReserveGpuTimingScope(in Name scope, in u32 queryCount, mut GraphicsRuntime graphics){
+b8 ReserveGpuTimingScope(const Name scope, const u32 queryCount, mut GraphicsRuntime graphics){
     if(graphics.gpuTiming().prepareScopeQueries(scope, queryCount, graphics.getDevice()))
         return true;
 

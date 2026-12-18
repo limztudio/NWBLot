@@ -9,7 +9,7 @@
 
 
 class MaterialBinaryReader{
-    private MaterialTypedLayoutBlock unpackTypedLayoutBlock(in MaterialTypedLayoutBlockBinary blockBinary)const{
+    private MaterialTypedLayoutBlock unpackTypedLayoutBlock(const MaterialTypedLayoutBlockBinary blockBinary)const{
         MaterialTypedLayoutBlock block;
         block.blockName = Name(blockBinary.blockNameHash);
         block.blockClass = cast<MaterialBlockClass>(blockBinary.blockClass);
@@ -19,7 +19,7 @@ class MaterialBinaryReader{
         return block;
     }
 
-    private MaterialTypedLayoutField unpackTypedLayoutField(in MaterialTypedLayoutFieldBinary fieldBinary)const{
+    private MaterialTypedLayoutField unpackTypedLayoutField(const MaterialTypedLayoutFieldBinary fieldBinary)const{
         MaterialTypedLayoutField field;
         field.fieldName = Name(fieldBinary.fieldNameHash);
         field.fieldType = cast<MaterialLayoutFieldType>(fieldBinary.fieldType);
@@ -28,7 +28,7 @@ class MaterialBinaryReader{
         return field;
     }
 
-    private Expected<MaterialResourceReference> tryUnpackResourceReference(in MaterialResourceReferenceBinary resourceReferenceBinary)const{
+    private Expected<MaterialResourceReference> tryUnpackResourceReference(const MaterialResourceReferenceBinary resourceReferenceBinary)const{
         const MaterialResourceKind resourceKind = cast<MaterialResourceKind>(resourceReferenceBinary.resourceKind);
         const Name resourceName = Name(resourceReferenceBinary.resourceNameHash);
         if(!IsValidSerializedMaterialResourceReference(resourceKind, resourceName))
@@ -44,7 +44,7 @@ class MaterialBinaryReader{
         return outReference;
     }
 
-    private b8 tryUnpackFlags(in u32 materialFlags, mut b8 outTransparent, mut b8 outTwoSided, mut b8 outRefractive)const{
+    private b8 tryUnpackFlags(const u32 materialFlags, mut b8 outTransparent, mut b8 outTwoSided, mut b8 outRefractive)const{
         if((materialFlags & ~cast<u32>(MaterialFlag::All)) != 0u)
             return false;
         outTransparent = (materialFlags & cast<u32>(MaterialFlag::Transparent)) != 0u;
@@ -54,10 +54,10 @@ class MaterialBinaryReader{
     }
 
     private b8 validateShaderCount(
-        in u32 shaderCount,
-        in u32 maxShaderTypeCount,
-        in usize remainingBytes,
-        in usize shaderEntryBytes
+        const u32 shaderCount,
+        const u32 maxShaderTypeCount,
+        const usize remainingBytes,
+        const usize shaderEntryBytes
     )const{
         if(shaderCount == 0u){
             error("Material::loadBinary failed: material has no shader stages");
@@ -75,7 +75,7 @@ class MaterialBinaryReader{
     }
 
     private b8 validateFlags(
-        in u32 materialFlags,
+        const u32 materialFlags,
         mut b8 outTransparent,
         mut b8 outTwoSided,
         mut b8 outRefractive
@@ -87,7 +87,7 @@ class MaterialBinaryReader{
         return false;
     }
 
-    private b8 validateAvboitPresenceFlag(in StringView passLabel, in u32 hasShader)const{
+    private b8 validateAvboitPresenceFlag(const StringView passLabel, const u32 hasShader)const{
         if(hasShader <= 1u)
             return true;
 
@@ -95,7 +95,7 @@ class MaterialBinaryReader{
         return false;
     }
 
-    private b8 validateAvboitShaderRef(in StringView passLabel, in b8 isValidRef)const{
+    private b8 validateAvboitShaderRef(const StringView passLabel, const b8 isValidRef)const{
         if(isValidRef)
             return true;
 
@@ -103,7 +103,7 @@ class MaterialBinaryReader{
         return false;
     }
 
-    private Expected<Name> readPreamble(in Span<u8> binary, mut usize inOutCursor, mut String outShaderVariant)const{
+    private Expected<Name> readPreamble(const Span<u8> binary, mut usize inOutCursor, mut String outShaderVariant)const{
         const Expected<u32> magicResult = ReadPOD<u32>(binary, inOutCursor);
         if(!magicResult.has_value()){
             error("Material::loadBinary failed: missing magic");
@@ -139,7 +139,7 @@ class MaterialBinaryReader{
     }
 
     private Expected<u64> readTypedLayout(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut usize inOutCursor,
         mut Vector<MaterialTypedLayoutBlock> outBlocks,
         mut Vector<MaterialTypedLayoutField> outFields,
@@ -249,7 +249,7 @@ class MaterialBinaryReader{
         return layoutHash;
     }
 
-    private Expected<AssetRef<PixelShader>> readOptionalAvboitPixelShader(in Span<u8> binary, in StringView passLabel, mut usize inOutCursor)const{
+    private Expected<AssetRef<PixelShader>> readOptionalAvboitPixelShader(const Span<u8> binary, const StringView passLabel, mut usize inOutCursor)const{
         AssetRef<PixelShader> shaderRef;
         const Expected<u32> hasShaderResult = ReadPOD<u32>(binary, inOutCursor);
         if(!hasShaderResult.has_value()){
@@ -273,7 +273,7 @@ class MaterialBinaryReader{
     }
 
     private b8 readFooter(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut usize inOutCursor,
         mut b8 outTransparent,
         mut b8 outTwoSided,
@@ -323,7 +323,7 @@ class MaterialBinaryReader{
     }
 
     private Expected<u32> readStageShaders<TStageShader>(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut usize inOutCursor,
         mut Array<AssetRef<TStageShader>, s_MaterialShaderStageCount> outStageShaders
     )const{
@@ -376,7 +376,7 @@ class MaterialBinaryReader{
     }
 
     public b8 deserialize<TStageShader>(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut String outShaderVariant,
         mut Name outMaterialInterface,
         mut u64 outTypedLayoutHash,

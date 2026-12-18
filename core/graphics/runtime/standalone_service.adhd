@@ -6,7 +6,7 @@
 extern class StandaloneBufferSetupDesc{
     BufferDesc bufferDesc;
     CommandQueue queue;
-    void setData<T>(in Span<T> payload);
+    void setData<T>(const Span<T> payload);
 };
 
 [cpp_name("::NWB::Core::GraphicsStandaloneService::TextureUploadRegion")]
@@ -15,16 +15,16 @@ extern class StandaloneTextureUploadRegion{
     usize depthPitch;
     u32 arraySlice;
     u32 mipLevel;
-    void setBytes(in Span<u8> bytes);
+    void setBytes(const Span<u8> bytes);
 };
 
 [cpp_name("::NWB::Core::GraphicsStandaloneService")]
 extern class GraphicsStandaloneService{
-    Expected<QueueSubmissionToken> submitStandaloneTaskGraph(in auto declare, in GpuPhysicalQueueId queue)const;
-    Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(in auto declare, in GpuPhysicalQueueId queue, mut GpuTimingRecorder recorder, mut GpuTimingFrameTransaction timing)const;
-    Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(in auto declare, in GpuPhysicalQueueId queue, mut GpuTimingRecorder recorder)const;
-    Expected<QueueSubmissionToken> uploadTextureBatch(in TextureHandle destination, in Span<StandaloneTextureUploadRegion> regions, in ResourceStates finalState, in ResourceStates initialState)const;
-    Expected<BufferHandle> setupBuffer(in StandaloneBufferSetupDesc setup)const;
+    Expected<QueueSubmissionToken> submitStandaloneTaskGraph(const auto declare, const GpuPhysicalQueueId queue)const;
+    Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(const auto declare, const GpuPhysicalQueueId queue, mut GpuTimingRecorder recorder, mut GpuTimingFrameTransaction timing)const;
+    Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(const auto declare, const GpuPhysicalQueueId queue, mut GpuTimingRecorder recorder)const;
+    Expected<QueueSubmissionToken> uploadTextureBatch(const TextureHandle destination, const Span<StandaloneTextureUploadRegion> regions, const ResourceStates finalState, const ResourceStates initialState)const;
+    Expected<BufferHandle> setupBuffer(const StandaloneBufferSetupDesc setup)const;
 };
 
 

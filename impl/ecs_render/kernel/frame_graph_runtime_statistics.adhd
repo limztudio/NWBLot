@@ -9,28 +9,28 @@
 
 
 [cpp_name("::NWB::Core::GpuTaskTelemetryDetail::TranslateQueueClass"), cpp_header("<core/task/gpu/telemetry_queue_class.h>")]
-extern Expected<FrameGraphQueueClass> TranslateQueueClass(in CommandQueue queueClass);
+extern Expected<FrameGraphQueueClass> TranslateQueueClass(const CommandQueue queueClass);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanBuildFrameGraphRuntimeStatistics(in b8 statisticsValid, in u64 captureFrameIndex, in u64 sourceFrameIndex){
+b8 CanBuildFrameGraphRuntimeStatistics(const b8 statisticsValid, const u64 captureFrameIndex, const u64 sourceFrameIndex){
     return statisticsValid && captureFrameIndex == sourceFrameIndex;
 }
 
 b8 HasMatchingPhysicalQueueTelemetryEpochs(
-    in u64 compileGraphGeneration,
-    in u64 recordingGraphGeneration,
-    in u64 submissionGraphGeneration,
-    in u64 compilePlanGeneration,
-    in u64 recordingPlanGeneration,
-    in u64 submissionPlanGeneration,
-    in u64 recordingAttemptGeneration,
-    in u64 submissionAttemptGeneration,
-    in u16 compileDeviceGeneration,
-    in u16 recordingDeviceGeneration,
-    in u16 submissionDeviceGeneration
+    const u64 compileGraphGeneration,
+    const u64 recordingGraphGeneration,
+    const u64 submissionGraphGeneration,
+    const u64 compilePlanGeneration,
+    const u64 recordingPlanGeneration,
+    const u64 submissionPlanGeneration,
+    const u64 recordingAttemptGeneration,
+    const u64 submissionAttemptGeneration,
+    const u16 compileDeviceGeneration,
+    const u16 recordingDeviceGeneration,
+    const u16 submissionDeviceGeneration
 ){
     return
         compileGraphGeneration == recordingGraphGeneration
@@ -43,7 +43,7 @@ b8 HasMatchingPhysicalQueueTelemetryEpochs(
     ;
 }
 
-Result TranslateFrameGraphSubmissionStatistics<Result, Statistics>(in Statistics submissionStatistics){
+Result TranslateFrameGraphSubmissionStatistics<Result, Statistics>(const Statistics submissionStatistics){
     Result result = Result();
     result.acceptedPacketCount = cast<u64>(submissionStatistics.acceptedPacketCount);
     result.acceptedTaskCount = cast<u64>(submissionStatistics.acceptedTaskCount);
@@ -63,7 +63,7 @@ Result TranslateFrameGraphSubmissionStatistics<Result, Statistics>(in Statistics
     return result;
 }
 
-Result TranslateFrameGraphRecordingStatistics<Result, Statistics>(in Statistics recordingStatistics){
+Result TranslateFrameGraphRecordingStatistics<Result, Statistics>(const Statistics recordingStatistics){
     Result result = Result();
     result.packetCount = cast<u64>(recordingStatistics.packetCount);
     result.taskCount = cast<u64>(recordingStatistics.taskCount);
@@ -78,12 +78,12 @@ Result TranslateFrameGraphRecordingStatistics<Result, Statistics>(in Statistics 
     return result;
 }
 
-FrameGraphRuntimeStatistics BuildFrameGraphRuntimeStatistics(in GpuTaskGraphRuntimeStatistics statistics, in u64 captureFrameIndex, in u64 sourceFrameIndex){
+FrameGraphRuntimeStatistics BuildFrameGraphRuntimeStatistics(const GpuTaskGraphRuntimeStatistics statistics, const u64 captureFrameIndex, const u64 sourceFrameIndex){
     if(!CanBuildFrameGraphRuntimeStatistics(statistics.valid(), captureFrameIndex, sourceFrameIndex))
         return FrameGraphRuntimeStatistics();
 
-    in GpuTaskGraphCompileStatistics compileStatistics = statistics.compile;
-    in GpuTaskGraphRecordingStatistics recordingStatistics = statistics.recording;
+    const GpuTaskGraphCompileStatistics compileStatistics = statistics.compile;
+    const GpuTaskGraphRecordingStatistics recordingStatistics = statistics.recording;
     FrameGraphRuntimeStatistics result = FrameGraphRuntimeStatistics();
     result.graphGeneration = compileStatistics.graphGeneration;
     result.planGeneration = compileStatistics.planGeneration;
@@ -145,7 +145,7 @@ FrameGraphRuntimeStatistics BuildFrameGraphRuntimeStatistics(in GpuTaskGraphRunt
     return result;
 }
 
-FrameGraphPacketSubmissionStatisticsRecord BuildFrameGraphPacketSubmissionStatistics(in GpuTaskGraphPacketSubmissionStatistics statistics, in u32 ownerNodeIndex){
+FrameGraphPacketSubmissionStatisticsRecord BuildFrameGraphPacketSubmissionStatistics(const GpuTaskGraphPacketSubmissionStatistics statistics, const u32 ownerNodeIndex){
     if(!CanBuildPacketSubmissionTelemetry(statistics.valid(), ownerNodeIndex))
         return FrameGraphPacketSubmissionStatisticsRecord();
 
@@ -176,9 +176,9 @@ FrameGraphPacketSubmissionStatisticsRecord BuildFrameGraphPacketSubmissionStatis
 }
 
 FrameGraphPhysicalQueueRuntimeStatistics BuildFrameGraphPhysicalQueueRuntimeStatistics(
-    in GpuTaskGraphPhysicalQueueCompileStatistics compileStatistics,
-    in GpuTaskGraphPhysicalQueueRecordingStatistics recordingStatistics,
-    in GpuTaskGraphPhysicalQueueSubmissionStatistics submissionStatistics
+    const GpuTaskGraphPhysicalQueueCompileStatistics compileStatistics,
+    const GpuTaskGraphPhysicalQueueRecordingStatistics recordingStatistics,
+    const GpuTaskGraphPhysicalQueueSubmissionStatistics submissionStatistics
 ){
     if(!compileStatistics.valid() || !recordingStatistics.valid() || !submissionStatistics.valid())
         return FrameGraphPhysicalQueueRuntimeStatistics();

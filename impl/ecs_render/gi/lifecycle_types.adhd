@@ -19,7 +19,7 @@ class SurfelGiLifecycleResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SurfelReadbackSubmissionMatches(in QueueSubmissionToken accepted, in QueueSubmissionToken candidate){
+b8 SurfelReadbackSubmissionMatches(const QueueSubmissionToken accepted, const QueueSubmissionToken candidate){
     return accepted.valid() && candidate.valid() && accepted.queue == candidate.queue && accepted.value == candidate.value && accepted.matchesPhysicalQueue(candidate.physicalQueueIndex, candidate.deviceGeneration);
 }
 

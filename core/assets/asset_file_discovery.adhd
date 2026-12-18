@@ -15,7 +15,7 @@ extern class DiscoveredNwbFile{
 
 
 [cpp_name("::NWB::Core::Assets::AssetFileDiscovery::Discover")]
-extern Expected<Vector<DiscoveredNwbFile>> AssetFileDiscoveryDiscover(in auto a0, in StringView a1, mut auto a2, mut auto a3);
+extern Expected<Vector<DiscoveredNwbFile>> AssetFileDiscoveryDiscover(const auto a0, const StringView a1, mut auto a2, mut auto a3);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

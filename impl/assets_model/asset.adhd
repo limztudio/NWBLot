@@ -29,21 +29,21 @@ class Model{
     private SkinnedMeshObjectVector m_skinnedMeshObjects;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
     public void setObjects(
-        in SkeletonObjectVector skeletonObjects,
-        in StaticMeshObjectVector staticMeshObjects,
-        in SkinnedMeshObjectVector skinnedMeshObjects
+        const SkeletonObjectVector skeletonObjects,
+        const StaticMeshObjectVector staticMeshObjects,
+        const SkinnedMeshObjectVector skinnedMeshObjects
     ){
         this.m_skeletonObjects = skeletonObjects;
         this.m_staticMeshObjects = staticMeshObjects;
         this.m_skinnedMeshObjects = skinnedMeshObjects;
     }
 
-    public in SkeletonObjectVector skeletonObjects()const{ return this.m_skeletonObjects; }
-    public in StaticMeshObjectVector staticMeshObjects()const{ return this.m_staticMeshObjects; }
-    public in SkinnedMeshObjectVector skinnedMeshObjects()const{ return this.m_skinnedMeshObjects; }
+    public const SkeletonObjectVector skeletonObjects()const{ return this.m_skeletonObjects; }
+    public const StaticMeshObjectVector staticMeshObjects()const{ return this.m_staticMeshObjects; }
+    public const SkinnedMeshObjectVector skinnedMeshObjects()const{ return this.m_skinnedMeshObjects; }
 }
 
 

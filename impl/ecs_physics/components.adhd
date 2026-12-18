@@ -326,7 +326,7 @@ class EcsWorldPose{
     public f32x4 scale(1.0f, 1.0f, 1.0f, 0.0f);
 }
 
-b8 TryGetPhysicsOrSceneParent(in World world, in EntityID entity, mut EntityID outParent, mut b8 outInheritScale){
+b8 TryGetPhysicsOrSceneParent(const World world, const EntityID entity, mut EntityID outParent, mut b8 outInheritScale){
     outParent = s_InvalidEntityId;
     outInheritScale = false;
     if(world.hasComponent<PhysicsParentComponent>(entity)){
@@ -344,14 +344,14 @@ b8 TryGetPhysicsOrSceneParent(in World world, in EntityID entity, mut EntityID o
     return false;
 }
 
-b8 EntityUsesLocalHierarchyTransform(in World world, in EntityID entity){
+b8 EntityUsesLocalHierarchyTransform(const World world, const EntityID entity){
     if(!world.hasComponent<LocalTransformComponent>(entity))
         return false;
     return world.hasComponent<PhysicsParentComponent>(entity) || world.hasComponent<SceneParentComponent>(entity);
 }
 
 EcsWorldPose ResolveEntityWorldPoseMemoized(
-    in EntityID entity,
+    const EntityID entity,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
@@ -365,14 +365,14 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
     if(!EntityUsesLocalHierarchyTransform(world, entity)){
         if(!selfXfOpt.has_value())
             return pose;
-        in TransformComponent rootXf = selfXfOpt.value();
+        const TransformComponent rootXf = selfXfOpt.value();
         pose.transform = Transform3D(VectorSingle(rootXf.position), SafeNormalizeQuat(VectorSingle(rootXf.rotation)));
         pose.scale = rootXf.scale;
         poseCache.insert_or_assign(entity, pose);
         return pose;
     }
 
-    in LocalTransformComponent selfLocal = world.getComponent<LocalTransformComponent>(entity);
+    const LocalTransformComponent selfLocal = world.getComponent<LocalTransformComponent>(entity);
     Vector<EntityID> chain;
     Vector<f32x4> positions;
     Vector<f32x4> rotations;
@@ -412,7 +412,7 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
             break;
 
         if(EntityUsesLocalHierarchyTransform(world, parent)){
-            in LocalTransformComponent pLocal = world.getComponent<LocalTransformComponent>(parent);
+            const LocalTransformComponent pLocal = world.getComponent<LocalTransformComponent>(parent);
             EntityID gp = s_InvalidEntityId;
             b8 pInherit = false;
             TryGetPhysicsOrSceneParent(world, parent, gp, pInherit);
@@ -430,7 +430,7 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
         const Optional<mut TransformComponent> parentXfOpt = world.borrowComponent<TransformComponent>(parent);
         if(!parentXfOpt.has_value())
             break;
-        in TransformComponent pXf = parentXfOpt.value();
+        const TransformComponent pXf = parentXfOpt.value();
         chain.push_back(parent);
         positions.push_back(pXf.position);
         rotations.push_back(pXf.rotation);

@@ -41,7 +41,7 @@ class SrgbClearEdgeTask{
         commands.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Graphics;
         return commands;
     }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         if(!this.destination.valid() || context.hasCommandIrCapture())
             return false;
         for(u32 index = 0u; index < 4u; ++index){
@@ -61,7 +61,7 @@ class SrgbClearEdgeReadbackTask{
         commands.requiredCapabilities = GpuQueueCapability::Transfer;
         return commands;
     }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         if(!this.source.valid() || !this.destination.valid() || context.hasCommandIrCapture())
             return false;
         commands.copyTexture(this.destination.deref(), this.source.deref(), TextureSlice(), TextureSlice());
@@ -130,7 +130,7 @@ class TextureSmokeProject : IProjectEntryCallbacks{
         [essential] info("TextureSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         return TickSmokeWorldWithCapture(delta, SmokeWorldRef(this.m_world), this.m_framebufferCapture);
     }
 
@@ -146,7 +146,7 @@ class TextureSmokeProject : IProjectEntryCallbacks{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Array<f32, 4u> TextureSrgbClearEdgeColor(in u32 index){
+Array<f32, 4u> TextureSrgbClearEdgeColor(const u32 index){
     Array<f32, 4u> rgba = Array<f32, 4u>();
     if(index == 0u){
         rgba[0u] = bit_cast<f32>(bit_cast<u32>(0.0031308f) - 1u);
@@ -176,7 +176,7 @@ Array<f32, 4u> TextureSrgbClearEdgeColor(in u32 index){
     return rgba;
 }
 
-u8 ExpectedSRGBClearByte(in f32 value, in b8 srgb){
+u8 ExpectedSRGBClearByte(const f32 value, const b8 srgb){
     const f32 clamped = Clamp(value, 0.0f, 1.0f);
     f32 encoded = clamped;
     if(srgb){
@@ -191,7 +191,7 @@ u8 ExpectedSRGBClearByte(in f32 value, in b8 srgb){
     return cast<u8>(Floor(cast<f32>(cast<f64>(quantized) + 0.5)));
 }
 
-Expected<GpuTaskId> DeclareSrgbClearEdges(mut GpuTaskGraph graph, in TextureHandle destination, in StagingTextureHandle staging){
+Expected<GpuTaskId> DeclareSrgbClearEdges(mut GpuTaskGraph graph, const TextureHandle destination, const StagingTextureHandle staging){
     GpuGraphResourceDesc textureDesc;
     textureDesc.setIdentity(s_SmokeNameTestsSmokeTextureSrgbEdges).setMarkerLabel("sRGB clear edge texture")
         .setType(GpuGraphResourceType::Texture).setInitialState(ResourceStates::Unknown);
@@ -242,7 +242,7 @@ Expected<GpuTaskId> DeclareSrgbClearEdges(mut GpuTaskGraph graph, in TextureHand
     return graph.addPayloadTask(readDesc, readPayload);
 }
 
-b8 VerifyTextureSrgbClearPixels(in u32 formatCode, in b8 swapRb, in Span<u8> bytes, in usize rowPitch){
+b8 VerifyTextureSrgbClearPixels(const u32 formatCode, const b8 swapRb, const Span<u8> bytes, const usize rowPitch){
     for(u32 y = 0u; y < s_TextureSrgbClearEdgeHeight; ++y){
         for(u32 x = 0u; x < s_TextureSrgbClearEdgeWidth; ++x){
             Array<u8, 4u> expected = Array<u8, 4u>();
@@ -301,7 +301,7 @@ b8 VerifyTextureSrgbClear(mut GraphicsRuntime graphics){
             return false;
         }
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[in texture, in readback](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            lambda[const texture, const readback](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 return DeclareSrgbClearEdges(graph, texture.value(), readback.value());
             }, GpuPhysicalQueueId());
         if(!token.has_value() || !device.waitForSubmissionToken(token.value())){

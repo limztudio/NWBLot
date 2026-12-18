@@ -35,7 +35,7 @@ class ShelfPlacement{
 
 
 class FontAtlasPacker{
-    private Expected<ShelfPosition> placeOnShelf(in u32 width, in u32 height, in u32 extent, mut Shelf inOutShelf)const{
+    private Expected<ShelfPosition> placeOnShelf(const u32 width, const u32 height, const u32 extent, mut Shelf inOutShelf)const{
         Shelf next = inOutShelf;
         if(next.x + width > extent){
             next.x = 0u;
@@ -54,7 +54,7 @@ class FontAtlasPacker{
         return position;
     }
 
-    public b8 packOrderBefore(in FontAtlasGlyph lhs, in FontAtlasGlyph rhs)const{
+    public b8 packOrderBefore(const FontAtlasGlyph lhs, const FontAtlasGlyph rhs)const{
         if(lhs.height != rhs.height)
             return lhs.height > rhs.height;
         if(lhs.width != rhs.width)
@@ -63,10 +63,10 @@ class FontAtlasPacker{
     }
 
     public Expected<ShelfPlacement> placeInShelves(
-        in u32 width,
-        in u32 height,
-        in u32 extent,
-        in u32 maxGroups,
+        const u32 width,
+        const u32 height,
+        const u32 extent,
+        const u32 maxGroups,
         mut Array<Shelf, s_MaxBakeShelfPages> inOutShelves
     )const{
         const u32 pageCount = maxGroups * s_FontAtlasMaxChannelCount;
@@ -86,9 +86,9 @@ class FontAtlasPacker{
     }
 
     public void copyGlyphToGroup(
-        in Span<u8> glyphPixels,
-        in u32 extent,
-        in ShelfPlacement placement,
+        const Span<u8> glyphPixels,
+        const u32 extent,
+        const ShelfPlacement placement,
         mut FontAtlasGlyph inOutRecord,
         mut Vector<u8> inOutGroupPixels
     )const{
@@ -105,10 +105,10 @@ class FontAtlasPacker{
     }
 
     public void compactGroupPixels(
-        in FontAtlasGroupCompactBounds bounds,
-        in u32 groupWidth,
-        in u32 groupChannelCount,
-        in Span<u8> groupPixels,
+        const FontAtlasGroupCompactBounds bounds,
+        const u32 groupWidth,
+        const u32 groupChannelCount,
+        const Span<u8> groupPixels,
         mut Vector<u8> outCompactPixels
     )const{
         const usize size = cast<usize>(bounds.width) * cast<usize>(bounds.height) * cast<usize>(bounds.channelCount);

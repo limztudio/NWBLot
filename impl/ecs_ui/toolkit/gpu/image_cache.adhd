@@ -52,10 +52,10 @@ class GpuImageCache : NoCopy{
         this.m_textureCache.clear();
         this.m_useTick = 0u;
     }
-    public void trim(in DrawSnapshot snapshot){
-        in Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
-        in Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
-        in Vector<SharedImageSource> textureImages = snapshot.textureImages();
+    public void trim(const DrawSnapshot snapshot){
+        const Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
+        const Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
+        const Vector<SharedImageSource> textureImages = snapshot.textureImages();
         if(!ShouldTrimGpuImageCache(this.m_glyphCache.size(), this.m_sdfCache.size(), this.m_textureCache.size(), glyphPages.size() + sdfPages.size() + textureImages.size()))
             return;
         const usize missing = CountMissingCacheEntries(this.m_glyphCache, glyphPages, SameCachedGpuGlyph)
@@ -81,15 +81,15 @@ class GpuImageCache : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SameCachedGpuGlyph(in GpuVersion<GpuGlyphVersion> cached, in SharedGlyphPage page){
+b8 SameCachedGpuGlyph(const GpuVersion<GpuGlyphVersion> cached, const SharedGlyphPage page){
     return SameGlyphPageKey(cached.deref().m_page.deref().binding(), page.deref().binding());
 }
 
-b8 SameCachedGpuSdf(in GpuVersion<GpuSdfAtlasVersion> cached, in SharedSdfAtlasPage page){
+b8 SameCachedGpuSdf(const GpuVersion<GpuSdfAtlasVersion> cached, const SharedSdfAtlasPage page){
     return SameSdfAtlasPageKey(cached.deref().m_page.deref().binding(), page.deref().binding());
 }
 
-b8 SameCachedGpuTexture(in GpuVersion<GpuTextureImageVersion> cached, in SharedImageSource source){
+b8 SameCachedGpuTexture(const GpuVersion<GpuTextureImageVersion> cached, const SharedImageSource source){
     return SameTextureImageKey(cached.deref().m_source.deref(), source.deref());
 }
 

@@ -55,24 +55,24 @@ SkeletonJointMatrix MakeIdentitySkeletonJointMatrix(){
     return SkeletonJointMatrix(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
 }
 
-SkeletonHeaderBinary MakeSkeletonHeaderBinary(in u64 jointCount){
+SkeletonHeaderBinary MakeSkeletonHeaderBinary(const u64 jointCount){
     SkeletonHeaderBinary header;
     header.jointCount = jointCount;
     return header;
 }
 
-b8 IsFiniteSkeletonJointRow(in VectorSingle row){
+b8 IsFiniteSkeletonJointRow(const VectorSingle row){
     return IsFinite(row);
 }
 
-b8 IsFiniteSkeletonJointMatrix(in MatrixSingle matrix){
+b8 IsFiniteSkeletonJointMatrix(const MatrixSingle matrix){
     return IsFiniteSkeletonJointRow(matrix[0u])
         && IsFiniteSkeletonJointRow(matrix[1u])
         && IsFiniteSkeletonJointRow(matrix[2u])
     ;
 }
 
-SkeletonJointBinary PackSkeletonJointBinary(in NameHash nameHash, in SkeletonJoint joint){
+SkeletonJointBinary PackSkeletonJointBinary(const NameHash nameHash, const SkeletonJoint joint){
     SkeletonJointBinary jointBinary;
     jointBinary.nameHash = nameHash;
     jointBinary.parentIndex = joint.parentIndex;
@@ -80,7 +80,7 @@ SkeletonJointBinary PackSkeletonJointBinary(in NameHash nameHash, in SkeletonJoi
     return jointBinary;
 }
 
-SkeletonJoint UnpackSkeletonJointBinary(in SkeletonJointBinary jointBinary){
+SkeletonJoint UnpackSkeletonJointBinary(const SkeletonJointBinary jointBinary){
     SkeletonJoint joint;
     joint.parentIndex = jointBinary.parentIndex;
     joint.localBindPose = jointBinary.localBindPose;
@@ -88,19 +88,19 @@ SkeletonJoint UnpackSkeletonJointBinary(in SkeletonJointBinary jointBinary){
 }
 
 void CollectSkeletonJointNameHashes(
-    in usize jointCount,
-    in HashMap<Name, u32> jointIndices,
+    const usize jointCount,
+    const HashMap<Name, u32> jointIndices,
     mut Vector<NameHash> outJointNameHashes
 ){
     outJointNameHashes.clear();
     outJointNameHashes.resize(jointCount);
-    for(in auto jointLookup : jointIndices)
+    for(const auto jointLookup : jointIndices)
         outJointNameHashes[cast<usize>(jointLookup.second)] = jointLookup.first.hash();
 }
 
 b8 BuildSkeletonCookJoints(
-    in Name virtualPath,
-    in Span<SkeletonCookJoint> cookJoints,
+    const Name virtualPath,
+    const Span<SkeletonCookJoint> cookJoints,
     mut Vector<SkeletonJoint> outJoints,
     mut HashMap<Name, u32> outJointIndices
 ){

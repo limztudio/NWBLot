@@ -11,15 +11,15 @@
 
 class TextAreaScrollState{
     public ControlToken prepare(
-        in WidgetState widget,
-        in PopupToken popup,
-        in u64 stateGeneration,
-        in u64 stateRevision,
-        in TextAreaModelStamp modelStamp,
-        in b8 enabled,
-        in b8 readOnly,
-        in ScrollViewportPlacement placement,
-        in Point step
+        const WidgetState widget,
+        const PopupToken popup,
+        const u64 stateGeneration,
+        const u64 stateRevision,
+        const TextAreaModelStamp modelStamp,
+        const b8 enabled,
+        const b8 readOnly,
+        const ScrollViewportPlacement placement,
+        const Point step
     ){
         return PrepareTextAreaScrollState(
             widget,
@@ -55,8 +55,8 @@ class TextAreaScrollState{
 
 
 b8 TryApplyTextAreaScrollControlAction(
-    in ControlAction action,
-    in ScrollViewportPlacement accepted,
+    const ControlAction action,
+    const ScrollViewportPlacement accepted,
     mut Point inOutScroll,
     mut b8 inOutManual
 ){
@@ -98,7 +98,7 @@ b8 TryApplyTextAreaScrollControlAction(
     return true;
 }
 
-Expected<Point> TryResolveTextAreaScrollStep(in f32 fontSize, in f32 lineHeight, in f32 wheelLines){
+Expected<Point> TryResolveTextAreaScrollStep(const f32 fontSize, const f32 lineHeight, const f32 wheelLines){
     const Point step(fontSize * wheelLines, lineHeight * wheelLines);
     if(!IsFinite(VectorSingle(step.x, step.y, 0.0f, 0.0f)) || step.x <= 0.0f || step.y <= 0.0f)
         return MakeUnexpected(Failure());
@@ -106,22 +106,22 @@ Expected<Point> TryResolveTextAreaScrollStep(in f32 fontSize, in f32 lineHeight,
 }
 
 void ReconcileTextAreaVisualScrollState(
-    in u64 modelGeneration,
-    in u64 modelRevision,
-    in u64 modelSelectionGeneration,
-    in u64 modelCompositionGeneration,
-    in usize modelAnchor,
-    in usize modelCaret,
-    in b8 resultFocused,
-    in WidgetId captureId,
-    in WidgetId widgetId,
-    in u64 stateCompositionGeneration,
-    in u64 visualModelGeneration,
-    in u64 visualRevision,
-    in u64 visualSelectionGeneration,
-    in usize visualAnchor,
-    in usize visualCaret,
-    in b8 visualFocused,
+    const u64 modelGeneration,
+    const u64 modelRevision,
+    const u64 modelSelectionGeneration,
+    const u64 modelCompositionGeneration,
+    const usize modelAnchor,
+    const usize modelCaret,
+    const b8 resultFocused,
+    const WidgetId captureId,
+    const WidgetId widgetId,
+    const u64 stateCompositionGeneration,
+    const u64 visualModelGeneration,
+    const u64 visualRevision,
+    const u64 visualSelectionGeneration,
+    const usize visualAnchor,
+    const usize visualCaret,
+    const b8 visualFocused,
     mut f32 inOutVisualScroll,
     mut f32 inOutScrollY,
     mut b8 inOutRevealCaret,
@@ -151,15 +151,15 @@ void ReconcileTextAreaVisualScrollState(
 }
 
 ControlToken PrepareTextAreaScrollState(
-    in WidgetState widget,
-    in PopupToken popup,
-    in u64 stateGeneration,
-    in u64 stateRevision,
-    in TextAreaModelStamp modelStamp,
-    in b8 enabled,
-    in b8 readOnly,
-    in ScrollViewportPlacement placement,
-    in Point step,
+    const WidgetState widget,
+    const PopupToken popup,
+    const u64 stateGeneration,
+    const u64 stateRevision,
+    const TextAreaModelStamp modelStamp,
+    const b8 enabled,
+    const b8 readOnly,
+    const ScrollViewportPlacement placement,
+    const Point step,
     mut TextAreaScrollSnapshot inOutSnapshot,
     mut ScrollViewportPlacement inOutPlacement,
     mut Point inOutStep,

@@ -83,11 +83,11 @@ class BenchmarkRuntimeMeshProvider : IRuntimeMeshProvider{
         this.m_meshSkinningSystem.reset();
     }
 
-    public void setMode(in BenchmarkMode mode){
+    public void setMode(const BenchmarkMode mode){
         this.m_mode = mode;
     }
 
-    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override{
         if(!this.m_meshSkinningSystem.has_value())
             return MakeUnexpected(RenderableMeshResolution::Absent);
         auto mesh = this.m_meshSkinningSystem.value().resolveRuntimeMesh(entity);
@@ -103,7 +103,7 @@ class BenchmarkRuntimeMeshProvider : IRuntimeMeshProvider{
             this.m_meshSkinningSystem.value().markLiveRuntimeMeshes(requests);
     }
 
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const override{
         return this.m_meshSkinningSystem.has_value() && this.m_meshSkinningSystem.value().hasRuntimeMeshBinding(entity);
     }
 
@@ -129,7 +129,7 @@ class BenchmarkCase{
         this.view = BenchmarkView::Front;
     }
 
-    public BenchmarkCase(in BenchmarkMode m, in BenchmarkView v){
+    public BenchmarkCase(const BenchmarkMode m, const BenchmarkView v){
         this.mode = m;
         this.view = v;
     }
@@ -215,7 +215,7 @@ class SkinningCullingBenchmarkProject : IProjectEntryCallbacks{
         }
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         f32 safeDelta = 1.0f / 60.0f;
         if(IsFinite(VectorSingle(delta)) && delta > 0.0f)
             safeDelta = delta;
@@ -264,7 +264,7 @@ class SkinningCullingBenchmarkProject : IProjectEntryCallbacks{
         RequestSmokeQuit(this.m_context);
     }
 
-    private void configureCamera(in BenchmarkView view){
+    private void configureCamera(const BenchmarkView view){
         VectorSingle position = VectorSingle(0.0f, s_SkinningCameraHeight, -s_FrontCameraDistance, 0.0f);
         VectorSingle rotation = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         switch(view){
@@ -397,7 +397,7 @@ class SkinningCullingBenchmarkProject : IProjectEntryCallbacks{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-BenchmarkCase GetSkinningBenchmarkCase(in usize caseIndex){
+BenchmarkCase GetSkinningBenchmarkCase(const usize caseIndex){
     switch(caseIndex){
     case 0u: return BenchmarkCase(BenchmarkMode::NoCulling, BenchmarkView::Front);
     case 1u: return BenchmarkCase(BenchmarkMode::NoCulling, BenchmarkView::Back);
@@ -415,7 +415,7 @@ BenchmarkCase GetSkinningBenchmarkCase(in usize caseIndex){
     return BenchmarkCase(BenchmarkMode::NoCulling, BenchmarkView::Front);
 }
 
-StringView BenchmarkModeName(in BenchmarkMode mode){
+StringView BenchmarkModeName(const BenchmarkMode mode){
     switch(mode){
     case BenchmarkMode::NoCulling: return "no_culling";
     case BenchmarkMode::FrustumOnly: return "frustum_only";
@@ -424,7 +424,7 @@ StringView BenchmarkModeName(in BenchmarkMode mode){
     return s_SkinningUnknownLabel;
 }
 
-StringView BenchmarkViewName(in BenchmarkView view){
+StringView BenchmarkViewName(const BenchmarkView view){
     switch(view){
     case BenchmarkView::Front: return "front";
     case BenchmarkView::Back: return "back";
@@ -435,12 +435,12 @@ StringView BenchmarkViewName(in BenchmarkView view){
 }
 
 b8 PopulateSkinningBenchmarkScene(
-    in u32 characterCount,
-    in b8 staticPreview,
-    in SmokeModelRef model,
-    in SmokeMaterialRef material,
-    in Name skeletonObject,
-    in VectorSingle cameraPosition,
+    const u32 characterCount,
+    const b8 staticPreview,
+    const SmokeModelRef model,
+    const SmokeMaterialRef material,
+    const Name skeletonObject,
+    const VectorSingle cameraPosition,
     mut World world,
     mut Vector<EntityID> skeletonEntities,
     mut EntityID cameraEntity
@@ -470,7 +470,7 @@ b8 PopulateSkinningBenchmarkScene(
     }
 
     SyncSmokeModelRuntimes(world);
-    for(in EntityID owner : modelOwners){
+    for(const EntityID owner : modelOwners){
         const EntityID skeletonEntity = FindSpawnedModelObject(owner, skeletonObject, ModelObjectKind::Skeleton, world);
         if(!skeletonEntity.valid()){
             error("SkinningCullingBenchmark: failed to find spawned benchmark skeleton object");

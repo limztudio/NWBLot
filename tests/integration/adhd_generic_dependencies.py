@@ -7,7 +7,7 @@ def run_generic_dependency_cli_tests(compiler: pathlib.Path, root: pathlib.Path)
 
     source = root / "generic_dependencies.adhd"
     source.write_text(
-        """f32 Error(in f32 f){ return cast<f32>(f * 1.0000000000000002 - f); }
+        """f32 Error(const f32 f){ return cast<f32>(f * 1.0000000000000002 - f); }
 
 class Entry{
     public f32 x;
@@ -22,7 +22,7 @@ Box<U> GetBox<U>(){
     return v;
 }
 
-U GetValue<U>(in U seed){
+U GetValue<U>(const U seed){
     Array<U, 2u> v;
     return v[0u];
 }
@@ -56,7 +56,7 @@ EntryPair MakePair<T>(){
     return values;
 }
 
-Entry MakeEntry<T>(in Offset offset){
+Entry MakeEntry<T>(const Offset offset){
     Array<T, 2u> values;
     Entry result = values[0u];
     result.x *= offset.x;
@@ -92,7 +92,7 @@ gpu_instantiate LoadBox<Entry>;
 gpu_instantiate LoadBox<Narrow>;
 
 [gpu_kernel(1)]
-void LoadArray(in GpuSpan<Entry> src, mut GpuSpan<f32> dst){
+void LoadArray(const GpuSpan<Entry> src, mut GpuSpan<f32> dst){
     dst[0u] = GetValue(src[0u]).x;
 }
 
@@ -176,7 +176,7 @@ int main(){
         ("return Box<U>();", "aggregate requires default-constructible members"),
     ):
         invalid.write_text(
-            "class Item{ public f32 x; public Item(in f32 value){ this.x = value; } }\n"
+            "class Item{ public f32 x; public Item(const f32 value){ this.x = value; } }\n"
             "class Box<T>{ public T x; }\n"
             f"Box<U> GetBox<U>(){{ {body} }}\n"
             "[gpu_kernel(1)] void Load(mut GpuSpan<f32> dst){ dst[0u] = GetBox<Item>().x.x; }\n",
@@ -194,7 +194,7 @@ int main(){
         "class Provider{\n"
         "    public f32 value;\n"
         "    public Provider(){ this.value = cast<f32>(GpuLocalIndex()); }\n"
-        "    public Provider(in f32 value){ this.value = value; }\n"
+        "    public Provider(const f32 value){ this.value = value; }\n"
         "}\n",
         encoding="utf-8",
     )

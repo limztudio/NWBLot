@@ -22,7 +22,7 @@ extern class TextLogPayload{
 
 
 [cpp_name("::NWB::Core::Telemetry::IsValidTextLogType")]
-extern b8 IsValidTextLogType(in auto a0);
+extern b8 IsValidTextLogType(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

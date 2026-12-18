@@ -8,13 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void Articulation::clampLinkQ3ToLimits(in usize i){
+void Articulation::clampLinkQ3ToLimits(const usize i){
     if(this.isRootLink(i) || i >= this.linkDefs.size() || i >= this.linkStates.size())
         return;
-    in ArticulationLinkDef d = this.linkDefs[i];
+    const ArticulationLinkDef d = this.linkDefs[i];
     if(!d.enableLimit)
         return;
-    in ArticulationSubspace sub = this.m_linkSubspaces[i];
+    const ArticulationSubspace sub = this.m_linkSubspaces[i];
     mut ArticulationLinkState s = this.linkStates[i];
     if(d.jointType == ArticulationJointType::Spherical && d.useEllipticConeLimit){
         VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
@@ -70,15 +70,15 @@ void Articulation::clampLinkQ3ToLimits(in usize i){
     }
 }
 
-void Articulation::evaluateIkErrors(in Span<ArticulationIkTarget> targets, mut f32 outMaxPosErr, mut f32 outMaxRotErr)const{
+void Articulation::evaluateIkErrors(const Span<ArticulationIkTarget> targets, mut f32 outMaxPosErr, mut f32 outMaxRotErr)const{
     outMaxPosErr = 0.0f;
     outMaxRotErr = 0.0f;
     const usize n = this.linkDefs.size();
     for(usize ti = 0u; ti < targets.size(); ++ti){
-        in ArticulationIkTarget t = targets[ti];
+        const ArticulationIkTarget t = targets[ti];
         if(cast<usize>(t.linkIndex) >= n || this.isLinkDetached(cast<usize>(t.linkIndex)))
             continue;
-        in Transform3D lXf = this.linkStates[t.linkIndex].worldTransform;
+        const Transform3D lXf = this.linkStates[t.linkIndex].worldTransform;
         const VectorSingle posL(lXf.position);
         const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
         if(t.matchPosition && t.positionWeight > 0.0f){
@@ -95,7 +95,7 @@ void Articulation::evaluateIkErrors(in Span<ArticulationIkTarget> targets, mut f
     }
 }
 
-void Articulation::applyIkDeltaVector(in Span<f32> dq, in b8 enforceLimits){
+void Articulation::applyIkDeltaVector(const Span<f32> dq, const b8 enforceLimits){
     const usize n = this.linkDefs.size();
     const usize nd = dq.size();
     for(usize i = 0u; i < n; ++i){
@@ -122,8 +122,8 @@ void Articulation::applyIkDeltaVector(in Span<f32> dq, in b8 enforceLimits){
         }
         if(this.isLinkDetached(i))
             continue;
-        in ArticulationLinkDef d = this.linkDefs[i];
-        in ArticulationSubspace sub = this.m_linkSubspaces[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationSubspace sub = this.m_linkSubspaces[i];
         if(sub.dofCount == 0u)
             continue;
         const usize off = cast<usize>(this.linkDofOffset(i));
@@ -153,7 +153,7 @@ void Articulation::applyIkDeltaVector(in Span<f32> dq, in b8 enforceLimits){
     this.rebuildForwardKinematics();
 }
 
-ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIkTarget> targets, in ArticulationIkParams params){
+ArticulationIkResult Articulation::solveInverseKinematics(const Span<ArticulationIkTarget> targets, const ArticulationIkParams params){
     ArticulationIkResult res;
     const usize n = this.linkDefs.size();
     if(n == 0u || this.linkStates.size() != n)
@@ -194,11 +194,11 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
             this.m_ikErrScratch.clear();
             usize mRows = 0u;
             for(usize ti = 0u; ti < targets.size(); ++ti){
-                in ArticulationIkTarget t = targets[ti];
+                const ArticulationIkTarget t = targets[ti];
                 const usize lIdx = cast<usize>(t.linkIndex);
                 if(lIdx >= n || this.isLinkDetached(lIdx))
                     continue;
-                in Transform3D lXf = this.linkStates[lIdx].worldTransform;
+                const Transform3D lXf = this.linkStates[lIdx].worldTransform;
                 const VectorSingle posL(lXf.position);
                 const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
                 const VectorSingle pCur = TransformPointValues(posL, rotL, VectorSingle(t.localOffset));
@@ -352,7 +352,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
             }
 
             for(usize ti = 0u; ti < targets.size(); ++ti){
-                in ArticulationIkTarget t = targets[ti];
+                const ArticulationIkTarget t = targets[ti];
                 const usize tIdx = cast<usize>(t.linkIndex);
                 if(tIdx >= n || this.isLinkDetached(tIdx))
                     continue;
@@ -369,12 +369,12 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                 }
                 for(usize ci = 0u; ci < this.m_ikChainScratch.size(); ++ci){
                     const usize cur = this.m_ikChainScratch[ci];
-                    in ArticulationLinkDef d = this.linkDefs[cur];
+                    const ArticulationLinkDef d = this.linkDefs[cur];
                     mut ArticulationLinkState s = this.linkStates[cur];
-                    in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                    const Transform3D endXf = this.linkStates[tIdx].worldTransform;
                     const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
                     const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(endXf.rotation));
-                    in Transform3D parXf = this.linkStates[d.parentIndex].worldTransform;
+                    const Transform3D parXf = this.linkStates[d.parentIndex].worldTransform;
                     const Transform3D jWorld = ComposeTransform(parXf, d.parentToJoint);
                     const VectorSingle pJ(jWorld.position);
                     const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
@@ -446,7 +446,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                         if(t.matchPosition && t.positionWeight > 0.0f){
                             for(usize kRev = 0u; kRev <= ci; ++kRev)
                                 this.recomputeLinkFkTransform(this.m_ikChainScratch[ci - kRev]);
-                            in Transform3D endPostRotXf = this.linkStates[tIdx].worldTransform;
+                            const Transform3D endPostRotXf = this.linkStates[tIdx].worldTransform;
                             const VectorSingle endPostRotPos = TransformPointValues(VectorSingle(endPostRotXf.position), SafeNormalizeQuat(VectorSingle(endPostRotXf.rotation)), VectorSingle(t.localOffset));
                             const VectorSingle linDiff = VectorSingle(t.targetPosition) - endPostRotPos;
                             const f32 dX = Clamp(Dot(linDiff.xyz, ax0W.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
@@ -506,7 +506,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                     this.markPoseDirty();
                 }
                 if(rootIdx < n && this.isFloatingRootLink(rootIdx)){
-                    in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                    const Transform3D endXf = this.linkStates[tIdx].worldTransform;
                     const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
                     const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(endXf.rotation));
                     VectorSingle rootPos(this.linkStates[rootIdx].worldTransform.position);
@@ -549,7 +549,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                         this.rebuildForwardKinematics();
                     }
                     if(t.matchPosition && t.positionWeight > 0.0f){
-                        in Transform3D postRotEndXf = this.linkStates[tIdx].worldTransform;
+                        const Transform3D postRotEndXf = this.linkStates[tIdx].worldTransform;
                         const VectorSingle postRotEndPos = TransformPointValues(VectorSingle(postRotEndXf.position), SafeNormalizeQuat(VectorSingle(postRotEndXf.rotation)), VectorSingle(t.localOffset));
                         const VectorSingle linDelta = (VectorSingle(t.targetPosition) - postRotEndPos) * Clamp(stepScale * t.positionWeight, 0.0f, 1.0f);
                         if(rootIdx == 0u)
@@ -579,7 +579,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
             }
 
             for(usize ti = 0u; ti < targets.size(); ++ti){
-                in ArticulationIkTarget t = targets[ti];
+                const ArticulationIkTarget t = targets[ti];
                 const usize tIdx = cast<usize>(t.linkIndex);
                 const b8 wantPos = t.matchPosition && t.positionWeight > 0.0f;
                 const b8 wantRot = t.matchRotation && t.rotationWeight > 0.0f;
@@ -610,7 +610,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                 if(wantPos){
                     const f32 posBlend = Clamp(stepScale * t.positionWeight, 0.0f, 1.0f);
                     if(cLen == 0u){
-                        in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                        const Transform3D endXf = this.linkStates[tIdx].worldTransform;
                         const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
                         const VectorSingle linDelta = (VectorSingle(t.targetPosition) - endPos) * posBlend;
                         if(rootIdx == 0u)
@@ -622,11 +622,11 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                     else{
                         this.m_ikPtsScratch.resize(cLen + 1u);
                         for(usize k = 0u; k < cLen; ++k){
-                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
-                            in Transform3D pXf = this.linkStates[dK.parentIndex].worldTransform;
+                            const ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            const Transform3D pXf = this.linkStates[dK.parentIndex].worldTransform;
                             this.m_ikPtsScratch[k] = f32x4(TransformPointValues(VectorSingle(pXf.position), SafeNormalizeQuat(VectorSingle(pXf.rotation)), VectorSingle(dK.parentToJoint.position)), 0.0f);
                         }
-                        in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                        const Transform3D endXf = this.linkStates[tIdx].worldTransform;
                         this.m_ikPtsScratch[cLen] = f32x4(TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset)), 0.0f);
 
                         this.m_ikSegLensScratch.resize(cLen);
@@ -638,11 +638,11 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                         this.m_ikPtsScratch[cLen] = f32x4(goalPt, 0.0f);
                         for(usize rev = 0u; rev < cLen; ++rev){
                             const usize k = cLen - 1u - rev;
-                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            const ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
                             const VectorSingle pNext(this.m_ikPtsScratch[k + 1u]);
                             const VectorSingle pCur(this.m_ikPtsScratch[k]);
                             if(dK.jointType == ArticulationJointType::Prismatic || dK.jointType == ArticulationJointType::Planar){
-                                in Transform3D parXfK = this.linkStates[dK.parentIndex].worldTransform;
+                                const Transform3D parXfK = this.linkStates[dK.parentIndex].worldTransform;
                                 const VectorSingle qJK = SafeNormalizeQuat(QuaternionMultiply(SafeNormalizeQuat(VectorSingle(parXfK.rotation)), SafeNormalizeQuat(VectorSingle(dK.parentToJoint.rotation))));
                                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                 this.resolveLinkBasis(this.m_ikChainScratch[k], dK, a0, a1, a2);
@@ -675,7 +675,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                             this.m_ikPtsScratch[0u] = f32x4(rootPin, 0.0f);
                         }
                         for(usize k = 0u; k < cLen; ++k){
-                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            const ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
                             if(dK.jointType == ArticulationJointType::Prismatic || dK.jointType == ArticulationJointType::Planar)
                                 continue;
                             const VectorSingle pCur(this.m_ikPtsScratch[k]);
@@ -687,21 +687,21 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                             const usize lIdx = this.m_ikChainScratch[k];
                             if(k > 0u || floatingRoot)
                                 this.recomputeLinkFkTransform(lIdx);
-                            in ArticulationLinkDef d = this.linkDefs[lIdx];
+                            const ArticulationLinkDef d = this.linkDefs[lIdx];
                             mut ArticulationLinkState s = this.linkStates[lIdx];
-                            in Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
+                            const Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
                             const Transform3D jWorld = ComposeTransform(pXf, d.parentToJoint);
                             const VectorSingle pJ(jWorld.position);
                             const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
 
                             VectorSingle curChildPt(0.0f);
                             if(k + 1u < cLen){
-                                in ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
-                                in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                const ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
+                                const Transform3D cXf = this.linkStates[lIdx].worldTransform;
                                 curChildPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(dNext.parentToJoint.position));
                             }
                             else{
-                                in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                const Transform3D cXf = this.linkStates[lIdx].worldTransform;
                                 curChildPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(t.localOffset));
                             }
                             const VectorSingle desDir = VectorSingle(this.m_ikPtsScratch[k + 1u]) - pJ;
@@ -738,12 +738,12 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                                 }
                                 VectorSingle postRotPt(0.0f);
                                 if(k + 1u < cLen){
-                                    in ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
-                                    in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                    const ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
+                                    const Transform3D cXf = this.linkStates[lIdx].worldTransform;
                                     postRotPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(dNext.parentToJoint.position));
                                 }
                                 else{
-                                    in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                    const Transform3D cXf = this.linkStates[lIdx].worldTransform;
                                     postRotPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(t.localOffset));
                                 }
                                 const VectorSingle diffP = VectorSingle(this.m_ikPtsScratch[k + 1u]) - postRotPt;
@@ -824,14 +824,14 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                     }
                     for(usize rev = 0u; rev < cLen; ++rev){
                         const usize lIdx = this.m_ikChainScratch[cLen - 1u - rev];
-                        in ArticulationLinkDef d = this.linkDefs[lIdx];
+                        const ArticulationLinkDef d = this.linkDefs[lIdx];
                         mut ArticulationLinkState s = this.linkStates[lIdx];
                         const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(this.linkStates[tIdx].worldTransform.rotation));
                         const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
                         const VectorSingle rotVec = ArticulationRotVecFromQuat(qErr) * rotScale;
                         if(LengthSq(rotVec.xyz) <= 1.0e-12f)
                             continue;
-                        in Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
+                        const Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
                         const Transform3D jWorld = ComposeTransform(pXf, d.parentToJoint);
                         const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
                         if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Helical){

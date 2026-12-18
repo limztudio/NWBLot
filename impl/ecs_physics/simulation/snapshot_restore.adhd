@@ -9,9 +9,9 @@
 
 
 b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
-    in Span<u8> bytes,
-    in u32 skipPoolMask,
-    in SnapshotWorldProvenance prov,
+    const Span<u8> bytes,
+    const u32 skipPoolMask,
+    const SnapshotWorldProvenance prov,
     mut SnapshotByteReader r,
     mut PhysicsWorld tmp,
     mut SnapshotWorldSectionSpans outSpans
@@ -218,18 +218,18 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     return true;
 }
 
-b8 ReadPhysicsWorldSnapshotPayload(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+b8 ReadPhysicsWorldSnapshotPayload(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     SnapshotWorldProvenance unusedProv;
     SnapshotWorldSectionSpans unusedSpans;
     return ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, 0u, unusedProv, r, tmp, unusedSpans);
 }
 
 b8 ValidateShapePoolMeta(
-    in usize poolSize,
-    in Vector<u32> refCounts,
-    in Vector<u16> generations,
-    in Vector<u8> ownedByUser,
-    in Vector<u32> freeIds
+    const usize poolSize,
+    const Vector<u32> refCounts,
+    const Vector<u16> generations,
+    const Vector<u8> ownedByUser,
+    const Vector<u32> freeIds
 ){
     if(refCounts.size() != poolSize || generations.size() != poolSize || ownedByUser.size() != poolSize)
         return false;
@@ -240,7 +240,7 @@ b8 ValidateShapePoolMeta(
     return true;
 }
 
-b8 ValidateRestoredShapeGeometry(in PhysicsWorld world, in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 index){
+b8 ValidateRestoredShapeGeometry(const PhysicsWorld world, const ShapeType type, const VectorSingle geom0, const VectorSingle geom1, const u32 index){
     return ValidateShapeGeometryNode(
         type, geom0, geom1, index, s_NullIndex, 0u,
         world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes,
@@ -248,7 +248,7 @@ b8 ValidateRestoredShapeGeometry(in PhysicsWorld world, in ShapeType type, in Ve
     );
 }
 
-b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
+b8 ValidateRestoredPhysicsWorld(const PhysicsWorld tmp){
     if(!IsFinite(VectorDouble(tmp.m_worldOriginOffset)))
         return false;
     if(tmp.m_solverSets.size() < 3u)
@@ -284,7 +284,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
         return false;
 
     for(usize ci = 0u; ci < compCap; ++ci){
-        in CompoundShape comp = tmp.m_compoundShapes[ci];
+        const CompoundShape comp = tmp.m_compoundShapes[ci];
         for(usize k = 0u; k < comp.bvhChildOrder.size(); ++k){
             if(comp.bvhChildOrder[k] >= comp.children.size())
                 return false;
@@ -305,7 +305,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize ci = 0u; ci < chainCap; ++ci){
-        in ChainShape ch = tmp.m_chainShapes[ci];
+        const ChainShape ch = tmp.m_chainShapes[ci];
         usize segCount = 0u;
         if(ch.vertices.size() >= 2u){
             if(ch.isLoop)
@@ -326,7 +326,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize si = 0u; si < sdfCap; ++si){
-        in SdfShape sdf = tmp.m_sdfShapes[si];
+        const SdfShape sdf = tmp.m_sdfShapes[si];
         if(sdf.dimX > 0u || sdf.dimY > 0u || sdf.dimZ > 0u){
             if(sdf.dimX == 0u || sdf.dimY == 0u || sdf.dimZ == 0u)
                 return false;
@@ -337,7 +337,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize si = 0u; si < setCap; ++si){
-        in SolverSet ss = tmp.m_solverSets[si];
+        const SolverSet ss = tmp.m_solverSets[si];
         for(usize li = 0u; li < ss.sims.size(); ++li){
             if(ss.sims[li].bodyId >= bodyCap)
                 return false;
@@ -353,12 +353,12 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize bi = 0u; bi < bodyCap; ++bi){
-        in Body b = tmp.m_bodies[bi];
+        const Body b = tmp.m_bodies[bi];
         if(!b.alive)
             continue;
         if(b.id != cast<u32>(bi) || b.setIndex >= setCap)
             return false;
-        in SolverSet bSet = tmp.m_solverSets[b.setIndex];
+        const SolverSet bSet = tmp.m_solverSets[b.setIndex];
         if(b.localIndex >= bSet.sims.size() || bSet.sims[b.localIndex].bodyId != cast<u32>(bi))
             return false;
         if(b.setIndex == s_AwakeSetIndex && b.localIndex >= bSet.states.size())
@@ -370,7 +370,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize si = 0u; si < shapeCap; ++si){
-        in Shape s = tmp.m_shapes[si];
+        const Shape s = tmp.m_shapes[si];
         if(!s.alive())
             continue;
         if(s.id != cast<u32>(si) || s.bodyId >= bodyCap || !tmp.m_bodies[s.bodyId].alive)
@@ -383,7 +383,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
 
     const u32 cAliveBit = cast<u32>(ContactFlags::Alive);
     for(usize ci = 0u; ci < contactCap; ++ci){
-        in Contact c = tmp.m_contacts[ci];
+        const Contact c = tmp.m_contacts[ci];
         if((c.flags & cAliveBit) == 0u)
             continue;
         if(c.contactId != cast<u32>(ci))
@@ -405,7 +405,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize ji = 0u; ji < jointCap; ++ji){
-        in Joint j = tmp.m_joints[ji];
+        const Joint j = tmp.m_joints[ji];
         if(!j.alive())
             continue;
         if(j.jointId != cast<u32>(ji) || j.referenceJointA.index == ji || j.referenceJointB.index == ji)
@@ -426,7 +426,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     }
 
     for(usize col = 0u; col < s_GraphColorCount; ++col){
-        in Vector<u32> cIds = tmp.m_graph.colors[col].contactIds;
+        const Vector<u32> cIds = tmp.m_graph.colors[col].contactIds;
         for(usize k = 0u; k < cIds.size(); ++k){
             const u32 cId = cIds[k];
             if(cId >= contactCap || (tmp.m_contacts[cId].flags & cAliveBit) == 0u)
@@ -466,7 +466,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
         if(tmp.m_freeIslandIds[i] >= islandCap)
             return false;
     }
-    for(in auto entry : tmp.m_extraContactManifolds){
+    for(const auto entry : tmp.m_extraContactManifolds){
         if(
             entry.first >= contactCap
             || (tmp.m_contacts[entry.first].flags & cAliveBit) == 0u
@@ -562,7 +562,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_sensorContactIds.clear();
     world.m_sensorSlotByContactId.assign(world.m_contacts.size(), s_NullIndex);
     for(usize i = 0u; i < world.m_contacts.size(); ++i){
-        in Contact c = world.m_contacts[i];
+        const Contact c = world.m_contacts[i];
         if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u){
             world.m_pairContactMap.emplace(c.pairKey, c.contactId);
             if((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
@@ -573,7 +573,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_ignoredBodyPairs.clear();
     if(!tmp.m_ignoredBodyPairs.empty()){
         world.m_ignoredBodyPairs.reserve(tmp.m_ignoredBodyPairs.size());
-        for(in u64 key : tmp.m_ignoredBodyPairs)
+        for(const u64 key : tmp.m_ignoredBodyPairs)
             world.m_ignoredBodyPairs.emplace(key);
     }
 
@@ -581,7 +581,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     if(!tmp.m_extraContactManifolds.empty()){
         world.m_extraContactManifolds.reserve(tmp.m_extraContactManifolds.size());
         const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
-        for(in auto entry : tmp.m_extraContactManifolds){
+        for(const auto entry : tmp.m_extraContactManifolds){
             world.m_extraContactManifolds.emplace(entry.first, entry.second);
             if(cast<usize>(entry.first) < world.m_contacts.size())
                 world.m_contacts[entry.first].flags |= hasExtraBit;
@@ -627,7 +627,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
         mut Vector<u32> dirtyList = world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands;
         dirtyList.clear();
         for(usize i = 0u; i < world.m_islands.size(); ++i){
-            in Island isl = world.m_islands[i];
+            const Island isl = world.m_islands[i];
             if(isl.alive && isl.setIndex == s_AwakeSetIndex && isl.constraintRemoveCount > 0u)
                 dirtyList.push_back(isl.islandId);
         }
@@ -650,8 +650,8 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
 }
 
 b8 VerifySnapshotChecksumAndInitReader(
-    in Span<u8> bytes,
-    in usize minBytes,
+    const Span<u8> bytes,
+    const usize minBytes,
     mut SnapshotByteReader outReader,
     mut usize outPayloadEnd
 ){
@@ -671,7 +671,7 @@ b8 VerifySnapshotChecksumAndInitReader(
 }
 
 b8 VerifyWorldSnapshotChecksumAndProvenance(
-    in Span<u8> bytes,
+    const Span<u8> bytes,
     mut SnapshotByteReader outReader,
     mut usize outPayloadEnd,
     mut u64 outPayloadHash,
@@ -718,7 +718,7 @@ b8 VerifyWorldSnapshotChecksumAndProvenance(
     return true;
 }
 
-b8 RestorePhysicsWorldSnapshot(in Span<u8> bytes, mut PhysicsWorld world){
+b8 RestorePhysicsWorldSnapshot(const Span<u8> bytes, mut PhysicsWorld world){
     if(world.m_inStep)
         return false;
     SnapshotByteReader r;
@@ -751,14 +751,14 @@ b8 RestorePhysicsWorldSnapshot(in Span<u8> bytes, mut PhysicsWorld world){
     return true;
 }
 
-u64 ComputePhysicsWorldStateHash(in PhysicsWorld world){
+u64 ComputePhysicsWorldStateHash(const PhysicsWorld world){
     SnapshotFnv1a64Sink hashSink;
     if(!SerializePhysicsWorldSnapshotPayload(world, hashSink))
         return 0u;
     return hashSink.hash;
 }
 
-void SwapPhysicsWorldGeometryPoolByBit(mut PhysicsWorld a, mut PhysicsWorld b, in u32 poolBit){
+void SwapPhysicsWorldGeometryPoolByBit(mut PhysicsWorld a, mut PhysicsWorld b, const u32 poolBit){
     if(poolBit == 1u){
         a.m_hullShapes.swap(b.m_hullShapes);
         a.m_hullLocalAabbs.swap(b.m_hullLocalAabbs);
@@ -816,7 +816,7 @@ void SwapAllPhysicsWorldGeometryPools(mut PhysicsWorld a, mut PhysicsWorld b){
         SwapPhysicsWorldGeometryPoolByBit(a, b, bit);
 }
 
-void RestoreUnchangedPhysicsWorldGeometryPools(mut PhysicsWorld tmp, mut PhysicsWorld world, in u32 restoredPoolMask){
+void RestoreUnchangedPhysicsWorldGeometryPools(mut PhysicsWorld tmp, mut PhysicsWorld world, const u32 restoredPoolMask){
     for(u32 bit = 1u; bit <= 64u; bit *= 2u){
         if((restoredPoolMask & bit) == 0u)
             SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);

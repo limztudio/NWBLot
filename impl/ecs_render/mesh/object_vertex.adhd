@@ -9,13 +9,13 @@
 
 
 NwbMeshGeneratedVertex NwbMeshTransformObjectVertex(
-    in u32 viewHeapSlot,
-    in VectorSingle position,
-    in VectorSingle normal,
-    in VectorSingle tangent,
-    in f32x2u uv0,
-    in VectorHalf color,
-    in NwbMeshInstanceData instance
+    const u32 viewHeapSlot,
+    const VectorSingle position,
+    const VectorSingle normal,
+    const VectorSingle tangent,
+    const f32x2u uv0,
+    const VectorHalf color,
+    const NwbMeshInstanceData instance
 ){
     if(position.w == 0.0f){
         return NwbMeshBuildGeneratedVertexWithRasterFlags(

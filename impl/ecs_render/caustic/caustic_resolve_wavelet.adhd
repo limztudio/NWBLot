@@ -18,10 +18,10 @@ class NwbCausticWaveletSpatialParameters{
 
 
 NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(
-    in GpuTexture2D<f32x4> geometryTex,
-    in i32x2u texel,
-    in i32 halfWidth,
-    in i32 step
+    const GpuTexture2D<f32x4> geometryTex,
+    const i32x2u texel,
+    const i32 halfWidth,
+    const i32 step
 ){
     NwbCausticWaveletSpatialParameters parameters;
     const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, texel));
@@ -35,13 +35,13 @@ NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(
 }
 
 VectorHalf NwbCausticResolveWaveletFilter(
-    in NwbCausticResolveParams params,
-    in GpuTexture2D<f32x4> inputColorTex,
-    in GpuTexture2D<f32x4> geometryTex,
-    in GpuBuffer<u32> activityInput,
-    in u32x2u pixel,
-    in u32x3u groupThreadID,
-    in u32x3u groupID
+    const NwbCausticResolveParams params,
+    const GpuTexture2D<f32x4> inputColorTex,
+    const GpuTexture2D<f32x4> geometryTex,
+    const GpuBuffer<u32> activityInput,
+    const u32x2u pixel,
+    const u32x3u groupThreadID,
+    const u32x3u groupID
 ){
     const i32 hw = cast<i32>(params.halfWidth);
     const i32 hh = cast<i32>(params.halfHeight);
@@ -178,13 +178,13 @@ VectorHalf NwbCausticResolveWaveletFilter(
 }
 
 void NwbCausticResolveWaveletRun(
-    in NwbCausticResolveParams params,
-    in GpuTexture2D<f32x4> inputColorTex,
-    in GpuTexture2D<f32x4> geometryTex,
-    in GpuBuffer<u32> activityInput,
-    in u32x3u dispatchThreadID,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
+    const NwbCausticResolveParams params,
+    const GpuTexture2D<f32x4> inputColorTex,
+    const GpuTexture2D<f32x4> geometryTex,
+    const GpuBuffer<u32> activityInput,
+    const u32x3u dispatchThreadID,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
     out GpuRWTexture2D<f32x4> resolveOutput,
     mut GpuBuffer<u32> activityOutput
 ){

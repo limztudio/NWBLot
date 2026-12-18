@@ -10,18 +10,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSkinnedAssetBunch(in b8 hasSkinName, in b8 hasSkeletonName, in b8 hasSkinInfluences){
+b8 IsSkinnedAssetBunch(const b8 hasSkinName, const b8 hasSkeletonName, const b8 hasSkinInfluences){
     return hasSkinName && hasSkeletonName && hasSkinInfluences;
 }
 
 String BuildMeshAssetDocumentText(
-    in Span<Vec3> positions,
-    in Span<Vec3> normals,
-    in Span<Vec4> tangents,
-    in Span<Vec2> uv0,
-    in Span<Vec4> colors,
-    in Span<SourceVertexRef> vertexRefs,
-    in Span<u32> indices
+    const Span<Vec3> positions,
+    const Span<Vec3> normals,
+    const Span<Vec4> tangents,
+    const Span<Vec2> uv0,
+    const Span<Vec4> colors,
+    const Span<SourceVertexRef> vertexRefs,
+    const Span<u32> indices
 ){
     String out;
     out.reserve(512u + vertexRefs.size() * 48u + indices.size() * 8u);
@@ -31,10 +31,10 @@ String BuildMeshAssetDocumentText(
 }
 
 String BuildModelAssetDocumentText(
-    in StringView meshName,
-    in b8 hasSkeletonAndSkin,
-    in StringView skinName,
-    in StringView skeletonName
+    const StringView meshName,
+    const b8 hasSkeletonAndSkin,
+    const StringView skinName,
+    const StringView skeletonName
 ){
     String out;
     out.reserve(256u);
@@ -53,7 +53,7 @@ String BuildModelAssetDocumentText(
     return out;
 }
 
-void AppendAssetBunchModelAndFooterText(in b8 skinnedBunch, mut String out){
+void AppendAssetBunchModelAndFooterText(const b8 skinnedBunch, mut String out){
     out.append(s_AssetSectionSeparatorText);
     out.append("model model;\n\n");
     if(skinnedBunch){

@@ -79,7 +79,7 @@ class RadioGroupChoices{
 }
 
 class RadioGroupSnapshot{
-    public b8 operator==(in RadioGroupSnapshot rhs)const{
+    public b8 operator==(const RadioGroupSnapshot rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration
             && this.inputGeneration == rhs.inputGeneration
             && this.revision == rhs.revision
@@ -89,7 +89,7 @@ class RadioGroupSnapshot{
             && this.sourceRevision == rhs.sourceRevision;
     }
 
-    public b8 operator!=(in RadioGroupSnapshot rhs)const{
+    public b8 operator!=(const RadioGroupSnapshot rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration
             || this.inputGeneration != rhs.inputGeneration
             || this.revision != rhs.revision
@@ -146,7 +146,7 @@ class RadioGroupPlacement{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidRadioGroupChoices(in RadioGroupChoices choices){
+b8 IsValidRadioGroupChoices(const RadioGroupChoices choices){
     if(choices.sourceGeneration == 0u || choices.sourceRevision == 0u || choices.rows.size() != cast<usize>(choices.count)){
         return false;
     }
@@ -173,7 +173,7 @@ b8 IsValidRadioGroupChoices(in RadioGroupChoices choices){
     return true;
 }
 
-Expected<u32> TryFindRadioGroupChoice(in RadioGroupChoices choices, in u64 key){
+Expected<u32> TryFindRadioGroupChoice(const RadioGroupChoices choices, const u64 key){
     if(key == 0u || choices.rows.size() != cast<usize>(choices.count)){
         return MakeUnexpected(Failure());
     }
@@ -185,7 +185,7 @@ Expected<u32> TryFindRadioGroupChoice(in RadioGroupChoices choices, in u64 key){
     return MakeUnexpected(Failure());
 }
 
-u64 FindEnabledRadioGroupChoice(in RadioGroupChoices choices, in u32 start, in b8 reverse){
+u64 FindEnabledRadioGroupChoice(const RadioGroupChoices choices, const u32 start, const b8 reverse){
     if(choices.count == 0u || choices.rows.size() != cast<usize>(choices.count) || start >= choices.count){
         return 0u;
     }
@@ -214,7 +214,7 @@ u64 FindEnabledRadioGroupChoice(in RadioGroupChoices choices, in u32 start, in b
     return 0u;
 }
 
-b8 IsValidRadioGroupOptions(in RadioGroupOptions options){
+b8 IsValidRadioGroupOptions(const RadioGroupOptions options){
     return options.enabled
         && IsValidLayoutSize(options.width)
         && options.orientation < RadioGroupOrientation::kCount
@@ -222,11 +222,11 @@ b8 IsValidRadioGroupOptions(in RadioGroupOptions options){
 }
 
 u64 ResolveRadioGroupNavigationTarget(
-    in RadioGroupChoices choices,
-    in u64 cursor,
-    in ControlActionKind kind,
-    in RadioGroupOrientation orientation,
-    in u32 columns
+    const RadioGroupChoices choices,
+    const u64 cursor,
+    const ControlActionKind kind,
+    const RadioGroupOrientation orientation,
+    const u32 columns
 ){
     if(choices.count == 0u || choices.rows.size() != cast<usize>(choices.count)){
         return 0u;

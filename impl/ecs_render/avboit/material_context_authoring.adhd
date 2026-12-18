@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshMaterialContext NwbAvboitMaterialContext(in NwbAvboitDrawPushConstants push){
+NwbMeshMaterialContext NwbAvboitMaterialContext(const NwbAvboitDrawPushConstants push){
     NwbMeshMaterialContext context;
     context.materialConstantByteOffset = push.mesh.dispatch[s_ShaderMeshPushDispatchMaterialConstantByteOffset];
     context.meshInstanceIndex = push.mesh.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
@@ -22,7 +22,7 @@ NwbMeshMaterialContext NwbAvboitMaterialContext(in NwbAvboitDrawPushConstants pu
     return context;
 }
 
-NwbMeshSurfaceInputs NwbAvboitSurfaceInputs(in NwbMeshPixelInput pixelInput, in NwbMeshMaterialContext materialContext){
+NwbMeshSurfaceInputs NwbAvboitSurfaceInputs(const NwbMeshPixelInput pixelInput, const NwbMeshMaterialContext materialContext){
     return NwbBuildMeshSurfaceInputs(pixelInput, materialContext);
 }
 

@@ -45,7 +45,7 @@ namespace AccessSpecifier{
 namespace ParamPassingMode{
     enum Enum : u8{
         None,
-        In,
+        Const,
         Mut,
         Out,
     };

@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanPrepareGpuPresentationFrame(in b8 acquiredValid, in b8 hasSharedResources, in u32 width, in u32 height){
+b8 CanPrepareGpuPresentationFrame(const b8 acquiredValid, const b8 hasSharedResources, const u32 width, const u32 height){
     return acquiredValid && hasSharedResources && width != 0u && height != 0u;
 }
 
-u32 ResolveGpuPresentationMode(in b8 hdr10Active, in u32 hdr10Mode, in u32 sdrMode){
+u32 ResolveGpuPresentationMode(const b8 hdr10Active, const u32 hdr10Mode, const u32 sdrMode){
     if(hdr10Active)
         return hdr10Mode;
     return sdrMode;
@@ -23,9 +23,9 @@ u32 ResolveGpuPresentationMode(in b8 hdr10Active, in u32 hdr10Mode, in u32 sdrMo
 
 
 b8 EnsureGpuIndexBuffer(
-    in usize requiredCount,
-    in usize initialCapacity,
-    in Name debugName,
+    const usize requiredCount,
+    const usize initialCapacity,
+    const Name debugName,
     mut Device device,
     mut BufferHandle inOutBuffer,
     mut usize inOutCapacity
@@ -51,10 +51,10 @@ b8 EnsureGpuIndexBuffer(
 
 
 b8 EnsureTypedUiBuffer<T>(
-    in SharedPool versions,
-    in usize requiredCount,
-    in usize initialCapacity,
-    in Name debugName,
+    const SharedPool versions,
+    const usize requiredCount,
+    const usize initialCapacity,
+    const Name debugName,
     mut Device device,
     mut GraphicsRuntime graphics,
     mut GpuVersion<GpuTypedBufferVersion<T>> target
@@ -89,7 +89,7 @@ b8 EnsureTypedUiBuffer<T>(
     return true;
 }
 
-b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snapshot){
+b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, const DrawSnapshot snapshot){
     const usize vertexCount = snapshot.vertices().size();
     const usize indexCount = snapshot.indices().size();
     mut Device device = this.m_graphics.getDevice();
@@ -111,15 +111,15 @@ b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snaps
 }
 
 
-b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
+b8 GpuRendererState::prepare(const AcquiredPresentationFrame acquired){
     this.m_readyToDeclare = false;
     if(!this.m_pending.valid())
         return true;
     if(!CanPrepareGpuPresentationFrame(acquired.valid(), this.m_resources.valid(), this.m_width, this.m_height))
         return false;
     this.m_resources.deref().m_pipelineCache.beginFrame();
-    in FramebufferDesc attachments = acquired.framebuffer.deref().getDescription();
-    in TextureDesc backBuffer = acquired.backBuffer.texture.deref().getDescription();
+    const FramebufferDesc attachments = acquired.framebuffer.deref().getDescription();
+    const TextureDesc backBuffer = acquired.backBuffer.texture.deref().getDescription();
     if(!IsValidGpuPresentationAttachments(
         attachments.colorAttachments.size(),
         attachments.colorAttachments.size() == 1u && attachments.colorAttachments[0u].hasTexture(acquired.backBuffer.texture.deref()),
@@ -131,7 +131,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         backBuffer.sampleCount
     ))
         return false;
-    in FramebufferInfo outputInfo = acquired.framebuffer.deref().getFramebufferInfo();
+    const FramebufferInfo outputInfo = acquired.framebuffer.deref().getFramebufferInfo();
     const Optional<GraphicsPipelineHandle> outputPipeline = this.m_resources.deref().findOutputPipeline(outputInfo);
     if(!outputPipeline.has_value() || outputPipeline.value().deref().getFramebufferInfo() != outputInfo)
         return false;
@@ -162,7 +162,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         if(!imageResources.prepareGlyphPages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_glyphPages) || !imageResources.prepareSdfPages(this.m_pending.deref().m_snapshot,
             this.m_pending.deref().m_sdfPages) || !imageResources.prepareTextureImages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_textureImages) || !this.prepareBuffers(slot, this.m_pending.deref().m_snapshot))
             return false;
-        in Vector<PaintEffectLayer> effectLayers = this.m_pending.deref().m_snapshot.effectLayers();
+        const Vector<PaintEffectLayer> effectLayers = this.m_pending.deref().m_snapshot.effectLayers();
         if(!effectLayers.empty()){
             if(!slot.scratchA.valid()){
                 const auto scratchAResult = CreateGpuTargetNamed(this.m_versions, this.m_width, this.m_height, s_GpuScratchATextureName, this.m_graphics);

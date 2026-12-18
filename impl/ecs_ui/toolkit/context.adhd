@@ -75,7 +75,7 @@ class Context : NoCopy{
         this.m_windowPressScratch.reserve(s_InputMaxWindowPresses);
         this.m_windowPromotions.reserve(s_InputMaxWindowPresses);
     }
-    public b8 beginFrame(in u64 generation){
+    public b8 beginFrame(const u64 generation){
         if(!TryBeginContextFrame(
             generation,
             this.m_input.focusLossGeneration(),
@@ -114,11 +114,11 @@ class Context : NoCopy{
             ++this.m_nextWindowZOrder;
         return allocated;
     }
-    public void observeWindowZOrder(in u32 zOrder){
+    public void observeWindowZOrder(const u32 zOrder){
         if(zOrder >= this.m_nextWindowZOrder && zOrder < u32.max)
             this.m_nextWindowZOrder = zOrder + 1u;
     }
-    public u32 takeWindowPromotion(in WidgetState window){
+    public u32 takeWindowPromotion(const WidgetState window){
         for(usize index = 0u; index < this.m_windowPromotions.size(); ++index){
             if(this.m_windowPromotions[index].windowId == window.id && this.m_windowPromotions[index].declarationGeneration == window.declarationGeneration){
                 const u32 promoted = this.m_windowPromotions[index].zOrder;
@@ -128,7 +128,7 @@ class Context : NoCopy{
         }
         return 0u;
     }
-    public b8 beginWindowLayer(in WidgetState window, in u32 zOrder){
+    public b8 beginWindowLayer(const WidgetState window, const u32 zOrder){
         if(this.m_failed || !this.currentDeclaration(window) || zOrder == 0u || this.m_windowZOrder != 0u || this.m_popupDepth != 0u)
             return false;
         this.observeWindowZOrder(zOrder);
@@ -142,7 +142,7 @@ class Context : NoCopy{
         this.m_activeWindowId = WidgetId();
         this.m_activeWindowDeclarationGeneration = 0u;
     }
-    public b8 beginRoot(in WidgetRoot root){
+    public b8 beginRoot(const WidgetRoot root){
         if(!TryBeginContextRoot(this.m_failed, this.m_frameGeneration, this.m_rootActive, root, this.m_root, this.m_rootActive, this.m_scopes)){
             this.fail();
             return false;
@@ -161,7 +161,7 @@ class Context : NoCopy{
         }
         return true;
     }
-    public b8 pushScrollOwner(in WidgetState owner){
+    public b8 pushScrollOwner(const WidgetState owner){
         if(this.m_failed || !this.currentDeclaration(owner) || this.m_scrollOwnerDepth >= s_ContextMaxScopeDepth)
             return false;
         ContextScrollOwnerEntry entry;
@@ -181,7 +181,7 @@ class Context : NoCopy{
     public void clearScrollOwners(){
         this.m_scrollOwnerDepth = 0u;
     }
-    public void setFrameCursor(in PointerCursor cursor){
+    public void setFrameCursor(const PointerCursor cursor){
         if(cursor <= PointerCursor::Hidden)
             this.m_frameCursor = cursor;
     }
@@ -191,20 +191,20 @@ class Context : NoCopy{
             return this.m_frameCursor;
         return this.m_input.resolvedCursor();
     }
-    public void setNextTargetCursor(in PointerCursor cursor){
+    public void setNextTargetCursor(const PointerCursor cursor){
         if(cursor <= PointerCursor::Hidden){
             this.m_nextTargetCursor = cursor;
             this.m_hasNextTargetCursor = true;
         }
     }
-    public void setNextFocusNeighbors(in WidgetId up, in WidgetId down, in WidgetId left, in WidgetId right){
+    public void setNextFocusNeighbors(const WidgetId up, const WidgetId down, const WidgetId left, const WidgetId right){
         this.m_nextFocusUp = up;
         this.m_nextFocusDown = down;
         this.m_nextFocusLeft = left;
         this.m_nextFocusRight = right;
         this.m_hasNextFocusNeighbors = true;
     }
-    public void setNextTargetFocusGroup(in u32 groupId, in b8 trapDirectional){
+    public void setNextTargetFocusGroup(const u32 groupId, const b8 trapDirectional){
         this.m_nextTargetFocusGroup = groupId;
         this.m_nextTargetTrapDirectional = trapDirectional;
         this.m_hasNextTargetFocusGroup = true;
@@ -221,7 +221,7 @@ class Context : NoCopy{
         this.m_nextTargetTrapDirectional = false;
         this.m_hasNextTargetFocusGroup = false;
     }
-    public b8 pushAccessibleParent(in WidgetId id){
+    public b8 pushAccessibleParent(const WidgetId id){
         if(this.m_failed || !this.m_rootActive || !id.valid() || this.m_accessibleParents.size() >= s_ContextMaxScopeDepth)
             return false;
         this.m_accessibleParents.push_back(id);
@@ -238,13 +238,13 @@ class Context : NoCopy{
             return WidgetId();
         return this.m_accessibleParents.back();
     }
-    public void setNextAccessibleOverride(in AccessibleOverride value){
+    public void setNextAccessibleOverride(const AccessibleOverride value){
         this.m_nextAccessibleOverride = value;
     }
     public void clearNextAccessibleOverride(){
         this.m_nextAccessibleOverride.reset();
     }
-    public b8 addAccessibleNode(in AccessibleNodeDesc desc){
+    public b8 addAccessibleNode(const AccessibleNodeDesc desc){
         AccessibleNodeDesc resolved = desc;
         if(!resolved.parentId.valid())
             resolved.parentId = this.currentAccessibleParent();
@@ -262,18 +262,18 @@ class Context : NoCopy{
         this.m_nextAccessibleOverride.reset();
         return added;
     }
-    public b8 announce(in StringView text, in AccessibilityLiveMode liveMode){
+    public b8 announce(const StringView text, const AccessibilityLiveMode liveMode){
         if(this.m_failed || !this.m_rootActive)
             return false;
         return this.m_accessibility.announce(text, liveMode);
     }
-    public b8 applyAccessibleAction(in AccessibilityActionEvent action){
+    public b8 applyAccessibleAction(const AccessibilityActionEvent action){
         if(action.targetId == 0u)
             return false;
         WidgetId id;
         id.value = action.targetId;
-        const Optional<in AccessibilityNodeData> a11yNode = this.m_accessibility.findNode(id);
-        const Optional<in HitTarget> hitTarget = this.m_input.findTarget(id);
+        const Optional<const AccessibilityNodeData> a11yNode = this.m_accessibility.findNode(id);
+        const Optional<const HitTarget> hitTarget = this.m_input.findTarget(id);
         if(!a11yNode.has_value() && !hitTarget.has_value())
             return false;
         if(a11yNode.has_value() && (a11yNode.value().stateBits & s_AccessibilityStateEnabled) == 0u)
@@ -366,7 +366,7 @@ class Context : NoCopy{
         }
         return handled;
     }
-    public b8 takeAccessibleNumericValue(in WidgetState state, mut f64 outValue){
+    public b8 takeAccessibleNumericValue(const WidgetState state, mut f64 outValue){
         if(this.m_failed || !this.currentDeclaration(state))
             return false;
         for(usize index = 0u; index < this.m_accessibleNumericRequests.size(); ++index){
@@ -378,7 +378,7 @@ class Context : NoCopy{
         }
         return false;
     }
-    public b8 pushScope(in StringView stableKey){
+    public b8 pushScope(const StringView stableKey){
         if(!TryPushContextScope(this.m_failed, this.m_rootActive, stableKey, this.m_scopes)){
             this.fail();
             return false;
@@ -392,7 +392,7 @@ class Context : NoCopy{
         }
         return true;
     }
-    public Expected<mut WidgetState> declare(in StringView stableKey, in WidgetKind kind){
+    public Expected<mut WidgetState> declare(const StringView stableKey, const WidgetKind kind){
         if(this.m_failed || !this.m_rootActive)
             return MakeUnexpected(Failure());
         const Expected<WidgetId> id = TryMakeWidgetId(this.m_scopes.back(), stableKey);
@@ -402,7 +402,7 @@ class Context : NoCopy{
         }
         return this.declareId(id.value(), kind);
     }
-    public Expected<mut WidgetState> declarePart(in WidgetState owner, in StringView stableKey, in WidgetKind kind){
+    public Expected<mut WidgetState> declarePart(const WidgetState owner, const StringView stableKey, const WidgetKind kind){
         if(this.m_failed || !this.currentDeclaration(owner)){
             this.fail();
             return MakeUnexpected(Failure());
@@ -414,18 +414,18 @@ class Context : NoCopy{
         }
         return this.declareId(id.value(), kind);
     }
-    public b8 claimState(in WidgetState owner, in u64 instanceGeneration){
+    public b8 claimState(const WidgetState owner, const u64 instanceGeneration){
         if(this.m_failed || !this.currentDeclaration(owner) || !TryClaimContextState(owner.kind, instanceGeneration, this.m_smallStateClaims, this.m_stateClaims, this.m_stateClaimCount)){
             this.fail();
             return false;
         }
         return true;
     }
-    public b8 addTarget(in WidgetState state, in HitTarget target){
+    public b8 addTarget(const WidgetState state, const HitTarget target){
         WidgetId scrollOwnerId;
         u64 scrollOwnerGen = 0u;
         if(this.m_scrollOwnerDepth > 0u){
-            in ContextScrollOwnerEntry top = this.m_scrollOwners[this.m_scrollOwnerDepth - 1u];
+            const ContextScrollOwnerEntry top = this.m_scrollOwners[this.m_scrollOwnerDepth - 1u];
             if(top.popup == this.m_currentPopup){
                 scrollOwnerId = top.id;
                 scrollOwnerGen = top.declarationGeneration;
@@ -463,11 +463,11 @@ class Context : NoCopy{
         }
         return true;
     }
-    public b8 addPartTarget(in WidgetState owner, in WidgetId part, in HitTarget target){
+    public b8 addPartTarget(const WidgetState owner, const WidgetId part, const HitTarget target){
         WidgetId scrollOwnerId;
         u64 scrollOwnerGen = 0u;
         if(this.m_scrollOwnerDepth > 0u){
-            in ContextScrollOwnerEntry top = this.m_scrollOwners[this.m_scrollOwnerDepth - 1u];
+            const ContextScrollOwnerEntry top = this.m_scrollOwners[this.m_scrollOwnerDepth - 1u];
             if(top.popup == this.m_currentPopup){
                 scrollOwnerId = top.id;
                 scrollOwnerGen = top.declarationGeneration;
@@ -486,7 +486,7 @@ class Context : NoCopy{
         }
         return true;
     }
-    public b8 takeActivation(in WidgetState state, in b8 enabled){
+    public b8 takeActivation(const WidgetState state, const b8 enabled){
         if(this.m_failed || !this.currentDeclaration(state))
             return false;
         if(!enabled){
@@ -495,12 +495,12 @@ class Context : NoCopy{
         }
         if(!this.m_input.hasActions())
             return false;
-        const Optional<in HitTarget> target = this.m_input.findTarget(state.id);
+        const Optional<const HitTarget> target = this.m_input.findTarget(state.id);
         if(target.has_value() && !MatchesContextTargetPopup(target.value(), this.m_currentPopup))
             return false;
         return !this.m_failed && this.m_input.consumeActivation(state.id);
     }
-    public Expected<PointerGesture> takePointerGesture(in WidgetState state, in b8 enabled){
+    public Expected<PointerGesture> takePointerGesture(const WidgetState state, const b8 enabled){
         if(this.m_failed || !this.currentDeclaration(state))
             return MakeUnexpected(Failure());
         if(!enabled){
@@ -509,12 +509,12 @@ class Context : NoCopy{
         }
         if(!this.m_input.hasPointerGestures())
             return MakeUnexpected(Failure());
-        const Optional<in HitTarget> target = this.m_input.findTarget(state.id);
+        const Optional<const HitTarget> target = this.m_input.findTarget(state.id);
         if(target.has_value() && !MatchesContextTargetPopup(target.value(), this.m_currentPopup))
             return MakeUnexpected(Failure());
         return this.m_input.consumePointerGesture(state.id, state.declarationGeneration);
     }
-    public Expected<ControlAction> takeControlAction(in WidgetState state, in b8 enabled, in ControlToken token){
+    public Expected<ControlAction> takeControlAction(const WidgetState state, const b8 enabled, const ControlToken token){
         if(this.m_failed || !this.currentDeclaration(state))
             return MakeUnexpected(Failure());
         if(!enabled){
@@ -523,12 +523,12 @@ class Context : NoCopy{
         }
         if(!this.m_input.hasControlActions())
             return MakeUnexpected(Failure());
-        const Optional<in HitTarget> target = this.m_input.findTarget(state.id);
+        const Optional<const HitTarget> target = this.m_input.findTarget(state.id);
         if(target.has_value() && !MatchesContextTargetPopup(target.value(), this.m_currentPopup))
             return MakeUnexpected(Failure());
         return this.m_input.consumeControlAction(state.id, state.declarationGeneration, token);
     }
-    public Expected<PointerGesture> takePartPointerGesture(in WidgetState owner, in WidgetId part, in b8 enabled){
+    public Expected<PointerGesture> takePartPointerGesture(const WidgetState owner, const WidgetId part, const b8 enabled){
         if(this.m_failed || !this.currentDeclaration(owner))
             return MakeUnexpected(Failure());
         if(!enabled){
@@ -537,12 +537,12 @@ class Context : NoCopy{
         }
         if(!this.m_input.hasPointerGestures())
             return MakeUnexpected(Failure());
-        const Optional<in HitTarget> target = this.m_input.findTarget(part);
+        const Optional<const HitTarget> target = this.m_input.findTarget(part);
         if(target.has_value() && !MatchesContextPartTargetOwner(target.value(), this.m_currentPopup, owner.id))
             return MakeUnexpected(Failure());
         return this.m_input.consumePointerGesture(part, owner.declarationGeneration);
     }
-    public b8 registerPopupScope(in WidgetState state, in PopupScope scope){
+    public b8 registerPopupScope(const WidgetState state, const PopupScope scope){
         if(this.m_failed || !this.currentDeclaration(state)){
             this.fail();
             return false;
@@ -555,7 +555,7 @@ class Context : NoCopy{
         this.m_input.fencePopup(fenceToken.value());
         return true;
     }
-    public b8 activatePopupScope(in PopupToken token){
+    public b8 activatePopupScope(const PopupToken token){
         if(this.m_failed || !this.m_rootActive){
             this.fail();
             return false;
@@ -569,15 +569,15 @@ class Context : NoCopy{
         this.m_popupLayer = layer.value();
         return true;
     }
-    public b8 updatePopupScope(in PopupToken token, in PopupScope scope){
+    public b8 updatePopupScope(const PopupToken token, const PopupScope scope){
         if(this.m_failed || !this.m_rootActive || !TryUpdateContextPopupScope(token, this.m_root, scope, this.m_popups)){
             this.fail();
             return false;
         }
         return true;
     }
-    public b8 beginPopupScope(in WidgetState state, in PopupScope scope){ return this.registerPopupScope(state, scope) && this.activatePopupScope(scope.token); }
-    public b8 endPopupScope(in b8 visible){
+    public b8 beginPopupScope(const WidgetState state, const PopupScope scope){ return this.registerPopupScope(state, scope) && this.activatePopupScope(scope.token); }
+    public b8 endPopupScope(const b8 visible){
         const Expected<PopupEndResult> ended = TryEndContextPopupScope(this.m_popups, this.m_popupStack, this.m_popupDepth, this.m_currentPopup);
         if(!ended.has_value()){
             this.fail();
@@ -588,7 +588,7 @@ class Context : NoCopy{
             this.discardPopupScope(ended.value().ended);
         return !this.m_failed;
     }
-    public void discardPopupScope(in PopupToken token){
+    public void discardPopupScope(const PopupToken token){
         const Expected<b8> removedAny = DiscardContextPopupScope(token, this.m_popupStack, this.m_popupDepth, this.m_targets, this.m_targetRoots, this.m_popups);
         if(!removedAny.has_value()){
             this.fail();
@@ -597,7 +597,7 @@ class Context : NoCopy{
         if(removedAny.value())
             this.m_input.closePopup(token);
     }
-    public b8 hasPopupScope(in PopupToken token)const{ return this.popupLayer(token) != 0u; }
+    public b8 hasPopupScope(const PopupToken token)const{ return this.popupLayer(token) != 0u; }
     public WidgetId scopeId()const{
         if(this.m_scopes.empty())
             return WidgetId();
@@ -605,7 +605,7 @@ class Context : NoCopy{
     }
     public PopupToken popupToken()const{ return this.m_currentPopup; }
     public u32 popupLayer()const{ return this.m_popupLayer; }
-    public u32 popupLayer(in PopupToken token)const{ return ResolveContextPopupLayer(this.m_popups, token); }
+    public u32 popupLayer(const PopupToken token)const{ return ResolveContextPopupLayer(this.m_popups, token); }
     public PopupToken topPopupToken()const{
         if(this.m_popups.empty())
             return PopupToken();
@@ -621,7 +621,7 @@ class Context : NoCopy{
         this.m_frameGeneration = 0u;
         return true;
     }
-    public b8 commitFrame(in u64 generation){
+    public b8 commitFrame(const u64 generation){
         if(!CanCommitContextFrameGeneration(generation, this.m_readyGeneration))
             return false;
         if(!this.m_popups.empty() || !this.m_commitPopups.empty())
@@ -677,7 +677,7 @@ class Context : NoCopy{
             this.m_readyGeneration
         );
     }
-    public void retainRoots(in Span<WidgetRoot> roots){
+    public void retainRoots(const Span<WidgetRoot> roots){
         if(this.m_states.entries().empty() && this.m_targets.empty() && this.m_popups.empty())
             return;
         PrepareRetainedContextRoots(roots, this.m_retainedRoots, this.m_retainedRootCapacity);
@@ -695,11 +695,11 @@ class Context : NoCopy{
     public b8 ready()const{ return this.m_readyGeneration != 0u; }
     public u64 readyGeneration()const{ return this.m_readyGeneration; }
     public mut InputRouter input(){ return this.m_input; }
-    public in InputRouter input()const{ return this.m_input; }
-    public in AccessibleTree accessibility()const{ return this.m_accessibility; }
+    public const InputRouter input()const{ return this.m_input; }
+    public const AccessibleTree accessibility()const{ return this.m_accessibility; }
     public mut AccessibleTree accessibility(){ return this.m_accessibility; }
-    public in WidgetStateStore states()const{ return this.m_states; }
-    private Expected<mut WidgetState> declareId(in WidgetId id, in WidgetKind kind){
+    public const WidgetStateStore states()const{ return this.m_states; }
+    private Expected<mut WidgetState> declareId(const WidgetId id, const WidgetKind kind){
         if(!CanDeclareNextContextWidget(this.m_declarationCount)){
             this.fail();
             return MakeUnexpected(Failure());
@@ -715,10 +715,10 @@ class Context : NoCopy{
         }
         return state;
     }
-    private b8 currentDeclaration(in WidgetState state)const{
+    private b8 currentDeclaration(const WidgetState state)const{
         if(this.m_lastDeclaredState.id.valid() && state.id == this.m_lastDeclaredState.id)
             return WidgetStateIndexPolicy().matchesDeclaration(this.m_rootActive, this.m_root, this.m_frameGeneration, state, this.m_lastDeclaredState);
-        const Optional<in WidgetState> current = this.m_states.find(state.id);
+        const Optional<const WidgetState> current = this.m_states.find(state.id);
         return current.has_value() && WidgetStateIndexPolicy().matchesDeclaration(this.m_rootActive, this.m_root, this.m_frameGeneration, state, current.value());
     }
     private void collectWindowPromotions(){
@@ -728,7 +728,7 @@ class Context : NoCopy{
             return;
         if(this.m_windowPressScratch.size() > 1u)
             SortSequence<WindowPressRecord>(this.m_windowPressScratch, LessWindowPressSequence);
-        for(in WindowPressRecord press : this.m_windowPressScratch){
+        for(const WindowPressRecord press : this.m_windowPressScratch){
             WindowPromotionRecord promotion;
             promotion.windowId = press.windowId;
             promotion.declarationGeneration = press.declarationGeneration;
@@ -756,19 +756,19 @@ class Context : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MatchesContextTargetPopup(in HitTarget target, in PopupToken currentPopup){
+b8 MatchesContextTargetPopup(const HitTarget target, const PopupToken currentPopup){
     return target.popup == currentPopup;
 }
 
-b8 MatchesContextPartTargetOwner(in HitTarget target, in PopupToken currentPopup, in WidgetId ownerId){
+b8 MatchesContextPartTargetOwner(const HitTarget target, const PopupToken currentPopup, const WidgetId ownerId){
     return target.popup == currentPopup && target.owner == ownerId;
 }
 
-b8 CanCommitContextFrameGeneration(in u64 generation, in u64 readyGeneration){
+b8 CanCommitContextFrameGeneration(const u64 generation, const u64 readyGeneration){
     return generation != 0u && generation == readyGeneration;
 }
 
-b8 CanDeclareNextContextWidget(in usize declarationCount){
+b8 CanDeclareNextContextWidget(const usize declarationCount){
     return declarationCount < s_WidgetMaxStates;
 }
 

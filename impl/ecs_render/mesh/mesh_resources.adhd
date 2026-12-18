@@ -13,16 +13,16 @@
 
 const StringView s_MeshEmulationVertexBufferSuffix = ":emulation_vb";
 
-u64 RequiredRuntimeMeshletBoundsByteSize(in u32 meshletCount, in u64 boundsByteStride){
+u64 RequiredRuntimeMeshletBoundsByteSize(const u32 meshletCount, const u64 boundsByteStride){
     return cast<u64>(meshletCount) * boundsByteStride;
 }
 
-b8 HasCompleteMeshStructuredBoundsBuffer(in b8 heapInitialized, in u64 bufferByteSize, in u64 requiredBytes, in u32 structStride){
+b8 HasCompleteMeshStructuredBoundsBuffer(const b8 heapInitialized, const u64 bufferByteSize, const u64 requiredBytes, const u32 structStride){
     return heapInitialized && requiredBytes != 0u && bufferByteSize >= requiredBytes && structStride == s_RuntimeMeshBoundsByteSize;
 }
 
-b8 GeometryHeapHandlesEmpty(in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
-    for(in GpuDescriptorHandle handle : geometryHeapHandles){
+b8 GeometryHeapHandlesEmpty(const Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
+    for(const GpuDescriptorHandle handle : geometryHeapHandles){
         if(handle.valid())
             return false;
     }
@@ -37,7 +37,7 @@ b8 RendererMeshSystem::prepareComputeEmulationResources(mut MeshResources mesh){
     return MeshEmulationResources().prepare(this.m_graphics, mesh);
 }
 
-b8 RendererMeshSystem::prepareMeshFrameBindings(in MaterialPassBufferSnapshot materialBuffers){
+b8 RendererMeshSystem::prepareMeshFrameBindings(const MaterialPassBufferSnapshot materialBuffers){
     return this.m_meshState.m_frameBindings.prepare(this.m_graphics, materialBuffers, this.m_meshState.m_meshViewBuffer);
 }
 
@@ -45,12 +45,12 @@ MeshFrameBindingSnapshot RendererMeshSystem::meshFrameBindingSnapshot()const{
     return this.m_meshState.m_frameBindings.snapshot(this.m_meshState.m_meshViewBuffer);
 }
 
-void RendererMeshSystem::populateMeshGeometryHeapSlots(in MeshResources mesh, mut NwbMeshInstanceData outInstance)const{
+void RendererMeshSystem::populateMeshGeometryHeapSlots(const MeshResources mesh, mut NwbMeshInstanceData outInstance)const{
     assert(GeometryHeapHandlesReady(mesh.geometryHeapHandles));
     for(u32 slotIndex = 0u; slotIndex < s_ShaderMeshInstanceGeometrySlotCount; ++slotIndex)
         outInstance.geometryHeapSlots[slotIndex] = 0u;
-    in MeshResources source = mesh;
-    ForEachMeshSourceBindingSlot(lambda[in source, mut outInstance](in u32 bindingSlot, in b8 rawView) -> void{
+    const borrow MeshResources source = mesh;
+    ForEachMeshSourceBindingSlot(lambda[const source, mut outInstance](const u32 bindingSlot, const b8 rawView) -> void{
         outInstance.geometryHeapSlots[bindingSlot] = source.geometryHeapHandles[bindingSlot].slot();
     });
 }
@@ -58,7 +58,7 @@ void RendererMeshSystem::populateMeshGeometryHeapSlots(in MeshResources mesh, mu
 void RendererMeshSystem::releaseMeshGeometryHeapHandles(mut MeshResources mesh){
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     const b8 initialized = heap.isInitialized();
-    const auto retire = lambda[mut heap, in initialized](mut GpuDescriptorHandle handle) -> void{
+    const auto retire = lambda[mut heap, const initialized](mut GpuDescriptorHandle handle) -> void{
         if(initialized && handle.valid())
             heap.free(handle);
         handle = GpuDescriptorHandleInvalid();
@@ -87,7 +87,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
     if(mesh.runtimeLocalBoundsBuffer.valid() && !mesh.runtimeLocalBoundsHeapHandle.valid()){
         mut Device device = this.m_graphics.getDevice();
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-        in BufferDesc desc = mesh.runtimeLocalBoundsBuffer.deref().getCreationDescription();
+        const BufferDesc desc = mesh.runtimeLocalBoundsBuffer.deref().getCreationDescription();
         if(!HasCompleteMeshStructuredBoundsBuffer(heap.isInitialized(), desc.byteSize, s_RuntimeMeshBoundsByteSize, desc.structStride)){
             this.releaseMeshGeometryHeapHandles(mesh);
             error("RendererSystem: runtime local bounds require a complete structured GPU buffer");
@@ -104,7 +104,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
 
     if(mesh.runtimeMesh && mesh.runtimeGeometryContentRevision != 0u && mesh.runtimeMeshletLocalBoundsBuffer.valid() && !mesh.runtimeMeshletLocalBoundsHeapHandle.valid()){
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-        in BufferDesc desc = mesh.runtimeMeshletLocalBoundsBuffer.deref().getCreationDescription();
+        const BufferDesc desc = mesh.runtimeMeshletLocalBoundsBuffer.deref().getCreationDescription();
         const u64 requiredBytes = RequiredRuntimeMeshletBoundsByteSize(mesh.meshletCount, s_RuntimeMeshBoundsByteSize);
         b8 registered = false;
         if(HasCompleteMeshStructuredBoundsBuffer(heap.isInitialized(), desc.byteSize, requiredBytes, desc.structStride)){
@@ -122,7 +122,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
     return true;
 }
 
-b8 RendererMeshSystem::meshRenderBindingsReady(in MeshResources mesh)const{
+b8 RendererMeshSystem::meshRenderBindingsReady(const MeshResources mesh)const{
     if(!mesh.valid() || !GeometryHeapHandlesReady(mesh.geometryHeapHandles))
         return false;
 
@@ -148,11 +148,11 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
     Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> acquired;
     GpuDescriptorRetirementGuard retireAcquired(heap, acquired);
     b8 registered = true;
-    in MeshResources source = mesh;
-    ForEachMeshSourceBindingSlot(lambda[in source, mut heap, mut acquired, mut registered](in u32 bindingSlot, in b8 rawView) -> void{
+    const borrow MeshResources source = mesh;
+    ForEachMeshSourceBindingSlot(lambda[const source, mut heap, mut acquired, mut registered](const u32 bindingSlot, const b8 rawView) -> void{
         if(!registered)
             return;
-        in BufferHandle buffer = MeshSourceBuffer(source, bindingSlot);
+        const BufferHandle buffer = MeshSourceBuffer(source, bindingSlot);
         if(!buffer.valid()){
             error("RendererSystem: mesh '{}' has no source buffer at binding {}", source.meshName.resolvedText(), bindingSlot);
             registered = false;
@@ -170,8 +170,8 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
     if(!registered)
         return false;
 
-    in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> acquiredRef = acquired;
-    ForEachMeshSourceBindingSlot(lambda[mut mesh, in acquiredRef](in u32 bindingSlot, in b8 rawView) -> void{
+    const borrow Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> acquiredRef = acquired;
+    ForEachMeshSourceBindingSlot(lambda[mut mesh, const acquiredRef](const u32 bindingSlot, const b8 rawView) -> void{
         mesh.geometryHeapHandles[bindingSlot] = acquiredRef[bindingSlot];
     });
     retireAcquired.release();
@@ -197,7 +197,7 @@ b8 MeshEmulationResources::prepare(mut GraphicsRuntime graphics, mut MeshResourc
             error("RendererSystem: generated geometry layout exceeds the index byte-address range for mesh '{}'", mesh.meshName.resolvedText());
             return false;
         }
-        in ComputeEmulationLayout layout = layoutResult.value();
+        const ComputeEmulationLayout layout = layoutResult.value();
         const auto emulationVertexBufferName = DeriveName(mesh.meshName, s_MeshEmulationVertexBufferSuffix);
         if(!emulationVertexBufferName.has_value()){
             error("RendererSystem: failed to derive compute-emulation vertex buffer name for mesh '{}'", mesh.meshName.resolvedText());
@@ -243,8 +243,8 @@ b8 MeshEmulationResources::prepare(mut GraphicsRuntime graphics, mut MeshResourc
 }
 
 b8 MeshSoftwareBvhBindings::ensure(mut GraphicsRuntime graphics, mut MeshResources mesh)const{
-    in MeshResources source = mesh;
-    const auto inputsReady = lambda[in source]() -> b8{
+    const borrow MeshResources source = mesh;
+    const auto inputsReady = lambda[const source]() -> b8{
         return
             source.swBvhPositionHeapHandle.valid()
             && source.swBvhPositionHeapHandle.descriptorClass() == GpuDescriptorClass::StorageBuffer
@@ -269,7 +269,7 @@ b8 MeshSoftwareBvhBindings::ensure(mut GraphicsRuntime graphics, mut MeshResourc
         return false;
     }
 
-    const auto registrationFailed = lambda[in source]() -> b8{
+    const auto registrationFailed = lambda[const source]() -> b8{
         error("RendererSystem: failed to register software-BVH inputs for mesh '{}'", source.meshName.resolvedText());
         return false;
     };

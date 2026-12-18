@@ -25,16 +25,16 @@ extern class UiFreeTypeFace{
     i32 createLibrary();
     void addDefaultModules();
     i32 closeLibrary();
-    i32 open(in Span<u8> bytes, in i64 index);
+    i32 open(const Span<u8> bytes, const i64 index);
     mut FreeTypeFaceView view();
     i32 closeFace();
 };
 
 [cpp_name("::NWB::UiFontSdk::OutlineControlBox")]
-extern FreeTypeOutlineBox OutlineControlBox(in FreeTypeFaceView face);
+extern FreeTypeOutlineBox OutlineControlBox(const FreeTypeFaceView face);
 
 [cpp_name("::NWB::UiFontSdk::IsTrickyFace")]
-extern b8 IsTrickyFace(in FreeTypeFaceView face);
+extern b8 IsTrickyFace(const FreeTypeFaceView face);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -38,12 +38,12 @@ class CrashDiagnosticObserver{
     public Array<CrashChar, 64u> operation;
     public b8 checkMutex;
 
-    public CrashDiagnosticObserver(in StringView observedCategory, in b8 check){
+    public CrashDiagnosticObserver(const StringView observedCategory, const b8 check){
         this.category = observedCategory;
         this.checkMutex = check;
     }
 
-    public void observe(in DiagnosticEventRecord record){
+    public void observe(const DiagnosticEventRecord record){
         if(record.category != this.category)
             return;
         ++this.count;
@@ -89,27 +89,27 @@ class CrashHandlerCleanup{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Path BucketDirectory(in StringView testGroup, in StringView bucketName){
+Path BucketDirectory(const StringView testGroup, const StringView bucketName){
     return SpoolDirectory(testGroup) / bucketName;
 }
 
-Path PackageDirectory(in StringView testGroup, in StringView bucketName, in StringView packageName){
+Path PackageDirectory(const StringView testGroup, const StringView bucketName, const StringView packageName){
     return BucketDirectory(testGroup, bucketName) / packageName;
 }
 
-b8 CreatePackageDirectory(in StringView testGroup, in StringView bucketName, in StringView packageName){
+b8 CreatePackageDirectory(const StringView testGroup, const StringView bucketName, const StringView packageName){
     const Path packageDirectory = PackageDirectory(testGroup, bucketName, packageName);
     if(!EnsureDirectories(packageDirectory).has_value())
         return false;
     return WriteTextFile(packageDirectory / "marker.txt", "package");
 }
 
-void CopyCrashPath<const usize N>(in Path source, mut Array<CrashChar, N> destination){
+void CopyCrashPath<const usize N>(const Path source, mut Array<CrashChar, N> destination){
     const String text = PathToString(source);
     CopyFixedBuffer(destination, StringView(text));
 }
 
-void FillPackageRequest(in Path spoolDirectory, in StringView crashId, mut CrashRequest request){
+void FillPackageRequest(const Path spoolDirectory, const StringView crashId, mut CrashRequest request){
     request = CrashRequest();
     request.platform = CurrentCrashPlatformKind();
     request.reasonKind = cast<u32>(RequestReason::ManualDump);
@@ -123,7 +123,7 @@ void FillPackageRequest(in Path spoolDirectory, in StringView crashId, mut Crash
     CopyCrashPath(spoolDirectory, request.spoolDirectory);
 }
 
-void ExpectDirectoryReady(in Path path, in u32 timeoutMs){
+void ExpectDirectoryReady(const Path path, const u32 timeoutMs){
     const Expected<b8, ErrorCode> ready = WaitForDirectory(path, timeoutMs);
     ASSERT_TRUE(ready.has_value());
     EXPECT_TRUE(ready.value());
@@ -141,11 +141,11 @@ b8 IsDesktopCrashPlatform(){
     return IsWindowsCrashPlatform() || IsDesktopLinuxCrashPlatform();
 }
 
-String FormatProcessGroup(in StringView prefix){
+String FormatProcessGroup(const StringView prefix){
     return StringFormat("{}{}", prefix, CurrentProcessId());
 }
 
-b8 BytesStartWith(in ObservationArchiveBytes bytes, in StringView needle){
+b8 BytesStartWith(const ObservationArchiveBytes bytes, const StringView needle){
     if(bytes.size() < needle.size())
         return false;
     for(usize index = 0u; index < needle.size(); ++index){
@@ -155,7 +155,7 @@ b8 BytesStartWith(in ObservationArchiveBytes bytes, in StringView needle){
     return true;
 }
 
-b8 BytesContain(in ObservationArchiveBytes bytes, in StringView needle){
+b8 BytesContain(const ObservationArchiveBytes bytes, const StringView needle){
     if(needle.empty())
         return true;
     if(bytes.size() < needle.size())
@@ -175,7 +175,7 @@ b8 BytesContain(in ObservationArchiveBytes bytes, in StringView needle){
     return false;
 }
 
-Expected<ObservationArchiveBytes, ErrorCode> BuildCrashArchiveInTemporaryScratch(mut HeapStorage heap, in Path root){
+Expected<ObservationArchiveBytes, ErrorCode> BuildCrashArchiveInTemporaryScratch(mut HeapStorage heap, const Path root){
     ScratchStorage scratch(s_ArchiveOperationScratch);
     return BuildObservationArchive(heap, scratch, root);
 }
@@ -194,7 +194,7 @@ void VerifyCrashArchiveUpload_ResultOwnsBytesAfterWorkingScratchExpires(mut Cras
     ASSERT_TRUE(WriteTextFile(payloadPath, "payload survives scratch"));
     const Expected<ObservationArchiveBytes, ErrorCode> archiveResult = BuildCrashArchiveInTemporaryScratch(self.m_arena, self.m_root);
     ASSERT_TRUE(archiveResult.has_value());
-    in ObservationArchiveBytes archive = archiveResult.value();
+    const ObservationArchiveBytes archive = archiveResult.value();
     EXPECT_TRUE(BytesStartWith(archive, s_ArchiveHeaderText));
     EXPECT_TRUE(BytesContain(archive, "payload.txt"));
     EXPECT_TRUE(BytesContain(archive, "payload survives scratch"));
@@ -290,7 +290,7 @@ void ResetCrashSequence(){
     state.crashSequence.store(1u, MemoryOrder::relaxed);
 }
 
-String TestCrashId(in u32 processId, in u64 sequence){
+String TestCrashId(const u32 processId, const u64 sequence){
     return StringFormat("{}{}-{}", s_CrashIdPrefix, processId, sequence);
 }
 

@@ -42,7 +42,7 @@ class MeshSkinningGraphResourceUseScratch{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ReportSkinningGraphResourceUseError(in SkinningGraphResourceUseError err){
+void ReportSkinningGraphResourceUseError(const SkinningGraphResourceUseError err){
     switch(err){
     case SkinningGraphResourceUseError::MissingPlans:
         error("MeshSkinningSystem: graph resource uses require dispatch plans");
@@ -63,7 +63,7 @@ void ReportSkinningGraphResourceUseError(in SkinningGraphResourceUseError err){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BuildMeshSkinningGraphResourceUsesInto(in Span<MeshSkinningGraphDispatchPlan> plans, mut MeshSkinningGraphResourceUseScratch scratch){
+b8 BuildMeshSkinningGraphResourceUsesInto(const Span<MeshSkinningGraphDispatchPlan> plans, mut MeshSkinningGraphResourceUseScratch scratch){
     scratch.clear();
     if(plans.empty())
         return true;
@@ -75,7 +75,7 @@ b8 BuildMeshSkinningGraphResourceUsesInto(in Span<MeshSkinningGraphDispatchPlan>
     mut GpuGraphResourceUseCollector<s_SkinningDeformationUseCapacity> deformation = scratch.deformation;
     mut GpuGraphResourceUseCollector<s_SkinningPostDispatchUseCapacity> postDispatch = scratch.postDispatch;
     mut GpuGraphResourceUseCollector<s_SkinningLocalBoundsUseCapacity> localBounds = scratch.localBounds;
-    for(in MeshSkinningGraphDispatchPlan plan : plans){
+    for(const MeshSkinningGraphDispatchPlan plan : plans){
         if(!plan.hasActiveSkin)
             continue;
         if(
@@ -97,7 +97,7 @@ b8 BuildMeshSkinningGraphResourceUsesInto(in Span<MeshSkinningGraphDispatchPlan>
         }
     }
 
-    for(in MeshSkinningGraphDispatchPlan plan : plans){
+    for(const MeshSkinningGraphDispatchPlan plan : plans){
         if(
             !postDispatch.add(plan.skinnedPositionResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
             || !postDispatch.add(plan.meshletDescResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
@@ -117,7 +117,7 @@ b8 BuildMeshSkinningGraphResourceUsesInto(in Span<MeshSkinningGraphDispatchPlan>
         }
     }
 
-    for(in MeshSkinningGraphDispatchPlan plan : plans){
+    for(const MeshSkinningGraphDispatchPlan plan : plans){
         if(!plan.updatesMeshletBounds)
             continue;
         if(

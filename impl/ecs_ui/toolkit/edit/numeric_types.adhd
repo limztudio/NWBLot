@@ -58,15 +58,15 @@ class NumericEditResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateIntegerBounds(in IntegerBounds bounds){
+b8 ValidateIntegerBounds(const IntegerBounds bounds){
     return bounds.minimum <= bounds.maximum && (bounds.policy == NumericBoundsPolicy::Reject || bounds.policy == NumericBoundsPolicy::Clamp);
 }
 
-b8 ValidateFloatBounds(in FloatBounds bounds){
+b8 ValidateFloatBounds(const FloatBounds bounds){
     return IsFinite(VectorDouble(bounds.minimum, bounds.maximum, 0.0, 0.0)) && bounds.minimum <= bounds.maximum && (bounds.policy == NumericBoundsPolicy::Reject || bounds.policy == NumericBoundsPolicy::Clamp);
 }
 
-NumericParseStatus ToNumericParseStatus(in u8 status){
+NumericParseStatus ToNumericParseStatus(const u8 status){
     if(status == s_NumericGrammarComplete)
         return NumericParseStatus::Complete;
     if(status == s_NumericGrammarIncomplete)
@@ -74,7 +74,7 @@ NumericParseStatus ToNumericParseStatus(in u8 status){
     return NumericParseStatus::Invalid;
 }
 
-Expected<i64, NumericParseStatus> ParseIntegerDraft(in StringView text){
+Expected<i64, NumericParseStatus> ParseIntegerDraft(const StringView text){
     const StringView trimmed = TrimView(text);
     const NumericParseStatus status = ToNumericParseStatus(ClassifyIntegerGrammar(trimmed));
     if(status != NumericParseStatus::Complete)
@@ -88,7 +88,7 @@ Expected<i64, NumericParseStatus> ParseIntegerDraft(in StringView text){
     return value.value();
 }
 
-Expected<f64, NumericParseStatus> ParseFloatDraft(in StringView text){
+Expected<f64, NumericParseStatus> ParseFloatDraft(const StringView text){
     const StringView trimmed = TrimView(text);
     const NumericParseStatus status = ToNumericParseStatus(ClassifyFloatGrammar(trimmed));
     if(status != NumericParseStatus::Complete)
@@ -106,30 +106,30 @@ Expected<f64, NumericParseStatus> ParseFloatDraft(in StringView text){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsNumericValueOutOfRange(in i64 value, in IntegerBounds bounds){
+b8 IsNumericValueOutOfRange(const i64 value, const IntegerBounds bounds){
     return value < bounds.minimum || value > bounds.maximum;
 }
 
-b8 IsNumericValueOutOfRange(in f64 value, in FloatBounds bounds){
+b8 IsNumericValueOutOfRange(const f64 value, const FloatBounds bounds){
     return value < bounds.minimum || value > bounds.maximum;
 }
 
-i64 ClampNumericValueToBounds(in i64 value, in IntegerBounds bounds){
+i64 ClampNumericValueToBounds(const i64 value, const IntegerBounds bounds){
     if(value < bounds.minimum)
         return bounds.minimum;
     return bounds.maximum;
 }
 
-f64 ClampNumericValueToBounds(in f64 value, in FloatBounds bounds){
+f64 ClampNumericValueToBounds(const f64 value, const FloatBounds bounds){
     if(value < bounds.minimum)
         return bounds.minimum;
     return bounds.maximum;
 }
 
 NumericParseStatus EvaluateNumericBoundsStatus<ValueT, BoundsT>(
-    in b8 boundsValid,
-    in Expected<ValueT, NumericParseStatus> parsed,
-    in BoundsT bounds
+    const b8 boundsValid,
+    const Expected<ValueT, NumericParseStatus> parsed,
+    const BoundsT bounds
 ){
     if(!boundsValid)
         return NumericParseStatus::Invalid;
@@ -140,11 +140,11 @@ NumericParseStatus EvaluateNumericBoundsStatus<ValueT, BoundsT>(
     return NumericParseStatus::Complete;
 }
 
-NumericParseStatus EvaluateIntegerDraftStatus(in StringView text, in IntegerBounds bounds){
+NumericParseStatus EvaluateIntegerDraftStatus(const StringView text, const IntegerBounds bounds){
     return EvaluateNumericBoundsStatus(ValidateIntegerBounds(bounds), ParseIntegerDraft(text), bounds);
 }
 
-NumericParseStatus EvaluateFloatDraftStatus(in StringView text, in FloatBounds bounds){
+NumericParseStatus EvaluateFloatDraftStatus(const StringView text, const FloatBounds bounds){
     return EvaluateNumericBoundsStatus(ValidateFloatBounds(bounds), ParseFloatDraft(text), bounds);
 }
 
@@ -152,19 +152,19 @@ NumericParseStatus EvaluateFloatDraftStatus(in StringView text, in FloatBounds b
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasIntegerEditValueChanged(in i64 candidate, in i64 value){
+b8 HasIntegerEditValueChanged(const i64 candidate, const i64 value){
     return candidate != value;
 }
 
-b8 HasFloatEditBitsChanged(in f64 candidate, in f64 value){
+b8 HasFloatEditBitsChanged(const f64 candidate, const f64 value){
     return bit_cast<u64>(candidate) != bit_cast<u64>(value);
 }
 
-b8 HasCanonicalDraftChanged(in StringView formatted, in StringView currentDraft){
+b8 HasCanonicalDraftChanged(const StringView formatted, const StringView currentDraft){
     return formatted != currentDraft;
 }
 
-Expected<b8, ErrorCode> FinalizeCanonicalNumericDraft(in StringView formattedText, in b8 changed, in b8 draftUpdated, mut String outAcceptedDraft){
+Expected<b8, ErrorCode> FinalizeCanonicalNumericDraft(const StringView formattedText, const b8 changed, const b8 draftUpdated, mut String outAcceptedDraft){
     if(!draftUpdated)
         return MakeUnexpected(MakeErrorCode(ErrorCondition::invalid_argument));
     outAcceptedDraft.reserve(formattedText.size());
@@ -173,14 +173,14 @@ Expected<b8, ErrorCode> FinalizeCanonicalNumericDraft(in StringView formattedTex
     return changed;
 }
 
-b8 FinalizeNumericDraftTextUpdate(in b8 draftUpdated, mut u64 inOutRevision){
+b8 FinalizeNumericDraftTextUpdate(const b8 draftUpdated, mut u64 inOutRevision){
     if(!draftUpdated)
         return false;
     AdvanceNonWrappingRevision(inOutRevision);
     return true;
 }
 
-void MergeNumericEditResult(in NumericEditResult delta, mut NumericEditResult inOutResult){
+void MergeNumericEditResult(const NumericEditResult delta, mut NumericEditResult inOutResult){
     inOutResult.valid = inOutResult.valid && delta.valid;
     inOutResult.committed = inOutResult.committed || delta.committed;
     inOutResult.valueChanged = inOutResult.valueChanged || delta.valueChanged;

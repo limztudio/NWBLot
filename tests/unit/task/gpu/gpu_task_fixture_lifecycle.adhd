@@ -35,7 +35,7 @@ class RecordProbeTask{
         requirements.requiredCapabilities = GpuQueueCapability::Graphics;
         return requirements;
     }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         ++this.m_records;
         return true;
     }
@@ -51,7 +51,7 @@ class PacketLifecycleTask{
         requirements.requiredCapabilities = this.requiredCapabilities;
         return requirements;
     }
-    public void accepted(in QueueSubmissionToken token){
+    public void accepted(const QueueSubmissionToken token){
         if(this.acceptedCount.has_value()){
             mut u32 count = this.acceptedCount.value();
             ++count;
@@ -74,11 +74,11 @@ class MalformedLifecycleTask{
         this.m_accepts = accepts;
         this.m_discards = discards;
     }
-    public i32 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public i32 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         ++this.m_records;
         return 1;
     }
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         ++this.m_accepts;
         return true;
     }
@@ -89,27 +89,27 @@ class MalformedLifecycleTask{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-BinaryByteView MakeBinaryByteView(in Span<u8> bytes){ return BinaryViewFromBytes(bytes); }
+BinaryByteView MakeBinaryByteView(const Span<u8> bytes){ return BinaryViewFromBytes(bytes); }
 
-BinaryByteView MakeGraphicsByteView(in GraphicsBytes bytes){ return BinaryViewFromBytes(Span<u8>(bytes)); }
+BinaryByteView MakeGraphicsByteView(const GraphicsBytes bytes){ return BinaryViewFromBytes(Span<u8>(bytes)); }
 
-BinaryByteView MakeNullBinaryByteView(in usize size){
+BinaryByteView MakeNullBinaryByteView(const usize size){
     BinaryByteView missing;
     missing.byteCount = size;
     return missing;
 }
 
-BinaryByteView SubBinaryByteView(in BinaryByteView source, in usize offset, in usize count){
+BinaryByteView SubBinaryByteView(const BinaryByteView source, const usize offset, const usize count){
     return BinaryViewFromBytes(source.span().subspan(offset, count));
 }
 
-Span<u8> ByteViewSpan(in BinaryByteView source){
+Span<u8> ByteViewSpan(const BinaryByteView source){
     if(source.hasData())
         return source.span();
     return Span<u8>();
 }
 
-Optional<PodT> ReadCommandIrPodAt<PodT>(in BinaryByteView bytes, in usize offset){
+Optional<PodT> ReadCommandIrPodAt<PodT>(const BinaryByteView bytes, const usize offset){
     usize cursor = offset;
     const auto parsed = ReadPOD<PodT>(bytes, cursor);
     if(parsed.has_value())
@@ -117,48 +117,48 @@ Optional<PodT> ReadCommandIrPodAt<PodT>(in BinaryByteView bytes, in usize offset
     return Optional<PodT>();
 }
 
-void WriteCommandIrWord<T>(in usize offset, in T value, mut Span<u8> bytes){
+void WriteCommandIrWord<T>(const usize offset, const T value, mut Span<u8> bytes){
     if(!OverwritePOD<T>(offset, value, bytes))
         assert(false, "Command IR word exceeds the test buffer");
 }
 
-Expected<GpuTaskId> AddNativeRecordProbeTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records){
+Expected<GpuTaskId> AddNativeRecordProbeTask(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records){
     RecordProbeTask payload(records);
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddPacketLifecycleTask(in GpuTaskDesc desc, in GpuQueueCapability requiredCapabilities, mut GpuTaskGraph graph){
+Expected<GpuTaskId> AddPacketLifecycleTask(const GpuTaskDesc desc, const GpuQueueCapability requiredCapabilities, mut GpuTaskGraph graph){
     PacketLifecycleTask payload;
     payload.requiredCapabilities = requiredCapabilities;
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddPacketLifecycleTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 accepts, mut u32 discards){
+Expected<GpuTaskId> AddPacketLifecycleTask(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 accepts, mut u32 discards){
     PacketLifecycleTask payload;
     payload.acceptedCount = Optional<mut u32>(accepts);
     payload.discardedCount = Optional<mut u32>(discards);
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddMalformedLifecycleTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records, mut u32 accepts, mut u32 discards){
+Expected<GpuTaskId> AddMalformedLifecycleTask(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records, mut u32 accepts, mut u32 discards){
     MalformedLifecycleTask payload(records, accepts, discards);
     return graph.addPayloadTask(desc, payload);
 }
 
-void CopyCommandIrBytes(in BinaryByteView source, mut GraphicsBytes outBytes){
+void CopyCommandIrBytes(const BinaryByteView source, mut GraphicsBytes outBytes){
     const Span<u8> bytes = ByteViewSpan(source);
     outBytes.resize(bytes.size());
     for(usize i = 0u; i < bytes.size(); ++i)
         outBytes[i] = bytes[i];
 }
 
-b8 BinaryByteViewsEqual(in BinaryByteView lhs, in BinaryByteView rhs){
+b8 BinaryByteViewsEqual(const BinaryByteView lhs, const BinaryByteView rhs){
     if(lhs.size() != rhs.size())
         return false;
     return BytesMatch(ByteViewSpan(lhs), ByteViewSpan(rhs));
 }
 
-b8 CaptureAllBuiltinCommandIrRecords(mut GpuCommandIrCapture capture, in GpuTaskId task, in GpuSubmissionPacketId packet, in GpuPhysicalQueueId queue, in GpuGraphResourceId source, in GpuGraphResourceId destination){
+b8 CaptureAllBuiltinCommandIrRecords(mut GpuCommandIrCapture capture, const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuGraphResourceId source, const GpuGraphResourceId destination){
     TextureSlice sourceSlice = TextureSlice();
     sourceSlice.setOrigin(1u, 2u, 3u);
     sourceSlice.setSize(4u, 5u, 6u);

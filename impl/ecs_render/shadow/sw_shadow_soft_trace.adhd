@@ -36,11 +36,11 @@ class NwbSwShadowSoftTraceConfig{
 
 
 u32 NwbSwShadowTransparentSampleCount(
-    in u32x2u pixel,
-    in u32 lightSlot,
-    in u32 maximumSamples,
-    in VectorSingle world,
-    in NwbSwShadowSoftTraceConfig config
+    const u32x2u pixel,
+    const u32 lightSlot,
+    const u32 maximumSamples,
+    const VectorSingle world,
+    const NwbSwShadowSoftTraceConfig config
 ){
     if(config.historyValid == 0u)
         return maximumSamples;
@@ -59,7 +59,7 @@ u32 NwbSwShadowTransparentSampleCount(
     return NwbSwTransparentSamplingBudget(true, moments, maximumSamples);
 }
 
-void NwbSwShadowTraceSoft<const u32 occluder, const b8 adaptive>(in u32x3u dispatchThreadID, mut NwbSwShadowSoftTraceConfig config){
+void NwbSwShadowTraceSoft<const u32 occluder, const b8 adaptive>(const u32x3u dispatchThreadID, mut NwbSwShadowSoftTraceConfig config){
     const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const u32 halfWidth = (config.width + config.receiverFactor - 1u) / config.receiverFactor;
     const u32 halfHeight = (config.height + config.receiverFactor - 1u) / config.receiverFactor;

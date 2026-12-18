@@ -41,33 +41,33 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldMergeOpaqueGbufferAcrossConsumerFrontier(in b8 regularOwned, in b8 sharedOwned, in b8 csgReceiverOwned){
+b8 ShouldMergeOpaqueGbufferAcrossConsumerFrontier(const b8 regularOwned, const b8 sharedOwned, const b8 csgReceiverOwned){
     return regularOwned || sharedOwned || csgReceiverOwned;
 }
 
-u64 ComputeOpaqueBufferByteRangeLength(in usize elementCount, in usize elementStrideBytes){
+u64 ComputeOpaqueBufferByteRangeLength(const usize elementCount, const usize elementStrideBytes){
     return cast<u64>(elementCount * elementStrideBytes);
 }
 
-b8 HasRequiredGraphicsPrefixTimingSlots(in usize timingSlotCount){
+b8 HasRequiredGraphicsPrefixTimingSlots(const usize timingSlotCount){
     return timingSlotCount >= cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount);
 }
 
 b8 IsGraphicsPrefixCoreResourcesValid(
-    in b8 targetsValid,
-    in b8 shadowPrepareTaskValid,
-    in b8 lightingResourcesValid,
-    in b8 albedoValid,
-    in b8 normalValid,
-    in b8 worldPositionValid,
-    in b8 specularRoughnessValid,
-    in b8 depthValid,
-    in b8 opaqueColorValid,
-    in b8 sceneShadingValid,
-    in b8 lightsValid,
-    in b8 meshViewValid,
-    in b8 currentBindlessSlotsValid,
-    in b8 materialContextSlotsValid
+    const b8 targetsValid,
+    const b8 shadowPrepareTaskValid,
+    const b8 lightingResourcesValid,
+    const b8 albedoValid,
+    const b8 normalValid,
+    const b8 worldPositionValid,
+    const b8 specularRoughnessValid,
+    const b8 depthValid,
+    const b8 opaqueColorValid,
+    const b8 sceneShadingValid,
+    const b8 lightsValid,
+    const b8 meshViewValid,
+    const b8 currentBindlessSlotsValid,
+    const b8 materialContextSlotsValid
 ){
     return
         targetsValid
@@ -88,18 +88,18 @@ b8 IsGraphicsPrefixCoreResourcesValid(
 }
 
 b8 IsGraphicsPrefixOpaqueCsgResourcesValid(
-    in b8 hasOpaqueCsgFrameWork,
-    in b8 csgCapBackNormalValid,
-    in b8 csgIntervalDepthValid,
-    in b8 csgIntervalIdValid,
-    in b8 csgReceiverEventDataValid,
-    in b8 csgReceiverEventCountValid,
-    in b8 csgReceiverSpanDataValid,
-    in b8 csgReceiverSpanCountValid,
-    in b8 csgRemovedIntervalDepthValid,
-    in b8 csgRemovedIntervalCapNormalValid,
-    in b8 csgRemovedIntervalDataValid,
-    in b8 csgRemovedIntervalCountValid
+    const b8 hasOpaqueCsgFrameWork,
+    const b8 csgCapBackNormalValid,
+    const b8 csgIntervalDepthValid,
+    const b8 csgIntervalIdValid,
+    const b8 csgReceiverEventDataValid,
+    const b8 csgReceiverEventCountValid,
+    const b8 csgReceiverSpanDataValid,
+    const b8 csgReceiverSpanCountValid,
+    const b8 csgRemovedIntervalDepthValid,
+    const b8 csgRemovedIntervalCapNormalValid,
+    const b8 csgRemovedIntervalDataValid,
+    const b8 csgRemovedIntervalCountValid
 ){
     if(!hasOpaqueCsgFrameWork)
         return true;
@@ -123,22 +123,22 @@ b8 IsGraphicsPrefixOpaqueCsgResourcesValid(
 
 
 Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks(
-    in GraphicsPrefixGraphContext context,
-    in GpuTaskId shadowPrepareTask,
-    in CsgFrameState csgFrameState,
-    in MeshFrameBindingSnapshot frameBindings,
-    in CsgGraphResourceSnapshot csgResources,
-    in b8 hasOpaqueCsgFrameWork,
-    in f32 meshViewAspectRatio,
-    in NwbMeshViewBuffer meshViewState,
-    in b8 meshViewUploadRequired,
-    in DeferredGraphResourceImportResult resources,
-    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    in Span<GpuGraphResourceId> shadowTraceGeometryResources,
-    in GpuGraphResourceSetId shadowTraceGeometrySet,
-    in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-    in borrow b8 asyncPrefixTimingSpansOnePacket,
-    in Span<GraphicsPrefixTimingTicket> timingTickets,
+    const GraphicsPrefixGraphContext context,
+    const GpuTaskId shadowPrepareTask,
+    const CsgFrameState csgFrameState,
+    const MeshFrameBindingSnapshot frameBindings,
+    const CsgGraphResourceSnapshot csgResources,
+    const b8 hasOpaqueCsgFrameWork,
+    const f32 meshViewAspectRatio,
+    const NwbMeshViewBuffer meshViewState,
+    const b8 meshViewUploadRequired,
+    const DeferredGraphResourceImportResult resources,
+    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    const Span<GpuGraphResourceId> shadowTraceGeometryResources,
+    const GpuGraphResourceSetId shadowTraceGeometrySet,
+    const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+    const borrow b8 asyncPrefixTimingSpansOnePacket,
+    const Span<GraphicsPrefixTimingTicket> timingTickets,
     mut DeferredFrameTargets deferredTargets,
     mut ObjectGeometryCacheGraph objectGeometry,
     mut Optional<GpuTimingMeasure> asyncPrefixTiming,
@@ -234,7 +234,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         false,
         csgFrameState,
         RendererResourceLookupMode::PreparedOnly,
-        Optional<in NwbMeshViewBuffer>(meshViewState),
+        Optional<const NwbMeshViewBuffer>(meshViewState),
         opaqueDrawItems,
         instanceData,
         csgFrameData,
@@ -365,7 +365,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     );
     mut OpaqueRegularComputeEmulationGraphTaskPayload opaqueComputeEmulationPayload = opaqueComputeEmulationPlanner.regularPayload();
     mut OpaqueCsgReceiverComputeEmulationGraphTaskPayload opaqueCsgReceiverComputeEmulationPayload = opaqueComputeEmulationPlanner.csgPayload();
-    in RegularSharedComputeEmulationGraphPlan opaqueSharedComputeEmulationPlan = opaqueComputeEmulationPlanner.sharedPlan();
+    const RegularSharedComputeEmulationGraphPlan opaqueSharedComputeEmulationPlan = opaqueComputeEmulationPlanner.sharedPlan();
     const GpuGraphResourceSetId opaqueComputeEmulationOutputSet = opaqueComputeEmulationPlanner.regularOutputSet();
     const GpuGraphResourceSetId opaqueCsgReceiverComputeEmulationOutputSet = opaqueComputeEmulationPlanner.csgOutputSet();
     const GpuGraphResourceId opaqueSharedComputeEmulationOutput = opaqueComputeEmulationPlanner.sharedOutput();
@@ -407,16 +407,16 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         !hasOpaqueCsgFrameWork
         && gbufferPayload.materialDrawBuffersUploaded
         && !objectGeometry.prepare(opaqueDrawItems.regular.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(),
-            Optional<in GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)]), gbufferDependency, objectGeometryReads)
+            Optional<const GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)]), gbufferDependency, objectGeometryReads)
     )
         return MakeUnexpected(Failure());
     if(
         gbufferPayload.materialDrawBuffersUploaded
         && !objectGeometry.prepare(opaqueDrawItems.csgReceiverSurface.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(),
-            Optional<in GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)]), gbufferDependency, objectGeometryReads)
+            Optional<const GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)]), gbufferDependency, objectGeometryReads)
     )
         return MakeUnexpected(Failure());
-    for(in GpuTaskResourceUse use : objectGeometryReads)
+    for(const GpuTaskResourceUse use : objectGeometryReads)
         gbufferResourceUses.push_back(use);
 
     OpaqueComputeEmulationProducerInputs computeEmulationProducerInputs(resources);
@@ -480,7 +480,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         });
     }
     const auto graphicsPrefixGbufferTaskResult = gbufferPass.submitBatch(
-        lambda[in gbufferShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+        lambda[const gbufferShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext recordContext) -> b8{
             return gbufferShared.deref().record(cmdCtx.commandList());
         });
     if(!graphicsPrefixGbufferTaskResult.has_value()){
@@ -515,7 +515,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         OpaqueCsgIntervalStageInputs intervalInputs(resources, frameBindings, csgResources, opaqueDrawItems, csgFrameData);
         intervalInputs.regularComputeEmulationOutputSet = opaqueComputeEmulationOutputSet;
         intervalInputs.regularComputeEmulationOutputStatesGraphOwned = opaqueComputeEmulationOutputStatesGraphOwned;
-        intervalInputs.intervalSampleTimingTicket = Optional<in GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)]);
+        intervalInputs.intervalSampleTimingTicket = Optional<const GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)]);
         intervalInputs.materialInstanceRange = materialInstanceRange;
         intervalInputs.materialTypedRange = materialTypedRange;
         intervalInputs.csgReceiverRange = csgReceiverRange;

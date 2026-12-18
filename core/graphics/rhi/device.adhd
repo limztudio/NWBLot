@@ -173,7 +173,7 @@ extern const usize s_UuidByteCount;
 
 
 [cpp_name("::NWB::Core::QueueSubmissionPreSubmitHook::Bind")]
-extern QueueSubmissionPreSubmitHook BindQueuePreSubmitHook(in u64 identity, mut auto observer);
+extern QueueSubmissionPreSubmitHook BindQueuePreSubmitHook(const u64 identity, mut auto observer);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

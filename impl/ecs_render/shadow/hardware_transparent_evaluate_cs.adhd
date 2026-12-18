@@ -12,10 +12,10 @@
 class HardwareTransparentEvaluatePipeline{
     [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize)]
     public void compute(
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<u32> crossings,
-        in NwbHardwareTransparentShadowParams params,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<u32> crossings,
+        const NwbHardwareTransparentShadowParams params,
         mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadId = GpuIndex3();

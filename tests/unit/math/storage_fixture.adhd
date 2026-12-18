@@ -74,7 +74,7 @@ class DoubleTransformStreamFixture{
         return true;
     }
 
-    public b8 alignedPaddingIntact(in usize index)const{
+    public b8 alignedPaddingIntact(const usize index)const{
         for(usize offset = 24u; offset < size_of<AlignedTripleRecord>(); ++offset){
             if(LoadByte(ConstStorageBytes(this.aligned[index]), offset) != this.m_alignedOriginal[index * size_of<AlignedTripleRecord>() + offset])
                 return false;
@@ -82,7 +82,7 @@ class DoubleTransformStreamFixture{
         return true;
     }
 
-    public b8 unalignedPaddingIntact(in usize index)const{
+    public b8 unalignedPaddingIntact(const usize index)const{
         for(usize offset = 0u; offset < size_of<UnalignedTripleRecord>(); ++offset){
             const usize first = offset_of<UnalignedTripleRecord>(value);
             if(offset >= first && offset < first + size_of<f64x3u>())
@@ -93,7 +93,7 @@ class DoubleTransformStreamFixture{
         return true;
     }
 
-    public b8 pairPaddingIntact(in usize index)const{
+    public b8 pairPaddingIntact(const usize index)const{
         for(usize offset = 16u; offset < size_of<AlignedPairRecord>(); ++offset){
             if(LoadByte(ConstStorageBytes(this.pairs[index]), offset) != this.m_pairOriginal[index * size_of<AlignedPairRecord>() + offset])
                 return false;
@@ -112,7 +112,7 @@ class ExpectedVectorStorage<T>{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RunDoubleStorePaddingStep<T, const usize Count, Source>(in Source source, in b8 stream, mut T stored){
+b8 RunDoubleStorePaddingStep<T, const usize Count, Source>(const Source source, const b8 stream, mut T stored){
     DoubleStorageRecord<T> record;
     const usize bytes = size_of<DoubleStorageRecord<T>>();
     const usize logical = Count * size_of<f64>();

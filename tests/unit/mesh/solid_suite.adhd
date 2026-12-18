@@ -62,7 +62,7 @@ Expected<Vector<u8>> CookMeshBinary(){
     return result;
 }
 
-void OverwritePayloadValue<T>(mut Vector<u8> binary, in usize offset, in T value){
+void OverwritePayloadValue<T>(mut Vector<u8> binary, const usize offset, const T value){
     Vector<u8> bytes;
     AppendPOD(bytes, value);
     for(usize index = 0u; index < bytes.size(); ++index)
@@ -136,7 +136,7 @@ void VerifyMeshSolidCodec_TailPaddingAndInconsistentPrimitiveCountsAreRejected()
     Array<u32, 2> invalidWords = Array<u32, 2>();
     invalidWords[0u] = 0x1fu;
     invalidWords[1u] = 0x8000000fu;
-    for(in u32 invalidWord : invalidWords){
+    for(const u32 invalidWord : invalidWords){
         Vector<u8> malformed = cooked.value();
         OverwritePayloadValue<u32>(malformed, malformed.size() - 4u, invalidWord);
         EXPECT_FALSE(rejected.loadBinary(malformed));
@@ -183,7 +183,7 @@ void VerifyMeshSolidCodec_AdjacentBoundsPreserveFloatBitsAndRejectATruncatedLast
     ASSERT_TRUE(AppendVectorPayload(bounds, "compact bounds", "bounds", binary));
     ASSERT_EQ(binary.size(), 4u * words.size());
     usize wordCursor = 0u;
-    for(in u32 word : words){
+    for(const u32 word : words){
         const Expected<u32> stored = ReadPOD<u32>(Span<u8>(binary), wordCursor);
         ASSERT_TRUE(stored.has_value());
         EXPECT_EQ(stored.value(), word);
@@ -261,7 +261,7 @@ void VerifyMeshSolidTopology_MixedClosedOpenAndInwardComponentsKeepIndependentMe
     EXPECT_EQ(words[0u], 0xffu);
 }
 
-void VerifySolidZeroWord(in Span<f32x3u> positions, in Span<u32> indices){
+void VerifySolidZeroWord(const Span<f32x3u> positions, const Span<u32> indices){
     Vector<u32> words;
     ASSERT_TRUE(BuildSolidTriangleWordsInto(positions, indices, words));
     ASSERT_EQ(words.size(), 1u);
@@ -333,7 +333,7 @@ void VerifyMeshSolidTopology_MembershipCrossesWordBoundariesWithoutSettingTailPa
         positions.push_back(f32x3u(x + 1.0f, 0.0f, 0.0f));
         positions.push_back(f32x3u(x, 1.0f, 0.0f));
         positions.push_back(f32x3u(x, 0.0f, 1.0f));
-        for(in u32 corner : tetrahedron)
+        for(const u32 corner : tetrahedron)
             indices.push_back(component * 4u + corner);
     }
     Vector<u32> words;
@@ -390,7 +390,7 @@ void VerifyMeshSolidTopology_RelativeComponentVolumePreservesTinyAndTranslatedSo
     indices[3u] = 0u; indices[4u] = 1u; indices[5u] = 3u;
     indices[6u] = 0u; indices[7u] = 3u; indices[8u] = 2u;
     indices[9u] = 1u; indices[10u] = 2u; indices[11u] = 3u;
-    for(in MeshSolidVolumeCase volumeCase : cases){
+    for(const MeshSolidVolumeCase volumeCase : cases){
         const f32x3u origin = volumeCase.origin;
         const VectorSingle shifted = VectorSingle(origin, 0.0f) + VectorSingle(volumeCase.size);
         Array<f32x3u, 4> positions = Array<f32x3u, 4>();

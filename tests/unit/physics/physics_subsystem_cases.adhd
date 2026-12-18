@@ -32,7 +32,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         fw.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
         const Expected<FractureResult> fracRes = GenerateVoronoiFractureChunks(rootHull, lvl1);
         ASSERT_TRUE(fracRes.has_value());
-        in FractureResult fr = fracRes.value();
+        const FractureResult fr = fracRes.value();
         Vector<u8> anchored;
         anchored.assign(fr.chunks.size(), 0u);
         for(usize i = 0u; i < fr.chunks.size(); ++i){
@@ -192,11 +192,11 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         cc.init(ccDef, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), QuaternionIdentity());
         u32 validatedCount = 0u;
         u32 addedCount = 0u;
-        cc.setOnContactValidateCallback(lambda[mut validatedCount, in steepShape](in CharacterContactInfo ci) -> b8{
+        cc.setOnContactValidateCallback(lambda[mut validatedCount, const steepShape](const CharacterContactInfo ci) -> b8{
             ++validatedCount;
             return ci.shapeId == steepShape;
         });
-        cc.setOnContactAddedCallback(lambda[mut addedCount](in CharacterContactInfo ci) -> void{
+        cc.setOnContactAddedCallback(lambda[mut addedCount](const CharacterContactInfo ci) -> void{
             ++addedCount;
         });
         for(u32 st = 0u; st < 25u; ++st)
@@ -302,7 +302,7 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         ocean.evaluateSurfaceAt(VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.25f, dOut, fvOut, fnOut);
         EXPECT_GT(Abs(VectorSingle(dOut)).x, 0.05f);
 
-        ocean.setSurfaceCallback(lambda[](in VectorSingle p, in f32 t) -> f32x4{
+        ocean.setSurfaceCallback(lambda[](const VectorSingle p, const f32 t) -> f32x4{
             return f32x4(1.5f, 0.0f, 0.0f, 3.0f - p.y);
         });
         ocean.evaluateSurfaceAt(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dOut, fvOut, fnOut);
@@ -528,7 +528,7 @@ void VerifyVhacdThinHullGap(){
                 scale = VectorSingle(0.25f, 0.2f, 0.01f, 0.0f);
                 offset = VectorSingle(-0.75f + 1.5f * cast<f32>(piece), 0.0f, 0.0f, 0.0f);
             }
-            for(in MeshTriangle tri : cube.triangles){
+            for(const MeshTriangle tri : cube.triangles){
                 VhacdTri face;
                 face.v0 = f32x4(VectorSingle(tri.v0, 0.0f) * scale + offset);
                 face.v1 = f32x4(VectorSingle(tri.v1, 0.0f) * scale + offset);
@@ -562,7 +562,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         cubeIdx.reserve(cubeMesh.triangles.size() * 3u);
         for(usize ti = 0u; ti < cubeMesh.triangles.size(); ++ti){
             const u32 base = cast<u32>(cubeVerts.size());
-            in MeshTriangle mt = cubeMesh.triangles[ti];
+            const MeshTriangle mt = cubeMesh.triangles[ti];
             cubeVerts.push_back(f32x4(mt.v0.x, mt.v0.y, mt.v0.z, 0.0f));
             cubeVerts.push_back(f32x4(mt.v1.x, mt.v1.y, mt.v1.z, 0.0f));
             cubeVerts.push_back(f32x4(mt.v2.x, mt.v2.y, mt.v2.z, 0.0f));
@@ -649,7 +649,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         meshFluid.meshIndices.reserve(triCube.triangles.size() * 3u);
         for(usize ti = 0u; ti < triCube.triangles.size(); ++ti){
             const u32 base = cast<u32>(meshFluid.meshVertices.size());
-            in MeshTriangle mt = triCube.triangles[ti];
+            const MeshTriangle mt = triCube.triangles[ti];
             meshFluid.meshVertices.push_back(f32x4(mt.v0.x, mt.v0.y, mt.v0.z, 0.0f));
             meshFluid.meshVertices.push_back(f32x4(mt.v1.x, mt.v1.y, mt.v1.z, 0.0f));
             meshFluid.meshVertices.push_back(f32x4(mt.v2.x, mt.v2.y, mt.v2.z, 0.0f));
@@ -1057,7 +1057,7 @@ void VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState(){
     EXPECT_TRUE(IsFinite(VectorSingle(world.tryGetLinearVelocity(body).value())));
 }
 
-void InitSuspensionTestVehicle(in BodyId chassis, in u32 steps, mut VehicleController car){
+void InitSuspensionTestVehicle(const BodyId chassis, const u32 steps, mut VehicleController car){
     Array<VehicleWheelDef, 4u> wheels;
     wheels[0u].attachmentPoint = f32x4(-0.7f, -0.1f, 0.95f, 0.0f);
     wheels[1u].attachmentPoint = f32x4( 0.7f, -0.1f, 0.95f, 0.0f);
@@ -1104,7 +1104,7 @@ void VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings(){
                 car.init(body, VehicleEngineDef(), Span<VehicleWheelDef>(wheels.data(), 1u));
                 const f32 dt = 1.0f / 120.0f;
                 car.step(world, VehicleInput(), dt);
-                in VehicleWheelState state = car.wheelStates[0u];
+                const VehicleWheelState state = car.wheelStates[0u];
                 ASSERT_TRUE(state.isGrounded);
                 EXPECT_NEAR(state.suspensionLength, 0.4f - compression, 1.0e-3f);
                 EXPECT_NEAR(state.suspensionForce, 10000.0f * compression, 10.0f);
@@ -1151,7 +1151,7 @@ void VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad(){
             EXPECT_LT(peak, 0.91f);
             EXPECT_NEAR(world.tryGetBodyTransform(body).value().position.y, expectedHeight, 0.001f);
             EXPECT_NEAR(world.tryGetLinearVelocity(body).value().y, 0.0f, 0.005f);
-            for(in VehicleWheelState wheel : car.wheelStates){
+            for(const VehicleWheelState wheel : car.wheelStates){
                 EXPECT_TRUE(wheel.isGrounded);
                 EXPECT_NEAR(wheel.suspensionForce, cornerWeight, 0.25f);
             }

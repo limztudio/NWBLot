@@ -41,7 +41,7 @@
 const u32 s_TlasMaxRefitsBeforeRebuild = 64u;
 
 b8 ResolveActiveInstanceTransformPatchMembership(
-    in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
+    const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
     mut u64 outPatchMembershipSig
 ){
     if(contributor.has_value() && contributor.value().hasActiveInstanceTransformPatches()){
@@ -52,7 +52,7 @@ b8 ResolveActiveInstanceTransformPatchMembership(
     return false;
 }
 
-void CaptureShadowInstanceEntityIds(in Span<NwbMeshInstanceData> shadowInstanceData, mut Vector<u32> outEntityIds){
+void CaptureShadowInstanceEntityIds(const Span<NwbMeshInstanceData> shadowInstanceData, mut Vector<u32> outEntityIds){
     outEntityIds.clear();
     outEntityIds.reserve(shadowInstanceData.size());
     for(usize index = 0u; index < shadowInstanceData.size(); ++index)
@@ -60,11 +60,11 @@ void CaptureShadowInstanceEntityIds(in Span<NwbMeshInstanceData> shadowInstanceD
 }
 
 class SceneSwBvhMeshReadinessPolicy{
-    public b8 isTopologyReady(in b8 meshReady, in b8 swBvhTopologyBuilt, in b8 runtimeMesh, in b8 swBvhBuildPending)const{
+    public b8 isTopologyReady(const b8 meshReady, const b8 swBvhTopologyBuilt, const b8 runtimeMesh, const b8 swBvhBuildPending)const{
         return meshReady && (swBvhTopologyBuilt || runtimeMesh || swBvhBuildPending);
     }
 
-    public b8 isFrozenSoftwareSceneReady(in b8 preparedSceneBvhReady, in b8 preparedMaterialContextReady, in PreparedShadowMaterialContextRoute route)const{
+    public b8 isFrozenSoftwareSceneReady(const b8 preparedSceneBvhReady, const b8 preparedMaterialContextReady, const PreparedShadowMaterialContextRoute route)const{
         return preparedSceneBvhReady && preparedMaterialContextReady && route == PreparedShadowMaterialContextRoute::Software;
     }
 }
@@ -76,7 +76,7 @@ class SceneWorldBoundsAccumulator{
     public b8 valid = true;
     public b8 approximate = false;
 
-    public void append(in b8 isRuntime, in b8 localBoundsValid, in MatrixSingle objectToWorld, in VectorSingle localMin, in VectorSingle localMax){
+    public void append(const b8 isRuntime, const b8 localBoundsValid, const MatrixSingle objectToWorld, const VectorSingle localMin, const VectorSingle localMax){
         if(!this.valid)
             return;
         if(!localBoundsValid){
@@ -106,7 +106,7 @@ class SceneWorldBoundsAccumulator{
         }
     }
 
-    public void publish(in b8 empty, mut RtSceneBvhState outSceneBvh)const{
+    public void publish(const b8 empty, mut RtSceneBvhState outSceneBvh)const{
         if(empty || !this.valid || !this.hasBounds){
             outSceneBvh.m_sceneWorldBoundsMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             outSceneBvh.m_sceneWorldBoundsMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -126,15 +126,15 @@ class SceneWorldBoundsAccumulator{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanCertifySingleRefractiveInstanceEntry(in b8 staticScene, in b8 boundsCompleteExceptRuntime, in b8 hasCsg, in b8 allInstanceBoundsValid, in u32 refractiveInstanceCount, in u32 singleRefractiveInstanceIndex, in usize instanceCount){
+b8 CanCertifySingleRefractiveInstanceEntry(const b8 staticScene, const b8 boundsCompleteExceptRuntime, const b8 hasCsg, const b8 allInstanceBoundsValid, const u32 refractiveInstanceCount, const u32 singleRefractiveInstanceIndex, const usize instanceCount){
     return staticScene && boundsCompleteExceptRuntime && !hasCsg && allInstanceBoundsValid && refractiveInstanceCount == 1u && cast<usize>(singleRefractiveInstanceIndex) < instanceCount;
 }
 
-b8 CanReuseStaticSceneTlas(in b8 staticScene, in b8 hashValid, in u64 cachedHash, in u64 currentHash, in b8 hasTlas, in usize tlasMaxInstances, in usize instanceCount, in b8 hasTlasHeapHandle){
+b8 CanReuseStaticSceneTlas(const b8 staticScene, const b8 hashValid, const u64 cachedHash, const u64 currentHash, const b8 hasTlas, const usize tlasMaxInstances, const usize instanceCount, const b8 hasTlasHeapHandle){
     return staticScene && hashValid && cachedHash == currentHash && hasTlas && tlasMaxInstances >= instanceCount && hasTlasHeapHandle;
 }
 
-b8 CanReuseStaticSceneSwBvh(in b8 staticScene, in b8 hashValid, in u64 cachedHash, in u64 currentHash, in u32 cachedInstanceCount, in u32 currentInstanceCount, in b8 hasPreparedBuffers){
+b8 CanReuseStaticSceneSwBvh(const b8 staticScene, const b8 hashValid, const u64 cachedHash, const u64 currentHash, const u32 cachedInstanceCount, const u32 currentInstanceCount, const b8 hasPreparedBuffers){
     return staticScene && hashValid && cachedHash == currentHash && cachedInstanceCount == currentInstanceCount && hasPreparedBuffers;
 }
 
@@ -215,7 +215,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     sampledTextureCollector.indexExisting();
     ShadowOccluderMaterialGather occluderMaterials(this.m_materialSystem, sampledTextureCollector, shadowMaterialTypedBytes, shadowConstantTypedRanges, shadowMutableTypedRanges, opticalScene, contentComplete);
 
-    for(in auto row : this.m_world.view<RendererComponent>()){
+    for(const auto row : this.m_world.view<RendererComponent>()){
         if(!Get<1>(row).visible)
             continue;
         const EntityID entity = Get<0>(row);
@@ -284,7 +284,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         instanceDesc.setInstanceID(cast<u32>(instances.size()));
         instanceDesc.setInstanceMask(s_ShaderRayTracingAllInstanceMask);
 
-        Optional<in TransformComponent> transform;
+        Optional<const TransformComponent> transform;
         const Optional<mut TransformComponent> borrowedTransform = this.m_world.borrowComponent<TransformComponent>(entity);
         if(borrowedTransform.has_value())
             transform.emplace(borrowedTransform.value());
@@ -371,7 +371,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         else
             instances[i].setFlags(RayTracingInstanceFlags::ForceOpaque);
     }
-    in CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
+    const CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
 
     RayTracingDiagnostics().shadowMeshHeapHighWater(true, this.m_rayTracingState.shadow.m_shadowMeshCount, this.m_rayTracingState.shadow.m_shadowMeshHeapHighWater);
     meshHeapHandles.sweep();
@@ -601,7 +601,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     sampledTextureCollector.indexExisting();
     ShadowOccluderMaterialGather occluderMaterials(this.m_materialSystem, sampledTextureCollector, shadowMaterialTypedBytes, shadowConstantTypedRanges, shadowMutableTypedRanges, opticalScene, contentComplete);
 
-    for(in auto row : this.m_world.view<RendererComponent>()){
+    for(const auto row : this.m_world.view<RendererComponent>()){
         if(!Get<1>(row).visible)
             continue;
         const EntityID entity = Get<0>(row);
@@ -655,10 +655,10 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
                 return false;
             }
 
-            in BufferDesc nodeDesc = meshResult.value().meshResources.swBvhNodeBuffer.deref().getCreationDescription();
-            in BufferDesc positionDesc = meshResult.value().meshResources.positionBuffer.deref().getCreationDescription();
-            in BufferDesc indexDesc = meshResult.value().meshResources.triangleIndexBuffer.deref().getCreationDescription();
-            in BufferDesc attributeDesc = meshResult.value().meshResources.attributeBuffer.deref().getCreationDescription();
+            const BufferDesc nodeDesc = meshResult.value().meshResources.swBvhNodeBuffer.deref().getCreationDescription();
+            const BufferDesc positionDesc = meshResult.value().meshResources.positionBuffer.deref().getCreationDescription();
+            const BufferDesc indexDesc = meshResult.value().meshResources.triangleIndexBuffer.deref().getCreationDescription();
+            const BufferDesc attributeDesc = meshResult.value().meshResources.attributeBuffer.deref().getCreationDescription();
             PreparedSceneSwBvhMesh preparedMesh;
             preparedMesh.meshName = meshResult.value().meshResources.meshName;
             preparedMesh.nodeBuffer = meshResult.value().meshResources.swBvhNodeBuffer;
@@ -698,7 +698,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             ++this.m_rayTracingState.shadow.m_swShadowMeshCount;
         }
 
-        Optional<in TransformComponent> transform;
+        Optional<const TransformComponent> transform;
         const Optional<mut TransformComponent> borrowedTransform = this.m_world.borrowComponent<TransformComponent>(entity);
         if(borrowedTransform.has_value())
             transform.emplace(borrowedTransform.value());
@@ -792,7 +792,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
-    in CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
+    const CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
     const u32 instanceCount = cast<u32>(instances.size());
     sceneBounds.publish(instanceCount == 0u, this.m_rayTracingState.sceneBvh);
     if(instanceCount == 0u){

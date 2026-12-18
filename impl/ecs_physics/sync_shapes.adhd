@@ -10,7 +10,7 @@
 
 
 void ResolvePhysicsConfigSettings(
-    in Optional<mut AssetManager> assetManager,
+    const Optional<mut AssetManager> assetManager,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut CollisionLayerMatrix collisionLayerMatrix,
@@ -37,8 +37,8 @@ void ResolvePhysicsConfigSettings(
 
     b8 resolved = false;
     world.view<PhysicsWorldConfigComponent>().each(
-        lambda[in assetManager, mut resolved, mut physicsWorld, mut collisionLayerMatrix, mut scratch, mut outFixedDt, mut outSubSteps, mut outMaxSubSteps, mut outPaused, mut outInterpolateTransforms, mut outHasConfig, mut outPublishEventsToMessageBus, mut outPublishContinuousEventsToMessageBus, mut outSplashImpulseThreshold](
-            in EntityID entity,
+        lambda[const assetManager, mut resolved, mut physicsWorld, mut collisionLayerMatrix, mut scratch, mut outFixedDt, mut outSubSteps, mut outMaxSubSteps, mut outPaused, mut outInterpolateTransforms, mut outHasConfig, mut outPublishEventsToMessageBus, mut outPublishContinuousEventsToMessageBus, mut outSplashImpulseThreshold](
+            const EntityID entity,
             mut PhysicsWorldConfigComponent cfg
         ) -> void{
             if(resolved)
@@ -129,7 +129,7 @@ void ResolvePhysicsConfigSettings(
     }
 }
 
-b8 EcsColliderUsesNamedLayer(in ColliderComponent col){
+b8 EcsColliderUsesNamedLayer(const ColliderComponent col){
     if(col.primaryShape.collisionLayer != s_NameNone)
         return true;
     for(usize i = 0u; i < col.extraShapes.size(); ++i){
@@ -139,7 +139,7 @@ b8 EcsColliderUsesNamedLayer(in ColliderComponent col){
     return false;
 }
 
-Filter ResolveEcsNamedLayerFilter(in Filter baseFilter, in Name layerName, in CollisionLayerMatrix collisionLayerMatrix){
+Filter ResolveEcsNamedLayerFilter(const Filter baseFilter, const Name layerName, const CollisionLayerMatrix collisionLayerMatrix){
     if(layerName != s_NameNone){
         const u32 layerIdx = collisionLayerMatrix.findLayerIndex(layerName);
         if(layerIdx < s_MaxCollisionLayers){
@@ -151,7 +151,7 @@ Filter ResolveEcsNamedLayerFilter(in Filter baseFilter, in Name layerName, in Co
     return baseFilter;
 }
 
-Filter ResolveEcsColliderFilter(in ColliderShapeEntry entry, in CollisionLayerMatrix collisionLayerMatrix){
+Filter ResolveEcsColliderFilter(const ColliderShapeEntry entry, const CollisionLayerMatrix collisionLayerMatrix){
     Filter flt;
     flt.categoryBits = entry.categoryBits;
     flt.maskBits = entry.maskBits;
@@ -168,33 +168,33 @@ void FlipMeshTriangleWindingInPlace(mut Vector<u32> indices){
     }
 }
 
-void ExtractEcsPhysicsAssetPayload(in PhysicsMaterialAsset asset, mut SurfaceMaterial outData){
+void ExtractEcsPhysicsAssetPayload(const PhysicsMaterialAsset asset, mut SurfaceMaterial outData){
     outData = asset.surfaceMaterial();
 }
 
-void ExtractEcsPhysicsAssetPayload(in VehicleAsset asset, mut VehicleAssetData outData){
+void ExtractEcsPhysicsAssetPayload(const VehicleAsset asset, mut VehicleAssetData outData){
     outData = asset.vehicleData();
 }
 
-void ExtractEcsPhysicsAssetPayload(in RagdollAsset asset, mut RagdollAssetData outData){
+void ExtractEcsPhysicsAssetPayload(const RagdollAsset asset, mut RagdollAssetData outData){
     outData = asset.ragdollData();
 }
 
-void ExtractEcsPhysicsAssetPayload(in ArticulationAsset asset, mut ArticulationAssetData outData){
+void ExtractEcsPhysicsAssetPayload(const ArticulationAsset asset, mut ArticulationAssetData outData){
     outData = asset.articulationData();
 }
 
-void ExtractEcsPhysicsAssetPayload(in SoftBodyAsset asset, mut SoftBody outData){
+void ExtractEcsPhysicsAssetPayload(const SoftBodyAsset asset, mut SoftBody outData){
     outData = asset.softBody();
 }
 
-void ExtractEcsPhysicsAssetPayload(in FractureAsset asset, mut FractureCollection outData){
+void ExtractEcsPhysicsAssetPayload(const FractureAsset asset, mut FractureCollection outData){
     outData = asset.fractureCollection();
 }
 
 b8 TryResolveCachedPhysicsAsset<TAsset, TData>(
-    in AssetRef<TAsset> assetRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<TAsset> assetRef,
+    const Optional<mut AssetManager> assetManager,
     mut HashMap<Name, TData> cache,
     mut TData outData
 ){
@@ -215,8 +215,8 @@ b8 TryResolveCachedPhysicsAsset<TAsset, TData>(
 }
 
 b8 TryResolveEcsPhysicsMaterialAsset(
-    in AssetRef<PhysicsMaterialAsset> matRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<PhysicsMaterialAsset> matRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut SurfaceMaterial outMaterial
 ){
@@ -224,9 +224,9 @@ b8 TryResolveEcsPhysicsMaterialAsset(
 }
 
 b8 TryResolveEcsMaterialAssetList(
-    in Vector<AssetRef<PhysicsMaterialAsset>> matAssets,
-    in Span<SurfaceMaterial> fallbackMats,
-    in Optional<mut AssetManager> assetManager,
+    const Vector<AssetRef<PhysicsMaterialAsset>> matAssets,
+    const Span<SurfaceMaterial> fallbackMats,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut Vector<SurfaceMaterial> outMats
 ){
@@ -256,8 +256,8 @@ b8 TryResolveEcsMaterialAssetList(
 }
 
 b8 TryResolveEcsVehicleAsset(
-    in AssetRef<VehicleAsset> vehRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<VehicleAsset> vehRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut VehicleAssetData outVehicle
 ){
@@ -265,8 +265,8 @@ b8 TryResolveEcsVehicleAsset(
 }
 
 b8 TryResolveEcsRagdollAsset(
-    in AssetRef<RagdollAsset> ragdollRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<RagdollAsset> ragdollRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut RagdollAssetData outRagdoll
 ){
@@ -274,8 +274,8 @@ b8 TryResolveEcsRagdollAsset(
 }
 
 b8 TryResolveEcsArticulationAsset(
-    in AssetRef<ArticulationAsset> artRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<ArticulationAsset> artRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut ArticulationAssetData outArticulation
 ){
@@ -283,8 +283,8 @@ b8 TryResolveEcsArticulationAsset(
 }
 
 b8 TryResolveEcsSoftBodyAsset(
-    in AssetRef<SoftBodyAsset> sbRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<SoftBodyAsset> sbRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut SoftBody outSoftBody
 ){
@@ -292,8 +292,8 @@ b8 TryResolveEcsSoftBodyAsset(
 }
 
 b8 TryResolveEcsFractureAsset(
-    in AssetRef<FractureAsset> fracRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<FractureAsset> fracRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut FractureCollection outCollection
 ){
@@ -301,8 +301,8 @@ b8 TryResolveEcsFractureAsset(
 }
 
 b8 TryResolveEcsPhysicsMaterialAsset(
-    in AssetRef<PhysicsMaterialAsset> matRef,
-    in Optional<mut AssetManager> assetManager,
+    const AssetRef<PhysicsMaterialAsset> matRef,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut SurfaceMaterial outMat,
     mut b8 outFailed
@@ -318,8 +318,8 @@ b8 TryResolveEcsPhysicsMaterialAsset(
 }
 
 SurfaceMaterial BuildEcsShapeSurfaceMaterial(
-    in ColliderShapeEntry entry,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut b8 outMaterialFailed
 ){
@@ -358,11 +358,11 @@ SurfaceMaterial BuildEcsShapeSurfaceMaterial(
 }
 
 ShapeDef BuildShapeDefFromEntry(
-    in ColliderShapeEntry entry,
-    in b8 updateBodyMass,
-    in Transform3D localTransform,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const b8 updateBodyMass,
+    const Transform3D localTransform,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut b8 outMaterialFailed
 ){
@@ -383,13 +383,13 @@ ShapeDef BuildShapeDefFromEntry(
     return sd;
 }
 
-VectorSingle ResolveSignedColliderScale(in VectorSingle rawScale){
+VectorSingle ResolveSignedColliderScale(const VectorSingle rawScale){
     const VectorSingle fallback = VectorSelect(VectorSingle(1.0e-4f), VectorSingle(-1.0e-4f), VectorLess(rawScale, VectorSingle(0.0f)));
     const VectorSingle resolved = VectorSelect(rawScale, fallback, VectorLess(Abs(rawScale), VectorSingle(1.0e-4f)));
     return VectorSingle(resolved.x, resolved.y, resolved.z, 0.0f);
 }
 
-SphereShape BuildEcsSphereShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+SphereShape BuildEcsSphereShape(const ColliderShapeEntry entry, const VectorSingle signedScale){
     const f32 maxS = Vector3MaxComponent(Abs(signedScale)).x;
     const VectorSingle offset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
     SphereShape sp;
@@ -398,7 +398,7 @@ SphereShape BuildEcsSphereShape(in ColliderShapeEntry entry, in VectorSingle sig
 }
 
 void ComputeRotatedSegmentLocalEndpoints(
-    in ColliderShapeEntry entry,
+    const ColliderShapeEntry entry,
     mut VectorSingle outC1,
     mut VectorSingle outC2
 ){
@@ -414,9 +414,9 @@ void ComputeRotatedSegmentLocalEndpoints(
 }
 
 void ComputeScaledCylinderOrConeParams(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in b8 zeroCenter,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const b8 zeroCenter,
     mut VectorSingle outOffset,
     mut f32 outHalfHeight,
     mut f32 outRadius,
@@ -433,7 +433,7 @@ void ComputeScaledCylinderOrConeParams(
     outSkinRadius = Max(entry.skinRadius * maxS, 0.0f);
 }
 
-f32 ComputePerpendicularCapsuleScale(in VectorSingle axisDir, in VectorSingle absScale){
+f32 ComputePerpendicularCapsuleScale(const VectorSingle axisDir, const VectorSingle absScale){
     VectorSingle refAxis(1.0f, 0.0f, 0.0f, 0.0f);
     if(Abs(Dot(axisDir.xyz, refAxis.xyz)) > 0.9f)
         refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -445,7 +445,7 @@ f32 ComputePerpendicularCapsuleScale(in VectorSingle axisDir, in VectorSingle ab
     );
 }
 
-CapsuleShape BuildEcsCapsuleShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+CapsuleShape BuildEcsCapsuleShape(const ColliderShapeEntry entry, const VectorSingle signedScale){
     VectorSingle c1(0.0f);
     VectorSingle c2(0.0f);
     ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
@@ -462,8 +462,8 @@ CapsuleShape BuildEcsCapsuleShape(in ColliderShapeEntry entry, in VectorSingle s
 }
 
 void BuildEcsLinearTransformRows(
-    in VectorSingle localRot,
-    in VectorSingle signedScale,
+    const VectorSingle localRot,
+    const VectorSingle signedScale,
     mut VectorSingle outRow0,
     mut VectorSingle outRow1,
     mut VectorSingle outRow2
@@ -475,8 +475,8 @@ void BuildEcsLinearTransformRows(
 }
 
 void BuildEcsLinearTransformColumns(
-    in VectorSingle localRot,
-    in VectorSingle signedScale,
+    const VectorSingle localRot,
+    const VectorSingle signedScale,
     mut VectorSingle outCol0,
     mut VectorSingle outCol1,
     mut VectorSingle outCol2
@@ -494,11 +494,11 @@ void BuildEcsLinearTransformColumns(
 }
 
 VectorSingle TransformEcsLinearColumns(
-    in VectorSingle offset,
-    in VectorSingle col0,
-    in VectorSingle col1,
-    in VectorSingle col2,
-    in VectorSingle pt
+    const VectorSingle offset,
+    const VectorSingle col0,
+    const VectorSingle col1,
+    const VectorSingle col2,
+    const VectorSingle pt
 ){
     return VectorMultiplyAdd(
         col0,
@@ -507,20 +507,20 @@ VectorSingle TransformEcsLinearColumns(
     );
 }
 
-VectorSingle EcsSpanPointToVectorSingle(in Span<f32x3u> pts, in usize idx){
+VectorSingle EcsSpanPointToVectorSingle(const Span<f32x3u> pts, const usize idx){
     return VectorSingle(pts[idx], 0.0f);
 }
 
-VectorSingle EcsSpanPointToVectorSingle(in Span<f32x4> pts, in usize idx){
+VectorSingle EcsSpanPointToVectorSingle(const Span<f32x4> pts, const usize idx){
     return VectorSingle(pts[idx]);
 }
 
 void TransformEcsPointArray<TVec>(
-    in Span<TVec> srcPts,
-    in VectorSingle signedScale,
-    in VectorSingle localRot,
-    in b8 hasRot,
-    in VectorSingle scaledOffset,
+    const Span<TVec> srcPts,
+    const VectorSingle signedScale,
+    const VectorSingle localRot,
+    const b8 hasRot,
+    const VectorSingle scaledOffset,
     mut Vector<f32x4> outPts
 ){
     outPts.resize(srcPts.size());
@@ -538,13 +538,13 @@ void TransformEcsPointArray<TVec>(
     }
 }
 
-b8 IsEcsUniformPositiveScale(in VectorSingle signedScale){
+b8 IsEcsUniformPositiveScale(const VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
     const VectorSingle scaleDiff = Abs(VectorSingle(absScale.x - absScale.y, absScale.y - absScale.z, 0.0f, 0.0f));
     return signedScale.x > 0.0f && signedScale.y > 0.0f && signedScale.z > 0.0f && scaleDiff.x <= 1.0e-5f && scaleDiff.y <= 1.0e-5f;
 }
 
-Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4> hullPoints, in VectorSingle signedScale){
+Expected<HullShape> BuildEcsHullShape(const ColliderShapeEntry entry, const Span<f32x4> hullPoints, const VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
     const f32 sx = absScale.x;
     const f32 sy = absScale.y;
@@ -619,7 +619,7 @@ Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4
     return boxHull;
 }
 
-b8 ShouldApplyColliderRotationInLocalTransform(in ColliderShapeEntry entry){
+b8 ShouldApplyColliderRotationInLocalTransform(const ColliderShapeEntry entry){
     const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
     const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
     if(entry.shapeType == ShapeType::Cylinder || entry.shapeType == ShapeType::Cone || entry.shapeType == ShapeType::Heightfield)
@@ -629,7 +629,7 @@ b8 ShouldApplyColliderRotationInLocalTransform(in ColliderShapeEntry entry){
     return false;
 }
 
-Transform3D ComputeEcsShapeEntryLocalTransform(in Transform3D baseLocalTransform, in ColliderShapeEntry entry, in VectorSingle signedScale){
+Transform3D ComputeEcsShapeEntryLocalTransform(const Transform3D baseLocalTransform, const ColliderShapeEntry entry, const VectorSingle signedScale){
     if(!ShouldApplyColliderRotationInLocalTransform(entry))
         return baseLocalTransform;
     const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
@@ -637,19 +637,19 @@ Transform3D ComputeEcsShapeEntryLocalTransform(in Transform3D baseLocalTransform
     return ComposeTransform(baseLocalTransform, Transform3D(scaledOffset, localRot));
 }
 
-Expected<CylinderShape> BuildEcsCylinderShape(in ColliderShapeEntry entry, in VectorSingle signedScale, in b8 zeroCenter){
+Expected<CylinderShape> BuildEcsCylinderShape(const ColliderShapeEntry entry, const VectorSingle signedScale, const b8 zeroCenter){
     VectorSingle offset(0.0f); f32 hh = 0.0f; f32 rad = 0.0f; f32 skin = 0.0f;
     ComputeScaledCylinderOrConeParams(entry, signedScale, zeroCenter, offset, hh, rad, skin);
     return MakeCylinderShape(offset, hh, rad, skin);
 }
 
-Expected<ConeShape> BuildEcsConeShape(in ColliderShapeEntry entry, in VectorSingle signedScale, in b8 zeroCenter){
+Expected<ConeShape> BuildEcsConeShape(const ColliderShapeEntry entry, const VectorSingle signedScale, const b8 zeroCenter){
     VectorSingle offset(0.0f); f32 hh = 0.0f; f32 rad = 0.0f; f32 skin = 0.0f;
     ComputeScaledCylinderOrConeParams(entry, signedScale, zeroCenter, offset, hh, rad, skin);
     return MakeConeShape(offset, hh, rad, skin);
 }
 
-Expected<TaperedCapsuleShape> BuildEcsTaperedCapsuleShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+Expected<TaperedCapsuleShape> BuildEcsTaperedCapsuleShape(const ColliderShapeEntry entry, const VectorSingle signedScale){
     VectorSingle c1(0.0f);
     VectorSingle c2(0.0f);
     ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
@@ -660,7 +660,7 @@ Expected<TaperedCapsuleShape> BuildEcsTaperedCapsuleShape(in ColliderShapeEntry 
     return MakeTaperedCapsuleShape(p1, p2, radii.x, radii.y);
 }
 
-Expected<PlaneShape> BuildEcsPlaneShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+Expected<PlaneShape> BuildEcsPlaneShape(const ColliderShapeEntry entry, const VectorSingle signedScale){
     const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
     const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
     VectorSingle n(entry.planeNormalOffset.x, entry.planeNormalOffset.y, entry.planeNormalOffset.z, 0.0f);
@@ -676,7 +676,7 @@ Expected<PlaneShape> BuildEcsPlaneShape(in ColliderShapeEntry entry, in VectorSi
     return MakePlaneShape(unitN, offset, halfExt);
 }
 
-Expected<SegmentShape> BuildEcsSegmentShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+Expected<SegmentShape> BuildEcsSegmentShape(const ColliderShapeEntry entry, const VectorSingle signedScale){
     VectorSingle c1(0.0f);
     VectorSingle c2(0.0f);
     ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
@@ -687,13 +687,13 @@ Expected<SegmentShape> BuildEcsSegmentShape(in ColliderShapeEntry entry, in Vect
 }
 
 Expected<HeightfieldShape> BuildEcsHeightfieldShape(
-    in ColliderShapeEntry entry,
-    in Span<f32> heightfieldHeights,
-    in Span<SurfaceMaterial> heightfieldMaterials,
-    in Span<u16> heightfieldCellMaterialIndices,
-    in Span<u8> heightfieldCellHoles,
-    in VectorSingle signedScale,
-    in b8 zeroOrigin
+    const ColliderShapeEntry entry,
+    const Span<f32> heightfieldHeights,
+    const Span<SurfaceMaterial> heightfieldMaterials,
+    const Span<u16> heightfieldCellMaterialIndices,
+    const Span<u8> heightfieldCellHoles,
+    const VectorSingle signedScale,
+    const b8 zeroOrigin
 ){
     VectorSingle scaledOffset(0.0f);
     if(!zeroOrigin)
@@ -742,9 +742,9 @@ Expected<HeightfieldShape> BuildEcsHeightfieldShape(
 }
 
 Expected<HullShape> TransformEcsHullShape(
-    in HullShape assetHull,
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale
+    const HullShape assetHull,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale
 ){
     const VectorSingle absScale = Abs(signedScale);
     const f32 sx = absScale.x;
@@ -766,7 +766,7 @@ Expected<HullShape> TransformEcsHullShape(
             for(usize vi = 0u; vi < dst.vertices.size(); ++vi)
                 dst.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(dst.vertices[vi], 0.0f), localRot) * sx + scaledOffset);
             for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
-                in Plane3D pl = dst.facePlanes[fi];
+                const Plane3D pl = dst.facePlanes[fi];
                 const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(pl.normalOffset), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 const f32 d = pl.normalOffset.w * sx + Dot(rotN.xyz, scaledOffset.xyz);
                 dst.facePlanes[fi] = Plane3D(rotN, d);
@@ -787,7 +787,7 @@ Expected<HullShape> TransformEcsHullShape(
             for(usize vi = 0u; vi < dst.vertices.size(); ++vi)
                 dst.vertices[vi] = f32x3u(VectorSingle(dst.vertices[vi], 0.0f) * sx + scaledOffset);
             for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
-                in Plane3D pl = dst.facePlanes[fi];
+                const Plane3D pl = dst.facePlanes[fi];
                 const VectorSingle n = VectorSingle(pl.normalOffset);
                 const f32 d = pl.normalOffset.w * sx + Dot(n.xyz, scaledOffset.xyz);
                 dst.facePlanes[fi] = Plane3D(n, d);
@@ -811,10 +811,10 @@ Expected<HullShape> TransformEcsHullShape(
 }
 
 Expected<HullShape> BuildEcsHullOrAssetShape(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager
 ){
     if(entry.convexHullAsset.valid() && assetManager.has_value()){
         const auto hullAssetRes = LoadTypedAssetSync<ConvexHullAsset>(assetManager.value(), entry.convexHullAsset.name(), "PhysicsCollider");
@@ -826,7 +826,7 @@ Expected<HullShape> BuildEcsHullOrAssetShape(
         const auto meshRes = LoadTypedAssetSync<Mesh>(assetManager.value(), entry.meshAsset.name(), "PhysicsCollider");
         if(!meshRes.has_value())
             return MakeUnexpected(Failure());
-        in Vector<f32x3u> posStream = meshRes.value().deref().positionStream();
+        const Vector<f32x3u> posStream = meshRes.value().deref().positionStream();
         if(posStream.empty())
             return MakeUnexpected(Failure());
         const VectorSingle absScale = Abs(signedScale);
@@ -842,9 +842,9 @@ Expected<HullShape> BuildEcsHullOrAssetShape(
 }
 
 b8 ResolveOrCreateCachedCompoundHullGeometries(
-    in ColliderShapeEntry entry,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut Vector<HullGeometryId> outGeometryIds
@@ -886,7 +886,7 @@ b8 ResolveOrCreateCachedCompoundHullGeometries(
     const auto compoundRes = LoadTypedAssetSync<CompoundHullAsset>(assetManager.value(), assetName, "PhysicsCollider");
     if(!compoundRes.has_value())
         return false;
-    in Vector<HullShape> srcHulls = compoundRes.value().deref().hullShapes();
+    const Vector<HullShape> srcHulls = compoundRes.value().deref().hullShapes();
     if(srcHulls.empty())
         return false;
 
@@ -919,10 +919,10 @@ b8 ResolveOrCreateCachedCompoundHullGeometries(
 }
 
 b8 ResolveOrCreateCachedHullGeometry(
-    in ColliderShapeEntry entry,
-    in Span<f32x4> hullPoints,
-    in VectorSingle signedScale,
-    in Optional<mut AssetManager> assetManager,
+    const ColliderShapeEntry entry,
+    const Span<f32x4> hullPoints,
+    const VectorSingle signedScale,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut HullGeometryId outGeometryId

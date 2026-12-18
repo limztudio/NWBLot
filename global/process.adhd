@@ -13,7 +13,7 @@ extern enum ProcessSignal : u32{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 SetSignalHandler(in ProcessSignal signalValue, in auto handler);
+extern b8 SetSignalHandler(const ProcessSignal signalValue, const auto handler);
 
 extern u32 CurrentProcessId();
 

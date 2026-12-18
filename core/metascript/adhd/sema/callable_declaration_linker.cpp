@@ -179,14 +179,14 @@ b8 CallableDeclarationLinker::link(TranslationUnit& unit, MVector<ParseError>& e
             const ParamDecl& declP = matched->params[pIdx];
             ParamDecl& oolP = ool->params[pIdx];
             if(oolP.retainsBorrow && !declP.retainsBorrow){
-                ReportAdhdDiagnostic(m_arena, errors, oolP.span, "'in borrow' must appear on the class method declaration");
+                ReportAdhdDiagnostic(m_arena, errors, oolP.span, "'const borrow' must appear on the class method declaration");
                 ok = false;
                 paramsMatch = false;
                 break;
             }
             oolP.retainsBorrow = declP.retainsBorrow;
             if(declP.mode != oolP.mode || !m_comparator.areEquivalent(declP.type, oolP.type)){
-                ReportAdhdDiagnostic(m_arena, errors, oolP.span, "out-of-line parameter 'in'/'mut' mode or type does not match class declaration");
+                ReportAdhdDiagnostic(m_arena, errors, oolP.span, "out-of-line parameter 'const'/'mut' mode or type does not match class declaration");
                 ok = false;
                 paramsMatch = false;
                 break;
@@ -269,7 +269,7 @@ b8 CallableDeclarationLinker::link(TranslationUnit& unit, MVector<ParseError>& e
             for(usize paramIndex = 0u; paramIndex < fn->params.size(); ++paramIndex)
                 borrowMismatch |= prev->params[paramIndex].retainsBorrow != fn->params[paramIndex].retainsBorrow;
             if(borrowMismatch){
-                ReportAdhdDiagnostic(m_arena, errors, fn->span, "free function declarations must agree on 'in borrow' parameters");
+                ReportAdhdDiagnostic(m_arena, errors, fn->span, "free function declarations must agree on 'const borrow' parameters");
                 ok = false;
                 continue;
             }

@@ -26,43 +26,43 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView SelectRayTracingCsgVariant(in b8 hasCsg){
+StringView SelectRayTracingCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonSwPipeline, CausticPhotonSwPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonSwPipeline, CausticPhotonSwPipeline::NwbRtCsgEnabled::V0);
 }
 
-StringView SelectHwCausticCsgVariant(in b8 hasCsg){
+StringView SelectHwCausticCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonHwPipeline, CausticPhotonHwPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonHwPipeline, CausticPhotonHwPipeline::NwbRtCsgEnabled::V0);
 }
 
-StringView SelectHwCausticFastCsgVariant(in b8 hasCsg){
+StringView SelectHwCausticFastCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonHwFastPipeline, CausticPhotonHwFastPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonHwFastPipeline, CausticPhotonHwFastPipeline::NwbRtCsgEnabled::V0);
 }
 
-StringView SelectHwCausticDeferredCsgVariant(in b8 hasCsg){
+StringView SelectHwCausticDeferredCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonHwDeferredPipeline, CausticPhotonHwDeferredPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonHwDeferredPipeline, CausticPhotonHwDeferredPipeline::NwbRtCsgEnabled::V0);
 }
 
-StringView SelectSwCausticFastCsgVariant(in b8 hasCsg){
+StringView SelectSwCausticFastCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonSwFastPipeline, CausticPhotonSwFastPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonSwFastPipeline, CausticPhotonSwFastPipeline::NwbRtCsgEnabled::V0);
 }
 
-StringView SelectSwCausticDeferredCsgVariant(in b8 hasCsg){
+StringView SelectSwCausticDeferredCsgVariant(const b8 hasCsg){
     if(hasCsg)
         return GpuVariantName(CausticPhotonSwDeferredPipeline, CausticPhotonSwDeferredPipeline::NwbRtCsgEnabled::V1);
     return GpuVariantName(CausticPhotonSwDeferredPipeline, CausticPhotonSwDeferredPipeline::NwbRtCsgEnabled::V0);
 }
 
-b8 AreAllCausticResolveStagePipelinesReady(in GpuKernelPipelineCache kernelPipelineCache){
+b8 AreAllCausticResolveStagePipelinesReady(const GpuKernelPipelineCache kernelPipelineCache){
     const Name shaderId = GpuShaderId(CausticResolvePipeline, "compute");
     return kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0)).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V1)).has_value()
@@ -73,18 +73,18 @@ b8 AreAllCausticResolveStagePipelinesReady(in GpuKernelPipelineCache kernelPipel
     ;
 }
 
-b8 MatchesCausticResolveActivityExtent(in u32 activityHalfWidth, in u32 activityHalfHeight, in u32 targetWidth, in u32 targetHeight){
+b8 MatchesCausticResolveActivityExtent(const u32 activityHalfWidth, const u32 activityHalfHeight, const u32 targetWidth, const u32 targetHeight){
     if(targetWidth == 0u || targetHeight == 0u)
         return false;
     return activityHalfWidth == DivideUp(targetWidth, s_CausticResolveDownscaleFactor) && activityHalfHeight == DivideUp(targetHeight, s_CausticResolveDownscaleFactor);
 }
 
-u32 ComputeCausticHalfTargetExtent(in u32 extent){
+u32 ComputeCausticHalfTargetExtent(const u32 extent){
     return DivideUpWrappingU32(extent, 2u);
 }
 
 b8 EnsureSwCausticPipelineVariant(
-    in b8 csg,
+    const b8 csg,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
@@ -126,8 +126,8 @@ b8 EnsureSwCausticPipelineVariant(
 }
 
 b8 EnsureHwCausticPipeline(
-    in Name shaderId,
-    in StringView variant,
+    const Name shaderId,
+    const StringView variant,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut RendererShaderSystem shaderSystem
@@ -150,9 +150,9 @@ b8 EnsureHwCausticPipeline(
 }
 
 b8 EnsureHwCausticScratchBuffer(
-    in u64 byteSize,
-    in b8 isIndirectArgs,
-    in Name debugName,
+    const u64 byteSize,
+    const b8 isIndirectArgs,
+    const Name debugName,
     mut GraphicsRuntime graphics,
     mut GpuDescriptorHeap heap,
     mut BufferHandle inOutBuffer,
@@ -184,7 +184,7 @@ b8 EnsureHwCausticScratchBuffer(
     return SyncTypedDescriptorHandle(ReplaceDescriptor(GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(inOutBuffer.deref(), 0u), heap, inOutHeapHandle.descriptor), inOutHeapHandle);
 }
 
-void EnsureHwCausticDeferredScratch(mut GraphicsRuntime graphics, mut RtCausticState caustics, in u32 requiredCapacity){
+void EnsureHwCausticDeferredScratch(mut GraphicsRuntime graphics, mut RtCausticState caustics, const u32 requiredCapacity){
     if(requiredCapacity == 0u || caustics.m_hwCausticSplitPipelineFailed)
         return;
     mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
@@ -285,7 +285,7 @@ b8 CausticPipelineSet::ensureHwCausticPipeline(){
     return EnsureHwCausticPipeline(directShaderId, SelectHwCausticCsgVariant(this.m_hasCsg), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
 }
 
-b8 CausticActivityResources::prepareCausticResolveActivity(in u32 halfWidth, in u32 halfHeight){
+b8 CausticActivityResources::prepareCausticResolveActivity(const u32 halfWidth, const u32 halfHeight){
     if(this.m_activity.valid() && this.m_activity.halfWidth == halfWidth && this.m_activity.halfHeight == halfHeight)
         return true;
     this.releaseCausticResolveActivity();
@@ -434,14 +434,14 @@ b8 RendererRayTracingSystem::prepareHwCausticResources(mut DeferredFrameTargets 
     return this.prepareCausticResources(meshView, true, targets);
 }
 
-CausticResolveActivitySnapshot RendererRayTracingSystem::causticResolveActivitySnapshot(in DeferredFrameTargets targets)const{
-    in CausticResolveActivitySnapshot activity = this.m_rayTracingState.caustics.m_causticResolve.m_activity;
+CausticResolveActivitySnapshot RendererRayTracingSystem::causticResolveActivitySnapshot(const DeferredFrameTargets targets)const{
+    const CausticResolveActivitySnapshot activity = this.m_rayTracingState.caustics.m_causticResolve.m_activity;
     if(!activity.valid() || !MatchesCausticResolveActivityExtent(activity.halfWidth, activity.halfHeight, targets.width, targets.height))
         return CausticResolveActivitySnapshot();
     return activity;
 }
 
-b8 RendererRayTracingSystem::hasHwCausticWork(in MeshViewBufferSnapshot meshView)const{
+b8 RendererRayTracingSystem::hasHwCausticWork(const MeshViewBufferSnapshot meshView)const{
     const b8 csg = this.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
     const StringView variant = SelectHwCausticCsgVariant(csg);
     const b8 splitPipelinesReady =
@@ -458,7 +458,7 @@ b8 RendererRayTracingSystem::hasHwCausticWork(in MeshViewBufferSnapshot meshView
     ;
 }
 
-b8 RendererRayTracingSystem::prepareCausticResources(in MeshViewBufferSnapshot meshView, in b8 hardware, mut DeferredFrameTargets targets){
+b8 RendererRayTracingSystem::prepareCausticResources(const MeshViewBufferSnapshot meshView, const b8 hardware, mut DeferredFrameTargets targets){
     if(!targets.causticAccumulator.valid() || !targets.causticIrradiance.valid() || !meshView.buffer.valid() || !meshView.heapHandle.valid() || !this.m_rayTracingState.caustics.m_causticEmissionTargets.heapHandle().valid())
         return true;
     if(meshView.heapHandle.descriptor.descriptorClass() != GpuDescriptorClass::UniformBuffer || this.m_rayTracingState.caustics.m_causticEmissionTargets.heapHandle().descriptorClass() != GpuDescriptorClass::StorageBuffer){
@@ -494,7 +494,7 @@ b8 RendererRayTracingSystem::prepareCausticResources(in MeshViewBufferSnapshot m
     return producerReady && resolveReady && temporalReady;
 }
 
-b8 RendererRayTracingSystem::causticResolveResourcesReady(in DeferredFrameTargets targets)const{
+b8 RendererRayTracingSystem::causticResolveResourcesReady(const DeferredFrameTargets targets)const{
     return
         AreAllCausticResolveStagePipelinesReady(this.m_kernelPipelineCache)
         && this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticGeometryDownsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
@@ -513,7 +513,7 @@ b8 RendererRayTracingSystem::causticResolveResourcesReady(in DeferredFrameTarget
     ;
 }
 
-b8 RendererRayTracingSystem::hasCommonCausticWork(in MeshViewBufferSnapshot meshView)const{
+b8 RendererRayTracingSystem::hasCommonCausticWork(const MeshViewBufferSnapshot meshView)const{
     return
         this.m_shadowVisibilityTraceResourcesPreflighted
         && this.m_shadowVisibilityPreparedTargets.has_value()
@@ -530,7 +530,7 @@ b8 RendererRayTracingSystem::hasCommonCausticWork(in MeshViewBufferSnapshot mesh
     ;
 }
 
-u32 RendererRayTracingSystem::invalidateCausticShaderPipelines(in Name shaderAssetId){
+u32 RendererRayTracingSystem::invalidateCausticShaderPipelines(const Name shaderAssetId){
     if(
         (
             shaderAssetId == GpuShaderId(CausticPhotonHwFastPipeline, "compute")

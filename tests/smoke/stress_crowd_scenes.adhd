@@ -63,7 +63,7 @@ const SmokeMeshRef s_StressGroundMesh = "project/meshes/shadow_plane";
 
 
 class StressCsgScene{
-    public b8 initialize(in Span<EntityID> owners, in b8 opaqueOnly, in b8 comparison, mut World world){
+    public b8 initialize(const Span<EntityID> owners, const b8 opaqueOnly, const b8 comparison, mut World world){
         String profile = "waist_bands";
         const Expected<String> profileText = ReadSmokeEnvironmentString("NWB_STRESS_CSG_PROFILE");
         if(profileText.has_value())
@@ -133,7 +133,7 @@ class StressCsgScene{
         return true;
     }
 
-    public b8 update(in f32 yaw, mut World world){
+    public b8 update(const f32 yaw, mut World world){
         if(!this.m_enabled)
             return true;
         if(!IsFinite(VectorSingle(yaw))){
@@ -164,7 +164,7 @@ class StressCsgScene{
 }
 
 class StressCrowdScene{
-    public b8 initialize(mut ProjectRuntimeContext context, mut World world, in u32 charactersPerClass, in b8 comparison, in b8 opaqueOnly){
+    public b8 initialize(mut ProjectRuntimeContext context, mut World world, const u32 charactersPerClass, const b8 comparison, const b8 opaqueOnly){
         this.m_charactersPerClass = charactersPerClass;
         this.m_comparison = comparison;
         this.m_opaqueOnly = opaqueOnly;
@@ -260,7 +260,7 @@ class StressCrowdScene{
             return false;
 
         b8 allCharactersValid = spawnedOwnerCount == cast<usize>(characterCount);
-        for(in EntityID owner : this.m_characterOwners)
+        for(const EntityID owner : this.m_characterOwners)
             allCharactersValid = allCharactersValid && owner.valid();
 
         [essential] assert(
@@ -328,12 +328,12 @@ class StressCrowdScene{
         return true;
     }
 
-    public b8 update(in f32 yaw, mut World world){
+    public b8 update(const f32 yaw, mut World world){
         this.spinCharacters(yaw, world);
         return this.m_csgScene.update(yaw, world);
     }
 
-    private EntityID createCharacter(in u32 index, mut World world){
+    private EntityID createCharacter(const u32 index, mut World world){
         const b8 transparentMaterialClass = (index % 2u) == 0u;
         const b8 transparent = !this.m_opaqueOnly && transparentMaterialClass;
         const u32 classIndex = index / 2u;
@@ -377,7 +377,7 @@ class StressCrowdScene{
         return modelResult.entity;
     }
 
-    private EntityID createWall(in VectorSingle position, in VectorSingle colorTint, in f32 yawDeg, in f32 spanScale, mut World world){
+    private EntityID createWall(const VectorSingle position, const VectorSingle colorTint, const f32 yawDeg, const f32 spanScale, mut World world){
         const EntityID entity = CreateTintedStaticMeshEntity(
             s_StressGroundMesh,
             s_StressOpaqueMaterial,
@@ -397,7 +397,7 @@ class StressCrowdScene{
         return entity;
     }
 
-    private EntityID createCeiling(in VectorSingle colorTint, mut World world){
+    private EntityID createCeiling(const VectorSingle colorTint, mut World world){
         const EntityID entity = CreateTintedStaticMeshEntity(
             s_StressGroundMesh,
             s_StressOpaqueMaterial,
@@ -415,7 +415,7 @@ class StressCrowdScene{
         return entity;
     }
 
-    private void spinCharacters(in f32 yawBase, mut World world){
+    private void spinCharacters(const f32 yawBase, mut World world){
         const f32 phaseStep = s_StressTwoPi / cast<f32>(this.m_charactersPerClass * 2u);
         for(usize index = 0u; index < this.m_characterOwners.size(); ++index){
             const f32 yaw = yawBase + cast<f32>(index) * phaseStep;
@@ -441,7 +441,7 @@ class StressCrowdScene{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle StressCharacterTint(in u32 classIndex, in b8 transparent){
+VectorSingle StressCharacterTint(const u32 classIndex, const b8 transparent){
     const u32 slot = classIndex % s_StressCrowdCharacterTintCount;
     if(transparent){
         if(slot == 0u)

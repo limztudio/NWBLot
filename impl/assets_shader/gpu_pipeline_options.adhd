@@ -9,7 +9,7 @@
 
 
 [cpp_header("<global/name_hash.h>"), cpp_name("::UpdateFnv64NameHash")]
-extern u64 UpdateFnv64NameHash(in u64 hash, in NameHash nameHash);
+extern u64 UpdateFnv64NameHash(const u64 hash, const NameHash nameHash);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredStateKey")]
 extern u64 GpuDeclaredStateKey<PipelineT>();
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredHasFramebufferInfo")]
@@ -37,27 +37,27 @@ extern void GpuDeclaredRayTracingShaderIds<PipelineT>(out Name outRayGenId, out 
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredRayTracingWaveSizes")]
 extern void GpuDeclaredRayTracingWaveSizes<PipelineT>(out u32 outRayGenWaveSize, out u32 outMissWaveSize, out u32 outClosestHitWaveSize, out u32 outAnyHitWaveSize, out u32 outIntersectionWaveSize, out u32 outCallableWaveSize);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuWriteTrivialRecordBytes")]
-extern void GpuWriteTrivialRecordBytes<RecordT>(in RecordT record, mut Vector<u8> outBytes);
+extern void GpuWriteTrivialRecordBytes<RecordT>(const RecordT record, mut Vector<u8> outBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuAssignByteSpanToVector")]
-extern void GpuAssignByteSpanToVector(in Span<u8> bytes, mut Vector<u8> outBytes);
+extern void GpuAssignByteSpanToVector(const Span<u8> bytes, mut Vector<u8> outBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableSetRayGenerationShader")]
-extern b8 GpuTableSetRayGenerationShader(mut RayTracingShaderTable table, in StringView exportName, in Vector<u8> recordBytes);
+extern b8 GpuTableSetRayGenerationShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddMissShader")]
-extern b8 GpuTableAddMissShader(mut RayTracingShaderTable table, in StringView exportName, in Vector<u8> recordBytes);
+extern b8 GpuTableAddMissShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddHitGroup")]
-extern b8 GpuTableAddHitGroup(mut RayTracingShaderTable table, in StringView exportName, in Vector<u8> recordBytes);
+extern b8 GpuTableAddHitGroup(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddCallableShader")]
-extern b8 GpuTableAddCallableShader(mut RayTracingShaderTable table, in StringView exportName, in Vector<u8> recordBytes);
+extern b8 GpuTableAddCallableShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
 [cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredPopulateRayTracingShaderTableDesc")]
 extern void GpuDeclaredPopulateRayTracingShaderTableDesc<PipelineT, TableDescT, EntryDescT, HgEntryDescT, LoadOptsT>(
-    in StringView rgenVariant,
-    in StringView missVariant,
-    in StringView chitVariant,
-    in StringView ahitVariant,
-    in StringView isectVariant,
-    in StringView callVariant,
-    in u64 stateKey,
-    in LoadOptsT loadOptions,
+    const StringView rgenVariant,
+    const StringView missVariant,
+    const StringView chitVariant,
+    const StringView ahitVariant,
+    const StringView isectVariant,
+    const StringView callVariant,
+    const u64 stateKey,
+    const LoadOptsT loadOptions,
     mut TableDescT outDesc
 );
 
@@ -73,17 +73,17 @@ const u32 s_GpuKernelPushConstantBytes = 128u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveEffectiveShaderVariant(in StringView variantName){
+StringView ResolveEffectiveShaderVariant(const StringView variantName){
     if(variantName.empty())
         return s_GpuKernelDefaultVariantName;
     return variantName;
 }
 
-u64 Fnv1a64MixByte(in u64 h, in u8 b){
+u64 Fnv1a64MixByte(const u64 h, const u8 b){
     return (h ^ cast<u64>(b)) * 1099511628211ull;
 }
 
-u64 Fnv1a64MixU32(in u64 hIn, in u32 v){
+u64 Fnv1a64MixU32(const u64 hIn, const u32 v){
     u64 h = hIn;
     h = Fnv1a64MixByte(h, cast<u8>(v & 0xFFu));
     h = Fnv1a64MixByte(h, cast<u8>((v >> 8u) & 0xFFu));
@@ -92,25 +92,25 @@ u64 Fnv1a64MixU32(in u64 hIn, in u32 v){
     return h;
 }
 
-u64 Fnv1a64MixBool(in u64 h, in b8 v){
+u64 Fnv1a64MixBool(const u64 h, const b8 v){
     if(v)
         return Fnv1a64MixByte(h, 1u);
     return Fnv1a64MixByte(h, 0u);
 }
 
-u64 Fnv1a64MixU64(in u64 hIn, in u64 v){
+u64 Fnv1a64MixU64(const u64 hIn, const u64 v){
     u64 h = Fnv1a64MixU32(hIn, cast<u32>(v & 0xFFFFFFFFull));
     return Fnv1a64MixU32(h, cast<u32>((v >> 32u) & 0xFFFFFFFFull));
 }
 
-u64 Fnv1a64MixF32(in u64 h, in f32 v){
+u64 Fnv1a64MixF32(const u64 h, const f32 v){
     f32 norm = v;
     if(v == 0.0f)
         norm = 0.0f;
     return Fnv1a64MixU32(h, bit_cast<u32>(norm));
 }
 
-u64 ComputeShaderLoadOptionsKey(in u32 requiredWaveSize, in u64 specializationKey){
+u64 ComputeShaderLoadOptionsKey(const u32 requiredWaveSize, const u64 specializationKey){
     if(requiredWaveSize == 0u && specializationKey == 0u)
         return 0u;
     u64 h = 14695981039346656037ull;
@@ -121,11 +121,11 @@ u64 ComputeShaderLoadOptionsKey(in u32 requiredWaveSize, in u64 specializationKe
     return h;
 }
 
-u64 ComputeShaderLoadOptionsKey(in ShaderLoadOptions options){
+u64 ComputeShaderLoadOptionsKey(const ShaderLoadOptions options){
     return ComputeShaderLoadOptionsKey(options.requiredWaveSize, options.specializationKey());
 }
 
-u64 CombineStageLoadOptionsKeys(in Span<u64> stageKeys){
+u64 CombineStageLoadOptionsKeys(const Span<u64> stageKeys){
     b8 anyNonZero = false;
     u64 h = 14695981039346656037ull;
     for(usize i = 0u; i < stageKeys.size(); ++i){
@@ -221,7 +221,7 @@ class GpuRayTracingShaderLoadOptions{
     }
 }
 
-b8 ApplySpecializationsToGraphicsLoadOptions(mut GpuGraphicsShaderLoadOptions opts, in Span<ShaderSpecialization> entries){
+b8 ApplySpecializationsToGraphicsLoadOptions(mut GpuGraphicsShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
     return opts.vertex.setSpecializations(entries)
         && opts.hull.setSpecializations(entries)
         && opts.domain.setSpecializations(entries)
@@ -229,13 +229,13 @@ b8 ApplySpecializationsToGraphicsLoadOptions(mut GpuGraphicsShaderLoadOptions op
         && opts.fragment.setSpecializations(entries);
 }
 
-b8 ApplySpecializationsToMeshletLoadOptions(mut GpuMeshletShaderLoadOptions opts, in Span<ShaderSpecialization> entries){
+b8 ApplySpecializationsToMeshletLoadOptions(mut GpuMeshletShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
     return opts.amplification.setSpecializations(entries)
         && opts.mesh.setSpecializations(entries)
         && opts.fragment.setSpecializations(entries);
 }
 
-b8 ApplySpecializationsToRayTracingLoadOptions(mut GpuRayTracingShaderLoadOptions opts, in Span<ShaderSpecialization> entries){
+b8 ApplySpecializationsToRayTracingLoadOptions(mut GpuRayTracingShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
     return opts.rayGeneration.setSpecializations(entries)
         && opts.miss.setSpecializations(entries)
         && opts.closestHit.setSpecializations(entries)
@@ -244,7 +244,7 @@ b8 ApplySpecializationsToRayTracingLoadOptions(mut GpuRayTracingShaderLoadOption
         && opts.callable.setSpecializations(entries);
 }
 
-GpuGraphicsShaderLoadOptions MergeDeclaredGraphicsLoadOptions<PipelineT>(in GpuGraphicsShaderLoadOptions baseOpts){
+GpuGraphicsShaderLoadOptions MergeDeclaredGraphicsLoadOptions<PipelineT>(const GpuGraphicsShaderLoadOptions baseOpts){
     u32 vsWave = 0u;
     u32 hsWave = 0u;
     u32 dsWave = 0u;
@@ -265,7 +265,7 @@ GpuGraphicsShaderLoadOptions MergeDeclaredGraphicsLoadOptions<PipelineT>(in GpuG
     return merged;
 }
 
-GpuMeshletShaderLoadOptions MergeDeclaredMeshletLoadOptions<PipelineT>(in GpuMeshletShaderLoadOptions baseOpts){
+GpuMeshletShaderLoadOptions MergeDeclaredMeshletLoadOptions<PipelineT>(const GpuMeshletShaderLoadOptions baseOpts){
     u32 asWave = 0u;
     u32 msWave = 0u;
     u32 fsWave = 0u;
@@ -280,7 +280,7 @@ GpuMeshletShaderLoadOptions MergeDeclaredMeshletLoadOptions<PipelineT>(in GpuMes
     return merged;
 }
 
-GpuRayTracingShaderLoadOptions MergeDeclaredRayTracingLoadOptions<PipelineT>(in GpuRayTracingShaderLoadOptions baseOpts){
+GpuRayTracingShaderLoadOptions MergeDeclaredRayTracingLoadOptions<PipelineT>(const GpuRayTracingShaderLoadOptions baseOpts){
     u32 rgenWave = 0u;
     u32 missWave = 0u;
     u32 chitWave = 0u;
@@ -305,25 +305,25 @@ GpuRayTracingShaderLoadOptions MergeDeclaredRayTracingLoadOptions<PipelineT>(in 
 }
 
 interface IGpuKernelSpecializationTarget{
-    void restoreShaderLoadOptionsOpt(in Optional<ShaderLoadOptions> previous);
+    void restoreShaderLoadOptionsOpt(const Optional<ShaderLoadOptions> previous);
 }
 
 interface IGpuGraphicsSpecializationTarget{
     void restoreGraphicsLoadOptionsOpt(
-        in Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        in Optional<GpuMeshletShaderLoadOptions> previousMeshlet
+        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
+        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
     );
 }
 
 interface IGpuRayTracingSpecializationTarget{
-    void restoreRayTracingLoadOptionsOpt(in Optional<GpuRayTracingShaderLoadOptions> previous);
+    void restoreRayTracingLoadOptionsOpt(const Optional<GpuRayTracingShaderLoadOptions> previous);
 }
 
 class GpuKernelSpecializationGuard<TargetT : IGpuKernelSpecializationTarget> : NoCopy{
     private mut TargetT m_target;
     private Optional<ShaderLoadOptions> m_previous;
 
-    public GpuKernelSpecializationGuard(mut TargetT target, in Optional<ShaderLoadOptions> previous){
+    public GpuKernelSpecializationGuard(mut TargetT target, const Optional<ShaderLoadOptions> previous){
         this.m_target = target;
         this.m_previous = previous;
     }
@@ -340,8 +340,8 @@ class GpuGraphicsSpecializationGuard<TargetT : IGpuGraphicsSpecializationTarget>
 
     public GpuGraphicsSpecializationGuard(
         mut TargetT target,
-        in Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        in Optional<GpuMeshletShaderLoadOptions> previousMeshlet
+        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
+        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
     ){
         this.m_target = target;
         this.m_previousGraphics = previousGraphics;
@@ -357,7 +357,7 @@ class GpuRayTracingSpecializationGuard<TargetT : IGpuRayTracingSpecializationTar
     private mut TargetT m_target;
     private Optional<GpuRayTracingShaderLoadOptions> m_previous;
 
-    public GpuRayTracingSpecializationGuard(mut TargetT target, in Optional<GpuRayTracingShaderLoadOptions> previous){
+    public GpuRayTracingSpecializationGuard(mut TargetT target, const Optional<GpuRayTracingShaderLoadOptions> previous){
         this.m_target = target;
         this.m_previous = previous;
     }
@@ -367,7 +367,7 @@ class GpuRayTracingSpecializationGuard<TargetT : IGpuRayTracingSpecializationTar
     }
 }
 
-u64 HashFramebufferInfo(in FramebufferInfo fbInfo){
+u64 HashFramebufferInfo(const FramebufferInfo fbInfo){
     u64 h = 14695981039346656037ull;
     h = Fnv1a64MixU32(h, fbInfo.sampleCount);
     h = Fnv1a64MixU32(h, fbInfo.sampleQuality);
@@ -378,11 +378,11 @@ u64 HashFramebufferInfo(in FramebufferInfo fbInfo){
     return h;
 }
 
-u64 CombinePipelineStateKeyWithFramebuffer(in u64 declaredStateKey, in FramebufferInfo fbInfo){
+u64 CombinePipelineStateKeyWithFramebuffer(const u64 declaredStateKey, const FramebufferInfo fbInfo){
     return Fnv1a64MixU64(declaredStateKey, HashFramebufferInfo(fbInfo));
 }
 
-u64 HashGraphicsPipelineState(in GraphicsPipelineDesc desc, in FramebufferInfo fbInfo){
+u64 HashGraphicsPipelineState(const GraphicsPipelineDesc desc, const FramebufferInfo fbInfo){
     u64 h = 14695981039346656037ull;
     h = Fnv1a64MixU32(h, cast<u32>(desc.primType));
     h = Fnv1a64MixU32(h, desc.patchControlPoints);
@@ -411,7 +411,7 @@ u64 HashGraphicsPipelineState(in GraphicsPipelineDesc desc, in FramebufferInfo f
     h = Fnv1a64MixU32(h, cast<u32>(desc.renderState.depthStencilState.backFaceStencil.stencilFunc));
     h = Fnv1a64MixBool(h, desc.renderState.blendState.alphaToCoverageEnable);
     for(usize i = 0u; i < 8u; ++i){
-        in BlendStateRenderTarget rt = desc.renderState.blendState.targets[i];
+        const BlendStateRenderTarget rt = desc.renderState.blendState.targets[i];
         h = Fnv1a64MixBool(h, rt.blendEnable);
         h = Fnv1a64MixU32(h, cast<u32>(rt.srcBlend));
         h = Fnv1a64MixU32(h, cast<u32>(rt.destBlend));
@@ -424,7 +424,7 @@ u64 HashGraphicsPipelineState(in GraphicsPipelineDesc desc, in FramebufferInfo f
     return CombinePipelineStateKeyWithFramebuffer(h, fbInfo);
 }
 
-b8 EnsurePushConstantBindingLayout(in u32 pushConstantBytes, in ShaderTypeMask visibility, mut Device device, mut BindingLayoutHandle outLayout){
+b8 EnsurePushConstantBindingLayout(const u32 pushConstantBytes, const ShaderTypeMask visibility, mut Device device, mut BindingLayoutHandle outLayout){
     if(outLayout.valid())
         return true;
 
@@ -462,16 +462,16 @@ class CachedStagePairPipeline<PipelineHandleT>{
 
 
 b8 MatchesCachedStagePairPipeline<PipelineHandleT>(
-    in CachedStagePairPipeline<PipelineHandleT> entry,
-    in Name amplificationShaderId,
-    in Name hullShaderId,
-    in Name domainShaderId,
-    in Name geometryShaderId,
-    in Name fragmentShaderId,
-    in u64 stateKey,
-    in StringView effectiveVariant,
-    in b8 includeAccelStruct,
-    in u64 loadOptionsKey
+    const CachedStagePairPipeline<PipelineHandleT> entry,
+    const Name amplificationShaderId,
+    const Name hullShaderId,
+    const Name domainShaderId,
+    const Name geometryShaderId,
+    const Name fragmentShaderId,
+    const u64 stateKey,
+    const StringView effectiveVariant,
+    const b8 includeAccelStruct,
+    const u64 loadOptionsKey
 ){
     return entry.amplificationShaderId == amplificationShaderId
         && entry.hullShaderId == hullShaderId
@@ -485,24 +485,24 @@ b8 MatchesCachedStagePairPipeline<PipelineHandleT>(
 }
 
 Optional<PipelineHandleT> FindCachedStagePairPipeline<PipelineHandleT>(
-    in HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
-    in Name amplificationShaderId,
-    in Name hullShaderId,
-    in Name domainShaderId,
-    in Name geometryShaderId,
-    in Name primaryShaderId,
-    in Name fragmentShaderId,
-    in StringView variantName,
-    in u64 stateKey,
-    in b8 includeAccelStruct,
-    in u64 loadOptionsKey
+    const HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
+    const Name amplificationShaderId,
+    const Name hullShaderId,
+    const Name domainShaderId,
+    const Name geometryShaderId,
+    const Name primaryShaderId,
+    const Name fragmentShaderId,
+    const StringView variantName,
+    const u64 stateKey,
+    const b8 includeAccelStruct,
+    const u64 loadOptionsKey
 ){
     if(!table.contains(primaryShaderId))
         return Optional<PipelineHandleT>();
     const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
-    in Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table.at(primaryShaderId);
+    const Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table.at(primaryShaderId);
     for(usize i = 0u; i < variants.size(); ++i){
-        in CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
+        const CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
         if(MatchesCachedStagePairPipeline<PipelineHandleT>(entry, amplificationShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, stateKey, effectiveVariant, includeAccelStruct, loadOptionsKey))
             return Optional<PipelineHandleT>(entry.pipeline);
     }
@@ -511,18 +511,18 @@ Optional<PipelineHandleT> FindCachedStagePairPipeline<PipelineHandleT>(
 
 b8 RegisterCachedStagePairPipeline<PipelineHandleT>(
     mut HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
-    in Name amplificationShaderId,
-    in Name hullShaderId,
-    in Name domainShaderId,
-    in Name geometryShaderId,
-    in Name primaryShaderId,
-    in Name fragmentShaderId,
-    in StringView variantName,
-    in u64 stateKey,
-    in b8 includeAccelStruct,
-    in u64 loadOptionsKey,
-    in PipelineHandleT pipeline,
-    in b8 pipelineValid
+    const Name amplificationShaderId,
+    const Name hullShaderId,
+    const Name domainShaderId,
+    const Name geometryShaderId,
+    const Name primaryShaderId,
+    const Name fragmentShaderId,
+    const StringView variantName,
+    const u64 stateKey,
+    const b8 includeAccelStruct,
+    const u64 loadOptionsKey,
+    const PipelineHandleT pipeline,
+    const b8 pipelineValid
 ){
     if(!pipelineValid || primaryShaderId == s_NameNone)
         return false;
@@ -549,16 +549,16 @@ b8 RegisterCachedStagePairPipeline<PipelineHandleT>(
     return true;
 }
 
-u32 CountStagePairTableEntries<PipelineHandleT>(in HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table){
+u32 CountStagePairTableEntries<PipelineHandleT>(const HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table){
     u32 total = 0u;
-    for(in auto bucket : table)
+    for(const auto bucket : table)
         total += cast<u32>(bucket.second.size());
     return total;
 }
 
 u32 InvalidateStagePairTableShader<PipelineHandleT>(
     mut HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
-    in Name shaderAssetId
+    const Name shaderAssetId
 ){
     if(shaderAssetId == s_NameNone)
         return 0u;
@@ -569,13 +569,13 @@ u32 InvalidateStagePairTableShader<PipelineHandleT>(
     }
     Vector<Name> keys;
     keys.reserve(table.size());
-    for(in auto bucket : table)
+    for(const auto bucket : table)
         keys.push_back(bucket.first);
-    for(in Name key : keys){
+    for(const Name key : keys){
         mut Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table.at(key);
         usize writeIndex = 0u;
         for(usize i = 0u; i < variants.size(); ++i){
-            in CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
+            const CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
             if(
                 entry.amplificationShaderId == shaderAssetId
                 || entry.hullShaderId == shaderAssetId
@@ -599,7 +599,7 @@ u32 InvalidateStagePairTableShader<PipelineHandleT>(
 }
 
 void SplitGraphicsStageCacheVariantKey(
-    in StringView variantName,
+    const StringView variantName,
     out StringView outVertex,
     out StringView outHull,
     out StringView outDomain,
@@ -658,7 +658,7 @@ void SplitGraphicsStageCacheVariantKey(
 }
 
 void SplitMeshletStageCacheVariantKey(
-    in StringView variantName,
+    const StringView variantName,
     out StringView outAmplification,
     out StringView outMesh,
     out StringView outFragment
@@ -696,7 +696,7 @@ void SplitMeshletStageCacheVariantKey(
 }
 
 void SplitRayTracingStageCacheVariantKey(
-    in StringView variantName,
+    const StringView variantName,
     out StringView outRayGen,
     out StringView outMiss,
     out StringView outClosestHit,
@@ -746,9 +746,9 @@ void SplitRayTracingStageCacheVariantKey(
 }
 
 String MakeStagePairCacheVariantKey(
-    in StringView amplificationVariantName,
-    in StringView primaryVariantName,
-    in StringView fragmentVariantName
+    const StringView amplificationVariantName,
+    const StringView primaryVariantName,
+    const StringView fragmentVariantName
 ){
     const StringView effectiveAmplification = ResolveEffectiveShaderVariant(amplificationVariantName);
     const StringView effectivePrimary = ResolveEffectiveShaderVariant(primaryVariantName);
@@ -770,11 +770,11 @@ String MakeStagePairCacheVariantKey(
 }
 
 String MakeGraphicsStageCacheVariantKey(
-    in StringView vertexVariantName,
-    in StringView hullVariantName,
-    in StringView domainVariantName,
-    in StringView geometryVariantName,
-    in StringView fragmentVariantName
+    const StringView vertexVariantName,
+    const StringView hullVariantName,
+    const StringView domainVariantName,
+    const StringView geometryVariantName,
+    const StringView fragmentVariantName
 ){
     const StringView effectiveVertex = ResolveEffectiveShaderVariant(vertexVariantName);
     const StringView effectiveHull = ResolveEffectiveShaderVariant(hullVariantName);
@@ -802,18 +802,18 @@ String MakeGraphicsStageCacheVariantKey(
 }
 
 b8 LoadGraphicsPipelineShaders<PathResolverT>(
-    in Name vertexShaderId,
-    in Name hullShaderId,
-    in Name domainShaderId,
-    in Name geometryShaderId,
-    in Name fragmentShaderId,
-    in StringView effectiveVertexVariant,
-    in StringView effectiveHullVariant,
-    in StringView effectiveDomainVariant,
-    in StringView effectiveGeometryVariant,
-    in StringView effectiveFragmentVariant,
-    in AssetManager assetManager,
-    in GpuGraphicsShaderLoadOptions loadOptions,
+    const Name vertexShaderId,
+    const Name hullShaderId,
+    const Name domainShaderId,
+    const Name geometryShaderId,
+    const Name fragmentShaderId,
+    const StringView effectiveVertexVariant,
+    const StringView effectiveHullVariant,
+    const StringView effectiveDomainVariant,
+    const StringView effectiveGeometryVariant,
+    const StringView effectiveFragmentVariant,
+    const AssetManager assetManager,
+    const GpuGraphicsShaderLoadOptions loadOptions,
     mut GraphicsRuntime graphics,
     mut PathResolverT shaderPathResolver,
     mut ShaderHandle outVertexShader,
@@ -847,14 +847,14 @@ b8 LoadGraphicsPipelineShaders<PathResolverT>(
 }
 
 b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
-    in Name amplificationShaderId,
-    in Name primaryShaderId,
-    in Name fragmentShaderId,
-    in StringView effectiveAmplificationVariant,
-    in StringView effectivePrimaryVariant,
-    in StringView effectiveFragmentVariant,
-    in AssetManager assetManager,
-    in GpuMeshletShaderLoadOptions loadOptions,
+    const Name amplificationShaderId,
+    const Name primaryShaderId,
+    const Name fragmentShaderId,
+    const StringView effectiveAmplificationVariant,
+    const StringView effectivePrimaryVariant,
+    const StringView effectiveFragmentVariant,
+    const AssetManager assetManager,
+    const GpuMeshletShaderLoadOptions loadOptions,
     mut GraphicsRuntime graphics,
     mut PathResolverT shaderPathResolver,
     mut ShaderHandle outAmplificationShader,

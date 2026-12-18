@@ -56,13 +56,13 @@ FrameGraphBuilder GpuDecl_MakeFrameGraphBuilder(
 }
 
 Optional<GpuTaskQueueAssignmentTelemetry> GpuDecl_FindTrackedTelemetry(
-    in GpuTaskGraphQueueAssignmentTelemetryTracker tracker,
-    in GpuTaskId task
+    const GpuTaskGraphQueueAssignmentTelemetryTracker tracker,
+    const GpuTaskId task
 ){
     return CopyGpuSnapshotValue<GpuTaskQueueAssignmentTelemetry>(BorrowTrackedQueueTelemetry(tracker, task));
 }
 
-Expected<GpuTaskId> GpuDecl_AddSetTask(in Name identity, in StringView label, in Span<GpuTaskResourceSetUse> sets, mut GpuTaskGraph graph){
+Expected<GpuTaskId> GpuDecl_AddSetTask(const Name identity, const StringView label, const Span<GpuTaskResourceSetUse> sets, mut GpuTaskGraph graph){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();
@@ -72,12 +72,12 @@ Expected<GpuTaskId> GpuDecl_AddSetTask(in Name identity, in StringView label, in
 
 Expected<GpuTaskId> GpuDecl_AddStateTaskFull(
     mut GpuTaskGraph graph,
-    in Name identity,
-    in GpuTaskResourceUse use,
-    in GpuTaskCommandRequirements commands,
-    in Span<GpuTaskId> dependencies,
-    in b8 mergeWithPrevious,
-    in b8 allowPacketMerge
+    const Name identity,
+    const GpuTaskResourceUse use,
+    const GpuTaskCommandRequirements commands,
+    const Span<GpuTaskId> dependencies,
+    const b8 mergeWithPrevious,
+    const b8 allowPacketMerge
 ){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.forceSubmissionBoundary = !allowPacketMerge;
@@ -96,39 +96,39 @@ Expected<GpuTaskId> GpuDecl_AddStateTaskFull(
 
 Expected<GpuTaskId> GpuDecl_AddStateTask(
     mut GpuTaskGraph graph,
-    in Name identity,
-    in GpuTaskResourceUse use,
-    in GpuTaskCommandRequirements commands
+    const Name identity,
+    const GpuTaskResourceUse use,
+    const GpuTaskCommandRequirements commands
 ){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     return GpuDecl_AddStateTaskFull(graph, identity, use, commands, emptyDeps, false, false);
 }
 
-b8 GpuDecl_HasPacketDependency(in GpuCompiledGraphReadView plan, in GpuTaskId consumer, in GpuTaskId producer){
+b8 GpuDecl_HasPacketDependency(const GpuCompiledGraphReadView plan, const GpuTaskId consumer, const GpuTaskId producer){
     const GpuSubmissionPacketId producerPacket = plan.packetForTask(producer);
     const GpuCompiledPacketView consumerPacket = plan.packet(plan.packetForTask(consumer));
     if(!producerPacket.valid() || !consumerPacket.valid())
         return false;
-    for(in GpuPacketDependency dep : PacketDependencies(consumerPacket)){
+    for(const GpuPacketDependency dep : PacketDependencies(consumerPacket)){
         if(dep.producer == producerPacket)
             return true;
     }
     return false;
 }
 
-b8 GpuDecl_HasStateSeed(in GpuCompiledGraphReadView plan, in GpuTaskId consumer, in GpuTaskId producer){
+b8 GpuDecl_HasStateSeed(const GpuCompiledGraphReadView plan, const GpuTaskId consumer, const GpuTaskId producer){
     const GpuSubmissionPacketId producerPacket = plan.packetForTask(producer);
     const GpuCompiledTaskView consumerTask = plan.findTask(consumer);
     if(!producerPacket.valid() || !consumerTask.valid())
         return false;
-    for(in GpuPacketStateSeed seed : PrologueStateSeeds(consumerTask)){
+    for(const GpuPacketStateSeed seed : PrologueStateSeeds(consumerTask)){
         if(seed.sourcePacket == producerPacket)
             return true;
     }
     return false;
 }
 
-void GpuDecl_CheckSingleLaneStateChangeScratch(mut usize scratchPeak, in usize taskCount, in b8 concurrentSharing){
+void GpuDecl_CheckSingleLaneStateChangeScratch(mut usize scratchPeak, const usize taskCount, const b8 concurrentSharing){
     const ScopedTestTrace traceCount = ScopedTestTrace(taskCount);
     const ScopedTestTrace traceSharing = ScopedTestTrace(concurrentSharing);
     TestArena testArena = TestArena();
@@ -199,7 +199,7 @@ void VerifyGpuDecl_KeepsConcurrentReadersIndependentAfterStateEstablishingProduc
     resourceTypes[0u] = GpuGraphResourceType::Texture;
     resourceTypes[1u] = GpuGraphResourceType::Buffer;
     resourceTypes[2u] = GpuGraphResourceType::AccelStruct;
-    for(in GpuGraphResourceTypeEnum resourceType : resourceTypes){
+    for(const GpuGraphResourceTypeEnum resourceType : resourceTypes){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
@@ -296,7 +296,7 @@ void VerifyGpuDecl_KeepsCompatibleTextureReadMasksIndependentWithoutChangingSema
     const GpuCompiledTaskView depthTask = plan.findTask(depthReader);
     ASSERT_TRUE(depthTask.valid());
     b8 hasSemanticTransition = false;
-    for(in GpuCompiledBarrier barrier : PrologueBarriers(depthTask)){
+    for(const GpuCompiledBarrier barrier : PrologueBarriers(depthTask)){
         if(
             barrier.resource == resource
             && barrier.type == GpuCompiledBarrierType::TextureTransition
@@ -312,7 +312,7 @@ void VerifyGpuDecl_JoinsEveryConcurrentReaderBeforeIncompatibleReadStateChange()
     Array<GpuGraphResourceTypeEnum, 2> resourceTypes = Array<GpuGraphResourceTypeEnum, 2>();
     resourceTypes[0u] = GpuGraphResourceType::Texture;
     resourceTypes[1u] = GpuGraphResourceType::Buffer;
-    for(in GpuGraphResourceTypeEnum resourceType : resourceTypes){
+    for(const GpuGraphResourceTypeEnum resourceType : resourceTypes){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
@@ -367,8 +367,8 @@ void VerifyGpuDecl_JoinsConcurrentReadersBeforeTaskInternalReadStateChange(){
     Array<b8, 2> overlapModes = Array<b8, 2>();
     overlapModes[0u] = false;
     overlapModes[1u] = true;
-    for(in GpuGraphResourceTypeEnum resourceType : resourceTypes){
-        for(in b8 overlappingLaterUse : overlapModes){
+    for(const GpuGraphResourceTypeEnum resourceType : resourceTypes){
+        for(const b8 overlappingLaterUse : overlapModes){
             const ScopedTestTrace traceType = ScopedTestTrace(resourceType);
             const ScopedTestTrace traceOverlap = ScopedTestTrace(overlappingLaterUse);
             TestArena testArena = TestArena();
@@ -1076,7 +1076,7 @@ void VerifyGpuDecl_RejectsEmptyLabelsAndStaleResourceAndExternalHandles(){
     EXPECT_EQ(externalAnalysis.diagnostic().task, externalTask);
 }
 
-void GpuDecl_DeclareDenseDependencies(mut GpuTaskGraph graph, in usize taskCount, in GpuDeclDenseScenario scenario){
+void GpuDecl_DeclareDenseDependencies(mut GpuTaskGraph graph, const usize taskCount, const GpuDeclDenseScenario scenario){
     Vector<GpuGraphResourceId> resources = Vector<GpuGraphResourceId>();
     Vector<GpuTaskId> tasks = Vector<GpuTaskId>();
     Vector<GpuTaskResourceUse> uses = Vector<GpuTaskResourceUse>();
@@ -1136,7 +1136,7 @@ void GpuDecl_DeclareDenseDependencies(mut GpuTaskGraph graph, in usize taskCount
     }
 }
 
-void GpuDecl_CheckDenseDependencies(in usize taskCount, in GpuDeclDenseScenario scenario){
+void GpuDecl_CheckDenseDependencies(const usize taskCount, const GpuDeclDenseScenario scenario){
     const ScopedTestTrace trace = ScopedTestTrace(cast<u32>(scenario));
     TestArena arena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(arena.arena);
@@ -1156,11 +1156,11 @@ void GpuDecl_CheckDenseDependencies(in usize taskCount, in GpuDeclDenseScenario 
     if(scenario == GpuDeclDenseScenario::Explicit)
         expectedInferred = 0u;
     ASSERT_EQ(analysis.inferredEdges().size(), expectedInferred);
-    for(in GpuTaskDependencyEdge edge : analysis.edges()){
+    for(const GpuTaskDependencyEdge edge : analysis.edges()){
         EXPECT_LT(edge.producer.index, edge.consumer.index);
         EXPECT_EQ(edge.hazard == GpuTaskHazardType::Explicit, scenario != GpuDeclDenseScenario::Inferred);
     }
-    for(in GpuTaskDependencyEdge edge : analysis.schedulingEdges())
+    for(const GpuTaskDependencyEdge edge : analysis.schedulingEdges())
         EXPECT_EQ(edge.consumer.index, edge.producer.index + 1u);
 
     EXPECT_LT(peakScratch, s_GpuDeclMaxDenseScratchBytes);
@@ -1203,7 +1203,7 @@ void VerifyGpuDecl_DenseSequentialDependencyPairsBoundStorageAndPreserveTelemetr
     scenarios[0u] = GpuDeclDenseScenario::Explicit;
     scenarios[1u] = GpuDeclDenseScenario::Inferred;
     scenarios[2u] = GpuDeclDenseScenario::Mixed;
-    for(in GpuDeclDenseScenario scenario : scenarios){
+    for(const GpuDeclDenseScenario scenario : scenarios){
         GpuDecl_CheckDenseDependencies(256u, scenario);
         ASSERT_FALSE(TestHasFatalFailure());
     }
@@ -1241,7 +1241,7 @@ void VerifyGpuDecl_ReductionRetainsAnUnreachedMiddleTargetAfterReachingTheLastTa
     ASSERT_EQ(analysis.schedulingEdges().size(), 3u);
     b8 retainsMiddle = false;
     b8 retainsRedundantLast = false;
-    for(in GpuTaskDependencyEdge edge : analysis.schedulingEdges()){
+    for(const GpuTaskDependencyEdge edge : analysis.schedulingEdges()){
         if(edge.producer == root && edge.consumer == middle)
             retainsMiddle = true;
         if(edge.producer == root && edge.consumer == last)
@@ -1322,7 +1322,7 @@ void VerifyGpuDecl_ExpandsImmutableResourceSetsIntoConcreteHazards(){
     ASSERT_TRUE(edge.has_value());
     EXPECT_EQ(edge.value().hazard, GpuTaskHazardType::ReadAfterWrite);
     ASSERT_EQ(analysis.inferredEdges().size(), members.size());
-    for(in GpuGraphResourceId member : members)
+    for(const GpuGraphResourceId member : members)
         EXPECT_TRUE(HasInferredHazard(analysis, writer, reader, member, GpuTaskHazardType::ReadAfterWrite));
 
     graph.reset();
@@ -1558,7 +1558,7 @@ void VerifyGpuDecl_UsesTheFullExplicitOrderToOrientInferredHazards(){
     lookupOrder[3u] = third;
     lookupOrder[4u] = second;
     lookupOrder[5u] = first;
-    for(in GpuTaskId task : lookupOrder){
+    for(const GpuTaskId task : lookupOrder){
         const Optional<GpuTaskQueueAssignment> assignment = FindQueueAssignment(assignments, task);
         ASSERT_TRUE(assignment.has_value());
         EXPECT_EQ(assignment.value().task, task);

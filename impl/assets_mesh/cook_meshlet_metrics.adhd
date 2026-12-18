@@ -46,7 +46,7 @@ class MeshletCookSummary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MeshletCookMetrics BuildMeshletCookMetricsFromStreams(in Span<MeshletDesc> meshlets, in Span<MeshletBounds> meshletBounds){
+MeshletCookMetrics BuildMeshletCookMetricsFromStreams(const Span<MeshletDesc> meshlets, const Span<MeshletBounds> meshletBounds){
     MeshletCookMetrics metrics;
     metrics.meshletCount = cast<u32>(meshlets.size());
     VectorDouble radiusAndCutoffSums(0.0, 0.0, 0.0, 0.0);
@@ -87,7 +87,7 @@ MeshletCookMetrics BuildMeshletCookMetricsFromStreams(in Span<MeshletDesc> meshl
     return metrics;
 }
 
-MeshletCookSummary SummarizeMeshletCookMetrics(in MeshletCookMetrics metrics){
+MeshletCookSummary SummarizeMeshletCookMetrics(const MeshletCookMetrics metrics){
     MeshletCookSummary summary;
     if(metrics.meshletCount == 0u)
         return summary;
@@ -117,13 +117,13 @@ MeshletCookSummary SummarizeMeshletCookMetrics(in MeshletCookMetrics metrics){
 }
 
 usize EstimateMeshletSourceBytes(
-    in usize indexCount,
-    in usize positionCount,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize vertexRefCount
+    const usize indexCount,
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize vertexRefCount
 ){
     return
         indexCount * size_of<u32>()
@@ -137,17 +137,17 @@ usize EstimateMeshletSourceBytes(
 }
 
 usize EstimateMeshletRuntimeBytes(
-    in usize positionCount,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize meshletCount,
-    in usize meshletBoundsCount,
-    in usize positionRefDeltaBytes,
-    in usize attributeRefDeltaBytes,
-    in usize localVertexRefCount,
-    in usize primitiveIndexCount
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize meshletCount,
+    const usize meshletBoundsCount,
+    const usize positionRefDeltaBytes,
+    const usize attributeRefDeltaBytes,
+    const usize localVertexRefCount,
+    const usize primitiveIndexCount
 ){
     return
         positionCount * size_of<f32x3u>()
@@ -165,21 +165,21 @@ usize EstimateMeshletRuntimeBytes(
 }
 
 void LogMeshletCookMetrics(
-    in StringView metaKind,
-    in StringView filePathText,
-    in usize sourceIndexCount,
-    in usize positionCount,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize sourceVertexRefCount,
-    in Span<MeshletDesc> meshlets,
-    in Span<MeshletBounds> meshletBounds,
-    in Span<u8> positionRefDeltas,
-    in Span<u8> attributeRefDeltas,
-    in Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
-    in Span<u8> meshletPrimitiveIndices
+    const StringView metaKind,
+    const StringView filePathText,
+    const usize sourceIndexCount,
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize sourceVertexRefCount,
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletBounds> meshletBounds,
+    const Span<u8> positionRefDeltas,
+    const Span<u8> attributeRefDeltas,
+    const Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
+    const Span<u8> meshletPrimitiveIndices
 ){
     const MeshletCookMetrics metrics = BuildMeshletCookMetricsFromStreams(meshlets, meshletBounds);
     if(metrics.meshletCount == 0u)

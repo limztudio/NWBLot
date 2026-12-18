@@ -92,7 +92,7 @@ class PhysicsSoftBodyStepComputeParams{
     public i32 softGroupIndex = 0;
 }
 
-b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftBodyStepComputeParams params){
+b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, const PhysicsSoftBodyStepComputeParams params){
     if(params.particleCount == 0u || params.subSteps == 0u || params.dt <= 0.0f)
         return false;
 
@@ -183,7 +183,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             if(it == 0u)
                 resetLambdaFlag = 1u;
             for(usize ci = 0u; ci < params.distSlices.size(); ++ci){
-                in SoftBodyColorSlice sl = params.distSlices[ci];
+                const SoftBodyColorSlice sl = params.distSlices[ci];
                 if(sl.count == 0u)
                     continue;
                 if(!GpuDispatch(ctx, SoftDistanceColorKernel, sl.count, curPos, params.distCons, sl.offset, resetLambdaFlag, invH))
@@ -191,7 +191,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             }
 
             for(usize ci = 0u; ci < params.volSlices.size(); ++ci){
-                in SoftBodyColorSlice sl = params.volSlices[ci];
+                const SoftBodyColorSlice sl = params.volSlices[ci];
                 if(sl.count == 0u)
                     continue;
                 if(!GpuDispatch(ctx, SoftVolumeColorKernel, sl.count, curPos, params.volCons, sl.offset, resetLambdaFlag, invH))
@@ -199,7 +199,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             }
 
             for(usize ci = 0u; ci < params.bendSlices.size(); ++ci){
-                in SoftBodyColorSlice sl = params.bendSlices[ci];
+                const SoftBodyColorSlice sl = params.bendSlices[ci];
                 if(sl.count == 0u)
                     continue;
                 if(!GpuDispatch(ctx, SoftBendingColorKernel, sl.count, curPos, params.bendCons, sl.offset, resetLambdaFlag, invH))
@@ -270,7 +270,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             }
 
             for(usize ci = 0u; ci < params.tetherSlices.size(); ++ci){
-                in SoftBodyColorSlice sl = params.tetherSlices[ci];
+                const SoftBodyColorSlice sl = params.tetherSlices[ci];
                 if(sl.count == 0u)
                     continue;
                 if(!GpuDispatch(ctx, SoftTethersKernel, sl.count, curPos, params.tetherCons, sl.offset, resetLambdaFlag, invH))
@@ -416,7 +416,7 @@ class PhysicsSoftBodyPairwiseCollideComputeParams{
     public f32 friction = 0.0f;
 }
 
-b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftBodyPairwiseCollideComputeParams params){
+b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, const PhysicsSoftBodyPairwiseCollideComputeParams params){
     if(params.pCountA == 0u || params.pCountB == 0u || params.minDist <= 1.0e-5f || params.scTableSize < 2u)
         return false;
 

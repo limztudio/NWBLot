@@ -22,57 +22,57 @@ class UiInputBindingsTests{
     public InputBindings m_bindings;
 
     public usize bindingsDataAddress()const{ return TestDataAddress(this.m_bindings.bindings()); }
-    public b8 setSingle(in InputKeyBinding binding){ return this.m_bindings.set(Array<InputKeyBinding, 1u>(binding)); }
-    public b8 setSpan(in Span<InputKeyBinding> bindings){
+    public b8 setSingle(const InputKeyBinding binding){ return this.m_bindings.set(Array<InputKeyBinding, 1u>(binding)); }
+    public b8 setSpan(const Span<InputKeyBinding> bindings){
         return this.m_bindings.set(bindings);
     }
-    public b8 setCount(in Span<InputKeyBinding> bindings, in usize count){
+    public b8 setCount(const Span<InputKeyBinding> bindings, const usize count){
         return this.m_bindings.set(bindings.subspan(0u, count));
     }
     public b8 setEmpty(){ return this.m_bindings.set(Span<InputKeyBinding>()); }
-    public b8 setAliasedSlice(in usize offset, in usize count){ return this.m_bindings.set(this.m_bindings.bindings().subspan(offset, count)); }
+    public b8 setAliasedSlice(const usize offset, const usize count){ return this.m_bindings.set(this.m_bindings.bindings().subspan(offset, count)); }
 }
 
 
 class UiInputTests : RouterTestFixture{
     public void tab(){ this.tab(false); }
-    public void tab(in b8 reverse){
+    public void tab(const b8 reverse){
         this.key(Key::Tab, reverse);
     }
-    public b8 commitSingle(in HitTarget target, in u64 generation){ return this.m_router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max); }
-    public b8 commitSpan(in Span<HitTarget> targets, in u64 generation){
+    public b8 commitSingle(const HitTarget target, const u64 generation){ return this.m_router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max); }
+    public b8 commitSpan(const Span<HitTarget> targets, const u64 generation){
         return this.m_router.commitTargets(targets, generation, Span<PopupScope>(), u64.max);
     }
-    public b8 commitEmpty(in u64 generation){ return this.m_router.commitTargets(Span<HitTarget>(), generation, Span<PopupScope>(), u64.max); }
-    public b8 commitOverflowSingle(in HitTarget target, in usize overflowCount, in u64 generation){
+    public b8 commitEmpty(const u64 generation){ return this.m_router.commitTargets(Span<HitTarget>(), generation, Span<PopupScope>(), u64.max); }
+    public b8 commitOverflowSingle(const HitTarget target, const usize overflowCount, const u64 generation){
         Vector<HitTarget> targets;
         targets.resize(overflowCount, target);
         return this.m_router.commitTargets(targets, generation, Span<PopupScope>(), u64.max);
     }
-    public b8 commitOverflowSpan(in Span<HitTarget> targets, in u64 generation){
+    public b8 commitOverflowSpan(const Span<HitTarget> targets, const u64 generation){
         Vector<HitTarget> oversized;
         oversized.reserve(targets.size() + 1u);
-        for(in HitTarget target : targets)
+        for(const HitTarget target : targets)
             oversized.push_back(target);
         oversized.push_back(HitTarget());
         return this.m_router.commitTargets(oversized, generation, Span<PopupScope>(), u64.max);
     }
-    public usize findTargetAddress(in WidgetId id)const{ return this.findTargetAddress(id, 0u); }
-    public usize findTargetAddress(in WidgetId id, in u64 declarationGeneration)const{
+    public usize findTargetAddress(const WidgetId id)const{ return this.findTargetAddress(id, 0u); }
+    public usize findTargetAddress(const WidgetId id, const u64 declarationGeneration)const{
         const auto found = this.m_router.findTarget(id, declarationGeneration);
         if(found.has_value())
             return TestValueAddress<HitTarget>(found.value());
         return 0u;
     }
-    public usize targetEntryAddress(in usize index)const{ return TestValueAddress<HitTarget>(this.m_router.targets()[index]); }
-    public Optional<HitTarget> findTargetCopy(in WidgetId id)const{ return this.findTargetCopy(id, 0u); }
-    public Optional<HitTarget> findTargetCopy(in WidgetId id, in u64 declarationGeneration)const{
+    public usize targetEntryAddress(const usize index)const{ return TestValueAddress<HitTarget>(this.m_router.targets()[index]); }
+    public Optional<HitTarget> findTargetCopy(const WidgetId id)const{ return this.findTargetCopy(id, 0u); }
+    public Optional<HitTarget> findTargetCopy(const WidgetId id, const u64 declarationGeneration)const{
         const auto found = this.m_router.findTarget(id, declarationGeneration);
         if(found.has_value())
             return Optional<HitTarget>(found.value());
         return Optional<HitTarget>();
     }
-    public b8 queueNative(in InputEvent event){
+    public b8 queueNative(const InputEvent event){
         return this.m_router.queue(NativeInput(event)).has_value();
     }
 }
@@ -81,28 +81,28 @@ class UiInputTests : RouterTestFixture{
 class UiLayoutTests{
     public LayoutTree m_tree;
 
-    public Expected<u32> add(in u32 parent, in LayoutNodeDesc description){
+    public Expected<u32> add(const u32 parent, const LayoutNodeDesc description){
         return this.m_tree.addNode(parent, description);
     }
-    public usize boxAddress(in u32 index)const{ return UiLayoutTreeBoxAddress(this.m_tree, index); }
-    public Optional<LayoutBox> boxCopy(in u32 index)const{
+    public usize boxAddress(const u32 index)const{ return UiLayoutTreeBoxAddress(this.m_tree, index); }
+    public Optional<LayoutBox> boxCopy(const u32 index)const{
         return this.m_tree.box(index);
     }
 }
 
-usize UiLayoutTreeBoxAddress(in LayoutTree tree, in u32 index){
+usize UiLayoutTreeBoxAddress(const LayoutTree tree, const u32 index){
     if(index < tree.boxes().size())
         return TestValueAddress<LayoutBox>(tree.boxes()[index]);
     return 0u;
 }
-void ExpectUiIntegerModelRejected(in NumericEditResult result){ ExpectNumericEditRejected(result, false); }
-void ExpectUiIntegerModelRejected(in NumericEditResult result, in b8 restored){ ExpectNumericEditRejected(result, restored); }
+void ExpectUiIntegerModelRejected(const NumericEditResult result){ ExpectNumericEditRejected(result, false); }
+void ExpectUiIntegerModelRejected(const NumericEditResult result, const b8 restored){ ExpectNumericEditRejected(result, restored); }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-InputKeyBinding MakeUiInputKeyBinding(in i32 key, in i32 modifiers, in i32 ignoredModifiers, in InputCommand command){
+InputKeyBinding MakeUiInputKeyBinding(const i32 key, const i32 modifiers, const i32 ignoredModifiers, const InputCommand command){
     InputKeyBinding binding = InputKeyBinding();
     binding.key = key;
     binding.modifiers = modifiers;
@@ -111,7 +111,7 @@ InputKeyBinding MakeUiInputKeyBinding(in i32 key, in i32 modifiers, in i32 ignor
     return binding;
 }
 
-HitTarget MakeUiInputTargetAt(in u64 value, in Rect rectangle){
+HitTarget MakeUiInputTargetAt(const u64 value, const Rect rectangle){
     HitTarget target = HitTarget();
     target.id = WidgetId(value);
     target.rectangle = rectangle;
@@ -121,15 +121,15 @@ HitTarget MakeUiInputTargetAt(in u64 value, in Rect rectangle){
     return target;
 }
 
-HitTarget MakeUiInputTarget(in u64 value){
+HitTarget MakeUiInputTarget(const u64 value){
     return MakeUiInputTargetAt(value, Rect(10.0f, 10.0f, 20.0f, 20.0f));
 }
 
-InputEvent MakeUiInputPointer(in InputEventType type){
+InputEvent MakeUiInputPointer(const InputEventType type){
     return MakeUiPointerEvent(type, Point(15.0f, 15.0f));
 }
 
-InputEvent MakeUiInputKey(in InputEventType type, in Key key, in b8 repeat){
+InputEvent MakeUiInputKey(const InputEventType type, const Key key, const b8 repeat){
     InputEvent event = InputEvent();
     event.type = type;
     event.key = key;
@@ -137,7 +137,7 @@ InputEvent MakeUiInputKey(in InputEventType type, in Key key, in b8 repeat){
     return event;
 }
 
-LayoutNodeDesc MakeUiLayoutStretchContainer(in LayoutDirection direction){
+LayoutNodeDesc MakeUiLayoutStretchContainer(const LayoutDirection direction){
     LayoutNodeDesc description = LayoutNodeDesc();
     description.direction = direction;
     description.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
@@ -145,14 +145,14 @@ LayoutNodeDesc MakeUiLayoutStretchContainer(in LayoutDirection direction){
     return description;
 }
 
-LayoutNodeDesc MakeUiLayoutFixedLeaf(in f32 width, in f32 height){
+LayoutNodeDesc MakeUiLayoutFixedLeaf(const f32 width, const f32 height){
     LayoutNodeDesc description = LayoutNodeDesc();
     description.width = LayoutSize(LayoutSizePolicy::Fixed, width);
     description.height = LayoutSize(LayoutSizePolicy::Fixed, height);
     return description;
 }
 
-ListResult MakeUiListBehaviorResult(in b8 valid, in b8 selectionChanged, in b8 activated, in b8 focused){
+ListResult MakeUiListBehaviorResult(const b8 valid, const b8 selectionChanged, const b8 activated, const b8 focused){
     ListResult result = ListResult();
     result.valid = valid;
     result.selectionChanged = selectionChanged;
@@ -193,7 +193,7 @@ void VerifyUiInputBindingsTests_MalformedKeysEnumsAndModifiersPreserveAcceptedPr
     invalidKeys[2u] = Key::Menu + 1;
     invalidKeys[3u] = Key::Apostrophe + 1;
     invalidKeys[4u] = Key::GraveAccent + 1;
-    for(in i32 key : invalidKeys){
+    for(const i32 key : invalidKeys){
         InputKeyBinding invalid = accepted;
         invalid.key = key;
         EXPECT_FALSE(self.setSingle(invalid));
@@ -232,7 +232,7 @@ void VerifyUiInputBindingsTests_WorldKeyCodesRejectSparseNeighborsWithoutReplaci
     invalidKeys[0u] = Key::GraveAccent + 1;
     invalidKeys[1u] = Key::World1 - 1;
     invalidKeys[2u] = Key::World2 + 1;
-    for(in i32 key : invalidKeys){
+    for(const i32 key : invalidKeys){
         InputKeyBinding invalid = accepted[0u];
         invalid.key = key;
         EXPECT_FALSE(self.setSingle(invalid));
@@ -729,7 +729,7 @@ void VerifyIntegerModelTests_InvalidIncompleteAndOverflowSubmitPreserveThePendin
     drafts[1u] = "x";
     drafts[2u] = "9223372036854775808";
     drafts[3u] = "-9223372036854775809";
-    for(in StringView text : drafts){
+    for(const StringView text : drafts){
         const ScopedTestTrace trace = ScopedTestTrace(text);
         ASSERT_TRUE(self.m_model.setDraft(text));
         ASSERT_TRUE(self.m_model.lendDraft().setSelection(0u, text.size()));
@@ -760,7 +760,7 @@ void VerifyIntegerModelTests_BoundsAreInclusiveAndRejectRepresentableValuesOutsi
     Array<i64, 2u> values = Array<i64, 2u>();
     values[0u] = -10ll;
     values[1u] = 10ll;
-    for(in i64 value : values){
+    for(const i64 value : values){
         ASSERT_TRUE(self.m_model.setValue(value));
         EXPECT_EQ(self.m_model.status(bounds), NumericParseStatus::Complete);
         EXPECT_TRUE(self.m_model.submit(bounds).committed);
@@ -944,7 +944,7 @@ void VerifyUiLayoutTests_InvalidDescriptionsAndBoundedCapacityRejectNodeAdmissio
     invalidDescriptions[4u].gap = bit_cast<f32>(0x7f800000u);
     invalidDescriptions[5u].intrinsicSize = Point(0.0f, -1.0f);
     invalidDescriptions[6u].direction = bit_cast<LayoutDirection>(u8(255u));
-    for(in LayoutNodeDesc description : invalidDescriptions){
+    for(const LayoutNodeDesc description : invalidDescriptions){
         self.m_tree.reset();
         EXPECT_FALSE(self.m_tree.addNode(s_LayoutNoParent, description).has_value());
         EXPECT_EQ(self.m_tree.nodeCount(), 0u);

@@ -12,7 +12,7 @@ class MeshMetadataComponentError<T>{
     public usize index;
     public T reason;
 
-    public MeshMetadataComponentError(in usize index, in T reason){
+    public MeshMetadataComponentError(const usize index, const T reason){
         this.index = index;
         this.reason = reason;
     }
@@ -22,7 +22,7 @@ class MeshMetadataComponentError<T>{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSourceStreamIndexWithContext(in StringView context, in StringView streamName, in u32 index, in usize streamCount){
+b8 ValidateSourceStreamIndexWithContext(const StringView context, const StringView streamName, const u32 index, const usize streamCount){
     if(cast<usize>(index) < streamCount)
         return true;
 
@@ -30,7 +30,7 @@ b8 ValidateSourceStreamIndexWithContext(in StringView context, in StringView str
     return false;
 }
 
-b8 IsAllowedSkinMetadataField(in StringView fieldName){
+b8 IsAllowedSkinMetadataField(const StringView fieldName){
     return
         fieldName == s_SkinMetaMeshField
         || fieldName == s_SkinMetaSkeletonField
@@ -39,7 +39,7 @@ b8 IsAllowedSkinMetadataField(in StringView fieldName){
     ;
 }
 
-b8 IsAllowedMeshAssetField(in StringView fieldName){
+b8 IsAllowedMeshAssetField(const StringView fieldName){
     return
         fieldName == s_MeshPositionsFieldNameView
         || fieldName == s_MeshNormalsFieldNameView
@@ -51,11 +51,11 @@ b8 IsAllowedMeshAssetField(in StringView fieldName){
     ;
 }
 
-b8 IsAllowedSkinInfluenceMetadataField(in StringView fieldName){
+b8 IsAllowedSkinInfluenceMetadataField(const StringView fieldName){
     return fieldName == s_SkinJointsField || fieldName == s_SkinWeightsField;
 }
 
-Expected<void, SkinInfluenceWeightFailure> TryNormalizeSkinInfluenceWeights(in VectorSingle weightVec, mut VectorSingle outWeights){
+Expected<void, SkinInfluenceWeightFailure> TryNormalizeSkinInfluenceWeights(const VectorSingle weightVec, mut VectorSingle outWeights){
     if(
         !IsFinite(weightVec)
         || weightVec.x < 0.0f
@@ -77,11 +77,11 @@ Expected<void, SkinInfluenceWeightFailure> TryNormalizeSkinInfluenceWeights(in V
     return Expected<void, SkinInfluenceWeightFailure>();
 }
 
-SourceIndexStreamFailure ValidateSourceIndexStreamValues(in Span<u32> indices, in usize vertexRefCount){
+SourceIndexStreamFailure ValidateSourceIndexStreamValues(const Span<u32> indices, const usize vertexRefCount){
     if(indices.empty() || indices.size() % cast<usize>(s_MeshletTriangleIndexCount) != 0u)
         return SourceIndexStreamFailure::EmptyOrNotMultipleOfThree;
 
-    for(in u32 index : indices){
+    for(const u32 index : indices){
         if(cast<usize>(index) >= vertexRefCount)
             return SourceIndexStreamFailure::IndexOutOfRange;
     }
@@ -89,12 +89,12 @@ SourceIndexStreamFailure ValidateSourceIndexStreamValues(in Span<u32> indices, i
 }
 
 void CopySourceMeshStreamsToCookStreams(
-    in Span<f32x3u> sourcePositions,
-    in Span<f32x3u> sourceNormals,
-    in Span<f32x4u> sourceTangents,
-    in Span<f32x2u> sourceUv0,
-    in Span<f32x4u> sourceColors,
-    in Span<MeshVertexRef> sourceVertexRefs,
+    const Span<f32x3u> sourcePositions,
+    const Span<f32x3u> sourceNormals,
+    const Span<f32x4u> sourceTangents,
+    const Span<f32x2u> sourceUv0,
+    const Span<f32x4u> sourceColors,
+    const Span<MeshVertexRef> sourceVertexRefs,
     mut Vector<f32x3u> outPositions,
     mut Vector<f16x4u> outNormals,
     mut Vector<f16x4u> outTangents,
@@ -116,29 +116,29 @@ void CopySourceMeshStreamsToCookStreams(
     outColors.reserve(sourceColors.size());
     outVertexRefs.reserve(sourceVertexRefs.size());
 
-    for(in f32x3u position : sourcePositions)
+    for(const f32x3u position : sourcePositions)
         outPositions.push_back(position);
-    for(in f32x3u normal : sourceNormals)
+    for(const f32x3u normal : sourceNormals)
         outNormals.push_back(MakeHalf4U(normal.x, normal.y, normal.z, 0.0f));
-    for(in f32x4u tangent : sourceTangents)
+    for(const f32x4u tangent : sourceTangents)
         outTangents.push_back(MakeHalf4U(tangent.x, tangent.y, tangent.z, tangent.w));
-    for(in f32x2u uv : sourceUv0)
+    for(const f32x2u uv : sourceUv0)
         outUv0.push_back(uv);
-    for(in f32x4u color : sourceColors)
+    for(const f32x4u color : sourceColors)
         outColors.push_back(MakeHalf4U(color.x, color.y, color.z, color.w));
-    for(in MeshVertexRef ref : sourceVertexRefs)
+    for(const MeshVertexRef ref : sourceVertexRefs)
         outVertexRefs.push_back(ref);
 }
 
-String FormatMeshMetadataIndexedLabel(in StringView baseLabel, in usize index){
+String FormatMeshMetadataIndexedLabel(const StringView baseLabel, const usize index){
     return StringFormat("{}[{}]", baseLabel, index);
 }
 
-String FormatMeshVertexRefComponentLabel(in usize vertexRefIndex, in StringView componentName){
+String FormatMeshVertexRefComponentLabel(const usize vertexRefIndex, const StringView componentName){
     return StringFormat("{}[{}].{}", s_MeshVertexRefsFieldNameView, vertexRefIndex, componentName);
 }
 
-StringView ResolveMetadataF32ValueFailureReason(in MetadataF32ValueFailure failure){
+StringView ResolveMetadataF32ValueFailureReason(const MetadataF32ValueFailure failure){
     if(failure == MetadataF32ValueFailure::NotNumeric)
         return "must contain only numeric values";
     if(failure == MetadataF32ValueFailure::NonFinite)
@@ -148,7 +148,7 @@ StringView ResolveMetadataF32ValueFailureReason(in MetadataF32ValueFailure failu
     return "";
 }
 
-StringView ResolveMetadataU32ValueFailureReason(in MetadataU32ValueFailure failure){
+StringView ResolveMetadataU32ValueFailureReason(const MetadataU32ValueFailure failure){
     if(failure == MetadataU32ValueFailure::NotNumeric)
         return "must contain only integer values";
     if(failure == MetadataU32ValueFailure::NonIntegerOrNegative)
@@ -158,7 +158,7 @@ StringView ResolveMetadataU32ValueFailureReason(in MetadataU32ValueFailure failu
     return "";
 }
 
-StringView ResolveSourceIndexStreamFailureReason(in SourceIndexStreamFailure failure){
+StringView ResolveSourceIndexStreamFailureReason(const SourceIndexStreamFailure failure){
     if(failure == SourceIndexStreamFailure::EmptyOrNotMultipleOfThree)
         return "'indices' must contain whole triangles";
     if(failure == SourceIndexStreamFailure::IndexOutOfRange)
@@ -167,16 +167,16 @@ StringView ResolveSourceIndexStreamFailureReason(in SourceIndexStreamFailure fai
 }
 
 StringView FindOutOfRangeVertexRefStreamName(
-    in u32 positionIndex,
-    in u32 normalIndex,
-    in u32 tangentIndex,
-    in u32 uv0Index,
-    in u32 colorIndex,
-    in usize positionCount,
-    in usize normalCount,
-    in usize tangentCount,
-    in usize uv0Count,
-    in usize colorCount
+    const u32 positionIndex,
+    const u32 normalIndex,
+    const u32 tangentIndex,
+    const u32 uv0Index,
+    const u32 colorIndex,
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount
 ){
     if(cast<usize>(positionIndex) >= positionCount)
         return s_VertexRefPositionName;
@@ -191,14 +191,14 @@ StringView FindOutOfRangeVertexRefStreamName(
     return "";
 }
 
-Expected<u16> TryValidateSkinInfluenceJointIndex(in b8 isNumeric, in f64 numericValue){
+Expected<u16> TryValidateSkinInfluenceJointIndex(const b8 isNumeric, const f64 numericValue){
     const Expected<u32, MetadataU32ValueFailure> parsedJoint = ValidateMetadataU32Number(isNumeric, numericValue);
     if(!parsedJoint.has_value() || parsedJoint.value() > cast<u32>(u16.max))
         return MakeUnexpected(Failure());
     return cast<u16>(parsedJoint.value());
 }
 
-StringView ResolveSkinInfluenceWeightFailureReason(in SkinInfluenceWeightFailure failure){
+StringView ResolveSkinInfluenceWeightFailureReason(const SkinInfluenceWeightFailure failure){
     if(failure == SkinInfluenceWeightFailure::NegativeWeight)
         return "must be finite and non-negative";
     if(failure == SkinInfluenceWeightFailure::ZeroTotalWeight)
@@ -206,19 +206,19 @@ StringView ResolveSkinInfluenceWeightFailureReason(in SkinInfluenceWeightFailure
     return "";
 }
 
-Expected<f32, MetadataF32ValueFailure> ValidateMetadataFiniteF32Value(in MetascriptValue value){
+Expected<f32, MetadataF32ValueFailure> ValidateMetadataFiniteF32Value(const MetascriptValue value){
     if(!value.isNumeric())
         return ValidateMetadataFiniteF32Number(false, 0.0);
     return ValidateMetadataFiniteF32Number(true, value.toDouble());
 }
 
-Expected<u32, MetadataU32ValueFailure> ValidateMetadataU32Value(in MetascriptValue value){
+Expected<u32, MetadataU32ValueFailure> ValidateMetadataU32Value(const MetascriptValue value){
     if(!value.isNumeric())
         return ValidateMetadataU32Number(false, 0.0);
     return ValidateMetadataU32Number(true, value.toDouble());
 }
 
-Expected<Array<f32, N>, MeshMetadataComponentError<MetadataF32ValueFailure>> ParseMeshF32Tuple<const usize N>(in MetascriptValue value){
+Expected<Array<f32, N>, MeshMetadataComponentError<MetadataF32ValueFailure>> ParseMeshF32Tuple<const usize N>(const MetascriptValue value){
     const Span<MetascriptValue> components = value.listView();
     if(!value.isList() || components.size() != N)
         return MakeUnexpected(MeshMetadataComponentError<MetadataF32ValueFailure>(0u, MetadataF32ValueFailure::WrongComponentCount));
@@ -232,7 +232,7 @@ Expected<Array<f32, N>, MeshMetadataComponentError<MetadataF32ValueFailure>> Par
     return values;
 }
 
-Expected<VertexRefT, MeshMetadataComponentError<MetadataU32ValueFailure>> ParseMeshVertexRef<VertexRefT>(in MetascriptValue value){
+Expected<VertexRefT, MeshMetadataComponentError<MetadataU32ValueFailure>> ParseMeshVertexRef<VertexRefT>(const MetascriptValue value){
     const Span<MetascriptValue> components = value.listView();
     if(!value.isList() || components.size() != s_VertexRefComponentCount)
         return MakeUnexpected(MeshMetadataComponentError<MetadataU32ValueFailure>(0u, MetadataU32ValueFailure::WrongComponentCount));

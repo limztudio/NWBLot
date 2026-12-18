@@ -11,13 +11,13 @@
 
 
 [cpp_header("<tests/smoke/test_environment.h>"), cpp_name("::NWB::Tests::Smoke::SetSmokeTestEnvironment")]
-extern i32 SetSmokeTestEnvironment(in String name, in String value, in b8 hasValue);
+extern i32 SetSmokeTestEnvironment(const String name, const String value, const b8 hasValue);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SetCsgShadowModeEnvironment(in StringView name, in StringView value, in b8 hasValue){
+void SetCsgShadowModeEnvironment(const StringView name, const StringView value, const b8 hasValue){
     String nameCopy = String(name);
     String valueCopy = String(value);
     const i32 status = SetSmokeTestEnvironment(nameCopy, valueCopy, hasValue);

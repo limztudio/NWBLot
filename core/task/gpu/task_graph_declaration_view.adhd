@@ -11,18 +11,18 @@ extern class GpuPresentEndpoint{
 [cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView")]
 extern class GpuTaskGraphDeclarationReadView{
     Optional<GpuPresentEndpoint> findPresentEndpoint()const;
-    Optional<QueueSubmissionToken> findCompletionToken(in GpuExternalCompletionId completion)const;
-    Optional<mut RhiTexture> borrowTexture(in GpuGraphResourceId id)const;
-    Optional<mut GraphicsPipeline> borrowGraphicsPipeline(in GpuGraphPipelineId id)const;
-    Optional<mut ComputePipeline> borrowComputePipeline(in GpuGraphPipelineId id)const;
-    Optional<mut MeshletPipeline> borrowMeshletPipeline(in GpuGraphPipelineId id)const;
-    Optional<mut RayTracingPipeline> borrowRayTracingPipeline(in GpuGraphPipelineId id)const;
-    Optional<mut Buffer> borrowBuffer(in GpuGraphResourceId id)const;
-    b8 appendAcceptedFrameGraphTelemetry(in GpuTaskGraphAnalysis analysis, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuTaskGraphQueueAssignmentTelemetryTracker telemetry, mut FrameGraphBuilder builder)const;
-    b8 hasGraphicsPipeline(in GpuGraphPipelineId pipeline)const;
-    b8 hasComputePipeline(in GpuGraphPipelineId pipeline)const;
-    b8 hasMeshletPipeline(in GpuGraphPipelineId pipeline)const;
-    b8 hasRayTracingPipeline(in GpuGraphPipelineId pipeline)const;
+    Optional<QueueSubmissionToken> findCompletionToken(const GpuExternalCompletionId completion)const;
+    Optional<mut RhiTexture> borrowTexture(const GpuGraphResourceId id)const;
+    Optional<mut GraphicsPipeline> borrowGraphicsPipeline(const GpuGraphPipelineId id)const;
+    Optional<mut ComputePipeline> borrowComputePipeline(const GpuGraphPipelineId id)const;
+    Optional<mut MeshletPipeline> borrowMeshletPipeline(const GpuGraphPipelineId id)const;
+    Optional<mut RayTracingPipeline> borrowRayTracingPipeline(const GpuGraphPipelineId id)const;
+    Optional<mut Buffer> borrowBuffer(const GpuGraphResourceId id)const;
+    b8 appendAcceptedFrameGraphTelemetry(const GpuTaskGraphAnalysis analysis, const GpuTaskGraphQueueAssignments assignments, const GpuCompiledGraphReadView compiledPlan, const GpuTaskGraphQueueAssignmentTelemetryTracker telemetry, mut FrameGraphBuilder builder)const;
+    b8 hasGraphicsPipeline(const GpuGraphPipelineId pipeline)const;
+    b8 hasComputePipeline(const GpuGraphPipelineId pipeline)const;
+    b8 hasMeshletPipeline(const GpuGraphPipelineId pipeline)const;
+    b8 hasRayTracingPipeline(const GpuGraphPipelineId pipeline)const;
     b8 appendFrameGraphTelemetry(...)const;
     u64 declarationRevision(...)const;
     GpuTaskGraphExternalCompletionView externalCompletionAt(...)const;
@@ -41,7 +41,7 @@ extern class GpuTaskGraphDeclarationReadView{
     usize resourceVersionCount(...)const;
     GpuTaskGraphTaskView taskAt(...)const;
     usize taskCount(...)const;
-    Expected<BinaryByteView> uploadBlobData(in GpuUploadBlobId blob)const;
+    Expected<BinaryByteView> uploadBlobData(const GpuUploadBlobId blob)const;
     usize uploadBlobCount(...)const;
     b8 valid(...)const;
     b8 validExternalCompletion(...)const;
@@ -56,7 +56,7 @@ extern class GpuTaskGraphDeclarationReadView{
 };
 
 [cpp_name("::NWB::Core::VisitGpuTaskTexture")]
-extern b8 VisitGpuTaskTexture(in GpuTaskGraphDeclarationReadView declarations, in GpuGraphResourceId resource, in Func<b8(mut RhiTexture)> visit);
+extern b8 VisitGpuTaskTexture(const GpuTaskGraphDeclarationReadView declarations, const GpuGraphResourceId resource, const Func<b8(mut RhiTexture)> visit);
 
 [cpp_name("::NWB::Core::GpuTaskGraphExternalCompletionView")]
 extern class GpuTaskGraphExternalCompletionView{
@@ -137,7 +137,7 @@ extern class GpuTaskGraphTaskView{
     b8 hasExternalDependencies()const;
     Span<GpuTaskId> dependenciesSpan()const;
     b8 hasDependencies()const;
-    void setResourceUses(in Span<GpuTaskResourceUse> uses);
+    void setResourceUses(const Span<GpuTaskResourceUse> uses);
     GpuTaskId id;
     Name identity;
     StringView markerLabel;
@@ -159,9 +159,9 @@ extern class GpuTaskGraphTaskView{
 
 [cpp_name("::NWB::Core::GpuTaskGraphTelemetryOptions")]
 extern class GpuTaskGraphTelemetryOptions{
-    void setQueueAssignmentTelemetry(in borrow GpuTaskGraphQueueAssignmentTelemetryTracker value);
-    void setCompiledPlan(in borrow GpuCompiledGraphReadView value);
-    void setQueueAssignments(in borrow GpuTaskGraphQueueAssignments value);
+    void setQueueAssignmentTelemetry(const borrow GpuTaskGraphQueueAssignmentTelemetryTracker value);
+    void setCompiledPlan(const borrow GpuCompiledGraphReadView value);
+    void setQueueAssignments(const borrow GpuTaskGraphQueueAssignments value);
 };
 
 
@@ -169,7 +169,7 @@ extern class GpuTaskGraphTelemetryOptions{
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView::TryAcquire")]
-extern GpuTaskGraphDeclarationReadView GpuTaskGraphDeclarationReadViewTryAcquire(in auto a0);
+extern GpuTaskGraphDeclarationReadView GpuTaskGraphDeclarationReadViewTryAcquire(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

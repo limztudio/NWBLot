@@ -48,7 +48,7 @@ class UiComboSmokeScene : IUiSmokeInputScene{
     private b8 m_displayChanged = false;
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private Array<u64, 16u> values()const;
     private Rect cursorRow()const;
@@ -78,7 +78,7 @@ class UiEditSmokeScene : IUiSmokeInputScene{
     public UiEditSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private void resetModels();
     private Array<u32, 12u> values()const;
@@ -96,12 +96,12 @@ class UiImageSmokeScene : IUiSmokeInputScene{
     private b8 m_phase = false;
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
-    private b8 paintMain(mut Builder ui, in Rect bounds);
-    private b8 paintFrozen(mut Builder ui, in Rect bounds);
-    private b8 paintExternal(mut UiPaintContext context, in Rect bounds);
-    private b8 paintPopups(mut Builder ui, in f32 right);
+    private b8 paintMain(mut Builder ui, const Rect bounds);
+    private b8 paintFrozen(mut Builder ui, const Rect bounds);
+    private b8 paintExternal(mut UiPaintContext context, const Rect bounds);
+    private b8 paintPopups(mut Builder ui, const f32 right);
     private void observeState(mut UiPaintContext context);
     private void paintMarkers(mut UiPaintContext context)const;
 }
@@ -115,8 +115,8 @@ class UiInteractiveSmokeScene : IUiSmokeScene{
 
     public b8 paint(mut UiPaintContext context)override;
 
-    private void observeDisplay(in DisplayMetrics display);
-    private void logAction(in StringView action);
+    private void observeDisplay(const DisplayMetrics display);
+    private void logAction(const StringView action);
     private void paintMarkers(mut UiPaintContext context)const;
 }
 
@@ -135,7 +135,7 @@ class UiListSmokeScene : IUiSmokeInputScene{
     private b8 m_displayChanged = false;
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private Array<u64, 12u> values()const;
     private Rect selectedRow()const;
@@ -194,7 +194,7 @@ b8 UiComboSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiComboSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiComboSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key < s_SmokeKeyF4 || key > s_SmokeKeyF12)
         return false;
     if(action != s_SmokeActionPress)
@@ -342,7 +342,7 @@ b8 UiEditSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiEditSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiEditSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key != s_SmokeKeyF5 && key != s_SmokeKeyF6 && key != s_SmokeKeyF7)
         return false;
     if(action == s_SmokeActionPress){
@@ -448,11 +448,11 @@ b8 UiImageSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiImageSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiImageSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     return HandlePassiveSmokeKeyboard(key, action, this.m_phase, this.m_parent, this.m_child);
 }
 
-b8 UiImageSmokeScene::paintMain(mut Builder ui, in Rect bounds){
+b8 UiImageSmokeScene::paintMain(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("image_main", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -501,7 +501,7 @@ b8 UiImageSmokeScene::paintMain(mut Builder ui, in Rect bounds){
     return ui.endPanel();
 }
 
-b8 UiImageSmokeScene::paintFrozen(mut Builder ui, in Rect bounds){
+b8 UiImageSmokeScene::paintFrozen(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("image_frozen", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -541,7 +541,7 @@ b8 UiImageSmokeScene::paintFrozen(mut Builder ui, in Rect bounds){
     return ui.endPanel();
 }
 
-b8 UiImageSmokeScene::paintExternal(mut UiPaintContext context, in Rect bounds){
+b8 UiImageSmokeScene::paintExternal(mut UiPaintContext context, const Rect bounds){
     const VectorSingle content = VectorSingle(bounds.x, bounds.y, bounds.width, 0.0f) + VectorSingle(8.0f, 8.0f, -16.0f, 40.0f);
     this.m_declared.rectangles[10u] = StoreRect(content);
     const Rect clip = StoreRect(content * VectorSingle(1.0f, 1.0f, 0.5f, 1.0f));
@@ -558,7 +558,7 @@ b8 UiImageSmokeScene::paintExternal(mut UiPaintContext context, in Rect bounds){
     return painted && popped;
 }
 
-b8 UiImageSmokeScene::paintPopups(mut Builder ui, in f32 right){
+b8 UiImageSmokeScene::paintPopups(mut Builder ui, const f32 right){
     PopupOptions parent();
     parent.anchor = Rect(right, 300.0f, 8.0f, 24.0f);
     parent.size = MakeSmokePoint(280.0f, 128.0f);
@@ -672,14 +672,14 @@ b8 UiInteractiveSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-void UiInteractiveSmokeScene::observeDisplay(in DisplayMetrics display){
+void UiInteractiveSmokeScene::observeDisplay(const DisplayMetrics display){
     if(SameSmokeDisplay(this.m_lastDisplay, display))
         return;
     this.m_lastDisplay = display;
     LogSmokeDisplay("UiInteractiveSmoke", display);
 }
 
-void UiInteractiveSmokeScene::logAction(in StringView action){
+void UiInteractiveSmokeScene::logAction(const StringView action){
     ++this.m_actions;
     [essential] info(
         "UiInteractiveSmoke: action={} count={} enabled={} actions={}"
@@ -751,7 +751,7 @@ b8 UiListSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiListSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiListSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key != s_SmokeKeyF5 && key != s_SmokeKeyF6 && key != s_SmokeKeyF7)
         return false;
     if(action == s_SmokeActionPress){

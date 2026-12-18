@@ -9,17 +9,17 @@
 
 
 Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCoreF64(
-    in Rect bounds,
-    in Rect clip,
-    in Insets padding,
-    in f64 contentWidth,
-    in f64 contentHeight,
-    in f64 previousScrollX,
-    in f64 previousScrollY,
-    in f32 thickness,
-    in f32 minThumb,
-    in ScrollbarPolicy horizontalPolicy,
-    in ScrollbarPolicy verticalPolicy
+    const Rect bounds,
+    const Rect clip,
+    const Insets padding,
+    const f64 contentWidth,
+    const f64 contentHeight,
+    const f64 previousScrollX,
+    const f64 previousScrollY,
+    const f32 thickness,
+    const f32 minThumb,
+    const ScrollbarPolicy horizontalPolicy,
+    const ScrollbarPolicy verticalPolicy
 ){
     if(
         !IsValidUiRect(bounds) || !IsValidUiRect(clip) || !IsValidUiPadding(padding)
@@ -117,16 +117,16 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCoreF64(
 }
 
 Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCore(
-    in Rect bounds,
-    in Rect clip,
-    in Insets padding,
-    in f64 contentWidth,
-    in f64 contentHeight,
-    in Point previousScroll,
-    in f32 thickness,
-    in f32 minThumb,
-    in ScrollbarPolicy horizontalPolicy,
-    in ScrollbarPolicy verticalPolicy
+    const Rect bounds,
+    const Rect clip,
+    const Insets padding,
+    const f64 contentWidth,
+    const f64 contentHeight,
+    const Point previousScroll,
+    const f32 thickness,
+    const f32 minThumb,
+    const ScrollbarPolicy horizontalPolicy,
+    const ScrollbarPolicy verticalPolicy
 ){
     if(!IsValidUiExtent(previousScroll))
         return MakeUnexpected(Failure());
@@ -146,15 +146,15 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCore(
 }
 
 Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementWithPolicies(
-    in Rect bounds,
-    in Rect clip,
-    in Insets padding,
-    in Point contentMeasure,
-    in Point previousScroll,
-    in f32 thickness,
-    in f32 minThumb,
-    in ScrollbarPolicy horizontalPolicy,
-    in ScrollbarPolicy verticalPolicy
+    const Rect bounds,
+    const Rect clip,
+    const Insets padding,
+    const Point contentMeasure,
+    const Point previousScroll,
+    const f32 thickness,
+    const f32 minThumb,
+    const ScrollbarPolicy horizontalPolicy,
+    const ScrollbarPolicy verticalPolicy
 ){
     if(!IsValidUiExtent(contentMeasure))
         return MakeUnexpected(Failure());
@@ -172,7 +172,7 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementWithPolicies(
     );
 }
 
-Expected<ScrollViewportPlacement> CalculateScrollViewportPlacement(in Rect bounds, in Rect clip, in Insets padding, in Point contentMeasure, in f32 caretWidth, in Point previousScroll, in f32 thickness, in f32 minThumb){
+Expected<ScrollViewportPlacement> CalculateScrollViewportPlacement(const Rect bounds, const Rect clip, const Insets padding, const Point contentMeasure, const f32 caretWidth, const Point previousScroll, const f32 thickness, const f32 minThumb){
     if(
         !IsValidUiExtent(contentMeasure)
         || !IsFinite(VectorSingle(caretWidth)) || caretWidth <= 0.0f
@@ -193,7 +193,7 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacement(in Rect bound
     );
 }
 
-b8 TryUpdateScrollViewportOffsets(in Point scroll, mut ScrollViewportPlacement placement){
+b8 TryUpdateScrollViewportOffsets(const Point scroll, mut ScrollViewportPlacement placement){
     if(
         !IsValidUiExtent(scroll) || !IsValidUiRect(placement.viewport) || !IsValidUiRect(placement.contentClip) || !IsValidUiRect(placement.corner)
         || placement.horizontal.viewportExtent != cast<f64>(placement.viewport.width)
@@ -209,7 +209,7 @@ b8 TryUpdateScrollViewportOffsets(in Point scroll, mut ScrollViewportPlacement p
     return true;
 }
 
-Expected<f32> TryStepScrollbarOffset(in f64 offset, in f64 delta, in f64 step, in f64 maximum){
+Expected<f32> TryStepScrollbarOffset(const f64 offset, const f64 delta, const f64 step, const f64 maximum){
     if(!IsFinite(VectorDouble(offset, delta, step, maximum)) || step < 0.0 || maximum < 0.0)
         return MakeUnexpected(Failure());
     f64 next = 0.0;
@@ -234,7 +234,7 @@ Expected<f32> TryStepScrollbarOffset(in f64 offset, in f64 delta, in f64 step, i
     return cast<f32>(next);
 }
 
-Expected<f32> TryDragScrollbarOffset(in PointerGesture gesture, in b8 horizontal){
+Expected<f32> TryDragScrollbarOffset(const PointerGesture gesture, const b8 horizontal){
     f64 currentTarget = cast<f64>(gesture.targetRectangle.y);
     f64 currentPointer = cast<f64>(gesture.position.y);
     f64 referenceTarget = cast<f64>(gesture.referenceRectangle.y);
@@ -265,7 +265,7 @@ Expected<f32> TryDragScrollbarOffset(in PointerGesture gesture, in b8 horizontal
     return cast<f32>(next);
 }
 
-Name ResolveScrollbarThumbRegionName(in ScrollbarStyle style, in b8 enabled, in b8 pressed, in b8 hovered){
+Name ResolveScrollbarThumbRegionName(const ScrollbarStyle style, const b8 enabled, const b8 pressed, const b8 hovered){
     if(!enabled)
         return style.thumbDisabled;
     if(pressed)
@@ -276,9 +276,9 @@ Name ResolveScrollbarThumbRegionName(in ScrollbarStyle style, in b8 enabled, in 
 }
 
 void ResolveScrollTrackBeforeAfterRects(
-    in Rect track,
-    in Rect thumb,
-    in b8 horizontal,
+    const Rect track,
+    const Rect thumb,
+    const b8 horizontal,
     mut Rect outBeforeRect,
     mut Rect outAfterRect
 ){
@@ -317,8 +317,8 @@ void ResolveScrollTrackBeforeAfterRects(
 }
 
 void ResolveScrollbarBeforeAfterRects(
-    in ScrollbarPlacement bar,
-    in b8 horizontal,
+    const ScrollbarPlacement bar,
+    const b8 horizontal,
     mut Rect outBeforeRect,
     mut Rect outAfterRect
 ){
@@ -326,12 +326,12 @@ void ResolveScrollbarBeforeAfterRects(
 }
 
 u8 SelectNextScrollInputStream(
-    in b8 haveHorizontal,
-    in u64 horizontalSequence,
-    in b8 haveVertical,
-    in u64 verticalSequence,
-    in b8 haveAction,
-    in u64 actionSequence
+    const b8 haveHorizontal,
+    const u64 horizontalSequence,
+    const b8 haveVertical,
+    const u64 verticalSequence,
+    const b8 haveAction,
+    const u64 actionSequence
 ){
     if(haveHorizontal && (!haveVertical || horizontalSequence <= verticalSequence) && (!haveAction || horizontalSequence <= actionSequence))
         return 0u;
@@ -341,19 +341,19 @@ u8 SelectNextScrollInputStream(
 }
 
 Expected<ListScrollPlacementResult> CalculateListScrollPlacement(
-    in Rect bounds,
-    in Rect inheritedClip,
-    in Insets padding,
-    in f32 scrollbarWidth,
-    in f32 minimumThumb,
-    in u64 rowCount,
-    in f32 rowHeight,
-    in Span<f64> rowOffsets,
-    in f64 contentWidth,
-    in f64 offsetX,
-    in f64 offsetY,
-    in ScrollbarPolicy horizontalPolicy,
-    in ScrollbarPolicy verticalPolicy
+    const Rect bounds,
+    const Rect inheritedClip,
+    const Insets padding,
+    const f32 scrollbarWidth,
+    const f32 minimumThumb,
+    const u64 rowCount,
+    const f32 rowHeight,
+    const Span<f64> rowOffsets,
+    const f64 contentWidth,
+    const f64 offsetX,
+    const f64 offsetY,
+    const ScrollbarPolicy horizontalPolicy,
+    const ScrollbarPolicy verticalPolicy
 ){
     if(
         (!rowOffsets.empty() && rowOffsets.size() != cast<usize>(rowCount) + 1u)
@@ -413,7 +413,7 @@ Expected<ListScrollPlacementResult> CalculateListScrollPlacement(
     );
     if(!scrollbarsOpt.has_value())
         return MakeUnexpected(Failure());
-    in ScrollViewportPlacement sb = scrollbarsOpt.value();
+    const ScrollViewportPlacement sb = scrollbarsOpt.value();
     ListScrollPlacementResult result;
     result.scrollbars = sb;
     result.placement.bounds = bounds;

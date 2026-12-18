@@ -10,20 +10,20 @@
 
 
 [cpp_header("<tests/performance/simd_optimization/memory_measurement_abi.h>"), cpp_name("::SimdBenchmarkAbi::AccumulateMemoryChecksum")]
-extern void AccumulateMemoryChecksum(in u64 value);
+extern void AccumulateMemoryChecksum(const u64 value);
 [cpp_header("<tests/performance/simd_optimization/memory_measurement_abi.h>"), cpp_name("::SimdBenchmarkAbi::InlineCandidateCopy")]
-extern void InvokeMeasuredCandidateCopy<const usize FixedCount>(in ReadAddress source, in usize count, in usize capacity, in ByteAddress destination);
+extern void InvokeMeasuredCandidateCopy<const usize FixedCount>(const ReadAddress source, const usize count, const usize capacity, const ByteAddress destination);
 [cpp_header("<tests/performance/simd_optimization/memory_measurement_abi.h>"), cpp_name("::SimdBenchmarkAbi::RunMemoryBatch")]
-extern void RunCopyBatch(in auto batch, in ReadAddress source, in usize slots, in usize stride, in usize bytes, in usize iterations, in ByteAddress destination);
+extern void RunCopyBatch(const auto batch, const ReadAddress source, const usize slots, const usize stride, const usize bytes, const usize iterations, const ByteAddress destination);
 [cpp_header("<tests/performance/simd_optimization/memory_measurement_abi.h>"), cpp_name("::SimdBenchmarkAbi::RunMemoryBatch")]
-extern u64 RunEqualityBatch(in auto batch, in ByteAddress lhs, in ByteAddress rhs, in usize slots, in usize stride, in usize iterations);
+extern u64 RunEqualityBatch(const auto batch, const ByteAddress lhs, const ByteAddress rhs, const usize slots, const usize stride, const usize iterations);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class CopyBatch<const b8 Candidate, const usize FixedCount>{
-    public void run(in ReadAddress source, in usize slots, in usize stride, in usize bytes, in usize iterations, in ByteAddress destination)const{
+    public void run(const ReadAddress source, const usize slots, const usize stride, const usize bytes, const usize iterations, const ByteAddress destination)const{
         usize count = bytes;
         if(FixedCount != 0u)
             count = FixedCount;
@@ -43,7 +43,7 @@ class CopyBatch<const b8 Candidate, const usize FixedCount>{
 }
 
 class EqualityBatch<const b8 Candidate, const b8 FirstWord>{
-    public u64 run(in ByteAddress lhs, in ByteAddress rhs, in usize slots, in usize stride, in usize iterations)const{
+    public u64 run(const ByteAddress lhs, const ByteAddress rhs, const usize slots, const usize stride, const usize iterations)const{
         usize slot = 0u;
         u64 total = 0u;
         for(usize iteration = 0u; iteration < iterations; ++iteration){
@@ -73,7 +73,7 @@ class MemoryCopyBenchmarkBuffers : NoCopy{
     private AlignedProbeBytes m_source;
     private AlignedProbeBytes m_destination;
 
-    public MemoryCopyBenchmarkBuffers(in usize slots, in usize stride, in u8 poisonByte){
+    public MemoryCopyBenchmarkBuffers(const usize slots, const usize stride, const u8 poisonByte){
         this.m_slots = slots;
         this.m_stride = stride;
         this.m_source = AlignedProbeBytes(slots * stride + 128u);
@@ -85,7 +85,7 @@ class MemoryCopyBenchmarkBuffers : NoCopy{
         FillTestBytes(this.m_destination.data(), poisonByte, total);
     }
 
-    public void warmup(in usize bytes, in usize sourceOffset, in usize destinationOffset)const{
+    public void warmup(const usize bytes, const usize sourceOffset, const usize destinationOffset)const{
         const ByteAddress src = GuardAddress(this.m_source.data(), sourceOffset);
         const ByteAddress dst = GuardAddress(this.m_destination.data(), destinationOffset);
         if(bytes == 5120u){
@@ -98,7 +98,7 @@ class MemoryCopyBenchmarkBuffers : NoCopy{
         }
     }
 
-    public f64 timeSample(in b8 useCandidate, in usize bytes, in usize sourceOffset, in usize destinationOffset, in usize iterations)const{
+    public f64 timeSample(const b8 useCandidate, const usize bytes, const usize sourceOffset, const usize destinationOffset, const usize iterations)const{
         const ByteAddress src = GuardAddress(this.m_source.data(), sourceOffset);
         const ByteAddress dst = GuardAddress(this.m_destination.data(), destinationOffset);
         if(bytes == 5120u){
@@ -119,7 +119,7 @@ class MemoryEqualityBenchmarkBuffers : NoCopy{
     private ByteAddress m_lhs;
     private ByteAddress m_rhs;
 
-    public MemoryEqualityBenchmarkBuffers(in usize slots){
+    public MemoryEqualityBenchmarkBuffers(const usize slots){
         this.m_slots = slots;
         this.m_left = AlignedProbeBytes(slots * 64u + 64u);
         this.m_right = AlignedProbeBytes(slots * 64u + 64u);
@@ -127,7 +127,7 @@ class MemoryEqualityBenchmarkBuffers : NoCopy{
         this.m_rhs = BeginProbeWords(this.m_right.data(), slots * 8u + 8u);
     }
 
-    public void prepareAndWarmup(in b8 firstWord, in usize comparisonCase, in usize offset)const{
+    public void prepareAndWarmup(const b8 firstWord, const usize comparisonCase, const usize offset)const{
         for(usize slot = 0u; slot < this.m_slots; ++slot){
             const usize first = slot * 8u + offset;
             for(usize lane = 0u; lane < 4u; ++lane){
@@ -164,7 +164,7 @@ class MemoryEqualityBenchmarkBuffers : NoCopy{
         AccumulateMemoryChecksum(baseline + candidate);
     }
 
-    public f64 timeSample(in b8 useCandidate, in b8 firstWord, in usize offset, in usize iterations)const{
+    public f64 timeSample(const b8 useCandidate, const b8 firstWord, const usize offset, const usize iterations)const{
         const ByteAddress lhs = GuardAddress(this.m_lhs, offset * 8u);
         const ByteAddress rhs = GuardAddress(this.m_rhs, offset * 8u);
         if(!useCandidate)
@@ -179,7 +179,7 @@ class MemoryEqualityBenchmarkBuffers : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f64 TimeCopy<TBatch>(in TBatch batch, in ReadAddress source, in usize slots, in usize stride, in usize bytes, in usize iterations, in ByteAddress destination){
+f64 TimeCopy<TBatch>(const TBatch batch, const ReadAddress source, const usize slots, const usize stride, const usize bytes, const usize iterations, const ByteAddress destination){
     const Timer start = TimerNow();
     RunCopyBatch(batch, source, slots, stride, bytes, iterations, destination);
     const Timer end = TimerNow();
@@ -187,7 +187,7 @@ f64 TimeCopy<TBatch>(in TBatch batch, in ReadAddress source, in usize slots, in 
     return DurationInNS<f64>(end, start) / cast<f64>(iterations);
 }
 
-f64 TimeEquality<TBatch>(in TBatch batch, in ByteAddress lhs, in ByteAddress rhs, in usize slots, in usize iterations){
+f64 TimeEquality<TBatch>(const TBatch batch, const ByteAddress lhs, const ByteAddress rhs, const usize slots, const usize iterations){
     const Timer start = TimerNow();
     const u64 result = RunEqualityBatch(batch, lhs, rhs, slots, 8u, iterations);
     const Timer end = TimerNow();

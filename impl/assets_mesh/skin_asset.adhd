@@ -24,20 +24,20 @@ class Skin{
     private InfluenceVector m_influences;
     private InverseBindMatrixVector m_inverseBindMatrices;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setMesh(in AssetRef<Mesh> mesh){ this.m_mesh = mesh; }
-    public void setSkeleton(in AssetRef<Skeleton> skeleton){ this.m_skeleton = skeleton; }
-    public void setPayload(in InfluenceVector influences, in InverseBindMatrixVector inverseBindMatrices){
+    public void setMesh(const AssetRef<Mesh> mesh){ this.m_mesh = mesh; }
+    public void setSkeleton(const AssetRef<Skeleton> skeleton){ this.m_skeleton = skeleton; }
+    public void setPayload(const InfluenceVector influences, const InverseBindMatrixVector inverseBindMatrices){
         this.m_influences = influences;
         this.m_inverseBindMatrices = inverseBindMatrices;
     }
 
-    public in AssetRef<Mesh> mesh()const{ return this.m_mesh; }
-    public in AssetRef<Skeleton> skeleton()const{ return this.m_skeleton; }
-    public in InfluenceVector influences()const{ return this.m_influences; }
-    public in InverseBindMatrixVector inverseBindMatrices()const{ return this.m_inverseBindMatrices; }
+    public const AssetRef<Mesh> mesh()const{ return this.m_mesh; }
+    public const AssetRef<Skeleton> skeleton()const{ return this.m_skeleton; }
+    public const InfluenceVector influences()const{ return this.m_influences; }
+    public const InverseBindMatrixVector inverseBindMatrices()const{ return this.m_inverseBindMatrices; }
 }
 
 

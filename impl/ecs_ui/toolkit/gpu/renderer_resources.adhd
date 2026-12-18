@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RenderState PaintRenderStateForBlendMode(in PaintBlendMode mode){
+RenderState PaintRenderStateForBlendMode(const PaintBlendMode mode){
     RenderState state = GpuBuildRenderState<RenderState>(UiPaintPipeline);
     if(mode == PaintBlendMode::Replace){
         state.blendState.targets[s_ShaderUiColorTargetLocation].blendEnable = false;
@@ -83,7 +83,7 @@ b8 GpuRendererState::createResources(){
     return true;
 }
 
-b8 GpuRendererState::prepareOutputPipeline(in FramebufferInfo info){
+b8 GpuRendererState::prepareOutputPipeline(const FramebufferInfo info){
     const Name outputVsId = GpuShaderId(UiOutputPipeline, "vertex");
     const Name outputPsId = GpuShaderId(UiOutputPipeline, "fragment");
     const u64 stateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(UiOutputPipeline), info);

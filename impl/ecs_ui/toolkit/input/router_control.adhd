@@ -9,10 +9,10 @@
 
 
 b8 IsCurrentRouterControlAction(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in ControlAction action
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const ControlAction action
 ){
     const Expected<usize> hostIndex = FindTargetIndexInTable(targets, lookup, action.id.target, action.id.declarationGeneration);
     if(!hostIndex.has_value())
@@ -52,12 +52,12 @@ b8 IsCurrentRouterControlAction(
 }
 
 Expected<ControlAction> TryConsumeRouterControlAction(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in WidgetId host,
-    in u64 declarationGeneration,
-    in ControlToken token,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const WidgetId host,
+    const u64 declarationGeneration,
+    const ControlToken token,
     mut Vector<ControlAction> controlActions
 ){
     if(controlActions.empty())
@@ -81,10 +81,10 @@ Expected<ControlAction> TryConsumeRouterControlAction(
 }
 
 b8 FenceRouterControlTargets(
-    in WidgetId host,
-    in u64 declarationGeneration,
-    in ControlToken token,
-    in Span<TargetLookup> lookup,
+    const WidgetId host,
+    const u64 declarationGeneration,
+    const ControlToken token,
+    const Span<TargetLookup> lookup,
     mut Vector<HitTarget> targets
 ){
     const Expected<usize> acceptedIndex = FindTargetIndexInTable(targets, lookup, host, 0u);
@@ -116,9 +116,9 @@ b8 FenceRouterControlTargets(
 }
 
 void ReconcileRouterControlActions(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
     mut Vector<ControlAction> controlActions,
     mut Vector<CommandSource> commandSources
 ){
@@ -153,11 +153,11 @@ void ReconcileRouterControlActions(
 }
 
 b8 TryRouteRouterControlNavigation(
-    in InputEvent event,
-    in HitTarget host,
-    in HitTarget source,
-    in b8 alreadyPressed,
-    in u64 layoutGeneration,
+    const InputEvent event,
+    const HitTarget host,
+    const HitTarget source,
+    const b8 alreadyPressed,
+    const u64 layoutGeneration,
     mut CommandSource inOutHeld,
     mut Vector<ControlAction> controlActions,
     mut u64 inOutNextActionSequence,
@@ -182,17 +182,17 @@ b8 TryRouteRouterControlNavigation(
 }
 
 void RouteRouterWheel(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in InputEvent event,
-    in b8 hasHit,
-    in HitTarget hit,
-    in b8 primaryDown,
-    in b8 pointerSequenceConsumed,
-    in b8 secondaryDown,
-    in b8 secondarySequenceConsumed,
-    in u64 layoutGeneration,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const InputEvent event,
+    const b8 hasHit,
+    const HitTarget hit,
+    const b8 primaryDown,
+    const b8 pointerSequenceConsumed,
+    const b8 secondaryDown,
+    const b8 secondarySequenceConsumed,
+    const u64 layoutGeneration,
     mut Vector<ControlAction> controlActions,
     mut u64 inOutNextActionSequence,
     mut InputRoutingResult inOutResult

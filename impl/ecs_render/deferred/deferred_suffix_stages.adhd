@@ -14,17 +14,17 @@
 
 
 b8 ValidDeferredOutputLayerTextureShape(
-    in b8 isSampledImageClass,
-    in u32 width,
-    in u32 height,
-    in u32 expectedWidth,
-    in u32 expectedHeight,
-    in b8 isTexture2D,
-    in b8 isRgba16Float,
-    in u32 sampleCount,
-    in u32 mipLevels,
-    in u32 arraySize,
-    in b8 coversEntireTexture
+    const b8 isSampledImageClass,
+    const u32 width,
+    const u32 height,
+    const u32 expectedWidth,
+    const u32 expectedHeight,
+    const b8 isTexture2D,
+    const b8 isRgba16Float,
+    const u32 sampleCount,
+    const u32 mipLevels,
+    const u32 arraySize,
+    const b8 coversEntireTexture
 ){
     return
         isSampledImageClass
@@ -39,7 +39,7 @@ b8 ValidDeferredOutputLayerTextureShape(
     ;
 }
 
-b8 ValidDeferredOutputLayer(in GpuTaskGraph graph, in GpuTaskGraphOutputLayer output, in AcquiredPresentationFrame frame){
+b8 ValidDeferredOutputLayer(const GpuTaskGraph graph, const GpuTaskGraphOutputLayer output, const AcquiredPresentationFrame frame){
     const GpuTaskGraphDeclarationReadView declarations(graph);
     if(!declarations.valid() || !output.validShape() || (output.readyTask.valid() && !declarations.validTask(output.readyTask)))
         return false;
@@ -50,11 +50,11 @@ b8 ValidDeferredOutputLayer(in GpuTaskGraph graph, in GpuTaskGraphOutputLayer ou
     const GpuTaskGraphResourceVersionView version = declarations.resourceVersionAt(output.colorVersion.index);
     if(version.resource != output.color || version.origin != GpuGraphResourceVersionOrigin::TaskProduced)
         return false;
-    in TextureDesc backBuffer = frame.backBuffer.texture.deref().getDescription();
-    in GpuTaskGraphOutputLayer outputRef = output;
-    in GpuTaskGraphResourceVersionView versionRef = version;
-    return VisitGpuTaskTexture(declarations, output.color, lambda[in backBuffer, in outputRef, in versionRef](mut RhiTexture texture) -> b8{
-        in TextureDesc desc = texture.getDescription();
+    const borrow TextureDesc backBuffer = frame.backBuffer.texture.deref().getDescription();
+    const borrow GpuTaskGraphOutputLayer outputRef = output;
+    const borrow GpuTaskGraphResourceVersionView versionRef = version;
+    return VisitGpuTaskTexture(declarations, output.color, lambda[const backBuffer, const outputRef, const versionRef](mut RhiTexture texture) -> b8{
+        const TextureDesc desc = texture.getDescription();
         return ValidDeferredOutputLayerTextureShape(outputRef.sampledImage.descriptorClass() == GpuDescriptorClass::SampledImage,
             desc.width, desc.height, backBuffer.width, backBuffer.height, desc.dimension == TextureDimension::Texture2D, desc.format == Format::RGBA16_FLOAT,
             desc.sampleCount, desc.mipLevels, desc.arraySize, versionRef.range.textureSubresources.isEntireTexture(desc));
@@ -62,7 +62,7 @@ b8 ValidDeferredOutputLayer(in GpuTaskGraph graph, in GpuTaskGraphOutputLayer ou
 }
 
 Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
-    in borrow GpuTaskId shadowVisibilityTask,
+    const borrow GpuTaskId shadowVisibilityTask,
     mut DeferredGraphSuffixInputs inputs,
     mut GpuTimingSubmissionTicket compositeTimingTicket,
     mut GpuTimingSubmissionTicket presentTimingTicket,
@@ -103,7 +103,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         return MakeUnexpected(Failure());
     }
 
-    in TextureDesc backBufferDescInfo = inputs.presentationFrame.backBuffer.texture.deref().getDescription();
+    const TextureDesc backBufferDescInfo = inputs.presentationFrame.backBuffer.texture.deref().getDescription();
     const b8 hasDebugLines = CanEnableDebugRuntime() && this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines();
     const b8 hasAfterCompositeFeatures = HasPreparedRendererFeaturesForStage(this.m_renderFeatures, RendererFeatureStage::AfterComposite);
     const b8 directCompositePresent = !hasDebugLines && !hasAfterCompositeFeatures && backBufferDescInfo.width == inputs.targets.width && backBufferDescInfo.height == inputs.targets.height;
@@ -200,8 +200,8 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         compositeTimingTicket.discard();
     }
 
-    in AcquiredPresentationFrame presentationFrame = inputs.presentationFrame;
-    in FramebufferDesc presentationFramebufferDesc = inputs.presentationFramebufferDesc;
+    const AcquiredPresentationFrame presentationFrame = inputs.presentationFrame;
+    const FramebufferDesc presentationFramebufferDesc = inputs.presentationFramebufferDesc;
     GpuExternalCompletionDesc availability;
     availability.identity = s_RenderNameRenderDeferredPresentBackbufferAvailability;
     availability.markerLabel = "Presentation Back Buffer Availability";
@@ -281,7 +281,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     const Optional<mut IGpuTaskGraphOutputLayerContributor> presentContributor = this.m_outputLayerContributor;
     const u64 outputLayerFrameGeneration = outputLayer.frameGeneration;
     presentPass.setAccepted(
-        lambda[in presentContributor, in outputLayerFrameGeneration](in QueueSubmissionToken token) -> void{
+        lambda[const presentContributor, const outputLayerFrameGeneration](const QueueSubmissionToken token) -> void{
             AcceptDeferredOutputLayer(presentContributor, outputLayerFrameGeneration, token);
         });
     mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
@@ -290,28 +290,28 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     const ReflectionCompositeInputs reflectionCompositeInputsCopy = inputs.reflectionCompositeInputs;
     const AcquiredPresentationFrame presentationFrameCopy = presentationFrame;
     const GpuDescriptorHandle outputLayerSampledImage = outputLayer.sampledImage;
-    in GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
+    const borrow GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
     const auto presentTaskResult = presentPass.submitBatch(
         lambda[
             mut deferredSystemRef,
             mut graphicsRef,
             mut presentTargetsRef,
-            in reflectionCompositeInputsCopy,
-            in presentationFrameCopy,
-            in backbuffer,
-            in outputLayerSampledImage,
-            in directCompositePresent,
+            const reflectionCompositeInputsCopy,
+            const presentationFrameCopy,
+            const backbuffer,
+            const outputLayerSampledImage,
+            const directCompositePresent,
             mut asyncFinalTiming,
-            in shadowVisibilityTaskRef
-        ](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+            const shadowVisibilityTaskRef
+        ](mut GpuGraphicsCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
             const auto shadowQueue = QueueForTask(context, shadowVisibilityTaskRef);
             if(!presentationFrameCopy.valid() || !backbuffer.valid() || !shadowQueue.has_value())
                 return false;
-            in FramebufferDesc framebuffer = presentationFrameCopy.framebuffer.deref().getDescription();
-            in RhiTexture backBufferTexture = presentationFrameCopy.backBuffer.texture.deref();
+            const FramebufferDesc framebuffer = presentationFrameCopy.framebuffer.deref().getDescription();
+            const borrow RhiTexture backBufferTexture = presentationFrameCopy.backBuffer.texture.deref();
             if(framebuffer.colorAttachments.size() != 1u || !framebuffer.colorAttachments[0u].hasTexture(backBufferTexture))
                 return false;
-            if(!VisitGpuTaskTexture(context.declarations, backbuffer, lambda[in backBufferTexture](mut RhiTexture texture) -> b8{ return SameAddress(texture, backBufferTexture); }))
+            if(!VisitGpuTaskTexture(context.declarations, backbuffer, lambda[const backBufferTexture](mut RhiTexture texture) -> b8{ return SameAddress(texture, backBufferTexture); }))
                 return false;
 
             const b8 shadowUsesCompute = shadowQueue.value().queueClass == CommandQueue::Compute;

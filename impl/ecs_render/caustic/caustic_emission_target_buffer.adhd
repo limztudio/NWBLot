@@ -17,15 +17,15 @@ class CausticEmissionTargetBuffer{
 
     public CausticEmissionTargetBuffer(){}
 
-    public in BufferHandle buffer()const{
+    public const BufferHandle buffer()const{
         return this.storage.owned.buffer;
     }
 
-    public in GpuDescriptorHandle heapHandle()const{
+    public const GpuDescriptorHandle heapHandle()const{
         return this.storage.owned.descriptor.descriptor;
     }
 
-    public in GpuBuffer<CausticEmissionTarget> handle()const{
+    public const GpuBuffer<CausticEmissionTarget> handle()const{
         return this.storage.owned.handle();
     }
 
@@ -33,7 +33,7 @@ class CausticEmissionTargetBuffer{
         return cast<usize>(this.storage.capacity);
     }
 
-    public b8 ensure(mut GraphicsRuntime graphics, in usize targetCount){
+    public b8 ensure(mut GraphicsRuntime graphics, const usize targetCount){
         mut Device device = graphics.getDevice();
         if(!device.getDescriptorHeap().isInitialized()){
             error("RendererSystem: caustic emission targets require the initialized global descriptor heap");

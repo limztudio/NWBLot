@@ -32,7 +32,7 @@ class SceneBinaryRecord{
 class MapAssetBinarySource : IAssetBinarySource{
     private Vector<SceneBinaryRecord> m_entries;
 
-    public void setBinary(in Name path, in Span<u8> bytes){
+    public void setBinary(const Name path, const Span<u8> bytes){
         for(mut SceneBinaryRecord entry : this.m_entries){
             if(entry.path == path){
                 AssignTriviallyCopyableVector(entry.binary, bytes);
@@ -44,9 +44,9 @@ class MapAssetBinarySource : IAssetBinarySource{
         AssignTriviallyCopyableVector(this.m_entries.back().binary, bytes);
     }
 
-    public b8 readAssetBinary(in Name path, mut AssetByteBuffer bytes)const override{
+    public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
         bytes.clear();
-        for(in SceneBinaryRecord entry : this.m_entries){
+        for(const SceneBinaryRecord entry : this.m_entries){
             if(entry.path == path){
                 AssignTriviallyCopyableVector(bytes, entry.binary);
                 return true;
@@ -64,7 +64,7 @@ b8 RegisterTestCodec<Codec>(mut AssetRegistry registry){
     return registry.registerCodec(MakeUnique<Codec>());
 }
 
-Vector<u8> MakeComponentBinary<Payload>(in Name componentType, in Payload payload){
+Vector<u8> MakeComponentBinary<Payload>(const Name componentType, const Payload payload){
     ComponentHeaderBinary header;
     header.componentTypeHash = componentType.hash();
     header.payloadByteCount = size_of<Payload>();
@@ -75,11 +75,11 @@ Vector<u8> MakeComponentBinary<Payload>(in Name componentType, in Payload payloa
     return binary;
 }
 
-void AppendSceneParent(mut ISubsystem subsystem, in Name path){
+void AppendSceneParent(mut ISubsystem subsystem, const Name path){
     subsystem.editParentRefs().push_back(SubsystemRef(path));
 }
 
-in Vector<SubsystemRef> SceneParents(in ISubsystem subsystem){
+const Vector<SubsystemRef> SceneParents(const ISubsystem subsystem){
     return subsystem.parentRefs();
 }
 
@@ -94,7 +94,7 @@ void PopulateRequiredSubsystemFields(mut ISubsystem subsystem){
     }
 }
 
-Vector<u8> MakeSubsystemBinary(in ISubsystem subsystem){
+Vector<u8> MakeSubsystemBinary(const ISubsystem subsystem){
     const usize subsystemCount = subsystem.parentRefs().size();
     const usize fieldCount = subsystem.fieldCount();
     u64 totalAssetCount = 0u;
@@ -109,7 +109,7 @@ Vector<u8> MakeSubsystemBinary(in ISubsystem subsystem){
     Vector<u8> binary;
     binary.reserve(size_of<SubsystemHeaderBinary>() + subsystemCount * size_of<NameHash>() + fieldCount * size_of<u64>() + cast<usize>(totalAssetCount) * size_of<NameHash>());
     AppendPOD(binary, header);
-    for(in SubsystemRef ref : subsystem.parentRefs())
+    for(const SubsystemRef ref : subsystem.parentRefs())
         AppendPOD(binary, ref.name().hash());
     for(usize i = 0u; i < fieldCount; ++i){
         const u64 valueCount = cast<u64>(subsystem.fieldValueCount(i));
@@ -122,7 +122,7 @@ Vector<u8> MakeSubsystemBinary(in ISubsystem subsystem){
     return binary;
 }
 
-Vector<u8> BuildTestProjectBinary(in Name startScene){
+Vector<u8> BuildTestProjectBinary(const Name startScene){
     ProjectHeaderBinary header;
     header.startSceneHash = startScene.hash();
     Vector<u8> binary;
@@ -130,7 +130,7 @@ Vector<u8> BuildTestProjectBinary(in Name startScene){
     return binary;
 }
 
-Vector<u8> BuildTestSceneBinary(in Span<SubsystemRef> subsystems, in HashMap<Name, SceneAssetRef> assets, in Span<EntityRef> entities){
+Vector<u8> BuildTestSceneBinary(const Span<SubsystemRef> subsystems, const HashMap<Name, SceneAssetRef> assets, const Span<EntityRef> entities){
     SceneHeaderBinary header;
     header.subsystemCount = cast<u64>(subsystems.size());
     header.entityCount = cast<u64>(entities.size());
@@ -138,11 +138,11 @@ Vector<u8> BuildTestSceneBinary(in Span<SubsystemRef> subsystems, in HashMap<Nam
     Vector<u8> binary;
     binary.reserve(size_of<SceneHeaderBinary>() + (subsystems.size() + entities.size()) * size_of<NameHash>() + assets.size() * size_of<SceneAssetEntryBinary>());
     AppendPOD(binary, header);
-    for(in SubsystemRef ref : subsystems)
+    for(const SubsystemRef ref : subsystems)
         AppendPOD(binary, ref.name().hash());
-    for(in EntityRef ref : entities)
+    for(const EntityRef ref : entities)
         AppendPOD(binary, ref.name().hash());
-    for(in auto asset : assets){
+    for(const auto asset : assets){
         SceneAssetEntryBinary entry;
         entry.nicknameHash = asset.first.hash();
         entry.assetHash = asset.second.name().hash();
@@ -151,12 +151,12 @@ Vector<u8> BuildTestSceneBinary(in Span<SubsystemRef> subsystems, in HashMap<Nam
     return binary;
 }
 
-Vector<u8> BuildTestEntityBinary(in Span<ComponentRef> components){
+Vector<u8> BuildTestEntityBinary(const Span<ComponentRef> components){
     EntityHeaderBinary header;
     header.componentCount = cast<u64>(components.size());
     Vector<u8> binary;
     AppendPOD(binary, header);
-    for(in ComponentRef ref : components)
+    for(const ComponentRef ref : components)
         AppendPOD(binary, ref.name().hash());
     return binary;
 }
@@ -617,7 +617,7 @@ void VerifySceneSubsystemAssets_ActiveCameraAssetAndInstantiatedNamedEntitiesEdg
     entityHdr.componentCount = cast<u64>(heroComps.size());
     entityHdr.entityNameHash = Name("hero_cam").hash();
     AppendPOD(namedEntityBin, entityHdr);
-    for(in ComponentRef compRef : heroComps)
+    for(const ComponentRef compRef : heroComps)
         AppendPOD(namedEntityBin, compRef.name().hash());
     EntityAsset decodedEntity(Name("project/entities/hero_cam"));
     ASSERT_TRUE(decodedEntity.loadBinary(namedEntityBin));
@@ -718,7 +718,7 @@ void VerifySceneSubsystemAssets_UnloadDestroyRollbackAndDuplicateEntityName(){
     ASSERT_EQ(firstInst.entities.size(), 1u);
     EXPECT_TRUE(tw.world.alive(firstInst.entities[0u]));
 
-    in InstantiatedSceneEntities constRef = firstInst;
+    const InstantiatedSceneEntities constRef = firstInst;
     active.destroyEntities(tw.world, constRef);
     EXPECT_FALSE(tw.world.alive(firstInst.entities[0u]));
     EXPECT_EQ(firstInst.entities.size(), 1u);
@@ -860,7 +860,7 @@ void VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed(){
         hdr.payloadByteCount = payload.size();
         Vector<u8> bin;
         AppendPOD(bin, hdr);
-        for(in u8 b : payload)
+        for(const u8 b : payload)
             bin.push_back(b);
         LocalTransformComponentAsset dst(Name("project/c/local_xf"));
         ASSERT_TRUE(dst.loadBinary(bin));

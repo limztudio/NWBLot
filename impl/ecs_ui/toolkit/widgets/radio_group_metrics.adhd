@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ResolveRadioGroupGridCounts(in u32 count, in RadioGroupOrientation orientation, in u32 columns, mut u32 outCols, mut u32 outRows){
+void ResolveRadioGroupGridCounts(const u32 count, const RadioGroupOrientation orientation, const u32 columns, mut u32 outCols, mut u32 outRows){
     if(count == 0u){
         if(orientation == RadioGroupOrientation::Grid)
             outCols = columns;
@@ -31,7 +31,7 @@ void ResolveRadioGroupGridCounts(in u32 count, in RadioGroupOrientation orientat
     outRows = count;
 }
 
-b8 IsValidRadioGroupMetrics(in RadioGroupMetrics metrics){
+b8 IsValidRadioGroupMetrics(const RadioGroupMetrics metrics){
     if(
         metrics.orientation >= RadioGroupOrientation::kCount
         || metrics.columns < 1u
@@ -78,7 +78,7 @@ b8 IsValidRadioGroupMetrics(in RadioGroupMetrics metrics){
         && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(minimumWidth));
 }
 
-Expected<RadioGroupMetrics> MeasureRadioGroup(in u32 count, in Point maximumLabel, in RadioGroupOptions options, in RadioGroupStyle style){
+Expected<RadioGroupMetrics> MeasureRadioGroup(const u32 count, const Point maximumLabel, const RadioGroupOptions options, const RadioGroupStyle style){
     if(
         options.orientation >= RadioGroupOrientation::kCount
         || options.columns < 1u
@@ -137,7 +137,7 @@ Expected<RadioGroupMetrics> MeasureRadioGroup(in u32 count, in Point maximumLabe
     return candidate;
 }
 
-b8 IsUniqueRadioGroupChoiceKey(in RadioGroupChoices choices, in u32 index, in u64 key){
+b8 IsUniqueRadioGroupChoiceKey(const RadioGroupChoices choices, const u32 index, const u64 key){
     if(key == 0u)
         return false;
     for(u32 previous = 0u; previous < index; ++previous){
@@ -147,7 +147,7 @@ b8 IsUniqueRadioGroupChoiceKey(in RadioGroupChoices choices, in u32 index, in u6
     return true;
 }
 
-b8 IsRadioGroupInteractive(in RadioGroupChoices choices, in RadioGroupOptions options){
+b8 IsRadioGroupInteractive(const RadioGroupChoices choices, const RadioGroupOptions options){
     if(!options.enabled)
         return false;
     for(u32 index = 0u; index < choices.count; ++index){

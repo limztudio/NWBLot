@@ -9,11 +9,11 @@
 
 
 b8 NwbPhysicsQueryRayAabbNormal(
-    in VectorSingle origin,
-    in VectorSingle invDir,
-    in VectorSingle bMin,
-    in VectorSingle bMax,
-    in f32 maxFrac,
+    const VectorSingle origin,
+    const VectorSingle invDir,
+    const VectorSingle bMin,
+    const VectorSingle bMax,
+    const f32 maxFrac,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -71,13 +71,13 @@ b8 NwbPhysicsQueryRayAabbNormal(
 }
 
 b8 NwbPhysicsQueryRayTriangleT(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const b8 cullBackfaces,
+    const f32 maxT,
     mut f32 outT,
     mut VectorSingle outFaceCross
 ){
@@ -87,13 +87,13 @@ b8 NwbPhysicsQueryRayTriangleT(
 }
 
 b8 NwbPhysicsQueryRayTriangle(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const b8 cullBackfaces,
+    const f32 maxT,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -110,11 +110,11 @@ b8 NwbPhysicsQueryRayTriangle(
 }
 
 void NwbPhysicsQueryRayOpenCylinder(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle ea,
-    in VectorSingle eb,
-    in f32 radius,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const VectorSingle ea,
+    const VectorSingle eb,
+    const f32 radius,
     mut f32 bestT,
     mut b8 anyHit,
     mut VectorSingle bestN
@@ -160,14 +160,14 @@ void NwbPhysicsQueryRayOpenCylinder(
 }
 
 b8 NwbPhysicsQuerySweptSphereTriangle(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 radius,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 radius,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const b8 cullBackfaces,
+    const f32 maxT,
     mut f32 outT,
     mut VectorSingle outNormal,
     mut f32 outRawDist
@@ -274,11 +274,11 @@ b8 NwbPhysicsQuerySweptSphereTriangle(
 }
 
 b8 NwbPhysicsQueryRaySegmentZero(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle p0,
-    in VectorSingle p1,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 maxFrac,
+    const VectorSingle p0,
+    const VectorSingle p1,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -326,18 +326,18 @@ b8 NwbPhysicsQueryRaySegmentZero(
 }
 
 b8 NwbPhysicsQueryRayPlane(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle pPlane,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle normal,
-    in b8 isFinitePlane,
-    in f32 hx,
-    in f32 hz,
-    in f32 plateThickness,
-    in b8 cullBackFaces,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 maxFrac,
+    const VectorSingle pPlane,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle normal,
+    const b8 isFinitePlane,
+    const f32 hx,
+    const f32 hz,
+    const f32 plateThickness,
+    const b8 cullBackFaces,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -483,13 +483,13 @@ b8 NwbPhysicsQueryRayPlane(
 }
 
 b8 NwbPhysicsQueryRayCylinderSharp(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle center,
-    in VectorSingle worldQ,
-    in f32 r,
-    in f32 hh,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 maxFrac,
+    const VectorSingle center,
+    const VectorSingle worldQ,
+    const f32 r,
+    const f32 hh,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -583,11 +583,11 @@ b8 NwbPhysicsQueryRayCylinderSharp(
 }
 
 b8 NwbPhysicsRayHullClipPlaneStep(
-    in VectorSingle planeNormal,
-    in f32 planeOffset,
-    in VectorSingle localOrigin,
-    in VectorSingle localDir,
-    in u32 faceIndex,
+    const VectorSingle planeNormal,
+    const f32 planeOffset,
+    const VectorSingle localOrigin,
+    const VectorSingle localDir,
+    const u32 faceIndex,
     mut f32 tLower,
     mut f32 tUpper,
     mut u32 hitFace,
@@ -623,13 +623,13 @@ b8 NwbPhysicsRayHullClipPlaneStep(
 }
 
 b8 NwbPhysicsQueryRayTaperedCapsule(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 r0,
-    in f32 r1,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 maxFrac,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const f32 r0,
+    const f32 r1,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -740,13 +740,13 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
 }
 
 b8 NwbPhysicsQueryRayConeSharp(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle center,
-    in VectorSingle worldQ,
-    in f32 rCone,
-    in f32 hhCone,
+    const VectorSingle origin,
+    const VectorSingle dir,
+    const f32 maxFrac,
+    const VectorSingle center,
+    const VectorSingle worldQ,
+    const f32 rCone,
+    const f32 hhCone,
     mut f32 outT,
     mut VectorSingle outNormal
 ){
@@ -843,13 +843,13 @@ b8 NwbPhysicsQueryRayConeSharp(
 }
 
 void NwbPhysicsHfInitDda(
-    in VectorSingle localOrig,
-    in VectorSingle localDir,
-    in VectorSingle hfOrigin,
-    in f32 sx,
-    in f32 sz,
-    in i32 cx,
-    in i32 cz,
+    const VectorSingle localOrig,
+    const VectorSingle localDir,
+    const VectorSingle hfOrigin,
+    const f32 sx,
+    const f32 sz,
+    const i32 cx,
+    const i32 cz,
     mut i32 outStepX,
     mut i32 outStepZ,
     mut f32 outTDeltaX,
@@ -896,11 +896,11 @@ void NwbPhysicsHfInitDda(
 }
 
 b8 NwbPhysicsHfStepDda(
-    in i32 stepX,
-    in i32 stepZ,
-    in f32 tDeltaX,
-    in f32 tDeltaZ,
-    in f32 tLimit,
+    const i32 stepX,
+    const i32 stepZ,
+    const f32 tDeltaX,
+    const f32 tDeltaZ,
+    const f32 tLimit,
     mut i32 cx,
     mut i32 cz,
     mut f32 tMaxX,
@@ -924,8 +924,8 @@ b8 NwbPhysicsHfStepDda(
 }
 
 void NwbPhysicsClosestPointSphereLocal(
-    in VectorSingle relPt,
-    in f32 radius,
+    const VectorSingle relPt,
+    const f32 radius,
     mut VectorSingle outClosestRel,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -947,10 +947,10 @@ void NwbPhysicsClosestPointSphereLocal(
 }
 
 void NwbPhysicsClosestPointCapsuleLocal(
-    in VectorSingle pt,
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 radius,
+    const VectorSingle pt,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const f32 radius,
     mut VectorSingle outClosest,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -980,9 +980,9 @@ void NwbPhysicsClosestPointCapsuleLocal(
 }
 
 void NwbPhysicsClosestPointBoxLocal(
-    in VectorSingle relPt,
-    in VectorSingle halfExtents,
-    in f32 convexRadius,
+    const VectorSingle relPt,
+    const VectorSingle halfExtents,
+    const f32 convexRadius,
     mut VectorSingle outClosestRel,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -1032,10 +1032,10 @@ void NwbPhysicsClosestPointBoxLocal(
 }
 
 void NwbPhysicsClosestPointCylinderLocal(
-    in VectorSingle relPt,
-    in f32 rCore,
-    in f32 hhCore,
-    in f32 cr,
+    const VectorSingle relPt,
+    const f32 rCore,
+    const f32 hhCore,
+    const f32 cr,
     mut VectorSingle outClosestRel,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -1086,10 +1086,10 @@ void NwbPhysicsClosestPointCylinderLocal(
 }
 
 void NwbPhysicsClosestPointConeLocal(
-    in VectorSingle relPt,
-    in f32 rCone,
-    in f32 hhCone,
-    in f32 cr,
+    const VectorSingle relPt,
+    const f32 rCone,
+    const f32 hhCone,
+    const f32 cr,
     mut VectorSingle outClosestRel,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -1154,11 +1154,11 @@ void NwbPhysicsClosestPointConeLocal(
 }
 
 void NwbPhysicsClosestPointTaperedCapsuleLocal(
-    in VectorSingle pt,
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 r0In,
-    in f32 r1In,
+    const VectorSingle pt,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const f32 r0In,
+    const f32 r1In,
     mut VectorSingle outClosest,
     mut VectorSingle outNormal,
     mut f32 outDistSq
@@ -1233,15 +1233,15 @@ void NwbPhysicsClosestPointTaperedCapsuleLocal(
 }
 
 void NwbPhysicsClosestPointPlaneLocal(
-    in VectorSingle pt,
-    in VectorSingle pPlane,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle n,
-    in b8 isFinitePlane,
-    in f32 hx,
-    in f32 hz,
-    in f32 plateThickness,
+    const VectorSingle pt,
+    const VectorSingle pPlane,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle n,
+    const b8 isFinitePlane,
+    const f32 hx,
+    const f32 hz,
+    const f32 plateThickness,
     mut VectorSingle outClosest,
     mut VectorSingle outNormal,
     mut f32 outDistSq

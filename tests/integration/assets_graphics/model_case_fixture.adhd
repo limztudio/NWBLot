@@ -50,11 +50,11 @@ class ModelMetadata{
         this.m_asset.makeMap();
     }
 
-    public void addSkeleton(in StringView objectName, in StringView skeletonAsset){
+    public void addSkeleton(const StringView objectName, const StringView skeletonAsset){
         this.m_asset.field("skeletons").field(objectName).field(s_ModelMetaSkeletonField).setString(skeletonAsset);
     }
 
-    public void addSkinnedMesh(in StringView objectName, in StringView skeleton, in StringView expectedObject){
+    public void addSkinnedMesh(const StringView objectName, const StringView skeleton, const StringView expectedObject){
         mut MetascriptValue object = this.m_asset.field(s_ModelMetaSkinnedMeshesField).field(objectName);
         object.field("skin").setString("tests/model_cook_metadata/skin");
         object.field(s_ModelMetaSkeletonField).setString(skeleton);
@@ -65,23 +65,23 @@ class ModelMetadata{
         this.m_expectedSkeletons.insert_or_assign(key.value(), expected.value());
     }
 
-    public void setNestedFieldString(in StringView group, in StringView objectName, in StringView field, in StringView value){
+    public void setNestedFieldString(const StringView group, const StringView objectName, const StringView field, const StringView value){
         this.m_asset.field(group).field(objectName).field(field).setString(value);
     }
 
-    public StringView nestedFieldString(in StringView group, in StringView objectName, in StringView field){
+    public StringView nestedFieldString(const StringView group, const StringView objectName, const StringView field){
         return this.m_asset.field(group).field(objectName).field(field).asString();
     }
 
-    public usize eraseNestedField(in StringView group, in StringView objectName, in StringView field){
+    public usize eraseNestedField(const StringView group, const StringView objectName, const StringView field){
         return this.m_asset.field(group).field(objectName).asMap().erase(field);
     }
 
-    public void setExpectedSkeleton(in StringView objectName, in StringView expectedObject){
+    public void setExpectedSkeleton(const StringView objectName, const StringView expectedObject){
         this.m_expectedSkeletons.at(NameFromText(objectName).value_or(s_NameNone)) = NameFromText(expectedObject).value_or(s_NameNone);
     }
 
-    private void appendTransformRow(mut MetascriptValue transform, in usize diagonal){
+    private void appendTransformRow(mut MetascriptValue transform, const usize diagonal){
         TestValueSlot<MetascriptValue> rowSlot;
         mut MetascriptValue row = rowSlot.constructIn(this.m_metadataArena);
         row.makeList();
@@ -94,7 +94,7 @@ class ModelMetadata{
         transform.asList().push_back(row);
     }
 
-    public void initThreeRowStaticTransform(in StringView objectName, in StringView mesh, in f64 translationX){
+    public void initThreeRowStaticTransform(const StringView objectName, const StringView mesh, const f64 translationX){
         mut MetascriptValue object = this.m_asset.field(s_StaticMeshesField).field(objectName);
         object.field(s_ModelMetaMeshField).setString(mesh);
         mut MetascriptValue transform = object.field("transform");
@@ -104,12 +104,12 @@ class ModelMetadata{
         transform.asList()[0u].asList()[3u].setDouble(translationX);
     }
 
-    public void appendHomogeneousStaticTransformRow(in StringView objectName){
+    public void appendHomogeneousStaticTransformRow(const StringView objectName){
         mut MetascriptValue transform = this.m_asset.field(s_StaticMeshesField).field(objectName).field("transform");
         this.appendTransformRow(transform, 3u);
     }
 
-    public void popStaticTransformRow(in StringView objectName){
+    public void popStaticTransformRow(const StringView objectName){
         this.m_asset.field(s_StaticMeshesField).field(objectName).field("transform").asList().pop_back();
     }
 
@@ -125,7 +125,7 @@ class ModelMetadata{
 
     public void verifyObjectReferences()const{
         ASSERT_EQ(this.entry.skinnedMeshObjects.size(), this.m_expectedSkeletons.size());
-        for(in ModelSkinnedMeshObject object : this.entry.skinnedMeshObjects){
+        for(const ModelSkinnedMeshObject object : this.entry.skinnedMeshObjects){
             ASSERT_TRUE(this.m_expectedSkeletons.contains(object.name));
             EXPECT_EQ(object.skeletonObject, this.m_expectedSkeletons.at(object.name));
             EXPECT_EQ(object.skin.name(), Name("tests/model_cook_metadata/skin"));
@@ -178,7 +178,7 @@ class SkeletonInputs{
     private TestValueSlot<Skeleton> m_skeletonStorage;
     public mut Skeleton skeleton;
 
-    private void addJoint(in Name name, in Name parent){
+    private void addJoint(const Name name, const Name parent){
         SkeletonCookJoint joint;
         joint.name = name;
         joint.parent = parent;
@@ -207,7 +207,7 @@ class SkeletonInputs{
     }
     public b8 validate(){ return this.skeleton.validatePayload(); }
     public ArenaMemoryStats scratchStats()const{ return this.m_scratchArena.memoryStats(); }
-    public void setJointIndexOverride(in Name jointName, in u32 value){
+    public void setJointIndexOverride(const Name jointName, const u32 value){
         JointIndexMap indices = this.skeleton.jointIndices();
         indices.at(jointName) = value;
         const JointVector joints = this.skeleton.joints();
@@ -219,7 +219,7 @@ class SkeletonInputs{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AddIndexedModelObjects(in usize skeletonCount, in usize meshCount, mut ModelMetadata metadata){
+void AddIndexedModelObjects(const usize skeletonCount, const usize meshCount, mut ModelMetadata metadata){
     for(usize index = 0u; index < skeletonCount; ++index){
         const String object = StringFormat("rig_{}", index);
         const String asset = StringFormat("tests/model_cook_metadata/skeleton_{}", index);

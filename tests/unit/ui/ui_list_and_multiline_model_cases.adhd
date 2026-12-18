@@ -38,41 +38,41 @@ class ListLoanCallbackSource : IListDataSource{
     public u64 instanceGeneration()const override{ return 91u; }
     public u64 revision()const override{ this.mutate(ListMutationKind::RevisionScroll); return 1u; }
     public u64 rowCount()const override{ return 50u; }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         this.mutate(ListMutationKind::KeySelect);
         if(index < 50u)
             return index + 1u;
         return 0u;
     }
-    public Expected<u64> indexOf(in u64 keyValue)const override{
+    public Expected<u64> indexOf(const u64 keyValue)const override{
         u64 index = 0u;
         if(keyValue == 0u || keyValue > 50u)
             return MakeUnexpected(Failure());
         index = keyValue - 1u;
         return index;
     }
-    public Expected<u64> findEnabled(in u64 start, in b8 arg1)const override{
+    public Expected<u64> findEnabled(const u64 start, const b8 arg1)const override{
         u64 index = 0u;
         if(start >= 50u)
             return MakeUnexpected(Failure());
         index = start;
         return index;
     }
-    public StringView text(in u64 arg0)const override{
+    public StringView text(const u64 arg0)const override{
         this.mutate(ListMutationKind::TextSelect);
         return "row";
     }
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         this.mutate(ListMutationKind::EnabledScroll);
         return index < 50u;
     }
-    public void arm(in ListMutationKind kind){ this.arm(kind, 8u); }
-    public void arm(in ListMutationKind kind, in u64 keyValue){
+    public void arm(const ListMutationKind kind){ this.arm(kind, 8u); }
+    public void arm(const ListMutationKind kind, const u64 keyValue){
         this.m_kind.value() = kind;
         this.m_key = keyValue;
     }
     public u64 mutations()const{ return this.m_mutations.value(); }
-    public void mutate(in ListMutationKind kind)const{
+    public void mutate(const ListMutationKind kind)const{
         if(this.m_kind.value() != kind)
             return;
         this.m_kind.value() = ListMutationKind::None;
@@ -91,7 +91,7 @@ class UiListLoanTests : WidgetFixture{
     public ListLoanCallbackSource m_source;
 
     public UiListLoanTests(){ this.m_source = ListLoanCallbackSource(this.m_state); }
-    public b8 declareList(in u64 generation){
+    public b8 declareList(const u64 generation){
         if(!this.begin(generation) || !this.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 240.0f)))
             return false;
         ListOptions options;
@@ -112,8 +112,8 @@ void CopyUiListBuilderStyles(mut Builder source, mut Builder destination){
     destination.style() = source.style();
     destination.listStyle() = source.listStyle();
 }
-void SetUiListBuilderRowStyle(mut Builder builder, in SelectableStyle row){ builder.listStyle().row = row; }
-StringView MakeUiMultilineByteView(in Span<u8> bytes){
+void SetUiListBuilderRowStyle(mut Builder builder, const SelectableStyle row){ builder.listStyle().row = row; }
+StringView MakeUiMultilineByteView(const Span<u8> bytes){
     return ReadBinaryTextSlice(bytes, 0u, cast<isize>(bytes.size())).value();
 }
 
@@ -121,7 +121,7 @@ StringView MakeUiMultilineByteView(in Span<u8> bytes){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShapeRequest MakeUiListLanguageShapeRequest(in StringView text, in StringView language, in f32 fontSize){
+ShapeRequest MakeUiListLanguageShapeRequest(const StringView text, const StringView language, const f32 fontSize){
     ShapeRequest request = ShapeRequest();
     request.text = text;
     request.language = language;
@@ -129,7 +129,7 @@ ShapeRequest MakeUiListLanguageShapeRequest(in StringView text, in StringView la
     return request;
 }
 
-EditCommandRequest MakeUiMultilineCommand(in EditCommand command){
+EditCommandRequest MakeUiMultilineCommand(const EditCommand command){
     EditCommandRequest request = EditCommandRequest();
     request.command = command;
     return request;
@@ -470,7 +470,7 @@ void VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisp
         Array<StringView, 2u> labels = Array<StringView, 2u>();
         labels[0u] = "";
         labels[1u] = s_UiListCaseFirstRowText;
-        for(in StringView label : labels){
+        for(const StringView label : labels){
             const Expected<TextLayout, TextLayoutStatus> layout = self.m_text.layout(MakeUiListLanguageShapeRequest(label, language, self.m_builder.style().fontSize));
             ASSERT_TRUE(layout.has_value());
             const Expected<Rect> visual = self.m_text.measure(layout.value(), display);
@@ -692,7 +692,7 @@ void VerifyUiListReconciliationTests_ApplicationChangesFenceEvenAnUnchangedSelec
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyMultilineCommandTests_InvalidTextModeAndNonEditingAcceptAreRejected(in MultilineCommandTests self){
+void VerifyMultilineCommandTests_InvalidTextModeAndNonEditingAcceptAreRejected(const MultilineCommandTests self){
     EXPECT_EQ(TranslateEditCommand(MakeUiCommandIntent(InputCommand::Accept, false, false), false, EditTextMode::Multiline).command, EditCommand::None);
     EXPECT_EQ(TranslateEditCommand(MakeUiCommandIntent(InputCommand::Accept, false, true), false, bit_cast<EditTextMode>(u8(255u))).command, EditCommand::None);
 }
@@ -712,7 +712,7 @@ void VerifyMultilineCommandTests_ReadOnlyRejectsNewlineAndMutationsWhileAllowing
     mutations[6u] = EditCommand::Paste;
     mutations[7u] = EditCommand::Undo;
     mutations[8u] = EditCommand::Redo;
-    for(in EditCommand command : mutations){
+    for(const EditCommand command : mutations){
         const EditCommandResult result = ApplyEditCommand(self.m_model, MakeUiMultilineCommand(command), true);
         EXPECT_TRUE(result.handled);
         EXPECT_FALSE(result.textChanged);
@@ -757,7 +757,7 @@ void VerifyMultilineCompositionTests_PreeditAndCommitRejectNoncanonicalBytesWith
     invalid[3u] = "\xE2\x80\xA9";
     invalid[4u] = "\xED\xA0\x80";
     invalid[5u] = StringView("x\0y", 3u);
-    for(in StringView text : invalid){
+    for(const StringView text : invalid){
         EXPECT_FALSE(self.m_model.updateComposition(text, 0u, text.size(), Span<EditPreeditClause>()));
         EXPECT_FALSE(self.m_model.commitComposition(text));
         before.expectUnchanged(self.m_model);
@@ -808,7 +808,7 @@ void VerifyMultilineModelTests_SingleLineRejectsHardBreaksAndNulWithoutChangingM
     rejectedList[2u] = s_UiMultilineLineSeparator;
     rejectedList[3u] = s_UiMultilineParagraphSeparator;
     rejectedList[4u] = StringView("\0", 1u);
-    for(in StringView rejected : rejectedList){
+    for(const StringView rejected : rejectedList){
         EXPECT_FALSE(single.setText(rejected));
         before.expectUnchanged(single);
     }
@@ -854,7 +854,7 @@ void VerifyMultilineModelTests_InvalidSetAndReplacementPreserveTextHistorySelect
     invalid[4u] = "\xC0\xAF";
     invalid[5u] = "\xED\xA0\x80";
     invalid[6u] = StringView("a\0b", 3u);
-    for(in StringView value : invalid){
+    for(const StringView value : invalid){
         const ScopedTestTrace trace = ScopedTestTrace(value);
         EXPECT_FALSE(self.m_model.setText(value));
         EXPECT_FALSE(self.m_model.replaceSelection(value));
@@ -947,7 +947,7 @@ void VerifyMultilineModelTests_AcceptedNoopSelectionAndMovementAdvanceTheSelecti
     Array<EditTextMode, 2u> modes = Array<EditTextMode, 2u>();
     modes[0u] = EditTextMode::SingleLine;
     modes[1u] = EditTextMode::Multiline;
-    for(in EditTextMode mode : modes){
+    for(const EditTextMode mode : modes){
         EditModel model = EditModel(EditLimits(), mode);
         ASSERT_TRUE(model.setText("a\xCC\x81z"));
         const u64 revision = model.revision();

@@ -9,7 +9,7 @@
 
 
 [cpp_header("<global/simd/vector_select.h>"), cpp_name("::BlendMaskedBytes")]
-extern void BlendMaskedBytes(mut Span<u8> inOutDst, in Span<u8> overrideBytes, in Span<u8> maskBytes);
+extern void BlendMaskedBytes(mut Span<u8> inOutDst, const Span<u8> overrideBytes, const Span<u8> maskBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -17,10 +17,10 @@ extern void BlendMaskedBytes(mut Span<u8> inOutDst, in Span<u8> overrideBytes, i
 
 class MaterialInstanceOverrideApplier{
     private b8 validateInterface(
-        in u32 entityId,
-        in Name instanceInterface,
-        in Name materialName,
-        in Name materialInterface
+        const u32 entityId,
+        const Name instanceInterface,
+        const Name materialName,
+        const Name materialInterface
     )const{
         if(instanceInterface == s_NameNone){
             error("RendererSystem: material instance overrides for entity {} require a material interface", entityId);
@@ -40,11 +40,11 @@ class MaterialInstanceOverrideApplier{
     }
 
     public b8 apply(
-        in u32 entityId,
-        in Name materialName,
-        in Name materialInterface,
-        in u64 materialTypedLayoutHash,
-        in MaterialInstanceComponent materialInstance,
+        const u32 entityId,
+        const Name materialName,
+        const Name materialInterface,
+        const u64 materialTypedLayoutHash,
+        const MaterialInstanceComponent materialInstance,
         mut Span<u8> inOutMutableTypedBytes
     )const{
         const Span<u8> overrideBytes = materialInstance.mutableOverrideBytes();
@@ -85,8 +85,8 @@ class MaterialInstanceOverrideApplier{
     }
 
     public void patchConstantResourceSlot(
-        in u32 constantByteOffset,
-        in u32 resolvedHeapSlot,
+        const u32 constantByteOffset,
+        const u32 resolvedHeapSlot,
         mut Vector<u8> inOutConstantTypedBytes
     )const{
         assert(cast<usize>(constantByteOffset) <= inOutConstantTypedBytes.size() && 4u <= inOutConstantTypedBytes.size() - cast<usize>(constantByteOffset));

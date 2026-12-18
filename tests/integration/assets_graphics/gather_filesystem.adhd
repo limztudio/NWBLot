@@ -15,11 +15,11 @@ class SingleFileFilesystem : IFilesystem, NoCopy{
     private b8 m_allowWrites;
     private b8 m_flushed = false;
 
-    public SingleFileFilesystem(in b8 allowWrites){
+    public SingleFileFilesystem(const b8 allowWrites){
         this.m_allowWrites = allowWrites;
     }
 
-    public b8 mount(in VolumeMountDesc desc)override{
+    public b8 mount(const VolumeMountDesc desc)override{
         if(desc.usage != VolumeUsage::CookWrite || !desc.createIfMissing || desc.volumeName.view() != "graphics")
             return false;
         this.m_output = Path(desc.mountDirectory) / "project.bin";
@@ -36,7 +36,7 @@ class SingleFileFilesystem : IFilesystem, NoCopy{
     public b8 mounted()const override{ return !this.m_output.empty(); }
     public b8 writable()const override{ return this.mounted() && this.m_allowWrites; }
 
-    public b8 writeBytes(in Name path, in Span<u8> bytes, in b8 deferred)override{
+    public b8 writeBytes(const Name path, const Span<u8> bytes, const b8 deferred)override{
         if(!deferred || !this.writable() || this.m_path != s_NameNone || path == s_NameNone)
             return false;
         this.m_path = path;
@@ -55,39 +55,39 @@ class SingleFileFilesystem : IFilesystem, NoCopy{
         return 1ul;
     }
 
-    public b8 fileExists(in Name path)const override{ return path != s_NameNone && this.m_path == path; }
+    public b8 fileExists(const Name path)const override{ return path != s_NameNone && this.m_path == path; }
 
-    public Expected<u64> fileSize(in Name path)const override{
+    public Expected<u64> fileSize(const Name path)const override{
         if(!this.fileExists(path))
             return MakeUnexpected(Failure());
         return cast<u64>(this.m_bytes.size());
     }
 
-    public Expected<usize> readRange(in Name path, in u64 offset, in MutableByteView output)const override{ return MakeUnexpected(Failure()); }
-    public b8 seekFile(mut FileCursor cursor, in i64 offset, in FileSeekOrigin origin)const override{ return false; }
-    public b8 removeFile(in Name path)override{ return false; }
-    public void reserveFileCapacity(in usize count)override{}
+    public Expected<usize> readRange(const Name path, const u64 offset, const MutableByteView output)const override{ return MakeUnexpected(Failure()); }
+    public b8 seekFile(mut FileCursor cursor, const i64 offset, const FileSeekOrigin origin)const override{ return false; }
+    public b8 removeFile(const Name path)override{ return false; }
+    public void reserveFileCapacity(const usize count)override{}
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<UniquePtr<IFilesystem>> MakeSingleFileFilesystem(mut GlobalAllocator storage, in VolumeMountDesc desc){
+Expected<UniquePtr<IFilesystem>> MakeSingleFileFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
     UniquePtr<IFilesystem> result = MakeUnique<SingleFileFilesystem>(storage, true);
     return result;
 }
 
-Expected<UniquePtr<IFilesystem>> MakeReadOnlyFilesystem(mut GlobalAllocator storage, in VolumeMountDesc desc){
+Expected<UniquePtr<IFilesystem>> MakeReadOnlyFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
     UniquePtr<IFilesystem> result = MakeUnique<SingleFileFilesystem>(storage, false);
     return result;
 }
 
-Expected<UniquePtr<IFilesystem>> FailCreation(mut GlobalAllocator storage, in VolumeMountDesc desc){
+Expected<UniquePtr<IFilesystem>> FailCreation(mut GlobalAllocator storage, const VolumeMountDesc desc){
     return MakeUnexpected(Failure());
 }
 
-b8 AcceptEmptySnapshot(in AssetFilesystemWriteRequest request){
+b8 AcceptEmptySnapshot(const AssetFilesystemWriteRequest request){
     return request.files.empty();
 }
 

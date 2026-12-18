@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsTexConvAlphaOptionPresent(in i32 optionCount){
+b8 IsTexConvAlphaOptionPresent(const i32 optionCount){
     return optionCount > s_AlphaOptionPresentCount;
 }
 
-b8 ValidateTexConvInputImagePath(in Path path, in b8 alphaMask){
+b8 ValidateTexConvInputImagePath(const Path path, const b8 alphaMask){
     StringView roleLabel = "input";
     StringView missingLabel = "input image";
     if(alphaMask){
@@ -36,15 +36,15 @@ b8 ValidateTexConvInputImagePath(in Path path, in b8 alphaMask){
 }
 
 String FormatTexConvCompletionReport(
-    in Path metadataPath,
-    in Path dataPath,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in b8 isCube,
-    in b8 is3d,
-    in u32 mipCount,
-    in usize byteCount
+    const Path metadataPath,
+    const Path dataPath,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const b8 isCube,
+    const b8 is3d,
+    const u32 mipCount,
+    const usize byteCount
 ){
     const String metadataPathText = PathToGenericString(metadataPath);
     const String dataPathText = PathToGenericString(dataPath);

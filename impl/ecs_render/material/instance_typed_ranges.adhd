@@ -38,7 +38,7 @@ class MaterialInstanceAppend{
         this.instanceIndex = 0u;
     }
 
-    public MaterialInstanceAppend(in u32 instanceIndexIn, in MaterialTypedInstanceRanges typedRangesIn){
+    public MaterialInstanceAppend(const u32 instanceIndexIn, const MaterialTypedInstanceRanges typedRangesIn){
         this.instanceIndex = instanceIndexIn;
         this.typedRanges = typedRangesIn;
     }
@@ -55,7 +55,7 @@ class MaterialTypedByteRangeCache{
 }
 
 class MaterialTypedByteRangeKey{
-    public b8 operator==(in MaterialTypedByteRangeKey rhs)const{
+    public b8 operator==(const MaterialTypedByteRangeKey rhs)const{
         return this.materialName == rhs.materialName && this.typedLayoutHash == rhs.typedLayoutHash;
     }
 
@@ -79,7 +79,7 @@ class MaterialTypedByteContentLookup{
         this.byteHash = 0u;
     }
 
-    public MaterialTypedByteContentLookup(in u64 inByteHash, in Span<u8> inBytes){
+    public MaterialTypedByteContentLookup(const u64 inByteHash, const Span<u8> inBytes){
         this.byteHash = inByteHash;
         this.bytes = inBytes;
     }
@@ -93,14 +93,14 @@ class MaterialTypedByteContentLookup{
 
 
 b8 MaterialInstanceMutableCacheEntryMatches(
-    in Name cacheMaterialName,
-    in Name cacheMaterialInterface,
-    in u64 cacheTypedLayoutHash,
-    in u64 cacheRevision,
-    in Name materialName,
-    in Name materialInterface,
-    in u64 typedLayoutHash,
-    in MaterialInstanceComponent materialInstance
+    const Name cacheMaterialName,
+    const Name cacheMaterialInterface,
+    const u64 cacheTypedLayoutHash,
+    const u64 cacheRevision,
+    const Name materialName,
+    const Name materialInterface,
+    const u64 typedLayoutHash,
+    const MaterialInstanceComponent materialInstance
 ){
     return
         cacheMaterialName == materialName
@@ -113,8 +113,8 @@ b8 MaterialInstanceMutableCacheEntryMatches(
 }
 
 Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> ResolveMaterialTypedByteAppendRange(
-    in usize currentByteCount,
-    in usize appendByteCount
+    const usize currentByteCount,
+    const usize appendByteCount
 ){
     MaterialTypedByteAppendRange outRange;
     if(appendByteCount == 0u)
@@ -144,13 +144,13 @@ Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> ResolveMat
     return outRange;
 }
 
-b8 MaterialTypedByteRangeEmptyOffsetValid(in MaterialTypedByteRange range){
+b8 MaterialTypedByteRangeEmptyOffsetValid(const MaterialTypedByteRange range){
     return range.byteCount != 0u || range.byteOffset == 0u;
 }
 
 Expected<MaterialTypedByteAppendRange> TryBuildMaterialTypedByteAppendRange(
-    in usize currentByteCount,
-    in usize appendByteCount
+    const usize currentByteCount,
+    const usize appendByteCount
 ){
     const Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> appendRange = ResolveMaterialTypedByteAppendRange(currentByteCount, appendByteCount);
     if(appendRange.has_value())
@@ -176,7 +176,7 @@ Expected<MaterialTypedByteAppendRange> TryBuildMaterialTypedByteAppendRange(
     }
 }
 
-Expected<MaterialTypedByteRange> AppendMaterialTypedByteRange(in Span<u8> typedBytes, mut Vector<u8> materialTypedBytes){
+Expected<MaterialTypedByteRange> AppendMaterialTypedByteRange(const Span<u8> typedBytes, mut Vector<u8> materialTypedBytes){
     const auto appendRange = TryBuildMaterialTypedByteAppendRange(materialTypedBytes.size(), typedBytes.size());
     if(!appendRange.has_value())
         return MakeUnexpected(Failure());
@@ -192,26 +192,26 @@ Expected<MaterialTypedByteRange> AppendMaterialTypedByteRange(in Span<u8> typedB
     return appendRange.value().byteRange;
 }
 
-usize HashMaterialTypedByteContent(in u64 byteHash, in usize byteCount){
+usize HashMaterialTypedByteContent(const u64 byteHash, const usize byteCount){
     usize seed = HashValue(byteHash);
     return HashCombineValue(seed, byteCount);
 }
 
-b8 EqualMaterialTypedByteContent(in u64 lhsByteHash, in Span<u8> lhsBytes, in u64 rhsByteHash, in Span<u8> rhsBytes){
+b8 EqualMaterialTypedByteContent(const u64 lhsByteHash, const Span<u8> lhsBytes, const u64 rhsByteHash, const Span<u8> rhsBytes){
     return lhsByteHash == rhsByteHash && BytesMatch(lhsBytes, rhsBytes);
 }
 
-usize ResolveMaterialTypedBufferByteCount(in usize byteCount, in usize wordSize){
+usize ResolveMaterialTypedBufferByteCount(const usize byteCount, const usize wordSize){
     return AlignUp(Max(byteCount, wordSize), wordSize);
 }
 
-usize ResolveMaterialTypedReserve(in usize rendererCount){
+usize ResolveMaterialTypedReserve(const usize rendererCount){
     if(rendererCount <= usize.max / cast<usize>(s_MaterialTypedWordBytes))
         return rendererCount * cast<usize>(s_MaterialTypedWordBytes);
     return rendererCount;
 }
 
-usize ResolveMaterialTypedUploadByteCount(in Span<u8> materialTypedBytes){
+usize ResolveMaterialTypedUploadByteCount(const Span<u8> materialTypedBytes){
     const usize uploadByteCount = materialTypedBytes.size();
     if(uploadByteCount == 0u || (uploadByteCount & (cast<usize>(s_MaterialTypedWordBytes) - 1u)) != 0u){
         error("RendererSystem: material typed data upload is empty or not word-aligned");
@@ -220,7 +220,7 @@ usize ResolveMaterialTypedUploadByteCount(in Span<u8> materialTypedBytes){
     return uploadByteCount;
 }
 
-void ValidateMaterialTypedUploadRange(in MaterialTypedByteRange range, in usize uploadByteCount, in StringView rangeName){
+void ValidateMaterialTypedUploadRange(const MaterialTypedByteRange range, const usize uploadByteCount, const StringView rangeName){
     if(range.byteCount == 0u){
         if(!MaterialTypedByteRangeEmptyOffsetValid(range))
             error("RendererSystem: {} material typed byte range has zero count with nonzero offset", rangeName);
@@ -233,27 +233,27 @@ void ValidateMaterialTypedUploadRange(in MaterialTypedByteRange range, in usize 
         error("RendererSystem: {} material typed byte range exceeds upload data", rangeName);
 }
 
-void ValidateMaterialTypedInstanceRange(in MaterialTypedInstanceRanges ranges, in usize uploadByteCount){
+void ValidateMaterialTypedInstanceRange(const MaterialTypedInstanceRanges ranges, const usize uploadByteCount){
     ValidateMaterialTypedUploadRange(ranges.constantRange, uploadByteCount, "constant");
     ValidateMaterialTypedUploadRange(ranges.mutableRange, uploadByteCount, "mutable");
 }
 
-void ValidateMaterialTypedUploadRanges(in Span<MaterialTypedInstanceRanges> instanceRanges, in Span<u8> materialTypedBytes){
+void ValidateMaterialTypedUploadRanges(const Span<MaterialTypedInstanceRanges> instanceRanges, const Span<u8> materialTypedBytes){
     if(instanceRanges.empty())
         return;
 
     const usize uploadByteCount = ResolveMaterialTypedUploadByteCount(materialTypedBytes);
-    for(in MaterialTypedInstanceRanges ranges : instanceRanges)
+    for(const MaterialTypedInstanceRanges ranges : instanceRanges)
         ValidateMaterialTypedInstanceRange(ranges, uploadByteCount);
 }
 
 b8 IsMaterialPassDrawBuffersReady(
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 hasInstanceBuffer,
-    in usize instanceBufferCapacity,
-    in b8 hasMaterialTypedBuffer,
-    in usize materialTypedBufferCapacity
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 hasInstanceBuffer,
+    const usize instanceBufferCapacity,
+    const b8 hasMaterialTypedBuffer,
+    const usize materialTypedBufferCapacity
 ){
     if(materialTypedByteCount == 0u || (materialTypedByteCount & (cast<usize>(s_MaterialTypedWordBytes) - 1u)) != 0u)
         return false;

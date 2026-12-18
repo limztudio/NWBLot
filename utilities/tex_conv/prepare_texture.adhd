@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LoadImage(in Path path, mut BasisFloatImage image){
+b8 LoadImage(const Path path, mut BasisFloatImage image){
     if(!image.load(path)){
         error("tex_conv: failed to decode input image '{}'.", PathToGenericString(path));
         return false;
@@ -20,7 +20,7 @@ b8 LoadImage(in Path path, mut BasisFloatImage image){
     return true;
 }
 
-b8 PrepareLinearPlane(in BasisFloatImage mask, in TexConvAlphaSource alpha, in b8 hdr, in b8 srgb, mut BasisFloatImage plane){
+b8 PrepareLinearPlane(const BasisFloatImage mask, const TexConvAlphaSource alpha, const b8 hdr, const b8 srgb, mut BasisFloatImage plane){
     const f32 maxRgb = ResolveMaxTexConvRgb(hdr);
     for(u32 y = 0u; y < plane.height(); ++y){
         for(u32 x = 0u; x < plane.width(); ++x){
@@ -41,7 +41,7 @@ b8 PrepareLinearPlane(in BasisFloatImage mask, in TexConvAlphaSource alpha, in b
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<PreparedTexture> PrepareTexture(in Span<Path> inputPaths, in TexturePayloadDimension dimension, in b8 srgb, in TexConvAlphaSource alpha){
+Expected<PreparedTexture> PrepareTexture(const Span<Path> inputPaths, const TexturePayloadDimension dimension, const b8 srgb, const TexConvAlphaSource alpha){
     const b8 cube = dimension == TexturePayloadDimension::TextureCube;
     if(!ValidateTexConvInputImageCount(inputPaths.size(), IsValidTextureDimension(dimension), dimension == TexturePayloadDimension::Texture2D, cube, s_TextureCubeFaceCount))
         return MakeUnexpected(Failure());

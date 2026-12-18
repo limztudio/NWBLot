@@ -15,10 +15,10 @@ extern class ContainerInstance<T, Item>{
     b8 empty()const;
     void assign(...);
     void append(...);
-    void push_back(in Item value);
+    void push_back(const Item value);
     void swap(mut ContainerInstance<T, Item> other);
-    in Item operator[](in usize index)const;
-    in Item back()const;
+    const Item operator[](const usize index)const;
+    const Item back()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::RegularAllocator")]
@@ -37,9 +37,9 @@ extern class RegularVector{
     void clear();
     void swap(mut RegularVector other);
     void assign(...);
-    void push_back(in u32 value);
-    in u32 operator[](in usize index)const;
-    in u32 back()const;
+    void push_back(const u32 value);
+    const u32 operator[](const usize index)const;
+    const u32 back()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::ConcurrentVector")]
@@ -49,9 +49,9 @@ extern class ConcurrentVector{
     void clear();
     void swap(mut ConcurrentVector other);
     void assign(...);
-    void push_back(in u32 value);
-    in u32 operator[](in usize index)const;
-    in u32 back()const;
+    void push_back(const u32 value);
+    const u32 operator[](const usize index)const;
+    const u32 back()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::DefaultVector")]
@@ -61,9 +61,9 @@ extern class DefaultVector{
     void clear();
     void swap(mut DefaultVector other);
     void assign(...);
-    void push_back(in u32 value);
-    in u32 operator[](in usize index)const;
-    in u32 back()const;
+    void push_back(const u32 value);
+    const u32 operator[](const usize index)const;
+    const u32 back()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::RegularText")]
@@ -73,9 +73,9 @@ extern class RegularText{
     void clear();
     void swap(mut RegularText other);
     void assign(...);
-    void push_back(in NarrowChar value);
-    in NarrowChar operator[](in usize index)const;
-    in NarrowChar back()const;
+    void push_back(const NarrowChar value);
+    const NarrowChar operator[](const usize index)const;
+    const NarrowChar back()const;
     void append(...);
 };
 
@@ -86,9 +86,9 @@ extern class DefaultText{
     void clear();
     void swap(mut DefaultText other);
     void assign(...);
-    void push_back(in NarrowChar value);
-    in NarrowChar operator[](in usize index)const;
-    in NarrowChar back()const;
+    void push_back(const NarrowChar value);
+    const NarrowChar operator[](const usize index)const;
+    const NarrowChar back()const;
     void append(...);
 };
 
@@ -98,19 +98,19 @@ extern class OwnerHashMap{
     b8 empty()const;
     void clear();
     void swap(mut OwnerHashMap other);
-    in u32 at(in u32 key)const;
-    void reserve(in usize count);
-    usize count(in u32 key)const;
+    const u32 at(const u32 key)const;
+    void reserve(const usize count);
+    usize count(const u32 key)const;
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::PropagationDefault")]
 extern mut HeapStorage PropagationDefault();
 
 [cpp_name("::NWB::Tests::GlobalCases::SelectStorage")]
-extern mut HeapStorage SelectStorage(in b8 foreign, mut HeapStorage first, mut HeapStorage other);
+extern mut HeapStorage SelectStorage(const b8 foreign, mut HeapStorage first, mut HeapStorage other);
 
 [cpp_name("::NWB::Tests::GlobalCases::AllocatorUsesStorage")]
-extern b8 AllocatorUsesStorage(in auto allocator, in HeapStorage storage);
+extern b8 AllocatorUsesStorage(const auto allocator, const HeapStorage storage);
 
 [cpp_name("::NWB::Tests::GlobalCases::MakeContainer")]
 extern T MakeContainer<T>(mut HeapStorage owner);
@@ -122,22 +122,22 @@ extern T MoveContainer<T>(mut T source);
 extern T MoveContainerTo<T>(mut T source, mut HeapStorage owner);
 
 [cpp_name("::NWB::Tests::GlobalCases::InsertEntry")]
-extern b8 InsertEntry(mut auto container, in u32 key, in u32 value);
+extern b8 InsertEntry(mut auto container, const u32 key, const u32 value);
 
 [cpp_name("::Swap")]
 extern void SwapContainers(mut auto lhs, mut auto rhs);
 
 [cpp_name("::NWB::Tests::GlobalCases::CopyBounded")]
-extern i32 CopyBounded(mut auto outText, in auto source);
+extern i32 CopyBounded(mut auto outText, const auto source);
 
 [cpp_name("::NWB::Tests::GlobalCases::AppendBounded")]
-extern i32 AppendBounded(mut auto outText, in auto source);
+extern i32 AppendBounded(mut auto outText, const auto source);
 
 [cpp_name("NWB_GLOBAL_PORTABLE_CRT_CASE")]
 extern registration PortableCrtCase(suite, caseName, verifier);
 
 [cpp_header("<global/text_trim_parse.h>"), cpp_name("::EncodeUtf8CodePoint")]
-extern Expected<usize> EncodeFixedUtf8(in u32 codePoint, mut Array<NarrowChar, 4u> bytes);
+extern Expected<usize> EncodeFixedUtf8(const u32 codePoint, mut Array<NarrowChar, 4u> bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

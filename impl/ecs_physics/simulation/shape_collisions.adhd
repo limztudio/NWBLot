@@ -9,16 +9,16 @@
 
 
 Manifold CollidePlaneAndHeightfieldRaw(
-    in PlaneShape planeA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HeightfieldShape hfB,
-    in VectorSingle scaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId hfShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const PlaneShape planeA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HeightfieldShape hfB,
+    const VectorSingle scaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId hfShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     Manifold m;
     if(!hfB.isValid())
@@ -49,7 +49,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
         const f32 sz = hfB.cellSizeZ();
         const f32 planeThresh = effThick + maxDistance;
         const usize topLvl = hfB.hierarchy.size() - 1u;
-        in HeightfieldMipLevel topMip = hfB.hierarchy[topLvl];
+        const HeightfieldMipLevel topMip = hfB.hierarchy[topLvl];
         BvhSpillStack<u64, 128u> stack;
         for(u32 bz = 0u; bz < topMip.rows; ++bz){
             for(u32 bx = 0u; bx < topMip.cols; ++bx)
@@ -64,7 +64,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
             const u32 lvl = cast<u32>(packedNode >> 40u);
             const u32 bx = cast<u32>((packedNode >> 20u) & 0xfffffu);
             const u32 bz = cast<u32>(packedNode & 0xfffffu);
-            in HeightfieldMipLevel mip = hfB.hierarchy[lvl];
+            const HeightfieldMipLevel mip = hfB.hierarchy[lvl];
             if(bx >= mip.cols || bz >= mip.rows)
                 continue;
             const f32x2u mm = mip.minMaxY[cast<usize>(bz) * cast<usize>(mip.cols) + cast<usize>(bx)];
@@ -195,8 +195,8 @@ Manifold CollidePlaneAndHeightfieldRaw(
 }
 
 void ShiftManifoldAnchorsByDelta(
-    in VectorSingle shiftA,
-    in VectorSingle shiftB,
+    const VectorSingle shiftA,
+    const VectorSingle shiftB,
     mut Manifold m
 ){
     const u32 count = m.pointCount();
@@ -218,7 +218,7 @@ void ShiftManifoldAnchorsByDelta(
     }
 }
 
-f32 ManifoldMinSeparation(in Manifold m){
+f32 ManifoldMinSeparation(const Manifold m){
     const u32 cnt = m.pointCount();
     f32 bestSep = s_MaxF32;
     for(u32 i = 0u; i < cnt; ++i)
@@ -227,7 +227,7 @@ f32 ManifoldMinSeparation(in Manifold m){
 }
 
 void InsertOrReplaceDeepestMultiManifold(
-    in Manifold cand,
+    const Manifold cand,
     mut Manifold ioPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
 ){
@@ -263,8 +263,8 @@ void InsertOrReplaceDeepestMultiManifold(
 }
 
 void AppendMergedMultiManifold(
-    in Manifold candPrimary,
-    in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> candExtras,
+    const Manifold candPrimary,
+    const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> candExtras,
     mut Manifold ioPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
 ){
@@ -286,8 +286,8 @@ void FlipMultiManifoldsInPlace(
 }
 
 void ShiftMultiManifoldsAnchorsByDelta(
-    in VectorSingle shiftA,
-    in VectorSingle shiftB,
+    const VectorSingle shiftA,
+    const VectorSingle shiftB,
     mut Manifold ioPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
 ){
@@ -296,7 +296,7 @@ void ShiftMultiManifoldsAnchorsByDelta(
         ShiftManifoldAnchorsByDelta(shiftA, shiftB, ioExtras[i]);
 }
 
-PlaneShape MakeScaledPlaneShape(in PlaneShape pl, in VectorSingle scale, in VectorSingle invScale){
+PlaneShape MakeScaledPlaneShape(const PlaneShape pl, const VectorSingle scale, const VectorSingle invScale){
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle nLocal = SafeNormalizeVec3(pl.normal(), up);
     const VectorSingle scaledN = nLocal * VectorSingle(invScale, 0.0f);
@@ -320,7 +320,7 @@ PlaneShape MakeScaledPlaneShape(in PlaneShape pl, in VectorSingle scale, in Vect
     return out;
 }
 
-ShapeProxyView MakeScaledFinitePlaneQuadProxyView(in PlaneShape pl, in VectorSingle scale, mut Array<f32x3u, 4u> outPts){
+ShapeProxyView MakeScaledFinitePlaneQuadProxyView(const PlaneShape pl, const VectorSingle scale, mut Array<f32x3u, 4u> outPts){
     const ShapeProxyView base = MakeFinitePlaneQuadProxyView(pl, outPts);
     for(u32 i = 0u; i < 4u; ++i)
         outPts[i] = f32x3u(VectorSingle(outPts[i], 0.0f) * scale);
@@ -328,17 +328,17 @@ ShapeProxyView MakeScaledFinitePlaneQuadProxyView(in PlaneShape pl, in VectorSin
 }
 
 void CollideConvexProxyAndScaledMeshMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -376,7 +376,7 @@ void CollideConvexProxyAndScaledMeshMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
         if(node.isLeaf()){
@@ -385,7 +385,7 @@ void CollideConvexProxyAndScaledMeshMulti(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeIdB, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f) * scaleB;
                 const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f) * scaleB;
                 const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f) * scaleB;
@@ -483,17 +483,17 @@ void CollideConvexProxyAndScaledMeshMulti(
 }
 
 void CollideConvexProxyAndScaledHeightfieldMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HeightfieldShape hfB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId hfShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HeightfieldShape hfB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId hfShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -598,15 +598,15 @@ void CollideConvexProxyAndScaledHeightfieldMulti(
 }
 
 void CollideConvexProxyAndScaledSdfMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SdfShape sdfB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SdfShape sdfB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -722,17 +722,17 @@ void CollideConvexProxyAndScaledSdfMulti(
 }
 
 void CollidePlaneAndChainMulti(
-    in PlaneShape planeA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ChainShape chainB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId chainShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const PlaneShape planeA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ChainShape chainB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId chainShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -764,7 +764,7 @@ void CollidePlaneAndChainMulti(
     u32 nodeIdx = 0u;
     const usize vCount = chainB.vertices.size();
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = chainB.nodes[nodeIdx];
+        const MeshBvhNode node = chainB.nodes[nodeIdx];
         if(ComputeAabbMinSignedDistToPlaneValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), planeNInBUnscaled, planeDInB) > thresh)
             continue;
         if(node.isLeaf()){
@@ -799,15 +799,15 @@ void CollidePlaneAndChainMulti(
 }
 
 void CollidePlaneAndSdfMulti(
-    in PlaneShape planeA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SdfShape sdfB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
+    const PlaneShape planeA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SdfShape sdfB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -881,19 +881,19 @@ void CollidePlaneAndSdfMulti(
 }
 
 void CollideSdfAndHeightfieldMulti(
-    in SdfShape sdfA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HeightfieldShape hfB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId hfShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const SdfShape sdfA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HeightfieldShape hfB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId hfShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -997,19 +997,19 @@ void CollideSdfAndHeightfieldMulti(
 }
 
 void CollideSdfAndChainMulti(
-    in SdfShape sdfA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ChainShape chainB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId chainShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const SdfShape sdfA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ChainShape chainB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId chainShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1056,7 +1056,7 @@ void CollideSdfAndChainMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = chainB.nodes[nodeIdx];
+        const MeshBvhNode node = chainB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qMinB, qMaxB))
             continue;
         if(node.isLeaf()){
@@ -1102,26 +1102,26 @@ void CollideSdfAndChainMulti(
 }
 
 void CollideConvexProxyWithUnwrappedLeafMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 gIdxB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 gIdxB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){

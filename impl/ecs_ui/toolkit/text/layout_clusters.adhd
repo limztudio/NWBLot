@@ -72,7 +72,7 @@ class TextRasterMetrics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<TextRasterMetrics> TryResolveTextRasterMetrics(in f32 fontSize, in DisplayMetrics display){
+Expected<TextRasterMetrics> TryResolveTextRasterMetrics(const f32 fontSize, const DisplayMetrics display){
     TextRasterMetrics outMetrics;
     const VectorSingle pixelScale(display.pixelScaleX, display.pixelScaleY, display.pixelScaleX, display.pixelScaleY);
     if(!IsValidTextFontSize(fontSize) || !IsFinite(pixelScale.xy) || display.pixelScaleX <= 0.0f || display.pixelScaleY <= 0.0f)
@@ -88,7 +88,7 @@ Expected<TextRasterMetrics> TryResolveTextRasterMetrics(in f32 fontSize, in Disp
     return outMetrics;
 }
 
-Expected<Rect> TryMakeMeasuredTextRect(in f64 left, in f64 top, in f64 right, in f64 bottom){
+Expected<Rect> TryMakeMeasuredTextRect(const f64 left, const f64 top, const f64 right, const f64 bottom){
     const VectorDouble bounds(left, top, right, bottom);
     if(
         !IsFinite(bounds)
@@ -112,7 +112,7 @@ Expected<Rect> TryMakeMeasuredTextRect(in f64 left, in f64 top, in f64 right, in
     return Rect(x, y, roundedWidth, roundedHeight);
 }
 
-TextHit HitTestTextLayout(in Span<TextLine> lines, in Span<TextCluster> clusters, in Point point){
+TextHit HitTestTextLayout(const Span<TextLine> lines, const Span<TextCluster> clusters, const Point point){
     TextHit hit;
     if(lines.empty() || !IsFinite(VectorSingle(point.x, point.y, point.x, point.y).xy))
         return hit;
@@ -151,7 +151,7 @@ TextHit HitTestTextLayout(in Span<TextLine> lines, in Span<TextCluster> clusters
     return hit;
 }
 
-Expected<Rect> TryResolveTextCaretRect(in Span<TextLine> lines, in Span<TextCluster> clusters, in TextDirection direction, in b8 hasBidiRuns, in u32 byteOffset, in TextCaretEdge edge){
+Expected<Rect> TryResolveTextCaretRect(const Span<TextLine> lines, const Span<TextCluster> clusters, const TextDirection direction, const b8 hasBidiRuns, const u32 byteOffset, const TextCaretEdge edge){
     if(edge != TextCaretEdge::Leading && edge != TextCaretEdge::Trailing)
         return MakeUnexpected(Failure());
     if(lines.empty())

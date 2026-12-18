@@ -15,13 +15,13 @@ class ShadowVisibilityGraphContext{
     public mut GraphicsRuntime graphics;
     public mut GpuTaskGraph graph;
     public mut RendererRayTracingSystem rayTracing;
-    public in b8 shadowPrepared;
+    public const b8 shadowPrepared;
 
     public ShadowVisibilityGraphContext(
         mut GraphicsRuntime graphics,
         mut GpuTaskGraph graph,
         mut RendererRayTracingSystem rayTracing,
-        in borrow b8 shadowPrepared
+        const borrow b8 shadowPrepared
     ){
         this.graphics = graphics;
         this.graph = graph;
@@ -47,27 +47,27 @@ class ShadowVisibilityGraphCoordinator : NoCopy{
     private b8 m_deferredShadowCombinedTemporal = false;
 
     public b8 declareDeferredShadowVisibilityTask(
-        in ShadowVisibilityGraphContext context,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
-        in RayTracingSceneGraphReads hardwareSceneReads,
-        in b8 hardwareShadowSupported,
-        in GpuGraphResourceId worldPosition,
-        in GpuGraphResourceId normal,
-        in GpuGraphResourceId depth,
-        in GpuGraphResourceId shadowVisibility,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in Span<GpuGraphResourceId> traceGeometryResources,
-        in GpuGraphResourceSetId traceGeometrySet,
-        in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-        in GpuTaskId prefixTask,
-        in GpuTaskId lightSpacePrefixTask,
-        in GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
+        const ShadowVisibilityGraphContext context,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
+        const RayTracingSceneGraphReads hardwareSceneReads,
+        const b8 hardwareShadowSupported,
+        const GpuGraphResourceId worldPosition,
+        const GpuGraphResourceId normal,
+        const GpuGraphResourceId depth,
+        const GpuGraphResourceId shadowVisibility,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const Span<GpuGraphResourceId> traceGeometryResources,
+        const GpuGraphResourceSetId traceGeometrySet,
+        const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+        const GpuTaskId prefixTask,
+        const GpuTaskId lightSpacePrefixTask,
+        const GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming,

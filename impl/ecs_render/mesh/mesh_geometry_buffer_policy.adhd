@@ -9,7 +9,7 @@
 
 
 class MeshGeometryBufferPolicy{
-    public Expected<ComputeEmulationLayout> resolveComputeEmulationLayout(in u64 localVertexRefByteSize, in u32 primitiveIndexCount)const{
+    public Expected<ComputeEmulationLayout> resolveComputeEmulationLayout(const u64 localVertexRefByteSize, const u32 primitiveIndexCount)const{
         if(localVertexRefByteSize == 0u || localVertexRefByteSize % s_MeshletLocalVertexRefByteSize != 0u || primitiveIndexCount == 0u)
             return MakeUnexpected(Failure());
         const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + cast<u64>(s_ShaderMeshEmulationFirstVertexIndex);
@@ -27,7 +27,7 @@ class MeshGeometryBufferPolicy{
         return outLayout;
     }
 
-    public Expected<ObjectGeometryCacheLayout> resolveObjectCacheLayout(in u64 localVertexRefByteSize, in u32 primitiveIndexCount)const{
+    public Expected<ObjectGeometryCacheLayout> resolveObjectCacheLayout(const u64 localVertexRefByteSize, const u32 primitiveIndexCount)const{
         if(localVertexRefByteSize == 0u || localVertexRefByteSize % s_MeshletLocalVertexRefByteSize != 0u || primitiveIndexCount == 0u)
             return MakeUnexpected(Failure());
         const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + cast<u64>(s_ShaderMeshObjectFirstVertexIndex);
@@ -48,26 +48,26 @@ class MeshGeometryBufferPolicy{
     }
 
     public b8 requiresObjectCacheDecode(
-        in b8 acceptedContent,
-        in b8 runtimeMesh,
-        in u64 runtimeGeometryContentRevision,
-        in u64 acceptedContentRevision
+        const b8 acceptedContent,
+        const b8 runtimeMesh,
+        const u64 runtimeGeometryContentRevision,
+        const u64 acceptedContentRevision
     )const{
         return !acceptedContent || (runtimeMesh && (runtimeGeometryContentRevision == 0u || acceptedContentRevision != runtimeGeometryContentRevision));
     }
 
     public b8 acceptObjectCacheContent(
-        in b8 sameDecoderPipeline,
-        in b8 sameHeapHandle,
-        in u32 cacheIndexByteOffset,
-        in u32 expectedIndexByteOffset,
-        in u32 cacheIndexCount,
-        in u32 expectedIndexCount,
-        in b8 meshRuntimeMesh,
-        in b8 expectedRuntimeMesh,
-        in u64 meshRuntimeGeometryContentRevision,
-        in u64 expectedSourceRevision,
-        in b8 sameBuffers,
+        const b8 sameDecoderPipeline,
+        const b8 sameHeapHandle,
+        const u32 cacheIndexByteOffset,
+        const u32 expectedIndexByteOffset,
+        const u32 cacheIndexCount,
+        const u32 expectedIndexCount,
+        const b8 meshRuntimeMesh,
+        const b8 expectedRuntimeMesh,
+        const u64 meshRuntimeGeometryContentRevision,
+        const u64 expectedSourceRevision,
+        const b8 sameBuffers,
         mut b8 outInitialized,
         mut b8 outAcceptedContent,
         mut u64 inOutAcceptedContentRevision

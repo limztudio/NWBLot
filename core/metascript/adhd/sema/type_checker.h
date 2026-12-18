@@ -61,6 +61,8 @@ class TypeChecker final{
     friend class LocalVariableChecker;
     friend class ReturnStatementChecker;
     friend class ExceptionSpecAnalyzer;
+    static constexpr usize s_InvalidStmtIndex = Limit<usize>::s_Max;
+    [[nodiscard]] static b8 IsValidConstFieldTarget(const TypeRef& typeRef, const SymbolTable& symbols, u32 depth = 0u)noexcept;
 
 private:
     [[nodiscard]] static const ScopedVarInfo* FindScopedVar(Span<const ScopedVarInfo> scope, MStringView name, usize* outIndex = nullptr)noexcept;
@@ -208,7 +210,7 @@ private:
     [[nodiscard]] b8 instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors, Span<Stmt* const> remainingStatements = {});
 
     [[nodiscard]] b8 checkExpr(b8 isMutationTarget, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkCallTargetExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);

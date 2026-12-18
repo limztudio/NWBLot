@@ -11,9 +11,9 @@
 
 void NwbSwShadowStoreCombinedVisibility(
     mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    in u32x2u pixel,
-    in u32 slot,
-    in VectorHalf transmittance
+    const u32x2u pixel,
+    const u32 slot,
+    const VectorHalf transmittance
 ){
     const VectorSingle opaqueSample = VectorSingle(visibilityStorage.load(u32x3u(pixel.x, pixel.y, slot)));
     const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);

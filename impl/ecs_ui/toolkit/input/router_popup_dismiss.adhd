@@ -9,11 +9,11 @@
 
 
 void InstallRouterPopups(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in b8 windowFocused,
-    in u64 focusLossGeneration,
-    in u64 expectedFocusLossGeneration,
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const b8 windowFocused,
+    const u64 focusLossGeneration,
+    const u64 expectedFocusLossGeneration,
     mut Vector<PopupDismissal> popupDismissals,
     mut Vector<PopupRecord> stagedPopups,
     mut Vector<PopupRecord> popups,
@@ -29,7 +29,7 @@ void InstallRouterPopups(
     usize keptDismissals = 0u;
     for(usize index = 0u; index < popupDismissals.size(); ++index){
         b8 retained = false;
-        for(in PopupRecord record : stagedPopups)
+        for(const PopupRecord record : stagedPopups)
             retained = retained || (record.scope.token == popupDismissals[index].token);
         if(retained){
             if(keptDismissals != index)
@@ -62,7 +62,7 @@ void InstallRouterPopups(
     }
     for(usize stagedIndex = 0u; stagedIndex < stagedPopups.size(); ++stagedIndex){
         PopupRecord staged = stagedPopups[stagedIndex];
-        for(in PopupRecord previous : popups){
+        for(const PopupRecord previous : popups){
             if(previous.scope.token == staged.scope.token){
                 staged.closing = previous.closing;
                 break;
@@ -103,7 +103,7 @@ void InstallRouterPopups(
             }
             continue;
         }
-        for(in PopupRecord previous : popups){
+        for(const PopupRecord previous : popups){
             if(previous.restorePopup == candidatePopup && IsEligibleRouterPopupRestoreTarget(targets, lookup, previous.restoreFocus, previous.restoreDeclaration, candidatePopup)){
                 candidateFocus = previous.restoreFocus;
                 candidateDeclaration = previous.restoreDeclaration;
@@ -111,7 +111,7 @@ void InstallRouterPopups(
             }
         }
         if(!candidateFocus.valid() && staged.scope.autofocus){
-            for(in HitTarget target : targets){
+            for(const HitTarget target : targets){
                 if(
                     target.popup == candidatePopup && target.enabled && target.focusable
                     && HasVisibleUiRectIntersection(target.rectangle, target.clip)
@@ -124,7 +124,7 @@ void InstallRouterPopups(
         }
     }
     popups.clear();
-    for(in PopupRecord staged : stagedPopups)
+    for(const PopupRecord staged : stagedPopups)
         popups.push_back(staged);
     stagedPopups.clear();
     if(previousTop != nextTop){
@@ -140,8 +140,8 @@ void InstallRouterPopups(
 }
 
 void SpliceRetiredRouterPopupRestoreRecord(
-    in Span<PopupRecord> popups,
-    in Array<b8, s_InputMaxPopups> removed,
+    const Span<PopupRecord> popups,
+    const Array<b8, s_InputMaxPopups> removed,
     mut PopupRecord inOutRecord
 ){
     for(usize depth = 0u; depth < s_InputMaxPopups; ++depth){
@@ -162,7 +162,7 @@ void SpliceRetiredRouterPopupRestoreRecord(
 }
 
 Optional<InputPopupRetirement> TryRetireRouterPopupSubtree(
-    in WidgetId id,
+    const WidgetId id,
     mut Vector<PopupRecord> popups,
     mut Vector<HitTarget> targets,
     mut Vector<PopupDismissal> popupDismissals

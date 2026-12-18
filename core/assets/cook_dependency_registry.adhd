@@ -17,7 +17,7 @@ extern class CookDependencyItemContext{
     Name assetType;
     Name virtualPath;
     MetascriptValue asset;
-    b8 visitDocument(in Func<64u, b8(in MetascriptDocument)> visitor)const;
+    b8 visitDocument(const Func<64u, b8(const MetascriptDocument)> visitor)const;
 };
 
 [cpp_name("::NWB::Core::Assets::CookDependencyRegistry")]

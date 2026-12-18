@@ -9,13 +9,13 @@
 
 
 void SoftBody::applyFluidVolumeInternal(
-    in FluidVolume fluid,
-    in VectorSingle worldGravity,
-    in f32 timeSec,
-    in f32 dt,
-    in b8 hasPrecomputedAabb,
-    in Aabb3D precomputedAabb,
-    in b8 allowParallel,
+    const FluidVolume fluid,
+    const VectorSingle worldGravity,
+    const f32 timeSec,
+    const f32 dt,
+    const b8 hasPrecomputedAabb,
+    const Aabb3D precomputedAabb,
+    const b8 allowParallel,
     mut VectorSingle outSubPos,
     mut VectorSingle outSubVel,
     mut f32 outSubRad,
@@ -100,7 +100,7 @@ void SoftBody::applyFluidVolumeInternal(
     }
 }
 
-void SoftBody::applyEnvironment(in PhysicsWorld world, in VectorSingle worldGravity, in f32 dt, mut PhysicsEnvironment env){
+void SoftBody::applyEnvironment(const PhysicsWorld world, const VectorSingle worldGravity, const f32 dt, mut PhysicsEnvironment env){
     if(!IsPositivePhysicsTimeStep(dt) || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
         return;
     const b8 usePar = world.isCpuParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;
@@ -116,7 +116,7 @@ void SoftBody::applyEnvironment(in PhysicsWorld world, in VectorSingle worldGrav
     }
     b8 localGravInitialized = false;
     for(usize fi = 0u; fi < env.forceFields.size(); ++fi){
-        in ForceField field = env.forceFields[fi];
+        const ForceField field = env.forceFields[fi];
         if(field.enabled && field.type == ForceFieldType::LocalGravityOverride && !localGravInitialized){
             this.m_envLocalGravScratch.assign(this.particles.size(), 0u);
             localGravInitialized = true;

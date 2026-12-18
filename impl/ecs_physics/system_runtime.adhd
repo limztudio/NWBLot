@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PhysicsSystem::rebuildCsgCollider(in EntityID entity){
+b8 PhysicsSystem::rebuildCsgCollider(const EntityID entity){
     if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<ColliderComponent>(entity))
         return false;
     const Optional<mut ColliderComponent> colOpt = this.m_world.borrowComponent<ColliderComponent>(entity);
@@ -39,7 +39,7 @@ b8 PhysicsSystem::rebuildCsgCollider(in EntityID entity){
 
 void PhysicsSystem::setAssetManager(mut AssetManager assetManager){
     this.m_assetManager = Optional<mut AssetManager>(assetManager);
-    for(in auto kv : this.m_entityRecords){
+    for(const auto kv : this.m_entityRecords){
         mut EcsEntityPhysicsRecord rec = this.m_entityRecords.at(kv.first);
         ClearFailedColliderAssets(rec);
     }
@@ -79,7 +79,7 @@ void PhysicsSystem::clearEventCallbacks(){
     this.m_onArticulationJointBreakEvent.reset();
 }
 
-Expected<Transform3D> PhysicsSystem::tryGetInterpolatedTransform(in EntityID entity)const{
+Expected<Transform3D> PhysicsSystem::tryGetInterpolatedTransform(const EntityID entity)const{
     if(!entity.valid())
         return MakeUnexpected(Failure());
     const auto found = this.m_entityRecords.find(entity);
@@ -90,17 +90,17 @@ Expected<Transform3D> PhysicsSystem::tryGetInterpolatedTransform(in EntityID ent
         return MakeUnexpected(Failure());
     if(bodyId.index < cast<u32>(this.m_bodyTransformSnapshots.size()) && bodyId.index < cast<u32>(this.m_bodyTransformSnapshotMeta.size())){
         if(EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyId.index], bodyId.generation)){
-            in EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyId.index];
+            const EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyId.index];
             return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, this.m_interpolationAlpha);
         }
     }
     return this.m_physicsWorld.tryGetBodyTransform(bodyId);
 }
 
-Transform3D PhysicsSystem::tryGetInterpolatedBodyTransform(in u32 bodyIdx, in u16 bodyGen)const{
+Transform3D PhysicsSystem::tryGetInterpolatedBodyTransform(const u32 bodyIdx, const u16 bodyGen)const{
     if(cast<usize>(bodyIdx) >= this.m_physicsWorld.m_bodies.size())
         return Transform3D();
-    in Body body = this.m_physicsWorld.m_bodies[bodyIdx];
+    const Body body = this.m_physicsWorld.m_bodies[bodyIdx];
     if(
         !body.alive
         || body.generation != bodyGen
@@ -108,20 +108,20 @@ Transform3D PhysicsSystem::tryGetInterpolatedBodyTransform(in u32 bodyIdx, in u1
         || body.localIndex >= this.m_physicsWorld.m_solverSets[body.setIndex].sims.size()
     )
         return Transform3D();
-    in Transform3D physicsXf = this.m_physicsWorld.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Transform3D physicsXf = this.m_physicsWorld.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     if(
         this.m_interpolationAlpha < 1.0f - 1.0e-6f
         && bodyIdx < cast<u32>(this.m_bodyTransformSnapshots.size())
         && bodyIdx < cast<u32>(this.m_bodyTransformSnapshotMeta.size())
         && EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyIdx], bodyGen)
     ){
-        in EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyIdx];
+        const EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyIdx];
         return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, this.m_interpolationAlpha);
     }
     return physicsXf;
 }
 
-Expected<Transform3D> PhysicsSystem::tryGetInterpolatedCharacterTransform(in EntityID entity)const{
+Expected<Transform3D> PhysicsSystem::tryGetInterpolatedCharacterTransform(const EntityID entity)const{
     if(!entity.valid())
         return MakeUnexpected(Failure());
     const auto found = this.m_syncScratch.characterSyncStates.find(entity);
@@ -135,14 +135,14 @@ Expected<Transform3D> PhysicsSystem::tryGetInterpolatedCharacterTransform(in Ent
     return InterpolatePhysicsTransform(prevXf, currXf, this.m_interpolationAlpha);
 }
 
-void PhysicsSystem::registerNamedSceneEntities(in InstantiatedSceneEntities sceneEntities){
+void PhysicsSystem::registerNamedSceneEntities(const InstantiatedSceneEntities sceneEntities){
     const u32 scopeId = this.allocateEntityNameScope();
     for(usize i = 0u; i < sceneEntities.entities.size(); ++i){
         const EntityID ent = sceneEntities.entities[i];
         if(ent.valid())
             this.m_scopedNames.entityToScope.insert_or_assign(ent, scopeId);
     }
-    for(in auto kv : sceneEntities.namedEntities){
+    for(const auto kv : sceneEntities.namedEntities){
         if(kv.first != s_NameNone && kv.second.valid()){
             this.m_scopedNames.insertScopedName(scopeId, kv.first, kv.second, true);
             this.m_syncScratch.manualNamedEntities.insert_or_assign(kv.first, kv.second);
@@ -152,7 +152,7 @@ void PhysicsSystem::registerNamedSceneEntities(in InstantiatedSceneEntities scen
     ++this.m_syncScratch.namedEntitiesVersion;
 }
 
-void PhysicsSystem::resolveIgnoreEntityTarget(in EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const{
+void PhysicsSystem::resolveIgnoreEntityTarget(const EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const{
     outBodyId = BodyId();
     outShapeId = ShapeId();
     if(!ignoreEntity.valid())
@@ -170,7 +170,7 @@ void PhysicsSystem::resolveIgnoreEntityTarget(in EntityID ignoreEntity, mut Body
         outShapeId = rec.primaryShapeId;
 }
 
-EcsClosestPointHit PhysicsSystem::closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity)const{
+EcsClosestPointHit PhysicsSystem::closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors, const EntityID ignoreEntity)const{
     BodyId ignoreBodyId;
     ShapeId ignoreShapeId;
     this.resolveIgnoreEntityTarget(ignoreEntity, ignoreBodyId, ignoreShapeId);
@@ -178,13 +178,13 @@ EcsClosestPointHit PhysicsSystem::closestPoint(in VectorSingle worldPoint, in f3
     if(!ignoreShapeId.valid())
         outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId);
     else
-        outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](in ShapeId id) -> b8{ return true; }));
+        outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](const ShapeId id) -> b8{ return true; }));
     if(outHit.hit.hit)
         outHit.entity = this.entityForShape(outHit.hit.shapeId);
     return outHit;
 }
 
-b8 PhysicsSystem::setBodyEnabled(in EntityID entity, in b8 enabled){
+b8 PhysicsSystem::setBodyEnabled(const EntityID entity, const b8 enabled){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -201,7 +201,7 @@ b8 PhysicsSystem::setBodyEnabled(in EntityID entity, in b8 enabled){
     return true;
 }
 
-b8 PhysicsSystem::setBodyType(in EntityID entity, in BodyType newType){
+b8 PhysicsSystem::setBodyType(const EntityID entity, const BodyType newType){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -223,7 +223,7 @@ b8 PhysicsSystem::setBodyType(in EntityID entity, in BodyType newType){
     return true;
 }
 
-void PhysicsSystem::finalizeSetBodyTransform(in EntityID entity, in BodyId bodyId, in Transform3D normXf){
+void PhysicsSystem::finalizeSetBodyTransform(const EntityID entity, const BodyId bodyId, const Transform3D normXf){
     if(this.m_physicsWorld.m_bodies[bodyId.index].type == BodyType::Static)
         MarkStaticBodyMoved(bodyId, this.m_syncScratch.movedStaticBodyFlags, this.m_syncScratch.movedStaticBodyIndices);
     SetBodySyncedPose(bodyId, normXf, this.m_syncScratch.bodySyncedPoses);
@@ -237,7 +237,7 @@ void PhysicsSystem::finalizeSetBodyTransform(in EntityID entity, in BodyId bodyI
     }
 }
 
-b8 PhysicsSystem::setBodyTransformDouble(in EntityID entity, in VectorDouble position, in VectorSingle rotation){
+b8 PhysicsSystem::setBodyTransformDouble(const EntityID entity, const VectorDouble position, const VectorSingle rotation){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -247,7 +247,7 @@ b8 PhysicsSystem::setBodyTransformDouble(in EntityID entity, in VectorDouble pos
     return true;
 }
 
-b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f32x4> localVertices){
+b8 PhysicsSystem::updateEntityMeshColliderVertices(const EntityID entity, const Span<f32x4> localVertices){
     if(!entity.valid() || !this.m_world.alive(entity) || localVertices.empty())
         return false;
     const auto recIt = this.m_entityRecords.find(entity);
@@ -262,7 +262,7 @@ b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f
     const Optional<mut TransformComponent> xfOpt = this.m_world.borrowComponent<TransformComponent>(entity);
     if(!colOpt.has_value() || !xfOpt.has_value())
         return false;
-    in ColliderShapeEntry primary = colOpt.value().primaryShape;
+    const ColliderShapeEntry primary = colOpt.value().primaryShape;
     if(primary.shapeType != ShapeType::Mesh)
         return false;
     VectorSingle worldScale = VectorSingle(xfOpt.value().scale);
@@ -279,10 +279,10 @@ b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f
         return false;
     if(this.m_physicsWorld.updateShapeMeshVertices(shapeId, Span<f32x4>(transformedVerts.data(), transformedVerts.size())))
         return true;
-    in Shape curShape = this.m_physicsWorld.m_shapes[shapeId.index];
+    const Shape curShape = this.m_physicsWorld.m_shapes[shapeId.index];
     if(curShape.geometryIndex >= this.m_physicsWorld.m_meshShapes.size())
         return false;
-    in MeshShape curMesh = this.m_physicsWorld.m_meshShapes[curShape.geometryIndex];
+    const MeshShape curMesh = this.m_physicsWorld.m_meshShapes[curShape.geometryIndex];
     const usize triCount = curMesh.triangles.size();
     if(triCount == 0u)
         return false;
@@ -315,11 +315,11 @@ b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f
 }
 
 b8 PhysicsSystem::attachVehicleTrailer(
-    in EntityID vehicleEntity,
-    in EntityID trailerEntity,
-    in VectorSingle localHitchChassis,
-    in VectorSingle localHitchTrailer,
-    in f32 swingLimitRad
+    const EntityID vehicleEntity,
+    const EntityID trailerEntity,
+    const VectorSingle localHitchChassis,
+    const VectorSingle localHitchTrailer,
+    const f32 swingLimitRad
 ){
     if(!vehicleEntity.valid() || !this.m_world.alive(vehicleEntity) || !trailerEntity.valid() || !this.m_world.alive(trailerEntity))
         return false;
@@ -336,7 +336,7 @@ b8 PhysicsSystem::attachVehicleTrailer(
     return this.syncGpuResidentBodiesToWorldOnly() && vcOpt.value().controller.attachTrailer(this.m_physicsWorld, trailerBodyId, scaledChassis, scaledTrailer, swingLimitRad);
 }
 
-b8 PhysicsSystem::setGravityScale(in EntityID entity, in f32 gravityScale){
+b8 PhysicsSystem::setGravityScale(const EntityID entity, const f32 gravityScale){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -350,7 +350,7 @@ b8 PhysicsSystem::setGravityScale(in EntityID entity, in f32 gravityScale){
     return true;
 }
 
-b8 PhysicsSystem::setBodyBullet(in EntityID entity, in b8 isBullet){
+b8 PhysicsSystem::setBodyBullet(const EntityID entity, const b8 isBullet){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -364,7 +364,7 @@ b8 PhysicsSystem::setBodyBullet(in EntityID entity, in b8 isBullet){
     return true;
 }
 
-b8 PhysicsSystem::setBodyMaxAngularVelocity(in EntityID entity, in f32 maxAngularVelocity){
+b8 PhysicsSystem::setBodyMaxAngularVelocity(const EntityID entity, const f32 maxAngularVelocity){
     const BodyId bodyId = this.bodyForMutation(entity, false);
     if(!bodyId.valid())
         return false;
@@ -426,7 +426,7 @@ void PhysicsSystem::reset(){
     this.m_lastStepTopologyVersion = 0u;
 }
 
-b8 PhysicsSystem::tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const{
+b8 PhysicsSystem::tryResolveSoftBodyGpuParticles(const EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const{
     outDesc = SoftBodyGpuParticleSourceDesc();
     if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<SoftBodyComponent>(entity))
         return false;

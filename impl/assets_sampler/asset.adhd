@@ -19,13 +19,13 @@ class Sampler{
     private SamplerDesc m_description;
 
     public b8 validatePayload()const;
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
 
-    public void setDescription(in SamplerDesc description){
+    public void setDescription(const SamplerDesc description){
         this.m_description = description;
     }
 
-    public in SamplerDesc description()const{
+    public const SamplerDesc description()const{
         return this.m_description;
     }
 }

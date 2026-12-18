@@ -32,11 +32,11 @@ extern enum IndicConjunct : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 IsExtendedPictographic(in isize a0);
+extern b8 IsExtendedPictographic(const isize a0);
 
-extern GraphemeBreak LookupGraphemeBreak(in isize a0);
+extern GraphemeBreak LookupGraphemeBreak(const isize a0);
 
-extern IndicConjunct LookupIndicConjunct(in isize a0);
+extern IndicConjunct LookupIndicConjunct(const isize a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -5,10 +5,10 @@
 extern const usize s_DynamicExtent;
 
 
-extern b8 HasSpanStorage<T>(in Span<T> values);
+extern b8 HasSpanStorage<T>(const Span<T> values);
 
 
-extern Span<T> SpanOf<T>(in borrow T value);
+extern Span<T> SpanOf<T>(const borrow T value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

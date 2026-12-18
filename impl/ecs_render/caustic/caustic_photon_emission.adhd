@@ -41,7 +41,7 @@ class NwbCausticEmission{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCausticPhotonBasis(in VectorSingle axis, mut VectorSingle right, mut VectorSingle up){
+void NwbCausticPhotonBasis(const VectorSingle axis, mut VectorSingle right, mut VectorSingle up){
     const VectorSingle axis3 = VectorSingle(axis.xyz, 0.0f);
     VectorSingle reference = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     if(Abs(axis3.z) < s_FrameFallbackAxisZMax)
@@ -50,7 +50,7 @@ void NwbCausticPhotonBasis(in VectorSingle axis, mut VectorSingle right, mut Vec
     up = NwbSafeNormalize(Cross(axis3.xyz, right.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 }
 
-VectorSingle NwbCausticProjectAabbExtent(in VectorSingle aabbMin, in VectorSingle aabbMax, in VectorSingle right, in VectorSingle up){
+VectorSingle NwbCausticProjectAabbExtent(const VectorSingle aabbMin, const VectorSingle aabbMax, const VectorSingle right, const VectorSingle up){
     const VectorSingle halfExtent = (VectorSingle(aabbMax.xyz, 0.0f) - VectorSingle(aabbMin.xyz, 0.0f)) * 0.5f;
     return VectorSingle(
         Abs(right.x) * halfExtent.x + Abs(right.y) * halfExtent.y + Abs(right.z) * halfExtent.z,
@@ -60,7 +60,7 @@ VectorSingle NwbCausticProjectAabbExtent(in VectorSingle aabbMin, in VectorSingl
     );
 }
 
-VectorSingle NwbCausticPhotonJitter(in u32 photonIndex){
+VectorSingle NwbCausticPhotonJitter(const u32 photonIndex){
     const u32 h0 = NwbHashU32(photonIndex * s_CausticJitterGoldenRatio + s_CausticJitterSeedOffset);
     const u32 h1 = NwbHashU32(h0 ^ s_CausticJitterSecondSeedSalt);
     return VectorSingle(
@@ -71,7 +71,7 @@ VectorSingle NwbCausticPhotonJitter(in u32 photonIndex){
     );
 }
 
-VectorSingle NwbCausticTemporalCell(in u32 photonIndex, in u32 gridSide, in u32 frameIndex, in u32 temporalPhaseCount){
+VectorSingle NwbCausticTemporalCell(const u32 photonIndex, const u32 gridSide, const u32 frameIndex, const u32 temporalPhaseCount){
     const u32 fullGridSide = Max(gridSide, 1u);
     u32 phaseCount = s_CausticTemporalDisabledPhaseCount;
     if(temporalPhaseCount == s_CausticTemporalPhaseCount)
@@ -98,7 +98,7 @@ VectorSingle NwbCausticTemporalCell(in u32 photonIndex, in u32 gridSide, in u32 
     return (VectorSingle(cast<f32>(column), cast<f32>(row), 0.0f, 0.0f) + jitter) * invGridSide;
 }
 
-VectorSingle NwbCausticStratifiedBlockCell(in u32 localIndex, in u32 localCount, in u32 frameIndex, in u32 temporalPhaseCount, in u32 salt){
+VectorSingle NwbCausticStratifiedBlockCell(const u32 localIndex, const u32 localCount, const u32 frameIndex, const u32 temporalPhaseCount, const u32 salt){
     const u32 count = Max(localCount, 1u);
     u32 phaseCount = s_CausticTemporalDisabledPhaseCount;
     if(temporalPhaseCount == s_CausticTemporalPhaseCount)
@@ -130,7 +130,7 @@ VectorSingle NwbCausticStratifiedBlockCell(in u32 localIndex, in u32 localCount,
     return VectorSingle((cast<f32>(column) + jitter.x) / cast<f32>(cols), (cast<f32>(row) + jitter.y) / cast<f32>(rows), 0.0f, 0.0f);
 }
 
-NwbCausticEmission NwbCausticEmitAtTarget(in VectorSingle lightDir, in VectorSingle aabbMin, in VectorSingle aabbMax, in VectorSingle cell){
+NwbCausticEmission NwbCausticEmitAtTarget(const VectorSingle lightDir, const VectorSingle aabbMin, const VectorSingle aabbMax, const VectorSingle cell){
     NwbCausticEmission emission;
     emission.direction = VectorSingle(lightDir.xyz, 0.0f).xyz;
 
@@ -155,7 +155,7 @@ NwbCausticEmission NwbCausticEmitAtTarget(in VectorSingle lightDir, in VectorSin
     return emission;
 }
 
-VectorHalf NwbCausticLightColor(in VectorSingle colorIntensity){
+VectorHalf NwbCausticLightColor(const VectorSingle colorIntensity){
     const VectorHalf baseColor = Clamp(
         VectorHalf(cast<f16>(colorIntensity.x), cast<f16>(colorIntensity.y), cast<f16>(colorIntensity.z), 0.0h),
         VectorHalf(0.0h),
@@ -166,12 +166,12 @@ VectorHalf NwbCausticLightColor(in VectorSingle colorIntensity){
 }
 
 NwbCausticPhoton NwbCausticCreatePhoton(
-    in NwbCausticEmission emission,
-    in VectorHalf lightColor,
-    in u32 emissionTargetCount,
-    in u32 photonCount,
-    in b8 finiteOrigin,
-    in VectorSingle sourcePosition
+    const NwbCausticEmission emission,
+    const VectorHalf lightColor,
+    const u32 emissionTargetCount,
+    const u32 photonCount,
+    const b8 finiteOrigin,
+    const VectorSingle sourcePosition
 ){
     const f32 perPhoton = emission.domainArea * cast<f32>(emissionTargetCount) / cast<f32>(Max(photonCount, 1u));
     const VectorSingle emissionOrigin = VectorSingle(emission.origin, 0.0f);

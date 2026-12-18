@@ -40,7 +40,7 @@ const u32 s_CausticSwFastMeshStackSize = 24u;
 [groupshared] NwbCsgRayContextHeader g_NwbCausticSwFastCsgHeader;
 #endif
 
-void NwbCausticSwFastInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
+void NwbCausticSwFastInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
     if(localIndex == 0u){
         NwbOpticalSceneHeader optHeader = NwbOpticalSceneHeader();
         if(slots.opticalScene.valid())
@@ -63,7 +63,7 @@ b8 NwbCausticSwFastSupportsGlobalFastPath(){
     return (g_NwbCausticSwFastCsgHeader.headerFlags & required) == required;
 }
 
-b8 NwbCausticSwFastHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum){
+b8 NwbCausticSwFastHitsOpaqueReceivers(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum){
     if(g_NwbCausticSwFastCsgHeader.activeReceiverCount == 0u)
         return false;
     if(!NwbCausticSwFastSupportsGlobalFastPath())
@@ -88,7 +88,7 @@ b8 NwbCausticSwFastHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle d
     return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
 }
 
-b8 NwbCausticSwFastGlobalCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+b8 NwbCausticSwFastGlobalCutterEntryT(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut f32 outCutEntryT){
     outCutEntryT = minimum;
     if(!NwbCausticSwFastSupportsGlobalFastPath())
         return true;
@@ -101,14 +101,14 @@ b8 NwbCausticSwFastGlobalCutterEntryT(in VectorSingle origin, in VectorSingle di
 }
 
 b8 NwbCausticSwFastClassCutterEntryT(
-    in u32 validFlag,
-    in u32 emptyFlag,
-    in VectorSingle classMin,
-    in VectorSingle classMax,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 validFlag,
+    const u32 emptyFlag,
+    const VectorSingle classMin,
+    const VectorSingle classMax,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut f32 outCutEntryT
 ){
     outCutEntryT = minimum;
@@ -128,7 +128,7 @@ b8 NwbCausticSwFastClassCutterEntryT(
     return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
 }
 
-b8 NwbCausticSwFastOpaqueCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+b8 NwbCausticSwFastOpaqueCutterEntryT(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut f32 outCutEntryT){
     return NwbCausticSwFastClassCutterEntryT(
         s_ShaderCsgRayHeaderOpaqueCutterBoundsValid,
         s_ShaderCsgRayHeaderNoOpaqueCutters,
@@ -142,7 +142,7 @@ b8 NwbCausticSwFastOpaqueCutterEntryT(in VectorSingle origin, in VectorSingle di
     );
 }
 
-b8 NwbCausticSwFastTransparentCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+b8 NwbCausticSwFastTransparentCutterEntryT(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut f32 outCutEntryT){
     return NwbCausticSwFastClassCutterEntryT(
         s_ShaderCsgRayHeaderTransparentCutterBoundsValid,
         s_ShaderCsgRayHeaderNoTransparentCutters,
@@ -156,7 +156,7 @@ b8 NwbCausticSwFastTransparentCutterEntryT(in VectorSingle origin, in VectorSing
     );
 }
 
-b8 NwbCausticSwFastOcclusionHitCertified(in VectorSingle hitPos, in b8 hitIsActiveCsg){
+b8 NwbCausticSwFastOcclusionHitCertified(const VectorSingle hitPos, const b8 hitIsActiveCsg){
     if(!NwbCausticSwFastSupportsGlobalFastPath())
         return false;
     if(!hitIsActiveCsg)
@@ -188,7 +188,7 @@ class NwbCausticSwFastUnifiedHit{
     public f32x3u boundaryNormal = f32x3u(0.0f);
 }
 
-f32 NwbCausticSwFastBoundaryTolerance(in VectorSingle origin, in VectorSingle direction, in f32 hitT){
+f32 NwbCausticSwFastBoundaryTolerance(const VectorSingle origin, const VectorSingle direction, const f32 hitT){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle hitPos = o3 + d3 * hitT;
@@ -196,12 +196,12 @@ f32 NwbCausticSwFastBoundaryTolerance(in VectorSingle origin, in VectorSingle di
 }
 
 b8 NwbCausticSwFastClipRayAabb(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 outExitT
 ){
     outExitT = tMax;
@@ -225,13 +225,13 @@ b8 NwbCausticSwFastClipRayAabb(
 }
 
 void NwbCausticSwFastTraceInstance(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 instanceIndex,
-    in u32 localIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceIndex,
+    const u32 localIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
+    const f32 tMax,
     mut NwbCausticSwFastUnifiedHit best,
     mut f32 searchMax,
     mut b8 hasRefractiveHit,
@@ -351,11 +351,11 @@ void NwbCausticSwFastTraceInstance(
 }
 
 void NwbCausticSwFastFinalizeRefractiveHit(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 opticalSceneHeapSlot,
-    in u32 opticalInstanceCount,
-    in VectorSingle origin3,
-    in VectorSingle direction3,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 opticalSceneHeapSlot,
+    const u32 opticalInstanceCount,
+    const VectorSingle origin3,
+    const VectorSingle direction3,
     mut NwbCausticSwFastUnifiedHit best,
     mut b8 outDefer
 ){
@@ -402,14 +402,14 @@ void NwbCausticSwFastFinalizeRefractiveHit(
 }
 
 NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 opticalSceneHeapSlot,
-    in u32 opticalInstanceCount,
-    in u32 localIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 opticalSceneHeapSlot,
+    const u32 opticalInstanceCount,
+    const u32 localIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
     mut b8 outDefer
 ){
     NwbCausticSwFastUnifiedHit best;
@@ -497,10 +497,10 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
 }
 
 void NwbCausticSwFastTracePhoton(
-    in NwbRayTraceMaterialContextSlots slots,
-    in NwbCausticPhotonParams params,
-    in NwbCausticPhoton photon,
-    in u32 localIndex,
+    const NwbRayTraceMaterialContextSlots slots,
+    const NwbCausticPhotonParams params,
+    const NwbCausticPhoton photon,
+    const u32 localIndex,
     mut NwbCausticSwFastSplat outSplat,
     mut b8 outDefer
 ){

@@ -89,7 +89,7 @@ class RendererCsgSystem : NoCopy{
         this.m_csgState.invalidateResources();
     }
 
-    public u32 invalidateShaderPipelines(in Name shaderAssetId){
+    public u32 invalidateShaderPipelines(const Name shaderAssetId){
         u32 removed = 0u;
         if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex") || shaderAssetId == GpuShaderId(CsgIntervalCapFillPipeline, "fragment")){
             if(this.m_csgState.m_intervalCapFillPipeline.valid()){
@@ -109,81 +109,81 @@ class RendererCsgSystem : NoCopy{
     public CsgFrameState buildFrameState(mut IMaterialSurfaceLookup materialSurfaceLookup);
     public b8 createCsgClipResources();
     public b8 createCsgPeelTargets(mut DeferredFrameTargets targets);
-    public b8 createCsgIntervalPeelResources(mut DeferredFrameTargets targets, in b8 capFillRequired);
+    public b8 createCsgIntervalPeelResources(mut DeferredFrameTargets targets, const b8 capFillRequired);
     public b8 createCsgIntervalSampleResources(mut DeferredFrameTargets targets);
-    public b8 prepareRefractionIntervalCapResources(in DeferredFrameTargets targets);
+    public b8 prepareRefractionIntervalCapResources(const DeferredFrameTargets targets);
     public b8 dispatchCsgIntervalCombine(
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
-        in CsgFrameGpuDataView csgFrameData,
-        in CsgGraphResourceSnapshot csgResources,
-        in MeshFrameBindingSnapshot frameBindings
+        const CsgFrameGpuDataView csgFrameData,
+        const CsgGraphResourceSnapshot csgResources,
+        const MeshFrameBindingSnapshot frameBindings
     );
-    public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public b8 renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Span<CsgRefractionCapDraw> capDraws);
+    public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources);
+    public b8 renderRefractionIntervalCaps(mut CommandList commandList, const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const Span<CsgRefractionCapDraw> capDraws);
     public b8 createCsgIntervalSampleStateBuffer();
-    public b8 reserveCsgReceiverRangeBufferCapacity(in usize rangeCount);
-    public b8 reserveCsgCutterBufferCapacity(in usize cutterCount);
-    public b8 prepareCsgFrameResources(in usize receiverRangeCount, in usize cutterCount);
-    public CsgGraphResourceSnapshot csgGraphResourceSnapshot(in b8 retainRefractionCapPipeline)const;
+    public b8 reserveCsgReceiverRangeBufferCapacity(const usize rangeCount);
+    public b8 reserveCsgCutterBufferCapacity(const usize cutterCount);
+    public b8 prepareCsgFrameResources(const usize receiverRangeCount, const usize cutterCount);
+    public CsgGraphResourceSnapshot csgGraphResourceSnapshot(const b8 retainRefractionCapPipeline)const;
     public Expected<CsgClipContextSlots> prepareCsgClipContextSlotData(
-        in DeferredFrameTargets targets,
-        in CsgFrameGpuDataView csgFrameData,
-        in CsgGraphResourceSnapshot csgResources,
-        in MeshFrameBindingSnapshot frameBindings,
-        in b8 transparentPass
+        const DeferredFrameTargets targets,
+        const CsgFrameGpuDataView csgFrameData,
+        const CsgGraphResourceSnapshot csgResources,
+        const MeshFrameBindingSnapshot frameBindings,
+        const b8 transparentPass
     )const;
     public Expected<CsgIntervalSampleStateGpuData> prepareCsgIntervalSampleStateData(
-        in DeferredFrameTargets targets,
-        in CsgFrameGpuDataView csgFrameData,
-        in CsgGraphResourceSnapshot csgResources,
-        in MeshFrameBindingSnapshot frameBindings
+        const DeferredFrameTargets targets,
+        const CsgFrameGpuDataView csgFrameData,
+        const CsgGraphResourceSnapshot csgResources,
+        const MeshFrameBindingSnapshot frameBindings
     )const;
     public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds
     )const;
     public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds,
-        in TransformComponent transform
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds,
+        const TransformComponent transform
     )const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds,
-        in u32 frameWidth,
-        in u32 frameHeight,
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds,
+        const u32 frameWidth,
+        const u32 frameHeight,
         mut CsgFrameGpuData csgFrameData
     )const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds,
-        in TransformComponent transform,
-        in u32 frameWidth,
-        in u32 frameHeight,
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds,
+        const TransformComponent transform,
+        const u32 frameWidth,
+        const u32 frameHeight,
         mut CsgFrameGpuData csgFrameData
     )const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds,
-        in u32 frameWidth,
-        in u32 frameHeight,
-        in NwbMeshViewBuffer csgWorkRegionMeshViewState,
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds,
+        const u32 frameWidth,
+        const u32 frameHeight,
+        const NwbMeshViewBuffer csgWorkRegionMeshViewState,
         mut CsgFrameGpuData csgFrameData
     )const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
-        in CsgFrameReceiverLookup receiverLookup,
-        in CsgReceiverDrawState receiverDrawState,
-        in NwbCsgBounds receiverBounds,
-        in TransformComponent transform,
-        in u32 frameWidth,
-        in u32 frameHeight,
-        in NwbMeshViewBuffer csgWorkRegionMeshViewState,
+        const CsgFrameReceiverLookup receiverLookup,
+        const CsgReceiverDrawState receiverDrawState,
+        const NwbCsgBounds receiverBounds,
+        const TransformComponent transform,
+        const u32 frameWidth,
+        const u32 frameHeight,
+        const NwbMeshViewBuffer csgWorkRegionMeshViewState,
         mut CsgFrameGpuData csgFrameData
     )const;
 

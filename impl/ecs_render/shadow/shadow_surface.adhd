@@ -25,7 +25,7 @@ class NwbShadowHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshMaterialContext NwbShadowBuildMaterialContext(in NwbShadowHit hit, in u32 instanceHeapSlot, in u32 materialTypedHeapSlot, in u32 viewHeapSlot){
+NwbMeshMaterialContext NwbShadowBuildMaterialContext(const NwbShadowHit hit, const u32 instanceHeapSlot, const u32 materialTypedHeapSlot, const u32 viewHeapSlot){
     NwbMeshMaterialContext material;
     material.materialConstantByteOffset = hit.materialConstantByteOffset;
     material.meshInstanceIndex = hit.meshInstanceIndex;
@@ -36,7 +36,7 @@ NwbMeshMaterialContext NwbShadowBuildMaterialContext(in NwbShadowHit hit, in u32
     return material;
 }
 
-NwbMeshSurfaceInputs NwbShadowBuildSurfaceInputs(in NwbShadowHit hit, in NwbMeshMaterialContext material){
+NwbMeshSurfaceInputs NwbShadowBuildSurfaceInputs(const NwbShadowHit hit, const NwbMeshMaterialContext material){
     NwbMeshSurfaceInputs inputs;
     inputs.color = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
     inputs.normal = f32x4(hit.worldNormal.x, hit.worldNormal.y, hit.worldNormal.z, 0.0f);

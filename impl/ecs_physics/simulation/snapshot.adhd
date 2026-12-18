@@ -13,18 +13,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize EstimatePhysicsSubsystemsSnapshotSize(in PhysicsSubsystemsBundle bundle){
+usize EstimatePhysicsSubsystemsSnapshotSize(const PhysicsSubsystemsBundle bundle){
     usize est = 64u + bundle.environment.activeImmersions().size() * 52u;
     for(usize i = 0u; i < bundle.environment.fluids.size(); ++i){
-        in FluidVolume fv = bundle.environment.fluids[i];
+        const FluidVolume fv = bundle.environment.fluids[i];
         est += 300u + fv.hullVertices.size() * 16u + fv.hullPlanes.size() * 16u + fv.meshVertices.size() * 16u + fv.meshIndices.size() * 4u + fv.riverPoints.size() * 16u + fv.gerstnerWaves.size() * 32u + fv.waveHeights.size() * 4u + fv.waveVelocities.size() * 4u;
     }
     for(usize i = 0u; i < bundle.environment.forceFields.size(); ++i){
-        in ForceField ff = bundle.environment.forceFields[i];
+        const ForceField ff = bundle.environment.forceFields[i];
         est += 240u + ff.vectorFieldSamples.size() * 16u;
     }
     for(usize i = 0u; i < bundle.softBodies.size(); ++i){
-        in SoftBody sb = bundle.softBodies[i];
+        const SoftBody sb = bundle.softBodies[i];
         est += 296u + sb.particles.size() * 72u + sb.distanceConstraints.size() * 36u + sb.bendingConstraints.size() * 36u;
         est += sb.dihedralBendingConstraints.size() * 48u + sb.volumeConstraints.size() * 100u + sb.surfaceTriangles.size() * 12u;
         est += sb.anisotropicConstraints.size() * 92u + sb.tetherConstraints.size() * 20u + sb.cageBinding.bindings.size() * 20u;
@@ -34,38 +34,38 @@ usize EstimatePhysicsSubsystemsSnapshotSize(in PhysicsSubsystemsBundle bundle){
             est += 32u + sb.shapeMatchClusters[ci].particleIndices.size() * 4u + sb.shapeMatchClusters[ci].restLocalPositions.size() * 16u;
     }
     for(usize i = 0u; i < bundle.vehicles.size(); ++i){
-        in VehicleController veh = bundle.vehicles[i];
+        const VehicleController veh = bundle.vehicles[i];
         est += 420u + veh.wheelDefs.size() * 240u + veh.wheelStates.size() * 240u + veh.trailerChainBodyIds.size() * 8u + veh.trailerChainJointIds.size() * 8u + veh.engine.torqueCurvePoints.size() * 8u;
     }
     for(usize i = 0u; i < bundle.ragdolls.size(); ++i){
-        in RagdollInstance rag = bundle.ragdolls[i];
+        const RagdollInstance rag = bundle.ragdolls[i];
         est += 144u + rag.boneBodies.size() * 112u + rag.joints.size() * 8u + rag.boneJointIds.size() * 8u + rag.disabledSelfCollisionPairs.size() * 8u + rag.boneJointToBodyOffsets.size() * 32u + rag.articulation.linkDefs.size() * 368u + rag.articulation.linkStates.size() * 264u + rag.articulation.rigidBodyConstraints.size() * 68u + rag.hitReactions.size() * 24u;
     }
     for(usize i = 0u; i < bundle.characters.size(); ++i){
-        in CharacterController ch = bundle.characters[i];
+        const CharacterController ch = bundle.characters[i];
         est += 520u + ch.activeContacts.size() * 64u;
     }
     for(usize i = 0u; i < bundle.articulations.size(); ++i){
-        in Articulation art = bundle.articulations[i];
+        const Articulation art = bundle.articulations[i];
         est += 360u + art.linkDefs.size() * 388u + art.linkStates.size() * 264u;
         est += art.mimicConstraints.size() * 36u + art.tendonConstraints.size() * 132u + art.spatialTendons.size() * 200u + art.loopConstraints.size() * 88u + art.rigidBodyConstraints.size() * 92u + art.imuSensors.size() * 64u + art.forceTorqueSensors.size() * 64u + art.contactSensors.size() * 64u;
     }
     for(usize i = 0u; i < bundle.fractureClusters.size(); ++i){
-        in FractureClusterBody fc = bundle.fractureClusters[i];
+        const FractureClusterBody fc = bundle.fractureClusters[i];
         est += 224u + fc.chunks.size() * 256u + fc.bonds.size() * 36u + fc.anchoredBodies.size() * 8u + fc.anchoredShapes.size() * 8u + fc.detachedBodies.size() * 8u + fc.detachedShapes.size() * 8u + fc.subClusters.size() * 32u + fc.chunkVisualMeshes.size() * 128u + fc.detachedVisualMeshes.size() * 128u + fc.detachedAges.size() * 4u;
     }
     for(usize i = 0u; i < bundle.fractureBondGraphs.size(); ++i){
-        in FractureBondGraph bg = bundle.fractureBondGraphs[i];
+        const FractureBondGraph bg = bundle.fractureBondGraphs[i];
         est += 64u + bg.chunkBodies.size() * 8u + bg.bonds.size() * 80u;
     }
     for(usize i = 0u; i < bundle.fractureCollections.size(); ++i){
-        in FractureCollection col = bundle.fractureCollections[i];
+        const FractureCollection col = bundle.fractureCollections[i];
         est += 64u + col.nodes.size() * 272u + col.leafNeighborPairs.size() * 28u;
     }
     return est;
 }
 
-b8 SerializePhysicsSubsystemsPayload<TSink : ISnapshotSink>(in PhysicsSubsystemsBundle bundle, mut TSink w){
+b8 SerializePhysicsSubsystemsPayload<TSink : ISnapshotSink>(const PhysicsSubsystemsBundle bundle, mut TSink w){
     w.writeU32(s_SubsystemsSnapshotMagic);
     w.writeU32(s_SubsystemsSnapshotVersion);
 
@@ -130,7 +130,7 @@ b8 SerializePhysicsSubsystemsPayload<TSink : ISnapshotSink>(in PhysicsSubsystems
     return true;
 }
 
-b8 ReadPhysicsSubsystemsPayload(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsSubsystemsBundle outTmp){
+b8 ReadPhysicsSubsystemsPayload(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsSubsystemsBundle outTmp){
     u32 magic = 0u;
     u32 version = 0u;
     if(!r.readU32(bytes, magic) || !r.readU32(bytes, version))
@@ -216,39 +216,39 @@ b8 ReadPhysicsSubsystemsPayload(in Span<u8> bytes, mut SnapshotByteReader r, mut
     return true;
 }
 
-void SnapRemapBodyId(in u16 targetWorldIndex, mut BodyId id){
+void SnapRemapBodyId(const u16 targetWorldIndex, mut BodyId id){
     if(id.valid())
         id.worldIndex = targetWorldIndex;
 }
 
-void SnapRemapShapeId(in u16 targetWorldIndex, mut ShapeId id){
+void SnapRemapShapeId(const u16 targetWorldIndex, mut ShapeId id){
     if(id.valid())
         id.worldIndex = targetWorldIndex;
 }
 
-void SnapRemapJointId(in u16 targetWorldIndex, mut JointId id){
+void SnapRemapJointId(const u16 targetWorldIndex, mut JointId id){
     if(id.valid())
         id.worldIndex = targetWorldIndex;
 }
 
-void SnapRemapHullGeometryId(in u16 targetWorldIndex, mut HullGeometryId id){
+void SnapRemapHullGeometryId(const u16 targetWorldIndex, mut HullGeometryId id){
     if(id.valid())
         id.worldIndex = targetWorldIndex;
 }
 
-void SnapRemapCompoundGeometryId(in u16 targetWorldIndex, mut CompoundGeometryId id){
+void SnapRemapCompoundGeometryId(const u16 targetWorldIndex, mut CompoundGeometryId id){
     if(id.valid())
         id.worldIndex = targetWorldIndex;
 }
 
-void RemapArticulationWorldIndex(in u16 targetWorldIndex, mut Articulation art){
+void RemapArticulationWorldIndex(const u16 targetWorldIndex, mut Articulation art){
     for(usize i = 0u; i < art.linkDefs.size(); ++i)
         SnapRemapBodyId(targetWorldIndex, art.linkDefs[i].proxyBodyId);
     for(usize i = 0u; i < art.rigidBodyConstraints.size(); ++i)
         SnapRemapBodyId(targetWorldIndex, art.rigidBodyConstraints[i].bodyId);
 }
 
-void RemapPhysicsSubsystemsBundleWorldIndex(in u16 targetWorldIndex, mut PhysicsSubsystemsBundle bundle){
+void RemapPhysicsSubsystemsBundleWorldIndex(const u16 targetWorldIndex, mut PhysicsSubsystemsBundle bundle){
     bundle.environment.remapWorldIndex(targetWorldIndex);
     for(usize i = 0u; i < bundle.softBodies.size(); ++i){
         mut SoftBody sb = bundle.softBodies[i];
@@ -321,7 +321,7 @@ void RemapPhysicsSubsystemsBundleWorldIndex(in u16 targetWorldIndex, mut Physics
     }
 }
 
-void PreservePhysicsSubsystemsCallbacks(in PhysicsSubsystemsBundle src, mut PhysicsSubsystemsBundle dst){
+void PreservePhysicsSubsystemsCallbacks(const PhysicsSubsystemsBundle src, mut PhysicsSubsystemsBundle dst){
     const usize fluidKeep = Min(src.environment.fluids.size(), dst.environment.fluids.size());
     for(usize i = 0u; i < fluidKeep; ++i)
         dst.environment.fluids[i].copySurfaceCallbackFrom(src.environment.fluids[i]);
@@ -330,7 +330,7 @@ void PreservePhysicsSubsystemsCallbacks(in PhysicsSubsystemsBundle src, mut Phys
         dst.characters[i].copyCallbacksFrom(src.characters[i]);
 }
 
-b8 SerializePhysicsSubsystemsSnapshot(in PhysicsSubsystemsBundle bundle, mut Vector<u8> outBytes){
+b8 SerializePhysicsSubsystemsSnapshot(const PhysicsSubsystemsBundle bundle, mut Vector<u8> outBytes){
     outBytes.clear();
     outBytes.reserve(EstimatePhysicsSubsystemsSnapshotSize(bundle));
     SnapshotDirectByteWriter w(outBytes);
@@ -340,7 +340,7 @@ b8 SerializePhysicsSubsystemsSnapshot(in PhysicsSubsystemsBundle bundle, mut Vec
     return true;
 }
 
-b8 RestorePhysicsSubsystemsSnapshot(in Span<u8> bytes, in PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
+b8 RestorePhysicsSubsystemsSnapshot(const Span<u8> bytes, const PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
     SnapshotByteReader r;
     usize payloadEnd = 0u;
     if(!VerifySnapshotChecksumAndInitReader(bytes, 24u, r, payloadEnd))
@@ -356,7 +356,7 @@ b8 RestorePhysicsSubsystemsSnapshot(in Span<u8> bytes, in PhysicsWorld world, mu
     return true;
 }
 
-u64 ComputePhysicsSubsystemsStateHash(in PhysicsSubsystemsBundle bundle){
+u64 ComputePhysicsSubsystemsStateHash(const PhysicsSubsystemsBundle bundle){
     SnapshotFnv1a64Sink hashSink;
     if(!SerializePhysicsSubsystemsPayload(bundle, hashSink))
         return 0u;
@@ -364,9 +364,9 @@ u64 ComputePhysicsSubsystemsStateHash(in PhysicsSubsystemsBundle bundle){
 }
 
 b8 ReadFullPhysicsSnapshotBodyWithSpans(
-    in Span<u8> bytes,
-    in usize payloadEnd,
-    in SnapshotWorldProvenance prov,
+    const Span<u8> bytes,
+    const usize payloadEnd,
+    const SnapshotWorldProvenance prov,
     mut SnapshotByteReader ioR,
     mut PhysicsWorld outWorld,
     mut SnapshotWorldSectionSpans outSpans,
@@ -386,7 +386,7 @@ b8 ReadFullPhysicsSnapshotBodyWithSpans(
 }
 
 b8 ReadFullPhysicsSnapshotWithSpans(
-    in Span<u8> bytes,
+    const Span<u8> bytes,
     mut SnapshotByteReader outR,
     mut usize outPayloadEnd,
     mut u64 outPayloadHash,
@@ -400,7 +400,7 @@ b8 ReadFullPhysicsSnapshotWithSpans(
     return ReadFullPhysicsSnapshotBodyWithSpans(bytes, outPayloadEnd, outProv, outR, outWorld, outSpans, outBundle);
 }
 
-b8 SerializeFullPhysicsSnapshot(in PhysicsWorld world, in PhysicsSubsystemsBundle bundle, mut Vector<u8> outBytes){
+b8 SerializeFullPhysicsSnapshot(const PhysicsWorld world, const PhysicsSubsystemsBundle bundle, mut Vector<u8> outBytes){
     outBytes.clear();
     outBytes.reserve(EstimatePhysicsWorldSnapshotSize(world) + EstimatePhysicsSubsystemsSnapshotSize(bundle) + 144u);
     SnapshotDirectByteWriter w(outBytes);
@@ -416,7 +416,7 @@ b8 SerializeFullPhysicsSnapshot(in PhysicsWorld world, in PhysicsSubsystemsBundl
     return true;
 }
 
-b8 RestoreFullPhysicsSnapshot(in Span<u8> bytes, mut PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
+b8 RestoreFullPhysicsSnapshot(const Span<u8> bytes, mut PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
     if(world.m_inStep)
         return false;
     SnapshotByteReader r;
@@ -436,7 +436,7 @@ b8 RestoreFullPhysicsSnapshot(in Span<u8> bytes, mut PhysicsWorld world, mut Phy
     return true;
 }
 
-u64 ComputeFullPhysicsStateHash(in PhysicsWorld world, in PhysicsSubsystemsBundle bundle){
+u64 ComputeFullPhysicsStateHash(const PhysicsWorld world, const PhysicsSubsystemsBundle bundle){
     SnapshotFnv1a64Sink hashSink;
     hashSink.writeU32(s_FullSnapshotMagic);
     hashSink.writeU32(s_FullSnapshotVersion);

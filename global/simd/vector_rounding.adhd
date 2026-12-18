@@ -2,29 +2,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle VectorCeiling(in VectorSingle a0);
+extern VectorSingle VectorCeiling(const VectorSingle a0);
 
-extern VectorDouble VectorDoubleCeiling(in VectorDouble a0);
+extern VectorDouble VectorDoubleCeiling(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleFloor(in VectorDouble a0);
+extern VectorDouble VectorDoubleFloor(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleMod(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleMod(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleModAngles(in VectorDouble a0);
+extern VectorDouble VectorDoubleModAngles(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleRound(in VectorDouble a0);
+extern VectorDouble VectorDoubleRound(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleTruncate(in VectorDouble a0);
+extern VectorDouble VectorDoubleTruncate(const VectorDouble a0);
 
-extern VectorSingle VectorFloor(in VectorSingle a0);
+extern VectorSingle VectorFloor(const VectorSingle a0);
 
-extern VectorSingle VectorMod(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorMod(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorModAngles(in VectorSingle a0);
+extern VectorSingle VectorModAngles(const VectorSingle a0);
 
-extern VectorSingle VectorRound(in VectorSingle a0);
+extern VectorSingle VectorRound(const VectorSingle a0);
 
-extern VectorSingle VectorTruncate(in VectorSingle a0);
+extern VectorSingle VectorTruncate(const VectorSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

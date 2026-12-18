@@ -21,8 +21,8 @@ class OpaqueGbufferMaterialResources{
 
 
 Expected<OpaqueGbufferMaterialResources> GatherOpaqueGbufferMaterialResources(
-    in MaterialPassDrawItemPartitions drawItems,
-    in RendererMaterialSystem materialSystem,
+    const MaterialPassDrawItemPartitions drawItems,
+    const RendererMaterialSystem materialSystem,
     mut GpuTaskGraph graph
 ){
     OpaqueGbufferMaterialResources resources;

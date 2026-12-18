@@ -10,21 +10,21 @@
 
 const b8 s_FontAtlasCookIncludePreparedPixels = true;
 
-b8 HasPositiveFontAtlasGlyphBitmapDimensions(in u32 width, in u32 height){
+b8 HasPositiveFontAtlasGlyphBitmapDimensions(const u32 width, const u32 height){
     return width > 0u && height > 0u;
 }
 
-b8 IsMatchingFontAtlasSourceGlyphListCount(in u32 sourceGlyphCount, in u32 maxGlyphCount, in usize metadataGlyphCount){
+b8 IsMatchingFontAtlasSourceGlyphListCount(const u32 sourceGlyphCount, const u32 maxGlyphCount, const usize metadataGlyphCount){
     return sourceGlyphCount > 0u && sourceGlyphCount <= maxGlyphCount && metadataGlyphCount == cast<usize>(sourceGlyphCount);
 }
 
-Expected<u32> TryConvertFontAtlasMetadataInteger(in i64 rawValue, in u32 minimum, in u32 maximum){
+Expected<u32> TryConvertFontAtlasMetadataInteger(const i64 rawValue, const u32 minimum, const u32 maximum){
     if(rawValue < cast<i64>(minimum) || cast<u64>(rawValue) > cast<u64>(maximum))
         return MakeUnexpected(Failure());
     return cast<u32>(rawValue);
 }
 
-b8 ValidateFontAtlasPositiveGlyphBitmapDimensions(in Path path, in u32 width, in u32 height){
+b8 ValidateFontAtlasPositiveGlyphBitmapDimensions(const Path path, const u32 width, const u32 height){
     if(HasPositiveFontAtlasGlyphBitmapDimensions(width, height))
         return true;
 
@@ -32,7 +32,7 @@ b8 ValidateFontAtlasPositiveGlyphBitmapDimensions(in Path path, in u32 width, in
     return false;
 }
 
-b8 ValidateFontAtlasSourceGlyphListCount(in Path path, in u32 sourceGlyphCount, in u32 maxGlyphCount, in usize metadataGlyphCount){
+b8 ValidateFontAtlasSourceGlyphListCount(const Path path, const u32 sourceGlyphCount, const u32 maxGlyphCount, const usize metadataGlyphCount){
     if(IsMatchingFontAtlasSourceGlyphListCount(sourceGlyphCount, maxGlyphCount, metadataGlyphCount))
         return true;
 
@@ -41,13 +41,13 @@ b8 ValidateFontAtlasSourceGlyphListCount(in Path path, in u32 sourceGlyphCount, 
 }
 
 Expected<u32> ValidateFontAtlasMetadataU32Field(
-    in Path path,
-    in StringView diagnosticPrefix,
-    in StringView field,
-    in b8 hasInteger,
-    in i64 rawValue,
-    in u32 minimum,
-    in u32 maximum
+    const Path path,
+    const StringView diagnosticPrefix,
+    const StringView field,
+    const b8 hasInteger,
+    const i64 rawValue,
+    const u32 minimum,
+    const u32 maximum
 ){
     if(hasInteger){
         const Expected<u32> converted = TryConvertFontAtlasMetadataInteger(rawValue, minimum, maximum);
@@ -58,7 +58,7 @@ Expected<u32> ValidateFontAtlasMetadataU32Field(
     return MakeUnexpected(Failure());
 }
 
-b8 ValidateParsedFontAtlasRasterMode(in Path path, in b8 valid){
+b8 ValidateParsedFontAtlasRasterMode(const Path path, const b8 valid){
     if(valid)
         return true;
 
@@ -66,7 +66,7 @@ b8 ValidateParsedFontAtlasRasterMode(in Path path, in b8 valid){
     return false;
 }
 
-b8 ValidatePairedFontSourceMetrics(in Path path, in b8 valid){
+b8 ValidatePairedFontSourceMetrics(const Path path, const b8 valid){
     if(valid)
         return true;
 
@@ -89,16 +89,16 @@ void MoveSourceGroups(mut PreparedFontSource source, mut FontAtlasPayload payloa
 }
 
 Expected<u32> ReadFontAtlasMetadataU32(
-    in Path path,
-    in MetascriptValue map,
-    in StringView diagnosticPrefix,
-    in StringView field,
-    in u32 minimum,
-    in u32 maximum
+    const Path path,
+    const MetascriptValue map,
+    const StringView diagnosticPrefix,
+    const StringView field,
+    const u32 minimum,
+    const u32 maximum
 ){
     b8 hasInteger = false;
     i64 rawValue = 0;
-    map.visitField(field, lambda[mut hasInteger, mut rawValue](in MetascriptValue value) -> void{
+    map.visitField(field, lambda[mut hasInteger, mut rawValue](const MetascriptValue value) -> void{
         if(value.isInteger()){
             hasInteger = true;
             rawValue = value.asInteger();
@@ -107,7 +107,7 @@ Expected<u32> ReadFontAtlasMetadataU32(
     return ValidateFontAtlasMetadataU32Field(path, diagnosticPrefix, field, hasInteger, rawValue, minimum, maximum);
 }
 
-Expected<FontAtlasGlyph> ReadFontAtlasGlyphMetadata(in Path path, in MetascriptValue map, in u32 glyphId, in f32 unitsPerPixel){
+Expected<FontAtlasGlyph> ReadFontAtlasGlyphMetadata(const Path path, const MetascriptValue map, const u32 glyphId, const f32 unitsPerPixel){
     if(!CheckMetadataAssetMap(path, map, s_FontAtlasGlyphMetaDiagnosticPrefix))
         return MakeUnexpected(Failure());
 
@@ -116,7 +116,7 @@ Expected<FontAtlasGlyph> ReadFontAtlasGlyphMetadata(in Path path, in MetascriptV
         path,
         map,
         s_FontAtlasGlyphMetaDiagnosticPrefix,
-        lambda[in hasBitmap](in StringView field) -> b8{
+        lambda[const hasBitmap](const StringView field) -> b8{
             return IsAllowedFontAtlasGlyphField(field, hasBitmap);
         }
     ))
@@ -169,11 +169,11 @@ Expected<FontAtlasGlyph> ReadFontAtlasGlyphMetadata(in Path path, in MetascriptV
     return glyph;
 }
 
-Expected<Vector<FontAtlasGlyph>> ParseFontAtlasGlyphMetadata(in Path nwbFilePath, in MetascriptValue asset, in FontAtlasPayload payload){
+Expected<Vector<FontAtlasGlyph>> ParseFontAtlasGlyphMetadata(const Path nwbFilePath, const MetascriptValue asset, const FontAtlasPayload payload){
     const Expected<Span<MetascriptValue>> glyphsResult = ReadMetadataListField(nwbFilePath, asset, s_FontAtlasGlyphMetaDiagnosticPrefix, s_FontAtlasGlyphsField);
     if(!glyphsResult.has_value())
         return MakeUnexpected(Failure());
-    in Span<MetascriptValue> glyphs = glyphsResult.value();
+    const Span<MetascriptValue> glyphs = glyphsResult.value();
     if(!ValidateFontAtlasSourceGlyphListCount(nwbFilePath, payload.sourceGlyphCount, s_FontAtlasMaxGlyphCount, glyphs.size()))
         return MakeUnexpected(Failure());
 
@@ -189,7 +189,7 @@ Expected<Vector<FontAtlasGlyph>> ParseFontAtlasGlyphMetadata(in Path nwbFilePath
     return candidate;
 }
 
-b8 ReadFontAtlasSettings(in Path path, in MetascriptValue asset, mut FontAtlasPayload payload){
+b8 ReadFontAtlasSettings(const Path path, const MetascriptValue asset, mut FontAtlasPayload payload){
     const Expected<u32> bakePpem = ReadFontAtlasMetadataU32(path, asset, s_FontAtlasMetaDiagnosticPrefix, s_FontAtlasBakePpemField, s_FontAtlasMinBakePpem, s_FontAtlasMaxBakePpem);
     if(!bakePpem.has_value())
         return false;
@@ -221,13 +221,13 @@ b8 ReadFontAtlasSettings(in Path path, in MetascriptValue asset, mut FontAtlasPa
     return true;
 }
 
-b8 SerializeFontAtlasAsset(in FontAtlas atlas, mut Vector<u8> outBinary){
+b8 SerializeFontAtlasAsset(const FontAtlas atlas, mut Vector<u8> outBinary){
     if(!atlas.checkVirtualPath("FontAtlas::validatePayload"))
         return false;
     return SerializeFontAtlasPayloadInto(atlas.payload(), outBinary);
 }
 
-Expected<FontAtlas> BuildFontAtlasAssetFromPayload(in Name virtualPath, in FontAtlasPayload payload){
+Expected<FontAtlas> BuildFontAtlasAssetFromPayload(const Name virtualPath, const FontAtlasPayload payload){
     FontAtlas candidate(virtualPath);
     candidate.setPayload(payload);
     if(!candidate.validatePayload())
@@ -236,11 +236,11 @@ Expected<FontAtlas> BuildFontAtlasAssetFromPayload(in Name virtualPath, in FontA
 }
 
 b8 FinalizeFontAtlasPayloadFromPreparedSource(
-    in Path nwbFilePath,
-    in MetascriptValue asset,
-    in PreparedFontSource source,
-    in Font font,
-    in b8 verifyPixelDigests,
+    const Path nwbFilePath,
+    const MetascriptValue asset,
+    const PreparedFontSource source,
+    const Font font,
+    const b8 verifyPixelDigests,
     mut FontAtlasPayload inOutPayload
 ){
     inOutPayload.fontSha256 = source.fontSha256;
@@ -269,10 +269,10 @@ b8 FinalizeFontAtlasPayloadFromPreparedSource(
 }
 
 b8 PopulateFontAtlasPayloadFromPreparedSourceConsuming(
-    in Path nwbFilePath,
-    in MetascriptValue asset,
-    in Font font,
-    in b8 verifyPixelDigests,
+    const Path nwbFilePath,
+    const MetascriptValue asset,
+    const Font font,
+    const b8 verifyPixelDigests,
     mut PreparedFontSource source,
     mut FontAtlasPayload inOutPayload
 ){
@@ -284,10 +284,10 @@ b8 PopulateFontAtlasPayloadFromPreparedSourceConsuming(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(in Name virtualPath, in Path path, in MetascriptValue asset){
+Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(const Name virtualPath, const Path path, const MetascriptValue asset){
     if(virtualPath == s_NameNone || !CheckMetadataAssetMap(path, asset, s_FontAtlasMetaDiagnosticPrefix))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(path, asset, s_FontAtlasMetaDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(path, asset, s_FontAtlasMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedFontAtlasMetadataField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -317,7 +317,7 @@ Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(in Name virtualPath
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FontAtlas> BuildFontAtlasAsset(in FontAtlasCookEntry entry){
+Expected<FontAtlas> BuildFontAtlasAsset(const FontAtlasCookEntry entry){
     return BuildFontAtlasAssetFromPayload(entry.virtualPath, entry.payload);
 }
 

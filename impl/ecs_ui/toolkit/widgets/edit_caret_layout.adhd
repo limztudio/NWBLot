@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize FindEditClusterForByte(in Span<TextCluster> clusters, in usize beginIndex, in usize endIndex, in usize byte, in TextDirection direction){
+usize FindEditClusterForByte(const Span<TextCluster> clusters, const usize beginIndex, const usize endIndex, const usize byte, const TextDirection direction){
     usize first = beginIndex;
     usize count = endIndex - beginIndex;
     while(count > 0u){
@@ -30,7 +30,7 @@ usize FindEditClusterForByte(in Span<TextCluster> clusters, in usize beginIndex,
     return first;
 }
 
-u32 LineForEditCaretByte(in Span<TextLine> lines, in usize byte){
+u32 LineForEditCaretByte(const Span<TextLine> lines, const usize byte){
     usize first = 0u;
     usize count = lines.size();
     while(count > 0u){
@@ -48,14 +48,14 @@ u32 LineForEditCaretByte(in Span<TextLine> lines, in usize byte){
 }
 
 b8 ValidateEditCaretLayout(
-    in StringView text,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in usize glyphCount,
-    in Point measure,
-    in Rect ink,
-    in EditTextMode mode,
-    in TextDirection direction
+    const StringView text,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const usize glyphCount,
+    const Point measure,
+    const Rect ink,
+    const EditTextMode mode,
+    const TextDirection direction
 ){
     if(
         lines.empty() || lines.size() > s_TextMaxBytes + 1u || clusters.size() > s_TextMaxBytes
@@ -161,23 +161,23 @@ b8 ValidateEditCaretLayout(
     return nextCluster == clusters.size() && nextGlyph == glyphCount && measure.x == maximumAdvance && measure.y == previousBottom;
 }
 
-b8 IsValidEditCaretClusterGlyph(in u32 glyphByteBegin, in u32 glyphByteEnd, in Point glyphPosition, in TextCluster cluster){
+b8 IsValidEditCaretClusterGlyph(const u32 glyphByteBegin, const u32 glyphByteEnd, const Point glyphPosition, const TextCluster cluster){
     return glyphByteBegin == cluster.byteBegin && glyphByteEnd == cluster.byteEnd && IsFinite(VectorSingle(glyphPosition.x, glyphPosition.y, 0.0f, 0.0f));
 }
 
 b8 ValidateEditCaretAdoptionRequest(
-    in StringView layoutText,
-    in f32 layoutFontSize,
-    in Span<TextLine> lines,
-    in Span<TextCluster> clusters,
-    in usize glyphCount,
-    in Point measure,
-    in Rect ink,
-    in StringView expectedText,
-    in Span<EditCaretMapping> mapping,
-    in usize committedBytes,
-    in EditTextMode mode,
-    in TextDirection direction
+    const StringView layoutText,
+    const f32 layoutFontSize,
+    const Span<TextLine> lines,
+    const Span<TextCluster> clusters,
+    const usize glyphCount,
+    const Point measure,
+    const Rect ink,
+    const StringView expectedText,
+    const Span<EditCaretMapping> mapping,
+    const usize committedBytes,
+    const EditTextMode mode,
+    const TextDirection direction
 ){
     if(
         layoutText != expectedText || (mode != EditTextMode::SingleLine && mode != EditTextMode::Multiline)

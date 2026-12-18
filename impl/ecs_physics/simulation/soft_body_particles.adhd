@@ -9,14 +9,14 @@
 
 
 void EvaluateSoftBodyCcdCandidate(
-    in PhysicsWorld worldRef,
-    in SoftBodyCandShapeCache cand,
-    in usize ci,
-    in VectorSingle p0,
-    in VectorSingle ptDisp,
-    in VectorSingle rVec,
-    in f32 rad,
-    in f32 hStep,
+    const PhysicsWorld worldRef,
+    const SoftBodyCandShapeCache cand,
+    const usize ci,
+    const VectorSingle p0,
+    const VectorSingle ptDisp,
+    const VectorSingle rVec,
+    const f32 rad,
+    const f32 hStep,
     mut f32 bestFrac,
     mut ShapeCastHit bestHit,
     mut usize bestCandIdx
@@ -40,14 +40,14 @@ void EvaluateSoftBodyCcdCandidate(
 }
 
 void ResolveSplitVertexForRefPoint(
-    in VectorSingle refPos,
-    in u32 headIdx,
-    in Vector<SoftBodySplitVertexOp> ops,
+    const VectorSingle refPos,
+    const u32 headIdx,
+    const Vector<SoftBodySplitVertexOp> ops,
     mut u32 ioVertIdx
 ){
     u32 opIdx = headIdx;
     while(opIdx != s_NullIndex){
-        in SoftBodySplitVertexOp op = ops[opIdx];
+        const SoftBodySplitVertexOp op = ops[opIdx];
         if(Dot((refPos - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz) > 0.0f){
             ioVertIdx = op.newV;
             return;
@@ -57,17 +57,17 @@ void ResolveSplitVertexForRefPoint(
 }
 
 void ApplySoftBodyParticleCcdRange(
-    in PhysicsWorld worldRef,
-    in Vector<SoftBodyCandShapeCache> candCache,
-    in Vector<u32> candBvhOrder,
-    in Vector<FlatBvhNode> candBvhNodes,
-    in f32 candMaxBodySpeedSq,
-    in SurfaceMaterial softMaterial,
-    in f32 particleRadius,
-    in f32 hStep,
-    in f32 invDtCol,
-    in usize startIdx,
-    in usize endIdx,
+    const PhysicsWorld worldRef,
+    const Vector<SoftBodyCandShapeCache> candCache,
+    const Vector<u32> candBvhOrder,
+    const Vector<FlatBvhNode> candBvhNodes,
+    const f32 candMaxBodySpeedSq,
+    const SurfaceMaterial softMaterial,
+    const f32 particleRadius,
+    const f32 hStep,
+    const f32 invDtCol,
+    const usize startIdx,
+    const usize endIdx,
     mut Span<SoftBodyParticle> particles,
     mut Vector<SoftBodyColImpulse> outCcdImpulses
 ){
@@ -107,7 +107,7 @@ void ApplySoftBodyParticleCcdRange(
             bvhStack.push(0u);
             u32 nodeIdx = 0u;
             while(bvhStack.pop(nodeIdx)){
-                in FlatBvhNode node = candBvhNodes[nodeIdx];
+                const FlatBvhNode node = candBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(sweepMin, sweepMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -128,7 +128,7 @@ void ApplySoftBodyParticleCcdRange(
                 EvaluateSoftBodyCcdCandidate(worldRef, candCache[ci], ci, p0, ptDisp, rVec, rad, hStep, bestFrac, bestHit, bestCandIdx);
         }
         if(bestHit.hit && bestFrac < 1.0f && bestCandIdx < candCount){
-            in SoftBodyCandShapeCache cand = candCache[bestCandIdx];
+            const SoftBodyCandShapeCache cand = candCache[bestCandIdx];
             const VectorSingle hitN = SafeNormalizeVec3(VectorSingle(bestHit.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle bDisp = (VectorSingle(cand.bodyLinVel) + Cross(VectorSingle(cand.bodyAngVel), VectorSingle(bestHit.point) - VectorSingle(cand.bodyCenter))) * hStep;
             const VectorSingle hitSurfEnd = VectorSingle(bestHit.point) + bDisp;
@@ -177,17 +177,17 @@ void ApplySoftBodyParticleCcdRange(
 }
 
 void CollideSoftBodySurfaceTriangleItem(
-    in SoftBodyTriangle tri,
-    in PhysicsWorld worldRef,
-    in Vector<SoftBodyCandShapeCache> candCache,
-    in Vector<u32> candBvhOrder,
-    in Vector<FlatBvhNode> candBvhNodes,
-    in b8 useBvh,
-    in SurfaceMaterial softMaterial,
-    in VectorSingle rVec,
-    in f32 hStep,
-    in f32 invDtCol,
-    in VectorSingle identRot,
+    const SoftBodyTriangle tri,
+    const PhysicsWorld worldRef,
+    const Vector<SoftBodyCandShapeCache> candCache,
+    const Vector<u32> candBvhOrder,
+    const Vector<FlatBvhNode> candBvhNodes,
+    const b8 useBvh,
+    const SurfaceMaterial softMaterial,
+    const VectorSingle rVec,
+    const f32 hStep,
+    const f32 invDtCol,
+    const VectorSingle identRot,
     mut Span<SoftBodyParticle> particles,
     mut Vector<ShapeOverlapHit> ovHitsScratch,
     mut Vector<u32> ovCandIdxScratch,
@@ -231,14 +231,14 @@ void CollideSoftBodySurfaceTriangleItem(
         bvhStack.push(0u);
         u32 nodeIdx = 0u;
         while(bvhStack.pop(nodeIdx)){
-            in FlatBvhNode node = candBvhNodes[nodeIdx];
+            const FlatBvhNode node = candBvhNodes[nodeIdx];
             if(!AabbOverlapsValues(cMin, cMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                 continue;
             if(node.left == s_NullIndex){
                 const usize pEnd = cast<usize>(node.primStart + node.primCount);
                 for(usize oi = cast<usize>(node.primStart); oi < pEnd; ++oi){
                     const usize ci = cast<usize>(candBvhOrder[oi]);
-                    in SoftBodyCandShapeCache cand = candCache[ci];
+                    const SoftBodyCandShapeCache cand = candCache[ci];
                     if(AabbOverlapsValues(cMin, cMax, VectorSingle(cand.aabb.lowerBound), VectorSingle(cand.aabb.upperBound))){
                         const usize beforeHits = ovHitsScratch.size();
                         worldRef.overlapSingleShapeView(cand.shapeId, VectorSingle(cand.worldXf.position), VectorSingle(cand.worldXf.rotation), triView, cen, identRot, ovHitsScratch);
@@ -255,7 +255,7 @@ void CollideSoftBodySurfaceTriangleItem(
     }
     else{
         for(usize ci = 0u; ci < candCount; ++ci){
-            in SoftBodyCandShapeCache cand = candCache[ci];
+            const SoftBodyCandShapeCache cand = candCache[ci];
             if(AabbOverlapsValues(cMin, cMax, VectorSingle(cand.aabb.lowerBound), VectorSingle(cand.aabb.upperBound))){
                 const usize beforeHits = ovHitsScratch.size();
                 worldRef.overlapSingleShapeView(cand.shapeId, VectorSingle(cand.worldXf.position), VectorSingle(cand.worldXf.rotation), triView, cen, identRot, ovHitsScratch);
@@ -271,13 +271,13 @@ void CollideSoftBodySurfaceTriangleItem(
     const VectorSingle dispB = b - VectorSingle(particles[tri.p1].prevPosition);
     const VectorSingle dispC = c - VectorSingle(particles[tri.p2].prevPosition);
     for(usize hi = 0u; hi < ovHitsScratch.size(); ++hi){
-        in ShapeOverlapHit ov = ovHitsScratch[hi];
+        const ShapeOverlapHit ov = ovHitsScratch[hi];
         if(ov.penetrationDepth <= 1.0e-5f)
             continue;
         const usize ci = cast<usize>(ovCandIdxScratch[hi]);
         if(ci >= candCount)
             continue;
-        in SoftBodyCandShapeCache cand = candCache[ci];
+        const SoftBodyCandShapeCache cand = candCache[ci];
         const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         f32 u = 1.0f / 3.0f;
         f32 v = 1.0f / 3.0f;
@@ -352,9 +352,9 @@ void CollideSoftBodySurfaceTriangleItem(
 }
 
 b8 InvertSoftBodyMat3Cols(
-    in VectorSingle c0,
-    in VectorSingle c1,
-    in VectorSingle c2,
+    const VectorSingle c0,
+    const VectorSingle c1,
+    const VectorSingle c2,
     mut VectorSingle outInvCol0,
     mut VectorSingle outInvCol1,
     mut VectorSingle outInvCol2,
@@ -382,9 +382,9 @@ b8 InvertSoftBodyMat3Cols(
 
 void SetSoftBodyVolumeRestEdgeLengths(
     mut SoftBodyVolumeConstraint vc,
-    in VectorSingle d01,
-    in VectorSingle d02,
-    in VectorSingle d03
+    const VectorSingle d01,
+    const VectorSingle d02,
+    const VectorSingle d03
 ){
     const VectorSingle sq0123(
         LengthSq(d01.xyz),
@@ -406,9 +406,9 @@ void SetSoftBodyVolumeRestEdgeLengths(
 }
 
 void ComputeSoftBodyLameConstants(
-    in f32 youngsModulus,
-    in f32 poissonsRatio,
-    in f32 restVolume,
+    const f32 youngsModulus,
+    const f32 poissonsRatio,
+    const f32 restVolume,
     mut VectorSingle outParams
 ){
     const f32 nu = Clamp(poissonsRatio, 0.0f, 0.48f);
@@ -421,9 +421,9 @@ void ComputeSoftBodyLameConstants(
 }
 
 void SolveSoftBodyVolumeConstraint(
-    in f32 invDt2,
-    in VectorSingle precomputedLame,
-    in b8 hasPrecomputedLame,
+    const f32 invDt2,
+    const VectorSingle precomputedLame,
+    const b8 hasPrecomputedLame,
     mut SoftBodyVolumeConstraint vc,
     mut Span<SoftBodyParticle> particles
 ){
@@ -560,7 +560,7 @@ void SolveSoftBodyVolumeConstraint(
 }
 
 void SolveSoftBodyAnisotropicClothConstraint(
-    in f32 invDt2,
+    const f32 invDt2,
     mut SoftBodyAnisotropicClothConstraint ac,
     mut Span<SoftBodyParticle> particles
 ){
@@ -641,10 +641,10 @@ void SolveSoftBodyAnisotropicClothConstraint(
 }
 
 f32 ComputeSoftBodyDihedralAngle(
-    in VectorSingle x0,
-    in VectorSingle x1,
-    in VectorSingle x2,
-    in VectorSingle x3
+    const VectorSingle x0,
+    const VectorSingle x1,
+    const VectorSingle x2,
+    const VectorSingle x3
 ){
     const VectorSingle e = x1 - x0;
     const f32 eLenSq = LengthSq(VectorSingle(e, 0.0f).xyz);
@@ -658,14 +658,14 @@ f32 ComputeSoftBodyDihedralAngle(
     return ATan2(VectorSingle(sinVal), VectorSingle(cosVal)).x;
 }
 
-void ExtractPolarRotationQuat(in MatrixSingle aMat, mut VectorSingle inOutQ){
+void ExtractPolarRotationQuat(const MatrixSingle aMat, mut VectorSingle inOutQ){
     const VectorSingle col0(aMat[0u].x, aMat[1u].x, aMat[2u].x, 0.0f);
     const VectorSingle col1(aMat[0u].y, aMat[1u].y, aMat[2u].y, 0.0f);
     const VectorSingle col2(aMat[0u].z, aMat[1u].z, aMat[2u].z, 0.0f);
     NwbPhysicsExtractPolarRotationQuat(col0, col1, col2, 6u, 1.0e-12f, 1.0e-8f, inOutQ);
 }
 
-u32 FindFirstAvailableColorBit64(in u64 usedMask){
+u32 FindFirstAvailableColorBit64(const u64 usedMask){
     u64 avail = ~usedMask;
     if(avail == cast<u64>(0u))
         return s_NullIndex;
@@ -696,11 +696,11 @@ u32 FindFirstAvailableColorBit64(in u64 usedMask){
 }
 
 void SolveSoftBodyDistancePairItem(
-    in u32 p0,
-    in u32 p1,
-    in f32 restLength,
-    in f32 compliance,
-    in f32 invDt2,
+    const u32 p0,
+    const u32 p1,
+    const f32 restLength,
+    const f32 compliance,
+    const f32 invDt2,
     mut f32 ioLambda,
     mut Span<SoftBodyParticle> particles
 ){
@@ -723,7 +723,7 @@ void SolveSoftBodyDistancePairItem(
 }
 
 void SolveSoftBodyDihedralBendingItem(
-    in f32 invDt2,
+    const f32 invDt2,
     mut SoftBodyDihedralBendingConstraint dbc,
     mut Span<SoftBodyParticle> particles
 ){
@@ -755,8 +755,8 @@ void SolveSoftBodyDihedralBendingItem(
 }
 
 void ApplySoftBodyVolumePlasticityItem(
-    in Vector<SoftBodyParticle> particles,
-    in f32 h,
+    const Vector<SoftBodyParticle> particles,
+    const f32 h,
     mut SoftBodyVolumeConstraint vc,
     mut b8 outYielded,
     mut VectorSingle outNewLame
@@ -844,8 +844,8 @@ void ApplySoftBodyVolumePlasticityItem(
 }
 
 void SolveSoftBodyTetherItem(
-    in f32 invDt2,
-    in usize pCount,
+    const f32 invDt2,
+    const usize pCount,
     mut SoftBodyTetherConstraint tc,
     mut Span<SoftBodyParticle> particles
 ){
@@ -867,17 +867,17 @@ void SolveSoftBodyTetherItem(
 }
 
 void ApplySoftBodyForceFieldParticle(
-    in usize i,
-    in PhysicsWorld world,
-    in ForceField field,
-    in VectorSingle worldGravity,
-    in f32 timeSec,
-    in f32 invDt,
-    in f32 particleRadius,
-    in f32 aerodynamicDrag,
-    in VectorSingle hoistedDir,
-    in VectorSingle normDir,
-    in b8 trackLocalGravDedup,
+    const usize i,
+    const PhysicsWorld world,
+    const ForceField field,
+    const VectorSingle worldGravity,
+    const f32 timeSec,
+    const f32 invDt,
+    const f32 particleRadius,
+    const f32 aerodynamicDrag,
+    const VectorSingle hoistedDir,
+    const VectorSingle normDir,
+    const b8 trackLocalGravDedup,
     mut Span<SoftBodyParticle> partsMut,
     mut Span<u8> localGravApplied
 ){
@@ -953,18 +953,18 @@ void ApplySoftBodyForceFieldParticle(
 }
 
 void ApplySoftBodyFluidParticle(
-    in usize i,
-    in FluidVolume fluid,
-    in VectorSingle worldGravity,
-    in VectorSingle surfN,
-    in VectorSingle waveT1,
-    in VectorSingle waveT2,
-    in f32 timeSec,
-    in f32 invDt,
-    in f32 pRad,
-    in f32 pVol,
-    in b8 needNormal,
-    in b8 trustCache,
+    const usize i,
+    const FluidVolume fluid,
+    const VectorSingle worldGravity,
+    const VectorSingle surfN,
+    const VectorSingle waveT1,
+    const VectorSingle waveT2,
+    const f32 timeSec,
+    const f32 invDt,
+    const f32 pRad,
+    const f32 pVol,
+    const b8 needNormal,
+    const b8 trustCache,
     mut Span<SoftBodyParticle> partsMut,
     mut f32 subWTotal,
     mut VectorSingle subPosSum,
@@ -1025,9 +1025,9 @@ void ApplySoftBodyFluidParticle(
 }
 
 void SolveSoftBodyGoalItem(
-    in f32 h,
-    in usize pCount,
-    in SoftBodyGoalConstraint g,
+    const f32 h,
+    const usize pCount,
+    const SoftBodyGoalConstraint g,
     mut Span<SoftBodyParticle> particles
 ){
     if(g.particleIndex >= pCount)
@@ -1044,8 +1044,8 @@ void SolveSoftBodyGoalItem(
 }
 
 void SolveSoftBodyBackstopItem(
-    in usize pCount,
-    in SoftBodyBackstopConstraint bs,
+    const usize pCount,
+    const SoftBodyBackstopConstraint bs,
     mut Span<SoftBodyParticle> particles
 ){
     if(bs.particleIndex >= pCount)

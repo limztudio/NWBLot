@@ -10,7 +10,7 @@
 
 class CausticEmissionTargetBuilder{
     public void resolveLocalBounds(
-        in b8 isRuntime,
+        const b8 isRuntime,
         mut VectorSingle inOutLocalMin,
         mut VectorSingle inOutLocalMax
     )const{
@@ -23,8 +23,8 @@ class CausticEmissionTargetBuilder{
     }
 
     public CausticEmissionTarget makeTarget(
-        in VectorSingle worldMin,
-        in VectorSingle worldMax,
+        const VectorSingle worldMin,
+        const VectorSingle worldMax,
         mut VectorSingle inOutCombinedMin,
         mut VectorSingle inOutCombinedMax
     )const{
@@ -37,8 +37,8 @@ class CausticEmissionTargetBuilder{
     }
 
     public void recordUnsupportedVolume(
-        in u32 entityId,
-        in OpticalBoundaryMode boundaryMode,
+        const u32 entityId,
+        const OpticalBoundaryMode boundaryMode,
         mut u32 inOutFirstEntity,
         mut u32 inOutCount,
         mut u64 inOutHash
@@ -53,12 +53,12 @@ class CausticEmissionTargetBuilder{
     }
 
     public Expected<usize> validateUpload(
-        in u32 targetCount,
-        in usize preparedByteSize,
-        in b8 hasBuffer,
-        in u32 capacity,
-        in b8 heapHandleValid,
-        in b8 isStorageBufferClass
+        const u32 targetCount,
+        const usize preparedByteSize,
+        const b8 hasBuffer,
+        const u32 capacity,
+        const b8 heapHandleValid,
+        const b8 isStorageBufferClass
     )const{
         const usize targetByteCount = cast<usize>(targetCount) * s_CausticEmissionTargetGpuBytes;
         if(
@@ -75,7 +75,7 @@ class CausticEmissionTargetBuilder{
     }
 
     public void captureBytes(
-        in Span<CausticEmissionTarget> targets,
+        const Span<CausticEmissionTarget> targets,
         mut Vector<u8> outPreparedBytes,
         mut u32 outRefractiveInstanceCount
     )const{

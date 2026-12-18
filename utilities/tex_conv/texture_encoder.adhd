@@ -53,7 +53,7 @@ class TextureMipPlanes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 GenerateNextMip(in TextureMipPlanes source, in TexturePayloadDimension dimension, mut TextureMipPlanes target){
+b8 GenerateNextMip(const TextureMipPlanes source, const TexturePayloadDimension dimension, mut TextureMipPlanes target){
     if(source.planes.empty())
         return false;
     const u32 width = NextMipExtent(source.planes.front().width());
@@ -91,10 +91,10 @@ b8 GenerateNextMip(in TextureMipPlanes source, in TexturePayloadDimension dimens
     return true;
 }
 
-Expected<TexConvAlphaTransport> DeriveAlphaTransport(in Vector<TextureMipPlanes> mips, in TexturePayloadFormat format){
+Expected<TexConvAlphaTransport> DeriveAlphaTransport(const Vector<TextureMipPlanes> mips, const TexturePayloadFormat format){
     TexConvAlphaAccumulator accumulator(s_OpaqueAlphaUnorm8);
-    for(in TextureMipPlanes mip : mips){
-        for(in BasisFloatImage plane : mip.planes){
+    for(const TextureMipPlanes mip : mips){
+        for(const BasisFloatImage plane : mip.planes){
             for(u32 y = 0u; y < plane.height(); ++y){
                 for(u32 x = 0u; x < plane.width(); ++x){
                     const auto alpha = TryQuantizeTexConvMipAlpha(plane.pixel(x, y));
@@ -113,7 +113,7 @@ Expected<TexConvAlphaTransport> DeriveAlphaTransport(in Vector<TextureMipPlanes>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendEncodedMip(in BasisMipEncoder encoder, in TextureMipLevelLayout mip, mut Vector<u8> bytes){
+b8 AppendEncodedMip(const BasisMipEncoder encoder, const TextureMipLevelLayout mip, mut Vector<u8> bytes){
     if(!encoder.matchesFormat() || encoder.sliceCount() != mip.sliceCount || encoder.sliceCount() != encoder.imageCount())
         return false;
     Vector<usize> slices;
@@ -128,7 +128,7 @@ b8 AppendEncodedMip(in BasisMipEncoder encoder, in TextureMipLevelLayout mip, mu
         slices[desc.sourceIndex] = index;
     }
     assert(mip.sizeBytes <= usize.max && bytes.size() <= usize.max - cast<usize>(mip.sizeBytes));
-    for(in usize index : slices){
+    for(const usize index : slices){
         assert(index != s_InvalidSlice);
         const Span<u8> blocks = encoder.sliceBytes(cast<u32>(index));
         bytes.insert(bytes.end(), blocks.begin(), blocks.end());
@@ -137,17 +137,17 @@ b8 AppendEncodedMip(in BasisMipEncoder encoder, in TextureMipLevelLayout mip, mu
 }
 
 b8 EncodeMip(
-    in TextureMipPlanes mip,
-    in TexturePayloadDimension dimension,
-    in TexturePayloadFormat format,
-    in b8 alphaOnly,
-    in TextureMipLevelLayout layout,
+    const TextureMipPlanes mip,
+    const TexturePayloadDimension dimension,
+    const TexturePayloadFormat format,
+    const b8 alphaOnly,
+    const TextureMipLevelLayout layout,
     mut Vector<u8> bytes
 ){
     const b8 hdr = ResolveTexConvMipHdrMode(alphaOnly, IsHdrTexturePayloadFormat(format));
     BasisMipEncoder encoder(s_EncoderWorkerCount, hdr, dimension);
     for(u32 index = 0u; index < mip.planes.size(); ++index){
-        in BasisFloatImage plane = mip.planes[index];
+        const BasisFloatImage plane = mip.planes[index];
         encoder.addPlane(layout.width, layout.height);
         for(u32 y = 0u; y < layout.height; ++y){
             for(u32 x = 0u; x < layout.width; ++x){

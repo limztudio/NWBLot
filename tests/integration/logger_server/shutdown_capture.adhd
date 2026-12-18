@@ -24,7 +24,7 @@ class ShutdownCaptureServer : NoCopy{
     private TestAtomic<b8> m_releaseFirstRequest = TestAtomic<b8>(false);
     private TestHttpServer m_server;
 
-    public ShutdownCaptureServer(in u32 firstStatus, in b8 repeatStatus, in b8 holdFirstRequest){
+    public ShutdownCaptureServer(const u32 firstStatus, const b8 repeatStatus, const b8 holdFirstRequest){
         this.m_firstStatus = firstStatus;
         this.m_repeatStatus = repeatStatus;
         this.m_holdFirstRequest = holdFirstRequest;
@@ -43,7 +43,7 @@ class ShutdownCaptureServer : NoCopy{
     public u32 requestCount()const{ return this.m_requestCount.load(MemoryOrder::acquire); }
     public b8 processingFirstRequest()const{ return this.m_delayedFirstRequest.load(MemoryOrder::acquire); }
     public void releaseFirstRequest(){ this.m_releaseFirstRequest.store(true, MemoryOrder::release); }
-    public b8 requestWasTelemetry(in u32 index)const{ return this.m_telemetryRequests[index]; }
+    public b8 requestWasTelemetry(const u32 index)const{ return this.m_telemetryRequests[index]; }
     public usize firstPayloadSize()const{
         if(this.m_payloadOverflow)
             return 0u;

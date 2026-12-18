@@ -9,10 +9,10 @@
 
 
 b8 PhysicsGpuDispatcherState::importPhysicsBufferForGraph(
-    in BufferHandle buffer,
-    in StringView label,
-    in ResourceStates initialAndFinalState,
-    in Optional<GpuExternalCompletionId> initialAvailability,
+    const BufferHandle buffer,
+    const StringView label,
+    const ResourceStates initialAndFinalState,
+    const Optional<GpuExternalCompletionId> initialAvailability,
     mut GpuTaskGraph graph,
     mut GpuGraphResourceId outRes
 )const{
@@ -29,7 +29,7 @@ b8 PhysicsGpuDispatcherState::importPhysicsBufferForGraph(
             }
         }
     }
-    in BufferDesc bDesc = buffer.deref().getCreationDescription();
+    const BufferDesc bDesc = buffer.deref().getCreationDescription();
     if(bDesc.debugName == s_NameNone)
         return false;
     GpuGraphResourceDesc resDesc;
@@ -76,10 +76,10 @@ u32 PhysicsGpuDispatcherState::countQueuedAsyncBodyOutReadbacks()const{
     return count;
 }
 
-u32 PhysicsGpuDispatcherState::countQueuedSoftStatsReadbacks(in u64 softBodyInstanceId)const{
+u32 PhysicsGpuDispatcherState::countQueuedSoftStatsReadbacks(const u64 softBodyInstanceId)const{
     u32 count = 0u;
     for(usize i = 0u; i < this.m_pendingDeferredOps.size(); ++i){
-        in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
+        const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
         if(op.readbackSoftStats && op.softBodyInstanceId == softBodyInstanceId)
             ++count;
         if(op.readbackSoftStatsB && op.softBodyInstanceIdB == softBodyInstanceId)
@@ -89,10 +89,10 @@ u32 PhysicsGpuDispatcherState::countQueuedSoftStatsReadbacks(in u64 softBodyInst
 }
 
 b8 PhysicsGpuDispatcherState::appendDeferredUploadRaw(
-    in BufferHandle dst,
-    in Span<u8> bytes,
-    in u64 dstOffsetBytes,
-    in ResourceStates finalState
+    const BufferHandle dst,
+    const Span<u8> bytes,
+    const u64 dstOffsetBytes,
+    const ResourceStates finalState
 ){
     if(!dst.valid())
         return false;
@@ -118,8 +118,8 @@ b8 PhysicsGpuDispatcherState::appendDeferredUploadRaw(
 }
 
 void PhysicsGpuDispatcherState::appendDeferredClear(
-    in BufferHandle dst,
-    in u32 clearValue
+    const BufferHandle dst,
+    const u32 clearValue
 ){
     if(!dst.valid())
         return;
@@ -130,10 +130,10 @@ void PhysicsGpuDispatcherState::appendDeferredClear(
 }
 
 void PhysicsGpuDispatcherState::appendDeferredUse(
-    in BufferHandle buf,
-    in ResourceStates initialAndFinalState,
-    in ResourceStates requiredState,
-    in GpuTaskResourceAccess access
+    const BufferHandle buf,
+    const ResourceStates initialAndFinalState,
+    const ResourceStates requiredState,
+    const GpuTaskResourceAccess access
 ){
     if(!buf.valid())
         return;
@@ -146,12 +146,12 @@ void PhysicsGpuDispatcherState::appendDeferredUse(
 }
 
 b8 PhysicsGpuDispatcherState::appendDeferredStaticGeomTailUploads(
-    in u32 hullUpOff,
-    in u32 nodeUpOff,
-    in u32 triUpOff,
-    in b8 uploadHulls,
-    in b8 uploadNodes,
-    in b8 uploadTris
+    const u32 hullUpOff,
+    const u32 nodeUpOff,
+    const u32 triUpOff,
+    const b8 uploadHulls,
+    const b8 uploadNodes,
+    const b8 uploadTris
 ){
     if(uploadHulls){
         const Span<u8> geomSpan(this.m_cachedGeomArenaBytes.data() + cast<usize>(hullUpOff), this.m_cachedGeomArenaBytes.size() - cast<usize>(hullUpOff));
@@ -171,10 +171,10 @@ b8 PhysicsGpuDispatcherState::appendDeferredStaticGeomTailUploads(
     return true;
 }
 
-b8 PhysicsGpuDispatcherState::executeDeferredComputeOp(in usize opIndex, mut GpuKernelCommandContext ctx)const{
+b8 PhysicsGpuDispatcherState::executeDeferredComputeOp(const usize opIndex, mut GpuKernelCommandContext ctx)const{
     if(opIndex >= this.m_pendingDeferredOps.size())
         return false;
-    in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[opIndex];
+    const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[opIndex];
     if(op.kind == PhysicsDeferredOpKind::ResidentFreeStep)
         return RecordGpuResidentFreeStepCompute(ctx, op.freeStepParams);
     if(op.kind == PhysicsDeferredOpKind::ResidentFullStep)
@@ -192,11 +192,11 @@ b8 PhysicsGpuDispatcherState::executeDeferredComputeOp(in usize opIndex, mut Gpu
     return false;
 }
 
-void PhysicsGpuDispatcherState::onDeferredFrameBatchAccepted(in QueueSubmissionToken token){
+void PhysicsGpuDispatcherState::onDeferredFrameBatchAccepted(const QueueSubmissionToken token){
     this.recordComputeToken(token);
     this.bindRetiredPendingDeferredBatchToken(token);
     for(usize i = 0u; i < this.m_pendingDeferredOps.size(); ++i){
-        in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
+        const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
         if(op.hasSoftBodyWrite){
             const auto sbIt = this.m_softBodyInstances.find(op.softBodyInstanceId);
             if(sbIt != this.m_softBodyInstances.end()){
@@ -218,7 +218,7 @@ void PhysicsGpuDispatcherState::onDeferredFrameBatchAccepted(in QueueSubmissionT
 }
 
 b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
-    in b8 isStandaloneFlush,
+    const b8 isStandaloneFlush,
     mut GpuTaskGraph graph,
     mut GpuTaskId outTerminalTask
 ){
@@ -246,7 +246,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
 
     Vector<QueueSubmissionToken> extraWaits;
     for(usize oi = 0u; oi < this.m_pendingDeferredOps.size(); ++oi){
-        in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[oi];
+        const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[oi];
         if(op.kind == PhysicsDeferredOpKind::SoftBodyStep || op.kind == PhysicsDeferredOpKind::SoftBodyPairwiseCollide){
             const auto sbIt = this.m_softBodyInstances.find(op.softBodyInstanceId);
             if(sbIt != this.m_softBodyInstances.end()){
@@ -278,7 +278,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
 
     b8 failed = false;
     for(usize opIdx = 0u; opIdx < this.m_pendingDeferredOps.size(); ++opIdx){
-        in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[opIdx];
+        const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[opIdx];
         const Expected<Name> opPrefixRes = BuildPhysicsIndexedSuffixName(batchPrefix, ".op_", cast<u64>(opIdx));
         if(!opPrefixRes.has_value()){
             failed = true;
@@ -292,7 +292,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 failed = true;
                 break;
             }
-            in PhysicsDeferredBufferUpload up = this.m_deferredUploads[uIdx];
+            const PhysicsDeferredBufferUpload up = this.m_deferredUploads[uIdx];
             if(up.byteSize == 0u)
                 continue;
             GpuGraphResourceId dstRes;
@@ -347,7 +347,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 failed = true;
                 break;
             }
-            in PhysicsDeferredBufferClear cl = this.m_deferredClears[cIdx];
+            const PhysicsDeferredBufferClear cl = this.m_deferredClears[cIdx];
             GpuGraphResourceId clrRes;
             if(!this.importPhysicsBufferForGraph(cl.destination, "Physics clear dst", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, clrRes)){
                 failed = true;
@@ -394,7 +394,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                     failed = true;
                     break;
                 }
-                in PhysicsDeferredBufferUse bu = this.m_deferredComputeUses[rIdx];
+                const PhysicsDeferredBufferUse bu = this.m_deferredComputeUses[rIdx];
                 if(!this.addPhysicsBufferUse(bu.buffer, "Physics compute buf", bu.initialAndFinalState, bu.requiredState, bu.access, graph, collector)){
                     failed = true;
                     break;
@@ -427,12 +427,12 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuGraphComputePass computePass(compDesc, graph, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
             if(isStandaloneFlush && (op.hasSoftBodyWrite || op.kind == PhysicsDeferredOpKind::ResidentFreeStep || op.kind == PhysicsDeferredOpKind::ResidentFullStep)){
-                computePass.setAccepted(lambda[mut this](in QueueSubmissionToken token) -> void{
+                computePass.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{
                     this.m_uncommittedSimulationStep = token;
                 });
             }
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
-                lambda[in this, in opIdx](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+                lambda[const this, const opIdx](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{
                     return this.executeDeferredComputeOp(opIdx, ctx);
                 });
             if(!compTaskRes.has_value()){
@@ -460,17 +460,17 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks counterHooks;
-            counterHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken token) -> void{
+            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
                 this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, token);
             });
-            counterHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                 this.m_resEventReadbackRing.discardSlot(slotIdx);
             });
             GpuTaskLifecycleHooks eventHooks;
-            eventHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken token) -> void{
+            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
                 this.m_resEventReadbackRing.acceptEventSlot(slotIdx, token);
             });
-            eventHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                 this.m_resEventReadbackRing.discardSlot(slotIdx);
             });
             GpuTaskId rbLastTask;
@@ -514,17 +514,17 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks counterHooks;
-            counterHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken token) -> void{
+            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
                 this.m_envSplashReadbackRing.acceptCounterSlot(slotIdx, token);
             });
-            counterHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                 this.m_envSplashReadbackRing.discardSlot(slotIdx);
             });
             GpuTaskLifecycleHooks eventHooks;
-            eventHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken token) -> void{
+            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
                 this.m_envSplashReadbackRing.acceptEventSlot(slotIdx, token);
             });
-            eventHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                 this.m_envSplashReadbackRing.discardSlot(slotIdx);
             });
             GpuTaskId rbLastTask;
@@ -572,7 +572,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             if(chainDep.valid())
                 rbTaskDesc.setDependency(chainDep);
             GpuTaskLifecycleHooks boHooks;
-            boHooks.setAccepted(lambda[mut this](in QueueSubmissionToken token) -> void{
+            boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{
                 this.m_bodyOutReadback.attachToken(token);
                 this.m_resBodyOutCopyPending = true;
             });
@@ -613,10 +613,10 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks asyncBoHooks;
-            asyncBoHooks.setAccepted(lambda[mut this, in slotIdx](in QueueSubmissionToken token) -> void{
+            asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
                 this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, token);
             });
-            asyncBoHooks.setDiscarded(lambda[mut this, in slotIdx]() -> void{
+            asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
                 this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx);
             });
             GpuTaskId asyncBoTask;
@@ -662,12 +662,12 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             const u32 slotIdx = slotOpt.value();
             const u64 stepStamp = op.softBodyStepStamp;
             GpuTaskLifecycleHooks statsHooks;
-            statsHooks.setAccepted(lambda[mut this, in sbId, in slotIdx, in stepStamp](in QueueSubmissionToken token) -> void{
+            statsHooks.setAccepted(lambda[mut this, const sbId, const slotIdx, const stepStamp](const QueueSubmissionToken token) -> void{
                 const auto cbIt = this.m_softBodyInstances.find(sbId);
                 if(cbIt != this.m_softBodyInstances.end())
                     cbIt.value().statsRing.acceptSlot(slotIdx, token, stepStamp);
             });
-            statsHooks.setDiscarded(lambda[mut this, in sbId, in slotIdx]() -> void{
+            statsHooks.setDiscarded(lambda[mut this, const sbId, const slotIdx]() -> void{
                 const auto cbIt = this.m_softBodyInstances.find(sbId);
                 if(cbIt != this.m_softBodyInstances.end())
                     cbIt.value().statsRing.discardSlot(slotIdx);
@@ -714,12 +714,12 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             const u32 slotIdxB = slotOptB.value();
             const u64 stepStampB = op.softBodyStepStampB;
             GpuTaskLifecycleHooks statsHooksB;
-            statsHooksB.setAccepted(lambda[mut this, in sbIdB, in slotIdxB, in stepStampB](in QueueSubmissionToken token) -> void{
+            statsHooksB.setAccepted(lambda[mut this, const sbIdB, const slotIdxB, const stepStampB](const QueueSubmissionToken token) -> void{
                 const auto cbItB = this.m_softBodyInstances.find(sbIdB);
                 if(cbItB != this.m_softBodyInstances.end())
                     cbItB.value().statsRing.acceptSlot(slotIdxB, token, stepStampB);
             });
-            statsHooksB.setDiscarded(lambda[mut this, in sbIdB, in slotIdxB]() -> void{
+            statsHooksB.setDiscarded(lambda[mut this, const sbIdB, const slotIdxB]() -> void{
                 const auto cbItB = this.m_softBodyInstances.find(sbIdB);
                 if(cbItB != this.m_softBodyInstances.end())
                     cbItB.value().statsRing.discardSlot(slotIdxB);
@@ -766,7 +766,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 appliedExtWaits = true;
             }
             GpuTaskLifecycleHooks commitHooks;
-            commitHooks.setAccepted(lambda[mut this](in QueueSubmissionToken token) -> void{
+            commitHooks.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{
                 this.onDeferredFrameBatchAccepted(token);
             });
             const Expected<GpuTaskId> commitRes = graph.addBarrierTask(commitDesc, GpuTaskCommandRequirements(), commitHooks);
@@ -842,7 +842,7 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
         if(this.m_uncommittedSimulationStep.valid())
             this.recordComputeToken(this.m_uncommittedSimulationStep);
         for(usize i = 0u; i < this.m_pendingDeferredOps.size(); ++i){
-            in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
+            const PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
             if(op.hasSoftBodyWrite){
                 const auto sbIt = this.m_softBodyInstances.find(op.softBodyInstanceId);
                 if(sbIt != this.m_softBodyInstances.end())
@@ -863,14 +863,14 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
 }
 
 b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
-    in BufferHandle dst,
-    in Span<u8> bytes,
-    in u64 dstOffsetBytes,
-    in ResourceStates finalState,
-    in Name identityPrefix,
-    in u64 taskOrdinal,
-    in StringView markerLabel,
-    in Span<GpuExternalCompletionId> extWaits,
+    const BufferHandle dst,
+    const Span<u8> bytes,
+    const u64 dstOffsetBytes,
+    const ResourceStates finalState,
+    const Name identityPrefix,
+    const u64 taskOrdinal,
+    const StringView markerLabel,
+    const Span<GpuExternalCompletionId> extWaits,
     mut GpuTaskGraph graph,
     mut b8 inOutAppliedExtWaits,
     mut GpuTaskId inOutChainDep
@@ -929,12 +929,12 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
 }
 
 b8 PhysicsGpuDispatcherState::appendStandaloneGraphClear(
-    in BufferHandle dst,
-    in u32 clearValue,
-    in Name identityPrefix,
-    in u64 taskOrdinal,
-    in StringView markerLabel,
-    in Span<GpuExternalCompletionId> extWaits,
+    const BufferHandle dst,
+    const u32 clearValue,
+    const Name identityPrefix,
+    const u64 taskOrdinal,
+    const StringView markerLabel,
+    const Span<GpuExternalCompletionId> extWaits,
     mut GpuTaskGraph graph,
     mut b8 inOutAppliedExtWaits,
     mut GpuTaskId inOutChainDep

@@ -621,7 +621,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     info.name = p.name;
                     info.type = p.type;
                     info.mode = p.mode;
-                    info.isConst = (p.mode == ParamPassingMode::In);
+                    info.isConst = (p.mode == ParamPassingMode::Const);
                     info.isParam = true;
                     info.retainsBorrow = p.retainsBorrow;
                     gScope.push_back(info);
@@ -1238,7 +1238,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                             ScopedVarInfo loopVar;
                             loopVar.name = stmt->name;
                             loopVar.mode = stmt->rangeMode;
-                            loopVar.isConst = (stmt->rangeMode == ParamPassingMode::In || stmt->isConst);
+                            loopVar.isConst = (stmt->rangeMode == ParamPassingMode::Const || stmt->isConst);
                             const TypeRef* rangeTypeRef = stmt->expr ? m_checker.inferExprTypeRef(nullptr, &fn, *stmt->expr, gScope) : nullptr;
                             const TypeRef* elemTypeRef = nullptr;
                             if(stmt->varType && !stmt->varType->isAuto){
@@ -1571,7 +1571,7 @@ void ExceptionSpecAnalyzer::recordMethodPass(const ClassDecl* ownerClass, const 
         info.name = p.name;
         info.type = p.type;
         info.mode = p.mode;
-        info.isConst = (p.mode == ParamPassingMode::In);
+        info.isConst = (p.mode == ParamPassingMode::Const);
         info.isParam = true;
         info.retainsBorrow = p.retainsBorrow;
         scope.push_back(info);
@@ -1795,7 +1795,7 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
         loopVar.mode = stmt.rangeMode;
-        loopVar.isConst = (stmt.rangeMode == ParamPassingMode::In || stmt.isConst);
+        loopVar.isConst = (stmt.rangeMode == ParamPassingMode::Const || stmt.isConst);
         const TypeRef* rangeTypeRef = stmt.expr ? m_checker.inferExprTypeRef(ownerClass, method, *stmt.expr, scope) : nullptr;
         const TypeRef* elemTypeRef = nullptr;
         if(stmt.varType && !stmt.varType->isAuto){
@@ -2007,14 +2007,14 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
             if(KeywordSemantics::IsThisKeyword(cap.name)){
                 ScopedVarInfo thisCap;
                 thisCap.name = KeywordSemantics::s_This;
-                thisCap.isConst = (cap.mode == ParamPassingMode::In) || (method && method->isConst);
+                thisCap.isConst = (cap.mode == ParamPassingMode::Const) || (method && method->isConst);
                 lambdaScope.push_back(thisCap);
                 continue;
             }
             if(const ScopedVarInfo* outer = TypeChecker::FindScopedVar(scope, cap.name)){
                 ScopedVarInfo capInfo = *outer;
                 capInfo.mode = cap.mode;
-                capInfo.isConst = (cap.mode == ParamPassingMode::In);
+                capInfo.isConst = (cap.mode == ParamPassingMode::Const);
                 if(cap.mode != ParamPassingMode::Mut && capInfo.type && m_symbols.resolveRefMode(capInfo.type) == ParamPassingMode::None){
                     const TypeRef* unwrappedCap = m_symbols.unwrapTypeAlias(capInfo.type);
                     if(unwrappedCap && m_layoutAnalyzer.requiresMotherArena(*unwrappedCap))
@@ -2028,7 +2028,7 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
             pInfo.name = p.name;
             pInfo.type = p.type;
             pInfo.mode = p.mode;
-            pInfo.isConst = (p.mode == ParamPassingMode::In);
+            pInfo.isConst = (p.mode == ParamPassingMode::Const);
             pInfo.isParam = true;
             pInfo.retainsBorrow = p.retainsBorrow;
             lambdaScope.push_back(pInfo);

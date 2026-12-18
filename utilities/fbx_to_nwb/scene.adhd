@@ -8,23 +8,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeMeshSelectionInitialCapacity(in usize instanceCount){
+usize ComputeMeshSelectionInitialCapacity(const usize instanceCount){
     if(instanceCount > 1u)
         return instanceCount;
     return 1u;
 }
 
-b8 ShouldCollectMeshNode(in b8 hasNode, in b8 hasMesh, in b8 includeHidden, in b8 visible){
+b8 ShouldCollectMeshNode(const b8 hasNode, const b8 hasMesh, const b8 includeHidden, const b8 visible){
     return hasNode && hasMesh && (includeHidden || visible);
 }
 
 void AppendFbxMeshInstanceLine(
-    in usize index,
-    in b8 hasNode,
-    in StringView rawNodeName,
-    in StringView rawMeshName,
-    in usize numTriangles,
-    in b8 visible,
+    const usize index,
+    const b8 hasNode,
+    const StringView rawNodeName,
+    const StringView rawMeshName,
+    const usize numTriangles,
+    const b8 visible,
     mut String outReport
 ){
     const StringView nodeName = ResolveFbxNodeDisplayName(hasNode, rawNodeName);
@@ -43,7 +43,7 @@ void AppendFbxMeshInstanceLine(
 }
 
 
-Expected<UfbxDocument> LoadScene(in ImportOptions options){
+Expected<UfbxDocument> LoadScene(const ImportOptions options){
     UfbxDocument outScene;
     UfbxLoadOptions loadOptions;
     loadOptions.load_external_files = true;
@@ -75,7 +75,7 @@ Expected<UfbxDocument> LoadScene(in ImportOptions options){
     return outScene;
 }
 
-Vector<MeshInstance> CollectMeshInstances(in UfbxDocument scene, in b8 includeHidden){
+Vector<MeshInstance> CollectMeshInstances(const UfbxDocument scene, const b8 includeHidden){
     Vector<MeshInstance> instances;
     instances.reserve(scene.nodeCount());
     for(usize i = 0u; i < scene.nodeCount(); ++i){
@@ -92,7 +92,7 @@ Vector<MeshInstance> CollectMeshInstances(in UfbxDocument scene, in b8 includeHi
     return instances;
 }
 
-void PrintMeshInstances(in Span<MeshInstance> instances){
+void PrintMeshInstances(const Span<MeshInstance> instances){
     if(instances.empty()){
         [essential] info("No mesh instances found.\n");
         return;
@@ -101,7 +101,7 @@ void PrintMeshInstances(in Span<MeshInstance> instances){
     String report;
     report.reserve(32u + instances.size() * 64u);
     report.append("Mesh instances:\n");
-    for(in MeshInstance instance : instances){
+    for(const MeshInstance instance : instances){
         AppendFbxMeshInstanceLine(
             instance.index,
             instance.node.valid(),
@@ -115,7 +115,7 @@ void PrintMeshInstances(in Span<MeshInstance> instances){
     [essential] info("{}", report);
 }
 
-Expected<Vector<usize>> SelectMeshInstances(in Span<MeshInstance> instances, in StringView selector){
+Expected<Vector<usize>> SelectMeshInstances(const Span<MeshInstance> instances, const StringView selector){
     Vector<usize> outSelection;
     outSelection.reserve(ComputeMeshSelectionInitialCapacity(instances.size()));
 
@@ -145,7 +145,7 @@ Expected<Vector<usize>> SelectMeshInstances(in Span<MeshInstance> instances, in 
     }
 
     Vector<usize> partialSelection;
-    for(in MeshInstance instance : instances){
+    for(const MeshInstance instance : instances){
         if(EqualsAsciiIgnoreCase(instance.node.name(), normalized) || EqualsAsciiIgnoreCase(instance.mesh.name(), normalized)){
             outSelection.push_back(instance.index);
         }

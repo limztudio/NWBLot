@@ -18,17 +18,17 @@ class MaterialAssetDependency{
 
 register_asset Material using NonStandaloneAssetRegistration<Material>;
 
-Expected<Material> CookMaterialVolumeEntry(in MaterialCookEntry entry){
+Expected<Material> CookMaterialVolumeEntry(const MaterialCookEntry entry){
     return BuildMaterialAsset(entry);
 }
 
-b8 CollectMaterialDependencies(in CookResolvedPaths resolvedPaths, mut MaterialCookEntry entry, mut ICookDependencyCollector collector){
+b8 CollectMaterialDependencies(const CookResolvedPaths resolvedPaths, mut MaterialCookEntry entry, mut ICookDependencyCollector collector){
     if(!ResolveAndPopulateMaterialResourceReferences(resolvedPaths, entry))
         return false;
 
     Vector<MaterialAssetDependency> dependencies;
     dependencies.reserve(entry.stageShaders.size() + entry.resourceReferences.size());
-    for(in auto pair : entry.stageShaders){
+    for(const auto pair : entry.stageShaders){
         MaterialAssetDependency dependency;
         dependency.path = pair.second.name();
         dependency.assetType = AssetTypeNameFromShaderType(pair.first);
@@ -36,7 +36,7 @@ b8 CollectMaterialDependencies(in CookResolvedPaths resolvedPaths, mut MaterialC
             return false;
         dependencies.push_back(dependency);
     }
-    for(in MaterialResourceReference resourceRef : entry.resourceReferences){
+    for(const MaterialResourceReference resourceRef : entry.resourceReferences){
         MaterialAssetDependency dependency;
         if(resourceRef.resourceKind == MaterialResourceKind::SampledImage2D){
             dependency.path = resourceRef.textureAsset.name();
@@ -53,13 +53,13 @@ b8 CollectMaterialDependencies(in CookResolvedPaths resolvedPaths, mut MaterialC
         dependencies.push_back(dependency);
     }
 
-    SortSequence<MaterialAssetDependency>(dependencies, lambda[](in MaterialAssetDependency lhs, in MaterialAssetDependency rhs) -> b8{
+    SortSequence<MaterialAssetDependency>(dependencies, lambda[](const MaterialAssetDependency lhs, const MaterialAssetDependency rhs) -> b8{
         if(lhs.path != rhs.path)
             return lhs.path < rhs.path;
         return lhs.assetType < rhs.assetType;
     });
     for(usize i = 0u; i < dependencies.size(); ++i){
-        in MaterialAssetDependency dep = dependencies[i];
+        const MaterialAssetDependency dep = dependencies[i];
         if(i > 0u && dep.path == dependencies[i - 1u].path && dep.assetType == dependencies[i - 1u].assetType)
             continue;
         if(!collector.addAssetDependency(dep.path, dep.assetType))
@@ -68,9 +68,9 @@ b8 CollectMaterialDependencies(in CookResolvedPaths resolvedPaths, mut MaterialC
     return true;
 }
 
-b8 ExtractMaterialDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    in CookDependencyItemContext contextRef = context;
-    return context.visitDocument(lambda[in contextRef, mut collector](in MetascriptDocument doc) -> b8{
+b8 ExtractMaterialDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const borrow CookDependencyItemContext contextRef = context;
+    return context.visitDocument(lambda[const contextRef, mut collector](const MetascriptDocument doc) -> b8{
         Expected<MaterialCookEntry> parsed = ParseMaterialCookMetadata(contextRef.assetRoot, contextRef.virtualRoot, contextRef.nwbFilePath, doc);
         if(!parsed.has_value())
             return false;

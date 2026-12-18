@@ -27,10 +27,10 @@ class CachedSkinningSkeletonPoseEntry{
 }
 
 b8 AreMeshSkinningRuntimePipelinesReady(
-    in b8 skinningReady,
-    in b8 boundsReady,
-    in b8 hasAttributeBuffer,
-    in b8 repackReady
+    const b8 skinningReady,
+    const b8 boundsReady,
+    const b8 hasAttributeBuffer,
+    const b8 repackReady
 ){
     if(!skinningReady || !boundsReady)
         return false;
@@ -85,7 +85,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         mut GraphicsRuntime graphics,
         mut AssetManager assetManager,
         mut IRuntimeMeshRegistry runtimeMeshRegistry,
-        in ShaderArchivePathResolver shaderPathResolver
+        const ShaderArchivePathResolver shaderPathResolver
     ){
         this.m_world = world;
         this.m_graphics = graphics;
@@ -106,10 +106,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     public void prepare(mut World world)override;
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         return Expected<void, CpuTaskAdmissionError>();
     }
-    public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount)override{
+    public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount)override{
         if(width == 0u || height == 0u)
             return true;
         if(!this.ensureActiveSceneSubsystems())
@@ -135,8 +135,8 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         }
         return true;
     }
-    public b8 prepareResources(in FramebufferPtr framebuffer)override;
-    public void render(in FramebufferPtr framebuffer)override{
+    public b8 prepareResources(const FramebufferPtr framebuffer)override;
+    public void render(const FramebufferPtr framebuffer)override{
         if(!this.isSkinningFeatureEnabled() || this.m_runtimeMeshRegistry.isUnifiedFrameGraphActive())
             return;
         if(!this.prepareFrameGraphWork() || !this.submitStandaloneSkinningGraph())
@@ -144,15 +144,15 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     }
     public void invalidateResources()override;
 
-    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override;
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override;
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const override{
         return this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity);
     }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override;
     public b8 prepareFrameGraphWork()override;
     public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override;
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
         this.m_activeSceneSubsystems = subsystems;
     }
     public b8 isSkinningFeatureEnabled()const;
@@ -160,12 +160,12 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public mut GpuKernelPipelineCache kernelPipelineCache(){
         return this.m_kernelPipelineCache;
     }
-    public in GpuKernelPipelineCache kernelPipelineCache()const{
+    public const GpuKernelPipelineCache kernelPipelineCache()const{
         return this.m_kernelPipelineCache;
     }
 
     private void installKernelPipelineAutoAcquire(){
-        this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<SkinningSubsystem>())
                 return MakeUnexpected(Failure());
             return this.m_kernelPipelineCache.acquire<ShaderArchivePathResolver>(
@@ -181,14 +181,14 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
 
     private b8 ensureActiveSceneSubsystems();
     private b8 ensureSkinningPipelines();
-    private b8 isKernelPipelineReady(in Name shaderAssetId)const{
+    private b8 isKernelPipelineReady(const Name shaderAssetId)const{
         return this.m_kernelPipelineCache.pushBindingLayout().valid()
             && this.m_kernelPipelineCache.findPipeline(shaderAssetId, s_GpuKernelDefaultVariantName).has_value();
     }
     public b8 skinningPipelineReady()const;
     public b8 boundsPipelinesReady()const;
     public b8 repackPipelineReady()const;
-    private b8 collectFrameSkinningPlan(in EntityID entity, in SkinnedMeshBindingComponent binding);
+    private b8 collectFrameSkinningPlan(const EntityID entity, const SkinnedMeshBindingComponent binding);
     private b8 collectFrameSkinningPlans();
     private b8 hasPendingFrameGraphWork()const;
     private b8 submitStandaloneSkinningGraph();
@@ -209,15 +209,15 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         }
         return true;
     }
-    public b8 recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
-    public b8 recordGraphOwnedSkinningPostDispatchBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
-    public b8 recordGraphOwnedSkinningLocalBoundsBatch(in Span<MeshSkinningLocalBoundsDispatch> dispatches, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
-    public void confirmGraphOwnedSkinningDispatch(in MeshSkinningGraphDispatchPlan plan);
+    public b8 recordGraphOwnedSkinningDeformationBatch(const Span<MeshSkinningGraphDispatchPlan> plans, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
+    public b8 recordGraphOwnedSkinningPostDispatchBatch(const Span<MeshSkinningGraphDispatchPlan> plans, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
+    public b8 recordGraphOwnedSkinningLocalBoundsBatch(const Span<MeshSkinningLocalBoundsDispatch> dispatches, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
+    public void confirmGraphOwnedSkinningDispatch(const MeshSkinningGraphDispatchPlan plan);
     public void confirmAllGraphOwnedSkinningDispatches(){
-        for(in MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
+        for(const MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
             this.confirmGraphOwnedSkinningDispatch(plan);
     }
-    public void discardGraphOwnedSkinningDispatch(in MeshSkinningGraphDispatchPlan plan){
+    public void discardGraphOwnedSkinningDispatch(const MeshSkinningGraphDispatchPlan plan){
         const auto instance = this.m_runtimeMeshCache.editInstance(plan.handle);
         if(!instance.has_value())
             return;
@@ -225,10 +225,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
             instance.value().deformationState.invalidateCurrent();
     }
     public void discardAllGraphOwnedSkinningDispatches(){
-        for(in MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
+        for(const MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
             this.discardGraphOwnedSkinningDispatch(plan);
     }
-    public void confirmSkinBufferUpload(in u64 handleValue, in u32 editRevision){
+    public void confirmSkinBufferUpload(const u64 handleValue, const u32 editRevision){
         const auto found = this.m_runtimeResources.find(handleValue);
         if(found == this.m_runtimeResources.end() || found.value().editRevision != editRevision)
             return;

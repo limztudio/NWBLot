@@ -8,14 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbCsgBoxDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+f32 NwbCsgBoxDistance(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
     const VectorSingle clamped = Max(q, VectorSingle(0.0f));
     return Length(clamped.xyz) + Min(Max(q.x, Max(q.y, q.z)), 0.0f);
 }
 
-VectorSingle NwbCsgBoxNormal(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+VectorSingle NwbCsgBoxNormal(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
     const VectorSingle outside = Max(q, VectorSingle(0.0f));
@@ -31,14 +31,14 @@ VectorSingle NwbCsgBoxNormal(in VectorSingle shapePosition, in NwbCsgCutter cutt
     return VectorSingle(0.0f, 0.0f, NwbCsgNonZeroSign(shapePosition.z), 0.0f);
 }
 
-NwbCsgSample NwbEvalCsgBoxShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+NwbCsgSample NwbEvalCsgBoxShape(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     NwbCsgSample sample;
     sample.distance = NwbCsgBoxDistance(shapePosition, cutter);
     sample.normal = NwbCsgBoxNormal(shapePosition, cutter).xyz;
     return sample;
 }
 
-u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+u32 NwbCsgBoxInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
     if(!IsFinite(param0))
@@ -71,7 +71,7 @@ u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbC
     return s_CsgIntervalResultOk;
 }
 
-b8 NwbCsgBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+b8 NwbCsgBoxNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter){
     const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
     const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
     const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
@@ -100,16 +100,16 @@ b8 NwbCsgBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
 }
 
 class NwbCsgBoxEvaluator : INwbCsgShapeEvaluator{
-    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
         outSample = NwbEvalCsgBoxShape(shapePosition, cutter);
         return true;
     }
 
-    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval)const override{
+    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{
         return NwbCsgBoxInterval(origin, direction, cutter, interval);
     }
 
-    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{
         return NwbCsgBoxNormalUnique(worldPosition, cutter);
     }
 }

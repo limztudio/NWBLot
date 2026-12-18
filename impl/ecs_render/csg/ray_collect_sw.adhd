@@ -10,17 +10,17 @@
 
 
 NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgRayOpenVisitor>(
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in f32x2u segment,
-    in u32 instanceIndex,
-    in u32 membershipOffset,
-    in VectorSingle localOrigin,
-    in VectorSingle localDirection,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const f32x2u segment,
+    const u32 instanceIndex,
+    const u32 membershipOffset,
+    const VectorSingle localOrigin,
+    const VectorSingle localDirection,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut T openVisitor

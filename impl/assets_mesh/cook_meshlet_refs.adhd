@@ -9,14 +9,14 @@
 
 
 EncodedMeshletRefDeltaStatus CheckEncodedMeshletRefDeltas(
-    in MeshletDesc meshlet,
-    in u32 sourcePositionRefOffset,
-    in u32 sourceAttributeRefOffset,
-    in Span<MeshletPositionStreamRef> positionRefs,
-    in Span<MeshletAttributeStreamRef> attributeRefs,
-    in Span<u8> positionDeltas,
-    in Span<u8> attributeDeltas,
-    in b8 skinRequired
+    const MeshletDesc meshlet,
+    const u32 sourcePositionRefOffset,
+    const u32 sourceAttributeRefOffset,
+    const Span<MeshletPositionStreamRef> positionRefs,
+    const Span<MeshletAttributeStreamRef> attributeRefs,
+    const Span<u8> positionDeltas,
+    const Span<u8> attributeDeltas,
+    const b8 skinRequired
 ){
     const Expected<usize> encodedPositionBytes = TryComputeMeshletEncodedPositionRefByteCount(meshlet, skinRequired);
     const Expected<usize> encodedAttributeBytes = TryComputeMeshletEncodedAttributeRefByteCount(meshlet);
@@ -48,11 +48,11 @@ EncodedMeshletRefDeltaStatus CheckEncodedMeshletRefDeltas(
 }
 
 Expected<MeshletRefChannelWidths> TryPrepareMeshletRefEncoding(
-    in Span<MeshletPositionStreamRef> positionRefs,
-    in Span<MeshletAttributeStreamRef> attributeRefs,
-    in u32 sourcePositionRefOffset,
-    in u32 sourceAttributeRefOffset,
-    in b8 skinRequired,
+    const Span<MeshletPositionStreamRef> positionRefs,
+    const Span<MeshletAttributeStreamRef> attributeRefs,
+    const u32 sourcePositionRefOffset,
+    const u32 sourceAttributeRefOffset,
+    const b8 skinRequired,
     mut MeshletDesc inOutMeshlet
 ){
     MeshletRefEncodeRange positionRange;
@@ -95,10 +95,10 @@ Expected<MeshletRefChannelWidths> TryPrepareMeshletRefEncoding(
 }
 
 b8 BuildZippedMeshletRefsFixed(
-    in StringView metaKind,
-    in StringView filePathText,
-    in Span<MeshVertexRef> vertexRefs,
-    in Span<u32> sourceVertexRefs,
+    const StringView metaKind,
+    const StringView filePathText,
+    const Span<MeshVertexRef> vertexRefs,
+    const Span<u32> sourceVertexRefs,
     mut FixedVector<MeshletPositionStreamRef, s_MeshMaxMeshletVertices> outPositionRefs,
     mut FixedVector<MeshletAttributeStreamRef, s_MeshMaxMeshletVertices> outAttributeRefs,
     mut FixedVector<MeshletLocalVertexRef, s_MeshMaxMeshletVertices> outLocalVertexRefs
@@ -114,7 +114,7 @@ b8 BuildZippedMeshletRefsFixed(
         attributeSlots[clearIndex] = 0xffu;
     }
 
-    for(in u32 vertexRefIndex : sourceVertexRefs){
+    for(const u32 vertexRefIndex : sourceVertexRefs){
         const MeshVertexRef source = vertexRefs[cast<usize>(vertexRefIndex)];
         MeshletPositionStreamRef positionRef;
         positionRef.position = source.position;

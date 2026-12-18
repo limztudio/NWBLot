@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAndroidTombstoneFrameLine(in StringView trimmedLine){
+b8 IsAndroidTombstoneFrameLine(const StringView trimmedLine){
     if(trimmedLine.size() < s_CrashSymbolicateAndroidTombstoneFrameMinimumTextLength)
         return false;
     if(trimmedLine.front() != 35u)
@@ -16,19 +16,19 @@ b8 IsAndroidTombstoneFrameLine(in StringView trimmedLine){
     return trimmedLine.find(s_CrashSymbolicateAndroidTombstoneProgramCounterToken) < trimmedLine.size();
 }
 
-StringView SelectAndroidTombstoneStatusLine(in b8 hasFrames){
+StringView SelectAndroidTombstoneStatusLine(const b8 hasFrames){
     if(hasFrames)
         return s_CrashSymbolicateAndroidTombstoneParsedStatus;
     return s_CrashSymbolicateAndroidTombstoneUndecodedStatus;
 }
 
-StringView SelectAndroidTombstoneDetailLine(in b8 hasFrames){
+StringView SelectAndroidTombstoneDetailLine(const b8 hasFrames){
     if(hasFrames)
         return s_CrashSymbolicateAndroidTombstoneFramesDetail;
     return s_CrashSymbolicateAndroidTombstoneNoFramesDetail;
 }
 
-void AppendParsedAndroidTombstoneReport(in b8 tombstonePresent, in StringView tombstoneText, mut String outReport){
+void AppendParsedAndroidTombstoneReport(const b8 tombstonePresent, const StringView tombstoneText, mut String outReport){
     if(!tombstonePresent || tombstoneText.empty()){
         outReport.append(s_CrashSymbolicateAndroidTombstoneMissingReport);
         return;

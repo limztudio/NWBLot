@@ -37,8 +37,8 @@ void DestroyTrackedFractureChunkEntities(
 }
 
 void SyncFractureDetachedChunkEntities(
-    in PhysicsWorld physicsWorld,
-    in EntityID sourceEntity,
+    const PhysicsWorld physicsWorld,
+    const EntityID sourceEntity,
     mut World world,
     mut EcsTrackedFracture tracked,
     mut FractureComponent fc,
@@ -107,17 +107,17 @@ void SyncFractureDetachedChunkEntities(
             else
                 chunkEntityToBody.erase(chunkEnt);
             if(hasSourceRenderer && !world.hasComponent<RendererComponent>(chunkEnt)){
-                in RendererComponent srcRenderer = world.getComponent<RendererComponent>(sourceEntity);
+                const RendererComponent srcRenderer = world.getComponent<RendererComponent>(sourceEntity);
                 mut RendererComponent dstRenderer = world.addComponent<RendererComponent>(chunkEnt);
                 dstRenderer = srcRenderer;
             }
             if(hasSourceMat && !world.hasComponent<MaterialInstanceComponent>(chunkEnt)){
-                in MaterialInstanceComponent srcMat = world.getComponent<MaterialInstanceComponent>(sourceEntity);
+                const MaterialInstanceComponent srcMat = world.getComponent<MaterialInstanceComponent>(sourceEntity);
                 mut MaterialInstanceComponent dstMat = world.addComponent<MaterialInstanceComponent>(chunkEnt);
                 dstMat = srcMat;
             }
             if(di < fc.cluster.detachedVisualMeshes.size() && !fc.cluster.detachedVisualMeshes[di].indices.empty()){
-                in FractureChunkMesh detMesh = fc.cluster.detachedVisualMeshes[di];
+                const FractureChunkMesh detMesh = fc.cluster.detachedVisualMeshes[di];
                 if(!world.hasComponent<FractureChunkVisualComponent>(chunkEnt))
                     world.addComponent<FractureChunkVisualComponent>(chunkEnt);
                 mut FractureChunkVisualComponent fcv = world.getComponent<FractureChunkVisualComponent>(chunkEnt);
@@ -162,9 +162,9 @@ void DestroyTrackedFracture(
 }
 
 void RegisterFractureBodyAndShapes(
-    in EntityID entity,
-    in BodyId bodyId,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const BodyId bodyId,
+    const PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
     mut Vector<ShapeId> tmpShapes,
@@ -182,9 +182,9 @@ void RegisterFractureBodyAndShapes(
 }
 
 void RegisterTrackedFractureSlots(
-    in EntityID entity,
-    in FractureClusterBody cluster,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const FractureClusterBody cluster,
+    const PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
     mut EcsTrackedFracture outTracked
@@ -217,7 +217,7 @@ void PruneRemovedEcsFractures(
         return;
 
     scratchRemove.clear();
-    for(in auto kv : activeFractures){
+    for(const auto kv : activeFractures){
         const EntityID ent = kv.first;
         if(!ent.valid() || !world.alive(ent)){
             scratchRemove.push_back(ent);
@@ -249,9 +249,9 @@ void PruneRemovedEcsFractures(
 }
 
 void EmitEcsFractureSplitEvents(
-    in EntityID entity,
-    in FractureComponent fc,
-    in PhysicsWorld physicsWorld,
+    const EntityID entity,
+    const FractureComponent fc,
+    const PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
     mut EcsTrackedFracture tracked,
@@ -259,7 +259,7 @@ void EmitEcsFractureSplitEvents(
 ){
     RegisterTrackedFractureSlots(entity, fc.cluster, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tracked);
     for(usize si = 0u; si < scratch.fractureSplitScratch.size(); ++si){
-        in FractureSplitEvent se = scratch.fractureSplitScratch[si];
+        const FractureSplitEvent se = scratch.fractureSplitScratch[si];
         EcsFractureEvent eEv;
         eEv.entity = entity;
         eEv.sourceBodyId = se.sourceBodyId;
@@ -318,7 +318,7 @@ void ProcessEcsFracturePostStepHits(
     scratch.fractureChunkSyncEntitiesScratch.clear();
     const Span<ContactHitEvent> hits = physicsWorld.contactHitEvents();
     for(usize hi = 0u; hi < hits.size(); ++hi){
-        in ContactHitEvent hit = hits[hi];
+        const ContactHitEvent hit = hits[hi];
         for(u32 side = 0u; side < 2u; ++side){
             ShapeId targetShape = hit.shapeIdA;
             ShapeId otherShape = hit.shapeIdB;
@@ -328,7 +328,7 @@ void ProcessEcsFracturePostStepHits(
             }
             if(!targetShape.valid() || targetShape.index >= cast<u32>(shapeIndexToEntity.size()))
                 continue;
-            in EcsSlotOwner owner = shapeIndexToEntity[targetShape.index];
+            const EcsSlotOwner owner = shapeIndexToEntity[targetShape.index];
             if(!owner.entity.valid() || owner.generation != targetShape.generation || !world.alive(owner.entity))
                 continue;
             const auto trIt = activeFractures.find(owner.entity);
@@ -426,12 +426,12 @@ void ProcessEcsFracturePostStepHits(
 }
 
 void WriteBackEcsFracturePoses(
-    in PhysicsWorld physicsWorld,
-    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
-    in Vector<u32> bodyTransformSnapshotMeta,
-    in b8 interpolateTransforms,
-    in f32 interpolationAlpha,
-    in b8 hasAnyPhysicsParents,
+    const PhysicsWorld physicsWorld,
+    const Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    const Vector<u32> bodyTransformSnapshotMeta,
+    const b8 interpolateTransforms,
+    const f32 interpolationAlpha,
+    const b8 hasAnyPhysicsParents,
     mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
@@ -439,13 +439,13 @@ void WriteBackEcsFracturePoses(
     const auto fracView = world.view<FractureComponent>();
     if(fracView.candidateCount() == 0u)
         return;
-    in PhysicsWorld physRef = physicsWorld;
-    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
-    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const borrow PhysicsWorld physRef = physicsWorld;
+    const borrow Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    const borrow Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     fracView.each(
-        lambda[in physRef, mut activeFractures, in snapsRef, in snapMetaRef, in doInterp, in interpolateTransforms, in alpha, in hasAnyPhysicsParents, mut world, mut scratch](in EntityID entity, in FractureComponent fc) -> void{
+        lambda[const physRef, mut activeFractures, const snapsRef, const snapMetaRef, const doInterp, const interpolateTransforms, const alpha, const hasAnyPhysicsParents, mut world, mut scratch](const EntityID entity, const FractureComponent fc) -> void{
             if(!fc.enabled || !fc.initialized)
                 return;
             const auto fracIt = activeFractures.find(entity);

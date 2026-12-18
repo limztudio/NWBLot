@@ -1081,7 +1081,7 @@ void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolT
     HashMap<const ClassDecl*, ClassDecl*, MetaArena> mutablePatchByBlock(arena);
 
     const Array<SynthByteSpanParam, 1> s_OutBytesParams = {{ { "outBytes", ParamPassingMode::Mut } }};
-    const Array<SynthByteSpanParam, 1> s_InBytesParams = {{ { "inBytes", ParamPassingMode::In } }};
+    const Array<SynthByteSpanParam, 1> s_InBytesParams = {{ { "inBytes", ParamPassingMode::Const } }};
     const Array<SynthByteSpanParam, 2> s_PatchBytesParams = {{
         { "outBytes", ParamPassingMode::Mut },
         { "outMask", ParamPassingMode::Mut },

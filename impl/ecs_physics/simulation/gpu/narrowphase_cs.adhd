@@ -12,14 +12,14 @@
 class NarrowphasePipeline<const PhysicsNarrowphaseProfile Profile>{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in u32 maxPairs,
-        in f32 speculativeDistance,
-        in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
-        in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-        in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-        in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-        in GpuRawBuffer geomArena,
+        const u32 maxPairs,
+        const f32 speculativeDistance,
+        const GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+        const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+        const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+        const GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        const GpuRawBuffer geomArena,
         mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
         mut GpuRWRawBuffer counters
     ){

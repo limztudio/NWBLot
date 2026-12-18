@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryLoadWindowPointerDisplacement(in PointerGesture gesture, mut VectorDouble outDisplacement){
+b8 TryLoadWindowPointerDisplacement(const PointerGesture gesture, mut VectorDouble outDisplacement){
     if(
         !gesture.id.valid()
         || !IsFinite(VectorSingle(gesture.origin.x, gesture.origin.y, gesture.position.x, gesture.position.y))
@@ -22,14 +22,14 @@ b8 TryLoadWindowPointerDisplacement(in PointerGesture gesture, mut VectorDouble 
     return true;
 }
 
-b8 IsValidWindowMaximumSize(in Point minimumSize, in Point maximumSize){
+b8 IsValidWindowMaximumSize(const Point minimumSize, const Point maximumSize){
     return IsValidUiExtent(minimumSize)
         && IsValidUiExtent(maximumSize)
         && (maximumSize.x == 0.0f || maximumSize.x >= minimumSize.x)
         && (maximumSize.y == 0.0f || maximumSize.y >= minimumSize.y);
 }
 
-VectorDouble ClampWindowSizeF64(in VectorDouble size, in Point minimumSize, in Point maximumSize){
+VectorDouble ClampWindowSizeF64(const VectorDouble size, const Point minimumSize, const Point maximumSize){
     VectorDouble clamped = Max(VectorDouble(cast<f64>(minimumSize.x), cast<f64>(minimumSize.y), 0.0, 0.0), size);
     if(maximumSize.x > 0.0f)
         clamped.x = Min(clamped.x, cast<f64>(maximumSize.x));
@@ -38,7 +38,7 @@ VectorDouble ClampWindowSizeF64(in VectorDouble size, in Point minimumSize, in P
     return clamped;
 }
 
-b8 TryInitializeWindow(in WindowOptions options, in WindowMetrics metrics, mut WindowState state){
+b8 TryInitializeWindow(const WindowOptions options, const WindowMetrics metrics, mut WindowState state){
     if(
         !IsValidUiRect(options.initialBounds)
         || options.direction > LayoutDirection::Grid || options.direction == LayoutDirection::Leaf
@@ -68,7 +68,7 @@ b8 TryInitializeWindow(in WindowOptions options, in WindowMetrics metrics, mut W
     return true;
 }
 
-b8 TryApplyWindowMove(in PointerGesture gesture, mut WindowState state){
+b8 TryApplyWindowMove(const PointerGesture gesture, mut WindowState state){
     VectorDouble displacement(0.0);
     if(!TryLoadWindowPointerDisplacement(gesture, displacement))
         return false;
@@ -94,7 +94,7 @@ b8 TryApplyWindowMove(in PointerGesture gesture, mut WindowState state){
     return true;
 }
 
-b8 TryApplyWindowResize(in PointerGesture gesture, in Point minimumSize, in Point maximumSize, in WindowResizeEdge edge, mut WindowState state){
+b8 TryApplyWindowResize(const PointerGesture gesture, const Point minimumSize, const Point maximumSize, const WindowResizeEdge edge, mut WindowState state){
     VectorDouble displacement(0.0);
     if(
         !TryLoadWindowPointerDisplacement(gesture, displacement)
@@ -158,7 +158,7 @@ b8 TryApplyWindowResize(in PointerGesture gesture, in Point minimumSize, in Poin
     return true;
 }
 
-b8 TryConstrainWindow(in DisplayMetrics display, in f32 titleHeight, mut WindowState state){
+b8 TryConstrainWindow(const DisplayMetrics display, const f32 titleHeight, mut WindowState state){
     if(!IsFinite(VectorSingle(display.logicalWidth, display.logicalHeight, titleHeight, 0.0f)) || display.logicalWidth <= 0.0f || display.logicalHeight <= 0.0f || titleHeight <= 0.0f || !IsValidUiRect(state.bounds))
         return false;
     f32 height = state.bounds.height;
@@ -177,7 +177,7 @@ b8 TryConstrainWindow(in DisplayMetrics display, in f32 titleHeight, mut WindowS
     return true;
 }
 
-Rect ResolveWindowTitleContentBounds(in Rect header, in WindowMetrics metrics, in b8 collapsible, in b8 closable, in f32 gap){
+Rect ResolveWindowTitleContentBounds(const Rect header, const WindowMetrics metrics, const b8 collapsible, const b8 closable, const f32 gap){
     f32 collapseReservation = 0.0f;
     if(collapsible)
         collapseReservation = metrics.collapseExtent + gap;
@@ -189,11 +189,11 @@ Rect ResolveWindowTitleContentBounds(in Rect header, in WindowMetrics metrics, i
 }
 
 LayoutNodeDesc BuildWindowRootLayoutNodeDesc(
-    in WindowOptions options,
-    in WindowMetrics metrics,
-    in Rect bounds,
-    in b8 firstUse,
-    in f32 gap
+    const WindowOptions options,
+    const WindowMetrics metrics,
+    const Rect bounds,
+    const b8 firstUse,
+    const f32 gap
 ){
     LayoutNodeDesc description;
     description.direction = options.direction;
@@ -215,10 +215,10 @@ LayoutNodeDesc BuildWindowRootLayoutNodeDesc(
 }
 
 void ApplyWindowFirstUseContentBounds(
-    in WindowOptions options,
-    in WindowMetrics metrics,
-    in Rect rootRectangle,
-    in b8 firstUse,
+    const WindowOptions options,
+    const WindowMetrics metrics,
+    const Rect rootRectangle,
+    const b8 firstUse,
     mut WindowState inOutState
 ){
     if(firstUse && options.contentWidthFirstUse){

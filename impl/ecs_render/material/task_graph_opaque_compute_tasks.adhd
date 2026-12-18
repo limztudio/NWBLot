@@ -15,10 +15,10 @@
 
 class OpaqueRegularComputeEmulationGraphTaskPayload{
     public mut RendererMaterialSystem materialSystem;
-    public in DeferredFrameTargets targets;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
+    public const DeferredFrameTargets targets;
+    public const GraphicsPrefixTimingTicket timingTicket;
+    public const b8 meshViewSetupReady;
+    public const b8 sceneShadingSetupReady;
     public MeshFrameBindingSnapshot frameBindings;
     public OpaqueRegularComputeEmulationGraphPlan plan;
     public usize instanceCount = 0u;
@@ -27,10 +27,10 @@ class OpaqueRegularComputeEmulationGraphTaskPayload{
 
     public OpaqueRegularComputeEmulationGraphTaskPayload(
         mut RendererMaterialSystem materials,
-        in DeferredFrameTargets targets,
-        in GraphicsPrefixTimingTicket ticket,
-        in b8 meshReady,
-        in b8 shadingReady
+        const DeferredFrameTargets targets,
+        const GraphicsPrefixTimingTicket ticket,
+        const b8 meshReady,
+        const b8 shadingReady
     ){
         this.materialSystem = materials;
         this.targets = targets;
@@ -44,17 +44,17 @@ class OpaqueRegularComputeEmulationGraphTaskPayload{
 
 class OpaqueRegularSharedComputeEmulation{
     public b8 record(
-        in DeferredFrameTargets targets,
-        in b8 meshViewSetupReady,
-        in b8 sceneShadingSetupReady,
-        in MeshFrameBindingSnapshot frameBindings,
-        in RegularSharedComputeEmulationGraphPlan plan,
-        in usize drawIndex,
-        in usize instanceCount,
-        in usize materialTypedByteCount,
-        in b8 materialDrawBuffersUploaded,
-        in b8 finishTiming,
-        in SharedComputeEmulationPhase phase,
+        const DeferredFrameTargets targets,
+        const b8 meshViewSetupReady,
+        const b8 sceneShadingSetupReady,
+        const MeshFrameBindingSnapshot frameBindings,
+        const RegularSharedComputeEmulationGraphPlan plan,
+        const usize drawIndex,
+        const usize instanceCount,
+        const usize materialTypedByteCount,
+        const b8 materialDrawBuffersUploaded,
+        const b8 finishTiming,
+        const SharedComputeEmulationPhase phase,
         mut RendererMaterialSystem materialSystem,
         mut Optional<GpuTimingMeasure> opaqueRegularTiming,
         mut CommandList commands

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadExact(in VolumeStorage storage, in Path path, in RandomAccessFile file, in u64 offset, in MutableByteView output){
+b8 ReadExact(const VolumeStorage storage, const Path path, const RandomAccessFile file, const u64 offset, const MutableByteView output){
     usize cursor = 0u;
     while(cursor < output.size()){
         const auto read = file.readAt(offset + cast<u64>(cursor), output.subspan(cursor, output.size() - cursor));
@@ -21,7 +21,7 @@ b8 ReadExact(in VolumeStorage storage, in Path path, in RandomAccessFile file, i
     return true;
 }
 
-b8 WriteExact(in VolumeStorage storage, in Path path, mut RandomAccessFile file, in u64 offset, in Span<u8> bytes){
+b8 WriteExact(const VolumeStorage storage, const Path path, mut RandomAccessFile file, const u64 offset, const Span<u8> bytes){
     usize cursor = 0u;
     while(cursor < bytes.size()){
         const auto written = file.writeAt(offset + cast<u64>(cursor), bytes.subspan(cursor));
@@ -39,12 +39,12 @@ b8 WriteExact(in VolumeStorage storage, in Path path, mut RandomAccessFile file,
 
 
 class VolumeTransfer : NoCopy{
-    private in VolumeStorage m_storage;
+    private const VolumeStorage m_storage;
     private RandomAccessFile m_file;
     private usize m_index = usize.max;
     private b8 m_writable = false;
 
-    public VolumeTransfer(in VolumeStorage storage){
+    public VolumeTransfer(const VolumeStorage storage){
         this.m_storage = storage;
     }
 
@@ -57,7 +57,7 @@ class VolumeTransfer : NoCopy{
         return true;
     }
 
-    private b8 select(in usize index, in b8 writable){
+    private b8 select(const usize index, const b8 writable){
         if(this.m_file.isOpen() && this.m_index == index && this.m_writable == writable)
             return true;
         if(!this.close())
@@ -70,14 +70,14 @@ class VolumeTransfer : NoCopy{
         return true;
     }
 
-    private b8 checkRange(in u64 offset, in usize bytes)const{
+    private b8 checkRange(const u64 offset, const usize bytes)const{
         const auto capacity = this.m_storage.logicalCapacity();
         if(!capacity.has_value() || offset > capacity.value() || bytes > capacity.value() - offset)
             return this.m_storage.fail("transfer", "range exceeds volume capacity");
         return true;
     }
 
-    public b8 read(in u64 offset, in MutableByteView output){
+    public b8 read(const u64 offset, const MutableByteView output){
         if(!this.checkRange(offset, output.size()))
             return false;
         const u64 segmentSize = this.m_storage.segmentSize;
@@ -103,7 +103,7 @@ class VolumeTransfer : NoCopy{
         return true;
     }
 
-    public b8 write(in u64 offset, in Span<u8> bytes){
+    public b8 write(const u64 offset, const Span<u8> bytes){
         if(!this.checkRange(offset, bytes.size()))
             return false;
         const u64 segmentSize = this.m_storage.segmentSize;

@@ -2,215 +2,215 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle IeeeMulOneSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeMulOneSingle(const VectorSingle a, const VectorSingle b){
     return a * 1.0f;
 }
 
-VectorSingle IeeeOneMulSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeOneMulSingle(const VectorSingle a, const VectorSingle b){
     return 1.0f * a;
 }
 
-VectorSingle IeeeMulNegativeOneSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeMulNegativeOneSingle(const VectorSingle a, const VectorSingle b){
     return a * -1.0f;
 }
 
-VectorSingle IeeeNegativeOneMulSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeNegativeOneMulSingle(const VectorSingle a, const VectorSingle b){
     return -1.0f * a;
 }
 
-VectorSingle IeeeDivideOneSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeDivideOneSingle(const VectorSingle a, const VectorSingle b){
     return a / 1.0f;
 }
 
-VectorSingle IeeeDivideNegativeOneSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeDivideNegativeOneSingle(const VectorSingle a, const VectorSingle b){
     return a / -1.0f;
 }
 
-VectorSingle IeeeNestedMulSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeNestedMulSingle(const VectorSingle a, const VectorSingle b){
     return -(a * -1.0f);
 }
 
-VectorSingle IeeeNestedDivideSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeNestedDivideSingle(const VectorSingle a, const VectorSingle b){
     return -(a / -1.0f);
 }
 
-VectorSingle IeeeSeparateProductSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeSeparateProductSingle(const VectorSingle a, const VectorSingle b){
     return a * b + VectorSingle(-1.0f);
 }
 
-VectorSingle IeeeLerpZeroSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeLerpZeroSingle(const VectorSingle a, const VectorSingle b){
     return Lerp(a, b, 0.0f);
 }
 
-VectorSingle IeeeLerpOneSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeLerpOneSingle(const VectorSingle a, const VectorSingle b){
     return Lerp(a, b, 1.0f);
 }
 
-VectorSingle IeeeMinMaxSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeMinMaxSingle(const VectorSingle a, const VectorSingle b){
     return Min(Max(a, 0.0f), 1.0f);
 }
 
-VectorSingle IeeeOrderedMinMaxSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeOrderedMinMaxSingle(const VectorSingle a, const VectorSingle b){
     return Min(1.0f, Max(0.0f, a));
 }
 
-VectorSingle IeeeMaxMinSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeMaxMinSingle(const VectorSingle a, const VectorSingle b){
     return Max(Min(a, 1.0f), 0.0f);
 }
 
-VectorSingle IeeeOrderedMaxMinSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeOrderedMaxMinSingle(const VectorSingle a, const VectorSingle b){
     return Max(0.0f, Min(1.0f, a));
 }
 
-VectorSingle IeeeNegativeZeroClampSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeNegativeZeroClampSingle(const VectorSingle a, const VectorSingle b){
     return Clamp(a, -0.0f, 1.0f);
 }
 
-VectorSingle IeeePartialDivideSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeePartialDivideSingle(const VectorSingle a, const VectorSingle b){
     return VectorSingle(a.x / b.x, a.y / b.y, 0.0f, 0.0f);
 }
 
-VectorSingle IeeeMixedAddSubSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeMixedAddSubSingle(const VectorSingle a, const VectorSingle b){
     return VectorSingle(a.x + b.x, a.y - b.y, a.z + b.z, a.w - b.w);
 }
 
-VectorSingle IeeeDotZeroTailSingle(in VectorSingle a, in VectorSingle b){
+VectorSingle IeeeDotZeroTailSingle(const VectorSingle a, const VectorSingle b){
     return VectorSingle(Dot(a, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)));
 }
 
-VectorSingle IeeeZeroTailSingle(in VectorSingle a){
+VectorSingle IeeeZeroTailSingle(const VectorSingle a){
     const VectorSingle value = VectorSingle(a.x, a.y, 0.0, 0.0) - VectorSingle(a.x, a.y, 0.0, 0.0);
     return VectorSingle(value.x, value.y, value.z, 0.0);
 }
 
-VectorDouble IeeeMulOneDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeMulOneDouble(const VectorDouble a, const VectorDouble b){
     return a * 1.0;
 }
 
-VectorDouble IeeeOneMulDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeOneMulDouble(const VectorDouble a, const VectorDouble b){
     return 1.0 * a;
 }
 
-VectorDouble IeeeMulNegativeOneDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeMulNegativeOneDouble(const VectorDouble a, const VectorDouble b){
     return a * -1.0;
 }
 
-VectorDouble IeeeNegativeOneMulDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeNegativeOneMulDouble(const VectorDouble a, const VectorDouble b){
     return -1.0 * a;
 }
 
-VectorDouble IeeeDivideOneDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeDivideOneDouble(const VectorDouble a, const VectorDouble b){
     return a / 1.0;
 }
 
-VectorDouble IeeeDivideNegativeOneDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeDivideNegativeOneDouble(const VectorDouble a, const VectorDouble b){
     return a / -1.0;
 }
 
-VectorDouble IeeeNestedMulDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeNestedMulDouble(const VectorDouble a, const VectorDouble b){
     return -(a * -1.0);
 }
 
-VectorDouble IeeeNestedDivideDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeNestedDivideDouble(const VectorDouble a, const VectorDouble b){
     return -(a / -1.0);
 }
 
-VectorDouble IeeeSeparateProductDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeSeparateProductDouble(const VectorDouble a, const VectorDouble b){
     return a * b + VectorDouble(-1.0);
 }
 
-VectorDouble IeeeLerpZeroDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeLerpZeroDouble(const VectorDouble a, const VectorDouble b){
     return Lerp(a, b, 0.0);
 }
 
-VectorDouble IeeeLerpOneDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeLerpOneDouble(const VectorDouble a, const VectorDouble b){
     return Lerp(a, b, 1.0);
 }
 
-VectorDouble IeeeMinMaxDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeMinMaxDouble(const VectorDouble a, const VectorDouble b){
     return Min(Max(a, 0.0), 1.0);
 }
 
-VectorDouble IeeeOrderedMinMaxDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeOrderedMinMaxDouble(const VectorDouble a, const VectorDouble b){
     return Min(1.0, Max(0.0, a));
 }
 
-VectorDouble IeeeMaxMinDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeMaxMinDouble(const VectorDouble a, const VectorDouble b){
     return Max(Min(a, 1.0), 0.0);
 }
 
-VectorDouble IeeeOrderedMaxMinDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeOrderedMaxMinDouble(const VectorDouble a, const VectorDouble b){
     return Max(0.0, Min(1.0, a));
 }
 
-VectorDouble IeeeNegativeZeroClampDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeNegativeZeroClampDouble(const VectorDouble a, const VectorDouble b){
     return Clamp(a, -0.0, 1.0);
 }
 
-VectorDouble IeeePartialDivideDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeePartialDivideDouble(const VectorDouble a, const VectorDouble b){
     return VectorDouble(a.x / b.x, a.y / b.y, 0.0, 0.0);
 }
 
-VectorDouble IeeeMixedAddSubDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeMixedAddSubDouble(const VectorDouble a, const VectorDouble b){
     return VectorDouble(a.x + b.x, a.y - b.y, a.z + b.z, a.w - b.w);
 }
 
-VectorDouble IeeeDotZeroTailDouble(in VectorDouble a, in VectorDouble b){
+VectorDouble IeeeDotZeroTailDouble(const VectorDouble a, const VectorDouble b){
     return VectorDouble(Dot(a, VectorDouble(1.0, 1.0, 1.0, 0.0)));
 }
 
-VectorDouble IeeeZeroTailDouble(in VectorDouble a){
+VectorDouble IeeeZeroTailDouble(const VectorDouble a){
     const VectorDouble value = VectorDouble(a.x, a.y, 0.0, 0.0) - VectorDouble(a.x, a.y, 0.0, 0.0);
     return VectorDouble(value.x, value.y, value.z, 0.0);
 }
 
-VectorSingle IeeeNarrowPartial(in VectorDouble a){
+VectorSingle IeeeNarrowPartial(const VectorDouble a){
     return VectorSingle(cast<f32>(a.x), cast<f32>(a.y), 0.0f, 0.0f);
 }
 
-VectorSingle IeeeNarrowSwizzle(in VectorDouble a){
+VectorSingle IeeeNarrowSwizzle(const VectorDouble a){
     return VectorSingle(cast<f32>(a.z), cast<f32>(a.y), cast<f32>(a.x), cast<f32>(a.z));
 }
 
-VectorSingle IeeeIdentityRow(in MatrixSingle m){
+VectorSingle IeeeIdentityRow(const MatrixSingle m){
     return Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), Transpose(m));
 }
 
-VectorSingle IeeeIntegerQuotient(in i32 a, in i32 b){
+VectorSingle IeeeIntegerQuotient(const i32 a, const i32 b){
     return VectorSingle(a / b, a / b, a / b, a / b);
 }
 
-VectorSingle IeeeWiderCancellation(in VectorSingle a, in f64 scalar){
+VectorSingle IeeeWiderCancellation(const VectorSingle a, const f64 scalar){
     return VectorSingle(a.x + scalar, a.y + scalar, a.z + scalar, a.w + scalar);
 }
 
-VectorSingle IeeeNegativeZeroTailSingle(in VectorSingle a){
+VectorSingle IeeeNegativeZeroTailSingle(const VectorSingle a){
     const VectorSingle value = VectorSingle(a.x, a.y, 0.0f, 0.0f) * -VectorSingle(0.0f);
     return VectorSingle(value.x, value.y, value.z, 0.0f);
 }
 
-VectorDouble IeeeNegativeZeroTailDouble(in VectorDouble a){
+VectorDouble IeeeNegativeZeroTailDouble(const VectorDouble a){
     const VectorDouble value = VectorDouble(a.x, a.y, 0.0, 0.0) * -VectorDouble(0.0);
     return VectorDouble(value.x, value.y, value.z, 0.0);
 }
 
 
-f32 IeeeScalarGeneratedNameIsolation(in f32 __rhs, in f32 __lhs){
+f32 IeeeScalarGeneratedNameIsolation(const f32 __rhs, const f32 __lhs){
     f32 value = __lhs;
     value += __rhs;
     return value;
 }
 
-f32 IeeeScalarAdvanceTargetIndex(mut u32 index, in f32 value){
+f32 IeeeScalarAdvanceTargetIndex(mut u32 index, const f32 value){
     index = 1u;
     return value;
 }
 
-f32 IeeeScalarAssignmentTargetOrder(mut Array<f32, 2> values, mut u32 index, in f32 rhs){
+f32 IeeeScalarAssignmentTargetOrder(mut Array<f32, 2> values, mut u32 index, const f32 rhs){
     return values[index++] += IeeeScalarAdvanceTargetIndex(index, rhs);
 }
 
-f32 IeeeScalarArithmeticSingle(in f32 a, in f32 b, in f64 wider, in u32 operation){
+f32 IeeeScalarArithmeticSingle(const f32 a, const f32 b, const f64 wider, const u32 operation){
     switch(operation){
     case 0u: return a + b;
     case 1u: return a - b;
@@ -283,7 +283,7 @@ f32 IeeeScalarArithmeticSingle(in f32 a, in f32 b, in f64 wider, in u32 operatio
     }
 }
 
-f64 IeeeScalarArithmeticDouble(in f64 a, in f64 b, in u32 operation){
+f64 IeeeScalarArithmeticDouble(const f64 a, const f64 b, const u32 operation){
     switch(operation){
     case 0u: return a + b;
     case 1u: return a - b;

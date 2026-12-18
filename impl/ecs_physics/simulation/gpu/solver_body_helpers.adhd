@@ -10,18 +10,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuPhysicsBodyState NwbPhysicsReadBodyState(in GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx){
+GpuPhysicsBodyState NwbPhysicsReadBodyState(const GpuBuffer<GpuPhysicsBodyState> bodyStates, const u32 bodyIdx){
     return bodyStates[bodyIdx];
 }
 
-void NwbPhysicsWriteBodyFlags(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in u32 flags){
+void NwbPhysicsWriteBodyFlags(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, const u32 bodyIdx, const u32 flags){
     GpuPhysicsBodyState st = bodyStates[bodyIdx];
     st.flags = flags;
     st.deltaFlags = flags;
     bodyStates[bodyIdx] = st;
 }
 
-void NwbPhysicsWriteBodyDeltaPose(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in VectorSingle deltaPos, in VectorSingle deltaRot){
+void NwbPhysicsWriteBodyDeltaPose(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, const u32 bodyIdx, const VectorSingle deltaPos, const VectorSingle deltaRot){
     GpuPhysicsBodyState st = bodyStates[bodyIdx];
     st.deltaPosition = deltaPos.xyz;
     st.deltaRotation = deltaRot;
@@ -30,8 +30,8 @@ void NwbPhysicsWriteBodyDeltaPose(mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
 
 
 void NwbPhysicsLoadBodyVelocity(
-    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in u32 bodyIdx,
+    const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    const u32 bodyIdx,
     mut VectorSingle outV,
     mut VectorSingle outW,
     mut u32 outFlags
@@ -50,8 +50,8 @@ void NwbPhysicsLoadBodyVelocity(
 }
 
 void NwbPhysicsLoadBodyState(
-    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in u32 bodyIdx,
+    const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    const u32 bodyIdx,
     mut VectorSingle outV,
     mut VectorSingle outW,
     mut VectorSingle outDeltaPos,
@@ -76,8 +76,8 @@ void NwbPhysicsLoadBodyState(
 }
 
 void NwbPhysicsLoadBodyDeltaPose(
-    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in u32 bodyIdx,
+    const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    const u32 bodyIdx,
     mut VectorSingle outDeltaPos,
     mut VectorSingle outDeltaRot,
     mut u32 outFlags
@@ -95,9 +95,9 @@ void NwbPhysicsLoadBodyDeltaPose(
 }
 
 void NwbPhysicsLoadBodyInvInertia(
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in u32 bodyIdx,
-    in u32 bodyFlags,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const u32 bodyIdx,
+    const u32 bodyFlags,
     mut f32 outInvMass,
     mut VectorSingle outInvI0,
     mut VectorSingle outInvI1
@@ -119,9 +119,9 @@ void NwbPhysicsLoadBodyInvInertia(
 }
 
 void NwbPhysicsLoadBodyInvInertiaOnly(
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in u32 bodyIdx,
-    in u32 bodyFlags,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const u32 bodyIdx,
+    const u32 bodyFlags,
     mut VectorSingle outInvI0,
     mut VectorSingle outInvI1
 ){
@@ -129,7 +129,7 @@ void NwbPhysicsLoadBodyInvInertiaOnly(
     NwbPhysicsLoadBodyInvInertia(bodySims, bodyIdx, bodyFlags, unusedInvMass, outInvI0, outInvI1);
 }
 
-void NwbPhysicsStoreBodyVelocity(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in VectorSingle v, in VectorSingle w, in u32 flags){
+void NwbPhysicsStoreBodyVelocity(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, const u32 bodyIdx, const VectorSingle v, const VectorSingle w, const u32 flags){
     if(bodyIdx == s_NullIndex || (flags & cast<u32>(BodyFlags::Dynamic)) == 0u)
         return;
     const VectorSingle maskedV = NwbPhysicsApplyLinearLocks(v, flags);
@@ -142,10 +142,10 @@ void NwbPhysicsStoreBodyVelocity(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, 
 }
 
 void NwbPhysicsWakeResidentBody(
-    in u32 maxEvents,
-    in u32 bodyIdx,
-    in VectorSingle eventPos,
-    in u32 eventBodyB,
+    const u32 maxEvents,
+    const u32 bodyIdx,
+    const VectorSingle eventPos,
+    const u32 eventBodyB,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer prepCounters,
@@ -178,15 +178,15 @@ void NwbPhysicsWakeResidentBody(
 }
 
 void NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
-    in GpuPhysicsShapeMaterial matA,
-    in GpuPhysicsShapeMaterial matB,
-    in u32 matFA,
-    in u32 matFB,
-    in VectorSingle rotA,
-    in VectorSingle rotB,
-    in u32 fricMode,
-    in VectorSingle normal,
-    in f32 tangentSpeed,
+    const GpuPhysicsShapeMaterial matA,
+    const GpuPhysicsShapeMaterial matB,
+    const u32 matFA,
+    const u32 matFB,
+    const VectorSingle rotA,
+    const VectorSingle rotB,
+    const u32 fricMode,
+    const VectorSingle normal,
+    const f32 tangentSpeed,
     mut VectorSingle t1,
     mut VectorSingle t2,
     mut f32 outAuxScale1,
@@ -271,14 +271,14 @@ void NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
 }
 
 GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyAndReturnOut(
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in u32 idx,
-    in f32 dt,
-    in u32 subStepCount,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in VectorSingle gravity,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    const u32 idx,
+    const f32 dt,
+    const u32 subStepCount,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const VectorSingle gravity,
     mut GpuPhysicsBodySim outSim,
     out GpuBuffer<GpuPhysicsBodyOut> bodyOuts
 ){

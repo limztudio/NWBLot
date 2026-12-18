@@ -10,14 +10,14 @@
 
 
 b8 ValidOpticalUploadRecordState(
-    in b8 hasDestination,
-    in b8 hasUpload,
-    in b8 hasBytes,
-    in usize blobByteSize,
-    in usize uploadByteSize,
-    in b8 reservationValid,
-    in b8 commandIrCapture,
-    in b8 matchesQueue
+    const b8 hasDestination,
+    const b8 hasUpload,
+    const b8 hasBytes,
+    const usize blobByteSize,
+    const usize uploadByteSize,
+    const b8 reservationValid,
+    const b8 commandIrCapture,
+    const b8 matchesQueue
 ){
     return
         hasDestination
@@ -35,13 +35,13 @@ void LogInvalidAcceptedOpticalUploadProvenance(){
     error("Ray optical scene: accepted upload has invalid residency provenance");
 }
 
-Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTracingOpticalSceneSnapshot resources, in borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
+Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(const RayTracingOpticalSceneSnapshot resources, const borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
     if(!resources.valid())
         return MakeUnexpected(Failure());
     BufferHandle uploadBuffer = resources.buffer;
     if(resources.uploadBuffer.valid())
         uploadBuffer = resources.uploadBuffer;
-    in BufferDesc bufferDesc = uploadBuffer.deref().getCreationDescription();
+    const BufferDesc bufferDesc = uploadBuffer.deref().getCreationDescription();
     const usize byteSize = resources.upload.deref().bytes.size();
     if(
         !bufferDesc.debugName || !OpticalUploadByteSizeFits(byteSize, bufferDesc.byteSize, size_of<u32>())
@@ -110,7 +110,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
     const GpuPhysicalQueueId expectedQueue = plan.queue;
     GpuTaskLifecycleHooks hooks;
     hooks
-        .setRecord(lambda[in reservation, in expectedQueue](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+        .setRecord(lambda[const reservation, const expectedQueue](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
             return ValidOpticalUploadRecordState(
                 true,
                 true,
@@ -122,11 +122,11 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
                 context.queue == expectedQueue
             );
         })
-        .setAccepted(lambda[in reservation](in QueueSubmissionToken token) -> void{
+        .setAccepted(lambda[const reservation](const QueueSubmissionToken token) -> void{
             if(!reservation.deref().accept(token))
                 LogInvalidAcceptedOpticalUploadProvenance();
         })
-        .setDiscarded(lambda[in reservation]() -> void{
+        .setDiscarded(lambda[const reservation]() -> void{
             reservation.deref().discard();
         })
     ;

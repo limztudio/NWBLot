@@ -10,12 +10,12 @@
 
 [gpu_kernel(s_SoftBodyDeformWorkgroupSize)]
 void SoftBodyDeformNormalsKernel(
-    in GpuBuffer<f32x3u> positions,
-    in GpuBuffer<u32> vertTriRange,
-    in GpuBuffer<u32> vertTriList,
-    in GpuBuffer<u32> triIndices,
-    in GpuBuffer<f32x4> uv0Padded,
-    in u32 hasUv0,
+    const GpuBuffer<f32x3u> positions,
+    const GpuBuffer<u32> vertTriRange,
+    const GpuBuffer<u32> vertTriList,
+    const GpuBuffer<u32> triIndices,
+    const GpuBuffer<f32x4> uv0Padded,
+    const u32 hasUv0,
     out GpuSpan<u32x2u> outNormals,
     out GpuSpan<u32x2u> outTangents
 ){

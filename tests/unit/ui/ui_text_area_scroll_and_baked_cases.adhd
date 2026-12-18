@@ -41,22 +41,22 @@ class UiTextAreaScrollLifetimeTests : TextAreaFixture{
         return SeedUiTextAreaScrollLifetimeModel(this);
     }
     public b8 prepareOverflow(){ return this.prepareOverflow(1u); }
-    public b8 prepareOverflow(in u64 generation){ return this.prepareOverflow(generation, UiTextAreaScrollLifetimeSmallOptions()); }
-    public b8 prepareOverflow(in u64 generation, in TextAreaOptions options){ return this.prepareOverflow(generation, options, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
-    public b8 prepareOverflow(in u64 generation, in TextAreaOptions options, in Rect bounds){
+    public b8 prepareOverflow(const u64 generation){ return this.prepareOverflow(generation, UiTextAreaScrollLifetimeSmallOptions()); }
+    public b8 prepareOverflow(const u64 generation, const TextAreaOptions options){ return this.prepareOverflow(generation, options, Rect(20.0f, 20.0f, 740.0f, 520.0f)); }
+    public b8 prepareOverflow(const u64 generation, const TextAreaOptions options, const Rect bounds){
         return PrepareUiTextAreaScrollOverflow(this, generation, options, bounds);
     }
     public WidgetId popupArea()const{
         return GetUiTextAreaScrollPopupArea(this);
     }
-    public b8 popupFrame(in u64 generation){
+    public b8 popupFrame(const u64 generation){
         return RunUiTextAreaScrollPopupFrame(this, generation);
     }
     public b8 wheel(){ return this.wheel(-1.0); }
-    public b8 wheel(in f64 delta){
+    public b8 wheel(const f64 delta){
         return SendUiTextAreaScrollWheel(this, delta);
     }
-    public b8 startThumb(in WidgetId area){
+    public b8 startThumb(const WidgetId area){
         return StartUiTextAreaScrollThumb(this, area);
     }
 }
@@ -66,9 +66,9 @@ class UiTextAreaViewTests : MultilineViewFixture{
     public b8 prepareDense(){
         return PrepareUiTextAreaViewDense(this);
     }
-    public b8 manualPlace(in Point scroll){ return this.manualPlace(scroll, 20.0f); }
-    public b8 manualPlace(in Point scroll, in f32 width){ return this.manualPlace(scroll, width, 12.0f); }
-    public b8 manualPlace(in Point scroll, in f32 width, in f32 height){
+    public b8 manualPlace(const Point scroll){ return this.manualPlace(scroll, 20.0f); }
+    public b8 manualPlace(const Point scroll, const f32 width){ return this.manualPlace(scroll, width, 12.0f); }
+    public b8 manualPlace(const Point scroll, const f32 width, const f32 height){
         return ArrangeUiTextAreaViewManual(this, scroll, width, height);
     }
 }
@@ -104,7 +104,7 @@ class TextBakedTests{
         group.height = 32u;
         group.pixels.resize(32u * 32u * 4u, 128u);
         group.sha256 = ComputeSha256(group.pixels);
-        for(in PlacedGlyph placed : this.m_layout.glyphs()){
+        for(const PlacedGlyph placed : this.m_layout.glyphs()){
             mut FontAtlasGlyph glyph = payload.glyphs[placed.glyphId];
             if(this.m_layout.utf8()[placed.byteBegin] == ' ' || glyph.drawable != 0u)
                 continue;
@@ -127,7 +127,7 @@ class TextBakedTests{
         const Array<FontSource, 1u> sources(FontSource(AssetRef<Font>(s_TestLatinFontPath), this.m_font, 1u, this.m_atlas));
         return this.m_text.setFonts(sources);
     }
-    public b8 applyLayout(in ShapeRequest request){
+    public b8 applyLayout(const ShapeRequest request){
         auto layout = this.m_text.layout(request);
         if(!layout.has_value())
             return false;
@@ -145,7 +145,7 @@ class TextBakedTests{
         this.m_atlas.setPayload(payload.value());
         return true;
     }
-    public b8 rebindPayloadFont(in StringView path){
+    public b8 rebindPayloadFont(const StringView path){
         const auto binary = SerializeFontAtlasPayload(this.m_atlas.payload());
         if(!binary.has_value())
             return false;
@@ -164,7 +164,7 @@ class TextBakedTests{
         return true;
     }
     public DrawSnapshot paint(){ return this.paint(1.f); }
-    public DrawSnapshot paint(in f32 scale){
+    public DrawSnapshot paint(const f32 scale){
         this.m_paint.begin(DisplayMetrics(800.0f, 600.0f, scale, scale), 1u, 1u, AssetRef<UiSkin>(s_TestSkinPath), this.m_skin);
         EXPECT_TRUE(this.m_text.paint(this.m_paint, this.m_layout, Point(20.0f, 20.0f), Color()));
         return this.m_paint.freeze();
@@ -203,7 +203,7 @@ class UiTextControlLifetimeTests : RouterTestFixture{
         for(mut HitTarget item : this.m_targets)
             ++item.control.contentRevision;
     }
-    public b8 commitFirstTarget(in u64 generation){
+    public b8 commitFirstTarget(const u64 generation){
         return this.m_router.commitTargets(Span<HitTarget>(this.m_targets).subspan(0u, 1u), generation, Span<PopupScope>(), u64.max);
     }
 }
@@ -212,13 +212,13 @@ class UiTextControlLifetimeTests : RouterTestFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ExpectUiTextAreaScrollLifetimeModel(in UiTextAreaScrollLifetimeTests self, in EditModel model, in UiTextAreaModelSnapshot before){
+void ExpectUiTextAreaScrollLifetimeModel(const UiTextAreaScrollLifetimeTests self, const EditModel model, const UiTextAreaModelSnapshot before){
     before.expect(model);
     EXPECT_EQ(self.m_host.loans, 0u);
     EXPECT_EQ(self.m_host.publishes, 0u);
 }
 
-InputEvent MakeUiTextScrollWheelEvent(in Point position, in f64 scrollX, in f64 scrollY){
+InputEvent MakeUiTextScrollWheelEvent(const Point position, const f64 scrollX, const f64 scrollY){
     InputEvent event = InputEvent();
     event.position = position;
     event.scrollX = scrollX;
@@ -257,23 +257,23 @@ b8 SeedUiTextAreaScrollLifetimeModel(mut UiTextAreaScrollLifetimeTests self){
     return self.m_model.setText(self.denseView()) && self.m_model.setSelection(0u, 0u) && self.m_state.scrollTo(Point());
 }
 
-b8 PrepareUiTextAreaScrollOverflow(mut UiTextAreaScrollLifetimeTests self, in u64 generation, in TextAreaOptions options, in Rect bounds){
+b8 PrepareUiTextAreaScrollOverflow(mut UiTextAreaScrollLifetimeTests self, const u64 generation, const TextAreaOptions options, const Rect bounds){
     return self.seedModel() && self.frameArea(generation, options, bounds) && self.m_state.scrollbars().horizontal.visible && self.m_state.scrollbars().vertical.visible;
 }
 
-WidgetId GetUiTextAreaScrollPopupArea(in UiTextAreaScrollLifetimeTests self){
+WidgetId GetUiTextAreaScrollPopupArea(const UiTextAreaScrollLifetimeTests self){
     const WidgetId parent = RequireUiWidgetId(RequireUiRootId(self.m_root), s_UiTextScrollParentPopupKey);
     return RequireUiWidgetId(RequireUiWidgetId(parent, s_UiTextScrollChildPopupKey), s_UiTextScrollAreaKey);
 }
 
-b8 RunUiTextAreaScrollPopupFrame(mut UiTextAreaScrollLifetimeTests self, in u64 generation){
+b8 RunUiTextAreaScrollPopupFrame(mut UiTextAreaScrollLifetimeTests self, const u64 generation){
     if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiTextScrollParentPopupKey, UiTextScrollLargeLoanParentOptions(), self.m_parent) || !self.m_builder.beginPopup(s_UiTextScrollChildPopupKey, UiTextScrollLargeLoanChildOptions(), self.m_child))
         return false;
     self.m_result = self.m_builder.textArea(s_UiTextScrollAreaKey, UiTextAreaScrollLifetimeSmallOptions(), self.m_model, self.m_state);
     return self.m_result.valid && self.m_builder.endPopup() && self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame() && self.m_context.commitFrame(generation);
 }
 
-b8 SendUiTextAreaScrollWheel(mut UiTextAreaScrollLifetimeTests self, in f64 delta){
+b8 SendUiTextAreaScrollWheel(mut UiTextAreaScrollLifetimeTests self, const f64 delta){
     InputEvent event = InputEvent();
     event.type = InputEventType::PointerWheel;
     event.position = CenterUiRect(self.m_state.scrollbars().viewport);
@@ -281,7 +281,7 @@ b8 SendUiTextAreaScrollWheel(mut UiTextAreaScrollLifetimeTests self, in f64 delt
     return self.send(event).pointerConsumed;
 }
 
-b8 StartUiTextAreaScrollThumb(mut UiTextAreaScrollLifetimeTests self, in WidgetId area){
+b8 StartUiTextAreaScrollThumb(mut UiTextAreaScrollLifetimeTests self, const WidgetId area){
     const WidgetId thumbId = RequireUiWidgetId(area, "scroll.y.thumb");
     const auto thumb = self.tryTarget(thumbId);
     if(!thumb.has_value())
@@ -297,7 +297,7 @@ b8 PrepareUiTextAreaViewDense(mut UiTextAreaViewTests self){
     return self.m_model.setText("abcdef\nabcdef\nabcdef") && self.shapeView();
 }
 
-b8 ArrangeUiTextAreaViewManual(mut UiTextAreaViewTests self, in Point scroll, in f32 width, in f32 height){
+b8 ArrangeUiTextAreaViewManual(mut UiTextAreaViewTests self, const Point scroll, const f32 width, const f32 height){
     const auto placement = self.m_view.arrange(Rect(10.0f, 20.0f, width, height), Insets(), Rect(0.0f, 0.0f, 500.0f, 500.0f), scroll, 1.0f, false);
     if(!placement.has_value())
         return false;
@@ -315,7 +315,7 @@ void VerifyUiTextAreaScrollLifetimeTests_IdenticalAndAwayBackSelectionIntentsRet
     Array<b8, 2u> modes;
     modes[0u] = false;
     modes[1u] = true;
-    for(in b8 awayBack : modes){
+    for(const b8 awayBack : modes){
         ASSERT_TRUE(self.wheel());
         const u64 revision = self.m_model.revision();
         const u64 selection = self.m_model.selectionGeneration();
@@ -594,7 +594,7 @@ void VerifyUiTextAreaScrollTests_SingleLineVisualMeasurementRefreshesAcrossDpiAn
     scales[0u] = 1.0f;
     scales[1u] = 1.5f;
     scales[2u] = 2.0f;
-    for(in f32 scale : scales){
+    for(const f32 scale : scales){
         const DisplayMetrics display = MakeUiDisplayMetrics(800.0f, 600.0f, scale, scale);
         const auto expected = self.m_text.measure(view.layout(), display);
         ASSERT_TRUE(expected.has_value());
@@ -670,7 +670,7 @@ void VerifyUiTextAreaStateTests_InvalidViewportPreservesBothAxesAndBorrowEpoch()
     invalid[2u] = Point(infinity, 0.0f);
     invalid[3u] = Point(0.0f, infinity);
     invalid[4u] = Point(nan, nan);
-    for(in Point point : invalid){
+    for(const Point point : invalid){
         EXPECT_FALSE(state.scrollTo(point));
         EXPECT_EQ(state.revision(), accepted);
         EXPECT_FLOAT_EQ(state.scroll().x, 20.0f);
@@ -719,7 +719,7 @@ void VerifyUiTextAreaViewTests_FailedManualArrangementPreservesThePriorPlacement
     invalid[0u] = Point(-1.0f, 0.0f);
     invalid[1u] = Point(0.0f, bit_cast<f32>(s_UiTextScrollQuietNaNF32Bits));
     invalid[2u] = Point(bit_cast<f32>(s_UiTextScrollPosInfF32Bits), 0.0f);
-    for(in Point scroll : invalid){
+    for(const Point scroll : invalid){
         EXPECT_FALSE(self.manualPlace(scroll));
         ExpectUiEditBoxPlacement(self.m_placement, previous);
     }

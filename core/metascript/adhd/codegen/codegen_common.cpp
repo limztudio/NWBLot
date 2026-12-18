@@ -3,6 +3,7 @@
 
 
 #include "codegen_common.h"
+#include "slang/slang_type_emitter.h"
 
 #include "../sema/declaration_dependency_analyzer.h"
 #include "../sema/symbol_table.h"
@@ -149,9 +150,11 @@ GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classify(const Stmt& 
     Kind kind = classifyInitializer(decl.expr, decl.arguments);
     if(kind == Constant){
         const TypeRef* type = decl.varType && !decl.varType->isAuto ? decl.varType : decl.inferredAutoType;
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(type);
         const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
         const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
-        if(cls && classNeedsRuntime(*cls, element))
+        if(cls && (classNeedsRuntime(*cls, element)
+            || (m_target == Slang && unwrapped && unwrapped->name == "Array" && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols))))
             kind = Runtime;
     }
     m_kinds[&decl] = kind;
@@ -170,6 +173,8 @@ b8 GlobalInitializerAnalysis::classNeedsRuntime(const ClassDecl& cls, const Type
     }
     const usize index = m_classes.size();
     m_classes.push_back(ClassInit{ &cls, instance, true });
+    if(m_target == Slang && SlangTypeEmitter::NeedsDefaultFactory(cls, m_symbols))
+        return true;
     for(const MethodDecl* method : cls.methods){
         if(method && method->isConstructor && (m_target == Slang || !method->isGpuOnly))
             return true;

@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern MatrixDouble MatrixDoublePerspectiveFovLH(in auto a0, in auto a1, in auto a2, in auto a3);
+extern MatrixDouble MatrixDoublePerspectiveFovLH(const auto a0, const auto a1, const auto a2, const auto a3);
 
-extern MatrixSingle MatrixOrthographicOffCenterLH(in auto a0, in auto a1, in auto a2, in auto a3, in auto a4, in auto a5);
+extern MatrixSingle MatrixOrthographicOffCenterLH(const auto a0, const auto a1, const auto a2, const auto a3, const auto a4, const auto a5);
 
-extern MatrixSingle MatrixPerspectiveFovLH(in auto a0, in auto a1, in auto a2, in auto a3);
+extern MatrixSingle MatrixPerspectiveFovLH(const auto a0, const auto a1, const auto a2, const auto a3);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

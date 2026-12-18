@@ -14,23 +14,23 @@ Path CrashDefaultRootDirectory(){
     return ExecutablePaths().defaultStorageDirectory(s_DefaultRootDirectoryName);
 }
 
-Path CrashStorageDirectory(in Path configuredStorageDirectory){
+Path CrashStorageDirectory(const Path configuredStorageDirectory){
     return ExecutablePaths().storageDirectory(configuredStorageDirectory, s_DefaultRootDirectoryName);
 }
 
-Path CrashRawDirectory(in Path configuredStorageDirectory){
+Path CrashRawDirectory(const Path configuredStorageDirectory){
     return CrashStorageDirectory(configuredStorageDirectory) / s_CrashRawDirectoryName;
 }
 
-Path CrashInvalidDirectory(in Path configuredStorageDirectory){
+Path CrashInvalidDirectory(const Path configuredStorageDirectory){
     return CrashStorageDirectory(configuredStorageDirectory) / s_CrashInvalidDirectoryName;
 }
 
-Path CrashExtractedDirectory(in Path configuredStorageDirectory){
+Path CrashExtractedDirectory(const Path configuredStorageDirectory){
     return CrashStorageDirectory(configuredStorageDirectory) / s_CrashExtractedDirectoryName;
 }
 
-Path CrashExtractedPackageDirectory(in Path configuredStorageDirectory, in Path archivePath){
+Path CrashExtractedPackageDirectory(const Path configuredStorageDirectory, const Path archivePath){
     return CrashExtractedDirectory(configuredStorageDirectory) / archivePath.stem();
 }
 

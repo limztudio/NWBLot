@@ -440,7 +440,7 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         StepPhysicsWorld(joCpu, dt, 4u);
         if(!StepWorldWithGpu(joGpu, gpuDispatcher, dt, 4u))
             return false;
-        in WorldStepStats st = joGpu.lastStepStats();
+        const WorldStepStats st = joGpu.lastStepStats();
         if(st.contactCount != 0u || st.jointCount != 2u || st.backendUsed != ExecutionBackendUsed::Gpu){
             error(
                 "PhysicsStressSmoke: joint-only island parity failed on step {} (contacts={} joints={} backend={})"
@@ -543,7 +543,7 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
     for(u32 step = 0u; step < 6u; ++step){
         if(!StepWorldWithGpu(lbvhWorld, gpuDispatcher, dt, 4u))
             return false;
-        in WorldStepStats st = lbvhWorld.lastStepStats();
+        const WorldStepStats st = lbvhWorld.lastStepStats();
         if(st.backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: LBVH >512 parity expected Gpu backend on step {}", step);
             return false;
@@ -702,7 +702,7 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
         return false;
     }
 
-    world.setCustomFilterCallback(lambda[](in ShapeId a, in ShapeId b) -> b8{ return false; });
+    world.setCustomFilterCallback(lambda[](const ShapeId a, const ShapeId b) -> b8{ return false; });
     casts[0u].filter = high;
     casts[0u].useCustomFilter = false;
     rays[0u].useCustomFilter = false;
@@ -791,7 +791,7 @@ b8 RunWideBoxCastParity(mut PhysicsGpuDispatcher gpuDispatcher){
     if(!gpuDispatcher.castShapeBatchGpuDouble(world, Span<ShapeProxy>(proxies), Span<ShapeCastDoubleInput>(inputs), hits) || hits.size() != inputs.size())
         return false;
     for(usize i = 0u; i < hits.size(); ++i){
-        in ShapeCastDoubleHit hit = hits[i];
+        const ShapeCastDoubleHit hit = hits[i];
         const VectorSingle err = VectorSingle(hit.normal) - VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         if(!hit.hit || !(hit.shapeId == surface) || Abs(VectorSingle(hit.fraction - 0.325f)).x > 1.0e-3f || LengthSq(err.xyz) > 1.0e-5f){
             error("PhysicsStressSmoke: wide box sweep {} fraction {} normal ({}, {}, {})", i, hit.fraction, hit.normal.x, hit.normal.y, hit.normal.z);
@@ -974,7 +974,7 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         rIn.filter.maskBits = queries[qi].params.z;
         rIn.hitSensors = (queries[qi].params.w & s_GpuQueryFlagIncludeSensors) != 0u;
         const RayCastHit cpuHit = qWorld.rayCastClosest(rIn);
-        in GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
+        const GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
         const b8 gpuHit = gr.hitIds.w != 0u;
         if(gpuHit != cpuHit.hit){
             error("PhysicsStressSmoke: ray query {} hit parity mismatch (cpu={} gpu={})", qi, cast<u32>(cpuHit.hit), cast<u32>(gpuHit));
@@ -1023,7 +1023,7 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         const b8 hitSensors = (queries[qi].params.w & s_GpuQueryFlagIncludeSensors) != 0u;
         Vector<ShapeId> cpuOverlaps;
         qWorld.overlapShape(MakeSphereProxy(qSph.value()), Transform3D(VectorSingle(queries[qi].originMin), QuaternionIdentity()), qFilter, hitSensors, cpuOverlaps);
-        in GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
+        const GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
         const b8 cpuAny = !cpuOverlaps.empty();
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
@@ -1043,7 +1043,7 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         qFilter.maskBits = queries[qi].params.z;
         Vector<ShapeId> cpuOverlaps;
         qWorld.overlapAabb(Aabb3D(VectorSingle(queries[qi].originMin), VectorSingle(queries[qi].dirMax)), qFilter, false, cpuOverlaps);
-        in GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
+        const GpuPhysicsSpatialQueryResult gr = gpuResults[qi];
         const b8 cpuAny = !cpuOverlaps.empty();
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
@@ -1126,7 +1126,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         windField.enabled = true;
         PhysicsEnvironment softEnv;
         softEnv.forceFields.push_back(windField);
-        const Optional<in PhysicsEnvironment> softEnvOpt(softEnv);
+        const Optional<const PhysicsEnvironment> softEnvOpt(softEnv);
 
         for(u32 s = 0u; s < 15u; ++s){
             cpuSb.applyForceField(softWorld, windField, softWorld.gravity(), softEnv.elapsedTimeSec + dt, dt);

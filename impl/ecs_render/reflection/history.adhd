@@ -27,9 +27,9 @@ class ReflectionHistoryState : NoCopy{
     private b8 m_hardwareReady = false;
     private b8 m_resourcesChanged = false;
 
-    public ReflectionHistoryState(in u16 deviceGeneration){ this.m_deviceGeneration = deviceGeneration; }
+    public ReflectionHistoryState(const u16 deviceGeneration){ this.m_deviceGeneration = deviceGeneration; }
 
-    public void reset(in u16 deviceGeneration){
+    public void reset(const u16 deviceGeneration){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         ++this.m_generation;
@@ -43,7 +43,7 @@ class ReflectionHistoryState : NoCopy{
         this.m_hardwareReady = false;
         this.m_resourcesChanged = true;
     }
-    public ReflectionHistoryPlan plan(in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in u64 graphicsFrameIndex){
+    public ReflectionHistoryPlan plan(const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const u64 graphicsFrameIndex){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         const u64 sequence = this.m_nextSequence;
@@ -67,7 +67,7 @@ class ReflectionHistoryState : NoCopy{
             this.m_resourcesChanged
         );
     }
-    public b8 reserve(in ReflectionHistoryPlan plan){
+    public b8 reserve(const ReflectionHistoryPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(!CanReserveReflectionHistoryPlan(this.m_deviceGeneration, this.m_reservedSequence, this.m_generation, this.m_acceptedSequence, plan))
@@ -75,13 +75,13 @@ class ReflectionHistoryState : NoCopy{
         this.m_reservedSequence = plan.sequence;
         return true;
     }
-    public void discard(in ReflectionHistoryPlan plan){
+    public void discard(const ReflectionHistoryPlan plan){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(plan.generation == this.m_generation && plan.sequence == this.m_reservedSequence)
             this.m_reservedSequence = 0u;
     }
-    public void accept(in ReflectionHistoryPlan plan, in QueueSubmissionToken token, in b8 hardwareReady){
+    public void accept(const ReflectionHistoryPlan plan, const QueueSubmissionToken token, const b8 hardwareReady){
         const FutexGuard guard = AcquireFutex(this.m_mutex);
 
         if(plan.generation != this.m_generation || plan.sequence != this.m_reservedSequence)
@@ -112,14 +112,14 @@ type ReflectionHistoryControlHandle = Shared<ReflectionHistoryState>;
 class ReflectionHistoryReservation : MoveOnly{
     private PlanReservation<ReflectionHistoryControlHandle, ReflectionHistoryPlan> m_lease;
 
-    public ReflectionHistoryReservation(in ReflectionHistoryControlHandle control, in ReflectionHistoryPlan plan){
+    public ReflectionHistoryReservation(const ReflectionHistoryControlHandle control, const ReflectionHistoryPlan plan){
         this.m_lease = PlanReservation<ReflectionHistoryControlHandle, ReflectionHistoryPlan>(control, plan);
     }
 
     public b8 valid()const{ return this.m_lease.valid(); }
     public void discard(){ this.m_lease.discard(); }
 
-    public void accept(in QueueSubmissionToken token, in b8 hardwareReady){
+    public void accept(const QueueSubmissionToken token, const b8 hardwareReady){
         if(!this.m_lease.valid())
             return;
         const ReflectionHistoryControlHandle control = this.m_lease.control();

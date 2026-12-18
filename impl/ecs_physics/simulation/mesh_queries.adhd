@@ -9,13 +9,13 @@
 
 
 LocalRayHit RayCastTriangleDetailed(
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in b8 cullBackFaces,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const b8 cullBackFaces,
     mut VectorSingle outBarycentrics
 ){
     LocalRayHit hit;
@@ -38,20 +38,20 @@ LocalRayHit RayCastTriangleDetailed(
     return hit;
 }
 
-VectorSingle ClosestPointOnTriangleLocal(in VectorSingle p, in VectorSingle a, in VectorSingle b, in VectorSingle c){
+VectorSingle ClosestPointOnTriangleLocal(const VectorSingle p, const VectorSingle a, const VectorSingle b, const VectorSingle c){
     return NwbPhysicsClosestPointOnTriangle(p, a, b, c);
 }
 
 void PushClosestPointMeshChildrenOrderedWithSpill(
-    in MeshShape mesh,
-    in VectorSingle localPoint,
-    in f32 bestDistSq,
-    in u32 leftIdx,
-    in u32 rightIdx,
+    const MeshShape mesh,
+    const VectorSingle localPoint,
+    const f32 bestDistSq,
+    const u32 leftIdx,
+    const u32 rightIdx,
     mut BvhSpillStack<u32, 256u> stack
 ){
-    in MeshBvhNode leftNode = mesh.nodes[leftIdx];
-    in MeshBvhNode rightNode = mesh.nodes[rightIdx];
+    const MeshBvhNode leftNode = mesh.nodes[leftIdx];
+    const MeshBvhNode rightNode = mesh.nodes[rightIdx];
     const VectorSingle lClamped = Max(VectorSingle(leftNode.aabbMinLeft, 0.0f), Min(localPoint, VectorSingle(leftNode.aabbMaxRight, 0.0f)));
     const VectorSingle rClamped = Max(VectorSingle(rightNode.aabbMinLeft, 0.0f), Min(localPoint, VectorSingle(rightNode.aabbMaxRight, 0.0f)));
     const f32 lDistSq = LengthSq(VectorSingle(localPoint - lClamped, 0.0f).xyz);
@@ -71,11 +71,11 @@ void PushClosestPointMeshChildrenOrderedWithSpill(
 }
 
 u32 CountClosedMeshRayParityHitsFiltered(
-    in MeshShape mesh,
-    in VectorSingle localPoint,
-    in VectorSingle rayDir,
-    in ShapeId shapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const MeshShape mesh,
+    const VectorSingle localPoint,
+    const VectorSingle rayDir,
+    const ShapeId shapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     u32 parityHits = 0u;
     const b8 hasTriFilter = triFilter.has_value();
@@ -86,7 +86,7 @@ u32 CountClosedMeshRayParityHitsFiltered(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = mesh.nodes[nodeIdx];
+        const MeshBvhNode node = mesh.nodes[nodeIdx];
         f32 unusedT = 0.0f;
         if(!AabbRayCastValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localPoint, rayInvDir, rayMask, 1.0f, unusedT))
             continue;
@@ -95,7 +95,7 @@ u32 CountClosedMeshRayParityHitsFiltered(
             for(u32 ti = node.leftOrFirst(); ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(shapeId, ti))
                     continue;
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 VectorSingle unusedTriUv(0.0f);
                 const LocalRayHit h = RayCastTriangleDetailed(
                     VectorSingle(tri.v0, 0.0f),
@@ -120,10 +120,10 @@ u32 CountClosedMeshRayParityHitsFiltered(
 }
 
 b8 IsPointInsideClosedMeshFiltered(
-    in MeshShape mesh,
-    in VectorSingle localPoint,
-    in ShapeId shapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const MeshShape mesh,
+    const VectorSingle localPoint,
+    const ShapeId shapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     if(!mesh.isClosed() || mesh.nodes.empty() || mesh.triangles.empty())
         return false;
@@ -144,16 +144,16 @@ b8 IsPointInsideClosedMeshFiltered(
     return (vote0 + vote1 + vote2) >= 2u;
 }
 
-b8 IsPointInsideClosedMesh(in MeshShape mesh, in VectorSingle localPoint){
+b8 IsPointInsideClosedMesh(const MeshShape mesh, const VectorSingle localPoint){
     Optional<TriangleFilterCallback> noFilter;
     return IsPointInsideClosedMeshFiltered(mesh, localPoint, ShapeId(), noFilter);
 }
 
 b8 FindClosestPointOnClosedMeshFiltered(
-    in MeshShape mesh,
-    in VectorSingle localPoint,
-    in ShapeId shapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const MeshShape mesh,
+    const VectorSingle localPoint,
+    const ShapeId shapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut VectorSingle outClosestPt,
     mut VectorSingle outOutwardNormal,
     mut u32 outTriIdx
@@ -168,7 +168,7 @@ b8 FindClosestPointOnClosedMeshFiltered(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = mesh.nodes[nodeIdx];
+        const MeshBvhNode node = mesh.nodes[nodeIdx];
         const VectorSingle boxClamped = Max(VectorSingle(node.aabbMinLeft, 0.0f), Min(localPoint, VectorSingle(node.aabbMaxRight, 0.0f)));
         if(LengthSq(VectorSingle(localPoint - boxClamped, 0.0f).xyz) > bestDistSq)
             continue;
@@ -178,7 +178,7 @@ b8 FindClosestPointOnClosedMeshFiltered(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(shapeId, ti))
                     continue;
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 const VectorSingle cp = ClosestPointOnTriangleLocal(
                     localPoint,
                     VectorSingle(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f),
@@ -207,8 +207,8 @@ b8 FindClosestPointOnClosedMeshFiltered(
 }
 
 b8 FindClosestPointOnClosedMesh(
-    in MeshShape mesh,
-    in VectorSingle localPoint,
+    const MeshShape mesh,
+    const VectorSingle localPoint,
     mut VectorSingle outClosestPt,
     mut VectorSingle outOutwardNormal,
     mut u32 outTriIdx
@@ -218,15 +218,15 @@ b8 FindClosestPointOnClosedMesh(
 }
 
 LocalRayHit RayCastMeshDetailed(
-    in MeshShape mesh,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in b8 cullBackFaces,
-    in ShapeId shapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const MeshShape mesh,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const b8 cullBackFaces,
+    const ShapeId shapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut u32 outTriangleIndex,
     mut VectorSingle outBarycentrics
 ){
@@ -248,7 +248,7 @@ LocalRayHit RayCastMeshDetailed(
         if(FindClosestPointOnClosedMeshFiltered(mesh, localOrigin, shapeId, triFilter, closePt, closeN, closeTri)){
             localHitN = closeN;
             outTriangleIndex = closeTri;
-            in MeshTriangle closeTriData = mesh.triangles[closeTri];
+            const MeshTriangle closeTriData = mesh.triangles[closeTri];
             const VectorSingle closeBary = NwbPhysicsClosestPointBaryTriangle(
                 closePt,
                 VectorSingle(closeTriData.v0, 0.0f),
@@ -274,7 +274,7 @@ LocalRayHit RayCastMeshDetailed(
     u32 localParallelMask = 0u;
     ComputeRayCastSlabValues(localDir, localInvDir, localParallelMask);
     const VectorSingle meshPad(meshRadius, meshRadius, meshRadius, 0.0f);
-    in MeshBvhNode rootNode = mesh.nodes[0u];
+    const MeshBvhNode rootNode = mesh.nodes[0u];
     f32 rootTBox = 0.0f;
     if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f) - meshPad, VectorSingle(rootNode.aabbMaxRight, 0.0f) + meshPad, localOrigin, localInvDir, localParallelMask, curMax, rootTBox))
         return best;
@@ -286,7 +286,7 @@ LocalRayHit RayCastMeshDetailed(
     while(stack.pop(nodeIdx, nodeTMin)){
         if(nodeTMin > curMax)
             continue;
-        in MeshBvhNode node = mesh.nodes[nodeIdx];
+        const MeshBvhNode node = mesh.nodes[nodeIdx];
 
         if((node.aabbMaxRight.w & 0x80000000u) != 0u){
             const u32 firstTri = node.aabbMinLeft.w;
@@ -294,7 +294,7 @@ LocalRayHit RayCastMeshDetailed(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(shapeId, ti))
                     continue;
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 const VectorSingle tv0(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
                 const VectorSingle tv1(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
                 const VectorSingle tv2(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
@@ -342,11 +342,11 @@ LocalRayHit RayCastMeshDetailed(
         else{
             const u32 leftIdx = node.aabbMinLeft.w;
             const u32 rightIdx = node.aabbMaxRight.w & 0x7fffffffu;
-            in MeshBvhNode leftNode = mesh.nodes[leftIdx];
+            const MeshBvhNode leftNode = mesh.nodes[leftIdx];
             f32 tLeft = 0.0f;
             const b8 hitLeft = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f) - meshPad, VectorSingle(leftNode.aabbMaxRight, 0.0f) + meshPad, localOrigin, localInvDir, localParallelMask, curMax, tLeft);
 
-            in MeshBvhNode rightNode = mesh.nodes[rightIdx];
+            const MeshBvhNode rightNode = mesh.nodes[rightIdx];
             f32 tRight = 0.0f;
             const b8 hitRight = AabbRayCastValues(VectorSingle(rightNode.aabbMinLeft, 0.0f) - meshPad, VectorSingle(rightNode.aabbMaxRight, 0.0f) + meshPad, localOrigin, localInvDir, localParallelMask, curMax, tRight);
 
@@ -357,16 +357,16 @@ LocalRayHit RayCastMeshDetailed(
 }
 
 LocalRayHit ShapeCastMeshViewDetailed(
-    in ShapeProxyView queryProxy,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in VectorSingle translation,
-    in MeshShape mesh,
-    in VectorSingle meshPos,
-    in VectorSingle meshRot,
-    in f32 maxFraction,
-    in ShapeId shapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView queryProxy,
+    const VectorSingle queryPos,
+    const VectorSingle queryRot,
+    const VectorSingle translation,
+    const MeshShape mesh,
+    const VectorSingle meshPos,
+    const VectorSingle meshRot,
+    const f32 maxFraction,
+    const ShapeId shapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut u32 outTriangleIndex,
     mut VectorSingle outBarycentrics
 ){
@@ -417,7 +417,7 @@ LocalRayHit ShapeCastMeshViewDetailed(
     const b8 singleSided = (mesh.sidedness() == MeshSidedness::SingleSided);
     f32 curMax = maxFraction;
     BvhMetricSpillStack<256u> stack;
-    in MeshBvhNode rootNode = mesh.nodes[0u];
+    const MeshBvhNode rootNode = mesh.nodes[0u];
     f32 rootT = 0.0f;
     if(AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f) - qStartHalf, VectorSingle(rootNode.aabbMaxRight, 0.0f) + qStartHalf, qStartCenter, localSweepInvDir, localSweepMask, curMax, rootT))
         stack.push(0u, rootT);
@@ -427,7 +427,7 @@ LocalRayHit ShapeCastMeshViewDetailed(
     while(stack.pop(nodeIdx, nodeTMin)){
         if(nodeTMin > curMax)
             continue;
-        in MeshBvhNode node = mesh.nodes[nodeIdx];
+        const MeshBvhNode node = mesh.nodes[nodeIdx];
 
         if((node.aabbMaxRight.w & 0x80000000u) != 0u){
             const u32 firstTri = node.aabbMinLeft.w;
@@ -435,7 +435,7 @@ LocalRayHit ShapeCastMeshViewDetailed(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(shapeId, ti))
                     continue;
-                in MeshTriangle tri = mesh.triangles[ti];
+                const MeshTriangle tri = mesh.triangles[ti];
                 const VectorSingle tv0(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
                 const VectorSingle tv1(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
                 const VectorSingle tv2(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
@@ -466,8 +466,8 @@ LocalRayHit ShapeCastMeshViewDetailed(
         else{
             const u32 leftIdx = node.aabbMinLeft.w;
             const u32 rightIdx = node.aabbMaxRight.w & 0x7fffffffu;
-            in MeshBvhNode leftNode = mesh.nodes[leftIdx];
-            in MeshBvhNode rightNode = mesh.nodes[rightIdx];
+            const MeshBvhNode leftNode = mesh.nodes[leftIdx];
+            const MeshBvhNode rightNode = mesh.nodes[rightIdx];
             f32 tLeft = 0.0f;
             f32 tRight = 0.0f;
             const b8 hitLeft = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f) - qStartHalf, VectorSingle(leftNode.aabbMaxRight, 0.0f) + qStartHalf, qStartCenter, localSweepInvDir, localSweepMask, curMax, tLeft);
@@ -500,7 +500,7 @@ LocalRayHit ShapeCastMeshViewDetailed(
         }
     }
     if(best.hit() && outTriangleIndex < cast<u32>(mesh.triangles.size())){
-        in MeshTriangle hitTri = mesh.triangles[outTriangleIndex];
+        const MeshTriangle hitTri = mesh.triangles[outTriangleIndex];
         const VectorSingle tv0(hitTri.v0.x, hitTri.v0.y, hitTri.v0.z, 0.0f);
         const VectorSingle e0 = VectorSingle(hitTri.v1.x, hitTri.v1.y, hitTri.v1.z, 0.0f) - tv0;
         const VectorSingle e1 = VectorSingle(hitTri.v2.x, hitTri.v2.y, hitTri.v2.z, 0.0f) - tv0;
@@ -523,23 +523,23 @@ LocalRayHit ShapeCastMeshViewDetailed(
 }
 
 TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in MeshShape meshB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in b8 forSensor,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
-    in f32 angA,
-    in f32 angB,
-    in f32 meshRad,
-    in Array<f32x4, 3u> sampleRelPos,
-    in Array<f32x4, 3u> sampleRelRot,
-    in VectorSingle posBStart,
-    in VectorSingle rotBStart,
-    in VectorSingle relStartPos,
-    in VectorSingle relStartRot
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const MeshShape meshB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const b8 forSensor,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
+    const f32 angA,
+    const f32 angB,
+    const f32 meshRad,
+    const Array<f32x4, 3u> sampleRelPos,
+    const Array<f32x4, 3u> sampleRelRot,
+    const VectorSingle posBStart,
+    const VectorSingle rotBStart,
+    const VectorSingle relStartPos,
+    const VectorSingle relStartRot
 ){
     TimeOfImpactOutput bestOut;
     if(meshB.nodes.empty() || meshB.triangles.empty() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
@@ -606,7 +606,7 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMinPad, queryMaxPad))
             continue;
 
@@ -616,7 +616,7 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
                 const VectorSingle tv1(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
                 const VectorSingle tv2(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
@@ -670,14 +670,14 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
 }
 
 TimeOfImpactOutput ComputeMeshTimeOfImpactViewsInternal(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in MeshShape meshB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in b8 forSensor,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const MeshShape meshB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const b8 forSensor,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     TimeOfImpactOutput emptyOut;
     if(meshB.nodes.empty() || meshB.triangles.empty() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
@@ -752,25 +752,25 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsInternal(
 }
 
 TimeOfImpactOutput ComputeMeshTimeOfImpactViews(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in MeshShape meshB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const MeshShape meshB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, false, meshShapeId, triFilter);
 }
 
 TimeOfImpactOutput ComputeSensorMeshTimeOfImpactViews(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in MeshShape meshB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const MeshShape meshB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, true, meshShapeId, triFilter);
 }

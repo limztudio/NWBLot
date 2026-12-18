@@ -11,8 +11,8 @@
 
 
 VectorSingle ResolveEcsExportEntityScale(
-    in EntityID entity,
-    in b8 hasAnyPhysicsParents,
+    const EntityID entity,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
@@ -25,8 +25,8 @@ VectorSingle ResolveEcsExportEntityScale(
 }
 
 void ReadEcsBodyVelAndSleep(
-    in PhysicsWorld physicsWorld,
-    in BodyId bodyId,
+    const PhysicsWorld physicsWorld,
+    const BodyId bodyId,
     mut VectorSingle outLinVel,
     mut VectorSingle outAngVel,
     mut f32 outSleepTime
@@ -36,24 +36,24 @@ void ReadEcsBodyVelAndSleep(
     outSleepTime = 0.0f;
     if(!bodyId.valid() || !physicsWorld.isValidBody(bodyId))
         return;
-    in Body body = physicsWorld.m_bodies[bodyId.index];
+    const Body body = physicsWorld.m_bodies[bodyId.index];
     outSleepTime = body.sleepTime;
     if(body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].states.size()){
-        in BodyState bState = physicsWorld.m_solverSets[body.setIndex].states[body.localIndex];
+        const BodyState bState = physicsWorld.m_solverSets[body.setIndex].states[body.localIndex];
         outLinVel = VectorSingle(bState.linearVelocity);
         outAngVel = VectorSingle(bState.angularVelocity);
     }
 }
 
 void EmitCustomGpuRenderTransformBinding(
-    in EntityID entity,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle entityScale,
-    in VectorSingle localScale,
-    in Transform3D worldXf,
-    in VectorSingle linearVelocity,
-    in f32 sleepTime,
+    const EntityID entity,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle entityScale,
+    const VectorSingle localScale,
+    const Transform3D worldXf,
+    const VectorSingle linearVelocity,
+    const f32 sleepTime,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
@@ -68,9 +68,9 @@ void EmitCustomGpuRenderTransformBinding(
 }
 
 BodyId ResolveFractureExportBody(
-    in FractureComponent fc,
-    in u32 subTargetIndex,
-    in PhysicsWorld physicsWorld
+    const FractureComponent fc,
+    const u32 subTargetIndex,
+    const PhysicsWorld physicsWorld
 ){
     if(subTargetIndex == 0u){
         if(fc.cluster.rootBodyId.valid() && physicsWorld.isValidBody(fc.cluster.rootBodyId))
@@ -95,22 +95,22 @@ BodyId ResolveFractureExportBody(
 }
 
 class EcsGpuExportEnv{
-    public in Vector<EcsSlotOwner> bodyIndexToEntity;
-    public in PhysicsWorld physicsWorld;
-    public in PhysicsGpuDispatcher gpuDispatcher;
-    public in HashMap<EntityID, BodyId> fractureChunkEntityToBody;
+    public const Vector<EcsSlotOwner> bodyIndexToEntity;
+    public const PhysicsWorld physicsWorld;
+    public const PhysicsGpuDispatcher gpuDispatcher;
+    public const HashMap<EntityID, BodyId> fractureChunkEntityToBody;
     public b8 hasAnyPhysicsParents;
     public b8 bodyHandlesTrusted;
     public b8 hasLiveResident;
 
     public EcsGpuExportEnv(
-        in Vector<EcsSlotOwner> bodyIndexToEntity,
-        in b8 hasAnyPhysicsParents,
-        in b8 bodyHandlesTrusted,
-        in PhysicsWorld physicsWorld,
-        in b8 hasLiveResident,
-        in PhysicsGpuDispatcher gpuDispatcher,
-        in HashMap<EntityID, BodyId> fractureChunkEntityToBody
+        const Vector<EcsSlotOwner> bodyIndexToEntity,
+        const b8 hasAnyPhysicsParents,
+        const b8 bodyHandlesTrusted,
+        const PhysicsWorld physicsWorld,
+        const b8 hasLiveResident,
+        const PhysicsGpuDispatcher gpuDispatcher,
+        const HashMap<EntityID, BodyId> fractureChunkEntityToBody
     ){
         this.bodyIndexToEntity = bodyIndexToEntity;
         this.physicsWorld = physicsWorld;
@@ -123,9 +123,9 @@ class EcsGpuExportEnv{
 }
 
 b8 TryResolveGpuResidentModelBodyOffset(
-    in EntityID entity,
-    in EcsGpuExportEnv env,
-    in World world,
+    const EntityID entity,
+    const EcsGpuExportEnv env,
+    const World world,
     mut BodyId outBodyId,
     mut VectorSingle outRelPos,
     mut VectorSingle outRelRot,
@@ -136,7 +136,7 @@ b8 TryResolveGpuResidentModelBodyOffset(
     const EntityID owner = world.getComponent<ModelObjectComponent>(entity).owner;
     if(!owner.valid() || !world.alive(owner) || !world.hasComponent<RigidBodyComponent>(owner))
         return false;
-    in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(owner);
+    const RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(owner);
     const BodyId id = rb.runtimeBodyId;
     if(!rb.isEnabled || rb.type == BodyType::Static || !id.valid() || !env.physicsWorld.isValidBody(id)
         || !env.gpuDispatcher.hasLiveResidentBodyFast(id.index))
@@ -147,8 +147,8 @@ b8 TryResolveGpuResidentModelBodyOffset(
     // ModelSystem emits a separate render entity. Its composed pose already
     // includes the owner's scale and any joint attachment. Keep that offset
     // relative to the rigid pose while the owner moves on the GPU.
-    in TransformComponent root = world.getComponent<TransformComponent>(owner);
-    in TransformComponent child = world.getComponent<TransformComponent>(entity);
+    const TransformComponent root = world.getComponent<TransformComponent>(owner);
+    const TransformComponent child = world.getComponent<TransformComponent>(entity);
     RelativeTransformValues(
         VectorSingle(root.position), SafeNormalizeQuat(VectorSingle(root.rotation)),
         VectorSingle(child.position), SafeNormalizeQuat(VectorSingle(child.rotation)),
@@ -160,8 +160,8 @@ b8 TryResolveGpuResidentModelBodyOffset(
 }
 
 b8 TryResolveGpuResidentRigidBodyAncestorOffset(
-    in EntityID entity,
-    in EcsGpuExportEnv env,
+    const EntityID entity,
+    const EcsGpuExportEnv env,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut BodyId outAncestorBodyId,
@@ -188,7 +188,7 @@ b8 TryResolveGpuResidentRigidBodyAncestorOffset(
     while(true){
         if(!EntityUsesLocalHierarchyTransform(world, cur))
             break;
-        in LocalTransformComponent cLocal = world.getComponent<LocalTransformComponent>(cur);
+        const LocalTransformComponent cLocal = world.getComponent<LocalTransformComponent>(cur);
         EntityID parent = s_InvalidEntityId;
         b8 inheritScale = false;
         if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale))
@@ -206,7 +206,7 @@ b8 TryResolveGpuResidentRigidBodyAncestorOffset(
 
         const Optional<mut RigidBodyComponent> ancRbOpt = world.borrowComponent<RigidBodyComponent>(parent);
         if(ancRbOpt.has_value()){
-            in RigidBodyComponent ancRb = ancRbOpt.value();
+            const RigidBodyComponent ancRb = ancRbOpt.value();
             if(
                 ancRb.type != BodyType::Static
                 && ancRb.isEnabled
@@ -246,15 +246,15 @@ b8 TryResolveGpuResidentRigidBodyAncestorOffset(
 }
 
 b8 EmitArticulationPoseGpuRenderBinding(
-    in EntityID entity,
-    in b8 hasExportComponent,
-    in Transform3D worldTransform,
-    in VectorSingle localLinearVelocity,
-    in b8 isSleeping,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in b8 hasAnyPhysicsParents,
+    const EntityID entity,
+    const b8 hasExportComponent,
+    const Transform3D worldTransform,
+    const VectorSingle localLinearVelocity,
+    const b8 isSleeping,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
@@ -273,13 +273,13 @@ b8 EmitArticulationPoseGpuRenderBinding(
 }
 
 b8 TryFinalizeRegularBodyExportBinding(
-    in EcsGpuExportEnv env,
-    in EntityID entity,
-    in BodyId bodyId,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in b8 hasExportComponent,
+    const EcsGpuExportEnv env,
+    const EntityID entity,
+    const BodyId bodyId,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut GpuPhysicsRenderTransformBinding outBinding
@@ -301,14 +301,14 @@ b8 TryFinalizeRegularBodyExportBinding(
 }
 
 b8 TryExportEcsRagdollBoneBinding(
-    in EcsGpuExportEnv env,
-    in EntityID entity,
-    in RagdollComponent rc,
-    in u32 subTargetIndex,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in b8 hasExportComponent,
+    const EcsGpuExportEnv env,
+    const EntityID entity,
+    const RagdollComponent rc,
+    const u32 subTargetIndex,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
@@ -318,7 +318,7 @@ b8 TryExportEcsRagdollBoneBinding(
         return false;
     const usize idx = cast<usize>(subTargetIndex);
     if(rc.mode == RagdollMode::Articulation && idx < rc.instance.articulation.linkStates.size() && !rc.instance.articulation.isLinkDetached(idx)){
-        in ArticulationLinkState lState = rc.instance.articulation.linkStates[idx];
+        const ArticulationLinkState lState = rc.instance.articulation.linkStates[idx];
         return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), rc.instance.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
     }
     if(idx >= rc.instance.boneBodies.size())
@@ -327,15 +327,15 @@ b8 TryExportEcsRagdollBoneBinding(
 }
 
 b8 TryExportEcsArticulationLinkBinding(
-    in EcsGpuExportEnv env,
-    in EntityID entity,
-    in ArticulationComponent ac,
-    in u32 subTargetIndex,
-    in b8 allowBaseFallback,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in b8 hasExportComponent,
+    const EcsGpuExportEnv env,
+    const EntityID entity,
+    const ArticulationComponent ac,
+    const u32 subTargetIndex,
+    const b8 allowBaseFallback,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
@@ -350,7 +350,7 @@ b8 TryExportEcsArticulationLinkBinding(
             if(proxyId.valid() && env.physicsWorld.isValidBody(proxyId))
                 return TryFinalizeRegularBodyExportBinding(env, entity, proxyId, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
         }
-        in ArticulationLinkState lState = ac.articulation.linkStates[idx];
+        const ArticulationLinkState lState = ac.articulation.linkStates[idx];
         return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
     }
     if(allowBaseFallback && subTargetIndex == 0u && ac.articulation.linkStates.empty())
@@ -359,14 +359,14 @@ b8 TryExportEcsArticulationLinkBinding(
 }
 
 b8 TryExportEcsVehicleWheelBinding(
-    in EcsGpuExportEnv env,
-    in EntityID entity,
-    in VehicleComponent vc,
-    in u32 subTargetIndex,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in b8 hasExportComponent,
+    const EcsGpuExportEnv env,
+    const EntityID entity,
+    const VehicleComponent vc,
+    const u32 subTargetIndex,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
@@ -385,7 +385,7 @@ b8 TryExportEcsVehicleWheelBinding(
     const Expected<Transform3D> ownerXfRes = env.physicsWorld.tryGetBodyTransform(ownerId);
     if(!ownerXfRes.has_value())
         return false;
-    in Transform3D ownerXf = ownerXfRes.value();
+    const Transform3D ownerXf = ownerXfRes.value();
     const Transform3D wheelXf = vc.controller.computeWheelWorldTransform(ownerXf, idx);
     VectorSingle ownerLinVel(0.0f);
     VectorSingle ownerAngVel(0.0f);
@@ -399,15 +399,15 @@ b8 TryExportEcsVehicleWheelBinding(
 }
 
 b8 TryBuildEcsGpuRenderTransformBinding(
-    in EcsGpuExportEnv env,
-    in EntityID entity,
-    in GpuRenderTransformExportTarget exportTarget,
-    in u32 subTargetIndex,
-    in u32 destIndex,
-    in u32 exportFlags,
-    in VectorSingle localScale,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in b8 hasExportComponent,
+    const EcsGpuExportEnv env,
+    const EntityID entity,
+    const GpuRenderTransformExportTarget exportTarget,
+    const u32 subTargetIndex,
+    const u32 destIndex,
+    const u32 exportFlags,
+    const VectorSingle localScale,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    const b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsExportPose> outCustomPoses,
@@ -467,7 +467,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
                 const Expected<Transform3D> parentXfRes = env.physicsWorld.tryGetBodyTransform(parentBodyId);
                 if(!parentXfRes.has_value())
                     return false;
-                in Transform3D parentXf = parentXfRes.value();
+                const Transform3D parentXf = parentXfRes.value();
                 const VectorSingle pPos(parentXf.position);
                 const VectorSingle pRot = SafeNormalizeQuat(VectorSingle(parentXf.rotation));
                 const Transform3D childWorldXf(TransformPointValues(pPos, pRot, relPos), SafeNormalizeQuat(QuaternionMultiply(pRot, relRot)));
@@ -519,7 +519,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
 
     const Optional<mut CharacterControllerComponent> ccOpt = world.borrowComponent<CharacterControllerComponent>(entity);
     if(ccOpt.has_value() && ccOpt.value().enabled && ccOpt.value().initialized){
-        in CharacterControllerComponent cc = ccOpt.value();
+        const CharacterControllerComponent cc = ccOpt.value();
         const Transform3D charXf(VectorSingle(cc.controller.position), SafeNormalizeQuat(VectorSingle(cc.controller.rotation)));
         const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, env.hasAnyPhysicsParents, world, poseCache);
         EmitCustomGpuRenderTransformBinding(entity, destIndex, exportFlags, entityScale, localScale, charXf, VectorSingle(cc.controller.linearVelocity), 0.0f, outCustomPoses, outBinding);
@@ -555,14 +555,14 @@ b8 TryBuildEcsGpuRenderTransformBinding(
 }
 
 void AppendEcsPassGpuRenderTransformBindings(
-    in Span<u32> instanceEntityIds,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in Vector<EcsSlotOwner> bodyIndexToEntity,
-    in HashMap<EntityID, BodyId> fractureChunkEntityToBody,
-    in b8 hasAnyPhysicsParents,
-    in b8 bodyHandlesTrusted,
-    in PhysicsWorld physicsWorld,
-    in PhysicsGpuDispatcher gpuDispatcher,
+    const Span<u32> instanceEntityIds,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    const Vector<EcsSlotOwner> bodyIndexToEntity,
+    const HashMap<EntityID, BodyId> fractureChunkEntityToBody,
+    const b8 hasAnyPhysicsParents,
+    const b8 bodyHandlesTrusted,
+    const PhysicsWorld physicsWorld,
+    const PhysicsGpuDispatcher gpuDispatcher,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsRenderTransformBinding> outBindings,
@@ -612,21 +612,21 @@ b8 HasAnyEnabledEcsComponent<T>(mut World world){
     const auto view = world.view<T>();
     if(view.candidateCount() == 0u)
         return false;
-    for(in auto row : view){
+    for(const auto row : view){
         if(Get<1>(row).enabled)
             return true;
     }
     return false;
 }
 
-b8 AllEnabledSoftBodiesGpuCoexistEligible(mut World world, in b8 wantSoftBodyImpactEvents, in b8 allEnvGpuSupported){
+b8 AllEnabledSoftBodiesGpuCoexistEligible(mut World world, const b8 wantSoftBodyImpactEvents, const b8 allEnvGpuSupported){
     const auto view = world.view<SoftBodyComponent>();
     if(view.candidateCount() == 0u)
         return true;
     b8 hasAnyEnabled = false;
     b8 eligible = true;
     view.each(
-        lambda[mut hasAnyEnabled, mut eligible, in wantSoftBodyImpactEvents](in EntityID ent, in SoftBodyComponent sb) -> void{
+        lambda[mut hasAnyEnabled, mut eligible, const wantSoftBodyImpactEvents](const EntityID ent, const SoftBodyComponent sb) -> void{
             if(!eligible || !sb.enabled)
                 return;
             hasAnyEnabled = true;
@@ -640,14 +640,14 @@ b8 AllEnabledSoftBodiesGpuCoexistEligible(mut World world, in b8 wantSoftBodyImp
     return true;
 }
 
-b8 AllEnabledFracturesGpuCoexistEligible(mut World world, in PhysicsWorld physicsWorld){
+b8 AllEnabledFracturesGpuCoexistEligible(mut World world, const PhysicsWorld physicsWorld){
     const auto view = world.view<FractureComponent>();
     if(view.candidateCount() == 0u)
         return true;
-    in PhysicsWorld physRef = physicsWorld;
+    const borrow PhysicsWorld physRef = physicsWorld;
     b8 eligible = true;
     view.each(
-        lambda[mut eligible, in physRef](in EntityID ent, in FractureComponent fc) -> void{
+        lambda[mut eligible, const physRef](const EntityID ent, const FractureComponent fc) -> void{
             if(!eligible || !fc.enabled)
                 return;
             if(!fc.initialized || fc.dirty){
@@ -673,7 +673,7 @@ b8 AllEnabledRagdollsGpuCoexistEligible(mut World world){
         return true;
     b8 eligible = true;
     view.each(
-        lambda[mut eligible](in EntityID ent, in RagdollComponent rc) -> void{
+        lambda[mut eligible](const EntityID ent, const RagdollComponent rc) -> void{
             if(!eligible || !rc.enabled)
                 return;
             if(
@@ -700,7 +700,7 @@ b8 AllEnabledArticulationsGpuCoexistEligible(mut World world){
         return true;
     b8 eligible = true;
     view.each(
-        lambda[mut eligible](in EntityID ent, in ArticulationComponent ac) -> void{
+        lambda[mut eligible](const EntityID ent, const ArticulationComponent ac) -> void{
             if(!eligible || !ac.enabled)
                 return;
             if(

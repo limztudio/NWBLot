@@ -15,7 +15,7 @@ class QuickhullFace{
     public b8 alive = true;
 }
 
-Expected<Plane3D> ComputeTrianglePlane(in VectorSingle a, in VectorSingle b, in VectorSingle c){
+Expected<Plane3D> ComputeTrianglePlane(const VectorSingle a, const VectorSingle b, const VectorSingle c){
     const VectorSingle raw = Cross(VectorSingle(b - a, 0.0f), VectorSingle(c - a, 0.0f));
     const f32 lenSq = LengthSq(raw.xyz);
     if(!IsFinite(VectorSingle(lenSq)) || lenSq <= 1.0e-12f)
@@ -25,7 +25,7 @@ Expected<Plane3D> ComputeTrianglePlane(in VectorSingle a, in VectorSingle b, in 
     return Plane3D(normal, offset);
 }
 
-QuickhullFace MakeTriangleFace(in VectorSingle a, in VectorSingle b, in VectorSingle c, in u32 i0, in u32 i1, in u32 i2, in VectorSingle interior){
+QuickhullFace MakeTriangleFace(const VectorSingle a, const VectorSingle b, const VectorSingle c, const u32 i0, const u32 i1, const u32 i2, const VectorSingle interior){
     QuickhullFace f;
     f.vertices.push_back(i0);
     f.vertices.push_back(i1);
@@ -49,10 +49,10 @@ QuickhullFace MakeTriangleFace(in VectorSingle a, in VectorSingle b, in VectorSi
 }
 
 b8 TryMergeCoplanarHullFaces(
-    in Vector<QuickhullFace> faces,
-    in Vector<u32> liveFaces,
-    in Span<f32x4> uniquePts,
-    in VectorSingle interior,
+    const Vector<QuickhullFace> faces,
+    const Vector<u32> liveFaces,
+    const Span<f32x4> uniquePts,
+    const VectorSingle interior,
     mut Vector<QuickhullFace> outMergedFaces
 ){
     outMergedFaces.clear();
@@ -67,7 +67,7 @@ b8 TryMergeCoplanarHullFaces(
 
     Vector<u32> twinTri(faceCount * 3u, s_NullIndex);
     for(usize i = 0u; i < faceCount; ++i){
-        in QuickhullFace fi = faces[liveFaces[i]];
+        const QuickhullFace fi = faces[liveFaces[i]];
         for(usize k = 0u; k < 3u; ++k){
             if(twinTri[i * 3u + k] != s_NullIndex)
                 continue;
@@ -75,7 +75,7 @@ b8 TryMergeCoplanarHullFaces(
             const u32 b = fi.vertices[(k + 1u) % 3u];
             b8 foundTwin = false;
             for(usize j = i + 1u; j < faceCount; ++j){
-                in QuickhullFace fj = faces[liveFaces[j]];
+                const QuickhullFace fj = faces[liveFaces[j]];
                 for(usize m = 0u; m < 3u; ++m){
                     if(fj.vertices[m] == b && fj.vertices[(m + 1u) % 3u] == a){
                         twinTri[i * 3u + k] = cast<u32>(j);
@@ -138,7 +138,7 @@ b8 TryMergeCoplanarHullFaces(
         for(usize t = 0u; t < faceCount; ++t){
             if(compId[t] != cid)
                 continue;
-            in QuickhullFace qt = faces[liveFaces[t]];
+            const QuickhullFace qt = faces[liveFaces[t]];
             for(usize k = 0u; k < 3u; ++k){
                 const u32 nbr = twinTri[t * 3u + k];
                 if(compId[nbr] != cid){
@@ -263,7 +263,7 @@ b8 TryMergeCoplanarHullFaces(
         return false;
 
     for(usize f0 = 0u; f0 < outMergedFaces.size(); ++f0){
-        in QuickhullFace mf0 = outMergedFaces[f0];
+        const QuickhullFace mf0 = outMergedFaces[f0];
         for(usize e0 = 0u; e0 < mf0.vertices.size(); ++e0){
             const u32 a0 = mf0.vertices[e0];
             const u32 b0 = mf0.vertices[(e0 + 1u) % mf0.vertices.size()];
@@ -271,7 +271,7 @@ b8 TryMergeCoplanarHullFaces(
             for(usize f1 = 0u; f1 < outMergedFaces.size(); ++f1){
                 if(f1 == f0)
                     continue;
-                in QuickhullFace mf1 = outMergedFaces[f1];
+                const QuickhullFace mf1 = outMergedFaces[f1];
                 for(usize e1 = 0u; e1 < mf1.vertices.size(); ++e1){
                     if(mf1.vertices[e1] == b0 && mf1.vertices[(e1 + 1u) % mf1.vertices.size()] == a0){
                         hasTwin = true;
@@ -290,8 +290,8 @@ b8 TryMergeCoplanarHullFaces(
 }
 
 void DecimateHullPointsInto(
-    in Span<f32x4> pts,
-    in usize maxPoints,
+    const Span<f32x4> pts,
+    const usize maxPoints,
     mut Vector<u8> usedScratch,
     mut Vector<f32> minDistSqScratch,
     mut Vector<f32x4> outSelected
@@ -374,7 +374,7 @@ void DecimateHullPointsInto(
     }
 }
 
-Vector<f32x4> DecimateHullPoints(in Span<f32x4> pts, in usize maxPoints){
+Vector<f32x4> DecimateHullPoints(const Span<f32x4> pts, const usize maxPoints){
     Vector<f32x4> selected;
     Vector<u8> used;
     Vector<f32> minDistSq;
@@ -382,7 +382,7 @@ Vector<f32x4> DecimateHullPoints(in Span<f32x4> pts, in usize maxPoints){
     return selected;
 }
 
-Expected<HullShape> BuildConvexHullExact(in Span<f32x4> uniquePts, in f32 radius){
+Expected<HullShape> BuildConvexHullExact(const Span<f32x4> uniquePts, const f32 radius){
     if(uniquePts.size() < 4u || uniquePts.size() > s_MaxHullVertices)
         return MakeUnexpected(Failure());
 
@@ -510,7 +510,7 @@ Expected<HullShape> BuildConvexHullExact(in Span<f32x4> uniquePts, in f32 radius
         Vector<u64> horizonEdges;
         for(usize v = 0u; v < visibleFaces.size(); ++v){
             const u32 fIdx = visibleFaces[v];
-            in QuickhullFace face = faces[fIdx];
+            const QuickhullFace face = faces[fIdx];
             const usize vc = face.vertices.size();
             for(usize e = 0u; e < vc; ++e){
                 const u32 va = face.vertices[e];
@@ -520,7 +520,7 @@ Expected<HullShape> BuildConvexHullExact(in Span<f32x4> uniquePts, in f32 radius
                     const u32 ofIdx = visibleFaces[other];
                     if(ofIdx == fIdx)
                         continue;
-                    in QuickhullFace oface = faces[ofIdx];
+                    const QuickhullFace oface = faces[ofIdx];
                     const usize ovc = oface.vertices.size();
                     for(usize oe = 0u; oe < ovc; ++oe){
                         if(oface.vertices[oe] == vb && oface.vertices[(oe + 1u) % ovc] == va){
@@ -677,7 +677,7 @@ Expected<HullShape> BuildConvexHullExact(in Span<f32x4> uniquePts, in f32 radius
     return result;
 }
 
-isize QuantizeDedupAxis(in f32 v){
+isize QuantizeDedupAxis(const f32 v){
     const f32 s = v * 1000.0f;
     isize q = cast<isize>(s);
     if(s < cast<f32>(q))
@@ -685,7 +685,7 @@ isize QuantizeDedupAxis(in f32 v){
     return q;
 }
 
-b8 DeduplicateConvexPoints(in Span<f32x4> inputPoints, mut Vector<f32x4> uniquePts){
+b8 DeduplicateConvexPoints(const Span<f32x4> inputPoints, mut Vector<f32x4> uniquePts){
     uniquePts.clear();
     uniquePts.reserve(inputPoints.size());
     if(inputPoints.size() <= 32u){
@@ -777,7 +777,7 @@ b8 DeduplicateConvexPoints(in Span<f32x4> inputPoints, mut Vector<f32x4> uniqueP
     return true;
 }
 
-Expected<HullShape> BuildConvexHull(in Span<f32x4> inputPoints, in f32 radius){
+Expected<HullShape> BuildConvexHull(const Span<f32x4> inputPoints, const f32 radius){
     if(!IsFinite(VectorSingle(radius)) || radius < 0.0f || inputPoints.size() < 4u)
         return MakeUnexpected(Failure());
 

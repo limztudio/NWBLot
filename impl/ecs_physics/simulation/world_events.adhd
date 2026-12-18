@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 PhysicsWorld::computeBodyListenerMask(in BodyEventListener l)const{
+u32 PhysicsWorld::computeBodyListenerMask(const BodyEventListener l)const{
     u32 mask = 0u;
     if(l.onContactBegin.has_value()) mask |= (1u << 0u);
     if(l.onContactEnd.has_value()) mask |= (1u << 1u);
@@ -22,7 +22,7 @@ u32 PhysicsWorld::computeBodyListenerMask(in BodyEventListener l)const{
     return mask;
 }
 
-u32 PhysicsWorld::computeShapeListenerMask(in ShapeEventListener l)const{
+u32 PhysicsWorld::computeShapeListenerMask(const ShapeEventListener l)const{
     u32 mask = 0u;
     if(l.onContactBegin.has_value()) mask |= (1u << 0u);
     if(l.onContactEnd.has_value()) mask |= (1u << 1u);
@@ -34,7 +34,7 @@ u32 PhysicsWorld::computeShapeListenerMask(in ShapeEventListener l)const{
     return mask;
 }
 
-b8 PhysicsWorld::setBodyEventListener(in BodyId bodyId, in BodyEventListener listener){
+b8 PhysicsWorld::setBodyEventListener(const BodyId bodyId, const BodyEventListener listener){
     if(!this.isValidBody(bodyId))
         return false;
     const b8 replacing = (this.m_bodyEventListeners.find(bodyId.index) != this.m_bodyEventListeners.end());
@@ -46,7 +46,7 @@ b8 PhysicsWorld::setBodyEventListener(in BodyId bodyId, in BodyEventListener lis
     return true;
 }
 
-b8 PhysicsWorld::setShapeEventListener(in ShapeId shapeId, in ShapeEventListener listener){
+b8 PhysicsWorld::setShapeEventListener(const ShapeId shapeId, const ShapeEventListener listener){
     if(!this.isValidShape(shapeId))
         return false;
     const b8 replacing = (this.m_shapeEventListeners.find(shapeId.index) != this.m_shapeEventListeners.end());

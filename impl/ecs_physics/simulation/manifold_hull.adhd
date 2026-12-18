@@ -31,7 +31,7 @@ class SeparatingAxisResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle HullSupportVertex(in HullShape hull, in VectorSingle dir){
+VectorSingle HullSupportVertex(const HullShape hull, const VectorSingle dir){
     if(hull.vertices.empty())
         return VectorSingle(0.0f);
     const VectorSingle dirZero = VectorSingle(dir, 0.0f);
@@ -47,7 +47,7 @@ VectorSingle HullSupportVertex(in HullShape hull, in VectorSingle dir){
     return VectorSingle(hull.vertices[best], 0.0f);
 }
 
-f32 HullSupportDot(in HullShape hull, in VectorSingle dir){
+f32 HullSupportDot(const HullShape hull, const VectorSingle dir){
     if(hull.vertices.empty())
         return 0.0f;
     const VectorSingle dirZero = VectorSingle(dir, 0.0f);
@@ -60,11 +60,11 @@ f32 HullSupportDot(in HullShape hull, in VectorSingle dir){
     return bestDot;
 }
 
-b8 IsMinkowskiFace(in VectorSingle a, in VectorSingle b, in VectorSingle edgeBA, in VectorSingle c, in VectorSingle d, in VectorSingle edgeDC){
+b8 IsMinkowskiFace(const VectorSingle a, const VectorSingle b, const VectorSingle edgeBA, const VectorSingle c, const VectorSingle d, const VectorSingle edgeDC){
     return NwbPhysicsIsMinkowskiFace(a, b, edgeBA, c, d, edgeDC);
 }
 
-void QueryFaceAxesA(in HullShape hullA, in HullShape hullB, in VectorSingle relPosBtoA, in VectorSingle relRotBtoA, in f32 cullDist, mut SeparatingAxisResult outBest){
+void QueryFaceAxesA(const HullShape hullA, const HullShape hullB, const VectorSingle relPosBtoA, const VectorSingle relRotBtoA, const f32 cullDist, mut SeparatingAxisResult outBest){
     outBest.kind = SeparatingFeatureKind::FaceAxisA;
     outBest.separation = -s_MaxF32;
     for(usize i = 0u; i < hullA.facePlanes.size(); ++i){
@@ -82,7 +82,7 @@ void QueryFaceAxesA(in HullShape hullA, in HullShape hullB, in VectorSingle relP
     }
 }
 
-void QueryFaceAxesB(in HullShape hullA, in HullShape hullB, in VectorSingle relPosBtoA, in VectorSingle relRotBtoA, in f32 cullDist, mut SeparatingAxisResult outBest){
+void QueryFaceAxesB(const HullShape hullA, const HullShape hullB, const VectorSingle relPosBtoA, const VectorSingle relRotBtoA, const f32 cullDist, mut SeparatingAxisResult outBest){
     outBest.kind = SeparatingFeatureKind::FaceAxisB;
     outBest.separation = -s_MaxF32;
     for(usize i = 0u; i < hullB.facePlanes.size(); ++i){
@@ -100,7 +100,7 @@ void QueryFaceAxesB(in HullShape hullA, in HullShape hullB, in VectorSingle relP
     }
 }
 
-void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPosBtoA, in VectorSingle relRotBtoA, in f32 cullDist, mut SeparatingAxisResult outBest){
+void QueryEdgeAxes(const HullShape hullA, const HullShape hullB, const VectorSingle relPosBtoA, const VectorSingle relRotBtoA, const f32 cullDist, mut SeparatingAxisResult outBest){
     outBest.kind = SeparatingFeatureKind::EdgePairAxis;
     outBest.separation = -s_MaxF32;
 
@@ -125,10 +125,10 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
     Array<u32, s_MaxHullEdges> bEdgeIds;
     usize bCount = 0u;
     for(usize eB = 0u; eB < hullB.halfEdges.size() && bCount < s_MaxHullEdges; ++eB){
-        in HalfEdge heB = hullB.halfEdges[eB];
+        const HalfEdge heB = hullB.halfEdges[eB];
         if(cast<usize>(heB.twin) < eB)
             continue;
-        in HalfEdge twinB = hullB.halfEdges[heB.twin];
+        const HalfEdge twinB = hullB.halfEdges[heB.twin];
         VectorSingle pB0(0.0f);
         if(cast<usize>(heB.tail) < bVertCount)
             pB0 = VectorSingle(bVerts[heB.tail]);
@@ -161,11 +161,11 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
     }
 
     for(usize eA = 0u; eA < hullA.halfEdges.size(); ++eA){
-        in HalfEdge heA = hullA.halfEdges[eA];
+        const HalfEdge heA = hullA.halfEdges[eA];
         if(cast<usize>(heA.twin) < eA)
             continue;
 
-        in HalfEdge twinA = hullA.halfEdges[heA.twin];
+        const HalfEdge twinA = hullA.halfEdges[heA.twin];
         const VectorSingle pA0 = VectorSingle(hullA.vertices[heA.tail], 0.0f);
         const VectorSingle pA1 = VectorSingle(hullA.vertices[twinA.tail], 0.0f);
         const VectorSingle dirA = VectorSingle(pA1 - pA0, 0.0f);
@@ -204,17 +204,17 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
 }
 
 Manifold CollideHullFaces(
-    in HullShape refHull,
-    in VectorSingle refPos,
-    in VectorSingle refRot,
-    in u32 refFaceIdx,
-    in HullShape incHull,
-    in VectorSingle incPos,
-    in VectorSingle incRot,
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in b8 refIsA,
-    in f32 maxDistance
+    const HullShape refHull,
+    const VectorSingle refPos,
+    const VectorSingle refRot,
+    const u32 refFaceIdx,
+    const HullShape incHull,
+    const VectorSingle incPos,
+    const VectorSingle incRot,
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const b8 refIsA,
+    const f32 maxDistance
 ){
     Manifold m;
     VectorSingle incToRefPos(0.0f);
@@ -237,10 +237,10 @@ Manifold CollideHullFaces(
 
     FixedVector<ClipVertex, s_MaxClipPoints> polyA;
     FixedVector<ClipVertex, s_MaxClipPoints> polyB;
-    in HullFaceTopology incFace = incHull.faceTopologies[incFaceIdx];
+    const HullFaceTopology incFace = incHull.faceTopologies[incFaceIdx];
     u8 incEdge = incFace.edge;
     for(u8 i = 0u; i < incFace.vertexCount; ++i){
-        in HalfEdge he = incHull.halfEdges[incEdge];
+        const HalfEdge he = incHull.halfEdges[incEdge];
         ClipVertex cv;
         cv.position = f32x3u(TransformPointValues(incToRefPos, incToRefRot, VectorSingle(incHull.vertices[he.tail], 0.0f)));
         cv.id0 = he.tail;
@@ -249,11 +249,11 @@ Manifold CollideHullFaces(
         incEdge = he.next;
     }
 
-    in HullFaceTopology refFace = refHull.faceTopologies[refFaceIdx];
+    const HullFaceTopology refFace = refHull.faceTopologies[refFaceIdx];
     u8 refEdge = refFace.edge;
     b8 useA = true;
     for(u8 i = 0u; i < refFace.vertexCount; ++i){
-        in HalfEdge he = refHull.halfEdges[refEdge];
+        const HalfEdge he = refHull.halfEdges[refEdge];
         const VectorSingle v0(refHull.vertices[he.tail], 0.0f);
         const VectorSingle v1(refHull.vertices[refHull.halfEdges[he.next].tail], 0.0f);
         const VectorSingle sideNormal = SafeNormalizeVec3(Cross(VectorSingle(v1 - v0, 0.0f), refLocalN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
@@ -322,13 +322,13 @@ Manifold CollideHullFaces(
 }
 
 Manifold CollideBoxes(
-    in HullShape hullA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HullShape hullB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const HullShape hullA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HullShape hullB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     const VectorSingle localCA = hullA.centroid();
     VectorSingle cA = posA;
@@ -353,13 +353,13 @@ Manifold CollideBoxes(
 }
 
 Manifold CollideHulls(
-    in HullShape hullA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in HullShape hullB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const HullShape hullA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const HullShape hullB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     Manifold m;
     if(hullA.facePlanes.empty() || hullB.facePlanes.empty())
@@ -398,13 +398,13 @@ Manifold CollideHulls(
         best = edgeAxis;
 
     if(best.kind == SeparatingFeatureKind::EdgePairAxis){
-        in HalfEdge heA = hullA.halfEdges[best.indexA];
-        in HalfEdge twinA = hullA.halfEdges[heA.twin];
+        const HalfEdge heA = hullA.halfEdges[best.indexA];
+        const HalfEdge twinA = hullA.halfEdges[heA.twin];
         const VectorSingle pA0(hullA.vertices[heA.tail], 0.0f);
         const VectorSingle pA1(hullA.vertices[twinA.tail], 0.0f);
 
-        in HalfEdge heB = hullB.halfEdges[best.indexB];
-        in HalfEdge twinB = hullB.halfEdges[heB.twin];
+        const HalfEdge heB = hullB.halfEdges[best.indexB];
+        const HalfEdge twinB = hullB.halfEdges[heB.twin];
         const VectorSingle pB0 = TransformPointValues(relPosBtoA, relRotBtoA, VectorSingle(hullB.vertices[heB.tail], 0.0f));
         const VectorSingle pB1 = TransformPointValues(relPosBtoA, relRotBtoA, VectorSingle(hullB.vertices[twinB.tail], 0.0f));
 
@@ -431,16 +431,16 @@ Manifold CollideHulls(
 }
 
 b8 TestHullTriangleEdgeAxis(
-    in VectorSingle axis,
-    in f32 minA,
-    in f32 maxA,
-    in VectorSingle tv0,
-    in VectorSingle tv1,
-    in VectorSingle tv2,
-    in f32 totalR,
-    in f32 maxDistance,
-    in usize hullEdgeIdx,
-    in u32 triEdgeIdx,
+    const VectorSingle axis,
+    const f32 minA,
+    const f32 maxA,
+    const VectorSingle tv0,
+    const VectorSingle tv1,
+    const VectorSingle tv2,
+    const f32 totalR,
+    const f32 maxDistance,
+    const usize hullEdgeIdx,
+    const u32 triEdgeIdx,
     mut f32 ioBestEdgeSep,
     mut VectorSingle ioBestEdgeAxis,
     mut usize ioBestEdgeHullIdx,
@@ -469,9 +469,9 @@ b8 TestHullTriangleEdgeAxis(
 }
 
 void AppendHullPlanesInMeshSpace(
-    in HullShape hullA,
-    in VectorSingle localHullPos,
-    in VectorSingle localHullRot,
+    const HullShape hullA,
+    const VectorSingle localHullPos,
+    const VectorSingle localHullRot,
     mut FixedVector<Plane3D, s_MaxHullFaces> outPlanes
 ){
     for(usize fi = 0u; fi < hullA.facePlanes.size(); ++fi){
@@ -482,16 +482,16 @@ void AppendHullPlanesInMeshSpace(
 }
 
 b8 BuildClippedHullFaceAgainstTriangle(
-    in HullShape hullA,
-    in Span<f32x3u> hullVertsInBU,
-    in Span<Plane3D> hullPlanesInB,
-    in VectorSingle matchFaceDir,
-    in f32 minFaceAlignment,
-    in VectorSingle tv0,
-    in VectorSingle tv1,
-    in VectorSingle tv2,
-    in VectorSingle rawTriN,
-    in u32 triIdx,
+    const HullShape hullA,
+    const Span<f32x3u> hullVertsInBU,
+    const Span<Plane3D> hullPlanesInB,
+    const VectorSingle matchFaceDir,
+    const f32 minFaceAlignment,
+    const VectorSingle tv0,
+    const VectorSingle tv1,
+    const VectorSingle tv2,
+    const VectorSingle rawTriN,
+    const u32 triIdx,
     mut FixedVector<ClipVertex, s_MaxClipPoints> outClipped
 ){
     outClipped.clear();
@@ -513,10 +513,10 @@ b8 BuildClippedHullFaceAgainstTriangle(
 
     FixedVector<ClipVertex, s_MaxClipPoints> polyA;
     FixedVector<ClipVertex, s_MaxClipPoints> polyB;
-    in HullFaceTopology incFace = hullA.faceTopologies[incFaceIdx];
+    const HullFaceTopology incFace = hullA.faceTopologies[incFaceIdx];
     u8 incEdge = incFace.edge;
     for(u8 i = 0u; i < incFace.vertexCount; ++i){
-        in HalfEdge he = hullA.halfEdges[incEdge];
+        const HalfEdge he = hullA.halfEdges[incEdge];
         ClipVertex cv;
         cv.position = hullVertsInBU[he.tail];
         cv.id0 = he.tail;
@@ -543,15 +543,15 @@ b8 BuildClippedHullFaceAgainstTriangle(
 }
 
 void CollideHullAndMeshMulti(
-    in HullShape hullA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const HullShape hullA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -623,7 +623,7 @@ void CollideHullAndMeshMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
 
@@ -633,7 +633,7 @@ void CollideHullAndMeshMulti(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0, 0.0f);
                 const VectorSingle tv1(tri.v1, 0.0f);
                 const VectorSingle tv2(tri.v2, 0.0f);
@@ -780,10 +780,10 @@ void CollideHullAndMeshMulti(
                 if(!hullSatCacheReady){
                     if(!isBoxA){
                         for(usize eA = 0u; eA < hullA.halfEdges.size(); ++eA){
-                            in HalfEdge heA = hullA.halfEdges[eA];
+                            const HalfEdge heA = hullA.halfEdges[eA];
                             if(cast<usize>(heA.twin) < eA)
                                 continue;
-                            in HalfEdge twinA = hullA.halfEdges[heA.twin];
+                            const HalfEdge twinA = hullA.halfEdges[heA.twin];
                             const VectorSingle dirA = VectorSingle(hullVertsInBU[twinA.tail], 0.0f) - VectorSingle(hullVertsInBU[heA.tail], 0.0f);
                             hullEdgeDirsInB.push_back(f32x4(dirA, LengthSq(VectorSingle(dirA, 0.0f).xyz)));
                             hullEdgeIds.push_back(cast<u32>(eA));
@@ -987,8 +987,8 @@ void CollideHullAndMeshMulti(
                         eA1 = edgeCenter + edgeAxis * edgeHalf;
                     }
                     else{
-                        in HalfEdge heA = hullA.halfEdges[bestEdgeHullIdx];
-                        in HalfEdge twinA = hullA.halfEdges[heA.twin];
+                        const HalfEdge heA = hullA.halfEdges[bestEdgeHullIdx];
+                        const HalfEdge twinA = hullA.halfEdges[heA.twin];
                         eA0 = VectorSingle(hullVertsInBU[heA.tail], 0.0f);
                         eA1 = VectorSingle(hullVertsInBU[twinA.tail], 0.0f);
                     }
@@ -1022,12 +1022,12 @@ void CollideHullAndMeshMulti(
                     ClipVertex cv1; cv1.position = f32x3u(tv1); cv1.id0 = 1u; cv1.id1 = cast<u8>(ti & 0xffu); polyA.push_back(cv1);
                     ClipVertex cv2; cv2.position = f32x3u(tv2); cv2.id0 = 2u; cv2.id1 = cast<u8>(ti & 0xffu); polyA.push_back(cv2);
 
-                    in HullFaceTopology fTopo = hullA.faceTopologies[bestHullFace];
+                    const HullFaceTopology fTopo = hullA.faceTopologies[bestHullFace];
                     u8 hEdge = fTopo.edge;
                     b8 useA = true;
                     b8 clipEmpty = false;
                     for(u8 ei = 0u; ei < fTopo.vertexCount; ++ei){
-                        in HalfEdge he = hullA.halfEdges[hEdge];
+                        const HalfEdge he = hullA.halfEdges[hEdge];
                         const VectorSingle fv0(hullVertsInBU[he.tail], 0.0f);
                         const VectorSingle fv1(hullVertsInBU[hullA.halfEdges[he.next].tail], 0.0f);
                         const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(fv1 - fv0, 0.0f), bestHullN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
@@ -1123,16 +1123,16 @@ void CollideHullAndMeshMulti(
 
 
 void CollideMeshesMulti(
-    in MeshShape meshA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeIdA,
-    in ShapeId meshShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const MeshShape meshA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeIdA,
+    const ShapeId meshShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1167,8 +1167,8 @@ void CollideMeshesMulti(
 
     u32x2u pair(0u, 0u);
     while(stack.pop(pair)){
-        in MeshBvhNode nodeA = meshA.nodes[pair.x];
-        in MeshBvhNode nodeB = meshB.nodes[pair.y];
+        const MeshBvhNode nodeA = meshA.nodes[pair.x];
+        const MeshBvhNode nodeB = meshB.nodes[pair.y];
 
         VectorSingle boxBInAMin(0.0f);
         VectorSingle boxBInAMax(0.0f);
@@ -1194,7 +1194,7 @@ void CollideMeshesMulti(
                 Array<u8, 16u> cEdgeFlagsB;
                 for(usize bi = 0u; bi < chunkCountB; ++bi){
                     const u32 tBi = chunkBaseB + cast<u32>(bi);
-                    in MeshTriangle triB = meshB.triangles[tBi];
+                    const MeshTriangle triB = meshB.triangles[tBi];
                     const VectorSingle bv0 = TransformPointValues(relPosBtoA, relRotBtoA, VectorSingle(triB.v0, 0.0f));
                     const VectorSingle bv1 = TransformPointValues(relPosBtoA, relRotBtoA, VectorSingle(triB.v1, 0.0f));
                     const VectorSingle bv2 = TransformPointValues(relPosBtoA, relRotBtoA, VectorSingle(triB.v2, 0.0f));
@@ -1210,7 +1210,7 @@ void CollideMeshesMulti(
                 for(u32 tAi = firstA; tAi < endA; ++tAi){
                     if(hasTriFilter && !triFilter.value()(meshShapeIdA, tAi))
                         continue;
-                    in MeshTriangle triA = meshA.triangles[tAi];
+                    const MeshTriangle triA = meshA.triangles[tAi];
                     const VectorSingle av0(triA.v0, 0.0f);
                     const VectorSingle av1(triA.v1, 0.0f);
                     const VectorSingle av2(triA.v2, 0.0f);

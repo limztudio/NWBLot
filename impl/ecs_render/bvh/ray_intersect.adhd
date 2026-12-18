@@ -15,12 +15,12 @@ const f32 s_BvhRayDirectionEpsilon = 1.0e-8f;
 
 
 b8 NwbBvhRayConservativeAabbInterval(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 entry,
     mut f32 exitDistance
 ){
@@ -58,12 +58,12 @@ b8 NwbBvhRayConservativeAabbInterval(
 }
 
 b8 NwbBvhRayConservativeAabb(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 entry
 ){
     f32 unusedExit = maximum;
@@ -74,7 +74,7 @@ b8 NwbBvhRayConservativeAabb(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbBvhSafeDirLane(in f32 lane){
+f32 NwbBvhSafeDirLane(const f32 lane){
     if(Abs(lane) > s_BvhRayDirectionEpsilon)
         return lane;
     if(lane < 0.0f)
@@ -82,7 +82,7 @@ f32 NwbBvhSafeDirLane(in f32 lane){
     return s_BvhRayDirectionEpsilon;
 }
 
-VectorSingle NwbBvhSafeInvDir(in VectorSingle direction){
+VectorSingle NwbBvhSafeInvDir(const VectorSingle direction){
     const VectorSingle safe = VectorSingle(
         NwbBvhSafeDirLane(direction.x),
         NwbBvhSafeDirLane(direction.y),
@@ -93,13 +93,13 @@ VectorSingle NwbBvhSafeInvDir(in VectorSingle direction){
 }
 
 b8 NwbBvhRayAabbIntervalPaddedFma(
-    in VectorSingle invDir,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in f32 tMin,
-    in f32 tMax,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle invDir,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const f32 tMin,
+    const f32 tMax,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 outTEntry
 ){
     const VectorSingle invDir3 = VectorSingle(invDir.xyz, 0.0f);
@@ -114,26 +114,26 @@ b8 NwbBvhRayAabbIntervalPaddedFma(
 }
 
 b8 NwbBvhRayAabbIntervalFma(
-    in VectorSingle invDir,
-    in VectorSingle negOriginInvDir,
-    in f32 tMin,
-    in f32 tMax,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
+    const VectorSingle invDir,
+    const VectorSingle negOriginInvDir,
+    const f32 tMin,
+    const f32 tMax,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
     mut f32 outTEntry
 ){
     return NwbBvhRayAabbIntervalPaddedFma(invDir, negOriginInvDir, negOriginInvDir, tMin, tMax, boxMin, boxMax, outTEntry);
 }
 
 b8 NwbBvhPickNearChildFma(
-    in VectorSingle invDir,
-    in VectorSingle negOriginInvDir,
-    in f32 tMin,
-    in f32 tMax,
-    in NwbBvhNode node,
-    in NwbBvhNode leftNode,
-    in u32 rightChildIndex,
-    in NwbBvhNode rightNode,
+    const VectorSingle invDir,
+    const VectorSingle negOriginInvDir,
+    const f32 tMin,
+    const f32 tMax,
+    const NwbBvhNode node,
+    const NwbBvhNode leftNode,
+    const u32 rightChildIndex,
+    const NwbBvhNode rightNode,
     mut NwbBvhNode descendNode,
     mut u32 farChildIndex,
     mut f32 farEntryT,

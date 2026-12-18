@@ -20,10 +20,10 @@ const f32 s_SpinBoxGlyphThickness = 1.6f;
 
 
 b8 TryDecodeSpinBoxAction(
-    in ControlAction action,
-    in WidgetId decId,
-    in WidgetId incId,
-    in b8 allowWheel,
+    const ControlAction action,
+    const WidgetId decId,
+    const WidgetId incId,
+    const b8 allowWheel,
     mut b8 outIsSubmit,
     mut b8 outIsStep,
     mut b8 outUseFastStep,
@@ -85,10 +85,10 @@ b8 TryDecodeSpinBoxAction(
 }
 
 b8 Builder::pushSpinBoxScope(
-    in StringView stableKey,
-    in LayoutSize width,
-    in LayoutSize height,
-    in LayoutItemOptions layoutOptions,
+    const StringView stableKey,
+    const LayoutSize width,
+    const LayoutSize height,
+    const LayoutItemOptions layoutOptions,
     mut u32 outContainerNode
 ){
     if(
@@ -123,8 +123,8 @@ b8 Builder::pushSpinBoxScope(
 }
 
 b8 Builder::appendSpinBoxStepButtons(
-    in u32 containerNode,
-    in f32 buttonWidth,
+    const u32 containerNode,
+    const f32 buttonWidth,
     mut u32 outDecNode,
     mut u32 outIncNode
 ){
@@ -150,12 +150,12 @@ void Builder::popSpinBoxScope(){
 }
 
 b8 PaintSpinBoxStepButton(
-    in WidgetId partId,
-    in Rect buttonRect,
-    in Rect clip,
-    in WidgetStyle style,
-    in b8 canStep,
-    in b8 isIncrement,
+    const WidgetId partId,
+    const Rect buttonRect,
+    const Rect clip,
+    const WidgetStyle style,
+    const b8 canStep,
+    const b8 isIncrement,
     mut Context context,
     mut PaintBuilder paint
 ){
@@ -187,7 +187,7 @@ b8 PaintSpinBoxStepButton(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginSplitter(in StringView stableKey, in SplitterOptions options, mut SplitterState state){
+b8 Builder::beginSplitter(const StringView stableKey, const SplitterOptions options, mut SplitterState state){
     if(
         this.itemDeclarationBlocked()
         || this.m_scope.value().m_stack.size() + 2u > s_ContextMaxScopeDepth
@@ -401,7 +401,7 @@ b8 Builder::endSplitter(){
     return poppedPane && poppedContainer;
 }
 
-b8 Builder::paintSplitterHandle(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintSplitterHandle(const BuilderItem item, const LayoutBox box){
     if(item.splitter >= this.m_scope.value().m_splitters.size())
         return false;
     mut BuilderSplitterFrame frame = this.m_scope.value().m_splitters[item.splitter];
@@ -494,9 +494,9 @@ b8 Builder::paintSplitterHandle(in BuilderItem item, in LayoutBox box){
 }
 
 b8 Builder::prepareSpinBoxDeclaration(
-    in StringView stableKey,
-    in b8 validOptions,
-    in u64 instanceGeneration,
+    const StringView stableKey,
+    const b8 validOptions,
+    const u64 instanceGeneration,
     mut NumericEditBoxResult outResult,
     mut WidgetState outWidget,
     mut ControlToken outToken,
@@ -536,14 +536,14 @@ b8 Builder::prepareSpinBoxDeclaration(
 }
 
 b8 Builder::beginSpinBoxContainer(
-    in StringView stableKey,
-    in WidgetState widget,
-    in u32 spinBoxIndex,
-    in LayoutSize width,
-    in LayoutSize height,
-    in LayoutItemOptions layoutOptions,
-    in b8 canStep,
-    in b8 enabled,
+    const StringView stableKey,
+    const WidgetState widget,
+    const u32 spinBoxIndex,
+    const LayoutSize width,
+    const LayoutSize height,
+    const LayoutItemOptions layoutOptions,
+    const b8 canStep,
+    const b8 enabled,
     mut u32 outContainerNode,
     mut usize outItemsBefore,
     mut u32 outBeginStyleIndex
@@ -568,14 +568,14 @@ b8 Builder::beginSpinBoxContainer(
 }
 
 b8 Builder::finishSpinBoxContainer(
-    in u32 containerNode,
-    in usize itemsBefore,
-    in f32 buttonWidth,
-    in WidgetState widget,
-    in u32 spinBoxIndex,
-    in u32 beginStyleIndex,
-    in b8 enabled,
-    in NumericEditResult spinNumeric,
+    const u32 containerNode,
+    const usize itemsBefore,
+    const f32 buttonWidth,
+    const WidgetState widget,
+    const u32 spinBoxIndex,
+    const u32 beginStyleIndex,
+    const b8 enabled,
+    const NumericEditResult spinNumeric,
     mut BuilderSpinBoxFrame ioFrame,
     mut NumericEditBoxResult inOutResult
 ){
@@ -602,7 +602,7 @@ b8 Builder::finishSpinBoxContainer(
     return true;
 }
 
-NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, in IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state){
+NumericEditBoxResult Builder::integerSpinBox(const StringView stableKey, const IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     WidgetState widget;
     ControlToken token;
@@ -617,7 +617,7 @@ NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, in Integer
         const auto actionOpt = this.m_context.takeControlAction(widget, true, token);
         if(!actionOpt.has_value())
             break;
-        in ControlAction action = actionOpt.value();
+        const ControlAction action = actionOpt.value();
         b8 isSubmit = false;
         b8 isStep = false;
         b8 useFast = false;
@@ -704,7 +704,7 @@ NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, in Integer
     return result;
 }
 
-NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, in FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state){
+NumericEditBoxResult Builder::floatSpinBox(const StringView stableKey, const FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     WidgetState widget;
     ControlToken token;
@@ -719,7 +719,7 @@ NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, in FloatSpin
         const auto actionOpt = this.m_context.takeControlAction(widget, true, token);
         if(!actionOpt.has_value())
             break;
-        in ControlAction action = actionOpt.value();
+        const ControlAction action = actionOpt.value();
         b8 isSubmit = false;
         b8 isStep = false;
         b8 useFast = false;
@@ -783,10 +783,10 @@ NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, in FloatSpin
     return result;
 }
 
-b8 Builder::paintSpinBoxBegin(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintSpinBoxBegin(const BuilderItem item, const LayoutBox box){
     if(item.spinBox >= this.m_scope.value().m_spinBoxes.size())
         return false;
-    in BuilderSpinBoxFrame frame = this.m_scope.value().m_spinBoxes[item.spinBox];
+    const BuilderSpinBoxFrame frame = this.m_scope.value().m_spinBoxes[item.spinBox];
     if(!this.popupAncestorsVisible())
         return false;
     const Rect clip = this.visibleClip(box.clip);
@@ -837,13 +837,13 @@ b8 Builder::paintSpinBoxBegin(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::paintSpinBoxEnd(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintSpinBoxEnd(const BuilderItem item, const LayoutBox box){
     this.m_context.popAccessibleParent();
     if(!this.m_context.popScrollOwner())
         return false;
     if(item.spinBox >= this.m_scope.value().m_spinBoxes.size())
         return false;
-    in BuilderSpinBoxFrame frame = this.m_scope.value().m_spinBoxes[item.spinBox];
+    const BuilderSpinBoxFrame frame = this.m_scope.value().m_spinBoxes[item.spinBox];
     if(!this.popupAncestorsVisible())
         return false;
     const Rect clip = this.visibleClip(box.clip);
@@ -857,7 +857,7 @@ b8 Builder::paintSpinBoxEnd(in BuilderItem item, in LayoutBox box){
     const auto incId = TryMakeWidgetId(frame.widget.id, s_WidgetPartSpinInc);
     if(!decId.has_value() || !incId.has_value())
         return false;
-    in WidgetStyle itemStyle = this.itemWidgetStyle(item);
+    const WidgetStyle itemStyle = this.itemWidgetStyle(item);
     if(!PaintSpinBoxStepButton(decId.value(), decBox.rectangle, clip, itemStyle, frame.canStep, false, this.m_context, this.m_paint))
         return false;
     if(!PaintSpinBoxStepButton(incId.value(), incBox.rectangle, clip, itemStyle, frame.canStep, true, this.m_context, this.m_paint))

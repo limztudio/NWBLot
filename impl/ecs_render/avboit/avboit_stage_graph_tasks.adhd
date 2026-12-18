@@ -27,7 +27,7 @@ const StringView s_AvboitClearTransmittanceLabel = "AVBOIT Clear Transmittance";
 
 
 class AvboitClearTargetIdentityPolicy{
-    public Name selectForegroundClearIdentity(in b8 isForegroundColor)const{
+    public Name selectForegroundClearIdentity(const b8 isForegroundColor)const{
         if(isForegroundColor)
             return s_AvboitClearForegroundColorIdentity;
         return s_AvboitClearForegroundExtinctionIdentity;
@@ -39,17 +39,17 @@ class AvboitClearTargetIdentityPolicy{
 
 
 b8 AreAllAvboitClearResourcesValid(
-    in b8 accumColorValid,
-    in b8 accumExtinctionValid,
-    in b8 foregroundColorValid,
-    in b8 foregroundExtinctionValid,
-    in b8 transmittanceValid,
-    in b8 coverageValid,
-    in b8 depthWarpValid,
-    in b8 controlValid,
-    in b8 extinctionValid,
-    in b8 extinctionOverflowValid,
-    in b8 transmittanceDirtyStartValid
+    const b8 accumColorValid,
+    const b8 accumExtinctionValid,
+    const b8 foregroundColorValid,
+    const b8 foregroundExtinctionValid,
+    const b8 transmittanceValid,
+    const b8 coverageValid,
+    const b8 depthWarpValid,
+    const b8 controlValid,
+    const b8 extinctionValid,
+    const b8 extinctionOverflowValid,
+    const b8 transmittanceDirtyStartValid
 ){
     return accumColorValid
         && accumExtinctionValid
@@ -68,7 +68,7 @@ b8 AreAllAvboitClearResourcesValid(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInputs inputs, in FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry){
+Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const FrameGraphAvboitStageInputs inputs, const FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry){
 
     AvboitPreGraphTaskPayload avboitPrePayload(this.m_avboitSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
     TransparentCsgIntervalRecordInputs avboitCsgIntervalCombinePayload(this.m_csgSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
@@ -243,9 +243,9 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(in FrameGra
 }
 
 b8 FrameGraphAvboitStage::declareAccumulation(
-    in FrameGraphAvboitStageInputs inputs,
-    in FrameGraphAvboitStageTiming timing,
-    in b8 avboitIntervalOutputsGraphOwned,
+    const FrameGraphAvboitStageInputs inputs,
+    const FrameGraphAvboitStageTiming timing,
+    const b8 avboitIntervalOutputsGraphOwned,
     mut ObjectGeometryCacheGraph objectGeometry,
     mut AvboitGeneratedGeometryReuse generatedGeometry,
     mut AvboitUploadedStreamState uploadedStreams
@@ -292,13 +292,13 @@ b8 FrameGraphAvboitStage::declareAccumulation(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskDesc AvboitClearTaskDesc(in GpuTaskSchedulingHint scheduling, in Name identity, in StringView marker, in borrow GpuTaskId dependency){
+GpuTaskDesc AvboitClearTaskDesc(const GpuTaskSchedulingHint scheduling, const Name identity, const StringView marker, const borrow GpuTaskId dependency){
     GpuTaskDesc desc;
     desc.setIdentity(identity).setMarkerLabel(marker).setScheduling(scheduling).setDependency(dependency);
     return desc;
 }
 
-Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInputs inputs, mut GpuTaskGraph graph, mut RendererAvboitTaskGraphStageState stageState, mut GraphClearTimingRecordState clearTimingState){
+Expected<AvboitClearChainResult> DeclareAvboitClearChain(const AvboitClearChainInputs inputs, mut GpuTaskGraph graph, mut RendererAvboitTaskGraphStageState stageState, mut GraphClearTimingRecordState clearTimingState){
     AvboitClearChainResult result;
     if(!inputs.uploadTask.valid()){
         stageState.m_clearFirstTask = GpuTaskId();
@@ -335,7 +335,7 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
         avboitClearScheduling.allowMergeAcrossConsumerFrontier = true;
         GpuTaskSchedulingHint avboitStatelessClearScheduling = avboitClearScheduling;
         avboitStatelessClearScheduling.allowParallelRecording = true;
-        auto makeAvboitFloatClearDesc = lambda[](in GpuGraphResourceId destination, in Color value, in GpuClearTextureTaskRecordHooks recordHooks) -> GpuClearTextureTaskDesc{
+        auto makeAvboitFloatClearDesc = lambda[](const GpuGraphResourceId destination, const Color value, const GpuClearTextureTaskRecordHooks recordHooks) -> GpuClearTextureTaskDesc{
             GpuClearTextureTaskDesc clearDesc;
             clearDesc.destination = destination;
             clearDesc.subresources = s_FramebufferSubresources;
@@ -371,7 +371,7 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
             }
             avboitClearTask = avboitClearTaskResult3.value();
             const Array<GpuGraphResourceId, 2u> foregroundClearTargets(inputs.foregroundColor, inputs.foregroundExtinction);
-            for(in GpuGraphResourceId target : foregroundClearTargets){
+            for(const GpuGraphResourceId target : foregroundClearTargets){
                 GpuTaskSchedulingHint fgScheduling = avboitStatelessClearScheduling;
                 GpuClearTextureTaskRecordHooks fgHooks = GpuClearTextureTaskRecordHooks();
                 if(target == inputs.foregroundExtinction && !clearTransmittance){
@@ -390,7 +390,7 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
                 avboitClearTask = avboitClearTaskResult4.value();
             }
         }
-        auto appendAvboitBufferClear = lambda[mut graph, mut avboitClearTask, in avboitStatelessClearScheduling](in Name identity, in StringView markerLabel, in GpuGraphResourceId destination, in u32 value) -> b8{
+        auto appendAvboitBufferClear = lambda[mut graph, mut avboitClearTask, const avboitStatelessClearScheduling](const Name identity, const StringView markerLabel, const GpuGraphResourceId destination, const u32 value) -> b8{
             GpuClearBufferTaskDesc clear;
             clear.destination = destination;
             clear.clearValue = value;

@@ -11,7 +11,7 @@
 
 
 [cpp_name("::NWB::Tests::CpuTaskSdk::RetireAfterTask")]
-extern auto RetireAfterTask(in auto state, in auto action);
+extern auto RetireAfterTask(const auto state, const auto action);
 [cpp_name("::NWB::Tests::CpuTaskSdk::TaskConstructible")]
 extern b8 TaskConstructible<T>();
 [cpp_name("::NWB::Tests::CpuTaskSdk::ThrowingMoveTask")]
@@ -19,11 +19,11 @@ extern class ThrowingMoveTask;
 [cpp_name("::NWB::Tests::CpuTaskSdk::ThrowingCopyTask")]
 extern class ThrowingCopyTask;
 [cpp_name("::NWB::Tests::CpuTaskSdk::NullProfileEvents")]
-extern usize ReadNullProfileEvents(mut CpuTaskScheduler scheduler, in usize capacity);
+extern usize ReadNullProfileEvents(mut CpuTaskScheduler scheduler, const usize capacity);
 [cpp_name("::NWB::Tests::CpuTaskSdk::SubmitNullDependencies")]
-extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitNullDependencies(mut auto scheduler, in auto action, in usize count);
+extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitNullDependencies(mut auto scheduler, const auto action, const usize count);
 [cpp_name("::NWB::Tests::CpuTaskSdk::SubmitAfter")]
-extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitAfter(mut CpuTaskScope scope, in auto action, in CpuTaskOptions options, in CpuTaskHandle dependency);
+extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitAfter(mut CpuTaskScope scope, const auto action, const CpuTaskOptions options, const CpuTaskHandle dependency);
 [cpp_name("::NWB::Tests::CpuTaskSdk::VerifyCheckedScopeDrainOnAdmissionFailure")]
 extern b8 VerifyCheckedScopeDrainOnAdmissionFailure();
 [cpp_name("::NWB::Tests::CpuTaskSdk::VerifySubmitDetachedDoesNotParentOrInheritActiveScope")]

@@ -27,21 +27,21 @@ u64 SoftBody::computeOrGetGpuTopoContentHash(){
 
     u64 h = s_Fnv64OffsetBasis;
     for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
+        const SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
         const u64 pairKey = (cast<u64>(dc.p0) << 32u) | cast<u64>(dc.p1);
         const u64 paramKey = (cast<u64>(bit_cast<u32>(dc.restLength)) << 32u) | cast<u64>(bit_cast<u32>(dc.compliance));
         h = (h ^ pairKey) * s_Fnv64Prime;
         h = (h ^ paramKey) * s_Fnv64Prime;
     }
     for(usize i = 0u; i < this.bendingConstraints.size(); ++i){
-        in SoftBodyBendingConstraint bc = this.bendingConstraints[i];
+        const SoftBodyBendingConstraint bc = this.bendingConstraints[i];
         const u64 pairKey = (cast<u64>(bc.p0) << 32u) | cast<u64>(bc.p1);
         const u64 paramKey = (cast<u64>(bit_cast<u32>(bc.restLength)) << 32u) | cast<u64>(bit_cast<u32>(bc.compliance));
         h = (h ^ pairKey) * s_Fnv64Prime;
         h = (h ^ paramKey) * s_Fnv64Prime;
     }
     for(usize i = 0u; i < this.dihedralBendingConstraints.size(); ++i){
-        in SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[i];
+        const SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[i];
         const u64 pairKeyA = (cast<u64>(dbc.p0) << 32u) | cast<u64>(dbc.p1);
         const u64 pairKeyB = (cast<u64>(dbc.p2) << 32u) | cast<u64>(dbc.p3);
         const u64 paramKey = (cast<u64>(bit_cast<u32>(dbc.restAngle)) << 32u) | cast<u64>(bit_cast<u32>(dbc.compliance));
@@ -50,7 +50,7 @@ u64 SoftBody::computeOrGetGpuTopoContentHash(){
         h = (h ^ paramKey) * s_Fnv64Prime;
     }
     for(usize i = 0u; i < this.volumeConstraints.size(); ++i){
-        in SoftBodyVolumeConstraint vc = this.volumeConstraints[i];
+        const SoftBodyVolumeConstraint vc = this.volumeConstraints[i];
         const u64 pairKeyA = (cast<u64>(vc.p0) << 32u) | cast<u64>(vc.p1);
         const u64 pairKeyB = (cast<u64>(vc.p2) << 32u) | cast<u64>(vc.p3);
         const u64 paramKey = (cast<u64>(bit_cast<u32>(vc.restVolume)) << 32u) | cast<u64>(bit_cast<u32>(vc.compliance));
@@ -59,7 +59,7 @@ u64 SoftBody::computeOrGetGpuTopoContentHash(){
         h = (h ^ paramKey) * s_Fnv64Prime;
     }
     for(usize i = 0u; i < this.surfaceTriangles.size(); ++i){
-        in SoftBodyTriangle tri = this.surfaceTriangles[i];
+        const SoftBodyTriangle tri = this.surfaceTriangles[i];
         const u64 triKey = (cast<u64>(tri.p0) << 42u) ^ (cast<u64>(tri.p1) << 21u) ^ cast<u64>(tri.p2);
         h = (h ^ triKey) * s_Fnv64Prime;
     }
@@ -100,7 +100,7 @@ u64 SoftBody::computeOrGetGpuRestPositionsHash(){
     return h;
 }
 
-void SoftBody::shiftOrigin(in VectorSingle negDelta){
+void SoftBody::shiftOrigin(const VectorSingle negDelta){
     const VectorSingle d(negDelta, 0.0f);
     for(usize i = 0u; i < this.particles.size(); ++i){
         this.particles[i].position = f32x4(VectorSingle(this.particles[i].position, 0.0f) + d, 0.0f);
@@ -185,12 +185,12 @@ void SoftBody::resetRuntimeCaches(){
 }
 
 void SoftBody::finalizeSnapshotRestore(
-    in VectorSingle shapeMatchQ,
-    in b8 pressureShellTorn,
-    in f32 sleepTimer,
-    in VectorSingle prevInertialRefPos,
-    in VectorSingle prevInertialRefRot,
-    in b8 hasInertialRef
+    const VectorSingle shapeMatchQ,
+    const b8 pressureShellTorn,
+    const f32 sleepTimer,
+    const VectorSingle prevInertialRefPos,
+    const VectorSingle prevInertialRefRot,
+    const b8 hasInertialRef
 ){
     this.m_shapeMatchQuat = f32x4(SafeNormalizeQuat(shapeMatchQ));
     this.m_pressureLambda = 0.0f;

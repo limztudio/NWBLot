@@ -29,30 +29,30 @@ class AlignedPacket{
     public Array<u64, 4u> raw = Array<u64, 4u>();
 }
 
-u64 PacketLaneBits(in usize packetIndex, in usize laneIndex){
+u64 PacketLaneBits(const usize packetIndex, const usize laneIndex){
     return 0xDEADBEEF80000000ull ^ (cast<u64>(packetIndex + 1u) << 32u) ^ (cast<u64>(laneIndex + 1u) * 0x01020304ull);
 }
 
-usize AppendedIndex(in usize index, in usize initialSize){
+usize AppendedIndex(const usize index, const usize initialSize){
     if(index < initialSize)
         return index;
     return 3u + index - initialSize;
 }
 
-usize EdgeOffset(in b8 atEnd, in usize offset){
+usize EdgeOffset(const b8 atEnd, const usize offset){
     if(atEnd)
         return offset;
     return 0u;
 }
 
-void TryRejectedCopy(in ByteAddress destination, in usize capacity, in ByteAddress source, in usize count){
+void TryRejectedCopy(const ByteAddress destination, const usize capacity, const ByteAddress source, const usize count){
     if(!SetSignalHandler(ProcessSignal::Abort, ExitOnAbort))
         ExitImmediately(s_SIMDMemoryHandlerFailureExitCode);
     CopyTestBytes(destination, capacity, source, count);
     ExitImmediately(s_SIMDMemoryReturnedExitCode);
 }
 
-void ExpectRejectedCopy(in ByteAddress destination, in usize capacity, in ByteAddress source, in usize count){
+void ExpectRejectedCopy(const ByteAddress destination, const usize capacity, const ByteAddress source, const usize count){
     EXPECT_EXIT(TryRejectedCopy(destination, capacity, source, count), ExitedWithCode(s_SIMDMemoryAbortExitCode), "");
 }
 
@@ -73,7 +73,7 @@ void VerifySIMDMemory_AlignedCacheLineOffsetsAndVectorBoundaryTailsPreserveExact
     for(usize index = 0u; index < s_BufferBytes; ++index)
         source[index] = original[index] = PatternByte(index);
 
-    for(in usize count : s_Lengths){
+    for(const usize count : s_Lengths){
         for(usize sourceOffset = 0u; sourceOffset < 128u; sourceOffset += s_SIMDMemoryCopyAlignment){
             for(usize destinationOffset = 0u; destinationOffset < 128u; destinationOffset += s_SIMDMemoryCopyAlignment){
                 FillTestBytes(WritableBytesStart(destination), s_Poison, destination.size());
@@ -175,8 +175,8 @@ void VerifySIMDMemory_AdjacentRangesInOneLiveByteArrayAreAcceptedWithoutClobberi
     directions[0u] = false;
     directions[1u] = true;
 
-    for(in usize count : adjacentLengths){
-        for(in b8 destinationFirst : directions){
+    for(const usize count : adjacentLengths){
+        for(const b8 destinationFirst : directions){
             b8 matched = false;
             AlignedBytes<s_BufferBytes> bytesBuffer = AlignedBytes<s_BufferBytes>();
             mut Array<u8, s_BufferBytes> bytes = bytesBuffer.bytes;
@@ -219,8 +219,8 @@ void VerifySIMDMemory_ProtectedPageEdgesRejectOverreadsUnderreadsAndOutOfRangeSt
             usize count = source.accessibleBytes;
             if(lengthIndex < s_Lengths.size())
                 count = s_Lengths[lengthIndex];
-            for(in b8 sourceAtEnd : s_Directions){
-                for(in b8 destinationAtEnd : s_Directions){
+            for(const b8 sourceAtEnd : s_Directions){
+                for(const b8 destinationAtEnd : s_Directions){
                     FillTestBytes(destination.data, s_Poison, destination.accessibleBytes);
                     const usize sourceStart = EdgeOffset(sourceAtEnd, (source.accessibleBytes - count) & ~(s_SIMDMemoryCopyAlignment - 1u));
                     const usize destinationStart = EdgeOffset(destinationAtEnd, (destination.accessibleBytes - count) & ~(s_SIMDMemoryCopyAlignment - 1u));

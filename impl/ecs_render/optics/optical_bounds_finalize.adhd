@@ -19,7 +19,7 @@
 
 
 class OpticalBoundsFinalizePipeline{
-    private void mantissaProduct(in u32 a, in u32 b, mut u32 low, mut u32 high)const{
+    private void mantissaProduct(const u32 a, const u32 b, mut u32 low, mut u32 high)const{
         const u32 aLow = a & 0xfffu;
         const u32 bLow = b & 0xfffu;
         const u32 aHigh = a >> 12u;
@@ -31,7 +31,7 @@ class OpticalBoundsFinalizePipeline{
         high = upper >> 8u;
     }
 
-    private u32 endpoint(in u32x4u row, in u32x3u localMin, in u32x3u localMax, in i32 exponent, in b8 upper)const{
+    private u32 endpoint(const u32x4u row, const u32x3u localMin, const u32x3u localMax, const i32 exponent, const b8 upper)const{
         Array<u32, 4u> point;
         point[0u] = localMin.x;
         point[1u] = localMin.y;
@@ -71,7 +71,7 @@ class OpticalBoundsFinalizePipeline{
         return NwbOpticalBoundsFixedBits(total, exponent);
     }
 
-    private b8 normalBounds(in VectorSingle value)const{
+    private b8 normalBounds(const VectorSingle value)const{
         const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
         for(u32 lane = 0u; lane < 3u; ++lane){
             const u32 magnitude = AsUInt(v3[lane]) & s_ShaderOpticalBoundsMagnitudeMask;
@@ -83,7 +83,7 @@ class OpticalBoundsFinalizePipeline{
         return true;
     }
 
-    private b8 transformRuntimeBounds(in NwbOpticalRuntimeInput runtimeInput, mut VectorSingle boundsMin, mut VectorSingle boundsMax)const{
+    private b8 transformRuntimeBounds(const NwbOpticalRuntimeInput runtimeInput, mut VectorSingle boundsMin, mut VectorSingle boundsMax)const{
         boundsMin = VectorSingle(0.0f);
         boundsMax = VectorSingle(0.0f);
         const u32 localSlot = runtimeInput.localBoundsSlot;
@@ -120,11 +120,11 @@ class OpticalBoundsFinalizePipeline{
 
     [numthreads(s_ShaderOpticalBoundsFinalizeGroupSize)]
     public void compute(
-        in GpuRawBuffer sourceScene,
-        in GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs,
-        in u32 instanceCount,
-        in u32 runtimeCount,
-        in u32 staticBoundsComplete,
+        const GpuRawBuffer sourceScene,
+        const GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs,
+        const u32 instanceCount,
+        const u32 runtimeCount,
+        const u32 staticBoundsComplete,
         out GpuRWRawBuffer outputScene
     ){
         const u32x3u groupThreadId = GpuLocalIndex3();
@@ -292,7 +292,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         this.m_kernelPipelineCache.reset();
     }
 
-    private b8 ensureBuffer(mut BufferHandle buffer, mut GpuDescriptorTracker tracker, mut u32 outSlot, in usize byteSize, in Name identity, in b8 output){
+    private b8 ensureBuffer(mut BufferHandle buffer, mut GpuDescriptorTracker tracker, mut u32 outSlot, const usize byteSize, const Name identity, const b8 output){
         mut Device device = this.m_graphics.getDevice();
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(buffer.valid() && buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
@@ -334,7 +334,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         return true;
     }
 
-    public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(in RayTracingOpticalSceneGather gather, in GpuRawBuffer sourceDescriptor, mut RendererShaderSystem shaderSystem){
+    public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(const RayTracingOpticalSceneGather gather, const GpuRawBuffer sourceDescriptor, mut RendererShaderSystem shaderSystem){
         this.m_kernelPipelineCache.beginFrame();
         if(
             gather.runtimeBounds.empty() || !sourceDescriptor.valid()
@@ -359,7 +359,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
             return MakeUnexpected(Failure());
         }
         RayTracingOpticalBoundsFinalizeHandle snapshot;
-        for(in RayTracingOpticalBoundsFinalizeHandle cached : this.m_snapshots){
+        for(const RayTracingOpticalBoundsFinalizeHandle cached : this.m_snapshots){
             if(cached.referenceCount() == 1u){
                 AtomicThreadFence(MemoryOrder::acquire);
                 snapshot = cached;
@@ -386,7 +386,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         snapshot.deref().inputs.reserve(gather.runtimeBounds.size());
         snapshot.deref().boundsBuffers.reserve(gather.runtimeBounds.size());
         u32 previousIndex = 0u;
-        for(in RayTracingOpticalRuntimeBounds bounds : gather.runtimeBounds){
+        for(const RayTracingOpticalRuntimeBounds bounds : gather.runtimeBounds){
             const b8 hasBuffer = bounds.buffer.valid();
             u64 bufferDeviceGen = 0u;
             u64 bufferByteSize = 0u;

@@ -33,12 +33,12 @@ class NwbCsgIntervalCapPixel{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgIntervalSampleStateGpuData NwbCsgIntervalSampleStateCurrent(in u32 csgContextHeapSlot){
+CsgIntervalSampleStateGpuData NwbCsgIntervalSampleStateCurrent(const u32 csgContextHeapSlot){
     return NwbHeapCsgIntervalSampleState(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).intervalSampleState);
 }
 
 #if NWB_CSG_RECEIVER_EVENTS_WRITABLE
-void NwbCsgMarkReceiverSurfaceEvent(in u32 csgContextHeapSlot, in VectorSingle rasterPosition, in VectorSingle worldPosition, in u32 receiverIndex, in b8 frontFace){
+void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const VectorSingle worldPosition, const u32 receiverIndex, const b8 frontFace){
     const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
     const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
     const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);
@@ -65,7 +65,7 @@ void NwbCsgMarkReceiverSurfaceEvent(in u32 csgContextHeapSlot, in VectorSingle r
 }
 #endif
 
-u32x2u NwbCsgIntervalSampleFrameExtent(in u32 csgContextHeapSlot){
+u32x2u NwbCsgIntervalSampleFrameExtent(const u32 csgContextHeapSlot){
 #if NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
     const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensions();
     return u32x2u(dims.x, dims.y);
@@ -77,7 +77,7 @@ u32x2u NwbCsgIntervalSampleFrameExtent(in u32 csgContextHeapSlot){
 #endif
 }
 
-VectorSingle NwbCsgIntervalSampleVisibleCapNormal(in u32 csgContextHeapSlot, in VectorSingle normal, in VectorSingle worldPosition){
+VectorSingle NwbCsgIntervalSampleVisibleCapNormal(const u32 csgContextHeapSlot, const VectorSingle normal, const VectorSingle worldPosition){
     const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
@@ -87,12 +87,12 @@ VectorSingle NwbCsgIntervalSampleVisibleCapNormal(in u32 csgContextHeapSlot, in 
     return normalVector;
 }
 
-b8 NwbCsgIntervalSamplePixelInFrame(in u32 csgContextHeapSlot, in i32x2u pixel){
+b8 NwbCsgIntervalSamplePixelInFrame(const u32 csgContextHeapSlot, const i32x2u pixel){
     const u32x2u frameExtent = NwbCsgIntervalSampleFrameExtent(csgContextHeapSlot);
     return pixel.x >= 0 && pixel.y >= 0 && cast<u32>(pixel.x) < frameExtent.x && cast<u32>(pixel.y) < frameExtent.y;
 }
 
-b8 NwbCsgIntervalSamplePixelInWorkRect(in u32 csgContextHeapSlot, in i32x2u pixel){
+b8 NwbCsgIntervalSamplePixelInWorkRect(const u32 csgContextHeapSlot, const i32x2u pixel){
     if(!NwbCsgIntervalSamplePixelInFrame(csgContextHeapSlot, pixel))
         return false;
 
@@ -110,7 +110,7 @@ b8 NwbCsgIntervalSamplePixelInWorkRect(in u32 csgContextHeapSlot, in i32x2u pixe
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(in u32 csgContextHeapSlot, in u32x2u intervalPixel, in u32 receiverIndex, in f32 receiverLinearDepth, in f32 linearDepthTolerance){
+b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(const u32 csgContextHeapSlot, const u32x2u intervalPixel, const u32 receiverIndex, const f32 receiverLinearDepth, const f32 linearDepthTolerance){
     if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, i32x2u(cast<i32>(intervalPixel.x), cast<i32>(intervalPixel.y))))
         return false;
 
@@ -139,7 +139,7 @@ b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(in u32 csgContextHeapSlot, i
     return false;
 }
 
-b8 NwbCsgReceiverIntervalPixelDiscardChecked(in u32 csgContextHeapSlot, in VectorSingle rasterPosition, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
+b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
     const i32x2u pixelInt = i32x2u(cast<i32>(rasterPosition.x), cast<i32>(rasterPosition.y));
     if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, pixelInt))
         return false;
@@ -169,14 +169,14 @@ b8 NwbCsgReceiverIntervalPixelDiscardChecked(in u32 csgContextHeapSlot, in Vecto
     return false;
 }
 
-b8 NwbCsgReceiverIntervalPixelDiscard(in u32 csgContextHeapSlot, in VectorSingle rasterPosition, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
+b8 NwbCsgReceiverIntervalPixelDiscard(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
     if(!NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPosition, worldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale))
         return false;
 
     return NwbCsgReceiverIntervalPixelDiscardChecked(csgContextHeapSlot, rasterPosition, receiverIndex, worldPosition, worldDistanceTolerance);
 }
 
-NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(in u32 csgContextHeapSlot, in VectorSingle rasterPosition, in u32 receiverIndex){
+NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex){
     const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
     const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
     const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);

@@ -2,37 +2,37 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle QuaternionConjugate(in VectorSingle a0);
+extern VectorSingle QuaternionConjugate(const VectorSingle a0);
 
-extern VectorDouble QuaternionDoubleConjugate(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleConjugate(const VectorDouble a0);
 
-extern VectorDouble QuaternionDoubleDot(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble QuaternionDoubleDot(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble QuaternionDoubleExp(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleExp(const VectorDouble a0);
 
-extern VectorDouble QuaternionDoubleInverse(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleInverse(const VectorDouble a0);
 
-extern b8 QuaternionDoubleIsInfinite(in VectorDouble a0);
+extern b8 QuaternionDoubleIsInfinite(const VectorDouble a0);
 
-extern b8 QuaternionDoubleIsNaN(in VectorDouble a0);
+extern b8 QuaternionDoubleIsNaN(const VectorDouble a0);
 
-extern VectorDouble QuaternionDoubleLengthSq(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleLengthSq(const VectorDouble a0);
 
-extern VectorDouble QuaternionDoubleLn(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleLn(const VectorDouble a0);
 
-extern VectorDouble QuaternionDoubleMultiply(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble QuaternionDoubleMultiply(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble QuaternionDoubleNormalize(in VectorDouble a0);
+extern VectorDouble QuaternionDoubleNormalize(const VectorDouble a0);
 
-extern b8 QuaternionIsInfinite(in VectorSingle a0);
+extern b8 QuaternionIsInfinite(const VectorSingle a0);
 
-extern b8 QuaternionIsNaN(in VectorSingle a0);
+extern b8 QuaternionIsNaN(const VectorSingle a0);
 
-extern VectorSingle QuaternionLengthSq(in VectorSingle a0);
+extern VectorSingle QuaternionLengthSq(const VectorSingle a0);
 
-extern VectorSingle QuaternionMultiply(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle QuaternionMultiply(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle QuaternionNormalize(in VectorSingle a0);
+extern VectorSingle QuaternionNormalize(const VectorSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -164,27 +164,27 @@ class FractureBondGraph{
         this.m_clusterIdsScratch.clear();
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
             const VectorSingle wPos = VectorSingle(this.bonds[bi].worldAnchor) + negDelta;
             this.bonds[bi].worldAnchor = f32x4(wPos, this.bonds[bi].worldAnchor.w);
         }
     }
 
-    public u32 addChunkBody(in BodyId bodyId){
+    public u32 addChunkBody(const BodyId bodyId){
         const u32 idx = cast<u32>(this.chunkBodies.size());
         this.chunkBodies.push_back(bodyId);
         return idx;
     }
 
     public Expected<u32> connectChunksAtAnchor(
-        in u32 chunkA,
-        in u32 chunkB,
-        in VectorSingle worldAnchor,
-        in f32 sharedArea,
-        in f32 breakForce,
-        in f32 breakTorque,
-        in f32 health,
+        const u32 chunkA,
+        const u32 chunkB,
+        const VectorSingle worldAnchor,
+        const f32 sharedArea,
+        const f32 breakForce,
+        const f32 breakTorque,
+        const f32 health,
         mut PhysicsWorld world
     ){
         const usize nBodies = this.chunkBodies.size();
@@ -199,8 +199,8 @@ class FractureBondGraph{
         const Expected<Transform3D> xfBRes = world.tryGetBodyTransform(bB);
         if(!xfARes.has_value() || !xfBRes.has_value())
             return MakeUnexpected(Failure());
-        in Transform3D xfA = xfARes.value();
-        in Transform3D xfB = xfBRes.value();
+        const Transform3D xfA = xfARes.value();
+        const Transform3D xfB = xfBRes.value();
 
         const VectorSingle locA = InverseTransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), worldAnchor);
         const VectorSingle locB = InverseTransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), worldAnchor);
@@ -235,11 +235,11 @@ class FractureBondGraph{
     }
 
     public Expected<u32> connectChunks(
-        in u32 chunkA,
-        in u32 chunkB,
-        in f32 breakForce,
-        in f32 breakTorque,
-        in f32 health,
+        const u32 chunkA,
+        const u32 chunkB,
+        const f32 breakForce,
+        const f32 breakTorque,
+        const f32 health,
         mut PhysicsWorld world
     ){
         const usize nBodies = this.chunkBodies.size();
@@ -254,18 +254,18 @@ class FractureBondGraph{
     }
 
     public u32 connectVoronoiNeighbors(
-        in FractureResult fracture,
-        in Transform3D sourceWorldXf,
-        in f32 breakForcePerArea,
-        in f32 breakTorquePerArea,
-        in f32 healthPerArea,
+        const FractureResult fracture,
+        const Transform3D sourceWorldXf,
+        const f32 breakForcePerArea,
+        const f32 breakTorquePerArea,
+        const f32 healthPerArea,
         mut PhysicsWorld world
     ){
         u32 connected = 0u;
         const VectorSingle srcPos(sourceWorldXf.position);
         const VectorSingle srcRot = SafeNormalizeQuat(VectorSingle(sourceWorldXf.rotation));
         for(usize ni = 0u; ni < fracture.neighborPairs.size(); ++ni){
-            in FractureNeighborPair pair = fracture.neighborPairs[ni];
+            const FractureNeighborPair pair = fracture.neighborPairs[ni];
             const f32 area = Max(1.0e-4f, pair.sharedArea);
             const VectorSingle worldAnc = TransformPointValues(srcPos, srcRot, VectorSingle(pair.localSharedCentroid));
             const Expected<u32> cRes = this.connectChunksAtAnchor(
@@ -284,7 +284,7 @@ class FractureBondGraph{
         return connected;
     }
 
-    public u32 syncBrokenBonds(in PhysicsWorld world){
+    public u32 syncBrokenBonds(const PhysicsWorld world){
         u32 newlyBroken = 0u;
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
             mut FractureBond bond = this.bonds[bi];
@@ -299,7 +299,7 @@ class FractureBondGraph{
         return newlyBroken;
     }
 
-    public void updateWorldAnchors(in PhysicsWorld world){
+    public void updateWorldAnchors(const PhysicsWorld world){
         const usize nBodies = this.chunkBodies.size();
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
             mut FractureBond bond = this.bonds[bi];
@@ -310,7 +310,7 @@ class FractureBondGraph{
             if(cast<usize>(bond.chunkA) < nBodies && world.isValidBody(this.chunkBodies[bond.chunkA])){
                 const Expected<Transform3D> xfARes = world.tryGetBodyTransform(this.chunkBodies[bond.chunkA]);
                 if(xfARes.has_value()){
-                    in Transform3D xfA = xfARes.value();
+                    const Transform3D xfA = xfARes.value();
                     sumPos = sumPos + TransformPointValues(VectorSingle(xfA.position), SafeNormalizeQuat(VectorSingle(xfA.rotation)), VectorSingle(bond.localAnchorA));
                     ++sampleCount;
                 }
@@ -318,7 +318,7 @@ class FractureBondGraph{
             if(cast<usize>(bond.chunkB) < nBodies && world.isValidBody(this.chunkBodies[bond.chunkB])){
                 const Expected<Transform3D> xfBRes = world.tryGetBodyTransform(this.chunkBodies[bond.chunkB]);
                 if(xfBRes.has_value()){
-                    in Transform3D xfB = xfBRes.value();
+                    const Transform3D xfB = xfBRes.value();
                     sumPos = sumPos + TransformPointValues(VectorSingle(xfB.position), SafeNormalizeQuat(VectorSingle(xfB.rotation)), VectorSingle(bond.localAnchorB));
                     ++sampleCount;
                 }
@@ -329,9 +329,9 @@ class FractureBondGraph{
     }
 
     public u32 applyDamage(
-        in VectorSingle worldOrigin,
-        in f32 radius,
-        in f32 damage,
+        const VectorSingle worldOrigin,
+        const f32 radius,
+        const f32 damage,
         mut PhysicsWorld world
     ){
         if(radius <= 0.0f || damage <= 0.0f)
@@ -372,7 +372,7 @@ class FractureBondGraph{
     }
 
     public u32 computeConnectedClusters(
-        in PhysicsWorld world,
+        const PhysicsWorld world,
         mut Vector<u32> outClusterIds
     ){
         const usize nBodies = this.chunkBodies.size();
@@ -382,7 +382,7 @@ class FractureBondGraph{
 
         this.m_bfsDeg.assign(nBodies, 0u);
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
-            in FractureBond bond = this.bonds[bi];
+            const FractureBond bond = this.bonds[bi];
             if(bond.broken || !world.isValidJoint(bond.jointId))
                 continue;
             if(cast<usize>(bond.chunkA) < nBodies && cast<usize>(bond.chunkB) < nBodies){
@@ -402,7 +402,7 @@ class FractureBondGraph{
 
         this.m_bfsTargets.assign(this.m_bfsOffsets[nBodies], s_NullIndex);
         for(usize bi = 0u; bi < this.bonds.size(); ++bi){
-            in FractureBond bond = this.bonds[bi];
+            const FractureBond bond = this.bonds[bi];
             if(bond.broken || !world.isValidJoint(bond.jointId))
                 continue;
             if(cast<usize>(bond.chunkA) < nBodies && cast<usize>(bond.chunkB) < nBodies){
@@ -441,7 +441,7 @@ class FractureBondGraph{
         return clusters;
     }
 
-    public u32 countConnectedClusters(in PhysicsWorld world){
+    public u32 countConnectedClusters(const PhysicsWorld world){
         return this.computeConnectedClusters(world, this.m_clusterIdsScratch);
     }
 }
@@ -467,7 +467,7 @@ f32 NextFractureRandomUnit(mut u32 state){
 }
 
 void ExtractHullLocalVerticesAndEdges(
-    in HullShape hull,
+    const HullShape hull,
     mut Vector<f32x4> outVerts,
     mut Vector<u32> outEdgeIndices
 ){
@@ -519,7 +519,7 @@ void ExtractHullLocalVerticesAndEdges(
 
     if(!hull.halfEdges.empty()){
         for(usize ei = 0u; ei < hull.halfEdges.size(); ++ei){
-            in HalfEdge he = hull.halfEdges[ei];
+            const HalfEdge he = hull.halfEdges[ei];
             if(cast<usize>(he.next) >= hull.halfEdges.size())
                 continue;
             const u32 a = cast<u32>(he.tail);
@@ -542,7 +542,7 @@ void ExtractHullLocalVerticesAndEdges(
     }
 }
 
-b8 IsPointInsideConvexHullLocal(in HullShape hull, in VectorSingle localPt, in f32 tolerance){
+b8 IsPointInsideConvexHullLocal(const HullShape hull, const VectorSingle localPt, const f32 tolerance){
     if(hull.isBox()){
         const VectorSingle q = SafeNormalizeQuat(VectorSingle(hull.boxRotation));
         const VectorSingle d = Abs(Vector3InverseRotate(localPt - hull.centroid(), q));
@@ -582,7 +582,7 @@ class VoronoiPolyClipScratch{
     public Vector<f32> angles;
 }
 
-void BuildPolyhedronPoolFromHull(in HullShape hull, mut VoronoiPolyhedronPool outPool){
+void BuildPolyhedronPoolFromHull(const HullShape hull, mut VoronoiPolyhedronPool outPool){
     outPool.clear();
     if(hull.isBox()){
         const VectorSingle c = hull.centroid();
@@ -630,7 +630,7 @@ void BuildPolyhedronPoolFromHull(in HullShape hull, mut VoronoiPolyhedronPool ou
         outPool.faces.reserve(hull.faceTopologies.size());
         outPool.vertices.reserve(hull.faceTopologies.size() * 4u);
         for(usize fi = 0u; fi < hull.faceTopologies.size(); ++fi){
-            in HullFaceTopology ft = hull.faceTopologies[fi];
+            const HullFaceTopology ft = hull.faceTopologies[fi];
             if(ft.vertexCount < 3u || cast<usize>(ft.edge) >= hull.halfEdges.size())
                 continue;
             const usize vStart = outPool.vertices.size();
@@ -641,7 +641,7 @@ void BuildPolyhedronPoolFromHull(in HullShape hull, mut VoronoiPolyhedronPool ou
                     ok = false;
                     break;
                 }
-                in HalfEdge he = hull.halfEdges[curEdge];
+                const HalfEdge he = hull.halfEdges[curEdge];
                 if(cast<usize>(he.tail) >= hull.vertices.size()){
                     ok = false;
                     break;
@@ -674,7 +674,7 @@ void BuildPolyhedronPoolFromHull(in HullShape hull, mut VoronoiPolyhedronPool ou
         BuildPolyhedronPoolFromHull(built.value(), outPool);
 }
 
-void PushUniqueNearPoint(in VectorSingle p, in f32 epsSq, mut Vector<f32x4> outPts){
+void PushUniqueNearPoint(const VectorSingle p, const f32 epsSq, mut Vector<f32x4> outPts){
     for(usize i = 0u; i < outPts.size(); ++i){
         if(LengthSq(VectorSingle(p - VectorSingle(outPts[i]), 0.0f).xyz) <= epsSq)
             return;
@@ -683,8 +683,8 @@ void PushUniqueNearPoint(in VectorSingle p, in f32 epsSq, mut Vector<f32x4> outP
 }
 
 void ComputePolygonAreaAndCentroid(
-    in Span<f32x4> poly,
-    in VectorSingle planeN,
+    const Span<f32x4> poly,
+    const VectorSingle planeN,
     mut f32 outArea,
     mut VectorSingle outCentroid
 ){
@@ -715,10 +715,10 @@ void ComputePolygonAreaAndCentroid(
 }
 
 void ClipPolyhedronPoolByPlane(
-    in VoronoiPolyhedronPool inPool,
-    in VectorSingle planeN,
-    in f32 planeD,
-    in u32 capNeighborIdx,
+    const VoronoiPolyhedronPool inPool,
+    const VectorSingle planeN,
+    const f32 planeD,
+    const u32 capNeighborIdx,
     mut VoronoiPolyClipScratch scratch,
     mut VoronoiPolyhedronPool outPool
 ){
@@ -728,7 +728,7 @@ void ClipPolyhedronPoolByPlane(
     const f32 dupEpsSq = 1.0e-10f;
 
     for(usize fi = 0u; fi < inPool.faces.size(); ++fi){
-        in VoronoiPolyFaceSpan face = inPool.faces[fi];
+        const VoronoiPolyFaceSpan face = inPool.faces[fi];
         const usize nVerts = cast<usize>(face.vertCount);
         if(nVerts < 3u)
             continue;
@@ -815,10 +815,10 @@ void ClipPolyhedronPoolByPlane(
 }
 
 void ClipPolyhedronPtsByPlane(
-    in Span<f32x4> verts,
-    in Span<u32> edgeIndices,
-    in VectorSingle planeNormal,
-    in f32 planeOffset,
+    const Span<f32x4> verts,
+    const Span<u32> edgeIndices,
+    const VectorSingle planeNormal,
+    const f32 planeOffset,
     mut Vector<f32x4> outNegPts,
     mut Vector<f32x4> outPosPts
 ){
@@ -866,9 +866,9 @@ class FractureChunkSpecScratch{
 }
 
 b8 BuildCenteredChunkSpecFromLocalPtsWithScratch(
-    in Span<f32x4> localPts,
-    in f32 hullRadius,
-    in u32 cellIndex,
+    const Span<f32x4> localPts,
+    const f32 hullRadius,
+    const u32 cellIndex,
     mut FractureChunkSpecScratch scratch,
     mut FractureChunkSpec outSpec
 ){
@@ -930,9 +930,9 @@ b8 BuildCenteredChunkSpecFromLocalPtsWithScratch(
 }
 
 Expected<FractureSlicePairResult> SliceConvexHullByPlane(
-    in HullShape sourceHull,
-    in FractureSlicePlane plane,
-    in f32 hullRadius
+    const HullShape sourceHull,
+    const FractureSlicePlane plane,
+    const f32 hullRadius
 ){
     if(hullRadius < 0.0f || !IsFinite(VectorSingle(hullRadius, plane.normalOffset.x, plane.normalOffset.y, plane.normalOffset.z)))
         return MakeUnexpected(Failure());
@@ -990,12 +990,12 @@ Expected<FractureSlicePairResult> SliceConvexHullByPlane(
 }
 
 void GenerateRadialFractureSites(
-    in HullShape sourceHull,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
-    in VectorSingle focusPt,
-    in f32 impactBias,
-    in u32 targetCount,
+    const HullShape sourceHull,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
+    const VectorSingle focusPt,
+    const f32 impactBias,
+    const u32 targetCount,
     mut u32 rng,
     mut Vector<f32x4> outSites
 ){
@@ -1033,12 +1033,12 @@ void GenerateRadialFractureSites(
 }
 
 void GenerateSplinterFractureSites(
-    in HullShape sourceHull,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
-    in VectorSingle impactPt,
-    in f32 impactBias,
-    in u32 targetCount,
+    const HullShape sourceHull,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
+    const VectorSingle impactPt,
+    const f32 impactBias,
+    const u32 targetCount,
     mut u32 rng,
     mut Vector<f32x4> outSites
 ){
@@ -1076,12 +1076,12 @@ void GenerateSplinterFractureSites(
 }
 
 void GenerateBrickFractureSites(
-    in HullShape sourceHull,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
-    in VectorSingle impactPt,
-    in f32 impactBias,
-    in u32 targetCount,
+    const HullShape sourceHull,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
+    const VectorSingle impactPt,
+    const f32 impactBias,
+    const u32 targetCount,
     mut u32 rng,
     mut Vector<f32x4> outSites
 ){
@@ -1124,10 +1124,10 @@ void GenerateBrickFractureSites(
 }
 
 void GenerateFractureSites(
-    in HullShape sourceHull,
-    in VectorSingle boxMin,
-    in VectorSingle boxMax,
-    in FracturePatternParams params,
+    const HullShape sourceHull,
+    const VectorSingle boxMin,
+    const VectorSingle boxMax,
+    const FracturePatternParams params,
     mut Vector<f32x4> outSites
 ){
     outSites.clear();
@@ -1200,8 +1200,8 @@ class FractureDistSite{
 }
 
 void BuildSortedVoronoiNeighborOrder(
-    in Span<f32x4> sites,
-    in u32 selfIdx,
+    const Span<f32x4> sites,
+    const u32 selfIdx,
     mut Vector<FractureDistSite> outOrder
 ){
     outOrder.clear();
@@ -1221,14 +1221,14 @@ void BuildSortedVoronoiNeighborOrder(
         entry.siteIdx = j;
         outOrder.push_back(entry);
     }
-    SortSequence<FractureDistSite>(outOrder, lambda[](in FractureDistSite a, in FractureDistSite b) -> b8{
+    SortSequence<FractureDistSite>(outOrder, lambda[](const FractureDistSite a, const FractureDistSite b) -> b8{
         if(a.distSq != b.distSq)
             return a.distSq < b.distSq;
         return a.siteIdx < b.siteIdx;
     });
 }
 
-f32 ComputePolyPoolMaxRadiusSq(in VoronoiPolyhedronPool pool, in VectorSingle origin){
+f32 ComputePolyPoolMaxRadiusSq(const VoronoiPolyhedronPool pool, const VectorSingle origin){
     f32 maxRadSq = 0.0f;
     for(usize vi = 0u; vi < pool.vertices.size(); ++vi){
         const f32 dSq = LengthSq(VectorSingle(VectorSingle(pool.vertices[vi]) - origin, 0.0f).xyz);
@@ -1238,9 +1238,9 @@ f32 ComputePolyPoolMaxRadiusSq(in VoronoiPolyhedronPool pool, in VectorSingle or
 }
 
 void ComputePolyPoolPlaneMinMax(
-    in VoronoiPolyhedronPool pool,
-    in VectorSingle bisN,
-    in f32 bisD,
+    const VoronoiPolyhedronPool pool,
+    const VectorSingle bisN,
+    const f32 bisD,
     mut f32 outMin,
     mut f32 outMax
 ){
@@ -1260,11 +1260,11 @@ class FractureVoronoiSiteResult{
 }
 
 void BuildVoronoiSiteChunk(
-    in VoronoiPolyhedronPool srcPool,
-    in Span<f32x4> sites,
-    in u32 siteIdx,
-    in f32 hullRadius,
-    in f32 minChunkVol,
+    const VoronoiPolyhedronPool srcPool,
+    const Span<f32x4> sites,
+    const u32 siteIdx,
+    const f32 hullRadius,
+    const f32 minChunkVol,
     mut VoronoiPolyhedronPool poolA,
     mut VoronoiPolyhedronPool poolB,
     mut VoronoiPolyClipScratch clipScratch,
@@ -1363,7 +1363,7 @@ void BuildVoronoiSiteChunk(
 
     outSiteRes.valid = true;
     for(usize fi = 0u; fi < finalFaces.size(); ++fi){
-        in VoronoiPolyFaceSpan f = finalFaces[fi];
+        const VoronoiPolyFaceSpan f = finalFaces[fi];
         if(f.neighborSiteIndex == s_NullIndex || f.neighborSiteIndex <= siteIdx)
             continue;
         const VectorSingle bisN = SafeNormalizeVec3(VectorSingle(sites[f.neighborSiteIndex]) - siteI, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -1387,8 +1387,8 @@ void BuildVoronoiSiteChunk(
 }
 
 Expected<FractureResult> GenerateVoronoiFractureChunks(
-    in HullShape sourceHull,
-    in FracturePatternParams params
+    const HullShape sourceHull,
+    const FracturePatternParams params
 ){
     if(params.hullRadius < 0.0f || !IsFinite(VectorSingle(params.hullRadius, params.minChunkVolumeRatio, params.impactPointBias, 0.0f)))
         return MakeUnexpected(Failure());
@@ -1476,7 +1476,7 @@ Expected<FractureResult> GenerateVoronoiFractureChunks(
     siteToFinalChunk.assign(siteCount, s_NullIndex);
     Vector<FractureNeighborPair> rawSiteNeighbors;
     for(u32 i = 0u; i < siteCount; ++i){
-        in FractureVoronoiSiteResult sr = siteResults[i];
+        const FractureVoronoiSiteResult sr = siteResults[i];
         if(!sr.valid)
             continue;
         const u32 chunkIdx = cast<u32>(result.chunks.size());
@@ -1495,7 +1495,7 @@ Expected<FractureResult> GenerateVoronoiFractureChunks(
         result.chunks[ci].massFraction = result.chunks[ci].volume * invTotalVol;
 
     for(usize ni = 0u; ni < rawSiteNeighbors.size(); ++ni){
-        in FractureNeighborPair raw = rawSiteNeighbors[ni];
+        const FractureNeighborPair raw = rawSiteNeighbors[ni];
         if(raw.chunkA >= siteCount || raw.chunkB >= siteCount)
             continue;
         const u32 cA = siteToFinalChunk[raw.chunkA];

@@ -10,8 +10,8 @@
 
 
 void ProjectPhysicsDebugLabels(
-    in PhysicsDebugScreenProjector projector,
-    in Span<PhysicsDebugLabel> inLabels,
+    const PhysicsDebugScreenProjector projector,
+    const Span<PhysicsDebugLabel> inLabels,
     mut Vector<PhysicsDebugScreenLabel> outLabels
 ){
     outLabels.clear();
@@ -31,10 +31,10 @@ void ProjectPhysicsDebugLabels(
 }
 
 void BuildPhysicsDebugLabels(
-    in PhysicsWorld world,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
-    in Optional<in PhysicsSystem> physicsSystemOpt,
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
     mut PhysicsDebugDrawScratch scratch,
     mut Vector<PhysicsDebugLabel> outLabels
 ){
@@ -46,7 +46,7 @@ void BuildPhysicsDebugLabels(
     outLabels.reserve(Min(world.m_bodies.size(), limit));
     scratch.beginBodyPosePass(world.m_bodies.size());
     for(usize bi = 0u; bi < world.m_bodies.size() && outLabels.size() < limit; ++bi){
-        in Body body = world.m_bodies[bi];
+        const Body body = world.m_bodies[bi];
         if(!body.alive || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
             continue;
         if(body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
@@ -56,7 +56,7 @@ void BuildPhysicsDebugLabels(
         VectorSingle bodyPos(0.0f);
         VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
         ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, cast<u32>(bi), body, scratch, bodyPos, bodyRot);
-        in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
         const VectorSingle c = TransformDebugPoint(bodyPos, bodyRot, sim.localCenter());
         if(useProjector && !projector.isSphereVisible(c, 0.25f))
             continue;
@@ -88,13 +88,13 @@ void BuildPhysicsDebugLabels(
 
     if(options.drawJointForces || options.drawJoints){
         for(usize ji = 0u; ji < world.m_joints.size() && outLabels.size() < limit; ++ji){
-            in Joint j = world.m_joints[ji];
+            const Joint j = world.m_joints[ji];
             if(!j.alive() || (!options.drawDisabledBodies && !j.enabled()))
                 continue;
             const u32 bAId = j.edges[0u].bodyId;
             if(bAId >= world.m_bodies.size())
                 continue;
-            in Body bA = world.m_bodies[bAId];
+            const Body bA = world.m_bodies[bAId];
             if(!bA.alive || bA.setIndex >= world.m_solverSets.size() || bA.localIndex >= world.m_solverSets[bA.setIndex].sims.size())
                 continue;
             VectorSingle posA(0.0f);
@@ -127,12 +127,12 @@ void BuildPhysicsDebugLabels(
 
     if(options.drawContactImpulses){
         for(usize ci = 0u; ci < world.m_contacts.size() && outLabels.size() < limit; ++ci){
-            in Contact c = world.m_contacts[ci];
+            const Contact c = world.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u || c.manifold.pointCount() == 0u)
                 continue;
             if((c.flags & cast<u32>(ContactFlags::Touching)) == 0u && !options.drawSpeculativeContacts)
                 continue;
-            in ManifoldPoint mp0 = c.manifold.points[0u];
+            const ManifoldPoint mp0 = c.manifold.points[0u];
             const VectorSingle p = mp0.point();
             if(mp0.normalImpulse() <= 1.0e-3f)
                 continue;
@@ -150,9 +150,9 @@ void BuildPhysicsDebugLabels(
 }
 
 void AppendEcsFluidDebugLabel(
-    in FluidVolume vol,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
+    const FluidVolume vol,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
     mut Vector<PhysicsDebugLabel> outLabels
 ){
     VectorSingle vCenter(0.0f);
@@ -189,9 +189,9 @@ void AppendEcsFluidDebugLabel(
 }
 
 void AppendEcsForceFieldDebugLabel(
-    in ForceField fld,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
+    const ForceField fld,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
     mut Vector<PhysicsDebugLabel> outLabels
 ){
     VectorSingle fCenter = VectorSingle(fld.originOrDirection);
@@ -222,9 +222,9 @@ void AppendEcsForceFieldDebugLabel(
 }
 
 void BuildEcsPhysicsDebugLabels(
-    in PhysicsSystem physicsSystem,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
+    const PhysicsSystem physicsSystem,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut Vector<PhysicsDebugLabel> outLabels
@@ -234,18 +234,18 @@ void BuildEcsPhysicsDebugLabels(
         return;
     if(!options.drawLabels || options.maxLabels == 0u)
         return;
-    Optional<in PhysicsSystem> physOpt;
+    Optional<const PhysicsSystem> physOpt;
     if(options.useInterpolatedTransforms)
-        physOpt = Optional<in PhysicsSystem>(physicsSystem);
+        physOpt = Optional<const PhysicsSystem>(physicsSystem);
     BuildPhysicsDebugLabels(physicsSystem.physicsWorld(), options, projector, physOpt, scratch, outLabels);
     if(!options.drawSubsystems)
         return;
     const b8 useProjector = projector.valid();
     const usize limit = cast<usize>(options.maxLabels);
-    const Optional<in PhysicsSystem> physSysRef(physicsSystem);
+    const Optional<const PhysicsSystem> physSysRef(physicsSystem);
     const auto charView = ecsWorld.view<CharacterControllerComponent>();
     charView.each(
-        lambda[in physSysRef, in options, in projector, in useProjector, in limit, mut outLabels](in EntityID entity, in CharacterControllerComponent cc) -> void{
+        lambda[const physSysRef, const options, const projector, const useProjector, const limit, mut outLabels](const EntityID entity, const CharacterControllerComponent cc) -> void{
             if(outLabels.size() >= limit || !cc.enabled)
                 return;
             VectorSingle pos(cc.controller.position);
@@ -273,10 +273,10 @@ void BuildEcsPhysicsDebugLabels(
         });
     const auto vehView = ecsWorld.view<VehicleComponent>();
     vehView.each(
-        lambda[in physSysRef, in physOpt, in options, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in VehicleComponent vc) -> void{
+        lambda[const physSysRef, const physOpt, const options, const projector, const useProjector, const limit, mut scratch, mut outLabels](const EntityID entity, const VehicleComponent vc) -> void{
             if(outLabels.size() >= limit || !vc.enabled)
                 return;
-            in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
+            const PhysicsWorld physWorld = physSysRef.value().physicsWorld();
             VectorSingle chPos(0.0f);
             VectorSingle chRot(0.0f, 0.0f, 0.0f, 1.0f);
             if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, vc.controller.chassisBodyId, options.drawDisabledBodies, scratch, chPos, chRot))
@@ -307,7 +307,7 @@ void BuildEcsPhysicsDebugLabels(
         });
     const b8 reuseSoftAabbCache = (scratch.frameSoftBodyAabbStepStamp == physicsSystem.physicsWorld().m_stepPoseVersion);
     const auto softView = ecsWorld.view<SoftBodyComponent>();
-    for(in auto row : softView){
+    for(const auto row : softView){
         if(outLabels.size() >= limit)
             break;
         const EntityID entity = Get<0>(row);
@@ -345,7 +345,7 @@ void BuildEcsPhysicsDebugLabels(
     }
     const auto artView = ecsWorld.view<ArticulationComponent>();
     artView.each(
-        lambda[in physSysRef, in options, in projector, in useProjector, in limit, mut outLabels](in EntityID entity, in ArticulationComponent ac) -> void{
+        lambda[const physSysRef, const options, const projector, const useProjector, const limit, mut outLabels](const EntityID entity, const ArticulationComponent ac) -> void{
             if(outLabels.size() >= limit || !ac.enabled || !ac.initialized)
                 return;
             VectorSingle basePos(ac.articulation.baseTransform.position);
@@ -367,10 +367,10 @@ void BuildEcsPhysicsDebugLabels(
         });
     const auto ragView = ecsWorld.view<RagdollComponent>();
     ragView.each(
-        lambda[in physSysRef, in physOpt, in options, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in RagdollComponent rc) -> void{
+        lambda[const physSysRef, const physOpt, const options, const projector, const useProjector, const limit, mut scratch, mut outLabels](const EntityID entity, const RagdollComponent rc) -> void{
             if(outLabels.size() >= limit || !rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
                 return;
-            in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
+            const PhysicsWorld physWorld = physSysRef.value().physicsWorld();
             VectorSingle rPos(0.0f);
             VectorSingle rRot(0.0f, 0.0f, 0.0f, 1.0f);
             if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, rc.instance.boneBodies[0u], options.drawDisabledBodies, scratch, rPos, rRot))
@@ -393,13 +393,13 @@ void BuildEcsPhysicsDebugLabels(
         });
     const auto fluidView = ecsWorld.view<FluidVolumeComponent>();
     fluidView.each(
-        lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in FluidVolumeComponent fvc) -> void{
+        lambda[const projector, const useProjector, const limit, mut ecsWorld, mut scratch, mut outLabels](const EntityID entity, const FluidVolumeComponent fvc) -> void{
             if(outLabels.size() >= limit || !fvc.enabled || !fvc.volume.enabled)
                 return;
             WithDebugResolvedFluidVolume(
                 entity,
                 fvc,
-                lambda[in projector, in useProjector, mut outLabels](in FluidVolume resolvedVol) -> void{
+                lambda[const projector, const useProjector, mut outLabels](const FluidVolume resolvedVol) -> void{
                     AppendEcsFluidDebugLabel(resolvedVol, projector, useProjector, outLabels);
                 },
                 ecsWorld,
@@ -408,13 +408,13 @@ void BuildEcsPhysicsDebugLabels(
         });
     const auto fieldView = ecsWorld.view<ForceFieldComponent>();
     fieldView.each(
-        lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in ForceFieldComponent ffc) -> void{
+        lambda[const projector, const useProjector, const limit, mut ecsWorld, mut scratch, mut outLabels](const EntityID entity, const ForceFieldComponent ffc) -> void{
             if(outLabels.size() >= limit || !ffc.enabled || !ffc.field.enabled)
                 return;
             WithDebugResolvedForceField(
                 entity,
                 ffc,
-                lambda[in projector, in useProjector, mut outLabels](in ForceField resolvedField) -> void{
+                lambda[const projector, const useProjector, mut outLabels](const ForceField resolvedField) -> void{
                     AppendEcsForceFieldDebugLabel(resolvedField, projector, useProjector, outLabels);
                 },
                 ecsWorld,
@@ -423,10 +423,10 @@ void BuildEcsPhysicsDebugLabels(
         });
     const auto fracView = ecsWorld.view<FractureComponent>();
     fracView.each(
-        lambda[in physSysRef, in physOpt, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in FractureComponent fc) -> void{
+        lambda[const physSysRef, const physOpt, const projector, const useProjector, const limit, mut scratch, mut outLabels](const EntityID entity, const FractureComponent fc) -> void{
             if(outLabels.size() >= limit || !fc.enabled || !fc.initialized || fc.cluster.chunks.empty())
                 return;
-            in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
+            const PhysicsWorld physWorld = physSysRef.value().physicsWorld();
             VectorSingle fPos(fc.cluster.initialWorldTransform.position);
             VectorSingle fRot(0.0f, 0.0f, 0.0f, 1.0f);
             if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, fc.cluster.rootBodyId, true, scratch, fPos, fRot)){

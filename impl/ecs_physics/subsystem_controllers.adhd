@@ -22,14 +22,14 @@ void DestroyTrackedVehicleTrailerJoints(mut PhysicsWorld physicsWorld, mut EcsVe
     state.syncedTrailerBodyId = BodyId();
 }
 
-void SyncTrackedVehicleTrailerJoints(in VehicleController controller, mut EcsVehicleEventSyncState state){
+void SyncTrackedVehicleTrailerJoints(const VehicleController controller, mut EcsVehicleEventSyncState state){
     state.syncedTrailerJointId = controller.trailerJointId;
     state.syncedTrailerChainJointIds = controller.trailerChainJointIds;
 }
 
 void PruneRemovedEcsVehicleSyncStates(
-    in World world,
-    in b8 destroyAll,
+    const World world,
+    const b8 destroyAll,
     mut PhysicsWorld physicsWorld,
     mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates,
     mut Vector<EntityID> scratchRemove
@@ -56,9 +56,9 @@ void PruneRemovedEcsVehicleSyncStates(
 }
 
 void BuildScaledEcsVehicleDefs(
-    in EntityID entity,
-    in b8 hasAnyPhysicsParents,
-    in VehicleComponent vc,
+    const EntityID entity,
+    const b8 hasAnyPhysicsParents,
+    const VehicleComponent vc,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut VehicleEngineDef outEngine,
@@ -96,7 +96,7 @@ void BuildScaledEcsVehicleDefs(
     }
 }
 
-void ResetEcsCharacterSyncSnapshot(in CharacterController controller, mut EcsCharacterControllerSyncState syncState){
+void ResetEcsCharacterSyncSnapshot(const CharacterController controller, mut EcsCharacterControllerSyncState syncState){
     syncState.prevPosition = controller.position;
     syncState.prevRotation = controller.rotation;
     syncState.currPosition = controller.position;
@@ -108,7 +108,7 @@ void ResetEcsCharacterSyncSnapshot(in CharacterController controller, mut EcsCha
     syncState.hasPrevGroundState = true;
 }
 
-CharacterControllerDef BuildScaledCharacterControllerDef(in CharacterControllerDef src, in VectorSingle worldScale){
+CharacterControllerDef BuildScaledCharacterControllerDef(const CharacterControllerDef src, const VectorSingle worldScale){
     CharacterControllerDef outDef = src;
     const VectorSingle absScale = Max(Abs(worldScale), VectorSingle(1.0e-4f));
     const f32 radialScale = Max(absScale.x, absScale.z);
@@ -123,7 +123,7 @@ CharacterControllerDef BuildScaledCharacterControllerDef(in CharacterControllerD
 }
 
 void SyncEcsCharacterCustomAssets(
-    in Optional<mut AssetManager> assetManager,
+    const Optional<mut AssetManager> assetManager,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
     mut CharacterControllerComponent cc,
@@ -185,18 +185,18 @@ void SyncEcsCharacterCustomAssets(
     }
 }
 
-u64 HashEcsFilterSig(in u64 seed, in Filter f){
+u64 HashEcsFilterSig(const u64 seed, const Filter f){
     u64 h = PhysicsHashMixU64(seed, cast<u64>(f.categoryBits));
     h = PhysicsHashMixU64(h, cast<u64>(f.maskBits));
     return PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(f.groupIndex)));
 }
 
-u64 HashEcsNameSig(in u64 seed, in Name n){
+u64 HashEcsNameSig(const u64 seed, const Name n){
     return PhysicsHashMixU64(seed, FoldNameHash64(n.hash()));
 }
 
-u64 ComputeEcsCharacterLiveSyncSignature(in CharacterControllerComponent cc, in VectorSingle worldScale){
-    in CharacterControllerDef d = cc.def;
+u64 ComputeEcsCharacterLiveSyncSignature(const CharacterControllerComponent cc, const VectorSingle worldScale){
+    const CharacterControllerDef d = cc.def;
     u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(d.shapeType));
     h = PhysicsHashMixU64(h, cast<u64>(d.maxCollisionIterations));
     h = PhysicsHashMixU64(h, cast<u64>(d.maxConstraintIterations));
@@ -229,8 +229,8 @@ u64 ComputeEcsCharacterLiveSyncSignature(in CharacterControllerComponent cc, in 
     return h;
 }
 
-u64 ComputeEcsVehicleLiveSyncSignature(in VehicleComponent vc, in VectorSingle signedScale){
-    in VehicleEngineDef eng = vc.engine;
+u64 ComputeEcsVehicleLiveSyncSignature(const VehicleComponent vc, const VectorSingle signedScale){
+    const VehicleEngineDef eng = vc.engine;
     u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(vc.wheels.size()));
     h = PhysicsHashMixU64(h, cast<u64>(eng.gearCount));
     h = PhysicsHashMixU64(h, cast<u64>(eng.archetype));
@@ -269,7 +269,7 @@ u64 ComputeEcsVehicleLiveSyncSignature(in VehicleComponent vc, in VectorSingle s
         h = PhysicsHashMixVec4(h, VectorSingle(pt.x, pt.y, 0.0f, 0.0f));
     }
     for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
-        in VehicleWheelDef w = vc.wheels[wi];
+        const VehicleWheelDef w = vc.wheels[wi];
         h = PhysicsHashMixVec4(h, VectorSingle(w.attachmentPoint));
         h = PhysicsHashMixVec4(h, VectorSingle(w.suspensionDirection));
         h = PhysicsHashMixVec4(h, VectorSingle(w.axleAxis));
@@ -293,7 +293,7 @@ u64 ComputeEcsVehicleLiveSyncSignature(in VehicleComponent vc, in VectorSingle s
     return h;
 }
 
-b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
+b8 IsSoftBodyPoseNonIdentity(const VectorSingle pos, const VectorSingle rot, const VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
     return !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
         || !EcsVec4NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)
@@ -302,13 +302,13 @@ b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in Vector
 }
 
 void TransformSoftBodyPairRestLength(
-    in Span<SoftBodyParticle> particles,
-    in u32 p0,
-    in u32 p1,
-    in VectorSingle rot,
-    in VectorSingle signedScale,
-    in f32 fallbackScale,
-    in b8 toWorld,
+    const Span<SoftBodyParticle> particles,
+    const u32 p0,
+    const u32 p1,
+    const VectorSingle rot,
+    const VectorSingle signedScale,
+    const f32 fallbackScale,
+    const b8 toWorld,
     mut f32 inOutRestLength
 ){
     if(p0 < particles.size() && p1 < particles.size()){
@@ -325,17 +325,17 @@ void TransformSoftBodyPairRestLength(
     inOutRestLength *= fallbackScale;
 }
 
-VectorSingle TransformRodVector(in VectorSingle v, in VectorSingle rot, in VectorSingle scale, in b8 toWorld){
+VectorSingle TransformRodVector(const VectorSingle v, const VectorSingle rot, const VectorSingle scale, const b8 toWorld){
     if(toWorld)
         return Vector3Rotate(v * scale, rot);
     return Vector3InverseRotate(v, rot) * scale;
 }
 
 VectorSingle TransformRodFrame(
-    in VectorSingle orientation,
-    in VectorSingle rot,
-    in VectorSingle scale,
-    in b8 toWorld,
+    const VectorSingle orientation,
+    const VectorSingle rot,
+    const VectorSingle scale,
+    const b8 toWorld,
     mut f32 outStretch,
     mut VectorSingle angularVelocity
 ){
@@ -362,10 +362,10 @@ VectorSingle TransformRodFrame(
 }
 
 void TransformSoftBodyRods(
-    in VectorSingle rot,
-    in VectorSingle scale,
-    in b8 toWorld,
-    in f32 newRadius,
+    const VectorSingle rot,
+    const VectorSingle scale,
+    const b8 toWorld,
+    const f32 newRadius,
     mut SoftBody sb
 ){
     for(mut SoftBodyRodBendTwistConstraint bend : sb.rodBendTwistConstraints){
@@ -397,10 +397,10 @@ void TransformSoftBodyRods(
 }
 
 void TransformSoftBodyPoseInPlace(
-    in VectorSingle pos,
-    in VectorSingle rot,
-    in VectorSingle signedScale,
-    in b8 toWorld,
+    const VectorSingle pos,
+    const VectorSingle rot,
+    const VectorSingle signedScale,
+    const b8 toWorld,
     mut SoftBody sb
 ){
     const usize pCount = sb.particles.size();
@@ -564,14 +564,14 @@ void TransformSoftBodyPoseInPlace(
 }
 
 void WriteBackEcsVehicleWheelPoses(
-    in PhysicsWorld physicsWorld,
-    in EcsScopedEntityNames scopedNames,
-    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
-    in Vector<u32> bodyTransformSnapshotMeta,
-    in b8 interpolateTransforms,
-    in f32 interpolationAlpha,
-    in b8 updateControllerWheelStates,
-    in b8 hasAnyPhysicsParents,
+    const PhysicsWorld physicsWorld,
+    const EcsScopedEntityNames scopedNames,
+    const Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    const Vector<u32> bodyTransformSnapshotMeta,
+    const b8 interpolateTransforms,
+    const f32 interpolationAlpha,
+    const b8 updateControllerWheelStates,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){
@@ -580,15 +580,15 @@ void WriteBackEcsVehicleWheelPoses(
         return;
     if(hasAnyPhysicsParents)
         scratch.writeBackPoseCache.clear();
-    in PhysicsWorld physRef = physicsWorld;
-    in EcsScopedEntityNames scopedRef = scopedNames;
-    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
-    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const borrow PhysicsWorld physRef = physicsWorld;
+    const borrow EcsScopedEntityNames scopedRef = scopedNames;
+    const borrow Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    const borrow Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     vehicleView.each(
-        lambda[in physRef, in scopedRef, in snapsRef, in snapMetaRef, in doInterp, in alpha, in updateControllerWheelStates, in hasAnyPhysicsParents, mut world, mut scratch](
-            in EntityID entity,
+        lambda[const physRef, const scopedRef, const snapsRef, const snapMetaRef, const doInterp, const alpha, const updateControllerWheelStates, const hasAnyPhysicsParents, mut world, mut scratch](
+            const EntityID entity,
             mut VehicleComponent vc
         ) -> void{
             if(!vc.enabled || !vc.initialized)
@@ -610,7 +610,7 @@ void WriteBackEcsVehicleWheelPoses(
             const Expected<Transform3D> physChassisRes = physRef.tryGetBodyTransform(chassisId);
             if(!physChassisRes.has_value())
                 return;
-            in Transform3D physChassisXf = physChassisRes.value();
+            const Transform3D physChassisXf = physChassisRes.value();
             Transform3D physTrailerXf = physChassisXf;
             if(hasTrailerBody){
                 const Expected<Transform3D> physTrailerRes = physRef.tryGetBodyTransform(trailerId);
@@ -688,9 +688,9 @@ void WriteBackEcsVehicleWheelPoses(
 }
 
 void ApplyInterpolatedCharacterTransformsToEcs(
-    in HashMap<EntityID, EcsCharacterControllerSyncState> charSyncStates,
-    in f32 interpolationAlpha,
-    in b8 hasAnyPhysicsParents,
+    const HashMap<EntityID, EcsCharacterControllerSyncState> charSyncStates,
+    const f32 interpolationAlpha,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
@@ -700,9 +700,9 @@ void ApplyInterpolatedCharacterTransformsToEcs(
     if(charView.candidateCount() == 0u)
         return;
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
-    in HashMap<EntityID, EcsCharacterControllerSyncState> charSyncRef = charSyncStates;
+    const borrow HashMap<EntityID, EcsCharacterControllerSyncState> charSyncRef = charSyncStates;
     charView.each(
-        lambda[in charSyncRef, in alpha, in hasAnyPhysicsParents, mut world, mut poseCache](in EntityID entity, in CharacterControllerComponent cc) -> void{
+        lambda[const charSyncRef, const alpha, const hasAnyPhysicsParents, mut world, mut poseCache](const EntityID entity, const CharacterControllerComponent cc) -> void{
             if(!cc.enabled || !cc.initialized || cc.syncFromTransform)
                 return;
             const auto syncIt = charSyncRef.find(entity);

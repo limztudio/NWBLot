@@ -8,24 +8,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Path BundledFontFixtureDirectory(in StringView repositoryRoot){
+Path BundledFontFixtureDirectory(const StringView repositoryRoot){
     return Path(repositoryRoot) / "impl" / "assets" / "ui" / "fonts" / "default";
 }
 
-Vector<u8> CopyFontFixtureBytes(in Span<u8> source){
+Vector<u8> CopyFontFixtureBytes(const Span<u8> source){
     Vector<u8> bytes;
     AssignTriviallyCopyableVector(bytes, source);
     return bytes;
 }
 
-Expected<Vector<u8>, StringView> ReadBundledFontBytes(in Path fontPath){
+Expected<Vector<u8>, StringView> ReadBundledFontBytes(const Path fontPath){
     const auto prepared = ReadPreparedFontSource(fontPath, false);
     if(!prepared.has_value())
         return MakeUnexpected(prepared.error());
     return prepared.value().fontBytes;
 }
 
-b8 LoadBundledFont(mut Font font, in Path directory, in StringView filename){
+b8 LoadBundledFont(mut Font font, const Path directory, const StringView filename){
     const auto bytes = ReadBundledFontBytes(directory / filename);
     if(!bytes.has_value())
         return false;
@@ -34,7 +34,7 @@ b8 LoadBundledFont(mut Font font, in Path directory, in StringView filename){
 }
 
 
-void WriteLittleU32At(mut Vector<u8> bytes, in usize offset, in u32 value){
+void WriteLittleU32At(mut Vector<u8> bytes, const usize offset, const u32 value){
     bytes[offset] = cast<u8>(value & 0xffu);
     bytes[offset + 1u] = cast<u8>((value >> 8u) & 0xffu);
     bytes[offset + 2u] = cast<u8>((value >> 16u) & 0xffu);

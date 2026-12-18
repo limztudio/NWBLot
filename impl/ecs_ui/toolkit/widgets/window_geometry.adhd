@@ -83,7 +83,7 @@ class WindowMetrics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect ResolveVisibleWindowBounds(in WindowState state, in WindowMetrics metrics){
+Rect ResolveVisibleWindowBounds(const WindowState state, const WindowMetrics metrics){
     Rect bounds = state.bounds;
     if(state.collapsed){
         bounds.height = metrics.titleHeight;
@@ -91,7 +91,7 @@ Rect ResolveVisibleWindowBounds(in WindowState state, in WindowMetrics metrics){
     return bounds;
 }
 
-Rect ResolveWindowContentBounds(in WindowState state, in WindowMetrics metrics){
+Rect ResolveWindowContentBounds(const WindowState state, const WindowMetrics metrics){
     return Rect(
         state.bounds.x,
         state.bounds.y + metrics.titleHeight,
@@ -100,21 +100,21 @@ Rect ResolveWindowContentBounds(in WindowState state, in WindowMetrics metrics){
     );
 }
 
-Rect ResolveWindowCollapseBounds(in WindowState state, in WindowMetrics metrics){
+Rect ResolveWindowCollapseBounds(const WindowState state, const WindowMetrics metrics){
     const f32 x = state.bounds.x + metrics.titlePadding.left;
     const f32 availableHeight = ((metrics.titleHeight - metrics.titlePadding.top) - metrics.titlePadding.bottom) - metrics.collapseExtent;
     const f32 y = (state.bounds.y + metrics.titlePadding.top) + Max(0.0f, availableHeight * 0.5f);
     return Rect(x, y, metrics.collapseExtent, metrics.collapseExtent);
 }
 
-Rect ResolveWindowCloseBounds(in WindowState state, in WindowMetrics metrics){
+Rect ResolveWindowCloseBounds(const WindowState state, const WindowMetrics metrics){
     const f32 x = (state.bounds.x + state.bounds.width) - metrics.titlePadding.right - metrics.closeExtent;
     const f32 availableHeight = ((metrics.titleHeight - metrics.titlePadding.top) - metrics.titlePadding.bottom) - metrics.closeExtent;
     const f32 y = (state.bounds.y + metrics.titlePadding.top) + Max(0.0f, availableHeight * 0.5f);
     return Rect(x, y, metrics.closeExtent, metrics.closeExtent);
 }
 
-Rect ResolveWindowResizeBounds(in WindowState state, in WindowMetrics metrics){
+Rect ResolveWindowResizeBounds(const WindowState state, const WindowMetrics metrics){
     const f32 extent = Min(metrics.resizeExtent, Min(state.bounds.width, state.bounds.height - metrics.titleHeight));
     const VectorSingle origin(state.bounds.x, state.bounds.y, state.bounds.x, state.bounds.y);
     const VectorSingle size(state.bounds.width, state.bounds.height, state.bounds.width, state.bounds.height);
@@ -122,7 +122,7 @@ Rect ResolveWindowResizeBounds(in WindowState state, in WindowMetrics metrics){
     return Rect(start.x, start.y, extent, extent);
 }
 
-Rect ResolveWindowResizeEdgeBounds(in WindowState state, in WindowMetrics metrics, in WindowResizeEdge edge){
+Rect ResolveWindowResizeEdgeBounds(const WindowState state, const WindowMetrics metrics, const WindowResizeEdge edge){
     if(edge == WindowResizeEdge::BottomRight)
         return ResolveWindowResizeBounds(state, metrics);
     if(edge == WindowResizeEdge::None)
@@ -153,7 +153,7 @@ Rect ResolveWindowResizeEdgeBounds(in WindowState state, in WindowMetrics metric
     }
 }
 
-void ResolveWindowResizeGripBars(in Rect corner, mut Rect outHorizontal, mut Rect outVertical){
+void ResolveWindowResizeGripBars(const Rect corner, mut Rect outHorizontal, mut Rect outVertical){
     const f32 thickness = Min(s_WindowResizeGripMaximumThickness, corner.width * s_WindowResizeGripThicknessFraction);
     const VectorSingle cornerSize(corner.width, corner.height, corner.width, corner.height);
     const VectorSingle scaledSize = cornerSize * VectorSingle(
@@ -168,7 +168,7 @@ void ResolveWindowResizeGripBars(in Rect corner, mut Rect outHorizontal, mut Rec
     outVertical = Rect(origins.z, origins.w, thickness, scaledSize.w);
 }
 
-Expected<WindowMetrics> MeasureWindow(in UiSkinRegion frame, in UiSkinRegion title, in UiSkinRegion collapse, in UiSkinRegion close, in UiSkinRegion resize, in WidgetStyle style, in WindowOptions options, in Point titleSize, in f32 density){
+Expected<WindowMetrics> MeasureWindow(const UiSkinRegion frame, const UiSkinRegion title, const UiSkinRegion collapse, const UiSkinRegion close, const UiSkinRegion resize, const WidgetStyle style, const WindowOptions options, const Point titleSize, const f32 density){
     if(
         !IsFinite(VectorSingle(style.windowCollapseExtent, style.windowResizeExtent, style.gap, density))
         || !IsFinite(VectorSingle(style.windowCloseExtent, style.windowResizeBorder, 0.0f, 0.0f))

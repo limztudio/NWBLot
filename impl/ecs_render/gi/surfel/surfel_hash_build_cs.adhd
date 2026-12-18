@@ -14,7 +14,7 @@
 class SurfelHashBuildPipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize)]
     public void compute(
-        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        const GpuConstant<NwbSurfelConstants> constantsBuffer,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<u32> cellHead
     ){

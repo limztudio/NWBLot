@@ -376,7 +376,7 @@ void WalkGpuParamHandleLeaves(
                 symbols,
                 fieldType,
                 MStringView(fieldPath.data(), fieldPath.size()),
-                f->isConst ? ParamPassingMode::In : topParamMode,
+                f->isConst ? ParamPassingMode::Const : topParamMode,
                 depth + 1u,
                 onLeaf,
                 arena
@@ -404,7 +404,7 @@ void EmitGpuLaunchParameters(
         }
         const usize typeStart = launch.typedParams.size();
         if(p.type){
-            typeEmitter.emitParamTypeCpp(launch.typedParams, ParamPassingMode::In, *p.type, true, false);
+            typeEmitter.emitParamTypeCpp(launch.typedParams, ParamPassingMode::Const, *p.type, true, false);
             launch.typedParams.push_back(' ');
         }
         launch.typedParams.append(p.name);

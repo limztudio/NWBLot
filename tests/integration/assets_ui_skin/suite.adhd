@@ -119,7 +119,7 @@ class AuthoredSkinLoadResult{
     public b8 complete = false;
 }
 
-UiSkinRegion MakeRegion(in Name name, in u32 ordinal){
+UiSkinRegion MakeRegion(const Name name, const u32 ordinal){
     UiSkinRegion region = UiSkinRegion();
     region.name = name;
     region.rectangle.x = ordinal;
@@ -129,31 +129,31 @@ UiSkinRegion MakeRegion(in Name name, in u32 ordinal){
     return region;
 }
 
-void SetRegions(mut UiSkin skin, in RegionVector regions){
+void SetRegions(mut UiSkin skin, const RegionVector regions){
     RegionVector movedRegions = regions;
     skin.setAtlas(AssetRef<Texture>("test/skin/texture"), 8192u, 1u, 1.0f, movedRegions);
 }
 
-Name RegionName(in u32 index){
+Name RegionName(const u32 index){
     NameHash hash = NameHash();
     hash.qwords[0u] = 1u + (index * 271u) % s_UiSkinMaxRegionCount;
     hash.qwords[s_NameHashLaneCount - 1u] = index + 1u;
     return Name(hash);
 }
 
-usize FindRegionAddress(in UiSkin skin, in Name name){
+usize FindRegionAddress(const UiSkin skin, const Name name){
     const auto index = skin.findRegionIndex(name);
     if(!index.has_value())
         return 0u;
     return TestValueAddress<UiSkinRegion>(skin.regions()[index.value()]);
 }
 
-usize RegionElementAddress(in UiSkin skin, in usize index){
+usize RegionElementAddress(const UiSkin skin, const usize index){
     return TestValueAddress<UiSkinRegion>(skin.regions()[index]);
 }
 
-b8 RepeatFirstDocumentAssetRegion(mut MetascriptDocument document, in u32 count){
-    return document.visitVariable("asset", lambda[in count](mut MetascriptValue asset) -> b8{
+b8 RepeatFirstDocumentAssetRegion(mut MetascriptDocument document, const u32 count){
+    return document.visitVariable("asset", lambda[const count](mut MetascriptValue asset) -> b8{
         mut MetascriptList regions = asset.field("regions").asList();
         const MetascriptValue first = regions.front();
         regions.clear();
@@ -164,7 +164,7 @@ b8 RepeatFirstDocumentAssetRegion(mut MetascriptDocument document, in u32 count)
     });
 }
 
-Expected<AuthoredSkinLoadResult> LoadAuthoredSkin(in Path assetRoot, in Path atlasPath, in StringView virtualRoot){
+Expected<AuthoredSkinLoadResult> LoadAuthoredSkin(const Path assetRoot, const Path atlasPath, const StringView virtualRoot){
     String metadata = "";
     if(!ReadTextFile(atlasPath, metadata).has_value())
         return MakeUnexpected(Failure());
@@ -185,7 +185,7 @@ Expected<AuthoredSkinLoadResult> LoadAuthoredSkin(in Path assetRoot, in Path atl
     return result;
 }
 
-void CopyWithoutRegion(in UiSkin source, in Name removed, mut UiSkin outSkin){
+void CopyWithoutRegion(const UiSkin source, const Name removed, mut UiSkin outSkin){
     RegionVector regions;
     for(usize index = 0u; index < source.regions().size(); ++index){
         const UiSkinRegion region = source.regions()[index];
@@ -195,7 +195,7 @@ void CopyWithoutRegion(in UiSkin source, in Name removed, mut UiSkin outSkin){
     outSkin.setAtlas(source.texture(), source.atlasWidth(), source.atlasHeight(), source.referenceDensity(), regions);
 }
 
-b8 CanParseMetadata(in StringView metadata){
+b8 CanParseMetadata(const StringView metadata){
     MetascriptDocumentWorkspace documentOwner(s_OneOffNameTestsIntegrationAssetsUiSkinCook);
     mut MetascriptDocument document = documentOwner.document;
     if(!document.parse(metadata))
@@ -205,13 +205,13 @@ b8 CanParseMetadata(in StringView metadata){
     return ParseUiSkinCookMetadata(assetRoot, "project", metadataPath, document).has_value();
 }
 
-Vector<u8> MakeBinary(in UiSkinHeaderBinary header, in UiSkinRegionBinary region){
+Vector<u8> MakeBinary(const UiSkinHeaderBinary header, const UiSkinRegionBinary region){
     Vector<u8> binary;
     binary.reserve(size_of<UiSkinHeaderBinary>() + size_of<UiSkinRegionBinary>() + s_ColorRoleCount * size_of<UiSkinColor>() + size_of<UiSkinTypography>());
     AppendPOD(binary, header);
     AppendPOD(binary, region);
     const UiSkinPalette palette = UiSkinPalette();
-    for(in UiSkinColor color : palette.colors){
+    for(const UiSkinColor color : palette.colors){
         AppendPOD(binary, color);
     }
     const UiSkinTypography typography = UiSkinTypography();
@@ -244,7 +244,7 @@ UiSkinRegionBinary ValidRegion(){
     return region;
 }
 
-String PaletteMetadata(in u32 variant, in b8 includeTypography){
+String PaletteMetadata(const u32 variant, const b8 includeTypography){
     String metadata = String(s_BaseMetadata);
     if(includeTypography)
         metadata.append("asset.typography = {\"default_font_size\": 16.0};\r\n");
@@ -277,7 +277,7 @@ String PaletteMetadata(in u32 variant, in b8 includeTypography){
     return metadata;
 }
 
-String TypographyMetadata(in StringView typography){
+String TypographyMetadata(const StringView typography){
     String metadata = PaletteMetadata(0u, false);
     if(!typography.empty()){
         metadata.append("asset.typography = ");
@@ -287,7 +287,7 @@ String TypographyMetadata(in StringView typography){
     return metadata;
 }
 
-Vector<u8> MakeTypographyBinary(in UiSkinColor color, in f32 defaultFontSize){
+Vector<u8> MakeTypographyBinary(const UiSkinColor color, const f32 defaultFontSize){
     const UiSkinHeaderBinary header = ValidHeader();
     Vector<u8> binary = MakeBinary(header, ValidRegion());
     binary.resize(s_UiSkinHeaderBinarySize + s_UiSkinRegionBinarySize);
@@ -394,7 +394,7 @@ void VerifyAssetsUiSkinRegionIndex_ReplacementMovesAndCopiesDoNotRetainStaleRegi
     ASSERT_TRUE(moved.findRegionIndex(s_UiLookupNameNew).has_value());
     EXPECT_EQ(moved.findRegionIndex(s_UiLookupNameNew).value(), 0u);
     TestValueSlot<UiSkin> copiedSlot;
-    in UiSkin copied = copiedSlot.copy(moved);
+    const UiSkin copied = copiedSlot.copy(moved);
     ASSERT_TRUE(copied.findRegionIndex(s_UiLookupNameOther).has_value());
     EXPECT_EQ(copied.findRegionIndex(s_UiLookupNameOther).value(), 1u);
     EXPECT_NE(RegionElementAddress(copied, 1u), RegionElementAddress(moved, 1u));
@@ -457,7 +457,7 @@ void VerifyAssetsUiSkinToolkitContract_RejectsMissingBasePartsButAcceptsDeclared
     const Path atlasPath = assetRoot / s_UiDirectory / s_SkinsDirectory / s_DefaultSkinDirectory / s_AtlasMetadataFilename;
     const Expected<AuthoredSkinLoadResult> loaded = LoadAuthoredSkin(assetRoot, atlasPath, "engine");
     ASSERT_TRUE(loaded.has_value());
-    in UiSkin source = loaded.value().skin;
+    const UiSkin source = loaded.value().skin;
     EXPECT_TRUE(loaded.value().complete);
 
     Vector<Name> required = Vector<Name>();

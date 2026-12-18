@@ -56,7 +56,7 @@ class UiLayerSmokeProject : IProjectEntryCallbacks{
         [essential] info("UiLayerSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_resizeRenderPassRegistered && !this.m_resizePresentationReported){
             const u64 presentations = this.m_context.graphics.getSuccessfulPresentationCount();
             if(presentations >= this.m_resizePresentationBaseline && presentations - this.m_resizePresentationBaseline >= s_ResizePreparationPresentations){

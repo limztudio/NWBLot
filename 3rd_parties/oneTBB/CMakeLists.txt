@@ -102,6 +102,7 @@ if(WIN32)
         OUTPUT_NAME_TOOLDBG "tbbmalloc_debug"
     )
     nwb_apply_debug_symbols(nwb_vendor_tbbmalloc)
+    set_target_properties(nwb_vendor_tbb nwb_vendor_tbbmalloc PROPERTIES UNITY_BUILD OFF)
 else()
     function(nwb_normalize_tbb_imported_config target_name)
         if(NOT TARGET ${target_name})

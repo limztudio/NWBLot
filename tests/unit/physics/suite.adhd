@@ -12,7 +12,7 @@
 
 [cpp_header("<tests/unit/physics/asset_manager_test_fixture.h>"), cpp_name("::NWB::Tests::PhysicsCases::InMemoryAssetManagerFixture")]
 extern class InMemoryAssetManagerFixture{
-    void setBinary(in Name path, in Span<u8> bytes);
+    void setBinary(const Name path, const Span<u8> bytes);
     mut AssetManager manager();
 };
 
@@ -26,7 +26,7 @@ class TestPhysicsDebugLine{
     public f32x4 color(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
-void AppendTestDebugLineVertices(in Span<GpuDebugLineVertex> verts, mut Vector<TestPhysicsDebugLine> outLines){
+void AppendTestDebugLineVertices(const Span<GpuDebugLineVertex> verts, mut Vector<TestPhysicsDebugLine> outLines){
     for(usize vi = 0u; vi + 1u < verts.size(); vi += 2u){
         TestPhysicsDebugLine line;
         line.start = verts[vi].positionPad;
@@ -36,16 +36,16 @@ void AppendTestDebugLineVertices(in Span<GpuDebugLineVertex> verts, mut Vector<T
     }
 }
 
-void FinalizeTestDebugCollectorLines(in GpuDebugLineCollector collector, mut Vector<TestPhysicsDebugLine> outLines){
+void FinalizeTestDebugCollectorLines(const GpuDebugLineCollector collector, mut Vector<TestPhysicsDebugLine> outLines){
     outLines.clear();
     AppendTestDebugLineVertices(collector.depthTestedVertices(), outLines);
     AppendTestDebugLineVertices(collector.overlayVertices(), outLines);
 }
 
 PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
-    in PhysicsWorld world,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
     mut Vector<TestPhysicsDebugLine> outLines
 ){
     GpuDebugLineCollector collector;
@@ -57,17 +57,17 @@ PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
 }
 
 PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
-    in PhysicsWorld world,
-    in PhysicsDebugDrawOptions options,
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
     mut Vector<TestPhysicsDebugLine> outLines
 ){
     return CollectPhysicsDebugLinesForTest(world, options, PhysicsDebugScreenProjector(), outLines);
 }
 
 PhysicsDebugDrawStats CollectEcsPhysicsDebugLinesForTest(
-    in PhysicsSystem physicsSystem,
-    in PhysicsDebugDrawOptions options,
-    in PhysicsDebugScreenProjector projector,
+    const PhysicsSystem physicsSystem,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
     mut World ecsWorld,
     mut Vector<TestPhysicsDebugLine> outLines
 ){
@@ -80,13 +80,13 @@ PhysicsDebugDrawStats CollectEcsPhysicsDebugLinesForTest(
 }
 
 void CollectPhysicsDebugBoxEdgesForTest(
-    in u32 maxLines,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle localCenter,
-    in VectorSingle halfExtents,
-    in VectorSingle boxRotation,
-    in VectorSingle color,
+    const u32 maxLines,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle localCenter,
+    const VectorSingle halfExtents,
+    const VectorSingle boxRotation,
+    const VectorSingle color,
     mut Vector<TestPhysicsDebugLine> outLines
 ){
     GpuDebugLineCollector collector;
@@ -98,10 +98,10 @@ void CollectPhysicsDebugBoxEdgesForTest(
 
 Entity AddTestPhysicsWorldConfig(
     mut World world,
-    in VectorSingle gravity,
-    in f32 fixedDeltaTime,
-    in u32 subStepCount,
-    in b8 interpolateTransforms
+    const VectorSingle gravity,
+    const f32 fixedDeltaTime,
+    const u32 subStepCount,
+    const b8 interpolateTransforms
 ){
     Entity cfgEnt = world.createEntity();
     mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();

@@ -24,10 +24,10 @@ const u32 s_SurfelUpsampleFullWorldTexels = s_SurfelUpsampleFullWorldSide * s_Su
 class SurfelUpsamplePipeline{
     [numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize)]
     public void compute(
-        in GpuConstant<NwbSurfelConstants> constantsBuffer,
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuTexture2D<f32x4> normalTex,
-        in GpuTexture2D<f32x4> halfIrradiance,
+        const GpuConstant<NwbSurfelConstants> constantsBuffer,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuTexture2D<f32x4> normalTex,
+        const GpuTexture2D<f32x4> halfIrradiance,
         mut GpuRWTexture2D<f32x4> output
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

@@ -78,21 +78,21 @@ class AvboitTargetLayout{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 BucketAvboitResolutionDimension(in u32 dimension){
+u32 BucketAvboitResolutionDimension(const u32 dimension){
     u32 bucket = dimension / s_AvboitResolutionBucketPixels;
     if((dimension % s_AvboitResolutionBucketPixels) != 0u)
         bucket += 1u;
     return Min(bucket, s_AvboitMaxPackedResolutionBucket);
 }
 
-u32 ResolveAvboitTimingResolutionClass(in u32 lowWidth, in u32 lowHeight){
+u32 ResolveAvboitTimingResolutionClass(const u32 lowWidth, const u32 lowHeight){
     return BucketAvboitResolutionDimension(lowWidth) | (BucketAvboitResolutionDimension(lowHeight) << s_AvboitResolutionHeightShiftBits);
 }
 
 Expected<AvboitTargetLayout> TryResolveAvboitTargetLayout(
-    in u32 width,
-    in u32 height,
-    in u32 refractionTileSize
+    const u32 width,
+    const u32 height,
+    const u32 refractionTileSize
 ){
     if(width == 0u || height == 0u || refractionTileSize == 0u)
         return MakeUnexpected(Failure());
@@ -133,14 +133,14 @@ Expected<AvboitTargetLayout> TryResolveAvboitTargetLayout(
 }
 
 NwbAvboitPushHeader ResolveRendererAvboitPushConstants(
-    in u32 fullWidth,
-    in u32 fullHeight,
-    in u32 lowWidth,
-    in u32 lowHeight,
-    in u32 virtualSliceCount,
-    in u32 physicalSliceCount,
-    in b8 hasRefractionFramebuffer,
-    in u32 deferredSlotsBufferSlot
+    const u32 fullWidth,
+    const u32 fullHeight,
+    const u32 lowWidth,
+    const u32 lowHeight,
+    const u32 virtualSliceCount,
+    const u32 physicalSliceCount,
+    const b8 hasRefractionFramebuffer,
+    const u32 deferredSlotsBufferSlot
 ){
     NwbAvboitPushHeader pushConstants;
     pushConstants.nwbAvboitFrame = u32x4(fullWidth, fullHeight, lowWidth, lowHeight);

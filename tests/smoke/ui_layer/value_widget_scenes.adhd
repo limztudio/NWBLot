@@ -47,12 +47,12 @@ class UiProgressSmokeScene : IUiSmokeInputScene{
     private b8 m_phase = false;
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
-    private b8 paintMain(mut Builder ui, in Rect bounds);
-    private b8 paintFrozen(mut Builder ui, in Rect bounds);
-    private b8 paintExternal(mut UiPaintContext context, in Rect bounds);
-    private b8 paintPopups(mut Builder ui, in f32 right);
+    private b8 paintMain(mut Builder ui, const Rect bounds);
+    private b8 paintFrozen(mut Builder ui, const Rect bounds);
+    private b8 paintExternal(mut UiPaintContext context, const Rect bounds);
+    private b8 paintPopups(mut Builder ui, const f32 right);
     private void observeState(mut UiPaintContext context);
     private void paintMarkers(mut UiPaintContext context)const;
 }
@@ -75,7 +75,7 @@ class UiRadioGroupSmokeScene : IUiSmokeInputScene{
     public UiRadioGroupSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private b8 paintMain(mut Builder ui);
     private b8 paintDisabled(mut Builder ui);
@@ -105,7 +105,7 @@ class UiSearchComboSmokeScene : IUiSmokeInputScene{
     public UiSearchComboSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
     private Array<u64, 22u> values()const;
     private Rect cursorRow()const;
@@ -132,11 +132,11 @@ class UiSliderSmokeScene : IUiSmokeInputScene{
     public UiSliderSmokeScene();
 
     public b8 paint(mut UiPaintContext context)override;
-    public b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
+    public b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override;
 
-    private b8 paintMain(mut Builder ui, in Rect bounds);
-    private b8 paintOther(mut Builder ui, in Rect bounds);
-    private b8 paintPopup(mut Builder ui, in f32 right);
+    private b8 paintMain(mut Builder ui, const Rect bounds);
+    private b8 paintOther(mut Builder ui, const Rect bounds);
+    private b8 paintPopup(mut Builder ui, const f32 right);
     private void observeState(mut UiPaintContext context);
     private void paintMarkers(mut UiPaintContext context)const;
 }
@@ -145,7 +145,7 @@ class UiSliderSmokeScene : IUiSmokeInputScene{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView UiProgressSmokeKey(in usize index){
+StringView UiProgressSmokeKey(const usize index){
     switch(index){
     case 0u:
         return "zero";
@@ -164,7 +164,7 @@ StringView UiProgressSmokeKey(in usize index){
     }
 }
 
-f64 UiProgressSmokeFraction(in usize index){
+f64 UiProgressSmokeFraction(const usize index){
     switch(index){
     case 0u:
         return 0.0;
@@ -184,7 +184,7 @@ f64 UiProgressSmokeFraction(in usize index){
 }
 
 
-void CopySmokeRadioGroupChoices(mut UiRadioGroupSnapshot snapshot, in RadioGroupPlacement placement, in u32 offset){
+void CopySmokeRadioGroupChoices(mut UiRadioGroupSnapshot snapshot, const RadioGroupPlacement placement, const u32 offset){
     for(u32 index = 0u; index < placement.count; ++index){
         const RadioGroupChoicePlacement row = placement.rows[index];
         if(row.key < 10u || row.key > 50u || row.key % 10u != 0u)
@@ -197,11 +197,11 @@ void CopySmokeRadioGroupChoices(mut UiRadioGroupSnapshot snapshot, in RadioGroup
 }
 
 void ObserveRadioGroupSmokeTargets(
-    in InputRouter input,
-    in u64 parentGen,
-    in b8 parentOpen,
-    in u64 mainRadioGen,
-    in u64 popupRadioGen,
+    const InputRouter input,
+    const u64 parentGen,
+    const b8 parentOpen,
+    const u64 mainRadioGen,
+    const u64 popupRadioGen,
     mut Span<SnapshotRect> rectangles,
     mut u32 outFocusCode,
     mut u32 outFocusScope,
@@ -211,7 +211,7 @@ void ObserveRadioGroupSmokeTargets(
     outFocusScope = 0u;
     outPopupCount = input.popupCount();
     u32 rootButton = 0u;
-    for(in HitTarget target : input.targets()){
+    for(const HitTarget target : input.targets()){
         u32 code = 0u;
         if(!target.control.valid() && target.activatable){
             if(!target.popup.valid() && rootButton < 3u){
@@ -243,7 +243,7 @@ void ObserveRadioGroupSmokeTargets(
     }
 }
 
-void CopySmokeSliderPlacement(mut UiSliderSnapshot snapshot, in SliderPlacement placement, in u32 offset){
+void CopySmokeSliderPlacement(mut UiSliderSnapshot snapshot, const SliderPlacement placement, const u32 offset){
     const usize base = cast<usize>(offset);
     snapshot.rectangles[base] = placement.bounds;
     snapshot.rectangles[base + 1u] = placement.clip;
@@ -254,11 +254,11 @@ void CopySmokeSliderPlacement(mut UiSliderSnapshot snapshot, in SliderPlacement 
 }
 
 void ObserveSliderSmokeTargets(
-    in InputRouter input,
-    in u64 parentGen,
-    in b8 parentOpen,
-    in u64 mainSliderGen,
-    in u64 popupSliderGen,
+    const InputRouter input,
+    const u64 parentGen,
+    const b8 parentOpen,
+    const u64 mainSliderGen,
+    const u64 popupSliderGen,
     mut Span<SnapshotRect> rectangles,
     mut u32 outFocusCode,
     mut u32 outFocusScope,
@@ -268,7 +268,7 @@ void ObserveSliderSmokeTargets(
     outFocusScope = 0u;
     outPopupCount = input.popupCount();
     u32 rootButton = 0u;
-    for(in HitTarget target : input.targets()){
+    for(const HitTarget target : input.targets()){
         u32 code = 0u;
         if(!target.control.valid() && target.activatable){
             if(!target.popup.valid() && rootButton < 3u){
@@ -325,11 +325,11 @@ b8 UiProgressSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiProgressSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiProgressSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     return HandlePassiveSmokeKeyboard(key, action, this.m_phase, this.m_parent, this.m_child);
 }
 
-b8 UiProgressSmokeScene::paintMain(mut Builder ui, in Rect bounds){
+b8 UiProgressSmokeScene::paintMain(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("progress_main", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -349,7 +349,7 @@ b8 UiProgressSmokeScene::paintMain(mut Builder ui, in Rect bounds){
     return ui.endPanel();
 }
 
-b8 UiProgressSmokeScene::paintFrozen(mut Builder ui, in Rect bounds){
+b8 UiProgressSmokeScene::paintFrozen(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("progress_frozen", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -385,7 +385,7 @@ b8 UiProgressSmokeScene::paintFrozen(mut Builder ui, in Rect bounds){
     return painted;
 }
 
-b8 UiProgressSmokeScene::paintExternal(mut UiPaintContext context, in Rect bounds){
+b8 UiProgressSmokeScene::paintExternal(mut UiPaintContext context, const Rect bounds){
     const VectorSingle content = VectorSingle(bounds.x, bounds.y, bounds.width, 0.0f) + VectorSingle(8.0f, 8.0f, -16.0f, 32.0f);
     this.m_declared.rectangles[9u] = StoreRect(content);
     const Rect clip = StoreRect(content * VectorSingle(1.0f, 1.0f, 0.5f, 1.0f));
@@ -397,7 +397,7 @@ b8 UiProgressSmokeScene::paintExternal(mut UiPaintContext context, in Rect bound
     return painted && popped;
 }
 
-b8 UiProgressSmokeScene::paintPopups(mut Builder ui, in f32 right){
+b8 UiProgressSmokeScene::paintPopups(mut Builder ui, const f32 right){
     PopupOptions parent();
     parent.anchor = Rect(right, 330.0f, 8.0f, 24.0f);
     parent.size = MakeSmokePoint(280.0f, 120.0f);
@@ -489,7 +489,7 @@ b8 UiRadioGroupSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiRadioGroupSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiRadioGroupSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key < s_SmokeKeyF4 || key > s_SmokeKeyF9)
         return false;
     if(action != s_SmokeActionPress)
@@ -691,7 +691,7 @@ b8 UiSearchComboSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiSearchComboSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiSearchComboSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key < s_SmokeKeyF4 || key > s_SmokeKeyF9)
         return false;
     if(action != s_SmokeActionPress)
@@ -831,7 +831,7 @@ b8 UiSliderSmokeScene::paint(mut UiPaintContext context){
     return true;
 }
 
-b8 UiSliderSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods){
+b8 UiSliderSmokeScene::keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods){
     if(key < s_SmokeKeyF4 || key > s_SmokeKeyF9)
         return false;
     if(action != s_SmokeActionPress)
@@ -859,7 +859,7 @@ b8 UiSliderSmokeScene::keyboardUpdate(in i32 key, in i32 scancode, in i32 action
     return true;
 }
 
-b8 UiSliderSmokeScene::paintMain(mut Builder ui, in Rect bounds){
+b8 UiSliderSmokeScene::paintMain(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("slider_main", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -888,7 +888,7 @@ b8 UiSliderSmokeScene::paintMain(mut Builder ui, in Rect bounds){
     return this.m_state.result().valid;
 }
 
-b8 UiSliderSmokeScene::paintOther(mut Builder ui, in Rect bounds){
+b8 UiSliderSmokeScene::paintOther(mut Builder ui, const Rect bounds){
     if(!ui.beginPanel("slider_other", bounds))
         return false;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -908,7 +908,7 @@ b8 UiSliderSmokeScene::paintOther(mut Builder ui, in Rect bounds){
     return this.m_disabled.result().valid && this.m_constant.result().valid;
 }
 
-b8 UiSliderSmokeScene::paintPopup(mut Builder ui, in f32 right){
+b8 UiSliderSmokeScene::paintPopup(mut Builder ui, const f32 right){
     PopupOptions popup();
     popup.anchor = Rect(right, 228.0f, 8.0f, 24.0f);
     popup.side = PopupPlacementSide::Below;

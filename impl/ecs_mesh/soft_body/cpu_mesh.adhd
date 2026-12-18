@@ -31,7 +31,7 @@ const StringView s_SoftBodyMeshContextName = "runtime";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle ComputeSoftBodyInverseScale(in TransformComponent xf){
+VectorSingle ComputeSoftBodyInverseScale(const TransformComponent xf){
     const VectorSingle scale(xf.scale.x, xf.scale.y, xf.scale.z, 1.0f);
     const VectorSingle one = VectorSingle(1.0f);
     const VectorSingle validMask = VectorGreaterOrEqual(Abs(scale), VectorSingle(1.0e-6f));
@@ -40,7 +40,7 @@ VectorSingle ComputeSoftBodyInverseScale(in TransformComponent xf){
     return VectorSingle(inv.xyz, 0.0f);
 }
 
-SoftBodyDeformTransformParams BuildSoftBodyDeformTransformParams(in b8 worldSpaceBaked, in TransformComponent xf){
+SoftBodyDeformTransformParams BuildSoftBodyDeformTransformParams(const b8 worldSpaceBaked, const TransformComponent xf){
     SoftBodyDeformTransformParams params;
     params.worldPos = f32x3u(xf.position.x, xf.position.y, xf.position.z);
     if(worldSpaceBaked)
@@ -52,14 +52,14 @@ SoftBodyDeformTransformParams BuildSoftBodyDeformTransformParams(in b8 worldSpac
     return params;
 }
 
-void CopySoftBodyPaddedRawBytesInto(in Span<u8> src, mut Vector<u8> dst){
+void CopySoftBodyPaddedRawBytesInto(const Span<u8> src, mut Vector<u8> dst){
     dst.assign(src.begin(), src.end());
     const Expected<usize> padded = TryComputePaddedRawByteCount(src.size());
     if(padded.has_value() && padded.value() > dst.size())
         dst.resize(padded.value(), 0u);
 }
 
-f16x4u UnpackSoftBodyHalf4U(in u32x2u packed){
+f16x4u UnpackSoftBodyHalf4U(const u32x2u packed){
     return f16x4u(
         cast<u16>(packed.x & 0xffffu),
         cast<u16>(packed.x >> 16u),
@@ -68,18 +68,18 @@ f16x4u UnpackSoftBodyHalf4U(in u32x2u packed){
     );
 }
 
-b8 SoftBodyHalf4UEquals(in f16x4u a, in f16x4u b){
+b8 SoftBodyHalf4UEquals(const f16x4u a, const f16x4u b){
     return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
 }
 
-b8 SoftBodyFloat2UEquals(in f32x2u a, in f32x2u b){
+b8 SoftBodyFloat2UEquals(const f32x2u a, const f32x2u b){
     return a.x == b.x && a.y == b.y;
 }
 
 void BuildSoftBodyWorldToLocalColumns(
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle invScale,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle invScale,
     mut VectorSingle outCol0,
     mut VectorSingle outCol1,
     mut VectorSingle outCol2,
@@ -92,11 +92,11 @@ void BuildSoftBodyWorldToLocalColumns(
 }
 
 VectorSingle TransformSoftBodyPointWithColumns(
-    in VectorSingle point,
-    in VectorSingle col0,
-    in VectorSingle col1,
-    in VectorSingle col2,
-    in VectorSingle col3
+    const VectorSingle point,
+    const VectorSingle col0,
+    const VectorSingle col1,
+    const VectorSingle col2,
+    const VectorSingle col3
 ){
     return VectorMultiplyAdd(
         col0,
@@ -156,7 +156,7 @@ class SoftBodyTopologyBuildScratch{
 }
 
 void ExtractSoftBodyCachedSourceMesh(
-    in Mesh sourceMesh,
+    const Mesh sourceMesh,
     mut SoftBodyCachedSourceMesh outCached
 ){
     outCached.clear();
@@ -183,7 +183,7 @@ void ExtractSoftBodyCachedSourceMesh(
 
     ForEachDecodedMeshletTriangle(
         sourceMesh,
-        lambda[in srcUv0, in srcColors, in defaultColor, mut outCached](in DecodedMeshletTriangle tri) -> void{
+        lambda[const srcUv0, const srcColors, const defaultColor, mut outCached](const DecodedMeshletTriangle tri) -> void{
             for(usize c = 0u; c < 3u; ++c){
                 const u32 posIdx = tri.positions[c];
                 f32x2u uvVal(0.0f, 0.0f);
@@ -206,8 +206,8 @@ void ExtractSoftBodyCachedSourceMesh(
 }
 
 void WriteSoftBodyLocalPositions(
-    in SoftBody sb,
-    in TransformComponent xf,
+    const SoftBody sb,
+    const TransformComponent xf,
     mut Vector<f32x3u> outPositions
 ){
     const usize particleCount = sb.particles.size();
@@ -293,7 +293,7 @@ class SoftBodyRuntimeMeshCpuState{
         return Span<u8>(this.m_paddedPrimIndicesScratch);
     }
 
-    public b8 needsTopologyRebuild(in SoftBody sb, in TransformComponent xf, in Name sourceMeshName)const{
+    public b8 needsTopologyRebuild(const SoftBody sb, const TransformComponent xf, const Name sourceMeshName)const{
         if(!this.topologyValid)
             return true;
         if(this.cachedTopologyVersion != sb.topologyVersion)
@@ -345,10 +345,10 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     private b8 finalizeEmptySurface(
-        in SoftBody sb,
-        in TransformComponent xf,
-        in Name recordedSourceMeshName,
-        in b8 isMirroredWinding
+        const SoftBody sb,
+        const TransformComponent xf,
+        const Name recordedSourceMeshName,
+        const b8 isMirroredWinding
     ){
         this.buffers.clear();
         this.m_packedParticlesScratch.clear();
@@ -389,9 +389,9 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     public b8 rebuildTopologyWithScratch(
-        in SoftBody sb,
-        in TransformComponent xf,
-        in Name recordedSourceMeshName,
+        const SoftBody sb,
+        const TransformComponent xf,
+        const Name recordedSourceMeshName,
         mut SoftBodyTopologyBuildScratch scratch
     ){
         SoftBodyCachedSourceMesh emptySrc;
@@ -399,10 +399,10 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     public b8 rebuildTopologyFromCachedSourceWithScratch(
-        in SoftBody sb,
-        in TransformComponent xf,
-        in SoftBodyCachedSourceMesh cachedSource,
-        in Name sourceMeshName,
+        const SoftBody sb,
+        const TransformComponent xf,
+        const SoftBodyCachedSourceMesh cachedSource,
+        const Name sourceMeshName,
         mut SoftBodyTopologyBuildScratch scratch
     ){
         if(!cachedSource.positions.empty() && !cachedSource.triPosIndices.empty())
@@ -411,9 +411,9 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     private u32 resolveOrInsertRenderVertex(
-        in u32 baseIdx,
-        in f32x2u uv,
-        in f16x4u col,
+        const u32 baseIdx,
+        const f32x2u uv,
+        const f16x4u col,
         mut Vector<u32> vertHeads,
         mut Vector<u32> vertNext,
         mut Vector<u32> outBaseMap
@@ -437,10 +437,10 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     private b8 rebuildTopologyInternal(
-        in SoftBody sb,
-        in TransformComponent xf,
-        in SoftBodyCachedSourceMesh src,
-        in Name recordedSourceMeshName,
+        const SoftBody sb,
+        const TransformComponent xf,
+        const SoftBodyCachedSourceMesh src,
+        const Name recordedSourceMeshName,
         mut SoftBodyTopologyBuildScratch scratch
     ){
         this.topologyValid = false;
@@ -500,9 +500,9 @@ class SoftBodyRuntimeMeshCpuState{
                 const u32 sp2 = src.triPosIndices[cOrder[2u]];
                 if(cast<usize>(sp0) >= srcVertCount || cast<usize>(sp1) >= srcVertCount || cast<usize>(sp2) >= srcVertCount)
                     continue;
-                in SoftBodyTetBindWeight bw0 = sb.cageBinding.bindings[cast<usize>(sp0)];
-                in SoftBodyTetBindWeight bw1 = sb.cageBinding.bindings[cast<usize>(sp1)];
-                in SoftBodyTetBindWeight bw2 = sb.cageBinding.bindings[cast<usize>(sp2)];
+                const SoftBodyTetBindWeight bw0 = sb.cageBinding.bindings[cast<usize>(sp0)];
+                const SoftBodyTetBindWeight bw1 = sb.cageBinding.bindings[cast<usize>(sp1)];
+                const SoftBodyTetBindWeight bw2 = sb.cageBinding.bindings[cast<usize>(sp2)];
                 if(cast<usize>(bw0.tetIndex) >= tetCount || cast<usize>(bw1.tetIndex) >= tetCount || cast<usize>(bw2.tetIndex) >= tetCount)
                     continue;
                 Array<SoftBodyTetBindWeight, 3u> triBws;
@@ -521,7 +521,7 @@ class SoftBodyRuntimeMeshCpuState{
                     Array<f32x4, 3u> defPos;
                     b8 validDef = true;
                     for(usize k = 0u; k < 3u; ++k){
-                        in SoftBodyVolumeConstraint vc = sb.volumeConstraints[triBws[k].tetIndex];
+                        const SoftBodyVolumeConstraint vc = sb.volumeConstraints[triBws[k].tetIndex];
                         if(vc.p0 >= particleCount || vc.p1 >= particleCount || vc.p2 >= particleCount || vc.p3 >= particleCount){
                             validDef = false;
                             break;
@@ -725,7 +725,7 @@ class SoftBodyRuntimeMeshCpuState{
             scratch.renderTriangles.reserve(sb.surfaceTriangles.size() * 3u + 3u);
 
             for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
-                in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+                const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
                 if(cast<usize>(tri.p0) >= particleCount || cast<usize>(tri.p1) >= particleCount || cast<usize>(tri.p2) >= particleCount)
                     continue;
 
@@ -893,7 +893,7 @@ class SoftBodyRuntimeMeshCpuState{
         return this.updateDeformation(sb, xf);
     }
 
-    private void rebuildCageBindingData(in SoftBody sb){
+    private void rebuildCageBindingData(const SoftBody sb){
         this.gpuCageParticleIndices.clear();
         this.gpuCageBaryWeights.clear();
         if(!this.m_useCageBinding)
@@ -908,10 +908,10 @@ class SoftBodyRuntimeMeshCpuState{
             const u32 spIdx = this.m_renderVertToSourcePos[rv];
             if(cast<usize>(spIdx) >= bindCount)
                 continue;
-            in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[cast<usize>(spIdx)];
+            const SoftBodyTetBindWeight bw = sb.cageBinding.bindings[cast<usize>(spIdx)];
             if(cast<usize>(bw.tetIndex) >= tetCount)
                 continue;
-            in SoftBodyVolumeConstraint vc = sb.volumeConstraints[bw.tetIndex];
+            const SoftBodyVolumeConstraint vc = sb.volumeConstraints[bw.tetIndex];
             if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
                 continue;
             this.gpuCageParticleIndices[rv] = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
@@ -989,7 +989,7 @@ class SoftBodyRuntimeMeshCpuState{
             return false;
         const usize posCount = this.buffers.positions.size();
         for(usize ei = 0u; ei < this.m_cageTearWatchEdges.size(); ++ei){
-            in SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
+            const SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
             if(cast<usize>(edge.vA) >= posCount || cast<usize>(edge.vB) >= posCount)
                 continue;
             const VectorSingle diff = VectorSingle(this.buffers.positions[cast<usize>(edge.vA)]) - VectorSingle(this.buffers.positions[cast<usize>(edge.vB)]);
@@ -1000,13 +1000,13 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     private VectorSingle evaluateCageVertexLocalPosition(
-        in usize rv,
-        in SoftBody sb,
-        in b8 worldBaked,
-        in VectorSingle col0,
-        in VectorSingle col1,
-        in VectorSingle col2,
-        in VectorSingle col3
+        const usize rv,
+        const SoftBody sb,
+        const b8 worldBaked,
+        const VectorSingle col0,
+        const VectorSingle col1,
+        const VectorSingle col2,
+        const VectorSingle col3
     )const{
         const f32x4 bw = this.gpuCageBaryWeights[rv];
         if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
@@ -1045,7 +1045,7 @@ class SoftBodyRuntimeMeshCpuState{
         return lp;
     }
 
-    public b8 hasDynamicCageTearGapFromParticles(in SoftBody sb, in TransformComponent xf)const{
+    public b8 hasDynamicCageTearGapFromParticles(const SoftBody sb, const TransformComponent xf)const{
         if(!this.m_useCageBinding || this.emptySurface || this.m_cageTearWatchEdges.empty())
             return false;
         const usize posCount = this.buffers.positions.size();
@@ -1065,7 +1065,7 @@ class SoftBodyRuntimeMeshCpuState{
         }
 
         for(usize ei = 0u; ei < this.m_cageTearWatchEdges.size(); ++ei){
-            in SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
+            const SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
             if(cast<usize>(edge.vA) >= posCount || cast<usize>(edge.vB) >= posCount)
                 continue;
             const VectorSingle pA = this.evaluateCageVertexLocalPosition(cast<usize>(edge.vA), sb, worldBaked, col0, col1, col2, col3);
@@ -1077,7 +1077,7 @@ class SoftBodyRuntimeMeshCpuState{
         return false;
     }
 
-    public NwbRuntimeMeshBounds computeLocalBoundsFromParticles(in SoftBody sb, in TransformComponent xf)const{
+    public NwbRuntimeMeshBounds computeLocalBoundsFromParticles(const SoftBody sb, const TransformComponent xf)const{
         const usize pCount = sb.particles.size();
         if(pCount == 0u)
             return NwbRuntimeMeshBounds();
@@ -1124,7 +1124,7 @@ class SoftBodyRuntimeMeshCpuState{
         return this.buffers.asUploadView(this.editRevision);
     }
 
-    public b8 updateDeformation(in SoftBody sb, in TransformComponent xf){
+    public b8 updateDeformation(const SoftBody sb, const TransformComponent xf){
         if(
             !this.topologyValid
             || sb.particles.size() != this.cachedParticleCount
@@ -1149,7 +1149,7 @@ class SoftBodyRuntimeMeshCpuState{
 
         this.m_packedParticlesScratch.resize(particleCount);
         for(usize pi = 0u; pi < particleCount; ++pi){
-            in SoftBodyParticle p = sb.particles[pi];
+            const SoftBodyParticle p = sb.particles[pi];
             this.m_packedParticlesScratch[pi] = f32x4(p.position.x, p.position.y, p.position.z, p.invMass);
         }
 

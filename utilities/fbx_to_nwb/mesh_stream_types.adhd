@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView NormalModeText(in NormalMode normalMode){
+StringView NormalModeText(const NormalMode normalMode){
     switch(normalMode){
         case NormalMode::Imported: return s_DefaultNormalModeText;
         case NormalMode::Smooth: return s_SmoothNormalModeText;
@@ -17,7 +17,7 @@ StringView NormalModeText(in NormalMode normalMode){
     return "";
 }
 
-StringView SourceTangentModeText(in SourceTangentMode mode){
+StringView SourceTangentModeText(const SourceTangentMode mode){
     switch(mode){
         case SourceTangentMode::Imported: return s_DefaultNormalModeText;
         case SourceTangentMode::GeneratedUv: return s_GeneratedUvTangentModeText;
@@ -26,7 +26,7 @@ StringView SourceTangentModeText(in SourceTangentMode mode){
     return "";
 }
 
-void AccumulateReport(in SourceMeshCanonicalizeReport item, mut SourceMeshCanonicalizeReport inOutTotal){
+void AccumulateReport(const SourceMeshCanonicalizeReport item, mut SourceMeshCanonicalizeReport inOutTotal){
     inOutTotal.before.positions += item.before.positions;
     inOutTotal.before.normals += item.before.normals;
     inOutTotal.before.tangents += item.before.tangents;
@@ -46,17 +46,17 @@ void AccumulateReport(in SourceMeshCanonicalizeReport item, mut SourceMeshCanoni
     inOutTotal.after.indices += item.after.indices;
 }
 
-u64 PositionSkinKey(in u32 position, in u32 skin){
+u64 PositionSkinKey(const u32 position, const u32 skin){
     return (cast<u64>(position) << s_PositionSkinKeySkinShiftBits) | cast<u64>(skin);
 }
 
-f32 CleanFloat(in f32 value){
+f32 CleanFloat(const f32 value){
     if(Abs(VectorSingle(value)).x < s_CleanFloatEpsilon)
         return 0.0f;
     return value;
 }
 
-b8 ValidateFbxSkinPositionCount(in usize positionCount, in usize influenceCount){
+b8 ValidateFbxSkinPositionCount(const usize positionCount, const usize influenceCount){
     if(positionCount != influenceCount){
         error("Failed to canonicalize skinned mesh: position and skin influence counts must match");
         return false;
@@ -64,7 +64,7 @@ b8 ValidateFbxSkinPositionCount(in usize positionCount, in usize influenceCount)
     return true;
 }
 
-b8 ValidateFbxMeshAttributes(in b8 hasPositions, in b8 requiresImportedNormals, in b8 hasNormals){
+b8 ValidateFbxMeshAttributes(const b8 hasPositions, const b8 requiresImportedNormals, const b8 hasNormals){
     if(!hasPositions){
         error("Failed to build mesh: mesh is missing positions");
         return false;
@@ -76,7 +76,7 @@ b8 ValidateFbxMeshAttributes(in b8 hasPositions, in b8 requiresImportedNormals, 
     return true;
 }
 
-b8 ValidateFbxSkinDeformerCount(in usize count){
+b8 ValidateFbxSkinDeformerCount(const usize count){
     if(count != 1u){
         error("Failed to build mesh: skinned mesh requires exactly one skin deformer per selected mesh");
         return false;
@@ -84,7 +84,7 @@ b8 ValidateFbxSkinDeformerCount(in usize count){
     return true;
 }
 
-b8 TryAccumulateFbxSelectedTriangleCorners(in usize triangleCount, mut usize inOutCornerCount){
+b8 TryAccumulateFbxSelectedTriangleCorners(const usize triangleCount, mut usize inOutCornerCount){
     if(triangleCount > (usize.max - inOutCornerCount) / cast<usize>(s_MeshletTriangleIndexCount)){
         error("Failed to build mesh: selected meshes have too many triangle corners");
         return false;
@@ -93,24 +93,24 @@ b8 TryAccumulateFbxSelectedTriangleCorners(in usize triangleCount, mut usize inO
     return true;
 }
 
-b8 HasSourceMeshStreamValueCapacity(in usize count){
+b8 HasSourceMeshStreamValueCapacity(const usize count){
     return count < cast<usize>(s_MeshMissingStreamIndex);
 }
 
-b8 HasUsableSourceTriangleArea(in f64 areaLengthSquared, in f64 minimumAreaLengthSquared){
+b8 HasUsableSourceTriangleArea(const f64 areaLengthSquared, const f64 minimumAreaLengthSquared){
     return IsFinite(VectorDouble(areaLengthSquared)) && !(areaLengthSquared <= minimumAreaLengthSquared);
 }
 
-SourceTangentMode ResolveGeneratedSourceTangentMode(in b8 usedDefaultUvs, in u32 degenerateUvTriangleCount, in u32 fallbackTangentVertexCount){
+SourceTangentMode ResolveGeneratedSourceTangentMode(const b8 usedDefaultUvs, const u32 degenerateUvTriangleCount, const u32 fallbackTangentVertexCount){
     if(usedDefaultUvs || degenerateUvTriangleCount != 0u || fallbackTangentVertexCount != 0u)
         return SourceTangentMode::GeneratedFallback;
     return SourceTangentMode::GeneratedUv;
 }
 
-b8 SourceVertexRefsHaveCompleteTangents(in Span<SourceVertexRef> vertexRefs, in usize tangentCount){
+b8 SourceVertexRefsHaveCompleteTangents(const Span<SourceVertexRef> vertexRefs, const usize tangentCount){
     if(vertexRefs.empty() || tangentCount == 0u)
         return false;
-    for(in SourceVertexRef ref : vertexRefs){
+    for(const SourceVertexRef ref : vertexRefs){
         if(cast<usize>(ref.tangent) >= tangentCount)
             return false;
     }
@@ -118,10 +118,10 @@ b8 SourceVertexRefsHaveCompleteTangents(in Span<SourceVertexRef> vertexRefs, in 
 }
 
 VectorSingle ResolveImportedFbxTangent(
-    in VectorSingle normal,
-    in VectorSingle tangent,
-    in b8 hasBitangent,
-    in VectorSingle bitangent
+    const VectorSingle normal,
+    const VectorSingle tangent,
+    const b8 hasBitangent,
+    const VectorSingle bitangent
 ){
     f32 sign = 1.0f;
     if(hasBitangent){
@@ -132,15 +132,15 @@ VectorSingle ResolveImportedFbxTangent(
     return VectorSingle(tangent, sign);
 }
 
-b8 SourceVertexRefsHaveNoSkin(in Span<SourceVertexRef> vertexRefs){
-    for(in SourceVertexRef ref : vertexRefs){
+b8 SourceVertexRefsHaveNoSkin(const Span<SourceVertexRef> vertexRefs){
+    for(const SourceVertexRef ref : vertexRefs){
         if(ref.skin != s_MeshMissingStreamIndex)
             return false;
     }
     return true;
 }
 
-b8 DidSourceMeshComponentRefsChange(in SourceMeshStreamCounts before, in SourceMeshStreamCounts after){
+b8 DidSourceMeshComponentRefsChange(const SourceMeshStreamCounts before, const SourceMeshStreamCounts after){
     return
         before.positions != after.positions
         || before.normals != after.normals
@@ -151,7 +151,7 @@ b8 DidSourceMeshComponentRefsChange(in SourceMeshStreamCounts before, in SourceM
     ;
 }
 
-b8 RemapRequiredSourceStreamIndex(in Span<u32> remap, in StringView streamName, mut u32 inOutIndex){
+b8 RemapRequiredSourceStreamIndex(const Span<u32> remap, const StringView streamName, mut u32 inOutIndex){
     if(cast<usize>(inOutIndex) < remap.size()){
         inOutIndex = remap[cast<usize>(inOutIndex)];
         return true;
@@ -160,19 +160,19 @@ b8 RemapRequiredSourceStreamIndex(in Span<u32> remap, in StringView streamName, 
     return false;
 }
 
-b8 RemapOptionalSourceStreamIndex(in Span<u32> remap, in StringView streamName, mut u32 inOutIndex){
+b8 RemapOptionalSourceStreamIndex(const Span<u32> remap, const StringView streamName, mut u32 inOutIndex){
     if(inOutIndex == s_MeshMissingStreamIndex)
         return true;
     return RemapRequiredSourceStreamIndex(remap, streamName, inOutIndex);
 }
 
 b8 RemapSourceVertexRef(
-    in Span<u32> positions,
-    in Span<u32> normals,
-    in Span<u32> tangents,
-    in Span<u32> uv0,
-    in Span<u32> colors,
-    in Span<u32> skin,
+    const Span<u32> positions,
+    const Span<u32> normals,
+    const Span<u32> tangents,
+    const Span<u32> uv0,
+    const Span<u32> colors,
+    const Span<u32> skin,
     mut SourceVertexRef inOutRef
 ){
     if(!RemapRequiredSourceStreamIndex(positions, s_VertexRefPositionName, inOutRef.position))

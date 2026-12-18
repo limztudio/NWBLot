@@ -1308,7 +1308,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(classifyWriteBackStageKind(arg, paramIdx) != WriteBackStageKind::None)
                     return true;
                 const GpuPipelineMergedParam* const meta = (paramIdx < paramMeta.size()) ? &paramMeta[paramIdx] : nullptr;
-                if(meta != nullptr && meta->mode == ParamPassingMode::In){
+                if(meta != nullptr && meta->mode == ParamPassingMode::Const){
                     const b8 isHostContainer = (baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector");
                     if(isHostContainer && (meta->handleKind == GpuHandleKind::Span || meta->handleKind == GpuHandleKind::Buffer)){
                         const TypeRef* expUnw = meta->type ? m_symbols.unwrapTypeAlias(meta->type) : nullptr;
@@ -1398,7 +1398,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     out.append("))");
                     return;
                 }
-                if(meta != nullptr && meta->mode == ParamPassingMode::In){
+                if(meta != nullptr && meta->mode == ParamPassingMode::Const){
                     const b8 isHostContainer = (baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector");
                     if(isHostContainer && (meta->handleKind == GpuHandleKind::Span || meta->handleKind == GpuHandleKind::Buffer)){
                         const TypeRef* expUnw = m_symbols.unwrapTypeAlias(meta->type);

@@ -9,13 +9,13 @@
 
 
 [cpp_name("::NWB::Tests::CaptureForTest")]
-extern Expected<void, ProcessCaptureFailure> CaptureForTest(mut String output, mut HeapStorage storage, in Span<StringView> command, in usize limit, in usize buffer, in usize timeout);
+extern Expected<void, ProcessCaptureFailure> CaptureForTest(mut String output, mut HeapStorage storage, const Span<StringView> command, const usize limit, const usize buffer, const usize timeout);
 
 [cpp_name("::NWB::Tests::CaptureDefault")]
-extern Expected<void, ProcessCaptureFailure> CaptureDefault(mut String output, mut HeapStorage storage, in Span<StringView> command);
+extern Expected<void, ProcessCaptureFailure> CaptureDefault(mut String output, mut HeapStorage storage, const Span<StringView> command);
 
 [cpp_name("::NWB::Tests::CaptureToSink")]
-extern Expected<void, ProcessCaptureFailure> CaptureToSink(mut auto output, mut HeapStorage storage, in Span<StringView> command, in usize limit, in usize buffer, in usize timeout);
+extern Expected<void, ProcessCaptureFailure> CaptureToSink(mut auto output, mut HeapStorage storage, const Span<StringView> command, const usize limit, const usize buffer, const usize timeout);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

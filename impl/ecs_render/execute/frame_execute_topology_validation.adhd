@@ -15,28 +15,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidDeferredFrameTimingEnvelopeBegin(in b8 taskValid, in b8 taskCompiled, in b8 queueGraphicsOnPrimary, in b8 beginPacketValid, in u32 beginPacketIndex, in b8 envelopeValid, in b8 envelopeStartsAtBeginPacket){
+b8 IsValidDeferredFrameTimingEnvelopeBegin(const b8 taskValid, const b8 taskCompiled, const b8 queueGraphicsOnPrimary, const b8 beginPacketValid, const u32 beginPacketIndex, const b8 envelopeValid, const b8 envelopeStartsAtBeginPacket){
     return taskValid && taskCompiled && queueGraphicsOnPrimary && beginPacketValid && beginPacketIndex == 0u && envelopeValid && envelopeStartsAtBeginPacket;
 }
 
-b8 HasQueueCapabilityMask(in u8 queueCapabilities, in u8 requiredCapability){
+b8 HasQueueCapabilityMask(const u8 queueCapabilities, const u8 requiredCapability){
     return (queueCapabilities & requiredCapability) != 0u;
 }
 
-b8 IsValidGraphicsPrefixTimingSliceLengths(in usize ownedTicketsSize, in usize timingTicketsSize, in usize timingTasksSize){
+b8 IsValidGraphicsPrefixTimingSliceLengths(const usize ownedTicketsSize, const usize timingTicketsSize, const usize timingTasksSize){
     return ownedTicketsSize == s_GraphicsPrefixTimingTaskCount && timingTicketsSize == s_GraphicsPrefixTimingTaskCount && timingTasksSize == s_GraphicsPrefixTimingTaskCount;
 }
 
 b8 IsAcceptedShadowPreparePacketMerges(
-    in b8 softwareBvhBuildsMerged,
-    in b8 softwareSceneRefitMerged,
-    in b8 accelStructFinalizeMerged,
-    in b8 bindlessSlotsUploadMerged,
-    in b8 rayTraceMaterialContextSlotsUploadMerged,
-    in b8 causticEmissionTargetsUploadMerged,
-    in b8 surfelFrameConstantsUploadMerged,
-    in b8 shadowMaterialContextUploadsMerged,
-    in b8 sceneBvhUploadsMerged
+    const b8 softwareBvhBuildsMerged,
+    const b8 softwareSceneRefitMerged,
+    const b8 accelStructFinalizeMerged,
+    const b8 bindlessSlotsUploadMerged,
+    const b8 rayTraceMaterialContextSlotsUploadMerged,
+    const b8 causticEmissionTargetsUploadMerged,
+    const b8 surfelFrameConstantsUploadMerged,
+    const b8 shadowMaterialContextUploadsMerged,
+    const b8 sceneBvhUploadsMerged
 ){
     return
         softwareBvhBuildsMerged
@@ -51,7 +51,7 @@ b8 IsAcceptedShadowPreparePacketMerges(
     ;
 }
 
-b8 IsAcceptedOpaqueEmulationMerges(in OpaqueEmulationMergeValidationResult validation){
+b8 IsAcceptedOpaqueEmulationMerges(const OpaqueEmulationMergeValidationResult validation){
     return
         validation.packetsAreGraphics
         && validation.opaqueComputeEmulationMerged
@@ -63,19 +63,19 @@ b8 IsAcceptedOpaqueEmulationMerges(in OpaqueEmulationMergeValidationResult valid
 }
 
 b8 IsAcceptedCausticsPacketMerges(
-    in b8 irradianceClearValid,
-    in b8 photonValid,
-    in b8 photonMerged,
-    in b8 geometryValid,
-    in b8 geometryMerged,
-    in b8 resolvePrepareValid,
-    in b8 resolvePrepareMerged,
-    in b8 resolveWaveletsMerged,
-    in b8 resolveUpsampleValid,
-    in b8 resolveUpsampleMerged,
-    in b8 irradianceClearMerged,
-    in b8 accumulatorBootstrapClearMerged,
-    in b8 accumulatorDecayMerged
+    const b8 irradianceClearValid,
+    const b8 photonValid,
+    const b8 photonMerged,
+    const b8 geometryValid,
+    const b8 geometryMerged,
+    const b8 resolvePrepareValid,
+    const b8 resolvePrepareMerged,
+    const b8 resolveWaveletsMerged,
+    const b8 resolveUpsampleValid,
+    const b8 resolveUpsampleMerged,
+    const b8 irradianceClearMerged,
+    const b8 accumulatorBootstrapClearMerged,
+    const b8 accumulatorDecayMerged
 ){
     return
         irradianceClearValid
@@ -94,11 +94,11 @@ b8 IsAcceptedCausticsPacketMerges(
     ;
 }
 
-b8 AreAllSurfelGiPreparedPrefixTasksAbsent(in b8 ageFreeValid, in b8 cellHeadClearValid, in b8 hashBuildValid, in b8 spawnValid, in b8 traceBuildArgsValid, in b8 traceValid, in b8 resolveValid){
+b8 AreAllSurfelGiPreparedPrefixTasksAbsent(const b8 ageFreeValid, const b8 cellHeadClearValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
     return !ageFreeValid && !cellHeadClearValid && !hashBuildValid && !spawnValid && !traceBuildArgsValid && !traceValid && !resolveValid;
 }
 
-b8 AreAllSurfelGiPreparedPrefixTasksPresent(in b8 ageFreeValid, in b8 cellHeadClearValid, in b8 hashBuildValid, in b8 spawnValid, in b8 traceBuildArgsValid, in b8 traceValid, in b8 resolveValid){
+b8 AreAllSurfelGiPreparedPrefixTasksPresent(const b8 ageFreeValid, const b8 cellHeadClearValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
     return ageFreeValid && cellHeadClearValid && hashBuildValid && spawnValid && traceBuildArgsValid && traceValid && resolveValid;
 }
 
@@ -106,25 +106,25 @@ b8 AreAllSurfelGiPreparedPrefixTasksPresent(in b8 ageFreeValid, in b8 cellHeadCl
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskId GraphicsPrefixTaskOrFallback(in GpuTaskId task, in GpuTaskId fallback){
+GpuTaskId GraphicsPrefixTaskOrFallback(const GpuTaskId task, const GpuTaskId fallback){
     if(task.valid())
         return task;
     return fallback;
 }
 
 Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
-    in GpuCompiledGraphReadView deferredCompiledPlan,
-    in GpuTaskGraphDeclarationReadView deferredTaskGraphView,
-    in GpuPhysicalQueueId primaryGraphicsQueue,
-    in b8 deferredGraphScheduled,
-    in b8 captureLaggedLightingHistory,
-    in b8 hardwareShadowSupported,
-    in b8 hasOpaqueCsgFrameWork,
-    in b8 hasTransparentRenderers,
-    in b8 clearAvboitTargets,
-    in b8 laggedAsyncLightingSchedule,
-    in b8 laggedLightingHistoryWriterWaitPending,
-    in b8 surfelCounterReadbackCompletionValid,
+    const GpuCompiledGraphReadView deferredCompiledPlan,
+    const GpuTaskGraphDeclarationReadView deferredTaskGraphView,
+    const GpuPhysicalQueueId primaryGraphicsQueue,
+    const b8 deferredGraphScheduled,
+    const b8 captureLaggedLightingHistory,
+    const b8 hardwareShadowSupported,
+    const b8 hasOpaqueCsgFrameWork,
+    const b8 hasTransparentRenderers,
+    const b8 clearAvboitTargets,
+    const b8 laggedAsyncLightingSchedule,
+    const b8 laggedLightingHistoryWriterWaitPending,
+    const b8 surfelCounterReadbackCompletionValid,
     mut FrameExecuteTimingState timing
 )const{
     ShadowPreparePacketValidator shadowPreparePacketValidator(this.m_pipeline);
@@ -372,14 +372,14 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
 
 
 void GraphicsPrefixTimingResolver::resolve(
-    in GpuCompiledGraphReadView compiledPlan,
-    in Span<GraphicsPrefixTimingTicket> ownedTickets,
+    const GpuCompiledGraphReadView compiledPlan,
+    const Span<GraphicsPrefixTimingTicket> ownedTickets,
     mut Span<GraphicsPrefixTimingTicket> timingTickets,
     mut Span<GpuTaskId> timingTasks,
     mut b8 asyncSpansOnePacket,
     mut GraphicsPrefixTimingResolutionResult outResult
 )const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+    const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = GraphicsPrefixTimingResolutionResult();
     const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> resolvedTasks(
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask,
@@ -419,11 +419,11 @@ void GraphicsPrefixTimingResolver::resolve(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 OpaqueEmulationMergeValidator::sharedPhasesMerge(in GpuCompiledGraphReadView compiledPlan, in Optional<GpuPhysicalQueueInfo> opaqueSharedComputeEmulationQueue)const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+b8 OpaqueEmulationMergeValidator::sharedPhasesMerge(const GpuCompiledGraphReadView compiledPlan, const Optional<GpuPhysicalQueueInfo> opaqueSharedComputeEmulationQueue)const{
+    const RendererFramePipeline pipeline = this.m_pipeline;
     const usize phaseCount = pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTaskCount;
     if(phaseCount == 0u){
-        for(in GpuTaskId task : pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTasks){
+        for(const GpuTaskId task : pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTasks){
             if(task.valid())
                 return false;
         }
@@ -453,8 +453,8 @@ b8 OpaqueEmulationMergeValidator::sharedPhasesMerge(in GpuCompiledGraphReadView 
     ;
 }
 
-b8 OpaqueEmulationMergeValidator::intervalSampleMerges(in GpuCompiledGraphReadView compiledPlan, in Optional<GpuPhysicalQueueInfo> opaqueCsgIntervalSampleComputeEmulationQueue)const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+b8 OpaqueEmulationMergeValidator::intervalSampleMerges(const GpuCompiledGraphReadView compiledPlan, const Optional<GpuPhysicalQueueInfo> opaqueCsgIntervalSampleComputeEmulationQueue)const{
+    const RendererFramePipeline pipeline = this.m_pipeline;
     if(!pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueCsgIntervalSampleComputeEmulationTask.valid())
         return true;
     if(
@@ -471,13 +471,13 @@ b8 OpaqueEmulationMergeValidator::intervalSampleMerges(in GpuCompiledGraphReadVi
 }
 
 void OpaqueEmulationMergeValidator::validate(
-    in GpuCompiledGraphReadView compiledPlan,
-    in Span<GpuTaskId> timingTasks,
-    in b8 timingBindingsValid,
-    in b8 hasOpaqueCsgFrameWork,
+    const GpuCompiledGraphReadView compiledPlan,
+    const Span<GpuTaskId> timingTasks,
+    const b8 timingBindingsValid,
+    const b8 hasOpaqueCsgFrameWork,
     mut OpaqueEmulationMergeValidationResult outResult
 )const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+    const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = OpaqueEmulationMergeValidationResult();
     Optional<GpuPhysicalQueueInfo> opaqueComputeEmulationQueue;
     if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueComputeEmulationTask.valid())
@@ -541,13 +541,13 @@ void OpaqueEmulationMergeValidator::validate(
 
 
 void SurfelCausticsMergeValidator::validate(
-    in GpuCompiledGraphReadView compiledPlan,
-    in GpuTaskId causticsTask,
-    in GpuTaskId terminalPresentationTask,
-    in b8 captureLaggedLightingHistory,
+    const GpuCompiledGraphReadView compiledPlan,
+    const GpuTaskId causticsTask,
+    const GpuTaskId terminalPresentationTask,
+    const b8 captureLaggedLightingHistory,
     mut SurfelCausticsMergeValidationResult outResult
 )const{
-    in RendererFramePipeline pipeline = this.m_pipeline;
+    const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = SurfelCausticsMergeValidationResult();
     outResult.hardwareCausticsQueue = compiledPlan.findQueueInfoForTask(pipeline.m_causticsGraph.m_deferredHardwareCausticsTask);
     outResult.surfelGiQueue = compiledPlan.findQueueInfoForTask(pipeline.m_surfelGiGraph.m_deferredSurfelGiTask);
@@ -585,7 +585,7 @@ void SurfelCausticsMergeValidator::validate(
     outResult.causticGeometryMergedIntoCausticsPacket = pipeline.m_causticsGraph.m_deferredCausticGeometryTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticGeometryTask, causticsTask);
     outResult.causticResolvePrepareMergedIntoCausticsPacket = pipeline.m_causticsGraph.m_deferredCausticResolvePrepareTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticResolvePrepareTask, causticsTask);
     outResult.causticResolveWaveletsMergedIntoCausticsPacket = true;
-    for(in GpuTaskId waveletTask : pipeline.m_causticsGraph.m_deferredCausticResolveWaveletTasks){
+    for(const GpuTaskId waveletTask : pipeline.m_causticsGraph.m_deferredCausticResolveWaveletTasks){
         if(!waveletTask.valid() || !compiledPlan.tasksSharePacket(waveletTask, causticsTask)){
             outResult.causticResolveWaveletsMergedIntoCausticsPacket = false;
             break;

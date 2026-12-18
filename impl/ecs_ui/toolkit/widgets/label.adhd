@@ -34,11 +34,11 @@ class Label : NoCopy{
         this.m_language.assign(s_TextDefaultLanguage);
     }
 
-    public TextLayoutStatus setText(in ShapeRequest request){
+    public TextLayoutStatus setText(const ShapeRequest request){
         return SetLabelTextRequest(request, this.m_text, this.m_language, this.m_fontSize, this.m_maxWidth, this.m_scriptTag, this.m_direction, this.m_wrapMode, this.m_alignment, this.m_dirty);
     }
 
-    public Expected<Rect> measure(mut TextService text, in DisplayMetrics display){
+    public Expected<Rect> measure(mut TextService text, const DisplayMetrics display){
         if(!this.m_layout.has_value() || this.m_dirty || this.m_serviceIdentity != text.identity() || this.m_fontGeneration != text.generation()){
             ShapeRequest request;
             request.text = this.m_text;
@@ -84,7 +84,7 @@ class Label : NoCopy{
         return this.m_measuredBounds;
     }
 
-    public b8 paint(mut TextService text, mut PaintBuilder paint, in Rect bounds, in Color color){
+    public b8 paint(mut TextService text, mut PaintBuilder paint, const Rect bounds, const Color color){
         const Expected<Rect> measured = this.measure(text, paint.displayMetrics());
         if(!measured.has_value())
             return false;
@@ -94,11 +94,11 @@ class Label : NoCopy{
         return painted && restored;
     }
 
-    public b8 paint(mut TextService text, mut PaintBuilder paint, in Rect bounds){
+    public b8 paint(mut TextService text, mut PaintBuilder paint, const Rect bounds){
         return this.paint(text, paint, bounds, Color());
     }
 
-    public in TextLayout layout()const{
+    public const TextLayout layout()const{
         assert(this.m_layout.has_value(), "Label::layout() requires a successful measure() first");
         return this.m_layout.value();
     }

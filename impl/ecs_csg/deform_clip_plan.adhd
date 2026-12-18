@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryComputeCsgDeformLoopNormal(in Span<CsgDeformVertex> vertices, in Span<u32> loop, mut VectorSingle outNormal){
+b8 TryComputeCsgDeformLoopNormal(const Span<CsgDeformVertex> vertices, const Span<u32> loop, mut VectorSingle outNormal){
     if(loop.size() < cast<usize>(s_MinLoopVertices))
         return false;
     const CsgDeformVertex originVertex = vertices[cast<usize>(loop[0u])];
@@ -28,13 +28,13 @@ b8 TryComputeCsgDeformLoopNormal(in Span<CsgDeformVertex> vertices, in Span<u32>
     return true;
 }
 
-Expected<CsgDeformVertex> TryBuildCsgDeformCapCenterVertex(in Span<CsgDeformVertex> vertices, in Span<u32> loop, in VectorSingle loopNormal){
+Expected<CsgDeformVertex> TryBuildCsgDeformCapCenterVertex(const Span<CsgDeformVertex> vertices, const Span<u32> loop, const VectorSingle loopNormal){
     if(loop.size() < cast<usize>(s_MinLoopVertices))
         return MakeUnexpected(Failure());
     VectorSingle centerPosition(0.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle centerUv(0.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle centerColor(0.0f, 0.0f, 0.0f, 0.0f);
-    for(in u32 vertexIndex : loop){
+    for(const u32 vertexIndex : loop){
         assert(cast<usize>(vertexIndex) < vertices.size());
         const CsgDeformVertex vertex = vertices[cast<usize>(vertexIndex)];
         centerPosition = centerPosition + VectorSingle(vertex.position);
@@ -57,9 +57,9 @@ Expected<CsgDeformVertex> TryBuildCsgDeformCapCenterVertex(in Span<CsgDeformVert
 }
 
 Expected<CsgDeformVertex> TryResolveCsgDeformCapLoopCenter(
-    in Span<CsgDeformVertex> vertices,
-    in Span<u32> loop,
-    in usize currentTriangleCount
+    const Span<CsgDeformVertex> vertices,
+    const Span<u32> loop,
+    const usize currentTriangleCount
 ){
     if(vertices.size() + 1u > s_MaxDeformVertices || loop.size() > s_MaxDeformTriangles || currentTriangleCount > s_MaxDeformTriangles - loop.size())
         return MakeUnexpected(Failure());
@@ -69,17 +69,17 @@ Expected<CsgDeformVertex> TryResolveCsgDeformCapLoopCenter(
     return TryBuildCsgDeformCapCenterVertex(vertices, loop, loopNormal);
 }
 
-CsgDeformTriangle MakeCsgDeformCapLoopTriangle(in u32 centerIndex, in Span<u32> loop, in usize vertexIndex){
+CsgDeformTriangle MakeCsgDeformCapLoopTriangle(const u32 centerIndex, const Span<u32> loop, const usize vertexIndex){
     const u32 first = loop[vertexIndex];
     const u32 second = loop[NextLoopVertexIndex(vertexIndex, loop.size())];
     return MakeCsgDeformTriangle(centerIndex, second, first);
 }
 
-VectorSingle TransformCsgDeformVertexPosition(in CsgDeformVertex vertex, in MatrixSingle worldToShape){
+VectorSingle TransformCsgDeformVertexPosition(const CsgDeformVertex vertex, const MatrixSingle worldToShape){
     return Mul(VectorSingle(vertex.position, s_AffineW), worldToShape);
 }
 
-Expected<f32, CsgDeformViabilityReason> TrySnapCsgDeformSignedDistance(in f32 distance, in f32 boundaryEpsilon){
+Expected<f32, CsgDeformViabilityReason> TrySnapCsgDeformSignedDistance(const f32 distance, const f32 boundaryEpsilon){
     const VectorSingle distVec(distance);
     if(!IsFinite(distVec))
         return MakeUnexpected(CsgDeformViabilityReason::NonFiniteInput);
@@ -88,7 +88,7 @@ Expected<f32, CsgDeformViabilityReason> TrySnapCsgDeformSignedDistance(in f32 di
     return distance;
 }
 
-CsgDeformTriangleClipPlan ClassifyCsgDeformTriangleClip(in CsgDeformTriangle triangle, in Span<f32> distances){
+CsgDeformTriangleClipPlan ClassifyCsgDeformTriangleClip(const CsgDeformTriangle triangle, const Span<f32> distances){
     CsgDeformTriangleClipPlan plan;
     Array<f32, s_TriangleCornerCount> cornerDistances;
     Array<b8, s_TriangleCornerCount> kept;
@@ -145,9 +145,9 @@ CsgDeformTriangleClipPlan ClassifyCsgDeformTriangleClip(in CsgDeformTriangle tri
 }
 
 Expected<f32, CsgDeformViabilityReason> TryValidateCsgDeformPreviewInputs(
-    in Span<CsgDeformVertex> inputVertices,
-    in Span<CsgDeformTriangle> inputTriangles,
-    in CsgDeformBuildOptions options
+    const Span<CsgDeformVertex> inputVertices,
+    const Span<CsgDeformTriangle> inputTriangles,
+    const CsgDeformBuildOptions options
 ){
     const usize inputVertexCount = inputVertices.size();
     const usize inputTriangleCount = inputTriangles.size();
@@ -166,13 +166,13 @@ Expected<f32, CsgDeformViabilityReason> TryValidateCsgDeformPreviewInputs(
     return VectorSelect(minEps, eps, VectorGreater(eps, minEps)).x;
 }
 
-u32 OtherCsgDeformLoopEdgeVertex(in CsgDeformCutLoopEdge edge, in u32 cursor){
+u32 OtherCsgDeformLoopEdgeVertex(const CsgDeformCutLoopEdge edge, const u32 cursor){
     if(edge.first == cursor)
         return edge.second;
     return edge.first;
 }
 
-CsgDeformViabilityReason ClassifyPostCutCsgDeformViability(in usize vertexCount, in usize triangleCount){
+CsgDeformViabilityReason ClassifyPostCutCsgDeformViability(const usize vertexCount, const usize triangleCount){
     if(triangleCount == 0u)
         return CsgDeformViabilityReason::NoKeptGeometry;
     if(vertexCount > s_MaxDeformVertices || triangleCount > s_MaxDeformTriangles)
@@ -181,11 +181,11 @@ CsgDeformViabilityReason ClassifyPostCutCsgDeformViability(in usize vertexCount,
 }
 
 Expected<CsgDeformStats, CsgDeformFailure> FinalizeCsgDeformStats(
-    in Span<CsgDeformVertex> outVertices,
-    in Span<CsgDeformTriangle> outTriangles,
-    in u32 appliedCuts,
-    in u32 capTriangles,
-    in CsgDeformStats baseStats
+    const Span<CsgDeformVertex> outVertices,
+    const Span<CsgDeformTriangle> outTriangles,
+    const u32 appliedCuts,
+    const u32 capTriangles,
+    const CsgDeformStats baseStats
 ){
     if(outVertices.empty() || outTriangles.empty())
         return MakeUnexpected(MakeCsgDeformFailure(CsgDeformViabilityReason::NoKeptGeometry, baseStats));

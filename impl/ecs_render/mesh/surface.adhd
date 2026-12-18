@@ -27,10 +27,10 @@ class NwbMeshSurface{
 }
 
 interface INwbMaterialSurfaceProvider{
-    NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const;
+    NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const;
 }
 
-VectorHalf NwbPackMeshSurfaceReflection(in VectorHalf specularF0, in f16 perceptualRoughness){
+VectorHalf NwbPackMeshSurfaceReflection(const VectorHalf specularF0, const f16 perceptualRoughness){
     const VectorSingle specularF0Single = VectorSingle(cast<f32>(specularF0.x), cast<f32>(specularF0.y), cast<f32>(specularF0.z), 0.0f);
     VectorHalf validSpecularF0 = VectorHalf(0.0h);
     if(NwbFiniteFloat3(specularF0Single))
@@ -43,13 +43,13 @@ VectorHalf NwbPackMeshSurfaceReflection(in VectorHalf specularF0, in f16 percept
     return VectorHalf(validSpecularF0.x, validSpecularF0.y, validSpecularF0.z, validRoughness);
 }
 
-VectorHalf NwbGBufferEncodeNormal(in VectorSingle normal){
+VectorHalf NwbGBufferEncodeNormal(const VectorSingle normal){
     const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle encoded = normalVector * 0.5f + VectorSingle(0.5f);
     return VectorHalf(cast<f16>(encoded.x), cast<f16>(encoded.y), cast<f16>(encoded.z), 0.0h);
 }
 
-NwbMeshSurface NwbMakeMeshSurface(in VectorHalf albedo, in VectorSingle normal, in f16 specular, in f16 roughness){
+NwbMeshSurface NwbMakeMeshSurface(const VectorHalf albedo, const VectorSingle normal, const f16 specular, const f16 roughness){
     const VectorHalf clampedReflection = NwbPackMeshSurfaceReflection(VectorHalf(specular, specular, specular, 0.0h), roughness);
 
     NwbMeshSurface surface;
@@ -66,18 +66,18 @@ NwbMeshSurface NwbMakeMeshSurface(in VectorHalf albedo, in VectorSingle normal, 
     return surface;
 }
 
-NwbMeshSurface NwbMakeMeshSurface(in VectorHalf albedo, in VectorSingle normal){
+NwbMeshSurface NwbMakeMeshSurface(const VectorHalf albedo, const VectorSingle normal){
     return NwbMakeMeshSurface(albedo, normal, 0.0h, s_ShaderMeshSurfaceRoughnessMax);
 }
 
-void NwbSetMeshSurfaceReflection(mut NwbMeshSurface surface, in VectorHalf specularF0, in f16 perceptualRoughness){
+void NwbSetMeshSurfaceReflection(mut NwbMeshSurface surface, const VectorHalf specularF0, const f16 perceptualRoughness){
     const VectorHalf reflection = NwbPackMeshSurfaceReflection(specularF0, perceptualRoughness);
     surface.specularF0 = f16x4(reflection.x, reflection.y, reflection.z, 0.0h);
     surface.specular = Max(reflection.x, Max(reflection.y, reflection.z));
     surface.roughness = reflection.w;
 }
 
-NwbMeshSurface NwbMakeGlassSurface(in VectorHalf albedo, in VectorSingle normal, in f16 refractionIor, in VectorHalf tint, in f16 density){
+NwbMeshSurface NwbMakeGlassSurface(const VectorHalf albedo, const VectorSingle normal, const f16 refractionIor, const VectorHalf tint, const f16 density){
     NwbMeshSurface surface = NwbMakeMeshSurface(albedo, normal);
     f16 validIor = s_ShaderMeshSurfaceIorVacuum;
     if(NwbFiniteFloat(cast<f32>(refractionIor)))

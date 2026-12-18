@@ -9,20 +9,20 @@
 
 
 class ShaderSourceFingerprint{
-    public void appendChecksumLine(in StringView text, mut u64 inOutChecksum)const{
+    public void appendChecksumLine(const StringView text, mut u64 inOutChecksum)const{
         for(usize i = 0u; i < text.size(); ++i)
             inOutChecksum = UpdateFnv64Byte(inOutChecksum, cast<u8>(text[i]));
         inOutChecksum = UpdateFnv64Byte(inOutChecksum, s_ShaderChecksumNewlineByte);
     }
 
     public u64 beginSourceChecksum(
-        in StringView name,
-        in StringView stage,
-        in StringView archiveStage,
-        in StringView slangOptimization,
-        in b8 emitDebugInfo,
-        in StringView entryPoint,
-        in StringView variantSignature
+        const StringView name,
+        const StringView stage,
+        const StringView archiveStage,
+        const StringView slangOptimization,
+        const b8 emitDebugInfo,
+        const StringView entryPoint,
+        const StringView variantSignature
     )const{
         u64 checksum = s_Fnv64OffsetBasis;
         this.appendChecksumLine(s_ShaderSourceChecksumVersionTag, checksum);
@@ -41,8 +41,8 @@ class ShaderSourceFingerprint{
     }
 
     public u64 finalizeSourceChecksum(
-        in u64 dependencyChecksum,
-        in u64 compilerFingerprint,
+        const u64 dependencyChecksum,
+        const u64 compilerFingerprint,
         mut u64 inOutChecksum
     )const{
         inOutChecksum = UpdateFnv64U64(inOutChecksum, dependencyChecksum);
@@ -51,9 +51,9 @@ class ShaderSourceFingerprint{
     }
 
     public void appendDependencyFileHash(
-        in StringView canonicalPath,
-        in u64 byteSize,
-        in u64 contentFnv64,
+        const StringView canonicalPath,
+        const u64 byteSize,
+        const u64 contentFnv64,
         mut u64 inOutChecksum
     )const{
         this.appendChecksumLine(canonicalPath, inOutChecksum);
@@ -62,29 +62,29 @@ class ShaderSourceFingerprint{
         inOutChecksum = UpdateFnv64Byte(inOutChecksum, s_ShaderChecksumZeroByte);
     }
 
-    private void appendFingerprintText(in StringView text, mut u64 inOutFingerprint)const{
+    private void appendFingerprintText(const StringView text, mut u64 inOutFingerprint)const{
         for(usize i = 0u; i < text.size(); ++i)
             inOutFingerprint = UpdateFnv64Byte(inOutFingerprint, cast<u8>(text[i]));
     }
 
     public u64 finalizeCompilerFingerprint(
-        in StringView versionText,
-        in Span<StringView> commonArguments,
-        in Span<StringView> baselineCapabilities,
-        in Span<SlangStageMapping> stageMappings,
+        const StringView versionText,
+        const Span<StringView> commonArguments,
+        const Span<StringView> baselineCapabilities,
+        const Span<SlangStageMapping> stageMappings,
         mut u64 inOutFingerprint
     )const{
         this.appendFingerprintText(TrimView(versionText), inOutFingerprint);
-        for(in StringView argument : commonArguments)
+        for(const StringView argument : commonArguments)
             this.appendFingerprintText(argument, inOutFingerprint);
-        for(in StringView capability : baselineCapabilities){
+        for(const StringView capability : baselineCapabilities){
             this.appendFingerprintText(s_SlangCapabilityArgument, inOutFingerprint);
             this.appendFingerprintText(capability, inOutFingerprint);
         }
         this.appendFingerprintText(s_SpvRayQueryCapabilityText, inOutFingerprint);
         this.appendFingerprintText(s_SlangDebugInfoArgument, inOutFingerprint);
         this.appendFingerprintText(s_SlangFinalDefineText, inOutFingerprint);
-        for(in SlangStageMapping mapping : stageMappings){
+        for(const SlangStageMapping mapping : stageMappings){
             this.appendFingerprintText(mapping.stage, inOutFingerprint);
             this.appendFingerprintText(mapping.slangStage, inOutFingerprint);
         }

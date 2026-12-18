@@ -2,57 +2,57 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoubleEqual(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleEqual(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleEqualInt(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleEqualInt(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleGreater(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleGreater(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleGreaterOrEqual(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleGreaterOrEqual(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleInBounds(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleInBounds(const VectorDouble a0, const VectorDouble a1);
 
-extern b8 VectorDoubleIsFinite(in VectorDouble a0, in isize a1);
+extern b8 VectorDoubleIsFinite(const VectorDouble a0, const isize a1);
 
-extern VectorDouble VectorDoubleIsInfinite(in VectorDouble a0);
+extern VectorDouble VectorDoubleIsInfinite(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleIsNaN(in VectorDouble a0);
+extern VectorDouble VectorDoubleIsNaN(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleLess(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleLess(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleLessOrEqual(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleLessOrEqual(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleNearEqual(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern VectorDouble VectorDoubleNearEqual(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
-extern VectorDouble VectorDoubleNotEqual(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleNotEqual(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorDouble VectorDoubleNotEqualInt(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble VectorDoubleNotEqualInt(const VectorDouble a0, const VectorDouble a1);
 
-extern VectorSingle VectorEqual(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorEqualInt(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorEqualInt(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorGreater(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorGreater(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorGreaterOrEqual(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorGreaterOrEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorInBounds(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorInBounds(const VectorSingle a0, const VectorSingle a1);
 
-extern b8 VectorIsFinite(in VectorSingle a0, in isize a1);
+extern b8 VectorIsFinite(const VectorSingle a0, const isize a1);
 
-extern VectorSingle VectorIsInfinite(in VectorSingle a0);
+extern VectorSingle VectorIsInfinite(const VectorSingle a0);
 
-extern VectorSingle VectorIsNaN(in VectorSingle a0);
+extern VectorSingle VectorIsNaN(const VectorSingle a0);
 
-extern VectorSingle VectorLess(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorLess(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorLessOrEqual(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorLessOrEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorNearEqual(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorSingle VectorNearEqual(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
-extern VectorSingle VectorNotEqual(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorNotEqual(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorNotEqualInt(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorNotEqualInt(const VectorSingle a0, const VectorSingle a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

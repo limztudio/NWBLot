@@ -29,7 +29,7 @@ class PendingSkinningInstance : NoCopy{
     public b8 inserted = false;
     public b8 published = false;
 
-    public PendingSkinningInstance(mut SkinningInstanceMap instances, mut SkinningSourceMap sources, in EntityID entity, in Name name){
+    public PendingSkinningInstance(mut SkinningInstanceMap instances, mut SkinningSourceMap sources, const EntityID entity, const Name name){
         this.m_instances = instances;
         this.m_sources = sources;
         this.m_entity = entity;
@@ -52,13 +52,13 @@ class PendingSkinningInstance : NoCopy{
 
 class MeshSkinningRuntimeCache : NoCopy{
     private mut GraphicsRuntime m_graphics;
-    private in AssetManager m_assets;
+    private const AssetManager m_assets;
     private SkinningSourceMap m_sources;
     private SkinningInstanceMap m_instances;
     private HashMap<u64, EntityID> m_handleToEntity;
     private u64 m_nextHandleValue = 1u;
 
-    public MeshSkinningRuntimeCache(mut GraphicsRuntime graphics, in AssetManager assets){
+    public MeshSkinningRuntimeCache(mut GraphicsRuntime graphics, const AssetManager assets){
         this.m_graphics = graphics;
         this.m_assets = assets;
     }
@@ -70,7 +70,7 @@ class MeshSkinningRuntimeCache : NoCopy{
         this.m_sources.clear();
     }
 
-    public Optional<mut MeshSkinningRuntimeInstance> editInstance(in RuntimeMeshHandle handle){
+    public Optional<mut MeshSkinningRuntimeInstance> editInstance(const RuntimeMeshHandle handle){
         const auto entity = TryFindRuntimeMeshEntityByHandle(this.m_handleToEntity, handle.value);
         if(entity.has_value() && this.m_instances.contains(entity.value())){
             mut MeshSkinningRuntimeInstance instance = this.m_instances.at(entity.value());
@@ -78,17 +78,17 @@ class MeshSkinningRuntimeCache : NoCopy{
         }
         return Optional<mut MeshSkinningRuntimeInstance>();
     }
-    public Optional<in MeshSkinningRuntimeInstance> findInstance(in RuntimeMeshHandle handle)const{
+    public Optional<const MeshSkinningRuntimeInstance> findInstance(const RuntimeMeshHandle handle)const{
         const auto entity = TryFindRuntimeMeshEntityByHandle(this.m_handleToEntity, handle.value);
         if(entity.has_value() && this.m_instances.contains(entity.value())){
-            in MeshSkinningRuntimeInstance instance = this.m_instances.at(entity.value());
-            return Optional<in MeshSkinningRuntimeInstance>(instance);
+            const MeshSkinningRuntimeInstance instance = this.m_instances.at(entity.value());
+            return Optional<const MeshSkinningRuntimeInstance>(instance);
         }
-        return Optional<in MeshSkinningRuntimeInstance>();
+        return Optional<const MeshSkinningRuntimeInstance>();
     }
 
     public mut SkinningInstanceMap instances(){ return this.m_instances; }
-    public in SkinningInstanceMap instances()const{ return this.m_instances; }
+    public const SkinningInstanceMap instances()const{ return this.m_instances; }
 
     public b8 hasPendingInitialUploads()const{
         for(auto it = this.m_instances.begin(); it != this.m_instances.end(); ++it){
@@ -98,7 +98,7 @@ class MeshSkinningRuntimeCache : NoCopy{
         return false;
     }
 
-    public void confirmInitialUpload(in RuntimeMeshHandle handle, in u32 editRevision){
+    public void confirmInitialUpload(const RuntimeMeshHandle handle, const u32 editRevision){
         const auto instance = this.editInstance(handle);
         if(!instance.has_value() || instance.value().editRevision != editRevision)
             return;
@@ -107,12 +107,12 @@ class MeshSkinningRuntimeCache : NoCopy{
         instance.value().pendingTraceAttributes.clear();
     }
 
-    private b8 ensureRuntimeMesh(in EntityID entity, mut SkinnedMeshBindingComponent component);
-    private b8 ensureSourceLoaded(in AssetRef<Skin> ref);
+    private b8 ensureRuntimeMesh(const EntityID entity, mut SkinnedMeshBindingComponent component);
+    private b8 ensureSourceLoaded(const AssetRef<Skin> ref);
     private b8 uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeInstance instance);
     private MeshSkinningRuntimeInstance emptyInstance()const{ return MeshSkinningRuntimeInstance(); }
 
-    private void releaseRuntimeMesh(in EntityID entity){
+    private void releaseRuntimeMesh(const EntityID entity){
         const auto found = this.m_instances.find(entity);
         if(found == this.m_instances.end())
             return;

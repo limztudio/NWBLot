@@ -9,29 +9,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCsgIntervalDispatchContextHeapSlot(in CsgIntervalDispatchPushConstants push){
+u32 NwbCsgIntervalDispatchContextHeapSlot(const CsgIntervalDispatchPushConstants push){
     return push.csgContext.slot;
 }
 
-u32x2u NwbCsgIntervalDispatchWorkOffset(in CsgIntervalDispatchPushConstants push){
+u32x2u NwbCsgIntervalDispatchWorkOffset(const CsgIntervalDispatchPushConstants push){
     return u32x2u(
         push.workOffsetX,
         push.workOffsetY
     );
 }
 
-u32x2u NwbCsgIntervalDispatchWorkExtent(in CsgIntervalDispatchPushConstants push){
+u32x2u NwbCsgIntervalDispatchWorkExtent(const CsgIntervalDispatchPushConstants push){
     return u32x2u(
         push.workExtentX,
         push.workExtentY
     );
 }
 
-CsgClipContextSlots NwbHeapCsgClipContextSlots(in u32 slot){
+CsgClipContextSlots NwbHeapCsgClipContextSlots(const u32 slot){
     return GpuConstant<CsgClipContextSlots>(slot).loadUniform();
 }
 
-CsgIntervalSampleStateGpuData NwbHeapCsgIntervalSampleState(in GpuConstant<CsgIntervalSampleStateGpuData> handle){
+CsgIntervalSampleStateGpuData NwbHeapCsgIntervalSampleState(const GpuConstant<CsgIntervalSampleStateGpuData> handle){
     return handle.loadUniform();
 }
 

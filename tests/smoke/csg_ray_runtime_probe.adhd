@@ -15,13 +15,13 @@ const u32 s_CsgRayProbeSentinel = 0xa59137cbu;
 class CsgRayClearTask{
     public BufferHandle output;
 
-    public CsgRayClearTask(in BufferHandle output){
+    public CsgRayClearTask(const BufferHandle output){
         this.output = output;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         commands.clearBufferUInt(this.output.deref(), s_CsgRayProbeSentinel);
         return !commands.commandRecordingFailed();
     }
@@ -31,22 +31,22 @@ class CsgRayReadbackCopyTask{
     public BufferHandle output;
     public BufferHandle readback;
 
-    public CsgRayReadbackCopyTask(in BufferHandle output, in BufferHandle readback){
+    public CsgRayReadbackCopyTask(const BufferHandle output, const BufferHandle readback){
         this.output = output;
         this.readback = readback;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         commands.copyBuffer(this.readback.deref(), this.output.deref(), 0u, 0u, s_CsgRayProbeWordCount * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
 }
 
 Expected<GpuTaskId> DeclareCsgRayProbe(
-    in BufferHandle output,
-    in BufferHandle readback,
+    const BufferHandle output,
+    const BufferHandle readback,
     mut GpuBuffer<u32> outputBuffer,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache,
@@ -121,7 +121,7 @@ Expected<void> RunCsgRayRuntimeProbe(mut ProjectRuntimeContext context){
     const BufferHandle readbackBuffer = readbackHandle.stagingBuffer();
     GpuBuffer<u32> outputBuffer = outputBufferRes.value();
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[in outputHandle, in readbackBuffer, mut outputBuffer, mut graphics, mut pipelineCache](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+        lambda[const outputHandle, const readbackBuffer, mut outputBuffer, mut graphics, mut pipelineCache](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             return DeclareCsgRayProbe(outputHandle, readbackBuffer, outputBuffer, graphics, pipelineCache, graph);
         },
         GpuPhysicalQueueId()

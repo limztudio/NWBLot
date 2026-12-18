@@ -23,7 +23,7 @@ const Name s_GpuExtFrontierMetadataCompletion = "tests/task_graph/metadata_exter
 const Name s_GpuExtFrontierSecondMergeDomain = "tests/task_graph/frontier_scored_second_domain";
 const Name s_GpuExtFrontierCrossQueueMergeDomain = "tests/task_graph/frontier_scored_cross_queue";
 
-b8 GpuExtFrontier_FirstTransferMatchesSliceStart(in GpuCompiledGraphReadView plan){
+b8 GpuExtFrontier_FirstTransferMatchesSliceStart(const GpuCompiledGraphReadView plan){
     const Span<GpuCompiledOwnershipTransfer> transfers = LogicalOwnershipTransfers(plan);
     const Optional<GpuCompiledOwnershipTransfer> firstOpt = LogicalOwnershipTransferAtValue(plan, 0u);
     if(transfers.empty() || !firstOpt.has_value())
@@ -728,12 +728,12 @@ void VerifyGpuExtFrontier_RejectsUnpublishableExternalFinalStateContracts(){
 }
 
 void VerifyExternalFinalReadCase(
-    in u32 finalizingMipSlice,
-    in ResourceStates finalizingState,
-    in b8 allowSameQueueCoalescing,
-    in b8 expectSamePacket,
-    in b8 expectTransitionBarrier,
-    in b8 checkEarlierTaskPlan
+    const u32 finalizingMipSlice,
+    const ResourceStates finalizingState,
+    const b8 allowSameQueueCoalescing,
+    const b8 expectSamePacket,
+    const b8 expectTransitionBarrier,
+    const b8 checkEarlierTaskPlan
 ){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -815,7 +815,7 @@ void VerifyGpuExtFrontier_OrdersExternalFinalTransitionsForWholeAllocationResour
     testCases.push_back(WholeAllocationCase(GpuGraphResourceType::Buffer, ResourceStates::ShaderResource, ResourceStates::CopySource));
     testCases.push_back(WholeAllocationCase(GpuGraphResourceType::AccelStruct, ResourceStates::AccelStructRead, ResourceStates::Common));
 
-    for(in WholeAllocationCase testCase : testCases){
+    for(const WholeAllocationCase testCase : testCases){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         const auto pairResult = AddExternalFinalReadPair(

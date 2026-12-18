@@ -24,11 +24,11 @@ const Color s_TreeDefaultGuideLineColor = Color(0.28f, 0.32f, 0.38f, 0.55f);
 interface ITreeDataSource{
     u64 instanceGeneration()const;
     u64 revision()const;
-    u64 childCount(in u64 parentKey)const;
-    u64 childKey(in u64 parentKey, in u64 childIndex)const;
-    b8 hasChildren(in u64 nodeKey)const;
-    StringView label(in u64 nodeKey)const;
-    b8 enabled(in u64 nodeKey)const;
+    u64 childCount(const u64 parentKey)const;
+    u64 childKey(const u64 parentKey, const u64 childIndex)const;
+    b8 hasChildren(const u64 nodeKey)const;
+    StringView label(const u64 nodeKey)const;
+    b8 enabled(const u64 nodeKey)const;
 }
 
 class TreeVisibleNode{
@@ -114,20 +114,20 @@ class TreeState : NoCopy{
     public u64 selectedKey()const{ return this.m_selected; }
     public u64 cursorKey()const{ return this.m_cursor; }
     public u64 anchorKey()const{ return this.m_anchor; }
-    public in Vector<u64> selectedKeys()const{ return this.m_selectedKeys; }
+    public const Vector<u64> selectedKeys()const{ return this.m_selectedKeys; }
     public usize selectedCount()const{ return this.m_selectedKeys.size(); }
-    public b8 isSelected(in u64 key)const{ return key != 0u && (this.m_selected == key || this.m_selectedKeySet.find(key) != this.m_selectedKeySet.end()); }
-    public b8 isExpanded(in u64 key)const{ return key != 0u && this.m_expandedKeys.find(key) != this.m_expandedKeys.end(); }
+    public b8 isSelected(const u64 key)const{ return key != 0u && (this.m_selected == key || this.m_selectedKeySet.find(key) != this.m_selectedKeySet.end()); }
+    public b8 isExpanded(const u64 key)const{ return key != 0u && this.m_expandedKeys.find(key) != this.m_expandedKeys.end(); }
     public f64 scrollOffset()const{ return this.m_scroll.offset(); }
     public f64 scrollOffsetX()const{ return this.m_scrollX.offset(); }
-    public in Vector<TreeVisibleNode> visibleNodes()const{ return this.m_visibleNodes; }
+    public const Vector<TreeVisibleNode> visibleNodes()const{ return this.m_visibleNodes; }
     public u64 visibleCount()const{ return cast<u64>(this.m_visibleNodes.size()); }
     public u64 visibleFirstRow()const{ return this.m_visibleFirstRow; }
     public u64 visibleEndRow()const{ return this.m_visibleEndRow; }
-    public in ScrollPlacement placement()const{ return this.m_placement; }
-    public in ScrollViewportPlacement scrollbars()const{ return this.m_scrollbars; }
+    public const ScrollPlacement placement()const{ return this.m_placement; }
+    public const ScrollViewportPlacement scrollbars()const{ return this.m_scrollbars; }
 
-    public void setExpanded(in u64 key, in b8 expanded){
+    public void setExpanded(const u64 key, const b8 expanded){
         if(key == 0u)
             return;
         const b8 had = this.m_expandedKeys.find(key) != this.m_expandedKeys.end();
@@ -142,7 +142,7 @@ class TreeState : NoCopy{
         this.m_inputGeneration = AllocateServiceIdentity();
     }
 
-    public void toggleExpanded(in u64 key){
+    public void toggleExpanded(const u64 key){
         if(key == 0u)
             return;
         this.setExpanded(key, !this.isExpanded(key));
@@ -156,7 +156,7 @@ class TreeState : NoCopy{
         this.m_inputGeneration = AllocateServiceIdentity();
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         SelectListKey(
             key,
             this.m_inputGeneration,
@@ -178,7 +178,7 @@ class TreeState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTreeOptions(in TreeOptions options){
+b8 IsValidTreeOptions(const TreeOptions options){
     return IsValidScrollableSelectionOptions(
         options.width,
         options.height,
@@ -190,7 +190,7 @@ b8 IsValidTreeOptions(in TreeOptions options){
     );
 }
 
-b8 IsValidTreeStyle(in TreeStyle style){
+b8 IsValidTreeStyle(const TreeStyle style){
     return IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
         && IsFinite(VectorSingle(style.list.scrollbarWidth, style.list.minimumThumb, style.indentWidth, style.toggleExtent))
@@ -205,15 +205,15 @@ b8 IsValidTreeStyle(in TreeStyle style){
         && IsValidPaintColor(style.guideLineColor);
 }
 
-b8 MatchesTreeSource(in ITreeDataSource source, in u64 generation, in u64 revision){
+b8 MatchesTreeSource(const ITreeDataSource source, const u64 generation, const u64 revision){
     return source.instanceGeneration() == generation && source.revision() == revision;
 }
 
 b8 RebuildTreeVisibleNodes(
-    in ITreeDataSource source,
-    in u64 generation,
-    in u64 revision,
-    in HashSet<u64> expandedKeys,
+    const ITreeDataSource source,
+    const u64 generation,
+    const u64 revision,
+    const HashSet<u64> expandedKeys,
     mut Vector<TreeVisibleNode> outNodes,
     mut HashMap<u64, u64> outIndexByKey
 ){
@@ -293,7 +293,7 @@ b8 RebuildTreeVisibleNodes(
     return true;
 }
 
-b8 ReconcileTreeState(mut TreeState state, in ITreeDataSource source, in u64 collapsedAnchorKey){
+b8 ReconcileTreeState(mut TreeState state, const ITreeDataSource source, const u64 collapsedAnchorKey){
     const u64 inputGeneration = state.m_inputGeneration;
     const u64 generation = source.instanceGeneration();
     const u64 revision = source.revision();
@@ -347,7 +347,7 @@ b8 ReconcileTreeState(mut TreeState state, in ITreeDataSource source, in u64 col
         cursor = state.m_cursor;
         anchor = state.m_anchor;
         keptKeys.reserve(state.m_selectedKeys.size() + 1u);
-        for(in u64 key : state.m_selectedKeys){
+        for(const u64 key : state.m_selectedKeys){
             if(key == 0u || keptSet.find(key) != keptSet.end())
                 continue;
             const auto found = state.m_visibleIndexByKey.find(key);
@@ -414,7 +414,7 @@ b8 ReconcileTreeState(mut TreeState state, in ITreeDataSource source, in u64 col
     return true;
 }
 
-Expected<u64> FindEnabledTreeNodeIndex(in Span<TreeVisibleNode> nodes, in u64 start, in b8 reverse){
+Expected<u64> FindEnabledTreeNodeIndex(const Span<TreeVisibleNode> nodes, const u64 start, const b8 reverse){
     if(nodes.empty() || start >= nodes.size())
         return MakeUnexpected(Failure());
     u64 idx = start;
@@ -434,13 +434,13 @@ Expected<u64> FindEnabledTreeNodeIndex(in Span<TreeVisibleNode> nodes, in u64 st
     }
 }
 
-u64 FindTreeEnabledParentKey(in TreeState state, in u64 key){
+u64 FindTreeEnabledParentKey(const TreeState state, const u64 key){
     u64 current = key;
     for(u32 step = 0u; step < s_TreeMaxDepth; ++step){
         const auto found = state.m_visibleIndexByKey.find(current);
         if(found == state.m_visibleIndexByKey.end())
             return 0u;
-        in TreeVisibleNode node = state.m_visibleNodes[cast<usize>(found.value())];
+        const TreeVisibleNode node = state.m_visibleNodes[cast<usize>(found.value())];
         if(node.parentKey == 0u)
             return 0u;
         const auto parentFound = state.m_visibleIndexByKey.find(node.parentKey);
@@ -453,25 +453,25 @@ u64 FindTreeEnabledParentKey(in TreeState state, in u64 key){
     return 0u;
 }
 
-void CollectEnabledTreeRangeKeys(in Span<TreeVisibleNode> nodes, in u64 startIdx, in u64 endIdx, mut Vector<u64> outKeys){
+void CollectEnabledTreeRangeKeys(const Span<TreeVisibleNode> nodes, const u64 startIdx, const u64 endIdx, mut Vector<u64> outKeys){
     outKeys.clear();
     if(startIdx >= nodes.size() || endIdx >= nodes.size())
         return;
     const u64 lo = Min(startIdx, endIdx);
     const u64 hi = Max(startIdx, endIdx);
     for(u64 i = lo; i <= hi; ++i){
-        in TreeVisibleNode node = nodes[cast<usize>(i)];
+        const TreeVisibleNode node = nodes[cast<usize>(i)];
         if(node.enabled && node.key != 0u)
             outKeys.push_back(node.key);
     }
 }
 
 b8 ApplyTreeSelectionCandidate(
-    in TreeOptions options,
-    in b8 activate,
-    in b8 extend,
-    in b8 toggle,
-    in u64 candidate,
+    const TreeOptions options,
+    const b8 activate,
+    const b8 extend,
+    const b8 toggle,
+    const u64 candidate,
     mut TreeState state,
     mut TreeResult result
 ){
@@ -557,10 +557,10 @@ b8 ApplyTreeSelectionCandidate(
 }
 
 b8 ApplyTreeControlAction(
-    in ITreeDataSource source,
-    in TreeOptions options,
-    in ControlAction action,
-    in b8 isToggleAction,
+    const ITreeDataSource source,
+    const TreeOptions options,
+    const ControlAction action,
+    const b8 isToggleAction,
     mut TreeState state,
     mut TreeResult result
 ){
@@ -585,7 +585,7 @@ b8 ApplyTreeControlAction(
         const auto nodeFound = state.m_visibleIndexByKey.find(action.value);
         if(nodeFound == state.m_visibleIndexByKey.end())
             return false;
-        in TreeVisibleNode node = state.m_visibleNodes[cast<usize>(nodeFound.value())];
+        const TreeVisibleNode node = state.m_visibleNodes[cast<usize>(nodeFound.value())];
         if(!node.enabled || !node.hasChildren)
             return false;
         const u64 nodeKey = node.key;
@@ -612,7 +612,7 @@ b8 ApplyTreeControlAction(
     if(action.kind == ControlActionKind::Right){
         const auto curFound = state.m_visibleIndexByKey.find(state.m_cursor);
         if(curFound != state.m_visibleIndexByKey.end()){
-            in TreeVisibleNode curNode = state.m_visibleNodes[cast<usize>(curFound.value())];
+            const TreeVisibleNode curNode = state.m_visibleNodes[cast<usize>(curFound.value())];
             if(curNode.enabled && curNode.hasChildren && !curNode.expanded){
                 const u64 curKey = curNode.key;
                 state.m_expandedKeys.insert(curKey);
@@ -627,7 +627,7 @@ b8 ApplyTreeControlAction(
             if(curNode.hasChildren && curNode.expanded){
                 const u64 nextStart = curFound.value() + 1u;
                 for(u64 i = nextStart; i < cast<u64>(state.m_visibleNodes.size()); ++i){
-                    in TreeVisibleNode desc = state.m_visibleNodes[cast<usize>(i)];
+                    const TreeVisibleNode desc = state.m_visibleNodes[cast<usize>(i)];
                     if(desc.depth <= curNode.depth)
                         break;
                     if(desc.enabled)
@@ -641,7 +641,7 @@ b8 ApplyTreeControlAction(
     if(action.kind == ControlActionKind::Left){
         const auto curFound = state.m_visibleIndexByKey.find(state.m_cursor);
         if(curFound != state.m_visibleIndexByKey.end()){
-            in TreeVisibleNode curNode = state.m_visibleNodes[cast<usize>(curFound.value())];
+            const TreeVisibleNode curNode = state.m_visibleNodes[cast<usize>(curFound.value())];
             if(curNode.enabled && curNode.hasChildren && curNode.expanded){
                 const u64 curKey = curNode.key;
                 state.m_expandedKeys.erase(curKey);
@@ -703,7 +703,7 @@ b8 ApplyTreeControlAction(
     return ApplyTreeSelectionCandidate(options, activate, action.extend, action.toggle, candidate, state, result);
 }
 
-void ApplySkinPaletteToTreeStyle(in UiSkinPalette palette, mut TreeStyle style){
+void ApplySkinPaletteToTreeStyle(const UiSkinPalette palette, mut TreeStyle style){
     style.toggleColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.toggleHoverColor = ResolveUiSkinColor(palette, UiSkinColorRole::ControlHoverTint);
     style.guideLineColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);

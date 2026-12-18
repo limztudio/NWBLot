@@ -38,23 +38,23 @@ class Material{
     private AssetRef<PixelShader> m_avboitOccupancyPixelShader;
     private AssetRef<PixelShader> m_avboitRefractionCapturePixelShader;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
-    public b8 validatePayload(in StringView failureContext)const;
+    public b8 validatePayload(const StringView failureContext)const;
 
-    public void setShaderVariant(in StringView variantName){ this.m_shaderVariant.assign(variantName); }
-    public void setMaterialInterface(in Name materialInterface){ this.m_materialInterface = materialInterface; }
-    public void setShadingModelId(in u32 shadingModelId){ this.m_shadingModelId = shadingModelId; }
-    public void setSurfaceDispatchId(in u32 surfaceDispatchId){ this.m_surfaceDispatchId = surfaceDispatchId; }
-    public void setAvboitAccumulatePixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitAccumulatePixelShader = shaderAsset; }
-    public void setAvboitOccupancyPixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitOccupancyPixelShader = shaderAsset; }
-    public void setAvboitRefractionCapturePixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitRefractionCapturePixelShader = shaderAsset; }
-    public void setTransparent(in b8 transparent){ this.m_transparent = transparent; }
-    public void setTwoSided(in b8 twoSided){ this.m_twoSided = twoSided; }
-    public void setRefractive(in b8 refractive){ this.m_refractive = refractive; }
-    public void setTypedLayout(in u64 layoutHash, in Span<MaterialTypedLayoutBlock> blocks, in Span<MaterialTypedLayoutField> fields, in Span<u8> blockBytes);
-    public void setResourceReferences(in Span<MaterialResourceReference> resourceReferences);
-    public b8 setShaderForStage(in ShaderType shaderType, in AssetRef<IShader> shaderAsset);
+    public void setShaderVariant(const StringView variantName){ this.m_shaderVariant.assign(variantName); }
+    public void setMaterialInterface(const Name materialInterface){ this.m_materialInterface = materialInterface; }
+    public void setShadingModelId(const u32 shadingModelId){ this.m_shadingModelId = shadingModelId; }
+    public void setSurfaceDispatchId(const u32 surfaceDispatchId){ this.m_surfaceDispatchId = surfaceDispatchId; }
+    public void setAvboitAccumulatePixelShader(const AssetRef<PixelShader> shaderAsset){ this.m_avboitAccumulatePixelShader = shaderAsset; }
+    public void setAvboitOccupancyPixelShader(const AssetRef<PixelShader> shaderAsset){ this.m_avboitOccupancyPixelShader = shaderAsset; }
+    public void setAvboitRefractionCapturePixelShader(const AssetRef<PixelShader> shaderAsset){ this.m_avboitRefractionCapturePixelShader = shaderAsset; }
+    public void setTransparent(const b8 transparent){ this.m_transparent = transparent; }
+    public void setTwoSided(const b8 twoSided){ this.m_twoSided = twoSided; }
+    public void setRefractive(const b8 refractive){ this.m_refractive = refractive; }
+    public void setTypedLayout(const u64 layoutHash, const Span<MaterialTypedLayoutBlock> blocks, const Span<MaterialTypedLayoutField> fields, const Span<u8> blockBytes);
+    public void setResourceReferences(const Span<MaterialResourceReference> resourceReferences);
+    public b8 setShaderForStage(const ShaderType shaderType, const AssetRef<IShader> shaderAsset);
 
     public Expected<AssetRef<MeshShader>> findMeshShader()const{
         AssetRef<MeshShader> shaderAsset(this.m_stageShaders[cast<usize>(ShaderType::MeshStage)].virtualPath);
@@ -71,19 +71,19 @@ class Material{
     }
 
     public StringView shaderVariant()const{ return StringView(this.m_shaderVariant); }
-    public in Name materialInterface()const{ return this.m_materialInterface; }
+    public const Name materialInterface()const{ return this.m_materialInterface; }
     public u32 shadingModelId()const{ return this.m_shadingModelId; }
     public u32 surfaceDispatchId()const{ return this.m_surfaceDispatchId; }
     public u64 typedLayoutHash()const{ return this.m_typedLayoutHash; }
-    public in TypedLayoutBlockVector typedLayoutBlocks()const{ return this.m_typedLayoutBlocks; }
-    public in TypedLayoutFieldVector typedLayoutFields()const{ return this.m_typedLayoutFields; }
-    public in TypedBlockByteVector typedBlockBytes()const{ return this.m_typedBlockBytes; }
-    public in ResourceReferenceVector resourceReferences()const{ return this.m_resourceReferences; }
-    public in StageShaderArray stageShaders()const{ return this.m_stageShaders; }
+    public const TypedLayoutBlockVector typedLayoutBlocks()const{ return this.m_typedLayoutBlocks; }
+    public const TypedLayoutFieldVector typedLayoutFields()const{ return this.m_typedLayoutFields; }
+    public const TypedBlockByteVector typedBlockBytes()const{ return this.m_typedBlockBytes; }
+    public const ResourceReferenceVector resourceReferences()const{ return this.m_resourceReferences; }
+    public const StageShaderArray stageShaders()const{ return this.m_stageShaders; }
     public u32 stageShaderCount()const{ return this.m_stageShaderCount; }
-    public in AssetRef<PixelShader> avboitAccumulatePixelShader()const{ return this.m_avboitAccumulatePixelShader; }
-    public in AssetRef<PixelShader> avboitOccupancyPixelShader()const{ return this.m_avboitOccupancyPixelShader; }
-    public in AssetRef<PixelShader> avboitRefractionCapturePixelShader()const{ return this.m_avboitRefractionCapturePixelShader; }
+    public const AssetRef<PixelShader> avboitAccumulatePixelShader()const{ return this.m_avboitAccumulatePixelShader; }
+    public const AssetRef<PixelShader> avboitOccupancyPixelShader()const{ return this.m_avboitOccupancyPixelShader; }
+    public const AssetRef<PixelShader> avboitRefractionCapturePixelShader()const{ return this.m_avboitRefractionCapturePixelShader; }
     public b8 transparent()const{ return this.m_transparent; }
     public b8 twoSided()const{ return this.m_twoSided; }
     public b8 refractive()const{ return this.m_refractive; }
@@ -93,7 +93,7 @@ class Material{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSupportedMaterialShaderStage(in ShaderType shaderType){
+b8 IsSupportedMaterialShaderStage(const ShaderType shaderType){
     return shaderType == ShaderType::MeshStage || shaderType == ShaderType::PixelStage;
 }
 

@@ -9,12 +9,12 @@
 
 
 b8 CharacterController::validateCharacterVsCharacterContact(
-    in PhysicsWorld world,
-    in ShapeId shapeId,
-    in BodyId fallbackBodyId,
-    in VectorSingle point,
-    in VectorSingle outNormal,
-    in f32 depth
+    const PhysicsWorld world,
+    const ShapeId shapeId,
+    const BodyId fallbackBodyId,
+    const VectorSingle point,
+    const VectorSingle outNormal,
+    const f32 depth
 )const{
     if(!this.m_onContactValidateCallback.has_value())
         return true;
@@ -35,11 +35,11 @@ b8 CharacterController::validateCharacterVsCharacterContact(
 }
 
 void CharacterController::recordCharacterVsCharacterContact(
-    in ShapeId shapeId,
-    in BodyId fallbackBodyId,
-    in VectorSingle point,
-    in VectorSingle outNormal,
-    in f32 depth
+    const ShapeId shapeId,
+    const BodyId fallbackBodyId,
+    const VectorSingle point,
+    const VectorSingle outNormal,
+    const f32 depth
 ){
     for(usize i = 0u; i < this.activeContacts.size(); ++i){
         if(
@@ -68,10 +68,10 @@ void CharacterController::recordCharacterVsCharacterContact(
 }
 
 VectorSingle CharacterController::clampCharacterPushAgainstWorld(
-    in PhysicsWorld world,
-    in ShapeId otherIgnoreShape,
-    in BodyId otherIgnoreBody,
-    in VectorSingle wantDelta,
+    const PhysicsWorld world,
+    const ShapeId otherIgnoreShape,
+    const BodyId otherIgnoreBody,
+    const VectorSingle wantDelta,
     mut b8 outBlocked,
     mut VectorSingle outBlockNormal
 ){
@@ -257,7 +257,7 @@ b8 CharacterController::resolveAgainstOtherCharacter(mut PhysicsWorld world, mut
             if(m.pointCount() == 0u)
                 continue;
             for(u32 pi = 0u; pi < m.pointCount(); ++pi){
-                in ManifoldPoint mp = m.points[pi];
+                const ManifoldPoint mp = m.points[pi];
                 const f32 penCand = -mp.separation();
                 if(penCand > 1.0e-5f && (!hasOverlap || penCand > deepestPen)){
                     hasOverlap = true;

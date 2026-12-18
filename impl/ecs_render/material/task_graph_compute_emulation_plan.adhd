@@ -28,18 +28,18 @@ class RegularSharedComputeEmulationGraphPlan{
         this.captured = false;
     }
 
-    public b8 capture(in MaterialPassDrawItemsView sourceDrawItems, in usize allowedMaxDrawCount){
+    public b8 capture(const MaterialPassDrawItemsView sourceDrawItems, const usize allowedMaxDrawCount){
         this.reset();
         if(!IsSupportedSharedComputeEmulationDrawCount(allowedMaxDrawCount) || !IsValidSharedComputeEmulationDrawWindow(sourceDrawItems.computeDrawItems.size(), s_SharedComputeEmulationMinimumDrawCount, allowedMaxDrawCount))
             return false;
 
         this.drawCount = sourceDrawItems.computeDrawItems.size();
         for(usize drawIndex = 0u; drawIndex < this.drawCount; ++drawIndex){
-            in MaterialPassDrawItem drawItem = sourceDrawItems.computeDrawItems[drawIndex];
+            const MaterialPassDrawItem drawItem = sourceDrawItems.computeDrawItems[drawIndex];
             if(drawItem.pipelineKey.csgMode != MaterialPipelineCsgMode::None)
                 return false;
 
-            in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+            const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
             if(!mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid())
                 return false;
 
@@ -68,12 +68,12 @@ class RegularSharedComputeEmulationGraphPlan{
         return this.captured;
     }
 
-    public b8 matches(in usize drawIndex)const{
+    public b8 matches(const usize drawIndex)const{
         if(!this.captured || drawIndex >= this.drawCount || !this.outputBuffer.valid())
             return false;
 
-        in MaterialPassDrawItem drawItem = this.drawItems[drawIndex];
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassDrawItem drawItem = this.drawItems[drawIndex];
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
         return
             mesh.emulationVertexBuffer.valid()
             && mesh.emulationVertexHeapHandle.valid()

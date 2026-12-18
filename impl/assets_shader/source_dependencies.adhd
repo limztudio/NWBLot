@@ -30,7 +30,7 @@ class ShaderSourceFileCache{
     public HashMap<String, b8> regularFileExists;
 }
 
-Expected<b8> CheckShaderIncludeCandidateCached(in Path candidate, mut ShaderSourceFileCache cache){
+Expected<b8> CheckShaderIncludeCandidateCached(const Path candidate, mut ShaderSourceFileCache cache){
     const String key = NativePathComparisonKey(candidate);
     if(cache.regularFileExists.contains(key))
         return cache.regularFileExists.at(key);
@@ -48,10 +48,10 @@ Expected<b8> CheckShaderIncludeCandidateCached(in Path candidate, mut ShaderSour
 }
 
 Expected<Path> ResolveShaderIncludeFileCached<Directories>(
-    in StringView includeName,
-    in IncludeKind kind,
-    in Path sourceDirectory,
-    in Directories directories,
+    const StringView includeName,
+    const IncludeKind kind,
+    const Path sourceDirectory,
+    const Directories directories,
     mut ShaderSourceFileCache cache
 ){
     if(kind == IncludeKind::Relative){
@@ -62,7 +62,7 @@ Expected<Path> ResolveShaderIncludeFileCached<Directories>(
         if(local.value())
             return localCandidate;
     }
-    for(in auto directory : directories){
+    for(const auto directory : directories){
         const Path base(directory);
         const Path candidate = (base / includeName).lexicallyNormal();
         const Expected<b8> found = CheckShaderIncludeCandidateCached(candidate, cache);
@@ -75,8 +75,8 @@ Expected<Path> ResolveShaderIncludeFileCached<Directories>(
 }
 
 Expected<usize> EnsureShaderSourceFileEntryCached(
-    in Path normalizedPath,
-    in b8 parseIncludes,
+    const Path normalizedPath,
+    const b8 parseIncludes,
     mut ShaderSourceFileCache cache,
     mut String scratchText
 ){
@@ -119,7 +119,7 @@ Expected<usize> EnsureShaderSourceFileEntryCached(
             return MakeUnexpected(Failure());
 
         entry.includes.reserve(scanned.size());
-        for(in AdhdScannedSourceDirective dir : scanned){
+        for(const AdhdScannedSourceDirective dir : scanned){
             AppendArenaElement<ShaderCachedIncludeDirective>(entry.includes);
             mut ShaderCachedIncludeDirective item = entry.includes[entry.includes.size() - 1u];
             item.name.assign(StringView(dir.name));
@@ -137,8 +137,8 @@ Expected<usize> EnsureShaderSourceFileEntryCached(
 }
 
 b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
-    in Path sourcePath,
-    in Directories directories,
+    const Path sourcePath,
+    const Directories directories,
     mut ShaderSourceFileCache cache,
     mut Vector<Dependencies> dependencies,
     mut Vector<String> outDispatchInterfaces
@@ -166,12 +166,12 @@ b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
             return false;
         AppendOwnedPath(dependencies, path);
 
-        in ShaderCachedSourceFile entry = cache.files[entryIndex.value()];
-        for(in String ifaceName : entry.dispatchInterfaces){
+        const ShaderCachedSourceFile entry = cache.files[entryIndex.value()];
+        for(const String ifaceName : entry.dispatchInterfaces){
             if(seenDispatches.insert(ifaceName).second)
                 outDispatchInterfaces.push_back(ifaceName);
         }
-        for(in ShaderCachedIncludeDirective directive : entry.includes){
+        for(const ShaderCachedIncludeDirective directive : entry.includes){
             const StringView name = StringView(directive.name);
             if(!directive.isSlangHeader){
                 if(directive.kind == IncludeKind::Macro || directive.kind == IncludeKind::Unsupported){
@@ -199,8 +199,8 @@ b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
 }
 
 b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
-    in Path sourcePath,
-    in Directories directories,
+    const Path sourcePath,
+    const Directories directories,
     mut ShaderSourceFileCache cache,
     mut Vector<Dependencies> dependencies
 ){
@@ -209,8 +209,8 @@ b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
 }
 
 b8 GatherShaderSourceDependencies<Directories, Dependencies>(
-    in Path sourcePath,
-    in Directories directories,
+    const Path sourcePath,
+    const Directories directories,
     mut Vector<Dependencies> dependencies
 ){
     ShaderSourceFileCache localCache;

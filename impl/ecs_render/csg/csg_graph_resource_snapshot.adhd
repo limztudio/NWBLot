@@ -26,7 +26,7 @@ class CsgGraphResourceSnapshot{
     public GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>> transparentIntervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
 
     public b8 bindingValid()const;
-    public b8 frameReady(in CsgFrameGpuDataView csgFrameData)const;
+    public b8 frameReady(const CsgFrameGpuDataView csgFrameData)const;
     public Expected<u32> findClipContextHeapSlot()const;
 }
 

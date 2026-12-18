@@ -32,16 +32,16 @@ class NwbCausticFastSplat{
 }
 
 b8 NwbCausticFastCheckSingleBoundary(
-    in GpuAccelStruct tlas,
-    in u32 instanceMaterialHeapSlot,
-    in u32 opticalSceneHeapSlot,
-    in u32 opticalInstanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 hitDistance,
-    in VectorSingle hitWorldPos,
-    in u32 hitInstance,
-    in b8 capOnly,
+    const GpuAccelStruct tlas,
+    const u32 instanceMaterialHeapSlot,
+    const u32 opticalSceneHeapSlot,
+    const u32 opticalInstanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 hitDistance,
+    const VectorSingle hitWorldPos,
+    const u32 hitInstance,
+    const b8 capOnly,
     mut VectorSingle outGeometricNormal,
     mut b8 outEntering
 ){
@@ -102,10 +102,10 @@ b8 NwbCausticFastCheckSingleBoundary(
 }
 
 void NwbCausticFastTracePhoton(
-    in GpuAccelStruct tlas,
-    in NwbRayTraceMaterialContextSlots slots,
-    in NwbCausticPhotonParams params,
-    in NwbCausticPhoton photon,
+    const GpuAccelStruct tlas,
+    const NwbRayTraceMaterialContextSlots slots,
+    const NwbCausticPhotonParams params,
+    const NwbCausticPhoton photon,
     mut NwbCausticFastSplat outSplat,
     mut b8 outDefer
 ){

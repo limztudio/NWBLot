@@ -13,7 +13,7 @@ extern class ExpandedAssetMetadata{
 extern class ExpandedAssetMetadataVector{
     usize size(...)const;
     b8 empty(...)const;
-    mut ExpandedAssetMetadata operator[](in usize a0);
+    mut ExpandedAssetMetadata operator[](const usize a0);
 };
 
 

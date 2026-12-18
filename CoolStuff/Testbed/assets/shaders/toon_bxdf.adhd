@@ -21,7 +21,7 @@ const f16 s_TestbedToonDarkBand = 0.18h;
 
 
 class NwbTestbedToonBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
         const VectorSingle normal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         const VectorSingle worldPosition = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
         const VectorHalf baseColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);

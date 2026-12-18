@@ -35,7 +35,7 @@ class RendererComponent{
 class MaterialInstanceComponent{
     public MaterialInstanceComponent(){}
 
-    public MaterialInstanceComponent(in Name interfaceName){
+    public MaterialInstanceComponent(const Name interfaceName){
         this.materialInterface = interfaceName;
     }
 
@@ -69,7 +69,7 @@ class MaterialInstanceComponent{
         ++this.m_revision;
     }
 
-    public b8 setPackedMutableOverrides(in u64 layoutHash, in Span<u8> overrideBytes, in Span<u8> overrideMask){
+    public b8 setPackedMutableOverrides(const u64 layoutHash, const Span<u8> overrideBytes, const Span<u8> overrideMask){
         if(overrideBytes.size() != overrideMask.size())
             return false;
         const usize byteCount = overrideBytes.size();
@@ -114,7 +114,7 @@ class MaterialInstanceComponent{
         return true;
     }
 
-    public b8 restoreDeserializedMutableOverrides(in u64 layoutHash, in Span<u8> overrideBytes, in Span<u8> overrideMask){
+    public b8 restoreDeserializedMutableOverrides(const u64 layoutHash, const Span<u8> overrideBytes, const Span<u8> overrideMask){
         if(!this.setPackedMutableOverrides(layoutHash, overrideBytes, overrideMask))
             return false;
         if(this.hasMutableOverrides())
@@ -124,7 +124,7 @@ class MaterialInstanceComponent{
         return true;
     }
 
-    public void copyMutableOverridesFrom(in MaterialInstanceComponent source){
+    public void copyMutableOverridesFrom(const MaterialInstanceComponent source){
         this.m_typedLayoutHash = source.m_typedLayoutHash;
         this.m_mutableOverrideBytes = source.m_mutableOverrideBytes;
         this.m_mutableOverrideMask = source.m_mutableOverrideMask;

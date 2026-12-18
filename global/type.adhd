@@ -4,7 +4,7 @@
 
 [cpp_name("::WStringView")]
 extern class WideStringView{
-    WideStringView substr(in usize offset, in usize length)const;
+    WideStringView substr(const usize offset, const usize length)const;
 };
 
 extern class ErrorCode{

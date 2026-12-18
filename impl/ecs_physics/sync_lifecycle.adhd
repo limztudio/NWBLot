@@ -10,8 +10,8 @@
 
 
 b8 EraseSyncedTagIfUnused(
-    in EntityID entity,
-    in Name oldTag,
+    const EntityID entity,
+    const Name oldTag,
     mut World world,
     mut EcsScopedEntityNames scopedNames
 ){
@@ -37,9 +37,9 @@ b8 EraseSyncedTagIfUnused(
 }
 
 b8 SyncComponentEntityTag(
-    in EntityID entity,
-    in Name entityTag,
-    in b8 needTagRecovery,
+    const EntityID entity,
+    const Name entityTag,
+    const b8 needTagRecovery,
     mut World world,
     mut EcsScopedEntityNames scopedNames,
     mut HashMap<EntityID, Name> syncedTags,
@@ -69,30 +69,30 @@ b8 SyncComponentEntityTag(
 }
 
 b8 RestoreMissingNamedEntities(
-    in b8 restoreComponents,
-    in HashMap<Name, EntityID> manualNamedEntities,
-    in HashMap<EntityID, Name> syncedSceneEntityNames,
-    in HashMap<EntityID, Name> syncedRigidBodyTags,
-    in HashMap<EntityID, Name> syncedColliderTags,
-    in World world,
+    const b8 restoreComponents,
+    const HashMap<Name, EntityID> manualNamedEntities,
+    const HashMap<EntityID, Name> syncedSceneEntityNames,
+    const HashMap<EntityID, Name> syncedRigidBodyTags,
+    const HashMap<EntityID, Name> syncedColliderTags,
+    const World world,
     mut EcsScopedEntityNames scopedNames
 ){
     b8 restored = false;
-    for(in auto kv : manualNamedEntities){
+    for(const auto kv : manualNamedEntities){
         if(scopedNames.recoverName(kv.first, kv.second, world))
             restored = true;
     }
-    for(in auto kv : syncedSceneEntityNames){
+    for(const auto kv : syncedSceneEntityNames){
         if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
     if(!restoreComponents)
         return restored;
-    for(in auto kv : syncedRigidBodyTags){
+    for(const auto kv : syncedRigidBodyTags){
         if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
-    for(in auto kv : syncedColliderTags){
+    for(const auto kv : syncedColliderTags){
         if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
@@ -100,7 +100,7 @@ b8 RestoreMissingNamedEntities(
 }
 
 b8 SyncEcsSceneEntityNames(
-    in b8 forceResync,
+    const b8 forceResync,
     mut World world,
     mut EcsScopedEntityNames scopedNames,
     mut EcsPhysicsSyncScratch scratch
@@ -119,7 +119,7 @@ b8 SyncEcsSceneEntityNames(
     b8 anyChanged = false;
     if(!scratch.syncedSceneEntityNames.empty()){
         scratch.staleSceneNamedEntities.clear();
-        for(in auto kv : scratch.syncedSceneEntityNames){
+        for(const auto kv : scratch.syncedSceneEntityNames){
             const EntityID ent = kv.first;
             const Name prevName = kv.second;
             const Optional<mut SceneEntityNameComponent> compOpt = world.borrowComponent<SceneEntityNameComponent>(ent);
@@ -142,8 +142,8 @@ b8 SyncEcsSceneEntityNames(
     if(curCount > 0u){
         mut World worldMut = world;
         nameView.each(lambda[mut worldMut, mut scopedNames, mut scratch, mut anyChanged](
-            in EntityID entity,
-            in SceneEntityNameComponent comp
+            const EntityID entity,
+            const SceneEntityNameComponent comp
         ) -> void{
             if(!worldMut.alive(entity))
                 return;
@@ -196,7 +196,7 @@ b8 SyncEcsSceneEntityNames(
     return anyChanged;
 }
 
-b8 EcsCompoundChildTypeIsDynamicIllegal(in ShapeType st, in VectorSingle halfExtents){
+b8 EcsCompoundChildTypeIsDynamicIllegal(const ShapeType st, const VectorSingle halfExtents){
     if(st == ShapeType::Mesh || st == ShapeType::Heightfield || st == ShapeType::Chain)
         return true;
     if(st == ShapeType::Plane && (halfExtents.x <= 0.0f || halfExtents.z <= 0.0f))
@@ -204,11 +204,11 @@ b8 EcsCompoundChildTypeIsDynamicIllegal(in ShapeType st, in VectorSingle halfExt
     return false;
 }
 
-b8 EcsCompoundSubShapesContainDynamicIllegalWithDepth(in Vector<CompoundSubShapeEntry> subs, in u32 depth, in Optional<mut AssetManager> assetManager){
+b8 EcsCompoundSubShapesContainDynamicIllegalWithDepth(const Vector<CompoundSubShapeEntry> subs, const u32 depth, const Optional<mut AssetManager> assetManager){
     if(depth >= 8u)
         return true;
     for(usize i = 0u; i < subs.size(); ++i){
-        in CompoundSubShapeEntry sub = subs[i];
+        const CompoundSubShapeEntry sub = subs[i];
         if(EcsCompoundChildTypeIsDynamicIllegal(sub.shapeType, VectorSingle(sub.halfExtents)))
             return true;
         if(sub.shapeType == ShapeType::Scaled){
@@ -227,19 +227,19 @@ b8 EcsCompoundSubShapesContainDynamicIllegalWithDepth(in Vector<CompoundSubShape
     return false;
 }
 
-b8 EcsCompoundSubShapesContainDynamicIllegal(in Vector<CompoundSubShapeEntry> subs, in Optional<mut AssetManager> assetManager){
+b8 EcsCompoundSubShapesContainDynamicIllegal(const Vector<CompoundSubShapeEntry> subs, const Optional<mut AssetManager> assetManager){
     return EcsCompoundSubShapesContainDynamicIllegalWithDepth(subs, 0u, assetManager);
 }
 
-b8 EcsCompoundAssetContainsDynamicIllegal(in AssetRef<CompoundShapeAsset> assetRef, in Optional<mut AssetManager> assetManager){
+b8 EcsCompoundAssetContainsDynamicIllegal(const AssetRef<CompoundShapeAsset> assetRef, const Optional<mut AssetManager> assetManager){
     if(!assetRef.valid() || !assetManager.has_value())
         return false;
     const auto compAssetRes = LoadTypedAssetSync<CompoundShapeAsset>(assetManager.value(), assetRef.name(), "PhysicsCollider");
     if(!compAssetRes.has_value())
         return false;
-    in CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
+    const CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
     for(usize ci = 0u; ci < data.children.size(); ++ci){
-        in CompoundAssetChild ch = data.children[ci];
+        const CompoundAssetChild ch = data.children[ci];
         if(EcsCompoundChildTypeIsDynamicIllegal(ch.type, VectorSingle(ch.geom0)))
             return true;
         if(ch.type == ShapeType::Scaled && EcsCompoundChildTypeIsDynamicIllegal(ch.scaledChildType, VectorSingle(ch.geom0)))
@@ -248,7 +248,7 @@ b8 EcsCompoundAssetContainsDynamicIllegal(in AssetRef<CompoundShapeAsset> assetR
     return false;
 }
 
-b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry, in Optional<mut AssetManager> assetManager){
+b8 EcsColliderEntryIsDynamicIllegal(const ColliderShapeEntry entry, const Optional<mut AssetManager> assetManager){
     if(entry.shapeType == ShapeType::Mesh && !entry.autoConvexDecompose && !entry.compoundHullAsset.valid())
         return true;
     if(entry.shapeType == ShapeType::Heightfield)
@@ -274,7 +274,7 @@ b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry, in Optional<mut
     return false;
 }
 
-b8 EcsColliderHasDynamicIllegalShape(in ColliderComponent col, in Optional<mut AssetManager> assetManager){
+b8 EcsColliderHasDynamicIllegalShape(const ColliderComponent col, const Optional<mut AssetManager> assetManager){
     if(EcsColliderEntryIsDynamicIllegal(col.primaryShape, assetManager))
         return true;
     for(usize i = 0u; i < col.extraShapes.size(); ++i){
@@ -286,20 +286,20 @@ b8 EcsColliderHasDynamicIllegalShape(in ColliderComponent col, in Optional<mut A
 
 void ApplyEcsRigidBodyMassVelocitiesAndAwake(
     mut PhysicsWorld physicsWorld,
-    in BodyId bodyId,
-    in b8 prevCustomMass,
-    in b8 forceUpdateBodyMass,
-    in b8 wasAwakeInPhysics,
-    in b8 poseChanged,
-    in VectorSingle worldScale,
-    in RigidBodyComponent rb
+    const BodyId bodyId,
+    const b8 prevCustomMass,
+    const b8 forceUpdateBodyMass,
+    const b8 wasAwakeInPhysics,
+    const b8 poseChanged,
+    const VectorSingle worldScale,
+    const RigidBodyComponent rb
 ){
     if(rb.useCustomMass && rb.type == BodyType::Dynamic)
         physicsWorld.setBodyMassData(bodyId, BuildCustomMassData(rb, worldScale));
     else if((forceUpdateBodyMass || prevCustomMass) && !rb.useCustomMass && rb.type == BodyType::Dynamic)
         physicsWorld.updateBodyMass(bodyId);
     if(rb.type != BodyType::Static){
-        in Body curBody = physicsWorld.m_bodies[bodyId.index];
+        const Body curBody = physicsWorld.m_bodies[bodyId.index];
         const u32 curFlags = curBody.flags;
         VectorSingle curLin(0.0f);
         VectorSingle curAng(0.0f);
@@ -307,7 +307,7 @@ void ApplyEcsRigidBodyMassVelocitiesAndAwake(
             (curBody.setIndex == s_AwakeSetIndex || curBody.setIndex == s_DisabledSetIndex)
             && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].states.size()
         ){
-            in BodyState curState = physicsWorld.m_solverSets[curBody.setIndex].states[curBody.localIndex];
+            const BodyState curState = physicsWorld.m_solverSets[curBody.setIndex].states[curBody.localIndex];
             curLin = VectorSingle(curState.linearVelocity);
             curAng = VectorSingle(curState.angularVelocity);
         }
@@ -384,7 +384,7 @@ void DestroyEcsRecordColliderShapes(
 }
 
 void DestroyOwnedEntityPhysicsBody(
-    in BodyId bodyId,
+    const BodyId bodyId,
     mut PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut HashMap<u64, EntityID> destroyedBodyOwners,
@@ -408,7 +408,7 @@ void PruneRemovedEcsComponentMap<TComp, TVal>(
     if(map.empty())
         return;
     deadScratch.clear();
-    for(in auto kv : map){
+    for(const auto kv : map){
         const EntityID ent = kv.first;
         if(!world.alive(ent) || !world.hasComponent<TComp>(ent))
             deadScratch.push_back(ent);
@@ -419,14 +419,14 @@ void PruneRemovedEcsComponentMap<TComp, TVal>(
 }
 
 void PruneDeadEntityMapKeys<TVal>(
-    in World world,
+    const World world,
     mut HashMap<EntityID, TVal> map,
     mut Vector<EntityID> deadScratch
 ){
     if(map.empty())
         return;
     deadScratch.clear();
-    for(in auto kv : map){
+    for(const auto kv : map){
         if(!world.alive(kv.first))
             deadScratch.push_back(kv.first);
     }
@@ -445,7 +445,7 @@ void PruneSyncedEntityTags<TComp>(
     if(tagMap.empty())
         return;
     staleScratch.clear();
-    for(in auto kv : tagMap){
+    for(const auto kv : tagMap){
         const EntityID e = kv.first;
         const Name oldTag = kv.second;
         const Optional<mut TComp> compOpt = world.borrowComponent<TComp>(e);
@@ -462,9 +462,9 @@ void PruneSyncedEntityTags<TComp>(
 }
 
 void PruneEntityPhysicsRecordsByFlags(
-    in b8 needShapePrune,
-    in b8 needBodyPrune,
-    in b8 needParentPrune,
+    const b8 needShapePrune,
+    const b8 needBodyPrune,
+    const b8 needParentPrune,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
@@ -483,9 +483,9 @@ void PruneEntityPhysicsRecordsByFlags(
         scratch.deadShapes.clear();
         scratch.deadBodies.clear();
         scratch.deadParentChanges.clear();
-        for(in auto kv : entityRecords){
+        for(const auto kv : entityRecords){
             const EntityID e = kv.first;
-            in EcsEntityPhysicsRecord rec = kv.second;
+            const EcsEntityPhysicsRecord rec = kv.second;
             const b8 eAlive = world.alive(e);
             const b8 hasXf = eAlive && world.hasComponent<TransformComponent>(e);
             const b8 hasCol = (needShapePrune || needBodyPrune) && hasXf && world.hasComponent<ColliderComponent>(e);
@@ -590,7 +590,7 @@ void PruneEntityPhysicsRecordsByFlags(
 }
 
 void DestroyTrackedEcsJoint(
-    in JointId jointId,
+    const JointId jointId,
     mut PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> jointIndexToEntity,
     mut EcsPhysicsSyncScratch scratch
@@ -663,7 +663,7 @@ void PruneRemovedPhysicsEntities(
 
     if(needJointPrune && !entityJoints.empty()){
         scratch.deadJoints.clear();
-        for(in auto kv : entityJoints){
+        for(const auto kv : entityJoints){
             const EntityID e = kv.first;
             const b8 keepJoint = world.alive(e) && world.hasComponent<JointComponent>(e);
             if(!keepJoint)
@@ -671,7 +671,7 @@ void PruneRemovedPhysicsEntities(
         }
         for(usize i = 0u; i < scratch.deadJoints.size(); ++i){
             const EntityID e = scratch.deadJoints[i];
-            in EcsJointSyncRecord jRec = entityJoints.at(e);
+            const EcsJointSyncRecord jRec = entityJoints.at(e);
             DestroyTrackedEcsJoint(jRec.jointId, physicsWorld, jointIndexToEntity, scratch);
             for(usize ej = 0u; ej < jRec.extraJointIds.size(); ++ej)
                 DestroyTrackedEcsJoint(jRec.extraJointIds[ej], physicsWorld, jointIndexToEntity, scratch);
@@ -719,7 +719,7 @@ void PruneRemovedPhysicsEntities(
 
     if(!scratch.manualNamedEntities.empty()){
         scratch.staleNames.clear();
-        for(in auto kv : scratch.manualNamedEntities){
+        for(const auto kv : scratch.manualNamedEntities){
             if(!kv.second.valid() || !world.alive(kv.second))
                 scratch.staleNames.push_back(kv.first);
         }

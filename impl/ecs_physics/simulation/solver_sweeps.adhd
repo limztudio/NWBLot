@@ -10,15 +10,15 @@
 
 
 b8 TryAnalyticalSweptSpheres(
-    in VectorSingle wA0,
-    in VectorSingle vA,
-    in f32 rA,
-    in VectorSingle wB0,
-    in VectorSingle vB,
-    in f32 rB,
-    in f32 tMax,
-    in f32 targetPadding,
-    in f32 tolerance,
+    const VectorSingle wA0,
+    const VectorSingle vA,
+    const f32 rA,
+    const VectorSingle wB0,
+    const VectorSingle vB,
+    const f32 rB,
+    const f32 tMax,
+    const f32 targetPadding,
+    const f32 tolerance,
     mut f32 outFrac,
     mut VectorSingle outNormal,
     mut VectorSingle outPoint,
@@ -77,16 +77,16 @@ b8 TryAnalyticalSweptSpheres(
 }
 
 b8 TryAnalyticalSweptSphereBox(
-    in VectorSingle wA0,
-    in VectorSingle vA,
-    in f32 rA,
-    in HullShape hullB,
-    in VectorSingle posB0,
-    in VectorSingle rotB0,
-    in VectorSingle vB,
-    in f32 tMax,
-    in f32 targetPadding,
-    in f32 tolerance,
+    const VectorSingle wA0,
+    const VectorSingle vA,
+    const f32 rA,
+    const HullShape hullB,
+    const VectorSingle posB0,
+    const VectorSingle rotB0,
+    const VectorSingle vB,
+    const f32 tMax,
+    const f32 targetPadding,
+    const f32 tolerance,
     mut f32 outFrac,
     mut VectorSingle outNormal,
     mut VectorSingle outPoint,
@@ -270,16 +270,16 @@ b8 TryAnalyticalSweptSphereBox(
 }
 
 b8 TryAnalyticalShapeCastFraction(
-    in Shape sA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in VectorSingle dispA,
-    in Shape sB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle dispB,
-    in Vector<HullShape> hullShapes,
-    in f32 maxFraction,
+    const Shape sA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const VectorSingle dispA,
+    const Shape sB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle dispB,
+    const Vector<HullShape> hullShapes,
+    const f32 maxFraction,
     mut f32 outFrac
 ){
     f32 unusedFrac = 0.0f;
@@ -302,7 +302,7 @@ b8 TryAnalyticalShapeCastFraction(
     }
 
     if(sA.type == ShapeType::Sphere && sB.type == ShapeType::Hull && sB.geometryIndex < hullShapes.size()){
-        in HullShape hB = hullShapes[sB.geometryIndex];
+        const HullShape hB = hullShapes[sB.geometryIndex];
         if(hB.isBox()){
             const SphereShape spA = sA.sphereShape();
             const VectorSingle wA0 = TransformPointValues(posA, rotA, VectorSingle(spA.centerRadius, 0.0f));
@@ -316,7 +316,7 @@ b8 TryAnalyticalShapeCastFraction(
     }
 
     if(sB.type == ShapeType::Sphere && sA.type == ShapeType::Hull && sA.geometryIndex < hullShapes.size()){
-        in HullShape hA = hullShapes[sA.geometryIndex];
+        const HullShape hA = hullShapes[sA.geometryIndex];
         if(hA.isBox()){
             const SphereShape spB = sB.sphereShape();
             const VectorSingle wB0 = TransformPointValues(posB, rotB, VectorSingle(spB.centerRadius, 0.0f));
@@ -333,19 +333,19 @@ b8 TryAnalyticalShapeCastFraction(
 }
 
 b8 EvalOuterMeshTriangleToi(
-    in MeshTriangle tri,
-    in u32 triIndex,
-    in ShapeId outerShapeId,
-    in VectorSingle localRelMin,
-    in VectorSingle localRelMax,
-    in f32 rOut,
-    in Sweep3D effSweepOuter,
-    in b8 outerSingleSided,
-    in MeshShape innerMesh,
-    in Sweep3D effSweepInner,
-    in ShapeId innerShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
-    in b8 forSensor,
+    const MeshTriangle tri,
+    const u32 triIndex,
+    const ShapeId outerShapeId,
+    const VectorSingle localRelMin,
+    const VectorSingle localRelMax,
+    const f32 rOut,
+    const Sweep3D effSweepOuter,
+    const b8 outerSingleSided,
+    const MeshShape innerMesh,
+    const Sweep3D effSweepInner,
+    const ShapeId innerShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
+    const b8 forSensor,
     mut f32 outBestFrac,
     mut b8 outAnyHit
 ){
@@ -383,29 +383,29 @@ b8 EvalOuterMeshTriangleToi(
 }
 
 b8 SweepMeshVsMeshDirected(
-    in Shape outerShape,
-    in MeshShape outerMesh,
-    in VectorSingle posOuter0,
-    in VectorSingle rotOuter0,
-    in VectorSingle dispOuter,
-    in Sweep3D sweepOuter,
-    in MeshShape innerMesh,
-    in Shape innerShape,
-    in VectorSingle posInner0,
-    in VectorSingle rotInner0,
-    in VectorSingle dispInner,
-    in Sweep3D sweepInner,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<CompoundShape> compoundShapes,
-    in Vector<ScaledShape> scaledShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId outerShapeId,
-    in ShapeId innerShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
-    in b8 forSensor,
+    const Shape outerShape,
+    const MeshShape outerMesh,
+    const VectorSingle posOuter0,
+    const VectorSingle rotOuter0,
+    const VectorSingle dispOuter,
+    const Sweep3D sweepOuter,
+    const MeshShape innerMesh,
+    const Shape innerShape,
+    const VectorSingle posInner0,
+    const VectorSingle rotInner0,
+    const VectorSingle dispInner,
+    const Sweep3D sweepInner,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<CompoundShape> compoundShapes,
+    const Vector<ScaledShape> scaledShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId outerShapeId,
+    const ShapeId innerShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
+    const b8 forSensor,
     mut f32 outBestFrac
 ){
     outBestFrac = 1.0f;
@@ -464,7 +464,7 @@ b8 SweepMeshVsMeshDirected(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = outerMesh.nodes[nodeIdx];
+        const MeshBvhNode node = outerMesh.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localRelMin, localRelMax))
             continue;
         if(node.isLeaf()){
@@ -484,17 +484,17 @@ b8 SweepMeshVsMeshDirected(
 }
 
 b8 SweepHeightfieldNonConvexPair(
-    in Shape sA,
-    in Sweep3D effSweepA,
-    in Shape sB,
-    in Sweep3D effSweepB,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
-    in f32 maxFrac,
-    in b8 forSensor,
+    const Shape sA,
+    const Sweep3D effSweepA,
+    const Shape sB,
+    const Sweep3D effSweepB,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
+    const f32 maxFrac,
+    const b8 forSensor,
     mut f32 outBestFrac,
     mut VectorSingle outBestNormal,
     mut VectorSingle outBestPoint,
@@ -518,7 +518,7 @@ b8 SweepHeightfieldNonConvexPair(
     }
     if(hfIdx >= heightfieldShapes.size())
         return false;
-    in HeightfieldShape hf = heightfieldShapes[hfIdx];
+    const HeightfieldShape hf = heightfieldShapes[hfIdx];
     if(!hf.isValid())
         return false;
 
@@ -540,7 +540,7 @@ b8 SweepHeightfieldNonConvexPair(
     if(otherType == ShapeType::Mesh){
         if(otherGeom >= meshShapes.size())
             return false;
-        in MeshShape m = meshShapes[otherGeom];
+        const MeshShape m = meshShapes[otherGeom];
         if(m.nodes.empty() || m.triangles.empty())
             return false;
         otherLocalBox = m.localAabb();
@@ -549,7 +549,7 @@ b8 SweepHeightfieldNonConvexPair(
     else if(otherType == ShapeType::Heightfield){
         if(otherGeom >= heightfieldShapes.size())
             return false;
-        in HeightfieldShape ohf = heightfieldShapes[otherGeom];
+        const HeightfieldShape ohf = heightfieldShapes[otherGeom];
         if(!ohf.isValid())
             return false;
         otherLocalBox = ohf.computeLocalAabb();
@@ -720,13 +720,13 @@ b8 SweepHeightfieldNonConvexPair(
 }
 
 f32 EvalInfinitePlanePairDistAt(
-    in Shape sA,
-    in Sweep3D sweepA,
-    in Shape sB,
-    in Sweep3D sweepB,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in f32 t,
+    const Shape sA,
+    const Sweep3D sweepA,
+    const Shape sB,
+    const Sweep3D sweepB,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const f32 t,
     mut b8 outValid
 ){
     outValid = false;
@@ -783,13 +783,13 @@ f32 EvalInfinitePlanePairDistAt(
 }
 
 b8 TrySweepInfinitePlaneNonConvex(
-    in Shape sA,
-    in Sweep3D sweepA,
-    in Shape sB,
-    in Sweep3D sweepB,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in f32 hitThreshold,
+    const Shape sA,
+    const Sweep3D sweepA,
+    const Shape sB,
+    const Sweep3D sweepB,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const f32 hitThreshold,
     mut f32 outFrac
 ){
     outFrac = 0.0f;
@@ -831,14 +831,14 @@ b8 TrySweepInfinitePlaneNonConvex(
 }
 
 void AdjustSweptManifoldToStartTransform(
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in VectorSingle hitPosA,
-    in VectorSingle hitRotA,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle hitPosB,
-    in VectorSingle hitRotB,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const VectorSingle hitPosA,
+    const VectorSingle hitRotA,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle hitPosB,
+    const VectorSingle hitRotB,
     mut Manifold m
 ){
     const u32 hitPointCount = m.pointCount();
@@ -871,15 +871,15 @@ void AdjustSweptManifoldToStartTransform(
 }
 
 Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(
-    in Optional<TriangleFilterCallback> triFilter,
-    in Optional<SubShapeFilterCallback> subShapeFilter
+    const Optional<TriangleFilterCallback> triFilter,
+    const Optional<SubShapeFilterCallback> subShapeFilter
 ){
     if(!subShapeFilter.has_value())
         return triFilter;
-    in Optional<TriangleFilterCallback> triOpt = triFilter;
-    in Optional<SubShapeFilterCallback> subOpt = subShapeFilter;
+    const borrow Optional<TriangleFilterCallback> triOpt = triFilter;
+    const borrow Optional<SubShapeFilterCallback> subOpt = subShapeFilter;
     return Optional<TriangleFilterCallback>(
-        lambda[in triOpt, in subOpt](in ShapeId sId, in u32 leafIdx) -> b8{
+        lambda[const triOpt, const subOpt](const ShapeId sId, const u32 leafIdx) -> b8{
             if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
                 return false;
             return subOpt.value()(sId, s_NullIndex, leafIdx);
@@ -887,31 +887,31 @@ Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(
 }
 
 b8 TrySweepExtendedShapePairDetailed(
-    in Shape sA,
-    in VectorSingle effPosA,
-    in VectorSingle effRotA,
-    in VectorSingle sweptDispA,
-    in Sweep3D bodySweepA,
-    in Shape sB,
-    in VectorSingle effPosB,
-    in VectorSingle effRotB,
-    in VectorSingle sweptDispB,
-    in Sweep3D bodySweepB,
-    in b8 hasRotAny,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<CompoundShape> compoundShapes,
-    in Vector<ScaledShape> scaledShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
-    in Optional<SubShapeFilterCallback> subShapeFilter,
-    in Array<u32, 32u> broadPhaseLayerMasks,
-    in f32 maxDist,
-    in f32 maxFrac,
+    const Shape sA,
+    const VectorSingle effPosA,
+    const VectorSingle effRotA,
+    const VectorSingle sweptDispA,
+    const Sweep3D bodySweepA,
+    const Shape sB,
+    const VectorSingle effPosB,
+    const VectorSingle effRotB,
+    const VectorSingle sweptDispB,
+    const Sweep3D bodySweepB,
+    const b8 hasRotAny,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<CompoundShape> compoundShapes,
+    const Vector<ScaledShape> scaledShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
+    const Optional<SubShapeFilterCallback> subShapeFilter,
+    const Array<u32, 32u> broadPhaseLayerMasks,
+    const f32 maxDist,
+    const f32 maxFrac,
     mut LocalRayHit outCastHit,
     mut b8 outInitialOverlap,
     mut Manifold outManifold
@@ -1139,31 +1139,31 @@ b8 TrySweepExtendedShapePairDetailed(
 }
 
 b8 TrySweepExtendedShapePair(
-    in Shape sA,
-    in VectorSingle effPosA,
-    in VectorSingle effRotA,
-    in VectorSingle sweptDispA,
-    in Sweep3D bodySweepA,
-    in Shape sB,
-    in VectorSingle effPosB,
-    in VectorSingle effRotB,
-    in VectorSingle sweptDispB,
-    in Sweep3D bodySweepB,
-    in b8 hasRotAny,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<CompoundShape> compoundShapes,
-    in Vector<ScaledShape> scaledShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
-    in Optional<SubShapeFilterCallback> subShapeFilter,
-    in Array<u32, 32u> broadPhaseLayerMasks,
-    in f32 maxDist,
-    in f32 maxFrac,
+    const Shape sA,
+    const VectorSingle effPosA,
+    const VectorSingle effRotA,
+    const VectorSingle sweptDispA,
+    const Sweep3D bodySweepA,
+    const Shape sB,
+    const VectorSingle effPosB,
+    const VectorSingle effRotB,
+    const VectorSingle sweptDispB,
+    const Sweep3D bodySweepB,
+    const b8 hasRotAny,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<CompoundShape> compoundShapes,
+    const Vector<ScaledShape> scaledShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
+    const Optional<SubShapeFilterCallback> subShapeFilter,
+    const Array<u32, 32u> broadPhaseLayerMasks,
+    const f32 maxDist,
+    const f32 maxFrac,
     mut LocalRayHit outCastHit
 ){
     b8 initialOverlap = false;
@@ -1171,7 +1171,7 @@ b8 TrySweepExtendedShapePair(
     return TrySweepExtendedShapePairDetailed(sA, effPosA, effRotA, sweptDispA, bodySweepA, sB, effPosB, effRotB, sweptDispB, bodySweepB, hasRotAny, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, maxDist, maxFrac, outCastHit, initialOverlap, hitManifold);
 }
 
-b8 IsPointWithinPlaneExtent(in PlaneShape planeB, in VectorSingle planePos, in VectorSingle planeRot, in VectorSingle worldPt){
+b8 IsPointWithinPlaneExtent(const PlaneShape planeB, const VectorSingle planePos, const VectorSingle planeRot, const VectorSingle worldPt){
     if(!planeB.isFiniteExtent())
         return true;
     const VectorSingle localPt = InverseTransformPointValues(planePos, planeRot, worldPt);
@@ -1183,12 +1183,12 @@ b8 IsPointWithinPlaneExtent(in PlaneShape planeB, in VectorSingle planePos, in V
 }
 
 TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in PlaneShape planeB,
-    in Sweep3D sweepB,
-    in f32 tMax,
-    in f32 hitThreshold
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const PlaneShape planeB,
+    const Sweep3D sweepB,
+    const f32 tMax,
+    const f32 hitThreshold
 ){
     TimeOfImpactOutput out;
     if(IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
@@ -1314,11 +1314,11 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
 }
 
 TimeOfImpactOutput ComputePlaneTimeOfImpactViews(
-    in ShapeProxyView proxyA,
-    in Sweep3D sweepA,
-    in PlaneShape planeB,
-    in Sweep3D sweepB,
-    in f32 tMax
+    const ShapeProxyView proxyA,
+    const Sweep3D sweepA,
+    const PlaneShape planeB,
+    const Sweep3D sweepB,
+    const f32 tMax
 ){
     return ComputePlaneTimeOfImpactViewsWithThreshold(proxyA, sweepA, planeB, sweepB, tMax, s_LinearSlop);
 }

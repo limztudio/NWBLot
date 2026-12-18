@@ -18,7 +18,7 @@ const f32 s_LightSpaceFitPaddingScale = 0.00001f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbLightSpaceCubeFaceDirection(in u32 face){
+VectorSingle NwbLightSpaceCubeFaceDirection(const u32 face){
     if(face == 0u)
         return VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     if(face == 1u)
@@ -33,11 +33,11 @@ VectorSingle NwbLightSpaceCubeFaceDirection(in u32 face){
 }
 
 b8 NwbLightSpaceBuildView(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in DeferredBindlessResourceSlots deferredResources,
-    in GpuBuffer<NwbBvhNode> sceneRootBuffer,
-    in GpuBuffer<u32> csgContext,
-    in NwbLightSpaceViewParams params,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const DeferredBindlessResourceSlots deferredResources,
+    const GpuBuffer<NwbBvhNode> sceneRootBuffer,
+    const GpuBuffer<u32> csgContext,
+    const NwbLightSpaceViewParams params,
     mut LightSpaceViewGpu view
 ){
     view.depthRange = f32x4(0.0f);
@@ -204,11 +204,11 @@ class LightSpaceViewPipeline{
     [numthreads(s_ShaderLightSpaceViewGroupSize)]
     public void compute(
         mut GpuBuffer<LightSpaceViewGpu> views,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<NwbBvhNode> sceneRoot,
-        in GpuBuffer<u32> csgContext,
-        in NwbLightSpaceViewParams params
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<NwbBvhNode> sceneRoot,
+        const GpuBuffer<u32> csgContext,
+        const NwbLightSpaceViewParams params
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         if(dispatchThreadID.x >= params.viewCount)

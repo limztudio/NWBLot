@@ -9,14 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(in Span<Body> bodies, in BodySim sim, in VectorSingle gravity, in f32 h, in u32 flags){
+NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(const Span<Body> bodies, const BodySim sim, const VectorSingle gravity, const f32 h, const u32 flags){
     NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareBodyVelocityStep(
         VectorSingle(sim.forceLinearDamping), VectorSingle(sim.torqueAngularDamping), sim.invMass(), sim.gravityScale, gravity,
         SymMat3PackM0(sim.invInertiaWorld), SymMat3PackM1(sim.invInertiaWorld), h, flags
     );
     if(step.hasGyro){
         if(sim.bodyId < bodies.size()){
-            in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
+            const SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
             step.inertiaLocal0 = f32x4(SymMat3PackM0(inertiaLocal));
             step.inertiaLocal1 = f32x2u(inertiaLocal.m12, inertiaLocal.m22);
         }
@@ -27,10 +27,10 @@ NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(in Span<Body> bodies, in Body
 }
 
 void ClampAngularVelocityForBody(
-    in BodySim sim,
-    in u32 stateFlags,
-    in f32 h,
-    in f32 defaultMaxAngSpeed,
+    const BodySim sim,
+    const u32 stateFlags,
+    const f32 h,
+    const f32 defaultMaxAngSpeed,
     mut VectorSingle w,
     mut u32 outFlags
 ){
@@ -41,12 +41,12 @@ void ClampAngularVelocityForBody(
 }
 
 void IntegrateBodyVelocitiesRange(
-    in Span<Body> bodies,
-    in VectorSingle gravity,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in f32 defaultMaxAngSpeed,
-    in usize idx,
+    const Span<Body> bodies,
+    const VectorSingle gravity,
+    const f32 h,
+    const f32 maxLinearVelocity,
+    const f32 defaultMaxAngSpeed,
+    const usize idx,
     mut Span<BodySim> sims,
     mut Span<BodyState> states
 ){
@@ -55,7 +55,7 @@ void IntegrateBodyVelocitiesRange(
     if((stateFlags & cast<u32>(BodyFlags::Dynamic)) == 0u)
         return;
 
-    in BodySim sim = sims[idx];
+    const BodySim sim = sims[idx];
     const f32 invMass = sim.invMass();
     if(invMass <= 0.0f)
         return;
@@ -78,7 +78,7 @@ void IntegrateBodyVelocitiesRange(
     state.setFlags(outFlags);
 }
 
-void IntegrateBodyStatePosition(in BodySim sim, in f32 h, in f32 defaultMaxAngSpeed, mut BodyState state){
+void IntegrateBodyStatePosition(const BodySim sim, const f32 h, const f32 defaultMaxAngSpeed, mut BodyState state){
     const u32 stateFlags = state.flags();
     const VectorSingle v = VectorSingle(state.linearVelocity);
     VectorSingle w = VectorSingle(state.angularVelocity);
@@ -98,11 +98,11 @@ void IntegrateBodyStatePosition(in BodySim sim, in f32 h, in f32 defaultMaxAngSp
 }
 
 void BuildMovingKinematicSubstepTable(
-    in Vector<BodySim> sims,
-    in Vector<BodyState> states,
-    in Span<u32> kinAwakeIndices,
-    in u32 subStepCount,
-    in f32 h,
+    const Vector<BodySim> sims,
+    const Vector<BodyState> states,
+    const Span<u32> kinAwakeIndices,
+    const u32 subStepCount,
+    const f32 h,
     mut Vector<u32> outAwakeToMovingKinSlot,
     mut Vector<u32> outMovingKinAwakeIndices,
     mut Vector<BodyState> outMovingKinStates
@@ -111,7 +111,7 @@ void BuildMovingKinematicSubstepTable(
     outMovingKinStates.clear();
     for(usize ki = 0u; ki < kinAwakeIndices.size(); ++ki){
         const u32 kinIdx = kinAwakeIndices[ki];
-        in BodyState st = states[kinIdx];
+        const BodyState st = states[kinIdx];
         if(LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f)
             outMovingKinAwakeIndices.push_back(kinIdx);
     }
@@ -130,7 +130,7 @@ void BuildMovingKinematicSubstepTable(
         const u32 kinIdx = outMovingKinAwakeIndices[mi];
         outAwakeToMovingKinSlot[kinIdx] = cast<u32>(mi);
         BodyState curState = states[kinIdx];
-        in BodySim sim = sims[kinIdx];
+        const BodySim sim = sims[kinIdx];
         const usize baseOff = mi * stride;
         outMovingKinStates[baseOff] = curState;
         for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
@@ -141,14 +141,14 @@ void BuildMovingKinematicSubstepTable(
 }
 
 void IntegrateFreeBodySubSteps(
-    in Span<Body> bodies,
-    in VectorSingle gravity,
-    in u32 subStepCount,
-    in f32 dt,
-    in f32 h,
-    in f32 defaultMaxAngSpeed,
-    in f32 maxLinearVelocity,
-    in usize idx,
+    const Span<Body> bodies,
+    const VectorSingle gravity,
+    const u32 subStepCount,
+    const f32 dt,
+    const f32 h,
+    const f32 defaultMaxAngSpeed,
+    const f32 maxLinearVelocity,
+    const usize idx,
     mut PhysicsWorld world,
     mut Span<BodySim> sims,
     mut Span<BodyState> states
@@ -181,9 +181,9 @@ void IntegrateFreeBodySubSteps(
 }
 
 void ApplyBodyPoseDelta(
-    in VectorSingle deltaP,
-    in VectorSingle deltaQ,
-    in b8 enableDoublePrecisionPositions,
+    const VectorSingle deltaP,
+    const VectorSingle deltaQ,
+    const b8 enableDoublePrecisionPositions,
     mut BodySim sim
 ){
     const VectorSingle prevRot(sim.transform.rotation);
@@ -220,11 +220,11 @@ void ApplyBodyPoseDelta(
 }
 
 void CommitBodyStepTransformAndSleep(
-    in f32 dt,
-    in VectorSingle v,
-    in VectorSingle w,
-    in u32 checkFlags,
-    in b8 enableDoublePrecisionPositions,
+    const f32 dt,
+    const VectorSingle v,
+    const VectorSingle w,
+    const u32 checkFlags,
+    const b8 enableDoublePrecisionPositions,
     mut Body body,
     mut BodySim sim,
     mut BodyState state
@@ -261,7 +261,7 @@ void CommitBodyStepTransformAndSleep(
         body.sleepTime = 0.0f;
 }
 
-void FinalizeAwakeBodyAt(mut PhysicsWorld world, in f32 dt, in usize idx){
+void FinalizeAwakeBodyAt(mut PhysicsWorld world, const f32 dt, const usize idx){
     mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[idx];
     mut BodyState state = world.m_solverSets[s_AwakeSetIndex].states[idx];
     mut Body body = world.m_bodies[sim.bodyId];

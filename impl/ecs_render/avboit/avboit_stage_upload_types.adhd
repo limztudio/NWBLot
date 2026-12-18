@@ -14,11 +14,11 @@
 
 class FrameGraphAvboitStageInputs{
     public mut DeferredFrameTargets targets;
-    public in DeferredGraphResourceImportResult resources;
-    public in CsgFrameState csgFrameState;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in CsgGraphResourceSnapshot csgResources;
-    public in NwbMeshViewBuffer meshViewState;
+    public const DeferredGraphResourceImportResult resources;
+    public const CsgFrameState csgFrameState;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const CsgGraphResourceSnapshot csgResources;
+    public const NwbMeshViewBuffer meshViewState;
 
     public GpuTaskId prefixTask;
     public b8 hasTransparentRenderers = false;
@@ -28,11 +28,11 @@ class FrameGraphAvboitStageInputs{
 
     public FrameGraphAvboitStageInputs(
         mut DeferredFrameTargets targets,
-        in DeferredGraphResourceImportResult resources,
-        in CsgFrameState csgFrameState,
-        in MeshFrameBindingSnapshot frameBindings,
-        in CsgGraphResourceSnapshot csgResources,
-        in NwbMeshViewBuffer meshViewState
+        const DeferredGraphResourceImportResult resources,
+        const CsgFrameState csgFrameState,
+        const MeshFrameBindingSnapshot frameBindings,
+        const CsgGraphResourceSnapshot csgResources,
+        const NwbMeshViewBuffer meshViewState
     ){
         this.targets = targets;
         this.resources = resources;
@@ -54,13 +54,13 @@ class FrameGraphAvboitPassUploadChain : NoCopy{
         this.m_csgSystem = csg;
     }
     public Expected<FrameGraphAvboitMaterialUploadResult> declare(
-        in FrameGraphAvboitStageInputs inputs,
-        in FramebufferHandle framebuffer,
-        in MaterialPipelinePass pass,
-        in AvboitGeometryPhase phase,
-        in GpuTaskId uploadTask,
-        in b8 intervalOutputsGraphOwned,
-        in b8 hasTransparentRenderers,
+        const FrameGraphAvboitStageInputs inputs,
+        const FramebufferHandle framebuffer,
+        const MaterialPipelinePass pass,
+        const AvboitGeometryPhase phase,
+        const GpuTaskId uploadTask,
+        const b8 intervalOutputsGraphOwned,
+        const b8 hasTransparentRenderers,
         mut AvboitRasterPassTaskPayload rasterPayload,
         mut AvboitComputeEmulationTaskPayload computeEmulationPayload,
         mut AvboitGeneratedGeometryReuse generatedGeometry,
@@ -69,7 +69,7 @@ class FrameGraphAvboitPassUploadChain : NoCopy{
 }
 
 class AvboitStageRecordDependencyPolicy{
-    public b8 canDeclareRasterRecordPhase(in b8 predecessorTaskValid, in b8 uploadTaskValid)const{
+    public b8 canDeclareRasterRecordPhase(const b8 predecessorTaskValid, const b8 uploadTaskValid)const{
         return predecessorTaskValid && uploadTaskValid;
     }
 }

@@ -33,7 +33,7 @@ class MinidumpBoundaryTests{
         return this.m_directory / s_ProcessDumpFileName;
     }
 
-    public String symbolicate(in u64 threadId){
+    public String symbolicate(const u64 threadId){
         CrashPackageSummary summary(this.m_storage);
         summary.platform = "windows";
         summary.threadId = threadId;
@@ -43,7 +43,7 @@ class MinidumpBoundaryTests{
         return String(StringView(report));
     }
 
-    public Expected<String> report(in Span<u8> bytes){
+    public Expected<String> report(const Span<u8> bytes){
         if(!WriteBinaryFile(this.dumpPath(), bytes))
             return MakeUnexpected(Failure());
         return this.symbolicate(1u);
@@ -57,7 +57,7 @@ class InvalidDumpModuleName{
 }
 
 
-void StoreDumpRecord<T>(in usize offset, in T record, mut Vector<u8> bytes){
+void StoreDumpRecord<T>(const usize offset, const T record, mut Vector<u8> bytes){
     const Span<u8> source = PodBytes(record);
     ASSERT_LE(offset, bytes.size());
     ASSERT_LE(source.size(), bytes.size() - offset);
@@ -65,7 +65,7 @@ void StoreDumpRecord<T>(in usize offset, in T record, mut Vector<u8> bytes){
         bytes[offset + index] = source[index];
 }
 
-Vector<u8> ExceptionDump(in u32 secondStream, in usize secondStreamBytes){
+Vector<u8> ExceptionDump(const u32 secondStream, const usize secondStreamBytes){
     const usize s_DirectoryCount = 2u;
     const usize s_ExceptionOffset = size_of<WinDumpHeader>() + s_DirectoryCount * size_of<WinDumpDirectory>();
     const usize s_ContextOffset = s_ExceptionOffset + size_of<WinDumpException>();
@@ -113,7 +113,7 @@ void VerifyMinidumpBoundaryTests_TruncatedHeadersAndOutOfFileStreamDirectoriesCa
     u32 notDecodedCount = 0u;
     Vector<u8> bytes;
     bytes.resize(size_of<WinDumpHeader>(), 0u);
-    for(in usize size : Array<usize, 3u>(1u, size_of<WinDumpHeader>() - 1u, size_of<WinDumpHeader>())){
+    for(const usize size : Array<usize, 3u>(1u, size_of<WinDumpHeader>() - 1u, size_of<WinDumpHeader>())){
         bytes.resize(size, 0u);
         const auto actual = self.report(Span<u8>(bytes));
         ASSERT_TRUE(actual.has_value());
@@ -125,7 +125,7 @@ void VerifyMinidumpBoundaryTests_TruncatedHeadersAndOutOfFileStreamDirectoriesCa
     header.Signature = s_DumpSignature;
     header.Version = s_DumpVersion;
     header.StreamDirectoryRva = size_of<WinDumpHeader>();
-    for(in u32 count : Array<u32, 2u>(1u, u32.max)){
+    for(const u32 count : Array<u32, 2u>(1u, u32.max)){
         header.NumberOfStreams = count;
         StoreDumpRecord(0u, header, bytes);
         const auto actual = self.report(Span<u8>(bytes));
@@ -173,7 +173,7 @@ void VerifyMinidumpBoundaryTests_ShortExceptionContextCannotBorrowSurroundingFil
 void VerifyMinidumpBoundaryTests_Memory64OffsetsAndLengthsCannotTruncateIntoASmallFile(mut MinidumpBoundaryTests self){
     u32 notDecodedReports = 0u;
     u32 invalidRangeReports = 0u;
-    for(in b8 oversizedOffset : Array<b8, 2u>(false, true)){
+    for(const b8 oversizedOffset : Array<b8, 2u>(false, true)){
         const usize s_StreamSize = offset_of<WinDumpMemoryList>(MemoryRanges) + size_of<WinDumpMemoryRange>();
         Vector<u8> bytes = ExceptionDump(s_Memory64ListStream, s_StreamSize);
         const usize streamOffset = bytes.size() - s_StreamSize;
@@ -219,7 +219,7 @@ void VerifyMinidumpBoundaryTests_InvalidModuleNameLengthsAndTerminatorsCannotBor
         InvalidDumpModuleName(size_of<u16>(), false, true),
         InvalidDumpModuleName(size_of<u16>(), false, false)
     );
-    for(in InvalidDumpModuleName invalid : invalidNames){
+    for(const InvalidDumpModuleName invalid : invalidNames){
         const usize s_StreamSize = offset_of<WinDumpModuleList>(Modules) + size_of<WinDumpModule>();
         Vector<u8> bytes = ExceptionDump(s_ModuleListStream, s_StreamSize);
         const usize streamOffset = bytes.size() - s_StreamSize;

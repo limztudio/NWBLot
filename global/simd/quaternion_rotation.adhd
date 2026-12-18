@@ -2,19 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble QuaternionDoubleRotationMatrix(in MatrixDouble a0);
+extern VectorDouble QuaternionDoubleRotationMatrix(const MatrixDouble a0);
 
-extern VectorDouble QuaternionDoubleRotationNormal(in VectorDouble a0, in auto a1);
+extern VectorDouble QuaternionDoubleRotationNormal(const VectorDouble a0, const auto a1);
 
 extern VectorSingle QuaternionIdentity();
 
-extern VectorSingle QuaternionRotationMatrix(in MatrixSingle a0);
+extern VectorSingle QuaternionRotationMatrix(const MatrixSingle a0);
 
-extern VectorSingle QuaternionRotationNormal(in VectorSingle a0, in auto a1);
+extern VectorSingle QuaternionRotationNormal(const VectorSingle a0, const auto a1);
 
-extern VectorSingle QuaternionRotationRollPitchYaw(in auto a0, in auto a1, in auto a2);
+extern VectorSingle QuaternionRotationRollPitchYaw(const auto a0, const auto a1, const auto a2);
 
-extern VectorSingle QuaternionRotationRollPitchYawFromVector(in VectorSingle a0);
+extern VectorSingle QuaternionRotationRollPitchYawFromVector(const VectorSingle a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

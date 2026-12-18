@@ -14,15 +14,15 @@ class Font{
     private Vector<u8> m_fontBytes;
     private u32 m_faceIndex = 0u;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
-    public void setFontBytes(in Vector<u8> bytes, in u32 faceIndex){
+    public void setFontBytes(const Vector<u8> bytes, const u32 faceIndex){
         this.m_fontBytes = bytes;
         this.m_faceIndex = faceIndex;
     }
 
-    public in Vector<u8> fontBytes()const{ return this.m_fontBytes; }
+    public const Vector<u8> fontBytes()const{ return this.m_fontBytes; }
 
     public u32 faceIndex()const{ return this.m_faceIndex; }
 }
@@ -32,10 +32,10 @@ class Font{
 
 
 class FontSourceValidator{
-    public b8 validate(in Span<u8> bytes, in u32 faceIndex)const;
+    public b8 validate(const Span<u8> bytes, const u32 faceIndex)const;
 }
 
-b8 ValidateFontSource(in Span<u8> bytes, in u32 faceIndex){
+b8 ValidateFontSource(const Span<u8> bytes, const u32 faceIndex){
     return FontSourceValidator().validate(bytes, faceIndex);
 }
 

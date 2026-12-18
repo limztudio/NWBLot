@@ -65,13 +65,13 @@ class ProgressFrame{
     public Rect labelBounds;
 }
 
-void ApplySkinPaletteToProgressStyle(in UiSkinPalette palette, mut ProgressStyle style){
+void ApplySkinPaletteToProgressStyle(const UiSkinPalette palette, mut ProgressStyle style){
     style.trackTint = ResolveUiSkinColor(palette, UiSkinColorRole::ProgressTrackTint);
     style.fillTint = ResolveUiSkinColor(palette, UiSkinColorRole::ProgressFillTint);
     style.text = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
 }
 
-b8 IsValidProgressMetrics(in ProgressMetrics metrics){
+b8 IsValidProgressMetrics(const ProgressMetrics metrics){
     if(
         !IsValidUiPadding(metrics.padding)
         || !IsValidUiExtent(metrics.fillMinimum)
@@ -94,7 +94,7 @@ b8 IsValidProgressMetrics(in ProgressMetrics metrics){
         && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
 }
 
-Expected<ProgressMetrics> MeasureProgress(in ProgressOptions options, in ProgressStyle style, in UiSkinRegion track, in UiSkinRegion fill, in f32 density){
+Expected<ProgressMetrics> MeasureProgress(const ProgressOptions options, const ProgressStyle style, const UiSkinRegion track, const UiSkinRegion fill, const f32 density){
     if(
         !IsValidLayoutSize(options.width)
         || !IsFinite(VectorDouble(cast<f64>(options.height), options.indeterminatePhase, 0.0, 0.0))
@@ -133,7 +133,7 @@ Expected<ProgressMetrics> MeasureProgress(in ProgressOptions options, in Progres
     return candidate;
 }
 
-Expected<ProgressPlacement> PlaceProgress(in Rect bounds, in Rect clip, in ProgressMetrics metrics, in f64 fraction, in b8 indeterminate, in f64 indeterminatePhase){
+Expected<ProgressPlacement> PlaceProgress(const Rect bounds, const Rect clip, const ProgressMetrics metrics, const f64 fraction, const b8 indeterminate, const f64 indeterminatePhase){
     if(!IsBoundedUiRect(bounds) || !IsBoundedUiRect(clip) || !IsValidProgressMetrics(metrics) || !IsFinite(VectorDouble(fraction, indeterminatePhase, 0.0, 0.0)))
         return MakeUnexpected(Failure());
     ProgressPlacement candidate;

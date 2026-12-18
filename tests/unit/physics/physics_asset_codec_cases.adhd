@@ -92,8 +92,8 @@ void VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull(){
         }
 
         ASSERT_TRUE(tw.world.tick(dt).has_value());
-        in ColliderComponent colAAfter = tw.world.getComponent<ColliderComponent>(entA.id());
-        in ColliderComponent colBAfter = tw.world.getComponent<ColliderComponent>(entB.id());
+        const ColliderComponent colAAfter = tw.world.getComponent<ColliderComponent>(entA.id());
+        const ColliderComponent colBAfter = tw.world.getComponent<ColliderComponent>(entB.id());
         ASSERT_TRUE(colAAfter.runtimeShapeId.valid());
         ASSERT_TRUE(colBAfter.runtimeShapeId.valid());
         ASSERT_EQ(colAAfter.runtimeExtraShapeIds.size(), cast<usize>(1u));
@@ -878,7 +878,7 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
         frHullAsset.component.initialized = true;
         Entity frApplyEnt = tw.world.createEntity();
         frHullAsset.applyToEntity(frApplyEnt);
-        in FractureComponent appliedFr = frApplyEnt.getComponent<FractureComponent>();
+        const FractureComponent appliedFr = frApplyEnt.getComponent<FractureComponent>();
         EXPECT_TRUE(appliedFr.chunkVisualMeshes.empty());
         EXPECT_TRUE(appliedFr.detachedChunkEntities.empty());
         EXPECT_TRUE(appliedFr.cluster.chunks.empty());

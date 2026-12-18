@@ -18,15 +18,15 @@ type PositionNormalMap = HashMap<PositionKey, PositionNormalRecord>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldTransformBakedDirection(in b8 bakeTransforms, in b8 wantsSkinning, in b8 skinnedIsLocal){
+b8 ShouldTransformBakedDirection(const b8 bakeTransforms, const b8 wantsSkinning, const b8 skinnedIsLocal){
     return bakeTransforms && (wantsSkinning || skinnedIsLocal);
 }
 
-b8 ShouldImportMeshTangents(in NormalMode normalMode, in b8 hasVertexTangent){
+b8 ShouldImportMeshTangents(const NormalMode normalMode, const b8 hasVertexTangent){
     return normalMode == NormalMode::Imported && hasVertexTangent;
 }
 
-b8 VisitTriangulatedMeshTriangles<Visitor>(in UfbxMesh mesh, in b8 flipWinding, mut forward Visitor visitTriangle, mut Vector<u32> inOutTriangleIndices){
+b8 VisitTriangulatedMeshTriangles<Visitor>(const UfbxMesh mesh, const b8 flipWinding, mut forward Visitor visitTriangle, mut Vector<u32> inOutTriangleIndices){
     if(!EnsureTriangleIndexScratchCapacityCount(mesh.maxFaceTriangles(), inOutTriangleIndices))
         return false;
     for(usize faceIndex = 0u; faceIndex < mesh.faceCount(); ++faceIndex){
@@ -46,7 +46,7 @@ b8 VisitTriangulatedMeshTriangles<Visitor>(in UfbxMesh mesh, in b8 flipWinding, 
             }
 
 #if defined(NWB_DEBUG)
-            for(in u32 cornerIndex : cornerIndices)
+            for(const u32 cornerIndex : cornerIndices)
                 assert(cornerIndex < mesh.cornerCount());
 #endif
 
@@ -57,7 +57,7 @@ b8 VisitTriangulatedMeshTriangles<Visitor>(in UfbxMesh mesh, in b8 flipWinding, 
     return true;
 }
 
-VectorSingle LoadCornerOutputPositionVector(in UfbxMesh mesh, in UfbxNode node, in ImportOptions options, in b8 wantsSkinning, in u32 cornerIndex){
+VectorSingle LoadCornerOutputPositionVector(const UfbxMesh mesh, const UfbxNode node, const ImportOptions options, const b8 wantsSkinning, const u32 cornerIndex){
     UfbxVec3 position = UfbxVec3();
     if(options.bakeTransforms){
         if(wantsSkinning)
@@ -73,7 +73,7 @@ VectorSingle LoadCornerOutputPositionVector(in UfbxMesh mesh, in UfbxNode node, 
     return LoadUfbxVector(position) * VectorSingle(cast<f32>(options.scale));
 }
 
-b8 LoadCornerOutputNormalVector(in UfbxMesh mesh, in UfbxMatrix normalToWorld, in ImportOptions options, in b8 wantsSkinning, in u32 cornerIndex, mut VectorSingle outNormal){
+b8 LoadCornerOutputNormalVector(const UfbxMesh mesh, const UfbxMatrix normalToWorld, const ImportOptions options, const b8 wantsSkinning, const u32 cornerIndex, mut VectorSingle outNormal){
     UfbxVec3 normal = UfbxVec3();
     if(options.bakeTransforms){
         if(wantsSkinning)
@@ -89,7 +89,7 @@ b8 LoadCornerOutputNormalVector(in UfbxMesh mesh, in UfbxMatrix normalToWorld, i
     return Vector3TryNormalize(LoadUfbxVector(normal), outNormal);
 }
 
-b8 LoadCornerOutputTangentVector(in UfbxMesh mesh, in UfbxMatrix geometryToWorld, in ImportOptions options, in b8 wantsSkinning, in u32 cornerIndex, in VectorSingle normal, mut VectorSingle outTangent){
+b8 LoadCornerOutputTangentVector(const UfbxMesh mesh, const UfbxMatrix geometryToWorld, const ImportOptions options, const b8 wantsSkinning, const u32 cornerIndex, const VectorSingle normal, mut VectorSingle outTangent){
     if(!mesh.hasTangent())
         return false;
 
@@ -115,12 +115,12 @@ b8 LoadCornerOutputTangentVector(in UfbxMesh mesh, in UfbxMatrix geometryToWorld
     return true;
 }
 
-Expected<PositionNormalMap> BuildSmoothPositionNormals(in UfbxMesh mesh, in UfbxNode node, in ImportOptions options, in b8 wantsSkinning, mut Vector<u32> inOutTriangleIndices){
+Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, const UfbxNode node, const ImportOptions options, const b8 wantsSkinning, mut Vector<u32> inOutTriangleIndices){
     HashMap<PositionKey, PositionNormalRecord> outNormals;
     outNormals.reserve(mesh.vertexCount());
 
-    in ImportOptions importOptions = options;
-    if(!VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[in mesh, in node, in importOptions, in wantsSkinning, mut outNormals](in TriangleCornerIndices cornerIndices) -> b8{
+    const borrow ImportOptions importOptions = options;
+    if(!VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const importOptions, const wantsSkinning, mut outNormals](const TriangleCornerIndices cornerIndices) -> b8{
         const VectorSingle p0 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[0u]);
         const VectorSingle p1 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[1u]);
         const VectorSingle p2 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[2u]);
@@ -131,7 +131,7 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(in UfbxMesh mesh, in Ufbx
         const PositionKey key1 = MakePositionKey(p1);
         const PositionKey key2 = MakePositionKey(p2);
         const Array<PositionKey, s_MeshletTriangleIndexCount> keys(key0, key1, key2);
-        for(in PositionKey key : keys){
+        for(const PositionKey key : keys){
             PositionNormalRecord record;
             if(outNormals.contains(key))
                 record.value = f64x4u(VectorDouble(outNormals[key].value) + face);
@@ -153,7 +153,7 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(in UfbxMesh mesh, in Ufbx
     return outNormals;
 }
 
-b8 AppendInstanceMesh(in MeshInstance instance, in ImportOptions options, in b8 wantsSkinning, in NormalMode normalMode, in Vec4 defaultColor, mut Vector<u32> inOutTriangleIndices, mut SourceMeshBuildContext inOutMesh, mut FbxSkinExportContext inOutSkinContext, mut b8 inOutSawVertexColors, mut b8 inOutSawVertexUvs, mut b8 inOutUsedDefaultUvs){
+b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, const b8 wantsSkinning, const NormalMode normalMode, const Vec4 defaultColor, mut Vector<u32> inOutTriangleIndices, mut SourceMeshBuildContext inOutMesh, mut FbxSkinExportContext inOutSkinContext, mut b8 inOutSawVertexColors, mut b8 inOutSawVertexUvs, mut b8 inOutUsedDefaultUvs){
     const UfbxMesh mesh = instance.mesh;
     const UfbxNode node = instance.node;
     if(!mesh.valid() || !node.valid()){
@@ -191,10 +191,10 @@ b8 AppendInstanceMesh(in MeshInstance instance, in ImportOptions options, in b8 
         smoothNormals.swap(normals.value());
     }
 
-    in ImportOptions importOptions = options;
+    const borrow ImportOptions importOptions = options;
     const Span<u16> clusterIndices = Span<u16>(clusterJoints);
-    in PositionNormalMap positionNormals = smoothNormals;
-    return VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[in mesh, in node, in normalToWorld, in importOptions, in wantsSkinning, in normalMode, in defaultColor, in importUvs, in importColors, in importTangents, in skin, in clusterIndices, in positionNormals, mut inOutMesh, mut inOutSawVertexColors, mut inOutSawVertexUvs, mut inOutUsedDefaultUvs](in TriangleCornerIndices cornerIndices) -> b8{
+    const borrow PositionNormalMap positionNormals = smoothNormals;
+    return VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const normalToWorld, const importOptions, const wantsSkinning, const normalMode, const defaultColor, const importUvs, const importColors, const importTangents, const skin, const clusterIndices, const positionNormals, mut inOutMesh, mut inOutSawVertexColors, mut inOutSawVertexUvs, mut inOutUsedDefaultUvs](const TriangleCornerIndices cornerIndices) -> b8{
         Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners;
         VectorSingle p0(0.0f, 0.0f, 0.0f, 0.0f);
         VectorSingle p1(0.0f, 0.0f, 0.0f, 0.0f);
@@ -289,7 +289,7 @@ b8 AppendInstanceMesh(in MeshInstance instance, in ImportOptions options, in b8 
         }
 
         for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex){
-            in SourceTriangleCorner corner = triangleCorners[triangleCornerIndex];
+            const SourceTriangleCorner corner = triangleCorners[triangleCornerIndex];
             const auto vertexRefIndex = InternSourceCorner(corner, wantsSkinning, inOutMesh);
             if(!vertexRefIndex.has_value())
                 return false;
@@ -299,9 +299,9 @@ b8 AppendInstanceMesh(in MeshInstance instance, in ImportOptions options, in b8 
     }, inOutTriangleIndices);
 }
 
-Expected<usize> EstimateSelectedTriangleCorners(in Span<MeshInstance> instances, in Span<usize> selection){
+Expected<usize> EstimateSelectedTriangleCorners(const Span<MeshInstance> instances, const Span<usize> selection){
     usize outTriangleCorners = 0u;
-    for(in usize instanceIndex : selection){
+    for(const usize instanceIndex : selection){
         if(instanceIndex >= instances.size()){
             error("Failed to build mesh: selected mesh index is out of range");
             return MakeUnexpected(Failure());
@@ -318,7 +318,7 @@ Expected<usize> EstimateSelectedTriangleCorners(in Span<MeshInstance> instances,
     return outTriangleCorners;
 }
 
-Expected<MeshBuildResult> BuildMesh(in Span<MeshInstance> instances, in Span<usize> selection, in ImportOptions options, in b8 wantsSkinning, in Vec4 defaultColor){
+Expected<MeshBuildResult> BuildMesh(const Span<MeshInstance> instances, const Span<usize> selection, const ImportOptions options, const b8 wantsSkinning, const Vec4 defaultColor){
 
     MeshBuildResult result;
     const auto estimatedTriangleCorners = EstimateSelectedTriangleCorners(instances, selection);
@@ -338,7 +338,7 @@ Expected<MeshBuildResult> BuildMesh(in Span<MeshInstance> instances, in Span<usi
     ReserveSourceMeshBuildContext(estimatedTriangleCorners.value(), wantsSkinning, meshContext);
 
     usize maxFaceTriangles = 0u;
-    for(in usize instanceIndex : selection)
+    for(const usize instanceIndex : selection)
         maxFaceTriangles = Max(maxFaceTriangles, cast<usize>(instances[instanceIndex].mesh.maxFaceTriangles()));
     const auto triangleIndexCapacity = TryComputeTriangleIndexScratchCapacity(maxFaceTriangles);
     if(!triangleIndexCapacity.has_value())
@@ -348,7 +348,7 @@ Expected<MeshBuildResult> BuildMesh(in Span<MeshInstance> instances, in Span<usi
     FbxSkinExportContext skinContext;
     usize jointCapacity = 0u;
     if(wantsSkinning){
-        for(in usize instanceIndex : selection){
+        for(const usize instanceIndex : selection){
             assert(instanceIndex < instances.size());
             const UfbxMesh mesh = instances[instanceIndex].mesh;
             if(mesh.valid() && mesh.skinCount() == 1u && mesh.skin(0u).valid()){
@@ -358,7 +358,7 @@ Expected<MeshBuildResult> BuildMesh(in Span<MeshInstance> instances, in Span<usi
         }
     }
     skinContext.jointLookup.reserve(jointCapacity);
-    for(in usize instanceIndex : selection){
+    for(const usize instanceIndex : selection){
         assert(instanceIndex < instances.size());
         if(!AppendInstanceMesh(instances[instanceIndex], options, wantsSkinning, normalMode.value(), defaultColor, triangleIndices, meshContext, skinContext, result.sawVertexColors, result.sawVertexUvs, usedDefaultUvs))
             return MakeUnexpected(Failure());

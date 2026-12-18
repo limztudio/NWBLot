@@ -82,7 +82,7 @@ class RendererAvboitSystem : NoCopy{
         return this.m_kernelPipelineCache;
     }
 
-    public b8 shouldClearTargets(in b8 hasTransparentRenderers)const{
+    public b8 shouldClearTargets(const b8 hasTransparentRenderers)const{
         return hasTransparentRenderers || this.m_avboitState.m_targetsNeedClear;
     }
 
@@ -94,11 +94,11 @@ class RendererAvboitSystem : NoCopy{
         return this.m_avboitState.m_extinctionBuffersNeedClear;
     }
 
-    public void restoreTargetClearState(in b8 targetsNeedClear){
+    public void restoreTargetClearState(const b8 targetsNeedClear){
         this.m_avboitState.m_targetsNeedClear = targetsNeedClear;
     }
 
-    public void restoreTargetClearState(in b8 targetsNeedClear, in b8 extinctionBuffersNeedClear){
+    public void restoreTargetClearState(const b8 targetsNeedClear, const b8 extinctionBuffersNeedClear){
         this.m_avboitState.m_targetsNeedClear = targetsNeedClear;
         this.m_avboitState.m_extinctionBuffersNeedClear = extinctionBuffersNeedClear;
     }
@@ -107,7 +107,7 @@ class RendererAvboitSystem : NoCopy{
         this.m_avboitState.m_extinctionBuffersNeedClear = true;
     }
 
-    public void markFrameTargetUsage(in b8 hasTransparentRenderers){
+    public void markFrameTargetUsage(const b8 hasTransparentRenderers){
         this.m_avboitState.m_targetsNeedClear = hasTransparentRenderers;
         this.m_avboitState.m_extinctionBuffersNeedClear = false;
     }
@@ -126,12 +126,12 @@ class RendererAvboitSystem : NoCopy{
         return this.m_taskGraphStage;
     }
 
-    public RendererAvboitTaskGraphValidation validateTaskGraphStage(in GpuCompiledGraphReadView compiledGraph, in b8 clearTargets, in b8 hasTransparentRenderers)const;
+    public RendererAvboitTaskGraphValidation validateTaskGraphStage(const GpuCompiledGraphReadView compiledGraph, const b8 clearTargets, const b8 hasTransparentRenderers)const;
     public b8 appendTaskGraphTimingTickets(
-        in RendererAvboitTaskGraphValidation validation,
-        in usize currentBindingCount,
-        in usize maxBindingCount,
-        in Func<64u, b8(in GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket,
+        const RendererAvboitTaskGraphValidation validation,
+        const usize currentBindingCount,
+        const usize maxBindingCount,
+        const Func<64u, b8(const GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket,
         mut RendererAvboitTaskGraphTimingTickets timingTickets
     )const;
 
@@ -141,15 +141,15 @@ class RendererAvboitSystem : NoCopy{
     public b8 createAvboitFrameTargets(mut DeferredFrameTargets createdTargets);
     public b8 registerAvboitFrameTargetDescriptors(mut DeferredFrameTargets createdTargets, mut AvboitFrameTargets avboitTargets);
     public mut RhiSampler linearSampler();
-    public b8 prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets);
-    public b8 prepareAvboitPassResources(in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState, mut DeferredFrameTargets targets);
+    public b8 prepareAvboitPassResources(const CsgFrameState csgFrameState, mut DeferredFrameTargets targets);
+    public b8 prepareAvboitPassResources(const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState, mut DeferredFrameTargets targets);
     public void renderAvboitTransparentCsgIntervals(
-        in MaterialPassDrawItemsView receiverSurfaceDrawItems,
-        in CsgFrameGpuDataView csgFrameData,
-        in CsgGraphResourceSnapshot csgResources,
-        in MeshFrameBindingSnapshot frameBindings,
-        in usize instanceCount,
-        in usize materialTypedByteCount,
+        const MaterialPassDrawItemsView receiverSurfaceDrawItems,
+        const CsgFrameGpuDataView csgFrameData,
+        const CsgGraphResourceSnapshot csgResources,
+        const MeshFrameBindingSnapshot frameBindings,
+        const usize instanceCount,
+        const usize materialTypedByteCount,
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         mut Optional<GpuTimingMeasure> intervalTiming
@@ -157,14 +157,14 @@ class RendererAvboitSystem : NoCopy{
     public void renderPreparedGraphPass(
         mut CommandList commands,
         mut DeferredFrameTargets targets,
-        in MaterialPipelinePass pass,
-        in TransparentMaterialPassGraphSnapshot snapshot,
-        in CsgGraphResourceSnapshot csg,
-        in MeshFrameBindingSnapshot bindings,
-        in b8 outputOwned,
-        in b8 csgOutputOwned,
-        in b8 reused,
-        in Optional<mut Optional<GpuTimingMeasure>> timing
+        const MaterialPipelinePass pass,
+        const TransparentMaterialPassGraphSnapshot snapshot,
+        const CsgGraphResourceSnapshot csg,
+        const MeshFrameBindingSnapshot bindings,
+        const b8 outputOwned,
+        const b8 csgOutputOwned,
+        const b8 reused,
+        const Optional<mut Optional<GpuTimingMeasure>> timing
     ){
         if(pass == MaterialPipelinePass::AvboitOccupancy){
             assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(AvboitDepthWarpPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
@@ -178,22 +178,22 @@ class RendererAvboitSystem : NoCopy{
         this.renderAvboitMaterialPass(framebuffer, pass, draws, csgFrame, csg, bindings,
             snapshot.instanceCount, snapshot.materialTypedByteCount, outputOwned, csgOutputOwned, reused, timing, commands, targets.avboit);
     }
-    public void dispatchAvboitDepthWarp(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
-    public void dispatchAvboitIntegration(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
+    public void dispatchAvboitDepthWarp(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
+    public void dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
 
     private void renderAvboitMaterialPass(
-        in FramebufferHandle framebuffer,
-        in MaterialPipelinePass pass,
-        in MaterialPassDrawItemPartitionsView preparedDrawItems,
-        in CsgFrameGpuDataView preparedCsgFrameData,
-        in CsgGraphResourceSnapshot preparedCsgResources,
-        in MeshFrameBindingSnapshot preparedFrameBindings,
-        in usize preparedInstanceCount,
-        in usize preparedMaterialTypedByteCount,
-        in b8 computeEmulationOutputStatesGraphOwned,
-        in b8 csgComputeEmulationOutputStatesGraphOwned,
-        in b8 generatedGeometryReused,
-        in Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
+        const FramebufferHandle framebuffer,
+        const MaterialPipelinePass pass,
+        const MaterialPassDrawItemPartitionsView preparedDrawItems,
+        const CsgFrameGpuDataView preparedCsgFrameData,
+        const CsgGraphResourceSnapshot preparedCsgResources,
+        const MeshFrameBindingSnapshot preparedFrameBindings,
+        const usize preparedInstanceCount,
+        const usize preparedMaterialTypedByteCount,
+        const b8 computeEmulationOutputStatesGraphOwned,
+        const b8 csgComputeEmulationOutputStatesGraphOwned,
+        const b8 generatedGeometryReused,
+        const Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
         mut CommandList commandList,
         mut AvboitFrameTargets avboitTargets
     );

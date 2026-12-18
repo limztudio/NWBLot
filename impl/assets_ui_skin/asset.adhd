@@ -29,11 +29,11 @@ class UiSkin{
     private UiSkinPalette m_palette = UiSkinPalette();
     private UiSkinTypography m_typography = UiSkinTypography();
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
-    public b8 validateTexture(in Texture texture)const;
+    public b8 validateTexture(const Texture texture)const;
 
-    public void setAtlas(in AssetRef<Texture> texture, in u32 width, in u32 height, in f32 referenceDensity, in RegionVector regions){
+    public void setAtlas(const AssetRef<Texture> texture, const u32 width, const u32 height, const f32 referenceDensity, const RegionVector regions){
         this.m_regions = regions;
         ResetUiSkinAtlasFields(
             texture,
@@ -52,30 +52,30 @@ class UiSkin{
         this.m_regionVersion = AllocateServiceIdentity();
         this.m_styleVersion = AllocateServiceIdentity();
     }
-    public void setPalette(in UiSkinPalette palette){
+    public void setPalette(const UiSkinPalette palette){
         this.m_palette = palette;
         this.m_styleVersion = AllocateServiceIdentity();
     }
-    public void setTypography(in UiSkinTypography typography){
+    public void setTypography(const UiSkinTypography typography){
         this.m_typography = typography;
         this.m_styleVersion = AllocateServiceIdentity();
     }
 
-    public in AssetRef<Texture> texture()const{ return this.m_texture; }
+    public const AssetRef<Texture> texture()const{ return this.m_texture; }
     public u64 regionVersion()const{ return this.m_regionVersion; }
     public u64 styleVersion()const{ return this.m_styleVersion; }
     public u32 atlasWidth()const{ return this.m_atlasWidth; }
     public u32 atlasHeight()const{ return this.m_atlasHeight; }
     public f32 referenceDensity()const{ return this.m_referenceDensity; }
-    public in RegionVector regions()const{ return this.m_regions; }
+    public const RegionVector regions()const{ return this.m_regions; }
     public Span<u32> regionIndex()const{ return Span<u32>(this.m_regionIndex); }
-    public in UiSkinPalette palette()const{ return this.m_palette; }
-    public in UiSkinTypography typography()const{ return this.m_typography; }
-    public Expected<usize> findRegionIndex(in Name name)const{
+    public const UiSkinPalette palette()const{ return this.m_palette; }
+    public const UiSkinTypography typography()const{ return this.m_typography; }
+    public Expected<usize> findRegionIndex(const Name name)const{
         return TryFindUiSkinRegionIndex(Span<UiSkinRegion>(this.m_regions), Span<u32>(this.m_regionIndex), name);
     }
-    public b8 hasRegion(in Name name)const{ return this.findRegionIndex(name).has_value(); }
-    public Expected<UiSkinRegion> tryFindRegion(in Name name)const{
+    public b8 hasRegion(const Name name)const{ return this.findRegionIndex(name).has_value(); }
+    public Expected<UiSkinRegion> tryFindRegion(const Name name)const{
         const Expected<usize> regionPosition = this.findRegionIndex(name);
         if(!regionPosition.has_value())
             return MakeUnexpected(regionPosition.error());
@@ -84,7 +84,7 @@ class UiSkin{
 
 }
 
-b8 ValidateUiSkinToolkitContract(in UiSkin skin){
+b8 ValidateUiSkinToolkitContract(const UiSkin skin){
     if(!skin.validatePayload())
         return false;
     return ValidateUiSkinToolkitRegions(Span<UiSkinRegion>(skin.regions()), skin.regionIndex());

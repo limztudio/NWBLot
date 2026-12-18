@@ -363,7 +363,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
         hasUserDestructor |= m->isDestructor;
         if(m->isConstructor){
             hasUserConstructor = true;
-            if(m->params.size() == 1u && m->params[0].type && m->params[0].mode == ParamPassingMode::In && m_symbols.resolveBaseTypeName(m->params[0].type->name) == decl.name)
+            if(m->params.size() == 1u && m->params[0].type && m->params[0].mode == ParamPassingMode::Const && m_symbols.resolveBaseTypeName(m->params[0].type->name) == decl.name)
                 hasUserArenaCopyCtor = true;
         }
         if(m->isOperator && OperatorSemantics::MapOperatorSymbolToTokenType(m->name) == TokenType::Equal)

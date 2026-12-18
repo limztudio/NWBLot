@@ -9,10 +9,10 @@
 
 
 void AppendRouterPointerGesture(
-    in HitTarget target,
-    in u64 layoutGeneration,
-    in InputSource activePointerSource,
-    in Point interactionPosition,
+    const HitTarget target,
+    const u64 layoutGeneration,
+    const InputSource activePointerSource,
+    const Point interactionPosition,
     mut Vector<PointerGestureRecord> pointerGestures,
     mut u64 outActiveGestureSequence,
     mut u64 inoutNextActionSequence,
@@ -48,8 +48,8 @@ void AppendRouterPointerGesture(
 }
 
 b8 TryUpdateRouterPointerGesture(
-    in Point position,
-    in b8 completed,
+    const Point position,
+    const b8 completed,
     mut Vector<PointerGestureRecord> pointerGestures,
     mut u64 inOutActiveGestureSequence,
     mut u64 inOutNextActionSequence
@@ -80,10 +80,10 @@ b8 TryUpdateRouterPointerGesture(
 }
 
 void AppendRouterActivation(
-    in HitTarget target,
-    in u64 layoutGeneration,
-    in InputActionSource origin,
-    in InputSource inputSource,
+    const HitTarget target,
+    const u64 layoutGeneration,
+    const InputActionSource origin,
+    const InputSource inputSource,
     mut Vector<InputAction> actions,
     mut u64 inOutNextActionSequence,
     mut InputRoutingResult inOutResult
@@ -106,11 +106,11 @@ void AppendRouterActivation(
 }
 
 void AppendRouterContextMenu(
-    in HitTarget target,
-    in u64 layoutGeneration,
-    in Point position,
-    in InputActionSource origin,
-    in InputSource inputSource,
+    const HitTarget target,
+    const u64 layoutGeneration,
+    const Point position,
+    const InputActionSource origin,
+    const InputSource inputSource,
     mut Vector<ContextMenuAction> contextMenuActions,
     mut u64 inOutNextActionSequence,
     mut InputRoutingResult inOutResult
@@ -134,7 +134,7 @@ void AppendRouterContextMenu(
 }
 
 void AssignRouterFocus(
-    in HitTarget target,
+    const HitTarget target,
     mut Vector<CommandSource> commandSources,
     mut WidgetId inOutFocus,
     mut u64 inOutFocusDeclaration,
@@ -148,11 +148,11 @@ void AssignRouterFocus(
 }
 
 b8 IsCurrentRouterContextMenuOwner(
-    in Span<HitTarget> targets,
-    in Span<TargetLookup> lookup,
-    in Span<PopupRecord> popups,
-    in b8 windowFocused,
-    in TargetOwner owner
+    const Span<HitTarget> targets,
+    const Span<TargetLookup> lookup,
+    const Span<PopupRecord> popups,
+    const b8 windowFocused,
+    const TargetOwner owner
 ){
     if(!windowFocused || owner.declarationGeneration == 0u)
         return false;
@@ -169,23 +169,23 @@ b8 IsCurrentRouterContextMenuOwner(
 }
 
 b8 AcceptsRouterPointerSource(
-    in InputSource activePointerSource,
-    in PointerSourceTable pointerSources,
-    in InputSource source
+    const InputSource activePointerSource,
+    const PointerSourceTable pointerSources,
+    const InputSource source
 ){
     if(!source.valid() || (activePointerSource.valid() && activePointerSource != source))
         return false;
     return !pointerSources.hasInertSource(source);
 }
 
-b8 WantsRouterPointer(in PointerSourceTable pointerSources, in b8 hasPopup, in WidgetId hover){
+b8 WantsRouterPointer(const PointerSourceTable pointerSources, const b8 hasPopup, const WidgetId hover){
     if(!pointerSources.empty())
         return pointerSources.hasAnyConsumed();
     return hasPopup || hover.valid();
 }
 
 Expected<InputEvent> TryResolveRouterPointerEvent(
-    in InputEvent event,
+    const InputEvent event,
     mut PointerBindingTable pointerBindings
 ){
     if(!IsPointerInputEventType(event.type))

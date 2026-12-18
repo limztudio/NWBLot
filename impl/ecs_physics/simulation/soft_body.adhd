@@ -10,15 +10,15 @@
 
 
 SoftBody CreateClothGrid(
-    in VectorSingle origin,
-    in VectorSingle rightDir,
-    in VectorSingle forwardDir,
-    in u32 cols,
-    in u32 rows,
-    in f32 spacing,
-    in f32 particleMass,
-    in f32 structuralCompliance,
-    in f32 bendCompliance
+    const VectorSingle origin,
+    const VectorSingle rightDir,
+    const VectorSingle forwardDir,
+    const u32 cols,
+    const u32 rows,
+    const f32 spacing,
+    const f32 particleMass,
+    const f32 structuralCompliance,
+    const f32 bendCompliance
 ){
     SoftBody sb;
     const u32 c = Max(2u, cols);
@@ -102,11 +102,11 @@ SoftBody CreateClothGrid(
 }
 
 SoftBody CreateTetrahedralBox(
-    in VectorSingle center,
-    in VectorSingle halfExtents,
-    in f32 totalMass,
-    in f32 edgeCompliance,
-    in f32 volumeCompliance
+    const VectorSingle center,
+    const VectorSingle halfExtents,
+    const f32 totalMass,
+    const f32 edgeCompliance,
+    const f32 volumeCompliance
 ){
     SoftBody sb;
     const f32 perMass = Max(1.0e-3f, totalMass) / 8.0f;
@@ -210,7 +210,7 @@ SoftBody CreateTetrahedralBox(
     return sb;
 }
 
-void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, in f32 compliance){
+void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, const f32 compliance){
     sb.dihedralBendingConstraints.clear();
     const usize triCount = sb.surfaceTriangles.size();
     const usize pCount = sb.particles.size();
@@ -221,7 +221,7 @@ void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, in f32 compli
     HashMap<u64, u32> edgeFirstIdx0;
     HashMap<u64, u32> edgeFirstIdx1;
     for(usize ti = 0u; ti < triCount; ++ti){
-        in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
             continue;
         Array<u32, 3u> e0;
@@ -269,10 +269,10 @@ void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, in f32 compli
 void CollideSoftBodiesWithAabbs(
     mut SoftBody a,
     mut SoftBody b,
-    in Aabb3D boxA,
-    in Aabb3D boxB,
-    in f32 friction,
-    in f32 stiffness
+    const Aabb3D boxA,
+    const Aabb3D boxB,
+    const f32 friction,
+    const f32 stiffness
 ){
     const usize pCountA = a.particles.size();
     const usize pCountB = b.particles.size();
@@ -319,7 +319,7 @@ void CollideSoftBodiesWithAabbs(
     }
 }
 
-void CollideSoftBodies(mut SoftBody a, mut SoftBody b, in f32 friction, in f32 stiffness){
+void CollideSoftBodies(mut SoftBody a, mut SoftBody b, const f32 friction, const f32 stiffness){
     if(a.particles.empty() || b.particles.empty())
         return;
     a.invalidateSelfBvhCache();
@@ -346,10 +346,10 @@ class SoftBodyMeshCreateParams{
 }
 
 void AppendSoftBodyTriangleEdgeConstraint(
-    in Span<SoftBodyParticle> particles,
-    in u32 a,
-    in u32 b,
-    in f32 compliance,
+    const Span<SoftBodyParticle> particles,
+    const u32 a,
+    const u32 b,
+    const f32 compliance,
     mut HashMap<u64, u8> seenEdges,
     mut Vector<SoftBodyDistanceConstraint> outDist
 ){
@@ -368,7 +368,7 @@ void AppendSoftBodyTriangleEdgeConstraint(
     outDist.push_back(dc);
 }
 
-void AppendSoftBodyTwoHopBendingConstraints(in HashMap<u64, u8> seenDistEdges, in f32 compliance, mut SoftBody sb){
+void AppendSoftBodyTwoHopBendingConstraints(const HashMap<u64, u8> seenDistEdges, const f32 compliance, mut SoftBody sb){
     const usize triCount = sb.surfaceTriangles.size();
     const usize pCount = sb.particles.size();
     if(triCount < 2u || pCount < 4u)
@@ -377,7 +377,7 @@ void AppendSoftBodyTwoHopBendingConstraints(in HashMap<u64, u8> seenDistEdges, i
     HashMap<u64, u32> edgeFirstOpp;
     HashMap<u64, u8> seenBendEdges;
     for(usize ti = 0u; ti < triCount; ++ti){
-        in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
             continue;
         Array<u32, 3u> e0;
@@ -415,9 +415,9 @@ void AppendSoftBodyTwoHopBendingConstraints(in HashMap<u64, u8> seenDistEdges, i
 }
 
 SoftBody CreateSoftBodyFromTriangles(
-    in Span<f32x3u> positions,
-    in Span<u32> triangleIndices,
-    in SoftBodyMeshCreateParams params,
+    const Span<f32x3u> positions,
+    const Span<u32> triangleIndices,
+    const SoftBodyMeshCreateParams params,
     mut Vector<u32> outSourcePositionToParticle
 ){
     SoftBody sb;
@@ -494,7 +494,7 @@ SoftBody CreateSoftBodyFromTriangles(
     sb.distanceConstraints.reserve(sb.surfaceTriangles.size() * 2u);
     const Span<SoftBodyParticle> ptSpan = sb.particles;
     for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         AppendSoftBodyTriangleEdgeConstraint(ptSpan, tri.p0, tri.p1, stretchCompliance, seenEdges, sb.distanceConstraints);
         AppendSoftBodyTriangleEdgeConstraint(ptSpan, tri.p1, tri.p2, stretchCompliance, seenEdges, sb.distanceConstraints);
         AppendSoftBodyTriangleEdgeConstraint(ptSpan, tri.p2, tri.p0, stretchCompliance, seenEdges, sb.distanceConstraints);
@@ -530,17 +530,17 @@ SoftBody CreateSoftBodyFromTriangles(
 }
 
 void BuildAnisotropicClothConstraints(
-    in Span<f32x3u> uvs,
-    in f32 warpStiff,
-    in f32 weftStiff,
-    in f32 shearStiff,
+    const Span<f32x3u> uvs,
+    const f32 warpStiff,
+    const f32 weftStiff,
+    const f32 shearStiff,
     mut SoftBody sb
 ){
     sb.anisotropicConstraints.clear();
     const usize pCount = sb.particles.size();
     const b8 hasUvs = (uvs.size() >= pCount);
     for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
             continue;
         const VectorSingle x0 = VectorSingle(sb.particles[tri.p0].position);
@@ -590,7 +590,7 @@ void BuildAnisotropicClothConstraints(
     ++sb.topologyVersion;
 }
 
-void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 compliance, mut SoftBody sb){
+void BuildTetherConstraintsFromFixedParticles(const f32 maxStretchScale, const f32 compliance, mut SoftBody sb){
     sb.tetherConstraints.clear();
     const usize pCount = sb.particles.size();
     Vector<u32> fixedIdx;
@@ -629,7 +629,7 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
         u32 bestFixed = fixedIdx[0u];
         if(useBvh){
             bestFixed = u32.max;
-            in FlatBvhNode root = bvhNodes[0u];
+            const FlatBvhNode root = bvhNodes[0u];
             const VectorSingle rootClamped = Max(VectorSingle(root.bMin), Min(pPos, VectorSingle(root.bMax)));
             bvhStack.clear();
             bvhStack.push(0u, LengthSq(VectorSingle(pPos - rootClamped, 0.0f).xyz));
@@ -638,7 +638,7 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
             while(bvhStack.pop(nodeIdx, nodeDistSq)){
                 if(nodeDistSq > bestDistSq)
                     continue;
-                in FlatBvhNode node = bvhNodes[nodeIdx];
+                const FlatBvhNode node = bvhNodes[nodeIdx];
                 if(node.left == s_NullIndex){
                     const usize lEnd = cast<usize>(node.primStart + node.primCount);
                     for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
@@ -651,8 +651,8 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
                     }
                 }
                 else{
-                    in FlatBvhNode lNode = bvhNodes[node.left];
-                    in FlatBvhNode rNode = bvhNodes[node.right];
+                    const FlatBvhNode lNode = bvhNodes[node.left];
+                    const FlatBvhNode rNode = bvhNodes[node.right];
                     const VectorSingle lClamped = Max(VectorSingle(lNode.bMin), Min(pPos, VectorSingle(lNode.bMax)));
                     const VectorSingle rClamped = Max(VectorSingle(rNode.bMin), Min(pPos, VectorSingle(rNode.bMax)));
                     const f32 dLeft = LengthSq(VectorSingle(pPos - lClamped, 0.0f).xyz);
@@ -694,8 +694,8 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
 }
 
 void BuildSoftBodyTriangleMeshBvh(
-    in Span<f32x3u> vertices,
-    in Span<u32> indices,
+    const Span<f32x3u> vertices,
+    const Span<u32> indices,
     mut Vector<f32x4> outMins,
     mut Vector<f32x4> outMaxs,
     mut Vector<u32> outOrder,
@@ -731,12 +731,12 @@ void BuildSoftBodyTriangleMeshBvh(
 }
 
 VectorSingle ClosestPointOnTriangleMeshBvh(
-    in VectorSingle pt,
-    in Span<f32x3u> vertices,
-    in Span<u32> indices,
-    in Vector<u32> bvhOrder,
-    in Vector<FlatBvhNode> bvhNodes,
-    in f32 maxDistSq,
+    const VectorSingle pt,
+    const Span<f32x3u> vertices,
+    const Span<u32> indices,
+    const Vector<u32> bvhOrder,
+    const Vector<FlatBvhNode> bvhNodes,
+    const f32 maxDistSq,
     mut b8 outFound,
     mut f32 outBestDistSq
 ){
@@ -752,7 +752,7 @@ VectorSingle ClosestPointOnTriangleMeshBvh(
     bvhStack.push(0u);
     u32 nodeIdx = 0u;
     while(bvhStack.pop(nodeIdx)){
-        in FlatBvhNode node = bvhNodes[nodeIdx];
+        const FlatBvhNode node = bvhNodes[nodeIdx];
         const VectorSingle clamped = Max(VectorSingle(node.bMin), Min(pt, VectorSingle(node.bMax)));
         const f32 boxDistSq = LengthSq(VectorSingle(pt - clamped, 0.0f).xyz);
         if(boxDistSq > bestDistSq)
@@ -779,8 +779,8 @@ VectorSingle ClosestPointOnTriangleMeshBvh(
             }
         }
         else{
-            in FlatBvhNode lNode = bvhNodes[node.left];
-            in FlatBvhNode rNode = bvhNodes[node.right];
+            const FlatBvhNode lNode = bvhNodes[node.left];
+            const FlatBvhNode rNode = bvhNodes[node.right];
             const VectorSingle lClamp = Max(VectorSingle(lNode.bMin), Min(pt, VectorSingle(lNode.bMax)));
             const VectorSingle rClamp = Max(VectorSingle(rNode.bMin), Min(pt, VectorSingle(rNode.bMax)));
             const f32 lSq = LengthSq(VectorSingle(pt - lClamp, 0.0f).xyz);
@@ -805,10 +805,10 @@ class SoftBodyBvhWindingDipole{
 }
 
 void BuildTriangleMeshWindingDipoles(
-    in Span<f32x3u> vertices,
-    in Span<u32> indices,
-    in Vector<u32> bvhOrder,
-    in Vector<FlatBvhNode> bvhNodes,
+    const Span<f32x3u> vertices,
+    const Span<u32> indices,
+    const Vector<u32> bvhOrder,
+    const Vector<FlatBvhNode> bvhNodes,
     mut Vector<SoftBodyBvhWindingDipole> outDipoles
 ){
     outDipoles.clear();
@@ -827,7 +827,7 @@ void BuildTriangleMeshWindingDipoles(
         const u32 ni = stack[stack.size() - 1u];
         stack.pop_back();
         postOrder.push_back(ni);
-        in FlatBvhNode node = bvhNodes[ni];
+        const FlatBvhNode node = bvhNodes[ni];
         if(node.left != s_NullIndex){
             stack.push_back(node.left);
             stack.push_back(node.right);
@@ -836,7 +836,7 @@ void BuildTriangleMeshWindingDipoles(
 
     for(usize ri = postOrder.size(); ri > 0u; --ri){
         const u32 ni = postOrder[ri - 1u];
-        in FlatBvhNode node = bvhNodes[ni];
+        const FlatBvhNode node = bvhNodes[ni];
         const VectorSingle boxHalf = (VectorSingle(node.bMax) - VectorSingle(node.bMin)) * 0.5f;
         const f32 boxRadSq = LengthSq(VectorSingle(boxHalf, 0.0f).xyz);
         if(node.left == s_NullIndex){
@@ -868,8 +868,8 @@ void BuildTriangleMeshWindingDipoles(
             outDipoles[ni].centroidArea = f32x4(outC, sumA);
         }
         else{
-            in SoftBodyBvhWindingDipole ld = outDipoles[node.left];
-            in SoftBodyBvhWindingDipole rd = outDipoles[node.right];
+            const SoftBodyBvhWindingDipole ld = outDipoles[node.left];
+            const SoftBodyBvhWindingDipole rd = outDipoles[node.right];
             const f32 sumA = ld.centroidArea.w + rd.centroidArea.w;
             VectorSingle outC = (VectorSingle(node.bMin) + VectorSingle(node.bMax)) * 0.5f;
             if(sumA > 1.0e-12f)
@@ -881,10 +881,10 @@ void BuildTriangleMeshWindingDipoles(
 }
 
 f32 ComputeSoftBodyTriangleSolidAngle(
-    in VectorSingle pt,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2
+    const VectorSingle pt,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2
 ){
     const VectorSingle a = v0 - pt;
     const VectorSingle b = v1 - pt;
@@ -900,10 +900,10 @@ f32 ComputeSoftBodyTriangleSolidAngle(
 }
 
 f32 ComputeSoftBodyTetMeanRatioQuality(
-    in VectorSingle x0,
-    in VectorSingle x1,
-    in VectorSingle x2,
-    in VectorSingle x3
+    const VectorSingle x0,
+    const VectorSingle x1,
+    const VectorSingle x2,
+    const VectorSingle x3
 ){
     const VectorSingle e01 = x1 - x0;
     const VectorSingle e02 = x2 - x0;
@@ -928,13 +928,13 @@ f32 ComputeSoftBodyTetMeanRatioQuality(
 }
 
 b8 IsPointInsideTriangleMeshBvhWithDipoles(
-    in VectorSingle pt,
-    in Span<f32x3u> vertices,
-    in Span<u32> indices,
-    in Vector<u32> bvhOrder,
-    in Vector<FlatBvhNode> bvhNodes,
-    in Vector<SoftBodyBvhWindingDipole> dipoles,
-    in f32 nearSurfaceTol
+    const VectorSingle pt,
+    const Span<f32x3u> vertices,
+    const Span<u32> indices,
+    const Vector<u32> bvhOrder,
+    const Vector<FlatBvhNode> bvhNodes,
+    const Vector<SoftBodyBvhWindingDipole> dipoles,
+    const f32 nearSurfaceTol
 ){
     if(bvhNodes.empty() || vertices.empty())
         return false;
@@ -954,8 +954,8 @@ b8 IsPointInsideTriangleMeshBvhWithDipoles(
         bvhStack.push(0u);
         u32 ni = 0u;
         while(bvhStack.pop(ni)){
-            in FlatBvhNode node = bvhNodes[ni];
-            in SoftBodyBvhWindingDipole dip = dipoles[ni];
+            const FlatBvhNode node = bvhNodes[ni];
+            const SoftBodyBvhWindingDipole dip = dipoles[ni];
             const VectorSingle dVec = VectorSingle(dip.centroidArea, 0.0f) - pt;
             const f32 distSq = LengthSq(VectorSingle(dVec, 0.0f).xyz);
             const f32 radSq = dip.areaNormalRadiusSq.w;
@@ -1003,10 +1003,10 @@ b8 IsPointInsideTriangleMeshBvhWithDipoles(
 }
 
 SoftBody CreateTetrahedralSoftBodyFromMesh(
-    in Span<f32x3u> vertices,
-    in Span<u32> triangleIndices,
-    in f32 requestedCellSize,
-    in SoftBodyMeshCreateParams params,
+    const Span<f32x3u> vertices,
+    const Span<u32> triangleIndices,
+    const f32 requestedCellSize,
+    const SoftBodyMeshCreateParams params,
     mut SoftBodyCageBinding outCageBinding
 ){
     SoftBody sb;
@@ -1131,7 +1131,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
     Vector<SoftBodyBvhWindingDipole> triDipoles;
     BuildTriangleMeshWindingDipoles(surfPosSpan, surfIdxSpan, triOrder, triBvhNodes, triDipoles);
 
-    const auto tryAppendTet = lambda[in surfPosSpan, in surfIdxSpan, in triOrder, in triBvhNodes, in triDipoles, in surfTol, in gridPos, mut keptTets](in usize g0, in usize g1, in usize g2, in usize g3) -> void{
+    const auto tryAppendTet = lambda[const surfPosSpan, const surfIdxSpan, const triOrder, const triBvhNodes, const triDipoles, const surfTol, const gridPos, mut keptTets](const usize g0, const usize g1, const usize g2, const usize g3) -> void{
         const VectorSingle p0(gridPos[g0].x, gridPos[g0].y, gridPos[g0].z, 0.0f);
         const VectorSingle p1(gridPos[g1].x, gridPos[g1].y, gridPos[g1].z, 0.0f);
         const VectorSingle p2(gridPos[g2].x, gridPos[g2].y, gridPos[g2].z, 0.0f);
@@ -1154,10 +1154,10 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         keptTets.push_back(cast<u32>(g3));
     };
 
-    const auto primalIdx = lambda[in pNx, in pNy](in u32 x, in u32 y, in u32 z) -> usize{
+    const auto primalIdx = lambda[const pNx, const pNy](const u32 x, const u32 y, const u32 z) -> usize{
         return (cast<usize>(z) * cast<usize>(pNy) + cast<usize>(y)) * cast<usize>(pNx) + cast<usize>(x);
     };
-    const auto dualIdx = lambda[in primalCount, in dNx, in dNy](in u32 x, in u32 y, in u32 z) -> usize{
+    const auto dualIdx = lambda[const primalCount, const dNx, const dNy](const u32 x, const u32 y, const u32 z) -> usize{
         return primalCount + (cast<usize>(z) * cast<usize>(dNy) + cast<usize>(y)) * cast<usize>(dNx) + cast<usize>(x);
     };
 
@@ -1268,7 +1268,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         vertTetCursor[pi] = vertTetOffsets[pi];
     Vector<u32> vertTetIndices(cast<usize>(vertTetOffsets[pCount]), 0u);
     for(usize ti = 0u; ti < tetCount; ++ti){
-        in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+        const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
         const u32 ti32 = cast<u32>(ti);
         vertTetIndices[vertTetCursor[vc.p0]] = ti32; ++vertTetCursor[vc.p0];
         vertTetIndices[vertTetCursor[vc.p1]] = ti32; ++vertTetCursor[vc.p1];
@@ -1278,7 +1278,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
 
     HashMap<u64, u32> faceCounts;
     for(usize ti = 0u; ti < tetCount; ++ti){
-        in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+        const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
         Array<u32, 12u> faces;
         faces[0u] = vc.p0; faces[1u] = vc.p1; faces[2u] = vc.p2;
         faces[3u] = vc.p0; faces[4u] = vc.p3; faces[5u] = vc.p1;
@@ -1296,7 +1296,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
 
     Vector<u8> isBoundaryVert(pCount, 0u);
     for(usize ti = 0u; ti < tetCount; ++ti){
-        in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+        const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
         Array<u32, 12u> faces;
         Array<u32, 4u> opp;
         faces[0u] = vc.p0; faces[1u] = vc.p1; faces[2u] = vc.p2; opp[0u] = vc.p3;
@@ -1351,7 +1351,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
             b8 validSnap = true;
             for(u32 k = vtBeg; k < vtEnd; ++k){
                 const u32 ti = vertTetIndices[k];
-                in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+                const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
                 const VectorSingle x0 = VectorSingle(sb.particles[vc.p0].position);
                 const VectorSingle x1 = VectorSingle(sb.particles[vc.p1].position);
                 const VectorSingle x2 = VectorSingle(sb.particles[vc.p2].position);
@@ -1385,7 +1385,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
                 accumCount[pi] = 0u;
             }
             for(usize ti = 0u; ti < tetCount; ++ti){
-                in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+                const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
                 const VectorSingle x0 = VectorSingle(sb.particles[vc.p0].position);
                 const VectorSingle x1 = VectorSingle(sb.particles[vc.p1].position);
                 const VectorSingle x2 = VectorSingle(sb.particles[vc.p2].position);
@@ -1406,7 +1406,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
                 const u32 vtEnd = vertTetOffsets[pi + 1u];
                 for(u32 k = vtBeg; k < vtEnd; ++k){
                     const u32 ti = vertTetIndices[k];
-                    in SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
+                    const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
                     const VectorSingle x0 = VectorSingle(sb.particles[vc.p0].position);
                     const VectorSingle x1 = VectorSingle(sb.particles[vc.p1].position);
                     const VectorSingle x2 = VectorSingle(sb.particles[vc.p2].position);
@@ -1475,7 +1475,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
     if(params.pressureCoeff > 0.0f && !sb.surfaceTriangles.empty()){
         f32 signedVol6 = 0.0f;
         for(usize si = 0u; si < sb.surfaceTriangles.size(); ++si){
-            in SoftBodyTriangle tri = sb.surfaceTriangles[si];
+            const SoftBodyTriangle tri = sb.surfaceTriangles[si];
             const VectorSingle v0 = VectorSingle(sb.particles[tri.p0].position);
             const VectorSingle v1 = VectorSingle(sb.particles[tri.p1].position);
             const VectorSingle v2 = VectorSingle(sb.particles[tri.p2].position);

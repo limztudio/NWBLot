@@ -26,7 +26,7 @@ class NwbCsgRefractionCapFillPixelOutput{
 
 [use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgRefractionCapFillPipeline{
-    public NwbCsgRefractionCapFillPixelOutput fragment(in NwbFullscreenTriangleVertexOutput input, in CsgCapFillPushConstants push){
+    public NwbCsgRefractionCapFillPixelOutput fragment(const NwbFullscreenTriangleVertexOutput input, const CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;
         const u32 receiverIndex = push.receiverIndex;
         const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), receiverIndex);

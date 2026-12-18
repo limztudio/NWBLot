@@ -31,7 +31,7 @@ class TestRendererFeature : IRendererFeature{
     public b8 shouldReturnInvalidTask = false;
     public GpuTaskId declaredTask;
 
-    public TestRendererFeature(in Name name, in RendererFeatureStage stage, mut Vector<Name> eventLog){
+    public TestRendererFeature(const Name name, const RendererFeatureStage stage, mut Vector<Name> eventLog){
         this.m_name = name;
         this.m_stage = stage;
         this.m_eventLog = eventLog;
@@ -45,7 +45,7 @@ class TestRendererFeature : IRendererFeature{
         return this.m_stage;
     }
 
-    public b8 validateResources(mut GraphicsRuntime graphics, in u32 width, in u32 height, in u32 sampleCount)override{
+    public b8 validateResources(mut GraphicsRuntime graphics, const u32 width, const u32 height, const u32 sampleCount)override{
         ++this.validateCount;
         this.m_eventLog.push_back(this.m_name);
         return this.validateResult;
@@ -55,17 +55,17 @@ class TestRendererFeature : IRendererFeature{
         ++this.invalidateResourcesCount;
     }
 
-    public u32 invalidateShaderPipelines(in Name shaderAssetId)override{
+    public u32 invalidateShaderPipelines(const Name shaderAssetId)override{
         this.lastInvalidatedShader = shaderAssetId;
         return this.invalidateShaderResult;
     }
 
-    public b8 prepareFrame(mut World world, mut GraphicsRuntime graphics, in u32 width, in u32 height)override{
+    public b8 prepareFrame(mut World world, mut GraphicsRuntime graphics, const u32 width, const u32 height)override{
         ++this.prepareCount;
         return this.prepareResult;
     }
 
-    public Expected<Optional<GpuTaskId>> declarePasses(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, in GpuTaskId dependency, in RendererFeatureFrameResources resources)override{
+    public Expected<Optional<GpuTaskId>> declarePasses(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, const GpuTaskId dependency, const RendererFeatureFrameResources resources)override{
         ++this.declareCount;
         this.receivedDependency = dependency;
         this.m_eventLog.push_back(this.m_name);
@@ -134,7 +134,7 @@ void VerifyRenderFeatureRegistrationAndLifecycle(){
 
         const Name shaderId("unit/ecs_render/custom_post_ps");
         const u64 probeId = graphics.registerShaderInvalidationListener(
-            lambda[](in Name id) -> u32{ return 0u; }
+            lambda[](const Name id) -> u32{ return 0u; }
         );
         if(probeId != 0u){
             graphics.unregisterShaderInvalidationListener(probeId);

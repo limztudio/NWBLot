@@ -9,22 +9,22 @@
 
 
 ReflectionHistoryPlan ResolveReflectionHistoryPlan(
-    in ReflectionSceneContentStamp stamp,
-    in ReflectionSettings settings,
-    in u64 graphicsFrameIndex,
-    in ReflectionSceneContentStamp previousStamp,
-    in ReflectionSettings previousSettings,
-    in u64 generation,
-    in u64 sequence,
-    in u64 acceptedSequence,
-    in u64 epoch,
-    in u64 historyStartGraphicsFrame,
-    in u32 nextSampleIndex,
-    in u32 sampleCount,
-    in u32 acceptedBank,
-    in b8 previousEligible,
-    in b8 previousHardwareReady,
-    in b8 resourcesChanged
+    const ReflectionSceneContentStamp stamp,
+    const ReflectionSettings settings,
+    const u64 graphicsFrameIndex,
+    const ReflectionSceneContentStamp previousStamp,
+    const ReflectionSettings previousSettings,
+    const u64 generation,
+    const u64 sequence,
+    const u64 acceptedSequence,
+    const u64 epoch,
+    const u64 historyStartGraphicsFrame,
+    const u32 nextSampleIndex,
+    const u32 sampleCount,
+    const u32 acceptedBank,
+    const b8 previousEligible,
+    const b8 previousHardwareReady,
+    const b8 resourcesChanged
 ){
     ReflectionHistoryPlan result;
     result.stamp = stamp;
@@ -74,7 +74,7 @@ ReflectionHistoryPlan ResolveReflectionHistoryPlan(
     return result;
 }
 
-ReflectionHistoryOutcome ResolveReflectionHistoryOutcome(in ReflectionHistoryPlan plan, in b8 hardwareReady){
+ReflectionHistoryOutcome ResolveReflectionHistoryOutcome(const ReflectionHistoryPlan plan, const b8 hardwareReady){
     const b8 hardwareChanged = !plan.reset && plan.acceptedSequence != 0u && plan.previousHardwareReady != hardwareReady;
     ReflectionHistoryOutcome result;
     if(hardwareChanged){
@@ -115,11 +115,11 @@ ReflectionHistoryOutcome ResolveReflectionHistoryOutcome(in ReflectionHistoryPla
 }
 
 b8 CanReserveReflectionHistoryPlan(
-    in u16 deviceGeneration,
-    in u64 reservedSequence,
-    in u64 currentGeneration,
-    in u64 currentAcceptedSequence,
-    in ReflectionHistoryPlan plan
+    const u16 deviceGeneration,
+    const u64 reservedSequence,
+    const u64 currentGeneration,
+    const u64 currentAcceptedSequence,
+    const ReflectionHistoryPlan plan
 ){
     return deviceGeneration != 0u
         && reservedSequence == 0u
@@ -129,8 +129,8 @@ b8 CanReserveReflectionHistoryPlan(
 }
 
 void ApplyAcceptedReflectionHistoryPlan(
-    in ReflectionHistoryPlan plan,
-    in b8 hardwareReady,
+    const ReflectionHistoryPlan plan,
+    const b8 hardwareReady,
     mut ReflectionSceneContentStamp outStamp,
     mut ReflectionSettings outSettings,
     mut u64 outAcceptedSequence,
@@ -160,7 +160,7 @@ void ApplyAcceptedReflectionHistoryPlan(
 }
 
 void ApplyReflectionStatisticsHistoryOutcome(
-    in ReflectionHistoryOutcome history,
+    const ReflectionHistoryOutcome history,
     mut ReflectionStatistics inOutMetadata
 ){
     inOutMetadata.historyEpoch = history.epoch;
@@ -173,7 +173,7 @@ void ApplyReflectionStatisticsHistoryOutcome(
     inOutMetadata.historyResetReason = history.resetReason;
 }
 
-b8 IsValidAcceptedReflectionHistoryToken(in QueueSubmissionToken token, in u16 deviceGeneration){
+b8 IsValidAcceptedReflectionHistoryToken(const QueueSubmissionToken token, const u16 deviceGeneration){
     return token.valid() && token.hasPhysicalQueueIdentity() && token.deviceGeneration == deviceGeneration;
 }
 

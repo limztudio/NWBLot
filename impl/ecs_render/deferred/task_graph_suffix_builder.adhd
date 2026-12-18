@@ -32,9 +32,9 @@ class DeferredGraphSuffixInputs{
     public GpuTaskId surfelGiTask;
     public GpuTaskId hardwareCausticsTask;
     public RendererFeatureFrameResources featureResources;
-    public in AcquiredPresentationFrame presentationFrame;
-    public in FramebufferDesc presentationFramebufferDesc;
-    public DeferredGraphSuffixInputs(mut DeferredFrameTargets targets, in AcquiredPresentationFrame presentationFrame, in FramebufferDesc presentationFramebufferDesc){
+    public const AcquiredPresentationFrame presentationFrame;
+    public const FramebufferDesc presentationFramebufferDesc;
+    public DeferredGraphSuffixInputs(mut DeferredFrameTargets targets, const AcquiredPresentationFrame presentationFrame, const FramebufferDesc presentationFramebufferDesc){
         this.targets = targets;
         this.presentationFrame = presentationFrame;
         this.presentationFramebufferDesc = presentationFramebufferDesc;
@@ -51,9 +51,9 @@ class DeferredGraphSuffixBuilder : NoCopy{
     private mut Vector<RendererFeatureEntry> m_renderFeatures;
 
     public DeferredGraphSuffixBuilder(
-        in Optional<mut IGpuTaskGraphPresentationContributor> presentationContributor,
-        in Optional<mut IGpuTaskGraphOutputLayerContributor> outputLayerContributor,
-        in Optional<mut IDebugLineProvider> debugLineProvider,
+        const Optional<mut IGpuTaskGraphPresentationContributor> presentationContributor,
+        const Optional<mut IGpuTaskGraphOutputLayerContributor> outputLayerContributor,
+        const Optional<mut IDebugLineProvider> debugLineProvider,
         mut GpuTaskGraph graph,
         mut RendererDeferredSystem deferredSystem,
         mut GraphicsRuntime graphics,
@@ -69,7 +69,7 @@ class DeferredGraphSuffixBuilder : NoCopy{
     }
 
     public Expected<DeferredGraphSuffixResult> declare(
-        in borrow GpuTaskId shadowVisibilityTask,
+        const borrow GpuTaskId shadowVisibilityTask,
         mut DeferredGraphSuffixInputs inputs,
         mut GpuTimingSubmissionTicket compositeTimingTicket,
         mut GpuTimingSubmissionTicket presentTimingTicket,

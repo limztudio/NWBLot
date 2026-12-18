@@ -23,7 +23,7 @@ const f32 s_ReflectionSuiteGlassF0 = ((s_ReflectionSuiteGlassIor - 1.0f) * (s_Re
 
 
 class ReflectionFeedbackScene{
-    public b8 create(in StringView caseName, in b8 finalState, mut World world){
+    public b8 create(const StringView caseName, const b8 finalState, mut World world){
         if(caseName == "feedback_mutation")
             this.m_case = ReflectionFeedbackCase::Mutation;
         else if(caseName == "feedback_long_miss")
@@ -68,11 +68,11 @@ class ReflectionFeedbackScene{
     }
 
     private EntityID createPanel(
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in f32 f0,
-        in b8 horizontal,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const f32 f0,
+        const b8 horizontal,
         mut World world
     ){
         const EntityID entity = CreateTintedStaticMeshEntity(
@@ -96,7 +96,7 @@ class ReflectionFeedbackScene{
         return entity;
     }
 
-    private EntityID createPanel(in VectorSingle color, in VectorSingle position, in VectorSingle scale, mut World world){
+    private EntityID createPanel(const VectorSingle color, const VectorSingle position, const VectorSingle scale, mut World world){
         return this.createPanel(color, position, scale, 0.0f, false, world);
     }
 
@@ -110,13 +110,13 @@ class ReflectionFeedbackScene{
 
 
 class ReflectionReferenceScene{
-    public ReflectionReferenceScene(mut World world, in b8 glassRoughnessCase, in f32 authoredRoughness){
+    public ReflectionReferenceScene(mut World world, const b8 glassRoughnessCase, const f32 authoredRoughness){
         this.m_world = world;
         this.m_glassRoughnessCase = glassRoughnessCase;
         this.m_authoredRoughness = authoredRoughness;
     }
 
-    public void createMirrorScene(in b8 moved){
+    public void createMirrorScene(const b8 moved){
         this.createMirrorBackdrop();
         f32 shift = 0.0f;
         if(moved)
@@ -138,7 +138,7 @@ class ReflectionReferenceScene{
         [essential] assert(red.valid() && green.valid(), "ReflectionSmokeProject: offscreen markers failed");
     }
 
-    public void createOnscreenMirrorScene(in b8 moved, in b8 boundary){
+    public void createOnscreenMirrorScene(const b8 moved, const b8 boundary){
         this.createMirrorBackdrop();
         f32 redX = -1.7f;
         if(moved)
@@ -200,12 +200,12 @@ class ReflectionReferenceScene{
     }
 
     private EntityID createMesh(
-        in SmokeMeshRef mesh,
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in f32 specularF0
+        const SmokeMeshRef mesh,
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const f32 specularF0
     ){
         const EntityID entity = CreateTintedStaticMeshEntity(
             mesh,
@@ -226,21 +226,21 @@ class ReflectionReferenceScene{
     }
 
     private EntityID createMesh(
-        in SmokeMeshRef mesh,
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale
+        const SmokeMeshRef mesh,
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale
     ){
         return this.createMesh(mesh, material, color, position, scale, 0.0f);
     }
 
     private void createPanel(
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in f32 specularF0
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const f32 specularF0
     ){
         const EntityID entity = this.createMesh(s_ReflectionSuitePlaneMesh, material, color, position, scale, specularF0);
         const VectorSingle verticalRot = QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_ReflectionHalfPi, 0.0f, 0.0f, 0.0f));
@@ -249,10 +249,10 @@ class ReflectionReferenceScene{
     }
 
     private void createPanel(
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale
     ){
         this.createPanel(material, color, position, scale, 0.0f);
     }
@@ -276,13 +276,13 @@ class ReflectionRoughnessScene{
         this.m_context = context;
     }
 
-    public void configure(in EntityID camera, in EntityID light, in f32 roughness){
+    public void configure(const EntityID camera, const EntityID light, const f32 roughness){
         this.m_camera = camera;
         this.m_light = light;
         this.m_roughness = roughness;
     }
 
-    public b8 create(in StringView caseName, in b8 finalState, mut World world){
+    public b8 create(const StringView caseName, const b8 finalState, mut World world){
         if(caseName == "rough_furnace")
             this.m_case = ReflectionRoughnessCase::Furnace;
         else if(caseName == "temporal_camera")
@@ -406,12 +406,12 @@ class ReflectionRoughnessScene{
     }
 
     private EntityID createPanel(
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale,
-        in f32 f0,
-        in f32 roughness,
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale,
+        const f32 f0,
+        const f32 roughness,
         mut World world
     ){
         const EntityID entity = CreateTintedStaticMeshEntity(
@@ -434,10 +434,10 @@ class ReflectionRoughnessScene{
     }
 
     private EntityID createPanel(
-        in SmokeMaterialRef material,
-        in VectorSingle color,
-        in VectorSingle position,
-        in VectorSingle scale,
+        const SmokeMaterialRef material,
+        const VectorSingle color,
+        const VectorSingle position,
+        const VectorSingle scale,
         mut World world
     ){
         return this.createPanel(material, color, position, scale, 0.0f, 0.0f, world);

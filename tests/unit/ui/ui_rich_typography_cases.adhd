@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendCodePointUtf8(in u32 cp, mut String outStr){
+void AppendCodePointUtf8(const u32 cp, mut String outStr){
     if(cp <= 0x7Fu){
         outStr.push_back(cast<i8>(cast<u8>(cp)));
         return;

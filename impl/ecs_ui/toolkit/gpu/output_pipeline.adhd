@@ -12,11 +12,11 @@
 
 [raster(cull = "None"), depth_stencil(test = false, write = false)]
 class UiOutputPipeline{
-    public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] in u32 vertexIndex){
+    public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] const u32 vertexIndex){
         return NwbFullscreenTriangleVertex(vertexIndex);
     }
 
-    public NwbFullscreenTrianglePixelOutput fragment(in NwbFullscreenTriangleVertexOutput input, in GpuTexture2D<f32x4> sourceTexture, in GpuSampler linearSampler, in u32 presentationMode){
+    public NwbFullscreenTrianglePixelOutput fragment(const NwbFullscreenTriangleVertexOutput input, const GpuTexture2D<f32x4> sourceTexture, const GpuSampler linearSampler, const u32 presentationMode){
         const VectorSingle linearUi = VectorSingle(sourceTexture.sampleLevelUniform(linearSampler, input.uv, 0.0f));
         VectorSingle presentationColor = VectorSingle(linearUi.xyz, 0.0f);
         if(presentationMode == s_ShaderUiPresentationHdr10)

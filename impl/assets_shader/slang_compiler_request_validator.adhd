@@ -14,8 +14,8 @@ class SlangCompilerValidatedInputs{
 }
 
 class SlangCompilerRequestValidator{
-    private Expected<StringView> mapStage(in StringView stage, in Span<SlangStageMapping> mappings)const{
-        for(in SlangStageMapping mapping : mappings){
+    private Expected<StringView> mapStage(const StringView stage, const Span<SlangStageMapping> mappings)const{
+        for(const SlangStageMapping mapping : mappings){
             if(stage == mapping.stage)
                 return mapping.slangStage;
         }
@@ -23,15 +23,15 @@ class SlangCompilerRequestValidator{
     }
 
     public Expected<SlangCompilerValidatedInputs> validateInputs(
-        in StringView shaderName,
-        in b8 sourcePathEmpty,
-        in b8 outputPathEmpty,
-        in b8 requireOutputPath,
-        in StringView entryPoint,
-        in StringView stage,
-        in StringView buildConfiguration,
-        in b8 emitDebugInfo,
-        in Span<SlangStageMapping> stageMappings
+        const StringView shaderName,
+        const b8 sourcePathEmpty,
+        const b8 outputPathEmpty,
+        const b8 requireOutputPath,
+        const StringView entryPoint,
+        const StringView stage,
+        const StringView buildConfiguration,
+        const b8 emitDebugInfo,
+        const Span<SlangStageMapping> stageMappings
     )const{
         if(sourcePathEmpty){
             error("Failed to compile shader '{}' : source path is empty", shaderName);

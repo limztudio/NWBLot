@@ -9,11 +9,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsDisplayedMessageIndexValid(in usize itemIndex, in usize messageCount){
+b8 IsDisplayedMessageIndexValid(const usize itemIndex, const usize messageCount){
     return itemIndex < messageCount;
 }
 
-b8 CanSynchronizeDisplayedMessageCount(in i64 existingCount, in usize messageCount){
+b8 CanSynchronizeDisplayedMessageCount(const i64 existingCount, const usize messageCount){
     if(existingCount < 0)
         return false;
     return cast<usize>(existingCount) <= messageCount;

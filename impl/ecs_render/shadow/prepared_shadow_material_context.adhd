@@ -36,11 +36,11 @@ class ShadowMaterialSampledTextureCollector : NoCopy{
     public void indexExisting(){
         this.m_output.indexExisting();
     }
-    public b8 collect(in MaterialSurfaceInfo material, in RendererMaterialResourceState resources){
+    public b8 collect(const MaterialSurfaceInfo material, const RendererMaterialResourceState resources){
         PendingShadowTextureReset reset(this.m_pending);
         if(!AppendPreparedMaterialSurfaceSampledTextures(material, resources, this.m_pending))
             return false;
-        for(in TextureHandle texture : this.m_pendingTextures){
+        for(const TextureHandle texture : this.m_pendingTextures){
             if(!texture.valid() || texture.deref().getCreationDescription().name == s_NameNone)
                 return false;
             this.m_output.append(texture);
@@ -72,15 +72,15 @@ class PreparedShadowMaterialContext : NoCopy{
     private b8 m_uploadRequired = false;
 
     public b8 capture(
-        in RendererRayTracingState state,
-        in PreparedShadowMaterialContextRoute route,
-        in b8 staticScene,
-        in u64 hash,
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> instances,
-        in Span<u8> materialTypedBytes
+        const RendererRayTracingState state,
+        const PreparedShadowMaterialContextRoute route,
+        const b8 staticScene,
+        const u64 hash,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> instances,
+        const Span<u8> materialTypedBytes
     );
-    public b8 captureCacheReuse(in RendererRayTracingState state, in PreparedShadowMaterialContextRoute route, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount);
+    public b8 captureCacheReuse(const RendererRayTracingState state, const PreparedShadowMaterialContextRoute route, const u64 hash, const usize instanceMaterialCount, const usize instanceCount, const usize materialTypedByteCount);
     public void clear(){
         this.m_instanceMaterialBytes.clear();
         this.m_instanceBytes.clear();
@@ -104,7 +104,7 @@ class PreparedShadowMaterialContext : NoCopy{
         this.m_uploadRequired = false;
     }
 
-    public Expected<PreparedShadowMaterialContextUploads> retainUploads(in RendererRayTracingState state, mut GpuTaskGraph graph)const;
+    public Expected<PreparedShadowMaterialContextUploads> retainUploads(const RendererRayTracingState state, mut GpuTaskGraph graph)const;
     public b8 publishAcceptedUpload(mut RendererRayTracingState state)const{
         return ShadowMaterialContextPolicy().publishAcceptedUpload(
             this.m_ready,
@@ -119,7 +119,7 @@ class PreparedShadowMaterialContext : NoCopy{
         );
     }
 
-    public b8 storageMatches(in RendererRayTracingState state)const{
+    public b8 storageMatches(const RendererRayTracingState state)const{
         return state.shadow.m_shadowInstanceMaterials.owned.buffer == this.m_instanceMaterialBuffer
             && state.shadow.m_shadowInstances.owned.buffer == this.m_instanceBuffer
             && state.shadow.m_shadowMaterialTypedBuffer == this.m_materialTypedBuffer
@@ -127,10 +127,10 @@ class PreparedShadowMaterialContext : NoCopy{
             && state.shadow.m_shadowInstances.owned.srv.descriptor == this.m_instanceHeapHandle
             && state.shadow.m_shadowMaterialTypedHeapHandle == this.m_materialTypedHeapHandle;
     }
-    public b8 softwareSnapshotCovers(in usize sceneInstanceCount)const{
+    public b8 softwareSnapshotCovers(const usize sceneInstanceCount)const{
         return ShadowMaterialContextPolicy().softwareSnapshotCovers(this.m_ready, this.m_route, this.m_instanceMaterialCount, this.m_instanceCount, sceneInstanceCount);
     }
-    public b8 softwareSnapshotAccepted(in RendererRayTracingState state)const{
+    public b8 softwareSnapshotAccepted(const RendererRayTracingState state)const{
         return ShadowMaterialContextPolicy().softwareSnapshotAccepted(
             this.m_uploadRequired,
             this.m_static,
@@ -145,7 +145,7 @@ class PreparedShadowMaterialContext : NoCopy{
     public b8 uploadRequired()const{ return this.m_uploadRequired; }
     public PreparedShadowMaterialContextRoute route()const{ return this.m_route; }
 
-    private void captureStorage(in RendererRayTracingState state, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount){
+    private void captureStorage(const RendererRayTracingState state, const u64 hash, const usize instanceMaterialCount, const usize instanceCount, const usize materialTypedByteCount){
         this.m_instanceMaterialBuffer = state.shadow.m_shadowInstanceMaterials.owned.buffer;
         this.m_instanceBuffer = state.shadow.m_shadowInstances.owned.buffer;
         this.m_materialTypedBuffer = state.shadow.m_shadowMaterialTypedBuffer;
@@ -167,10 +167,10 @@ class PreparedShadowMaterialContext : NoCopy{
 
 
 b8 IsPreparedShadowMaterialStorageReady(
-    in RendererRayTracingState state,
-    in usize instanceMaterialCount,
-    in usize instanceCount,
-    in usize materialTypedByteCount
+    const RendererRayTracingState state,
+    const usize instanceMaterialCount,
+    const usize instanceCount,
+    const usize materialTypedByteCount
 ){
     return state.shadow.m_shadowInstanceMaterials.owned.buffer.valid()
         && state.shadow.m_shadowInstances.owned.buffer.valid()
@@ -186,10 +186,10 @@ b8 IsPreparedShadowMaterialStorageReady(
 }
 
 b8 HasPreparedShadowMaterialContextBuffers(
-    in RendererRayTracingState state,
-    in usize materialCount,
-    in usize instanceCount,
-    in usize materialTypedUploadBytes
+    const RendererRayTracingState state,
+    const usize materialCount,
+    const usize instanceCount,
+    const usize materialTypedUploadBytes
 ){
     const usize wordByteSize = 4u;
     const usize requiredMaterialTypedBytes = AlignUp(Max(materialTypedUploadBytes, wordByteSize), wordByteSize);

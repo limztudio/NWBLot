@@ -26,21 +26,21 @@ class NwbShadowMergeResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbShadowMergeGeometry(in GpuTexture2D<f32x4> geometry, in i32x2u texel){
+VectorHalf NwbShadowMergeGeometry(const GpuTexture2D<f32x4> geometry, const i32x2u texel){
     const VectorSingle sampled = VectorSingle(geometry.loadUniform(i32x3u(texel.x, texel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
-f16 NwbShadowMergeLuminance(in VectorHalf color){
+f16 NwbShadowMergeLuminance(const VectorHalf color){
     return cast<f16>(NwbLuminance(VectorSingle(cast<f32>(color.x), cast<f32>(color.y), cast<f32>(color.z), 0.0f)));
 }
 
 NwbShadowMergeReprojection NwbShadowReprojectHistory(
-    in VectorSingle worldPosition,
-    in MatrixSingle prevWorldToClip,
-    in u32 historyValid,
-    in u32 halfWidth,
-    in u32 halfHeight
+    const VectorSingle worldPosition,
+    const MatrixSingle prevWorldToClip,
+    const u32 historyValid,
+    const u32 halfWidth,
+    const u32 halfHeight
 ){
     const i32 hw = cast<i32>(halfWidth);
     const i32 hh = cast<i32>(halfHeight);
@@ -67,11 +67,11 @@ NwbShadowMergeReprojection NwbShadowReprojectHistory(
 }
 
 b8 NwbShadowMergeHistoryAccepted(
-    in NwbShadowMergeReprojection reprojection,
-    in b8 valid,
-    in GpuTexture2D<f32x4> geometryPrev,
-    in VectorSingle currentNormal,
-    in f32 currentCameraDistance
+    const NwbShadowMergeReprojection reprojection,
+    const b8 valid,
+    const GpuTexture2D<f32x4> geometryPrev,
+    const VectorSingle currentNormal,
+    const f32 currentCameraDistance
 ){
     b8 historyAccepted = false;
     if(reprojection.onScreen && valid){
@@ -88,19 +88,19 @@ b8 NwbShadowMergeHistoryAccepted(
 }
 
 void NwbShadowMergePreparePixel(
-    in u32x2u h,
-    in i32 hw,
-    in i32 hh,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 fullWidth,
-    in u32 fullHeight,
-    in u32 receiverFactor,
-    in MatrixSingle prevWorldToClip,
-    in u32 historyValid,
-    in GpuTexture2D<f32x4> geometryCurr,
-    in GpuTexture2D<f32x4> geometryPrev,
-    in GpuTexture2D<f32x4> worldPosition,
+    const u32x2u h,
+    const i32 hw,
+    const i32 hh,
+    const u32 halfWidth,
+    const u32 halfHeight,
+    const u32 fullWidth,
+    const u32 fullHeight,
+    const u32 receiverFactor,
+    const MatrixSingle prevWorldToClip,
+    const u32 historyValid,
+    const GpuTexture2D<f32x4> geometryCurr,
+    const GpuTexture2D<f32x4> geometryPrev,
+    const GpuTexture2D<f32x4> worldPosition,
     mut b8 outValid,
     mut NwbShadowMergeReprojection outReprojection,
     mut b8 outHistoryAccepted,
@@ -141,17 +141,17 @@ void NwbShadowMergePreparePixel(
 }
 
 NwbShadowMergeResult NwbShadowMergeChannel(
-    in i32x2u texel,
-    in i32x2u hp,
-    in i32 hw,
-    in i32 hh,
-    in u32 slot,
-    in b8 valid,
-    in b8 historyAccepted,
-    in GpuTexture2DArray<f32x4> softTrace,
-    in GpuTexture2DArray<f32x4> historyIn,
-    in GpuTexture2DArray<f32x4> momentsIn,
-    in u32 validTapMask
+    const i32x2u texel,
+    const i32x2u hp,
+    const i32 hw,
+    const i32 hh,
+    const u32 slot,
+    const b8 valid,
+    const b8 historyAccepted,
+    const GpuTexture2DArray<f32x4> softTrace,
+    const GpuTexture2DArray<f32x4> historyIn,
+    const GpuTexture2DArray<f32x4> momentsIn,
+    const u32 validTapMask
 ){
     const VectorSingle currentVisibilityRaw = VectorSingle(softTrace.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
     const VectorHalf currentVisibilitySample = VectorHalf(

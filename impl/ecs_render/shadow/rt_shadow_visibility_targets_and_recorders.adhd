@@ -69,16 +69,16 @@ class ShadowReprojectMergeHeapResources{
     public GpuRWTexture2DArray<f32x4> momentsOutStorage;
 
     public ShadowReprojectMergeHeapResources(
-        in TexturePtr softTrace,
-        in TexturePtr historyIn,
-        in TexturePtr momentsIn,
-        in TexturePtr historyOut,
-        in TexturePtr momentsOut,
-        in GpuTexture2DArray<f32x4> softTraceHandle,
-        in GpuTexture2DArray<f32x4> historyInHandle,
-        in GpuTexture2DArray<f32x4> momentsInHandle,
-        in GpuRWTexture2DArray<f32x4> historyOutStorage,
-        in GpuRWTexture2DArray<f32x4> momentsOutStorage
+        const TexturePtr softTrace,
+        const TexturePtr historyIn,
+        const TexturePtr momentsIn,
+        const TexturePtr historyOut,
+        const TexturePtr momentsOut,
+        const GpuTexture2DArray<f32x4> softTraceHandle,
+        const GpuTexture2DArray<f32x4> historyInHandle,
+        const GpuTexture2DArray<f32x4> momentsInHandle,
+        const GpuRWTexture2DArray<f32x4> historyOutStorage,
+        const GpuRWTexture2DArray<f32x4> momentsOutStorage
     ){
         this.softTrace = softTrace;
         this.historyIn = historyIn;
@@ -95,7 +95,7 @@ class ShadowReprojectMergeHeapResources{
 
 class SoftShadowTemporalMergeRecorder : NoCopy{
     private mut GpuKernelCommandContext m_cmdCtx;
-    private in RendererRayTracingState m_state;
+    private const RendererRayTracingState m_state;
     private u32 m_slotRangeCount;
     private u32 m_halfWidth;
     private u32 m_halfHeight;
@@ -104,12 +104,12 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
     private mut DeferredFrameTargets m_targets;
 
     public SoftShadowTemporalMergeRecorder(
-        in RendererRayTracingState state,
-        in u32 slotRangeCount,
-        in u32 halfWidth,
-        in u32 halfHeight,
-        in u32 groupsX,
-        in u32 groupsY,
+        const RendererRayTracingState state,
+        const u32 slotRangeCount,
+        const u32 halfWidth,
+        const u32 halfHeight,
+        const u32 groupsX,
+        const u32 groupsY,
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets
     ){
@@ -123,18 +123,18 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
         this.m_targets = targets;
     }
 
-    public b8 record(in ShadowReprojectMergeHeapResources resources, in b8 historyReadable)const;
+    public b8 record(const ShadowReprojectMergeHeapResources resources, const b8 historyReadable)const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSupportedShadowReceiverFactor(in u32 receiverFactor){
+b8 IsSupportedShadowReceiverFactor(const u32 receiverFactor){
     return receiverFactor == s_ShadowReceiverFactorHalf || receiverFactor == s_ShadowReceiverFactorQuarter;
 }
 
-ShadowTargetGridExtents ResolveShadowTargetGridExtents(in u32 width, in u32 height, in u32 coarseFactor, in u32 receiverFactor){
+ShadowTargetGridExtents ResolveShadowTargetGridExtents(const u32 width, const u32 height, const u32 coarseFactor, const u32 receiverFactor){
     ShadowTargetGridExtents extents;
     extents.coarseWidth = DivideUpWrappingU32(width, coarseFactor);
     extents.coarseHeight = DivideUpWrappingU32(height, coarseFactor);
@@ -143,7 +143,7 @@ ShadowTargetGridExtents ResolveShadowTargetGridExtents(in u32 width, in u32 heig
     return extents;
 }
 
-SoftwareAdaptiveShadowGrid ResolveSoftwareAdaptiveShadowGrid(in u32 width, in u32 height, in u32 coarseFactor, in u32 groupSize){
+SoftwareAdaptiveShadowGrid ResolveSoftwareAdaptiveShadowGrid(const u32 width, const u32 height, const u32 coarseFactor, const u32 groupSize){
     SoftwareAdaptiveShadowGrid grid;
     grid.fullGroupsX = DivideUp(width, groupSize);
     grid.fullGroupsY = DivideUp(height, groupSize);
@@ -154,21 +154,21 @@ SoftwareAdaptiveShadowGrid ResolveSoftwareAdaptiveShadowGrid(in u32 width, in u3
     return grid;
 }
 
-u32 EncodeShadowHistoryValidFlag(in b8 historyReadable){
+u32 EncodeShadowHistoryValidFlag(const b8 historyReadable){
     if(historyReadable)
         return 1u;
     return 0u;
 }
 
 b8 CanUseSoftwareTransparentSamplingHistory(
-    in SoftwareTransparentShadowTraceInputs inputs,
-    in b8 softTransparentTemporalReady,
-    in b8 samplingHistoryUsable
+    const SoftwareTransparentShadowTraceInputs inputs,
+    const b8 softTransparentTemporalReady,
+    const b8 samplingHistoryUsable
 ){
     return inputs.temporalHistoryReadable && softTransparentTemporalReady && samplingHistoryUsable;
 }
 
-b8 CreateShadowVisibilityTarget(in TextureDesc sourceDesc, in Name name, in StringView message, mut GraphicsRuntime graphics, mut TextureHandle texture){
+b8 CreateShadowVisibilityTarget(const TextureDesc sourceDesc, const Name name, const StringView message, mut GraphicsRuntime graphics, mut TextureHandle texture){
     TextureDesc desc = sourceDesc;
     desc.setName(name);
     const Expected<TextureHandle> result = graphics.createTexture(desc);
@@ -336,9 +336,9 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
 void AppendShadowKernelResource<const usize N>(
     mut GpuResourceBindings<N> bindings,
     mut usize count,
-    in u32 slot,
-    in GpuResourceKind kind,
-    in GpuResourceAccess access
+    const u32 slot,
+    const GpuResourceKind kind,
+    const GpuResourceAccess access
 ){
     assert(count < N);
     bindings[count].slot = slot;
@@ -348,12 +348,12 @@ void AppendShadowKernelResource<const usize N>(
 }
 
 void PopulateSwShadowCommonKernelResources<const usize N>(
-    in RendererRayTracingState state,
-    in DeferredFrameTargets targets,
+    const RendererRayTracingState state,
+    const DeferredFrameTargets targets,
     mut GpuResourceBindings<N> bindings,
     mut usize count
 ){
-    in DeferredBindlessFrameResources bindless = targets.bindless;
+    const DeferredBindlessFrameResources bindless = targets.bindless;
     AppendShadowKernelResource(bindings, count, bindless.slotsBufferDescriptor.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
     AppendShadowKernelResource(bindings, count, state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
     AppendShadowKernelResource(bindings, count, bindless.slots.gbufferDepth.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
@@ -364,8 +364,8 @@ void PopulateSwShadowCommonKernelResources<const usize N>(
 }
 
 b8 SoftShadowTemporalMergeRecorder::record(
-    in ShadowReprojectMergeHeapResources resources,
-    in b8 historyReadable
+    const ShadowReprojectMergeHeapResources resources,
+    const b8 historyReadable
 )const{
     const u32 historyValid = EncodeShadowHistoryValidFlag(historyReadable);
     assert(IsValidTexturePtr(resources.softTrace) && IsValidTexturePtr(resources.historyIn) && IsValidTexturePtr(resources.momentsIn) && IsValidTexturePtr(resources.historyOut) && IsValidTexturePtr(resources.momentsOut));
@@ -399,8 +399,8 @@ b8 SoftShadowTemporalMergeRecorder::record(
 }
 
 b8 RecordSoftwareAdaptiveShadow(
-    in Optional<in GraphOwnedAdaptiveShadowPlan> plan,
-    in RendererRayTracingState state,
+    const Optional<const GraphOwnedAdaptiveShadowPlan> plan,
+    const RendererRayTracingState state,
     mut GpuKernelCommandContext ctx,
     mut DeferredFrameTargets targets
 ){
@@ -503,8 +503,8 @@ b8 RecordSoftwareAdaptiveShadow(
 }
 
 b8 RecordSoftwareTransparentShadowTrace(
-    in SoftwareTransparentShadowTraceInputs inputs,
-    in RendererRayTracingState state,
+    const SoftwareTransparentShadowTraceInputs inputs,
+    const RendererRayTracingState state,
     mut GpuKernelCommandContext ctx,
     mut DeferredFrameTargets targets
 ){

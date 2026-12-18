@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsMeshRefreshDeclarationType(in StringView declarationType){
+b8 IsMeshRefreshDeclarationType(const StringView declarationType){
     return declarationType == s_MeshAssetTypeText;
 }
 

@@ -28,16 +28,16 @@ class SortedSceneAssetDependencyEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LessSortedSceneAssetDependencyEntry(in SortedSceneAssetDependencyEntry lhs, in SortedSceneAssetDependencyEntry rhs){
+b8 LessSortedSceneAssetDependencyEntry(const SortedSceneAssetDependencyEntry lhs, const SortedSceneAssetDependencyEntry rhs){
     if(lhs.nickname != rhs.nickname)
         return lhs.nickname < rhs.nickname;
     return lhs.assetName < rhs.assetName;
 }
 
-Vector<Name> CollectSortedSceneAssetDependencyNames(in AssetMap assets){
+Vector<Name> CollectSortedSceneAssetDependencyNames(const AssetMap assets){
     Vector<SortedSceneAssetDependencyEntry> sortedEntries;
     sortedEntries.reserve(assets.size());
-    for(in auto entry : assets){
+    for(const auto entry : assets){
         SortedSceneAssetDependencyEntry candidate;
         candidate.nickname = entry.first;
         candidate.assetName = entry.second.name();
@@ -47,7 +47,7 @@ Vector<Name> CollectSortedSceneAssetDependencyNames(in AssetMap assets){
 
     Vector<Name> sortedNames;
     sortedNames.reserve(sortedEntries.size());
-    for(in SortedSceneAssetDependencyEntry entry : sortedEntries)
+    for(const SortedSceneAssetDependencyEntry entry : sortedEntries)
         sortedNames.push_back(entry.assetName);
     return sortedNames;
 }
@@ -63,99 +63,99 @@ register_asset SceneAsset using CompositeRootRegistration<SceneAsset>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<TransformComponentAsset> CookTransformVolumeEntry(in TransformComponentCookEntry entry){
+Expected<TransformComponentAsset> CookTransformVolumeEntry(const TransformComponentCookEntry entry){
     return BuildComponentAssetFromEntry<TransformComponentAsset, TransformComponentCookEntry>(entry);
 }
 
-b8 ExtractTransformComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractTransformComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<TransformComponentCookEntry>(context, s_TransformDiagnosticPrefix, ParseTransformComponentCookMetadata).has_value();
 }
 
-Expected<LocalTransformComponentAsset> CookLocalTransformVolumeEntry(in LocalTransformComponentCookEntry entry){
+Expected<LocalTransformComponentAsset> CookLocalTransformVolumeEntry(const LocalTransformComponentCookEntry entry){
     return BuildComponentAssetFromEntry<LocalTransformComponentAsset, LocalTransformComponentCookEntry>(entry);
 }
 
-b8 ExtractLocalTransformComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractLocalTransformComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<LocalTransformComponentCookEntry>(context, s_LocalTransformDiagnosticPrefix, ParseLocalTransformComponentCookMetadata).has_value();
 }
 
-Expected<SceneParentComponentAsset> CookSceneParentVolumeEntry(in SceneParentComponentCookEntry entry){
+Expected<SceneParentComponentAsset> CookSceneParentVolumeEntry(const SceneParentComponentCookEntry entry){
     return BuildComponentAssetFromEntry<SceneParentComponentAsset, SceneParentComponentCookEntry>(entry);
 }
 
-b8 ExtractSceneParentComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSceneParentComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<SceneParentComponentCookEntry>(context, s_SceneParentDiagnosticPrefix, ParseSceneParentComponentCookMetadata).has_value();
 }
 
-Expected<CameraComponentAsset> CookCameraVolumeEntry(in CameraComponentCookEntry entry){
+Expected<CameraComponentAsset> CookCameraVolumeEntry(const CameraComponentCookEntry entry){
     return BuildComponentAssetFromEntry<CameraComponentAsset, CameraComponentCookEntry>(entry);
 }
 
-b8 ExtractCameraComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractCameraComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<CameraComponentCookEntry>(context, s_CameraDiagnosticPrefix, ParseCameraComponentCookMetadata).has_value();
 }
 
-Expected<LightComponentAsset> CookLightVolumeEntry(in LightComponentCookEntry entry){
+Expected<LightComponentAsset> CookLightVolumeEntry(const LightComponentCookEntry entry){
     return BuildComponentAssetFromEntry<LightComponentAsset, LightComponentCookEntry>(entry);
 }
 
-b8 ExtractLightComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractLightComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<LightComponentCookEntry>(context, s_LightDiagnosticPrefix, ParseLightComponentCookMetadata).has_value();
 }
 
-Expected<ActiveCameraComponentAsset> CookActiveCameraComponentVolumeEntry(in ActiveCameraComponentCookEntry entry){
+Expected<ActiveCameraComponentAsset> CookActiveCameraComponentVolumeEntry(const ActiveCameraComponentCookEntry entry){
     ActiveCameraComponentAsset asset(entry.virtualPath);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;
 }
 
-b8 ExtractActiveCameraComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractActiveCameraComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ReadCookDependencyEntry<ActiveCameraComponentCookEntry>(context, s_ActiveCameraDiagnosticPrefix, ParseActiveCameraComponentCookMetadata).has_value();
 }
 
-Expected<EntityAsset> CookEntityVolumeEntry(in EntityCookEntry entry){
+Expected<EntityAsset> CookEntityVolumeEntry(const EntityCookEntry entry){
     return BuildEntityAssetFromComponents(entry.virtualPath, entry.name, entry.components);
 }
 
-Expected<ProjectAsset> CookProjectVolumeEntry(in ProjectCookEntry entry){
+Expected<ProjectAsset> CookProjectVolumeEntry(const ProjectCookEntry entry){
     return BuildProjectAssetFromStartScene(entry.virtualPath, entry.startScene);
 }
 
-Expected<SceneAsset> CookSceneVolumeEntry(in SceneCookEntry entry){
+Expected<SceneAsset> CookSceneVolumeEntry(const SceneCookEntry entry){
     return BuildSceneAssetFromContents(entry.virtualPath, entry.subsystems, entry.assets, entry.entities);
 }
 
-b8 ExtractEntityDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractEntityDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const auto entry = ReadCookDependencyEntry<EntityCookEntry>(context, s_EntityDiagnosticPrefix, ParseEntityCookMetadata);
     if(!entry.has_value())
         return false;
-    for(in ComponentRef component : entry.value().components){
+    for(const ComponentRef component : entry.value().components){
         if(!collector.addAssetDependency(component.name(), IComponent::AssetTypeName()))
             return false;
     }
     return true;
 }
 
-b8 ExtractProjectDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractProjectDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const auto entry = ReadCookDependencyEntry<ProjectCookEntry>(context, s_ProjectDiagnosticPrefix, ParseProjectCookMetadata);
     return entry.has_value() && collector.addAssetDependency(entry.value().startScene.name(), SceneAsset::AssetTypeName());
 }
 
-b8 ExtractSceneDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
+b8 ExtractSceneDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const auto entry = ReadCookDependencyEntry<SceneCookEntry>(context, s_SceneDiagnosticPrefix, ParseSceneCookMetadata);
     if(!entry.has_value())
         return false;
-    for(in SubsystemRef subsystem : entry.value().subsystems){
+    for(const SubsystemRef subsystem : entry.value().subsystems){
         if(!collector.addAssetDependency(subsystem.name(), ISubsystem::AssetTypeName()))
             return false;
     }
-    for(in EntityRef entity : entry.value().entities){
+    for(const EntityRef entity : entry.value().entities){
         if(!collector.addAssetDependency(entity.name(), EntityAsset::AssetTypeName()))
             return false;
     }
     const Vector<Name> names = CollectSortedSceneAssetDependencyNames(entry.value().assets);
-    for(in Name name : names){
+    for(const Name name : names){
         if(!collector.addAssetDependency(name))
             return false;
     }

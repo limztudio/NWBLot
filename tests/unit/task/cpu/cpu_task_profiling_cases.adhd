@@ -205,7 +205,7 @@ void VerifyCpuTaskProfilingTests_ZeroCapacityLeavesCaptureDisabled(){
     config.profileEventCapacity = 0u;
     CpuTaskScheduler scheduler(config);
     scheduler.setProfiling(true);
-    const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, lambda[](in usize index) -> void{});
+    const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, lambda[](const usize index) -> void{});
     EXPECT_TRUE(rangeAdmission.has_value());
     const auto stats = scheduler.statistics();
     EXPECT_FALSE(stats.profileEnabled);

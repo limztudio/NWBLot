@@ -7,24 +7,24 @@ class LogRowColorPair{
     public u32 background = 0u;
 }
 
-u32 PackWin32RgbColor(in u8 red, in u8 green, in u8 blue){
+u32 PackWin32RgbColor(const u8 red, const u8 green, const u8 blue){
     return cast<u32>(red) | (cast<u32>(green) << 8u) | (cast<u32>(blue) << 16u);
 }
 
-LogRowColorPair MakeLogRowColorPair(in u8 textRed, in u8 textGreen, in u8 textBlue, in u8 bgRed, in u8 bgGreen, in u8 bgBlue){
+LogRowColorPair MakeLogRowColorPair(const u8 textRed, const u8 textGreen, const u8 textBlue, const u8 bgRed, const u8 bgGreen, const u8 bgBlue){
     LogRowColorPair pair;
     pair.text = PackWin32RgbColor(textRed, textGreen, textBlue);
     pair.background = PackWin32RgbColor(bgRed, bgGreen, bgBlue);
     return pair;
 }
 
-LogRowColorPair SelectAlternateLogRowColorPair(in b8 alternate, in LogRowColorPair even, in LogRowColorPair odd){
+LogRowColorPair SelectAlternateLogRowColorPair(const b8 alternate, const LogRowColorPair even, const LogRowColorPair odd){
     if(alternate)
         return odd;
     return even;
 }
 
-LogRowColorPair ResolveLogRowColorsByType(in u8 logType, in b8 alternate){
+LogRowColorPair ResolveLogRowColorsByType(const u8 logType, const b8 alternate){
     if(logType == 2u){
         return SelectAlternateLogRowColorPair(
             alternate,

@@ -14,53 +14,53 @@ extern class NativeUnits{
 };
 
 [cpp_name("::NWB::Tests::GraphicsPathSdk::ToUtf8")]
-extern void ConvertGraphicsNativeText(in PlatformStringView text, mut String output);
+extern void ConvertGraphicsNativeText(const PlatformStringView text, mut String output);
 [cpp_name("::NWB::Tests::GraphicsPathSdk::s_WideNativeChars")]
 extern const b8 s_WideNativeChars;
 [cpp_name("::NWB::Tests::GraphicsPathSdk::s_NativeCharSize")]
 extern const usize s_NativeCharSize;
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPath")]
-extern Expected<Name> DeriveTestAssetPath(in auto root, in StringView virtualRoot, in auto source, mut auto scratch);
+extern Expected<Name> DeriveTestAssetPath(const auto root, const StringView virtualRoot, const auto source, mut auto scratch);
 
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::CanonicalNativeTextEquals")]
-extern b8 CanonicalGraphicsNativeText(in PlatformStringView text, in StringView expected, mut ScratchStorage scratch);
+extern b8 CanonicalGraphicsNativeText(const PlatformStringView text, const StringView expected, mut ScratchStorage scratch);
 
 [cpp_header("<core/assets/paths.h>"), cpp_name("::AString<::NWB::Core::Alloc::ScratchArena>")]
 extern class PathScratchString{
     void append(...);
     void assign(...);
-    void reserve(in usize count);
+    void reserve(const usize count);
     void clear();
     b8 empty()const;
     usize size()const;
     usize capacity()const;
-    u8 operator[](in usize index)const;
+    u8 operator[](const usize index)const;
 };
 [cpp_header("<core/assets/paths.h>"), cpp_name("::Path<::NWB::Core::Alloc::ScratchArena>")]
 extern class ScratchPath{
-    ScratchPath operator/(in auto child)const;
+    ScratchPath operator/(const auto child)const;
     ScratchPath lexicallyNormal()const;
-    ScratchPath lexicallyRelative(in auto base)const;
+    ScratchPath lexicallyRelative(const auto base)const;
     ScratchPath stem()const;
     ScratchPath extension()const;
     b8 empty()const;
     PlatformStringView native()const;
 };
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::NativeTextView")]
-extern StringView GraphicsNativeText(in PlatformStringView source, mut PathScratchString converted);
+extern StringView GraphicsNativeText(const PlatformStringView source, mut PathScratchString converted);
 [cpp_header("<global/filesystem/utility.h>"), cpp_name("::GenericNativeTextView")]
-extern StringView GraphicsGenericNativeText(in PlatformStringView source, mut PathScratchString converted);
+extern StringView GraphicsGenericNativeText(const PlatformStringView source, mut PathScratchString converted);
 
 [cpp_header("<global/basic_string.h>"), cpp_name("::WriteConvertedText<char>")]
-extern void WriteConvertedBytes(mut CountingByteOutput counter, in StringView text);
+extern void WriteConvertedBytes(mut CountingByteOutput counter, const StringView text);
 
 [cpp_header("<core/assets/volume/asset_file_publisher.h>"), cpp_name("::Vector<u8, ::NWB::Core::Alloc::ScratchArena>")]
 extern class PublicationBuffer{
-    void resize(in usize count, in u8 value);
+    void resize(const usize count, const u8 value);
 };
 
 [cpp_header("<core/assets/volume/asset_file_publisher.h>"), cpp_name("::NWB::Core::Assets::AssetFilePublisher::Write")]
-extern b8 WritePublication(in auto path, in auto bytes, in b8 replaceDifferent, mut PublicationBuffer existing);
+extern b8 WritePublication(const auto path, const auto bytes, const b8 replaceDifferent, mut PublicationBuffer existing);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -12,7 +12,7 @@ extern class AssetTypeDescriptor{
 extern AssetTypeDescriptor DescribeAssetType<T>();
 
 [cpp_name("::NWB::Core::Assets::RequireAssetTypeIndex")]
-extern usize RequireAssetTypeIndex<T>(in auto descriptors);
+extern usize RequireAssetTypeIndex<T>(const auto descriptors);
 
 
 [cpp_name("::NWB::Core::Assets::IAsset")]
@@ -25,14 +25,14 @@ extern class IAsset{
 [cpp_name("::NWB::Core::Assets::IAssetCodec")]
 extern class IAssetCodec{
     Name assetType()const;
-    Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut GlobalAllocator arena)const;
-    b8 serialize(in IAsset asset, mut AssetByteBuffer bytes)const;
+    Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> bytes, mut GlobalAllocator arena)const;
+    b8 serialize(const IAsset asset, mut AssetByteBuffer bytes)const;
 };
 
 [cpp_name("::NWB::Core::Assets::DeclaredAssetCodec")]
 extern class DeclaredAssetCodec<T>{
-    b8 serialize(in IAsset asset, mut AssetByteBuffer binary)const;
-    Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut auto storage)const;
+    b8 serialize(const IAsset asset, mut AssetByteBuffer binary)const;
+    Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> bytes, mut auto storage)const;
 };
 
 [cpp_name("NWB_DEFINE_ASSET_CODEC_SERIALIZE")]

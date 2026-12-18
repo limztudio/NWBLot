@@ -8,26 +8,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsTextAsciiAlphaNumericOrHyphen(in u32 codePoint){
+b8 IsTextAsciiAlphaNumericOrHyphen(const u32 codePoint){
     return IsAsciiAlpha(codePoint) || (codePoint >= 0x30u && codePoint <= 0x39u) || codePoint == 0x2du;
 }
 
-b8 IsValidFontDescriptor(in FontDescriptor desc){
+b8 IsValidFontDescriptor(const FontDescriptor desc){
     return desc.weight >= FontWeight::Thin && desc.weight <= FontWeight::Black && desc.slant <= FontSlant::Oblique;
 }
 
-b8 IsValidOpenTypeFeatures(in Array<OpenTypeFeature, s_TextMaxOpenTypeFeatures> features, in u8 count){
+b8 IsValidOpenTypeFeatures(const Array<OpenTypeFeature, s_TextMaxOpenTypeFeatures> features, const u8 count){
     if(cast<usize>(count) > s_TextMaxOpenTypeFeatures)
         return false;
     for(usize i = 0u; i < cast<usize>(count); ++i){
-        in OpenTypeFeature f = features[i];
+        const OpenTypeFeature f = features[i];
         if(f.tag == 0u || f.start > f.end)
             return false;
     }
     return true;
 }
 
-TextLayoutStatus ValidateTextRequest(in ShapeRequest request, in b8 allowLineBreaks){
+TextLayoutStatus ValidateTextRequest(const ShapeRequest request, const b8 allowLineBreaks){
     if(
         request.text.size() > s_TextMaxBytes
         || !IsFinite(VectorSingle(request.fontSize, request.maxWidth, 0.0f, 0.0f).xy)
@@ -87,14 +87,14 @@ TextLayoutStatus ValidateTextRequest(in ShapeRequest request, in b8 allowLineBre
     return TextLayoutStatus::Success;
 }
 
-usize FindClusterEnd(in Span<RawShapedGlyph> glyphs, in usize begin){
+usize FindClusterEnd(const Span<RawShapedGlyph> glyphs, const usize begin){
     usize end = begin + 1u;
     while(end < glyphs.size() && glyphs[end].byteBegin == glyphs[begin].byteBegin)
         ++end;
     return end;
 }
 
-b8 ClusterHasMissingGlyph(in Span<RawShapedGlyph> glyphs, in usize begin, in usize end){
+b8 ClusterHasMissingGlyph(const Span<RawShapedGlyph> glyphs, const usize begin, const usize end){
     for(usize index = begin; index < end; ++index){
         if(glyphs[index].glyphId == 0u)
             return true;
@@ -102,15 +102,15 @@ b8 ClusterHasMissingGlyph(in Span<RawShapedGlyph> glyphs, in usize begin, in usi
     return false;
 }
 
-b8 FitsTextCoordinate(in f64 value){
+b8 FitsTextCoordinate(const f64 value){
     return IsFinite(VectorDouble(cast<f64>(value))) && value >= -s_TextMaxCoordinateF64 && value <= s_TextMaxCoordinateF64;
 }
 
-b8 IsValidTextFontSize(in f32 fontSize){
+b8 IsValidTextFontSize(const f32 fontSize){
     return IsFinite(VectorSingle(fontSize)) && fontSize >= 1.0f / s_TextFixedPointScale && fontSize <= s_TextMaxFontSize;
 }
 
-b8 SameShapeRequest(in ShapeRequest lhs, in ShapeRequest rhs){
+b8 SameShapeRequest(const ShapeRequest lhs, const ShapeRequest rhs){
     if(
         lhs.text != rhs.text
         || lhs.language != rhs.language
@@ -138,7 +138,7 @@ b8 SameShapeRequest(in ShapeRequest lhs, in ShapeRequest rhs){
     return true;
 }
 
-u32 ResolveFontSlantPreferenceScore(in FontSlant query, in FontSlant candidate){
+u32 ResolveFontSlantPreferenceScore(const FontSlant query, const FontSlant candidate){
     if(candidate == query)
         return 0u;
     if(query == FontSlant::Italic){
@@ -156,7 +156,7 @@ u32 ResolveFontSlantPreferenceScore(in FontSlant query, in FontSlant candidate){
     return 2u;
 }
 
-void ComputeFontWeightMatchRank(in u32 targetW, in u32 candW, mut u32 outTier, mut u32 outDistance){
+void ComputeFontWeightMatchRank(const u32 targetW, const u32 candW, mut u32 outTier, mut u32 outDistance){
     if(candW == targetW){
         outTier = 0u;
         outDistance = 0u;
@@ -196,13 +196,13 @@ void ComputeFontWeightMatchRank(in u32 targetW, in u32 candW, mut u32 outTier, m
     outDistance = targetW - candW;
 }
 
-usize ResolveBestFontDescriptorIndex(in Span<FontDescriptor> descriptors, in Name defaultFamily, in FontDescriptor query){
+usize ResolveBestFontDescriptorIndex(const Span<FontDescriptor> descriptors, const Name defaultFamily, const FontDescriptor query){
     if(descriptors.empty())
         return 0u;
     Name resolvedFamily = s_NameNone;
     b8 hasTargetFamily = false;
     if(query.family != s_NameNone){
-        for(in FontDescriptor d : descriptors){
+        for(const FontDescriptor d : descriptors){
             if(d.family == query.family){
                 resolvedFamily = query.family;
                 hasTargetFamily = true;
@@ -211,7 +211,7 @@ usize ResolveBestFontDescriptorIndex(in Span<FontDescriptor> descriptors, in Nam
         }
     }
     if(!hasTargetFamily && defaultFamily != s_NameNone){
-        for(in FontDescriptor d : descriptors){
+        for(const FontDescriptor d : descriptors){
             if(d.family == defaultFamily){
                 resolvedFamily = defaultFamily;
                 hasTargetFamily = true;
@@ -232,7 +232,7 @@ usize ResolveBestFontDescriptorIndex(in Span<FontDescriptor> descriptors, in Nam
     const u32 targetW = cast<u32>(query.weight);
 
     for(usize idx = 0u; idx < descriptors.size(); ++idx){
-        in FontDescriptor cand = descriptors[idx];
+        const FontDescriptor cand = descriptors[idx];
         if(hasTargetFamily && cand.family != resolvedFamily)
             continue;
         const u32 slantScore = ResolveFontSlantPreferenceScore(query.slant, cand.slant);
@@ -254,7 +254,7 @@ usize ResolveBestFontDescriptorIndex(in Span<FontDescriptor> descriptors, in Nam
     return bestIndex;
 }
 
-b8 ValidateShapedRunMetrics(in FontMetrics metrics, in usize glyphCount){
+b8 ValidateShapedRunMetrics(const FontMetrics metrics, const usize glyphCount){
     const VectorSingle values(metrics.ascender, metrics.descender, metrics.lineGap, 0.0f);
     return
         IsFinite(values.xyz)
@@ -265,14 +265,14 @@ b8 ValidateShapedRunMetrics(in FontMetrics metrics, in usize glyphCount){
 }
 
 b8 ValidateShapedGlyph(
-    in u32 byteBegin,
-    in u32 byteEnd,
-    in Point offset,
-    in Point advance,
-    in Rect ink,
-    in GlyphCoverageBounds coverage,
-    in StringView text,
-    in TextDirection direction,
+    const u32 byteBegin,
+    const u32 byteEnd,
+    const Point offset,
+    const Point advance,
+    const Rect ink,
+    const GlyphCoverageBounds coverage,
+    const StringView text,
+    const TextDirection direction,
     mut u32 inoutPreviousByteBegin
 ){
     const VectorSingle placement(advance.x, advance.y, offset.x, offset.y);
@@ -302,7 +302,7 @@ b8 ValidateShapedGlyph(
     return true;
 }
 
-FontMetrics MaxFontMetrics(in FontMetrics lhs, in FontMetrics rhs){
+FontMetrics MaxFontMetrics(const FontMetrics lhs, const FontMetrics rhs){
     const VectorSingle maximum = Max(VectorSingle(lhs.ascender, lhs.descender, lhs.lineGap, 0.0f), VectorSingle(rhs.ascender, rhs.descender, rhs.lineGap, 0.0f));
     FontMetrics out;
     out.ascender = maximum.x;
@@ -311,11 +311,11 @@ FontMetrics MaxFontMetrics(in FontMetrics lhs, in FontMetrics rhs){
     return out;
 }
 
-i32 ComputeTextFixedPointScale(in f32 fontSize){
+i32 ComputeTextFixedPointScale(const f32 fontSize){
     return cast<i32>(fontSize * s_TextFixedPointScale + s_TextFixedPointRoundBiasF32);
 }
 
-GlyphCoverageBounds ComputeOutlineCoverageBounds(in i64 xMin, in i64 yMin, in i64 xMax, in i64 yMax, in f32 fontSize, in u32 unitsPerEm){
+GlyphCoverageBounds ComputeOutlineCoverageBounds(const i64 xMin, const i64 yMin, const i64 xMax, const i64 yMax, const f32 fontSize, const u32 unitsPerEm){
     const VectorDouble scale(cast<f64>(fontSize) / cast<f64>(unitsPerEm));
     const VectorDouble rawOrigin = VectorDouble(cast<f64>(xMin), -cast<f64>(yMax), 0.0, 0.0) - VectorDouble(s_TextOutlineBoundsMargin);
     const VectorDouble rawExtent = (VectorDouble(cast<f64>(xMax), cast<f64>(yMax), 0.0, 0.0) - VectorDouble(cast<f64>(xMin), cast<f64>(yMin), 0.0, 0.0)) + VectorDouble(s_TextOutlineBoundsMarginBothSides);
@@ -337,7 +337,7 @@ GlyphCoverageBounds ComputeOutlineCoverageBounds(in i64 xMin, in i64 yMin, in i6
     return GlyphCoverageBounds(Rect(rounded.x, rounded.y, rounded.z, rounded.w), true);
 }
 
-Expected<FontMetrics> TryResolveFontExtentsMetrics(in i32 ascender, in i32 descender, in i32 lineGap){
+Expected<FontMetrics> TryResolveFontExtentsMetrics(const i32 ascender, const i32 descender, const i32 lineGap){
     const VectorSingle scaled = VectorSingle(cast<f32>(ascender), -cast<f32>(descender), cast<f32>(lineGap), 0.0f) * (1.0f / s_TextFixedPointScale);
     const VectorSingle clamped = Max(VectorSingle(0.0f), scaled);
     FontMetrics outMetrics;
@@ -349,7 +349,7 @@ Expected<FontMetrics> TryResolveFontExtentsMetrics(in i32 ascender, in i32 desce
     return outMetrics;
 }
 
-Rect ResolveHbGlyphExtentsInk(in i32 xBearing, in i32 yBearing, in i32 width, in i32 height){
+Rect ResolveHbGlyphExtentsInk(const i32 xBearing, const i32 yBearing, const i32 width, const i32 height){
     const f32 scale = 1.0f / s_TextFixedPointScale;
     const VectorSingle origin = VectorSingle(cast<f32>(xBearing), -cast<f32>(yBearing), cast<f32>(xBearing), -cast<f32>(yBearing)) * scale;
     const VectorSingle scaledExtent = VectorSingle(cast<f32>(width), -cast<f32>(height), cast<f32>(width), -cast<f32>(height)) * scale;
@@ -359,13 +359,13 @@ Rect ResolveHbGlyphExtentsInk(in i32 xBearing, in i32 yBearing, in i32 width, in
     return Rect(minXY.x, minXY.y, size.x, size.y);
 }
 
-void ResolveHbGlyphPlacement(in i32 xOffset, in i32 yOffset, in i32 xAdvance, in i32 yAdvance, mut Point outOffset, mut Point outAdvance){
+void ResolveHbGlyphPlacement(const i32 xOffset, const i32 yOffset, const i32 xAdvance, const i32 yAdvance, mut Point outOffset, mut Point outAdvance){
     const VectorSingle scaled = VectorSingle(cast<f32>(xOffset), -cast<f32>(yOffset), cast<f32>(xAdvance), -cast<f32>(yAdvance)) * (1.0f / s_TextFixedPointScale);
     outOffset = Point(scaled.x, scaled.y);
     outAdvance = Point(scaled.z, scaled.w);
 }
 
-void AppendOrMergeTextFontSpan(in TextFontSpan span, mut Vector<TextFontSpan> inOutSpans){
+void AppendOrMergeTextFontSpan(const TextFontSpan span, mut Vector<TextFontSpan> inOutSpans){
     if(!inOutSpans.empty() && inOutSpans[inOutSpans.size() - 1u].fontIndex == span.fontIndex){
         const usize lastIndex = inOutSpans.size() - 1u;
         inOutSpans[lastIndex].glyphEnd = span.glyphEnd;
@@ -377,13 +377,13 @@ void AppendOrMergeTextFontSpan(in TextFontSpan span, mut Vector<TextFontSpan> in
 }
 
 b8 IsValidHbShapedGlyphClusterStep(
-    in u32 cluster,
-    in u32 previousCluster,
-    in u32 byteBegin,
-    in u32 byteEnd,
-    in i32 xAdvance,
-    in u32 index,
-    in TextDirection direction
+    const u32 cluster,
+    const u32 previousCluster,
+    const u32 byteBegin,
+    const u32 byteEnd,
+    const i32 xAdvance,
+    const u32 index,
+    const TextDirection direction
 ){
     if(cluster < byteBegin || cluster >= byteEnd || xAdvance < 0)
         return false;
@@ -394,21 +394,21 @@ b8 IsValidHbShapedGlyphClusterStep(
     return cluster <= previousCluster;
 }
 
-Rect MakeRasterGlyphBoundsRect(in i32 bitmapLeft, in i32 bitmapTop, in u32 width, in u32 rows){
+Rect MakeRasterGlyphBoundsRect(const i32 bitmapLeft, const i32 bitmapTop, const u32 width, const u32 rows){
     return Rect(cast<f32>(bitmapLeft), -cast<f32>(bitmapTop), cast<f32>(width), cast<f32>(rows));
 }
 
 void AppendRawShapedGlyphs<TFace>(
-    in TFace face,
-    in Span<RawShapedGlyph> glyphs,
-    in usize begin,
-    in usize end,
+    const TFace face,
+    const Span<RawShapedGlyph> glyphs,
+    const usize begin,
+    const usize end,
     mut Vector<ShapedGlyphRecord<TFace>> inOutGlyphs
 ){
     if(begin < end)
         inOutGlyphs.reserve(inOutGlyphs.size() + (end - begin));
     for(usize index = begin; index < end; ++index){
-        in RawShapedGlyph glyph = glyphs[index];
+        const RawShapedGlyph glyph = glyphs[index];
         inOutGlyphs.emplace_back();
         mut ShapedGlyphRecord<TFace> shaped = inOutGlyphs[inOutGlyphs.size() - 1u];
         shaped.face = face;
@@ -423,17 +423,17 @@ void AppendRawShapedGlyphs<TFace>(
 }
 
 b8 ValidateShapedRun<TFace>(
-    in FontMetrics metrics,
-    in Span<ShapedGlyphRecord<TFace>> glyphs,
-    in StringView text,
-    in TextDirection direction
+    const FontMetrics metrics,
+    const Span<ShapedGlyphRecord<TFace>> glyphs,
+    const StringView text,
+    const TextDirection direction
 ){
     if(!ValidateShapedRunMetrics(metrics, glyphs.size()))
         return false;
     u32 previous = 0u;
     if(direction != TextDirection::LeftToRight)
         previous = cast<u32>(text.size());
-    for(in ShapedGlyphRecord<TFace> glyph : glyphs){
+    for(const ShapedGlyphRecord<TFace> glyph : glyphs){
         if(!ValidateShapedGlyph(glyph.byteBegin, glyph.byteEnd, glyph.offset, glyph.advance, glyph.ink, glyph.coverage, text, direction, previous))
             return false;
     }

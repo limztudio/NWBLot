@@ -2,50 +2,50 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble BuildTriangleAreaNormal64(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorDouble BuildTriangleAreaNormal64(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
 [cpp_name("::TriangleTests::AreaNormal")]
-extern VectorSingle TriangleAreaNormal(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorSingle TriangleAreaNormal(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
-extern VectorDouble TriangleAreaNormalLengthSquared(in VectorDouble a0);
+extern VectorDouble TriangleAreaNormalLengthSquared(const VectorDouble a0);
 
 [cpp_name("::TriangleTests::ContainedBy")]
-extern ContainmentType TriangleContainedBy(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5, in VectorSingle a6, in VectorSingle a7, in VectorSingle a8);
+extern ContainmentType TriangleContainedBy(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6, const VectorSingle a7, const VectorSingle a8);
 
 [cpp_name("::TriangleTests::ContainsPoint2D")]
-extern b8 TriangleContainsPoint2D(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4);
+extern b8 TriangleContainsPoint2D(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
 
 [cpp_name("::TriangleDoubleTests::AreaNormal")]
-extern VectorDouble TriangleDoubleAreaNormal(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern VectorDouble TriangleDoubleAreaNormal(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::TriangleDoubleTests::ContainedBy")]
-extern ContainmentType TriangleDoubleContainedBy(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5, in VectorDouble a6, in VectorDouble a7, in VectorDouble a8);
+extern ContainmentType TriangleDoubleContainedBy(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6, const VectorDouble a7, const VectorDouble a8);
 
 [cpp_name("::TriangleDoubleTests::ContainsPoint2D")]
-extern b8 TriangleDoubleContainsPoint2D(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4);
+extern b8 TriangleDoubleContainsPoint2D(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
 
 [cpp_name("::TriangleDoubleTests::EdgeCross2D")]
-extern VectorDouble TriangleDoubleEdgeCross2D(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern VectorDouble TriangleDoubleEdgeCross2D(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::TriangleDoubleTests::Intersects")]
-extern b8 DoubleTrianglesIntersect(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2);
+extern b8 DoubleTrianglesIntersect(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2);
 
 [cpp_name("::TriangleDoubleTests::Intersects")]
-extern Expected<f64> TriangleDoubleIntersects(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in auto a4 = {}, in auto a5 = {});
+extern Expected<f64> TriangleDoubleIntersects(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const auto a4 = {}, const auto a5 = {});
 
 [cpp_name("::TriangleDoubleTests::SignedArea2D")]
-extern VectorDouble TriangleDoubleSignedArea2D(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern VectorDouble TriangleDoubleSignedArea2D(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::TriangleTests::EdgeCross2D")]
-extern VectorSingle TriangleEdgeCross2D(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorSingle TriangleEdgeCross2D(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
-extern b8 TriangleHasArea(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in auto a3);
+extern b8 TriangleHasArea(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const auto a3);
 
 [cpp_name("::TriangleTests::Intersects")]
-extern Expected<f32> TriangleIntersects(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in auto a4 = {}, in auto a5 = {});
+extern Expected<f32> TriangleIntersects(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const auto a4 = {}, const auto a5 = {});
 
 [cpp_name("::TriangleTests::SignedArea2D")]
-extern VectorSingle TriangleSignedArea2D(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern VectorSingle TriangleSignedArea2D(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

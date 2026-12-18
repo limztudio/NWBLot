@@ -23,15 +23,15 @@ class CoincidentOpticalVolumeCandidate{
 }
 
 class CoincidentOpticalVolumeKey{
-    public in CoincidentOpticalVolumeCandidate candidate;
+    public const CoincidentOpticalVolumeCandidate candidate;
 
 
-    public CoincidentOpticalVolumeKey(in CoincidentOpticalVolumeCandidate inCandidate){
+    public CoincidentOpticalVolumeKey(const CoincidentOpticalVolumeCandidate inCandidate){
         this.candidate = inCandidate;
     }
 
 
-    public b8 operator==(in CoincidentOpticalVolumeKey rhs)const{
+    public b8 operator==(const CoincidentOpticalVolumeKey rhs)const{
         return EqualCoincidentOpticalVolumeCandidates(this.candidate, rhs.candidate);
     }
 
@@ -44,7 +44,7 @@ class CoincidentOpticalVolumeKey{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidCoincidentOpticalVolumeCandidateLanes(in VectorSingle position, in VectorSingle rotation, in VectorSingle scale){
+b8 ValidCoincidentOpticalVolumeCandidateLanes(const VectorSingle position, const VectorSingle rotation, const VectorSingle scale){
     if(!IsFinite(position.xyz) || !IsFinite(rotation) || !IsFinite(scale.xyz))
         return false;
     const b8 scaleNonzero = (VectorMoveMask(VectorEqual(scale, VectorZero())) & 0x7u) == 0u;
@@ -52,13 +52,13 @@ b8 ValidCoincidentOpticalVolumeCandidateLanes(in VectorSingle position, in Vecto
     return scaleNonzero && rotationNonzero;
 }
 
-b8 ValidCoincidentOpticalVolumeCandidate(in CoincidentOpticalVolumeCandidate candidate){
+b8 ValidCoincidentOpticalVolumeCandidate(const CoincidentOpticalVolumeCandidate candidate){
     if(!candidate.entity.valid() || !candidate.mesh.valid() || !candidate.material.valid())
         return false;
     return ValidCoincidentOpticalVolumeCandidateLanes(VectorSingle(candidate.position), VectorSingle(candidate.rotation), VectorSingle(candidate.scale));
 }
 
-b8 RendererComponentOpticalVolumeMergingEnabled(in RendererComponent renderer){
+b8 RendererComponentOpticalVolumeMergingEnabled(const RendererComponent renderer){
     return
         renderer.visible
         && (
@@ -68,21 +68,21 @@ b8 RendererComponentOpticalVolumeMergingEnabled(in RendererComponent renderer){
     ;
 }
 
-b8 OpticalBoundaryModeIsClosed(in OpticalBoundaryMode mode){
+b8 OpticalBoundaryModeIsClosed(const OpticalBoundaryMode mode){
     return mode == OpticalBoundaryMode::ClosedNested || mode == OpticalBoundaryMode::ClosedPriority;
 }
 
-b8 CoincidentOpticalVolumeCandidateOutranks(in CoincidentOpticalVolumeCandidate candidate, in CoincidentOpticalVolumeCandidate previous){
+b8 CoincidentOpticalVolumeCandidateOutranks(const CoincidentOpticalVolumeCandidate candidate, const CoincidentOpticalVolumeCandidate previous){
     return candidate.priority > previous.priority || (candidate.priority == previous.priority && candidate.entity.id < previous.entity.id);
 }
 
 b8 CoincidentOpticalVolumeTransformsEqual(
-    in VectorSingle lhsPosition,
-    in VectorSingle lhsRotation,
-    in VectorSingle lhsScale,
-    in VectorSingle rhsPosition,
-    in VectorSingle rhsRotation,
-    in VectorSingle rhsScale
+    const VectorSingle lhsPosition,
+    const VectorSingle lhsRotation,
+    const VectorSingle lhsScale,
+    const VectorSingle rhsPosition,
+    const VectorSingle rhsRotation,
+    const VectorSingle rhsScale
 ){
     return
         Vector3Equal(lhsPosition, rhsPosition)
@@ -91,20 +91,20 @@ b8 CoincidentOpticalVolumeTransformsEqual(
     ;
 }
 
-u32 OpticalFloatingHashBits(in f32 value){
+u32 OpticalFloatingHashBits(const f32 value){
     if(value == 0.0f)
         return 0u;
     return bit_cast<u32>(value);
 }
 
-u64 ComputeOpticalFnv64Bytes(in Span<u8> bytes){
+u64 ComputeOpticalFnv64Bytes(const Span<u8> bytes){
     u64 hash = s_Fnv64OffsetBasis;
-    for(in u8 byte : bytes)
+    for(const u8 byte : bytes)
         hash = UpdateFnv64Byte(hash, byte);
     return hash;
 }
 
-usize HashCoincidentOpticalVolumeCandidate(in CoincidentOpticalVolumeCandidate candidate){
+usize HashCoincidentOpticalVolumeCandidate(const CoincidentOpticalVolumeCandidate candidate){
     usize hash = HashValue(candidate.mesh.name());
     hash = HashCombineValue(hash, candidate.material.name());
     hash = HashCombineValue(hash, candidate.group);
@@ -127,7 +127,7 @@ usize HashCoincidentOpticalVolumeCandidate(in CoincidentOpticalVolumeCandidate c
     return hash;
 }
 
-b8 EqualCoincidentOpticalVolumeCandidates(in CoincidentOpticalVolumeCandidate lhs, in CoincidentOpticalVolumeCandidate rhs){
+b8 EqualCoincidentOpticalVolumeCandidates(const CoincidentOpticalVolumeCandidate lhs, const CoincidentOpticalVolumeCandidate rhs){
     if(
         lhs.mesh != rhs.mesh || lhs.material != rhs.material || lhs.group != rhs.group
         || !CoincidentOpticalVolumeTransformsEqual(VectorSingle(lhs.position), VectorSingle(lhs.rotation), VectorSingle(lhs.scale), VectorSingle(rhs.position), VectorSingle(rhs.rotation), VectorSingle(rhs.scale))
@@ -149,10 +149,10 @@ b8 EqualCoincidentOpticalVolumeCandidates(in CoincidentOpticalVolumeCandidate lh
 }
 
 CoincidentOpticalVolumeCandidate MakeCoincidentOpticalVolumeCandidate(
-    in EntityID entity,
-    in AssetRef<Mesh> mesh,
-    in RendererComponent renderer,
-    in Span<u8> mutableTypedBytes
+    const EntityID entity,
+    const AssetRef<Mesh> mesh,
+    const RendererComponent renderer,
+    const Span<u8> mutableTypedBytes
 ){
     CoincidentOpticalVolumeCandidate candidate;
     candidate.entity = entity;
@@ -170,7 +170,7 @@ CoincidentOpticalVolumeCandidate MakeCoincidentOpticalVolumeCandidate(
 }
 
 void SelectSuppressedCoincidentOpticalVolumes(
-    in Span<CoincidentOpticalVolumeCandidate> candidates,
+    const Span<CoincidentOpticalVolumeCandidate> candidates,
     mut HashSet<EntityID> outSuppressed
 ){
     outSuppressed.clear();

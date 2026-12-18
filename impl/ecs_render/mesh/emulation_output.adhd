@@ -18,13 +18,13 @@
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
 const u32 s_ShaderMeshEmulationIndexByteSize = 4u;
 
-void NwbMeshStoreGeneratedIndices(in NwbMeshIndexedPushConstants push, in u32 primitiveBase, in u32x3u indices){
+void NwbMeshStoreGeneratedIndices(const NwbMeshIndexedPushConstants push, const u32 primitiveBase, const u32x3u indices){
     const u32 byteOffset = push.emulationOutput.x + primitiveBase * s_ShaderMeshEmulationIndexByteSize;
     GpuRWRawBuffer generatedIndices(NwbMeshFrameGeneratedVertexHeapSlot(push.draw));
     generatedIndices.storeU32x3Uniform(byteOffset, indices);
 }
 
-void NwbMeshInitializeCulledVertex(in NwbMeshIndexedPushConstants push){
+void NwbMeshInitializeCulledVertex(const NwbMeshIndexedPushConstants push){
     GpuBuffer<NwbMeshGeneratedVertex> generatedVertices = NwbMeshGeneratedVertices(push.draw);
     generatedVertices[s_ShaderMeshEmulationSentinelVertexIndex] = NwbMeshBuildGeneratedVertexWithRasterFlags(
         VectorSingle(s_ShaderMeshCulledClipPosition),
@@ -37,11 +37,11 @@ void NwbMeshInitializeCulledVertex(in NwbMeshIndexedPushConstants push){
     );
 }
 
-void NwbMeshStoreCulledEmulationPrimitive(in NwbMeshIndexedPushConstants push, in u32 primitiveBase){
+void NwbMeshStoreCulledEmulationPrimitive(const NwbMeshIndexedPushConstants push, const u32 primitiveBase){
     NwbMeshStoreGeneratedIndices(push, primitiveBase, u32x3u(s_ShaderMeshEmulationSentinelVertexIndex));
 }
 #else
-void NwbMeshStoreCulledEmulationPrimitive(in NwbMeshDrawPushConstants push, in u32 primitiveBase){
+void NwbMeshStoreCulledEmulationPrimitive(const NwbMeshDrawPushConstants push, const u32 primitiveBase){
     NwbMeshStoreCulledPrimitive(push, primitiveBase);
 }
 #endif

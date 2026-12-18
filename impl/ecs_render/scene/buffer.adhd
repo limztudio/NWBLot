@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbSceneCameraPosition(in GpuConstant<NwbSceneShadingBuffer> shading){
+VectorSingle NwbSceneCameraPosition(const GpuConstant<NwbSceneShadingBuffer> shading){
     return VectorSingle(shading.loadUniform().cameraPosition);
 }
 
-u32 NwbSceneLightCount(in GpuConstant<NwbSceneShadingBuffer> shading){
+u32 NwbSceneLightCount(const GpuConstant<NwbSceneShadingBuffer> shading){
     const VectorSingle cameraPosition = NwbSceneCameraPosition(shading);
     return cast<u32>(Max(cameraPosition.w, 0.0f));
 }

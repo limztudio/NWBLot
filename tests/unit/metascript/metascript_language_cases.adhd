@@ -10,7 +10,7 @@
 
 
 const StringView s_SuiteDedupAdhdSource =
-    "#include \"shared_defs.adhd\"\r\n#include \"shared_defs.adhd\"\r\nu32 Compute(in u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
+    "#include \"shared_defs.adhd\"\r\n#include \"shared_defs.adhd\"\r\nu32 Compute(const u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
 const StringView s_SuiteReorderFieldsSource =
     "flag<u8> NodeFlags {\r\n    Active,\r\n    Visible,\r\n}\r\nclass TransformNode {\r\n    public b8 dirty = false;\r\n    public u32 entityId = 0;\r\n    public f32x4 translation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n    public u64 handle = 0;\r\n    public NodeFlags flags = NodeFlags::Active;\r\n    public u16 layer = 1;\r\n}\r\n";
 const StringView s_SuiteBinaryHeaderSource =
@@ -18,19 +18,19 @@ const StringView s_SuiteBinaryHeaderSource =
 const StringView s_SuiteSimdPayloadSource =
     "[serialize]\r\nclass SimdPayload {\r\n    public u32 header = 1u;\r\n    public Array<u32, 3> pad;\r\n    public f32x4 vector(0.0f, 0.0f, 0.0f, 1.0f);\r\n    public u32 trailer = 2u;\r\n}\r\n";
 const StringView s_SuiteMissingOverrideSource =
-    "interface ITask {\r\n    void execute(in f32 dt);\r\n}\r\nclass BadTask : ITask {\r\n    public void execute(in f32 dt) {\r\n    }\r\n}\r\n";
+    "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass BadTask : ITask {\r\n    public void execute(const f32 dt) {\r\n    }\r\n}\r\n";
 const StringView s_SuiteClassInheritanceSource =
     "class BaseClass {\r\n    public u32 x = 0;\r\n}\r\nclass DerivedClass : BaseClass {\r\n    public u32 y = 1;\r\n}\r\n";
 const StringView s_SuiteDoubleInitCtorSource =
-    "class DoubleInit {\r\n    private u32 value = 10;\r\n    public DoubleInit(in u32 v) {\r\n        this.value = v;\r\n    }\r\n}\r\n";
+    "class DoubleInit {\r\n    private u32 value = 10;\r\n    public DoubleInit(const u32 v) {\r\n        this.value = v;\r\n    }\r\n}\r\n";
 const StringView s_SuiteMoveCallSource =
-    "void Consume(in u32 x) {}\r\nvoid Caller(in u32 a) {\r\n    u32 local = a;\r\n    Consume(Move(local));\r\n}\r\n";
+    "void Consume(const u32 x) {}\r\nvoid Caller(const u32 a) {\r\n    u32 local = a;\r\n    Consume(Move(local));\r\n}\r\n";
 const StringView s_SuiteTemplateInstReorderSource =
     "class Pair<T, U> {\r\n    public T first = 0;\r\n    public U second = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n}\r\nclass Holder {\r\n    public Pair<u8, f32x4> packedPair = Pair<u8, f32x4>();\r\n}\r\n";
 const StringView s_SuiteUnimplementedMethodSource =
-    "class Incomplete {\r\n    public u32 x = 0;\r\n    public void missingBody(in Vector<u32> v);\r\n}\r\n";
+    "class Incomplete {\r\n    public u32 x = 0;\r\n    public void missingBody(const Vector<u32> v);\r\n}\r\n";
 const StringView s_SuiteMutLiteralCallSource =
-    "void Increment(mut u32 target) {\r\n    target += 1;\r\n}\r\nvoid Caller(in u32 inputVal) {\r\n    Increment(inputVal);\r\n}\r\n";
+    "void Increment(mut u32 target) {\r\n    target += 1;\r\n}\r\nvoid Caller(const u32 inputVal) {\r\n    Increment(inputVal);\r\n}\r\n";
 const StringView s_SuiteUnsafeParallelVectorSource =
     "void GatherBad(mut Vector<u32> outItems) {\r\n    parallel_for(u32 i = 0; i < 16; ++i) {\r\n        outItems.push_back(i);\r\n    }\r\n}\r\n";
 const StringView s_SuiteSafeParallelVectorSource =
@@ -38,73 +38,73 @@ const StringView s_SuiteSafeParallelVectorSource =
 const StringView s_SuiteOverflowFlagEnumSource =
     "flag<u8> TooManyFlags {\r\n    F0,\r\n    F1,\r\n    F2,\r\n    F3,\r\n    F4,\r\n    F5,\r\n    F6,\r\n    F7,\r\n    F8\r\n}\r\n";
 const StringView s_SuiteBadFloatSwitchSource =
-    "void BadSwitch(in f32 v) {\r\n    switch(v) {\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
+    "void BadSwitch(const f32 v) {\r\n    switch(v) {\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
 const StringView s_SuiteDupCaseSwitchSource =
-    "void DupSwitch(in i32 v) {\r\n    switch(v) {\r\n    case 1:\r\n        break;\r\n    case 1:\r\n        break;\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
+    "void DupSwitch(const i32 v) {\r\n    switch(v) {\r\n    case 1:\r\n        break;\r\n    case 1:\r\n        break;\r\n    default:\r\n        break;\r\n    }\r\n}\r\n";
 const StringView s_SuitePartialCtorInitSource =
-    "class PartialInit {\r\n    public i32 x;\r\n    public PartialInit(in b8 cond) {\r\n        if(cond) {\r\n            this.x = 1;\r\n        }\r\n    }\r\n}\r\n";
+    "class PartialInit {\r\n    public i32 x;\r\n    public PartialInit(const b8 cond) {\r\n        if(cond) {\r\n            this.x = 1;\r\n        }\r\n    }\r\n}\r\n";
 const StringView s_SuiteCallNonFuncFieldSource =
     "class NonCallableField {\r\n    public i32 value = 0;\r\n    public void run() {\r\n        this.value();\r\n    }\r\n}\r\n";
 const StringView s_SuiteEarlyReturnCtorSource =
-    "class EarlyRetClass {\r\n    public i32 x;\r\n    public EarlyRetClass(in b8 skip) {\r\n        if(skip) {\r\n            return;\r\n        }\r\n        this.x = 5;\r\n    }\r\n}\r\n";
+    "class EarlyRetClass {\r\n    public i32 x;\r\n    public EarlyRetClass(const b8 skip) {\r\n        if(skip) {\r\n            return;\r\n        }\r\n        this.x = 5;\r\n    }\r\n}\r\n";
 const StringView s_SuiteBadDependentBoundSource =
     "interface IBound {\r\n    void step();\r\n}\r\nclass ReqBound<T : IBound> {\r\n    public T item;\r\n}\r\nclass UnboundedWrapper<U> {\r\n    public ReqBound<U> inner;\r\n}\r\n";
 const StringView s_SuiteBadInInterfaceMutCallSource =
-    "interface IMutator {\r\n    void mutate();\r\n}\r\nvoid CallInInterface(in IMutator m) {\r\n    m.mutate();\r\n}\r\n";
+    "interface IMutator {\r\n    void mutate();\r\n}\r\nvoid CallInInterface(const IMutator m) {\r\n    m.mutate();\r\n}\r\n";
 const StringView s_SuiteBadParallelContainerLambdaSource =
-    "void BadParLambda() {\r\n    Vector<i32> items;\r\n    auto pushFn = lambda[mut items](in i32 v) -> void {\r\n        items.push_back(v);\r\n    };\r\n    parallel_for(u32 i = 0u; i < 4u; ++i) {\r\n        pushFn(cast<i32>(i));\r\n    }\r\n}\r\n";
+    "void BadParLambda() {\r\n    Vector<i32> items;\r\n    auto pushFn = lambda[mut items](const i32 v) -> void {\r\n        items.push_back(v);\r\n    };\r\n    parallel_for(u32 i = 0u; i < 4u; ++i) {\r\n        pushFn(cast<i32>(i));\r\n    }\r\n}\r\n";
 const StringView s_SuiteScalarLimitsValidSource =
     "type ShapeId = u32;\r\nconst ShapeId kInvalidShape = ShapeId.max;\r\nf32 LowestFloat() { return f32.min; }\r\n";
 const StringView s_SuiteSingleArgExpectedAndNumericBuiltinsSource =
-    "Expected<i64> ParseTrimmedInt(in StringView text) {\r\n    const StringView trimmed = TrimView(text);\r\n    if(trimmed.empty()) {\r\n        return MakeUnexpected(Failure());\r\n    }\r\n    StringView number = trimmed;\r\n    if(trimmed.front() == '+') {\r\n        number = trimmed.substr(1u);\r\n    }\r\n    const Expected<i64> parsed = ParseI64(number);\r\n    if(!parsed.has_value()) {\r\n        return MakeUnexpected(parsed.error());\r\n    }\r\n    return parsed.value();\r\n}\r\n";
+    "Expected<i64> ParseTrimmedInt(const StringView text) {\r\n    const StringView trimmed = TrimView(text);\r\n    if(trimmed.empty()) {\r\n        return MakeUnexpected(Failure());\r\n    }\r\n    StringView number = trimmed;\r\n    if(trimmed.front() == '+') {\r\n        number = trimmed.substr(1u);\r\n    }\r\n    const Expected<i64> parsed = ParseI64(number);\r\n    if(!parsed.has_value()) {\r\n        return MakeUnexpected(parsed.error());\r\n    }\r\n    return parsed.value();\r\n}\r\n";
 const StringView s_SuiteUtf8DecodeBuiltinsValidSource =
-    "b8 ValidateUtf8(in StringView text, mut u32 outLastScalar) {\r\n    outLastScalar = 0u;\r\n    usize offset = 0u;\r\n    while(offset < text.size()) {\r\n        u32 codePoint = 0u;\r\n        usize byteCount = 0u;\r\n        if(!TryDecodeUtf8Scalar(text.substr(offset), codePoint, byteCount)) {\r\n            return false;\r\n        }\r\n        if(!TryDecodeUtf8CodePoint(text.substr(offset), outLastScalar, byteCount)) {\r\n            return false;\r\n        }\r\n        if(!IsUtf8ScalarBoundary(text, offset)) {\r\n            return false;\r\n        }\r\n        offset += byteCount;\r\n    }\r\n    return IsUtf8ScalarBoundary(text, offset);\r\n}\r\n";
+    "b8 ValidateUtf8(const StringView text, mut u32 outLastScalar) {\r\n    outLastScalar = 0u;\r\n    usize offset = 0u;\r\n    while(offset < text.size()) {\r\n        u32 codePoint = 0u;\r\n        usize byteCount = 0u;\r\n        if(!TryDecodeUtf8Scalar(text.substr(offset), codePoint, byteCount)) {\r\n            return false;\r\n        }\r\n        if(!TryDecodeUtf8CodePoint(text.substr(offset), outLastScalar, byteCount)) {\r\n            return false;\r\n        }\r\n        if(!IsUtf8ScalarBoundary(text, offset)) {\r\n            return false;\r\n        }\r\n        offset += byteCount;\r\n    }\r\n    return IsUtf8ScalarBoundary(text, offset);\r\n}\r\n";
 const StringView s_SuiteBadUtf8DecodeConstOutSource =
-    "b8 BadUtf8(in StringView text) {\r\n    const u32 codePoint = 0u;\r\n    usize byteCount = 0u;\r\n    return TryDecodeUtf8Scalar(text, codePoint, byteCount);\r\n}\r\n";
+    "b8 BadUtf8(const StringView text) {\r\n    const u32 codePoint = 0u;\r\n    usize byteCount = 0u;\r\n    return TryDecodeUtf8Scalar(text, codePoint, byteCount);\r\n}\r\n";
 const StringView s_SuiteBadTempMemberViewVarSource =
     "class TempOwner { public CompactString label = CompactString(\"hi\"); }\r\nTempOwner MakeOwner() { return TempOwner(); }\r\nusize BadTempMemberView() {\r\n    auto view = TrimLeftView(MakeOwner().label.view());\r\n    return view.size();\r\n}\r\n";
 const StringView s_SuiteBadReturnLocalViewAliasSource =
     "StringView BadReturnAlias() {\r\n    CompactString local = CompactString(\"  scoped  \");\r\n    StringView trimmed = TrimView(local);\r\n    return trimmed.substr(1u);\r\n}\r\n";
 const StringView s_SuiteBadShorterBlockViewAssignSource =
-    "usize BadOuterAssign(in StringView fallback) {\r\n    StringView outer = fallback;\r\n    {\r\n        String inner = \"block\";\r\n        outer = TrimView(inner);\r\n    }\r\n    return outer.size();\r\n}\r\n";
+    "usize BadOuterAssign(const StringView fallback) {\r\n    StringView outer = fallback;\r\n    {\r\n        String inner = \"block\";\r\n        outer = TrimView(inner);\r\n    }\r\n    return outer.size();\r\n}\r\n";
 const StringView s_SuiteSingleLetterMacroSuffixSource =
     "/*\r\n#include <nonexistent_cpp_header.h>\r\n#define UNCLOSED_MACRO(a, b\r\n*/\r\n#define f 999 /* trailing block comment on define */\r\n#define u 888\r\n#define x 777\r\ni32 ComputeLiteralWithMacros() {\r\n    f32 scale = 1.0f;\r\n    u32 mask = 0x10u + 10u;\r\n    return cast<i32>(scale) + cast<i32>(mask);\r\n}\r\n";
 const StringView s_SuiteCyclicInterfaceSource =
     "interface IAlpha : IBeta {\r\n    void step();\r\n}\r\ninterface IBeta : IAlpha {\r\n    void tick();\r\n}\r\n";
 const StringView s_SuiteMutateInReturnValueSource =
-    "in i32 GetConstRef(in i32 x) {\r\n    return x;\r\n}\r\nvoid BadMutateConstRef(in i32 a) {\r\n    GetConstRef(a) = 5;\r\n}\r\n";
+    "const i32 GetConstRef(const i32 x) {\r\n    return x;\r\n}\r\nvoid BadMutateConstRef(const i32 a) {\r\n    GetConstRef(a) = 5;\r\n}\r\n";
 const StringView s_SuiteByValueInterfaceTemplateArgSource =
     "interface IJob {\r\n    void tick();\r\n}\r\nvoid BadIfaceVec() {\r\n    Vector<IJob> jobs;\r\n}\r\n";
 const StringView s_SuiteWrongParameterizedBoundSource =
-    "interface IStream<T> {\r\n    T read()const;\r\n}\r\nclass IntStream : IStream<i32> {\r\n    public i32 read()const override { return 0; }\r\n}\r\nf32 ConsumeFloat<S : IStream<f32>>(in S s) {\r\n    return s.read();\r\n}\r\nf32 BadCall(in IntStream is) {\r\n    return ConsumeFloat<IntStream>(is);\r\n}\r\n";
+    "interface IStream<T> {\r\n    T read()const;\r\n}\r\nclass IntStream : IStream<i32> {\r\n    public i32 read()const override { return 0; }\r\n}\r\nf32 ConsumeFloat<S : IStream<f32>>(const S s) {\r\n    return s.read();\r\n}\r\nf32 BadCall(const IntStream is) {\r\n    return ConsumeFloat<IntStream>(is);\r\n}\r\n";
 const StringView s_SuiteDoubleRefAliasSource =
-    "interface IFoo {\r\n    void tick();\r\n}\r\ntype FooRef = in IFoo;\r\nvoid BadDoubleRef(in FooRef f) {\r\n    mut FooRef local = f;\r\n}\r\n";
+    "interface IFoo {\r\n    void tick();\r\n}\r\ntype FooRef = const IFoo;\r\nvoid BadDoubleRef(const FooRef f) {\r\n    mut FooRef local = f;\r\n}\r\n";
 const StringView s_SuiteEscapingMutLambdaSource =
     "Func<64u, i32()> BadReturnMutLambda() {\r\n    i32 counter = 0;\r\n    return lambda[mut counter]() -> i32 {\r\n        counter += 1;\r\n        return counter;\r\n    };\r\n}\r\n";
 const StringView s_SuiteTopoLayoutAccessSource =
     "#define VER_GE(maj, min) (((maj) * 10 + (min)) >= 21)\r\n#if VER_GE(2, 1)\r\ntype AliasB = AliasA;\r\ntype AliasA = i32;\r\n#else\r\ntype AliasB = i64;\r\n#endif\r\n\r\ninterface IDerivedNode : IBaseNode {\r\n    i32 derivedId()const;\r\n}\r\ninterface IBaseNode {\r\n    i32 baseId()const;\r\n}\r\n\r\nclass ConcreteNode : IDerivedNode {\r\n    private i32 secret = 42;\r\n    public i32 baseId()const override { return this.secret; }\r\n    public i32 derivedId()const override { return this.secret + 1; }\r\n}\r\n\r\nclass GrandOuter {\r\n    public u8 tag = 1;\r\n    public MidOuter mid = MidOuter();\r\n}\r\nclass MidOuter {\r\n    public u8 flag = 2;\r\n    public LeafInner leaf = LeafInner();\r\n}\r\nclass LeafInner {\r\n    public u64 payload = 99;\r\n}\r\n";
 const StringView s_SuiteMutRebindConstSource =
-    "interface INode {\r\n    void step();\r\n}\r\nclass NodeImpl : INode {\r\n    public void step()override {}\r\n}\r\nvoid BadRebind(mut NodeImpl a, in NodeImpl b) {\r\n    mut INode ref = a;\r\n    ref = b;\r\n}\r\n";
+    "interface INode {\r\n    void step();\r\n}\r\nclass NodeImpl : INode {\r\n    public void step()override {}\r\n}\r\nvoid BadRebind(mut NodeImpl a, const NodeImpl b) {\r\n    mut INode ref = a;\r\n    ref = b;\r\n}\r\n";
 const StringView s_SuiteNamedEnumSpecSource =
     "enum<u8> Mode {\r\n    Idle,\r\n    Active,\r\n    kCount,\r\n}\r\n\r\nclass Box<T> {\r\n    public T item = T();\r\n    public u8 tag = 0;\r\n}\r\n\r\nclass Wrapper {\r\n    public Box<Payload> boxed = Box<Payload>();\r\n}\r\n\r\nclass Payload {\r\n    public i32 count = 0;\r\n    public Mode mode = Mode::Idle;\r\n}\r\n";
 const StringView s_SuiteMutLambdaSuppressMoveSource =
-    "u32 ConsumeIds(in Vector<u32> ids) {\r\n    return cast<u32>(ids.size());\r\n}\r\n\r\nu32 TestMutLambdaCaptureSuppressesMove() {\r\n    Vector<u32> captured;\r\n    auto mutator = lambda[mut captured]() -> void {\r\n        captured.push_back(1u);\r\n    };\r\n    return ConsumeIds(captured);\r\n}\r\n";
+    "u32 ConsumeIds(const Vector<u32> ids) {\r\n    return cast<u32>(ids.size());\r\n}\r\n\r\nu32 TestMutLambdaCaptureSuppressesMove() {\r\n    Vector<u32> captured;\r\n    auto mutator = lambda[mut captured]() -> void {\r\n        captured.push_back(1u);\r\n    };\r\n    return ConsumeIds(captured);\r\n}\r\n";
 const StringView s_SuiteBadOolTemplateParamsSource =
-    "class Pair<T, U> {\r\n    public T a;\r\n    public U b;\r\n    public void reset(in T x, in U y);\r\n}\r\nvoid Pair<X, Y>::reset(in X x, in Y y) {\r\n    this.a = x;\r\n    this.b = y;\r\n}\r\n";
+    "class Pair<T, U> {\r\n    public T a;\r\n    public U b;\r\n    public void reset(const T x, const U y);\r\n}\r\nvoid Pair<X, Y>::reset(const X x, const Y y) {\r\n    this.a = x;\r\n    this.b = y;\r\n}\r\n";
 const StringView s_SuiteDeducedBoundViolationSource =
-    "interface ISource {\r\n    i32 read()const;\r\n}\r\nclass Unrelated {\r\n    public i32 x = 0;\r\n}\r\ni32 ReadFrom<T : ISource>(in T src) {\r\n    return src.read();\r\n}\r\nvoid BadCall(in Unrelated u) {\r\n    ReadFrom(u);\r\n}\r\n";
+    "interface ISource {\r\n    i32 read()const;\r\n}\r\nclass Unrelated {\r\n    public i32 x = 0;\r\n}\r\ni32 ReadFrom<T : ISource>(const T src) {\r\n    return src.read();\r\n}\r\nvoid BadCall(const Unrelated u) {\r\n    ReadFrom(u);\r\n}\r\n";
 const StringView s_SuiteMutateInRefInCtorSource =
-    "interface ISource {\r\n    void write(in i32 v);\r\n}\r\nclass BadHolder {\r\n    public in ISource roRef;\r\n    public BadHolder(in ISource initRef) {\r\n        this.roRef = initRef;\r\n        this.roRef.write(1);\r\n    }\r\n}\r\n";
+    "interface ISource {\r\n    void write(const i32 v);\r\n}\r\nclass BadHolder {\r\n    public const ISource roRef;\r\n    public BadHolder(const ISource initRef) {\r\n        this.roRef = initRef;\r\n        this.roRef.write(1);\r\n    }\r\n}\r\n";
 const StringView s_SuiteProhibitedBoolSource =
     "class BadFlagHolder {\r\n    public bool enabled = false;\r\n}\r\n";
 const StringView s_SuiteValidEdgeCasesSource =
-    "const usize kBaseCount = 2u;\r\nconst u32 kSepDec = 1'000'000u;\r\nconst u32 kSepHex = 0xFF'00u;\r\nconst u32 kSepBin = 0b1010'0101u;\r\nconst f32 kSepFloat = 3.141'592f;\r\nflag<u32> RenderFlags {\r\n    None = 0u,\r\n    Opaque,\r\n    Shadow,\r\n    Both = Opaque | Shadow,\r\n}\r\nu32 EvalFlags(in RenderFlags f) {\r\n    Array<u32, (kBaseCount + 2u)> lut = Array<u32, (kBaseCount + 2u)>();\r\n    RenderFlags combined = f | RenderFlags::Opaque;\r\n    combined |= RenderFlags::Shadow;\r\n    return cast<u32>(combined) + kSepDec + kSepHex + kSepBin + cast<u32>(lut.size());\r\n}\r\n";
+    "const usize kBaseCount = 2u;\r\nconst u32 kSepDec = 1'000'000u;\r\nconst u32 kSepHex = 0xFF'00u;\r\nconst u32 kSepBin = 0b1010'0101u;\r\nconst f32 kSepFloat = 3.141'592f;\r\nflag<u32> RenderFlags {\r\n    None = 0u,\r\n    Opaque,\r\n    Shadow,\r\n    Both = Opaque | Shadow,\r\n}\r\nu32 EvalFlags(const RenderFlags f) {\r\n    Array<u32, (kBaseCount + 2u)> lut = Array<u32, (kBaseCount + 2u)>();\r\n    RenderFlags combined = f | RenderFlags::Opaque;\r\n    combined |= RenderFlags::Shadow;\r\n    return cast<u32>(combined) + kSepDec + kSepHex + kSepBin + cast<u32>(lut.size());\r\n}\r\n";
 const StringView s_SuiteBadDupConstCaseSource =
-    "i32 BadSwitch(in i32 v) {\r\n    switch(v) {\r\n    case 3:\r\n        return 1;\r\n    case 1 + 2:\r\n        return 2;\r\n    default:\r\n        return 0;\r\n    }\r\n}\r\n";
+    "i32 BadSwitch(const i32 v) {\r\n    switch(v) {\r\n    case 3:\r\n        return 1;\r\n    case 1 + 2:\r\n        return 2;\r\n    default:\r\n        return 0;\r\n    }\r\n}\r\n";
 const StringView s_SuiteValidModernFeaturesSource =
-    "#define THRESHOLD 1'000\r\n#if THRESHOLD == 1'000\r\nconst f32 kHexFloat = 0x1.5p-4f;\r\nconst f32 kTrailingDot = 1.f;\r\n#endif\r\nenum<u8> BlendStep {\r\n    StepTowards,\r\n    HoldValue,\r\n}\r\ninterface IComparable<T> {\r\n    b8 equals(in T other)const;\r\n}\r\nclass Item : IComparable<Item> {\r\n    public i32 id = 0;\r\n    public b8 equals(in Item other)const override {\r\n        return this.id == other.id;\r\n    }\r\n}\r\nb8 CheckFirst<T : IComparable<T>>(in Span<T> items, in T target) {\r\n    if(items.empty())\r\n        return false;\r\n    return items[0u].equals(target);\r\n}\r\nb8 UseDeducedSpan(in Span<Item> items, in Item target) {\r\n    return CheckFirst(items, target) && (kHexFloat < kTrailingDot);\r\n}\r\n";
+    "#define THRESHOLD 1'000\r\n#if THRESHOLD == 1'000\r\nconst f32 kHexFloat = 0x1.5p-4f;\r\nconst f32 kTrailingDot = 1.f;\r\n#endif\r\nenum<u8> BlendStep {\r\n    StepTowards,\r\n    HoldValue,\r\n}\r\ninterface IComparable<T> {\r\n    b8 equals(const T other)const;\r\n}\r\nclass Item : IComparable<Item> {\r\n    public i32 id = 0;\r\n    public b8 equals(const Item other)const override {\r\n        return this.id == other.id;\r\n    }\r\n}\r\nb8 CheckFirst<T : IComparable<T>>(const Span<T> items, const T target) {\r\n    if(items.empty())\r\n        return false;\r\n    return items[0u].equals(target);\r\n}\r\nb8 UseDeducedSpan(const Span<Item> items, const Item target) {\r\n    return CheckFirst(items, target) && (kHexFloat < kTrailingDot);\r\n}\r\n";
 const StringView s_SuiteDeducedInstantiationAndSimdHashSource =
-    "class Box<T> {\r\n    public T value;\r\n    public Box(in T v) {\r\n        this.value = v;\r\n    }\r\n}\r\nBox<T> WrapInBox<T>(in T v) {\r\n    return Box<T>(v);\r\n}\r\n[reflect]\r\nclass NameTable {\r\n    public Vector<Name> names;\r\n    public HashMap<Name, u32> lookup;\r\n}\r\nusize HashSimdAndWrap(in VectorSingle a, in VectorSingle b) {\r\n    auto wrapped = WrapInBox(42u);\r\n    f32x4 sum(a + b);\r\n    return HashCombineValue(usize(wrapped.value), sum);\r\n}\r\n";
+    "class Box<T> {\r\n    public T value;\r\n    public Box(const T v) {\r\n        this.value = v;\r\n    }\r\n}\r\nBox<T> WrapInBox<T>(const T v) {\r\n    return Box<T>(v);\r\n}\r\n[reflect]\r\nclass NameTable {\r\n    public Vector<Name> names;\r\n    public HashMap<Name, u32> lookup;\r\n}\r\nusize HashSimdAndWrap(const VectorSingle a, const VectorSingle b) {\r\n    auto wrapped = WrapInBox(42u);\r\n    f32x4 sum(a + b);\r\n    return HashCombineValue(usize(wrapped.value), sum);\r\n}\r\n";
 const StringView s_SuiteMotherArenaHierarchyAndGenericSpecSource =
     "[arena]\r\nclass RootOwner {\r\n    public MidChild mid = MidChild();\r\n    public Holder<u32> podHolder = Holder<u32>();\r\n    public Holder<String> strHolder = Holder<String>();\r\n}\r\nclass MidChild {\r\n    public LeafChild leaf = LeafChild();\r\n}\r\nclass LeafChild {\r\n    public String label = \"seed\";\r\n}\r\nclass Holder<T> {\r\n    public T value = T();\r\n}\r\nclass MoveOnlyChild {\r\n    public String label = \"owned\";\r\n    public UniquePtr<i32> handle = UniquePtr<i32>();\r\n}\r\n";
 
@@ -180,12 +180,12 @@ void VerifyAdhdCompiler_EnforcesInterfaceOverrideAndFinalClasses(){
 
 void VerifyAdhdCompiler_EnforcesMandatoryInitializationAndProhibitions(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFails(arena, "void TestFn(in u32 a) {\r\n    u32 count;\r\n}\r\n", "impl/test.adhd");
+    ExpectCompileFails(arena, "void TestFn(const u32 a) {\r\n    u32 count;\r\n}\r\n", "impl/test.adhd");
     ExpectCompileFails(arena, s_SuiteDoubleInitCtorSource, "impl/test.adhd");
     ExpectCompileFails(arena, "class BitfieldBad {\r\n    public u32 flag : 1;\r\n}\r\n", "impl/test.adhd");
-    ExpectCompileFails(arena, "void BadFn(in u32 x = 5) {\r\n}\r\n", "impl/test.adhd");
+    ExpectCompileFails(arena, "void BadFn(const u32 x = 5) {\r\n}\r\n", "impl/test.adhd");
     ExpectCompileFails(arena, s_SuiteMoveCallSource, "impl/test.adhd");
-    ExpectCompileFails(arena, "void BadMutate(in u32 a) {\r\n    a = 10;\r\n}\r\n", "impl/test.adhd");
+    ExpectCompileFails(arena, "void BadMutate(const u32 a) {\r\n    a = 10;\r\n}\r\n", "impl/test.adhd");
     ExpectCompileFailsWithMessage(arena, "void lowerGlobal() {}\r\n", "impl/test.adhd", "global function name must start with an uppercase letter");
     ExpectCompileFailsWithMessage(arena, "class BadMethodCase { public void UpperMethod() {} }\r\n", "impl/test.adhd", "member function name must start with a lowercase letter");
     ExpectCompileFailsWithMessage(arena, "interface IBadCase { void UpperMethod(); }\r\n", "impl/test.adhd", "member function name must start with a lowercase letter");
@@ -201,21 +201,21 @@ void VerifyAdhdCompiler_ReordersTemplateInstantiationFieldsAndRejectsFreeOperato
     EXPECT_EQ(UnitTemplateInstOrderedFieldName(result, 0u, 0u), "second");
     EXPECT_EQ(UnitTemplateInstOrderedFieldName(result, 0u, 1u), "first");
 
-    ExpectCompileFails(arena, "u32 operator+(in u32 a, in u32 b) {\r\n    return a + b;\r\n}\r\n", "impl/render/bad_op.adhd");
+    ExpectCompileFails(arena, "u32 operator+(const u32 a, const u32 b) {\r\n    return a + b;\r\n}\r\n", "impl/render/bad_op.adhd");
     ExpectCompileFails(arena, s_SuiteUnimplementedMethodSource, "impl/render/incomplete.adhd");
 }
 
 void VerifyAdhdCompiler_SystemUpdateUnwindRespectsSdkContract(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("[system(\"unwind_sys\")] class UnwindSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override { Vector<u32> scratch; scratch.push_back(1u); return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/unwind_system.adhd", arena.arena, result));
+    ASSERT_TRUE(Compile("[system(\"unwind_sys\")] class UnwindSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override { Vector<u32> scratch; scratch.push_back(1u); return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/unwind_system.adhd", arena.arena, result));
     const StringView header = GeneratedHeaderView(result);
     EXPECT_NE(header.find("update(::NWB::Core::ECS::World& world, const f32 delta) override"), usize.max);
     EXPECT_EQ(header.find("update(::NWB::Core::ECS::World& world, const f32 delta)noexcept override"), usize.max);
     {
         const ScopedTestTrace trace("pure_update_sys");
         CompileResult pureRes = CompileResult(arena.arena);
-        ASSERT_TRUE(Compile("[system(\"pure_sys\")] class PureSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override { return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/pure_system.adhd", arena.arena, pureRes));
+        ASSERT_TRUE(Compile("[system(\"pure_sys\")] class PureSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override { return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/pure_system.adhd", arena.arena, pureRes));
         const StringView pureHeader = GeneratedHeaderView(pureRes);
         EXPECT_NE(pureHeader.find("update(::NWB::Core::ECS::World& world, const f32 delta)noexcept override"), usize.max);
     }
@@ -230,12 +230,12 @@ void VerifyAdhdCompiler_SystemUpdateUnwindRespectsSdkContract(){
     }
     {
         const ScopedTestTrace trace("bad_param_sys");
-        ExpectCompileFailsWithMessage(arena, "[system(\"bad_param_sys\")] class BadParamSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, in u32 delta)override{ return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/bad_unwind_param_system.adhd", "method marked 'override' does not match any method in an implemented interface");
+        ExpectCompileFailsWithMessage(arena, "[system(\"bad_param_sys\")] class BadParamSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, const u32 delta)override{ return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/bad_unwind_param_system.adhd", "method marked 'override' does not match any method in an implemented interface");
     }
     {
         const ScopedTestTrace trace("overload_sys");
         CompileResult helperResult = CompileResult(arena.arena);
-        ASSERT_TRUE(Compile("[system(\"overload_sys\")] class OverloadHelperSystem { public void helper(in u32 count){} public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{ return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/overload_prepare_system.adhd", arena.arena, helperResult));
+        ASSERT_TRUE(Compile("[system(\"overload_sys\")] class OverloadHelperSystem { public void helper(const u32 count){} public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{ return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/overload_prepare_system.adhd", arena.arena, helperResult));
     }
 }
 
@@ -248,7 +248,7 @@ void VerifyAdhdCompiler_EnforcesMutCallSiteAndParallelConcurrencySafety(){
     EXPECT_TRUE(Compile(s_SuiteSafeParallelVectorSource, "impl/test_par_good.adhd", arena.arena, safeParRes));
     CompileResult borrowed = CompileResult(arena.arena);
     EXPECT_TRUE(Compile("class Held{ public mut u32 value; public Held(mut u32 v){ this.value = v; } } class Task{ public Held held; public Task(mut u32 v){ this.held = Held(v); } public void record()const{ this.held.value = 4u; } }", "impl/nested_mutable_borrow.adhd", arena.arena, borrowed));
-    ExpectCompileFails(arena, "class Held{ public in u32 value; public Held(in u32 v){ this.value = v; } } void Bad(in Held h){ h.value = 4u; }", "impl/nested_read_only_borrow.adhd");
+    ExpectCompileFails(arena, "class Held{ public const u32 value; public Held(const u32 v){ this.value = v; } } void Bad(const Held h){ h.value = 4u; }", "impl/nested_read_only_borrow.adhd");
     ExpectCompileFails(arena, "class Held{ public u32 value = 0u; } class Task{ public Held held; public void bad()const{ this.held.value = 4u; } }", "impl/nested_owned_field.adhd");
 }
 
@@ -261,27 +261,27 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFails(arena, s_SuiteCallNonFuncFieldSource, "impl/bad_call_field.adhd");
     ExpectCompileFails(arena, "[inline]\r\nvoid BadInlineAttr() {}\r\n", "impl/bad_inline_attr.adhd");
     ExpectCompileFailsWithMessage(arena, "void Bad(mut GpuTaskDesc desc){ desc.setDependency(GpuTaskId()); }", "impl/bad_retained_sdk_temporary.adhd", "retained reference requires a stable lvalue");
-    ExpectCompileFailsWithMessage(arena, "class View{ private in u32 v; public View(in u32 n){ this.v = n; } } View Bad(){ return View(7u); }", "impl/bad_retained_temporary.adhd", "retained reference requires a stable lvalue");
-    ExpectCompileFailsWithMessage(arena, "class View{ private in u32 v; public View(in u32 n){ this.v = n; } } View Bad(in u32 n){ return View(n); }", "impl/bad_retained_copy.adhd", "a retained reference cannot bind to a copied parameter; declare the parameter as 'in borrow'");
-    ExpectCompileFailsWithMessage(arena, "void Bad(mut Optional<in u32> count){ count.value() = 7u; }", "impl/bad_optional_read_only.adhd", "cannot mutate 'in' parameter or read-only borrow");
-    ExpectCompileFailsWithMessage(arena, "Optional<in u32> Bad(){ return Optional<in u32>(7u); }", "impl/bad_optional_temporary.adhd", "a stored reference requires an lvalue with an enclosing lifetime");
-    ExpectCompileFailsWithMessage(arena, "Expected<mut u32> Bad(in borrow u32 n){ return Expected<mut u32>(n); }", "impl/bad_expected_mutable.adhd", "a stored mutable reference requires a mutable lvalue");
-    ExpectCompileFailsWithMessage(arena, "Expected<in u32> Bad(in u32 n){ return Expected<in u32>(n); }", "impl/bad_expected_copied_param.adhd", "cannot return a stored reference to parameter copies or stack-local storage");
-    ExpectCompileFailsWithMessage(arena, "Optional<in u32> Bad(){ u32 n = 7u; Optional<in u32> copy(n); return copy; }", "impl/bad_optional_local.adhd", "cannot return a stored reference to parameter copies or stack-local storage");
-    ExpectCompileFailsWithMessage(arena, "void Bad(mut Optional<in u32> outValue){ u32 n = 7u; outValue = Optional<in u32>(n); }", "impl/bad_optional_assignment.adhd", "cannot assign a stored reference into a longer-lived target");
+    ExpectCompileFailsWithMessage(arena, "class View{ private const u32 v; public View(const u32 n){ this.v = n; } } View Bad(){ return View(7u); }", "impl/bad_retained_temporary.adhd", "retained reference requires a stable lvalue");
+    ExpectCompileFailsWithMessage(arena, "class View{ private const u32 v; public View(const u32 n){ this.v = n; } } View Bad(const u32 n){ return View(n); }", "impl/bad_retained_copy.adhd", "a retained reference cannot bind to a copied parameter; declare the parameter as 'const borrow'");
+    ExpectCompileFailsWithMessage(arena, "void Bad(mut Optional<const u32> count){ count.value() = 7u; }", "impl/bad_optional_read_only.adhd", "cannot mutate 'const' parameter or read-only borrow");
+    ExpectCompileFailsWithMessage(arena, "Optional<const u32> Bad(){ return Optional<const u32>(7u); }", "impl/bad_optional_temporary.adhd", "a stored reference requires an lvalue with an enclosing lifetime");
+    ExpectCompileFailsWithMessage(arena, "Expected<mut u32> Bad(const borrow u32 n){ return Expected<mut u32>(n); }", "impl/bad_expected_mutable.adhd", "a stored mutable reference requires a mutable lvalue");
+    ExpectCompileFailsWithMessage(arena, "Expected<const u32> Bad(const u32 n){ return Expected<const u32>(n); }", "impl/bad_expected_copied_param.adhd", "cannot return a stored reference to parameter copies or stack-local storage");
+    ExpectCompileFailsWithMessage(arena, "Optional<const u32> Bad(){ u32 n = 7u; Optional<const u32> copy(n); return copy; }", "impl/bad_optional_local.adhd", "cannot return a stored reference to parameter copies or stack-local storage");
+    ExpectCompileFailsWithMessage(arena, "void Bad(mut Optional<const u32> outValue){ u32 n = 7u; outValue = Optional<const u32>(n); }", "impl/bad_optional_assignment.adhd", "cannot assign a stored reference into a longer-lived target");
     ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ private u32 hidden = 1u; } class Child : Parent{ public u32 read()const{ return this.hidden; } }", "impl/private_inherited_field.adhd", "cannot access an inherited private member");
     ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ private u32 read()const{ return 1u; } } class Child : Parent{ public u32 other()const{ return this.read(); } }", "impl/private_inherited_method.adhd", "cannot access an inherited private member");
-    ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ public Parent(in u32 value){} } class Child : Parent{}", "impl/missing_base_constructor.adhd", "a derived class requires an accessible default constructor on its concrete base");
+    ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ public Parent(const u32 value){} } class Child : Parent{}", "impl/missing_base_constructor.adhd", "a derived class requires an accessible default constructor on its concrete base");
     ExpectCompileFailsWithMessage(arena, "[cpp_unwind] extern void Foreign();", "impl/bad_unwind_extern.adhd", "unsupported attribute on callable");
     ExpectCompileFailsWithMessage(arena, "class Item{ [cpp_base(IRenderPass, value)] public Item(mut u32 value){} }", "impl/bad_cpp_base_attr.adhd", "unsupported attribute on callable");
-    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(){} }", "impl/missing_external_base_ctor.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters");
-    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(in GraphicsRuntime graphics){} }", "impl/bad_external_base_input.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters");
+    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(){} }", "impl/missing_external_base_ctor.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'const borrow' parameters");
+    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(const GraphicsRuntime graphics){} }", "impl/bad_external_base_input.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'const borrow' parameters");
     ExpectCompileFailsWithMessage(arena, "class Owner{ [cpp_unwind] public ~Owner(){} }", "impl/bad_unwind_dtor.adhd", "unsupported attribute on callable");
     ExpectCompileFailsWithMessage(arena, "[component(\"part\")] class Part{ [cpp_unwind] public Part(){} }", "impl/bad_unwind_component_ctor.adhd", "unsupported attribute on callable");
-    ExpectCompileFailsWithMessage(arena, "[friend(Writer)] class Vault{ private u32 key = 1u; } class Reader{ public u32 read(in Vault vault)const{ return vault.key; } }", "impl/bad_friend_access.adhd", "cannot access 'private' or 'protected' field outside of its declaring class");
+    ExpectCompileFailsWithMessage(arena, "[friend(Writer)] class Vault{ private u32 key = 1u; } class Reader{ public u32 read(const Vault vault)const{ return vault.key; } }", "impl/bad_friend_access.adhd", "cannot access 'private' or 'protected' field outside of its declaring class");
     ExpectCompileFailsWithMessage(arena, "[friend(Box)] class Vault{} class Box<T>{}", "impl/bad_friend_template.adhd", "a friend must name a non-template peer class");
-    ExpectCompileFailsWithMessage(arena, "class Secret : MoveOnly{} class A{ public Secret v; } class B{ public A a; } class C{ public B b; } class D{ public C c; } class E{ public D d; } void Bad(in E source){ E copy = source; }", "impl/bad_deep_move_only_copy.adhd", "cannot copy a non-copyable type");
-    ExpectCompileFailsWithMessage(arena, "class Payload : MoveOnly{ public u32 index = 0u; } u32 Bad(in Payload value){ Payload copy = value; return copy.index; }", "impl/bad_move_only_copy.adhd", "cannot copy a non-copyable type");
+    ExpectCompileFailsWithMessage(arena, "class Secret : MoveOnly{} class A{ public Secret v; } class B{ public A a; } class C{ public B b; } class D{ public C c; } class E{ public D d; } void Bad(const E source){ E copy = source; }", "impl/bad_deep_move_only_copy.adhd", "cannot copy a non-copyable type");
+    ExpectCompileFailsWithMessage(arena, "class Payload : MoveOnly{ public u32 index = 0u; } u32 Bad(const Payload value){ Payload copy = value; return copy.index; }", "impl/bad_move_only_copy.adhd", "cannot copy a non-copyable type");
     ExpectCompileFailsWithMessage(arena, "class Payload : MoveOnly{} void Bad(mut Payload outValue, mut u32 count){ MoveInto<Payload>(outValue, count); }", "impl/bad_move_source_type.adhd", "argument type does not match the explicit type parameter");
     ExpectCompileFailsWithMessage(arena, "class Payload : MoveOnly{} void Bad(mut Payload outValue){ MoveInto<Payload>(outValue, Payload()); }", "impl/bad_move_source_temporary.adhd", "a mutable type parameter requires a mutable lvalue");
     ExpectCompileFailsWithMessage(arena, "class Task{ [cpp_unwind] public void record()const{} }", "impl/bad_unwind_method.adhd", "unsupported attribute on callable");
@@ -293,7 +293,7 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFailsWithMessage(arena, "void BadArenaParam(mut ScratchArena a) {}\r\n", "impl/bad_scratch_param.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "void BadGlobalLocal() {\r\n    GlobalArena a = GlobalArena(\"bad\");\r\n}\r\n", "impl/bad_global_local.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "class BadArenaField {\r\n    public AssetArena a;\r\n}\r\n", "impl/bad_asset_field.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
-    ExpectCompileFailsWithMessage(arena, "void BadArenaBase(in ArenaBase a) {}\r\n", "impl/bad_arena_base.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
+    ExpectCompileFailsWithMessage(arena, "void BadArenaBase(const ArenaBase a) {}\r\n", "impl/bad_arena_base.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "void BadCookArena(mut CookArena a) {}\r\n", "impl/bad_cook_arena.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "void BadGraphicsArena(mut GraphicsArena a) {}\r\n", "impl/bad_graphics_arena.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "void BadMetaArena(mut MetaArena a) {}\r\n", "impl/bad_meta_arena.adhd", "explicit '*Arena' types are prohibited in adhd; arenas are managed automatically by the adhd compiler");
@@ -321,7 +321,7 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFailsWithMessage(arena, "class BadTransRefField { [transient, reflect] private u32 x = 0u; }\r\n", "impl/bad_trans_ref_field.adhd", "'reflect' and 'transient' attributes cannot be combined on the same field");
 
     CompileResult assetRes = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("[asset(\"sample_blob\")]\r\nclass SampleBlob {\r\n    private Vector<u8> m_bytes;\r\n    public in Vector<u8> bytes()const { return this.m_bytes; }\r\n    public b8 loadBinary(in Span<u8> binary) { return this.checkVirtualPath(\"SampleBlob::loadBinary\") && !this.virtualPath().empty() && !binary.empty(); }\r\n}\r\n", "impl/assets_sample/asset.adhd", arena.arena, assetRes));
+    ASSERT_TRUE(Compile("[asset(\"sample_blob\")]\r\nclass SampleBlob {\r\n    private Vector<u8> m_bytes;\r\n    public const Vector<u8> bytes()const { return this.m_bytes; }\r\n    public b8 loadBinary(const Span<u8> binary) { return this.checkVirtualPath(\"SampleBlob::loadBinary\") && !this.virtualPath().empty() && !binary.empty(); }\r\n}\r\n", "impl/assets_sample/asset.adhd", arena.arena, assetRes));
     const StringView assetHdr = GeneratedHeaderView(assetRes);
     const StringView assetCpp = GeneratedSourceView(assetRes);
     EXPECT_NE(assetHdr.find("#include <core/assets/module.h>"), usize.max);
@@ -332,7 +332,7 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     EXPECT_NE(assetCpp.find("__adhd_asset_codec_registrar_SampleBlob(&::NWB::Core::Assets::CreateAssetCodec<SampleBlobAssetCodec>);"), usize.max);
 
     CompileResult cookUnwindRes = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("[asset(\"unwind_blob\")]\r\nclass UnwindBlob {\r\n    private Vector<u8> m_bytes;\r\n    public b8 loadBinary(in Span<u8> binary) { return this.checkVirtualPath(\"UnwindBlob::loadBinary\") && !binary.empty(); }\r\n}\r\nconst StringView s_UnwindBlobDiag = \"unwind blob\";\r\nclass UnwindEntry {\r\n    public Name virtualPath = s_NameNone;\r\n}\r\nExpected<UnwindEntry> ReadUnwindEntry(in Name path, in Path file, in MetascriptValue value) {\r\n    UnwindEntry entry;\r\n    entry.virtualPath = path;\r\n    return entry;\r\n}\r\nb8 WriteUnwindBlob(in UnwindBlob asset, mut Vector<u8> outBinary) {\r\n    outBinary.reserve(4u);\r\n    return true;\r\n}\r\nExpected<UnwindBlob> BuildUnwindBlob(in UnwindEntry entry) {\r\n    Vector<u8> scratch;\r\n    scratch.reserve(4u);\r\n    UnwindBlob asset(entry.virtualPath);\r\n    return asset;\r\n}\r\n", "impl/assets_unwind/cook.adhd", arena.arena, cookUnwindRes));
+    ASSERT_TRUE(Compile("[asset(\"unwind_blob\")]\r\nclass UnwindBlob {\r\n    private Vector<u8> m_bytes;\r\n    public b8 loadBinary(const Span<u8> binary) { return this.checkVirtualPath(\"UnwindBlob::loadBinary\") && !binary.empty(); }\r\n}\r\nconst StringView s_UnwindBlobDiag = \"unwind blob\";\r\nclass UnwindEntry {\r\n    public Name virtualPath = s_NameNone;\r\n}\r\nExpected<UnwindEntry> ReadUnwindEntry(const Name path, const Path file, const MetascriptValue value) {\r\n    UnwindEntry entry;\r\n    entry.virtualPath = path;\r\n    return entry;\r\n}\r\nb8 WriteUnwindBlob(const UnwindBlob asset, mut Vector<u8> outBinary) {\r\n    outBinary.reserve(4u);\r\n    return true;\r\n}\r\nExpected<UnwindBlob> BuildUnwindBlob(const UnwindEntry entry) {\r\n    Vector<u8> scratch;\r\n    scratch.reserve(4u);\r\n    UnwindBlob asset(entry.virtualPath);\r\n    return asset;\r\n}\r\n", "impl/assets_unwind/cook.adhd", arena.arena, cookUnwindRes));
     const StringView cookUnwindHdr = GeneratedHeaderView(cookUnwindRes);
     EXPECT_NE(cookUnwindHdr.find("b8 WriteUnwindBlob("), usize.max);
     EXPECT_EQ(cookUnwindHdr.find("WriteUnwindBlob(const UnwindBlob& asset, Vector<u8, __AdhdArena0>& outBinary)noexcept"), usize.max);
@@ -343,7 +343,7 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFailsWithMessage(arena, "[cook_setup] void BadCookSetup() {}\r\n", "impl/assets_unwind/bad_cook_setup.adhd", "unsupported attribute on callable");
 
     CompileResult systemRes = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("[component(\"pos\")]\r\nclass PosComp {\r\n    public i32 x = 0;\r\n}\r\n[system(\"sample_sys\")]\r\nclass SampleSystem {\r\n    public u32 ticks = 0u;\r\n    public SampleSystem() {\r\n        this.writeAccess<PosComp>();\r\n    }\r\n    public void prepare(mut World world) {\r\n        ++this.ticks;\r\n    }\r\n    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta) {\r\n        return Expected<void, CpuTaskAdmissionError>();\r\n    }\r\n    public Name currentType()const {\r\n        return SampleSystem::SystemTypeName();\r\n    }\r\n}\r\n", "impl/ecs_sample/system.adhd", arena.arena, systemRes));
+    ASSERT_TRUE(Compile("[component(\"pos\")]\r\nclass PosComp {\r\n    public i32 x = 0;\r\n}\r\n[system(\"sample_sys\")]\r\nclass SampleSystem {\r\n    public u32 ticks = 0u;\r\n    public SampleSystem() {\r\n        this.writeAccess<PosComp>();\r\n    }\r\n    public void prepare(mut World world) {\r\n        ++this.ticks;\r\n    }\r\n    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta) {\r\n        return Expected<void, CpuTaskAdmissionError>();\r\n    }\r\n    public Name currentType()const {\r\n        return SampleSystem::SystemTypeName();\r\n    }\r\n}\r\n", "impl/ecs_sample/system.adhd", arena.arena, systemRes));
     const StringView sysHdr = GeneratedHeaderView(systemRes);
     const StringView sysCpp = GeneratedSourceView(systemRes);
     EXPECT_NE(sysHdr.find("#include <core/ecs/component.h>"), usize.max);
@@ -362,11 +362,11 @@ void VerifyAdhdCompiler_RejectsMalformedHexMacroParamsCastsDanglingRefsAndEarlyR
     ExpectCompileFails(arena, "const u32 kBad = 0x1G;\r\n", "impl/bad_hex.adhd");
     ExpectCompileFails(arena, "#define BAD_MACRO(x, x) (x)\r\nconst i32 kVal = 1;\r\n", "impl/bad_macro_param.adhd");
     ExpectCompileFails(arena, "i32 BadCast() {\r\n    return (i32)-1;\r\n}\r\n", "impl/bad_unary_cast.adhd");
-    ExpectCompileFails(arena, "u64 BadBitCast(in f32 x) {\r\n    return bit_cast<u64>(x);\r\n}\r\n", "impl/bad_bit_cast.adhd");
-    ExpectCompileFails(arena, "in i32 BadReturnRef() {\r\n    i32 localVal = 7;\r\n    return localVal;\r\n}\r\n", "impl/bad_dangling_ret.adhd");
-    ExpectCompileFails(arena, "void MutateInt(mut i32 v) { v = v + 1; }\r\nvoid Caller(in i32 a, in i32 b) {\r\n    MutateInt(a + b);\r\n}\r\n", "impl/bad_rvalue_mut.adhd");
+    ExpectCompileFails(arena, "u64 BadBitCast(const f32 x) {\r\n    return bit_cast<u64>(x);\r\n}\r\n", "impl/bad_bit_cast.adhd");
+    ExpectCompileFails(arena, "const i32 BadReturnRef() {\r\n    i32 localVal = 7;\r\n    return localVal;\r\n}\r\n", "impl/bad_dangling_ret.adhd");
+    ExpectCompileFails(arena, "void MutateInt(mut i32 v) { v = v + 1; }\r\nvoid Caller(const i32 a, const i32 b) {\r\n    MutateInt(a + b);\r\n}\r\n", "impl/bad_rvalue_mut.adhd");
     ExpectCompileFails(arena, s_SuiteEarlyReturnCtorSource, "impl/bad_early_ret_ctor.adhd");
-    ExpectCompileFails(arena, "void BadParSet(in Set<i32> items) {\r\n    parallel_for(in i32 x : items) {\r\n    }\r\n}\r\n", "impl/bad_par_set.adhd");
+    ExpectCompileFails(arena, "void BadParSet(const Set<i32> items) {\r\n    parallel_for(const i32 x : items) {\r\n    }\r\n}\r\n", "impl/bad_par_set.adhd");
 }
 
 void VerifyAdhdCompiler_RejectsRetiredNativeBlocks(){
@@ -375,7 +375,7 @@ void VerifyAdhdCompiler_RejectsRetiredNativeBlocks(){
     ExpectCompileFailsWithMessage(arena, "native{\r\nstruct MissingTarget {};\r\n}\r\n", "impl/top_native.adhd", expectedMsg);
     ExpectCompileFailsWithMessage(arena, "[header]\r\nnative{\r\n}\r\n", "impl/header_native.adhd", expectedMsg);
     ExpectCompileFailsWithMessage(arena, "[source]\r\nnative{\r\n}\r\n", "impl/source_native.adhd", expectedMsg);
-    ExpectCompileFailsWithMessage(arena, "void ScopedFn(in i32 x) {\r\n    native(in x) {}\r\n}\r\n", "impl/scoped_native.adhd", expectedMsg);
+    ExpectCompileFailsWithMessage(arena, "void ScopedFn(const i32 x) {\r\n    native(const x) {}\r\n}\r\n", "impl/scoped_native.adhd", expectedMsg);
     ExpectCompileFailsWithMessage(arena, "void ScopedAttrFn() {\r\n    [header]\r\n    native{}\r\n}\r\n", "impl/scoped_native_attr.adhd", expectedMsg);
 }
 
@@ -411,12 +411,12 @@ void VerifyAdhdCompiler_RejectsSurrogateEscapesMalformedAttributesDependentBound
     EXPECT_NE(GeneratedSourceView(utf8DecodeRes).find("::IsUtf8ScalarBoundary("), usize.max);
 
     ExpectCompileFails(arena, s_SuiteBadUtf8DecodeConstOutSource, "impl/bad_utf8_const.adhd");
-    ExpectCompileFails(arena, "b8 BadUtf8Boundary(in StringView text) {\r\n    return IsUtf8ScalarBoundary(text, 1.0f);\r\n}\r\n", "impl/bad_utf8_boundary.adhd");
-    ExpectCompileFails(arena, "usize BadTempSubstr(in String text) {\r\n    StringView view = TrimView(text.substr(1u));\r\n    return view.size();\r\n}\r\n", "impl/bad_temp_substr.adhd");
+    ExpectCompileFails(arena, "b8 BadUtf8Boundary(const StringView text) {\r\n    return IsUtf8ScalarBoundary(text, 1.0f);\r\n}\r\n", "impl/bad_utf8_boundary.adhd");
+    ExpectCompileFails(arena, "usize BadTempSubstr(const String text) {\r\n    StringView view = TrimView(text.substr(1u));\r\n    return view.size();\r\n}\r\n", "impl/bad_temp_substr.adhd");
     ExpectCompileFails(arena, s_SuiteBadTempMemberViewVarSource, "impl/bad_temp_member.adhd");
     ExpectCompileFails(arena, s_SuiteBadReturnLocalViewAliasSource, "impl/bad_ret_alias.adhd");
     ExpectCompileFails(arena, s_SuiteBadShorterBlockViewAssignSource, "impl/bad_outer_assign.adhd");
-    ExpectCompileFails(arena, "void BadMutateView(in StringView v) {\r\n    v.front() = 65u;\r\n}\r\n", "impl/bad_mut_view.adhd");
+    ExpectCompileFails(arena, "void BadMutateView(const StringView v) {\r\n    v.front() = 65u;\r\n}\r\n", "impl/bad_mut_view.adhd");
 }
 
 void VerifyAdhdCompiler_LiteralOnlyUnitsAvoidEngineDependenciesAndComplexUnitsKeepThem(){
@@ -465,7 +465,7 @@ void VerifyAdhdCompiler_LiteralOnlyUnitsAvoidEngineDependenciesAndComplexUnitsKe
 void VerifyAdhdCompiler_TerminateInvariantBuiltinLowersAndRejectsArguments(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("void CheckInvariant(in b8 ok){\r\n    if(!ok)\r\n        TerminateInvariant();\r\n}\r\n", "impl/invariant.adhd", arena.arena, result));
+    ASSERT_TRUE(Compile("void CheckInvariant(const b8 ok){\r\n    if(!ok)\r\n        TerminateInvariant();\r\n}\r\n", "impl/invariant.adhd", arena.arena, result));
     EXPECT_NE(GeneratedHeaderView(result).find("#include <global/termination.h>"), usize.max);
     EXPECT_NE(GeneratedSourceView(result).find("::TerminateInvariant()"), usize.max);
 
@@ -496,14 +496,14 @@ void VerifyAdhdPreprocessor_BorrowedExpansionPreservesAliasingAndFailures(){
     {
         CompilerMacroMap macros(arena.arena);
         HeapStorageVector<MetascriptParseError> errors(arena.arena);
-        const auto addObject = lambda[mut arena, mut macros](in StringView name, in StringView value) -> void{
+        const auto addObject = lambda[mut arena, mut macros](const StringView name, const StringView value) -> void{
             MetascriptPreprocessorMacro macro(arena.arena);
             macro.name.assign(name);
             macro.body.assign(value);
             GlobalString key(name, arena.arena);
             macros.store(key, macro);
         };
-        const auto addUnary = lambda[mut arena, mut macros](in StringView name, in StringView value) -> void{
+        const auto addUnary = lambda[mut arena, mut macros](const StringView name, const StringView value) -> void{
             MetascriptPreprocessorMacro macro(arena.arena);
             macro.name.assign(name);
             macro.parameters.emplace_back("x", arena.arena);
@@ -647,14 +647,14 @@ void VerifyAdhdCompiler_CustomNamespaceMayBorrowPreviousOutput(){
 void VerifyAdhdCompiler_RejectsGlobalConstMutationMissingReturnsParallelIndexMutationAndNonEnumScopeAccess(){
     AdhdTestArena arena = AdhdTestArena();
     ExpectCompileFails(arena, "const u32 kImmutable = 10u;\r\nvoid BadMutateGlobal() {\r\n    kImmutable = 20u;\r\n}\r\n", "impl/sim/bad_mut_global.adhd");
-    ExpectCompileFails(arena, "i32 MissingReturn(in i32 x) {\r\n    i32 y = x + 1;\r\n}\r\n", "impl/sim/bad_missing_ret.adhd");
+    ExpectCompileFails(arena, "i32 MissingReturn(const i32 x) {\r\n    i32 y = x + 1;\r\n}\r\n", "impl/sim/bad_missing_ret.adhd");
     ExpectCompileFails(arena, "void BadParIndexMut() {\r\n    parallel_for (u32 i = 0u; i < 8u; ++i) {\r\n        i += 1u;\r\n    }\r\n}\r\n", "impl/sim/bad_par_idx_mut.adhd");
     ExpectCompileFails(arena, "class Dummy {\r\n    public u32 x = 0u;\r\n}\r\nu32 BadScope() {\r\n    return Dummy::x;\r\n}\r\n", "impl/sim/bad_non_enum_scope.adhd");
 }
 
 void VerifyAdhdCompiler_RejectsConstReferenceReturnViolationsAndInvalidContainerTemplateArity(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFails(arena, "mut i32 BadMutReturn(in i32 x) {\r\n    return x;\r\n}\r\n", "impl/sim/bad_mut_ret.adhd");
+    ExpectCompileFails(arena, "mut i32 BadMutReturn(const i32 x) {\r\n    return x;\r\n}\r\n", "impl/sim/bad_mut_ret.adhd");
     ExpectCompileFails(arena, s_SuiteMutateInReturnValueSource, "impl/sim/bad_mut_const_call.adhd");
     ExpectCompileFails(arena, "void BadVecArity() {\r\n    Vector<i32, i32> v;\r\n}\r\n", "impl/sim/bad_vec_arity.adhd");
 }
@@ -714,29 +714,30 @@ void VerifyAdhdCompiler_TopologicallyOrdersOutOfOrderDeclarationsAndRejectsAcces
     EXPECT_EQ(UnitClassTotalAlign(res, 1u), 8u);
     EXPECT_EQ(UnitClassTotalSize(res, 1u), 24u);
 
-    ExpectCompileFails(arena, "class SecretBox {\r\n    private i32 hidden = 7;\r\n}\r\ni32 Leak(in SecretBox b) {\r\n    return b.hidden;\r\n}\r\n", "impl/sim/priv_field.adhd");
-    ExpectCompileFails(arena, "class SecretBox {\r\n    private i32 calc()const { return 7; }\r\n}\r\ni32 Leak(in SecretBox b) {\r\n    return b.calc();\r\n}\r\n", "impl/sim/priv_method.adhd");
-    ExpectCompileFails(arena, "class SecretBox {\r\n    public i32 v = 0;\r\n    private SecretBox(in i32 x) { this.v = x; }\r\n}\r\nvoid Make() {\r\n    SecretBox b(5);\r\n}\r\n", "impl/sim/priv_ctor.adhd");
-    ExpectCompileFails(arena, "interface INode {\r\n    i32 id()const;\r\n}\r\nvoid BadAuto(in INode n) {\r\n    auto copy = n;\r\n}\r\n", "impl/sim/auto_iface.adhd");
+    ExpectCompileFails(arena, "class SecretBox {\r\n    private i32 hidden = 7;\r\n}\r\ni32 Leak(const SecretBox b) {\r\n    return b.hidden;\r\n}\r\n", "impl/sim/priv_field.adhd");
+    ExpectCompileFails(arena, "class SecretBox {\r\n    private i32 calc()const { return 7; }\r\n}\r\ni32 Leak(const SecretBox b) {\r\n    return b.calc();\r\n}\r\n", "impl/sim/priv_method.adhd");
+    ExpectCompileFails(arena, "class SecretBox {\r\n    public i32 v = 0;\r\n    private SecretBox(const i32 x) { this.v = x; }\r\n}\r\nvoid Make() {\r\n    SecretBox b(5);\r\n}\r\n", "impl/sim/priv_ctor.adhd");
+    ExpectCompileFails(arena, "interface INode {\r\n    i32 id()const;\r\n}\r\nvoid BadAuto(const INode n) {\r\n    auto copy = n;\r\n}\r\n", "impl/sim/auto_iface.adhd");
     ExpectCompileFails(arena, s_SuiteMutRebindConstSource, "impl/sim/mut_rebind_const.adhd");
 
-    CompileResult inRebindRes = CompileResult(arena.arena);
+    CompileResult constRebindRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(
-        "class RefTarget {\r\n    public i32 value = 0;\r\n}\r\nclass RefHolder {\r\n    public in RefTarget target;\r\n    public RefHolder(in RefTarget t){ this.target = t; }\r\n    public void rebind(in RefTarget next){ this.target = next; }\r\n    public i32 read()const{ return this.target.value; }\r\n}\r\ni32 StepRefs(in RefTarget a, in RefTarget b){\r\n    in RefTarget localRef = a;\r\n    localRef = b;\r\n    RefHolder holder(a);\r\n    holder.rebind(b);\r\n    holder.target = a;\r\n    return localRef.value + holder.read();\r\n}\r\n",
-        "impl/sim/in_rebind_ok.adhd",
+        "class RefTarget {\r\n    public i32 value = 0;\r\n}\r\nclass RefHolder {\r\n    public const RefTarget target;\r\n    public RefHolder(const RefTarget t){ this.target = t; }\r\n    public void rebind(const RefTarget next){ this.target = next; }\r\n    public i32 read()const{ return this.target.value; }\r\n}\r\ni32 StepRefs(const RefTarget a, const RefTarget b){\r\n    const RefTarget localRef = a;\r\n    RefHolder holder(a);\r\n    holder.rebind(b);\r\n    holder.target = a;\r\n    return localRef.value + holder.read();\r\n}\r\n",
+        "impl/sim/const_rebind_ok.adhd",
         arena.arena,
-        inRebindRes
+        constRebindRes
     ));
-    const StringView inRebindHdrView = GeneratedHeaderView(inRebindRes);
-    const StringView inRebindCppView = GeneratedSourceView(inRebindRes);
-    EXPECT_NE(inRebindHdrView.find("(this->target = ::MakeNotNull(::AddressOf(next)))"), usize.max);
-    EXPECT_NE(inRebindCppView.find("(localRef = ::MakeNotNull(::AddressOf(b)))"), usize.max);
-    EXPECT_NE(inRebindCppView.find("(holder.target = ::MakeNotNull(::AddressOf(a)))"), usize.max);
+    const StringView constRebindHdrView = GeneratedHeaderView(constRebindRes);
+    const StringView constRebindCppView = GeneratedSourceView(constRebindRes);
+    EXPECT_NE(constRebindHdrView.find("(this->target = ::MakeNotNull(::AddressOf(next)))"), usize.max);
+    EXPECT_NE(constRebindCppView.find("localRef = ::MakeNotNull(::AddressOf(a))"), usize.max);
+    EXPECT_NE(constRebindCppView.find("(holder.target = ::MakeNotNull(::AddressOf(a)))"), usize.max);
 
-    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nclass RefHolder {\r\n    public in RefTarget target;\r\n    public RefHolder(in RefTarget t){ this.target = t; }\r\n    public void badConstRebind(in RefTarget next)const{ this.target = next; }\r\n}\r\n", "impl/sim/in_rebind_const_method.adhd");
-    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nvoid BadTempRebind(in RefTarget a){\r\n    in RefTarget localRef = a;\r\n    localRef = RefTarget();\r\n}\r\n", "impl/sim/in_rebind_rvalue.adhd");
-    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nvoid BadParamRebind(in RefTarget a, in RefTarget b){\r\n    a = b;\r\n}\r\n", "impl/sim/in_rebind_param.adhd");
-    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nclass RefHolder {\r\n    public in RefTarget target;\r\n    public RefHolder(in RefTarget t){ this.target = t; }\r\n}\r\nvoid BadConstOwnerRebind(in RefHolder ch, in RefTarget b){\r\n    ch.target = b;\r\n}\r\n", "impl/sim/in_rebind_const_owner.adhd");
+    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nvoid BadLocalRebind(const RefTarget a, const RefTarget b){\r\n    const RefTarget localRef = a;\r\n    localRef = b;\r\n}\r\n", "impl/sim/const_local_rebind.adhd");
+    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nclass RefHolder {\r\n    public const RefTarget target;\r\n    public RefHolder(const RefTarget t){ this.target = t; }\r\n    public void badConstRebind(const RefTarget next)const{ this.target = next; }\r\n}\r\n", "impl/sim/in_rebind_const_method.adhd");
+    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nvoid BadTempRebind(const RefTarget a){\r\n    const RefTarget localRef = a;\r\n    localRef = RefTarget();\r\n}\r\n", "impl/sim/in_rebind_rvalue.adhd");
+    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nvoid BadParamRebind(const RefTarget a, const RefTarget b){\r\n    a = b;\r\n}\r\n", "impl/sim/in_rebind_param.adhd");
+    ExpectCompileFails(arena, "class RefTarget { public i32 value = 0; }\r\nclass RefHolder {\r\n    public const RefTarget target;\r\n    public RefHolder(const RefTarget t){ this.target = t; }\r\n}\r\nvoid BadConstOwnerRebind(const RefHolder ch, const RefTarget b){\r\n    ch.target = b;\r\n}\r\n", "impl/sim/in_rebind_const_owner.adhd");
 }
 
 void VerifyAdhdCompiler_ExcludesKCountFromEnumReflectionOrdersDeferredTemplateSpecsAndRejectsInvalidTemplates(){
@@ -763,7 +764,7 @@ void VerifyAdhdCompiler_ExcludesKCountFromEnumReflectionOrdersDeferredTemplateSp
     EXPECT_LT(boxSpecPos, wrapperClassPos);
 
     ExpectCompileFails(arena, "class Box<T> {\r\n    public T item;\r\n}\r\nclass BadRec {\r\n    public Box<BadRec> next;\r\n}\r\n", "impl/sim/template_rec.adhd");
-    ExpectCompileFails(arena, "[serialize]\r\nclass Packet<T> {\r\n    public T data;\r\n}\r\nvoid UsePacket(in Packet<Vector<u32>> p) {}\r\n", "impl/sim/template_ser_bad.adhd");
+    ExpectCompileFails(arena, "[serialize]\r\nclass Packet<T> {\r\n    public T data;\r\n}\r\nvoid UsePacket(const Packet<Vector<u32>> p) {}\r\n", "impl/sim/template_ser_bad.adhd");
     ExpectCompileFails(arena, "enum<u8> BadMode {\r\n    Idle,\r\n    Count,\r\n}\r\n", "impl/sim/bad_enum_count.adhd");
 }
 
@@ -779,7 +780,7 @@ void VerifyAdhdCompiler_SuppressesLastUseMoveForMutCapturedLocalsAndRejectsMisma
 
     CompileResult assignRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(
-        "void AssignScratchToMutParam(in StringView src, mut String outAssign, mut String outEq) {\r\n    String scratchA;\r\n    scratchA.assign(src);\r\n    outAssign.assign(scratchA);\r\n    String scratchB;\r\n    scratchB.assign(src);\r\n    outEq = scratchB;\r\n}\r\n",
+        "void AssignScratchToMutParam(const StringView src, mut String outAssign, mut String outEq) {\r\n    String scratchA;\r\n    scratchA.assign(src);\r\n    outAssign.assign(scratchA);\r\n    String scratchB;\r\n    scratchB.assign(src);\r\n    outEq = scratchB;\r\n}\r\n",
         "impl/sim/assign_scratch.adhd",
         arena.arena,
         assignRes
@@ -796,7 +797,7 @@ void VerifyAdhdCompiler_SuppressesLastUseMoveForMutCapturedLocalsAndRejectsMisma
 void VerifyAdhdCompiler_RejectsDeducedBoundViolationsWrongArityConstRefMutationInCtorAndProhibitedBool(){
     AdhdTestArena arena = AdhdTestArena();
     ExpectCompileFails(arena, s_SuiteDeducedBoundViolationSource, "impl/sim/bad_deduced.adhd");
-    ExpectCompileFails(arena, "i32 AddPair(in i32 a, in i32 b) {\r\n    return a + b;\r\n}\r\nvoid BadArity() {\r\n    AddPair(1);\r\n}\r\n", "impl/sim/bad_arity.adhd");
+    ExpectCompileFails(arena, "i32 AddPair(const i32 a, const i32 b) {\r\n    return a + b;\r\n}\r\nvoid BadArity() {\r\n    AddPair(1);\r\n}\r\n", "impl/sim/bad_arity.adhd");
     ExpectCompileFails(arena, s_SuiteMutateInRefInCtorSource, "impl/sim/bad_ctor_in_mut.adhd");
     ExpectCompileFails(arena, s_SuiteProhibitedBoolSource, "impl/sim/prohibited_b8.adhd");
 }
@@ -819,7 +820,7 @@ void VerifyAdhdCompiler_ValidatesDigitSeparatorsEnumForwardRefsFlagOpsSwitchCons
     ExpectCompileFails(arena, "enum<u32> Step { One = 1u, Two = 2u }\r\nvoid IncEnum() {\r\n    Step s = Step::One;\r\n    ++s;\r\n}\r\n", "impl/sim/bad_enum_inc.adhd");
     ExpectCompileFails(arena, s_SuiteBadDupConstCaseSource, "impl/sim/bad_switch_case.adhd");
     ExpectCompileFails(arena, "class BadArr {\r\n    public Array<i32, (2 - 2)> data;\r\n}\r\n", "impl/sim/bad_zero_arr.adhd");
-    ExpectCompileFails(arena, "void BadInBind(in i32 a, in i32 b) {\r\n    in i32 sumRef = a + b;\r\n}\r\n", "impl/sim/bad_in_bind.adhd");
+    ExpectCompileFails(arena, "void BadInBind(const i32 a, const i32 b) {\r\n    const borrow i32 sumRef = a + b;\r\n}\r\n", "impl/sim/bad_in_bind.adhd");
 }
 
 void VerifyAdhdCompiler_ValidatesHexFloatsSnakeCaseEnumParsingNestedDeductionAndStrictTypeRules(){
@@ -834,9 +835,9 @@ void VerifyAdhdCompiler_ValidatesHexFloatsSnakeCaseEnumParsingNestedDeductionAnd
     ExpectCompileFails(arena, "#include \"some_asset.nwb\"\r\nconst i32 kVal = 1;\r\n", "impl/sim/bad_nwb_inc.adhd");
     ExpectCompileFails(arena, "#define defined 1\r\nconst i32 kVal = 1;\r\n", "impl/sim/bad_def_defined.adhd");
     ExpectCompileFails(arena, "class Secret {\r\n    public i32 x = 0;\r\n    private Secret() {}\r\n}\r\nvoid MakeSecret() {\r\n    Secret s;\r\n}\r\n", "impl/sim/bad_priv_ctor.adhd");
-    ExpectCompileFails(arena, "void SameType<T>(in T a, in T b) {}\r\nvoid CallMismatch() {\r\n    SameType(1, \"hello\");\r\n}\r\n", "impl/sim/bad_conflict.adhd");
-    ExpectCompileFails(arena, "void BadSwitchVec(in Vector<i32> v) {\r\n    switch(v) {\r\n    default:\r\n        break;\r\n    }\r\n}\r\n", "impl/sim/bad_switch_vec.adhd");
-    ExpectCompileFails(arena, "class BadCmp {\r\n    public i32 x = 0;\r\n    public i32 operator==(in BadCmp rhs)const {\r\n        return 1;\r\n    }\r\n}\r\n", "impl/sim/bad_cmp_ret.adhd");
+    ExpectCompileFails(arena, "void SameType<T>(const T a, const T b) {}\r\nvoid CallMismatch() {\r\n    SameType(1, \"hello\");\r\n}\r\n", "impl/sim/bad_conflict.adhd");
+    ExpectCompileFails(arena, "void BadSwitchVec(const Vector<i32> v) {\r\n    switch(v) {\r\n    default:\r\n        break;\r\n    }\r\n}\r\n", "impl/sim/bad_switch_vec.adhd");
+    ExpectCompileFails(arena, "class BadCmp {\r\n    public i32 x = 0;\r\n    public i32 operator==(const BadCmp rhs)const {\r\n        return 1;\r\n    }\r\n}\r\n", "impl/sim/bad_cmp_ret.adhd");
 
     CompileResult instSimdRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(s_SuiteDeducedInstantiationAndSimdHashSource, "impl/sim/inst_simd.adhd", arena.arena, instSimdRes));
@@ -896,6 +897,197 @@ void VerifyAdhdCompiler_EnforcesArenaAttributeConflictsAndPropagatesMotherArenaA
     ExpectCompileFails(arena, "[arena, component_asset(\"retired_comp\")]\r\nclass BadRetiredCompAsset {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/sim/bad_retired_comp_asset.adhd");
 }
 
+void VerifyAdhdCompiler_RejectsRetiredInKeywordInAllPositions(){
+    AdhdTestArena arena = AdhdTestArena();
+    const StringView retiredMsg = "'in' is retired in adhd; use 'const' instead";
+
+    ExpectCompileFailsWithMessage(arena, "void Bad(in u32 x){}\r\n", "impl/sim/retired_in_param.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Bad(){ in u32 x = 1u; }\r\n", "impl/sim/retired_in_local.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "class Bad{ public in u32 x; }\r\n", "impl/sim/retired_in_field.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Bad(const Func<void(in u32)> cb){}\r\n", "impl/sim/retired_in_func_type.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Bad(const Vector<u32> xs){ for(in u32 x : xs){} }\r\n", "impl/sim/retired_in_for.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Bad(const Vector<u32> xs){ parallel_for(in u32 x : xs){} }\r\n", "impl/sim/retired_in_parallel_for.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "class Cmd{} void Bad(mut Cmd cmd, const Array<u32, 4u> xs){ gpu_for(cmd, in u32 x : xs){} }\r\n", "impl/sim/retired_in_gpu_for.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Bad(const u32 x){ auto fn = lambda[in x]() -> void{}; fn(); }\r\n", "impl/sim/retired_in_lambda.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "class Bad<in u32 N>{}\r\n", "impl/sim/retired_in_tmpl_param.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "class Box<T>{ public T v; } void Bad(const Box<in u32> b){}\r\n", "impl/sim/retired_in_tmpl_arg.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "in u32 Bad(){ return 1u; }\r\n", "impl/sim/retired_in_ret.adhd", retiredMsg);
+    ExpectCompileFailsWithMessage(arena, "void Callee(const u32 x){} void Bad(const u32 x){ Callee(in x); }\r\n", "impl/sim/retired_in_call_arg.adhd", retiredMsg);
+}
+
+void VerifyAdhdCompiler_AutoBorrowsEligibleUnmutatedConstLocals(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompileResult arenaBorrowRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class BigData {\r\n    public u32 a = 1u;\r\n    public u32 b = 2u;\r\n    public Vector<u32> items;\r\n}\r\nu32 ReadBig(const BigData src){\r\n    const BigData view = src;\r\n    const auto autoView = src;\r\n    return view.a + autoView.b + cast<u32>(view.items.size());\r\n}\r\n",
+        "impl/sim/auto_borrow_arena.adhd",
+        arena.arena,
+        arenaBorrowRes
+    ));
+    const StringView cppArenaView = GeneratedSourceView(arenaBorrowRes);
+    EXPECT_NE(cppArenaView.find("NotNull<const BigData*> view = ::MakeNotNull(::AddressOf(src))"), usize.max);
+    EXPECT_NE(cppArenaView.find("const auto& __adhd_ref = (src); return ::MakeNotNull(::AddressOf(__adhd_ref));"), usize.max);
+    EXPECT_EQ(cppArenaView.find("__adhd_scratch"), usize.max);
+
+    CompileResult aggregateBorrowRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class Metrics {\r\n    public Array<u32, 8u> lanes;\r\n}\r\nu32 SumMetrics(const Metrics m){\r\n    const Metrics refM = m;\r\n    return refM.lanes[0u];\r\n}\r\n",
+        "impl/sim/auto_borrow_aggregate.adhd",
+        arena.arena,
+        aggregateBorrowRes
+    ));
+    const StringView cppAggView = GeneratedSourceView(aggregateBorrowRes);
+    EXPECT_NE(cppAggView.find("NotNull<const Metrics*> refM = ::MakeNotNull(::AddressOf(m))"), usize.max);
+}
+
+void VerifyAdhdCompiler_PreservesSnapshotCopyWhenConstLocalRootMutated(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompileResult snapshotRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "u32 SnapshotAfterMut(){\r\n    Vector<u32> items;\r\n    items.push_back(1u);\r\n    const Vector<u32> snap = items;\r\n    items.push_back(2u);\r\n    return cast<u32>(snap.size() + items.size());\r\n}\r\n",
+        "impl/sim/snapshot_copy_after_mut.adhd",
+        arena.arena,
+        snapshotRes
+    ));
+    const StringView cppView = GeneratedSourceView(snapshotRes);
+    EXPECT_NE(cppView.find("__adhd_scratch"), usize.max);
+    EXPECT_EQ(cppView.find("::MakeNotNull(::AddressOf(items))"), usize.max);
+    EXPECT_NE(cppView.find("const Vector<u32, ::ArenaBase> snap = ::AdhdRebindConstruct<Vector<u32, ::ArenaBase>>(__adhd_scratch, items);"), usize.max);
+
+    CompileResult builtinReadRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class Entry {\r\n    public Vector<String> values;\r\n}\r\nu32 ReadValues(const HashMap<String, Entry> defs, const StringView key){\r\n    const Vector<String> vals = defs.at(key).values;\r\n    return cast<u32>(vals.size() + defs.size());\r\n}\r\n",
+        "impl/sim/auto_borrow_builtin_map_at.adhd",
+        arena.arena,
+        builtinReadRes
+    ));
+    const StringView builtinReadView = GeneratedHeaderView(builtinReadRes);
+    EXPECT_NE(builtinReadView.find("::MakeNotNull(::AddressOf(defs.at(key).values))"), usize.max);
+    EXPECT_EQ(builtinReadView.find("__adhd_scratch"), usize.max);
+
+    CompileResult sharedSnapRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class BigBox {\r\n    public Array<u32, 8u> words;\r\n}\r\nu32 SnapShared(const Shared<BigBox> src){\r\n    const BigBox snap = src.deref();\r\n    return snap.words[0u];\r\n}\r\n",
+        "impl/sim/snapshot_copy_shared_deref.adhd",
+        arena.arena,
+        sharedSnapRes
+    ));
+    const StringView sharedView = GeneratedSourceView(sharedSnapRes);
+    EXPECT_EQ(sharedView.find("NotNull<const BigBox*> snap"), usize.max);
+    EXPECT_NE(sharedView.find("const BigBox snap ="), usize.max);
+
+    CompileResult aliasSnapRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class BigBox {\r\n    public Array<u32, 8u> words;\r\n}\r\nu32 SnapLocalMutAlias(){\r\n    BigBox items;\r\n    mut BigBox alias = items;\r\n    const BigBox snap = items;\r\n    alias.words[0u] = 9u;\r\n    return snap.words[0u];\r\n}\r\n",
+        "impl/sim/snapshot_copy_local_mut_alias.adhd",
+        arena.arena,
+        aliasSnapRes
+    ));
+    const StringView aliasView = GeneratedSourceView(aliasSnapRes);
+    EXPECT_EQ(aliasView.find("NotNull<const BigBox*> snap"), usize.max);
+    EXPECT_NE(aliasView.find("const BigBox snap = items;"), usize.max);
+}
+
+void VerifyAdhdCompiler_DistinguishesCopyableLambdaCaptureFromExplicitConstBorrow(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompileResult captureRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class BigPair {\r\n    public Array<u32, 8u> words;\r\n    public u32 readFirst()const{ return this.words[0u]; }\r\n}\r\nu32 CaptureKinds(const BigPair src){\r\n    const BigPair valCap = src;\r\n    const borrow BigPair liveCap = src;\r\n    auto fnA = lambda[const valCap]() -> u32{ return valCap.readFirst(); };\r\n    auto fnB = lambda[const liveCap]() -> u32{ return liveCap.readFirst(); };\r\n    return fnA() + fnB();\r\n}\r\n",
+        "impl/sim/lambda_capture_copy_vs_borrow.adhd",
+        arena.arena,
+        captureRes
+    ));
+    const StringView cppView = GeneratedSourceView(captureRes);
+    EXPECT_NE(cppView.find("NotNull<const BigPair*> liveCap = ::MakeNotNull(::AddressOf(src))"), usize.max);
+    EXPECT_NE(cppView.find("const BigPair valCap = src;"), usize.max);
+    EXPECT_EQ(cppView.find("NotNull<const BigPair*> valCap"), usize.max);
+}
+
+void VerifyAdhdCompiler_EnforcesDanglingConstRefReturnRules(){
+    AdhdTestArena arena = AdhdTestArena();
+    ExpectCompileFails(
+        arena,
+        "class BigPair {\r\n    public Array<u32, 8u> words;\r\n}\r\nconst BigPair BadStackBorrow(){\r\n    BigPair local;\r\n    const borrow BigPair r = local;\r\n    return r;\r\n}\r\n",
+        "impl/sim/bad_dangling_explicit_stack_ret.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "class BigPair {\r\n    public Array<u32, 8u> words;\r\n}\r\nconst BigPair BadAutoStackBorrow(){\r\n    BigPair local;\r\n    const BigPair r = local;\r\n    return r;\r\n}\r\n",
+        "impl/sim/bad_dangling_auto_stack_ret.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "const u32 BadSmallParamBorrow(const u32 x){\r\n    const borrow u32 r = x;\r\n    return r;\r\n}\r\n",
+        "impl/sim/bad_dangling_small_param_ret.adhd"
+    );
+
+    CompileResult validRetRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "class BigPair {\r\n    public Array<u32, 8u> words;\r\n}\r\nclass Holder {\r\n    public const BigPair item;\r\n    public Holder(const BigPair p){ this.item = p; }\r\n    public const BigPair getItem()const{ return this.item; }\r\n}\r\nconst BigPair ForwardPair(const BigPair p){\r\n    const BigPair r = p;\r\n    return r;\r\n}\r\nconst u32 ForwardSmall(const borrow u32 x){\r\n    const borrow u32 r = x;\r\n    return r;\r\n}\r\n",
+        "impl/sim/valid_const_ref_returns.adhd",
+        arena.arena,
+        validRetRes
+    ));
+    const StringView hdrView = GeneratedHeaderView(validRetRes);
+    const StringView cppView = GeneratedSourceView(validRetRes);
+    EXPECT_NE(hdrView.find("const BigPair& getItem()const"), usize.max);
+    EXPECT_NE(cppView.find("const BigPair& ForwardPair("), usize.max);
+    EXPECT_NE(cppView.find("const u32& ForwardSmall("), usize.max);
+}
+
+void VerifyAdhdCompiler_DisambiguatesTopLevelAndClassMemberConst(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompileResult disambRes(arena.arena);
+    ASSERT_TRUE(Compile(
+        "const u32 s_Limit = 4u;\r\nclass Pod {\r\n    public u32 x;\r\n    public Pod(const u32 v){ this.x = v; }\r\n}\r\nconst Pod s_DefaultPod(9u);\r\nconst Pod ReadPod(const Pod p){\r\n    return p;\r\n}\r\nclass Holder {\r\n    public const Pod target;\r\n    public Holder(const Pod p){ this.target = p; }\r\n    public const Pod readTarget()const{ return this.target; }\r\n}\r\nextern class ExtConstBox {\r\n    static const u32 Size();\r\n    const u32 peek()const;\r\n};\r\n",
+        "impl/sim/const_disambiguation.adhd",
+        arena.arena,
+        disambRes
+    ));
+    const StringView hdrView = GeneratedHeaderView(disambRes);
+    EXPECT_NE(hdrView.find("s_Limit = 4u;"), usize.max);
+    EXPECT_NE(hdrView.find("const Pod s_DefaultPod"), usize.max);
+    EXPECT_NE(hdrView.find("const Pod& ReadPod("), usize.max);
+    EXPECT_NE(hdrView.find("NotNull<const Pod*> target;"), usize.max);
+    EXPECT_NE(hdrView.find("const Pod& readTarget()const"), usize.max);
+
+    ExpectCompileFails(
+        arena,
+        "const u32 s_Limit = 4u;\r\nconst borrow u32 s_Bad = s_Limit;\r\n",
+        "impl/sim/bad_global_const_borrow.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "class Pod {\r\n    public u32 x = 1u;\r\n    public Pod(const u32 v){ this.x = v; }\r\n}\r\nconst borrow Pod s_Bad(1u);\r\n",
+        "impl/sim/bad_global_ctor_borrow.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "class NonExt {\r\n    public static const u32 Bad();\r\n}\r\n",
+        "impl/sim/bad_non_extern_static_const.adhd"
+    );
+}
+
+void VerifyAdhdCompiler_CompilesSharedConstAggregateOnCpuAndSlangButRejectsExplicitBorrowInSlang(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompilerOptions okOpts;
+    okOpts.virtualFilePath = "impl/sim/shared_const_agg.adhd";
+    okOpts.source =
+        "class BigPod {\r\n    public Array<u32, 8u> words;\r\n}\r\nu32 ReadLane(const BigPod src){\r\n    const BigPod local = src;\r\n    return local.words[0u];\r\n}\r\n[gpu_kernel(1)]\r\nvoid Kernel(const GpuSpan<BigPod> inBuf, mut GpuSpan<u32> outWords){\r\n    outWords[0u] = ReadLane(inBuf[0u]);\r\n}\r\nu32 Host(const BigPod hostVal){\r\n    return ReadLane(hostVal);\r\n}\r\n";
+    CompileResult okRes(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(okOpts, arena.arena, okRes));
+    const StringView cppView = GeneratedSourceView(okRes);
+    const StringView slangView = GeneratedSlangView(okRes);
+    EXPECT_NE(cppView.find("NotNull<const BigPod*> local = ::MakeNotNull(::AddressOf(src))"), usize.max);
+    EXPECT_NE(slangView.find("ReadLane("), usize.max);
+
+    ExpectCompilationFails(
+        arena.arena,
+        "class BigPod {\r\n    public Array<u32, 8u> words;\r\n}\r\n[gpu_kernel(1)]\r\nvoid BadBorrowKernel(const GpuSpan<BigPod> inBuf, mut GpuSpan<u32> outWords){\r\n    const BigPod tmp = inBuf[0u];\r\n    const borrow BigPod b = tmp;\r\n    outWords[0u] = b.words[0u];\r\n}\r\n",
+        "impl/sim/bad_slang_const_borrow.adhd"
+    );
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -930,6 +1122,13 @@ NWB_ADHD_GTEST(AdhdCompiler, ValidatesDigitSeparatorsEnumForwardRefsFlagOpsSwitc
 NWB_ADHD_GTEST(AdhdCompiler, ValidatesHexFloatsSnakeCaseEnumParsingNestedDeductionAndStrictTypeRules, VerifyAdhdCompiler_ValidatesHexFloatsSnakeCaseEnumParsingNestedDeductionAndStrictTypeRules)
 NWB_ADHD_GTEST(AdhdCompiler, RejectsRetiredNativeBlocks, VerifyAdhdCompiler_RejectsRetiredNativeBlocks)
 NWB_ADHD_GTEST(AdhdCompiler, EnforcesArenaAttributeConflictsAndPropagatesMotherArenaAcrossNestedAndGenericClasses, VerifyAdhdCompiler_EnforcesArenaAttributeConflictsAndPropagatesMotherArenaAcrossNestedAndGenericClasses)
+NWB_ADHD_GTEST(AdhdCompiler, RejectsRetiredInKeywordInAllPositions, VerifyAdhdCompiler_RejectsRetiredInKeywordInAllPositions)
+NWB_ADHD_GTEST(AdhdCompiler, AutoBorrowsEligibleUnmutatedConstLocals, VerifyAdhdCompiler_AutoBorrowsEligibleUnmutatedConstLocals)
+NWB_ADHD_GTEST(AdhdCompiler, PreservesSnapshotCopyWhenConstLocalRootMutated, VerifyAdhdCompiler_PreservesSnapshotCopyWhenConstLocalRootMutated)
+NWB_ADHD_GTEST(AdhdCompiler, DistinguishesCopyableLambdaCaptureFromExplicitConstBorrow, VerifyAdhdCompiler_DistinguishesCopyableLambdaCaptureFromExplicitConstBorrow)
+NWB_ADHD_GTEST(AdhdCompiler, EnforcesDanglingConstRefReturnRules, VerifyAdhdCompiler_EnforcesDanglingConstRefReturnRules)
+NWB_ADHD_GTEST(AdhdCompiler, DisambiguatesTopLevelAndClassMemberConst, VerifyAdhdCompiler_DisambiguatesTopLevelAndClassMemberConst)
+NWB_ADHD_GTEST(AdhdCompiler, CompilesSharedConstAggregateOnCpuAndSlangButRejectsExplicitBorrowInSlang, VerifyAdhdCompiler_CompilesSharedConstAggregateOnCpuAndSlangButRejectsExplicitBorrowInSlang)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

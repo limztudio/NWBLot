@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EcsSixDofAxisBitEqual(in SixDofAxisConfig a, in SixDofAxisConfig b){
+b8 EcsSixDofAxisBitEqual(const SixDofAxisConfig a, const SixDofAxisConfig b){
     return a.motion == b.motion
         && a.lowerLimit == b.lowerLimit
         && a.upperLimit == b.upperLimit
@@ -22,9 +22,9 @@ b8 EcsSixDofAxisBitEqual(in SixDofAxisConfig a, in SixDofAxisConfig b){
 }
 
 VectorSingle ResolveEcsJointEntityScaleWithHint(
-    in EntityID ent,
-    in b8 hasParent,
-    in HashMap<EntityID, EcsWorldPose> poseCache,
+    const EntityID ent,
+    const b8 hasParent,
+    const HashMap<EntityID, EcsWorldPose> poseCache,
     mut World world
 ){
     if(hasParent)
@@ -35,7 +35,7 @@ VectorSingle ResolveEcsJointEntityScaleWithHint(
     return VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
 }
 
-b8 EcsJointTypeUsesLinearScale(in JointType t){
+b8 EcsJointTypeUsesLinearScale(const JointType t){
     return t == JointType::Distance
         || t == JointType::Rope
         || t == JointType::Prismatic
@@ -45,27 +45,27 @@ b8 EcsJointTypeUsesLinearScale(in JointType t){
         || t == JointType::SixDof;
 }
 
-f32 ScaleEcsJointLinearValue(in f32 v, in f32 factor){
+f32 ScaleEcsJointLinearValue(const f32 v, const f32 factor){
     if(!IsFinite(VectorSingle(v)) || Abs(VectorSingle(v)).x >= s_HugeCoordinate * 0.5f)
         return v;
     return v * factor;
 }
 
-f32 ComputeEcsJointUniformScale(in VectorSingle scaleVec){
+f32 ComputeEcsJointUniformScale(const VectorSingle scaleVec){
     const VectorSingle absS = Abs(scaleVec);
     return Max(Length(absS.xyz) * 0.577350269f, 1.0e-4f);
 }
 
-f32 ComputeEcsJointAxisScale(in VectorSingle rawAxis, in VectorSingle scaleVec){
+f32 ComputeEcsJointAxisScale(const VectorSingle rawAxis, const VectorSingle scaleVec){
     const VectorSingle unitAxis = SafeNormalizeVec3(rawAxis, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle scaledAxis = VectorSetW(unitAxis * scaleVec, 0.0f);
     return Max(Length(scaledAxis.xyz), 1.0e-4f);
 }
 
 JointSettings BuildScaledEcsJointSettings(
-    in JointSettings rawJs,
-    in VectorSingle scaleA,
-    in VectorSingle scaleB
+    const JointSettings rawJs,
+    const VectorSingle scaleA,
+    const VectorSingle scaleB
 ){
     JointSettings s = rawJs;
     s.localAnchorA = f32x4(VectorSingle(rawJs.localAnchorA) * scaleA, 0.0f);
@@ -112,29 +112,29 @@ JointSettings BuildScaledEcsJointSettings(
 }
 
 b8 MatchesEcsJointFastCache(
-    in JointId jointId,
-    in EntityID jointEntity,
-    in EntityID bodyEntityA,
-    in EntityID bodyEntityB,
-    in BodyId boundBodyIdA,
-    in BodyId boundBodyIdB,
-    in JointType jointType,
-    in b8 useReferenceRotation,
-    in EntityID refJointEntityA,
-    in EntityID refJointEntityB,
-    in Name refJointNameA,
-    in Name refJointNameB,
-    in VectorSingle localAnchorA,
-    in VectorSingle localAnchorB,
-    in VectorSingle localAxisA,
-    in VectorSingle localAxisB,
-    in VectorSingle linearOffset,
-    in Vector<EcsJointFastCache> jointFastCache,
-    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
-    in b8 hasAnyPhysicsParents,
-    in b8 jointBodyHandlesTrusted,
-    in b8 anyBodyScaleChangedThisFrame,
-    in PhysicsWorld physicsWorld,
+    const JointId jointId,
+    const EntityID jointEntity,
+    const EntityID bodyEntityA,
+    const EntityID bodyEntityB,
+    const BodyId boundBodyIdA,
+    const BodyId boundBodyIdB,
+    const JointType jointType,
+    const b8 useReferenceRotation,
+    const EntityID refJointEntityA,
+    const EntityID refJointEntityB,
+    const Name refJointNameA,
+    const Name refJointNameB,
+    const VectorSingle localAnchorA,
+    const VectorSingle localAnchorB,
+    const VectorSingle localAxisA,
+    const VectorSingle localAxisB,
+    const VectorSingle linearOffset,
+    const Vector<EcsJointFastCache> jointFastCache,
+    const Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    const b8 hasAnyPhysicsParents,
+    const b8 jointBodyHandlesTrusted,
+    const b8 anyBodyScaleChangedThisFrame,
+    const PhysicsWorld physicsWorld,
     mut World worldForJoints,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
@@ -147,7 +147,7 @@ b8 MatchesEcsJointFastCache(
         || refJointNameB != s_NameNone
     )
         return false;
-    in EcsJointFastCache jCache = jointFastCache[jointId.index];
+    const EcsJointFastCache jCache = jointFastCache[jointId.index];
     if(
         !jCache.valid
         || jCache.generation != jointId.generation
@@ -199,11 +199,11 @@ b8 MatchesEcsJointFastCache(
 }
 
 EntityID ResolveNamedJointTargetEntity(
-    in EntityID ownerEntity,
-    in Name entityName,
-    in b8 forceReResolve,
-    in World world,
-    in EcsScopedEntityNames scopedNames,
+    const EntityID ownerEntity,
+    const Name entityName,
+    const b8 forceReResolve,
+    const World world,
+    const EcsScopedEntityNames scopedNames,
     mut EntityID inOutEntity
 ){
     if((!inOutEntity.valid() || !world.alive(inOutEntity) || forceReResolve) && entityName != s_NameNone){
@@ -236,13 +236,13 @@ b8 ResetTrackedSyncJointAndFail(
 }
 
 b8 SyncSingleEcsJointEntry(
-    in EntityID ownerEntity,
-    in Span<f32x4> pathPoints,
-    in b8 dirtyRequested,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
-    in EcsScopedEntityNames scopedNamesRef,
-    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
-    in b8 hasAnyPhysicsParents,
+    const EntityID ownerEntity,
+    const Span<f32x4> pathPoints,
+    const b8 dirtyRequested,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
+    const EcsScopedEntityNames scopedNamesRef,
+    const Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    const b8 hasAnyPhysicsParents,
     mut JointEntry je,
     mut World worldForJoints,
     mut PhysicsWorld physicsWorld,
@@ -344,7 +344,7 @@ b8 SyncSingleEcsJointEntry(
     }
     const VectorSingle scaleA = ResolveEcsJointEntityScaleWithHint(entA, hasParentA, scratch.writeBackPoseCache, worldForJoints);
     const VectorSingle scaleB = ResolveEcsJointEntityScaleWithHint(entB, hasParentB, scratch.writeBackPoseCache, worldForJoints);
-    in JointSettings rawJs = je.settings;
+    const JointSettings rawJs = je.settings;
     const JointSettings js = BuildScaledEcsJointSettings(rawJs, scaleA, scaleB);
     const f32x4 scaledAnchorA = js.localAnchorA;
     const f32x4 scaledAnchorB = js.localAnchorB;
@@ -389,7 +389,7 @@ b8 SyncSingleEcsJointEntry(
     const b8 canUpdateInPlace = isAliveInWorld && !bodiesChanged && typeMatches;
     if(canUpdateInPlace){
         b8 allOk = true;
-        in Joint curJInit = physicsWorld.m_joints[inOutJointId.index];
+        const Joint curJInit = physicsWorld.m_joints[inOutJointId.index];
         const b8 hasExtra = curJInit.extraDataIndex < physicsWorld.m_jointExtraData.size();
         const u32 extraIdx = curJInit.extraDataIndex;
 
@@ -451,7 +451,7 @@ b8 SyncSingleEcsJointEntry(
                 allOk = false;
         }
         if(js.lowerLimit <= js.upperLimit){
-            in Joint curJLim = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJLim = physicsWorld.m_joints[inOutJointId.index];
             if(!IsFinite(VectorSingle(js.lowerLimit, js.upperLimit, 0.0f, 0.0f)) || curJLim.lowerLimit() != js.lowerLimit || curJLim.upperLimit() != js.upperLimit){
                 if(!physicsWorld.setJointLimits(inOutJointId, js.lowerLimit, js.upperLimit))
                     allOk = false;
@@ -461,7 +461,7 @@ b8 SyncSingleEcsJointEntry(
             allOk = false;
         }
         {
-            in Joint curJSw = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJSw = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.swingLimit, js.swingLimitY, 0.0f, 0.0f))
                 || js.swingLimit < 0.0f
@@ -474,7 +474,7 @@ b8 SyncSingleEcsJointEntry(
             }
         }
         {
-            in Joint curJLp = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJLp = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.limitRestitution, js.limitHertz, js.limitDampingRatio, 0.0f))
                 || js.limitRestitution < 0.0f
@@ -489,7 +489,7 @@ b8 SyncSingleEcsJointEntry(
             }
         }
         {
-            in Joint curJSp = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJSp = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.hertz, js.dampingRatio, 0.0f, 0.0f))
                 || js.hertz < 0.0f
@@ -523,7 +523,7 @@ b8 SyncSingleEcsJointEntry(
         if(js.type == JointType::Rope && effMaxLength >= s_HugeCoordinate * 0.5f)
             effMaxLength = js.length;
         if(js.minLength <= effMaxLength){
-            in Joint curJLr = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJLr = physicsWorld.m_joints[inOutJointId.index];
             if(!IsFinite(VectorSingle(js.minLength, effMaxLength, 0.0f, 0.0f)) || js.minLength < 0.0f || curJLr.minLength() != js.minLength || curJLr.maxLength() != effMaxLength){
                 if(!physicsWorld.setJointLengthRange(inOutJointId, js.minLength, effMaxLength))
                     allOk = false;
@@ -563,7 +563,7 @@ b8 SyncSingleEcsJointEntry(
             if(!slerpChanged){
                 const u32 slerpExtraIdx = physicsWorld.m_joints[inOutJointId.index].extraDataIndex;
                 if(slerpExtraIdx < physicsWorld.m_jointExtraData.size()){
-                    in JointExtraData curJSlerp = physicsWorld.m_jointExtraData[slerpExtraIdx];
+                    const JointExtraData curJSlerp = physicsWorld.m_jointExtraData[slerpExtraIdx];
                     if(
                         curJSlerp.enableSlerpDrive != js.enableSlerpDrive
                         || curJSlerp.slerpHertz != js.slerpHertz
@@ -601,7 +601,7 @@ b8 SyncSingleEcsJointEntry(
             }
         }
         {
-            in Joint curJPrj = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJPrj = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.projectionLinearTolerance, js.projectionAngularTolerance, 0.0f, 0.0f))
                 || js.projectionLinearTolerance < 0.0f
@@ -615,7 +615,7 @@ b8 SyncSingleEcsJointEntry(
             }
         }
         {
-            in Joint curJMs = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJMs = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.invMassScaleA, js.invMassScaleB, js.invInertiaScaleA, js.invInertiaScaleB))
                 || js.invMassScaleA < 0.0f
@@ -632,7 +632,7 @@ b8 SyncSingleEcsJointEntry(
             }
         }
         {
-            in Joint curJSus = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJSus = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.suspensionHertz, js.suspensionDampingRatio, 0.0f, 0.0f))
                 || js.suspensionHertz < 0.0f
@@ -653,7 +653,7 @@ b8 SyncSingleEcsJointEntry(
                 allOk = false;
         }
         {
-            in Joint curJBr = physicsWorld.m_joints[inOutJointId.index];
+            const Joint curJBr = physicsWorld.m_joints[inOutJointId.index];
             if(
                 !IsFinite(VectorSingle(js.breakForce, js.breakTorque, 0.0f, 0.0f))
                 || js.breakForce < 0.0f
@@ -697,8 +697,8 @@ b8 SyncSingleEcsJointEntry(
                 const Expected<Transform3D> xfBRes = physicsWorld.tryGetBodyTransform(bodyIdB);
                 f32 pulleyC = js.length;
                 if(xfARes.has_value() && xfBRes.has_value()){
-                    in Transform3D xfA = xfARes.value();
-                    in Transform3D xfB = xfBRes.value();
+                    const Transform3D xfA = xfARes.value();
+                    const Transform3D xfB = xfBRes.value();
                     const VectorSingle pA0 = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), VectorSingle(scaledAnchorA));
                     const VectorSingle pB0 = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), VectorSingle(scaledAnchorB));
                     const f32 dA = Length(VectorSingle(pA0 - gA, 0.0f).xyz);
@@ -716,7 +716,7 @@ b8 SyncSingleEcsJointEntry(
         }
         if(js.type == JointType::SixDof){
             for(u32 axisIdx = 0u; axisIdx < 6u; ++axisIdx){
-                in SixDofAxisConfig cfg = js.sixDofAxes[axisIdx];
+                const SixDofAxisConfig cfg = js.sixDofAxes[axisIdx];
                 if(!hasExtra || !EcsSixDofAxisBitEqual(physicsWorld.m_jointExtraData[extraIdx].sixDofAxes[axisIdx], cfg)){
                     if(!physicsWorld.setJointSixDofAxis(inOutJointId, axisIdx, cfg))
                         allOk = false;
@@ -740,7 +740,7 @@ b8 SyncSingleEcsJointEntry(
         if(js.type == JointType::Path && pathPoints.size() >= 2u){
             b8 pathChanged = !hasExtra;
             if(!pathChanged){
-                in JointExtraData curExtra = physicsWorld.m_jointExtraData[extraIdx];
+                const JointExtraData curExtra = physicsWorld.m_jointExtraData[extraIdx];
                 if(
                     curExtra.pathClosed != js.pathClosed
                     || curExtra.pathLockRotation != js.pathLockRotation
@@ -824,11 +824,11 @@ b8 SyncSingleEcsJointEntry(
 }
 
 void SyncSingleJointComponentSlow(
-    in EntityID entity,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
-    in EcsScopedEntityNames scopedNamesRef,
-    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
-    in b8 hasAnyPhysicsParents,
+    const EntityID entity,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
+    const EcsScopedEntityNames scopedNamesRef,
+    const Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    const b8 hasAnyPhysicsParents,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut HashMap<EntityID, EcsJointSyncRecord> entityJoints,

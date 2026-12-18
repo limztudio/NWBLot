@@ -27,7 +27,7 @@ extern b8 AssetNameCompareNoThrow<T>();
 [cpp_name("::NWB::Tests::AssetNameAbi::Cast")]
 extern b8 AssetNameCastNoThrow<T>();
 [cpp_name("::NWB::Tests::AssetNameAbi::CastAddress")]
-extern usize CastAssetAddress<T>(in T value);
+extern usize CastAssetAddress<T>(const T value);
 [cpp_name("::NWB::Tests::AssetNameAbi::CastNull")]
 extern usize CastNullAssetAddress<T>();
 [cpp_header("<global/type_borrow.h>"), cpp_name("::IsNothrowDefaultConstructible")]

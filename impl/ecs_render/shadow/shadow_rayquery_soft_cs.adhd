@@ -21,12 +21,12 @@
 class ShadowRayquerySoftPipeline{
     [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> worldPositionTex,
-        in GpuTexture2D<f32x4> normalTex,
-        in GpuTexture2D<f32x4> depthTex,
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHandle,
-        in NwbShadowRqSoftParams params,
-        in GpuAccelStruct tlas,
+        const GpuTexture2D<f32x4> worldPositionTex,
+        const GpuTexture2D<f32x4> normalTex,
+        const GpuTexture2D<f32x4> depthTex,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHandle,
+        const NwbShadowRqSoftParams params,
+        const GpuAccelStruct tlas,
         mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

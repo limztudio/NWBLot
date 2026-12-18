@@ -9,14 +9,14 @@
 
 
 b8 ComputeUnwrappedNonConvexBoundsAndRadius(
-    in ShapeType leafType,
-    in u32 gIdx,
-    in VectorSingle scale,
-    in b8 isScaled,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
+    const ShapeType leafType,
+    const u32 gIdx,
+    const VectorSingle scale,
+    const b8 isScaled,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
     mut VectorSingle outMin,
     mut VectorSingle outMax,
     mut f32 outRadius
@@ -42,7 +42,7 @@ b8 ComputeUnwrappedNonConvexBoundsAndRadius(
         rawR = chainShapes[gIdx].radius;
     }
     else if(leafType == ShapeType::Sdf && gIdx < sdfShapes.size()){
-        in SdfShape s = sdfShapes[gIdx];
+        const SdfShape s = sdfShapes[gIdx];
         baseMin = VectorSingle(s.boundsMin, 0.0f) - VectorSingle(s.margin);
         baseMax = VectorSingle(s.boundsMax, 0.0f) + VectorSingle(s.margin);
     }
@@ -64,22 +64,22 @@ b8 ComputeUnwrappedNonConvexBoundsAndRadius(
 }
 
 b8 ComputeUnwrappedQueryBoundsInScaledSpaceA(
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in f32 unscaledPadRadiusA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in u32 gIdxB,
-    in VectorSingle scaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const f32 unscaledPadRadiusA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const u32 gIdxB,
+    const VectorSingle scaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
     mut f32 outScaledRadiusA,
     mut VectorSingle outQueryMinA,
     mut VectorSingle outQueryMaxA
@@ -103,29 +103,29 @@ b8 ComputeUnwrappedQueryBoundsInScaledSpaceA(
 }
 
 void CollideScaledChainAndUnwrappedMulti(
-    in ChainShape chainA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 gIdxB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ChainShape chainA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 gIdxB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -148,7 +148,7 @@ void CollideScaledChainAndUnwrappedMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = chainA.nodes[nodeIdx];
+        const MeshBvhNode node = chainA.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMinA, queryMaxA))
             continue;
         if(node.isLeaf()){
@@ -178,20 +178,20 @@ void CollideScaledChainAndUnwrappedMulti(
 }
 
 void CollideScaledMeshAndMeshDualBvh(
-    in MeshShape meshA,
-    in VectorSingle scaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const MeshShape meshA,
+    const VectorSingle scaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -234,8 +234,8 @@ void CollideScaledMeshAndMeshDualBvh(
     stack.push(u32x2u(0u, 0u));
     u32x2u pair(0u, 0u);
     while(stack.pop(pair)){
-        in MeshBvhNode nA = meshA.nodes[pair.x];
-        in MeshBvhNode nB = meshB.nodes[pair.y];
+        const MeshBvhNode nA = meshA.nodes[pair.x];
+        const MeshBvhNode nB = meshB.nodes[pair.y];
         VectorSingle aMin(0.0f);
         VectorSingle aMax(0.0f);
         TransformAabbByScaleValues(VectorSingle(nA.aabbMinLeft, 0.0f), VectorSingle(nA.aabbMaxRight, 0.0f), scaleA, aMin, aMax);
@@ -267,7 +267,7 @@ void CollideScaledMeshAndMeshDualBvh(
                 Array<u8, 16u> cEdgeFlagsB;
                 for(usize bi = 0u; bi < chunkCountB; ++bi){
                     const u32 tBi = chunkBaseB + cast<u32>(bi);
-                    in MeshTriangle triB = meshB.triangles[tBi];
+                    const MeshTriangle triB = meshB.triangles[tBi];
                     VectorSingle bv0(triB.v0, 0.0f);
                     VectorSingle bv1(triB.v1, 0.0f);
                     VectorSingle bv2(triB.v2, 0.0f);
@@ -294,7 +294,7 @@ void CollideScaledMeshAndMeshDualBvh(
                 for(u32 tAi = firstA; tAi < endA; ++tAi){
                     if(hasTriFilter && !triFilter.value()(shapeIdA, tAi))
                         continue;
-                    in MeshTriangle triA = meshA.triangles[tAi];
+                    const MeshTriangle triA = meshA.triangles[tAi];
                     const VectorSingle av0 = VectorSingle(triA.v0, 0.0f) * scaleA;
                     const VectorSingle av1 = VectorSingle(triA.v1, 0.0f) * scaleA;
                     const VectorSingle av2 = VectorSingle(triA.v2, 0.0f) * scaleA;
@@ -390,29 +390,29 @@ void CollideScaledMeshAndMeshDualBvh(
 }
 
 void CollideScaledMeshAndUnwrappedMulti(
-    in MeshShape meshA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 gIdxB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const MeshShape meshA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 gIdxB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -438,7 +438,7 @@ void CollideScaledMeshAndUnwrappedMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshA.nodes[nodeIdx];
+        const MeshBvhNode node = meshA.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMinA, queryMaxA))
             continue;
         if(node.isLeaf()){
@@ -447,7 +447,7 @@ void CollideScaledMeshAndUnwrappedMulti(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(shapeIdA, ti))
                     continue;
-                in MeshTriangle tri = meshA.triangles[ti];
+                const MeshTriangle tri = meshA.triangles[ti];
                 Array<f32x3u, 3u> triPts;
                 triPts[0u] = f32x3u(VectorSingle(tri.v0, 0.0f) * scaleA);
                 triPts[1u] = f32x3u(VectorSingle(tri.v1, 0.0f) * scaleA);
@@ -467,29 +467,29 @@ void CollideScaledMeshAndUnwrappedMulti(
 }
 
 void CollideScaledHeightfieldAndUnwrappedMulti(
-    in HeightfieldShape hfA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 gIdxB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in b8 isScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const HeightfieldShape hfA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 gIdxB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const b8 isScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -542,19 +542,19 @@ void CollideScaledHeightfieldAndUnwrappedMulti(
 }
 
 void CollideScaledSdfAndScaledMeshMulti(
-    in SdfShape sdfA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const SdfShape sdfA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -599,7 +599,7 @@ void CollideScaledSdfAndScaledMeshMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qMinB, qMaxB))
             continue;
         if(node.isLeaf()){
@@ -608,7 +608,7 @@ void CollideScaledSdfAndScaledMeshMulti(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeIdB, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f) * scaleB;
                 const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f) * scaleB;
                 const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f) * scaleB;
@@ -655,17 +655,17 @@ void CollideScaledSdfAndScaledMeshMulti(
 }
 
 void CollideScaledSdfAndScaledSdfMulti(
-    in SdfShape sdfA,
-    in VectorSingle scaleA,
-    in VectorSingle invScaleA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SdfShape sdfB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
+    const SdfShape sdfA,
+    const VectorSingle scaleA,
+    const VectorSingle invScaleA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SdfShape sdfB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -839,25 +839,25 @@ void CollideScaledSdfAndScaledSdfMulti(
 }
 
 void CollidePlaneVsUnwrappedLeafMulti(
-    in PlaneShape planeA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType leafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 geomIdxB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
-    in VectorSingle posB,
-    in VectorSingle rotB,
+    const PlaneShape planeA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType leafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 geomIdxB,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
+    const VectorSingle posB,
+    const VectorSingle rotB,
     mut Manifold outPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -931,24 +931,24 @@ void CollidePlaneVsUnwrappedLeafMulti(
 }
 
 b8 TryCollideUnwrappedConvexPair(
-    in ShapeType inLeafTypeA,
-    in VectorSingle g0A,
-    in VectorSingle g1A,
-    in u32 inIdxA,
-    in VectorSingle inScaleA,
-    in b8 isScA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType inLeafTypeB,
-    in VectorSingle g0B,
-    in VectorSingle g1B,
-    in u32 inIdxB,
-    in VectorSingle inScaleB,
-    in b8 isScB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
+    const ShapeType inLeafTypeA,
+    const VectorSingle g0A,
+    const VectorSingle g1A,
+    const u32 inIdxA,
+    const VectorSingle inScaleA,
+    const b8 isScA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType inLeafTypeB,
+    const VectorSingle g0B,
+    const VectorSingle g1B,
+    const u32 inIdxB,
+    const VectorSingle inScaleB,
+    const b8 isScB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
     mut Manifold outPrimary
 ){
     if(!IsConvexTypeForProxy(inLeafTypeA) || !IsConvexTypeForProxy(inLeafTypeB))
@@ -998,7 +998,7 @@ b8 TryCollideUnwrappedConvexPair(
             }
         }
         else if(inLeafTypeA == ShapeType::Hull && inIdxA < hullShapes.size()){
-            in HullShape hullA = hullShapes[inIdxA];
+            const HullShape hullA = hullShapes[inIdxA];
             if(inLeafTypeB == ShapeType::Sphere){
                 SphereShape sphB;
                 sphB.centerRadius = f32x4(g0B);
@@ -1031,33 +1031,33 @@ b8 TryCollideUnwrappedConvexPair(
 }
 
 void CollideUnwrappedLeafPairMulti(
-    in ShapeType inLeafTypeA,
-    in VectorSingle inG0A,
-    in VectorSingle inG1A,
-    in u32 inIdxA,
-    in VectorSingle inScaleA,
-    in VectorSingle inInvScaleA,
-    in b8 inIsScaledA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeType inLeafTypeB,
-    in VectorSingle inG0B,
-    in VectorSingle inG1B,
-    in u32 inIdxB,
-    in VectorSingle inScaleB,
-    in VectorSingle inInvScaleB,
-    in b8 inIsScaledB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in Vector<HullShape> hullShapes,
-    in Vector<MeshShape> meshShapes,
-    in Vector<HeightfieldShape> heightfieldShapes,
-    in Vector<ChainShape> chainShapes,
-    in Vector<SdfShape> sdfShapes,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeType inLeafTypeA,
+    const VectorSingle inG0A,
+    const VectorSingle inG1A,
+    const u32 inIdxA,
+    const VectorSingle inScaleA,
+    const VectorSingle inInvScaleA,
+    const b8 inIsScaledA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeType inLeafTypeB,
+    const VectorSingle inG0B,
+    const VectorSingle inG1B,
+    const u32 inIdxB,
+    const VectorSingle inScaleB,
+    const VectorSingle inInvScaleB,
+    const b8 inIsScaledB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const Vector<HullShape> hullShapes,
+    const Vector<MeshShape> meshShapes,
+    const Vector<HeightfieldShape> heightfieldShapes,
+    const Vector<ChainShape> chainShapes,
+    const Vector<SdfShape> sdfShapes,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1187,7 +1187,7 @@ void CollideUnwrappedLeafPairMulti(
 
     if(!isScA && !isScB){
         if(inLeafTypeA == ShapeType::Sdf && inIdxA < sdfShapes.size()){
-            in SdfShape sdfA = sdfShapes[inIdxA];
+            const SdfShape sdfA = sdfShapes[inIdxA];
             if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size())
                 CollideSdfAndSdfMulti(sdfA, posA, rotA, sdfShapes[inIdxB], posB, rotB, maxDistance, outPrimary, outExtraManifolds);
             else if(inLeafTypeB == ShapeType::Mesh && inIdxB < meshShapes.size())
@@ -1199,7 +1199,7 @@ void CollideUnwrappedLeafPairMulti(
             return;
         }
         if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size()){
-            in SdfShape sdfB = sdfShapes[inIdxB];
+            const SdfShape sdfB = sdfShapes[inIdxB];
             if(inLeafTypeA == ShapeType::Mesh && inIdxA < meshShapes.size())
                 CollideSdfAndMeshMulti(sdfB, posB, rotB, meshShapes[inIdxA], posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
             else if(inLeafTypeA == ShapeType::Heightfield && inIdxA < heightfieldShapes.size())
@@ -1240,7 +1240,7 @@ void CollideUnwrappedLeafPairMulti(
     }
 
     if(inLeafTypeA == ShapeType::Sdf && inIdxA < sdfShapes.size()){
-        in SdfShape sdfA = sdfShapes[inIdxA];
+        const SdfShape sdfA = sdfShapes[inIdxA];
         if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size())
             CollideScaledSdfAndScaledSdfMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, sdfShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, outPrimary, outExtraManifolds);
         else if(inLeafTypeB == ShapeType::Mesh && inIdxB < meshShapes.size())
@@ -1252,7 +1252,7 @@ void CollideUnwrappedLeafPairMulti(
         return;
     }
     if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size()){
-        in SdfShape sdfB = sdfShapes[inIdxB];
+        const SdfShape sdfB = sdfShapes[inIdxB];
         if(inLeafTypeA == ShapeType::Mesh && inIdxA < meshShapes.size())
             CollideScaledSdfAndScaledMeshMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, meshShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
         else if(inLeafTypeA == ShapeType::Heightfield && inIdxA < heightfieldShapes.size())

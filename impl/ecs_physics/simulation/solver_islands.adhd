@@ -9,20 +9,20 @@
 
 
 u8 EvaluateAwakeBodyFinalize(
-    in PhysicsWorld worldRef,
-    in f32 dt,
-    in usize idx,
-    in b8 writeMoveEventsDirectly,
-    in usize moveEventBase,
-    in b8 skipBroadphaseProxyMove,
+    const PhysicsWorld worldRef,
+    const f32 dt,
+    const usize idx,
+    const b8 writeMoveEventsDirectly,
+    const usize moveEventBase,
+    const b8 skipBroadphaseProxyMove,
     mut Span<Shape> shapesMut,
     mut Span<Body> bodiesMut,
     mut Span<BodyMoveEvent> moveEventsMut,
     mut u8 outKeepEnlarged
 ){
     outKeepEnlarged = 0u;
-    in BodySim sim = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
-    in BodyState state = worldRef.m_solverSets[s_AwakeSetIndex].states[idx];
+    const BodySim sim = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
+    const BodyState state = worldRef.m_solverSets[s_AwakeSetIndex].states[idx];
     mut Body body = bodiesMut[sim.bodyId];
     const VectorSingle disp = sim.center() - sim.center0();
     const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f
@@ -110,9 +110,9 @@ u8 EvaluateAwakeBodyFinalize(
 }
 
 void CommitMovedBodiesBroadphaseAndEvents(
-    in Span<u8> finalizeFlags,
-    in Span<u8> keepEnlargedFlags,
-    in b8 moveEventsWritten,
+    const Span<u8> finalizeFlags,
+    const Span<u8> keepEnlargedFlags,
+    const b8 moveEventsWritten,
     mut PhysicsWorld world,
     mut b8 outAnyCanSleep
 ){
@@ -136,7 +136,7 @@ void CommitMovedBodiesBroadphaseAndEvents(
             if(body.shapeCount == 1u){
                 const u32 shapeIdx = body.headShapeId;
                 if(shapeIdx != s_NullIndex){
-                    in Shape shape = world.m_shapes[shapeIdx];
+                    const Shape shape = world.m_shapes[shapeIdx];
                     if(shape.proxyKey != s_NullIndex)
                         world.m_broadPhase.moveProxyUnchecked(shape.proxyKey, shape.aabb, disp);
                 }
@@ -144,7 +144,7 @@ void CommitMovedBodiesBroadphaseAndEvents(
             else{
                 u32 shapeIdx = body.headShapeId;
                 while(shapeIdx != s_NullIndex){
-                    in Shape shape = world.m_shapes[shapeIdx];
+                    const Shape shape = world.m_shapes[shapeIdx];
                     if(shape.proxyKey != s_NullIndex && world.m_broadPhase.needsMove(shape.proxyKey, shape.aabb, keepEnlarged))
                         world.m_broadPhase.moveProxyUnchecked(shape.proxyKey, shape.aabb, disp);
                     shapeIdx = shape.nextShapeId;
@@ -175,7 +175,7 @@ void CommitMovedBodiesBroadphaseAndEvents(
     }
 }
 
-void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, in b8 skipBroadphaseProxyMove){
+void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt, const b8 skipBroadphaseProxyMove){
     world.m_cpuScratch.parFinalizeCanSleepValid = false;
     world.m_cpuScratch.parFinalizeAnyCanSleep = false;
     const usize awakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
@@ -198,7 +198,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, i
         if(directEvents)
             world.m_bodyMoveEvents.resize(moveEventBase + awakeCount);
 
-        in PhysicsWorld worldRef = world;
+        const PhysicsWorld worldRef = world;
         mut Span<Shape> shapesMut(world.m_shapes);
         mut Span<Body> bodiesMut(world.m_bodies);
         mut Span<BodyMoveEvent> moveEventsMut(world.m_bodyMoveEvents);
@@ -244,7 +244,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, i
         if(checkContinuous && body.type != BodyType::Static && !aboutToSleep){
             const b8 isBullet = ((body.flags & bulletBit) != 0u) || (globalCcd && body.type == BodyType::Dynamic);
             if(isBullet || (body.flags & fastBit) != 0u){
-                in BodyState state = awakeSet.states[idx];
+                const BodyState state = awakeSet.states[idx];
                 VectorSingle nextDisp = VectorSingle(state.linearVelocity) * dt;
                 if(body.type == BodyType::Dynamic)
                     nextDisp = nextDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
@@ -321,16 +321,16 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
     const f32 timeToSleep = world.m_def.timeToSleep;
     mut Vector<u32> islandsToSleep = world.m_cpuScratch.islandsToSleep;
     islandsToSleep.clear();
-    in Vector<u32> awakeIslands = world.m_solverSets[s_AwakeSetIndex].islands;
+    const Vector<u32> awakeIslands = world.m_solverSets[s_AwakeSetIndex].islands;
     for(usize i = 0u; i < awakeIslands.size(); ++i){
         const u32 islandId = awakeIslands[i];
-        in Island island = world.m_islands[islandId];
+        const Island island = world.m_islands[islandId];
         if(!island.alive || island.bodies.empty())
             continue;
 
         b8 allCanSleep = true;
         for(usize bi = 0u; bi < island.bodies.size(); ++bi){
-            in Body body = world.m_bodies[island.bodies[bi]];
+            const Body body = world.m_bodies[island.bodies[bi]];
             if((body.flags & cast<u32>(BodyFlags::EnableSleep)) == 0u || body.sleepTime < timeToSleep){
                 allCanSleep = false;
                 break;
@@ -345,14 +345,14 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
 
     for(usize i = 0u; i < islandsToSleep.size(); ++i){
         const u32 islandId = islandsToSleep[i];
-        in Island island = world.m_islands[islandId];
+        const Island island = world.m_islands[islandId];
         for(usize bi = 0u; bi < island.bodies.size(); ++bi){
             const u32 bId = island.bodies[bi];
-            in Body body = world.m_bodies[bId];
+            const Body body = world.m_bodies[bId];
             if(body.bodyMoveIndex < world.m_bodyMoveEvents.size())
                 world.m_bodyMoveEvents[body.bodyMoveIndex].setFellAsleep(true);
             if(body.setIndex < world.m_solverSets.size() && body.localIndex < world.m_solverSets[body.setIndex].sims.size()){
-                in Transform3D sleepXf = world.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+                const Transform3D sleepXf = world.m_solverSets[body.setIndex].sims[body.localIndex].transform;
                 const VectorSingle sleepPos(sleepXf.position);
                 const VectorSingle sleepRot(sleepXf.rotation);
                 u32 shapeIdx = body.headShapeId;
@@ -392,7 +392,7 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
     }
 }
 
-u32 CountSleepingBodies(in PhysicsWorld world){
+u32 CountSleepingBodies(const PhysicsWorld world){
     u32 count = 0u;
     for(usize s = 3u; s < world.m_solverSets.size(); ++s)
         count += cast<u32>(world.m_solverSets[s].sims.size());
@@ -411,7 +411,7 @@ void WakeJointConnectedIslands(mut PhysicsWorld world){
         while(jKey != s_NullIndex){
             const u32 jId = DecodeJointKeyId(jKey);
             const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-            in Joint joint = world.m_joints[jId];
+            const Joint joint = world.m_joints[jId];
             jKey = joint.edges[edgeIdx].nextKey;
             if(!joint.alive() || !joint.enabled())
                 continue;

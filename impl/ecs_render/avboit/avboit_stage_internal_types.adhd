@@ -71,11 +71,11 @@ class FrameGraphAvboitStage : NoCopy{
         this.m_avboitSystem = avboit;
         this.m_timingFeedback = timing;
     }
-    public Expected<FrameGraphAvboitStageResult> declare(in FrameGraphAvboitStageInputs inputs, in FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry);
+    public Expected<FrameGraphAvboitStageResult> declare(const FrameGraphAvboitStageInputs inputs, const FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry);
     private b8 declareAccumulation(
-        in FrameGraphAvboitStageInputs inputs,
-        in FrameGraphAvboitStageTiming timing,
-        in b8 avboitIntervalOutputsGraphOwned,
+        const FrameGraphAvboitStageInputs inputs,
+        const FrameGraphAvboitStageTiming timing,
+        const b8 avboitIntervalOutputsGraphOwned,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut AvboitGeneratedGeometryReuse generatedGeometry,
         mut AvboitUploadedStreamState uploadedStreams

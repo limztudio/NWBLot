@@ -4,35 +4,35 @@
 
 extern void SortUniqueSequence<T>(mut Vector<T> values);
 
-extern usize LowerBoundValueIndex<T>(in Vector<T> values, in T value);
+extern usize LowerBoundValueIndex<T>(const Vector<T> values, const T value);
 
-extern usize SequenceSize(in auto values);
+extern usize SequenceSize(const auto values);
 
 extern void AppendArenaElement<T>(mut Vector<T> values);
 
-extern void SortSequence<T>(mut Vector<T> values, in auto compare);
+extern void SortSequence<T>(mut Vector<T> values, const auto compare);
 
-extern void VisitMutableMappedValues<V>(mut auto values, in auto visitor);
+extern void VisitMutableMappedValues<V>(mut auto values, const auto visitor);
 
-extern Expected<u32> AlignU32PowerOfTwoChecked(in isize a0, in isize a1);
+extern Expected<u32> AlignU32PowerOfTwoChecked(const isize a0, const isize a1);
 
-extern void AssignVector(mut auto a0, in auto a1);
+extern void AssignVector(mut auto a0, const auto a1);
 
-extern void CompactByMask(in Span<u8> a0, mut auto a1);
-
-[cpp_name("::DivideUpWrapping")]
-extern u32 DivideUpWrappingU32(in u32 a0, in u32 a1);
+extern void CompactByMask(const Span<u8> a0, mut auto a1);
 
 [cpp_name("::DivideUpWrapping")]
-extern u64 DivideUpWrappingU64(in u64 a0, in u64 a1);
+extern u32 DivideUpWrappingU32(const u32 a0, const u32 a1);
 
-extern b8 IsAligned(in isize a0, in isize a1);
+[cpp_name("::DivideUpWrapping")]
+extern u64 DivideUpWrappingU64(const u64 a0, const u64 a1);
 
-extern b8 IsSupportedAlignmentValue(in isize a0);
+extern b8 IsAligned(const isize a0, const isize a1);
 
-extern usize LowerBoundIndex(in Span<usize> a0, in isize a1);
+extern b8 IsSupportedAlignmentValue(const isize a0);
 
-extern usize NextGrowingCapacity(in isize a0, in isize a1, in auto a2 = {});
+extern usize LowerBoundIndex(const Span<usize> a0, const isize a1);
+
+extern usize NextGrowingCapacity(const isize a0, const isize a1, const auto a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

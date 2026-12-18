@@ -76,7 +76,7 @@ class CausticsStageTargetNaming{
         this.importWarnText = StringView();
     }
 
-    public CausticsStageTargetNaming(in Name accumulator, in Name history, in Name resolveHalf, in Name resolveGeometry, in Name sceneGeometryDomain, in StringView sceneGeometryDomainLabel, in StringView importWarnText){
+    public CausticsStageTargetNaming(const Name accumulator, const Name history, const Name resolveHalf, const Name resolveGeometry, const Name sceneGeometryDomain, const StringView sceneGeometryDomainLabel, const StringView importWarnText){
         this.accumulator = accumulator;
         this.history = history;
         this.resolveHalf = resolveHalf;
@@ -103,7 +103,7 @@ class CausticsStageTargets{
         this.sceneGeometryDomain = GpuGraphResourceId();
     }
 
-    public CausticsStageTargets(in GpuGraphResourceId causticAccumulator, in GpuGraphResourceId causticHistory, in GpuGraphResourceId causticResolveHalf, in GpuGraphResourceId causticResolveGeometry, in GpuGraphResourceId sceneGeometryDomain){
+    public CausticsStageTargets(const GpuGraphResourceId causticAccumulator, const GpuGraphResourceId causticHistory, const GpuGraphResourceId causticResolveHalf, const GpuGraphResourceId causticResolveGeometry, const GpuGraphResourceId sceneGeometryDomain){
         this.causticAccumulator = causticAccumulator;
         this.causticHistory = causticHistory;
         this.causticResolveHalf = causticResolveHalf;

@@ -15,7 +15,7 @@
 
 [use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgIntervalCapFillPipeline{
-    public NwbMeshGBufferOutput fragment(in NwbFullscreenTriangleVertexOutput input, in CsgCapFillPushConstants push){
+    public NwbMeshGBufferOutput fragment(const NwbFullscreenTriangleVertexOutput input, const CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;
         const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), push.receiverIndex);
         if(!cap.visible)

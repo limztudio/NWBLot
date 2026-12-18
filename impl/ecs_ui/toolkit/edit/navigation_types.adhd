@@ -62,18 +62,18 @@ class EditNavigationSnapshot{
         this.valid = false;
     }
 
-    public EditNavigationSnapshot(in u64 inInstanceGeneration, in u64 inGeneration, in f32 inPreferredX, in b8 inValid){
+    public EditNavigationSnapshot(const u64 inInstanceGeneration, const u64 inGeneration, const f32 inPreferredX, const b8 inValid){
         this.instanceGeneration = inInstanceGeneration;
         this.generation = inGeneration;
         this.preferredX = inPreferredX;
         this.valid = inValid;
     }
 
-    public b8 operator==(in EditNavigationSnapshot rhs)const{
+    public b8 operator==(const EditNavigationSnapshot rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration && this.generation == rhs.generation && this.preferredX == rhs.preferredX && this.valid == rhs.valid;
     }
 
-    public b8 operator!=(in EditNavigationSnapshot rhs)const{
+    public b8 operator!=(const EditNavigationSnapshot rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration || this.generation != rhs.generation || this.preferredX != rhs.preferredX || this.valid != rhs.valid;
     }
 
@@ -92,7 +92,7 @@ class EditNavigationResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<EditNavigationDirection> TryTranslateEditNavigation(in InputCommandIntent intent){
+Expected<EditNavigationDirection> TryTranslateEditNavigation(const InputCommandIntent intent){
     if(!intent.edit)
         return MakeUnexpected(Failure());
     switch(intent.command){
@@ -104,7 +104,7 @@ Expected<EditNavigationDirection> TryTranslateEditNavigation(in InputCommandInte
     }
 }
 
-EditNavigationRunClass ClassifyEditNavigationScalar(in u32 scalar){
+EditNavigationRunClass ClassifyEditNavigationScalar(const u32 scalar){
     if(IsUnicodeWhitespace(scalar))
         return EditNavigationRunClass::Whitespace;
     if(IsAsciiPunctuation(scalar))
@@ -112,19 +112,19 @@ EditNavigationRunClass ClassifyEditNavigationScalar(in u32 scalar){
     return EditNavigationRunClass::Text;
 }
 
-b8 IsEditBoundary(in Span<usize> boundaries, in usize position){
+b8 IsEditBoundary(const Span<usize> boundaries, const usize position){
     const usize index = LowerBoundIndex(boundaries, position);
     return index < boundaries.size() && boundaries[index] == position;
 }
 
-usize PreviousEditBoundary(in Span<usize> boundaries, in usize position){
+usize PreviousEditBoundary(const Span<usize> boundaries, const usize position){
     const usize index = LowerBoundIndex(boundaries, position);
     if(index == 0u)
         return 0u;
     return boundaries[index - 1u];
 }
 
-usize NextEditBoundary(in Span<usize> boundaries, in usize textSize, in usize position){
+usize NextEditBoundary(const Span<usize> boundaries, const usize textSize, const usize position){
     usize index = LowerBoundIndex(boundaries, position);
     if(index < boundaries.size() && boundaries[index] == position)
         ++index;
@@ -133,7 +133,7 @@ usize NextEditBoundary(in Span<usize> boundaries, in usize textSize, in usize po
     return boundaries[index];
 }
 
-EditWordRange ResolveEditBackspaceRange(in Span<usize> boundaries, in usize anchor, in usize caret){
+EditWordRange ResolveEditBackspaceRange(const Span<usize> boundaries, const usize anchor, const usize caret){
     EditWordRange range;
     if(anchor != caret){
         range.begin = Min(anchor, caret);
@@ -146,7 +146,7 @@ EditWordRange ResolveEditBackspaceRange(in Span<usize> boundaries, in usize anch
     return range;
 }
 
-EditWordRange ResolveEditEraseForwardRange(in Span<usize> boundaries, in usize textSize, in usize anchor, in usize caret){
+EditWordRange ResolveEditEraseForwardRange(const Span<usize> boundaries, const usize textSize, const usize anchor, const usize caret){
     EditWordRange range;
     if(anchor != caret){
         range.begin = Min(anchor, caret);

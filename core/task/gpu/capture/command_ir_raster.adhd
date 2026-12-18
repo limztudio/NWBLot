@@ -112,7 +112,7 @@ extern class GpuCommandIrOwnerAnchor{
 };
 
 [cpp_name("::NWB::Core::RetainGpuCommandIrOwner")]
-extern Expected<GpuCommandIrOwnerAnchor> RetainGpuCommandIrOwner<T>(mut GpuCommandIrCapture capture, in T owner);
+extern Expected<GpuCommandIrOwnerAnchor> RetainGpuCommandIrOwner<T>(mut GpuCommandIrCapture capture, const T owner);
 
 [cpp_name("::NWB::Core::GpuCommandIrRasterHeapOwner")]
 extern class GpuCommandIrRasterHeapOwner{
@@ -262,16 +262,16 @@ extern const usize s_GpuCommandIrGraphicsStateRecordBytes;
 
 
 [cpp_name("::NWB::Core::MakeGpuCommandIrOwnerFrom")]
-extern Expected<GpuCommandIrOwnerAnchor> MakeGpuCommandIrOwnerFrom<T>(mut auto storage, in auto factory);
+extern Expected<GpuCommandIrOwnerAnchor> MakeGpuCommandIrOwnerFrom<T>(mut auto storage, const auto factory);
 
 [cpp_header("<core/task/gpu/capture/command_ir_internal.h>"), cpp_name("::NWB::Core::GpuCommandIrDetail::RasterReplayState")]
 extern class GpuRasterReplayState;
 
 [cpp_header("<core/task/gpu/capture/command_ir_internal.h>"), cpp_name("::NWB::Core::GpuCommandIrDetail::ValidateRasterGraphOperation")]
-extern GpuCommandIrReplayError ValidateRasterGraphOperation(in GpuCommandIrRasterTaskRecord record, in GpuTaskGraphDeclarationReadView graph, in GpuTaskGraphTaskView task, mut GpuRasterReplayState state);
+extern GpuCommandIrReplayError ValidateRasterGraphOperation(const GpuCommandIrRasterTaskRecord record, const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphTaskView task, mut GpuRasterReplayState state);
 
 [cpp_header("<core/task/gpu/capture/command_ir_internal.h>"), cpp_name("::NWB::Core::GpuCommandIrDetail::ValidateReplayCommandListQueue")]
-extern GpuCommandIrReplayError ValidateReplayCommandListQueue(in CommandListParameters description, in GpuPhysicalQueueId queue, in CommandQueue queueClass);
+extern GpuCommandIrReplayError ValidateReplayCommandListQueue(const CommandListParameters description, const GpuPhysicalQueueId queue, const CommandQueue queueClass);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

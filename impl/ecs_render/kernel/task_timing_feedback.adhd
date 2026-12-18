@@ -13,7 +13,7 @@ class PendingRendererTimingSubscription : NoCopy{
     private GpuTimingSampleSubscription m_subscription;
     private b8 m_pending = true;
 
-    public PendingRendererTimingSubscription(mut GpuTimingRecorder recorder, in GpuTimingSampleSubscription subscription){
+    public PendingRendererTimingSubscription(mut GpuTimingRecorder recorder, const GpuTimingSampleSubscription subscription){
         this.m_recorder = recorder;
         this.m_subscription = subscription;
     }
@@ -36,11 +36,11 @@ class RendererTaskTimingFeedback : NoCopy{
     private GpuTimingSampleSubscription m_subscription;
     private b8 m_active = false;
 
-    public RendererTaskTimingFeedback(mut GraphicsRuntime graphics, in Span<Name> feedbackCollectionScopes){
+    public RendererTaskTimingFeedback(mut GraphicsRuntime graphics, const Span<Name> feedbackCollectionScopes){
         this.m_graphics = graphics;
         assert(!feedbackCollectionScopes.empty());
         this.m_feedbackCollectionScopes.reserve(feedbackCollectionScopes.size());
-        for(in Name scope : feedbackCollectionScopes)
+        for(const Name scope : feedbackCollectionScopes)
             this.m_feedbackCollectionScopes.push_back(scope);
     }
     public ~RendererTaskTimingFeedback(){ this.deactivate(); }
@@ -89,10 +89,10 @@ class RendererTaskTimingFeedback : NoCopy{
     }
 
     public Expected<GpuTimingSampleAttribution> beginSample(
-        in Name scopeName,
-        in GpuTaskTimingKey key,
-        in GpuPhysicalQueueId expectedQueue,
-        in b8 recordsNonCommittingTimingSample
+        const Name scopeName,
+        const GpuTaskTimingKey key,
+        const GpuPhysicalQueueId expectedQueue,
+        const b8 recordsNonCommittingTimingSample
     ){
         if(!CanBeginRendererTaskTimingFeedbackSample(scopeName, this.m_feedbackCollectionScopes, key.valid(), expectedQueue.valid()))
             return s_NoGpuTimingSampleAttribution;
@@ -107,20 +107,20 @@ class RendererTaskTimingFeedback : NoCopy{
         return attribution.value();
     }
 
-    public void acceptSubmission(in GpuTimingSampleAttribution attribution, in QueueSubmissionToken token){
+    public void acceptSubmission(const GpuTimingSampleAttribution attribution, const QueueSubmissionToken token){
         if(attribution == s_NoGpuTimingSampleAttribution)
             return;
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         this.m_state.acceptSubmission(attribution, token, this.m_active);
     }
-    public void discardRecording(in GpuTimingSampleAttribution attribution){
+    public void discardRecording(const GpuTimingSampleAttribution attribution){
         if(attribution == s_NoGpuTimingSampleAttribution)
             return;
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         this.m_state.discardRecording(attribution);
     }
 
-    public void configureCompileOptions(mut GpuTaskGraphCompileOptions options, in u64 frameIndex){
+    public void configureCompileOptions(mut GpuTaskGraphCompileOptions options, const u64 frameIndex){
         options.queueAssignmentOptions.clearTimingHistory();
         options.queueAssignmentOptions.timingFeedbackPolicy = GpuTaskTimingFeedbackPolicy();
         options.queueAssignmentOptions.timingFrameIndex = 0u;
@@ -146,7 +146,7 @@ class RendererTaskTimingFeedback : NoCopy{
         this.m_state.reset();
         this.m_history.reset(this.m_snapshot);
     }
-    public void onGpuTimingSample(in GpuTimingSample sample){
+    public void onGpuTimingSample(const GpuTimingSample sample){
         if(sample.attribution == s_NoGpuTimingSampleAttribution)
             return;
         const FutexGuard lock = AcquireFutex(this.m_mutex);
@@ -160,8 +160,8 @@ class RendererTaskTimingFeedback : NoCopy{
 
 Expected<GpuTimingSampleAttribution> BeginTaskTimingSample(
     mut RendererTaskTimingFeedback feedback,
-    in GpuTimingScopeDefinition scope,
-    in GpuTaskRecordContext context
+    const GpuTimingScopeDefinition scope,
+    const GpuTaskRecordContext context
 ){
     const auto queueInfo = context.compiledPlan.findQueueInfo(context.queue);
     const auto compiledTask = context.compiledPlan.findTask(context.task);

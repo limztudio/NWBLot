@@ -42,23 +42,23 @@ extern class OsWindowHandle;
 extern const OsWindowHandle s_OsNullWindow;
 
 [cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::CreateTextInputService")]
-extern Expected<OsTextServiceOwner> OpenOsTextService(mut HeapStorage storage, in OsWindowHandle window);
+extern Expected<OsTextServiceOwner> OpenOsTextService(mut HeapStorage storage, const OsWindowHandle window);
 [cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::CreateClipboardService")]
-extern Expected<OsClipboardServiceOwner> OpenOsClipboardService(mut HeapStorage storage, in OsWindowHandle window);
+extern Expected<OsClipboardServiceOwner> OpenOsClipboardService(mut HeapStorage storage, const OsWindowHandle window);
 
 [cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::CreateCursorService")]
-extern Expected<OsCursorServiceOwner> OpenOsCursorService(mut HeapStorage storage, in OsWindowHandle window);
+extern Expected<OsCursorServiceOwner> OpenOsCursorService(mut HeapStorage storage, const OsWindowHandle window);
 
 [cpp_header("<core/os/accessibility.h>"), cpp_name("::NWB::Core::CreateAccessibilityService")]
-extern Expected<OsAccessibilityServiceOwner> OpenOsAccessibilityService(mut HeapStorage storage, in OsWindowHandle window);
+extern Expected<OsAccessibilityServiceOwner> OpenOsAccessibilityService(mut HeapStorage storage, const OsWindowHandle window);
 
 
 [cpp_header("<core/os/text_input_text.h>"), cpp_name("::Array<char, ::s_Utf8MaxSequenceBytes>")]
 extern class EncodedOsCodePoint;
 [cpp_name("::NWB::Tests::OsSdk::EncodedBytesView")]
-extern StringView EncodedBytesView(in EncodedOsCodePoint bytes, in usize length);
+extern StringView EncodedBytesView(const EncodedOsCodePoint bytes, const usize length);
 [cpp_header("<core/os/text_input_text.h>"), cpp_name("::NWB::Core::EncodeTextInputCodePoint")]
-extern Expected<usize, TextInputAdmission> EncodeOsTextInputCodePoint(in u32 codePoint, mut EncodedOsCodePoint bytes);
+extern Expected<usize, TextInputAdmission> EncodeOsTextInputCodePoint(const u32 codePoint, mut EncodedOsCodePoint bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

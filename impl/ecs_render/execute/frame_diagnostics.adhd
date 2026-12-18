@@ -10,8 +10,8 @@
 
 class DeferredFrameDiagnostics{
     public void reportLaggedLightingTransitionIfNeeded(
-        in LaggedLightingReport report,
-        in u64 targetGeneration,
+        const LaggedLightingReport report,
+        const u64 targetGeneration,
         mut LaggedLightingReport inOutLastReport,
         mut u64 inOutLastGeneration
     ){
@@ -52,30 +52,30 @@ class DeferredFrameDiagnostics{
     }
 
     public void logRejectedDeferredGraphTopology(
-        in u32 opaquePacketIndex,
-        in u32 opaqueWaveletPacketIndex,
-        in u32 opaqueResolvePacketIndex,
-        in u32 transparentPacketIndex,
-        in u32 temporalPacketIndex,
-        in u32 waveletPacketIndex,
-        in u32 terminalPacketIndex,
-        in b8 shadowVisibilityPreparedTasksMerged,
-        in b8 shadowVisibilityAllLitClearMerged,
-        in b8 shadowVisibilityAdaptivePrimitivesMerged,
-        in b8 surfelGiOutputClearMergedIntoGiPacket,
-        in b8 surfelGiPreparedPrefixMergedIntoGiPacket,
-        in b8 surfelGiInitializationLifecycleMergedIntoPreparationPacket,
-        in b8 causticPhotonMergedIntoCausticsPacket,
-        in b8 causticGeometryMergedIntoCausticsPacket,
-        in u32 opaqueDecision,
-        in u32 transparentDecision,
-        in u32 temporalDecision,
-        in u32 waveletDecision,
-        in u32 terminalDecision,
-        in u32 diagnosticDecision,
-        in u32 diagnosticPacketIndex,
-        in b8 graphDeclared,
-        in b8 graphScheduled
+        const u32 opaquePacketIndex,
+        const u32 opaqueWaveletPacketIndex,
+        const u32 opaqueResolvePacketIndex,
+        const u32 transparentPacketIndex,
+        const u32 temporalPacketIndex,
+        const u32 waveletPacketIndex,
+        const u32 terminalPacketIndex,
+        const b8 shadowVisibilityPreparedTasksMerged,
+        const b8 shadowVisibilityAllLitClearMerged,
+        const b8 shadowVisibilityAdaptivePrimitivesMerged,
+        const b8 surfelGiOutputClearMergedIntoGiPacket,
+        const b8 surfelGiPreparedPrefixMergedIntoGiPacket,
+        const b8 surfelGiInitializationLifecycleMergedIntoPreparationPacket,
+        const b8 causticPhotonMergedIntoCausticsPacket,
+        const b8 causticGeometryMergedIntoCausticsPacket,
+        const u32 opaqueDecision,
+        const u32 transparentDecision,
+        const u32 temporalDecision,
+        const u32 waveletDecision,
+        const u32 terminalDecision,
+        const u32 diagnosticDecision,
+        const u32 diagnosticPacketIndex,
+        const b8 graphDeclared,
+        const b8 graphScheduled
     ){
         info(
             "RendererSystem: rejected graph shadow packets opaque={} opaqueWavelet={} opaqueResolve={} transparent={} temporal={} wavelet={} terminal={}"
@@ -116,11 +116,11 @@ class DeferredFrameDiagnostics{
     }
 
     public void logDeferredGraphSchedulingFailure(
-        in u32 analysisStatus,
-        in u32 analysisTaskIndex,
-        in u32 analysisResourceIndex,
-        in u32 queueStatus,
-        in u32 queueTaskIndex
+        const u32 analysisStatus,
+        const u32 analysisTaskIndex,
+        const u32 analysisResourceIndex,
+        const u32 queueStatus,
+        const u32 queueTaskIndex
     ){
         warning(
             "RendererSystem: deferred graph scheduling failed: analysis={} task={} resource={} queue={} queueTask={}"
@@ -133,33 +133,33 @@ class DeferredFrameDiagnostics{
     }
 
     public void logCommittedDeferredFrameTargets(
-        in u32 width,
-        in u32 height,
-        in StringView albedoFormat,
-        in StringView normalFormat,
-        in StringView worldPositionFormat,
-        in StringView opaqueColorFormat,
-        in StringView compositeColorFormat,
-        in StringView depthFormat,
-        in StringView shadowVisibilityFormat,
-        in u32 csgPeelLayerCount,
-        in StringView csgCapNormalFormat,
-        in StringView csgIntervalDepthFormat,
-        in StringView csgIntervalIdFormat,
-        in u32 csgReceiverEventLayerCount,
-        in StringView csgReceiverEventDataFormat,
-        in StringView csgReceiverEventCountFormat,
-        in u32 csgReceiverSpanLayerCount,
-        in StringView csgReceiverSpanDataFormat,
-        in StringView csgReceiverSpanCountFormat,
-        in u32 csgRemovedIntervalLayerCount,
-        in StringView csgRemovedIntervalDepthFormat,
-        in StringView csgRemovedIntervalCapNormalFormat,
-        in StringView csgRemovedIntervalDataFormat,
-        in StringView csgRemovedIntervalCountFormat,
-        in StringView avboitAccumColorFormat,
-        in StringView avboitAccumExtinctionFormat,
-        in StringView avboitTransmittanceFormat
+        const u32 width,
+        const u32 height,
+        const StringView albedoFormat,
+        const StringView normalFormat,
+        const StringView worldPositionFormat,
+        const StringView opaqueColorFormat,
+        const StringView compositeColorFormat,
+        const StringView depthFormat,
+        const StringView shadowVisibilityFormat,
+        const u32 csgPeelLayerCount,
+        const StringView csgCapNormalFormat,
+        const StringView csgIntervalDepthFormat,
+        const StringView csgIntervalIdFormat,
+        const u32 csgReceiverEventLayerCount,
+        const StringView csgReceiverEventDataFormat,
+        const StringView csgReceiverEventCountFormat,
+        const u32 csgReceiverSpanLayerCount,
+        const StringView csgReceiverSpanDataFormat,
+        const StringView csgReceiverSpanCountFormat,
+        const u32 csgRemovedIntervalLayerCount,
+        const StringView csgRemovedIntervalDepthFormat,
+        const StringView csgRemovedIntervalCapNormalFormat,
+        const StringView csgRemovedIntervalDataFormat,
+        const StringView csgRemovedIntervalCountFormat,
+        const StringView avboitAccumColorFormat,
+        const StringView avboitAccumExtinctionFormat,
+        const StringView avboitTransmittanceFormat
     ){
         [essential]
         info(

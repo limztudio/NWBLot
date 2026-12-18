@@ -6,7 +6,7 @@
 extern UniquePtr<T> TakeFamilyAsset<T>(mut UniquePtr<IAsset> asset);
 
 [cpp_name("::NWB::Core::Assets::BorrowTypedAsset")]
-extern Optional<in T> BorrowTypedAsset<T>(in borrow IAsset asset);
+extern Optional<const T> BorrowTypedAsset<T>(const borrow IAsset asset);
 
 [cpp_name("::NWB::Core::Assets::PolymorphicAssetTypeAutoRegistrar")]
 extern class AssetFamilyTypes<Base>;

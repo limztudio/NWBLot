@@ -52,13 +52,13 @@ void VerifyAlignedReallocation<Arena>(mut Arena testArena){
     }
 }
 
-b8 RunAllocationBatch<const usize Count>(in Array<AllocationRequest, Count> requests, mut ScratchStorage testArena){
+b8 RunAllocationBatch<const usize Count>(const Array<AllocationRequest, Count> requests, mut ScratchStorage testArena){
     b8 valid = true;
     {
         Array<RawAllocation, Count> allocations;
         usize prepared = 0u;
         while(prepared < Count){
-            in AllocationRequest request = requests[prepared];
+            const AllocationRequest request = requests[prepared];
             RawAllocation allocation = AllocateBytes(testArena, request.alignment, request.bytes);
             if(allocation.address() == 0u){
                 valid = false;
@@ -73,7 +73,7 @@ b8 RunAllocationBatch<const usize Count>(in Array<AllocationRequest, Count> requ
         while(prepared != 0u){
             --prepared;
             const usize index = prepared;
-            in AllocationRequest request = requests[index];
+            const AllocationRequest request = requests[index];
             RawAllocation allocation = allocations[index];
             valid &= allocation[0u] == cast<u8>(index + 1u);
             valid &= allocation[request.bytes - 1u] == cast<u8>(index + s_AllocCaseScratchReuseTailTagOffset);
@@ -83,7 +83,7 @@ b8 RunAllocationBatch<const usize Count>(in Array<AllocationRequest, Count> requ
     return valid;
 }
 
-b8 RunScopedCollection(in usize count, mut ScratchStorage testArena){
+b8 RunScopedCollection(const usize count, mut ScratchStorage testArena){
     b8 valid = true;
     {
         TestValueSlot<Vector<u64>> keysSlot;
@@ -139,7 +139,7 @@ void VerifyGlobalArenaTests_SharedOwnerAllocationChurnPreservesPayloadAndAccount
         Latch start(1u);
 
         for(usize threadIndex = 0u; threadIndex < threadCount; ++threadIndex){
-            workers[threadIndex].emplace(lambda[mut results, mut workersReady, mut start, in threadIndex]() -> void{
+            workers[threadIndex].emplace(lambda[mut results, mut workersReady, mut start, const threadIndex]() -> void{
                 HeapStorage workerStorage(s_GlobalSharedOwnerAllocationChurn);
                 b8 allocationFailed = false;
                 b8 contentsPreserved = true;
@@ -175,7 +175,7 @@ void VerifyGlobalArenaTests_SharedOwnerAllocationChurnPreservesPayloadAndAccount
             worker.value().join();
     }
 
-    for(in AllocatorWorkerResult result : results){
+    for(const AllocatorWorkerResult result : results){
         EXPECT_FALSE(result.allocationFailed);
         EXPECT_TRUE(result.contentsPreserved);
         EXPECT_EQ(result.stats.allocationCount, s_GlobalArenaIterations);
@@ -202,7 +202,7 @@ void VerifyPersistentArenaTests_SharedArenaConcurrentAllocationCrossThreadFreeAn
         Latch releaseHandoffs(1u);
 
         for(usize threadIndex = 0u; threadIndex < s_PersistentHandoffThreads; ++threadIndex){
-            workers[threadIndex].emplace(lambda[mut testArena, mut handoffs, mut results, mut workersReady, mut start, mut handoffsReady, mut releaseHandoffs, in threadIndex]() -> void{
+            workers[threadIndex].emplace(lambda[mut testArena, mut handoffs, mut results, mut workersReady, mut start, mut handoffsReady, mut releaseHandoffs, const threadIndex]() -> void{
                 b8 allocationFailed = false;
                 b8 contentsPreserved = true;
                 b8 alignmentPreserved = true;
@@ -269,7 +269,7 @@ void VerifyPersistentArenaTests_SharedArenaConcurrentAllocationCrossThreadFreeAn
 
     const ArenaMemoryStats settled = testArena.memoryStats();
     const u64 expectedOperations = cast<u64>(s_PersistentHandoffThreads * (s_PersistentHandoffIterations + 1u));
-    for(in PersistentArenaWorkerResult result : results){
+    for(const PersistentArenaWorkerResult result : results){
         EXPECT_FALSE(result.allocationFailed);
         EXPECT_TRUE(result.contentsPreserved);
         EXPECT_TRUE(result.alignmentPreserved);
@@ -301,7 +301,7 @@ void VerifyPersistentArenaTests_SharedArenaConcurrentReallocationPreservesPayloa
         Latch start(1u);
 
         for(usize threadIndex = 0u; threadIndex < threadCount; ++threadIndex){
-            workers[threadIndex].emplace(lambda[mut testArena, mut results, mut workersReady, mut start, in threadIndex]() -> void{
+            workers[threadIndex].emplace(lambda[mut testArena, mut results, mut workersReady, mut start, const threadIndex]() -> void{
                 b8 allocationFailed = false;
                 b8 contentsPreserved = true;
                 b8 alignmentPreserved = true;
@@ -349,7 +349,7 @@ void VerifyPersistentArenaTests_SharedArenaConcurrentReallocationPreservesPayloa
 
     const ArenaMemoryStats settled = testArena.memoryStats();
     const u64 expectedOperations = cast<u64>(threadCount * s_PersistentResizeIterations);
-    for(in PersistentArenaWorkerResult result : results){
+    for(const PersistentArenaWorkerResult result : results){
         EXPECT_FALSE(result.allocationFailed);
         EXPECT_TRUE(result.contentsPreserved);
         EXPECT_TRUE(result.alignmentPreserved);
@@ -807,7 +807,7 @@ void VerifyScratchArenaReuse_NestedContainerDestructionAndCallerUnwindPreserveEa
             ThrowTestException<RuntimeException>(RuntimeException("scratch nested scope unwind"));
         }));
         EXPECT_EQ(testArena.memoryStats().usedBytes, retained.usedBytes);
-        for(in u64 value : caller)
+        for(const u64 value : caller)
             EXPECT_EQ(value, 0x12345678u);
     }
 }

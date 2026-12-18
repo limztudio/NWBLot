@@ -22,12 +22,12 @@ class ReflectionGraphInputs{
     public GpuTaskId postGbufferTask;
     public GpuTaskId refractionCaptureTask;
     public b8 allowAsyncCompute = false;
-    public in b8 hardwarePreparationReady;
+    public const b8 hardwarePreparationReady;
     public mut b8 hardwareDispatchLogged;
     public mut b8 fallbackDispatchLogged;
 
     public ReflectionGraphInputs(
-        in borrow b8 hardwarePreparationReady,
+        const borrow b8 hardwarePreparationReady,
         mut RendererRayTracingSystem raytracingSystem,
         mut b8 hardwareDispatchLogged,
         mut b8 fallbackDispatchLogged

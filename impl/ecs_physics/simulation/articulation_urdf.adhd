@@ -29,7 +29,7 @@ class UrdfParsedJointData{
     public f32 mimicOffset = 0.0f;
 }
 
-usize UrdfFindSubstringFrom(in StringView hay, in StringView needle, in usize startPos){
+usize UrdfFindSubstringFrom(const StringView hay, const StringView needle, const usize startPos){
     if(needle.empty() || startPos >= hay.size() || needle.size() > hay.size() - startPos)
         return s_NullIndex;
     const usize limit = hay.size() - needle.size();
@@ -47,7 +47,7 @@ usize UrdfFindSubstringFrom(in StringView hay, in StringView needle, in usize st
     return s_NullIndex;
 }
 
-usize XmlFindTagEnd(in StringView xml, in usize startPos){
+usize XmlFindTagEnd(const StringView xml, const usize startPos){
     u8 quote = 0u;
     for(usize i = startPos; i < xml.size(); ++i){
         const u8 ch = cast<u8>(xml[i]);
@@ -65,7 +65,7 @@ usize XmlFindTagEnd(in StringView xml, in usize startPos){
     return s_NullIndex;
 }
 
-b8 XmlNextTag(in StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
+b8 XmlNextTag(const StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
     outTag = StringView();
     outHasTag = false;
     while(inOutCursor < xml.size()){
@@ -109,11 +109,11 @@ b8 XmlNextTag(in StringView xml, mut usize inOutCursor, mut StringView outTag, m
     return true;
 }
 
-b8 IsXmlWhitespaceByte(in u8 ch){
+b8 IsXmlWhitespaceByte(const u8 ch){
     return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
 }
 
-b8 UrdfExtractAttributeValue(in StringView tagBody, in StringView attrName, mut StringView outVal){
+b8 UrdfExtractAttributeValue(const StringView tagBody, const StringView attrName, mut StringView outVal){
     usize pos = 0u;
     while(pos < tagBody.size() && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos])) && tagBody[pos] != '/')
         ++pos;
@@ -169,7 +169,7 @@ b8 UrdfExtractAttributeValue(in StringView tagBody, in StringView attrName, mut 
     return false;
 }
 
-b8 UrdfParseF32(in StringView s, mut f32 outVal){
+b8 UrdfParseF32(const StringView s, mut f32 outVal){
     const StringView tr = TrimView(s);
     if(tr.empty())
         return false;
@@ -180,7 +180,7 @@ b8 UrdfParseF32(in StringView s, mut f32 outVal){
     return true;
 }
 
-b8 UrdfParseF32List(in StringView s, in u32 maxVals, mut Array<f32, 6u> outVals, mut u32 outCount){
+b8 UrdfParseF32List(const StringView s, const u32 maxVals, mut Array<f32, 6u> outVals, mut u32 outCount){
     outCount = 0u;
     usize i = 0u;
     const u32 cap = Min(maxVals, 6u);
@@ -201,7 +201,7 @@ b8 UrdfParseF32List(in StringView s, in u32 maxVals, mut Array<f32, 6u> outVals,
     return outCount > 0u;
 }
 
-b8 UrdfParseVec3(in StringView s, mut VectorSingle outVec){
+b8 UrdfParseVec3(const StringView s, mut VectorSingle outVec){
     Array<f32, 6u> vals;
     vals[0u] = 0.0f; vals[1u] = 0.0f; vals[2u] = 0.0f;
     u32 count = 0u;
@@ -212,7 +212,7 @@ b8 UrdfParseVec3(in StringView s, mut VectorSingle outVec){
 }
 
 b8 ParseUrdfArticulation(
-    in StringView urdfXml,
+    const StringView urdfXml,
     mut ArticulationImportResult outResult
 ){
     outResult.links.clear();
@@ -530,7 +530,7 @@ b8 ParseUrdfArticulation(
     Transform3D worldRootOrigin;
 
     for(usize ji = 0u; ji < joints.size(); ++ji){
-        in UrdfParsedJointData j = joints[ji];
+        const UrdfParsedJointData j = joints[ji];
         if(j.parentLink == "world" && worldRootChildName.empty()){
             worldRootChildName = j.childLink;
             worldRootOrigin = j.parentToJoint;
@@ -603,7 +603,7 @@ b8 ParseUrdfArticulation(
             const u32 jIdx = incomingJoint[li];
             if(jIdx == s_NullIndex)
                 continue;
-            in UrdfParsedJointData j = joints[jIdx];
+            const UrdfParsedJointData j = joints[jIdx];
 
             ArticulationLinkDef d;
             if(j.parentLink == "world"){
@@ -680,7 +680,7 @@ b8 ParseUrdfArticulation(
         return false;
 
     for(usize ji = 0u; ji < joints.size(); ++ji){
-        in UrdfParsedJointData j = joints[ji];
+        const UrdfParsedJointData j = joints[ji];
         if(!j.hasMimic || j.mimicJointName.empty())
             continue;
         usize childOrig = s_NullIndex;

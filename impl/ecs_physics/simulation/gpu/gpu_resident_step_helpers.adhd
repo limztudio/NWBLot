@@ -6,13 +6,13 @@
 
 
 void NwbPhysicsResLoadPrevPose(
-    in GpuBuffer<f32x4> prevPoses,
-    in u32 resSlot,
-    in VectorSingle c1,
-    in VectorSingle q1Raw,
-    in VectorSingle linVel,
-    in VectorSingle angVel,
-    in f32 dt,
+    const GpuBuffer<f32x4> prevPoses,
+    const u32 resSlot,
+    const VectorSingle c1,
+    const VectorSingle q1Raw,
+    const VectorSingle linVel,
+    const VectorSingle angVel,
+    const f32 dt,
     mut VectorSingle outC0,
     mut VectorSingle outQ0
 ){
@@ -28,13 +28,13 @@ void NwbPhysicsResLoadPrevPose(
 }
 
 void NwbPhysicsResToiEvalBodyHitState(
-    in GpuPhysicsBodyOut bo,
-    in GpuPhysicsBodySim sim,
-    in u32 resSlot,
-    in GpuBuffer<f32x4> prevPoses,
-    in f32 bestT,
-    in f32 dt,
-    in b8 dynamicOnlyInertia,
+    const GpuPhysicsBodyOut bo,
+    const GpuPhysicsBodySim sim,
+    const u32 resSlot,
+    const GpuBuffer<f32x4> prevPoses,
+    const f32 bestT,
+    const f32 dt,
+    const b8 dynamicOnlyInertia,
     mut u32 outFlags,
     mut VectorSingle outV,
     mut VectorSingle outW,
@@ -74,15 +74,15 @@ void NwbPhysicsResToiEvalBodyHitState(
 }
 
 void NwbPhysicsResToiCommitBodyState(
-    in u32 resSlot,
-    in VectorSingle cHit,
-    in VectorSingle qHit,
-    in VectorSingle v,
-    in VectorSingle w,
-    in u32 newFlags,
-    in b8 updateFlags,
-    in f32 remDt,
-    in GpuPhysicsBodySim sim,
+    const u32 resSlot,
+    const VectorSingle cHit,
+    const VectorSingle qHit,
+    const VectorSingle v,
+    const VectorSingle w,
+    const u32 newFlags,
+    const b8 updateFlags,
+    const f32 remDt,
+    const GpuPhysicsBodySim sim,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
@@ -124,12 +124,12 @@ void NwbPhysicsResToiCommitBodyState(
 }
 
 u32 NwbPhysicsResToiResolveDynSlotB(
-    in u32 resSlotA,
-    in u32 winManifoldIdx,
-    in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
-    in GpuBuffer<GpuPhysicsShapeProxy> toiShapes,
-    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    in u32 resBodyCountLimit
+    const u32 resSlotA,
+    const u32 winManifoldIdx,
+    const GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
+    const GpuBuffer<GpuPhysicsShapeProxy> toiShapes,
+    const GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+    const u32 resBodyCountLimit
 ){
     if(!shapeMats.valid())
         return s_NullIndex;
@@ -145,19 +145,19 @@ u32 NwbPhysicsResToiResolveDynSlotB(
 }
 
 void NwbPhysicsResApplySingleBulletToi(
-    in u32 resSlot,
-    in u32 defaultShapeA,
-    in u32 winManifoldIdx,
-    in f32 bestT,
-    in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
-    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    in GpuBuffer<GpuPhysicsShapeProxy> toiShapes,
-    in GpuBuffer<f32x4> prevPoses,
-    in u32 maxEvents,
-    in f32 hitThresh,
-    in f32 restThresh,
-    in f32 dt,
-    in u32 resBodyCountLimit,
+    const u32 resSlot,
+    const u32 defaultShapeA,
+    const u32 winManifoldIdx,
+    const f32 bestT,
+    const GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
+    const GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+    const GpuBuffer<GpuPhysicsShapeProxy> toiShapes,
+    const GpuBuffer<f32x4> prevPoses,
+    const u32 maxEvents,
+    const f32 hitThresh,
+    const f32 restThresh,
+    const f32 dt,
+    const u32 resBodyCountLimit,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
@@ -370,11 +370,11 @@ void NwbPhysicsResApplySingleBulletToi(
 
 void NwbPhysicsWriteResidentBodyPose(
     mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
-    in u32 poseOffset,
-    in u32 idx,
-    in GpuPhysicsBodyOut bo,
-    in VectorSingle localCenter,
-    in f32 stepDt
+    const u32 poseOffset,
+    const u32 idx,
+    const GpuPhysicsBodyOut bo,
+    const VectorSingle localCenter,
+    const f32 stepDt
 ){
     if(!bodyPoses.valid())
         return;
@@ -391,9 +391,9 @@ void NwbPhysicsWriteResidentBodyPose(
 }
 
 void NwbPhysicsFinalizeCommittedResidentBody(
-    in u32 idx,
-    in GpuPhysicsBodyOut bo,
-    in u32 bodyFlags,
+    const u32 idx,
+    const GpuPhysicsBodyOut bo,
+    const u32 bodyFlags,
     mut GpuPhysicsBodySim sim,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates

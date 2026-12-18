@@ -10,26 +10,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeUiTextEditRetainedBytes(in EditCompositionView composition, in usize textLength, in usize selectionStart, in usize selectionEnd){
+usize ComputeUiTextEditRetainedBytes(const EditCompositionView composition, const usize textLength, const usize selectionStart, const usize selectionEnd){
     usize replaced = selectionEnd - selectionStart;
     if(composition.active)
         replaced = composition.replacementEnd - composition.replacementStart;
     return textLength - replaced;
 }
 
-b8 ValidateUiTextEditSurroundingDeleteRange(in usize deleteBeforeBytes, in usize deleteAfterBytes, in usize startOffset, in usize endOffset, in usize textLength){
+b8 ValidateUiTextEditSurroundingDeleteRange(const usize deleteBeforeBytes, const usize deleteAfterBytes, const usize startOffset, const usize endOffset, const usize textLength){
     return deleteBeforeBytes <= startOffset && deleteAfterBytes <= textLength - endOffset;
 }
 
-b8 ValidateUiTextEditPollSequence(in u64 eventSequence, in u64 lastSequence, in usize eventIndex, in usize maxEvents){
+b8 ValidateUiTextEditPollSequence(const u64 eventSequence, const u64 lastSequence, const usize eventIndex, const usize maxEvents){
     return eventSequence > lastSequence && eventIndex < maxEvents;
 }
 
 EditWordRange ResolveUiEditWordDragSelection(
-    in usize wordPosition,
-    in usize wordDragStart,
-    in usize wordDragEnd,
-    in EditWordRange wordRange
+    const usize wordPosition,
+    const usize wordDragStart,
+    const usize wordDragEnd,
+    const EditWordRange wordRange
 ){
     EditWordRange selection;
     if(wordPosition < wordDragStart){
@@ -46,7 +46,7 @@ EditWordRange ResolveUiEditWordDragSelection(
     return selection;
 }
 
-b8 IsValidUiEditNavigationViewportHeight(in EditNavigationDirection direction, in f32 viewportHeight){
+b8 IsValidUiEditNavigationViewportHeight(const EditNavigationDirection direction, const f32 viewportHeight){
     if(!IsFinite(VectorSingle(viewportHeight)) || viewportHeight < 0.0f)
         return false;
     if((direction == EditNavigationDirection::PageUp || direction == EditNavigationDirection::PageDown) && viewportHeight == 0.0f)
@@ -54,7 +54,7 @@ b8 IsValidUiEditNavigationViewportHeight(in EditNavigationDirection direction, i
     return true;
 }
 
-void MergeUiEditActionToResult(in EditAction action, mut EditBoxResult inOutResult){
+void MergeUiEditActionToResult(const EditAction action, mut EditBoxResult inOutResult){
     inOutResult.submitted = inOutResult.submitted || action == EditAction::Submit;
     inOutResult.cancelled = inOutResult.cancelled || action == EditAction::Cancel;
     inOutResult.blurred = inOutResult.blurred || action == EditAction::Blur;
@@ -62,15 +62,15 @@ void MergeUiEditActionToResult(in EditAction action, mut EditBoxResult inOutResu
 }
 
 b8 ShouldResetUiEditNavigationAfterAction(
-    in EditAction action,
-    in u64 beforeRevision,
-    in u64 beforeExternalRevision,
-    in u64 beforeSelectionGeneration,
-    in u64 beforeCompositionGeneration,
-    in u64 afterRevision,
-    in u64 afterExternalRevision,
-    in u64 afterSelectionGeneration,
-    in u64 afterCompositionGeneration
+    const EditAction action,
+    const u64 beforeRevision,
+    const u64 beforeExternalRevision,
+    const u64 beforeSelectionGeneration,
+    const u64 beforeCompositionGeneration,
+    const u64 afterRevision,
+    const u64 afterExternalRevision,
+    const u64 afterSelectionGeneration,
+    const u64 afterCompositionGeneration
 ){
     return action == EditAction::Cancel
         || action == EditAction::Blur
@@ -82,17 +82,17 @@ b8 ShouldResetUiEditNavigationAfterAction(
 }
 
 b8 CanAppendUiEditBoxEvent(
-    in usize currentEventCount,
-    in usize maxEvents,
-    in usize eventTextSize,
-    in usize queuedTextBytes,
-    in usize maxQueuedTextBytes
+    const usize currentEventCount,
+    const usize maxEvents,
+    const usize eventTextSize,
+    const usize queuedTextBytes,
+    const usize maxQueuedTextBytes
 ){
     return currentEventCount < maxEvents && eventTextSize <= maxQueuedTextBytes - queuedTextBytes;
 }
 
-b8 IsCommittedByteOnGraphemeBoundary(in Span<usize> boundaries, in usize committedByte){
-    for(in usize boundary : boundaries){
+b8 IsCommittedByteOnGraphemeBoundary(const Span<usize> boundaries, const usize committedByte){
+    for(const usize boundary : boundaries){
         if(boundary == committedByte)
             return true;
         if(boundary > committedByte)
@@ -102,12 +102,12 @@ b8 IsCommittedByteOnGraphemeBoundary(in Span<usize> boundaries, in usize committ
 }
 
 usize ResolveUiEditSelectionAnchor(
-    in b8 eventDragging,
-    in b8 entryDragging,
-    in usize entryDragAnchor,
-    in b8 eventExtend,
-    in usize modelAnchor,
-    in usize eventPosition
+    const b8 eventDragging,
+    const b8 entryDragging,
+    const usize entryDragAnchor,
+    const b8 eventExtend,
+    const usize modelAnchor,
+    const usize eventPosition
 ){
     if(eventDragging && entryDragging)
         return entryDragAnchor;
@@ -117,17 +117,17 @@ usize ResolveUiEditSelectionAnchor(
 }
 
 b8 MatchesUiEditNativeSurroundingState(
-    in u64 modelRevision,
-    in u64 surroundingModelRevision,
-    in u64 externalRevision,
-    in u64 geometryExternalRevision,
-    in u64 selectionGeneration,
-    in u64 surroundingSelectionGeneration,
-    in usize anchor,
-    in usize surroundingAnchor,
-    in usize caret,
-    in usize surroundingCaret,
-    in b8 sessionMatches
+    const u64 modelRevision,
+    const u64 surroundingModelRevision,
+    const u64 externalRevision,
+    const u64 geometryExternalRevision,
+    const u64 selectionGeneration,
+    const u64 surroundingSelectionGeneration,
+    const usize anchor,
+    const usize surroundingAnchor,
+    const usize caret,
+    const usize surroundingCaret,
+    const b8 sessionMatches
 ){
     return modelRevision == surroundingModelRevision
         && externalRevision == geometryExternalRevision
@@ -143,12 +143,12 @@ u64 AdvanceUiEditFocusGeneration(mut u64 inOutFocusGeneration){
 }
 
 b8 HasPendingUiEditOwnerTransfer(
-    in UiTextEditOwner targetOwner,
-    in UiTextEditOwner sessionOwner,
-    in b8 clipboardPending,
-    in UiTextEditOwner clipboardOwner,
-    in b8 primaryPending,
-    in UiTextEditOwner primaryOwner
+    const UiTextEditOwner targetOwner,
+    const UiTextEditOwner sessionOwner,
+    const b8 clipboardPending,
+    const UiTextEditOwner clipboardOwner,
+    const b8 primaryPending,
+    const UiTextEditOwner primaryOwner
 ){
     return sessionOwner == targetOwner
         || (clipboardPending && clipboardOwner == targetOwner)

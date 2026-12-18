@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Optional<usize> TryFindLowerBoundCommittedByteIndex<StopT>(in Span<StopT> stops, in usize committedByte){
+Optional<usize> TryFindLowerBoundCommittedByteIndex<StopT>(const Span<StopT> stops, const usize committedByte){
     usize low = 0u;
     usize high = stops.size();
     while(low < high){
@@ -134,7 +134,7 @@ class EditBoxOptions{
 }
 
 class EditBoxState{
-    public b8 matchesStamp(in TextAreaModelStamp stamp, in b8 expectedFocused)const{
+    public b8 matchesStamp(const TextAreaModelStamp stamp, const b8 expectedFocused)const{
         return this.modelGeneration == stamp.instanceGeneration
             && this.revision == stamp.revision
             && this.selectionGeneration == stamp.selectionGeneration
@@ -143,7 +143,7 @@ class EditBoxState{
             && this.focused == expectedFocused;
     }
 
-    public void updateFromModel(in TextAreaModelStamp stamp, in b8 expectedFocused, in f32 deltaSeconds){
+    public void updateFromModel(const TextAreaModelStamp stamp, const b8 expectedFocused, const f32 deltaSeconds){
         if(!this.matchesStamp(stamp, expectedFocused))
             this.caretElapsed = 0.0;
         else
@@ -218,13 +218,13 @@ class TextAreaScrollSnapshot{
     }
 
     public TextAreaScrollSnapshot(
-        in WidgetId inOwner,
-        in PopupToken inPopup,
-        in u64 inDeclarationGeneration,
-        in u64 inStateRevision,
-        in TextAreaModelStamp inModel,
-        in b8 inEnabled,
-        in b8 inReadOnly
+        const WidgetId inOwner,
+        const PopupToken inPopup,
+        const u64 inDeclarationGeneration,
+        const u64 inStateRevision,
+        const TextAreaModelStamp inModel,
+        const b8 inEnabled,
+        const b8 inReadOnly
     ){
         this.owner = inOwner;
         this.popup = inPopup;
@@ -235,7 +235,7 @@ class TextAreaScrollSnapshot{
         this.readOnly = inReadOnly;
     }
 
-    public b8 operator==(in TextAreaScrollSnapshot rhs)const{
+    public b8 operator==(const TextAreaScrollSnapshot rhs)const{
         return this.owner == rhs.owner
             && this.popup == rhs.popup
             && this.declarationGeneration == rhs.declarationGeneration
@@ -245,7 +245,7 @@ class TextAreaScrollSnapshot{
             && this.readOnly == rhs.readOnly;
     }
 
-    public b8 operator!=(in TextAreaScrollSnapshot rhs)const{
+    public b8 operator!=(const TextAreaScrollSnapshot rhs)const{
         return this.owner != rhs.owner
             || this.popup != rhs.popup
             || this.declarationGeneration != rhs.declarationGeneration
@@ -264,7 +264,7 @@ class TextAreaScrollSnapshot{
     public b8 readOnly;
 }
 
-b8 IsValidEditBoxMaskCodePoint(in u32 scalar){
+b8 IsValidEditBoxMaskCodePoint(const u32 scalar){
     return scalar >= s_TextUnicodeSpace
         && scalar <= 0x10ffffu
         && (scalar < 0xd800u || scalar > 0xdfffu)
@@ -273,7 +273,7 @@ b8 IsValidEditBoxMaskCodePoint(in u32 scalar){
         && scalar != s_TextUnicodeParagraphSeparator;
 }
 
-void ApplySkinPaletteToEditBoxStyle(in UiSkinPalette palette, mut EditBoxStyle style){
+void ApplySkinPaletteToEditBoxStyle(const UiSkinPalette palette, mut EditBoxStyle style){
     style.background = ResolveUiSkinColor(palette, UiSkinColorRole::EditBackground);
     style.text = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.disabledText = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
@@ -286,7 +286,7 @@ void ApplySkinPaletteToEditBoxStyle(in UiSkinPalette palette, mut EditBoxStyle s
     style.preeditConverted = style.preedit;
 }
 
-void PlaceEditPreeditUnderline(in Point textOrigin, in f32 caretWidth, mut Rect segment){
+void PlaceEditPreeditUnderline(const Point textOrigin, const f32 caretWidth, mut Rect segment){
     if(segment.width > 0.0f){
         const f32 thickness = Min(caretWidth, segment.height);
         const f32 verticalOffset = textOrigin.y + Max(0.0f, segment.height - thickness);
@@ -297,7 +297,7 @@ void PlaceEditPreeditUnderline(in Point textOrigin, in f32 caretWidth, mut Rect 
     }
 }
 
-Expected<Rect> TryComputeEditBoxViewport(in Rect bounds, in Insets padding, in Rect clip, in Point previousScroll, in f32 caretWidth){
+Expected<Rect> TryComputeEditBoxViewport(const Rect bounds, const Insets padding, const Rect clip, const Point previousScroll, const f32 caretWidth){
     if(!IsValidUiRect(bounds) || !IsValidUiRect(clip) || !IsValidUiPadding(padding) || !IsValidUiExtent(previousScroll) || !IsFinite(VectorSingle(caretWidth)) || caretWidth <= 0.0f)
         return MakeUnexpected(Failure());
     const VectorSingle origin(bounds.x, bounds.y, bounds.x, bounds.y);
@@ -308,7 +308,7 @@ Expected<Rect> TryComputeEditBoxViewport(in Rect bounds, in Insets padding, in R
     return Rect(first.x, first.y, extent.x, extent.y);
 }
 
-b8 ValidateEditBoxViewportArrangeInputs(in Rect bounds, in Rect viewport, in Rect clip, in Point previousScroll, in f32 caretWidth){
+b8 ValidateEditBoxViewportArrangeInputs(const Rect bounds, const Rect viewport, const Rect clip, const Point previousScroll, const f32 caretWidth){
     if(!IsValidUiRect(bounds) || !IsValidUiRect(viewport) || !IsValidUiRect(clip) || viewport.x < bounds.x || viewport.y < bounds.y)
         return false;
     const VectorSingle end = VectorSingle(viewport.x, viewport.y, bounds.x, bounds.y) + VectorSingle(viewport.width, viewport.height, bounds.width, bounds.height);

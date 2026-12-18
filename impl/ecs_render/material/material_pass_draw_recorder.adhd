@@ -15,74 +15,74 @@ class MaterialPassDrawRecorder : NoCopy{
         this.m_graphics = graphics;
     }
 
-    public b8 materialPassDrawResourcesReady(in MaterialPassMeshResourceSnapshot mesh, in MeshFrameBindingSnapshot frameBindings)const{
+    public b8 materialPassDrawResourcesReady(const MaterialPassMeshResourceSnapshot mesh, const MeshFrameBindingSnapshot frameBindings)const{
         return mesh.valid() && frameBindings.bindingValid();
     }
 
-    public b8 materialPassDrawResourcesReady(in MaterialPassDrawItemsView drawItems, in MeshFrameBindingSnapshot frameBindings){
+    public b8 materialPassDrawResourcesReady(const MaterialPassDrawItemsView drawItems, const MeshFrameBindingSnapshot frameBindings){
         return this.meshMaterialPassDrawResourcesReady(drawItems.meshDrawItems, frameBindings)
             && this.indexedMaterialPassDrawResourcesReady(drawItems.indexedDrawItems, frameBindings)
             && this.computeMaterialPassDrawResourcesReady(drawItems.computeDrawItems, frameBindings)
         ;
     }
 
-    public b8 meshMaterialPassDrawResourcesReady(in Span<MaterialPassDrawItem> drawItems, in MeshFrameBindingSnapshot frameBindings);
+    public b8 meshMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings);
 
-    public b8 indexedMaterialPassDrawResourcesReady(in Span<MaterialPassDrawItem> drawItems, in MeshFrameBindingSnapshot frameBindings){
+    public b8 indexedMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings){
         return (drawItems.empty() || frameBindings.bindingValid()) && this.prepareIndexedMaterialPassResourceBindings(drawItems);
     }
 
-    public b8 computeMaterialPassDrawResourcesReady(in Span<MaterialPassDrawItem> drawItems, in MeshFrameBindingSnapshot frameBindings);
+    public b8 computeMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings);
 
-    public b8 prepareMaterialPassResourceBindings(in MaterialPassDrawItemsView drawItems){
+    public b8 prepareMaterialPassResourceBindings(const MaterialPassDrawItemsView drawItems){
         return this.prepareMeshMaterialPassResourceBindings(drawItems.meshDrawItems)
             && this.prepareIndexedMaterialPassResourceBindings(drawItems.indexedDrawItems)
             && this.prepareComputeMaterialPassResourceBindings(drawItems.computeDrawItems)
         ;
     }
 
-    public b8 prepareMeshMaterialPassResourceBindings(in Span<MaterialPassDrawItem> drawItems){
+    public b8 prepareMeshMaterialPassResourceBindings(const Span<MaterialPassDrawItem> drawItems){
         return this.prepareMaterialPassResourceBindingsImpl(drawItems, false);
     }
 
-    public b8 prepareIndexedMaterialPassResourceBindings(in Span<MaterialPassDrawItem> drawItems);
+    public b8 prepareIndexedMaterialPassResourceBindings(const Span<MaterialPassDrawItem> drawItems);
 
-    public b8 prepareComputeMaterialPassResourceBindings(in Span<MaterialPassDrawItem> drawItems){
+    public b8 prepareComputeMaterialPassResourceBindings(const Span<MaterialPassDrawItem> drawItems){
         return this.prepareMaterialPassResourceBindingsImpl(drawItems, true);
     }
 
-    public void dispatchComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, in MaterialPassDrawItem drawItem, in MaterialPassMeshResourceSnapshot mesh, in MaterialPassPipelineResourceSnapshot pipelineResources);
-    public void drawComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, in MaterialPassDrawItem drawItem, in MaterialPassMeshResourceSnapshot mesh, in MaterialPassPipelineResourceSnapshot pipelineResources);
-    public void renderMaterialPassDrawItems(mut MaterialPassDrawContext context, in MaterialPassDrawItemsView drawItems);
-    public void renderIndexedMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems);
-    public void renderMeshMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems);
-    public void generateComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems);
-    public void renderComputeMaterialPassDrawItemsRasterOnly(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems);
-    public void renderComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems);
-    public b8 prepareMaterialPassResourceBindingsImpl(in Span<MaterialPassDrawItem> drawItems, in b8 computeEmulation);
+    public void dispatchComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, const MaterialPassDrawItem drawItem, const MaterialPassMeshResourceSnapshot mesh, const MaterialPassPipelineResourceSnapshot pipelineResources);
+    public void drawComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, const MaterialPassDrawItem drawItem, const MaterialPassMeshResourceSnapshot mesh, const MaterialPassPipelineResourceSnapshot pipelineResources);
+    public void renderMaterialPassDrawItems(mut MaterialPassDrawContext context, const MaterialPassDrawItemsView drawItems);
+    public void renderIndexedMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems);
+    public void renderMeshMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems);
+    public void generateComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems);
+    public void renderComputeMaterialPassDrawItemsRasterOnly(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems);
+    public void renderComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems);
+    public b8 prepareMaterialPassResourceBindingsImpl(const Span<MaterialPassDrawItem> drawItems, const b8 computeEmulation);
 
     private b8 setMaterialPassDrawPushConstantsPrepared(
         mut MaterialPassDrawContext context,
-        in MaterialPassDrawItem drawItem,
-        in MaterialPassMeshResourceSnapshot mesh,
-        in MeshFrameHeapSlots baseFrameHeapSlots,
-        in b8 usesAvboit,
-        in Optional<u32> clipContextHeapSlot
+        const MaterialPassDrawItem drawItem,
+        const MaterialPassMeshResourceSnapshot mesh,
+        const MeshFrameHeapSlots baseFrameHeapSlots,
+        const b8 usesAvboit,
+        const Optional<u32> clipContextHeapSlot
     );
     private void dispatchComputeMaterialPassDrawItemPrepared(
         mut MaterialPassDrawContext context,
-        in MaterialPassDrawItem drawItem,
-        in MaterialPassMeshResourceSnapshot mesh,
-        in MaterialPassPipelineResourceSnapshot pipelineResources,
-        in MeshFrameHeapSlots baseFrameHeapSlots
+        const MaterialPassDrawItem drawItem,
+        const MaterialPassMeshResourceSnapshot mesh,
+        const MaterialPassPipelineResourceSnapshot pipelineResources,
+        const MeshFrameHeapSlots baseFrameHeapSlots
     );
     private void drawComputeMaterialPassDrawItemPrepared(
-        in MaterialPassDrawItem drawItem,
-        in MaterialPassMeshResourceSnapshot mesh,
-        in MaterialPassPipelineResourceSnapshot pipelineResources,
-        in MeshFrameHeapSlots baseFrameHeapSlots,
-        in b8 usesAvboit,
-        in Optional<u32> clipContextHeapSlot,
+        const MaterialPassDrawItem drawItem,
+        const MaterialPassMeshResourceSnapshot mesh,
+        const MaterialPassPipelineResourceSnapshot pipelineResources,
+        const MeshFrameHeapSlots baseFrameHeapSlots,
+        const b8 usesAvboit,
+        const Optional<u32> clipContextHeapSlot,
         mut MaterialPassDrawContext context,
         mut GraphicsPipelineHandle lastPipeline,
         mut BufferHandle lastBuffer,
@@ -95,7 +95,7 @@ class MaterialPassDrawRecorder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanPrepareMaterialPassTargets(in b8 hasFramebuffer, in MaterialPipelinePass pass, in b8 avboitTargetsValid){
+b8 CanPrepareMaterialPassTargets(const b8 hasFramebuffer, const MaterialPipelinePass pass, const b8 avboitTargetsValid){
     if(!hasFramebuffer)
         return false;
     if(MaterialPipelinePassUsesRendererAvboit(pass) && !avboitTargetsValid)

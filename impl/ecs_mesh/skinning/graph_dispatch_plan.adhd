@@ -29,7 +29,7 @@ class MeshSkinningRuntimeResources{
     public MeshSkinningBindlessHandles bindlessHandles;
     public GpuDescriptorTracker descriptors;
 
-    public b8 hasPersistentHeapDescriptors(in b8 hasActiveSkin, in b8 hasAttributeBuffer)const{
+    public b8 hasPersistentHeapDescriptors(const b8 hasActiveSkin, const b8 hasAttributeBuffer)const{
         if(!this.bindlessHandles.restPosition.valid()
             || !this.bindlessHandles.skinnedPosition.valid()
             || !this.bindlessHandles.restNormal.valid()
@@ -106,11 +106,11 @@ class MeshSkinningLocalBoundsDispatch{
     }
 
     public MeshSkinningLocalBoundsDispatch(
-        in GpuGraphResourceId inMeshletLocalBoundsResource,
-        in GpuGraphResourceId inLocalBoundsResource,
-        in u32 inMeshletCount,
-        in GpuBuffer<NwbRuntimeMeshBounds> inMeshletLocalBounds,
-        in GpuBuffer<NwbRuntimeMeshBounds> inLocalBounds
+        const GpuGraphResourceId inMeshletLocalBoundsResource,
+        const GpuGraphResourceId inLocalBoundsResource,
+        const u32 inMeshletCount,
+        const GpuBuffer<NwbRuntimeMeshBounds> inMeshletLocalBounds,
+        const GpuBuffer<NwbRuntimeMeshBounds> inLocalBounds
     ){
         this.meshletLocalBoundsResource = inMeshletLocalBoundsResource;
         this.localBoundsResource = inLocalBoundsResource;

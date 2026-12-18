@@ -50,12 +50,12 @@ class OpaqueCsgIntervalClearBuilder : NoCopy{
 
     public OpaqueCsgIntervalClearBuilder(mut GpuTaskGraph graph){ this.m_graph = graph; }
 
-    public Expected<OpaqueCsgIntervalClearResult> declare(in OpaqueCsgIntervalClearInputs inputs, mut GraphClearTimingRecordState clearTimingState);
+    public Expected<OpaqueCsgIntervalClearResult> declare(const OpaqueCsgIntervalClearInputs inputs, mut GraphClearTimingRecordState clearTimingState);
 }
 
 
 Expected<OpaqueCsgIntervalClearResult> DeclareCsgIntervalRectClearTasks(
-    in CsgIntervalRectClearDesc desc,
+    const CsgIntervalRectClearDesc desc,
     mut GpuTaskGraph graph,
     mut GraphClearTimingRecordState clearTimingState
 ){
@@ -102,7 +102,7 @@ Expected<OpaqueCsgIntervalClearResult> DeclareCsgIntervalRectClearTasks(
 }
 
 
-Expected<OpaqueCsgIntervalClearResult> OpaqueCsgIntervalClearBuilder::declare(in OpaqueCsgIntervalClearInputs inputs, mut GraphClearTimingRecordState clearTimingState){
+Expected<OpaqueCsgIntervalClearResult> OpaqueCsgIntervalClearBuilder::declare(const OpaqueCsgIntervalClearInputs inputs, mut GraphClearTimingRecordState clearTimingState){
     OpaqueCsgIntervalClearResult result;
     if(!inputs.dependencyTask.valid())
         return MakeUnexpected(Failure());

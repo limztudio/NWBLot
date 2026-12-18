@@ -13,7 +13,7 @@
 
 
 class InputHoverState{
-    public void setTarget(in Span<HitTarget> targets, in Span<TargetLookup> lookup, in Span<PopupRecord> popups, in b8 hasHovered, in HitTarget hovered){
+    public void setTarget(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 hasHovered, const HitTarget hovered){
         SetRouterHoverTarget(targets, lookup, popups, hasHovered, hovered, this.activityGeneration, this.identity, this.target);
     }
 
@@ -46,24 +46,24 @@ class InputPointerState : NoCopy{
         this.m_pointerGestures.reserve(s_InputMaxPointerGestures);
     }
 
-    public b8 accepts(in InputSource source)const{
+    public b8 accepts(const InputSource source)const{
         return AcceptsRouterPointerSource(this.m_activePointerSource, this.m_pointerSources, source);
     }
 
-    public b8 owns(in InputSource source, in PointerIntent intent)const{
+    public b8 owns(const InputSource source, const PointerIntent intent)const{
         return OwnsRouterPointerSource(this.m_pointerSources, source, intent);
     }
 
-    public b8 wants(in b8 hasPopup, in WidgetId hover)const{
+    public b8 wants(const b8 hasPopup, const WidgetId hover)const{
         return WantsRouterPointer(this.m_pointerSources, hasPopup, hover);
     }
 
     public InputPointerRouteEffects routePrimary(
-        in InputEvent event,
-        in b8 hasHit,
-        in HitTarget hit,
-        in InputTargetTable targets,
-        in InputPopupState popups,
+        const InputEvent event,
+        const b8 hasHit,
+        const HitTarget hit,
+        const InputTargetTable targets,
+        const InputPopupState popups,
         mut InputCommandState commands,
         mut Vector<InputAction> actions,
         mut Vector<ControlAction> controlActions,
@@ -106,12 +106,12 @@ class InputPointerState : NoCopy{
     }
 
     public InputPointerRouteEffects routeSecondary(
-        in InputEvent event,
-        in b8 hasHit,
-        in HitTarget hit,
-        in InputTargetTable targets,
-        in InputPopupState popups,
-        in b8 windowFocused,
+        const InputEvent event,
+        const b8 hasHit,
+        const HitTarget hit,
+        const InputTargetTable targets,
+        const InputPopupState popups,
+        const b8 windowFocused,
         mut Vector<ContextMenuAction> contextMenuActions,
         mut Vector<WindowPressRecord> windowPresses,
         mut u64 nextActionSequence,
@@ -141,11 +141,11 @@ class InputPointerState : NoCopy{
     }
 
     public void routeWheel(
-        in InputEvent event,
-        in b8 hasHit,
-        in HitTarget hit,
-        in InputTargetTable targets,
-        in InputPopupState popups,
+        const InputEvent event,
+        const b8 hasHit,
+        const HitTarget hit,
+        const InputTargetTable targets,
+        const InputPopupState popups,
         mut Vector<ControlAction> controlActions,
         mut u64 nextActionSequence,
         mut InputRoutingResult result
@@ -172,7 +172,7 @@ class InputPointerState : NoCopy{
         return this.m_pointerSources;
     }
 
-    public in PointerSourceTable sources()const{
+    public const PointerSourceTable sources()const{
         return this.m_pointerSources;
     }
 
@@ -180,7 +180,7 @@ class InputPointerState : NoCopy{
         return this.m_pointerGestures;
     }
 
-    public in Vector<PointerGestureRecord> gestures()const{
+    public const Vector<PointerGestureRecord> gestures()const{
         return this.m_pointerGestures;
     }
 
@@ -188,7 +188,7 @@ class InputPointerState : NoCopy{
         return this.m_activeGestureSequence;
     }
 
-    public in u64 gestureSequence()const{
+    public const u64 gestureSequence()const{
         return this.m_activeGestureSequence;
     }
 
@@ -196,7 +196,7 @@ class InputPointerState : NoCopy{
         return this.m_capture;
     }
 
-    public in WidgetId capture()const{
+    public const WidgetId capture()const{
         return this.m_capture;
     }
 
@@ -204,7 +204,7 @@ class InputPointerState : NoCopy{
         return this.m_capturePopup;
     }
 
-    public in PopupToken capturePopup()const{
+    public const PopupToken capturePopup()const{
         return this.m_capturePopup;
     }
 
@@ -212,7 +212,7 @@ class InputPointerState : NoCopy{
         return this.m_captureControl;
     }
 
-    public in ControlToken captureControl()const{
+    public const ControlToken captureControl()const{
         return this.m_captureControl;
     }
 
@@ -220,7 +220,7 @@ class InputPointerState : NoCopy{
         return this.m_captureDeclaration;
     }
 
-    public in u64 captureDeclaration()const{
+    public const u64 captureDeclaration()const{
         return this.m_captureDeclaration;
     }
 
@@ -228,7 +228,7 @@ class InputPointerState : NoCopy{
         return this.m_secondaryOwner;
     }
 
-    public in TargetOwner secondaryOwner()const{
+    public const TargetOwner secondaryOwner()const{
         return this.m_secondaryOwner;
     }
 
@@ -236,7 +236,7 @@ class InputPointerState : NoCopy{
         return this.m_interactionPosition;
     }
 
-    public in Point interactionPosition()const{
+    public const Point interactionPosition()const{
         return this.m_interactionPosition;
     }
 
@@ -244,7 +244,7 @@ class InputPointerState : NoCopy{
         return this.m_activePointerSource;
     }
 
-    public in InputSource activeSource()const{
+    public const InputSource activeSource()const{
         return this.m_activePointerSource;
     }
 
@@ -252,7 +252,7 @@ class InputPointerState : NoCopy{
         return this.m_primaryDown;
     }
 
-    public in b8 primaryDown()const{
+    public const b8 primaryDown()const{
         return this.m_primaryDown;
     }
 
@@ -260,7 +260,7 @@ class InputPointerState : NoCopy{
         return this.m_pointerSequenceConsumed;
     }
 
-    public in b8 primaryConsumed()const{
+    public const b8 primaryConsumed()const{
         return this.m_pointerSequenceConsumed;
     }
 
@@ -268,7 +268,7 @@ class InputPointerState : NoCopy{
         return this.m_pointerSubmitArmed;
     }
 
-    public in b8 submitArmed()const{
+    public const b8 submitArmed()const{
         return this.m_pointerSubmitArmed;
     }
 
@@ -276,7 +276,7 @@ class InputPointerState : NoCopy{
         return this.m_secondaryDown;
     }
 
-    public in b8 secondaryDown()const{
+    public const b8 secondaryDown()const{
         return this.m_secondaryDown;
     }
 
@@ -284,7 +284,7 @@ class InputPointerState : NoCopy{
         return this.m_secondarySequenceConsumed;
     }
 
-    public in b8 secondaryConsumed()const{
+    public const b8 secondaryConsumed()const{
         return this.m_secondarySequenceConsumed;
     }
 

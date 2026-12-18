@@ -156,8 +156,8 @@ void EmitWaveSizeAttr(
         return false;
     const TypeComparator cmp(symbols);
     for(usize i = 0u; i < a.params.size(); ++i){
-        const ParamPassingMode::Enum modeA = (a.params[i].mode == ParamPassingMode::None) ? ParamPassingMode::In : a.params[i].mode;
-        const ParamPassingMode::Enum modeB = (b.params[i].mode == ParamPassingMode::None) ? ParamPassingMode::In : b.params[i].mode;
+        const ParamPassingMode::Enum modeA = (a.params[i].mode == ParamPassingMode::None) ? ParamPassingMode::Const : a.params[i].mode;
+        const ParamPassingMode::Enum modeB = (b.params[i].mode == ParamPassingMode::None) ? ParamPassingMode::Const : b.params[i].mode;
         if(modeA != modeB)
             return false;
         if(!a.params[i].type || !b.params[i].type || !cmp.areEquivalentIgnoringRefMode(a.params[i].type, b.params[i].type))
@@ -412,10 +412,29 @@ void EmitSlangHalfRoundingHelpers(MString& out, const b8 strictHalfRounding){
             "    }\r\n"
             "    return value;\r\n"
             "}\r\n"
+            "[ForceInline] static float __adhd_half_rte(float value){\r\n"
+            "    uint bits = asuint(value);\r\n"
+            "    uint magnitude = bits & 0x7fffffffu;\r\n"
+            "    uint sign = bits & 0x80000000u;\r\n"
+            "    if(magnitude >= 0x477ff000u)\r\n"
+            "        return magnitude > 0x7f800000u ? value : asfloat(sign | 0x7f800000u);\r\n"
+            "    if(magnitude >= 0x38800000u)\r\n"
+            "        return asfloat((bits + 0xfffu + ((bits >> 13u) & 1u)) & 0xffffe000u);\r\n"
+            "    if(magnitude < 0x33800000u)\r\n"
+            "        return asfloat(sign | (magnitude <= 0x33000000u ? 0u : 0x33800000u));\r\n"
+            "    uint shift = 126u - (magnitude >> 23u);\r\n"
+            "    uint step = 1u << shift;\r\n"
+            "    uint bias = (step >> 1u) - 1u + ((magnitude >> shift) & 1u);\r\n"
+            "    return asfloat((bits + bias) & ~(step - 1u));\r\n"
+            "}\r\n"
+            "[ForceInline] static vector<float,N> __adhd_half_rte<let N : int>(vector<float,N> value){\r\n"
+            "    [ForceUnroll] for(int i = 0; i < N; ++i) value[i] = __adhd_half_rte(value[i]);\r\n"
+            "    return value;\r\n"
+            "}\r\n"
             "[ForceInline] static half __adhd_round_half(half value){ return __adhd_no_contraction(value); }\r\n"
-            "[ForceInline] static half __adhd_round_half(float value){ return __adhd_no_contraction(half(__adhd_no_contraction(value))); }\r\n"
+            "[ForceInline] static half __adhd_round_half(float value){ return __adhd_no_contraction(half(__adhd_half_rte(__adhd_no_contraction(value)))); }\r\n"
             "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<half,N> value){ return __adhd_no_contraction(value); }\r\n"
-            "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<float,N> value){ return __adhd_no_contraction(vector<half,N>(__adhd_no_contraction(value))); }\r\n"
+            "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<float,N> value){ return __adhd_no_contraction(vector<half,N>(__adhd_half_rte(__adhd_no_contraction(value)))); }\r\n"
             "#endif\r\n\r\n"
         );
     }
@@ -1342,8 +1361,8 @@ void EmitBindlessBufferPreamble(
         out.append("    uint sizeBytes() { uint bytes = 0u; if(valid()) ").append(arrName).append("[NonUniformResourceIndex(slot)].GetDimensions(bytes); return bytes; }\r\n");
         out.append("    uint sizeBytesUniform() { uint bytes = 0u; if(valid()) ").append(arrName).append("[slot].GetDimensions(bytes); return bytes; }\r\n");
         if(strictRawBufferBounds){
-            out.append("    [ForceInline] static bool __adhd_contains(uint s, uint offset, uint width) { uint size = 0u; if(s != 0xFFFFFFFFu) ").append(arrName).append("[NonUniformResourceIndex(s)].GetDimensions(size); return ::all(bool2(width <= size, offset <= size - width)); }\r\n");
-            out.append("    [ForceInline] static bool __adhd_containsUniform(uint s, uint offset, uint width) { uint size = 0u; if(s != 0xFFFFFFFFu) ").append(arrName).append("[s].GetDimensions(size); return ::all(bool2(width <= size, offset <= size - width)); }\r\n");
+            out.append("    [noinline] static bool __adhd_contains(uint s, uint offset, uint width) { uint size = 0u; if(s != 0xFFFFFFFFu) ").append(arrName).append("[NonUniformResourceIndex(s)].GetDimensions(size); return ::all(bool2(width <= size, offset <= size - width)); }\r\n");
+            out.append("    [noinline] static bool __adhd_containsUniform(uint s, uint offset, uint width) { uint size = 0u; if(s != 0xFFFFFFFFu) ").append(arrName).append("[s].GetDimensions(size); return ::all(bool2(width <= size, offset <= size - width)); }\r\n");
         }
         else{
             out.append("    [ForceInline] static bool __adhd_contains(uint s, uint offset, uint width) { return s != 0xFFFFFFFFu; }\r\n");
@@ -1550,11 +1569,13 @@ void EmitTypedTextureOrSamplerHandleDecl(
 
     auto emitRWTexture = [&](const MStringView resTypePrefix, const MStringView arrPrefix, const MStringView structPrefix, const MStringView coordType, const u32 dimCount){
         const auto emitVariant = [&](const b8 coherent){
+            MString rawResT(out.get_allocator().arena());
+            rawResT.append(resTypePrefix).push_back('<');
+            rawResT.append(slangT.data(), slangT.size()).push_back('>');
             MString resT(out.get_allocator().arena());
             if(coherent)
                 resT.append("globallycoherent ");
-            resT.append(resTypePrefix).push_back('<');
-            resT.append(slangT.data(), slangT.size()).push_back('>');
+            resT.append(rawResT);
             MString arrName(out.get_allocator().arena());
             arrName.append(arrPrefix);
             if(coherent)
@@ -1570,7 +1591,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
             out.append("struct ").append(fullStruct).append("\r\n{\r\n");
             EmitSlotHandleMembers(out, fullStruct);
             emitGetDimensions(arrName, dimCount, false);
-            out.append("    ").append(resT).append(" rawTextureUniform() { return ").append(arrName).append("[slot]; }\r\n");
+            out.append("    ").append(rawResT).append(" rawTextureUniform() { return ").append(arrName).append("[slot]; }\r\n");
             out.append("    ").append(slangT).append(" load(").append(coordType).append(" coord) { return ").append(arrName).append("[NonUniformResourceIndex(slot)][coord]; }\r\n");
             out.append("    ").append(slangT).append(" loadUniform(").append(coordType).append(" coord) { return ").append(arrName).append("[slot][coord]; }\r\n");
             out.append("    void store(").append(coordType).append(" coord, ").append(slangT).append(" value) { ").append(arrName).append("[NonUniformResourceIndex(slot)][coord] = value; }\r\n");
@@ -2995,11 +3016,7 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, GlobalInitializerAnalys
         out.append(")]] const ");
     }
     else{
-        const TypeRef* arrayType = m_symbols.unwrapTypeAlias(effectiveType);
-        const TypeRef* leaf = arrayType && arrayType->name == "Array" ? UnwrapArrayElementType(m_symbols, arrayType) : nullptr;
-        const ClassDecl* cls = leaf ? m_symbols.findClassForTypeRef(*leaf) : nullptr;
-        const b8 runtime = (cls && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols))
-            || initializers.classify(decl) != GlobalInitializerAnalysis::Constant;
+        const b8 runtime = initializers.classify(decl) != GlobalInitializerAnalysis::Constant;
         out.append(runtime ? "static " : "static const ");
     }
     if(effectiveType)
@@ -3267,7 +3284,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
                 m_exprEmitter.emitBuiltinConstructExpr(out, baseFieldType, field->ctorArgs);
             }
             else{
-                m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut, field->isGloballyCoherent);
+                m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::Const : ParamPassingMode::Mut, field->isGloballyCoherent);
                 out.push_back('(');
                 m_exprEmitter.emitArguments(out, field->ctorArgs, field->resolvedConstructor, field->type);
                 out.push_back(')');
@@ -3427,7 +3444,7 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
             out.append(")]] ");
         }
         m_typeEmitter.emitShaderFieldOrParamQualifiers(out, field->shaderInterpolationMask);
-        const ParamPassingMode::Enum fieldAccessMode = field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut;
+        const ParamPassingMode::Enum fieldAccessMode = field->isConst ? ParamPassingMode::Const : ParamPassingMode::Mut;
         const b8 isCoherentField = isCoherentVariant
             ? (!field->isConst && GpuPartitionAnalyzer::ContainsGpuHandleField(*field->type, m_symbols, true))
             : field->isGloballyCoherent;
@@ -3721,7 +3738,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(result->name));
         if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && !result->templateArgs.empty()
             && !GpuPartitionAnalyzer::GpuHelperReturnsMutable(method, ownerClass, m_symbols))
-            m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::In, result->templateArgs[0].type);
+            m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::Const, result->templateArgs[0].type);
         else
             m_typeEmitter.emitType(out, *method.returnType);
     }
@@ -3996,7 +4013,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                         out.append("inout ");
                     else if(p.mode == ParamPassingMode::Out)
                         out.append("out ");
-                    else if(p.mode == ParamPassingMode::In)
+                    else if(p.mode == ParamPassingMode::Const)
                         out.append("in ");
                     if(p.type)
                         m_typeEmitter.emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent);
@@ -4534,7 +4551,7 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
                 out.append("inout ");
             else if(p.mode == ParamPassingMode::Out)
                 out.append("out ");
-            else if(p.mode == ParamPassingMode::In)
+            else if(p.mode == ParamPassingMode::Const)
                 out.append("in ");
             if(p.type)
                 m_typeEmitter.emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent, namespacePath, true);
@@ -4758,7 +4775,7 @@ void SlangDeclEmitter::buildCallableRegistry(
         for(const ParamDecl& p : params){
             ParamDecl np = p;
             if(np.mode == ParamPassingMode::None)
-                np.mode = ParamPassingMode::In;
+                np.mode = ParamPassingMode::Const;
             np.name = {};
             np.shaderSemantic = {};
             normParams.push_back(np);
@@ -4853,7 +4870,7 @@ void SlangDeclEmitter::buildCallableRegistry(
             sigParams.reserve(unw->funcParams.size());
             for(const FuncParamType& fp : unw->funcParams){
                 ParamDecl sp;
-                sp.mode = (fp.mode == ParamPassingMode::None) ? ParamPassingMode::In : fp.mode;
+                sp.mode = (fp.mode == ParamPassingMode::None) ? ParamPassingMode::Const : fp.mode;
                 sp.type = fp.type;
                 sigParams.push_back(sp);
             }
@@ -5375,7 +5392,7 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
             const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(eff.name));
             if(cap.capturedSourceIsConst && BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk)){
                 const TypeRef* elemType = !eff.templateArgs.empty() ? eff.templateArgs[0].type : nullptr;
-                m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::In, elemType);
+                m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::Const, elemType);
             }
             else{
                 m_typeEmitter.emitType(out, *cap.capturedType);

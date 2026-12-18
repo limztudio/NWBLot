@@ -15,14 +15,14 @@
 
 
 class OpaqueSharedComputeEmulationChainInputs{
-    public in DeferredFrameTargets targets;
-    public in DeferredGraphResourceImportResult resources;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in RegularSharedComputeEmulationGraphPlan plan;
+    public const DeferredFrameTargets targets;
+    public const DeferredGraphResourceImportResult resources;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const RegularSharedComputeEmulationGraphPlan plan;
     public Span<GpuTaskResourceUse> objectGeometryReads;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
+    public const GraphicsPrefixTimingTicket timingTicket;
+    public const b8 meshViewSetupReady;
+    public const b8 sceneShadingSetupReady;
     public mut Optional<GpuTimingMeasure> sharedComputeEmulationTiming;
     public GpuTaskResourceSetUse materialGeometrySetUse;
     public GpuTaskResourceSetUse materialSampledTextureSetUse;
@@ -35,13 +35,13 @@ class OpaqueSharedComputeEmulationChainInputs{
     public b8 materialDrawBuffersUploaded = false;
 
     public OpaqueSharedComputeEmulationChainInputs(
-        in DeferredFrameTargets targets,
-        in DeferredGraphResourceImportResult resources,
-        in MeshFrameBindingSnapshot frameBindings,
-        in RegularSharedComputeEmulationGraphPlan plan,
-        in GraphicsPrefixTimingTicket timingTicket,
-        in b8 meshViewSetupReady,
-        in b8 sceneShadingSetupReady,
+        const DeferredFrameTargets targets,
+        const DeferredGraphResourceImportResult resources,
+        const MeshFrameBindingSnapshot frameBindings,
+        const RegularSharedComputeEmulationGraphPlan plan,
+        const GraphicsPrefixTimingTicket timingTicket,
+        const b8 meshViewSetupReady,
+        const b8 sceneShadingSetupReady,
         mut Optional<GpuTimingMeasure> sharedComputeEmulationTiming
     ){
         this.targets = targets;
@@ -65,21 +65,21 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
 
     private Expected<GpuTaskId> declarePhase(
         mut OpaqueSharedComputeEmulationChainInputs inputs,
-        in Name identity,
-        in StringView markerLabel,
-        in borrow GpuTaskId dependency,
-        in SharedComputeEmulationPhase phase,
-        in usize drawIndex,
-        in b8 finishTiming,
-        in Span<GpuTaskResourceUse> resourceUses,
-        in Span<GpuTaskResourceSetUse> resourceSetUses
+        const Name identity,
+        const StringView markerLabel,
+        const borrow GpuTaskId dependency,
+        const SharedComputeEmulationPhase phase,
+        const usize drawIndex,
+        const b8 finishTiming,
+        const Span<GpuTaskResourceUse> resourceUses,
+        const Span<GpuTaskResourceSetUse> resourceSetUses
     ){
         GpuTaskDesc desc;
         MakeSharedComputeEmulationPhaseTaskDesc(identity, markerLabel, dependency, resourceUses, resourceSetUses, desc);
         mut RendererMaterialSystem materialSystemRef = this.m_materialSystem;
-        in DeferredFrameTargets targetsRef = inputs.targets;
-        in b8 meshReadyRef = inputs.meshViewSetupReady;
-        in b8 shadingReadyRef = inputs.sceneShadingSetupReady;
+        const borrow DeferredFrameTargets targetsRef = inputs.targets;
+        const borrow b8 meshReadyRef = inputs.meshViewSetupReady;
+        const borrow b8 shadingReadyRef = inputs.sceneShadingSetupReady;
         mut Optional<GpuTimingMeasure> timingRef = inputs.sharedComputeEmulationTiming;
         const MeshFrameBindingSnapshot bindings = inputs.frameBindings;
         const RegularSharedComputeEmulationGraphPlan plan = inputs.plan;
@@ -93,7 +93,7 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
                 DiscardGpuTimingMeasure(timingRef);
             });
             return computePass.submitBatch(
-                lambda[mut materialSystemRef, in targetsRef, in meshReadyRef, in shadingReadyRef, mut timingRef, in bindings, in plan, in drawIndex, in instanceCount, in materialTypedByteCount, in materialDrawBuffersUploaded, in finishTiming, in phase](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                lambda[mut materialSystemRef, const targetsRef, const meshReadyRef, const shadingReadyRef, mut timingRef, const bindings, const plan, const drawIndex, const instanceCount, const materialTypedByteCount, const materialDrawBuffersUploaded, const finishTiming, const phase](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
                     return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
                 });
         }
@@ -103,7 +103,7 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
             DiscardGpuTimingMeasure(timingRef);
         });
         return graphicsPass.submitBatch(
-            lambda[mut materialSystemRef, in targetsRef, in meshReadyRef, in shadingReadyRef, mut timingRef, in bindings, in plan, in drawIndex, in instanceCount, in materialTypedByteCount, in materialDrawBuffersUploaded, in finishTiming, in phase](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            lambda[mut materialSystemRef, const targetsRef, const meshReadyRef, const shadingReadyRef, mut timingRef, const bindings, const plan, const drawIndex, const instanceCount, const materialTypedByteCount, const materialDrawBuffersUploaded, const finishTiming, const phase](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
                 return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
             });
     }
@@ -118,7 +118,7 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
 
         Vector<GpuTaskResourceUse> rasterResourceUses;
         rasterResourceUses.reserve(inputs.objectGeometryReads.size() + s_OpaqueSharedRasterResourceUseCapacity);
-        for(in GpuTaskResourceUse use : inputs.objectGeometryReads)
+        for(const GpuTaskResourceUse use : inputs.objectGeometryReads)
             rasterResourceUses.push_back(use);
         rasterResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
         rasterResourceUses.push_back(ReadBufferUse(inputs.resources.materialInstances, inputs.materialInstanceRange));
@@ -168,15 +168,15 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSharedComputeEmulationRasterPhase(in usize phaseIndex, in usize phasesPerDraw){
+b8 IsSharedComputeEmulationRasterPhase(const usize phaseIndex, const usize phasesPerDraw){
     return phaseIndex % phasesPerDraw != 0u;
 }
 
-usize ResolveSharedComputeEmulationDrawIndex(in usize phaseIndex, in usize phasesPerDraw){
+usize ResolveSharedComputeEmulationDrawIndex(const usize phaseIndex, const usize phasesPerDraw){
     return phaseIndex / phasesPerDraw;
 }
 
-b8 IsFinalSharedComputeEmulationPhase(in usize phaseIndex, in usize phaseCount){
+b8 IsFinalSharedComputeEmulationPhase(const usize phaseIndex, const usize phaseCount){
     return phaseIndex + 1u == phaseCount;
 }
 

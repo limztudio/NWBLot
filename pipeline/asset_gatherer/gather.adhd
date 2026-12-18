@@ -29,15 +29,15 @@ class AssetGatherOptions{
 
 const StringView s_GatherShaderCompositionManifestFilename = "shader_composition.manifest";
 
-void LogConflictingBuiltAssetIdentity(in Name virtualPath){
+void LogConflictingBuiltAssetIdentity(const Name virtualPath){
     error("AssetGatherer: conflicting built asset identity '{}'", virtualPath.resolvedText());
 }
 
-void LogGatherOutputResolveFailure(in StringView outputDirectory){
+void LogGatherOutputResolveFailure(const StringView outputDirectory){
     error("AssetGatherer: failed to resolve output '{}'", outputDirectory);
 }
 
-void LogAssetsGathered(in u64 fileCount, in StringView outputDirectory){
+void LogAssetsGathered(const u64 fileCount, const StringView outputDirectory){
     [essential] info("AssetGatherer: gathered {} assets into '{}'", fileCount, outputDirectory);
 }
 
@@ -45,10 +45,10 @@ void LogAssetsGathered(in u64 fileCount, in StringView outputDirectory){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Vector<String>> CollectGatherInputFiles(in AssetGatherOptions options){
+Expected<Vector<String>> CollectGatherInputFiles(const AssetGatherOptions options){
     Vector<String> files;
     files.reserve(options.inputs.size());
-    for(in String input : options.inputs){
+    for(const String input : options.inputs){
         const auto absolute = AbsolutePath(Path(StringView(input)));
         if(!absolute.has_value()){
             LogGatherInputResolveFailure(input);
@@ -80,7 +80,7 @@ Expected<Vector<String>> CollectGatherInputFiles(in AssetGatherOptions options){
             LogGatherInputScanFailure(input);
             return MakeUnexpected(Failure());
         }
-        for(in DirectoryEntry entry : entries.value()){
+        for(const DirectoryEntry entry : entries.value()){
             const auto regular = entry.isRegularFile();
             if(!regular.has_value()){
                 LogGatherInputEntryInspectFailure(PathToString(entry.path()));
@@ -94,7 +94,7 @@ Expected<Vector<String>> CollectGatherInputFiles(in AssetGatherOptions options){
     return files;
 }
 
-b8 PropagateShaderCompositionManifest(in StringView manifestPath, in Path outputDirectory){
+b8 PropagateShaderCompositionManifest(const StringView manifestPath, const Path outputDirectory){
     if(manifestPath.empty())
         return true;
     const auto absolute = AbsolutePath(Path(manifestPath));
@@ -128,7 +128,7 @@ b8 PropagateShaderCompositionManifest(in StringView manifestPath, in Path output
     return true;
 }
 
-b8 GatherAssets(in AssetGatherOptions options){
+b8 GatherAssets(const AssetGatherOptions options){
     if(!ValidateAssetGathererOutputDirectory(!options.outputDirectory.empty()))
         return false;
     AssetCookWorkspace workspace(s_AssetGathererArena);
@@ -143,7 +143,7 @@ b8 GatherAssets(in AssetGatherOptions options){
         return false;
     HashMap<Name, usize> indices;
     indices.reserve(files.value().size());
-    for(in String file : files.value()){
+    for(const String file : files.value()){
         const auto builtCount = volume.readBuiltAsset(Path(StringView(file)));
         if(!builtCount.has_value())
             return false;

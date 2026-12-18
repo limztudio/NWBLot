@@ -11,7 +11,7 @@
 
 
 [cpp_header("<tests/unit/task/gpu/fixture_callback_access.h>"), cpp_name("::NWB::Tests::TaskGraphTestUtils::CallbackUsesObserver")]
-extern b8 HookUsesObserver(in QueueSubmissionPreSubmitHook hook, in borrow auto observer);
+extern b8 HookUsesObserver(const QueueSubmissionPreSubmitHook hook, const borrow auto observer);
 
 type GpuSubmissionTimingBindingVector = HeapStorageVector<GpuTaskGraphTaskTimingTicket>;
 type GpuSubmissionHookBindingVector = HeapStorageVector<GpuTaskGraphTaskSubmissionHook>;
@@ -24,7 +24,7 @@ const usize s_GpuSubmissionNoUse = usize.max;
 
 class GpuSubmissionHookObserver{
     public u32 invocations = 0u;
-    public Expected<QueueSubmissionNativeSignal> prepare(in u64 identity, in GpuPhysicalQueueId queue){
+    public Expected<QueueSubmissionNativeSignal> prepare(const u64 identity, const GpuPhysicalQueueId queue){
         ++this.invocations;
         return MakeUnexpected(Failure());
     }
@@ -49,7 +49,7 @@ class GpuSubmissionBindingFixture{
         this.tickets = HeapStorageVector<GlobalUniquePtr<GpuTimingSubmissionTicket>>(this.testArena.arena);
         this.tasks = HeapStorageVector<GpuTaskId>(this.testArena.arena);
     }
-    public b8 prepare(in usize taskCount, in usize mergeGroupSize){
+    public b8 prepare(const usize taskCount, const usize mergeGroupSize){
         this.tasks.reserve(taskCount);
         this.tickets.reserve(taskCount);
         for(usize index = 0u; index < taskCount; ++index){
@@ -71,34 +71,34 @@ class GpuSubmissionBindingFixture{
         }
         return this.compileState.compile(this.graph);
     }
-    public GpuTaskGraphTaskTimingTicket makeTimingBinding(in usize taskIndex, in usize ticketIndex)const{
+    public GpuTaskGraphTaskTimingTicket makeTimingBinding(const usize taskIndex, const usize ticketIndex)const{
         GpuTaskGraphTaskTimingTicket binding;
         binding.bind(this.tasks[taskIndex], this.tickets[ticketIndex].deref());
         return binding;
     }
-    public GpuTaskGraphTaskTimingTicket makeNullTimingBinding(in usize taskIndex)const{
+    public GpuTaskGraphTaskTimingTicket makeNullTimingBinding(const usize taskIndex)const{
         GpuTaskGraphTaskTimingTicket binding;
         binding.task = this.tasks[taskIndex];
         return binding;
     }
-    public GpuTaskGraphTaskSubmissionHook makeHookBinding(in usize taskIndex, in u64 identity){
+    public GpuTaskGraphTaskSubmissionHook makeHookBinding(const usize taskIndex, const u64 identity){
         GpuTaskGraphTaskSubmissionHook binding;
         binding.task = this.tasks[taskIndex];
         binding.hook = BindQueuePreSubmitHook(identity, this.observer);
         return binding;
     }
-    public GpuTaskGraphTaskSubmissionHook makeNullInvokeHookBinding(in usize taskIndex, in u64 identity){
+    public GpuTaskGraphTaskSubmissionHook makeNullInvokeHookBinding(const usize taskIndex, const u64 identity){
         GpuTaskGraphTaskSubmissionHook binding = this.makeHookBinding(taskIndex, identity);
         ClearCallbackInvocation(binding.hook);
         return binding;
     }
-    public b8 packetTicketMatches(in GpuSubmissionPacketTickets tickets, in usize packetIndex, in usize fixtureIndex)const{
+    public b8 packetTicketMatches(const GpuSubmissionPacketTickets tickets, const usize packetIndex, const usize fixtureIndex)const{
         return ObjectAddressKey(SubmissionPacketTicketAt(tickets, packetIndex)) == ObjectAddressKey(this.tickets[fixtureIndex].deref());
     }
-    public b8 hookMatchesContext(in QueueSubmissionPreSubmitHook candidate)const{
+    public b8 hookMatchesContext(const QueueSubmissionPreSubmitHook candidate)const{
         return HookUsesObserver(candidate, this.observer);
     }
-    public b8 validateTicketAt(in GpuSubmissionBindings resolved, in GpuSubmissionPacketId packet, in usize index)const{
+    public b8 validateTicketAt(const GpuSubmissionBindings resolved, const GpuSubmissionPacketId packet, const usize index)const{
         mut GpuTimingSubmissionTicket ticket = this.tickets[index].deref();
         return resolved.validateTicket(packet, Optional<mut GpuTimingSubmissionTicket>(ticket));
     }
@@ -108,7 +108,7 @@ class GpuSubmissionUseIndexScope{
     public ScratchStorage scratchArena;
     public GpuSubmissionUseIndex index;
     public ScratchStorageVector<GpuTaskResourceRange> ranges;
-    public GpuSubmissionUseIndexScope(in usize resourceCount, in u64 generation, in usize useCapacity){
+    public GpuSubmissionUseIndexScope(const usize resourceCount, const u64 generation, const usize useCapacity){
         this.scratchArena = ScratchStorage(s_TaskGpuScratch);
         this.index = GpuSubmissionUseIndex(resourceCount, generation, useCapacity, this.scratchArena);
         this.ranges = ScratchStorageVector<GpuTaskResourceRange>(this.scratchArena);
@@ -119,36 +119,36 @@ class GpuSubmissionUseIndexScope{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuUploadBlobId> CopyGpuSubmissionUploadU64Pair(mut GpuTaskGraph graph, in u64 first, in u64 second){
+Expected<GpuUploadBlobId> CopyGpuSubmissionUploadU64Pair(mut GpuTaskGraph graph, const u64 first, const u64 second){
     const Array<u64, 2> words(first, second);
     return graph.copyUploadElements<u64>(Span<u64>(words));
 }
 
-b8 CopyGpuSubmissionNullUpload(mut GpuTaskGraph graph, in usize byteCount, in usize alignment){
+b8 CopyGpuSubmissionNullUpload(mut GpuTaskGraph graph, const usize byteCount, const usize alignment){
     BinaryByteView bytes;
     bytes.byteCount = byteCount;
     return graph.copyAlignedUploadBytes(bytes, alignment).has_value();
 }
 
-b8 MatchesGpuSubmissionUploadU64Pair(in GpuTaskGraphDeclarationReadView declarations, in GpuUploadBlobId uploadId, in u64 first, in u64 second){
+b8 MatchesGpuSubmissionUploadU64Pair(const GpuTaskGraphDeclarationReadView declarations, const GpuUploadBlobId uploadId, const u64 first, const u64 second){
     const auto storedBytes = declarations.uploadBlobData(uploadId);
     const Array<u64, 2> words(first, second);
     return storedBytes.has_value() && BytesMatch(storedBytes.value().span(), PodArrayBytes<u64>(Span<u64>(words)));
 }
 
-Optional<QueueSubmissionPreSubmitHook> CollectSubmissionPacketHook(in GpuSubmissionBindings bindings, in GpuSubmissionPacketId packet, mut GpuSubmissionPacketTickets tickets){
-    const Optional<in QueueSubmissionPreSubmitHook> hook = BorrowSubmissionPacketHook(bindings, packet, tickets);
+Optional<QueueSubmissionPreSubmitHook> CollectSubmissionPacketHook(const GpuSubmissionBindings bindings, const GpuSubmissionPacketId packet, mut GpuSubmissionPacketTickets tickets){
+    const Optional<const QueueSubmissionPreSubmitHook> hook = BorrowSubmissionPacketHook(bindings, packet, tickets);
     if(!hook.has_value())
         return Optional<QueueSubmissionPreSubmitHook>();
-    in QueueSubmissionPreSubmitHook value = hook.value();
+    const QueueSubmissionPreSubmitHook value = hook.value();
     return value;
 }
 
-b8 TokensBytewiseEqual(in Span<QueueSubmissionToken> lhs, in Span<QueueSubmissionToken> rhs){
+b8 TokensBytewiseEqual(const Span<QueueSubmissionToken> lhs, const Span<QueueSubmissionToken> rhs){
     return BytesMatch(PodArrayBytes<QueueSubmissionToken>(lhs), PodArrayBytes<QueueSubmissionToken>(rhs));
 }
 
-GpuTaskGraphTaskView MakeGpuSubmissionTaskView(in Span<GpuTaskResourceUse> uses, in u64 generation, in u32 taskIndex){
+GpuTaskGraphTaskView MakeGpuSubmissionTaskView(const Span<GpuTaskResourceUse> uses, const u64 generation, const u32 taskIndex){
     GpuTaskGraphTaskView view;
     view.id.generation = generation;
     view.id.index = taskIndex;
@@ -156,7 +156,7 @@ GpuTaskGraphTaskView MakeGpuSubmissionTaskView(in Span<GpuTaskResourceUse> uses,
     return view;
 }
 
-void SetGpuSubmissionTaskViewUses(mut GpuTaskGraphTaskView view, in Span<GpuTaskResourceUse> uses){
+void SetGpuSubmissionTaskViewUses(mut GpuTaskGraphTaskView view, const Span<GpuTaskResourceUse> uses){
     const usize count = view.resourceUseCount;
     view.setResourceUses(uses);
     view.resourceUseCount = count;
@@ -167,8 +167,8 @@ void ClearGpuSubmissionTaskViewUses(mut GpuTaskGraphTaskView view){
 }
 
 void GpuSubmissionRecompileAfterMutation(
-    in GpuTaskGraph graph,
-    in GpuPhysicalQueueTopology topology,
+    const GpuTaskGraph graph,
+    const GpuPhysicalQueueTopology topology,
     mut TestScratchArena operationScratch,
     mut GpuTaskGraphAnalysis analysis,
     mut GpuTaskGraphQueueAssignments assignments,
@@ -724,7 +724,7 @@ void VerifyGpuSubmission_PackedSchedulingReachabilityPreservesStrictClosureAcros
     taskCounts[5u] = 128u;
     taskCounts[6u] = 129u;
 
-    for(in usize taskCount : taskCounts){
+    for(const usize taskCount : taskCounts){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         Array<GpuTaskId, 129> tasks = Array<GpuTaskId, 129>();
@@ -1246,7 +1246,7 @@ void VerifyGpuSubmission_MixedDeclarationsAndUploadBytesSurviveStorageGrowth(){
     EXPECT_EQ(declarations.pipelineCount(), 0u);
     EXPECT_EQ(declarations.externalCompletionCount(), 0u);
     EXPECT_EQ(declarations.uploadBlobCount(), 0u);
-    for(in GpuUploadBlobId upload : uploads)
+    for(const GpuUploadBlobId upload : uploads)
         EXPECT_FALSE(declarations.validUploadBlob(upload));
 }
 
@@ -1396,7 +1396,7 @@ void VerifyGpuSubmission_RejectsStaleMissingAndOutOfRangeAnchorsAndMalformedBind
     EXPECT_EQ(fixture.observer.invocations, 0u);
 }
 
-void GpuSubmissionExpectWaitStatistics(in GpuPhysicalQueueId queue, in Span<QueueSubmissionToken> tokens){
+void GpuSubmissionExpectWaitStatistics(const GpuPhysicalQueueId queue, const Span<QueueSubmissionToken> tokens){
     TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
     const PacketWaitStatistics actual = CountPacketWaitStatistics(queue, tokens, scratch.scratchArena);
     EXPECT_LE(scratch.scratchArena.memoryStats().usedBytes, scratch.scratchArena.memoryStats().reservedBytes);
@@ -1480,10 +1480,10 @@ void VerifyGpuSubmission_CountsDistinctPhysicalQueueGenerationsWithoutChangingWa
 }
 
 GpuTaskResourceUse GpuSubmissionBufferUseState(
-    in GpuGraphResourceId resource,
-    in u64 offset,
-    in u64 size,
-    in ResourceStatesMask state
+    const GpuGraphResourceId resource,
+    const u64 offset,
+    const u64 size,
+    const ResourceStatesMask state
 ){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
@@ -1493,16 +1493,16 @@ GpuTaskResourceUse GpuSubmissionBufferUseState(
     return use;
 }
 
-GpuTaskResourceUse GpuSubmissionBufferUse(in GpuGraphResourceId resource, in u64 offset, in u64 size){
+GpuTaskResourceUse GpuSubmissionBufferUse(const GpuGraphResourceId resource, const u64 offset, const u64 size){
     return GpuSubmissionBufferUseState(resource, offset, size, ResourceStates::CopyDest);
 }
 
 b8 GpuSubmissionCollectFirstUseRanges(
-    in GpuTaskGraphDeclarationReadView declarations,
-    in GpuTaskGraphTaskView task,
-    in usize useIndex,
-    in GpuTaskGraphResourceView resource,
-    in GpuTaskResourceRange range,
+    const GpuTaskGraphDeclarationReadView declarations,
+    const GpuTaskGraphTaskView task,
+    const usize useIndex,
+    const GpuTaskGraphResourceView resource,
+    const GpuTaskResourceRange range,
     mut GpuSubmissionUseIndexScope scope
 ){
     return CollectResourceFirstUseRangesWithinTask(
@@ -1517,7 +1517,7 @@ b8 GpuSubmissionCollectFirstUseRanges(
     );
 }
 
-void GpuSubmissionExpectBufferRanges(in ScratchStorageVector<GpuTaskResourceRange> ranges, in Span<BufferRange> expected){
+void GpuSubmissionExpectBufferRanges(const ScratchStorageVector<GpuTaskResourceRange> ranges, const Span<BufferRange> expected){
     ASSERT_EQ(ranges.size(), expected.size());
     for(usize index = 0u; index < expected.size(); ++index){
         const ScopedTestTrace trace = ScopedTestTrace(index);
@@ -1578,7 +1578,7 @@ void VerifyGpuSubmission_InvalidGenerationIdentityAndCapacityNeverPublishAUsable
     invalidIds[0u] = GpuGraphResourceId();
     invalidIds[1u] = MakeGpuResourceId(2u, 0u);
     invalidIds[2u] = MakeGpuResourceId(1u, 2u);
-    for(in GpuGraphResourceId invalidId : invalidIds){
+    for(const GpuGraphResourceId invalidId : invalidIds){
         uses[0u].resource = invalidId;
         EXPECT_FALSE(scope.index.build(task));
         EXPECT_FALSE(scope.index.validFor(task));

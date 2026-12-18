@@ -13,7 +13,7 @@ class MaterialPolicyRejectionCase{
     public StringView m_metaText;
     public StringView m_diagnostic;
 
-    public MaterialPolicyRejectionCase(in StringView metaText, in StringView diagnostic){
+    public MaterialPolicyRejectionCase(const StringView metaText, const StringView diagnostic){
         this.m_metaText = metaText;
         this.m_diagnostic = diagnostic;
     }
@@ -23,7 +23,7 @@ class MeshIndexDiagnosticCase{
     public StringView m_indices;
     public StringView m_diagnostic;
 
-    public MeshIndexDiagnosticCase(in StringView indices, in StringView diagnostic){
+    public MeshIndexDiagnosticCase(const StringView indices, const StringView diagnostic){
         this.m_indices = indices;
         this.m_diagnostic = diagnostic;
     }
@@ -34,14 +34,14 @@ class ObjectGeometryCase{
     public StringView m_fields;
     public b8 m_accepted;
 
-    public ObjectGeometryCase(in StringView shaderType, in StringView fields, in b8 accepted){
+    public ObjectGeometryCase(const StringView shaderType, const StringView fields, const b8 accepted){
         this.m_shaderType = shaderType;
         this.m_fields = fields;
         this.m_accepted = accepted;
     }
 }
 
-b8 CookAndLoadSmokeMeshInto(in StringView assetFilename, in Name assetName, in CookCase cookCase, mut TestArena testArena, mut MeshAsset outMesh){
+b8 CookAndLoadSmokeMeshInto(const StringView assetFilename, const Name assetName, const CookCase cookCase, mut TestArena testArena, mut MeshAsset outMesh){
     const b8 cooked = CookSmokeAssetMeta("meshes", assetFilename, cookCase, testArena);
     EXPECT_TRUE(cooked);
     if(!cooked)
@@ -53,7 +53,7 @@ b8 CookAndLoadSmokeMeshInto(in StringView assetFilename, in Name assetName, in C
     return true;
 }
 
-TestAString BuildMeshIndexMeta(in StringView indexList){
+TestAString BuildMeshIndexMeta(const StringView indexList){
     const usize indexFieldOffset = s_MinimalMeshMeta.find("asset.indices");
     TestAString meta = TestAString();
     meta.append(s_MinimalMeshMeta.substr(0u, indexFieldOffset));
@@ -63,7 +63,7 @@ TestAString BuildMeshIndexMeta(in StringView indexList){
     return meta;
 }
 
-void ExpectMeshCookFailure(in StringView metaText, in StringView caseName, mut TestArena testArena){
+void ExpectMeshCookFailure(const StringView metaText, const StringView caseName, mut TestArena testArena){
     const Expected<CookCase> cookCase = PrepareCookCase(testArena, caseName);
     ASSERT_TRUE(cookCase.has_value());
     const CookCase prepared = cookCase.value();
@@ -71,7 +71,7 @@ void ExpectMeshCookFailure(in StringView metaText, in StringView caseName, mut T
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
-void ExpectMaterialInterfaceLoadFailure(in StringView interfaceText, in StringView caseName, in StringView expectedError, mut TestArena testArena, mut GraphicsScratchArena scratch){
+void ExpectMaterialInterfaceLoadFailure(const StringView interfaceText, const StringView caseName, const StringView expectedError, mut TestArena testArena, mut GraphicsScratchArena scratch){
     const ScopedTestTrace trace(caseName);
     const Expected<GraphicsTestPath> invalidRootResult = PrepareCaseRoot(testArena, caseName);
     ASSERT_TRUE(invalidRootResult.has_value());
@@ -528,7 +528,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 
-    for(in MaterialPolicyRejectionCase policyCase : cases){
+    for(const MaterialPolicyRejectionCase policyCase : cases){
         EXPECT_FALSE(CanParseMaterialMeta(policyCase.m_metaText, testArena, scratch));
         EXPECT_TRUE(SawCapturedError(logger, policyCase.m_diagnostic));
     }
@@ -799,7 +799,7 @@ void VerifyAssetsGraphics_MeshAcceptanceTwoSidedPlane(){
     if(CookAndLoadSmokeMeshInto("two_sided_plane.nwb", s_AssetCaseProjectMeshesTwoSidedPlane, prepared, testArena, loadedMesh)){
         usize positionRefCount = 0u;
         usize attributeRefCount = 0u;
-        for(in MeshletDesc meshlet : loadedMesh.meshlets()){
+        for(const MeshletDesc meshlet : loadedMesh.meshlets()){
             positionRefCount += cast<usize>(MeshletPositionCount(meshlet));
             attributeRefCount += cast<usize>(MeshletAttributeCount(meshlet));
         }
@@ -884,7 +884,7 @@ void VerifyAssetsGraphics_MeshCookerPreservesFlatAndNestedIndexCornerOrder(){
     expectedPositions.push_back(f32x3u(-0.5f, -0.5f, 0.0f));
     expectedPositions.push_back(f32x3u(0.5f, -0.5f, 0.0f));
 
-    for(in StringView indexList : indexLists){
+    for(const StringView indexList : indexLists){
         const ScopedTestTrace trace(indexList);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
@@ -936,7 +936,7 @@ void VerifyAssetsGraphics_MeshCookerReportsFirstInvalidNestedIndex(){
     cases.push_back(MeshIndexDiagnosticCase("[[], [2, [-1, \"later\"]], 4294967296]", "'indices[1][1][0]' contains a non-integer or negative value"));
     cases.push_back(MeshIndexDiagnosticCase("[[], [2, [4294967296, \"later\"]], -1]", "'indices[1][1][0]' contains a value that exceeds u32"));
 
-    for(in MeshIndexDiagnosticCase testCase : cases){
+    for(const MeshIndexDiagnosticCase testCase : cases){
         const ScopedTestTrace trace(testCase.m_indices);
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
@@ -1000,7 +1000,7 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
     retiredNwbTypes.push_back("pixel_shader asset;\n");
     retiredNwbTypes.push_back("compute_shader asset;\n");
     retiredNwbTypes.push_back("vertex_shader asset;\n");
-    for(in StringView retiredType : retiredNwbTypes){
+    for(const StringView retiredType : retiredNwbTypes){
         const ScopedTestTrace traceType(retiredType);
         const GraphicsTestPath nwbPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "retired.nwb");
         ASSERT_TRUE(WriteGraphicsFixtureText(nwbPath, retiredType));
@@ -1017,7 +1017,7 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
     cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[mesh_object_vertex(\"object_vs.adhd\")]\nclass TestBadVert{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
     cases.push_back(ObjectGeometryCase("mesh_object_cull", "[mesh_object_cull(\"object_cull_cs.adhd\")]\nclass TestBadCull{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
 
-    for(in ObjectGeometryCase testCase : cases){
+    for(const ObjectGeometryCase testCase : cases){
         const ScopedTestTrace traceType(testCase.m_shaderType);
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, testCase.m_fields));
         const u32 priorErrors = logger.errorCount();

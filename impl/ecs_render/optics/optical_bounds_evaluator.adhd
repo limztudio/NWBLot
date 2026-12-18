@@ -17,7 +17,7 @@ class OpticalWorldBounds{
 static_assert(align_of<Expected<OpticalWorldBounds>>() >= align_of<OpticalWorldBounds>());
 
 class OpticalBoundsEvaluator{
-    private u32 endpoint(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, in i32 exponent, in b8 upper)const{
+    private u32 endpoint(const VectorSingle row, const VectorSingle localMin, const VectorSingle localMax, const i32 exponent, const b8 upper)const{
         Array<u32, 4> coefficients = Array<u32, 4>();
         Array<u32, 4> coordinates = Array<u32, 4>();
         Array<u32, 4> coefficientMantissas = Array<u32, 4>();
@@ -59,7 +59,7 @@ class OpticalBoundsEvaluator{
         return NwbOpticalBoundsFixedBits(total, exponent);
     }
 
-    public Expected<OpticalWorldBounds> computeWorldBounds(in MatrixSingle objectToWorld, in VectorSingle localMin, in VectorSingle localMax)const{
+    public Expected<OpticalWorldBounds> computeWorldBounds(const MatrixSingle objectToWorld, const VectorSingle localMin, const VectorSingle localMax)const{
         Array<u32, 3> magnitude = Array<u32, 3>();
         for(u32 lane = 0u; lane < 3u; ++lane){
             u32 low = bit_cast<u32>(localMin[lane]);

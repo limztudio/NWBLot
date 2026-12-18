@@ -191,37 +191,37 @@ extern class TextureUploadAspectLayout{
 
 
 [cpp_name("::NWB::Core::ComputeTextureUploadByteSize")]
-extern Expected<usize> ComputeTextureUploadByteSize(in auto a0, in isize a1, in isize a2, in isize a3, in isize a4, in auto a5);
+extern Expected<usize> ComputeTextureUploadByteSize(const auto a0, const isize a1, const isize a2, const isize a3, const isize a4, const auto a5);
 
 [cpp_name("::NWB::Core::GetFormatBlockHeight")]
-extern u32 GetFormatBlockHeight(in auto a0);
+extern u32 GetFormatBlockHeight(const auto a0);
 
 [cpp_name("::NWB::Core::GetFormatBlockWidth")]
-extern u32 GetFormatBlockWidth(in auto a0);
+extern u32 GetFormatBlockWidth(const auto a0);
 
 [cpp_name("::NWB::Core::GetFormatInfo")]
-extern FormatInfo GetFormatInfo(in auto a0);
+extern FormatInfo GetFormatInfo(const auto a0);
 
 [cpp_name("::NWB::Core::GetTextureUploadAspectLayout")]
-extern Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(in auto a0, in auto a1);
+extern Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(const auto a0, const auto a1);
 
 [cpp_name("::NWB::Core::Format::IsASTCCompressedFormat")]
-extern b8 IsASTCCompressedFormat(in auto a0);
+extern b8 IsASTCCompressedFormat(const auto a0);
 
 [cpp_name("::NWB::Core::Format::IsASTCHdrFormat")]
-extern b8 IsASTCHdrFormat(in auto a0);
+extern b8 IsASTCHdrFormat(const auto a0);
 
 [cpp_name("::NWB::Core::Format::IsBCCompressedFormat")]
-extern b8 IsBCCompressedFormat(in auto a0);
+extern b8 IsBCCompressedFormat(const auto a0);
 
 [cpp_name("::NWB::Core::Format::IsBlockCompressedFormat")]
-extern b8 IsBlockCompressedFormat(in auto a0);
+extern b8 IsBlockCompressedFormat(const auto a0);
 
 [cpp_name("::NWB::Core::Format::IsHdrCompressedFormat")]
-extern b8 IsHdrCompressedFormat(in auto a0);
+extern b8 IsHdrCompressedFormat(const auto a0);
 
 [cpp_name("::NWB::Core::ResolveTextureUploadAspect")]
-extern Expected<TextureUploadAspect> ResolveTextureUploadAspect(in auto a0, in auto a1);
+extern Expected<TextureUploadAspect> ResolveTextureUploadAspect(const auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

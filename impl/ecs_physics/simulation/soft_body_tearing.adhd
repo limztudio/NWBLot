@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SoftBody::recordTornEdge(in u32 a, in u32 b, in f32 restLen){
+void SoftBody::recordTornEdge(const u32 a, const u32 b, const f32 restLen){
     const u64 ek = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
     if(this.m_tornEdgeSetScratch.find(ek) != this.m_tornEdgeSetScratch.end())
         return;
@@ -33,7 +33,7 @@ void SoftBody::recordTornEdge(in u32 a, in u32 b, in f32 restLen){
     }
 }
 
-void SoftBody::remapCageBindingsAfterTear(in usize prevVolCount){
+void SoftBody::remapCageBindingsAfterTear(const usize prevVolCount){
     const Span<SoftBodyParticle> ptSpan = this.particles;
     const Span<SoftBodyVolumeConstraint> volSpan = this.volumeConstraints;
     b8 bvhBuilt = false;
@@ -71,7 +71,7 @@ void SoftBody::remapCageBindingsAfterTear(in usize prevVolCount){
     }
 }
 
-void SoftBody::tearOverstretchedConstraints(in b8 restMatricesReady){
+void SoftBody::tearOverstretchedConstraints(const b8 restMatricesReady){
     if(this.tearStrainThreshold <= 1.0f)
         return;
     if(this.distanceConstraints.empty() && this.volumeConstraints.empty())
@@ -84,7 +84,7 @@ void SoftBody::tearOverstretchedConstraints(in b8 restMatricesReady){
 
     usize writeDist = 0u;
     for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
+        const SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
         b8 torn = false;
         if(dc.p0 < pCount && dc.p1 < pCount && dc.restLength > 1.0e-5f){
             const f32 maxLen = dc.restLength * this.tearStrainThreshold;
@@ -166,11 +166,11 @@ void SoftBody::tearOverstretchedConstraints(in b8 restMatricesReady){
 }
 
 u32 SoftBody::cutByPlane(
-    in VectorSingle planeOrigin,
-    in VectorSingle planeNormal,
-    in VectorSingle bladeStart,
-    in VectorSingle bladeEnd,
-    in f32 bladeRadius
+    const VectorSingle planeOrigin,
+    const VectorSingle planeNormal,
+    const VectorSingle bladeStart,
+    const VectorSingle bladeEnd,
+    const f32 bladeRadius
 ){
     const usize pCount = this.particles.size();
     if(pCount < 2u || (this.distanceConstraints.empty() && this.volumeConstraints.empty()))
@@ -189,7 +189,7 @@ u32 SoftBody::cutByPlane(
     u32 cutEdgeCount = 0u;
     usize writeDist = 0u;
     for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
-        in SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
+        const SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
         b8 cut = false;
         if(dc.p0 < pCount && dc.p1 < pCount){
             const VectorSingle a = VectorSingle(this.particles[dc.p0].position);
@@ -228,7 +228,7 @@ u32 SoftBody::cutByPlane(
     b8 toreAnyTet = false;
     const usize prevVolCount = this.volumeConstraints.size();
     for(usize vi = 0u; vi < prevVolCount; ++vi){
-        in SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
+        const SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
         if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
             continue;
         Array<u32, 6u> eA;
@@ -277,10 +277,10 @@ u32 SoftBody::cutByPlane(
 }
 
 void SoftBody::applyTornTopologyAndVertexSplits(
-    in usize prevVolCount,
-    in b8 checkBendOverstretch,
-    in b8 hasExplicitSplitPlane,
-    in VectorSingle expPlaneNorm
+    const usize prevVolCount,
+    const b8 checkBendOverstretch,
+    const b8 hasExplicitSplitPlane,
+    const VectorSingle expPlaneNorm
 ){
     const usize pCount = this.particles.size();
     ++this.topologyVersion;
@@ -288,7 +288,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
 
     usize writeBend = 0u;
     for(usize bi = 0u; bi < this.bendingConstraints.size(); ++bi){
-        in SoftBodyBendingConstraint bc = this.bendingConstraints[bi];
+        const SoftBodyBendingConstraint bc = this.bendingConstraints[bi];
         b8 dropBend = this.isSoftBodyConstraintEdgeTorn(bc.p0, bc.p1);
         if(!dropBend && checkBendOverstretch && bc.p0 < pCount && bc.p1 < pCount && bc.restLength > 1.0e-5f){
             const b8 touchesTorn = (this.m_tornVertSetScratch.find(bc.p0) != this.m_tornVertSetScratch.end())
@@ -310,7 +310,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
 
     usize writeDih = 0u;
     for(usize di = 0u; di < this.dihedralBendingConstraints.size(); ++di){
-        in SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[di];
+        const SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[di];
         const b8 dropDih = (
             this.isSoftBodyConstraintEdgeTorn(dbc.p0, dbc.p1)
             || this.isSoftBodyConstraintEdgeTorn(dbc.p0, dbc.p2)
@@ -329,7 +329,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
     const usize prevTriCount = this.surfaceTriangles.size();
     usize writeTri = 0u;
     for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-        in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+        const SoftBodyTriangle tri = this.surfaceTriangles[ti];
         const b8 dropTri = (
             this.isSoftBodyConstraintEdgeTorn(tri.p0, tri.p1)
             || this.isSoftBodyConstraintEdgeTorn(tri.p1, tri.p2)
@@ -351,7 +351,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
 
     usize writeVol = 0u;
     for(usize vi = 0u; vi < this.volumeConstraints.size(); ++vi){
-        in SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
+        const SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
         const b8 dropVol = (
             this.isSoftBodyConstraintEdgeTorn(vc.p0, vc.p1)
             || this.isSoftBodyConstraintEdgeTorn(vc.p0, vc.p2)
@@ -374,7 +374,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
 
     usize writeAniso = 0u;
     for(usize ai = 0u; ai < this.anisotropicConstraints.size(); ++ai){
-        in SoftBodyAnisotropicClothConstraint ac = this.anisotropicConstraints[ai];
+        const SoftBodyAnisotropicClothConstraint ac = this.anisotropicConstraints[ai];
         const b8 dropAniso = (
             this.isSoftBodyConstraintEdgeTorn(ac.p0, ac.p1)
             || this.isSoftBodyConstraintEdgeTorn(ac.p1, ac.p2)
@@ -418,7 +418,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
             const usize slotCount = cast<usize>(numSplitVerts);
             this.m_tearSplitTriOffsetsScratch.assign(slotCount + 1u, 0u);
             for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+                const SoftBodyTriangle tri = this.surfaceTriangles[ti];
                 u32 s0 = s_NullIndex;
                 u32 s1 = s_NullIndex;
                 u32 s2 = s_NullIndex;
@@ -436,7 +436,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                 this.m_tearSplitCursorScratch[si] = this.m_tearSplitTriOffsetsScratch[si];
             this.m_tearSplitTriIndicesScratch.resize(this.m_tearSplitTriOffsetsScratch[slotCount]);
             for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+                const SoftBodyTriangle tri = this.surfaceTriangles[ti];
                 u32 s0 = s_NullIndex;
                 u32 s1 = s_NullIndex;
                 u32 s2 = s_NullIndex;
@@ -459,7 +459,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
 
             this.m_tearSplitDistOffsetsScratch.assign(slotCount + 1u, 0u);
             for(usize di = 0u; di < this.distanceConstraints.size(); ++di){
-                in SoftBodyDistanceConstraint dc = this.distanceConstraints[di];
+                const SoftBodyDistanceConstraint dc = this.distanceConstraints[di];
                 u32 s0 = s_NullIndex;
                 u32 s1 = s_NullIndex;
                 if(dc.p0 < splitBasePCount) s0 = this.m_tearSplitVertSlotScratch[dc.p0];
@@ -473,7 +473,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                 this.m_tearSplitCursorScratch[si] = this.m_tearSplitDistOffsetsScratch[si];
             this.m_tearSplitDistNeighborsScratch.resize(this.m_tearSplitDistOffsetsScratch[slotCount]);
             for(usize di = 0u; di < this.distanceConstraints.size(); ++di){
-                in SoftBodyDistanceConstraint dc = this.distanceConstraints[di];
+                const SoftBodyDistanceConstraint dc = this.distanceConstraints[di];
                 u32 s0 = s_NullIndex;
                 u32 s1 = s_NullIndex;
                 if(dc.p0 < splitBasePCount) s0 = this.m_tearSplitVertSlotScratch[dc.p0];
@@ -523,7 +523,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
             else{
                 VectorSingle triNormSum(0.0f);
                 for(u32 k = tBeg; k < tEnd; ++k){
-                    in SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
+                    const SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
                     const VectorSingle a = VectorSingle(this.particles[tri.p0].position);
                     const VectorSingle b = VectorSingle(this.particles[tri.p1].position);
                     const VectorSingle c = VectorSingle(this.particles[tri.p2].position);
@@ -552,7 +552,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                 }
                 if(!hasSplitN){
                     for(u32 k = tBeg; k < tEnd; ++k){
-                        in SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
+                        const SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
                         const VectorSingle cen = (VectorSingle(this.particles[tri.p0].position) + VectorSingle(this.particles[tri.p1].position) + VectorSingle(this.particles[tri.p2].position)) * (1.0f / 3.0f);
                         const VectorSingle d = cen - vPos;
                         const VectorSingle dPerp = d - seamDir * Dot(d.xyz, seamDir.xyz);
@@ -583,7 +583,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                     ++negCount;
             }
             for(u32 k = tBeg; k < tEnd; ++k){
-                in SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
+                const SoftBodyTriangle tri = this.surfaceTriangles[this.m_tearSplitTriIndicesScratch[k]];
                 const VectorSingle cen = (VectorSingle(this.particles[tri.p0].position) + VectorSingle(this.particles[tri.p1].position) + VectorSingle(this.particles[tri.p2].position)) * (1.0f / 3.0f);
                 if(Dot((cen - vPos).xyz, splitN.xyz) > 0.0f)
                     ++posCount;
@@ -730,7 +730,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                     continue;
                 u32 h = this.m_vertSplitOpHeadScratch[attCopy.particleIndex];
                 while(h != s_NullIndex){
-                    in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
+                    const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
                     const f32 dSide = Dot((VectorSingle(this.m_scratchAttAnchorW[ai]) - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz);
                     if(Abs(VectorSingle(dSide)).x <= 1.0e-3f){
                         SoftBodyAttachment dupAtt = attCopy;
@@ -759,7 +759,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                     continue;
                 u32 h = this.m_vertSplitOpHeadScratch[gcCopy.particleIndex];
                 while(h != s_NullIndex){
-                    in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
+                    const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
                     const f32 dSide = Dot((VectorSingle(gcCopy.targetPosition) - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz);
                     if(Abs(VectorSingle(dSide)).x <= 1.0e-3f){
                         SoftBodyGoalConstraint dupGc = gcCopy;
@@ -780,7 +780,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                     continue;
                 u32 h = this.m_vertSplitOpHeadScratch[bsCopy.particleIndex];
                 while(h != s_NullIndex){
-                    in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
+                    const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[h];
                     SoftBodyBackstopConstraint dupBs = bsCopy;
                     dupBs.particleIndex = op.newV;
                     this.backstopConstraints.push_back(dupBs);
@@ -793,7 +793,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                 if(tcCopy.particleIndex < headSize && tcCopy.anchorIndex < this.particles.size()){
                     u32 hP = this.m_vertSplitOpHeadScratch[tcCopy.particleIndex];
                     while(hP != s_NullIndex){
-                        in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hP];
+                        const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hP];
                         if(tcCopy.anchorIndex < op.newV){
                             const f32 dSide = Dot((VectorSingle(this.particles[tcCopy.anchorIndex].position) - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz);
                             if(Abs(VectorSingle(dSide)).x <= 1.0e-3f){
@@ -813,7 +813,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                 if(tcCopy.anchorIndex < headSize && tcCopy.particleIndex < this.particles.size()){
                     u32 hA = this.m_vertSplitOpHeadScratch[tcCopy.anchorIndex];
                     while(hA != s_NullIndex){
-                        in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hA];
+                        const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hA];
                         if(tcCopy.particleIndex < op.newV && Dot((VectorSingle(this.particles[tcCopy.particleIndex].position) - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz) > 0.0f){
                             this.tetherConstraints[tci].anchorIndex = op.newV;
                             break;
@@ -845,7 +845,7 @@ void SoftBody::applyTornTopologyAndVertexSplits(
                         continue;
                     u32 hS = this.m_vertSplitOpHeadScratch[pIdx];
                     while(hS != s_NullIndex){
-                        in SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hS];
+                        const SoftBodySplitVertexOp op = this.m_pendingSplitOpsScratch[hS];
                         if(Dot((clCen - VectorSingle(op.vPos)).xyz, VectorSingle(op.splitN).xyz) > 0.0f){
                             cl.particleIndices[mi] = op.newV;
                             break;
@@ -862,14 +862,14 @@ void SoftBody::applyTornTopologyAndVertexSplits(
         if(!this.dihedralBendingConstraints.empty()){
             this.m_activeTriEdgesScratch.clear();
             for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+                const SoftBodyTriangle tri = this.surfaceTriangles[ti];
                 this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p0), cast<isize>(tri.p1)), 1u);
                 this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p1), cast<isize>(tri.p2)), 1u);
                 this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p2), cast<isize>(tri.p0)), 1u);
             }
             usize keepDih = 0u;
             for(usize di = 0u; di < this.dihedralBendingConstraints.size(); ++di){
-                in SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[di];
+                const SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[di];
                 const b8 okDih = (
                     this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p0), cast<isize>(dbc.p1))) != this.m_activeTriEdgesScratch.end()
                     && this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p0), cast<isize>(dbc.p2))) != this.m_activeTriEdgesScratch.end()

@@ -10,7 +10,7 @@
 
 
 class NwbSmokeGiDiffuseBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
         const VectorSingle normalVector = NwbSafeNormalize(VectorSingle(surface.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorHalf baseColor = VectorHalf(surface.baseColor);
         const VectorSingle worldPosition = VectorSingle(surface.worldPosition);

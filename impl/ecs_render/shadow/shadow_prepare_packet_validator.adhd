@@ -10,13 +10,13 @@
 
 
 class ShadowPreparePacketValidator : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public ShadowPreparePacketValidator(in RendererFramePipeline pipeline){
+    public ShadowPreparePacketValidator(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
-    public void validate(in GpuCompiledGraphReadView compiledPlan, mut ShadowPreparePacketValidationResult outResult)const;
+    public void validate(const GpuCompiledGraphReadView compiledPlan, mut ShadowPreparePacketValidationResult outResult)const;
 }
 
 

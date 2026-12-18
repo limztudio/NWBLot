@@ -56,11 +56,11 @@ class UiTextEditResult{
 }
 
 class UiTextEditOwner{
-    public b8 operator==(in UiTextEditOwner rhs)const{
+    public b8 operator==(const UiTextEditOwner rhs)const{
         return this.widget == rhs.widget && this.declarationGeneration == rhs.declarationGeneration && this.modelGeneration == rhs.modelGeneration;
     }
 
-    public b8 operator!=(in UiTextEditOwner rhs)const{
+    public b8 operator!=(const UiTextEditOwner rhs)const{
         return this.widget != rhs.widget || this.declarationGeneration != rhs.declarationGeneration || this.modelGeneration != rhs.modelGeneration;
     }
 
@@ -98,13 +98,13 @@ class UiEditClickTracker{
         this.m_released = false;
     }
 
-    private b8 withinDoubleClickDistance(in Point position)const{
+    private b8 withinDoubleClickDistance(const Point position)const{
         const VectorDouble delta = VectorDouble(cast<f64>(position.x), cast<f64>(position.y), 0.0, 0.0) - VectorDouble(cast<f64>(this.m_position.x), cast<f64>(this.m_position.y), 0.0, 0.0);
         const f64 distanceSquared = LengthSq(delta.xy);
         return distanceSquared <= s_UiDoubleClickMaxDistanceSquared;
     }
 
-    public UiEditClickKind press(in UiTextEditOwner owner, in PopupToken popup, in u64 revision, in u64 externalRevision, in Point position, in u64 timestampMs, in b8 shift){
+    public UiEditClickKind press(const UiTextEditOwner owner, const PopupToken popup, const u64 revision, const u64 externalRevision, const Point position, const u64 timestampMs, const b8 shift){
         if(!owner.valid() || timestampMs == 0u || shift || !IsFinite(VectorSingle(position.x, position.y, 0.0f, 0.0f))){
             this.cancel();
             return UiEditClickKind::Caret;
@@ -135,14 +135,14 @@ class UiEditClickTracker{
         return UiEditClickKind::Caret;
     }
 
-    public void move(in Point position){
+    public void move(const Point position){
         if(!this.m_down)
             return;
         if(!IsFinite(VectorSingle(position.x, position.y, 0.0f, 0.0f)) || !this.withinDoubleClickDistance(position))
             this.cancel();
     }
 
-    public void release(in UiTextEditOwner owner){
+    public void release(const UiTextEditOwner owner){
         if(this.m_down && this.m_owner == owner){
             this.m_down = false;
             this.m_released = true;
@@ -151,7 +151,7 @@ class UiEditClickTracker{
             this.cancel();
     }
 
-    public void retainFocus(in UiTextEditOwner owner){
+    public void retainFocus(const UiTextEditOwner owner){
         if(this.m_clickCount != 0u && (!owner.valid() || owner != this.m_owner))
             this.cancel();
     }

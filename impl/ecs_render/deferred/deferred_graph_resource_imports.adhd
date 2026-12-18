@@ -11,12 +11,12 @@
 
 
 b8 ValidDeferredOptionalGraphImports(
-    in b8 hasCsgFrameWork,
-    in b8 csgTexturesValid,
-    in b8 hasMaterialContextBuffer,
-    in b8 materialContextValid,
-    in b8 capturesHistory,
-    in b8 historyCopyValid
+    const b8 hasCsgFrameWork,
+    const b8 csgTexturesValid,
+    const b8 hasMaterialContextBuffer,
+    const b8 materialContextValid,
+    const b8 capturesHistory,
+    const b8 historyCopyValid
 ){
     return (!hasCsgFrameWork || csgTexturesValid) && (!hasMaterialContextBuffer || materialContextValid) && (!capturesHistory || historyCopyValid);
 }
@@ -115,10 +115,10 @@ void DeferredCsgTextureImports::publish(mut DeferredGraphResourceImportResult re
 
 
 Expected<GpuGraphResourceId> ImportDeferredAvboitTexture(
-    in TextureHandle texture,
-    in Name identity,
-    in StringView label,
-    in b8 clearTargets,
+    const TextureHandle texture,
+    const Name identity,
+    const StringView label,
+    const b8 clearTargets,
     mut GpuTaskGraph graph
 ){
     if(clearTargets)
@@ -126,7 +126,7 @@ Expected<GpuGraphResourceId> ImportDeferredAvboitTexture(
     return ImportExternalTexture(graph, texture, identity, label);
 }
 
-void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets, in b8 clearTargets, in b8 clearTransmittance){
+void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance){
     this.m_avboitLowRaster = ImportDeferredAvboitTexture(deferredTargets.avboit.lowRasterTarget, Name(s_DeferredImportNameRenderAvboitLowRaster), "AVBOIT Low Raster", clearTargets, graph);
     this.m_avboitAccumColor = ImportDeferredAvboitTexture(deferredTargets.avboit.accumColor, Name(s_DeferredImportNameRenderAvboitAccumColor), "AVBOIT Accumulated Color", clearTargets, graph);
     this.m_avboitAccumExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.accumExtinction, Name(s_DeferredImportNameRenderAvboitAccumExtinction), "AVBOIT Accumulated Extinction", clearTargets, graph);
@@ -148,7 +148,7 @@ void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredF
     this.m_avboitCsgDomain = graph.importHazardDomain(HazardDomainDesc(Name(s_DeferredImportNameRenderAvboitCsgDomain), s_TransparentCsgIntervalsLabel));
 }
 
-void DeferredCsgTextureImports::capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets){
+void DeferredCsgTextureImports::capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets){
     this.m_csgCapBackNormal = ImportExternalTexture(graph, deferredTargets.csgCapBackNormal, Name(s_DeferredImportNameRenderDeferredCsgCapBackNormal), "CSG Cap Back Normal");
     this.m_csgIntervalDepth = ImportExternalTexture(graph, deferredTargets.csgIntervalDepth, Name(s_DeferredImportNameRenderDeferredCsgIntervalDepth), "CSG Interval Depth");
     this.m_csgIntervalId = ImportExternalTexture(graph, deferredTargets.csgIntervalId, Name(s_DeferredImportNameRenderDeferredCsgIntervalId), "CSG Interval ID");
@@ -170,16 +170,16 @@ void DeferredCsgTextureImports::capture(mut GpuTaskGraph graph, in DeferredFrame
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CollectDeferredResource(in Expected<GpuGraphResourceId> imported, mut GpuGraphResourceId id, mut b8 complete){
+void CollectDeferredResource(const Expected<GpuGraphResourceId> imported, mut GpuGraphResourceId id, mut b8 complete){
     if(imported.has_value())
         id = imported.value();
     else
         complete = false;
 }
 
-Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::declare(in DeferredGraphResourceImportInputs inputs)const{
+Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::declare(const DeferredGraphResourceImportInputs inputs)const{
     DeferredGraphResourceImportResult result;
-    in DeferredFrameTargets targets = inputs.targets;
+    const DeferredFrameTargets targets = inputs.targets;
     b8 complete = true;
     DeferredCsgTextureImports csg;
     DeferredAvboitResourceImports avboit;
@@ -191,7 +191,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
     if(inputs.hasCsgFrameWork)
         csg.capture(this.m_graph, targets);
     if(inputs.history.has_value()){
-        in DeferredLaggedLightingHistoryResources history = inputs.history.value();
+        const DeferredLaggedLightingHistoryResources history = inputs.history.value();
         CollectDeferredResource(ImportExternalTexture(this.m_graph, history.shadowVisibility, s_DeferredImportNameRenderDeferredLightingShadowVisibility, "Lagged Shadow Visibility"), result.shadowVisibility, complete);
         CollectDeferredResource(ImportExternalTexture(this.m_graph, history.causticIrradiance, s_DeferredImportNameRenderDeferredLightingCausticIrradiance, "Lagged Caustic Irradiance"), result.causticIrradiance, complete);
         CollectDeferredResource(ImportExternalTexture(this.m_graph, history.surfelIrradiance, s_DeferredImportNameRenderDeferredLightingSurfelIrradiance, "Lagged Surfel Irradiance"), result.surfelIrradiance, complete);
@@ -226,7 +226,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
     if(inputs.csgResources.transparentIntervalSampleState.valid())
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, inputs.csgResources.transparentIntervalSampleState, s_DeferredImportNameRenderDeferredTransparentCsgIntervalSampleState, "Transparent CSG Interval Sample State"), result.transparentCsgIntervalSampleState, complete);
     if(inputs.history.has_value()){
-        in BufferHandle slots = inputs.history.value().slotsBuffer;
+        const BufferHandle slots = inputs.history.value().slotsBuffer;
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, slots, s_LightingBindlessSlotsName, "Lagged Deferred Bindless Slots"), result.bindlessSlots, complete);
         if(targets.bindless.slotsBuffer == slots)
             result.currentBindlessSlots = result.bindlessSlots;
@@ -237,7 +237,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, targets.bindless.slotsBuffer, s_LightingBindlessSlotsName, s_DeferredBindlessSlotsLabel), result.bindlessSlots, complete);
         result.currentBindlessSlots = result.bindlessSlots;
     }
-    in BufferHandle materialContext = inputs.rayTracingResources.materialContextSlotsBuffer;
+    const BufferHandle materialContext = inputs.rayTracingResources.materialContextSlotsBuffer;
     if(materialContext.valid())
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, materialContext, s_DeferredImportNameRenderDeferredMaterialContextSlots, "Ray Trace Material Context Slots"), result.materialContextSlots, complete);
 
@@ -251,7 +251,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
             result.historyCopyDestinationSurfelIrradiance = result.surfelIrradiance;
         }
         else if(inputs.captureHistory.has_value()){
-            in DeferredLaggedLightingHistoryResources capture = inputs.captureHistory.value();
+            const DeferredLaggedLightingHistoryResources capture = inputs.captureHistory.value();
             CollectDeferredResource(ImportExternalTexture(this.m_graph, capture.shadowVisibility, s_DeferredImportNameRenderLaggedHistoryCopyHistoryShadowVisibility, "History Shadow Visibility", ResourceStates::Unknown),
                 result.historyCopyDestinationShadowVisibility, complete);
             CollectDeferredResource(ImportExternalTexture(this.m_graph, capture.causticIrradiance, s_DeferredImportNameRenderLaggedHistoryCopyHistoryCausticIrradiance, "History Caustic Irradiance",

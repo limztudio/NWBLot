@@ -196,7 +196,7 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
     }
     if(!ignoreRefMode && type.refMode != ParamPassingMode::None){
         out.append("::NotNull<");
-        if(type.refMode == ParamPassingMode::In)
+        if(type.refMode == ParamPassingMode::Const)
             out.append("const ");
         emitTypeCpp(out, type, true);
         out.append("*>");
@@ -345,7 +345,7 @@ void CppTypeEmitter::emitReturnTypeCpp(MString& out, const TypeRef& type)const{
     }
     const ParamPassingMode::Enum refMode = m_symbols.resolveRefMode(&type);
     if(refMode != ParamPassingMode::None){
-        if(refMode == ParamPassingMode::In)
+        if(refMode == ParamPassingMode::Const)
             out.append("const ");
         const TypeRef* unwrapped = type.refMode != ParamPassingMode::None ? &type : m_symbols.unwrapTypeAlias(&type);
         const TypeRef& innerType = unwrapped ? *unwrapped : type;

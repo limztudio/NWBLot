@@ -9,17 +9,17 @@
 
 
 f32 NwbPhysicsCompute1DLinearEffectiveMass(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle axis,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle axis,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle outIRnA,
     mut VectorSingle outIRnB
 ){
@@ -39,11 +39,11 @@ f32 NwbPhysicsCompute1DLinearEffectiveMass(
 }
 
 f32 NwbPhysicsCompute1DAngularEffectiveMass(
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle axis,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle axis,
     mut VectorSingle outIaAx,
     mut VectorSingle outIbAx
 ){
@@ -56,14 +56,14 @@ f32 NwbPhysicsCompute1DAngularEffectiveMass(
 }
 
 void NwbPhysicsApply1DLinearImpulse(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle iRnA,
-    in VectorSingle iRnB,
-    in VectorSingle axis,
-    in f32 impulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle iRnA,
+    const VectorSingle iRnB,
+    const VectorSingle axis,
+    const f32 impulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle vA,
     mut VectorSingle wA,
     mut VectorSingle vB,
@@ -87,11 +87,11 @@ void NwbPhysicsApply1DLinearImpulse(
 }
 
 void NwbPhysicsApply1DAngularImpulse(
-    in VectorSingle iaAx,
-    in VectorSingle ibAx,
-    in f32 impulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle iaAx,
+    const VectorSingle ibAx,
+    const f32 impulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut VectorSingle wA,
     mut VectorSingle wB
 ){
@@ -106,20 +106,20 @@ void NwbPhysicsApply1DAngularImpulse(
 }
 
 void NwbPhysicsSolve1DLinearSoftRow(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle iRnA,
-    in VectorSingle iRnB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle axis,
-    in f32 cErr,
-    in f32 effMass,
-    in VectorSingle soft,
-    in b8 useBias,
-    in f32 maxImpulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle iRnA,
+    const VectorSingle iRnB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle axis,
+    const f32 cErr,
+    const f32 effMass,
+    const VectorSingle soft,
+    const b8 useBias,
+    const f32 maxImpulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -146,18 +146,18 @@ void NwbPhysicsSolve1DLinearSoftRow(
 }
 
 void NwbPhysicsSolve1DLinearMotorRow(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle iRnA,
-    in VectorSingle iRnB,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle axis,
-    in f32 targetSpeed,
-    in f32 effMass,
-    in f32 maxImpulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle iRnA,
+    const VectorSingle iRnB,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle axis,
+    const f32 targetSpeed,
+    const f32 effMass,
+    const f32 maxImpulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioMotorImpulse,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -175,15 +175,15 @@ void NwbPhysicsSolve1DLinearMotorRow(
 }
 
 void NwbPhysicsSolve1DAngularSpringRow(
-    in VectorSingle iaAx,
-    in VectorSingle ibAx,
-    in VectorSingle axis,
-    in f32 cErr,
-    in f32 effMass,
-    in VectorSingle soft,
-    in f32 maxImpulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle iaAx,
+    const VectorSingle ibAx,
+    const VectorSingle axis,
+    const f32 cErr,
+    const f32 effMass,
+    const VectorSingle soft,
+    const f32 maxImpulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -202,14 +202,14 @@ void NwbPhysicsSolve1DAngularSpringRow(
 }
 
 void NwbPhysicsSolve1DAngularMotorRow(
-    in VectorSingle iaAx,
-    in VectorSingle ibAx,
-    in VectorSingle axis,
-    in f32 targetSpeed,
-    in f32 effMass,
-    in f32 maxImpulse,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle iaAx,
+    const VectorSingle ibAx,
+    const VectorSingle axis,
+    const f32 targetSpeed,
+    const f32 effMass,
+    const f32 maxImpulse,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioMotorImpulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -224,19 +224,19 @@ void NwbPhysicsSolve1DAngularMotorRow(
 }
 
 void NwbPhysicsSolve1DAngularLimits(
-    in VectorSingle iaAx,
-    in VectorSingle ibAx,
-    in VectorSingle axis,
-    in f32 angle,
-    in f32 lowLim,
-    in f32 highLim,
-    in f32 effMass,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const VectorSingle iaAx,
+    const VectorSingle ibAx,
+    const VectorSingle axis,
+    const f32 angle,
+    const f32 lowLim,
+    const f32 highLim,
+    const f32 effMass,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 lowImp,
     mut f32 highImp,
     mut VectorSingle wA,
@@ -258,15 +258,15 @@ void NwbPhysicsSolve1DAngularLimits(
 }
 
 f32 NwbPhysicsComputeSpeculativeUpperLimitStep(
-    in f32 cErr,
-    in f32 vRel,
-    in f32 effMass,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in f32 h,
-    in b8 useBias,
-    in f32 oldImp
+    const f32 cErr,
+    const f32 vRel,
+    const f32 effMass,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const f32 h,
+    const b8 useBias,
+    const f32 oldImp
 ){
     if(cErr >= 0.0f)
         return NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, false, oldImp);
@@ -280,27 +280,27 @@ f32 NwbPhysicsComputeSpeculativeUpperLimitStep(
 }
 
 void NwbPhysicsSolveDistanceJointStep(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle d,
-    in f32 restLength,
-    in f32 minLength,
-    in f32 maxLength,
-    in b8 enableLimit,
-    in b8 isSpring,
-    in VectorSingle linSoft,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle d,
+    const f32 restLength,
+    const f32 minLength,
+    const f32 maxLength,
+    const b8 enableLimit,
+    const b8 isSpring,
+    const VectorSingle linSoft,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioLinImp,
     mut f32 ioLowImp,
     mut f32 ioHighImp,
@@ -330,23 +330,23 @@ void NwbPhysicsSolveDistanceJointStep(
 }
 
 void NwbPhysicsSolveRopeJointStep(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle d,
-    in f32 maxLen,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in f32 h,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle d,
+    const f32 maxLen,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const f32 h,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioUpperImp,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -370,27 +370,27 @@ void NwbPhysicsSolveRopeJointStep(
 }
 
 void NwbPhysicsSolvePulleyJointStep(
-    in f32 invMassA,
-    in f32 invMassB,
-    in VectorSingle invIA0,
-    in VectorSingle invIA1,
-    in VectorSingle invIB0,
-    in VectorSingle invIB1,
-    in VectorSingle rA,
-    in VectorSingle rB,
-    in VectorSingle vecA,
-    in VectorSingle vecB,
-    in f32 pulleyLen,
-    in f32 ratio,
-    in b8 enableLimit,
-    in VectorSingle linSoft,
-    in VectorSingle limitSoft,
-    in f32 limitRestitution,
-    in f32 restitutionThreshold,
-    in f32 h,
-    in b8 useBias,
-    in u32 flagsA,
-    in u32 flagsB,
+    const f32 invMassA,
+    const f32 invMassB,
+    const VectorSingle invIA0,
+    const VectorSingle invIA1,
+    const VectorSingle invIB0,
+    const VectorSingle invIB1,
+    const VectorSingle rA,
+    const VectorSingle rB,
+    const VectorSingle vecA,
+    const VectorSingle vecB,
+    const f32 pulleyLen,
+    const f32 ratio,
+    const b8 enableLimit,
+    const VectorSingle linSoft,
+    const VectorSingle limitSoft,
+    const f32 limitRestitution,
+    const f32 restitutionThreshold,
+    const f32 h,
+    const b8 useBias,
+    const u32 flagsA,
+    const u32 flagsB,
     mut f32 ioLinImp,
     mut VectorSingle vA,
     mut VectorSingle wA,
@@ -455,11 +455,11 @@ void NwbPhysicsSolvePulleyJointStep(
 }
 
 VectorSingle NwbPhysicsComputeWheelSteeredAxle(
-    in VectorSingle localAxleB,
-    in VectorSingle refRot,
-    in VectorSingle qA,
-    in VectorSingle suspAxis,
-    in f32 steeringAngle
+    const VectorSingle localAxleB,
+    const VectorSingle refRot,
+    const VectorSingle qA,
+    const VectorSingle suspAxis,
+    const f32 steeringAngle
 ){
     const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refRot));
     VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxleB.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
@@ -471,7 +471,7 @@ VectorSingle NwbPhysicsComputeWheelSteeredAxle(
     return axleA;
 }
 
-f32 NwbPhysicsWrapClosedPathCoord(in f32 s, in f32 minVal, in f32 maxVal, in f32 totalLen){
+f32 NwbPhysicsWrapClosedPathCoord(const f32 s, const f32 minVal, const f32 maxVal, const f32 totalLen){
     if(totalLen <= 1.0e-5f)
         return s;
     const f32 mid = 0.5f * (minVal + maxVal);
@@ -480,12 +480,12 @@ f32 NwbPhysicsWrapClosedPathCoord(in f32 s, in f32 minVal, in f32 maxVal, in f32
 }
 
 void NwbPhysicsTestPathSegmentLocal(
-    in VectorSingle p0,
-    in f32 cumLen,
-    in VectorSingle seg,
-    in f32 segLen,
-    in VectorSingle localPt,
-    in u32 segIdx,
+    const VectorSingle p0,
+    const f32 cumLen,
+    const VectorSingle seg,
+    const f32 segLen,
+    const VectorSingle localPt,
+    const u32 segIdx,
     mut f32 ioBestDistSq,
     mut u32 ioBestSeg,
     mut VectorSingle ioClosest,
@@ -509,7 +509,7 @@ void NwbPhysicsTestPathSegmentLocal(
     }
 }
 
-VectorSingle NwbPhysicsComputeAxisAlignmentError(in VectorSingle axisA, in VectorSingle axisB){
+VectorSingle NwbPhysicsComputeAxisAlignmentError(const VectorSingle axisA, const VectorSingle axisB){
     const f32 ang = ACos(Clamp(Dot(axisA.xyz, axisB.xyz), -1.0f, 1.0f));
     if(ang <= 1.0e-6f)
         return VectorSingle(0.0f);

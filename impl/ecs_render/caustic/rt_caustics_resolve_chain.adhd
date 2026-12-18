@@ -22,8 +22,8 @@
 
 
 Expected<CausticsStageTargets> ImportCausticsStageTargets(
-    in DeferredFrameTargets targets,
-    in b8 hardwareCaustics,
+    const DeferredFrameTargets targets,
+    const b8 hardwareCaustics,
     mut GpuTaskGraph graph
 ){
     CausticsStageTargetNaming naming;
@@ -69,11 +69,11 @@ Expected<CausticsStageTargets> ImportCausticsStageTargets(
 }
 
 usize ComputePhotonResourceUseCapacity(
-    in usize baseCapacity,
-    in b8 hasCsgTraceContextBuffer,
-    in usize csgTraceBoundsBufferCount,
-    in b8 traceGeometryStatesGraphOwned,
-    in usize traceGeometryResourceCount
+    const usize baseCapacity,
+    const b8 hasCsgTraceContextBuffer,
+    const usize csgTraceBoundsBufferCount,
+    const b8 traceGeometryStatesGraphOwned,
+    const usize traceGeometryResourceCount
 ){
     usize capacity = baseCapacity + csgTraceBoundsBufferCount;
     if(hasCsgTraceContextBuffer)
@@ -87,7 +87,7 @@ usize ComputePhotonResourceUseCapacity(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendCausticReadBuffer(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, in BufferHandle buffer, in Name identity, in StringView label, in ResourceStates state){
+b8 AppendCausticReadBuffer(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses, const BufferHandle buffer, const Name identity, const StringView label, const ResourceStates state){
     if(!buffer.valid())
         return true;
     const auto resource = ImportExternalBuffer(graph, buffer, identity, label);
@@ -98,21 +98,21 @@ b8 AppendCausticReadBuffer(mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse
 }
 
 b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
-    in CausticsGraphContext context,
-    in b8 hardwareCaustics,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    in GpuGraphResourceId worldPosition,
-    in GpuGraphResourceId depth,
-    in GpuGraphResourceId causticIrradiance,
-    in GpuGraphResourceId currentBindlessSlots,
-    in GpuGraphResourceId sceneShading,
-    in GpuGraphResourceId lights,
-    in GpuGraphResourceId materialContextSlots,
-    in GpuGraphResourceId opticalScene,
-    in Span<GpuGraphResourceId> softwareTraceGeometryResources,
-    in GpuGraphResourceSetId softwareTraceGeometrySet,
-    in GpuGraphResourceSetId traceMaterialSampledTextureSet,
+    const CausticsGraphContext context,
+    const b8 hardwareCaustics,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    const GpuGraphResourceId worldPosition,
+    const GpuGraphResourceId depth,
+    const GpuGraphResourceId causticIrradiance,
+    const GpuGraphResourceId currentBindlessSlots,
+    const GpuGraphResourceId sceneShading,
+    const GpuGraphResourceId lights,
+    const GpuGraphResourceId materialContextSlots,
+    const GpuGraphResourceId opticalScene,
+    const Span<GpuGraphResourceId> softwareTraceGeometryResources,
+    const GpuGraphResourceSetId softwareTraceGeometrySet,
+    const GpuGraphResourceSetId traceMaterialSampledTextureSet,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> causticPhotonTiming,
@@ -176,7 +176,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     if(materialContextSlots.valid())
         photonResourceUses.push_back(ReadUse(materialContextSlots, ResourceStates::ConstantBuffer));
     if(!softwareTraceGeometryStatesGraphOwned){
-        for(in GpuGraphResourceId resource : softwareTraceGeometryResources){
+        for(const GpuGraphResourceId resource : softwareTraceGeometryResources){
             if(!resource.valid())
                 return false;
             photonResourceUses.push_back(ReadUse(resource, ResourceStates::ShaderResource));
@@ -261,11 +261,11 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     return true;
 }
 
-Expected<CausticsStageTargets> CausticsResolveChainBuilder::importStageTargets(in DeferredFrameTargets targets, in b8 hardwareCaustics){
+Expected<CausticsStageTargets> CausticsResolveChainBuilder::importStageTargets(const DeferredFrameTargets targets, const b8 hardwareCaustics){
     return ImportCausticsStageTargets(targets, hardwareCaustics, this.m_graph);
 }
 
-Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTasks(in CausticsStagePrefixInputs inputs){
+Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTasks(const CausticsStagePrefixInputs inputs){
     CausticsStagePrefixResult result;
 
     GpuTaskSchedulingHint irradianceClearScheduling;
@@ -380,7 +380,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
     return result;
 }
 
-Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareGeometryAndResolve(in CausticsGeometryAndResolveInputs inputs){
+Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareGeometryAndResolve(const CausticsGeometryAndResolveInputs inputs){
     const GpuTexture2D<f32x4> worldPositionHandle = inputs.targets.bindless.slots.gbufferWorldPosition;
     const GpuTexture2D<f32x4> depthHandle = inputs.targets.bindless.slots.gbufferDepth;
     const GpuRWTexture2D<f32x4> outputHandle = inputs.targets.bindless.causticResolveGeometryStorage;
@@ -435,7 +435,7 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     return result;
 }
 
-Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(in CausticsResolveChainInputs inputs, in CausticsResolveChainNaming naming){
+Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const CausticsResolveChainInputs inputs, const CausticsResolveChainNaming naming){
     CausticsResolveChainResult result;
     if(!inputs.geometryTask.valid())
         return MakeUnexpected(Failure());
@@ -494,7 +494,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(in Cau
     return result;
 }
 
-Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declareHardware(in CausticsResolveChainInputs inputs){
+Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declareHardware(const CausticsResolveChainInputs inputs){
     CausticsResolveChainNaming naming;
     naming.prepare = CausticsResolveStageNaming(Name(s_CausticsNameRenderHardwareCausticsResolvePrepare), "Hardware Caustics Resolve Prepare", "RendererSystem: could not declare hardware-caustics resolve-prepare graph task");
     naming.wavelets[0u] = CausticsResolveStageNaming(Name(s_CausticsNameRenderHardwareCausticsResolveWavelet), "Hardware Caustics Resolve Wavelet", "RendererSystem: could not declare hardware-caustics first-wavelet graph task");
@@ -507,7 +507,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declareHardwar
     return this.declare(inputs, naming);
 }
 
-Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declareSoftware(in CausticsResolveChainInputs inputs){
+Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declareSoftware(const CausticsResolveChainInputs inputs){
     CausticsResolveChainNaming naming;
     naming.prepare = CausticsResolveStageNaming(Name(s_CausticsNameRenderSoftwareCausticsResolvePrepare), "Software Caustics Resolve Prepare", "RendererSystem: could not declare deferred software-caustics resolve-prepare graph task");
     naming.wavelets[0u] = CausticsResolveStageNaming(Name(s_CausticsNameRenderSoftwareCausticsResolveWavelet), "Software Caustics Resolve Wavelet", "RendererSystem: could not declare deferred software-caustics first-wavelet graph task");

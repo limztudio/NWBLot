@@ -10,12 +10,12 @@
 
 
 b8 VerifyPatchedTrsPair(
-    in Span<f32x4> patched,
-    in Transform3D xf0,
-    in Transform3D xf1,
-    in VectorSingle scale0,
-    in VectorSingle scale1,
-    in StringView errMsg
+    const Span<f32x4> patched,
+    const Transform3D xf0,
+    const Transform3D xf1,
+    const VectorSingle scale0,
+    const VectorSingle scale1,
+    const StringView errMsg
 ){
     if(
         patched.size() < 7u
@@ -295,11 +295,11 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
         error("PhysicsStressSmoke: resident bullet TOI readback allocation failed");
         return false;
     }
-    in BufferHandle bulTargetBuf = bulTargetSlot.buffer();
-    in BufferHandle bulRbBuf = bulReadback.stagingBuffer();
+    const borrow BufferHandle bulTargetBuf = bulTargetSlot.buffer();
+    const borrow BufferHandle bulRbBuf = bulReadback.stagingBuffer();
     const GpuBuffer<f32x4> bulTargetHandle = bulTargetSlot.handle();
     const auto bulToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[mut gpuDispatcher, in bulletWorld, in bulBindSpan, in bulTargetBuf, in bulRbBuf, in bulTargetHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+        lambda[mut gpuDispatcher, const bulletWorld, const bulBindSpan, const bulTargetBuf, const bulRbBuf, const bulTargetHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuGraphResourceId targetRes;
             const auto exportTask = DeclareSmokePhysicsExportTask(bulletWorld, bulBindSpan, bulTargetBuf, bulTargetHandle, gpuDispatcher, graph, targetRes);
             if(!exportTask.has_value())
@@ -344,10 +344,10 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
 }
 
 Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
-    in PhysicsWorld world,
-    in Span<GpuPhysicsRenderTransformBinding> bindings,
-    in BufferHandle targetBuffer,
-    in GpuBuffer<f32x4> targetBufferHandle,
+    const PhysicsWorld world,
+    const Span<GpuPhysicsRenderTransformBinding> bindings,
+    const BufferHandle targetBuffer,
+    const GpuBuffer<f32x4> targetBufferHandle,
     mut PhysicsGpuDispatcher gpuDispatcher,
     mut GpuTaskGraph graph,
     mut GpuGraphResourceId outTargetRes
@@ -382,12 +382,12 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
 b8 RunSmokeTaskGraphTrsExportCheck(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
-    in PhysicsWorld world,
-    in Span<GpuPhysicsRenderTransformBinding> bindings,
-    in Name bufferName,
-    in Transform3D xf0,
-    in Transform3D xf1,
-    in StringView errLabel
+    const PhysicsWorld world,
+    const Span<GpuPhysicsRenderTransformBinding> bindings,
+    const Name bufferName,
+    const Transform3D xf0,
+    const Transform3D xf1,
+    const StringView errLabel
 ){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -404,11 +404,11 @@ b8 RunSmokeTaskGraphTrsExportCheck(
         return false;
     }
 
-    in BufferHandle targetBuf = targetSlot.buffer();
-    in BufferHandle rbBuf = readback.stagingBuffer();
+    const borrow BufferHandle targetBuf = targetSlot.buffer();
+    const borrow BufferHandle rbBuf = readback.stagingBuffer();
     const GpuBuffer<f32x4> targetBufferHandle = targetSlot.handle();
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in rbBuf, in targetBufferHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+        lambda[mut gpuDispatcher, const world, const bindings, const targetBuf, const rbBuf, const targetBufferHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuGraphResourceId targetRes;
             const auto exportTask = DeclareSmokePhysicsExportTask(world, bindings, targetBuf, targetBufferHandle, gpuDispatcher, graph, targetRes);
             if(!exportTask.has_value())

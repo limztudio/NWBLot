@@ -51,21 +51,21 @@ class RendererReflectionSystem : NoCopy{
         return this.m_kernelPipelineCache;
     }
     public void invalidateResources();
-    public b8 prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in u32 csgOpticalMode, in ReflectionSettings settings);
+    public b8 prepareResources(const u32 width, const u32 height, const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, const ReflectionSettings settings);
     public void pollStatistics(){ this.m_statistics.pollCompleted(); }
     public Expected<ReflectionStatistics> tryGetLatestStatistics()const{ return this.m_statistics.latestStatistics(); }
     public ReflectionFrameSnapshot snapshotFrameResources(
-        in DeferredFrameTargets targets,
-        in MeshViewBufferSnapshot view,
-        in RayTracingSceneGraphResources scene,
-        in ReflectionSettings settings,
-        in ReflectionDebugOptions debugOptions,
-        in u32 frameIndex,
-        in ReflectionSceneContentStamp stamp
+        const DeferredFrameTargets targets,
+        const MeshViewBufferSnapshot view,
+        const RayTracingSceneGraphResources scene,
+        const ReflectionSettings settings,
+        const ReflectionDebugOptions debugOptions,
+        const u32 frameIndex,
+        const ReflectionSceneContentStamp stamp
     )const;
 
     private void releaseTargets();
-    private b8 prepareQueue(in u32 capacity);
+    private b8 prepareQueue(const u32 capacity);
 }
 
 

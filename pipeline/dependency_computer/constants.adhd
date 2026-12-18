@@ -6,7 +6,7 @@ const StringView s_DiagnosticPrefix = "DependencyComputer";
 const Name s_DependencyComputerArena = "pipeline/dependency_computer";
 const usize s_InvalidProviderIndex = ~cast<usize>(0u);
 
-Expected<StringView> ExtractParentVirtualPathText(in StringView virtualPathText){
+Expected<StringView> ExtractParentVirtualPathText(const StringView virtualPathText){
     usize lastSlash = usize.max;
     for(usize index = 0u; index < virtualPathText.size(); ++index){
         if(virtualPathText[index] == cast<u8>('/'))
@@ -17,13 +17,13 @@ Expected<StringView> ExtractParentVirtualPathText(in StringView virtualPathText)
     return virtualPathText.substr(0u, lastSlash);
 }
 
-StringView ResolveDependencyVirtualPathText(in Name virtualPath, in StringView virtualPathTextHint){
+StringView ResolveDependencyVirtualPathText(const Name virtualPath, const StringView virtualPathTextHint){
     if(!virtualPathTextHint.empty())
         return virtualPathTextHint;
     return virtualPath.resolvedText();
 }
 
-b8 RecordDependencyProviderMatch(in Name virtualPath, in usize index, mut usize inOutMatched){
+b8 RecordDependencyProviderMatch(const Name virtualPath, const usize index, mut usize inOutMatched){
     if(inOutMatched != s_InvalidProviderIndex && inOutMatched != index){
         error("DependencyComputer: multiple physical providers for '{}'", virtualPath.resolvedText());
         return false;
@@ -32,7 +32,7 @@ b8 RecordDependencyProviderMatch(in Name virtualPath, in usize index, mut usize 
     return true;
 }
 
-Expected<StringView> TryTrimVirtualPathText(in StringView rawText){
+Expected<StringView> TryTrimVirtualPathText(const StringView rawText){
     const StringView trimmed = TrimView(rawText);
     if(trimmed.empty() || trimmed.find('/') >= trimmed.size())
         return MakeUnexpected(Failure());

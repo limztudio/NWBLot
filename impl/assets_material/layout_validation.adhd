@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> ComputeMaterialTypedBlockByteSize(in Span<MaterialTypedLayoutBlock> blocks){
+Expected<usize> ComputeMaterialTypedBlockByteSize(const Span<MaterialTypedLayoutBlock> blocks){
     usize byteSize = 0u;
     for(usize b = 0u; b < blocks.size(); ++b){
         const usize blockBytes = cast<usize>(blocks[b].byteSize);
@@ -19,7 +19,7 @@ Expected<usize> ComputeMaterialTypedBlockByteSize(in Span<MaterialTypedLayoutBlo
     return byteSize;
 }
 
-b8 ValidateMaterialResourceReferences(in Span<MaterialTypedLayoutBlock> blocks, in Span<MaterialTypedLayoutField> fields, in Span<MaterialResourceReference> resourceReferences){
+b8 ValidateMaterialResourceReferences(const Span<MaterialTypedLayoutBlock> blocks, const Span<MaterialTypedLayoutField> fields, const Span<MaterialResourceReference> resourceReferences){
     usize resourceFieldCount = 0u;
     u32 constantByteBegin = 0u;
     for(usize b = 0u; b < blocks.size(); ++b){
@@ -81,7 +81,7 @@ b8 ValidateMaterialResourceReferences(in Span<MaterialTypedLayoutBlock> blocks, 
     return resourceFieldCount == resourceReferences.size();
 }
 
-u64 ComputeMaterialTypedLayoutHash(in Span<MaterialTypedLayoutBlock> blocks, in Span<MaterialTypedLayoutField> fields){
+u64 ComputeMaterialTypedLayoutHash(const Span<MaterialTypedLayoutBlock> blocks, const Span<MaterialTypedLayoutField> fields){
     if(blocks.empty() && fields.empty())
         return 0u;
 
@@ -112,10 +112,10 @@ u64 ComputeMaterialTypedLayoutHash(in Span<MaterialTypedLayoutBlock> blocks, in 
 }
 
 MaterialTypedLayoutValidationStatus ValidateMaterialTypedLayout(
-    in u64 layoutHash,
-    in Span<MaterialTypedLayoutBlock> blocks,
-    in Span<MaterialTypedLayoutField> fields,
-    in usize blockByteCount,
+    const u64 layoutHash,
+    const Span<MaterialTypedLayoutBlock> blocks,
+    const Span<MaterialTypedLayoutField> fields,
+    const usize blockByteCount,
     mut usize outFailureIndex
 ){
     outFailureIndex = 0u;

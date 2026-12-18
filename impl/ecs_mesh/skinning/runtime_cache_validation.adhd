@@ -8,27 +8,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView RuntimeMeshSourceText(in Name sourceName){
+StringView RuntimeMeshSourceText(const Name sourceName){
     if(sourceName != s_NameNone)
         return sourceName.resolvedText();
     return "<unnamed>";
 }
 
 b8 ValidateRuntimeMeshUploadPayloadStreams(
-    in Name sourceName,
-    in b8 hasCompleteSplitPayload,
-    in usize restPositionCount,
-    in usize restNormalCount,
-    in usize restTangentCount,
-    in usize uv0Count,
-    in usize colorCount,
-    in usize skinCount,
-    in Span<MeshletDesc> meshlets,
-    in Span<u8> meshletPositionRefDeltas,
-    in Span<u8> meshletAttributeRefDeltas,
-    in usize meshletLocalVertexRefCount,
-    in usize meshletPrimitiveIndexCount,
-    in Span<u32> attributeSkins
+    const Name sourceName,
+    const b8 hasCompleteSplitPayload,
+    const usize restPositionCount,
+    const usize restNormalCount,
+    const usize restTangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize skinCount,
+    const Span<MeshletDesc> meshlets,
+    const Span<u8> meshletPositionRefDeltas,
+    const Span<u8> meshletAttributeRefDeltas,
+    const usize meshletLocalVertexRefCount,
+    const usize meshletPrimitiveIndexCount,
+    const Span<u32> attributeSkins
 ){
     if(!hasCompleteSplitPayload){
         error("MeshSkinningRuntimeCache: runtime mesh '{}' has incomplete split mesh payload", RuntimeMeshSourceText(sourceName));
@@ -86,7 +86,7 @@ b8 ValidateRuntimeMeshUploadPayloadStreams(
 }
 
 Expected<u64> TryAllocateRuntimeMeshHandleValue(
-    in HashMap<u64, EntityID> handleToEntity,
+    const HashMap<u64, EntityID> handleToEntity,
     mut u64 inOutNextHandleValue
 ){
     while(inOutNextHandleValue != 0u){
@@ -101,8 +101,8 @@ Expected<u64> TryAllocateRuntimeMeshHandleValue(
 }
 
 Expected<EntityID> TryFindRuntimeMeshEntityByHandle(
-    in HashMap<u64, EntityID> handleToEntity,
-    in u64 handleValue
+    const HashMap<u64, EntityID> handleToEntity,
+    const u64 handleValue
 ){
     const auto found = handleToEntity.find(handleValue);
     if(found == handleToEntity.end())

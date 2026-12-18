@@ -85,10 +85,12 @@ static TypeRef* SynthesizeBuiltinReturnTypeRef(
     const MStringView returnTypeArgName,
     const MStringView returnNestedTypeArgName,
     const MStringView returnErrorTypeName,
-    const ParamPassingMode::Enum valueMode = ParamPassingMode::None
+    const ParamPassingMode::Enum valueMode = ParamPassingMode::None,
+    const ParamPassingMode::Enum returnRefMode = ParamPassingMode::None
 )noexcept{
     TypeRef* synth = AllocateAstNode<TypeRef>(arena);
     synth->name = returnTypeName;
+    synth->refMode = returnRefMode;
     if(!returnTypeArgName.empty()){
         TypeRef* valType = AllocateAstNode<TypeRef>(arena);
         valType->name = returnTypeArgName;
@@ -345,6 +347,8 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
             if(!m_symbols.hasTypeSymbol(recvBase) && !FindTemplateParam(ownerClass, method, recvBase)){
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
                     if(recvMethod->returnsFirstTypeArg){
+                        if(!recvMethod->returnTypeName.empty())
+                            return recvMethod->returnTypeName;
                         const TypeRef* recvTypeRef = nullptr;
                         const MStringView inferredBase = inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
                         if(!inferredBase.empty() && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
@@ -1017,7 +1021,7 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                     return m_symbols.unwrapTypeAlias(ft->funcReturnType);
             }
             if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(ownerClass, nullptr, expr.lhs->text); inheritedRecv && !inheritedRecv->returnTypeName.empty())
-                return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode);
+                return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode, inheritedRecv->returnRefMode);
         }
         else if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
             const TypeRef* recvTypeRef = nullptr;
@@ -1035,7 +1039,7 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                         return m_symbols.unwrapTypeAlias(uft->funcReturnType);
                 }
                 if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(cls, nullptr, mName); inheritedRecv && !inheritedRecv->returnTypeName.empty())
-                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode);
+                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode, inheritedRecv->returnRefMode);
             }
             else if(const InterfaceDecl* ifaceDecl = recvTypeRef ? m_symbols.findInterface(lhsType) : nullptr){
                 if(m_symbols.hasMultipleInterfaceMethods(*recvTypeRef, mName))
@@ -1043,7 +1047,7 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                 if(const MethodDecl* m = m_symbols.findInterfaceMethod(*recvTypeRef, mName, &callArgCount, 0u, argTypeHints, argIsMutHints); m && m->returnType)
                     return m_symbols.unwrapTypeAlias(m->returnType);
                 if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(nullptr, ifaceDecl, mName); inheritedRecv && !inheritedRecv->returnTypeName.empty())
-                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode);
+                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, inheritedRecv->returnTypeName, inheritedRecv->returnTypeArgName, inheritedRecv->returnNestedTypeArgName, inheritedRecv->returnErrorTypeName, inheritedRecv->returnTypeArgRefMode, inheritedRecv->returnRefMode);
             }
             else if(const TemplateParamDecl* tp = FindTemplateParam(ownerClass, method, lhsType)){
                 for(const TypeRef* boundRef : tp->interfaceBounds){
@@ -1075,14 +1079,38 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                             synth->templateArgs = recvTypeRef->templateArgs;
                         return synth;
                     }
-                    if(recvMethod->returnsFirstTypeArg && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
-                        return m_symbols.unwrapTypeAlias(recvTypeRef->templateArgs[0].type);
+                    if(recvMethod->returnsFirstTypeArg && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type){
+                        const TypeRef* arg0 = m_symbols.unwrapTypeAlias(recvTypeRef->templateArgs[0].type);
+                        if(!recvMethod->returnTypeName.empty()){
+                            TypeRef* synth = AllocateAstNode<TypeRef>(m_arena);
+                            synth->name = recvMethod->returnTypeName;
+                            synth->refMode = recvMethod->returnRefMode;
+                            if(arg0){
+                                TypeArg valArg;
+                                valArg.type = (recvMethod->returnTypeArgRefMode != ParamPassingMode::None && arg0->refMode == ParamPassingMode::None)
+                                    ? CloneTypeRefWithMode(m_arena, *arg0, recvMethod->returnTypeArgRefMode)
+                                    : CloneTypeRef(m_arena, arg0);
+                                synth->templateArgs.push_back(valArg);
+                            }
+                            if(!recvMethod->returnErrorTypeName.empty()){
+                                TypeRef* errType = AllocateAstNode<TypeRef>(m_arena);
+                                errType->name = recvMethod->returnErrorTypeName;
+                                TypeArg errArg;
+                                errArg.type = errType;
+                                synth->templateArgs.push_back(errArg);
+                            }
+                            return synth;
+                        }
+                        if(arg0 && recvMethod->returnRefMode != ParamPassingMode::None && arg0->refMode == ParamPassingMode::None)
+                            return CloneTypeRefWithMode(m_arena, *arg0, recvMethod->returnRefMode);
+                        return arg0;
+                    }
                     if(recvMethod->returnsReceiverType && recvTypeRef)
                         return m_symbols.unwrapTypeAlias(recvTypeRef);
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                         return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
                     const MStringView effRetName = __hidden_adhd_type_infer::ResolveGpuTextureGatherReturnTypeName(*recvMethod, recvTypeRef, m_symbols);
-                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, effRetName, recvMethod->returnTypeArgName, recvMethod->returnNestedTypeArgName, recvMethod->returnErrorTypeName, recvMethod->returnTypeArgRefMode);
+                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, effRetName, recvMethod->returnTypeArgName, recvMethod->returnNestedTypeArgName, recvMethod->returnErrorTypeName, recvMethod->returnTypeArgRefMode, recvMethod->returnRefMode);
                 }
                 if(recvTypeRef && FindSpecialMethodSemantics(mName) == SpecialMethodKind::CheckedElementAccess){
                     const BuiltinGenericTypeInfo* container = FindBuiltinGenericType(lhsType);

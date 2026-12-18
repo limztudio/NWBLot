@@ -21,7 +21,7 @@ const usize s_PhysicsGpuExportRingSlots = 3u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 GpuIndirectSlotByteOffset(in u32 slot){
+u32 GpuIndirectSlotByteOffset(const u32 slot){
     return slot * s_GpuIndirectDispatchByteStride;
 }
 
@@ -38,11 +38,11 @@ class PhysicsGpuTypedSlot<T>{
         return this.owned.buffer.valid() || this.owned.descriptor.valid();
     }
 
-    public in BufferHandle buffer()const{
+    public const BufferHandle buffer()const{
         return this.owned.buffer;
     }
 
-    public in GpuBuffer<T> handle()const{
+    public const GpuBuffer<T> handle()const{
         return this.owned.handle();
     }
 }
@@ -60,15 +60,15 @@ class PhysicsGpuAtomicSlot<T>{
         return this.owned.buffer.valid() || this.owned.descriptor.valid() || this.rawDescriptor.valid();
     }
 
-    public in BufferHandle buffer()const{
+    public const BufferHandle buffer()const{
         return this.owned.buffer;
     }
 
-    public in GpuBuffer<T> handle()const{
+    public const GpuBuffer<T> handle()const{
         return this.owned.handle();
     }
 
-    public in GpuRWRawBuffer rawHandle()const{
+    public const GpuRWRawBuffer rawHandle()const{
         return this.rawDescriptor.handle;
     }
 }
@@ -85,18 +85,18 @@ class PhysicsGpuRawSlot<HandleT>{
         return this.owned.buffer.valid() || this.owned.descriptor.valid();
     }
 
-    public in BufferHandle buffer()const{
+    public const BufferHandle buffer()const{
         return this.owned.buffer;
     }
 
-    public in HandleT handle()const{
+    public const HandleT handle()const{
         return this.owned.handle();
     }
 }
 
 const usize s_PhysicsEventReadbackRingSlots = 6u;
 
-Expected<Name> BuildPhysicsIndexedSuffixName(in Name baseName, in StringView suffix, in u64 index){
+Expected<Name> BuildPhysicsIndexedSuffixName(const Name baseName, const StringView suffix, const u64 index){
     CompactString text;
     if(!text.append(baseName.c_str()) || !text.append(suffix))
         return MakeUnexpected(Failure());
@@ -104,7 +104,7 @@ Expected<Name> BuildPhysicsIndexedSuffixName(in Name baseName, in StringView suf
     return ParseName(text.view());
 }
 
-Expected<Name> BuildPhysicsIndexedName(in Name baseName, in u64 index){
+Expected<Name> BuildPhysicsIndexedName(const Name baseName, const u64 index){
     return BuildPhysicsIndexedSuffixName(baseName, "#", index);
 }
 
@@ -122,7 +122,7 @@ class PhysicsGpuReadbackSlotState{
         }
     }
 
-    public void clearSlot(in usize idx){
+    public void clearSlot(const usize idx){
         this.sequences[idx] = 0u;
         this.superseded[idx] = false;
     }
@@ -133,7 +133,7 @@ class PhysicsGpuReadbackSlotState{
         this.hasLastRecorded = false;
     }
 
-    public void discardPending(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
+    public void discardPending(const Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
         for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
             if(pendingMask[i])
                 this.superseded[i] = true;
@@ -141,7 +141,7 @@ class PhysicsGpuReadbackSlotState{
         this.hasLastRecorded = false;
     }
 
-    public void supersedeLast(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
+    public void supersedeLast(const Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
         if(!this.hasLastRecorded)
             return;
         const usize idx = cast<usize>(this.lastRecordedSlot);
@@ -149,7 +149,7 @@ class PhysicsGpuReadbackSlotState{
             this.superseded[idx] = true;
     }
 
-    public Optional<u32> findFirstFree(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
+    public Optional<u32> findFirstFree(const Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
         for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
             if(!pendingMask[i])
                 return Optional<u32>(cast<u32>(i));
@@ -169,7 +169,7 @@ class PhysicsGpuReadbackSlotState{
         return bestIdx;
     }
 
-    public Optional<usize> findOldestSeqSlot(in Array<b8, s_PhysicsEventReadbackRingSlots> eligibleMask, in b8 skipSuperseded)const{
+    public Optional<usize> findOldestSeqSlot(const Array<b8, s_PhysicsEventReadbackRingSlots> eligibleMask, const b8 skipSuperseded)const{
         b8 found = false;
         usize bestIdx = 0u;
         u64 bestSeq = u64.max;
@@ -187,7 +187,7 @@ class PhysicsGpuReadbackSlotState{
         return Optional<usize>();
     }
 
-    public Optional<usize> findLatestActiveSlot(in Array<b8, s_PhysicsEventReadbackRingSlots> activeMask, mut u64 outSeq)const{
+    public Optional<usize> findLatestActiveSlot(const Array<b8, s_PhysicsEventReadbackRingSlots> activeMask, mut u64 outSeq)const{
         b8 found = false;
         usize bestIdx = 0u;
         u64 bestSeq = 0u;
@@ -206,7 +206,7 @@ class PhysicsGpuReadbackSlotState{
         return Optional<usize>();
     }
 
-    public u32 countFree(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask, in Array<b8, s_PhysicsEventReadbackRingSlots> readyMask)const{
+    public u32 countFree(const Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask, const Array<b8, s_PhysicsEventReadbackRingSlots> readyMask)const{
         u32 count = 0u;
         for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
             if(!pendingMask[i] || readyMask[i])
@@ -215,7 +215,7 @@ class PhysicsGpuReadbackSlotState{
         return count;
     }
 
-    public void markScheduled(in u32 slotIdx){
+    public void markScheduled(const u32 slotIdx){
         const usize idx = cast<usize>(slotIdx);
         this.sequences[idx] = this.nextSequence++;
         this.superseded[idx] = false;
@@ -223,13 +223,13 @@ class PhysicsGpuReadbackSlotState{
         this.hasLastRecorded = true;
     }
 
-    public void clearDiscarded(in u32 slotIdx){
+    public void clearDiscarded(const u32 slotIdx){
         this.clearSlot(cast<usize>(slotIdx));
         if(this.hasLastRecorded && this.lastRecordedSlot == slotIdx)
             this.hasLastRecorded = false;
     }
 
-    public b8 hasActivePending(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
+    public b8 hasActivePending(const Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
         for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
             if(!this.superseded[i] && pendingMask[i])
                 return true;
@@ -259,14 +259,14 @@ class PhysicsGpuEventReadbackRing{
             outMask[i] = this.m_counters[i].pending() && this.m_events[i].pending();
     }
 
-    private void cancelAndClearSlot(in usize idx){
+    private void cancelAndClearSlot(const usize idx){
         this.m_counters[idx].cancel();
         this.m_events[idx].cancel();
         this.m_maxEvents[idx] = 0u;
         this.m_slots.clearSlot(idx);
     }
 
-    private void supersedeOlderSlots(mut Device device, in usize latestIdx, in u64 latestSeq){
+    private void supersedeOlderSlots(mut Device device, const usize latestIdx, const u64 latestSeq){
         for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
             if(i != latestIdx && this.m_slots.sequences[i] <= latestSeq){
                 if(this.m_counters[i].isReady(device) && this.m_events[i].isReady(device))
@@ -353,13 +353,13 @@ class PhysicsGpuEventReadbackRing{
         return this.m_slots.countFree(pendingMask, readyMask);
     }
 
-    private void clearSlotData(in usize idx){
+    private void clearSlotData(const usize idx){
         this.m_counters[idx].cancel();
         this.m_events[idx].cancel();
         this.m_maxEvents[idx] = 0u;
     }
 
-    public void discardSlot(in u32 slotIdx){
+    public void discardSlot(const u32 slotIdx){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
@@ -367,14 +367,14 @@ class PhysicsGpuEventReadbackRing{
         this.m_slots.clearDiscarded(slotIdx);
     }
 
-    public void acceptCounterSlot(in u32 slotIdx, in QueueSubmissionToken token){
+    public void acceptCounterSlot(const u32 slotIdx, const QueueSubmissionToken token){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
         this.m_counters[idx].attachToken(token);
     }
 
-    public void acceptEventSlot(in u32 slotIdx, in QueueSubmissionToken token){
+    public void acceptEventSlot(const u32 slotIdx, const QueueSubmissionToken token){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
@@ -382,16 +382,16 @@ class PhysicsGpuEventReadbackRing{
     }
 
     public b8 scheduleGraphReadbackSlot(
-        in u32 slotIdx,
-        in GpuGraphResourceId counterRes,
-        in GpuGraphResourceId eventRes,
-        in u32 maxEvents,
-        in Name taskIdentityPrefix,
-        in borrow GpuTaskId dependency,
-        in Name counterDebugName,
-        in Name eventDebugName,
-        in GpuTaskLifecycleHooks counterHooks,
-        in GpuTaskLifecycleHooks eventHooks,
+        const u32 slotIdx,
+        const GpuGraphResourceId counterRes,
+        const GpuGraphResourceId eventRes,
+        const u32 maxEvents,
+        const Name taskIdentityPrefix,
+        const borrow GpuTaskId dependency,
+        const Name counterDebugName,
+        const Name eventDebugName,
+        const GpuTaskLifecycleHooks counterHooks,
+        const GpuTaskLifecycleHooks eventHooks,
         mut Device device,
         mut GpuTaskGraph graph,
         mut GpuTaskId outLastTask
@@ -467,8 +467,8 @@ class PhysicsGpuEventReadbackRing{
     }
 
     private b8 consumeSlot(
-        in usize idx,
-        in b8 waitBlocking,
+        const usize idx,
+        const b8 waitBlocking,
         mut Device device,
         mut Vector<GpuPhysicsPrepCounters> outCounters,
         mut Vector<GpuPhysicsEvent> outEvents,
@@ -592,13 +592,13 @@ class PhysicsGpuBodyOutReadbackRing{
             outMask[i] = this.m_handles[i].pending() && this.m_handles[i].isReady(device);
     }
 
-    private void clearSlotData(in usize idx){
+    private void clearSlotData(const usize idx){
         this.m_handles[idx].cancel();
         this.m_counts[idx] = 0u;
         this.m_slotToBodyIds[idx].clear();
     }
 
-    private void cancelAndClearSlot(in usize idx){
+    private void cancelAndClearSlot(const usize idx){
         this.clearSlotData(idx);
         this.m_slots.clearSlot(idx);
     }
@@ -674,7 +674,7 @@ class PhysicsGpuBodyOutReadbackRing{
         return this.m_slots.countFree(pendingMask, readyMask);
     }
 
-    public void discardSlot(in u32 slotIdx){
+    public void discardSlot(const u32 slotIdx){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
@@ -682,7 +682,7 @@ class PhysicsGpuBodyOutReadbackRing{
         this.m_slots.clearDiscarded(slotIdx);
     }
 
-    public void acceptSlot(in u32 slotIdx, in QueueSubmissionToken token){
+    public void acceptSlot(const u32 slotIdx, const QueueSubmissionToken token){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
@@ -690,14 +690,14 @@ class PhysicsGpuBodyOutReadbackRing{
     }
 
     public b8 scheduleGraphReadbackSlot(
-        in u32 slotIdx,
-        in GpuGraphResourceId bodyOutRes,
-        in u32 bodyCount,
-        in Span<u32> slotToBodyIds,
-        in Name taskIdentity,
-        in borrow GpuTaskId dependency,
-        in Name debugName,
-        in GpuTaskLifecycleHooks hooks,
+        const u32 slotIdx,
+        const GpuGraphResourceId bodyOutRes,
+        const u32 bodyCount,
+        const Span<u32> slotToBodyIds,
+        const Name taskIdentity,
+        const borrow GpuTaskId dependency,
+        const Name debugName,
+        const GpuTaskLifecycleHooks hooks,
         mut Device device,
         mut GpuTaskGraph graph,
         mut GpuTaskId outLastTask
@@ -787,7 +787,7 @@ class PhysicsGpuBodyOutReadbackRing{
     }
 }
 
-u32 ComputeDispatchGroups(in u32 itemCount){
+u32 ComputeDispatchGroups(const u32 itemCount){
     if(itemCount == 0u)
         return 0u;
     return (itemCount + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;

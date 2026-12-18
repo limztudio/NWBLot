@@ -20,12 +20,12 @@
 
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
 b8 NwbOpticalAssignStreamingBoundaryHit(
-    in u32 csgContextSlot,
-    in u32 instanceMaterialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbCsgRayBoundary boundary,
+    const u32 csgContextSlot,
+    const u32 instanceMaterialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbCsgRayBoundary boundary,
     mut NwbRayTraceGeometryHit outGeometry
 ){
     const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
@@ -66,10 +66,10 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
 
 #if NWB_OPTICAL_CSG_FAST
 f32x3x4u NwbOpticalReconstructWorldToObject(
-    in u32 csgContextSlot,
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in u32 instanceIndex
+    const u32 csgContextSlot,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex
 ){
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
     if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
@@ -85,21 +85,21 @@ f32x3x4u NwbOpticalReconstructWorldToObject(
 #endif
 
 b8 NwbOpticalQueryClosestSurfaceHit(
-    in GpuAccelStruct tlas,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in b8 insideMedium,
-    in u32 activeMediumInstance,
+    const GpuAccelStruct tlas,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const b8 insideMedium,
+    const u32 activeMediumInstance,
 #if NWB_OPTICAL_CSG_CERT_ONLY
-    in b8 useInitialHit,
-    in NwbOpticalInitialHit initialHit,
+    const b8 useInitialHit,
+    const NwbOpticalInitialHit initialHit,
 #elif NWB_OPTICAL_CSG_FAST
-    in b8 useInitialHit,
-    in NwbOpticalInitialHit initialHit,
-    in u32 initialHitMode,
+    const b8 useInitialHit,
+    const NwbOpticalInitialHit initialHit,
+    const u32 initialHitMode,
 #endif
     mut NwbRayTraceSurfaceHit hit,
     out NwbRayTraceGeometryHit outGeometry,
@@ -626,16 +626,16 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 }
 
 b8 NwbOpticalQueryCheckBoundary(
-    in GpuAccelStruct tlas,
-    in NwbOpticalTraceConfig config,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in NwbRayTraceSurfaceHit hit,
+    const GpuAccelStruct tlas,
+    const NwbOpticalTraceConfig config,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceSurfaceHit hit,
 #if NWB_OPTICAL_CSG_FAST
-    in b8 hitClearOfCutters,
+    const b8 hitClearOfCutters,
 #endif
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    in NwbRayTraceCsgBoundaryCertificate certificate,
+    const NwbRayTraceCsgBoundaryCertificate certificate,
 #endif
     mut NwbOpticalTraceResult result
 #if NWB_RT_CSG_ENABLED

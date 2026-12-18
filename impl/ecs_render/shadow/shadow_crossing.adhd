@@ -19,35 +19,35 @@ const u32 s_ShadowFacingBoth = 3u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbShadowCrossingMergeEpsilon(in f32 t){
+f32 NwbShadowCrossingMergeEpsilon(const f32 t){
     return Max(s_ShadowCrossingMergeMinEpsilon, Abs(t) * s_ShadowCrossingMergeRelEpsilon);
 }
 
-b8 NwbShadowCrossingMatchesEndpoint(in f32 t, in f32 endpointT){
+b8 NwbShadowCrossingMatchesEndpoint(const f32 t, const f32 endpointT){
     return Abs(t - endpointT) <= NwbShadowCrossingMergeEpsilon(Max(Abs(t), Abs(endpointT)));
 }
 
-u32 NwbShadowOpticalBoundaryMode(in u32 opticalSceneSlot, in u32 opticalInstanceCount, in u32 instance){
+u32 NwbShadowOpticalBoundaryMode(const u32 opticalSceneSlot, const u32 opticalInstanceCount, const u32 instance){
     if(instance >= opticalInstanceCount)
         return s_ShaderRtOpticalBoundaryUnspecified;
     return NwbOpticalLoadInstanceRecord(opticalSceneSlot, instance).mode;
 }
 
-b8 NwbShadowIsClosedOpticalBoundary(in u32 mode){
+b8 NwbShadowIsClosedOpticalBoundary(const u32 mode){
     return mode == s_ShaderRtOpticalBoundaryClosedNested || mode == s_ShaderRtOpticalBoundaryClosedPriority;
 }
 
 void NwbShadowAccumulateOpticalInterval(
-    in b8 closed,
-    in b8 inside,
-    in u32 crossingCount,
-    in f32 initialChord,
-    in f32 intervalStart,
-    in f32 firstDistance,
-    in f32 lastDistance,
-    in f32 maxDistance,
-    in VectorHalf absorption,
-    in f16 instanceTransmission,
+    const b8 closed,
+    const b8 inside,
+    const u32 crossingCount,
+    const f32 initialChord,
+    const f32 intervalStart,
+    const f32 firstDistance,
+    const f32 lastDistance,
+    const f32 maxDistance,
+    const VectorHalf absorption,
+    const f16 instanceTransmission,
     mut VectorHalf opticalDepth,
     mut f16 interfaceProduct
 ){

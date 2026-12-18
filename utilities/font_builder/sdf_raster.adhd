@@ -12,27 +12,27 @@
 class BakeFontRasterizer{
     public RasterGlyphs glyphs;
 
-    public b8 rasterize(in BakeOptions options, in Span<u8> sourceBytes, mut FontAtlasPayload payload);
+    public b8 rasterize(const BakeOptions options, const Span<u8> sourceBytes, mut FontAtlasPayload payload);
 }
 
 
-usize ComputeAbsoluteGlyphBitmapPitch(in i32 pitch){
+usize ComputeAbsoluteGlyphBitmapPitch(const i32 pitch){
     if(pitch < 0)
         return cast<usize>(-cast<i64>(pitch));
     return cast<usize>(pitch);
 }
 
-u32 ComputeGlyphBitmapSourceRow(in i32 pitch, in u32 rows, in u32 y){
+u32 ComputeGlyphBitmapSourceRow(const i32 pitch, const u32 rows, const u32 y){
     if(pitch < 0)
         return rows - 1u - y;
     return y;
 }
 
-b8 IsEmptyGlyphBitmap(in u32 width, in u32 rows){
+b8 IsEmptyGlyphBitmap(const u32 width, const u32 rows){
     return width == 0u || rows == 0u;
 }
 
-void LogBakeSdfRenderFailure(in b8 outline, in u32 glyphId, in i32 errorCode){
+void LogBakeSdfRenderFailure(const b8 outline, const u32 glyphId, const i32 errorCode){
     StringView modeText = "bitmap";
     if(outline)
         modeText = "outline";

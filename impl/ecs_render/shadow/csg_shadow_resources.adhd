@@ -21,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgShadowEnabled(in u32 csgFlags){
+b8 NwbCsgShadowEnabled(const u32 csgFlags){
 #if !NWB_LIGHT_SPACE_CSG_ENABLED
     return false;
 #else
@@ -29,7 +29,7 @@ b8 NwbCsgShadowEnabled(in u32 csgFlags){
 #endif
 }
 
-b8 NwbCsgShadowHardwareCompose(in u32 csgFlags){
+b8 NwbCsgShadowHardwareCompose(const u32 csgFlags){
 #if !NWB_LIGHT_SPACE_CSG_ENABLED
     return false;
 #else
@@ -37,45 +37,45 @@ b8 NwbCsgShadowHardwareCompose(in u32 csgFlags){
 #endif
 }
 
-u32x4u NwbCsgShadowRange(in u32 csgFlags, in u32 instanceCount, in GpuBuffer<u32> csgContext, in u32 instance){
+u32x4u NwbCsgShadowRange(const u32 csgFlags, const u32 instanceCount, const GpuBuffer<u32> csgContext, const u32 instance){
     if(!NwbCsgShadowEnabled(csgFlags) || instance >= instanceCount)
         return u32x4u(0u);
     return NwbCsgRayReceiverRange(csgContext.slot, instance);
 }
 
-b8 NwbCsgShadowReceiver(in u32 csgFlags, in u32 instanceCount, in GpuBuffer<u32> csgContext, in u32 instance){
+b8 NwbCsgShadowReceiver(const u32 csgFlags, const u32 instanceCount, const GpuBuffer<u32> csgContext, const u32 instance){
     return (NwbCsgShadowRange(csgFlags, instanceCount, csgContext, instance).z & s_ShaderCsgRayReceiverActive) != 0u;
 }
 
-b8 NwbCsgShadowEventClosed(in GpuBuffer<u32> csgContext, in u32x4u range, in u32 primitive){
+b8 NwbCsgShadowEventClosed(const GpuBuffer<u32> csgContext, const u32x4u range, const u32 primitive){
     if(primitive == s_ShaderCsgShadowCapPrimitive || (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u)
         return true;
     return NwbCsgRayPrimitiveClosed(csgContext.slot, range.w, primitive);
 }
 
-b8 NwbCsgShadowEventClosedFromHeader(in GpuBuffer<u32> csgContext, in NwbCsgRayContextHeader csgHeader, in u32x4u range, in u32 primitive){
+b8 NwbCsgShadowEventClosedFromHeader(const GpuBuffer<u32> csgContext, const NwbCsgRayContextHeader csgHeader, const u32x4u range, const u32 primitive){
     if(primitive == s_ShaderCsgShadowCapPrimitive || (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u)
         return true;
     return NwbCsgRayPrimitiveClosed(csgContext.slot, range.w, primitive);
 }
 
-NwbCsgCutter NwbCsgShadowLoadCutter(in GpuBuffer<u32> csgContext, in u32 index){
+NwbCsgCutter NwbCsgShadowLoadCutter(const GpuBuffer<u32> csgContext, const u32 index){
     return NwbCsgRayLoadCutter(csgContext.slot, index);
 }
 
-NwbCsgRayInstance NwbCsgShadowInstance(in GpuBuffer<u32> csgContext, in u32 index){
+NwbCsgRayInstance NwbCsgShadowInstance(const GpuBuffer<u32> csgContext, const u32 index){
     return NwbCsgRayLoadInstance(csgContext.slot, index);
 }
 
-NwbBvhNode NwbCsgShadowRoot(in GpuBuffer<u32> csgContext, in u32 index){
+NwbBvhNode NwbCsgShadowRoot(const GpuBuffer<u32> csgContext, const u32 index){
     return NwbCsgRayReceiverRoot(NwbCsgShadowInstance(csgContext, index));
 }
 
-f32 NwbCsgShadowOpaqueDepth(in GpuBuffer<u32> csgOpaqueDepth, in u32 pixel){
+f32 NwbCsgShadowOpaqueDepth(const GpuBuffer<u32> csgOpaqueDepth, const u32 pixel){
     return AsFloat(csgOpaqueDepth[pixel]);
 }
 
-b8 NwbCsgShadowPixelRay(in LightSpaceViewGpu view, in u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){
+b8 NwbCsgShadowPixelRay(const LightSpaceViewGpu view, const u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){
     origin = VectorSingle(0.0f);
     direction = VectorSingle(0.0f);
     if(view.map.x == 0u || view.map.y == 0u)

@@ -38,18 +38,18 @@ class OwnerThreadTimingSink : TimingSink{
     private usize m_injectionBudget = 64u;
     public usize recordedSamples = 0u;
 
-    public OwnerThreadTimingSink(mut CpuTaskScheduler scheduler, mut TimingRecorder recorder, in b8 injectTasks){
+    public OwnerThreadTimingSink(mut CpuTaskScheduler scheduler, mut TimingRecorder recorder, const b8 injectTasks){
         this.m_scheduler = scheduler;
         this.m_recorder = recorder;
         this.m_owner = QueryCurrentThreadId();
         this.m_injectTasks = injectTasks;
     }
     public b8 enabled()const override{ return this.m_recorder.enabled(); }
-    public Expected<TimingScopeId> registerScope(in Name name)override{
+    public Expected<TimingScopeId> registerScope(const Name name)override{
         EXPECT_EQ(QueryCurrentThreadId(), this.m_owner);
         return this.m_recorder.registerScope(name);
     }
-    public void recordSample(in TimingScopeId scope, in f64 seconds, in u64 frameIndex)override{
+    public void recordSample(const TimingScopeId scope, const f64 seconds, const u64 frameIndex)override{
         EXPECT_EQ(QueryCurrentThreadId(), this.m_owner);
         ++this.recordedSamples;
         this.m_recorder.recordSample(scope, seconds, frameIndex);
@@ -62,7 +62,7 @@ class OwnerThreadTimingSink : TimingSink{
             this.m_scheduler.wait(task);
         }
     }
-    public void publishFrame(in u64 frameIndex)override{
+    public void publishFrame(const u64 frameIndex)override{
         EXPECT_EQ(QueryCurrentThreadId(), this.m_owner);
         this.m_recorder.publishFrame(frameIndex);
     }
@@ -74,11 +74,11 @@ static_assert(s_TelemetryGuardCaptureIsNothrow);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ExistingDiagnosticCallback(in borrow DiagnosticEventRecord record){
+void ExistingDiagnosticCallback(const borrow DiagnosticEventRecord record){
     ++TestProcessValue<ExistingCallbackObservations>().calls;
 }
 
-OwnerThreadTimingSink MakeOwnerThreadTimingSink(mut CpuTaskScheduler scheduler, mut TimingRecorder recorder, in b8 injectTasks){
+OwnerThreadTimingSink MakeOwnerThreadTimingSink(mut CpuTaskScheduler scheduler, mut TimingRecorder recorder, const b8 injectTasks){
     return OwnerThreadTimingSink(scheduler, recorder, injectTasks);
 }
 
@@ -90,7 +90,7 @@ void CollectTestCpuTaskProfile(mut CpuTaskScheduler scheduler, mut TimingSink si
     CollectCpuTaskProfile(scheduler, sink);
 }
 
-void ApplyEncodedPhysicalQueueMutation(in usize mutationIndex, mut EncodedFrameGraphPhysicalQueueRuntimeStatistics statistics){
+void ApplyEncodedPhysicalQueueMutation(const usize mutationIndex, mut EncodedFrameGraphPhysicalQueueRuntimeStatistics statistics){
     switch(mutationIndex){
     case 0u:
         statistics.reserved[6u] = 1u;
@@ -522,7 +522,7 @@ void VerifyTelemetry_ConcurrentDiagnosticObserversAccountForEveryAdmittedAttempt
     source.message = "concurrent bounded observer";
     {
         TestAtomic<b8> start(false);
-        const auto capture = lambda[mut start, mut guard, in source]() -> void{
+        const auto capture = lambda[mut start, mut guard, const source]() -> void{
             while(!start.load(MemoryOrder::acquire))
                 start.wait(false, MemoryOrder::acquire);
             for(usize attempt = 0u; attempt < s_DiagnosticAttemptsPerThread; ++attempt)
@@ -885,7 +885,7 @@ void VerifyTelemetry_FrameGraphPayloadRejectsNonCurrentVersions(){
         unsupportedVersions[idx] = cast<u16>(idx);
     unsupportedVersions[10u] = cast<u16>(s_FrameGraphPayloadVersion + 1u);
     unsupportedVersions[11u] = u16.max;
-    for(in u16 version : unsupportedVersions){
+    for(const u16 version : unsupportedVersions){
         ScopedTestTrace trace = ScopedTestTrace(version);
         header.version = s_FrameGraphPayloadVersion;
         WriteTelemetryPod(payload, 0u, header);

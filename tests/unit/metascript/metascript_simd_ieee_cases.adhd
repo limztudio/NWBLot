@@ -12,57 +12,57 @@
 
 
 [cpp_name("::Min")]
-extern T ScalarReferenceMin<T>(in T a, in T b);
+extern T ScalarReferenceMin<T>(const T a, const T b);
 
 [cpp_name("::Max")]
-extern T ScalarReferenceMax<T>(in T a, in T b);
+extern T ScalarReferenceMax<T>(const T a, const T b);
 
 [cpp_name("::Abs")]
-extern T ScalarReferenceAbs<T>(in T a);
+extern T ScalarReferenceAbs<T>(const T a);
 
 [cpp_name("::Clamp")]
-extern T ScalarReferenceClamp<T>(in T a, in T b, in T c);
+extern T ScalarReferenceClamp<T>(const T a, const T b, const T c);
 
 [cpp_name("::Saturate")]
-extern T ScalarReferenceSaturate<T>(in T a);
+extern T ScalarReferenceSaturate<T>(const T a);
 
-[cpp_name("::Sqrt")]
-extern T ScalarReferenceSqrt<T>(in T a);
+[cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarSqrtReference")]
+extern T ScalarReferenceSqrt<T>(const T a);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::DotSingleReference")]
-extern VectorSingle DotSingleReference(in VectorSingle a, in VectorSingle b);
+extern VectorSingle DotSingleReference(const VectorSingle a, const VectorSingle b);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::DotDoubleReference")]
-extern VectorDouble DotDoubleReference(in VectorDouble a, in VectorDouble b);
+extern VectorDouble DotDoubleReference(const VectorDouble a, const VectorDouble b);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarMultiplyReference")]
-extern T ScalarMultiplyReference<T>(in T a, in T b);
+extern T ScalarMultiplyReference<T>(const T a, const T b);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarNegateReference")]
-extern T ScalarNegateReference<T>(in T a);
+extern T ScalarNegateReference<T>(const T a);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarPostIncrementReference")]
-extern T ScalarPostIncrementReference<T>(in T a);
+extern T ScalarPostIncrementReference<T>(const T a);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarPreIncrementReference")]
-extern T ScalarPreIncrementReference<T>(in T a);
+extern T ScalarPreIncrementReference<T>(const T a);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarPostDecrementReference")]
-extern T ScalarPostDecrementReference<T>(in T a);
+extern T ScalarPostDecrementReference<T>(const T a);
 
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarPreDecrementReference")]
-extern T ScalarPreDecrementReference<T>(in T a);
+extern T ScalarPreDecrementReference<T>(const T a);
 
 const Array<i32, 4u> s_MetascriptRoundingModes = Array<i32, 4u>(FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO);
 
-T SelectIeeeOperandBits<T>(in usize sample, in T first, in T second, in T nan, in T ordinary){
+T SelectIeeeOperandBits<T>(const usize sample, const T first, const T second, const T nan, const T ordinary){
     if(sample == 0u) return first;
     if(sample == 1u) return second;
     if(sample == 6u || sample == 7u) return nan;
     return ordinary;
 }
 
-f32 ReferenceScalar32(in f32 first, in f32 second, in f64 wider, in u32 operation){
+f32 ReferenceScalar32(const f32 first, const f32 second, const f64 wider, const u32 operation){
     switch(operation){
     case 0u: return ScalarAddReference<f32>(first, second);
     case 1u: return ScalarSubtractReference<f32>(first, second);
@@ -97,7 +97,7 @@ f32 ReferenceScalar32(in f32 first, in f32 second, in f64 wider, in u32 operatio
     }
 }
 
-f64 ReferenceScalar64(in f64 first, in f64 second, in u32 operation){
+f64 ReferenceScalar64(const f64 first, const f64 second, const u32 operation){
     switch(operation){
     case 0u: return ScalarAddReference<f64>(first, second);
     case 1u: return ScalarSubtractReference<f64>(first, second);
@@ -130,14 +130,14 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
     const Array<u32, 10u> values32(0u, 0x80000000u, 0x3f800001u, 0xbf800000u, 0x7f800000u, 0xff800000u, 0x7f800123u, 0x7fc00123u, 1u, 0x7f7fffffu);
     const Array<u64, 10u> values64(0ull, 0x8000000000000000ull, 0x3ff0000000000001ull, 0xbff0000000000000ull, 0x7ff0000000000000ull, 0xfff0000000000000ull, 0x7ff0000000000123ull, 0x7ff8000000000123ull, 1ull, 0x7fefffffffffffffull);
-    for(in i32 rounding : s_MetascriptRoundingModes){
+    for(const i32 rounding : s_MetascriptRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         for(usize sample = 0u; sample < 10u; ++sample){
             const VectorSingle a32 = VectorSetInt(ObserveValue<u32>(values32[sample]), ObserveValue<u32>(values32[sample]), ObserveValue<u32>(values32[sample]), ObserveValue<u32>(values32[sample]));
             const VectorDouble a64 = VectorDoubleSetInt(ObserveValue<u64>(values64[sample]), ObserveValue<u64>(values64[sample]), ObserveValue<u64>(values64[sample]), ObserveValue<u64>(values64[sample]));
             const VectorSingle b32 = VectorSetInt(0x3f7ffffeu, 0xbf800000u, 0x7f800123u, 0u);
             const VectorDouble b64 = VectorDoubleSetInt(0x3feffffffffffffeull, 0xbff0000000000000ull, 0x7ff0000000000123ull, 0ull);
-            const auto apply32 = lambda[in a32, in b32](in u32 operation, in b8 reference) -> VectorSingle{
+            const auto apply32 = lambda[const a32, const b32](const u32 operation, const b8 reference) -> VectorSingle{
                 const VectorSingle a = a32;
                 const VectorSingle b = b32;
                 switch(operation){
@@ -201,7 +201,7 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                 default: return a;
                 }
             };
-            const auto apply64 = lambda[in a64, in b64](in u32 operation, in b8 reference) -> VectorDouble{
+            const auto apply64 = lambda[const a64, const b64](const u32 operation, const b8 reference) -> VectorDouble{
                 const VectorDouble a = a64;
                 const VectorDouble b = b64;
                 switch(operation){
@@ -309,7 +309,7 @@ void VerifyScalarSimdArithmeticRetainsPromotionsAssignmentResultsAndExceptionFla
     FloatingPointEnvironmentGuard restore(originalEnvironment.value());
     const Array<u32, 10u> values32(0u, 0x80000000u, 0x3f800001u, 0xbf800000u, 0x7f800000u, 0xff800000u, 0x7f800123u, 0x7fc00123u, 1u, 0x7f7fffffu);
     const Array<u64, 10u> values64(0ull, 0x8000000000000000ull, 0x3ff0000000000001ull, 0xbff0000000000000ull, 0x7ff0000000000000ull, 0xfff0000000000000ull, 0x7ff0000000000123ull, 0x7ff8000000000123ull, 1ull, 0x7fefffffffffffffull);
-    for(in i32 rounding : s_MetascriptRoundingModes){
+    for(const i32 rounding : s_MetascriptRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         for(usize sample = 0u; sample < 10u; ++sample){
             const f32 a32 = ObserveValue<f32>(bit_cast<f32>(ObserveValue<u32>(values32[sample])));
@@ -380,7 +380,7 @@ void VerifySimdNegativeZeroProductTailDoesNotReplaceAuthoredPositiveZero(){
     const auto originalEnvironment = HoldFloatingPointExceptions();
     ASSERT_TRUE(originalEnvironment);
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
-    for(in i32 rounding : s_MetascriptRoundingModes){
+    for(const i32 rounding : s_MetascriptRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(rounding));
         EXPECT_EQ(VectorGetIntW(IeeeNegativeZeroTailSingle(VectorReplicate(1.0f))), 0u);
         EXPECT_EQ(VectorDoubleGetIntW(IeeeNegativeZeroTailDouble(VectorDoubleReplicate(1.0))), 0ull);
@@ -393,7 +393,7 @@ void VerifySimdNarrowingDoesNotEvaluateUnselectedExceptionalLanes(){
     ASSERT_TRUE(originalEnvironment);
     FloatingPointEnvironmentGuard restoreEnvironment(originalEnvironment.value());
     const Array<u64, 2u> hidden(0x7ff0000000000123ull, 0x7fefffffffffffffull);
-    for(in u64 bits : hidden){
+    for(const u64 bits : hidden){
         const VectorDouble value = VectorDoubleSetInt(0x3ff0000000000000ull, 0x4000000000000000ull, 0x4008000000000000ull, ObserveValue<u64>(bits));
         ASSERT_TRUE(ClearFloatingPointExceptions(FE_ALL_EXCEPT));
         const VectorSingle partial = IeeeNarrowPartial(value);

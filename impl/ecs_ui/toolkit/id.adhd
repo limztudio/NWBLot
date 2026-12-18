@@ -94,11 +94,11 @@ enum<u8> WidgetKind{
 }
 
 class WidgetId{
-    public b8 operator==(in WidgetId rhs)const{
+    public b8 operator==(const WidgetId rhs)const{
         return this.value == rhs.value;
     }
 
-    public b8 operator!=(in WidgetId rhs)const{
+    public b8 operator!=(const WidgetId rhs)const{
         return this.value != rhs.value;
     }
 
@@ -110,11 +110,11 @@ class WidgetId{
 }
 
 class WidgetRoot{
-    public b8 operator==(in WidgetRoot rhs)const{
+    public b8 operator==(const WidgetRoot rhs)const{
         return this.value == rhs.value && this.generation == rhs.generation;
     }
 
-    public b8 operator!=(in WidgetRoot rhs)const{
+    public b8 operator!=(const WidgetRoot rhs)const{
         return this.value != rhs.value || this.generation != rhs.generation;
     }
 
@@ -135,7 +135,7 @@ class WidgetState{
         this.kind = WidgetKind::Panel;
     }
 
-    public WidgetState(in WidgetId id, in WidgetRoot root, in u64 declarationGeneration, in u64 lastSeenFrame, in WidgetKind kind){
+    public WidgetState(const WidgetId id, const WidgetRoot root, const u64 declarationGeneration, const u64 lastSeenFrame, const WidgetKind kind){
         this.id = id;
         this.root = root;
         this.declarationGeneration = declarationGeneration;
@@ -151,11 +151,11 @@ class WidgetState{
 }
 
 class ContextStateClaim{
-    public b8 operator==(in ContextStateClaim rhs)const{
+    public b8 operator==(const ContextStateClaim rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration && this.kind == rhs.kind;
     }
 
-    public b8 operator!=(in ContextStateClaim rhs)const{
+    public b8 operator!=(const ContextStateClaim rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration || this.kind != rhs.kind;
     }
 
@@ -171,7 +171,7 @@ class ContextStateClaim{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<WidgetId> TryMakeRootId(in WidgetRoot root){
+Expected<WidgetId> TryMakeRootId(const WidgetRoot root){
     if(root.generation == 0u)
         return MakeUnexpected(Failure());
     u64 hash = UpdateFnv64U64(s_Fnv64OffsetBasis, root.value);
@@ -184,7 +184,7 @@ Expected<WidgetId> TryMakeRootId(in WidgetRoot root){
     return outId;
 }
 
-Expected<WidgetId> TryMakeWidgetPartId(in WidgetId parent, in u64 stableKey){
+Expected<WidgetId> TryMakeWidgetPartId(const WidgetId parent, const u64 stableKey){
     if(!parent.valid() || stableKey == 0u)
         return MakeUnexpected(Failure());
     u64 hash = UpdateFnv64U64(s_Fnv64OffsetBasis, parent.value);
@@ -198,7 +198,7 @@ Expected<WidgetId> TryMakeWidgetPartId(in WidgetId parent, in u64 stableKey){
     return outId;
 }
 
-Expected<WidgetId> TryMakeWidgetId(in WidgetId parent, in StringView stableKey){
+Expected<WidgetId> TryMakeWidgetId(const WidgetId parent, const StringView stableKey){
     if(!parent.valid() || stableKey.empty())
         return MakeUnexpected(Failure());
     u64 hash = UpdateFnv64U64(s_Fnv64OffsetBasis, parent.value);

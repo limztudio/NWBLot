@@ -11,15 +11,15 @@
 
 
 b8 ValidateUiSkinRuntimePayload(
-    in b8 hasValidVirtualPath,
-    in AssetRef<Texture> texture,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in f32 referenceDensity,
-    in Span<UiSkinRegion> regions,
-    in Span<u32> regionIndex,
-    in UiSkinPalette palette,
-    in UiSkinTypography typography
+    const b8 hasValidVirtualPath,
+    const AssetRef<Texture> texture,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const f32 referenceDensity,
+    const Span<UiSkinRegion> regions,
+    const Span<u32> regionIndex,
+    const UiSkinPalette palette,
+    const UiSkinTypography typography
 ){
     if(!hasValidVirtualPath)
         return false;
@@ -35,7 +35,7 @@ b8 ValidateUiSkinRuntimePayload(
     );
 }
 
-b8 UiSkin::loadBinary(in Span<u8> binary){
+b8 UiSkin::loadBinary(const Span<u8> binary){
     UiSkin candidate(this.virtualPath());
     if(!UiSkinBinaryCodec().deserialize(
         binary,
@@ -71,7 +71,7 @@ b8 UiSkin::validatePayload()const{
     );
 }
 
-b8 UiSkin::validateTexture(in Texture texture)const{
+b8 UiSkin::validateTexture(const Texture texture)const{
     if(!this.validatePayload())
         return false;
     return ValidateUiSkinAtlasTextureParameters(

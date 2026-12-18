@@ -42,16 +42,16 @@ class OpticalProbeScenario{
 }
 
 class OpticalProbeUploadClearTask{
-    public in OpticalProbeScenario data;
+    public const OpticalProbeScenario data;
 
-    public OpticalProbeUploadClearTask(in borrow OpticalProbeScenario data){
+    public OpticalProbeUploadClearTask(const borrow OpticalProbeScenario data){
         this.data = data;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        in OpticalProbeScenario data = this.data;
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        const OpticalProbeScenario data = this.data;
         const Array<NwbRuntimeMeshBounds, 1u> localBounds(data.local);
         const Array<NwbRuntimeMeshBounds, 1u> invalidLocalBounds(data.invalidLocal);
         if(!commands.tryWriteBuffer(data.buffers[0u].deref(), Span<u32>(data.source))
@@ -66,16 +66,16 @@ class OpticalProbeUploadClearTask{
 }
 
 class OpticalProbeReadbackTask{
-    public in OpticalProbeScenario data;
+    public const OpticalProbeScenario data;
 
-    public OpticalProbeReadbackTask(in borrow OpticalProbeScenario data){
+    public OpticalProbeReadbackTask(const borrow OpticalProbeScenario data){
         this.data = data;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        in OpticalProbeScenario data = this.data;
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        const OpticalProbeScenario data = this.data;
         commands.copyBuffer(data.readback.stagingBuffer().deref(), data.buffers[2u].deref(), 0u, 0u, data.expected.size() * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
@@ -289,7 +289,7 @@ void ReleaseCoherentOpticalProbe(mut CoherentOpticalProbeScenario cohData, mut G
     cohData.localInvalid.release(heap);
 }
 
-void AppendU32WordsAsLeBytes(in Vector<u32> words, mut Vector<u8> outBytes){
+void AppendU32WordsAsLeBytes(const Vector<u32> words, mut Vector<u8> outBytes){
     outBytes.resize(words.size() * size_of<u32>());
     for(usize i = 0u; i < words.size(); ++i){
         const u32 w = words[i];
@@ -300,7 +300,7 @@ void AppendU32WordsAsLeBytes(in Vector<u32> words, mut Vector<u8> outBytes){
     }
 }
 
-u32 ReadLeU32FromBytes(in Vector<u8> bytes, in usize wordIndex){
+u32 ReadLeU32FromBytes(const Vector<u8> bytes, const usize wordIndex){
     const usize b = wordIndex * 4u;
     return cast<u32>(bytes[b])
         | (cast<u32>(bytes[b + 1u]) << 8u)
@@ -321,7 +321,7 @@ class CoherentOpticalProbeTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         GpuKernelCommandContext ctx(this.graphics, this.pipelineCache, commands);
         const Array<u32, 4u> sampleWords(10u, 20u, 30u, 40u);
         const GpuSpan<u32> stagedSpan = ctx.uploadReadOnlySpan<u32>(Span<u32>(sampleWords));
@@ -364,7 +364,7 @@ Expected<GpuTaskId> DeclareCoherentOpticalProbe(mut CoherentOpticalProbeTask pay
         payload.data.localInvalid.gpuBuffer()
     );
     for(u32 i = 0u; i < uses.size(); ++i){
-        in BufferHandle buf = importedBuffers[i];
+        const BufferHandle buf = importedBuffers[i];
         GpuGraphResourceDesc description;
         description.setIdentity(buf.deref().getCreationDescription().debugName)
             .setMarkerLabel("Optical bounds coherent dual buffer")
@@ -399,7 +399,7 @@ class DualTexture2DRoundtripTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
         this.dualTex.syncToGpu(commands);
         if(!this.dualTex.scheduleReadback(this.graphics.getDevice(), commands))
             return false;
@@ -569,7 +569,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         return false;
     }
 
-    in Vector<u8> readBytes = cohData.outputScene.readCpu();
+    const Vector<u8> readBytes = cohData.outputScene.readCpu();
     const usize sceneWords = size_of<NwbOpticalSceneHeader>() / size_of<u32>() + cast<usize>(cohData.instanceCount) * size_of<NwbOpticalInstance>() / size_of<u32>();
     for(usize word = 0u; word < sceneWords; ++word){
         const u32 observed = ReadLeU32FromBytes(readBytes, word);
@@ -584,7 +584,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     return true;
 }
 
-b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeContext context){
+b8 RunOpticalBoundsProbe(const ActiveSceneSubsystems scene, mut ProjectRuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();

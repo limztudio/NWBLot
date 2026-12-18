@@ -10,14 +10,14 @@
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void SolverFinalizeBodiesKernel(
-    in GpuSpan<GpuPhysicsBodySim> bodySims,
-    in GpuSpan<GpuPhysicsBodyState> bodyStates,
-    in u32 subStepCount,
-    in f32 deltaTime,
-    in f32 maxLinearVelocity,
-    in f32 gravityX,
-    in f32 gravityY,
-    in f32 gravityZ,
+    const GpuSpan<GpuPhysicsBodySim> bodySims,
+    const GpuSpan<GpuPhysicsBodyState> bodyStates,
+    const u32 subStepCount,
+    const f32 deltaTime,
+    const f32 maxLinearVelocity,
+    const f32 gravityX,
+    const f32 gravityY,
+    const f32 gravityZ,
     out GpuSpan<GpuPhysicsBodyOut> bodyOuts
 ){
     const u32 idx = GpuIndex();

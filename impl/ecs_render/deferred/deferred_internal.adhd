@@ -67,7 +67,7 @@ class DeferredCsgTextureImports{
     private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalData = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalCount = MakeUnexpected(Failure());
 
-    public void capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets);
+    public void capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets);
     public b8 valid()const;
     public void publish(mut DeferredGraphResourceImportResult result)const;
 }
@@ -93,7 +93,7 @@ class DeferredAvboitResourceImports{
     private Expected<GpuGraphResourceId> m_avboitMaterialDomain = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_avboitCsgDomain = MakeUnexpected(Failure());
 
-    public void capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets, in b8 clearTargets, in b8 clearTransmittance);
+    public void capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance);
     public b8 validRefractionInputs()const;
     public b8 validAvboitInputs()const;
     public void publish(mut DeferredGraphResourceImportResult result)const;
@@ -105,15 +105,15 @@ static_assert(size_of<Array<NwbSceneLight, s_ShaderMaxSceneLights>>() == size_of
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasOpaquePartitionMaterialGeometry(in MaterialPassDrawItemPartitions drawItems){
+b8 HasOpaquePartitionMaterialGeometry(const MaterialPassDrawItemPartitions drawItems){
     return !drawItems.regular.empty() || !drawItems.csgReceiverSurface.empty();
 }
 
-b8 ShouldAcceptDeferredOutputLayer(in b8 hasContributor, in u64 frameGeneration, in b8 tokenValid){
+b8 ShouldAcceptDeferredOutputLayer(const b8 hasContributor, const u64 frameGeneration, const b8 tokenValid){
     return hasContributor && frameGeneration != 0u && tokenValid;
 }
 
-void AcceptDeferredOutputLayer(in Optional<mut IGpuTaskGraphOutputLayerContributor> contributor, in u64 generation, in QueueSubmissionToken token){
+void AcceptDeferredOutputLayer(const Optional<mut IGpuTaskGraphOutputLayerContributor> contributor, const u64 generation, const QueueSubmissionToken token){
     if(ShouldAcceptDeferredOutputLayer(contributor.has_value(), generation, token.valid()))
         contributor.value().acceptTaskGraphOutputLayer(generation, token);
 }

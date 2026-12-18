@@ -19,15 +19,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbDeferredBxdfLightTransmittance(in DeferredBindlessResourceSlots resources, in i32x2u pixel, in u32 lightIndex){
+VectorHalf NwbDeferredBxdfLightTransmittance(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const u32 lightIndex){
     return NwbBxdfLightTransmittance(pixel, resources.lightList, resources.shadowVisibility, lightIndex);
 }
 
-VectorHalf NwbDeferredBxdfCausticIrradiance(in DeferredBindlessResourceSlots resources, in i32x2u pixel){
+VectorHalf NwbDeferredBxdfCausticIrradiance(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
     return NwbBxdfCausticIrradiance(pixel, resources.causticIrradiance);
 }
 
-VectorHalf NwbBxdfResolvedIndirect(in DeferredBindlessResourceSlots resources, in i32x2u pixel, in VectorSingle normalVector){
+VectorHalf NwbBxdfResolvedIndirect(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const VectorSingle normalVector){
     const VectorSingle resolvedSample = VectorSingle(resources.surfelIrradiance.loadUniform(i32x3u(pixel.x, pixel.y, 0)));
     const VectorHalf resolvedColor = VectorHalf(cast<f16>(resolvedSample.x), cast<f16>(resolvedSample.y), cast<f16>(resolvedSample.z), 0.0h);
     const VectorHalf blended = Lerp(NwbGiHemiAmbient(normalVector), resolvedColor, Saturate(cast<f16>(resolvedSample.w)));
@@ -38,7 +38,7 @@ VectorHalf NwbBxdfResolvedIndirect(in DeferredBindlessResourceSlots resources, i
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbBxdfSurface NwbBxdfLoadSurface(in DeferredBindlessResourceSlots resources, in i32x2u pixel){
+NwbBxdfSurface NwbBxdfLoadSurface(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
     const i32x3u texel = i32x3u(pixel.x, pixel.y, 0);
     const f32 depth = resources.gbufferDepth.loadUniform(texel).x;
     const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));

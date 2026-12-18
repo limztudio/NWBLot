@@ -6,9 +6,9 @@
 extern class AssetByteBuffer{
     void clear();
     usize size()const;
-    void resize(in usize count);
-    void push_back(in u8 value);
-    mut u8 operator[](in usize index);
+    void resize(const usize count);
+    void push_back(const u8 value);
+    mut u8 operator[](const usize index);
 };
 
 [cpp_name("::NWB::Core::Assets::AssetManager")]
@@ -18,7 +18,7 @@ extern class AssetManager{
 
 [cpp_name("::NWB::Core::Assets::IAssetBinarySource")]
 extern class IAssetBinarySource{
-    b8 readAssetBinary(in Name path, mut AssetByteBuffer bytes)const;
+    b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const;
 };
 
 
@@ -26,10 +26,10 @@ extern class IAssetBinarySource{
 
 
 [cpp_name("::NWB::Core::Assets::CheckAssetLoaderEnter")]
-extern b8 CheckAssetLoaderEnter(in auto a0, in auto a1, in StringView a2);
+extern b8 CheckAssetLoaderEnter(const auto a0, const auto a1, const StringView a2);
 
 [cpp_name("::NWB::Core::Assets::LoadTypedAssetSync")]
-extern Expected<UniquePtr<T>> LoadTypedAssetSync<T>(in auto a0, in Name a1, in StringView a2);
+extern Expected<UniquePtr<T>> LoadTypedAssetSync<T>(const auto a0, const Name a1, const StringView a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

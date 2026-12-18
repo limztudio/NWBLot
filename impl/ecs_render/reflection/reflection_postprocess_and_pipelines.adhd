@@ -28,29 +28,29 @@ static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize
 
 
 b8 ReflectionFeedbackExtentOrDeviceChanged(
-    in u32 width,
-    in u32 height,
-    in u16 deviceGeneration,
-    in u32 cachedWidth,
-    in u32 cachedHeight,
-    in u16 cachedDeviceGeneration
+    const u32 width,
+    const u32 height,
+    const u16 deviceGeneration,
+    const u32 cachedWidth,
+    const u32 cachedHeight,
+    const u16 cachedDeviceGeneration
 ){
     return width != cachedWidth || height != cachedHeight || deviceGeneration != cachedDeviceGeneration;
 }
 
-b8 IsReflectionFeedbackActive(in b8 enabled, in b8 hybridTraceMode, in u32 maxHardwareRaysPerFrame){
+b8 IsReflectionFeedbackActive(const b8 enabled, const b8 hybridTraceMode, const u32 maxHardwareRaysPerFrame){
     return enabled && hybridTraceMode && maxHardwareRaysPerFrame > 0u;
 }
 
-b8 IsReflectionSpatialFilterActive(in b8 spatialFilterEnabled, in u32 spatialRadius, in u32 maxSpatialRadius, in b8 traceActive){
+b8 IsReflectionSpatialFilterActive(const b8 spatialFilterEnabled, const u32 spatialRadius, const u32 maxSpatialRadius, const b8 traceActive){
     return spatialFilterEnabled && spatialRadius > 0u && spatialRadius <= maxSpatialRadius && traceActive;
 }
 
-u32 ReflectionSpatialRadiusPipelineIndex(in u32 spatialRadius){
+u32 ReflectionSpatialRadiusPipelineIndex(const u32 spatialRadius){
     return spatialRadius - 1u;
 }
 
-b8 CanPrepareReflectionHardwarePipelines(in b8 prepareHardware, in b8 rayQuerySupported, in b8 hasAccelStructLayout){
+b8 CanPrepareReflectionHardwarePipelines(const b8 prepareHardware, const b8 rayQuerySupported, const b8 hasAccelStructLayout){
     return prepareHardware && rayQuerySupported && hasAccelStructLayout;
 }
 
@@ -66,13 +66,13 @@ void RendererReflectionFeedback::invalidateResources(){
     this.m_deviceGeneration = 0u;
 }
 
-b8 RendererReflectionFeedback::prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, in b8 enabled){
+b8 RendererReflectionFeedback::prepareResources(const u32 width, const u32 height, const ReflectionSettings settings, const b8 enabled){
     const Expected<ReflectionFeedbackExtent> extentResult = TryComputeReflectionFeedbackExtent(width, height);
     if(!extentResult.has_value()){
         error("Reflection feedback: invalid extent or feedback address range ({}x{})", width, height);
         return false;
     }
-    in ReflectionFeedbackExtent extent = extentResult.value();
+    const ReflectionFeedbackExtent extent = extentResult.value();
     mut Device device = this.m_graphics.getDevice();
     const u16 deviceGeneration = device.getDeviceGeneration();
     if(!this.m_control.valid()){
@@ -112,7 +112,7 @@ b8 RendererReflectionFeedback::prepareResources(in u32 width, in u32 height, in 
     return true;
 }
 
-ReflectionFeedbackSnapshot RendererReflectionFeedback::snapshot(in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in b8 enabled, in u64 graphicsFrameIndex)const{
+ReflectionFeedbackSnapshot RendererReflectionFeedback::snapshot(const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const b8 enabled, const u64 graphicsFrameIndex)const{
     ReflectionFeedbackSnapshot result;
     if(!this.m_control.valid())
         return result;
@@ -131,7 +131,7 @@ void RendererReflectionFeedback::releaseBuffers(){
         bank = ReflectionFeedbackBinding();
 }
 
-Expected<ReflectionFeedbackBinding> RendererReflectionFeedback::prepareBank(mut GpuDescriptorTracker descriptors, in u32 byteCount, in Name name){
+Expected<ReflectionFeedbackBinding> RendererReflectionFeedback::prepareBank(mut GpuDescriptorTracker descriptors, const u32 byteCount, const Name name){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized()){
@@ -165,7 +165,7 @@ void RendererReflectionPostprocess::invalidateResources(){
         ready = false;
 }
 
-b8 RendererReflectionPostprocess::prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, mut GpuKernelPipelineCache kernelPipelineCache){
+b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 height, const ReflectionSettings settings, mut GpuKernelPipelineCache kernelPipelineCache){
     if(settings.spatialRadius > s_ShaderReflectionSpatialMaxRadius)
         return false;
     mut Device device = this.m_graphics.getDevice();
@@ -226,7 +226,7 @@ b8 RendererReflectionPostprocess::prepareResources(in u32 width, in u32 height, 
     return true;
 }
 
-ReflectionPostprocessSnapshot RendererReflectionPostprocess::snapshot(in ReflectionRadianceBinding base, in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in u64 graphicsFrameIndex)const{
+ReflectionPostprocessSnapshot RendererReflectionPostprocess::snapshot(const ReflectionRadianceBinding base, const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const u64 graphicsFrameIndex)const{
     ReflectionPostprocessSnapshot result;
     if(!this.m_control.valid())
         return result;
@@ -259,7 +259,7 @@ void RendererReflectionPostprocess::releaseTargets(){
     this.m_height = 0u;
 }
 
-b8 RendererReflectionPostprocess::prepareImage(mut GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> image, in Name name){
+b8 RendererReflectionPostprocess::prepareImage(mut GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> image, const Name name){
     if(image.valid())
         return true;
     TextureDesc desc;
@@ -275,7 +275,7 @@ b8 RendererReflectionPostprocess::prepareImage(mut GpuOwnedRwTexture<GpuTexture2
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AreReflectionHardwareVariantsReady(in GpuKernelPipelineCache cache, in b8 csg, in u32 csgOpticalMode){
+b8 AreReflectionHardwareVariantsReady(const GpuKernelPipelineCache cache, const b8 csg, const u32 csgOpticalMode){
     const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
     const Name buildArgsId = GpuShaderId(ReflectionBuildArgsPipeline, "compute");
     const Name shadeId = GpuShaderId(ReflectionResolveHwShadePipeline, "compute");
@@ -316,7 +316,7 @@ b8 AreReflectionHardwareVariantsReady(in GpuKernelPipelineCache cache, in b8 csg
 }
 
 
-b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgHardware, in u32 csgOpticalMode, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources){
+b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders);

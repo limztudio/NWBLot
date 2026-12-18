@@ -23,7 +23,7 @@
 class RendererSystem : IRenderPass, IFrameGraphContributor{
     private RendererFramePipeline m_pipeline;
 
-    public RendererSystem(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in ShaderArchivePathResolver shaderPathResolver){
+    public RendererSystem(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         this.m_pipeline = RendererFramePipeline(world, graphics, assetManager, shaderPathResolver);
         this.readAccess<ActiveCameraComponent>();
         this.readAccess<TransformComponent>();
@@ -35,35 +35,35 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
         this.readAccess<CsgCutterComponent>();
     }
 
-    public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount)override;
+    public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount)override;
     public void invalidateResources()override;
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override;
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override;
 
-    public b8 prepareResources(in FramebufferPtr framebuffer)override;
-    public void render(in FramebufferPtr framebuffer)override;
+    public b8 prepareResources(const FramebufferPtr framebuffer)override;
+    public void render(const FramebufferPtr framebuffer)override;
     public b8 appendFrameGraph(mut FrameGraphBuilder builder)override;
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems);
-    public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
-    public void setDebugLineProvider(in Optional<mut IDebugLineProvider> provider);
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems);
+    public void setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
+    public void setDebugLineProvider(const Optional<mut IDebugLineProvider> provider);
     public b8 addRenderFeature(mut IRendererFeature feature);
     public b8 removeRenderFeature(mut IRendererFeature feature);
     public void clearRenderFeatures();
     public usize renderFeatureCount()const;
-    public void setRefractionEnabled(in b8 enabled);
-    public void setRefractionHardwareTracingEnabled(in b8 enabled);
-    public void setRefractionDiagnosticsEnabled(in b8 enabled);
+    public void setRefractionEnabled(const b8 enabled);
+    public void setRefractionHardwareTracingEnabled(const b8 enabled);
+    public void setRefractionDiagnosticsEnabled(const b8 enabled);
     public Expected<RefractionStatistics> tryGetLatestRefractionStatistics()const;
-    public b8 setCausticQualitySettings(in CausticQualitySettings settings);
-    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings);
-    public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings);
-    public b8 setShadowQualitySettings(in ShadowQualitySettings settings);
-    public b8 setReflectionSettings(in ReflectionSettings settings);
-    public b8 setReflectionDebugOptions(in ReflectionDebugOptions options);
+    public b8 setCausticQualitySettings(const CausticQualitySettings settings);
+    public b8 setSurfelGiQualitySettings(const SurfelGiQualitySettings settings);
+    public b8 setSoftwareShadowSettings(const SoftwareShadowSettings settings);
+    public b8 setShadowQualitySettings(const ShadowQualitySettings settings);
+    public b8 setReflectionSettings(const ReflectionSettings settings);
+    public b8 setReflectionDebugOptions(const ReflectionDebugOptions options);
     public Expected<ReflectionStatistics> tryGetLatestReflectionStatistics()const;
-    public b8 setPresentationSettings(in PresentationSettings settings);
-    public void setFrameLaggedAsyncLightingEnabled(in b8 enabled);
+    public b8 setPresentationSettings(const PresentationSettings settings);
+    public void setFrameLaggedAsyncLightingEnabled(const b8 enabled);
     public GpuTaskGraphRuntimeStatistics deferredTaskGraphRuntimeStatistics()const;
 }
 

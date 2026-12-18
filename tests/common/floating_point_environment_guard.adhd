@@ -6,7 +6,7 @@ class FloatingPointEnvironmentGuard{
     private FloatingPointEnvironment m_environment;
     private b8 m_active = true;
 
-    public FloatingPointEnvironmentGuard(in FloatingPointEnvironment environment){
+    public FloatingPointEnvironmentGuard(const FloatingPointEnvironment environment){
         this.m_environment = environment;
     }
 

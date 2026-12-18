@@ -4,12 +4,12 @@
 
 [cpp_name("::NWB::Core::Assets::FamilyAssetCodec")]
 extern class FamilyAssetCodec<FamilyT, PolicyT>{
-    Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> binary, mut auto storage)const;
+    Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> binary, mut auto storage)const;
 };
 
 [cpp_name("::NWB::Core::Assets::FamilyMemberAssetCodec")]
 extern class FamilyMemberAssetCodec<FamilyT, AssetT, PolicyT>{
-    Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> binary, mut auto storage)const;
+    Expected<UniquePtr<IAsset>> deserialize(const Name path, const Span<u8> binary, mut auto storage)const;
 };
 
 

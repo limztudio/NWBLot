@@ -19,8 +19,8 @@ class RendererRayTracingSystem : NoCopy{
     private mut RendererMeshSystem m_meshSystem;
     private mut RendererMaterialSystem m_materialSystem;
     private mut RendererRayTracingState m_rayTracingState;
-    private in RendererOpticalVolumeSelection m_opticalVolumes;
-    private in CsgShapeRegistry m_csgShapeRegistry;
+    private const RendererOpticalVolumeSelection m_opticalVolumes;
+    private const CsgShapeRegistry m_csgShapeRegistry;
     private RayTracingOpticalSceneResources m_hardwareOpticalScene;
     private RayTracingOpticalSceneResources m_softwareOpticalScene;
     private SoftwareSceneRefitResources m_sceneSwBvhRefit;
@@ -76,8 +76,8 @@ class RendererRayTracingSystem : NoCopy{
         mut RendererMeshSystem meshSystem,
         mut RendererMaterialSystem materialSystem,
         mut RendererRayTracingState rayTracingState,
-        in RendererOpticalVolumeSelection opticalVolumes,
-        in CsgShapeRegistry csgShapeRegistry
+        const RendererOpticalVolumeSelection opticalVolumes,
+        const CsgShapeRegistry csgShapeRegistry
     ){
         this.m_world = world;
         this.m_graphics = graphics;
@@ -98,62 +98,62 @@ class RendererRayTracingSystem : NoCopy{
 
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
     public mut GpuKernelPipelineCache kernelPipelineCache(){ return this.m_kernelPipelineCache; }
-    public in GpuKernelPipelineCache kernelPipelineCache()const{ return this.m_kernelPipelineCache; }
+    public const GpuKernelPipelineCache kernelPipelineCache()const{ return this.m_kernelPipelineCache; }
     public mut GpuGraphicsPipelineCache graphicsPipelineCache(){ return this.m_graphicsPipelineCache; }
-    public in GpuGraphicsPipelineCache graphicsPipelineCache()const{ return this.m_graphicsPipelineCache; }
-    private u32 invalidateCausticShaderPipelines(in Name shaderAssetId);
-    private u32 invalidateSurfelShaderPipelines(in Name shaderAssetId);
-    private u32 invalidateHardwareTransparentShadowShaderPipelines(in Name shaderAssetId);
-    private u32 invalidateLightSpaceShaderPipelines(in Name shaderAssetId);
-    public u32 invalidateShaderPipelines(in Name shaderAssetId);
-    public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){ this.m_instanceTransformPatchContributor = contributor; }
+    public const GpuGraphicsPipelineCache graphicsPipelineCache()const{ return this.m_graphicsPipelineCache; }
+    private u32 invalidateCausticShaderPipelines(const Name shaderAssetId);
+    private u32 invalidateSurfelShaderPipelines(const Name shaderAssetId);
+    private u32 invalidateHardwareTransparentShadowShaderPipelines(const Name shaderAssetId);
+    private u32 invalidateLightSpaceShaderPipelines(const Name shaderAssetId);
+    public u32 invalidateShaderPipelines(const Name shaderAssetId);
+    public void setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){ this.m_instanceTransformPatchContributor = contributor; }
 
     public void invalidateResources();
     public void releaseSceneTlasHeapHandle();
 
     public RayTracingLightingClassificationInput snapshotLightingClassificationInput()const;
-    public void publishPreparedLightingClassification(in RayTracingLightingClassification classification, in Span<NwbSceneLight> lights);
+    public void publishPreparedLightingClassification(const RayTracingLightingClassification classification, const Span<NwbSceneLight> lights);
     public RayTracingFrameCpuStateSnapshot captureFrameCpuState()const;
-    public void restoreShadowPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
-    public void restoreCausticPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
-    public void restoreSurfelGiPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
-    public void restorePreparedLightingCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
+    public void restoreShadowPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot);
+    public void restoreCausticPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot);
+    public void restoreSurfelGiPacketCpuState(const RayTracingFrameCpuStateSnapshot snapshot);
+    public void restorePreparedLightingCpuState(const RayTracingFrameCpuStateSnapshot snapshot);
 
     public RayTracingShadowPreparationResourceSnapshot snapshotShadowPreparationResources()const;
     public RayTracingDeferredGraphResourceSnapshot snapshotDeferredGraphResources()const;
     public b8 prepareSceneQueryResources();
     public RayTracingSceneGraphResources snapshotSceneGraphResources()const;
     public RayTracingSurfelPersistentResourceSnapshot snapshotSurfelPersistentResources()const;
-    public RayTracingShadowVisibilityGraphPlanSnapshot snapshotShadowVisibilityGraphPlan(in b8 hardwareShadowSupported)const;
-    public b8 surfelCountReadbackSubmissionMatches(in QueueSubmissionToken submissionToken)const;
-    public void confirmSurfelCountReadbackSubmission(in QueueSubmissionToken submissionToken);
+    public RayTracingShadowVisibilityGraphPlanSnapshot snapshotShadowVisibilityGraphPlan(const b8 hardwareShadowSupported)const;
+    public b8 surfelCountReadbackSubmissionMatches(const QueueSubmissionToken submissionToken)const;
+    public void confirmSurfelCountReadbackSubmission(const QueueSubmissionToken submissionToken);
 
-    public b8 setCausticQualitySettings(in CausticQualitySettings settings);
-    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings);
+    public b8 setCausticQualitySettings(const CausticQualitySettings settings);
+    public b8 setSurfelGiQualitySettings(const SurfelGiQualitySettings settings);
     public u32 requestedSurfelResolveFactor()const{ return cast<u32>(this.m_surfelGiQualitySettings.resolveResolution); }
-    public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings);
-    public b8 setShadowQualitySettings(in ShadowQualitySettings settings);
+    public b8 setSoftwareShadowSettings(const SoftwareShadowSettings settings);
+    public b8 setShadowQualitySettings(const ShadowQualitySettings settings);
     public u32 requestedShadowReceiverFactor()const{ return RequestedShadowReceiverResolutionFactor(this.m_shadowQualitySettings.receiverResolution); }
-    public in LightSpaceShadowSnapshot lightSpaceShadowSnapshotRef()const{ return this.m_lightSpaceShadow.m_snapshot; }
+    public const LightSpaceShadowSnapshot lightSpaceShadowSnapshotRef()const{ return this.m_lightSpaceShadow.m_snapshot; }
     public FrozenLightSpaceShadowHandle frozenLightSpaceShadowSnapshot()const{ return this.m_lightSpaceShadow.m_frozenSnapshot; }
     public PreflightedSceneLightsView preflightedSceneLights()const;
-    public void acceptLightSpaceShadowCapture(in LightSpaceCaptureTicket ticket, in b8 prepared);
+    public void acceptLightSpaceShadowCapture(const LightSpaceCaptureTicket ticket, const b8 prepared);
     public void invalidateLightSpaceShadowCapture(){ this.m_lightSpaceShadow.m_captureHistory.invalidate(); }
 
     public void logCapabilityOnce();
 
     public mut RefractionRenderer refraction(){ return this.m_refraction; }
-    public in RefractionRenderer refraction()const{ return this.m_refraction; }
-    public void setRefractionHardwareTracingEnabled(in b8 enabled){ this.m_rayTracingState.m_refraction.m_refractionHardwareTracingEnabled = enabled; }
+    public const RefractionRenderer refraction()const{ return this.m_refraction; }
+    public void setRefractionHardwareTracingEnabled(const b8 enabled){ this.m_rayTracingState.m_refraction.m_refractionHardwareTracingEnabled = enabled; }
 
     public b8 preflightShadowVisibilityResources(mut DeferredFrameTargets targets);
     public Expected<b8> recordPreflightShadowVisibilityResources(
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
-        in b8 sceneTlasBuildGraphOwned,
-        in b8 meshBlasBuildsGraphOwned,
-        in b8 meshSwBvhBuildsGraphOwned,
-        in b8 preparedMeshSwBvhBuildsRecordedByGraph
+        const b8 sceneTlasBuildGraphOwned,
+        const b8 meshBlasBuildsGraphOwned,
+        const b8 meshSwBvhBuildsGraphOwned,
+        const b8 preparedMeshSwBvhBuildsRecordedByGraph
     );
     public b8 shadowVisibilityResourcesPreflighted()const{ return this.m_shadowVisibilityResourcesPreflighted; }
 
@@ -173,15 +173,15 @@ class RendererRayTracingSystem : NoCopy{
     public b8 createCausticTargets(mut DeferredFrameTargets targets);
     public b8 createSurfelTargets(mut DeferredFrameTargets targets);
     public Expected<NwbRayTraceMaterialContextSlots> snapshotRayTraceMaterialContextSlots();
-    public b8 rayTraceMaterialContextSlotsUploadNeeded(in NwbRayTraceMaterialContextSlots slots, in usize bufferIdentity)const;
-    public void confirmPreparedRayTraceMaterialContextSlotsUpload(in NwbRayTraceMaterialContextSlots slots, in usize bufferIdentity);
+    public b8 rayTraceMaterialContextSlotsUploadNeeded(const NwbRayTraceMaterialContextSlots slots, const usize bufferIdentity)const;
+    public void confirmPreparedRayTraceMaterialContextSlotsUpload(const NwbRayTraceMaterialContextSlots slots, const usize bufferIdentity);
     public Expected<Optional<GpuUploadBlobId>> retainPreparedCsgTraceContextUpload(mut GpuTaskGraph graph, mut u64 outHash, mut usize outByteSize, mut usize outBufferIdentity)const;
-    public void confirmPreparedCsgTraceContextUpload(in u64 hash, in usize byteSize, in usize bufferIdentity);
-    public b8 prepareCausticOpticalReadTracking(in MeshViewBufferSnapshot meshView);
-    public void confirmRayTraceContextReadSubmission(in QueueSubmissionToken token);
+    public void confirmPreparedCsgTraceContextUpload(const u64 hash, const usize byteSize, const usize bufferIdentity);
+    public b8 prepareCausticOpticalReadTracking(const MeshViewBufferSnapshot meshView);
+    public void confirmRayTraceContextReadSubmission(const QueueSubmissionToken token);
     public Expected<Optional<GpuUploadBlobId>> retainPreparedCausticEmissionTargetUpload(mut GpuTaskGraph graph, mut u64 outHash, mut usize outByteSize, mut usize outBufferIdentity)const;
-    public void confirmPreparedCausticEmissionTargetUpload(in u64 hash, in usize byteSize, in usize bufferIdentity);
-    public Expected<Optional<GpuUploadBlobId>> retainPreparedSurfelFrameConstantsUpload(mut GpuTaskGraph graph, in DeferredFrameTargets targets)const;
+    public void confirmPreparedCausticEmissionTargetUpload(const u64 hash, const usize byteSize, const usize bufferIdentity);
+    public Expected<Optional<GpuUploadBlobId>> retainPreparedSurfelFrameConstantsUpload(mut GpuTaskGraph graph, const DeferredFrameTargets targets)const;
     public Expected<PreparedShadowMaterialContextUploads> retainPreparedShadowMaterialContextUploads(mut GpuTaskGraph graph)const{
         return this.m_preparedShadowMaterialContext.retainUploads(this.m_rayTracingState, graph);
     }
@@ -212,7 +212,7 @@ class RendererRayTracingSystem : NoCopy{
 
     public Span<PreparedMeshBlasBuild> preparedMeshBlasBuilds()const{ return Span<PreparedMeshBlasBuild>(this.m_preparedMeshBlasBuilds); }
     public void confirmPreparedMeshBlasBuilds();
-    public in SoftwareSceneRefitHandle preparedSceneSwBvhRefit()const{ return this.m_preparedSceneSwBvhRefit; }
+    public const SoftwareSceneRefitHandle preparedSceneSwBvhRefit()const{ return this.m_preparedSceneSwBvhRefit; }
     public void confirmPreparedSceneSwBvhRefit();
 
     public b8 preparedMeshSwBvhBuildPlanFrozen()const{ return this.m_preparedMeshSwBvhBuildPlanFrozen; }
@@ -220,82 +220,82 @@ class RendererRayTracingSystem : NoCopy{
     public b8 preparedMeshSwBvhBuildsReady()const{ return this.m_preparedMeshSwBvhBuildsReady; }
 
     public Span<PreparedMeshSwBvhBuild> preparedMeshSwBvhBuilds()const{ return Span<PreparedMeshSwBvhBuild>(this.m_preparedMeshSwBvhBuilds); }
-    public b8 recordPreparedMeshSwBvhBuildAfterGraphClears(mut CommandList commandList, in PreparedMeshSwBvhBuild build);
+    public b8 recordPreparedMeshSwBvhBuildAfterGraphClears(mut CommandList commandList, const PreparedMeshSwBvhBuild build);
     public void confirmPreparedMeshSwBvhBuilds();
     public void releaseSurfelGiHeapHandles();
     public Expected<u32> renderShadowVisibility(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in b8 splitSoftTransparentFold,
-        in b8 splitOpaqueSoftResolve,
-        in Optional<in LightSpaceShadowSnapshot> lightSpace
+        const DeferredLightingGraphResources deferredLightingResources,
+        const b8 splitSoftTransparentFold,
+        const b8 splitOpaqueSoftResolve,
+        const Optional<const LightSpaceShadowSnapshot> lightSpace
     );
     public Expected<GpuTaskId> declareShadowVisibilityTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in borrow b8 prepared,
-        in b8 hardwareShadowSupported,
-        in GraphOwnedAdaptiveShadowPlan graphOwnedAdaptivePlan,
+        const GpuTaskDesc desc,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const borrow b8 prepared,
+        const b8 hardwareShadowSupported,
+        const GraphOwnedAdaptiveShadowPlan graphOwnedAdaptivePlan,
         mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket
     );
     public Expected<GpuTaskId> declareShadowVisibilityOpaqueTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in borrow b8 prepared,
-        in b8 hardwareShadowSupported,
-        in FrozenLightSpaceShadowHandle lightSpace
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const borrow b8 prepared,
+        const b8 hardwareShadowSupported,
+        const FrozenLightSpaceShadowHandle lightSpace
     );
     public Expected<GpuTaskId> declareShadowVisibilityOpaqueFirstWaveletTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in b8 hardwareShadowSupported,
-        in b8 deferUpsample,
-        in b8 deferWavelet
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const b8 hardwareShadowSupported,
+        const b8 deferUpsample,
+        const b8 deferWavelet
     );
     public Expected<GpuTaskId> declareShadowVisibilityOpaqueResolveTailTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in b8 hardwareShadowSupported
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const b8 hardwareShadowSupported
     );
     public Expected<GpuTaskId> declareShadowTransparentSoftTemporalMergeTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in b8 combinedTemporal,
-        in b8 hardwareShadowSupported
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const b8 combinedTemporal,
+        const b8 hardwareShadowSupported
     );
     public Expected<GpuTaskId> declareShadowTransparentSoftFirstWaveletTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in b8 startsTransparentResolveTiming,
-        in b8 combinedWavelet
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const b8 startsTransparentResolveTiming,
+        const b8 combinedWavelet
     );
     public Expected<GpuTaskId> declareShadowTransparentSoftFoldTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in b8 combinedUpsample
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const b8 combinedUpsample
     );
     public Expected<GpuTaskId> declareShadowTransparentSoftTraceTask(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in SoftShadowSplitTaskContext context,
-        in FrozenLightSpaceShadowHandle lightSpace
+        const GpuTaskDesc desc,
+        const SoftShadowSplitTaskContext context,
+        const FrozenLightSpaceShadowHandle lightSpace
     );
     public void clearShadowVisibility(mut CommandList commandList, mut DeferredFrameTargets targets);
     public void confirmCausticAccumulatorBootstrapClear(){ this.m_rayTracingState.caustics.m_causticAccumulatorInitialized = true; }
     public Expected<GpuTaskId> declareCausticAccumulatorDecayTask(
-        in GpuTaskDesc desc,
-        in MeshViewBufferSnapshot meshView,
-        in borrow b8 shadowVisibilityPrepared,
-        in b8 hardwareCaustics,
+        const GpuTaskDesc desc,
+        const MeshViewBufferSnapshot meshView,
+        const borrow b8 shadowVisibilityPrepared,
+        const b8 hardwareCaustics,
         mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
@@ -305,38 +305,38 @@ class RendererRayTracingSystem : NoCopy{
     public Expected<u32> renderGpuBvhShadowVisibility(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in ShadowVisibilityRenderOptions options
+        const DeferredLightingGraphResources deferredLightingResources,
+        const ShadowVisibilityRenderOptions options
     );
     public b8 prepareGpuBvhCausticResources(mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareSoftwareCausticsTask(
-        in GpuTaskDesc desc,
-        in GpuTaskId photonDependency,
-        in Span<GpuTaskResourceSetUse> resourceSetUses,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in MeshViewBufferSnapshot meshView,
-        in borrow b8 shadowVisibilityPrepared,
-        in b8 graphOwnsAccumulatorBootstrapClear,
+        const GpuTaskDesc desc,
+        const GpuTaskId photonDependency,
+        const Span<GpuTaskResourceSetUse> resourceSetUses,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const MeshViewBufferSnapshot meshView,
+        const borrow b8 shadowVisibilityPrepared,
+        const b8 graphOwnsAccumulatorBootstrapClear,
         mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticPhotonTiming,
         mut b8 causticProducerDispatched
     );
-    public b8 hasCausticWork(in MeshViewBufferSnapshot meshView)const;
+    public b8 hasCausticWork(const MeshViewBufferSnapshot meshView)const;
     public b8 isSwCausticSplitReady()const;
-    public b8 dispatchGpuBvhCaustics(in MeshViewBufferSnapshot meshView, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
-    public b8 dispatchSwCausticsSplitFast(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
-    public b8 dispatchSwCausticsSplitDeferred(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchGpuBvhCaustics(const MeshViewBufferSnapshot meshView, const Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
+    public b8 dispatchSwCausticsSplitFast(const MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchSwCausticsSplitDeferred(const MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
     public b8 prepareHwCausticResources(mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareHardwareCausticsTask(
-        in GpuTaskDesc desc,
-        in GpuTaskId photonDependency,
-        in Span<GpuTaskResourceSetUse> resourceSetUses,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in MeshViewBufferSnapshot meshView,
-        in borrow b8 shadowVisibilityPrepared,
-        in b8 graphOwnsAccumulatorBootstrapClear,
+        const GpuTaskDesc desc,
+        const GpuTaskId photonDependency,
+        const Span<GpuTaskResourceSetUse> resourceSetUses,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const MeshViewBufferSnapshot meshView,
+        const borrow b8 shadowVisibilityPrepared,
+        const b8 graphOwnsAccumulatorBootstrapClear,
         mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
@@ -346,30 +346,30 @@ class RendererRayTracingSystem : NoCopy{
     public b8 isHwCausticSplitReady()const;
     public BufferHandle hwCausticDeferredArgsBuffer()const{ return this.m_rayTracingState.caustics.m_hwCausticDeferredArgsBuffer; }
     public BufferHandle hwCausticDeferredQueueBuffer()const{ return this.m_rayTracingState.caustics.m_hwCausticDeferredQueueBuffer; }
-    public b8 dispatchHwCausticsDirect(in MeshViewBufferSnapshot meshView, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
-    public b8 dispatchHwCausticsSplitFast(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
-    public b8 dispatchHwCausticsSplitDeferred(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchHwCausticsDirect(const MeshViewBufferSnapshot meshView, const Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
+    public b8 dispatchHwCausticsSplitFast(const MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchHwCausticsSplitDeferred(const MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
     public Expected<GpuTaskId> declareCausticGeometryDownsampleTask(
-        in GpuTaskDesc desc,
-        in borrow b8 causticProducerDispatched,
+        const GpuTaskDesc desc,
+        const borrow b8 causticProducerDispatched,
         mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticResolveTiming
     );
-    public CausticResolveActivitySnapshot causticResolveActivitySnapshot(in DeferredFrameTargets targets)const;
+    public CausticResolveActivitySnapshot causticResolveActivitySnapshot(const DeferredFrameTargets targets)const;
     public Expected<GpuTaskId> declareCausticResolveTask(
-        in GpuTaskDesc desc,
-        in borrow b8 causticProducerDispatched,
+        const GpuTaskDesc desc,
+        const borrow b8 causticProducerDispatched,
         mut GpuTaskGraph graph,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticResolveTiming
     );
-    public Expected<GpuTaskId> declareCausticResolvePrepareTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
-    public Expected<GpuTaskId> declareCausticResolveWaveletTask(in GpuTaskDesc desc, in u32 passIndex, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
-    public Expected<GpuTaskId> declareCausticResolveUpsampleTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
+    public Expected<GpuTaskId> declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
+    public Expected<GpuTaskId> declareCausticResolveWaveletTask(const GpuTaskDesc desc, const u32 passIndex, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
+    public Expected<GpuTaskId> declareCausticResolveUpsampleTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public b8 dispatchCausticGeometryDownsample(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
-    public b8 hasHwCausticWork(in MeshViewBufferSnapshot meshView)const;
+    public b8 hasHwCausticWork(const MeshViewBufferSnapshot meshView)const;
     public b8 hasSurfelWork()const{ return this.m_rayTracingState.surfelGi.m_surfelEnabled; }
     public b8 needsSurfelResourceInitialization()const{
         return RequiresSurfelResourceInitialization(this.hasSurfelWork(), this.m_rayTracingState.surfelGi.m_surfelResourcesNeedClear);
@@ -388,122 +388,122 @@ class RendererRayTracingSystem : NoCopy{
     public b8 renderSurfelGiPhases(
         mut GpuKernelCommandContext cmdContext,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in SurfelGraphPhase phase
+        const DeferredLightingGraphResources deferredLightingResources,
+        const SurfelGraphPhase phase
     );
     public b8 renderSoftShadowCombinedTemporalMerge(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets);
     public b8 renderSoftShadowCombinedWavelet(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets);
-    public b8 renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in b8 transparentReady);
+    public b8 renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const b8 transparentReady);
     public Expected<u32> renderShadowVisibilityOpaque(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in Optional<in LightSpaceShadowSnapshot> lightSpace
+        const DeferredLightingGraphResources deferredLightingResources,
+        const Optional<const LightSpaceShadowSnapshot> lightSpace
     );
     public b8 renderSoftOpaqueShadowResolvePhase(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in u32 frameIndex,
-        in b8 hardwareShadowSupported,
-        in SoftShadowOpaqueResolvePhase phase
+        const DeferredLightingGraphResources deferredLightingResources,
+        const u32 frameIndex,
+        const b8 hardwareShadowSupported,
+        const SoftShadowOpaqueResolvePhase phase
     );
-    public b8 renderSoftOpaqueShadowResolveTail(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 hardwareShadowSupported);
+    public b8 renderSoftOpaqueShadowResolveTail(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const u32 frameIndex, const b8 hardwareShadowSupported);
     public Expected<u32> renderGpuBvhShadowVisibilityOpaque(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in Optional<in LightSpaceShadowSnapshot> lightSpace
+        const DeferredLightingGraphResources deferredLightingResources,
+        const Optional<const LightSpaceShadowSnapshot> lightSpace
     );
     public b8 renderSoftTransparentShadowTrace(
         mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in u32 frameIndex,
-        in Optional<in LightSpaceShadowSnapshot> lightSpace
+        const DeferredLightingGraphResources deferredLightingResources,
+        const u32 frameIndex,
+        const Optional<const LightSpaceShadowSnapshot> lightSpace
     );
-    public b8 renderSoftTransparentShadowTemporalMerge(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
-    public b8 renderSoftTransparentShadowFirstWavelet(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
-    public b8 renderSoftTransparentShadowFold(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
+    public b8 renderSoftTransparentShadowTemporalMerge(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const u32 frameIndex);
+    public b8 renderSoftTransparentShadowFirstWavelet(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const u32 frameIndex);
+    public b8 renderSoftTransparentShadowFold(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const u32 frameIndex);
 
     private b8 preparePendingMeshBlasResources();
     private b8 prepareSceneTlasResources();
     private b8 prepareSceneSwBvhResources();
     private b8 prepareCausticEmissionTargetResources();
     private b8 capturePreparedShadowMaterialContext(
-        in PreparedShadowMaterialContextRoute route,
-        in b8 staticScene,
-        in u64 hash,
-        in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<NwbMeshInstanceData> instances,
-        in Span<u8> materialTypedBytes
+        const PreparedShadowMaterialContextRoute route,
+        const b8 staticScene,
+        const u64 hash,
+        const Span<NwbRtInstanceMaterial> instanceMaterials,
+        const Span<NwbMeshInstanceData> instances,
+        const Span<u8> materialTypedBytes
     );
     private b8 recordPreparedSceneSwBvhTraversal();
     private b8 preparedTraversalStorageMatchesCurrent()const{
         return PreparedTraversalStorageMatchesCurrent(this.m_preparedSceneBvh.storageMatches(this.m_rayTracingState), this.m_preparedShadowMaterialContext.storageMatches(this.m_rayTracingState));
     }
-    private b8 capturePreparedShadowMaterialContextCacheReuse(in PreparedShadowMaterialContextRoute route, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount);
+    private b8 capturePreparedShadowMaterialContextCacheReuse(const PreparedShadowMaterialContextRoute route, const u64 hash, const usize instanceMaterialCount, const usize instanceCount, const usize materialTypedByteCount);
     private void clearPreparedShadowMaterialContext();
     private void clearPreparedShadowTraceMaterialSampledTextures(){ this.m_preparedShadowTraceMaterialSampledTextures.clear(); }
-    private b8 capturePreparedSceneBvh(in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances);
-    private b8 capturePreparedSceneBvhCacheReuse(in u64 staticSceneHash, in u32 instanceCount);
+    private b8 capturePreparedSceneBvh(const b8 staticScene, const u64 staticSceneHash, const Span<NwbBvhNode> nodes, const Span<NwbSwBvhInstance> instances);
+    private b8 capturePreparedSceneBvhCacheReuse(const u64 staticSceneHash, const u32 instanceCount);
     private void clearPreparedSceneBvh();
     private b8 capturePreparedMeshBlasBuilds();
     private b8 recordPreparedMeshBlasBuilds(mut CommandList commandList);
     private void clearPreparedMeshBlasBuilds();
     private b8 capturePreparedMeshSwBvhBuilds();
-    private b8 preparedMeshSwBvhBuildMatchesCurrent(in PreparedMeshSwBvhBuild build);
+    private b8 preparedMeshSwBvhBuildMatchesCurrent(const PreparedMeshSwBvhBuild build);
     private b8 rejectPreparedTraversal();
-    private b8 matchesPreparedTraversalMesh(in MeshRayTracingResourceSnapshot mesh, in PreparedSceneSwBvhMesh prepared)const;
-    private b8 preparedMeshSwBvhBuildProducesTopology(in MeshRayTracingResourceSnapshot mesh)const;
+    private b8 matchesPreparedTraversalMesh(const MeshRayTracingResourceSnapshot mesh, const PreparedSceneSwBvhMesh prepared)const;
+    private b8 preparedMeshSwBvhBuildProducesTopology(const MeshRayTracingResourceSnapshot mesh)const;
     private void clearPreparedMeshSwBvhBuilds();
     private b8 prepareSurfelResources(mut DeferredFrameTargets targets);
     private b8 surfelSplitGraphPipelinesReady()const;
     private b8 prepareMeshBlasResources(mut MeshRayTracingResourceSnapshot meshResources);
     private b8 preparePendingMeshSwBvhResources();
     private b8 hardwareTransparentShadowReady()const;
-    private b8 dispatchHardwareTransparentShadow(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, in u32 frameIndex);
+    private b8 dispatchHardwareTransparentShadow(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, const u32 frameIndex);
     private b8 dispatchSoftShadowResolve(
         mut GpuKernelCommandContext ctx,
         mut DeferredFrameTargets targets,
-        in u32 slotStart,
-        in u32 slotCount,
-        in SoftShadowResolveDispatch dispatch,
-        in b8 dispatchFirstWavelet,
-        in b8 dispatchTail
+        const u32 slotStart,
+        const u32 slotCount,
+        const SoftShadowResolveDispatch dispatch,
+        const b8 dispatchFirstWavelet,
+        const b8 dispatchTail
     );
     private b8 dispatchPrimarySoftShadowResolve(
         mut GpuKernelCommandContext ctx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in u32 frameIndex,
-        in u32 softGroupsX,
-        in u32 softGroupsY,
-        in b8 splitOpaqueSoftResolve,
-        in b8 splitSoftTransparentFold
+        const DeferredLightingGraphResources deferredLightingResources,
+        const u32 frameIndex,
+        const u32 softGroupsX,
+        const u32 softGroupsY,
+        const b8 splitOpaqueSoftResolve,
+        const b8 splitSoftTransparentFold
     );
     private b8 dispatchSoftShadowDenoiseAndTransparentFold(
         mut GpuKernelCommandContext ctx,
         mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in u32 frameIndex,
-        in u32 softGroupsX,
-        in u32 softGroupsY,
-        in SoftShadowDenoiseDispatchOptions options
+        const DeferredLightingGraphResources deferredLightingResources,
+        const u32 frameIndex,
+        const u32 softGroupsX,
+        const u32 softGroupsY,
+        const SoftShadowDenoiseDispatchOptions options
     );
-    private void reportSoftwareShadowTraversal(in DeferredFrameTargets targets);
+    private void reportSoftwareShadowTraversal(const DeferredFrameTargets targets);
     private b8 softShadowTemporalHistoryUsable()const;
     private b8 softTransparentShadowTemporalHistoryUsable()const;
     private u32 transparentShadowSampleCount()const;
-    private void reportTransparentShadowSampling(in u32 sampleCount);
+    private void reportTransparentShadowSampling(const u32 sampleCount);
     private void swapSoftShadowTemporalHistory(mut DeferredFrameTargets targets);
-    private b8 prepareCausticResources(in MeshViewBufferSnapshot meshView, in b8 hardware, mut DeferredFrameTargets targets);
-    private b8 causticResolveResourcesReady(in DeferredFrameTargets targets)const;
-    private b8 hasCommonCausticWork(in MeshViewBufferSnapshot meshView)const;
+    private b8 prepareCausticResources(const MeshViewBufferSnapshot meshView, const b8 hardware, mut DeferredFrameTargets targets);
+    private b8 causticResolveResourcesReady(const DeferredFrameTargets targets)const;
+    private b8 hasCommonCausticWork(const MeshViewBufferSnapshot meshView)const;
     private void preflightLightSpaceShadowResources();
-    private Expected<LightSpacePlan> buildLightSpaceShadowPlan(in Span<NwbSceneLight> lights, mut u32 outDrawCount)const;
-    private void prepareLightSpaceShadows(in Span<NwbSceneLight> lights);
-    private b8 ensureRayTraceContextReadTracking(in b8 opticalCausticReader);
+    private Expected<LightSpacePlan> buildLightSpaceShadowPlan(const Span<NwbSceneLight> lights, mut u32 outDrawCount)const;
+    private void prepareLightSpaceShadows(const Span<NwbSceneLight> lights);
+    private b8 ensureRayTraceContextReadTracking(const b8 opticalCausticReader);
     private b8 ensureCsgTraceContextResources();
 }
 

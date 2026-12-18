@@ -104,13 +104,13 @@ class ToastState : NoCopy{
     public u64 instanceGeneration()const{ return this.m_instanceGeneration; }
     public u64 revision()const{ return this.m_revision; }
     public usize count()const{ return this.m_items.size(); }
-    public in Vector<ToastItem> items()const{ return this.m_items; }
+    public const Vector<ToastItem> items()const{ return this.m_items; }
 
-    public u64 push(in StringView title, in StringView message, in ToastSeverity severity){
+    public u64 push(const StringView title, const StringView message, const ToastSeverity severity){
         return this.push(title, message, severity, s_ToastDefaultDuration);
     }
 
-    public u64 push(in StringView title, in StringView message, in ToastSeverity severity, in f32 durationSeconds){
+    public u64 push(const StringView title, const StringView message, const ToastSeverity severity, const f32 durationSeconds){
         if((title.empty() && message.empty()) || severity >= ToastSeverity::kCount || !IsFinite(VectorSingle(durationSeconds)) || durationSeconds < 0.0f)
             return 0u;
         ToastItem item;
@@ -134,7 +134,7 @@ class ToastState : NoCopy{
         return item.id;
     }
 
-    public b8 dismiss(in u64 id){
+    public b8 dismiss(const u64 id){
         if(id == 0u)
             return false;
         for(usize idx = 0u; idx < this.m_items.size(); ++idx){
@@ -163,14 +163,14 @@ class ToastState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidToastOptions(in ToastOptions options){
+b8 IsValidToastOptions(const ToastOptions options){
     return options.corner < ToastCorner::kCount
         && options.maxVisible > 0u
         && IsFinite(VectorSingle(options.defaultDuration))
         && options.defaultDuration >= 0.0f;
 }
 
-b8 IsValidToastStyle(in ToastStyle style){
+b8 IsValidToastStyle(const ToastStyle style){
     return IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.infoAccent)
@@ -191,7 +191,7 @@ b8 IsValidToastStyle(in ToastStyle style){
         && style.margin >= 0.0f;
 }
 
-Color ResolveToastAccentColor(in ToastStyle style, in ToastSeverity severity){
+Color ResolveToastAccentColor(const ToastStyle style, const ToastSeverity severity){
     switch(severity){
     case ToastSeverity::Success:
         return style.successAccent;
@@ -204,7 +204,7 @@ Color ResolveToastAccentColor(in ToastStyle style, in ToastSeverity severity){
     }
 }
 
-b8 IsPointInsideRect(in Point pt, in Rect rect){
+b8 IsPointInsideRect(const Point pt, const Rect rect){
     return rect.width > 0.0f
         && rect.height > 0.0f
         && pt.x >= rect.x
@@ -213,7 +213,7 @@ b8 IsPointInsideRect(in Point pt, in Rect rect){
         && pt.y < rect.y + rect.height;
 }
 
-b8 IsToastHoveredByPointer(in ToastState state, in u64 id, in b8 pointerKnown, in Point pointerPos){
+b8 IsToastHoveredByPointer(const ToastState state, const u64 id, const b8 pointerKnown, const Point pointerPos){
     if(!pointerKnown)
         return false;
     for(usize idx = 0u; idx < state.m_visibleIds.size() && idx < state.m_visibleRects.size(); ++idx){
@@ -224,11 +224,11 @@ b8 IsToastHoveredByPointer(in ToastState state, in u64 id, in b8 pointerKnown, i
 }
 
 void AdvanceToastTimers(
-    in f32 deltaSeconds,
-    in b8 pauseOnHover,
-    in b8 pointerKnown,
-    in Point pointerPos,
-    in u32 maxVisible,
+    const f32 deltaSeconds,
+    const b8 pauseOnHover,
+    const b8 pointerKnown,
+    const Point pointerPos,
+    const u32 maxVisible,
     mut ToastState state,
     mut u32 outExpiredCount,
     mut u64 outLastExpiredId
@@ -266,7 +266,7 @@ void AdvanceToastTimers(
     }
 }
 
-void ApplySkinPaletteToToastStyle(in UiSkinPalette palette, mut ToastStyle style){
+void ApplySkinPaletteToToastStyle(const UiSkinPalette palette, mut ToastStyle style){
     style.textColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextNormal);
     style.subtextColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
     style.borderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);

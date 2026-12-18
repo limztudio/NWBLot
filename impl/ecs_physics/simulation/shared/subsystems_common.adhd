@@ -10,12 +10,12 @@
 
 
 f32 NwbPhysicsFieldFalloff(
-    in u32 falloffMode,
-    in f32 distSq,
-    in f32 invDist,
-    in f32 minDist,
-    in f32 falloffPow,
-    in f32 radius
+    const u32 falloffMode,
+    const f32 distSq,
+    const f32 invDist,
+    const f32 minDist,
+    const f32 falloffPow,
+    const f32 radius
 ){
     if(falloffMode == cast<u32>(ForceFieldFalloffMode::None))
         return 1.0f;
@@ -57,13 +57,13 @@ f32 NwbPhysicsFieldFalloff(
 }
 
 b8 NwbPhysicsComputeRadialFalloff(
-    in u32 falloffMode,
-    in VectorSingle diff,
-    in f32 minDist,
-    in f32 falloffPow,
-    in f32 radius,
-    in VectorSingle zeroDirFallback,
-    in b8 rejectZeroDist,
+    const u32 falloffMode,
+    const VectorSingle diff,
+    const f32 minDist,
+    const f32 falloffPow,
+    const f32 radius,
+    const VectorSingle zeroDirFallback,
+    const b8 rejectZeroDist,
     mut f32 outDistSq,
     mut f32 outInvD,
     mut VectorSingle outDir,
@@ -85,15 +85,15 @@ b8 NwbPhysicsComputeRadialFalloff(
 }
 
 f32 NwbPhysicsFluidWaveOffsetValues(
-    in f32 waveAmp,
-    in f32 waveFreq,
-    in f32 waveSpd,
-    in f32 phaseOffsetU,
-    in f32 phaseOffsetV,
-    in VectorSingle pos,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in f32 timeSec,
+    const f32 waveAmp,
+    const f32 waveFreq,
+    const f32 waveSpd,
+    const f32 phaseOffsetU,
+    const f32 phaseOffsetV,
+    const VectorSingle pos,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const f32 timeSec,
     mut VectorSingle outSlope
 ){
     outSlope = VectorSingle(0.0f);
@@ -112,21 +112,21 @@ f32 NwbPhysicsFluidWaveOffsetValues(
 }
 
 void NwbPhysicsComputeFluidDragLiftForceValues(
-    in f32 fluidDensity,
-    in f32 linearDrag,
-    in f32 quadraticDrag,
-    in f32 liftCoeff,
-    in f32 addedMassCoeff,
-    in f32 bodyMass,
-    in f32 subFrac,
-    in f32 subArea,
-    in f32 dispMass,
-    in f32 invDt,
-    in VectorSingle grav,
-    in f32 gravScale,
-    in VectorSingle flowVel,
-    in VectorSingle pointVel,
-    in VectorSingle localSurfN,
+    const f32 fluidDensity,
+    const f32 linearDrag,
+    const f32 quadraticDrag,
+    const f32 liftCoeff,
+    const f32 addedMassCoeff,
+    const f32 bodyMass,
+    const f32 subFrac,
+    const f32 subArea,
+    const f32 dispMass,
+    const f32 invDt,
+    const VectorSingle grav,
+    const f32 gravScale,
+    const VectorSingle flowVel,
+    const VectorSingle pointVel,
+    const VectorSingle localSurfN,
     mut VectorSingle outTotalForce,
     mut VectorSingle outForceAtCob
 ){
@@ -166,12 +166,12 @@ void NwbPhysicsComputeFluidDragLiftForceValues(
 }
 
 void NwbPhysicsExtractPolarRotationQuat(
-    in VectorSingle col0,
-    in VectorSingle col1,
-    in VectorSingle col2,
-    in u32 maxIterations,
-    in f32 minWSq,
-    in f32 denomEps,
+    const VectorSingle col0,
+    const VectorSingle col1,
+    const VectorSingle col2,
+    const u32 maxIterations,
+    const f32 minWSq,
+    const f32 denomEps,
     mut VectorSingle inOutQ
 ){
     VectorSingle q = NwbPhysicsQuatNormalize(inOutQ);
@@ -203,14 +203,14 @@ void NwbPhysicsExtractPolarRotationQuat(
 
 
 b8 NwbPhysicsForceFieldContainsValues(
-    in b8 useBounds,
-    in u32 fieldShape,
-    in VectorSingle pos,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in VectorSingle shapeCenterOrCapA,
-    in VectorSingle shapeRotOrCapB,
-    in VectorSingle obbHalfExtents
+    const b8 useBounds,
+    const u32 fieldShape,
+    const VectorSingle pos,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const VectorSingle shapeCenterOrCapA,
+    const VectorSingle shapeRotOrCapB,
+    const VectorSingle obbHalfExtents
 ){
     if(!useBounds)
         return true;
@@ -242,12 +242,12 @@ b8 NwbPhysicsForceFieldContainsValues(
 }
 
 f32 NwbPhysicsZoneFieldFalloffValues(
-    in u32 falloffMode,
-    in f32 minDist,
-    in f32 falloffPow,
-    in f32 radius,
-    in VectorSingle refCenter,
-    in VectorSingle pos,
+    const u32 falloffMode,
+    const f32 minDist,
+    const f32 falloffPow,
+    const f32 radius,
+    const VectorSingle refCenter,
+    const VectorSingle pos,
     mut b8 outOutside
 ){
     outOutside = false;
@@ -268,13 +268,13 @@ f32 NwbPhysicsZoneFieldFalloffValues(
 }
 
 b8 NwbPhysicsApplyAngDampingOrDragValues(
-    in b8 quadraticDrag,
-    in f32 coeff,
-    in f32 maxExtent,
-    in VectorSingle angVel,
-    in VectorSingle invI0,
-    in VectorSingle invI1,
-    in f32 invDt,
+    const b8 quadraticDrag,
+    const f32 coeff,
+    const f32 maxExtent,
+    const VectorSingle angVel,
+    const VectorSingle invI0,
+    const VectorSingle invI1,
+    const f32 invDt,
     mut VectorSingle inoutTorque
 ){
     const VectorSingle angVel3 = VectorSingle(angVel.xyz, 0.0f);
@@ -297,37 +297,37 @@ b8 NwbPhysicsApplyAngDampingOrDragValues(
 }
 
 b8 NwbPhysicsEvalForceFieldValues(
-    in u32 fieldType,
-    in u32 falloffMode,
-    in VectorSingle originOrDir,
-    in VectorSingle hoistedDir,
-    in VectorSingle refCenter,
-    in f32 strength,
-    in f32 radius,
-    in f32 minDist,
-    in f32 falloffPow,
-    in f32 inwardSuction,
-    in f32 turbAmp,
-    in f32 turbFreq,
-    in VectorSingle pos,
-    in VectorSingle linVel,
-    in VectorSingle angVel,
-    in f32 bodyMass,
-    in f32 maxExtentOrSoftDragK,
-    in VectorSingle invI0,
-    in VectorSingle invI1,
-    in f32 softParticleRadius,
-    in b8 isRigidBody,
-    in b8 outsideZone,
-    in f32 zoneFalloff,
-    in f32 timeSec,
-    in f32 invDt,
-    in VectorSingle worldGrav,
-    in f32 gravScale,
-    in b8 subWorldGravOverride,
-    in b8 hasVectorFieldSample,
-    in VectorSingle vectorFlowVel,
-    in VectorSingle vectorFlowCurl,
+    const u32 fieldType,
+    const u32 falloffMode,
+    const VectorSingle originOrDir,
+    const VectorSingle hoistedDir,
+    const VectorSingle refCenter,
+    const f32 strength,
+    const f32 radius,
+    const f32 minDist,
+    const f32 falloffPow,
+    const f32 inwardSuction,
+    const f32 turbAmp,
+    const f32 turbFreq,
+    const VectorSingle pos,
+    const VectorSingle linVel,
+    const VectorSingle angVel,
+    const f32 bodyMass,
+    const f32 maxExtentOrSoftDragK,
+    const VectorSingle invI0,
+    const VectorSingle invI1,
+    const f32 softParticleRadius,
+    const b8 isRigidBody,
+    const b8 outsideZone,
+    const f32 zoneFalloff,
+    const f32 timeSec,
+    const f32 invDt,
+    const VectorSingle worldGrav,
+    const f32 gravScale,
+    const b8 subWorldGravOverride,
+    const b8 hasVectorFieldSample,
+    const VectorSingle vectorFlowVel,
+    const VectorSingle vectorFlowCurl,
     mut VectorSingle outForce,
     mut VectorSingle inoutTorque
 ){
@@ -563,11 +563,11 @@ b8 NwbPhysicsEvalForceFieldValues(
 }
 
 b8 NwbPhysicsSolveSoftDistanceValues(
-    in f32 restLength,
-    in f32 compliance,
-    in f32 invDt2,
-    in f32 w0,
-    in f32 w1,
+    const f32 restLength,
+    const f32 compliance,
+    const f32 invDt2,
+    const f32 w0,
+    const f32 w1,
     mut VectorSingle ioX0,
     mut VectorSingle ioX1,
     mut f32 ioLambda
@@ -594,13 +594,13 @@ b8 NwbPhysicsSolveSoftDistanceValues(
 }
 
 b8 NwbPhysicsSolveSoftVolumeValues(
-    in f32 restVolume,
-    in f32 compliance,
-    in f32 invDt2,
-    in f32 w0,
-    in f32 w1,
-    in f32 w2,
-    in f32 w3,
+    const f32 restVolume,
+    const f32 compliance,
+    const f32 invDt2,
+    const f32 w0,
+    const f32 w1,
+    const f32 w2,
+    const f32 w3,
     mut VectorSingle ioX0,
     mut VectorSingle ioX1,
     mut VectorSingle ioX2,
@@ -643,13 +643,13 @@ b8 NwbPhysicsSolveSoftVolumeValues(
 }
 
 b8 NwbPhysicsSolveSoftDihedralBendingValues(
-    in f32 restAngle,
-    in f32 compliance,
-    in f32 invDt2,
-    in f32 w0,
-    in f32 w1,
-    in f32 w2,
-    in f32 w3,
+    const f32 restAngle,
+    const f32 compliance,
+    const f32 invDt2,
+    const f32 w0,
+    const f32 w1,
+    const f32 w2,
+    const f32 w3,
     mut VectorSingle ioX0,
     mut VectorSingle ioX1,
     mut VectorSingle ioX2,
@@ -724,11 +724,11 @@ b8 NwbPhysicsSolveSoftDihedralBendingValues(
 }
 
 b8 NwbPhysicsSolveSoftTetherValues(
-    in f32 maxDistance,
-    in f32 compliance,
-    in f32 invDt2,
-    in f32 wP,
-    in f32 wA,
+    const f32 maxDistance,
+    const f32 compliance,
+    const f32 invDt2,
+    const f32 wP,
+    const f32 wA,
     mut VectorSingle ioXP,
     mut VectorSingle ioXA,
     mut f32 ioLambda
@@ -759,11 +759,11 @@ b8 NwbPhysicsSolveSoftTetherValues(
 }
 
 b8 NwbPhysicsSolveSoftGoalValues(
-    in f32 h,
-    in f32 stiffness,
-    in f32 damping,
-    in VectorSingle targetPos,
-    in VectorSingle prevPos,
+    const f32 h,
+    const f32 stiffness,
+    const f32 damping,
+    const VectorSingle targetPos,
+    const VectorSingle prevPos,
     mut VectorSingle ioPos,
     mut VectorSingle outPrevPos
 ){
@@ -783,11 +783,11 @@ b8 NwbPhysicsSolveSoftGoalValues(
 }
 
 void NwbPhysicsSolveSoftBackstopValues(
-    in VectorSingle center,
-    in f32 maxDistance,
-    in VectorSingle rawNormal,
-    in f32 backstopRadius,
-    in b8 fallbackNormalIfZero,
+    const VectorSingle center,
+    const f32 maxDistance,
+    const VectorSingle rawNormal,
+    const f32 backstopRadius,
+    const b8 fallbackNormalIfZero,
     mut VectorSingle ioPos
 ){
     VectorSingle pCur = VectorSingle(ioPos.xyz, 0.0f);
@@ -820,17 +820,17 @@ void NwbPhysicsSolveSoftBackstopValues(
 }
 
 b8 NwbPhysicsComputeSoftAeroDragTriangleValues(
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in VectorSingle p2,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in VectorSingle windVel,
-    in f32 h,
-    in f32 dragCoeff,
-    in b8 hasLift,
-    in f32 liftC,
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const VectorSingle p2,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const VectorSingle windVel,
+    const f32 h,
+    const f32 dragCoeff,
+    const b8 hasLift,
+    const f32 liftC,
     mut VectorSingle outDragPush,
     mut f32 outBaseCoeff,
     mut VectorSingle outLiftDir,
@@ -875,12 +875,12 @@ b8 NwbPhysicsComputeSoftAeroDragTriangleValues(
 }
 
 VectorSingle NwbPhysicsAccumSoftAeroDispValues(
-    in f32 invMass,
-    in b8 hasDrag,
-    in VectorSingle dragPush,
-    in f32 baseCoeff,
-    in VectorSingle liftDir,
-    in f32 liftImpulseScalar
+    const f32 invMass,
+    const b8 hasDrag,
+    const VectorSingle dragPush,
+    const f32 baseCoeff,
+    const VectorSingle liftDir,
+    const f32 liftImpulseScalar
 ){
     VectorSingle disp = VectorSingle(0.0f);
     if(hasDrag)
@@ -891,17 +891,17 @@ VectorSingle NwbPhysicsAccumSoftAeroDispValues(
 }
 
 void NwbPhysicsResolveVectorFieldCoords(
-    in VectorSingle worldPos,
-    in u32 fieldShape,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in VectorSingle shapeCenterOrCapA,
-    in VectorSingle shapeRotOrCapB,
-    in VectorSingle obbHalfExtents,
-    in f32 shapeRadius,
-    in u32 nx,
-    in u32 ny,
-    in u32 nz,
+    const VectorSingle worldPos,
+    const u32 fieldShape,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const VectorSingle shapeCenterOrCapA,
+    const VectorSingle shapeRotOrCapB,
+    const VectorSingle obbHalfExtents,
+    const f32 shapeRadius,
+    const u32 nx,
+    const u32 ny,
+    const u32 nz,
     mut VectorSingle outLocalPos,
     mut VectorSingle outGridMin,
     mut VectorSingle outGridMax,
@@ -964,27 +964,27 @@ void NwbPhysicsResolveVectorFieldCoords(
 }
 
 void NwbPhysicsEvalVectorFieldTrilinearAndCurl(
-    in VectorSingle c000,
-    in VectorSingle c100,
-    in VectorSingle c010,
-    in VectorSingle c110,
-    in VectorSingle c001,
-    in VectorSingle c101,
-    in VectorSingle c011,
-    in VectorSingle c111,
-    in f32 tx,
-    in f32 ty,
-    in f32 tz,
-    in VectorSingle localPos,
-    in VectorSingle gridMin,
-    in VectorSingle gridMax,
-    in VectorSingle span,
-    in u32 nx,
-    in u32 ny,
-    in u32 nz,
-    in b8 isObb,
-    in VectorSingle obbQ,
-    in b8 computeCurl,
+    const VectorSingle c000,
+    const VectorSingle c100,
+    const VectorSingle c010,
+    const VectorSingle c110,
+    const VectorSingle c001,
+    const VectorSingle c101,
+    const VectorSingle c011,
+    const VectorSingle c111,
+    const f32 tx,
+    const f32 ty,
+    const f32 tz,
+    const VectorSingle localPos,
+    const VectorSingle gridMin,
+    const VectorSingle gridMax,
+    const VectorSingle span,
+    const u32 nx,
+    const u32 ny,
+    const u32 nz,
+    const b8 isObb,
+    const VectorSingle obbQ,
+    const b8 computeCurl,
     mut VectorSingle outVel,
     mut VectorSingle outCurl
 ){

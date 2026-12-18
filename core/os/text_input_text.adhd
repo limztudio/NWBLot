@@ -3,10 +3,10 @@
 
 
 [cpp_name("::NWB::Core::IsTextInputCaretRectValid")]
-extern b8 IsTextInputCaretRectValid(in auto a0);
+extern b8 IsTextInputCaretRectValid(const auto a0);
 
 [cpp_name("::NWB::Core::ValidateTextInputUtf8")]
-extern TextInputAdmission ValidateTextInputUtf8(in StringView a0, in isize a1);
+extern TextInputAdmission ValidateTextInputUtf8(const StringView a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

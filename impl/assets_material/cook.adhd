@@ -16,9 +16,9 @@ static_assert(align_of<MaterialTypedValueData>() >= align_of<u32x4>(), "Material
 static_assert(is_trivially_copyable<MaterialTypedValueData>(), "MaterialTypedValueData must stay cheap to copy");
 
 Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
-    in Path file,
-    in StringView virtualPath,
-    in Span<Path> includeDirectories
+    const Path file,
+    const StringView virtualPath,
+    const Span<Path> includeDirectories
 ){
     MaterialInterfaceEntry entry;
     entry.source.assign(StringView(PathToString(file)));
@@ -31,7 +31,7 @@ Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
     return entry;
 }
 
-b8 ResolveAndPopulateMaterialResourceReferences(in CookResolvedPaths resolvedPaths, mut MaterialCookEntry material){
+b8 ResolveAndPopulateMaterialResourceReferences(const CookResolvedPaths resolvedPaths, mut MaterialCookEntry material){
     if(material.materialInterface.empty()){
         error("Material cook: material '{}' is missing required material interface", material.virtualPath);
         return false;
@@ -52,7 +52,7 @@ b8 ResolveAndPopulateMaterialResourceReferences(in CookResolvedPaths resolvedPat
     includeDirs.reserve(resolvedPaths.assetRoots.size() + 1u);
     if(!resolvedPaths.repoRoot.empty())
         AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
-    for(in ResolvedAssetRoot root : resolvedPaths.assetRoots)
+    for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
         AppendOwnedPath(includeDirs, root.path);
 
     const Expected<MaterialInterfaceEntry> loaded = LoadMaterialInterfaceEntry(interfacePath.value(), StringView(material.materialInterface), Span<Path>(includeDirs));

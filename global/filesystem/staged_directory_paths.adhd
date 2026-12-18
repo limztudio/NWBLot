@@ -12,7 +12,7 @@ extern class StagedDirectoryPaths{
 
 
 [cpp_name("::StagedDirectoryPaths<::ArenaBase>::Create")]
-extern StagedDirectoryPaths CreateStagedDirectoryPaths(in Path a0, in StringView a1);
+extern StagedDirectoryPaths CreateStagedDirectoryPaths(const Path a0, const StringView a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

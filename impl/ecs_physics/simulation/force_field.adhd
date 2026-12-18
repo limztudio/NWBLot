@@ -44,7 +44,7 @@ class ForceField{
         return this.m_hasExplicitCenter;
     }
 
-    public void setSphereCenter(in VectorSingle c){
+    public void setSphereCenter(const VectorSingle c){
         this.obbCenter = f32x4(c, 0.0f);
         this.m_hasExplicitCenter = true;
     }
@@ -61,7 +61,7 @@ class ForceField{
         ++this.m_vectorFieldRevision;
     }
 
-    public void initVectorFieldGrid(in Aabb3D gridBounds, in u32 dimX, in u32 dimY, in u32 dimZ){
+    public void initVectorFieldGrid(const Aabb3D gridBounds, const u32 dimX, const u32 dimY, const u32 dimZ){
         this.type = ForceFieldType::VectorField;
         this.shape = ForceFieldShape::BoxAabb;
         this.useBounds = true;
@@ -74,7 +74,7 @@ class ForceField{
         ++this.m_vectorFieldRevision;
     }
 
-    public void setVectorFieldSample(in u32 ix, in u32 iy, in u32 iz, in VectorSingle value){
+    public void setVectorFieldSample(const u32 ix, const u32 iy, const u32 iz, const VectorSingle value){
         if(ix >= this.vectorFieldDimX || iy >= this.vectorFieldDimY || iz >= this.vectorFieldDimZ)
             return;
         const usize idx = (cast<usize>(iz) * cast<usize>(this.vectorFieldDimY) + cast<usize>(iy)) * cast<usize>(this.vectorFieldDimX) + cast<usize>(ix);
@@ -92,8 +92,8 @@ class ForceField{
     }
 
     private void sampleVectorFieldCore(
-        in VectorSingle worldPos,
-        in b8 computeCurl,
+        const VectorSingle worldPos,
+        const b8 computeCurl,
         mut VectorSingle outVel,
         mut VectorSingle outCurl
     )const{
@@ -190,25 +190,25 @@ class ForceField{
         );
     }
 
-    public VectorSingle sampleVectorFieldVelocity(in VectorSingle worldPos)const{
+    public VectorSingle sampleVectorFieldVelocity(const VectorSingle worldPos)const{
         VectorSingle vel(0.0f);
         VectorSingle unusedCurl(0.0f);
         this.sampleVectorFieldCore(worldPos, false, vel, unusedCurl);
         return vel;
     }
 
-    public VectorSingle sampleVectorFieldCurl(in VectorSingle worldPos)const{
+    public VectorSingle sampleVectorFieldCurl(const VectorSingle worldPos)const{
         VectorSingle unusedVel(0.0f);
         VectorSingle curl(0.0f);
         this.sampleVectorFieldCore(worldPos, true, unusedVel, curl);
         return curl;
     }
 
-    public void sampleVectorFieldVelocityAndCurl(in VectorSingle worldPos, mut VectorSingle outVel, mut VectorSingle outCurl)const{
+    public void sampleVectorFieldVelocityAndCurl(const VectorSingle worldPos, mut VectorSingle outVel, mut VectorSingle outCurl)const{
         this.sampleVectorFieldCore(worldPos, true, outVel, outCurl);
     }
 
-    public void shiftOrigin(in VectorSingle negDelta){
+    public void shiftOrigin(const VectorSingle negDelta){
         const VectorSingle d(negDelta, 0.0f);
         if(
             this.useBounds
@@ -245,7 +245,7 @@ class ForceField{
         return (VectorSingle(this.bounds.lowerBound) + VectorSingle(this.bounds.upperBound)) * 0.5f;
     }
 
-    public b8 containsPoint(in VectorSingle pos)const{
+    public b8 containsPoint(const VectorSingle pos)const{
         if(!this.useBounds)
             return true;
         VectorSingle capA = VectorSingle(this.obbCenter, this.radius);

@@ -9,7 +9,7 @@
 
 
 interface IEditNavigationResolver{
-    Expected<EditNavigationResult> resolve(in EditModel model, in EditNavigationDirection direction, in EditNavigationSnapshot preferred, in f32 viewportHeight);
+    Expected<EditNavigationResult> resolve(const EditModel model, const EditNavigationDirection direction, const EditNavigationSnapshot preferred, const f32 viewportHeight);
 }
 
 class EditNavigationState : NoCopy{
@@ -42,11 +42,11 @@ class EditNavigationState : NoCopy{
         return EditNavigationSnapshot(this.m_instanceGeneration, this.m_generation, this.m_preferredX, this.m_valid);
     }
 
-    public b8 matches(in EditNavigationSnapshot snapshot)const{
+    public b8 matches(const EditNavigationSnapshot snapshot)const{
         return snapshot == this.snapshot();
     }
 
-    public b8 setPreferredX(in f32 preferredX){
+    public b8 setPreferredX(const f32 preferredX){
         const Expected<f32> resolved = TryResolveEditNavigationPreferredX(preferredX);
         if(!resolved.has_value())
             return false;

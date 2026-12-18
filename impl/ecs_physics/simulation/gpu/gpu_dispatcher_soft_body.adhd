@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsGpuDispatcherState::invalidateSoftBodyGpuInstance(in u64 instanceId){
+void PhysicsGpuDispatcherState::invalidateSoftBodyGpuInstance(const u64 instanceId){
     if(!this.m_pendingDeferredOps.empty()){
         if(this.m_graphics.has_value())
             this.flushPendingFrameGraphTasksStandalone();
@@ -70,7 +70,7 @@ void PhysicsGpuDispatcherState::invalidateAllSoftBodyGpuInstances(){
     this.m_softBodyInstances.clear();
 }
 
-b8 PhysicsGpuDispatcherState::tryGetSoftBodyGpuParticles(in u64 instanceId, mut PhysicsSoftBodyGpuParticlesView outView)const{
+b8 PhysicsGpuDispatcherState::tryGetSoftBodyGpuParticles(const u64 instanceId, mut PhysicsSoftBodyGpuParticlesView outView)const{
     outView = PhysicsSoftBodyGpuParticlesView();
     const auto it = this.m_softBodyInstances.find(instanceId);
     if(it == this.m_softBodyInstances.end())
@@ -93,7 +93,7 @@ b8 PhysicsGpuDispatcherState::tryGetSoftBodyGpuParticles(in u64 instanceId, mut 
     return true;
 }
 
-void PhysicsGpuDispatcherState::notifySoftBodyGpuParticlesConsumed(in u64 instanceId, in QueueSubmissionToken consumerToken){
+void PhysicsGpuDispatcherState::notifySoftBodyGpuParticlesConsumed(const u64 instanceId, const QueueSubmissionToken consumerToken){
     if(!consumerToken.valid())
         return;
     const auto it = this.m_softBodyInstances.find(instanceId);
@@ -109,7 +109,7 @@ void PhysicsGpuDispatcherState::notifySoftBodyGpuParticlesConsumed(in u64 instan
         inst.lastConsumerToken = consumerToken;
 }
 
-b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBody softBody){
+b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(const u64 instanceId, mut SoftBody softBody){
     if(!this.m_pendingDeferredOps.empty()){
         if(!this.flushPendingFrameGraphTasksStandalone())
             return false;
@@ -127,7 +127,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
     if(!inst.gpuResidentValid || particleCount == 0u || cast<usize>(particleCount) != softBody.particles.size())
         return false;
 
-    in PhysicsGpuTypedSlot<f32x4> activeSlot = inst.posSlots[inst.activePosIndex & 1u];
+    const PhysicsGpuTypedSlot<f32x4> activeSlot = inst.posSlots[inst.activePosIndex & 1u];
     if(!activeSlot.hasValidUav() || !inst.stateSlot.hasValidUav())
         return false;
 
@@ -145,7 +145,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
     const Name posTaskId = this.nextUniqueBufferDebugName(Name("physics/gpu/soft_sync_pos"));
     const Name stateTaskId = this.nextUniqueBufferDebugName(Name("physics/gpu/soft_sync_state"));
     const Expected<QueueSubmissionToken> token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[mut this, mut device, in srcPosBuf, in srcStateBuf, in particleCount, in epoch, in posTaskId, in stateTaskId, in extraWaits](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+        lambda[mut this, mut device, const srcPosBuf, const srcStateBuf, const particleCount, const epoch, const posTaskId, const stateTaskId, const extraWaits](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuGraphResourceId posRes;
             GpuGraphResourceId stateRes;
             if(
@@ -174,7 +174,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
             if(!extWaits.empty())
                 posDesc.setExternalDependencies(Span<GpuExternalCompletionId>(extWaits));
             GpuTaskLifecycleHooks posHooks;
-            posHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedToken) -> void{
+            posHooks.setAccepted(lambda[mut this](const QueueSubmissionToken acceptedToken) -> void{
                 this.m_softParticlePosReadback.attachToken(acceptedToken);
             });
             posHooks.setDiscarded(lambda[mut this]() -> void{
@@ -201,7 +201,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
                 .setDependency(posTaskRes.value())
             ;
             GpuTaskLifecycleHooks stateHooks;
-            stateHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedToken) -> void{
+            stateHooks.setAccepted(lambda[mut this](const QueueSubmissionToken acceptedToken) -> void{
                 this.m_softParticleStateReadback.attachToken(acceptedToken);
             });
             stateHooks.setDiscarded(lambda[mut this]() -> void{
@@ -245,7 +245,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
     VectorSingle rbMax(-s_MaxF32);
     for(u32 i = 0u; i < particleCount; ++i){
         const f32x4 posInvMass = this.m_softParticlePosScratch[i];
-        in GpuPhysicsSoftParticleState gs = this.m_softParticleStateScratch[i];
+        const GpuPhysicsSoftParticleState gs = this.m_softParticleStateScratch[i];
         mut SoftBodyParticle pt = softBody.particles[i];
         const VectorSingle postPos(posInvMass.x, posInvMass.y, posInvMass.z, 0.0f);
         rbMin = Min(rbMin, postPos);
@@ -265,15 +265,15 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
 }
 
 usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
-    in u64 topoKey,
-    in u64 topoVersion,
-    in u32 particleCount,
-    in u32 distCount,
-    in u32 bendCount,
-    in u32 dihBendCount,
-    in u32 surfTriCount,
-    in u32 volCount,
-    in u32 tetherCount,
+    const u64 topoKey,
+    const u64 topoVersion,
+    const u32 particleCount,
+    const u32 distCount,
+    const u32 bendCount,
+    const u32 dihBendCount,
+    const u32 surfTriCount,
+    const u32 volCount,
+    const u32 tetherCount,
     mut GpuDescriptorHeap heap,
     mut b8 outHit
 ){
@@ -302,7 +302,7 @@ usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
     b8 foundReuseSlot = false;
     u64 bestEpoch = u64.max;
     for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s){
-        in SoftBodyGpuTopoCacheSlot slot = this.m_softTopoCacheSlots[s];
+        const SoftBodyGpuTopoCacheSlot slot = this.m_softTopoCacheSlots[s];
         if(!slot.valid){
             bestSlot = s;
             foundReuseSlot = true;
@@ -330,8 +330,8 @@ usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
 usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
     mut GpuDescriptorHeap heap,
     mut SoftBody softBody,
-    in u32 particleCount,
-    in u64 fixedHash
+    const u32 particleCount,
+    const u64 fixedHash
 ){
     u64 softKey = s_Fnv64OffsetBasis;
     softKey = (softKey ^ softBody.computeOrGetGpuTopoContentHash()) * s_Fnv64Prime;
@@ -405,11 +405,11 @@ usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
 }
 
 b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
-    in u64 instanceId,
-    in PhysicsWorld world,
-    in Optional<in PhysicsEnvironment> env,
-    in f32 dt,
-    in b8 constraintsPrevalidated,
+    const u64 instanceId,
+    const PhysicsWorld world,
+    const Optional<const PhysicsEnvironment> env,
+    const f32 dt,
+    const b8 constraintsPrevalidated,
     mut SoftBody softBody,
     mut Aabb3D outWorldAabb
 ){
@@ -461,7 +461,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         return false;
 
     if(env.has_value()){
-        in PhysicsEnvironment envCheck = env.value();
+        const PhysicsEnvironment envCheck = env.value();
         for(usize i = 0u; i < envCheck.forceFields.size(); ++i){
             if(envCheck.forceFields[i].enabled && !CanGpuHandleGpuForceField(envCheck.forceFields[i]))
                 return false;
@@ -500,7 +500,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         this.m_softParticlePosScratch.resize(particleCount);
         this.m_softParticleStateScratch.resize(particleCount);
         for(u32 i = 0u; i < particleCount; ++i){
-            in SoftBodyParticle pt = softBody.particles[i];
+            const SoftBodyParticle pt = softBody.particles[i];
             GpuPhysicsSoftParticleState gs;
             f32 invMass = pt.invMass;
             u32 pFlags = 0u;
@@ -551,7 +551,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         shift = shift * (1.0f / cast<f32>(softBody.particles.size()));
         f32 vol6 = 0.0f;
         for(usize ti = 0u; ti < softBody.surfaceTriangles.size(); ++ti){
-            in SoftBodyTriangle tr = softBody.surfaceTriangles[ti];
+            const SoftBodyTriangle tr = softBody.surfaceTriangles[ti];
             if(tr.p0 >= particleCount || tr.p1 >= particleCount || tr.p2 >= particleCount)
                 continue;
             const VectorSingle x0 = VectorSingle(softBody.particles[tr.p0].position, 0.0f) - shift;
@@ -598,7 +598,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     this.m_gerstnerWavesScratch.clear();
     f32 timeSec = 0.0f;
     if(env.has_value()){
-        in PhysicsEnvironment envRef = env.value();
+        const PhysicsEnvironment envRef = env.value();
         timeSec = envRef.elapsedTimeSec + dt;
         for(usize i = 0u; i < envRef.forceFields.size(); ++i){
             if(ShouldCollideFilters(softBody.collisionFilter, envRef.forceFields[i].filter))
@@ -617,7 +617,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     if(goalCount > 0u){
         this.m_softGoalsScratch.reserve(cast<usize>(goalCount));
         for(u32 gi = 0u; gi < goalCount; ++gi){
-            in SoftBodyGoalConstraint gc = softBody.goalConstraints[gi];
+            const SoftBodyGoalConstraint gc = softBody.goalConstraints[gi];
             GpuPhysicsSoftGoal goal;
             goal.targetPositionStiffness = f32x4(gc.targetPosition.x, gc.targetPosition.y, gc.targetPosition.z, gc.stiffness);
             goal.particleIndex = gc.particleIndex;
@@ -673,8 +673,8 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         const u64 sbMask = world.broadPhaseQueryMask(softBody.collisionFilter);
         const u32 sbLayerMask = world.broadPhaseQueryLayerMask(softBody.collisionFilter);
         const b8 skipAwakeInTrees = world.m_cpuBroadphaseDirty || useResidentAwakeShapes;
-        in PhysicsWorld worldRef = world;
-        in Filter softFilterRef = softBody.collisionFilter;
+        const borrow PhysicsWorld worldRef = world;
+        const borrow Filter softFilterRef = softBody.collisionFilter;
         const Span<u32> shapeOffSpan = Span<u32>(this.m_shapeDataOffset);
         const Span<u32> shapeMetaSpan = Span<u32>(this.m_shapeDataMeta);
         mut Vector<u32> bodyStamp = this.m_softWorldBodyStampScratch;
@@ -690,7 +690,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
                 sbMask,
                 sbLayerMask,
                 s_TreeNodeHasNonSensor,
-                lambda[in worldRef, in softFilterRef, in sbQueryMin, in sbQueryMax, in skipAwakeInTrees, in shapeOffSpan, in shapeMetaSpan, in curStamp, mut bodyStamp, mut bodyPoseSlot, mut worldPoses, mut worldShapes, mut worldAabbs, mut hasUnsupportedShape](in u32 proxyId, in u32 sId) -> b8{
+                lambda[const worldRef, const softFilterRef, const sbQueryMin, const sbQueryMax, const skipAwakeInTrees, const shapeOffSpan, const shapeMetaSpan, const curStamp, mut bodyStamp, mut bodyPoseSlot, mut worldPoses, mut worldShapes, mut worldAabbs, mut hasUnsupportedShape](const u32 proxyId, const u32 sId) -> b8{
                     if(!TryAppendSoftWorldShape(worldRef, softFilterRef, sbQueryMin, sbQueryMax, sId, skipAwakeInTrees, shapeOffSpan, shapeMetaSpan, curStamp, bodyStamp, bodyPoseSlot, worldPoses, worldShapes, worldAabbs)){
                         hasUnsupportedShape = true;
                         return false;
@@ -704,12 +704,12 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
             return false;
 
         if(skipAwakeInTrees && !useResidentAwakeShapes && s_AwakeSetIndex < world.m_solverSets.size()){
-            in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+            const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
             for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
-                in BodySim sim = awakeSet.sims[bi];
+                const BodySim sim = awakeSet.sims[bi];
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
-                in Body body = world.m_bodies[sim.bodyId];
+                const Body body = world.m_bodies[sim.bodyId];
                 if(!body.alive)
                     continue;
                 u32 sId = body.headShapeId;
@@ -1230,10 +1230,10 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
 }
 
 b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
-    in u64 idA,
-    in u64 idB,
-    in f32 friction,
-    in f32 stiffness,
+    const u64 idA,
+    const u64 idB,
+    const f32 friction,
+    const f32 stiffness,
     mut SoftBody sbA,
     mut SoftBody sbB
 ){

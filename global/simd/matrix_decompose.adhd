@@ -18,33 +18,33 @@ extern class MatrixDoubleDecomposition{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 MatrixDecompose(in MatrixSingle a0, mut MatrixSingle outDecomposition);
+extern b8 MatrixDecompose(const MatrixSingle a0, mut MatrixSingle outDecomposition);
 
-extern b8 MatrixDoubleDecompose(in MatrixDouble a0, mut MatrixDouble outDecomposition);
+extern b8 MatrixDoubleDecompose(const MatrixDouble a0, mut MatrixDouble outDecomposition);
 
-extern b8 MatrixDoubleIsAffine(in MatrixDouble a0, in auto a1);
+extern b8 MatrixDoubleIsAffine(const MatrixDouble a0, const auto a1);
 
-extern b8 MatrixDoubleIsInvertibleAffine(in MatrixDouble a0, in auto a1, in auto a2);
+extern b8 MatrixDoubleIsInvertibleAffine(const MatrixDouble a0, const auto a1, const auto a2);
 
-extern b8 MatrixDoubleIsRigidAffine(in MatrixDouble a0, in auto a1, in auto a2);
+extern b8 MatrixDoubleIsRigidAffine(const MatrixDouble a0, const auto a1, const auto a2);
 
-extern VectorDouble MatrixDoubleLinearDeterminantV(in MatrixDouble a0);
+extern VectorDouble MatrixDoubleLinearDeterminantV(const MatrixDouble a0);
 
-extern b8 MatrixDoubleTryBuildRigidDualQuaternion(in MatrixDouble a0, in auto a1, in auto a2, mut VectorDouble outReal, mut VectorDouble outDual);
+extern b8 MatrixDoubleTryBuildRigidDualQuaternion(const MatrixDouble a0, const auto a1, const auto a2, mut VectorDouble outReal, mut VectorDouble outDual);
 
-extern b8 MatrixDoubleTryBuildRigidRotationQuaternion(in MatrixDouble a0, in auto a1, in auto a2, mut VectorDouble outQuaternion);
+extern b8 MatrixDoubleTryBuildRigidRotationQuaternion(const MatrixDouble a0, const auto a1, const auto a2, mut VectorDouble outQuaternion);
 
-extern b8 MatrixIsAffine(in MatrixSingle a0, in auto a1);
+extern b8 MatrixIsAffine(const MatrixSingle a0, const auto a1);
 
-extern b8 MatrixIsInvertibleAffine(in MatrixSingle a0, in f32 a1, in f32 a2);
+extern b8 MatrixIsInvertibleAffine(const MatrixSingle a0, const f32 a1, const f32 a2);
 
-extern b8 MatrixIsRigidAffine(in MatrixSingle a0, in auto a1, in auto a2);
+extern b8 MatrixIsRigidAffine(const MatrixSingle a0, const auto a1, const auto a2);
 
-extern VectorSingle MatrixLinearDeterminantV(in MatrixSingle a0);
+extern VectorSingle MatrixLinearDeterminantV(const MatrixSingle a0);
 
-extern b8 MatrixTryBuildRigidDualQuaternion(in MatrixSingle a0, in auto a1, in auto a2, mut VectorSingle outReal, mut VectorSingle outDual);
+extern b8 MatrixTryBuildRigidDualQuaternion(const MatrixSingle a0, const auto a1, const auto a2, mut VectorSingle outReal, mut VectorSingle outDual);
 
-extern b8 MatrixTryBuildRigidRotationQuaternion(in MatrixSingle a0, in auto a1, in auto a2, mut VectorSingle outQuaternion);
+extern b8 MatrixTryBuildRigidRotationQuaternion(const MatrixSingle a0, const auto a1, const auto a2, mut VectorSingle outQuaternion);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

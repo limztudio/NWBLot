@@ -9,11 +9,11 @@
 
 
 b8 ReadUnpackedModelObjects<BinaryT, ObjectT>(
-    in Span<u8> binary,
-    in u64 rawCount,
-    in usize binaryStrideBytes,
-    in StringView label,
-    in Func<16u, ObjectT(in BinaryT)> unpackFn,
+    const Span<u8> binary,
+    const u64 rawCount,
+    const usize binaryStrideBytes,
+    const StringView label,
+    const Func<16u, ObjectT(const BinaryT)> unpackFn,
     mut usize cursor,
     mut Vector<ObjectT> outObjects
 ){
@@ -38,11 +38,11 @@ b8 ReadUnpackedModelObjects<BinaryT, ObjectT>(
 }
 
 class ModelBinaryCodec{
-    private b8 isValidHeader(in ModelHeaderBinary header)const{
+    private b8 isValidHeader(const ModelHeaderBinary header)const{
         return header.padding0 == 0u;
     }
 
-    private b8 validateHeader(in ModelHeaderBinary header)const{
+    private b8 validateHeader(const ModelHeaderBinary header)const{
         if(this.isValidHeader(header))
             return true;
 
@@ -51,9 +51,9 @@ class ModelBinaryCodec{
     }
 
     public b8 serialize(
-        in Span<ModelSkeletonObject> skeletonObjects,
-        in Span<ModelStaticMeshObject> staticMeshObjects,
-        in Span<ModelSkinnedMeshObject> skinnedMeshObjects,
+        const Span<ModelSkeletonObject> skeletonObjects,
+        const Span<ModelStaticMeshObject> staticMeshObjects,
+        const Span<ModelSkinnedMeshObject> skinnedMeshObjects,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = s_ModelHeaderBinaryBytes;
@@ -77,17 +77,17 @@ class ModelBinaryCodec{
             cast<u64>(skinnedMeshObjects.size())
         );
         AppendPOD(outBinary, header);
-        for(in ModelSkeletonObject object : skeletonObjects)
+        for(const ModelSkeletonObject object : skeletonObjects)
             AppendPOD(outBinary, PackModelSkeletonObjectBinary(object));
-        for(in ModelStaticMeshObject object : staticMeshObjects)
+        for(const ModelStaticMeshObject object : staticMeshObjects)
             AppendPOD(outBinary, PackModelStaticMeshObjectBinary(object));
-        for(in ModelSkinnedMeshObject object : skinnedMeshObjects)
+        for(const ModelSkinnedMeshObject object : skinnedMeshObjects)
             AppendPOD(outBinary, PackModelSkinnedMeshObjectBinary(object));
         return true;
     }
 
     public b8 deserialize(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut Vector<ModelSkeletonObject> outSkeletonObjects,
         mut Vector<ModelStaticMeshObject> outStaticMeshObjects,
         mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects
@@ -111,7 +111,7 @@ class ModelBinaryCodec{
             header.skeletonObjectCount,
             s_ModelSkeletonObjectBinaryBytes,
             "skeleton objects",
-            lambda[](in ModelSkeletonObjectBinary item) -> ModelSkeletonObject{ return UnpackModelSkeletonObjectBinary(item); },
+            lambda[](const ModelSkeletonObjectBinary item) -> ModelSkeletonObject{ return UnpackModelSkeletonObjectBinary(item); },
             cursor,
             outSkeletonObjects
         ))
@@ -121,7 +121,7 @@ class ModelBinaryCodec{
             header.staticMeshObjectCount,
             s_ModelStaticMeshObjectBinaryBytes,
             "static mesh objects",
-            lambda[](in ModelStaticMeshObjectBinary item) -> ModelStaticMeshObject{ return UnpackModelStaticMeshObjectBinary(item); },
+            lambda[](const ModelStaticMeshObjectBinary item) -> ModelStaticMeshObject{ return UnpackModelStaticMeshObjectBinary(item); },
             cursor,
             outStaticMeshObjects
         ))
@@ -131,7 +131,7 @@ class ModelBinaryCodec{
             header.skinnedMeshObjectCount,
             s_ModelSkinnedMeshObjectBinaryBytes,
             "skinned mesh objects",
-            lambda[](in ModelSkinnedMeshObjectBinary item) -> ModelSkinnedMeshObject{ return UnpackModelSkinnedMeshObjectBinary(item); },
+            lambda[](const ModelSkinnedMeshObjectBinary item) -> ModelSkinnedMeshObject{ return UnpackModelSkinnedMeshObjectBinary(item); },
             cursor,
             outSkinnedMeshObjects
         ))

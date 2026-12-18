@@ -36,7 +36,7 @@ class GpuPacketBorrowedPayloadLifetimeTask : NoCopy{
     private mut u32 m_lateUses;
     private b8 m_throwOnDiscard;
 
-    public GpuPacketBorrowedPayloadLifetimeTask(mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses, in b8 throwOnDiscard){
+    public GpuPacketBorrowedPayloadLifetimeTask(mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses, const b8 throwOnDiscard){
         this.m_alive = alive;
         this.m_destructions = destructions;
         this.m_discards = discards;
@@ -81,14 +81,14 @@ class DiscardOnlyTaskPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> AddThrowingResetTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 destructions, mut u32 discards){
+Expected<GpuTaskId> AddThrowingResetTask(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 destructions, mut u32 discards){
     return graph.addPayloadTaskFrom<GpuPacketThrowingResetTask>(desc,
         lambda[mut destructions, mut discards]() -> GpuPacketThrowingResetTask{ return GpuPacketThrowingResetTask(destructions, discards); });
 }
 
-Expected<GpuTaskId> AddBorrowedPayloadLifetimeTask(in GpuTaskDesc desc, in b8 throwOnDiscard, mut GpuTaskGraph graph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
+Expected<GpuTaskId> AddBorrowedPayloadLifetimeTask(const GpuTaskDesc desc, const b8 throwOnDiscard, mut GpuTaskGraph graph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
     return graph.addPayloadTaskFrom<GpuPacketBorrowedPayloadLifetimeTask>(desc,
-        lambda[mut alive, mut destructions, mut discards, mut lateUses, in throwOnDiscard]() -> GpuPacketBorrowedPayloadLifetimeTask{
+        lambda[mut alive, mut destructions, mut discards, mut lateUses, const throwOnDiscard]() -> GpuPacketBorrowedPayloadLifetimeTask{
             return GpuPacketBorrowedPayloadLifetimeTask(alive, destructions, discards, lateUses, throwOnDiscard);
         });
 }
@@ -183,16 +183,16 @@ GpuClearTextureRectUIntTaskDesc MakeClearTextureRectDescWithToken(mut QueueSubmi
     return desc;
 }
 
-GpuCopyBufferTaskDesc MakeCopyBufferDescWithRegions(in Span<GpuCopyBufferTaskRegion> regions){
+GpuCopyBufferTaskDesc MakeCopyBufferDescWithRegions(const Span<GpuCopyBufferTaskRegion> regions){
     GpuCopyBufferTaskDesc desc;
     desc.setRegions(regions);
     return desc;
 }
 
 void GpuPacketExpectMissingTask(
-    in GpuTaskGraphQueueAssignments assignments,
-    in GpuCompiledGraphReadView compiledPlan,
-    in GpuTaskId task
+    const GpuTaskGraphQueueAssignments assignments,
+    const GpuCompiledGraphReadView compiledPlan,
+    const GpuTaskId task
 ){
     EXPECT_FALSE(HasQueueAssignment(assignments, task));
     EXPECT_FALSE(HasTaskPlan(compiledPlan.findTask(task)));
@@ -229,7 +229,7 @@ Expected<GpuTaskId> GpuPacketAddPrelude(mut GpuTaskGraph graph){
     );
 }
 
-b8 GpuPacketHasPacketDependency(in GpuCompiledPacketView consumer, in GpuSubmissionPacketId producer){
+b8 GpuPacketHasPacketDependency(const GpuCompiledPacketView consumer, const GpuSubmissionPacketId producer){
     if(!consumer.valid())
         return false;
     const Span<GpuPacketDependency> deps = PacketDependencies(consumer);
@@ -773,7 +773,7 @@ void VerifyGpuPacket_RejectsAcceptedQueueFrontierTasksWithConcreteResources(){
     frontierScheduling.allowPacketMerge = false;
     frontierScheduling.joinsAcceptedQueueFrontier = true;
 
-    for(in GpuTaskResourceCase resourceCase : resourceCases){
+    for(const GpuTaskResourceCase resourceCase : resourceCases){
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuGraphResourceDesc resourceDesc = GpuGraphResourceDesc();
         resourceDesc.setIdentity(resourceCase.identity);
@@ -1097,7 +1097,7 @@ void VerifyGpuPacket_OperationPayloadRetirementDuringUnwindPreservesOriginalFail
     EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
 }
 
-Expected<GpuTaskId> AddDiscardOnlyTaskFromScratch(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 discardedCount){
+Expected<GpuTaskId> AddDiscardOnlyTaskFromScratch(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 discardedCount){
     DiscardOnlyTaskPayload payload(discardedCount);
     return graph.addPreparedPayloadTask(desc, payload);
 }
@@ -1664,7 +1664,7 @@ void VerifyGpuPacket_ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork(
     normalTasks[0u] = prefix;
     normalTasks[1u] = middle;
     normalTasks[2u] = suffix;
-    for(in GpuTaskId task : normalTasks){
+    for(const GpuTaskId task : normalTasks){
         const Optional<GpuTaskQueueAssignment> before = FindQueueAssignment(normalAssignments, task);
         const Optional<GpuTaskQueueAssignment> after = FindQueueAssignment(recoveryAssignments, task);
         ASSERT_TRUE(before.has_value());

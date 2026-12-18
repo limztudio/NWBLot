@@ -50,10 +50,10 @@ void NwbLightSpaceOrderEvents(mut NwbLightSpaceEvent first, mut NwbLightSpaceEve
 class LightSpaceShadeArgsPipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
-        in GpuBuffer<LightSpaceViewGpu> views,
-        in GpuBuffer<u32> counts,
-        in u32 viewCount,
-        in u32 totalPixels,
+        const GpuBuffer<LightSpaceViewGpu> views,
+        const GpuBuffer<u32> counts,
+        const u32 viewCount,
+        const u32 totalPixels,
         mut GpuBuffer<u32> activeTexels,
         mut GpuBuffer<u32> shadeArgs
     ){
@@ -144,13 +144,13 @@ class LightSpaceShadeArgsPipeline{
 class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
-        in GpuBuffer<LightSpaceViewGpu> views,
-        in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
-        in GpuBuffer<u32> activeTexels,
-        in GpuBuffer<u32> activeShadeArgs,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        in GpuBuffer<u32> csgContext,
-        in NwbLightSpaceShadeParams params,
+        const GpuBuffer<LightSpaceViewGpu> views,
+        const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
+        const GpuBuffer<u32> activeTexels,
+        const GpuBuffer<u32> activeShadeArgs,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuBuffer<u32> csgContext,
+        const NwbLightSpaceShadeParams params,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
         mut GpuBuffer<u32> csgOpaqueDepth,

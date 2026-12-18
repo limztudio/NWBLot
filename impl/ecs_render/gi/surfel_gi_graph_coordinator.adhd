@@ -13,12 +13,12 @@
 class SurfelGiGraphContext{
     public mut GpuTaskGraph graph;
     public mut RendererRayTracingSystem rayTracing;
-    public in GpuTaskId frameTimingEndTask;
+    public const GpuTaskId frameTimingEndTask;
 
     public SurfelGiGraphContext(
         mut GpuTaskGraph graphIn,
         mut RendererRayTracingSystem rayTracingIn,
-        in GpuTaskId frameTimingEndTaskIn
+        const GpuTaskId frameTimingEndTaskIn
     ){
         this.graph = graphIn;
         this.rayTracing = rayTracingIn;
@@ -50,29 +50,29 @@ class SurfelGiGraphCoordinator : NoCopy{
     public SurfelGiGraphCoordinator(){}
 
     public b8 declareDeferredSurfelGiTask(
-        in SurfelGiGraphContext context,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources,
-        in GpuGraphResourceId worldPosition,
-        in GpuGraphResourceId normal,
-        in GpuGraphResourceId surfelIrradiance,
-        in GpuGraphResourceId currentBindlessSlots,
-        in GpuGraphResourceId sceneShading,
-        in GpuGraphResourceId lights,
-        in GpuGraphResourceId materialContextSlots,
-        in Span<GpuGraphResourceId> traceGeometryResources,
-        in GpuGraphResourceSetId traceGeometrySet,
-        in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-        in GpuTaskId effectsTask,
-        in b8 useLaggedLightingHistory,
-        in b8 capturesLaggedLightingHistory,
-        in GpuExternalCompletionId surfelCounterReadbackCompletion,
+        const SurfelGiGraphContext context,
+        const DeferredLightingGraphResources deferredLightingResources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources,
+        const GpuGraphResourceId worldPosition,
+        const GpuGraphResourceId normal,
+        const GpuGraphResourceId surfelIrradiance,
+        const GpuGraphResourceId currentBindlessSlots,
+        const GpuGraphResourceId sceneShading,
+        const GpuGraphResourceId lights,
+        const GpuGraphResourceId materialContextSlots,
+        const Span<GpuGraphResourceId> traceGeometryResources,
+        const GpuGraphResourceSetId traceGeometrySet,
+        const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+        const GpuTaskId effectsTask,
+        const b8 useLaggedLightingHistory,
+        const b8 capturesLaggedLightingHistory,
+        const GpuExternalCompletionId surfelCounterReadbackCompletion,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming
     );
-    public void declareDeferredSurfelCountReadbackTask(in SurfelGiGraphContext context, in RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources);
+    public void declareDeferredSurfelCountReadbackTask(const SurfelGiGraphContext context, const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources);
 }
 
 

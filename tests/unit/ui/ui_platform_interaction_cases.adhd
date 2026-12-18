@@ -20,7 +20,7 @@ class UiPlatformInteractionFixture : WidgetFixture{
 
     public void addExtendedSkinRegions(){
         RegionVector regions;
-        for(in UiSkinRegion existing : this.m_skin.regions())
+        for(const UiSkinRegion existing : this.m_skin.regions())
             regions.push_back(existing);
         const Array<StringView, 4u> extraNames("edit.normal", "slider.track", "slider.thumb.normal", "slider.thumb.hover");
         for(u32 idx = 0u; idx < extraNames.size(); ++idx){
@@ -39,12 +39,12 @@ class UiPlatformInteractionFixture : WidgetFixture{
         this.m_skin.setAtlas(AssetRef<Texture>("tests/ui/texture"), 128u, 16u, 1.0f, regions);
     }
 
-    public Point targetCenter(in WidgetId targetId)const{
+    public Point targetCenter(const WidgetId targetId)const{
         const auto found = this.target(targetId);
         EXPECT_TRUE(found.has_value());
         if(!found.has_value())
             return Point();
-        in Rect r = found.value().rectangle;
+        const Rect r = found.value().rectangle;
         return Point(r.x + r.width * 0.5f, r.y + r.height * 0.5f);
     }
 }
@@ -228,7 +228,7 @@ void VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions(m
     ASSERT_TRUE(self.m_builder.toastStack("toasts", toastOpts, self.m_toasts).valid);
     ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(1u));
 
-    in AccessibleTree tree = self.m_context.accessibility();
+    const AccessibleTree tree = self.m_context.accessibility();
     const WidgetId panelId = RequireUiWidgetId(RequireUiRootId(self.m_root), "panel");
     const WidgetId actionId = self.id("actionBtn", "panel");
     const WidgetId nextId = self.id("nextBtn", "panel");

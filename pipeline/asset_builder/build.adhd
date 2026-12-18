@@ -34,11 +34,11 @@ class AssetBuildOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldSelectExplicitBuildInputs(in b8 useExplicitInputs, in b8 hasInputs){
+b8 ShouldSelectExplicitBuildInputs(const b8 useExplicitInputs, const b8 hasInputs){
     return useExplicitInputs || hasInputs;
 }
 
-Optional<usize> TryClampManifestHashReserveCount(in u64 plannedFileCount){
+Optional<usize> TryClampManifestHashReserveCount(const u64 plannedFileCount){
     if(plannedFileCount <= cast<u64>(usize.max))
         return Optional<usize>(cast<usize>(plannedFileCount));
     return Optional<usize>();
@@ -48,7 +48,7 @@ Optional<usize> TryClampManifestHashReserveCount(in u64 plannedFileCount){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ResolveCookPaths(in AssetBuildOptions options, mut CookFileCatalog catalog){
+b8 ResolveCookPaths(const AssetBuildOptions options, mut CookFileCatalog catalog){
     if(!ValidateAssetBuilderPathInputs(!options.assetRoots.empty(), !options.outputDirectory.empty()))
         return false;
     const auto repo = ResolvePipelineRepoRoot(options.repoRoot, "AssetBuilder");
@@ -56,7 +56,7 @@ b8 ResolveCookPaths(in AssetBuildOptions options, mut CookFileCatalog catalog){
         return false;
     catalog.setRepoRoot(repo.value());
     catalog.paths.assetRoots.reserve(options.assetRoots.size());
-    for(in AssetBuildRoot root : options.assetRoots){
+    for(const AssetBuildRoot root : options.assetRoots){
         if(!IsValidAssetBuildVirtualRoot(root.virtualRoot.view(), s_EngineVirtualRoot, s_ProjectVirtualRoot)){
             LogUnsupportedAssetBuildVirtualRoot(PathToString(root.path), root.virtualRoot.view());
             return false;
@@ -75,7 +75,7 @@ b8 ResolveCookPaths(in AssetBuildOptions options, mut CookFileCatalog catalog){
     }
     catalog.setOutputDirectory(output.value());
     catalog.paths.shaderSources.reserve(options.shaderSources.size());
-    for(in String shaderSource : options.shaderSources){
+    for(const String shaderSource : options.shaderSources){
         const auto resolvedShader = ResolveAbsolutePath(repo.value(), Path(shaderSource));
         if(!resolvedShader.has_value()){
             error("AssetBuilder: failed to resolve shader source '{}': {}", shaderSource, ErrorCodeMessage(resolvedShader.error()));
@@ -93,20 +93,20 @@ b8 ResolveCookPaths(in AssetBuildOptions options, mut CookFileCatalog catalog){
     return true;
 }
 
-b8 SelectBuildInputs(in AssetBuildOptions options, mut CookFileCatalog catalog){
+b8 SelectBuildInputs(const AssetBuildOptions options, mut CookFileCatalog catalog){
     if(options.inputs.empty()){
         catalog.files.clear();
         return true;
     }
     Vector<u8> selected;
     selected.resize(catalog.files.size(), 0u);
-    if(!catalog.selectMask(options.inputs, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, "AssetBuilder"); }, selected))
+    if(!catalog.selectMask(options.inputs, lambda[](const CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, "AssetBuilder"); }, selected))
         return false;
     catalog.compact(selected);
     return true;
 }
 
-b8 BuildAssets(in AssetBuildOptions options){
+b8 BuildAssets(const AssetBuildOptions options){
     if(!ValidateAssetBuildType(options.assetType.view(), s_CookAssetVolumeName))
         return false;
     AssetCookWorkspace workspace(s_AssetBuilderArena);

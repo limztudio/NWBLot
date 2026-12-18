@@ -18,7 +18,7 @@ const Name s_FrameGraphNameEcsRenderMaterialDrawBuffers = "ecs_render/material_d
 const Name s_FrameGraphNameEcsRenderCsgIntervalTargets = "ecs_render/csg_interval_targets";
 const Name s_FrameGraphNameEcsRenderAvboitTargets = "ecs_render/avboit_targets";
 
-u64 ComputeSceneLightingContentHash(in NwbSceneShadingBuffer shading, in Span<NwbSceneLight> lights){
+u64 ComputeSceneLightingContentHash(const NwbSceneShadingBuffer shading, const Span<NwbSceneLight> lights){
     const u32 lightCount = cast<u32>(lights.size());
     usize seed = HashValue(lightCount);
     HashCombineF32x4(VectorSingle(shading.cameraPosition), seed);
@@ -32,31 +32,31 @@ u64 ComputeSceneLightingContentHash(in NwbSceneShadingBuffer shading, in Span<Nw
     return cast<u64>(seed);
 }
 
-b8 IsSupportedSharedComputeEmulationDrawCount(in usize drawCount){
+b8 IsSupportedSharedComputeEmulationDrawCount(const usize drawCount){
     return drawCount >= s_SharedComputeEmulationMinimumDrawCount && drawCount <= s_SharedComputeEmulationMaximumDrawCount;
 }
 
-b8 IsValidSharedComputeEmulationDrawWindow(in usize computeDrawCount, in usize minimumDrawCount, in usize allowedMaxDrawCount){
+b8 IsValidSharedComputeEmulationDrawWindow(const usize computeDrawCount, const usize minimumDrawCount, const usize allowedMaxDrawCount){
     return computeDrawCount >= minimumDrawCount && computeDrawCount <= allowedMaxDrawCount;
 }
 
-usize SharedComputeEmulationPhaseCountForDrawCount(in usize drawCount){
+usize SharedComputeEmulationPhaseCountForDrawCount(const usize drawCount){
     return drawCount * s_SharedComputeEmulationPhasesPerDraw;
 }
 
-b8 IsSupportedSharedComputeEmulationPhaseCount(in usize phaseCount){
+b8 IsSupportedSharedComputeEmulationPhaseCount(const usize phaseCount){
     return phaseCount >= s_SharedComputeEmulationMinimumDrawCount * s_SharedComputeEmulationPhasesPerDraw && phaseCount <= s_SharedComputeEmulationMaximumPhaseCount && (phaseCount % s_SharedComputeEmulationPhasesPerDraw) == 0u;
 }
 
-b8 FrameSetupReady(in b8 meshViewSetupReady, in b8 sceneShadingSetupReady){
+b8 FrameSetupReady(const b8 meshViewSetupReady, const b8 sceneShadingSetupReady){
     return meshViewSetupReady && sceneShadingSetupReady;
 }
 
 MeshFrameHeapSlots MakeMeshFrameHeapSlots(
-    in GpuBuffer<NwbMeshInstanceData> instance,
-    in GpuRawBuffer materialTyped,
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in GpuBuffer<NwbMeshGeneratedVertex> generatedVertex
+    const GpuBuffer<NwbMeshInstanceData> instance,
+    const GpuRawBuffer materialTyped,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const GpuBuffer<NwbMeshGeneratedVertex> generatedVertex
 ){
     MeshFrameHeapSlots slots;
     slots.instance = instance;
@@ -67,14 +67,14 @@ MeshFrameHeapSlots MakeMeshFrameHeapSlots(
 }
 
 NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
-    in u32 meshletCount,
-    in u32 instanceIndex,
-    in u32 materialConstantByteOffset,
-    in b8 hasViewport,
-    in VectorSingle viewportRect,
-    in VectorSingle scissorRect,
-    in MeshFrameHeapSlots frameHeapSlots,
-    in u32 dispatchFlags
+    const u32 meshletCount,
+    const u32 instanceIndex,
+    const u32 materialConstantByteOffset,
+    const b8 hasViewport,
+    const VectorSingle viewportRect,
+    const VectorSingle scissorRect,
+    const MeshFrameHeapSlots frameHeapSlots,
+    const u32 dispatchFlags
 ){
     NwbMeshDrawPushConstants pushConstants;
     u32 resolvedFlags = dispatchFlags;
@@ -89,9 +89,9 @@ NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
 }
 
 NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(
-    in NwbMeshDrawPushConstants meshPushConstants,
-    in NwbAvboitPushHeader avboitPushConstants,
-    in u32 csgContextHeapSlot
+    const NwbMeshDrawPushConstants meshPushConstants,
+    const NwbAvboitPushHeader avboitPushConstants,
+    const u32 csgContextHeapSlot
 ){
     NwbAvboitDrawPushConstants pushConstants;
     pushConstants.mesh = meshPushConstants;
@@ -100,29 +100,29 @@ NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(
     return pushConstants;
 }
 
-f32 SceneLightRadiantImportance(in VectorSingle colorIntensity){
+f32 SceneLightRadiantImportance(const VectorSingle colorIntensity){
     const f32 luminance = NwbLuminance(colorIntensity);
     const VectorSingle zero(0.0f);
     const f32 intensity = VectorSelect(zero, colorIntensity, VectorGreater(colorIntensity, zero)).w;
     return luminance * intensity;
 }
 
-NwbSceneShadingBuffer MakeNwbSceneShadingBuffer(in VectorSingle cameraPosition, in u32 lightCount){
+NwbSceneShadingBuffer MakeNwbSceneShadingBuffer(const VectorSingle cameraPosition, const u32 lightCount){
     NwbSceneShadingBuffer state;
     state.cameraPosition = f32x4(cameraPosition, cast<f32>(lightCount));
     return state;
 }
 
 NwbSceneLight MakeSceneLightGpuData(
-    in VectorSingle position,
-    in VectorSingle direction,
-    in VectorSingle colorIntensity,
-    in f32 range,
-    in f32 lightType,
-    in f32 shadowSlot,
-    in f32 causticSlot,
-    in f32 angularRadius,
-    in f32 sourceRadius
+    const VectorSingle position,
+    const VectorSingle direction,
+    const VectorSingle colorIntensity,
+    const f32 range,
+    const f32 lightType,
+    const f32 shadowSlot,
+    const f32 causticSlot,
+    const f32 angularRadius,
+    const f32 sourceRadius
 ){
     NwbSceneLight dst;
     dst.position = f32x4(position);
@@ -134,23 +134,23 @@ NwbSceneLight MakeSceneLightGpuData(
 }
 
 b8 CanAcceptMeshFrameBindingCapacities(
-    in b8 bindingValid,
-    in usize instanceBufferCapacity,
-    in usize materialTypedBufferCapacity,
-    in usize instanceCount,
-    in usize materialTypedByteCount
+    const b8 bindingValid,
+    const usize instanceBufferCapacity,
+    const usize materialTypedBufferCapacity,
+    const usize instanceCount,
+    const usize materialTypedByteCount
 ){
     if(materialTypedByteCount == 0u || (materialTypedByteCount & 3u) != 0u)
         return false;
     return bindingValid && instanceBufferCapacity >= instanceCount && materialTypedBufferCapacity >= materialTypedByteCount;
 }
 
-b8 IsValidRendererTaskTimingSampleDuration(in f64 durationSeconds){
+b8 IsValidRendererTaskTimingSampleDuration(const f64 durationSeconds){
     return IsFinite(VectorDouble(durationSeconds)) && durationSeconds > 0.0 && durationSeconds < f64.max;
 }
 
-b8 ContainsRendererTaskTimingFeedbackScope(in Span<Name> scopes, in Name scopeName){
-    for(in Name scope : scopes){
+b8 ContainsRendererTaskTimingFeedbackScope(const Span<Name> scopes, const Name scopeName){
+    for(const Name scope : scopes){
         if(scope == scopeName)
             return true;
     }
@@ -158,14 +158,14 @@ b8 ContainsRendererTaskTimingFeedbackScope(in Span<Name> scopes, in Name scopeNa
 }
 
 b8 IsValidCompletedRendererTaskTimingSample(
-    in b8 feedbackActive,
-    in b8 published,
-    in Name sampleScopeName,
-    in Name expectedScopeName,
-    in u64 sampleSourceFrameIndex,
-    in u64 expectedSourceFrameIndex,
-    in b8 queueMatches,
-    in f64 durationSeconds
+    const b8 feedbackActive,
+    const b8 published,
+    const Name sampleScopeName,
+    const Name expectedScopeName,
+    const u64 sampleSourceFrameIndex,
+    const u64 expectedSourceFrameIndex,
+    const b8 queueMatches,
+    const f64 durationSeconds
 ){
     return feedbackActive
         && published
@@ -175,7 +175,7 @@ b8 IsValidCompletedRendererTaskTimingSample(
         && IsValidRendererTaskTimingSampleDuration(durationSeconds);
 }
 
-StringView ResolveTelemetryPhysicalQueueClassLabel(in CommandQueue queueClass){
+StringView ResolveTelemetryPhysicalQueueClassLabel(const CommandQueue queueClass){
     switch(queueClass){
     case CommandQueue::Graphics:
         return s_GraphicsQueueLabel;
@@ -188,7 +188,7 @@ StringView ResolveTelemetryPhysicalQueueClassLabel(in CommandQueue queueClass){
     }
 }
 
-StringView ResolveTelemetryOwnershipTransferRouteLabel(in GpuOwnershipTransferRoute route){
+StringView ResolveTelemetryOwnershipTransferRouteLabel(const GpuOwnershipTransferRoute route){
     switch(route){
     case GpuOwnershipTransferRoute::Internal:
         return s_InternalRouteLabel;
@@ -201,7 +201,7 @@ StringView ResolveTelemetryOwnershipTransferRouteLabel(in GpuOwnershipTransferRo
     }
 }
 
-StringView ResolveTelemetryResourceQueueSharingLabel(in ResourceQueueSharing queueSharing){
+StringView ResolveTelemetryResourceQueueSharingLabel(const ResourceQueueSharing queueSharing){
     if(queueSharing == ResourceQueueSharing::Exclusive)
         return s_ExclusiveSharingLabel;
     if(queueSharing == ResourceQueueSharing::Graphics)

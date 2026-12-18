@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void SymmetrizeDenseBitMatrix(mut Span<u64> a0, in isize a1, in isize a2);
+extern void SymmetrizeDenseBitMatrix(mut Span<u64> a0, const isize a1, const isize a2);
 
 extern void TransposeBitMatrix64(mut Array<u64, 64> a0);
 

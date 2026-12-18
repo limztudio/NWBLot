@@ -331,7 +331,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 24u;
+    static inline constexpr u32 s_BinaryCacheVersion = 25u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -1583,12 +1583,30 @@ private:
                 rm.receiverTypeName = obj.adhdName;
                 rm.methodName = ownString(method->name);
                 const MStringView methodTplName = !method->templateParams.empty() ? method->templateParams[0].name : MStringView{};
-                unpackReturnType(method->returnType, methodTplName, rm.returnTypeName, rm.returnTypeArgName, rm.returnNestedTypeArgName, rm.returnErrorTypeName, nullptr);
-                if(method->returnType && !method->returnType->templateArgs.empty() && method->returnType->templateArgs[0].type)
+                const MStringView classTplName = (!cls->templateParams.empty() && !cls->templateParams[0].constValueType) ? cls->templateParams[0].name : MStringView{};
+                if(method->returnType && !classTplName.empty() && method->returnType->templateArgs.empty() && method->returnType->name == classTplName){
+                    rm.returnsFirstTypeArg = true;
+                }
+                else if(method->returnType && !classTplName.empty() && !method->returnType->templateArgs.empty()
+                    && method->returnType->templateArgs[0].type
+                    && method->returnType->templateArgs[0].type->templateArgs.empty()
+                    && method->returnType->templateArgs[0].type->name == classTplName)
+                {
+                    rm.returnsFirstTypeArg = true;
+                    rm.returnTypeName = ownString(method->returnType->name);
                     rm.returnTypeArgRefMode = method->returnType->templateArgs[0].type->refMode;
+                    if(method->returnType->templateArgs.size() >= 2u && method->returnType->templateArgs[1].type)
+                        rm.returnErrorTypeName = ownString(method->returnType->templateArgs[1].type->name);
+                }
+                else{
+                    unpackReturnType(method->returnType, methodTplName, rm.returnTypeName, rm.returnTypeArgName, rm.returnNestedTypeArgName, rm.returnErrorTypeName, nullptr);
+                    if(method->returnType && !method->returnType->templateArgs.empty() && method->returnType->templateArgs[0].type)
+                        rm.returnTypeArgRefMode = method->returnType->templateArgs[0].type->refMode;
+                }
                 rm.synthesizeTypeRef = true;
                 rm.isMutating = !method->isConst;
-                rm.returnsReference = method->returnsReference || (method->returnType && method->returnType->refMode != ParamPassingMode::None);
+                rm.returnRefMode = method->returnType ? method->returnType->refMode : ParamPassingMode::None;
+                rm.returnsReference = method->returnsReference || rm.returnRefMode != ParamPassingMode::None;
                 rm.allowsCppUnwind = method->allowsCppUnwind;
 
                 const usize rmIdx = m_receiverMethods.size();
@@ -2209,6 +2227,7 @@ private:
         m_receiverMethods.reserve(rmCount);
         for(u32 i = 0u; i < rmCount; ++i){
             BuiltinReceiverMethodInfo rm{};
+            u8 retRefModeByte = 0u;
             u8 retArgRefModeByte = 0u;
             if(!reader.readStringRef(m_sourceText, rm.receiverTypeName)
                 || !reader.readStringRef(m_sourceText, rm.methodName)
@@ -2219,13 +2238,16 @@ private:
                 || !reader.readBool(rm.synthesizeTypeRef)
                 || !reader.readBool(rm.isMutating)
                 || !reader.readBool(rm.returnsReference)
+                || !reader.readValue(retRefModeByte)
                 || !reader.readValue(retArgRefModeByte)
+                || !reader.readBool(rm.returnsFirstTypeArg)
                 || !reader.readBool(rm.allowsCppUnwind)
                 || !reader.readValue(rm.retainedArgMask)
             ){
                 resetRegistryState();
                 return false;
             }
+            rm.returnRefMode = static_cast<ParamPassingMode::Enum>(retRefModeByte);
             rm.returnTypeArgRefMode = static_cast<ParamPassingMode::Enum>(retArgRefModeByte);
             m_receiverMethods.push_back(rm);
         }
@@ -2779,7 +2801,9 @@ private:
             writer.writeBool(rm.synthesizeTypeRef);
             writer.writeBool(rm.isMutating);
             writer.writeBool(rm.returnsReference);
+            writer.writeValue(static_cast<u8>(rm.returnRefMode));
             writer.writeValue(static_cast<u8>(rm.returnTypeArgRefMode));
+            writer.writeBool(rm.returnsFirstTypeArg);
             writer.writeBool(rm.allowsCppUnwind);
             writer.writeValue(rm.retainedArgMask);
         }

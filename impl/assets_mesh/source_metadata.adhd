@@ -27,19 +27,19 @@ class MeshMetadataStreams{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32x2u MakeMeshFloatVector(in Array<f32, 2u> values){
+f32x2u MakeMeshFloatVector(const Array<f32, 2u> values){
     return f32x2u(values[0u], values[1u]);
 }
 
-f32x3u MakeMeshFloatVector(in Array<f32, 3u> values){
+f32x3u MakeMeshFloatVector(const Array<f32, 3u> values){
     return f32x3u(values[0u], values[1u], values[2u]);
 }
 
-f32x4u MakeMeshFloatVector(in Array<f32, 4u> values){
+f32x4u MakeMeshFloatVector(const Array<f32, 4u> values){
     return f32x4u(values[0u], values[1u], values[2u], values[3u]);
 }
 
-b8 FillMeshMetadataFloatListField<Element, const usize N>(in Path file, in MetascriptValue asset, in StringView field, mut Vector<Element> outValues){
+b8 FillMeshMetadataFloatListField<Element, const usize N>(const Path file, const MetascriptValue asset, const StringView field, mut Vector<Element> outValues){
     outValues.clear();
     const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, field);
     if(!list.has_value())
@@ -66,7 +66,7 @@ b8 FillMeshMetadataFloatListField<Element, const usize N>(in Path file, in Metas
     return true;
 }
 
-b8 ParseSourceVertexRefsInto<VertexRef>(in Path file, in MetascriptValue asset, mut Vector<VertexRef> outRefs){
+b8 ParseSourceVertexRefsInto<VertexRef>(const Path file, const MetascriptValue asset, mut Vector<VertexRef> outRefs){
     outRefs.clear();
     const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, s_MeshVertexRefsFieldNameView);
     if(!list.has_value())
@@ -92,8 +92,8 @@ b8 ParseSourceVertexRefsInto<VertexRef>(in Path file, in MetascriptValue asset, 
     return true;
 }
 
-b8 CountMeshIndexLeaves(in Span<MetascriptValue> values, mut usize count){
-    for(in MetascriptValue value : values){
+b8 CountMeshIndexLeaves(const Span<MetascriptValue> values, mut usize count){
+    for(const MetascriptValue value : values){
         if(value.isList()){
             if(!CountMeshIndexLeaves(value.listView(), count))
                 return false;
@@ -107,9 +107,9 @@ b8 CountMeshIndexLeaves(in Span<MetascriptValue> values, mut usize count){
     return true;
 }
 
-b8 AppendMeshIndexLeaves(in Path file, in Span<MetascriptValue> values, mut Vector<usize> path, mut Vector<u32> outIndices){
+b8 AppendMeshIndexLeaves(const Path file, const Span<MetascriptValue> values, mut Vector<usize> path, mut Vector<u32> outIndices){
     for(usize i = 0u; i < values.size(); ++i){
-        in MetascriptValue value = values[i];
+        const MetascriptValue value = values[i];
         if(value.isList()){
             path.push_back(i);
             if(!AppendMeshIndexLeaves(file, value.listView(), path, outIndices))
@@ -120,7 +120,7 @@ b8 AppendMeshIndexLeaves(in Path file, in Span<MetascriptValue> values, mut Vect
             const Expected<u32, MetadataU32ValueFailure> index = ValidateMetadataU32Value(value);
             if(!index.has_value()){
                 String label = s_MeshIndicesFieldNameView;
-                for(in usize parent : path)
+                for(const usize parent : path)
                     label.append(StringFormat("[{}]", parent));
                 label.append(StringFormat("[{}]", i));
                 error("{} '{}': '{}' {}", s_MeshMetaText, PathToString(file), label, ResolveMetadataU32ValueFailureReason(index.error()));
@@ -132,7 +132,7 @@ b8 AppendMeshIndexLeaves(in Path file, in Span<MetascriptValue> values, mut Vect
     return true;
 }
 
-b8 ParseMeshSourceIndices(in Path file, in MetascriptValue asset, mut Vector<u32> outIndices){
+b8 ParseMeshSourceIndices(const Path file, const MetascriptValue asset, mut Vector<u32> outIndices){
     outIndices.clear();
     const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, s_MeshIndicesFieldNameView);
     if(!list.has_value())
@@ -151,7 +151,7 @@ b8 ParseMeshSourceIndices(in Path file, in MetascriptValue asset, mut Vector<u32
     return AppendMeshIndexLeaves(file, list.value(), path, outIndices);
 }
 
-b8 ValidateSourceMeshIndices(in Path file, in Span<u32> indices, in usize vertexRefCount){
+b8 ValidateSourceMeshIndices(const Path file, const Span<u32> indices, const usize vertexRefCount){
     const StringView reason = ResolveSourceIndexStreamFailureReason(ValidateSourceIndexStreamValues(indices, vertexRefCount));
     if(reason.empty())
         return true;
@@ -160,15 +160,15 @@ b8 ValidateSourceMeshIndices(in Path file, in Span<u32> indices, in usize vertex
 }
 
 b8 ValidateSourceVertexRefStreams<VertexRef>(
-    in Path file,
-    in Span<VertexRef> refs,
-    in usize positions,
-    in usize normals,
-    in usize tangents,
-    in usize uv0,
-    in usize colors
+    const Path file,
+    const Span<VertexRef> refs,
+    const usize positions,
+    const usize normals,
+    const usize tangents,
+    const usize uv0,
+    const usize colors
 ){
-    for(in VertexRef ref : refs){
+    for(const VertexRef ref : refs){
         const StringView invalid = FindOutOfRangeVertexRefStreamName(ref.position, ref.normal, ref.tangent, ref.uv0, ref.color, positions, normals, tangents, uv0, colors);
         if(!invalid.empty()){
             error("{} '{}': vertex_ref {} index is out of range", s_MeshMetaText, PathToString(file), invalid);
@@ -178,7 +178,7 @@ b8 ValidateSourceVertexRefStreams<VertexRef>(
     return true;
 }
 
-b8 ReadCommonSourceMeshStreams(in Path file, in MetascriptValue asset, mut MeshMetadataStreams streams){
+b8 ReadCommonSourceMeshStreams(const Path file, const MetascriptValue asset, mut MeshMetadataStreams streams){
     return FillMeshMetadataFloatListField<f32x3u, 3u>(file, asset, s_MeshPositionsFieldNameView, streams.positions)
         && FillMeshMetadataFloatListField<f32x3u, 3u>(file, asset, s_MeshNormalsFieldNameView, streams.normals)
         && FillMeshMetadataFloatListField<f32x4u, 4u>(file, asset, s_MeshTangentsFieldNameView, streams.tangents)

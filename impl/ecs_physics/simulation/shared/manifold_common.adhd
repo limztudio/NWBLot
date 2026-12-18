@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbPhysicsClipSegmentParam(in f32 prevDist, in f32 curDist){
+f32 NwbPhysicsClipSegmentParam(const f32 prevDist, const f32 curDist){
     const f32 denom = prevDist - curDist;
     if(Abs(denom) > 1.0e-12f)
         return Clamp(prevDist / denom, 0.0f, 1.0f);
@@ -16,8 +16,8 @@ f32 NwbPhysicsClipSegmentParam(in f32 prevDist, in f32 curDist){
 }
 
 b8 NwbPhysicsEvalSimplex(
-    in Array<f32x4, 4u> sW,
-    in u32 count,
+    const Array<f32x4, 4u> sW,
+    const u32 count,
     mut Array<u32, 4u> outSlots,
     mut Array<f32, 4u> outWeights,
     mut u32 outNextCount
@@ -51,7 +51,7 @@ b8 NwbPhysicsEvalSimplex(
     return true;
 }
 
-VectorSingle NwbPhysicsSupportBoxLocal(in VectorSingle halfExtents, in VectorSingle localDir, mut u32 outMask){
+VectorSingle NwbPhysicsSupportBoxLocal(const VectorSingle halfExtents, const VectorSingle localDir, mut u32 outMask){
     f32 sx = -halfExtents.x;
     u32 bx = 0u;
     if(localDir.x >= 0.0f){
@@ -74,7 +74,7 @@ VectorSingle NwbPhysicsSupportBoxLocal(in VectorSingle halfExtents, in VectorSin
     return VectorSingle(sx, sy, sz, 0.0f);
 }
 
-VectorSingle NwbPhysicsSupportCylinderLocal(in f32 radius, in f32 halfHeight, in VectorSingle localDir){
+VectorSingle NwbPhysicsSupportCylinderLocal(const f32 radius, const f32 halfHeight, const VectorSingle localDir){
     f32 ry = halfHeight;
     if(localDir.y < 0.0f)
         ry = -halfHeight;
@@ -87,22 +87,22 @@ VectorSingle NwbPhysicsSupportCylinderLocal(in f32 radius, in f32 halfHeight, in
 }
 
 b8 NwbPhysicsCastRoundShapeOnBoxFace(
-    in VectorSingle queryCenter,
-    in VectorSingle queryX,
-    in VectorSingle queryY,
-    in VectorSingle queryZ,
-    in VectorSingle scaleMargin,
-    in f32 cylinderRadius,
-    in f32 halfHeight,
-    in f32 querySkin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in VectorSingle boxCenter,
-    in VectorSingle boxX,
-    in VectorSingle boxY,
-    in VectorSingle boxZ,
-    in VectorSingle halfExtents,
-    in f32 boxSkin,
+    const VectorSingle queryCenter,
+    const VectorSingle queryX,
+    const VectorSingle queryY,
+    const VectorSingle queryZ,
+    const VectorSingle scaleMargin,
+    const f32 cylinderRadius,
+    const f32 halfHeight,
+    const f32 querySkin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const VectorSingle boxCenter,
+    const VectorSingle boxX,
+    const VectorSingle boxY,
+    const VectorSingle boxZ,
+    const VectorSingle halfExtents,
+    const f32 boxSkin,
     mut f32 outFraction,
     mut VectorSingle outPoint,
     mut VectorSingle outNormal
@@ -161,7 +161,7 @@ b8 NwbPhysicsCastRoundShapeOnBoxFace(
     return false;
 }
 
-VectorSingle NwbPhysicsSupportConeLocal(in f32 radius, in f32 halfHeight, in VectorSingle localDir){
+VectorSingle NwbPhysicsSupportConeLocal(const f32 radius, const f32 halfHeight, const VectorSingle localDir){
     const f32 radialSq = localDir.x * localDir.x + localDir.z * localDir.z;
     const f32 radialLen = Sqrt(radialSq);
     const f32 apexDot = localDir.y * halfHeight;
@@ -176,11 +176,11 @@ VectorSingle NwbPhysicsSupportConeLocal(in f32 radius, in f32 halfHeight, in Vec
 }
 
 VectorSingle NwbPhysicsSupportTaperedCapsuleLocal(
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 r0,
-    in f32 r1,
-    in VectorSingle localDir
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const f32 r0,
+    const f32 r1,
+    const VectorSingle localDir
 ){
     const VectorSingle dir3 = VectorSingle(localDir.xyz, 0.0f);
     const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
@@ -194,10 +194,10 @@ VectorSingle NwbPhysicsSupportTaperedCapsuleLocal(
 }
 
 b8 NwbPhysicsEpaComputeFacePlane(
-    in VectorSingle a,
-    in VectorSingle b,
-    in VectorSingle c,
-    in VectorSingle interior,
+    const VectorSingle a,
+    const VectorSingle b,
+    const VectorSingle c,
+    const VectorSingle interior,
     mut VectorSingle outNormalDist,
     mut b8 outFlipped
 ){
@@ -221,10 +221,10 @@ b8 NwbPhysicsEpaComputeFacePlane(
 }
 
 void NwbPhysicsSelectManifold4Indices(
-    in Array<f32x4, s_GpuMaxMeshCandidates> candPos,
-    in Array<f32, s_GpuMaxMeshCandidates> candSep,
-    in u32 candCount,
-    in VectorSingle clipRefNLocal,
+    const Array<f32x4, s_GpuMaxMeshCandidates> candPos,
+    const Array<f32, s_GpuMaxMeshCandidates> candSep,
+    const u32 candCount,
+    const VectorSingle clipRefNLocal,
     mut Array<u32, 4u> outIndices,
     mut u32 outCount
 ){
@@ -303,12 +303,12 @@ void NwbPhysicsSelectManifold4Indices(
 }
 
 u32 NwbPhysicsClipPolygonPlane(
-    in Array<f32x4, s_GpuMaxClipPoints> inPts,
-    in Array<u32, s_GpuMaxClipPoints> inFeats,
-    in u32 inCount,
-    in VectorSingle planeNormal,
-    in f32 planeOffset,
-    in u32 planeId,
+    const Array<f32x4, s_GpuMaxClipPoints> inPts,
+    const Array<u32, s_GpuMaxClipPoints> inFeats,
+    const u32 inCount,
+    const VectorSingle planeNormal,
+    const f32 planeOffset,
+    const u32 planeId,
     mut Array<f32x4, s_GpuMaxClipPoints> outPts,
     mut Array<u32, s_GpuMaxClipPoints> outFeats,
     mut b8 outOverflow
@@ -378,7 +378,7 @@ u32 NwbPhysicsClipPolygonPlane(
     return outCount;
 }
 
-VectorSingle NwbPhysicsOctagonCosSin(in u32 idx){
+VectorSingle NwbPhysicsOctagonCosSin(const u32 idx){
     const Array<f32x2u, 8u> kOctagonCosSin(
         f32x2u(1.0f, 0.0f),
         f32x2u(0.7071067811865475f, 0.7071067811865475f),
@@ -394,9 +394,9 @@ VectorSingle NwbPhysicsOctagonCosSin(in u32 idx){
 }
 
 void NwbPhysicsBuildOctagonCapPatch(
-    in VectorSingle center,
-    in VectorSingle normal,
-    in f32 radius,
+    const VectorSingle center,
+    const VectorSingle normal,
+    const f32 radius,
     mut Array<f32x4, s_GpuMaxClipPoints> outVerts,
     mut Array<u32, s_GpuMaxClipPoints> outFeats
 ){
@@ -413,12 +413,12 @@ void NwbPhysicsBuildOctagonCapPatch(
 }
 
 b8 NwbPhysicsClipSegmentEdgePlane(
-    in VectorSingle seg0,
-    in VectorSingle segDir,
-    in VectorSingle edge0,
-    in VectorSingle edge1,
-    in VectorSingle polyNormal,
-    in f32 tol,
+    const VectorSingle seg0,
+    const VectorSingle segDir,
+    const VectorSingle edge0,
+    const VectorSingle edge1,
+    const VectorSingle polyNormal,
+    const f32 tol,
     mut f32 inOutTMin,
     mut f32 inOutTMax
 ){
@@ -444,12 +444,12 @@ b8 NwbPhysicsClipSegmentEdgePlane(
 }
 
 b8 NwbPhysicsClipSegmentToPolygon(
-    in VectorSingle seg0,
-    in VectorSingle seg1,
-    in Array<f32x4, s_GpuMaxClipPoints> poly,
-    in u32 polyCount,
-    in VectorSingle polyN,
-    in f32 tol,
+    const VectorSingle seg0,
+    const VectorSingle seg1,
+    const Array<f32x4, s_GpuMaxClipPoints> poly,
+    const u32 polyCount,
+    const VectorSingle polyN,
+    const f32 tol,
     mut VectorSingle outP0,
     mut VectorSingle outP1,
     mut u32 outCount
@@ -489,10 +489,10 @@ b8 NwbPhysicsClipSegmentToPolygon(
 }
 
 void NwbPhysicsTriEdgeClipPlane(
-    in VectorSingle ea,
-    in VectorSingle eb,
-    in VectorSingle eOpp,
-    in VectorSingle triN,
+    const VectorSingle ea,
+    const VectorSingle eb,
+    const VectorSingle eOpp,
+    const VectorSingle triN,
     mut VectorSingle outSn,
     mut f32 outOff
 ){
@@ -507,10 +507,10 @@ void NwbPhysicsTriEdgeClipPlane(
 }
 
 void NwbPhysicsClipSegmentTrianglePlane(
-    in VectorSingle a,
-    in VectorSingle b,
-    in VectorSingle n,
-    in f32 off,
+    const VectorSingle a,
+    const VectorSingle b,
+    const VectorSingle n,
+    const f32 off,
     mut f32 tMin,
     mut f32 tMax
 ){
@@ -534,16 +534,16 @@ void NwbPhysicsClipSegmentTrianglePlane(
 }
 
 u32 NwbPhysicsClipPolyAgainstTriEdges(
-    in Array<f32x4, s_GpuMaxClipPoints> polyIn,
-    in Array<u32, s_GpuMaxClipPoints> featsIn,
-    in u32 inCount,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in VectorSingle e0,
-    in VectorSingle e1,
-    in VectorSingle e2,
-    in VectorSingle triN,
+    const Array<f32x4, s_GpuMaxClipPoints> polyIn,
+    const Array<u32, s_GpuMaxClipPoints> featsIn,
+    const u32 inCount,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const VectorSingle e0,
+    const VectorSingle e1,
+    const VectorSingle e2,
+    const VectorSingle triN,
     mut Array<f32x4, s_GpuMaxClipPoints> polyOut,
     mut Array<u32, s_GpuMaxClipPoints> featsOut,
     mut b8 overflow
@@ -575,12 +575,12 @@ u32 NwbPhysicsClipPolyAgainstTriEdges(
 }
 
 void NwbPhysicsGetBoxFace(
-    in VectorSingle center,
-    in VectorSingle ax,
-    in VectorSingle ay,
-    in VectorSingle az,
-    in VectorSingle halfExtents,
-    in i32 faceIdx,
+    const VectorSingle center,
+    const VectorSingle ax,
+    const VectorSingle ay,
+    const VectorSingle az,
+    const VectorSingle halfExtents,
+    const i32 faceIdx,
     mut Array<f32x4, 4u> outVerts
 ){
     const VectorSingle c3 = VectorSingle(center.xyz, 0.0f);
@@ -653,11 +653,11 @@ void NwbPhysicsGetBoxFace(
 }
 
 b8 NwbPhysicsCollideSpheres(
-    in VectorSingle cA,
-    in f32 rA,
-    in VectorSingle cB,
-    in f32 rB,
-    in f32 maxDist,
+    const VectorSingle cA,
+    const f32 rA,
+    const VectorSingle cB,
+    const f32 rB,
+    const f32 maxDist,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -690,12 +690,12 @@ b8 NwbPhysicsCollideSpheres(
 }
 
 b8 NwbPhysicsCollideSphereCapsule(
-    in VectorSingle sphereCenter,
-    in f32 rSphere,
-    in VectorSingle cap0,
-    in VectorSingle cap1,
-    in f32 rCap,
-    in f32 maxDist,
+    const VectorSingle sphereCenter,
+    const f32 rSphere,
+    const VectorSingle cap0,
+    const VectorSingle cap1,
+    const f32 rCap,
+    const f32 maxDist,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -729,13 +729,13 @@ b8 NwbPhysicsCollideSphereCapsule(
 }
 
 b8 NwbPhysicsCollideCapsules(
-    in VectorSingle a0,
-    in VectorSingle a1,
-    in f32 rA,
-    in VectorSingle b0,
-    in VectorSingle b1,
-    in f32 rB,
-    in f32 maxDist,
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 rA,
+    const VectorSingle b0,
+    const VectorSingle b1,
+    const f32 rB,
+    const f32 maxDist,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -814,13 +814,13 @@ b8 NwbPhysicsCollideCapsules(
 }
 
 b8 NwbPhysicsCollideSphereBox(
-    in VectorSingle sphereCenter,
-    in f32 rSphere,
-    in VectorSingle boxCenter,
-    in VectorSingle boxRot,
-    in VectorSingle boxHalf,
-    in f32 rBox,
-    in f32 maxDist,
+    const VectorSingle sphereCenter,
+    const f32 rSphere,
+    const VectorSingle boxCenter,
+    const VectorSingle boxRot,
+    const VectorSingle boxHalf,
+    const f32 rBox,
+    const f32 maxDist,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -920,9 +920,9 @@ b8 NwbPhysicsCollideSphereBox(
 }
 
 void NwbPhysicsClosestPointSegmentToBoxLocal(
-    in VectorSingle l0In,
-    in VectorSingle l1In,
-    in VectorSingle halfExtents,
+    const VectorSingle l0In,
+    const VectorSingle l1In,
+    const VectorSingle halfExtents,
     mut VectorSingle outSegPt,
     mut VectorSingle outBoxPt,
     mut f32 outDistSq
@@ -1042,14 +1042,14 @@ void NwbPhysicsClosestPointSegmentToBoxLocal(
 }
 
 b8 NwbPhysicsCollideCapsuleBox(
-    in VectorSingle cap0,
-    in VectorSingle cap1,
-    in f32 rCap,
-    in VectorSingle boxCenter,
-    in VectorSingle boxRot,
-    in VectorSingle boxHalf,
-    in f32 rBox,
-    in f32 maxDist,
+    const VectorSingle cap0,
+    const VectorSingle cap1,
+    const f32 rCap,
+    const VectorSingle boxCenter,
+    const VectorSingle boxRot,
+    const VectorSingle boxHalf,
+    const f32 rBox,
+    const f32 maxDist,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -1330,21 +1330,21 @@ b8 NwbPhysicsCollideCapsuleBox(
 }
 
 b8 NwbPhysicsEvalBoxSatEdgeRow(
-    in i32 rowBaseAxis,
-    in VectorSingle rI,
-    in VectorSingle aI,
-    in VectorSingle rI1,
-    in VectorSingle rI2,
-    in VectorSingle aI1,
-    in VectorSingle aI2,
-    in f32 tA1,
-    in f32 tA2,
-    in f32 hA1,
-    in f32 hA2,
-    in VectorSingle hbShift1,
-    in VectorSingle hbShift2,
-    in f32 totalR,
-    in f32 maxDistance,
+    const i32 rowBaseAxis,
+    const VectorSingle rI,
+    const VectorSingle aI,
+    const VectorSingle rI1,
+    const VectorSingle rI2,
+    const VectorSingle aI1,
+    const VectorSingle aI2,
+    const f32 tA1,
+    const f32 tA2,
+    const f32 hA1,
+    const f32 hA2,
+    const VectorSingle hbShift1,
+    const VectorSingle hbShift2,
+    const f32 totalR,
+    const f32 maxDistance,
     mut f32 bestSep,
     mut i32 bestAxis,
     mut f32 bestSign
@@ -1406,14 +1406,14 @@ b8 NwbPhysicsEvalBoxSatEdgeRow(
 }
 
 u32 NwbPhysicsClipBox2DPlaneAxis8(
-    in Array<f32x4, 8u> inPts,
-    in Array<u32, 8u> inId0,
-    in Array<u32, 8u> inId1,
-    in u32 inCount,
-    in u32 axisCoord,
-    in f32 signVal,
-    in f32 planeOffset,
-    in u32 edgeTag,
+    const Array<f32x4, 8u> inPts,
+    const Array<u32, 8u> inId0,
+    const Array<u32, 8u> inId1,
+    const u32 inCount,
+    const u32 axisCoord,
+    const f32 signVal,
+    const f32 planeOffset,
+    const u32 edgeTag,
     mut Array<f32x4, 8u> outPts,
     mut Array<u32, 8u> outId0,
     mut Array<u32, 8u> outId1
@@ -1475,15 +1475,15 @@ u32 NwbPhysicsClipBox2DPlaneAxis8(
 }
 
 b8 NwbPhysicsCollideBoxesCore(
-    in VectorSingle centerA,
-    in VectorSingle rotA,
-    in VectorSingle halfAIn,
-    in f32 rA,
-    in VectorSingle centerB,
-    in VectorSingle rotB,
-    in VectorSingle halfBIn,
-    in f32 rB,
-    in f32 maxDistance,
+    const VectorSingle centerA,
+    const VectorSingle rotA,
+    const VectorSingle halfAIn,
+    const f32 rA,
+    const VectorSingle centerB,
+    const VectorSingle rotB,
+    const VectorSingle halfBIn,
+    const f32 rB,
+    const f32 maxDistance,
     mut VectorSingle outNormal,
     mut u32 outCount,
     mut Array<f32x4, 4u> outWorldASep,
@@ -1871,14 +1871,14 @@ b8 NwbPhysicsCollideBoxesCore(
 }
 
 void NwbPhysicsSelectHullTriangleSatAxis(
-    in f32 sepTri,
-    in VectorSingle triNLocal,
-    in f32 bestHullSep,
-    in VectorSingle bestHullN,
-    in f32 bestEdgeSep,
-    in VectorSingle bestEdgeAxis,
-    in u32 edgeFlags,
-    in u32 bestEdgeTriIdx,
+    const f32 sepTri,
+    const VectorSingle triNLocal,
+    const f32 bestHullSep,
+    const VectorSingle bestHullN,
+    const f32 bestEdgeSep,
+    const VectorSingle bestEdgeAxis,
+    const u32 edgeFlags,
+    const u32 bestEdgeTriIdx,
     mut u32 outWinKind,
     mut f32 outWinSep,
     mut VectorSingle outWinNInB

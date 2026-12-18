@@ -12,22 +12,22 @@
 class RefractionResolveScreenPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> refractionDepth,
-        in GpuTexture2D<f32x4> refractionNormalIor,
-        in GpuTexture2D<f32x4> refractionTintCoverage,
-        in GpuTexture2D<f32x4> refractionInstance,
-        in GpuTexture2D<f32x4> avboitAccumColor,
-        in GpuTexture2D<f32x4> avboitAccumExtinction,
-        in GpuTexture2D<f32x4> avboitForegroundExtinction,
-        in GpuTexture2D<f32x4> opaqueColor,
-        in GpuTexture2D<f32x4> opaqueReflection,
-        in GpuTexture2D<f32x4> gbufferDepth,
-        in GpuConstant<NwbMeshViewBuffer> view,
-        in GpuBuffer<u32> tileList,
-        in GpuBuffer<u32> tileArguments,
-        in u32 width,
-        in u32 height,
-        in u32 flags,
+        const GpuTexture2D<f32x4> refractionDepth,
+        const GpuTexture2D<f32x4> refractionNormalIor,
+        const GpuTexture2D<f32x4> refractionTintCoverage,
+        const GpuTexture2D<f32x4> refractionInstance,
+        const GpuTexture2D<f32x4> avboitAccumColor,
+        const GpuTexture2D<f32x4> avboitAccumExtinction,
+        const GpuTexture2D<f32x4> avboitForegroundExtinction,
+        const GpuTexture2D<f32x4> opaqueColor,
+        const GpuTexture2D<f32x4> opaqueReflection,
+        const GpuTexture2D<f32x4> gbufferDepth,
+        const GpuConstant<NwbMeshViewBuffer> view,
+        const GpuBuffer<u32> tileList,
+        const GpuBuffer<u32> tileArguments,
+        const u32 width,
+        const u32 height,
+        const u32 flags,
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32x3u groupId = GpuGroupId3();

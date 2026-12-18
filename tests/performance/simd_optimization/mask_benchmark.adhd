@@ -9,16 +9,16 @@
 
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::AvxMoveMask")]
-extern u32 BenchmarkAvxMoveMask(in VectorDouble value);
+extern u32 BenchmarkAvxMoveMask(const VectorDouble value);
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::PairMoveMask")]
-extern u32 BenchmarkPairMoveMask(in VectorDouble value, in b8 high);
+extern u32 BenchmarkPairMoveMask(const VectorDouble value, const b8 high);
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::ShiftDoubleSignLanes")]
-extern VectorDouble BenchmarkSignLanes(in VectorDouble value);
+extern VectorDouble BenchmarkSignLanes(const VectorDouble value);
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::LowFloatBits")]
-extern VectorSingle BenchmarkLowSingleBits(in VectorDouble value);
+extern VectorSingle BenchmarkLowSingleBits(const VectorDouble value);
 
 enum<u32> MaskOperation{
     Move = 0u,
@@ -32,7 +32,7 @@ class MaskDataset{
     public Array<u64x4, 64> right;
 }
 
-u32 MaskKernelBaselineMoveDouble(in VectorDouble value){
+u32 MaskKernelBaselineMoveDouble(const VectorDouble value){
     if(s_HasAvxInstructionSet)
         return BenchmarkAvxMoveMask(value);
     if(s_BenchmarkUsesSsePairs)
@@ -42,31 +42,31 @@ u32 MaskKernelBaselineMoveDouble(in VectorDouble value){
         (SimdGetDoubleLaneBits(bits, 2u) << 2u) | (SimdGetDoubleLaneBits(bits, 3u) << 3u));
 }
 
-u32 MaskKernelMoveDouble<const b8 Candidate>(in VectorDouble value){
+u32 MaskKernelMoveDouble<const b8 Candidate>(const VectorDouble value){
     if(Candidate)
         return VectorDoubleMoveMask(value);
     return MaskKernelBaselineMoveDouble(value);
 }
 
-b8 MaskKernelEqualFloat4<const b8 Candidate>(in VectorSingle a, in VectorSingle b){
+b8 MaskKernelEqualFloat4<const b8 Candidate>(const VectorSingle a, const VectorSingle b){
     if(Candidate)
         return Vector4Equal(a, b);
     return (VectorMoveMask(VectorEqual(a, b)) & 15u) == 15u;
 }
 
-b8 MaskKernelEqualDouble4<const b8 Candidate>(in VectorDouble a, in VectorDouble b){
+b8 MaskKernelEqualDouble4<const b8 Candidate>(const VectorDouble a, const VectorDouble b){
     if(Candidate)
         return VectorDouble4Equal(a, b);
     return (MaskKernelBaselineMoveDouble(VectorDoubleEqual(a, b)) & 15u) == 15u;
 }
 
-b8 MaskKernelEqualDouble3<const b8 Candidate>(in VectorDouble a, in VectorDouble b){
+b8 MaskKernelEqualDouble3<const b8 Candidate>(const VectorDouble a, const VectorDouble b){
     if(Candidate)
         return VectorDouble3Equal(a, b);
     return (MaskKernelBaselineMoveDouble(VectorDoubleEqual(a, b)) & 7u) == 7u;
 }
 
-u32 MaskKernelApply<const u32 KindIndex, const b8 Candidate>(in VectorDouble a, in VectorDouble b){
+u32 MaskKernelApply<const u32 KindIndex, const b8 Candidate>(const VectorDouble a, const VectorDouble b){
     if(KindIndex == 0u)
         return MaskKernelMoveDouble<Candidate>(a);
     else if(KindIndex == 1u)
@@ -77,7 +77,7 @@ u32 MaskKernelApply<const u32 KindIndex, const b8 Candidate>(in VectorDouble a, 
         return MaskKernelEqualDouble3<Candidate>(a, b);
 }
 
-u64 MaskKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(in MaskDataset data, in usize iterations, in b8 latency){
+u64 MaskKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(const MaskDataset data, const usize iterations, const b8 latency){
     Array<u64, 8> results;
     if(latency){
         usize index = 1u;
@@ -100,11 +100,11 @@ u64 MaskKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(in MaskDatase
     return checksum;
 }
 
-b8 MaskKernelCheckMoveMaskDoubleEquivalence(in VectorDouble value){
+b8 MaskKernelCheckMoveMaskDoubleEquivalence(const VectorDouble value){
     return MaskKernelMoveDouble<false>(value) == MaskKernelMoveDouble<true>(value);
 }
 
-u32 MaskKernelAuditCompareImpl<const u32 KindIndex>(in VectorDouble a, in VectorDouble b){
+u32 MaskKernelAuditCompareImpl<const u32 KindIndex>(const VectorDouble a, const VectorDouble b){
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return 3u;
     WritePowerError(0);
@@ -124,11 +124,11 @@ u32 MaskKernelAuditCompareImpl<const u32 KindIndex>(in VectorDouble a, in Vector
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 AuditCompareMaskOperation<const u32 KindIndex>(in VectorDouble a, in VectorDouble b){
+u32 AuditCompareMaskOperation<const u32 KindIndex>(const VectorDouble a, const VectorDouble b){
     return MaskKernelAuditCompareImpl<KindIndex>( a, b);
 }
 
-usize MaskRoundingModeSlot(in usize orderIndex){
+usize MaskRoundingModeSlot(const usize orderIndex){
     switch(orderIndex){
     case 0u: return 0u;
     case 1u: return 2u;
@@ -219,7 +219,7 @@ void InitializeMaskDataset(mut MaskDataset dataset){
     }
 }
 
-void MeasureMaskVariant<const u32 KindIndex, const b8 Candidate>(in MaskDataset data, in usize iterations, in b8 latency){
+void MeasureMaskVariant<const u32 KindIndex, const b8 Candidate>(const MaskDataset data, const usize iterations, const b8 latency){
     const Timer start = TimerNow();
     const u64 checksum = MaskKernelRunWorkload<KindIndex, Candidate>( data, iterations, latency);
     const f64 nanoseconds = DurationInNS<f64>(TimerNow(), start);
@@ -245,14 +245,14 @@ void MeasureMaskVariant<const u32 KindIndex, const b8 Candidate>(in MaskDataset 
     ));
 }
 
-void SelectMaskVariant<const u32 KindIndex>(in MaskDataset data, in b8 candidate, in usize iterations, in b8 latency){
+void SelectMaskVariant<const u32 KindIndex>(const MaskDataset data, const b8 candidate, const usize iterations, const b8 latency){
     if(candidate)
         MeasureMaskVariant<KindIndex, true>(data, iterations, latency);
     else
         MeasureMaskVariant<KindIndex, false>(data, iterations, latency);
 }
 
-i32 RunMaskBenchmarkCli(in Span<StringView> args){
+i32 RunMaskBenchmarkCli(const Span<StringView> args){
     if(args.size() == 2u && args[1] == "--verify"){
         const u32 status = QualifyMaskBenchmark();
         WriteBenchmarkStdout(StringFormat("qualification_status={}\n", status));

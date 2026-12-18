@@ -9,11 +9,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, in TextureHandle texture, in StringView resourceLabel, in b8 firstWrite){
+Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, const TextureHandle texture, const StringView resourceLabel, const b8 firstWrite){
     return FindOrImportTexture(graph, texture, resourceLabel, ResourceStates::Unknown);
 }
 
-Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, in TextureHandle texture){
+Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, const TextureHandle texture){
     return ImportReflectionTexture(graph, texture, "Reflection Output", true);
 }
 
@@ -23,7 +23,7 @@ GpuTaskTimingMetadata ReflectionPacketTiming(){
     return timing;
 }
 
-GpuTaskSchedulingHint ReflectionAsyncComputeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
+GpuTaskSchedulingHint ReflectionAsyncComputeScheduling(const GpuTaskCostHint cost, const b8 mergeWithPrevious){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = cost;
     scheduling.forceSubmissionBoundary = false;
@@ -36,7 +36,7 @@ GpuTaskSchedulingHint ReflectionAsyncComputeScheduling(in GpuTaskCostHint cost, 
     return scheduling;
 }
 
-GpuTaskSchedulingHint ReflectionGraphicsComputeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
+GpuTaskSchedulingHint ReflectionGraphicsComputeScheduling(const GpuTaskCostHint cost, const b8 mergeWithPrevious){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = cost;
     scheduling.forceSubmissionBoundary = false;

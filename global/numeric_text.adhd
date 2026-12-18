@@ -2,58 +2,58 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AppendHexByte(in u8 value, mut auto output);
+extern void AppendHexByte(const u8 value, mut auto output);
 
-extern void AppendHexU32(in u32 value, mut auto output);
+extern void AppendHexU32(const u32 value, mut auto output);
 
-extern void AppendHexU32UnsignedLiteral(in u32 value, mut auto output);
+extern void AppendHexU32UnsignedLiteral(const u32 value, mut auto output);
 
-extern void AppendHexU64(in u64 value, mut auto output);
+extern void AppendHexU64(const u64 value, mut auto output);
 
-extern void AppendUnsignedDecimal(mut auto output, in usize value);
+extern void AppendUnsignedDecimal(mut auto output, const usize value);
 
-extern u8 ClassifyFloatGrammar(in StringView a0);
+extern u8 ClassifyFloatGrammar(const StringView a0);
 
-extern u8 ClassifyIntegerGrammar(in StringView a0);
+extern u8 ClassifyIntegerGrammar(const StringView a0);
 
 [cpp_name("::FormatF64Into"), cpp_header("<global/compact_string.h>")]
-extern Expected<void, ErrorCode> FormatF64Into(in f64 value, mut CompactString output);
+extern Expected<void, ErrorCode> FormatF64Into(const f64 value, mut CompactString output);
 
 [cpp_name("::FormatI64Into"), cpp_header("<global/compact_string.h>")]
-extern Expected<void, ErrorCode> FormatI64Into(in i64 value, mut CompactString output);
+extern Expected<void, ErrorCode> FormatI64Into(const i64 value, mut CompactString output);
 
-extern String FormatHex64A(in isize a0);
+extern String FormatHex64A(const isize a0);
 
 [cpp_name("::ParseDecimalPrefixU64<char>")]
-extern u64 ParseDecimalPrefixU64(in StringView a0);
+extern u64 ParseDecimalPrefixU64(const StringView a0);
 
 [cpp_name("::ParseF32FromChars")]
-extern Expected<f32> ParseF32(in StringView a0);
+extern Expected<f32> ParseF32(const StringView a0);
 
-extern Expected<f32> ParseF32FromChars(in StringView a0);
+extern Expected<f32> ParseF32FromChars(const StringView a0);
 
 [cpp_name("::ParseF64FromChars")]
-extern Expected<f64> ParseF64(in StringView a0);
+extern Expected<f64> ParseF64(const StringView a0);
 
-extern Expected<f64> ParseF64FromChars(in StringView a0);
+extern Expected<f64> ParseF64FromChars(const StringView a0);
 
-extern Expected<f32> ParseFiniteF32ViaF64(in StringView a0);
+extern Expected<f32> ParseFiniteF32ViaF64(const StringView a0);
 
-extern Expected<u8> ParseHexDigit(in isize a0);
+extern Expected<u8> ParseHexDigit(const isize a0);
 
 [cpp_name("::ParseHexU64<char>")]
-extern Expected<u64> ParseHexU64(in StringView a0);
+extern Expected<u64> ParseHexU64(const StringView a0);
 
-extern Expected<i64> ParseI64(in StringView a0);
+extern Expected<i64> ParseI64(const StringView a0);
 
-extern Expected<u64> ParseU64(in StringView a0);
+extern Expected<u64> ParseU64(const StringView a0);
 
 [cpp_name("::ParseVariableHexU64<char>")]
-extern Expected<u64> ParseVariableHexU64(in StringView a0);
+extern Expected<u64> ParseVariableHexU64(const StringView a0);
 
-extern usize SkipNumericSign(in StringView a0);
+extern usize SkipNumericSign(const StringView a0);
 
-extern Expected<f32> TryFiniteF32FromF64(in auto a0);
+extern Expected<f32> TryFiniteF32FromF64(const auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

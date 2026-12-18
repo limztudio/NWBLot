@@ -5,14 +5,14 @@
 [cpp_name("::NWB::Utilities::ConsoleArguments")]
 extern class ConsoleArguments{
     i32 count;
-    StringView text(in i32 index)const;
+    StringView text(const i32 index)const;
 };
 
 [cpp_name("::NWB::Utilities::ConsoleWrite")]
-extern void ConsoleWrite(in StringView text);
+extern void ConsoleWrite(const StringView text);
 
 [cpp_name("::NWB::Utilities::ConsoleWriteError")]
-extern void ConsoleWriteError(in StringView text);
+extern void ConsoleWriteError(const StringView text);
 
 [cpp_name("::NWB::Utilities::ConsoleReadLine")]
 extern b8 ConsoleReadLine(mut String line);
@@ -20,8 +20,8 @@ extern b8 ConsoleReadLine(mut String line);
 [cpp_name("::NWB::Utilities::ToolCliOption")]
 extern class ToolCliOption{
     void required();
-    void expected(in i32 count);
-    void expectedRange(in i32 minimum, in i32 maximum);
+    void expected(const i32 count);
+    void expectedRange(const i32 minimum, const i32 maximum);
     usize count()const;
 };
 
@@ -36,16 +36,16 @@ extern class ToolCliParseResult{
 
 [cpp_name("::NWB::Utilities::ToolCli")]
 extern class ToolCli{
-    void setHelpFlag(in StringView names, in StringView description);
-    ToolCliOption addText(in StringView names, in StringView description, mut String value);
-    ToolCliOption addTexts(in StringView names, in StringView description, mut Vector<String> value);
-    ToolCliOption addFlag(in StringView names, in StringView description, mut b8 value);
-    ToolCliOption addF64(in StringView names, in StringView description, mut f64 value);
-    ToolCliOption addU32(in StringView names, in StringView description, mut u32 value);
-    ToolCliParseResult parse(in ConsoleArguments arguments);
-    i32 validationExit(in StringView name, in StringView message)const;
-    usize count(in StringView name)const;
-    void printHelp(in b8 toError)const;
+    void setHelpFlag(const StringView names, const StringView description);
+    ToolCliOption addText(const StringView names, const StringView description, mut String value);
+    ToolCliOption addTexts(const StringView names, const StringView description, mut Vector<String> value);
+    ToolCliOption addFlag(const StringView names, const StringView description, mut b8 value);
+    ToolCliOption addF64(const StringView names, const StringView description, mut f64 value);
+    ToolCliOption addU32(const StringView names, const StringView description, mut u32 value);
+    ToolCliParseResult parse(const ConsoleArguments arguments);
+    i32 validationExit(const StringView name, const StringView message)const;
+    usize count(const StringView name)const;
+    void printHelp(const b8 toError)const;
 };
 
 

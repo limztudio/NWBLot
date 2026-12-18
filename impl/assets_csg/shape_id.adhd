@@ -17,12 +17,12 @@ const StringView s_CsgEvalField = "eval";
 const StringView s_CsgIncludeExtension = ".adhd";
 const StringView s_CsgShapeMetaDiagnosticPrefix = "CSG shape meta";
 
-b8 IsAllowedCsgShapeAssetField(in StringView fieldName){
+b8 IsAllowedCsgShapeAssetField(const StringView fieldName){
     return fieldName == s_CsgShapeField
         || fieldName == s_CsgEvalField;
 }
 
-Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(in Name shapeName){
+Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(const Name shapeName){
     if(shapeName == s_NameNone)
         return MakeUnexpected(Failure());
 
@@ -34,11 +34,11 @@ Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(in Name shapeName){
     return u32.max;
 }
 
-b8 IsBeforeCsgShapeCookName(in Name lhs, in Name rhs){
+b8 IsBeforeCsgShapeCookName(const Name lhs, const Name rhs){
     return lhs.resolvedText() < rhs.resolvedText();
 }
 
-Expected<CsgShapeTypeId> ResolveAndCheckCsgShapeTypeIdCollision(in usize index, in Name shapeName, mut HashMap<CsgShapeTypeId, Name> inOutShapeIdNames){
+Expected<CsgShapeTypeId> ResolveAndCheckCsgShapeTypeIdCollision(const usize index, const Name shapeName, mut HashMap<CsgShapeTypeId, Name> inOutShapeIdNames){
     if(index >= cast<usize>(u32.max)){
         error("CSG shape cook: too many CSG shape assets");
         return MakeUnexpected(Failure());

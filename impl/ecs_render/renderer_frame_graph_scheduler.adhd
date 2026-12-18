@@ -10,11 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidCompiledPacketForEnvelopeTiming(in b8 packetValid, in b8 recordsPacketEnvelopeTiming, in u32 taskCount){
+b8 IsValidCompiledPacketForEnvelopeTiming(const b8 packetValid, const b8 recordsPacketEnvelopeTiming, const u32 taskCount){
     return packetValid && recordsPacketEnvelopeTiming && taskCount != 0u;
 }
 
-b8 CanScheduleDeclaredDeferredTaskGraph(in b8 declared){
+b8 CanScheduleDeclaredDeferredTaskGraph(const b8 declared){
     return declared;
 }
 
@@ -22,7 +22,7 @@ b8 CanScheduleDeclaredDeferredTaskGraph(in b8 declared){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RendererFramePipeline::prepareDeferredGraphPacketEnvelopeMetrics(in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView compiledGraph){
+b8 RendererFramePipeline::prepareDeferredGraphPacketEnvelopeMetrics(const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView compiledGraph){
     const GpuSubmissionPacketRange range = compiledGraph.packetTimingEnvelopeRange();
     if(!range.valid() || !compiledGraph.validPacketRange(range))
         return false;
@@ -49,7 +49,7 @@ b8 RendererFramePipeline::prepareDeferredGraphPacketEnvelopeMetrics(in GpuTaskGr
         packetScopes.push_back(scope);
 
         b8 hasQueueOutput = false;
-        for(in GpuPacketEnvelopeMetricQueueOutput output : queueOutputs)
+        for(const GpuPacketEnvelopeMetricQueueOutput output : queueOutputs)
             hasQueueOutput = hasQueueOutput || output.physicalQueue == plan.value().queue;
         if(hasQueueOutput)
             continue;

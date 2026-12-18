@@ -11,13 +11,13 @@
 
 
 interface ICsgReceiverVisibility{
-    b8 visible(mut World world, in EntityID entity, in CsgReceiverKind kind, in CsgReceiverSettings receiver)const;
+    b8 visible(mut World world, const EntityID entity, const CsgReceiverKind kind, const CsgReceiverSettings receiver)const;
 }
 
 class CsgReceiverVisibility{
-    public in ICsgReceiverVisibility filter;
+    public const ICsgReceiverVisibility filter;
 
-    public CsgReceiverVisibility(in ICsgReceiverVisibility filter){
+    public CsgReceiverVisibility(const ICsgReceiverVisibility filter){
         this.filter = filter;
     }
 }
@@ -30,9 +30,9 @@ class CsgFrameBuildDesc{
 
 class CsgFrameCutterRef{
     public EntityID entity;
-    public in CsgCutterComponent cutter;
+    public const CsgCutterComponent cutter;
 
-    public CsgFrameCutterRef(in EntityID entity, in CsgCutterComponent cutter){
+    public CsgFrameCutterRef(const EntityID entity, const CsgCutterComponent cutter){
         this.entity = entity;
         this.cutter = cutter;
     }
@@ -66,7 +66,7 @@ class CsgFrameReceiverLookup : NoCopy{
         this.m_world = world;
         const auto cutterView = world.view<CsgCutterComponent>();
         this.m_cutterRanges.reserve(cutterView.candidateCount());
-        for(in auto row : cutterView)
+        for(const auto row : cutterView)
             this.countCutter(Get<1>(row));
 
         u32 firstCutter = 0u;
@@ -78,19 +78,19 @@ class CsgFrameReceiverLookup : NoCopy{
 
         if(firstCutter > 0u){
             this.m_cutterRefs.resize(cast<usize>(firstCutter));
-            for(in auto row : cutterView)
+            for(const auto row : cutterView)
                 this.indexCutter(Get<0>(row), Get<1>(row));
         }
     }
 
-    private void countCutter(in CsgCutterComponent cutter){
+    private void countCutter(const CsgCutterComponent cutter){
         if(!IsActiveCsgCutter(cutter))
             return;
         mut CsgFrameCutterRangeEntry entry = this.m_cutterRanges[cutter.receiverGroup];
         entry.range.cutterCount = AddSaturating<u32>(entry.range.cutterCount, 1u);
     }
 
-    private void indexCutter(in EntityID entity, in CsgCutterComponent cutter){
+    private void indexCutter(const EntityID entity, const CsgCutterComponent cutter){
         if(!IsActiveCsgCutter(cutter))
             return;
         mut CsgFrameCutterRangeEntry entry = this.m_cutterRanges[cutter.receiverGroup];
@@ -110,18 +110,18 @@ class CsgFrameReceiverLookup : NoCopy{
         return cast<u32>(this.m_cutterRefs.size());
     }
 
-    public Expected<CsgFrameCutterRange> resolveReceiverGroupRange(in Name receiverGroup)const{
+    public Expected<CsgFrameCutterRange> resolveReceiverGroupRange(const Name receiverGroup)const{
         const auto found = this.m_cutterRanges.find(receiverGroup);
         if(found == this.m_cutterRanges.end() || found.value().range.cutterCount == 0u)
             return MakeUnexpected(Failure());
         return found.value().range;
     }
 
-    public Expected<CsgReceiverDrawState> resolveReceiverDrawState(in EntityID entity, in CsgReceiverPass receiverPass)const{
+    public Expected<CsgReceiverDrawState> resolveReceiverDrawState(const EntityID entity, const CsgReceiverPass receiverPass)const{
         const Expected<CsgResolvedReceiver> resolved = ResolveCsgReceiverComponent(this.m_world, entity);
         if(!resolved.has_value())
             return MakeUnexpected(Failure());
-        in CsgResolvedReceiver receiver = resolved.value();
+        const CsgResolvedReceiver receiver = resolved.value();
         if(!receiver.receiver.enabled || !IsCsgReceiverPassEnabled(receiver.receiver, receiverPass))
             return MakeUnexpected(Failure());
         const Expected<CsgFrameCutterRange> range = this.resolveReceiverGroupRange(receiver.receiver.receiverGroup);
@@ -130,7 +130,7 @@ class CsgFrameReceiverLookup : NoCopy{
         return MakeCsgReceiverDrawState(receiver.receiverKind, range.value());
     }
 
-    public Span<Optional<CsgFrameCutterRef>> receiverCutters(in CsgReceiverDrawState drawState)const{
+    public Span<Optional<CsgFrameCutterRef>> receiverCutters(const CsgReceiverDrawState drawState)const{
         if(!drawState.active || drawState.cutterCount == 0u)
             return Span<Optional<CsgFrameCutterRef>>();
         if(!IsValidCsgReceiverDrawRange(drawState, this.m_cutterRefs.size())){
@@ -142,14 +142,14 @@ class CsgFrameReceiverLookup : NoCopy{
     }
 
     public void resolveCutterTransforms(
-        in CsgFrameCutterRef cutterRef,
+        const CsgFrameCutterRef cutterRef,
         mut MatrixSingle outWorldToShape,
         mut MatrixSingle outShapeToWorld
     )const{
         ResolveCsgCutterWorldTransforms(this.m_world, cutterRef.entity, cutterRef.cutter, outWorldToShape, outShapeToWorld);
     }
 
-    public void precomputeCutters(in CsgShapeRegistry shapeRegistry){
+    public void precomputeCutters(const CsgShapeRegistry shapeRegistry){
         this.m_precomputedCutters.clear();
         this.m_cuttersPrecomputed = true;
         if(this.m_cutterRefs.empty())
@@ -158,12 +158,12 @@ class CsgFrameReceiverLookup : NoCopy{
         this.m_precomputedCutters.reserve(this.m_cutterRefs.size());
         HashMap<Name, CsgShapeTypeInfo> shapeTypeCache;
         HashSet<Name> missingShapeTypes;
-        for(in auto record : this.m_cutterRefs){
+        for(const auto record : this.m_cutterRefs){
             if(!record.has_value()){
                 this.m_precomputedCutters.push_back(CsgPrecomputedCutter());
                 continue;
             }
-            in CsgCutterComponent cutter = record.value().cutter;
+            const CsgCutterComponent cutter = record.value().cutter;
             if(missingShapeTypes.contains(cutter.shapeType)){
                 this.m_precomputedCutters.push_back(CsgPrecomputedCutter());
                 continue;
@@ -187,7 +187,7 @@ class CsgFrameReceiverLookup : NoCopy{
         return this.m_cuttersPrecomputed;
     }
 
-    public Span<CsgPrecomputedCutter> precomputedReceiverCutters(in CsgReceiverDrawState drawState)const{
+    public Span<CsgPrecomputedCutter> precomputedReceiverCutters(const CsgReceiverDrawState drawState)const{
         if(!this.m_cuttersPrecomputed || !drawState.active || drawState.cutterCount == 0u)
             return Span<CsgPrecomputedCutter>();
         if(!IsValidCsgReceiverDrawRange(drawState, this.m_precomputedCutters.size())){
@@ -220,7 +220,7 @@ static_assert(is_trivially_copyable<CsgFrameBuildDesc>(), "CsgFrameBuildDesc mus
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsFastAnalyticCsgCutterTransform(in TransformComponent transform){
+b8 IsFastAnalyticCsgCutterTransform(const TransformComponent transform){
     const VectorSingle scale(transform.scale);
     const VectorSingle rotation(transform.rotation);
     const VectorSingle position(transform.position);
@@ -237,7 +237,7 @@ b8 IsFastAnalyticCsgCutterTransform(in TransformComponent transform){
 }
 
 b8 TryComputeCsgCutterMatricesFromTransform(
-    in TransformComponent transform,
+    const TransformComponent transform,
     mut MatrixSingle outWorldToShape,
     mut MatrixSingle outShapeToWorld
 ){
@@ -289,9 +289,9 @@ b8 TryComputeCsgCutterMatricesFromTransform(
 }
 
 void ResolveCsgCutterWorldTransforms(
-    in World world,
-    in EntityID entity,
-    in CsgCutterComponent cutter,
+    const World world,
+    const EntityID entity,
+    const CsgCutterComponent cutter,
     mut MatrixSingle outWorldToShape,
     mut MatrixSingle outShapeToWorld
 ){
@@ -303,7 +303,7 @@ void ResolveCsgCutterWorldTransforms(
     outShapeToWorld = MatrixSingle(cutter.shapeToWorld);
 }
 
-CsgPrecomputedCutter BuildPrecomputedCsgCutter(in World world, in EntityID entity, in CsgCutterComponent cutter, in CsgShapeTypeInfo shapeType){
+CsgPrecomputedCutter BuildPrecomputedCsgCutter(const World world, const EntityID entity, const CsgCutterComponent cutter, const CsgShapeTypeInfo shapeType){
     CsgPrecomputedCutter out;
     Span<u8> resolved = cutter.parameterBytes;
     if(cutter.parameterBytes.empty())
@@ -340,13 +340,13 @@ CsgPrecomputedCutter BuildPrecomputedCsgCutter(in World world, in EntityID entit
 }
 
 void GatherCsgReceiverState<ReceiverT>(
-    in CsgReceiverKind kind,
-    in CsgFrameReceiverLookup lookup,
-    in CsgFrameBuildDesc desc,
+    const CsgReceiverKind kind,
+    const CsgFrameReceiverLookup lookup,
+    const CsgFrameBuildDesc desc,
     mut World world,
     mut CsgFrameState state
 ){
-    for(in auto row : world.view<ReceiverT>()){
+    for(const auto row : world.view<ReceiverT>()){
         const EntityID entity = Get<0>(row);
         if(kind == CsgReceiverKind::Skinned && world.hasComponent<StaticCsgMeshComponent>(entity))
             continue;
@@ -365,7 +365,7 @@ void GatherCsgReceiverState<ReceiverT>(
     }
 }
 
-CsgFrameState BuildCsgFrameState(mut World world, in CsgFrameBuildDesc desc){
+CsgFrameState BuildCsgFrameState(mut World world, const CsgFrameBuildDesc desc){
     CsgFrameState state = CsgFrameState();
     if(!HasCsgFrameCandidates(world))
         return state;

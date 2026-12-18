@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<MaterialTypedValueData> StoreMaterialTypedValueComponent(in MaterialParameterValueType valueType, in u32 componentIndex, in u32 value, in MaterialTypedValueData parameter){
+Expected<MaterialTypedValueData> StoreMaterialTypedValueComponent(const MaterialParameterValueType valueType, const u32 componentIndex, const u32 value, const MaterialTypedValueData parameter){
     if(componentIndex >= s_MaterialTypedValueComponentCount)
         return MakeUnexpected(Failure());
 
@@ -54,7 +54,7 @@ Expected<MaterialTypedValueData> StoreMaterialTypedValueComponent(in MaterialPar
     }
 }
 
-Expected<MaterialTypedValueData> ParseMaterialTypedValue(in StringView key, in StringView value){
+Expected<MaterialTypedValueData> ParseMaterialTypedValue(const StringView key, const StringView value){
     MaterialTypedValueData parameter;
     if(key.empty() || key.size() > s_MaterialCompactStringMaxLength || value.empty() || value.size() > s_MaterialCompactStringMaxLength)
         return MakeUnexpected(Failure());

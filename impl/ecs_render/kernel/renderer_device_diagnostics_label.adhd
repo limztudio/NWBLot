@@ -41,7 +41,7 @@ class RendererDeviceDiagnosticsLabel{
         );
 
         const GpuPhysicalQueueTopology gpuTimingQueueTopology = graphics.getDevice().getPhysicalQueueTopology();
-        for(in GpuPhysicalQueueInfo queueInfo : gpuTimingQueueTopology.queueSpan())
+        for(const GpuPhysicalQueueInfo queueInfo : gpuTimingQueueTopology.queueSpan())
             AppendDevicePhysicalQueueDiagnostics(queueInfo, graphics, label);
 
         const GpuDescriptorHeapLifecycleStatistics descriptorHeapLifecycleStatistics = graphics.getDevice().getDescriptorHeap().lifecycleStatistics();
@@ -68,7 +68,7 @@ class RendererDeviceDiagnosticsLabel{
 
 
 void AppendDevicePhysicalQueueDiagnostics(
-    in GpuPhysicalQueueInfo queueInfo,
+    const GpuPhysicalQueueInfo queueInfo,
     mut GraphicsRuntime graphics,
     mut String label
 ){

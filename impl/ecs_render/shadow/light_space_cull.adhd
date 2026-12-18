@@ -21,7 +21,7 @@ const f32 s_LightSpaceCullRoundoffEpsilons = 32.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbLightSpaceBoundsOutside(in NwbRayTraceMaterialContextSlots contextSlots, in LightSpaceViewGpu view, in u32 instanceIndex, in VectorSingle minimum, in VectorSingle maximum){
+b8 NwbLightSpaceBoundsOutside(const NwbRayTraceMaterialContextSlots contextSlots, const LightSpaceViewGpu view, const u32 instanceIndex, const VectorSingle minimum, const VectorSingle maximum){
     if(view.depthRange.w == 0.0f)
         return false;
 
@@ -109,9 +109,9 @@ class NwbLightSpaceViewCutterNdc{
 }
 
 b8 NwbLightSpaceComputeWorldAabb(
-    in NwbMeshInstanceData transform,
-    in VectorSingle minimum,
-    in VectorSingle maximum,
+    const NwbMeshInstanceData transform,
+    const VectorSingle minimum,
+    const VectorSingle maximum,
     mut VectorSingle outWorldMin,
     mut VectorSingle outWorldMax
 ){
@@ -136,7 +136,7 @@ b8 NwbLightSpaceComputeWorldAabb(
     return true;
 }
 
-NwbLightSpaceViewCutterNdc NwbLightSpaceProjectCutterBoxNdc(in LightSpaceViewGpu view, in VectorSingle boxMin, in VectorSingle boxMax){
+NwbLightSpaceViewCutterNdc NwbLightSpaceProjectCutterBoxNdc(const LightSpaceViewGpu view, const VectorSingle boxMin, const VectorSingle boxMax){
     NwbLightSpaceViewCutterNdc result;
     if(!IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz) || view.depthRange.w == 0.0f)
         return result;
@@ -219,7 +219,7 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceProjectCutterBoxNdc(in LightSpaceViewGpu
     return result;
 }
 
-NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(in LightSpaceViewGpu view, in u32 csgContextSlot){
+NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(const LightSpaceViewGpu view, const u32 csgContextSlot){
     NwbLightSpaceViewCutterNdc result;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
     if(!NwbCsgRaySupportsGlobalFastPath(csgHeader))
@@ -242,10 +242,10 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(in LightSpaceViewGp
 }
 
 NwbLightSpaceViewCutterNdc NwbLightSpaceComputeInstanceCutterNdc(
-    in LightSpaceViewGpu view,
-    in NwbLightSpaceViewCutterNdc viewCutterNdc,
-    in VectorSingle instWorldMin,
-    in VectorSingle instWorldMax
+    const LightSpaceViewGpu view,
+    const NwbLightSpaceViewCutterNdc viewCutterNdc,
+    const VectorSingle instWorldMin,
+    const VectorSingle instWorldMax
 ){
     if(!viewCutterNdc.valid || viewCutterNdc.noOpaqueCutters)
         return viewCutterNdc;
@@ -262,13 +262,13 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceComputeInstanceCutterNdc(
 }
 
 void NwbLightSpaceEvaluateChunkBounds(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in LightSpaceViewGpu view,
-    in NwbLightSpaceViewCutterNdc cutterNdc,
-    in u32 instanceIndex,
-    in VectorSingle minimum,
-    in VectorSingle maximum,
-    in b8 checkCuts,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const LightSpaceViewGpu view,
+    const NwbLightSpaceViewCutterNdc cutterNdc,
+    const u32 instanceIndex,
+    const VectorSingle minimum,
+    const VectorSingle maximum,
+    const b8 checkCuts,
     mut b8 outOutside,
     mut b8 outCutsPossible
 ){

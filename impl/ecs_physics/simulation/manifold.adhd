@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void OrderPlanarVerticesCcw(in VectorSingle normal, mut FixedVector<ClipVertex, s_MaxClipPoints> poly){
+void OrderPlanarVerticesCcw(const VectorSingle normal, mut FixedVector<ClipVertex, s_MaxClipPoints> poly){
     if(poly.size() <= 2u)
         return;
 
@@ -57,10 +57,10 @@ void OrderPlanarVerticesCcw(in VectorSingle normal, mut FixedVector<ClipVertex, 
 }
 
 void BuildProxyPlanarPatchWorld(
-    in ShapeProxyView proxy,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle worldNormalOutward,
+    const ShapeProxyView proxy,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle worldNormalOutward,
     mut FixedVector<ClipVertex, s_MaxClipPoints> outPoly
 ){
     outPoly.clear();
@@ -219,10 +219,10 @@ void BuildProxyPlanarPatchWorld(
 }
 
 b8 ClipSegmentAgainstPolygonSidePlanes(
-    in VectorSingle segA,
-    in VectorSingle segB,
-    in FixedVector<ClipVertex, s_MaxClipPoints> poly,
-    in VectorSingle polyNormal,
+    const VectorSingle segA,
+    const VectorSingle segB,
+    const FixedVector<ClipVertex, s_MaxClipPoints> poly,
+    const VectorSingle polyNormal,
     mut VectorSingle outA,
     mut VectorSingle outB
 ){
@@ -243,13 +243,13 @@ b8 ClipSegmentAgainstPolygonSidePlanes(
 }
 
 void CollectClippedPolygonCandidates(
-    in FixedVector<ClipVertex, s_MaxClipPoints> poly,
-    in VectorSingle vBRef,
-    in VectorSingle nPolyB,
-    in VectorSingle nAtoB,
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in f32 maxDistance,
+    const FixedVector<ClipVertex, s_MaxClipPoints> poly,
+    const VectorSingle vBRef,
+    const VectorSingle nPolyB,
+    const VectorSingle nAtoB,
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const f32 maxDistance,
     mut FixedVector<MeshContactCandidate, s_MaxClipPoints> outCandidates
 ){
     for(usize k = 0u; k < poly.size(); ++k){
@@ -263,15 +263,15 @@ void CollectClippedPolygonCandidates(
 }
 
 Manifold CollideConvexProxyViewsFromGjk(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in DistanceOutput gjk,
-    in Simplex gjkSimplex
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const DistanceOutput gjk,
+    const Simplex gjkSimplex
 ){
     Manifold m;
     const f32 totalR = proxyA.radius + proxyB.radius;
@@ -402,13 +402,13 @@ Manifold CollideConvexProxyViewsFromGjk(
 }
 
 Manifold CollideConvexProxyViews(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ShapeProxyView proxyB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ShapeProxyView proxyB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     Manifold m;
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB))
@@ -421,16 +421,16 @@ Manifold CollideConvexProxyViews(
 }
 
 Manifold CollideConvexProxyVsFinitePlaneSlab(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in PlaneShape planeB,
-    in VectorSingle posB,
-    in VectorSingle worldPlanePt,
-    in VectorSingle worldPlaneN,
-    in VectorSingle wt1,
-    in VectorSingle wt2,
-    in f32 maxDistance
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const PlaneShape planeB,
+    const VectorSingle posB,
+    const VectorSingle worldPlanePt,
+    const VectorSingle worldPlaneN,
+    const VectorSingle wt1,
+    const VectorSingle wt2,
+    const f32 maxDistance
 ){
     const VectorSingle proxyCenterW = TransformPointValues(posA, rotA, ComputeProxyViewCenter(proxyA));
     const VectorSingle relC = VectorSingle(proxyCenterW - worldPlanePt, 0.0f);
@@ -463,13 +463,13 @@ Manifold CollideConvexProxyVsFinitePlaneSlab(
 }
 
 Manifold CollideConvexProxyVsPlane(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in PlaneShape planeB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const PlaneShape planeB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance
 ){
     Manifold m;
     if(IsProxyViewEmpty(proxyA))
@@ -648,16 +648,16 @@ Manifold CollideConvexProxyVsPlane(
 }
 
 void BuildConvexProxyAndMeshCandidates(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle localPosA,
-    in VectorSingle localRotA,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle localPosA,
+    const VectorSingle localRotA,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut VectorSingle outChosenNormal,
     mut FixedVector<MeshContactCandidate, s_MaxClipPoints> outCandidates
 ){
@@ -691,7 +691,7 @@ void BuildConvexProxyAndMeshCandidates(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
 
@@ -701,7 +701,7 @@ void BuildConvexProxyAndMeshCandidates(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0, 0.0f);
                 const VectorSingle tv1(tri.v1, 0.0f);
                 const VectorSingle tv2(tri.v2, 0.0f);
@@ -802,17 +802,17 @@ void BuildConvexProxyAndMeshCandidates(
 }
 
 void CollideConvexProxyAndMeshWithRelativeMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle localPosA,
-    in VectorSingle localRotA,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle localPosA,
+    const VectorSingle localRotA,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -826,15 +826,15 @@ void CollideConvexProxyAndMeshWithRelativeMulti(
 }
 
 void CollideConvexProxyAndMeshMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -850,18 +850,18 @@ void CollideConvexProxyAndMeshMulti(
 }
 
 void CollideConvexProxyAndChainMultiWithScale(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ChainShape chainB,
-    in b8 isScaled,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId chainShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ChainShape chainB,
+    const b8 isScaled,
+    const VectorSingle scaleB,
+    const VectorSingle invScaleB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId chainShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -898,7 +898,7 @@ void CollideConvexProxyAndChainMultiWithScale(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = chainB.nodes[nodeIdx];
+        const MeshBvhNode node = chainB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
 
@@ -1011,15 +1011,15 @@ void CollideConvexProxyAndChainMultiWithScale(
 }
 
 void CollideConvexProxyAndChainMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ChainShape chainB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId chainShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const ChainShape chainB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId chainShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1027,14 +1027,14 @@ void CollideConvexProxyAndChainMulti(
 }
 
 void PushSdfSampleCandidate(
-    in VectorSingle sampleInSdf,
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 queryRadius,
-    in SdfShape sdfB,
-    in f32 maxDistance,
-    in u32 featId,
+    const VectorSingle sampleInSdf,
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 queryRadius,
+    const SdfShape sdfB,
+    const f32 maxDistance,
+    const u32 featId,
     mut f32 deepestSep,
     mut VectorSingle chosenNormal,
     mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
@@ -1074,13 +1074,13 @@ void PushSdfSampleCandidate(
 }
 
 void CollideConvexProxyAndSdfMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SdfShape sdfB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
+    const ShapeProxyView proxyA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SdfShape sdfB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1177,13 +1177,13 @@ void CollideConvexProxyAndSdfMulti(
 }
 
 void CollideSdfAndSdfMulti(
-    in SdfShape sdfA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in SdfShape sdfB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
+    const SdfShape sdfA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const SdfShape sdfB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1285,15 +1285,15 @@ void CollideSdfAndSdfMulti(
 }
 
 void CollideSdfAndMeshMulti(
-    in SdfShape sdfA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const SdfShape sdfA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -1324,7 +1324,7 @@ void CollideSdfAndMeshMulti(
     stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMinB, queryMaxB))
             continue;
         if(node.isLeaf()){
@@ -1333,7 +1333,7 @@ void CollideSdfAndMeshMulti(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0, 0.0f);
                 const VectorSingle tv1(tri.v1, 0.0f);
                 const VectorSingle tv2(tri.v2, 0.0f);

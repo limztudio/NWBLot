@@ -33,7 +33,7 @@ public:
 
     [[nodiscard]] b8 parseBlockStatements(MVector<Stmt*>& outStatements);
     [[nodiscard]] Stmt* parseStatement();
-    [[nodiscard]] Stmt* parseConstDeclaration(SourceSpan span, b8 isExtern = false);
+    [[nodiscard]] Stmt* parseConstDeclaration(SourceSpan span, b8 isExtern = false, b8 allowBorrow = false);
 
 
 private:

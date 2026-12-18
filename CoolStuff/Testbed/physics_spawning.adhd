@@ -40,7 +40,7 @@ enum<u8> TestbedSpawnKind{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PopulateTestbedRagdollBones(mut RagdollComponent rc, in f32 boneSpacingY, in f32 anchorOffsetY, in b8 populateTargetPose){
+void PopulateTestbedRagdollBones(mut RagdollComponent rc, const f32 boneSpacingY, const f32 anchorOffsetY, const b8 populateTargetPose){
     for(u32 bi = 0u; bi < 3u; ++bi){
         RagdollBoneDef bone;
         if(bi == 0u){
@@ -72,7 +72,7 @@ void PopulateTestbedRagdollBones(mut RagdollComponent rc, in f32 boneSpacingY, i
     }
 }
 
-ArticulationLinkDef MakeTestbedArticulationLink(in u32 parentIndex, in f32 parentJointY, in ArticulationJointType jointType, in f32 childOffsetY, in f32 mass){
+ArticulationLinkDef MakeTestbedArticulationLink(const u32 parentIndex, const f32 parentJointY, const ArticulationJointType jointType, const f32 childOffsetY, const f32 mass){
     ArticulationLinkDef link;
     link.parentIndex = parentIndex;
     link.parentToJoint.position = f32x4(0.0f, parentJointY, 0.0f, 0.0f);
@@ -86,16 +86,16 @@ ArticulationLinkDef MakeTestbedArticulationLink(in u32 parentIndex, in f32 paren
 
 EntityID SpawnTestbedMeshPrimitive(
     mut World world,
-    in VectorSingle pos,
-    in VectorSingle scale,
-    in BodyType bodyType,
-    in ShapeType shapeType,
-    in f32 density,
-    in VectorSingle linVel,
-    in f32 friction,
-    in f32 restitution,
-    in Name modelName,
-    in Name materialName
+    const VectorSingle pos,
+    const VectorSingle scale,
+    const BodyType bodyType,
+    const ShapeType shapeType,
+    const f32 density,
+    const VectorSingle linVel,
+    const f32 friction,
+    const f32 restitution,
+    const Name modelName,
+    const Name materialName
 ){
     Entity entity = world.createEntity();
     mut TransformComponent xf = entity.addComponent<TransformComponent>();
@@ -129,38 +129,38 @@ EntityID SpawnTestbedMeshPrimitive(
 
 EntityID SpawnPhysicsStaticBox(
     mut World world,
-    in VectorSingle pos,
-    in VectorSingle scale,
-    in f32 friction,
-    in f32 restitution
+    const VectorSingle pos,
+    const VectorSingle scale,
+    const f32 friction,
+    const f32 restitution
 ){
     return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Static, ShapeType::Hull, 1.0f, VectorSingle(0.0f), friction, restitution, s_TestbedBoxModelName, s_TestbedWhiteMatName);
 }
 
 EntityID SpawnPhysicsDynamicBox(
     mut World world,
-    in VectorSingle pos,
-    in VectorSingle scale,
-    in f32 friction,
-    in f32 restitution
+    const VectorSingle pos,
+    const VectorSingle scale,
+    const f32 friction,
+    const f32 restitution
 ){
     return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Dynamic, ShapeType::Hull, 1.0f, VectorSingle(0.0f), friction, restitution, s_TestbedBoxModelName, s_TestbedWhiteMatName);
 }
 
 EntityID SpawnPhysicsDynamicSphere(
     mut World world,
-    in VectorSingle pos,
-    in VectorSingle scale,
-    in VectorSingle linVel,
-    in f32 density,
-    in f32 friction,
-    in f32 restitution
+    const VectorSingle pos,
+    const VectorSingle scale,
+    const VectorSingle linVel,
+    const f32 density,
+    const f32 friction,
+    const f32 restitution
 ){
     return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Dynamic, ShapeType::Sphere, density, linVel, friction, restitution, s_TestbedSphereModelName, s_TestbedWhiteMatName);
 }
 
 void BindVehicleWheelVisuals(
-    in VectorSingle vehPos,
+    const VectorSingle vehPos,
     mut World world,
     mut VehicleComponent vc,
     mut Vector<EntityID> outEntities
@@ -169,7 +169,7 @@ void BindVehicleWheelVisuals(
     for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
         Entity wheelEnt = world.createEntity();
         mut TransformComponent wXf = wheelEnt.addComponent<TransformComponent>();
-        in VehicleWheelDef wheel = vc.wheels[wi];
+        const VehicleWheelDef wheel = vc.wheels[wi];
         const VectorSingle hub = VectorSingle(wheel.attachmentPoint) + VectorSingle(wheel.suspensionDirection) * wheel.suspensionRestLength;
         wXf.position = f32x4(vehPos + hub, 0.0f);
         wXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -190,7 +190,7 @@ void BindVehicleWheelVisuals(
 
 
 void TrackSpawnedTestbedEntity(
-    in EntityID entity,
+    const EntityID entity,
     mut Vector<EntityID> allEntities,
     mut EntityID outSelectedEntity
 ){
@@ -200,7 +200,7 @@ void TrackSpawnedTestbedEntity(
     outSelectedEntity = entity;
 }
 
-Entity CreatePositionedTestbedEntity(mut World world, in VectorSingle pos){
+Entity CreatePositionedTestbedEntity(mut World world, const VectorSingle pos){
     Entity ent = world.createEntity();
     mut TransformComponent xf = ent.addComponent<TransformComponent>();
     xf.position = f32x4(pos, 0.0f);
@@ -208,7 +208,7 @@ Entity CreatePositionedTestbedEntity(mut World world, in VectorSingle pos){
     return ent;
 }
 
-Entity CreateRigidBodyTestbedEntity(mut World world, in VectorSingle pos, in BodyType bodyType){
+Entity CreateRigidBodyTestbedEntity(mut World world, const VectorSingle pos, const BodyType bodyType){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
     mut RigidBodyComponent rb = ent.addComponent<RigidBodyComponent>();
     rb.type = bodyType;
@@ -216,14 +216,14 @@ Entity CreateRigidBodyTestbedEntity(mut World world, in VectorSingle pos, in Bod
     return ent;
 }
 
-EntityID SpawnTestbedCharacterEntity(mut World world, in VectorSingle pos){
+EntityID SpawnTestbedCharacterEntity(mut World world, const VectorSingle pos){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
     mut CharacterControllerComponent cc = ent.addComponent<CharacterControllerComponent>();
     ConfigureTestbedCharacter(cc);
     return ent.id();
 }
 
-EntityID SpawnTestbedRagdollEntity(mut World world, in VectorSingle pos, in f32 scale, in f32 boneRadius, in b8 driveToPose, in f32 driveStrengthMultiplier){
+EntityID SpawnTestbedRagdollEntity(mut World world, const VectorSingle pos, const f32 scale, const f32 boneRadius, const b8 driveToPose, const f32 driveStrengthMultiplier){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
     mut RagdollComponent rc = ent.addComponent<RagdollComponent>();
     rc.driveToPose = driveToPose;
@@ -234,7 +234,7 @@ EntityID SpawnTestbedRagdollEntity(mut World world, in VectorSingle pos, in f32 
     return ent.id();
 }
 
-Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos, mut Vector<EntityID> outEntities){
+Entity SpawnTestbedVehicleEntity(mut World world, const VectorSingle pos, mut Vector<EntityID> outEntities){
     Entity ent = CreateRigidBodyTestbedEntity(world, pos, BodyType::Dynamic);
     ent.addComponent<ModelComponent>().model = AssetRef<Model>(s_TestbedChassisModelName);
     ent.addComponent<RendererComponent>().material = AssetRef<Material>(s_TestbedWhiteMatName);
@@ -245,7 +245,7 @@ Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos, mut Vecto
     return ent;
 }
 
-Entity SpawnShowcaseJointEntity(in EntityID bodyA, in EntityID bodyB, in JointType jointType, mut World world, mut Vector<EntityID> outEntities){
+Entity SpawnShowcaseJointEntity(const EntityID bodyA, const EntityID bodyB, const JointType jointType, mut World world, mut Vector<EntityID> outEntities){
     Entity je = world.createEntity();
     mut JointComponent jc = je.addComponent<JointComponent>();
     jc.primaryJoint.bodyEntityA = bodyA;
@@ -257,14 +257,14 @@ Entity SpawnShowcaseJointEntity(in EntityID bodyA, in EntityID bodyB, in JointTy
 }
 
 EntityID SpawnShowcaseForceFieldEntity(
-    in VectorSingle pos,
-    in ForceFieldType fieldType,
-    in b8 useBounds,
-    in VectorSingle boundsHalfExtents,
-    in VectorSingle axisOrDir,
-    in b8 isAxis,
-    in f32 radius,
-    in f32 strength,
+    const VectorSingle pos,
+    const ForceFieldType fieldType,
+    const b8 useBounds,
+    const VectorSingle boundsHalfExtents,
+    const VectorSingle axisOrDir,
+    const b8 isAxis,
+    const f32 radius,
+    const f32 strength,
     mut World world,
     mut Vector<EntityID> outEntities
 ){
@@ -288,9 +288,9 @@ EntityID SpawnShowcaseForceFieldEntity(
 
 EntityID SpawnShowcaseBasicShape(
     mut World world,
-    in ShapeType shapeType,
-    in VectorSingle pos,
-    in BodyType bodyType
+    const ShapeType shapeType,
+    const VectorSingle pos,
+    const BodyType bodyType
 ){
     Entity entity = world.createEntity();
     mut TransformComponent xf = entity.addComponent<TransformComponent>();
@@ -337,7 +337,7 @@ EntityID SpawnShowcaseBasicShape(
 
 
 void SpawnTestbedItem(
-    in TestbedSpawnKind kind,
+    const TestbedSpawnKind kind,
     mut NotNullUniquePtr<World> worldHandle,
     mut TestbedShowcaseRefs refs,
     mut Vector<EntityID> allEntities,
@@ -347,7 +347,7 @@ void SpawnTestbedItem(
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
         return;
-    in TransformComponent camXf = cameraView.components.value().transform;
+    const TransformComponent camXf = cameraView.components.value().transform;
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     VectorSingle spawnPos = basis[3u] + basis[2u] * 3.4f;
     spawnPos.y = Max(0.8f, spawnPos.y);
@@ -456,7 +456,7 @@ void ShootTestbedProjectileTracked(
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
         return;
-    in TransformComponent camXf = cameraView.components.value().transform;
+    const TransformComponent camXf = cameraView.components.value().transform;
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     const VectorSingle camPos = basis[3u];
     const VectorSingle camFwd = basis[2u];
@@ -485,7 +485,7 @@ void TriggerTestbedExplosion(mut NotNullUniquePtr<World> worldHandle){
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!physicsSystem.has_value() || !cameraView.valid())
         return;
-    in TransformComponent camXf = cameraView.components.value().transform;
+    const TransformComponent camXf = cameraView.components.value().transform;
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     const VectorSingle camPos = basis[3u];
     const VectorSingle camFwd = basis[2u];

@@ -43,7 +43,7 @@ enum<u8> SourceTangentMode{
 }
 
 class SourceVertexRef{
-    public b8 operator==(in SourceVertexRef rhs)const{
+    public b8 operator==(const SourceVertexRef rhs)const{
         return this.position == rhs.position && this.normal == rhs.normal && this.tangent == rhs.tangent && this.uv0 == rhs.uv0 && this.color == rhs.color && this.skin == rhs.skin;
     }
 
@@ -97,7 +97,7 @@ class SourceTangentReport{
 }
 
 class PositionKey{
-    public b8 operator==(in PositionKey rhs)const{
+    public b8 operator==(const PositionKey rhs)const{
         return this.x == rhs.x && this.y == rhs.y && this.z == rhs.z;
     }
 

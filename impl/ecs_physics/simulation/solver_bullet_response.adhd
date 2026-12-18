@@ -9,13 +9,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EmitPostSolveContextForManifold(in PhysicsWorld world, in Contact c, in Manifold m){
+void EmitPostSolveContextForManifold(const PhysicsWorld world, const Contact c, const Manifold m){
     if(!world.m_postSolveCallback.has_value() || m.pointCount() == 0u)
         return;
     if(c.shapeIdA >= world.m_shapes.size() || c.shapeIdB >= world.m_shapes.size())
         return;
-    in Shape sA = world.m_shapes[c.shapeIdA];
-    in Shape sB = world.m_shapes[c.shapeIdB];
+    const Shape sA = world.m_shapes[c.shapeIdA];
+    const Shape sB = world.m_shapes[c.shapeIdB];
     if(!sA.alive() || !sB.alive() || (!sA.enablePostSolveEvents() && !sB.enablePostSolveEvents()))
         return;
 
@@ -53,7 +53,7 @@ void EmitPostSolveContextForManifold(in PhysicsWorld world, in Contact c, in Man
     world.m_postSolveCallback.value()(ctx);
 }
 
-b8 CanAppendUniqueU32(in Span<u32> items, in u32 val, in usize cap){
+b8 CanAppendUniqueU32(const Span<u32> items, const u32 val, const usize cap){
     if(items.size() >= cap)
         return false;
     for(usize i = 0u; i < items.size(); ++i){
@@ -64,11 +64,11 @@ b8 CanAppendUniqueU32(in Span<u32> items, in u32 val, in usize cap){
 }
 
 void SolveBulletToiCoupledJoints(
-    in u32 rootBodyIdA,
-    in u32 rootBodyIdB,
-    in f32 bestT,
-    in f32 remFrac,
-    in f32 dt,
+    const u32 rootBodyIdA,
+    const u32 rootBodyIdB,
+    const f32 bestT,
+    const f32 remFrac,
+    const f32 dt,
     mut PhysicsWorld world,
     mut FixedVector<u32, 64u> outCoupledBodyIds
 ){
@@ -107,14 +107,14 @@ void SolveBulletToiCoupledJoints(
         while(jKey != s_NullIndex){
             const u32 jId = DecodeJointKeyId(jKey);
             const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-            in Joint j = world.m_joints[jId];
+            const Joint j = world.m_joints[jId];
             jKey = j.edges[edgeIdx].nextKey;
             if(!j.alive() || !j.enabled())
                 continue;
             const u32 otherBodyId = j.edges[edgeIdx ^ 1u].bodyId;
             if(otherBodyId >= world.m_bodies.size())
                 continue;
-            in Body bOther = world.m_bodies[otherBodyId];
+            const Body bOther = world.m_bodies[otherBodyId];
             if(!bOther.alive || bOther.setIndex == s_DisabledSetIndex)
                 continue;
 
@@ -194,7 +194,7 @@ void SolveBulletToiCoupledJoints(
 
     for(usize bi = 0u; bi < visitedBodyIds.size(); ++bi){
         const u32 bId = visitedBodyIds[bi];
-        in Body b = world.m_bodies[bId];
+        const Body b = world.m_bodies[bId];
         if(!b.alive || b.type != BodyType::Dynamic || b.setIndex != s_AwakeSetIndex)
             continue;
         mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[b.localIndex];
@@ -212,9 +212,9 @@ void SolveBulletToiCoupledJoints(
 }
 
 void ApplyBulletContinuousToiResultWithBounce(
-    in BulletToiQueryResult hit,
-    in f32 remFrac,
-    in f32 dt,
+    const BulletToiQueryResult hit,
+    const f32 remFrac,
+    const f32 dt,
     mut PhysicsWorld world,
     mut f32 outNextRemFrac,
     mut b8 outCanContinue,
@@ -235,12 +235,12 @@ void ApplyBulletContinuousToiResultWithBounce(
     const VectorSingle bestNormal = VectorSingle(hit.bestNormal);
     const VectorSingle bestPoint = VectorSingle(hit.bestPoint);
 
-    in Shape hitShapeA = world.m_shapes[bestShapeIdxA];
-    in Shape hitShapeB = world.m_shapes[bestShapeIdxB];
+    const Shape hitShapeA = world.m_shapes[bestShapeIdxA];
+    const Shape hitShapeB = world.m_shapes[bestShapeIdxB];
     const u32 bodyIdB = hitShapeB.bodyId;
     outBodyBIdx = bodyIdB;
-    in Body bodyBInit = world.m_bodies[bodyIdB];
-    in BodySim simBInit = world.m_solverSets[bodyBInit.setIndex].sims[bodyBInit.localIndex];
+    const Body bodyBInit = world.m_bodies[bodyIdB];
+    const BodySim simBInit = world.m_solverSets[bodyBInit.setIndex].sims[bodyBInit.localIndex];
 
     VectorSingle hitPosB = VectorSingle(simBInit.transform.position);
     VectorSingle hitRotB = SafeNormalizeQuat(VectorSingle(simBInit.transform.rotation));
@@ -282,7 +282,7 @@ void ApplyBulletContinuousToiResultWithBounce(
         }
     }
 
-    in Body bodyAInit = world.m_bodies[bodyIdA];
+    const Body bodyAInit = world.m_bodies[bodyIdA];
     const BodyType typeA = bodyAInit.type;
     VectorSingle hitPosA(0.0f);
     VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
@@ -471,7 +471,7 @@ void ApplyBulletContinuousToiResultWithBounce(
                 );
             }
             wokeBodyB = true;
-            in Body awakeB = world.m_bodies[bodyIdB];
+            const Body awakeB = world.m_bodies[bodyIdB];
             if(awakeB.setIndex == s_AwakeSetIndex){
                 mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
                 vB = ApplyLinearLocks(VectorSingle(stateB.linearVelocity) + impulse * invMassB, flagsB);
@@ -523,7 +523,7 @@ void ApplyBulletContinuousToiResultWithBounce(
                         stateA.angularVelocity = f32x4(wA, 0.0f);
                     }
                     if(typeB == BodyType::Dynamic){
-                        in Body awakeB = world.m_bodies[bodyIdB];
+                        const Body awakeB = world.m_bodies[bodyIdB];
                         if(awakeB.setIndex == s_AwakeSetIndex){
                             mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
                             vB = ApplyLinearLocks(VectorSingle(stateB.linearVelocity) + fImpulse * invMassB, flagsB);
@@ -555,7 +555,7 @@ void ApplyBulletContinuousToiResultWithBounce(
                     stateA.angularVelocity = f32x4(wA, 0.0f);
                 }
                 if(typeB == BodyType::Dynamic){
-                    in Body awakeB = world.m_bodies[bodyIdB];
+                    const Body awakeB = world.m_bodies[bodyIdB];
                     if(awakeB.setIndex == s_AwakeSetIndex){
                         mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
                         wB = ApplyAngularLocks(VectorSingle(stateB.angularVelocity) + Matrix3SymMulVec(effInvIBMat, rImpulse), flagsB);
@@ -632,12 +632,12 @@ void ApplyBulletContinuousToiResultWithBounce(
 
         SolveBulletToiCoupledJoints(bodyIdA, bodyIdB, bestT, remFrac, dt, world, outCoupledBodyIds);
         if(typeA == BodyType::Dynamic){
-            in BodyState postStA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+            const BodyState postStA = world.m_solverSets[s_AwakeSetIndex].states[idx];
             vA = VectorSingle(postStA.linearVelocity);
             wA = VectorSingle(postStA.angularVelocity);
         }
         if(typeB == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex){
-            in BodyState postStB = world.m_solverSets[s_AwakeSetIndex].states[world.m_bodies[bodyIdB].localIndex];
+            const BodyState postStB = world.m_solverSets[s_AwakeSetIndex].states[world.m_bodies[bodyIdB].localIndex];
             vB = VectorSingle(postStB.linearVelocity);
             wB = VectorSingle(postStB.angularVelocity);
         }

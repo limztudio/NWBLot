@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshViewBuffer NwbHeapMeshViewBuffer(in u32 slot){
+NwbMeshViewBuffer NwbHeapMeshViewBuffer(const u32 slot){
     return GpuConstant<NwbMeshViewBuffer>(slot).loadUniform();
 }
 
-MatrixSingle NwbMeshWorldToClip(in u32 viewHeapSlot){
+MatrixSingle NwbMeshWorldToClip(const u32 viewHeapSlot){
     return MatrixSingle(NwbHeapMeshViewBuffer(viewHeapSlot).worldToClip);
 }
 
-VectorSingle NwbMeshCameraPosition(in u32 viewHeapSlot){
+VectorSingle NwbMeshCameraPosition(const u32 viewHeapSlot){
     return VectorSingle(NwbHeapMeshViewBuffer(viewHeapSlot).cameraPosition);
 }
 
-VectorSingle NwbMeshFrustumPlane(in u32 viewHeapSlot, in u32 planeIndex){
+VectorSingle NwbMeshFrustumPlane(const u32 viewHeapSlot, const u32 planeIndex){
     return VectorSingle(NwbHeapMeshViewBuffer(viewHeapSlot).frustumPlanes[planeIndex]);
 }
 

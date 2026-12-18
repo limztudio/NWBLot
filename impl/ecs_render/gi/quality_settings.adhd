@@ -101,34 +101,34 @@ class SurfelGiResolveSize{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidSurfelGiResolveFactor(in u32 factor){
+b8 IsValidSurfelGiResolveFactor(const u32 factor){
     return factor == cast<u32>(SurfelGiResolveResolution::Half) || factor == cast<u32>(SurfelGiResolveResolution::Quarter);
 }
 
-b8 ValidateSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
+b8 ValidateSurfelGiQualitySettings(const SurfelGiQualitySettings settings){
     return IsValidSurfelGiResolveFactor(cast<u32>(settings.resolveResolution))
         && settings.maxRaysPerUpdate != 0u && settings.maxRaysPerUpdate <= s_ShaderSurfelRaysPerSurfel
         && settings.traceInterval != 0u && settings.traceInterval <= s_ShaderSurfelMaxAge / s_ShaderSurfelUpdateDivisor
     ;
 }
 
-b8 IsValidSurfelGiResolveSize(in SurfelGiResolveSize size){
+b8 IsValidSurfelGiResolveSize(const SurfelGiResolveSize size){
     return size.width != 0u && size.height != 0u;
 }
 
-b8 IsValidSurfelGiStorageCounts(in u32 poolCapacity, in u32 cellCount){
+b8 IsValidSurfelGiStorageCounts(const u32 poolCapacity, const u32 cellCount){
     return poolCapacity != 0u && cellCount != 0u;
 }
 
-u32 ResolveSurfelSpawnDispatchGroup(in u32 dimension, in u32 groupSize){
+u32 ResolveSurfelSpawnDispatchGroup(const u32 dimension, const u32 groupSize){
     return DivideUp(DivideUp(dimension, s_ShaderSurfelSpawnTile), groupSize);
 }
 
-u64 ComputeSurfelBufferByteSize(in u64 elementSize, in u32 count){
+u64 ComputeSurfelBufferByteSize(const u64 elementSize, const u32 count){
     return elementSize * cast<u64>(count);
 }
 
-SurfelGiResolveSize MakeSurfelGiResolveSize(in u32 width, in u32 height, in u32 factor){
+SurfelGiResolveSize MakeSurfelGiResolveSize(const u32 width, const u32 height, const u32 factor){
     assert(factor == cast<u32>(SurfelGiResolveResolution::Half) || factor == cast<u32>(SurfelGiResolveResolution::Quarter));
     SurfelGiResolveSize size;
     size.width = DivideUp(width, factor);
@@ -144,13 +144,13 @@ static_assert(offset_of<NwbSurfelConstants>(maxAge) == 32u);
 static_assert(offset_of<NwbSurfelConstants>(screenHeight) == 48u);
 
 NwbSurfelConstants BuildSurfelFrameConstants(
-    in SurfelGiQualitySettings settings,
-    in b8 surfelSeeded,
-    in u32 surfelHashCellCount,
-    in u32 surfelPoolCapacity,
-    in u32 surfelFrameIndex,
-    in u32 width,
-    in u32 height
+    const SurfelGiQualitySettings settings,
+    const b8 surfelSeeded,
+    const u32 surfelHashCellCount,
+    const u32 surfelPoolCapacity,
+    const u32 surfelFrameIndex,
+    const u32 width,
+    const u32 height
 ){
     assert(ValidateSurfelGiQualitySettings(settings));
     u32 updateDivisor = 1u;
@@ -180,10 +180,10 @@ NwbSurfelConstants BuildSurfelFrameConstants(
 }
 
 void LogSurfelGiResolveDispatchIfNeeded(
-    in u32 resolveFactor,
-    in u32 sourceWidth,
-    in u32 sourceHeight,
-    in SurfelGiResolveSize resolveSize,
+    const u32 resolveFactor,
+    const u32 sourceWidth,
+    const u32 sourceHeight,
+    const SurfelGiResolveSize resolveSize,
     mut b8 inOutLogged
 ){
     if(inOutLogged)
@@ -200,15 +200,15 @@ void LogSurfelGiResolveDispatchIfNeeded(
     inOutLogged = true;
 }
 
-b8 IsSurfelCountReadbackDue(in u32 frameIndex){
+b8 IsSurfelCountReadbackDue(const u32 frameIndex){
     return (frameIndex % s_SurfelCountLogInterval) == 0u;
 }
 
 void LogSurfelCountReadbackCounts(
-    in u32 bumpTop,
-    in u32 freeTop,
-    in u32 geometryFailures,
-    in u32 poolCapacity,
+    const u32 bumpTop,
+    const u32 freeTop,
+    const u32 geometryFailures,
+    const u32 poolCapacity,
     mut u32 inOutTraceGeometryFailureFlags
 ){
     if((geometryFailures & ~inOutTraceGeometryFailureFlags) != 0u){
@@ -235,7 +235,7 @@ void AdvanceSurfelGiFrameState(
     inOutFrameIndex = inOutFrameIndex + 1u;
 }
 
-b8 BeginSurfelResourceInitializationLifecycle(in b8 surfelResourcesNeedClear){
+b8 BeginSurfelResourceInitializationLifecycle(const b8 surfelResourcesNeedClear){
     return surfelResourcesNeedClear;
 }
 

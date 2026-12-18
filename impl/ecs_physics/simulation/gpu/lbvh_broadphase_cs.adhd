@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 NwbPhysicsLbvhClzDelta(in i32 i, in u32 ci, in i32 j, in u32 n, in GpuBuffer<u32> mortonBuf){
+i32 NwbPhysicsLbvhClzDelta(const i32 i, const u32 ci, const i32 j, const u32 n, const GpuBuffer<u32> mortonBuf){
     if(j < 0 || j >= cast<i32>(n))
         return -1;
     const u32 cj = mortonBuf[cast<u32>(j) * 2u + 0u];
@@ -21,14 +21,14 @@ i32 NwbPhysicsLbvhClzDelta(in i32 i, in u32 ci, in i32 j, in u32 n, in GpuBuffer
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbPhysicsFloatToOrderedUint(in f32 f){
+u32 NwbPhysicsFloatToOrderedUint(const f32 f){
     const u32 u = AsUInt(f);
     if((u & 0x80000000u) != 0u)
         return ~u;
     return u | 0x80000000u;
 }
 
-f32 NwbPhysicsOrderedUintToFloat(in u32 o){
+f32 NwbPhysicsOrderedUintToFloat(const u32 o){
     u32 u = ~o;
     if((o & 0x80000000u) != 0u)
         u = o & 0x7fffffffu;
@@ -36,15 +36,15 @@ f32 NwbPhysicsOrderedUintToFloat(in u32 o){
 }
 
 void NwbPhysicsLbvhTestLeaf(
-    in u32 idxA,
-    in u32 idxB,
-    in u32 itemOffset,
-    in u32x4u metaA,
-    in u32x4u filterA,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    in u32 maxPairs,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 nonCollideMask,
+    const u32 idxA,
+    const u32 idxB,
+    const u32 itemOffset,
+    const u32x4u metaA,
+    const u32x4u filterA,
+    const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    const u32 maxPairs,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 nonCollideMask,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters
@@ -86,8 +86,8 @@ void LbvhClearBoundsKernel(
 class LbvhComputeBoundsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-        in u32 shapeCount,
+        const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+        const u32 shapeCount,
         mut GpuBuffer<u32> lbvhMeta
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
@@ -128,16 +128,16 @@ class LbvhComputeBoundsPipeline{
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhComputeMortonKernel(
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    in GpuBuffer<u32> lbvhMeta,
-    in u32 shapeCount,
-    in u32 useGpuBounds,
-    in f32 minX,
-    in f32 minY,
-    in f32 minZ,
-    in f32 invExtentX,
-    in f32 invExtentY,
-    in f32 invExtentZ,
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    const GpuBuffer<u32> lbvhMeta,
+    const u32 shapeCount,
+    const u32 useGpuBounds,
+    const f32 minX,
+    const f32 minY,
+    const f32 minZ,
+    const f32 invExtentX,
+    const f32 invExtentY,
+    const f32 invExtentZ,
     out GpuBuffer<u32> mortonOut
 ){
     const u32 tid = GpuIndex();
@@ -185,7 +185,7 @@ class LbvhBitonicSortLocalPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
         mut GpuBuffer<u32> mortonBuf,
-        in u32 paddedCount
+        const u32 paddedCount
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -238,10 +238,10 @@ class LbvhBitonicSortLocalPipeline{
 class LbvhRadixHistogramPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in GpuBuffer<u32> srcMorton,
-        in u32 shapeCount,
-        in u32 radixShift,
-        in u32 radixNumBlocks,
+        const GpuBuffer<u32> srcMorton,
+        const u32 shapeCount,
+        const u32 radixShift,
+        const u32 radixNumBlocks,
         out GpuBuffer<u32> radixHist
     ){
         const u32x3u groupID = GpuGroupId3();
@@ -274,8 +274,8 @@ class LbvhRadixScanPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
         mut GpuBuffer<u32> radixHist,
-        in u32 radixNumBlocks,
-        in u32 radixScanMode
+        const u32 radixNumBlocks,
+        const u32 radixScanMode
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -397,11 +397,11 @@ class LbvhRadixScanPipeline{
 class LbvhRadixScatterPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        in GpuBuffer<u32> srcMorton,
-        in GpuBuffer<u32> radixHist,
-        in u32 shapeCount,
-        in u32 radixShift,
-        in u32 radixNumBlocks,
+        const GpuBuffer<u32> srcMorton,
+        const GpuBuffer<u32> radixHist,
+        const u32 shapeCount,
+        const u32 radixShift,
+        const u32 radixNumBlocks,
         out GpuBuffer<u32> dstMorton
     ){
         const u32x3u groupID = GpuGroupId3();
@@ -509,9 +509,9 @@ class LbvhRadixScatterPipeline{
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhBuildTreeKernel(
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    in GpuBuffer<u32> mortonBuf,
-    in u32 shapeCount,
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    const GpuBuffer<u32> mortonBuf,
+    const u32 shapeCount,
     out GpuBuffer<GpuPhysicsLbvhNode> nodes,
     out GpuBuffer<u32> lbvhMeta
 ){
@@ -595,7 +595,7 @@ class LbvhRefitAabbsPipeline{
     public void compute(
         [globallycoherent] mut GpuBuffer<GpuPhysicsLbvhNode> nodes,
         [globallycoherent] mut GpuBuffer<u32> lbvhMeta,
-        in u32 shapeCount
+        const u32 shapeCount
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 tid = dispatchThreadID.x;
@@ -642,14 +642,14 @@ class LbvhRefitAabbsPipeline{
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhQueryPairsKernel(
-    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    in GpuBuffer<GpuPhysicsLbvhNode> nodes,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 awakeShapeOffset,
-    in u32 totalShapeCount,
-    in u32 nonCollideHashMask,
-    in u32 maxPairs,
+    const GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    const GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    const GpuBuffer<GpuPhysicsLbvhNode> nodes,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 awakeShapeOffset,
+    const u32 totalShapeCount,
+    const u32 nonCollideHashMask,
+    const u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters

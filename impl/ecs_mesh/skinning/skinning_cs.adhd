@@ -11,7 +11,7 @@
 
 
 class SkinningDeformPipeline{
-    private u32 selectJoint(in MeshSkinningInfluenceGpu skin, in u32 index)const{
+    private u32 selectJoint(const MeshSkinningInfluenceGpu skin, const u32 index)const{
         if(index == 0u)
             return skin.packedJoint[0u] & s_SkinnedMeshSkinJointMask;
         if(index == 1u)
@@ -21,7 +21,7 @@ class SkinningDeformPipeline{
         return skin.packedJoint[1u] >> s_SkinnedMeshSkinJointBits;
     }
 
-    private f32 selectF32(in VectorSingle v, in u32 index)const{
+    private f32 selectF32(const VectorSingle v, const u32 index)const{
         if(index == 0u)
             return v.x;
         if(index == 1u)
@@ -32,10 +32,10 @@ class SkinningDeformPipeline{
     }
 
     private b8 transformJointNormal(
-        in VectorSingle row0,
-        in VectorSingle row1,
-        in VectorSingle row2,
-        in VectorSingle normal,
+        const VectorSingle row0,
+        const VectorSingle row1,
+        const VectorSingle row2,
+        const VectorSingle normal,
         out VectorSingle transformedNormal
     )const{
         const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
@@ -60,9 +60,9 @@ class SkinningDeformPipeline{
     }
 
     private b8 isJointMatrixInvertible(
-        in VectorSingle row0,
-        in VectorSingle row1,
-        in VectorSingle row2
+        const VectorSingle row0,
+        const VectorSingle row1,
+        const VectorSingle row2
     )const{
         if(!NwbFiniteFloat3(row0) || !NwbFiniteFloat3(row1) || !NwbFiniteFloat3(row2))
             return false;
@@ -75,11 +75,11 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyLinearSkinPosition(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinIndex,
         mut VectorSingle position
     )const{
         if(skinIndex >= skinCount || jointCount == 0u)
@@ -119,11 +119,11 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyLinearSkinFrame(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinIndex,
         mut VectorSingle normal,
         mut VectorSingle tangent
     )const{
@@ -174,11 +174,11 @@ class SkinningDeformPipeline{
     }
 
     private b8 buildDualQuaternionSkin(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinIndex,
         out b8 hasSkin,
         out VectorSingle blendedReal,
         out VectorSingle blendedDual
@@ -234,11 +234,11 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyDualQuaternionSkinPosition(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinIndex,
         mut VectorSingle position
     )const{
         b8 hasSkin = false;
@@ -254,11 +254,11 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyDualQuaternionSkinFrame(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinIndex,
         mut VectorSingle normal,
         mut VectorSingle tangent
     )const{
@@ -277,12 +277,12 @@ class SkinningDeformPipeline{
     }
 
     private void applySkinPosition(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinningMode,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinningMode,
+        const u32 skinIndex,
         mut VectorSingle position
     )const{
         b8 skinApplied = false;
@@ -295,12 +295,12 @@ class SkinningDeformPipeline{
     }
 
     private void applySkinFrame(
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinningMode,
-        in u32 skinIndex,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinningMode,
+        const u32 skinIndex,
         mut VectorSingle normal,
         mut VectorSingle tangent
     )const{
@@ -314,16 +314,16 @@ class SkinningDeformPipeline{
     }
 
     private void skinPosition(
-        in GpuBuffer<f32x3u> restPosition,
-        in GpuRawBuffer positionRefDeltas,
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinningMode,
-        in MeshletDesc meshlet,
-        in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localPositionIndex,
+        const GpuBuffer<f32x3u> restPosition,
+        const GpuRawBuffer positionRefDeltas,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinningMode,
+        const MeshletDesc meshlet,
+        const NwbMeshletRefDecodeInfo decodeInfo,
+        const u32 localPositionIndex,
         mut GpuBuffer<f32x3u> skinnedPosition
     )const{
         const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
@@ -337,18 +337,18 @@ class SkinningDeformPipeline{
     }
 
     private void skinAttribute(
-        in GpuBuffer<u32x2u> restNormal,
-        in GpuBuffer<u32x2u> restTangent,
-        in GpuRawBuffer attributeRefDeltas,
-        in GpuBuffer<u32> attributeSkins,
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinningMode,
-        in MeshletDesc meshlet,
-        in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localAttributeIndex,
+        const GpuBuffer<u32x2u> restNormal,
+        const GpuBuffer<u32x2u> restTangent,
+        const GpuRawBuffer attributeRefDeltas,
+        const GpuBuffer<u32> attributeSkins,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinningMode,
+        const MeshletDesc meshlet,
+        const NwbMeshletRefDecodeInfo decodeInfo,
+        const u32 localAttributeIndex,
         mut GpuBuffer<u32x2u> skinnedNormal,
         mut GpuBuffer<u32x2u> skinnedTangent
     )const{
@@ -377,19 +377,19 @@ class SkinningDeformPipeline{
 
     [numthreads(s_SkinnedMeshGroupSizeX)]
     public void compute(
-        in GpuBuffer<f32x3u> restPosition,
-        in GpuBuffer<u32x2u> restNormal,
-        in GpuBuffer<u32x2u> restTangent,
-        in GpuBuffer<MeshletDesc> meshletDesc,
-        in GpuRawBuffer positionRefDeltas,
-        in GpuRawBuffer attributeRefDeltas,
-        in GpuBuffer<u32> attributeSkins,
-        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        in GpuBuffer<SkeletonJointMatrix> jointPalette,
-        in u32 meshletCount,
-        in u32 skinCount,
-        in u32 jointCount,
-        in u32 skinningMode,
+        const GpuBuffer<f32x3u> restPosition,
+        const GpuBuffer<u32x2u> restNormal,
+        const GpuBuffer<u32x2u> restTangent,
+        const GpuBuffer<MeshletDesc> meshletDesc,
+        const GpuRawBuffer positionRefDeltas,
+        const GpuRawBuffer attributeRefDeltas,
+        const GpuBuffer<u32> attributeSkins,
+        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const u32 meshletCount,
+        const u32 skinCount,
+        const u32 jointCount,
+        const u32 skinningMode,
         mut GpuBuffer<f32x3u> skinnedPosition,
         mut GpuBuffer<u32x2u> skinnedNormal,
         mut GpuBuffer<u32x2u> skinnedTangent

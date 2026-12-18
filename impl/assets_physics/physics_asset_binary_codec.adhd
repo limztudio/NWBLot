@@ -8,21 +8,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name DecodeOptionalPhysicsName(in NameHash hash){
+Name DecodeOptionalPhysicsName(const NameHash hash){
     if(hash == s_NameNone.hash())
         return s_NameNone;
     return Name(hash);
 }
 
-b8 ValidPhysicsVec3NonZero(in VectorSingle v){
+b8 ValidPhysicsVec3NonZero(const VectorSingle v){
     return IsFinite(v.xyz) && LengthSq(v.xyz) > s_NormalizeEpsilonSq;
 }
 
-b8 ValidPhysicsQuaternion(in VectorSingle q){
+b8 ValidPhysicsQuaternion(const VectorSingle q){
     return IsFinite(q) && LengthSq(q) > s_NormalizeEpsilonSq;
 }
 
-b8 AllFiniteF32Span(in Span<f32> vals){
+b8 AllFiniteF32Span(const Span<f32> vals){
     const usize n = vals.size();
     usize i = 0u;
     while(i + 4u <= n){
@@ -38,20 +38,20 @@ b8 AllFiniteF32Span(in Span<f32> vals){
     return true;
 }
 
-b8 AddPayloadBytes(mut usize inOutBytes, in usize addBytes){
+b8 AddPayloadBytes(mut usize inOutBytes, const usize addBytes){
     if(addBytes > cast<usize>(usize.max) - inOutBytes)
         return false;
     inOutBytes += addBytes;
     return true;
 }
 
-b8 AddPayloadItemsBytes(mut usize inOutBytes, in usize count, in usize elemBytes){
+b8 AddPayloadItemsBytes(mut usize inOutBytes, const usize count, const usize elemBytes){
     if(elemBytes > 0u && count > cast<usize>(usize.max) / elemBytes)
         return false;
     return AddPayloadBytes(inOutBytes, count * elemBytes);
 }
 
-b8 ValidVhacdParams(in u32 maxHulls, in u32 maxDepth, in u32 maxVerts, in f32 concavity, in f32 minVolRatio, in f32 mergeTol){
+b8 ValidVhacdParams(const u32 maxHulls, const u32 maxDepth, const u32 maxVerts, const f32 concavity, const f32 minVolRatio, const f32 mergeTol){
     return maxHulls >= 1u
         && maxDepth >= 1u
         && maxVerts >= 4u
@@ -301,9 +301,9 @@ class CompoundAssetChildBinary{
 const u8 s_SixDofAxisFlagEnableMotor = 0x01u;
 const u8 s_SixDofAxisFlagEnableSpring = 0x02u;
 
-b8 ValidateSixDofAxes(in Array<SixDofAxisConfig, 6u> axes){
+b8 ValidateSixDofAxes(const Array<SixDofAxisConfig, 6u> axes){
     for(usize k = 0u; k < 6u; ++k){
-        in SixDofAxisConfig cfg = axes[k];
+        const SixDofAxisConfig cfg = axes[k];
         if(cast<u8>(cfg.motion) >= cast<u8>(JointMotion::kCount))
             return false;
         if(!IsFinite(VectorSingle(cfg.lowerLimit, cfg.upperLimit, cfg.motorTargetVelocity, cfg.motorTargetPosition)))
@@ -317,8 +317,8 @@ b8 ValidateSixDofAxes(in Array<SixDofAxisConfig, 6u> axes){
 }
 
 void PackSixDofAxisBinary(
-    in SixDofAxisConfig cfg,
-    in usize axisIndex,
+    const SixDofAxisConfig cfg,
+    const usize axisIndex,
     mut u8 outMotion,
     mut u8 outFlag,
     mut Array<f32, 42u> outParams
@@ -339,10 +339,10 @@ void PackSixDofAxisBinary(
 }
 
 b8 UnpackSixDofAxisBinary(
-    in u8 motion,
-    in u8 flag,
-    in Array<f32, 42u> params,
-    in usize axisIndex,
+    const u8 motion,
+    const u8 flag,
+    const Array<f32, 42u> params,
+    const usize axisIndex,
     mut SixDofAxisConfig outCfg
 ){
     if(motion >= cast<u8>(JointMotion::kCount) || (flag & 0xfcu) != 0u)
@@ -361,12 +361,12 @@ b8 UnpackSixDofAxisBinary(
     return true;
 }
 
-void AppendNameHashList(in Vector<Name> names, mut Vector<u8> outBinary){
+void AppendNameHashList(const Vector<Name> names, mut Vector<u8> outBinary){
     for(usize i = 0u; i < names.size(); ++i)
         AppendPOD(outBinary, names[i].hash());
 }
 
-b8 ReadNameHashList(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<Name> outNames){
+b8 ReadNameHashList(const Span<u8> binary, const u32 count, mut usize inOutCursor, mut Vector<Name> outNames){
     if(inOutCursor > binary.size() || cast<u64>(count) * cast<u64>(size_of<NameHash>()) > cast<u64>(binary.size() - inOutCursor))
         return false;
     outNames.clear();
@@ -380,12 +380,12 @@ b8 ReadNameHashList(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut
     return true;
 }
 
-void AppendAssetRefList<T>(in Vector<AssetRef<T>> refs, mut Vector<u8> outBinary){
+void AppendAssetRefList<T>(const Vector<AssetRef<T>> refs, mut Vector<u8> outBinary){
     for(usize i = 0u; i < refs.size(); ++i)
         AppendPOD(outBinary, refs[i].name().hash());
 }
 
-b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<AssetRef<T>> outRefs){
+b8 ReadAssetRefList<T>(const Span<u8> binary, const u32 count, mut usize inOutCursor, mut Vector<AssetRef<T>> outRefs){
     if(inOutCursor > binary.size() || cast<u64>(count) * cast<u64>(size_of<NameHash>()) > cast<u64>(binary.size() - inOutCursor))
         return false;
     outRefs.clear();
@@ -400,7 +400,7 @@ b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, 
 }
 
 class PhysicsAssetBinaryCodec{
-    public PhysicsFilterBinary packFilter(in Filter f)const{
+    public PhysicsFilterBinary packFilter(const Filter f)const{
         PhysicsFilterBinary outFilter;
         outFilter.categoryBits = f.categoryBits;
         outFilter.maskBits = f.maskBits;
@@ -409,7 +409,7 @@ class PhysicsAssetBinaryCodec{
         return outFilter;
     }
 
-    public Expected<Filter> unpackFilter(in PhysicsFilterBinary bin)const{
+    public Expected<Filter> unpackFilter(const PhysicsFilterBinary bin)const{
         if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.broadPhaseLayer >= 32u)
             return MakeUnexpected(Failure());
         Filter outFilter;
@@ -420,12 +420,12 @@ class PhysicsAssetBinaryCodec{
         return outFilter;
     }
 
-    public void appendSurfaceMaterialList(in Vector<SurfaceMaterial> mats, mut Vector<u8> outBinary)const{
+    public void appendSurfaceMaterialList(const Vector<SurfaceMaterial> mats, mut Vector<u8> outBinary)const{
         for(usize i = 0u; i < mats.size(); ++i)
             AppendPOD(outBinary, this.packSurfaceMaterialFields(mats[i]));
     }
 
-    public b8 readSurfaceMaterialList(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<SurfaceMaterial> outMats)const{
+    public b8 readSurfaceMaterialList(const Span<u8> binary, const u32 count, mut usize inOutCursor, mut Vector<SurfaceMaterial> outMats)const{
         outMats.clear();
         outMats.reserve(count);
         for(u32 i = 0u; i < count; ++i){
@@ -440,9 +440,9 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validBvhNodes(in Vector<MeshBvhNode> nodes, in u32 bvhCount, in u32 leafItemCount)const{
+    public b8 validBvhNodes(const Vector<MeshBvhNode> nodes, const u32 bvhCount, const u32 leafItemCount)const{
         for(u32 ni = 0u; ni < bvhCount; ++ni){
-            in MeshBvhNode node = nodes[ni];
+            const MeshBvhNode node = nodes[ni];
             const Aabb3D box = node.aabb();
             if(!IsFinite(VectorSingle(box.lowerBound)) || !IsFinite(VectorSingle(box.upperBound)))
                 return false;
@@ -459,7 +459,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public PhysicsSurfaceMaterialBinary packSurfaceMaterialFields(in SurfaceMaterial mat)const{
+    public PhysicsSurfaceMaterialBinary packSurfaceMaterialFields(const SurfaceMaterial mat)const{
         PhysicsSurfaceMaterialBinary fields;
         fields.surfaceVelocity = f32x4(VectorSingle(mat.surfaceVelocity), 0.0f);
         fields.anisotropicFriction = f32x4(VectorSingle(mat.anisotropicFriction), 0.0f);
@@ -482,7 +482,7 @@ class PhysicsAssetBinaryCodec{
         return fields;
     }
 
-    public Expected<SurfaceMaterial> unpackSurfaceMaterialFields(in PhysicsSurfaceMaterialBinary fields)const{
+    public Expected<SurfaceMaterial> unpackSurfaceMaterialFields(const PhysicsSurfaceMaterialBinary fields)const{
         if((fields.flags & ~s_SurfaceMaterialFlagsMask) != 0u || fields.reserved0 != 0u || fields.reserved1 != 0u)
             return MakeUnexpected(Failure());
         SurfaceMaterial mat;
@@ -503,14 +503,14 @@ class PhysicsAssetBinaryCodec{
         return mat;
     }
 
-    public b8 validatePhysicsMaterial(in SurfaceMaterial mat, in Name virtualPath)const{
+    public b8 validatePhysicsMaterial(const SurfaceMaterial mat, const Name virtualPath)const{
         if(mat.isValid())
             return true;
         error("PhysicsMaterialAsset::validatePayload failed: invalid surface material for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 serializePhysicsMaterialUnchecked(in SurfaceMaterial mat, mut Vector<u8> outBinary)const{
+    public b8 serializePhysicsMaterialUnchecked(const SurfaceMaterial mat, mut Vector<u8> outBinary)const{
         PhysicsMaterialHeaderBinary bin;
         bin.fields = this.packSurfaceMaterialFields(mat);
         outBinary.clear();
@@ -519,20 +519,20 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializePhysicsMaterial(in SurfaceMaterial mat, mut Vector<u8> outBinary)const{
+    public b8 serializePhysicsMaterial(const SurfaceMaterial mat, mut Vector<u8> outBinary)const{
         if(!mat.isValid())
             return false;
         return this.serializePhysicsMaterialUnchecked(mat, outBinary);
     }
 
-    public Expected<SurfaceMaterial> deserializePhysicsMaterial(in Span<u8> binary)const{
+    public Expected<SurfaceMaterial> deserializePhysicsMaterial(const Span<u8> binary)const{
         usize cursor = 0u;
         const Expected<PhysicsMaterialHeaderBinary> hdrRes = ReadPOD<PhysicsMaterialHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value() || cursor != binary.size()){
             error("PhysicsMaterialAsset::loadBinary failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in PhysicsMaterialHeaderBinary hdr = hdrRes.value();
+        const PhysicsMaterialHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_PhysicsMaterialMagic || hdr.version != s_PhysicsMaterialVersion || hdr.reserved0 != 0u || hdr.reserved1 != 0u){
             error("PhysicsMaterialAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -545,7 +545,7 @@ class PhysicsAssetBinaryCodec{
         return mat.value();
     }
 
-    public b8 validCollisionLayerMatrix(in CollisionLayerMatrix matrix)const{
+    public b8 validCollisionLayerMatrix(const CollisionLayerMatrix matrix)const{
         for(u32 i = 0u; i < s_MaxCollisionLayers; ++i){
             const u32 bitI = 1u << i;
             for(u32 j = i + 1u; j < s_MaxCollisionLayers; ++j){
@@ -564,14 +564,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateCollisionLayerMatrix(in CollisionLayerMatrix matrix, in Name virtualPath)const{
+    public b8 validateCollisionLayerMatrix(const CollisionLayerMatrix matrix, const Name virtualPath)const{
         if(this.validCollisionLayerMatrix(matrix))
             return true;
         error("CollisionLayerMatrixAsset::validatePayload failed: asymmetric masks or duplicate layer names for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 serializeCollisionLayerMatrixUnchecked(in CollisionLayerMatrix matrix, mut Vector<u8> outBinary)const{
+    public b8 serializeCollisionLayerMatrixUnchecked(const CollisionLayerMatrix matrix, mut Vector<u8> outBinary)const{
         CollisionLayerMatrixBinary bin;
         for(u32 i = 0u; i < s_MaxCollisionLayers; ++i){
             bin.layerNameHashes[i] = matrix.layerNames[i].hash();
@@ -583,20 +583,20 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeCollisionLayerMatrix(in CollisionLayerMatrix matrix, mut Vector<u8> outBinary)const{
+    public b8 serializeCollisionLayerMatrix(const CollisionLayerMatrix matrix, mut Vector<u8> outBinary)const{
         if(!this.validCollisionLayerMatrix(matrix))
             return false;
         return this.serializeCollisionLayerMatrixUnchecked(matrix, outBinary);
     }
 
-    public Expected<CollisionLayerMatrix> deserializeCollisionLayerMatrix(in Span<u8> binary)const{
+    public Expected<CollisionLayerMatrix> deserializeCollisionLayerMatrix(const Span<u8> binary)const{
         usize cursor = 0u;
         const Expected<CollisionLayerMatrixBinary> res = ReadPOD<CollisionLayerMatrixBinary>(binary, cursor);
         if(!res.has_value() || cursor != binary.size()){
             error("CollisionLayerMatrixAsset::loadBinary failed: invalid payload size");
             return MakeUnexpected(Failure());
         }
-        in CollisionLayerMatrixBinary bin = res.value();
+        const CollisionLayerMatrixBinary bin = res.value();
         if(bin.magic != s_CollisionLayerMatrixMagic || bin.version != s_CollisionLayerMatrixVersion || bin.reserved0 != 0u || bin.reserved1 != 0u){
             error("CollisionLayerMatrixAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -613,7 +613,7 @@ class PhysicsAssetBinaryCodec{
         return matrix;
     }
 
-    public b8 validHullShapeData(in HullShape hull)const{
+    public b8 validHullShapeData(const HullShape hull)const{
         if(
             hull.vertices.empty()
             || hull.facePlanes.empty()
@@ -642,12 +642,12 @@ class PhysicsAssetBinaryCodec{
         const usize vCount = hull.vertices.size();
         const usize fCount = hull.facePlanes.size();
         for(usize fi = 0u; fi < fCount; ++fi){
-            in HullFaceTopology topo = hull.faceTopologies[fi];
+            const HullFaceTopology topo = hull.faceTopologies[fi];
             if(topo.vertexCount < 3u || cast<usize>(topo.edge) >= edgeCount)
                 return false;
         }
         for(usize ei = 0u; ei < edgeCount; ++ei){
-            in HalfEdge he = hull.halfEdges[ei];
+            const HalfEdge he = hull.halfEdges[ei];
             if(
                 cast<usize>(he.tail) >= vCount
                 || cast<usize>(he.face) >= fCount
@@ -659,14 +659,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateConvexHull(in HullShape hull, in Name virtualPath)const{
+    public b8 validateConvexHull(const HullShape hull, const Name virtualPath)const{
         if(this.validHullShapeData(hull))
             return true;
         error("ConvexHullAsset::validatePayload failed: invalid convex hull for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public usize convexHullSerializedBytes(in HullShape hull)const{
+    public usize convexHullSerializedBytes(const HullShape hull)const{
         return size_of<ConvexHullHeaderBinary>()
             + hull.vertices.size() * size_of<ConvexHullVertexBinary>()
             + hull.facePlanes.size() * size_of<ConvexHullPlaneBinary>()
@@ -674,7 +674,7 @@ class PhysicsAssetBinaryCodec{
             + hull.halfEdges.size() * size_of<ConvexHullHalfEdgeBinary>();
     }
 
-    public b8 appendConvexHullBinary(in HullShape hull, mut Vector<u8> outBinary)const{
+    public b8 appendConvexHullBinary(const HullShape hull, mut Vector<u8> outBinary)const{
         if(
             hull.vertices.size() > cast<usize>(u32.max)
             || hull.faceTopologies.size() > cast<usize>(u32.max)
@@ -712,7 +712,7 @@ class PhysicsAssetBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, hull.halfEdges).has_value();
     }
 
-    public b8 serializeConvexHullUnchecked(in HullShape hull, mut Vector<u8> outBinary)const{
+    public b8 serializeConvexHullUnchecked(const HullShape hull, mut Vector<u8> outBinary)const{
         if(
             hull.vertices.size() > cast<usize>(u32.max)
             || hull.faceTopologies.size() > cast<usize>(u32.max)
@@ -729,19 +729,19 @@ class PhysicsAssetBinaryCodec{
         return this.appendConvexHullBinary(hull, outBinary);
     }
 
-    public b8 serializeConvexHull(in HullShape hull, mut Vector<u8> outBinary)const{
+    public b8 serializeConvexHull(const HullShape hull, mut Vector<u8> outBinary)const{
         if(!this.validHullShapeData(hull))
             return false;
         return this.serializeConvexHullUnchecked(hull, outBinary);
     }
 
-    public Expected<HullShape> readConvexHullPayload(in Span<u8> binary, mut usize cursor)const{
+    public Expected<HullShape> readConvexHullPayload(const Span<u8> binary, mut usize cursor)const{
         const Expected<ConvexHullHeaderBinary> hdrRes = ReadPOD<ConvexHullHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("ConvexHullAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in ConvexHullHeaderBinary hdr = hdrRes.value();
+        const ConvexHullHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_ConvexHullMagic || hdr.version != s_ConvexHullVersion || hdr.reserved0 != 0u || hdr.reserved1 != 0u){
             error("ConvexHullAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -796,7 +796,7 @@ class PhysicsAssetBinaryCodec{
         return hull;
     }
 
-    public Expected<HullShape> deserializeConvexHull(in Span<u8> binary)const{
+    public Expected<HullShape> deserializeConvexHull(const Span<u8> binary)const{
         usize cursor = 0u;
         Expected<HullShape> hullRes = this.readConvexHullPayload(binary, cursor);
         if(!hullRes.has_value())
@@ -808,7 +808,7 @@ class PhysicsAssetBinaryCodec{
         return hullRes;
     }
 
-    public b8 validCompoundHullData(in Vector<HullShape> hulls)const{
+    public b8 validCompoundHullData(const Vector<HullShape> hulls)const{
         if(hulls.empty() || hulls.size() > cast<usize>(u32.max))
             return false;
         for(usize i = 0u; i < hulls.size(); ++i){
@@ -818,14 +818,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateCompoundHull(in Vector<HullShape> hulls, in Name virtualPath)const{
+    public b8 validateCompoundHull(const Vector<HullShape> hulls, const Name virtualPath)const{
         if(this.validCompoundHullData(hulls))
             return true;
         error("CompoundHullAsset::validatePayload failed: invalid compound hull for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 serializeCompoundHullUnchecked(in Vector<HullShape> hulls, mut Vector<u8> outBinary)const{
+    public b8 serializeCompoundHullUnchecked(const Vector<HullShape> hulls, mut Vector<u8> outBinary)const{
         static_assert(size_of<CompoundHullHeaderBinary>() == 16u);
         if(hulls.empty() || hulls.size() > cast<usize>(u32.max))
             return false;
@@ -849,20 +849,20 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeCompoundHull(in Vector<HullShape> hulls, mut Vector<u8> outBinary)const{
+    public b8 serializeCompoundHull(const Vector<HullShape> hulls, mut Vector<u8> outBinary)const{
         if(!this.validCompoundHullData(hulls))
             return false;
         return this.serializeCompoundHullUnchecked(hulls, outBinary);
     }
 
-    public Expected<Vector<HullShape>> deserializeCompoundHull(in Span<u8> binary)const{
+    public Expected<Vector<HullShape>> deserializeCompoundHull(const Span<u8> binary)const{
         usize cursor = 0u;
         const Expected<CompoundHullHeaderBinary> hdrRes = ReadPOD<CompoundHullHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("CompoundHullAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in CompoundHullHeaderBinary hdr = hdrRes.value();
+        const CompoundHullHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_CompoundHullMagic || hdr.version != s_CompoundHullVersion || hdr.hullCount == 0u || hdr.reserved0 != 0u){
             error("CompoundHullAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -884,7 +884,7 @@ class PhysicsAssetBinaryCodec{
         return hulls;
     }
 
-    public b8 validMeshShapeNonMaterialData(in MeshShape mesh)const{
+    public b8 validMeshShapeNonMaterialData(const MeshShape mesh)const{
         if(
             mesh.triangles.empty()
             || mesh.nodes.empty()
@@ -903,7 +903,7 @@ class PhysicsAssetBinaryCodec{
             return false;
 
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-            in MeshTriangle tri = mesh.triangles[ti];
+            const MeshTriangle tri = mesh.triangles[ti];
             if(
                 !IsValidPositionVec3(VectorSingle(tri.v0, 0.0f))
                 || !IsValidPositionVec3(VectorSingle(tri.v1, 0.0f))
@@ -928,7 +928,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validMeshShapeData(in MeshShape mesh)const{
+    public b8 validMeshShapeData(const MeshShape mesh)const{
         if(!this.validMeshShapeNonMaterialData(mesh))
             return false;
         for(usize mi = 0u; mi < mesh.materials.size(); ++mi){
@@ -938,14 +938,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateCollisionMesh(in MeshShape mesh, in Name virtualPath)const{
+    public b8 validateCollisionMesh(const MeshShape mesh, const Name virtualPath)const{
         if(this.validMeshShapeData(mesh))
             return true;
         error("CollisionMeshAsset::validatePayload failed: invalid collision mesh for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public usize collisionMeshSerializedBytes(in MeshShape mesh)const{
+    public usize collisionMeshSerializedBytes(const MeshShape mesh)const{
         return size_of<CollisionMeshHeaderBinary>()
             + mesh.triangles.size() * size_of<CollisionMeshTriangleBinary>()
             + mesh.nodes.size() * size_of<CollisionMeshBvhNodeBinary>()
@@ -954,7 +954,7 @@ class PhysicsAssetBinaryCodec{
             + mesh.triangleUserData.size() * size_of<u32>();
     }
 
-    public b8 appendCollisionMeshBinary(in MeshShape mesh, mut Vector<u8> outBinary)const{
+    public b8 appendCollisionMeshBinary(const MeshShape mesh, mut Vector<u8> outBinary)const{
         if(
             mesh.triangles.size() > cast<usize>(u32.max)
             || mesh.nodes.size() > cast<usize>(u32.max)
@@ -995,7 +995,7 @@ class PhysicsAssetBinaryCodec{
             && AppendBinaryVectorPayload(outBinary, mesh.triangleUserData).has_value();
     }
 
-    public b8 serializeCollisionMeshUnchecked(in MeshShape mesh, mut Vector<u8> outBinary)const{
+    public b8 serializeCollisionMeshUnchecked(const MeshShape mesh, mut Vector<u8> outBinary)const{
         if(
             mesh.triangles.size() > cast<usize>(u32.max)
             || mesh.nodes.size() > cast<usize>(u32.max)
@@ -1014,19 +1014,19 @@ class PhysicsAssetBinaryCodec{
         return this.appendCollisionMeshBinary(mesh, outBinary);
     }
 
-    public b8 serializeCollisionMesh(in MeshShape mesh, mut Vector<u8> outBinary)const{
+    public b8 serializeCollisionMesh(const MeshShape mesh, mut Vector<u8> outBinary)const{
         if(!this.validMeshShapeData(mesh))
             return false;
         return this.serializeCollisionMeshUnchecked(mesh, outBinary);
     }
 
-    public Expected<MeshShape> readCollisionMeshPayload(in Span<u8> binary, mut usize cursor)const{
+    public Expected<MeshShape> readCollisionMeshPayload(const Span<u8> binary, mut usize cursor)const{
         const Expected<CollisionMeshHeaderBinary> hdrRes = ReadPOD<CollisionMeshHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("CollisionMeshAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in CollisionMeshHeaderBinary hdr = hdrRes.value();
+        const CollisionMeshHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_CollisionMeshMagic || hdr.version != s_CollisionMeshVersion || hdr.reserved0 != 0u){
             error("CollisionMeshAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -1071,7 +1071,7 @@ class PhysicsAssetBinaryCodec{
         return mesh;
     }
 
-    public Expected<MeshShape> deserializeCollisionMesh(in Span<u8> binary)const{
+    public Expected<MeshShape> deserializeCollisionMesh(const Span<u8> binary)const{
         usize cursor = 0u;
         Expected<MeshShape> meshRes = this.readCollisionMeshPayload(binary, cursor);
         if(!meshRes.has_value())
@@ -1083,7 +1083,7 @@ class PhysicsAssetBinaryCodec{
         return meshRes;
     }
 
-    private b8 validHeightfieldCellMaterialIndices(in HeightfieldShape hf)const{
+    private b8 validHeightfieldCellMaterialIndices(const HeightfieldShape hf)const{
         if(!hf.cellMaterialIndices.empty()){
             if(hf.materials.empty())
                 return false;
@@ -1099,7 +1099,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    private b8 validHeightfieldCellHoles(in HeightfieldShape hf)const{
+    private b8 validHeightfieldCellHoles(const HeightfieldShape hf)const{
         if(hf.cellHoles.empty())
             return true;
         const usize cellCount = cast<usize>(hf.rows - 1u) * cast<usize>(hf.cols - 1u);
@@ -1107,7 +1107,7 @@ class PhysicsAssetBinaryCodec{
         return hf.cellHoles.size() == expectedBytes;
     }
 
-    private b8 validHeightfieldAccelerationData(in HeightfieldShape hf)const{
+    private b8 validHeightfieldAccelerationData(const HeightfieldShape hf)const{
         if(hf.hierarchy.empty() || hf.hierarchy.size() > 32u)
             return false;
         u32 expCols = ((hf.cols - 1u) + 1u) >> 1u;
@@ -1117,7 +1117,7 @@ class PhysicsAssetBinaryCodec{
         while(expectingMore){
             if(levelIdx >= hf.hierarchy.size())
                 return false;
-            in HeightfieldMipLevel lvl = hf.hierarchy[levelIdx];
+            const HeightfieldMipLevel lvl = hf.hierarchy[levelIdx];
             if(lvl.cols != expCols || lvl.rows != expRows)
                 return false;
             if(lvl.minMaxY.size() != cast<usize>(expCols) * cast<usize>(expRows))
@@ -1151,7 +1151,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validHeightfieldShapeData(in HeightfieldShape hf)const{
+    public b8 validHeightfieldShapeData(const HeightfieldShape hf)const{
         if(!hf.isValid())
             return false;
         if(!IsValidPositionVec3(hf.origin()))
@@ -1167,14 +1167,14 @@ class PhysicsAssetBinaryCodec{
         return this.validHeightfieldCellMaterialIndices(hf) && this.validHeightfieldCellHoles(hf) && this.validHeightfieldAccelerationData(hf);
     }
 
-    public b8 validateHeightfield(in HeightfieldShape hf, in Name virtualPath)const{
+    public b8 validateHeightfield(const HeightfieldShape hf, const Name virtualPath)const{
         if(this.validHeightfieldShapeData(hf))
             return true;
         error("HeightfieldAsset::validatePayload failed: invalid heightfield for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public Expected<usize> heightfieldSerializedBytes(in HeightfieldShape hf)const{
+    public Expected<usize> heightfieldSerializedBytes(const HeightfieldShape hf)const{
         if(
             hf.cols < 2u
             || hf.rows < 2u
@@ -1189,7 +1189,7 @@ class PhysicsAssetBinaryCodec{
 
         usize mipBytes = 0u;
         for(usize li = 0u; li < hf.hierarchy.size(); ++li){
-            in HeightfieldMipLevel lvl = hf.hierarchy[li];
+            const HeightfieldMipLevel lvl = hf.hierarchy[li];
             if(lvl.minMaxY.size() > cast<usize>(u32.max))
                 return MakeUnexpected(Failure());
             mipBytes += size_of<HeightfieldMipLevelBinary>() + lvl.minMaxY.size() * size_of<f32x2u>();
@@ -1204,7 +1204,7 @@ class PhysicsAssetBinaryCodec{
             + hf.triangleEdgeFlags.size();
     }
 
-    public b8 appendHeightfieldBinary(in HeightfieldShape hf, mut Vector<u8> outBinary)const{
+    public b8 appendHeightfieldBinary(const HeightfieldShape hf, mut Vector<u8> outBinary)const{
         static_assert(
             size_of<HeightfieldHeaderBinary>() == 80u
             && offset_of<HeightfieldHeaderBinary>(reserved4) == 76u
@@ -1239,7 +1239,7 @@ class PhysicsAssetBinaryCodec{
         if(!AppendBinaryVectorPayload(outBinary, hf.cellHoles).has_value())
             return false;
         for(usize li = 0u; li < hf.hierarchy.size(); ++li){
-            in HeightfieldMipLevel lvl = hf.hierarchy[li];
+            const HeightfieldMipLevel lvl = hf.hierarchy[li];
             HeightfieldMipLevelBinary lvlHdr;
             lvlHdr.cols = lvl.cols;
             lvlHdr.rows = lvl.rows;
@@ -1250,7 +1250,7 @@ class PhysicsAssetBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, hf.triangleEdgeFlags).has_value();
     }
 
-    public b8 serializeHeightfieldUnchecked(in HeightfieldShape hf, mut Vector<u8> outBinary)const{
+    public b8 serializeHeightfieldUnchecked(const HeightfieldShape hf, mut Vector<u8> outBinary)const{
         const Expected<usize> bytesRes = this.heightfieldSerializedBytes(hf);
         if(!bytesRes.has_value() || !CanStoreValueCount(outBinary, bytesRes.value()))
             return false;
@@ -1260,19 +1260,19 @@ class PhysicsAssetBinaryCodec{
         return this.appendHeightfieldBinary(hf, outBinary);
     }
 
-    public b8 serializeHeightfield(in HeightfieldShape hf, mut Vector<u8> outBinary)const{
+    public b8 serializeHeightfield(const HeightfieldShape hf, mut Vector<u8> outBinary)const{
         if(!this.validHeightfieldShapeData(hf))
             return false;
         return this.serializeHeightfieldUnchecked(hf, outBinary);
     }
 
-    public Expected<HeightfieldShape> readHeightfieldPayload(in Span<u8> binary, mut usize cursor)const{
+    public Expected<HeightfieldShape> readHeightfieldPayload(const Span<u8> binary, mut usize cursor)const{
         const Expected<HeightfieldHeaderBinary> hdrRes = ReadPOD<HeightfieldHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("HeightfieldAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in HeightfieldHeaderBinary hdr = hdrRes.value();
+        const HeightfieldHeaderBinary hdr = hdrRes.value();
         if(
             hdr.magic != s_HeightfieldMagic
             || hdr.version != s_HeightfieldVersion
@@ -1340,7 +1340,7 @@ class PhysicsAssetBinaryCodec{
             const Expected<HeightfieldMipLevelBinary> lvlHdrRes = ReadPOD<HeightfieldMipLevelBinary>(binary, cursor);
             if(!lvlHdrRes.has_value())
                 return MakeUnexpected(Failure());
-            in HeightfieldMipLevelBinary lvlHdr = lvlHdrRes.value();
+            const HeightfieldMipLevelBinary lvlHdr = lvlHdrRes.value();
             if(lvlHdr.cols == 0u || lvlHdr.rows == 0u || lvlHdr.cols != expCols || lvlHdr.rows != expRows){
                 error("HeightfieldAsset::loadBinary failed: invalid heightfield mip dimensions");
                 return MakeUnexpected(Failure());
@@ -1390,7 +1390,7 @@ class PhysicsAssetBinaryCodec{
         return hf;
     }
 
-    public Expected<HeightfieldShape> deserializeHeightfield(in Span<u8> binary)const{
+    public Expected<HeightfieldShape> deserializeHeightfield(const Span<u8> binary)const{
         usize cursor = 0u;
         Expected<HeightfieldShape> hfRes = this.readHeightfieldPayload(binary, cursor);
         if(!hfRes.has_value())
@@ -1402,7 +1402,7 @@ class PhysicsAssetBinaryCodec{
         return hfRes;
     }
 
-    public b8 validSdfShapeData(in SdfShape sdf)const{
+    public b8 validSdfShapeData(const SdfShape sdf)const{
         if(!sdf.isValid())
             return false;
         const u64 total = cast<u64>(sdf.dimX) * cast<u64>(sdf.dimY) * cast<u64>(sdf.dimZ);
@@ -1446,18 +1446,18 @@ class PhysicsAssetBinaryCodec{
         return AllFiniteF32Span(Span<f32>(sdf.distances.data(), sdf.distances.size()));
     }
 
-    public b8 validateSdf(in SdfShape sdf, in Name virtualPath)const{
+    public b8 validateSdf(const SdfShape sdf, const Name virtualPath)const{
         if(this.validSdfShapeData(sdf))
             return true;
         error("SdfAsset::validatePayload failed: invalid SDF for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public usize sdfSerializedBytes(in SdfShape sdf)const{
+    public usize sdfSerializedBytes(const SdfShape sdf)const{
         return size_of<SdfHeaderBinary>() + sdf.distances.size() * size_of<f32>();
     }
 
-    public b8 appendSdfBinary(in SdfShape sdf, mut Vector<u8> outBinary)const{
+    public b8 appendSdfBinary(const SdfShape sdf, mut Vector<u8> outBinary)const{
         static_assert(size_of<SdfHeaderBinary>() == 96u);
         if(sdf.distances.size() > cast<usize>(u32.max))
             return false;
@@ -1477,7 +1477,7 @@ class PhysicsAssetBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, sdf.distances).has_value();
     }
 
-    public b8 serializeSdfUnchecked(in SdfShape sdf, mut Vector<u8> outBinary)const{
+    public b8 serializeSdfUnchecked(const SdfShape sdf, mut Vector<u8> outBinary)const{
         const usize totalBytes = this.sdfSerializedBytes(sdf);
         if(!CanStoreValueCount(outBinary, totalBytes))
             return false;
@@ -1486,13 +1486,13 @@ class PhysicsAssetBinaryCodec{
         return this.appendSdfBinary(sdf, outBinary);
     }
 
-    public Expected<SdfShape> readSdfPayload(in Span<u8> binary, mut usize cursor)const{
+    public Expected<SdfShape> readSdfPayload(const Span<u8> binary, mut usize cursor)const{
         const Expected<SdfHeaderBinary> hdrRes = ReadPOD<SdfHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("SdfAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in SdfHeaderBinary hdr = hdrRes.value();
+        const SdfHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_SdfAssetMagic || hdr.version != s_SdfAssetVersion || (hdr.flags & ~s_SdfFlagIsClosed) != 0u){
             error("SdfAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -1526,7 +1526,7 @@ class PhysicsAssetBinaryCodec{
         return sdf;
     }
 
-    public Expected<SdfShape> deserializeSdf(in Span<u8> binary)const{
+    public Expected<SdfShape> deserializeSdf(const Span<u8> binary)const{
         usize cursor = 0u;
         Expected<SdfShape> sdfRes = this.readSdfPayload(binary, cursor);
         if(!sdfRes.has_value())
@@ -1538,7 +1538,7 @@ class PhysicsAssetBinaryCodec{
         return sdfRes;
     }
 
-    public b8 validChainShapeNonMaterialData(in ChainShape chain)const{
+    public b8 validChainShapeNonMaterialData(const ChainShape chain)const{
         if(!chain.isValid() || !IsFinite(VectorSingle(chain.radius)))
             return false;
         for(usize i = 0u; i < chain.vertices.size(); ++i){
@@ -1580,7 +1580,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validChainShapeData(in ChainShape chain)const{
+    public b8 validChainShapeData(const ChainShape chain)const{
         if(!this.validChainShapeNonMaterialData(chain))
             return false;
         if(!chain.material.isValid())
@@ -1592,14 +1592,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateChainShape(in ChainShape chain, in Name virtualPath)const{
+    public b8 validateChainShape(const ChainShape chain, const Name virtualPath)const{
         if(this.validChainShapeData(chain))
             return true;
         error("ChainShapeAsset::validatePayload failed: invalid chain shape for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public usize chainShapeSerializedBytes(in ChainShape chain)const{
+    public usize chainShapeSerializedBytes(const ChainShape chain)const{
         return size_of<ChainShapeHeaderBinary>()
             + chain.vertices.size() * size_of<f32x4>()
             + chain.nodes.size() * size_of<CollisionMeshBvhNodeBinary>()
@@ -1608,7 +1608,7 @@ class PhysicsAssetBinaryCodec{
             + chain.segmentMaterialIndices.size() * size_of<u16>();
     }
 
-    public b8 appendChainShapeBinary(in ChainShape chain, mut Vector<u8> outBinary)const{
+    public b8 appendChainShapeBinary(const ChainShape chain, mut Vector<u8> outBinary)const{
         static_assert(size_of<ChainShapeHeaderBinary>() == 192u);
         if(
             chain.vertices.size() > cast<usize>(u32.max)
@@ -1651,7 +1651,7 @@ class PhysicsAssetBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, chain.segmentMaterialIndices).has_value();
     }
 
-    public b8 serializeChainShapeUnchecked(in ChainShape chain, mut Vector<u8> outBinary)const{
+    public b8 serializeChainShapeUnchecked(const ChainShape chain, mut Vector<u8> outBinary)const{
         const usize totalBytes = this.chainShapeSerializedBytes(chain);
         if(!CanStoreValueCount(outBinary, totalBytes))
             return false;
@@ -1660,13 +1660,13 @@ class PhysicsAssetBinaryCodec{
         return this.appendChainShapeBinary(chain, outBinary);
     }
 
-    public Expected<ChainShape> readChainShapePayload(in Span<u8> binary, mut usize cursor)const{
+    public Expected<ChainShape> readChainShapePayload(const Span<u8> binary, mut usize cursor)const{
         const Expected<ChainShapeHeaderBinary> hdrRes = ReadPOD<ChainShapeHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("ChainShapeAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in ChainShapeHeaderBinary hdr = hdrRes.value();
+        const ChainShapeHeaderBinary hdr = hdrRes.value();
         if(
             hdr.magic != s_ChainShapeMagic
             || hdr.version != s_ChainShapeVersion
@@ -1726,7 +1726,7 @@ class PhysicsAssetBinaryCodec{
         return chain;
     }
 
-    public Expected<ChainShape> deserializeChainShape(in Span<u8> binary)const{
+    public Expected<ChainShape> deserializeChainShape(const Span<u8> binary)const{
         usize cursor = 0u;
         Expected<ChainShape> chainRes = this.readChainShapePayload(binary, cursor);
         if(!chainRes.has_value())
@@ -1738,7 +1738,7 @@ class PhysicsAssetBinaryCodec{
         return chainRes;
     }
 
-    private b8 validCompoundPrimitiveParams(in ShapeType leafType, in VectorSingle g0, in VectorSingle g1)const{
+    private b8 validCompoundPrimitiveParams(const ShapeType leafType, const VectorSingle g0, const VectorSingle g1)const{
         if(!IsFinite(g0) || !IsFinite(g1))
             return false;
         if(leafType == ShapeType::Sphere)
@@ -1764,7 +1764,7 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validCompoundShapeData(in CompoundShapeAssetData data)const{
+    public b8 validCompoundShapeData(const CompoundShapeAssetData data)const{
         if(
             data.children.empty()
             || data.children.size() > cast<usize>(u32.max)
@@ -1798,7 +1798,7 @@ class PhysicsAssetBinaryCodec{
         }
 
         for(usize ci = 0u; ci < data.children.size(); ++ci){
-            in CompoundAssetChild ch = data.children[ci];
+            const CompoundAssetChild ch = data.children[ci];
             if(
                 !IsValidPositionVec3(VectorSingle(ch.localTransform.position))
                 || !ValidPhysicsQuaternion(VectorSingle(ch.localTransform.rotation))
@@ -1854,14 +1854,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validateCompoundShape(in CompoundShapeAssetData data, in Name virtualPath)const{
+    public b8 validateCompoundShape(const CompoundShapeAssetData data, const Name virtualPath)const{
         if(this.validCompoundShapeData(data))
             return true;
         error("CompoundShapeAsset::validatePayload failed: invalid compound shape for '{}'", virtualPath.resolvedText());
         return false;
     }
 
-    public b8 serializeCompoundShapeUnchecked(in CompoundShapeAssetData data, mut Vector<u8> outBinary)const{
+    public b8 serializeCompoundShapeUnchecked(const CompoundShapeAssetData data, mut Vector<u8> outBinary)const{
         static_assert(size_of<CompoundShapeHeaderBinary>() == 32u && size_of<CompoundAssetChildBinary>() == 176u);
         if(
             data.children.empty()
@@ -1911,7 +1911,7 @@ class PhysicsAssetBinaryCodec{
         AppendPOD(outBinary, hdr);
 
         for(usize ci = 0u; ci < data.children.size(); ++ci){
-            in CompoundAssetChild ch = data.children[ci];
+            const CompoundAssetChild ch = data.children[ci];
             CompoundAssetChildBinary cbin;
             cbin.localPosition = ch.localTransform.position;
             cbin.localRotation = ch.localTransform.rotation;
@@ -1951,14 +1951,14 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public Expected<CompoundShapeAssetData> deserializeCompoundShape(in Span<u8> binary)const{
+    public Expected<CompoundShapeAssetData> deserializeCompoundShape(const Span<u8> binary)const{
         usize cursor = 0u;
         const Expected<CompoundShapeHeaderBinary> hdrRes = ReadPOD<CompoundShapeHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
             error("CompoundShapeAsset::loadBinary failed: truncated header");
             return MakeUnexpected(Failure());
         }
-        in CompoundShapeHeaderBinary hdr = hdrRes.value();
+        const CompoundShapeHeaderBinary hdr = hdrRes.value();
         if(hdr.magic != s_CompoundShapeMagic || hdr.version != s_CompoundShapeVersion || hdr.childCount == 0u){
             error("CompoundShapeAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
@@ -1975,7 +1975,7 @@ class PhysicsAssetBinaryCodec{
             const Expected<CompoundAssetChildBinary> childRes = ReadPOD<CompoundAssetChildBinary>(binary, cursor);
             if(!childRes.has_value())
                 return MakeUnexpected(Failure());
-            in CompoundAssetChildBinary cbin = childRes.value();
+            const CompoundAssetChildBinary cbin = childRes.value();
             if(cbin.reserved0 != 0u || cbin.reserved1 != 0u || (cbin.flags & ~s_CompoundChildFlagOverrideMaterial) != 0u)
                 return MakeUnexpected(Failure());
             if(cast<u32>(cbin.type) >= cast<u32>(ShapeType::kCount) || cast<u32>(cbin.scaledChildType) >= cast<u32>(ShapeType::kCount))

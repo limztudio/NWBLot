@@ -10,11 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldConfirmCausticAccumulatorBootstrapClear(in b8 graphOwnsAccumulatorBootstrapClear, in b8 causticProducerDispatched){
+b8 ShouldConfirmCausticAccumulatorBootstrapClear(const b8 graphOwnsAccumulatorBootstrapClear, const b8 causticProducerDispatched){
     return graphOwnsAccumulatorBootstrapClear && causticProducerDispatched;
 }
 
-Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in HardwareCausticsStageInputs inputs){
+Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(const HardwareCausticsStageInputs inputs){
     HardwareCausticsStageResult result;
     if(!inputs.declaresHardwareCaustics)
         return result;
@@ -71,7 +71,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
     ;
     if(inputs.materialContextSlots.valid())
         hardwarePhotonResourceUses.push_back(ReadUse(inputs.materialContextSlots, ResourceStates::ConstantBuffer));
-    for(in GpuGraphResourceId resource : inputs.hardwareTraceGeometryResources){
+    for(const GpuGraphResourceId resource : inputs.hardwareTraceGeometryResources){
         if(!resource.valid()){
             warning("RendererSystem: invalid prepared hardware-caustics geometry resource");
             return MakeUnexpected(Failure());
@@ -176,10 +176,10 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask(
-    in GpuTaskDesc desc,
-    in MeshViewBufferSnapshot meshView,
-    in borrow b8 shadowVisibilityPrepared,
-    in b8 hardwareCaustics,
+    const GpuTaskDesc desc,
+    const MeshViewBufferSnapshot meshView,
+    const borrow b8 shadowVisibilityPrepared,
+    const b8 hardwareCaustics,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -187,12 +187,12 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
 ){
     mut RendererRayTracingSystem rtRef = this;
     mut DeferredFrameTargets targetsRef = targets;
-    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    const borrow b8 shadowPreparedRef = shadowVisibilityPrepared;
     mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
     GpuGraphComputePass decayPass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     decayPass.setTimingTicket(timingTicket);
     decayPass.setRecordGuard(
-        lambda[in rtRef, in meshView, in shadowPreparedRef, in hardwareCaustics](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        lambda[const rtRef, const meshView, const shadowPreparedRef, const hardwareCaustics](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
             if(!shadowPreparedRef)
                 return GpuGraphPassGuardResult::Skip;
             b8 hasWork = false;
@@ -209,7 +209,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
             DiscardGpuTimingMeasure(timingRef);
         });
     return decayPass.submitBatch(
-        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             DiscardGpuTimingMeasure(timingRef);
             mut GraphicsRuntime gfx = rtRef.graphics();
             timingRef.emplace(gfx.gpuTiming(), s_TimingScopeCausticPhotons, gfx.getDevice(), cmdCtx.commandList());
@@ -224,14 +224,14 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
 }
 
 Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
-    in b8 hardware,
-    in GpuTaskDesc desc,
-    in GpuTaskId photonDependency,
-    in Span<GpuTaskResourceSetUse> resourceSetUses,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in MeshViewBufferSnapshot meshView,
-    in borrow b8 shadowVisibilityPrepared,
-    in b8 graphOwnsAccumulatorBootstrapClear,
+    const b8 hardware,
+    const GpuTaskDesc desc,
+    const GpuTaskId photonDependency,
+    const Span<GpuTaskResourceSetUse> resourceSetUses,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const MeshViewBufferSnapshot meshView,
+    const borrow b8 shadowVisibilityPrepared,
+    const b8 graphOwnsAccumulatorBootstrapClear,
     mut RendererRayTracingSystem rtSystem,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
@@ -279,14 +279,14 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     const Span<GpuTaskResourceUse> baseUses = desc.resourceUsesSpan();
     Vector<GpuTaskResourceUse> fastUses;
     fastUses.reserve(baseUses.size() + 2u);
-    for(in GpuTaskResourceUse use : baseUses)
+    for(const GpuTaskResourceUse use : baseUses)
         fastUses.push_back(use);
     fastUses.push_back(WriteUse(deferredArgsRes, ResourceStates::UnorderedAccess));
     fastUses.push_back(WriteUse(deferredQueueRes, ResourceStates::UnorderedAccess));
 
     mut RendererRayTracingSystem rtRef = rtSystem;
     mut DeferredFrameTargets targetsRef = targets;
-    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    const borrow b8 shadowPreparedRef = shadowVisibilityPrepared;
     mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
     mut b8 dispatchedRef = causticProducerDispatched;
 
@@ -307,7 +307,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
             DiscardGpuTimingMeasure(timingRef);
         });
     const auto fastTaskResult = fastPass.submitBatch(
-        lambda[in hardware, mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[const hardware, mut rtRef, mut targetsRef, const deferredLightingResources, const meshView, const shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             dispatchedRef = false;
             if(!deferredLightingResources.valid())
                 return false;
@@ -332,7 +332,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
 
     Vector<GpuTaskResourceUse> deferredUses;
     deferredUses.reserve(baseUses.size() + 2u);
-    for(in GpuTaskResourceUse use : baseUses)
+    for(const GpuTaskResourceUse use : baseUses)
         deferredUses.push_back(use);
     deferredUses.push_back(ReadUse(deferredArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
     deferredUses.push_back(ReadUse(deferredQueueRes, ResourceStates::ShaderResource));
@@ -342,7 +342,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     GpuGraphComputePass deferredPass(deferredDesc, graph, rtSystem.graphics(), rtSystem.kernelPipelineCache());
     deferredPass.setTimingTicket(timingTicket);
     deferredPass.setAccepted(
-        lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+        lambda[mut rtRef, const graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](const QueueSubmissionToken token) -> void{
             if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
                 rtRef.confirmCausticAccumulatorBootstrapClear();
             if(dispatchedRef)
@@ -354,7 +354,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
             DiscardGpuTimingMeasure(timingRef);
         });
     return deferredPass.submitBatch(
-        lambda[in hardware, mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[const hardware, mut rtRef, mut targetsRef, const deferredLightingResources, const meshView, const shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             if(!deferredLightingResources.valid())
                 return false;
             if(!dispatchedRef)
@@ -378,13 +378,13 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
-    in GpuTaskDesc desc,
-    in GpuTaskId photonDependency,
-    in Span<GpuTaskResourceSetUse> resourceSetUses,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in MeshViewBufferSnapshot meshView,
-    in borrow b8 shadowVisibilityPrepared,
-    in b8 graphOwnsAccumulatorBootstrapClear,
+    const GpuTaskDesc desc,
+    const GpuTaskId photonDependency,
+    const Span<GpuTaskResourceSetUse> resourceSetUses,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const MeshViewBufferSnapshot meshView,
+    const borrow b8 shadowVisibilityPrepared,
+    const b8 graphOwnsAccumulatorBootstrapClear,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -412,13 +412,13 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
 
     mut RendererRayTracingSystem rtRef = this;
     mut DeferredFrameTargets targetsRef = targets;
-    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    const borrow b8 shadowPreparedRef = shadowVisibilityPrepared;
     mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
     mut b8 dispatchedRef = causticProducerDispatched;
     GpuGraphComputePass swPass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     swPass.setTimingTicket(timingTicket);
     swPass.setAccepted(
-        lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+        lambda[mut rtRef, const graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](const QueueSubmissionToken token) -> void{
             if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
                 rtRef.confirmCausticAccumulatorBootstrapClear();
             if(dispatchedRef)
@@ -430,7 +430,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
             DiscardGpuTimingMeasure(timingRef);
         });
     return swPass.submitBatch(
-        lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut rtRef, mut targetsRef, const deferredLightingResources, const meshView, const shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             dispatchedRef = false;
             if(!deferredLightingResources.valid())
                 return false;
@@ -447,13 +447,13 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
-    in GpuTaskDesc desc,
-    in GpuTaskId photonDependency,
-    in Span<GpuTaskResourceSetUse> resourceSetUses,
-    in DeferredLightingGraphResources deferredLightingResources,
-    in MeshViewBufferSnapshot meshView,
-    in borrow b8 shadowVisibilityPrepared,
-    in b8 graphOwnsAccumulatorBootstrapClear,
+    const GpuTaskDesc desc,
+    const GpuTaskId photonDependency,
+    const Span<GpuTaskResourceSetUse> resourceSetUses,
+    const DeferredLightingGraphResources deferredLightingResources,
+    const MeshViewBufferSnapshot meshView,
+    const borrow b8 shadowVisibilityPrepared,
+    const b8 graphOwnsAccumulatorBootstrapClear,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -481,14 +481,14 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
 
     mut RendererRayTracingSystem rtRef = this;
     mut DeferredFrameTargets targetsRef = targets;
-    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    const borrow b8 shadowPreparedRef = shadowVisibilityPrepared;
     mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
     mut b8 dispatchedRef = causticProducerDispatched;
 
     GpuGraphComputePass hwPass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     hwPass.setTimingTicket(timingTicket);
     hwPass.setAccepted(
-        lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+        lambda[mut rtRef, const graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](const QueueSubmissionToken token) -> void{
             if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
                 rtRef.confirmCausticAccumulatorBootstrapClear();
             if(dispatchedRef)
@@ -500,7 +500,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
             DiscardGpuTimingMeasure(timingRef);
         });
     return hwPass.submitBatch(
-        lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut rtRef, mut targetsRef, const deferredLightingResources, const meshView, const shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             dispatchedRef = false;
             if(!deferredLightingResources.valid())
                 return false;
@@ -517,8 +517,8 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTask(
-    in GpuTaskDesc desc,
-    in borrow b8 causticProducerDispatched,
+    const GpuTaskDesc desc,
+    const borrow b8 causticProducerDispatched,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -526,12 +526,12 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
 ){
     mut RendererRayTracingSystem rtRef = this;
     mut DeferredFrameTargets targetsRef = targets;
-    in b8 producerDispatchedRef = causticProducerDispatched;
+    const borrow b8 producerDispatchedRef = causticProducerDispatched;
     mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
     GpuGraphComputePass geometryPass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     geometryPass.setTimingTicket(timingTicket);
     geometryPass.setRecordGuard(
-        lambda[in producerDispatchedRef, mut timingRef](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        lambda[const producerDispatchedRef, mut timingRef](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
             DiscardGpuTimingMeasure(timingRef);
             if(!producerDispatchedRef)
                 return GpuGraphPassGuardResult::Skip;
@@ -542,7 +542,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
             DiscardGpuTimingMeasure(timingRef);
         });
     return geometryPass.submitBatch(
-        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             mut GraphicsRuntime gfx = rtRef.graphics();
             timingRef.emplace(gfx.gpuTiming(), s_TimingScopeCausticResolve, gfx.getDevice(), cmdCtx.commandList());
             if(!rtRef.dispatchCausticGeometryDownsample(cmdCtx, targetsRef)){
@@ -554,18 +554,18 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
-    in GpuTaskDesc desc,
-    in borrow b8 causticProducerDispatched,
+    const GpuTaskDesc desc,
+    const borrow b8 causticProducerDispatched,
     mut GpuTaskGraph graph,
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> causticResolveTiming
 ){
-    in b8 producerDispatchedRef = causticProducerDispatched;
+    const borrow b8 producerDispatchedRef = causticProducerDispatched;
     mut GpuTimingSubmissionTicket ticketRef = timingTicket;
     mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
     GpuTaskLifecycleHooks hooks;
     hooks
-        .setRecord(lambda[in producerDispatchedRef, mut ticketRef, mut timingRef](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+        .setRecord(lambda[const producerDispatchedRef, mut ticketRef, mut timingRef](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
             if(!producerDispatchedRef){
                 DiscardGpuTimingMeasure(timingRef);
                 return true;

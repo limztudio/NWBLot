@@ -26,14 +26,14 @@
 
 
 NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
-    in NwbCsgRayBoundary boundary
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const NwbCsgRayBoundary boundary
 ){
     NwbRayTraceGeometryHit geometry;
     geometry.queryBudgetUnits = 1u;
@@ -138,19 +138,19 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
 
 #if NWB_CSG_RAY_HARDWARE
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings(
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #else
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSize>(
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    in b8 requestCertificate,
+    const b8 requestCertificate,
 #endif
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings
 ){
@@ -214,19 +214,19 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSiz
 
 #if NWB_CSG_RAY_HARDWARE
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #else
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    , in b8 requestCertificate
+    , const b8 requestCertificate
 #endif
 ){
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
@@ -252,17 +252,17 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
 
 #if NWB_CSG_RAY_HARDWARE
 void NwbRayTraceCsgClosestGeometryHitWithFastHint(
-    in GpuAccelStruct tlas,
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in NwbCsgRayContextHeader csgHeader,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in b8 fastValid,
-    in b8 fastHit,
-    in u32 fastInstance,
-    in f32 fastDistance,
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const NwbCsgRayContextHeader csgHeader,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const b8 fastValid,
+    const b8 fastHit,
+    const u32 fastInstance,
+    const f32 fastDistance,
     mut NwbRayTraceGeometryHit closest,
     mut b8 inOutKeptFastClosest
 ){
@@ -337,15 +337,15 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
 }
 
 void NwbRayTraceCsgClosestGeometryHit(
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #else
 void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
     mut NwbRayTraceGeometryHit closest
 ){
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);

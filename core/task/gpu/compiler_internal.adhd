@@ -13,20 +13,20 @@ extern class GpuTaskSchedulingReachability;
 extern class GpuTaskQueueScoringData;
 
 [cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskGraphCompilerDetail::FindTimingFeedbackQueue>")]
-extern Optional<in GpuPhysicalQueueInfo> BorrowTimingFeedbackQueue(
-    in GpuTaskGraphDeclarationReadView graph,
-    in GpuTaskGraphAnalysis analysis,
-    in Span<GpuTaskQueueAssignment> assignments,
-    in Span<u32> assignmentIndices,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskSchedulingReachability reachability,
-    in GpuTaskQueueScoringData scoring,
-    in GpuTaskGraphTaskView task,
-    in GpuPhysicalQueueInfo incumbent,
-    in GpuTaskTimingAssignmentKey key,
-    in GpuTaskTimingHistorySnapshot snapshot,
-    in GpuTaskTimingFeedbackPolicy policy,
-    in u64 frameIndex
+extern Optional<const GpuPhysicalQueueInfo> BorrowTimingFeedbackQueue(
+    const GpuTaskGraphDeclarationReadView graph,
+    const GpuTaskGraphAnalysis analysis,
+    const Span<GpuTaskQueueAssignment> assignments,
+    const Span<u32> assignmentIndices,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskSchedulingReachability reachability,
+    const GpuTaskQueueScoringData scoring,
+    const GpuTaskGraphTaskView task,
+    const GpuPhysicalQueueInfo incumbent,
+    const GpuTaskTimingAssignmentKey key,
+    const GpuTaskTimingHistorySnapshot snapshot,
+    const GpuTaskTimingFeedbackPolicy policy,
+    const u64 frameIndex
 );
 
 
@@ -43,7 +43,7 @@ extern class TrackedCompiledResourceState{
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::TrackedResourceStateHistory")]
 extern class TrackedResourceStateHistory{
-    b8 append(in TrackedCompiledResourceState state);
+    b8 append(const TrackedCompiledResourceState state);
     usize first(...)const;
     usize last(...)const;
     usize next(...)const;
@@ -54,28 +54,28 @@ extern class TrackedResourceStateHistory{
 extern class TrackedResourceStateFragment{
     GpuTaskResourceRange range;
     usize stateIndex;
-    Optional<in TrackedCompiledResourceState> borrowState()const;
-    void setState(in borrow TrackedCompiledResourceState value);
+    Optional<const TrackedCompiledResourceState> borrowState()const;
+    void setState(const borrow TrackedCompiledResourceState value);
 };
 
 [cpp_name("::Vector<::NWB::Core::GpuTaskGraphCompilerDetail::TrackedResourceStateFragment, ::NWB::Core::Alloc::ScratchArena>")]
 extern class TrackedStateFragments{
     usize size()const;
-    in TrackedResourceStateFragment operator[](in usize index)const;
+    const TrackedResourceStateFragment operator[](const usize index)const;
 };
 
 [cpp_name("::Vector<::NWB::Core::GpuTaskGraphCompilerDetail::TrackedCompiledResourceState, ::NWB::Core::Alloc::ScratchArena>")]
 extern class TrackedStates{
     usize size()const;
-    mut TrackedCompiledResourceState operator[](in usize index);
-    in TrackedCompiledResourceState operator[](in usize index)const;
+    mut TrackedCompiledResourceState operator[](const usize index);
+    const TrackedCompiledResourceState operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectLatestResourceStateFragments")]
-extern b8 CollectLatestResourceStateFragments(in Span<TrackedCompiledResourceState> states, in TrackedResourceStateHistory history, in GpuTaskGraphResourceView resource, in Span<GpuTaskResourceRange> ranges, mut auto scratch, mut TrackedStateFragments fragments);
+extern b8 CollectLatestResourceStateFragments(const Span<TrackedCompiledResourceState> states, const TrackedResourceStateHistory history, const GpuTaskGraphResourceView resource, const Span<GpuTaskResourceRange> ranges, mut auto scratch, mut TrackedStateFragments fragments);
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectTerminalResourceStateFragments")]
-extern b8 CollectTerminalResourceStateFragments(in Span<TrackedCompiledResourceState> states, in TrackedResourceStateHistory history, in GpuTaskGraphResourceView resource, mut auto scratch, mut TrackedStateFragments fragments);
+extern b8 CollectTerminalResourceStateFragments(const Span<TrackedCompiledResourceState> states, const TrackedResourceStateHistory history, const GpuTaskGraphResourceView resource, mut auto scratch, mut TrackedStateFragments fragments);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::GpuTaskQueuePlacementGroup")]
@@ -87,21 +87,21 @@ extern class GpuTaskQueuePlacementGroup{
 
 [cpp_header("<core/task/gpu/compiler_task_use_index.h>"), cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::TaskResourceUseIndex")]
 extern class GpuSubmissionUseIndex{
-    b8 build(in GpuTaskGraphTaskView task);
-    b8 validFor(in GpuTaskGraphTaskView task)const;
-    usize first(in GpuGraphResourceId resource)const;
-    usize next(in usize index)const;
+    b8 build(const GpuTaskGraphTaskView task);
+    b8 validFor(const GpuTaskGraphTaskView task)const;
+    usize first(const GpuGraphResourceId resource)const;
+    usize next(const usize index)const;
 };
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectResourceFirstUseRangesWithinTask")]
-extern b8 CollectResourceFirstUseRangesWithinTask(in GpuTaskGraphDeclarationReadView graph, in GpuTaskGraphTaskView task, in GpuSubmissionUseIndex history, in usize index, in GpuTaskGraphResourceView resource, in GpuTaskResourceRange range, mut auto scratch, mut auto ranges);
+extern b8 CollectResourceFirstUseRangesWithinTask(const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphTaskView task, const GpuSubmissionUseIndex history, const usize index, const GpuTaskGraphResourceView resource, const GpuTaskResourceRange range, mut auto scratch, mut auto ranges);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildResourceVersionDependencyEdges")]
-extern Expected<void, GpuTaskGraphAnalysisDiagnostic> BuildResourceVersionDependencyEdges(in GpuTaskGraphDeclarationReadView graph, mut auto scratch, mut auto edges);
+extern Expected<void, GpuTaskGraphAnalysisDiagnostic> BuildResourceVersionDependencyEdges(const GpuTaskGraphDeclarationReadView graph, mut auto scratch, mut auto edges);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildGpuTaskSchedulingReachability")]
-extern b8 BuildGpuTaskSchedulingReachability(in GpuTaskGraphDeclarationReadView graph, in GpuTaskGraphAnalysis analysis, mut GpuTaskSchedulingReachability out);
+extern b8 BuildGpuTaskSchedulingReachability(const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphAnalysis analysis, mut GpuTaskSchedulingReachability out);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildQueuePlacementGroups")]
@@ -117,15 +117,15 @@ extern GpuQueueAssignmentScore BuildQueuePlacementGroupScore(...);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::QueueCostWeight")]
-extern u64 QueueCostWeight(in GpuTaskCostHint cost);
+extern u64 QueueCostWeight(const GpuTaskCostHint cost);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::IsValidQueueTopology")]
-extern b8 IsValidQueueTopology(in GpuPhysicalQueueTopology topology);
+extern b8 IsValidQueueTopology(const GpuPhysicalQueueTopology topology);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::ResourceUsesConcurrentQueueSharing")]
-extern b8 ResourceUsesConcurrentQueueSharing(in GpuTaskGraphResourceView resource, in GpuPhysicalQueueTopology topology);
+extern b8 ResourceUsesConcurrentQueueSharing(const GpuTaskGraphResourceView resource, const GpuPhysicalQueueTopology topology);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::GpuTaskQueueScoreExclusions")]

@@ -98,10 +98,10 @@ class DeferredFrameTailBuilder : NoCopy{
         mut b8 retiresFrameTiming = inputs.recoveryRetiresFrameTiming;
         GpuTaskLifecycleHooks recoveryHooks;
         recoveryHooks
-            .setRecord(lambda[mut transaction, mut armed, mut retiresFrameTiming](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            .setRecord(lambda[mut transaction, mut armed, mut retiresFrameTiming](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
                 return armed && (!retiresFrameTiming || transaction.recordEnd(commandList));
             })
-            .setAccepted(lambda[mut transaction, mut armed, mut retiresFrameTiming](in QueueSubmissionToken token) -> void{
+            .setAccepted(lambda[mut transaction, mut armed, mut retiresFrameTiming](const QueueSubmissionToken token) -> void{
                 if(armed && retiresFrameTiming && !transaction.confirmEndSubmission(token, false)){
                     warning("RendererSystem: failed to retire frame recovery timing query");
                     transaction.discard();

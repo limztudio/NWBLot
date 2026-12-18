@@ -9,19 +9,19 @@
 
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::SetUnsignedProperty")]
-extern i32 FreeTypeSetUnsignedProperty(in FreeTypeLibrary library, in String module, in String property, in u32 value);
+extern i32 FreeTypeSetUnsignedProperty(const FreeTypeLibrary library, const String module, const String property, const u32 value);
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::Ascender")]
-extern i32 FreeTypeAscender(in FreeTypeFaceView face);
+extern i32 FreeTypeAscender(const FreeTypeFaceView face);
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::Descender")]
-extern i32 FreeTypeDescender(in FreeTypeFaceView face);
+extern i32 FreeTypeDescender(const FreeTypeFaceView face);
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::Height")]
-extern i32 FreeTypeHeight(in FreeTypeFaceView face);
+extern i32 FreeTypeHeight(const FreeTypeFaceView face);
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::GlyphAdvanceX")]
-extern i64 FreeTypeGlyphAdvanceX(in FreeTypeFaceView face);
+extern i64 FreeTypeGlyphAdvanceX(const FreeTypeFaceView face);
 
 [cpp_name("::NWB::FontBuilderUtility::FreeTypeSdk::RenderSdf")]
 extern i32 FreeTypeRenderSdf(mut FreeTypeFaceView face);

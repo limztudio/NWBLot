@@ -66,7 +66,7 @@ interface IUiSmokeScene{
 }
 
 interface IUiSmokeInputScene : IUiSmokeScene{
-    b8 keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods);
+    b8 keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods);
 }
 
 class UiNumberedSmokeSource : IListDataSource, NoCopy{
@@ -75,7 +75,7 @@ class UiNumberedSmokeSource : IListDataSource, NoCopy{
     private CompactString m_buffer;
     private mut CompactString m_label;
 
-    public UiNumberedSmokeSource(in u64 initialRevision){
+    public UiNumberedSmokeSource(const u64 initialRevision){
         this.m_storage = UiNumberedSmokeRows(initialRevision);
         this.m_state = this.m_storage;
         this.m_label = this.m_buffer;
@@ -84,13 +84,13 @@ class UiNumberedSmokeSource : IListDataSource, NoCopy{
     public u64 instanceGeneration()const override{ return this.m_state.instanceGeneration(); }
     public u64 revision()const override{ return this.m_state.revision(); }
     public u64 rowCount()const override{ return this.m_state.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_state.key(index); }
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
-    public StringView text(in u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readRowKey(index), this.m_label); }
-    public b8 enabled(in u64 index)const override{ return this.m_state.enabled(index); }
+    public u64 key(const u64 index)const override{ return this.m_state.key(index); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
+    public StringView text(const u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readRowKey(index), this.m_label); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.enabled(index); }
     public void reverse(){ this.m_state.reverse(); }
-    public void remove(in u64 keyValue){ this.m_state.remove(keyValue); }
+    public void remove(const u64 keyValue){ this.m_state.remove(keyValue); }
     public void beginFrame(){ this.m_state.beginFrame(); }
     public void toggleEmpty(){ this.m_state.toggleEmpty(); }
     public void replace(){ this.m_state.replace(); }
@@ -112,15 +112,15 @@ class UiNestedPopupSmokeSourceView : IListDataSource, NoCopy{
 
     public u64 rowCount()const override{ return this.m_state.viewRowCount(); }
 
-    public u64 key(in u64 index)const override{ return this.m_state.viewKey(index); }
+    public u64 key(const u64 index)const override{ return this.m_state.viewKey(index); }
 
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.viewIndexOf(keyValue); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.viewIndexOf(keyValue); }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.viewFindEnabled(start, reverse); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.viewFindEnabled(start, reverse); }
 
-    public StringView text(in u64 index)const override{ return this.m_state.readViewText(index); }
+    public StringView text(const u64 index)const override{ return this.m_state.readViewText(index); }
 
-    public b8 enabled(in u64 index)const override{ return this.m_state.viewEnabled(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.viewEnabled(index); }
 }
 
 class UiNestedPopupSmokeSource : ISearchableListDataSource, NoCopy{
@@ -135,13 +135,13 @@ class UiNestedPopupSmokeSource : ISearchableListDataSource, NoCopy{
     public u64 instanceGeneration()const override{ return this.m_state.instanceGeneration(); }
     public u64 revision()const override{ return this.m_state.revision(); }
     public u64 rowCount()const override{ return this.m_state.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_state.key(index); }
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
-    public StringView text(in u64 index)const override{ return this.m_state.readText(index); }
-    public b8 enabled(in u64 index)const override{ return this.m_state.enabled(index); }
-    public b8 filter(in StringView query)override{ return this.m_state.filter(query); }
-    public in IListDataSource filtered()const override{ return this.m_view; }
+    public u64 key(const u64 index)const override{ return this.m_state.key(index); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
+    public StringView text(const u64 index)const override{ return this.m_state.readText(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.enabled(index); }
+    public b8 filter(const StringView query)override{ return this.m_state.filter(query); }
+    public const IListDataSource filtered()const override{ return this.m_view; }
     public void beginFrame(){ this.m_state.beginFrame(); }
     public u32 labelReads()const{ return this.m_state.labelReads(); }
 }
@@ -157,11 +157,11 @@ class UiPopupToolsSmokeSource : IListDataSource, NoCopy{
     public u64 instanceGeneration()const override{ return this.m_state.instanceGeneration(); }
     public u64 revision()const override{ return this.m_state.revision(); }
     public u64 rowCount()const override{ return this.m_state.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_state.key(index); }
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
-    public StringView text(in u64 index)const override{ return this.m_state.readText(index); }
-    public b8 enabled(in u64 index)const override{ return this.m_state.enabled(index); }
+    public u64 key(const u64 index)const override{ return this.m_state.key(index); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
+    public StringView text(const u64 index)const override{ return this.m_state.readText(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.enabled(index); }
     public void reverse(){ this.m_state.reverse(); }
     public void replace(){ this.m_state.replace(); }
     public void beginFrame(){ this.m_state.beginFrame(); }
@@ -183,18 +183,18 @@ class UiRadioGroupSmokeSource : IListDataSource, NoCopy{
     public u64 instanceGeneration()const override{ this.invalidateText(); return this.m_state.instanceGeneration(); }
     public u64 revision()const override{ this.invalidateText(); return this.m_state.revision(); }
     public u64 rowCount()const override{ this.invalidateText(); return this.m_state.rowCount(); }
-    public u64 key(in u64 index)const override{ this.invalidateText(); return this.m_state.key(index); }
-    public Expected<u64> indexOf(in u64 keyValue)const override{ this.invalidateText(); return this.m_state.indexOf(keyValue); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverseValue)const override{ this.invalidateText(); return this.m_state.findEnabled(start, reverseValue); }
-    public StringView text(in u64 index)const override{ this.invalidateText();
+    public u64 key(const u64 index)const override{ this.invalidateText(); return this.m_state.key(index); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ this.invalidateText(); return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverseValue)const override{ this.invalidateText(); return this.m_state.findEnabled(start, reverseValue); }
+    public StringView text(const u64 index)const override{ this.invalidateText();
         const StringView label = this.m_state.readText(index);
         if(!this.m_label.assign(label))
             return "";
         return this.m_label.view();
     }
-    public b8 enabled(in u64 index)const override{ this.invalidateText(); return this.m_state.enabled(index); }
+    public b8 enabled(const u64 index)const override{ this.invalidateText(); return this.m_state.enabled(index); }
     public void reverse(){ this.m_state.reverse(); }
-    public void remove(in u64 keyValue){ this.m_state.remove(keyValue); }
+    public void remove(const u64 keyValue){ this.m_state.remove(keyValue); }
     public void replace(){ this.m_state.replace(); }
     public void beginFrame(){ this.m_state.beginFrame(); }
     public b8 reversed()const{ return this.m_state.reversed(); }
@@ -221,15 +221,15 @@ class UiSearchComboSmokeSourceView : IListDataSource, NoCopy{
 
     public u64 rowCount()const override{ return this.m_state.viewRowCount(); }
 
-    public u64 key(in u64 index)const override{ return this.m_state.viewKey(index); }
+    public u64 key(const u64 index)const override{ return this.m_state.viewKey(index); }
 
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.viewIndexOf(keyValue); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.viewIndexOf(keyValue); }
 
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.viewFindEnabled(start, reverse); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.viewFindEnabled(start, reverse); }
 
-    public StringView text(in u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readViewRowKey(index), this.m_label); }
+    public StringView text(const u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readViewRowKey(index), this.m_label); }
 
-    public b8 enabled(in u64 index)const override{ return this.m_state.viewEnabled(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.viewEnabled(index); }
 }
 
 class UiSearchComboSmokeSource : ISearchableListDataSource, NoCopy{
@@ -247,15 +247,15 @@ class UiSearchComboSmokeSource : ISearchableListDataSource, NoCopy{
     public u64 instanceGeneration()const override{ return this.m_state.instanceGeneration(); }
     public u64 revision()const override{ return this.m_state.revision(); }
     public u64 rowCount()const override{ return this.m_state.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_state.key(index); }
-    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
-    public StringView text(in u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readRowKey(index), this.m_label); }
-    public b8 enabled(in u64 index)const override{ return this.m_state.enabled(index); }
-    public b8 filter(in StringView query)override{ return this.m_state.filter(query); }
-    public in IListDataSource filtered()const override{ return this.m_view; }
+    public u64 key(const u64 index)const override{ return this.m_state.key(index); }
+    public Expected<u64> indexOf(const u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
+    public StringView text(const u64 index)const override{ return FormatSmokeRowLabel(this.m_state.readRowKey(index), this.m_label); }
+    public b8 enabled(const u64 index)const override{ return this.m_state.enabled(index); }
+    public b8 filter(const StringView query)override{ return this.m_state.filter(query); }
+    public const IListDataSource filtered()const override{ return this.m_view; }
     public void reverse(){ this.m_state.reverse(); }
-    public void remove(in u64 keyValue){ this.m_state.remove(keyValue); }
+    public void remove(const u64 keyValue){ this.m_state.remove(keyValue); }
     public void beginFrame(){ this.m_state.beginFrame(); }
     public b8 reversed()const{ return this.m_state.reversed(); }
     public u64 removedKey()const{ return this.m_state.removedKey(); }
@@ -267,7 +267,7 @@ class UiSmokeImageAssetLoader{
     private ActiveSceneSubsystems m_subsystems = ActiveSceneSubsystems();
     private SharedPool m_pool = SharedPool();
 
-    public void load(in AssetManager assets, in Name alternate, mut SharedImageSource outDefault, mut SharedImageSource outAlternate){
+    public void load(const AssetManager assets, const Name alternate, mut SharedImageSource outDefault, mut SharedImageSource outAlternate){
         if(!this.m_subsystems.loadProjectStartScene(assets))
             return;
         const auto uiSubsystem = this.m_subsystems.findSubsystem<UiSubsystem>();
@@ -286,7 +286,7 @@ class UiSmokeImageAssetLoader{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView FormatSmokeRowLabel(in u64 rowKey, mut CompactString label){
+StringView FormatSmokeRowLabel(const u64 rowKey, mut CompactString label){
     if(rowKey == 0u)
         return "";
     if(!label.assign("Row "))
@@ -295,14 +295,14 @@ StringView FormatSmokeRowLabel(in u64 rowKey, mut CompactString label){
     return label.view();
 }
 
-b8 SmokePopupMatchesParentGeneration(in InputRouter input, in PopupToken popup, in u64 parentGeneration){
+b8 SmokePopupMatchesParentGeneration(const InputRouter input, const PopupToken popup, const u64 parentGeneration){
     const auto scope = input.popupScope(popup);
     return scope.has_value() && scope.value().parent.instanceGeneration == parentGeneration;
 }
 
 b8 CreateSmokeTextAtlasPages(
-    in Span<u8> coverageBytes,
-    in Array<Array<u8, 192u>, 4u> sdfBytes,
+    const Span<u8> coverageBytes,
+    const Array<Array<u8, 192u>, 4u> sdfBytes,
     mut SharedGlyphPage outCoverage,
     mut Array<SharedSdfAtlasPage, 4u> outSdf
 ){
@@ -341,7 +341,7 @@ b8 CreateSmokeTextAtlasPages(
     return outCoverage.valid() && allSdfValid;
 }
 
-Expected<SharedImageSource> LoadSmokeSkinImageSource(in SharedPool pool, in AssetManager assets, in AssetRef<UiSkin> skinRef){
+Expected<SharedImageSource> LoadSmokeSkinImageSource(const SharedPool pool, const AssetManager assets, const AssetRef<UiSkin> skinRef){
     if(!skinRef.valid())
         return MakeUnexpected(Failure());
     const auto skin = LoadTypedAssetSync<UiSkin>(assets, skinRef.name(), "UiTextureImageSmokeScene");
@@ -350,10 +350,10 @@ Expected<SharedImageSource> LoadSmokeSkinImageSource(in SharedPool pool, in Asse
     return LoadImageSource(pool, assets, skin.value().deref().texture());
 }
 
-SharedImageSource CloneSmokeImageSourcePayload(in SharedImageSource identity, in SharedImageSource source){
+SharedImageSource CloneSmokeImageSourcePayload(const SharedImageSource identity, const SharedImageSource source){
     if(!identity.valid() || !source.valid())
         return SharedImageSource();
-    in Texture payload = source.deref().texture();
+    const Texture payload = source.deref().texture();
     Texture replacement(identity.deref().identity().name());
     replacement.setPayload(payload.width(), payload.height(), payload.mipLevels(), payload.payloadBytes(), payload.dimension(), payload.depth(), payload.payloadFormat(), payload.alphaMode(), payload.alphaConstantUnorm8());
     SharedPool pool();
@@ -363,14 +363,14 @@ SharedImageSource CloneSmokeImageSourcePayload(in SharedImageSource identity, in
     return result.value();
 }
 
-Point MakeSmokePoint(in f32 x, in f32 y){
+Point MakeSmokePoint(const f32 x, const f32 y){
     Point point();
     point.x = x;
     point.y = y;
     return point;
 }
 
-EdgeInsets MakeUniformSmokeInsets(in f32 value){
+EdgeInsets MakeUniformSmokeInsets(const f32 value){
     EdgeInsets insets();
     insets.left = value;
     insets.top = value;
@@ -379,14 +379,14 @@ EdgeInsets MakeUniformSmokeInsets(in f32 value){
     return insets;
 }
 
-WidgetOptions MakeFixedHeightSmokeWidget(in f32 height){
+WidgetOptions MakeFixedHeightSmokeWidget(const f32 height){
     WidgetOptions options();
     options.height.policy = LayoutSizePolicy::Fixed;
     options.height.value = height;
     return options;
 }
 
-WidgetOptions MakeFixedSmokeWidget(in f32 width, in f32 height){
+WidgetOptions MakeFixedSmokeWidget(const f32 width, const f32 height){
     WidgetOptions options();
     options.width.policy = LayoutSizePolicy::Fixed;
     options.width.value = width;
@@ -395,13 +395,13 @@ WidgetOptions MakeFixedSmokeWidget(in f32 width, in f32 height){
     return options;
 }
 
-WidgetOptions MakeFixedEnabledSmokeWidget(in f32 width, in f32 height, in b8 enabled){
+WidgetOptions MakeFixedEnabledSmokeWidget(const f32 width, const f32 height, const b8 enabled){
     WidgetOptions options = MakeFixedSmokeWidget(width, height);
     options.enabled = enabled;
     return options;
 }
 
-WidgetOptions MakeStretchWidthSmokeWidget(in f32 height){
+WidgetOptions MakeStretchWidthSmokeWidget(const f32 height){
     WidgetOptions options();
     options.width.policy = LayoutSizePolicy::Stretch;
     options.width.value = 1.0f;
@@ -410,7 +410,7 @@ WidgetOptions MakeStretchWidthSmokeWidget(in f32 height){
     return options;
 }
 
-Array<f32, Count> BuildSmokeMarkerPositions<const usize Count>(in u32 origin, in u32 step){
+Array<f32, Count> BuildSmokeMarkerPositions<const usize Count>(const u32 origin, const u32 step){
     const u32 exactIntegerLimit = 16777216u;
     [essential] assert(Count > 0u && step > 0u, "Smoke marker grid requires positive count and step");
     [essential] assert(origin <= exactIntegerLimit && step <= exactIntegerLimit && Count - 1u <= cast<usize>((exactIntegerLimit - origin) / step), "Smoke marker grid exceeds exact FP32 integer limit");
@@ -443,7 +443,7 @@ Array<f32, Count> BuildSmokeMarkerPositions<const usize Count>(in u32 origin, in
     return positions;
 }
 
-Rect CaptureEditSelection(mut EditBoxView view, mut TextService text, in EditModel model, in EditBoxPlacement placement, in f32 fontSize){
+Rect CaptureEditSelection(mut EditBoxView view, mut TextService text, const EditModel model, const EditBoxPlacement placement, const f32 fontSize){
     [essential] assert(model.textMode() == EditTextMode::SingleLine, "Single-line edit selection capture expected");
     const b8 captured = view.snapshot(model);
     [essential] assert(captured, "Edit box snapshot failed");
@@ -465,27 +465,27 @@ Rect CaptureEditSelection(mut EditBoxView view, mut TextService text, in EditMod
     return selection;
 }
 
-Expected<Rect> SmokeListRowBounds(in ScrollPlacement placement, in u64 index){
+Expected<Rect> SmokeListRowBounds(const ScrollPlacement placement, const u64 index){
     if(placement.rowCount == 0u)
         return MakeUnexpected(Failure());
     const f32 height = cast<f32>(cast<f64>(placement.contentHeight) / cast<f64>(placement.rowCount));
     return CalculateScrollRowBounds(index, placement, height);
 }
 
-Expected<Rect> SmokeListRowBounds(in ScrollPlacement placement, in Expected<u64> index){
+Expected<Rect> SmokeListRowBounds(const ScrollPlacement placement, const Expected<u64> index){
     if(!index.has_value() || index.value() < placement.firstRow || index.value() >= placement.endRow)
         return MakeUnexpected(Failure());
     return SmokeListRowBounds(placement, index.value());
 }
 
-Rect SmokePlacedListRow(in ScrollPlacement placement, in Expected<u64> index){
+Rect SmokePlacedListRow(const ScrollPlacement placement, const Expected<u64> index){
     const Expected<Rect> bounds = SmokeListRowBounds(placement, index);
     if(bounds.has_value())
         return bounds.value();
     return Rect();
 }
 
-Rect VisibleSmokeListRow(in ScrollPlacement placement, in Expected<u64> index){
+Rect VisibleSmokeListRow(const ScrollPlacement placement, const Expected<u64> index){
     const Expected<Rect> rectangle = SmokeListRowBounds(placement, index);
     if(!rectangle.has_value())
         return Rect();
@@ -495,7 +495,7 @@ Rect VisibleSmokeListRow(in ScrollPlacement placement, in Expected<u64> index){
     return Rect();
 }
 
-void LogSmokeRect(in StringView tag, in u64 sequence, in StringView name, in Rect rectangle){
+void LogSmokeRect(const StringView tag, const u64 sequence, const StringView name, const Rect rectangle){
     [essential] info(
         "{}: geometry sequence={} {}={},{},{},{}"
         , tag
@@ -508,19 +508,19 @@ void LogSmokeRect(in StringView tag, in u64 sequence, in StringView name, in Rec
     );
 }
 
-void LogSmokeRect(in StringView tag, in u32 sequence, in StringView name, in Rect rectangle){
+void LogSmokeRect(const StringView tag, const u32 sequence, const StringView name, const Rect rectangle){
     LogSmokeRect(tag, cast<u64>(sequence), name, rectangle);
 }
 
-void LogSmokeRectangles<const usize Count>(in StringView tag, in u64 sequence, in Array<StringView, Count> names, in Array<Rect, Count> rectangles){
+void LogSmokeRectangles<const usize Count>(const StringView tag, const u64 sequence, const Array<StringView, Count> names, const Array<Rect, Count> rectangles){
     for(usize index = 0u; index < Count; ++index)
         LogSmokeRect(tag, sequence, names[index], rectangles[index]);
 }
 
-String FormatSmokeValues<T, const usize Count>(in Array<T, Count> values){
+String FormatSmokeValues<T, const usize Count>(const Array<T, Count> values){
     String text;
     text.reserve(values.size() * 4u);
-    for(in T value : values){
+    for(const T value : values){
         if(!text.empty())
             text.push_back(',');
         AppendUnsignedU64Text(text, cast<u64>(value));
@@ -528,18 +528,18 @@ String FormatSmokeValues<T, const usize Count>(in Array<T, Count> values){
     return text;
 }
 
-void LogSmokeValues<T, const usize Count>(in StringView tag, in u64 sequence, in Array<T, Count> values){
+void LogSmokeValues<T, const usize Count>(const StringView tag, const u64 sequence, const Array<T, Count> values){
     [essential] info("{}: state sequence={} values={}", tag, sequence, FormatSmokeValues(values));
 }
 
-b8 SameSmokeDisplay(in DisplayMetrics left, in DisplayMetrics right){
+b8 SameSmokeDisplay(const DisplayMetrics left, const DisplayMetrics right){
     return left.logicalWidth == right.logicalWidth
         && left.logicalHeight == right.logicalHeight
         && left.pixelScaleX == right.pixelScaleX
         && left.pixelScaleY == right.pixelScaleY;
 }
 
-void LogSmokeDisplay(in StringView tag, in DisplayMetrics display){
+void LogSmokeDisplay(const StringView tag, const DisplayMetrics display){
     [essential] info(
         "{}: display logical={}x{} scale={}x{}"
         , tag
@@ -550,7 +550,7 @@ void LogSmokeDisplay(in StringView tag, in DisplayMetrics display){
     );
 }
 
-void ObserveSmokeDisplay(in StringView tag, in DisplayMetrics display, mut DisplayMetrics inOutLastDisplay, mut b8 inOutDisplayChanged){
+void ObserveSmokeDisplay(const StringView tag, const DisplayMetrics display, mut DisplayMetrics inOutLastDisplay, mut b8 inOutDisplayChanged){
     if(SameSmokeDisplay(inOutLastDisplay, display))
         return;
     inOutLastDisplay = display;
@@ -558,11 +558,11 @@ void ObserveSmokeDisplay(in StringView tag, in DisplayMetrics display, mut Displ
     LogSmokeDisplay(tag, display);
 }
 
-b8 SameSmokePlacement(in EditBoxPlacement left, in EditBoxPlacement right){
+b8 SameSmokePlacement(const EditBoxPlacement left, const EditBoxPlacement right){
     return SameSmokeRect(left.bounds, right.bounds) && SameSmokeRect(left.content, right.content) && SameSmokeRect(left.caret, right.caret) && left.scroll == right.scroll;
 }
 
-void LogSmokeEditGeometry(in StringView tag, in u32 sequence, in StringView field, in EditBoxPlacement placement, in Rect selection){
+void LogSmokeEditGeometry(const StringView tag, const u32 sequence, const StringView field, const EditBoxPlacement placement, const Rect selection){
     const Rect bounds = placement.bounds;
     const Rect content = placement.content;
     const Rect caret = placement.caret;
@@ -598,19 +598,19 @@ void LogSmokeEditGeometry(in StringView tag, in u32 sequence, in StringView fiel
 }
 
 PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
-    in InputRouter input,
-    in u64 parentGeneration,
-    in u64 childGeneration,
-    in usize beginIndex,
-    in usize endIndex,
-    in usize excludedA,
-    in usize excludedB,
-    in usize excludedC,
+    const InputRouter input,
+    const u64 parentGeneration,
+    const u64 childGeneration,
+    const usize beginIndex,
+    const usize endIndex,
+    const usize excludedA,
+    const usize excludedB,
+    const usize excludedC,
     mut Span<SnapshotRect> rectangles
 ){
     PassiveSmokeTargetObservation observation();
     u32 rootButton = 0u;
-    for(in HitTarget target : input.targets()){
+    for(const HitTarget target : input.targets()){
         u32 code = 0u;
         if(target.activatable && !target.popup.valid() && rootButton < 2u){
             rectangles[rootButton] = target.rectangle;
@@ -636,12 +636,12 @@ PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
 }
 
 PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
-    in InputRouter input,
-    in u64 parentGeneration,
-    in u64 childGeneration,
-    in usize beginIndex,
-    in usize endIndex,
-    in usize excludedIndex,
+    const InputRouter input,
+    const u64 parentGeneration,
+    const u64 childGeneration,
+    const usize beginIndex,
+    const usize endIndex,
+    const usize excludedIndex,
     mut Span<SnapshotRect> rectangles
 ){
     return ObservePassiveSmokeTargets(
@@ -658,12 +658,12 @@ PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
 }
 
 PassiveSmokeSnapshotUpdate EvaluatePassiveSmokeSnapshotChange(
-    in b8 stateChanged,
-    in DisplayMetrics currentDisplay,
-    in DisplayMetrics previousDisplay,
-    in Span<SnapshotRect> currentRectangles,
-    in Span<SnapshotRect> previousRectangles,
-    in u64 previousSequence
+    const b8 stateChanged,
+    const DisplayMetrics currentDisplay,
+    const DisplayMetrics previousDisplay,
+    const Span<SnapshotRect> currentRectangles,
+    const Span<SnapshotRect> previousRectangles,
+    const u64 previousSequence
 ){
     const b8 displayChanged = !SameSmokeDisplay(currentDisplay, previousDisplay);
     const b8 changed = stateChanged || !SameSmokeRectSpan(currentRectangles, previousRectangles);
@@ -675,7 +675,7 @@ PassiveSmokeSnapshotUpdate EvaluatePassiveSmokeSnapshotChange(
     return update;
 }
 
-PassiveSmokeSnapshotUpdate PublishPassiveSmokeSnapshot<Snapshot>(in b8 stateChanged, mut Snapshot current, mut Snapshot snapshot){
+PassiveSmokeSnapshotUpdate PublishPassiveSmokeSnapshot<Snapshot>(const b8 stateChanged, mut Snapshot current, mut Snapshot snapshot){
     const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(
         stateChanged,
         current.display,
@@ -691,7 +691,7 @@ PassiveSmokeSnapshotUpdate PublishPassiveSmokeSnapshot<Snapshot>(in b8 stateChan
     return update;
 }
 
-b8 HandlePassiveSmokeKeyboard(in i32 key, in i32 action, mut b8 phase, mut PopupState parent, mut PopupState child){
+b8 HandlePassiveSmokeKeyboard(const i32 key, const i32 action, mut b8 phase, mut PopupState parent, mut PopupState child){
     if(key != s_SmokeKeyF4 && key != s_SmokeKeyF5)
         return false;
     if(action != s_SmokeActionPress)
@@ -710,7 +710,7 @@ b8 HandlePassiveSmokeKeyboard(in i32 key, in i32 action, mut b8 phase, mut Popup
     return true;
 }
 
-void PaintSingleSmokeValueMarkers(in Span<u32> values, in u32 sequence, mut UiPaintContext context){
+void PaintSingleSmokeValueMarkers(const Span<u32> values, const u32 sequence, mut UiPaintContext context){
     const f32 y = context.display.logicalHeight - 20.0f;
     for(usize index = 0u; index <= values.size(); ++index){
         u32 value = sequence;
@@ -722,12 +722,12 @@ void PaintSingleSmokeValueMarkers(in Span<u32> values, in u32 sequence, mut UiPa
 }
 
 void PaintKeyedSmokeValueMarkers(
-    in Span<u64> values,
-    in u64 sequence,
-    in u32 step,
-    in u32 width,
-    in u32 height,
-    in u32 bottomOffset,
+    const Span<u64> values,
+    const u64 sequence,
+    const u32 step,
+    const u32 width,
+    const u32 height,
+    const u32 bottomOffset,
     mut UiPaintContext context
 ){
     const f32 y = context.display.logicalHeight - cast<f32>(bottomOffset);
@@ -745,25 +745,25 @@ void PaintKeyedSmokeValueMarkers(
     }
 }
 
-void PaintKeyedSmokeValueMarkersDefault(in Span<u64> values, in u64 sequence, in u32 step, in u32 width, mut UiPaintContext context){
+void PaintKeyedSmokeValueMarkersDefault(const Span<u64> values, const u64 sequence, const u32 step, const u32 width, mut UiPaintContext context){
     PaintKeyedSmokeValueMarkers(values, sequence, step, width, 12u, 20u, context);
 }
 
-void PaintPassiveSmokeValueMarkers(in Span<u64> values, in u64 sequence, mut UiPaintContext context){
+void PaintPassiveSmokeValueMarkers(const Span<u64> values, const u64 sequence, mut UiPaintContext context){
     PaintKeyedSmokeValueMarkers(values, sequence, 12u, 8u, 8u, 18u, context);
 }
 
-void PaintSmokeValueMarkers(in Span<u64> values, in Span<u64> bits, in u64 sequence, mut UiPaintContext context){
+void PaintSmokeValueMarkers(const Span<u64> values, const Span<u64> bits, const u64 sequence, mut UiPaintContext context){
     const f32 y = context.display.logicalHeight - 18.0f;
     u32 marker = 0u;
-    for(in u64 value : values){
+    for(const u64 value : values){
         for(u32 part = 0u; part < 2u; ++part){
             const f32 x = cast<f32>(12u + marker * 12u);
             context.paint.fillRect(Rect(x, y, 8.0f, 8.0f), EncodeSmokeColor(value >> (part * 12u)));
             ++marker;
         }
     }
-    for(in u64 bit : bits){
+    for(const u64 bit : bits){
         for(u32 part = 0u; part < 6u; ++part){
             const f32 x = cast<f32>(12u + marker * 12u);
             context.paint.fillRect(Rect(x, y, 8.0f, 8.0f), EncodeSmokeColor(bit >> (part * 12u)));

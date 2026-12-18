@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<StringView> ExtractCallstackFrameHexToken(in StringView line){
+Expected<StringView> ExtractCallstackFrameHexToken(const StringView line){
     const usize prefix = line.find(s_CrashSymbolicateInternalHexAddressPrefix);
     if(prefix >= line.size())
         return MakeUnexpected(Failure());
@@ -26,23 +26,23 @@ Expected<StringView> ExtractCallstackFrameHexToken(in StringView line){
     return line.substr(start, end - start);
 }
 
-Expected<u64> ParseCallstackFrameAddress(in StringView line){
+Expected<u64> ParseCallstackFrameAddress(const StringView line){
     const Expected<StringView> hexToken = ExtractCallstackFrameHexToken(line);
     if(!hexToken.has_value())
         return MakeUnexpected(Failure());
     return ParseVariableHexU64(hexToken.value());
 }
 
-void AppendCrashHexAddress(in u64 address, mut String outReport){
+void AppendCrashHexAddress(const u64 address, mut String outReport){
     outReport.append(s_CrashSymbolicateInternalHexAddressPrefix);
     outReport.append(FormatHex64A(address));
 }
 
-void AppendCrashDecimal(in u64 value, mut String outReport){
+void AppendCrashDecimal(const u64 value, mut String outReport){
     AppendUnsignedU64Text(outReport, value);
 }
 
-StringView SelectSymbolStoreStatusText(in b8 checkSucceeded, in b8 directoryExists){
+StringView SelectSymbolStoreStatusText(const b8 checkSucceeded, const b8 directoryExists){
     if(!checkSucceeded)
         return s_CrashSymbolicateInternalSymbolStoreErrorText;
     if(directoryExists)
@@ -50,7 +50,7 @@ StringView SelectSymbolStoreStatusText(in b8 checkSucceeded, in b8 directoryExis
     return s_CrashSymbolicateInternalSymbolStoreMissingText;
 }
 
-b8 HasCrashHeadlineFields(in StringView triggerExpression, in StringView triggerMessage, in StringView triggerFile, in u64 triggerLine){
+b8 HasCrashHeadlineFields(const StringView triggerExpression, const StringView triggerMessage, const StringView triggerFile, const u64 triggerLine){
     return !triggerExpression.empty() || !triggerMessage.empty() || !triggerFile.empty() || triggerLine != 0u;
 }
 

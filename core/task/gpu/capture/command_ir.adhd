@@ -152,7 +152,7 @@ extern class GpuCommandIrCapture{
     GpuCommandIrCapture(mut GraphicsAllocator allocator);
     b8 beginRecordingAttempt(...);
     b8 captureBindComputeHeap(...);
-    b8 captureBindGraphicsHeap(mut GpuDescriptorHeap heap, in GpuTaskId task, in GpuSubmissionPacketId packet, in GpuPhysicalQueueId queue, in GpuGraphPipelineId pipeline, in GraphicsPipelineHandle pipelineOwner, in GpuCommandIrOwnerAnchor descriptorOwner);
+    b8 captureBindGraphicsHeap(mut GpuDescriptorHeap heap, const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuGraphPipelineId pipeline, const GraphicsPipelineHandle pipelineOwner, const GpuCommandIrOwnerAnchor descriptorOwner);
     b8 captureClearBuffer(...);
     b8 captureClearTexture(...);
     b8 captureClearTextureRectUInt(...);
@@ -164,7 +164,7 @@ extern class GpuCommandIrCapture{
     b8 captureEndRenderPass(...);
     b8 captureSetComputeState(...);
     b8 captureSetGraphicsState(...);
-    b8 capturePushValue(in GpuTaskId task, in GpuSubmissionPacketId packet, in GpuPhysicalQueueId queue, in auto value);
+    b8 capturePushValue(const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const auto value);
     GpuCommandIrCaptureCheckpoint checkpoint(...)const;
     Expected<GpuCommandIrOwnedStream> exportOwned(...)const;
     u64 graphGeneration(...)const;
@@ -384,13 +384,13 @@ extern class GpuCommandIrUploadTextureRecord{
 
 
 [cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
-extern GpuCommandIrReplayResult ReplayGpuCommandIrPacket(in GpuCommandIrOwnedStream stream, in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketId packet, mut CommandList commands);
+extern GpuCommandIrReplayResult ReplayGpuCommandIrPacket(const GpuCommandIrOwnedStream stream, const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketId packet, mut CommandList commands);
 
 [cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
-extern GpuCommandIrReplayResult ReplayGpuCommandIrCapture(in GpuCommandIrCapture capture, in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketId packet, mut CommandList commands);
+extern GpuCommandIrReplayResult ReplayGpuCommandIrCapture(const GpuCommandIrCapture capture, const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketId packet, mut CommandList commands);
 
 [cpp_name("::NWB::Core::ValidateGpuCommandIrStream")]
-extern GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(in Span<u8> a0);
+extern GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(const Span<u8> a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

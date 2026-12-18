@@ -10,14 +10,14 @@
 
 class EditCompositionRules{
     private b8 canUpdate(
-        in b8 compositionActive,
-        in StringView value,
-        in usize anchor,
-        in usize caret,
-        in usize textSize,
-        in usize compositionAnchor,
-        in usize compositionCaret,
-        in usize maxBytes
+        const b8 compositionActive,
+        const StringView value,
+        const usize anchor,
+        const usize caret,
+        const usize textSize,
+        const usize compositionAnchor,
+        const usize compositionCaret,
+        const usize maxBytes
     ){
         if(!compositionActive || value.size() > maxBytes)
             return false;
@@ -48,8 +48,8 @@ class EditCompositionRules{
     }
 
     public b8 begin(
-        in usize anchor,
-        in usize caret,
+        const usize anchor,
+        const usize caret,
         mut String inOutPreedit,
         mut usize outPreeditAnchor,
         mut usize outPreeditCaret,
@@ -71,15 +71,15 @@ class EditCompositionRules{
     }
 
     public b8 update(
-        in b8 compositionActive,
-        in StringView value,
-        in usize anchor,
-        in usize caret,
-        in usize textSize,
-        in usize compositionAnchor,
-        in usize compositionCaret,
-        in usize maxBytes,
-        in EditTextMode textMode,
+        const b8 compositionActive,
+        const StringView value,
+        const usize anchor,
+        const usize caret,
+        const usize textSize,
+        const usize compositionAnchor,
+        const usize compositionCaret,
+        const usize maxBytes,
+        const EditTextMode textMode,
         mut String inOutPreedit,
         mut usize outPreeditAnchor,
         mut usize outPreeditCaret,
@@ -102,12 +102,12 @@ class EditCompositionRules{
     }
 
     public EditCompositionView view(
-        in StringView preedit,
-        in usize preeditAnchor,
-        in usize preeditCaret,
-        in usize compositionAnchor,
-        in usize compositionCaret,
-        in b8 compositionActive
+        const StringView preedit,
+        const usize preeditAnchor,
+        const usize preeditCaret,
+        const usize compositionAnchor,
+        const usize compositionCaret,
+        const b8 compositionActive
     ){
         EditCompositionView result;
         result.text = preedit;

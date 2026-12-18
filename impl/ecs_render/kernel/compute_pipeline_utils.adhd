@@ -16,7 +16,7 @@ const u32 s_RayTracingPreferredWaveSize = 32u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuResourceBinding MakeGpuResourceBinding(in u32 slot, in GpuResourceKind kind, in GpuResourceAccess access){
+GpuResourceBinding MakeGpuResourceBinding(const u32 slot, const GpuResourceKind kind, const GpuResourceAccess access){
     GpuResourceBinding binding;
     binding.slot = slot;
     binding.kind = kind;
@@ -28,13 +28,13 @@ b8 RegisterRendererComputePipeline<SubsystemT>(
     mut GpuKernelPipelineCache cache,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
-    in Name shaderId,
-    in StringView variantName,
-    in b8 includeAccelStruct
+    const Name shaderId,
+    const StringView variantName,
+    const b8 includeAccelStruct
 ){
     if(!shaderSystem.hasSubsystem<SubsystemT>())
         return false;
-    in GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
         return false;
     return cache.acquire<ShaderArchivePathResolver>(
@@ -52,10 +52,10 @@ void ConfigureRendererComputeAutoAcquire<SubsystemT>(
     mut RendererShaderSystem shaderSystem
 ){
     cache.setAutoAcquire(
-        lambda[mut cache, mut device, mut shaderSystem](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        lambda[mut cache, mut device, mut shaderSystem](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!shaderSystem.hasSubsystem<SubsystemT>())
                 return MakeUnexpected(Failure());
-            in GpuDescriptorHeap heap = device.getDescriptorHeap();
+            const GpuDescriptorHeap heap = device.getDescriptorHeap();
             if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
                 return MakeUnexpected(Failure());
             return cache.acquire<ShaderArchivePathResolver>(

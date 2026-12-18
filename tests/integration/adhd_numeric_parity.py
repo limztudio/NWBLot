@@ -15,14 +15,14 @@ def run_numeric_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> 
     run_double_to_half_tests(compiler, out)
     imported = out / "imported_precision.adhd"
     imported.write_text(
-        """f32 ImportedResidual(in f32 input){
+        """f32 ImportedResidual(const f32 input){
     return cast<f32>(input * 1.0000000000000002 - input);
 }
 
 class ImportedSample{
     public f32 value;
     public ImportedSample(){ this.value = ImportedResidual(1.0f); }
-    public ImportedSample(in f32 input){ this.value = ImportedResidual(input); }
+    public ImportedSample(const f32 input){ this.value = ImportedResidual(input); }
 }
 
 class ImportedDefault{ public ImportedSample sample; }
@@ -31,7 +31,7 @@ class ImportedGrid<T>{ public Array<Array<Array<T, 3u>, 2u>, 2u> rows; }
 class ImportedTagged<T>{
     public T sample;
     public u32 tag;
-    public ImportedTagged(in u32 tag){ this.tag = tag; }
+    public ImportedTagged(const u32 tag){ this.tag = tag; }
 }
 class ImportedWeighted<T>{
     public T sample;
@@ -56,7 +56,7 @@ f32 ImportedArrayValue(){
     source.write_text(
         """#include "imported_precision.adhd"
 
-u32 ByteHelper(in u32 bits){
+u32 ByteHelper(const u32 bits){
     return cast<u32>(ReverseBits(cast<i8>(bits)));
 }
 
@@ -66,37 +66,37 @@ void ByteMath(mut GpuSpan<u32> data){
 }
 
 [gpu_kernel(1)]
-void ByteStorage(in GpuSpan<u8x2> src, mut GpuSpan<f32> dst){
+void ByteStorage(const GpuSpan<u8x2> src, mut GpuSpan<f32> dst){
     const VectorDouble v = VectorDouble(src[0u]);
     dst[0u] = cast<f32>(v.x + v.y);
 }
 
 [gpu_kernel(1)]
-void ByteRaw(in GpuRawBuffer src, mut GpuSpan<u32> dst){
+void ByteRaw(const GpuRawBuffer src, mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(src.load<u8>(0u));
 }
 
 [gpu_kernel(1)]
-void ByteRawWrite(mut GpuRWRawBuffer dst, in u8 val){
+void ByteRawWrite(mut GpuRWRawBuffer dst, const u8 val){
     dst.store(0u, val);
     dst.storeUniform(1u, cast<i8>(val));
 }
 
 [gpu_kernel(1)]
-void ByteUniform(in GpuConstant<u8> src, mut GpuSpan<u32> dst){
+void ByteUniform(const GpuConstant<u8> src, mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(src.load());
 }
 [gpu_kernel(1)]
-void ByteWithUbo(in GpuConstant<u32> seed, in GpuSpan<u8> src, mut GpuSpan<u32> dst){
+void ByteWithUbo(const GpuConstant<u32> seed, const GpuSpan<u8> src, mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(src[0u]) + seed.load();
 }
 [gpu_kernel(1)]
-void ByteWideUniform(in GpuConstant<u16> src, mut GpuSpan<u32> dst){
+void ByteWideUniform(const GpuConstant<u16> src, mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(src.load());
 }
 
 [gpu_kernel(1)]
-void ByteGeneric<T>(in GpuSpan<T> src, mut GpuSpan<u32> dst){
+void ByteGeneric<T>(const GpuSpan<T> src, mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(src[0u]);
 }
 
@@ -150,16 +150,16 @@ void ImportedGlobal(mut GpuSpan<f32> dst){
     dst[0u] = s_ImportedSample.value;
 }
 
-VectorSingle Fraction(in VectorSingle v, mut VectorSingle whole){
+VectorSingle Fraction(const VectorSingle v, mut VectorSingle whole){
     return ModF(v, whole);
 }
 
-VectorDouble CpuHyperbolic(in VectorDouble v){
+VectorDouble CpuHyperbolic(const VectorDouble v){
     return TanH(v);
 }
 
 [gpu_kernel(1)]
-void Single(in VectorSingle v, mut GpuSpan<f32x4> dst, mut GpuSpan<u32x4> bits){
+void Single(const VectorSingle v, mut GpuSpan<f32x4> dst, mut GpuSpan<u32x4> bits){
     VectorSingle whole = VectorSingle(0.0f);
     dst[0u] = f32x4(Fraction(v, whole));
     dst[1u] = f32x4(whole);
@@ -172,7 +172,7 @@ void Single(in VectorSingle v, mut GpuSpan<f32x4> dst, mut GpuSpan<u32x4> bits){
 }
 
 [gpu_kernel(1)]
-void Double(in VectorDouble v, mut GpuSpan<f64x4> dst){
+void Double(const VectorDouble v, mut GpuSpan<f64x4> dst){
     VectorDouble whole = VectorDouble(0.0);
     dst[0u] = f64x4(ModF(v, whole));
     dst[1u] = f64x4(whole);
@@ -190,7 +190,7 @@ void WideStorage(mut GpuSpan<WideValue> data){
     data[0u].value = 1.0;
 }
 
-f32 ViaDouble(in f32 value){
+f32 ViaDouble(const f32 value){
     return cast<f32>(Remainder(cast<f64>(value), 2.0));
 }
 
@@ -199,14 +199,14 @@ void HiddenDouble(mut GpuSpan<f32> data){
     data[0u] = ViaDouble(data[0u]);
 }
 
-f32 DoubleRoundingError(in f32 lhs, in f32 rhs){
+f32 DoubleRoundingError(const f32 lhs, const f32 rhs){
     return cast<f32>(lhs * 1.0000000000000002 - rhs);
 }
 
 class RoundedOperand{
     public f32 value = 0.0f;
 
-    public f32 operator-(in RoundedOperand other)const{
+    public f32 operator-(const RoundedOperand other)const{
         return DoubleRoundingError(this.value, other.value);
     }
 
@@ -214,7 +214,7 @@ class RoundedOperand{
         return DoubleRoundingError(this.value, this.value);
     }
 
-    public f32 operator[](in u32 index)const{
+    public f32 operator[](const u32 index)const{
         return DoubleRoundingError(this.value, cast<f32>(index));
     }
 }
@@ -222,7 +222,7 @@ class RoundedOperand{
 class RoundedCtor{
     public f32 value;
 
-    public RoundedCtor(in f32 input){
+    public RoundedCtor(const f32 input){
         this.value = DoubleRoundingError(input, input);
     }
 }
@@ -256,7 +256,7 @@ void HiddenTemporary(mut GpuSpan<f32> data){
     data[0u] = y.value;
 }
 
-f32 FieldError(in f64 input){
+f32 FieldError(const f64 input){
     return cast<f32>(input * 1.0000000000000002 - input);
 }
 
@@ -276,12 +276,12 @@ type HalfLane = f16;
 type HalfRegister = VectorHalf;
 const HalfLane s_HalfOne = 0.5h + 0.5h;
 
-HalfLane AddBias(in HalfLane value, in f32 bias){
+HalfLane AddBias(const HalfLane value, const f32 bias){
     return cast<f32>(value) + bias;
 }
 
 [gpu_kernel(1)]
-void HalfRounding(in GpuSpan<f16x4> src, in GpuSpan<f32x4> wide, mut GpuSpan<f16x4> dst){
+void HalfRounding(const GpuSpan<f16x4> src, const GpuSpan<f32x4> wide, mut GpuSpan<f16x4> dst){
     const HalfRegister x = HalfRegister(src[0u]);
     const HalfRegister y = HalfRegister(src[1u]);
     const HalfRegister delta = (x + y) - x;
@@ -304,7 +304,7 @@ void HalfRounding(in GpuSpan<f16x4> src, in GpuSpan<f32x4> wide, mut GpuSpan<f16
 }
 
 [gpu_kernel(1)]
-void HalfOutputs(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
+void HalfOutputs(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     const VectorHalf x = VectorHalf(src[0u], 0.0h);
     VectorHalf y = x;
     y += VectorHalf(1.0h);
@@ -328,7 +328,7 @@ void HalfOutputs(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
 }
 
 [gpu_kernel(1)]
-void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3u> dst){
+void Storage(const GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3u> dst){
     const auto packed = F32ToF16(src[0u]);
     bits[0u] = packed;
     dst[0u] = F16ToF32(packed);
@@ -341,7 +341,7 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
 }
 
 [gpu_kernel(1)]
-void MixedScalars(mut GpuSpan<f32x4> dst, in f32 a, in f16 b, in i32 exponent){
+void MixedScalars(mut GpuSpan<f32x4> dst, const f32 a, const f16 b, const i32 exponent){
     const f16 step = b;
     const f32 fma = -1.0f;
     const auto rem = Remainder(a, b);
@@ -356,11 +356,11 @@ void MixedScalars(mut GpuSpan<f32x4> dst, in f32 a, in f16 b, in i32 exponent){
     dst[5u] = f32x4(Step(large, large - 1), Mad(large, 1, 1) - large, Lerp(large, large + 1, 1) - large, SmoothStep(0, exponent, 1));
 }
 
-u32 Kind(in VectorSingle v){ return 100u + cast<u32>(v.x); }
-u32 Kind(in HalfRegister v){ return 200u + cast<u32>(v.x); }
+u32 Kind(const VectorSingle v){ return 100u + cast<u32>(v.x); }
+u32 Kind(const HalfRegister v){ return 200u + cast<u32>(v.x); }
 class ChannelReader{
-    public u32 pick(in VectorSingle v)const{ return 10u + cast<u32>(v.x); }
-    public u32 pick(in VectorHalf v)const{ return 20u + cast<u32>(v.x); }
+    public u32 pick(const VectorSingle v)const{ return 10u + cast<u32>(v.x); }
+    public u32 pick(const VectorHalf v)const{ return 20u + cast<u32>(v.x); }
 }
 void Update(mut VectorHalf v){ v += VectorHalf(1.0h); }
 void Update(mut VectorSingle v){ v += VectorSingle(2.0f); }
@@ -382,20 +382,20 @@ void PrecisionOverloads(mut GpuSpan<u32> dst){
     dst[7u] = Kind(Abs(-h));
 }
 
-Optional<VectorHalf> HalfOption(in VectorHalf v){ return v; }
-Expected<VectorHalf> HalfExpected(in VectorHalf v){ return v; }
+Optional<VectorHalf> HalfOption(const VectorHalf v){ return v; }
+Expected<VectorHalf> HalfExpected(const VectorHalf v){ return v; }
 u32 CheckWrappedHalf(){
-    Func<u32(in VectorHalf)> channel = Kind;
+    Func<u32(const VectorHalf)> channel = Kind;
     const auto a = HalfOption(VectorHalf(3.0h));
     const auto b = HalfExpected(VectorHalf(4.0h));
     return channel(a.value()) + Kind(b.value());
 }
 
-VectorDouble Widen(in VectorSingle v){ return v; }
-f32 WideLane(in VectorDouble v){ return cast<f32>(v.x); }
+VectorDouble Widen(const VectorSingle v){ return v; }
+f32 WideLane(const VectorDouble v){ return cast<f32>(v.x); }
 
 [gpu_kernel(1)]
-void PrecisionTransfers(in GpuSpan<f32x4> f, in GpuSpan<f64x4> d, in GpuSpan<f16x4> h, mut GpuSpan<f32> dst){
+void PrecisionTransfers(const GpuSpan<f32x4> f, const GpuSpan<f64x4> d, const GpuSpan<f16x4> h, mut GpuSpan<f32> dst){
     const VectorDouble a = VectorDouble(f[0u]);
     const VectorSingle b = VectorSingle(d[0u]);
     const VectorHalf c = VectorHalf(d[0u]);
@@ -415,7 +415,7 @@ void PrecisionTransfers(in GpuSpan<f32x4> f, in GpuSpan<f64x4> d, in GpuSpan<f16
 }
 
 [gpu_kernel(1)]
-void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
+void MixedDouble(mut GpuSpan<f64x4> dst, const f64 x, const f32 y){
     const VectorDouble v = VectorDouble(x, -x, 7.0, -5.0);
     dst[0u] = f64x4(Remainder(v, 2.0));
     const auto wide = Fma(y, x, -3.0f);
@@ -489,7 +489,7 @@ void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
     lane_class = """class Lane{
     public u32 value;
     public Lane(){ this.value = GpuIndex(); }
-    public Lane(in u32 offset){ this.value = GpuGroupIndex() + offset; }
+    public Lane(const u32 offset){ this.value = GpuGroupIndex() + offset; }
 }
 """
     constructors.write_text(
@@ -567,7 +567,7 @@ void ReadIndices(mut GpuSpan<u32> dst){
 
     storage = out / "half_storage.adhd"
     storage.write_text(
-        "[gpu_kernel(1)] void CopyHalf(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst){ dst[0u] = src[0u]; }\n",
+        "[gpu_kernel(1)] void CopyHalf(const GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst){ dst[0u] = src[0u]; }\n",
         encoding="utf-8",
     )
     run_adhd_compiler(
@@ -581,7 +581,7 @@ void ReadIndices(mut GpuSpan<u32> dst){
 
     specialized = out / "half_specialization.adhd"
     specialized.write_text(
-        "[gpu_kernel(1)] void Narrow<T>(in f32 a, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(T(a)); }\n"
+        "[gpu_kernel(1)] void Narrow<T>(const f32 a, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(T(a)); }\n"
         "gpu_instantiate Narrow<f16>;\n"
         "gpu_instantiate Narrow<f64>;\n",
         encoding="utf-8",
@@ -776,7 +776,7 @@ int main(){
 
     for call in ("SinCos(x, y, z)", "ModF(y, z)"):
         source.write_text(
-            f"void Bad(in VectorHalf x, mut VectorSingle y, mut VectorHalf z){{ {call}; }}\n",
+            f"void Bad(const VectorHalf x, mut VectorSingle y, mut VectorHalf z){{ {call}; }}\n",
             encoding="utf-8",
         )
         result = run_adhd_compiler(
@@ -787,7 +787,7 @@ int main(){
 
     for call in ("SinCos(x.xy, s.xy, c.xy)", "ModF(x.xy, s.xy)"):
         source.write_text(
-            "void Invalid(in VectorHalf x){ VectorHalf s = x; VectorHalf c = x; " + call + "; }\n",
+            "void Invalid(const VectorHalf x){ VectorHalf s = x; VectorHalf c = x; " + call + "; }\n",
             encoding="utf-8",
         )
         result = run_adhd_compiler(
@@ -798,7 +798,7 @@ int main(){
 
     for receiver, scalar, operation, diagnostic in (
         ("mut GpuRWTexture1D", "u32", "atomicMul", "'atomicMul' is only supported on GPU buffer"),
-        ("in GpuTexture1D", "u32", "atomicAdd", "atomic operation is not supported on this GPU handle"),
+        ("const GpuTexture1D", "u32", "atomicAdd", "atomic operation is not supported on this GPU handle"),
         ("mut GpuSpan", "u32", "atomicAdd64", "atomic operation is not supported on this GPU handle"),
         ("mut GpuSpan", "f32", "atomicAnd", "floating-point GPU buffer/ptr handles only support"),
     ):
@@ -828,10 +828,10 @@ int main(){
             else:
                 lines.append(f"    y += {name}({args});")
         source.write_text(
-            f"{scalar} Shared(in {scalar} x){{\n    {scalar} y = x;\n"
+            f"{scalar} Shared(const {scalar} x){{\n    {scalar} y = x;\n"
             + "\n".join(lines)
             + "\n    return y;\n}\n"
-            + f"[gpu_kernel(1)] void Bad(in {scalar} x, mut GpuSpan<{stored}> dst){{ dst[0u] = {stored}(Shared(x)); }}\n",
+            + f"[gpu_kernel(1)] void Bad(const {scalar} x, mut GpuSpan<{stored}> dst){{ dst[0u] = {stored}(Shared(x)); }}\n",
             encoding="utf-8",
         )
         result = run_adhd_compiler(
@@ -849,7 +849,7 @@ int main(){
         ("F32ToF16(VectorDouble(x))", "F32ToF16 requires a numeric scalar"),
     ):
         source.write_text(
-            f"[gpu_kernel(1)] void Invalid(in f32 x, mut GpuSpan<f64> dst){{ dst[0u] = {expr}; }}\n",
+            f"[gpu_kernel(1)] void Invalid(const f32 x, mut GpuSpan<f64> dst){{ dst[0u] = {expr}; }}\n",
             encoding="utf-8",
         )
         result = run_adhd_compiler(
@@ -865,10 +865,10 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     source = root / "swizzles.adhd"
     kernels = [
         "class Params{ public u32 bias = u32(); public f32 scale = f32(); }",
-        "T ClearValue<T>(in T value){ return T(); }",
-        'StringView PickMode(in b8 flag, in StringView mode){ return Select(flag, mode, "default"); }',
-        'StringView PickDefault(in b8 flag, in StringView mode){ return Select(flag, "default", mode); }',
-        'StringView PickLiteral(in b8 flag){ return Select(flag, "a", "b"); }',
+        "T ClearValue<T>(const T value){ return T(); }",
+        'StringView PickMode(const b8 flag, const StringView mode){ return Select(flag, mode, "default"); }',
+        'StringView PickDefault(const b8 flag, const StringView mode){ return Select(flag, "default", mode); }',
+        'StringView PickLiteral(const b8 flag){ return Select(flag, "a", "b"); }',
     ]
     vectors = (("Half", "f16x4", "Half4", "h"), ("Single", "f32x4", "Float4", "f"), ("Double", "f64x4", "Double4", ""))
     lanes = (1, 2, 3, 4)
@@ -876,7 +876,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     for precision, storage, cpp_row, suffix in vectors:
         register = f"Vector{precision}"
         kernel = f"Swizzle{precision}"
-        kernels.append(f"[gpu_kernel(1)] void {kernel}(in GpuSpan<Params> src, mut GpuSpan<{storage}> dst){{")
+        kernels.append(f"[gpu_kernel(1)] void {kernel}(const GpuSpan<Params> src, mut GpuSpan<{storage}> dst){{")
         values = ", ".join(f"{x}.0{suffix}" for x in lanes)
         kernels.append(f"    const {register} v = {register}({values});")
         kernels.append(f"    {register} t = v;")
@@ -1011,11 +1011,11 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
                             emit_directly=True, extra_args=("-warnings-as-errors", "all"))
     bindings = root / "bindings.adhd"
     bindings.write_text(
-        "[gpu_kernel(1)] void BindType<Params>(in Params p, mut GpuSpan<Params> dst){ dst[0u] = p + Params(1u); }\n"
+        "[gpu_kernel(1)] void BindType<Params>(const Params p, mut GpuSpan<Params> dst){ dst[0u] = p + Params(1u); }\n"
         "gpu_instantiate BindType<u32>;\n"
-        "[gpu_kernel(1)] void BindValue(in u32 Params, mut GpuSpan<u32> dst){ dst[0u] = Params; }\n"
-        "[gpu_kernel(1)] void BindNames(in u32 countX, in u32 groupX, in u32 cmd, in u32 pass, in u32 variantName, "
-        "in u32 byteOffset, in u32 IsParallel, in u32 WaveSize, in u32 forEachIndex, mut GpuSpan<u32> dst){\n"
+        "[gpu_kernel(1)] void BindValue(const u32 Params, mut GpuSpan<u32> dst){ dst[0u] = Params; }\n"
+        "[gpu_kernel(1)] void BindNames(const u32 countX, const u32 groupX, const u32 cmd, const u32 pass, const u32 variantName, "
+        "const u32 byteOffset, const u32 IsParallel, const u32 WaveSize, const u32 forEachIndex, mut GpuSpan<u32> dst){\n"
         "    dst[0u] = countX + groupX + cmd + pass + variantName + byteOffset + IsParallel + WaveSize + forEachIndex;\n"
         "}\n",
         encoding="utf-8",
@@ -1050,9 +1050,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     if "writable SIMD argument must match" not in result.stdout + result.stderr:
         raise AssertionError(f"missing writable SIMD mismatch diagnostic\n{result.stdout}\n{result.stderr}")
     for body in (
-        "VectorSingle Read(in GpuRawBuffer src){ return src.load<f32x4>(0u); }",
-        "void Take(in VectorSingle v){} void Pass(in GpuSpan<f32x4> src){ Take(src[0u]); }",
-        "class Record{ public f32x3u p; } VectorSingle Read(in Record r){ return r.p; }",
+        "VectorSingle Read(const GpuRawBuffer src){ return src.load<f32x4>(0u); }",
+        "void Take(const VectorSingle v){} void Pass(const GpuSpan<f32x4> src){ Take(src[0u]); }",
+        "class Record{ public f32x3u p; } VectorSingle Read(const Record r){ return r.p; }",
     ):
         source.write_text(body + "\n", encoding="utf-8")
         result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
@@ -1086,11 +1086,11 @@ def run_double_to_half_tests(compiler: pathlib.Path, out: pathlib.Path) -> None:
 
     source = out / "narrow_double.adhd"
     source.write_text(
-        """f16 Down(in f64 value){ return value; }
-f32 Read(in f16 value){ return cast<f32>(value); }
+        """f16 Down(const f64 value){ return value; }
+f32 Read(const f16 value){ return cast<f32>(value); }
 
 [gpu_kernel(1)]
-void NarrowDouble(in GpuSpan<f64x4> src, mut GpuSpan<f32> dst){
+void NarrowDouble(const GpuSpan<f64x4> src, mut GpuSpan<f32> dst){
     const VectorDouble a = VectorDouble(src[0u]);
     VectorHalf h = a;
     dst[0u] = cast<f32>(h.x);
@@ -1119,7 +1119,7 @@ void NarrowDouble(in GpuSpan<f64x4> src, mut GpuSpan<f32> dst){
 }
 
 [gpu_kernel(1)]
-void MixedCoordinates(in GpuSpan<f64x3_i64> wide, in GpuSpan<f32x3_u32> narrow, mut GpuSpan<f32> dst){
+void MixedCoordinates(const GpuSpan<f64x3_i64> wide, const GpuSpan<f32x3_u32> narrow, mut GpuSpan<f32> dst){
     const VectorHalf rounded = VectorHalf(wide[0u]);
     const VectorSingle narrowed = VectorSingle(wide[0u], 7.5f);
     const VectorDouble widened = VectorDouble(narrow[0u], 16777217.0);

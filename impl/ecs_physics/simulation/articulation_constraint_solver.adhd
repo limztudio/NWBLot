@@ -9,9 +9,9 @@
 
 
 b8 Articulation::tryStorePgsUnitResponse(
-    in usize n,
-    in b8 useActiveLinks,
-    in usize maxUnitEntries,
+    const usize n,
+    const b8 useActiveLinks,
+    const usize maxUnitEntries,
     mut usize unitEntriesUsed,
     mut usize outOffset,
     mut u32 outCount
@@ -66,11 +66,11 @@ b8 Articulation::tryStorePgsUnitResponse(
 
 void Articulation::applyDynamicHitBodyImpulse(
     mut PhysicsWorld world,
-    in BodyId bodyId,
-    in VectorSingle impOnLink,
-    in VectorSingle rBCom,
-    in f32 massScaleB,
-    in f32 inertiaScaleB
+    const BodyId bodyId,
+    const VectorSingle impOnLink,
+    const VectorSingle rBCom,
+    const f32 massScaleB,
+    const f32 inertiaScaleB
 )const{
     if(Max(massScaleB, inertiaScaleB) <= 0.0f)
         return;
@@ -82,8 +82,8 @@ void Articulation::applyDynamicHitBodyImpulse(
 }
 
 void Articulation::computeArticulationTangentBasisAndScales(
-    in ArticulationContactConstraint c,
-    in VectorSingle nOut,
+    const ArticulationContactConstraint c,
+    const VectorSingle nOut,
     mut VectorSingle outT1,
     mut VectorSingle outT2,
     mut f32 outScale1,
@@ -101,7 +101,7 @@ void Articulation::computeArticulationTangentBasisAndScales(
     );
 }
 
-void Articulation::clampFrictionEllipse(in f32 c1, in f32 c2, in f32 lim1, in f32 lim2, mut f32 out1, mut f32 out2)const{
+void Articulation::clampFrictionEllipse(const f32 c1, const f32 c2, const f32 lim1, const f32 lim2, mut f32 out1, mut f32 out2)const{
     out1 = c1;
     out2 = c2;
     if(lim1 <= 1.0e-9f)
@@ -126,16 +126,16 @@ void Articulation::clampFrictionEllipse(in f32 c1, in f32 c2, in f32 lim1, in f3
 }
 
 void Articulation::computeClampedTangentImpulseDelta(
-    in VectorSingle oldLambdaT,
-    in VectorSingle t1,
-    in VectorSingle t2,
-    in VectorSingle vRelAfter,
-    in f32 effInv1,
-    in f32 effInv2,
-    in f32 ts1,
-    in f32 ts2,
-    in f32 lim1,
-    in f32 lim2,
+    const VectorSingle oldLambdaT,
+    const VectorSingle t1,
+    const VectorSingle t2,
+    const VectorSingle vRelAfter,
+    const f32 effInv1,
+    const f32 effInv2,
+    const f32 ts1,
+    const f32 ts2,
+    const f32 lim1,
+    const f32 lim2,
     mut VectorSingle outNewLambdaT,
     mut VectorSingle outDLambdaT,
     mut f32 outDLam1,
@@ -158,10 +158,10 @@ void Articulation::computeClampedTangentImpulseDelta(
     outDLambdaT = outNewLambdaT - oldLambdaT;
 }
 
-f32 Articulation::computeWorldContactTangentEffInv(in ArticulationContactConstraint c, in VectorSingle dirT, in VectorSingle ptA, in VectorSingle rB){
+f32 Articulation::computeWorldContactTangentEffInv(const ArticulationContactConstraint c, const VectorSingle dirT, const VectorSingle ptA, const VectorSingle rB){
     f32 invArt = 0.0f;
     if(Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, dirT, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
-        in Transform3D lXfT = this.linkStates[c.linkIdx].worldTransform;
+        const Transform3D lXfT = this.linkStates[c.linkIdx].worldTransform;
         const VectorSingle qLT = SafeNormalizeQuat(VectorSingle(lXfT.rotation));
         const VectorSingle rLocT = Vector3InverseRotate(ptA - VectorSingle(lXfT.position), qLT);
         const VectorSingle vPtLocalT = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLocT);
@@ -172,7 +172,7 @@ f32 Articulation::computeWorldContactTangentEffInv(in ArticulationContactConstra
     return invArt + invHit;
 }
 
-void Articulation::applyWorldContactTangentImpulse(mut PhysicsWorld world, in ArticulationContactConstraint c, in VectorSingle impVec, in VectorSingle ptA, in VectorSingle rB, in f32 invSubDt){
+void Articulation::applyWorldContactTangentImpulse(mut PhysicsWorld world, const ArticulationContactConstraint c, const VectorSingle impVec, const VectorSingle ptA, const VectorSingle rB, const f32 invSubDt){
     const f32 impLenSq = LengthSq(impVec.xyz);
     if(impLenSq <= 1.0e-12f)
         return;
@@ -186,7 +186,7 @@ void Articulation::applyWorldContactTangentImpulse(mut PhysicsWorld world, in Ar
         this.applyDynamicHitBodyImpulse(world, c.hitBodyId, impVec, rB, c.invMassScaleB, c.invInertiaScaleB);
 }
 
-void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
+void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, const f32 subDt){
     const usize n = this.linkDefs.size();
     const f32 invSubDt = 1.0f / subDt;
     const b8 hasContacts = !this.m_contactConstraintsScratch.empty();
@@ -303,7 +303,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
         else{
             const b8 canActA = Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f;
-            in Transform3D lXf = this.linkStates[c.linkIdx].worldTransform;
+            const Transform3D lXf = this.linkStates[c.linkIdx].worldTransform;
             const VectorSingle qL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
             const VectorSingle rLoc = Vector3InverseRotate(ptA - VectorSingle(lXf.position), qL);
             c.cachedQA = f32x4(qL);
@@ -390,7 +390,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     for(usize mi = 0u; mi < mimicCount; ++mi){
         mut ArticulationPgsUnitMeta meta = this.m_mimicUnitMetaScratch[mi];
         meta = ArticulationPgsUnitMeta();
-        in ArticulationMimicConstraint mc = this.mimicConstraints[mi];
+        const ArticulationMimicConstraint mc = this.mimicConstraints[mi];
         if(!mc.enabled || this.isRootLink(cast<usize>(mc.linkIndex)) || mc.linkIndex >= cast<u32>(n) || this.isRootLink(cast<usize>(mc.targetLinkIndex)) || mc.targetLinkIndex >= cast<u32>(n))
             continue;
         if(this.isLinkDetached(cast<usize>(mc.linkIndex)) || this.isLinkDetached(cast<usize>(mc.targetLinkIndex)))
@@ -428,7 +428,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     for(usize ti = 0u; ti < tendonCount; ++ti){
         mut ArticulationPgsUnitMeta meta = this.m_tendonUnitMetaScratch[ti];
         meta = ArticulationPgsUnitMeta();
-        in ArticulationTendonConstraint tc = this.tendonConstraints[ti];
+        const ArticulationTendonConstraint tc = this.tendonConstraints[ti];
         const usize mCount = Min(tc.linkIndices.size(), Min(tc.dofIndices.size(), tc.coefficients.size()));
         if(!tc.enabled || mCount == 0u)
             continue;
@@ -502,7 +502,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     for(usize si = 0u; si < spTendonCount; ++si){
         mut ArticulationSpatialTendonMeta meta = this.m_spTendonUnitMetaScratch[si];
         meta = ArticulationSpatialTendonMeta();
-        in ArticulationSpatialTendon st = this.spatialTendons[si];
+        const ArticulationSpatialTendon st = this.spatialTendons[si];
         if(!st.enabled || st.attachments.size() < 2u)
             continue;
         const usize attCount = st.attachments.size();
@@ -514,7 +514,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 validAtt = false;
                 break;
             }
-            in Transform3D lXf = this.linkStates[lIdx].worldTransform;
+            const Transform3D lXf = this.linkStates[lIdx].worldTransform;
             worldPts[k] = f32x4(TransformPointValues(VectorSingle(lXf.position), SafeNormalizeQuat(VectorSingle(lXf.rotation)), VectorSingle(st.attachments[k].localPoint)), 0.0f);
         }
         if(!validAtt)
@@ -531,8 +531,8 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
             const VectorSingle uDir = seg * (1.0f / segLen);
             const u32 lA = st.attachments[k].linkIndex;
             const u32 lB = st.attachments[k + 1u].linkIndex;
-            in Transform3D xfA = this.linkStates[lA].worldTransform;
-            in Transform3D xfB = this.linkStates[lB].worldTransform;
+            const Transform3D xfA = this.linkStates[lA].worldTransform;
+            const Transform3D xfB = this.linkStates[lB].worldTransform;
             const VectorSingle qA = SafeNormalizeQuat(VectorSingle(xfA.rotation));
             const VectorSingle qB = SafeNormalizeQuat(VectorSingle(xfB.rotation));
             const VectorSingle fAL = Vector3InverseRotate(-uDir, qA);
@@ -609,14 +609,14 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     for(usize li = 0u; li < loopCount; ++li){
         mut ArticulationLoopUnitMeta meta = this.m_loopUnitMetaScratch[li];
         meta = ArticulationLoopUnitMeta();
-        in ArticulationLoopConstraint lc = this.loopConstraints[li];
+        const ArticulationLoopConstraint lc = this.loopConstraints[li];
         if(!lc.enabled || lc.linkIndexA >= cast<u32>(n) || lc.linkIndexB >= cast<u32>(n) || lc.linkIndexA == lc.linkIndexB)
             continue;
         if(this.isLinkDetached(cast<usize>(lc.linkIndexA)) || this.isLinkDetached(cast<usize>(lc.linkIndexB)))
             continue;
         meta.active = true;
-        in Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
-        in Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
+        const Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
+        const Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
         const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), VectorSingle(lc.localAnchorA));
         const VectorSingle pB = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), VectorSingle(lc.localAnchorB));
         const VectorSingle qA = SafeNormalizeQuat(VectorSingle(xfA.rotation));
@@ -673,13 +673,13 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     for(usize ri = 0u; ri < rbCount; ++ri){
         mut ArticulationLoopUnitMeta meta = this.m_rbConstraintUnitMetaScratch[ri];
         meta = ArticulationLoopUnitMeta();
-        in ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
+        const ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
         if(!rc.enabled || rc.linkIndex >= cast<u32>(n) || this.isLinkDetached(cast<usize>(rc.linkIndex)) || !rc.bodyId.valid() || !world.isValidBody(rc.bodyId) || this.isOwnProxyBody(rc.bodyId))
             continue;
-        in Body bR = world.m_bodies[rc.bodyId.index];
+        const Body bR = world.m_bodies[rc.bodyId.index];
         if(bR.setIndex >= world.m_solverSets.size() || bR.localIndex >= world.m_solverSets[bR.setIndex].sims.size())
             continue;
-        in BodySim simR = world.m_solverSets[bR.setIndex].sims[bR.localIndex];
+        const BodySim simR = world.m_solverSets[bR.setIndex].sims[bR.localIndex];
         const b8 bodyDyn = (bR.type == BodyType::Dynamic);
         f32 invMassB = 0.0f;
         SymMat3 invIBWorld;
@@ -690,7 +690,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         const MatrixSingle invIBMat = Matrix3FromSymMat3(invIBWorld);
 
         meta.active = true;
-        in Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
+        const Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
         const VectorSingle posB = VectorSingle(simR.transform.position);
         const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simR.transform.rotation));
         const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), VectorSingle(rc.localAnchorLink));
@@ -775,7 +775,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     }
 
     for(usize mi = 0u; mi < mimicCount; ++mi){
-        in ArticulationPgsUnitMeta meta = this.m_mimicUnitMetaScratch[mi];
+        const ArticulationPgsUnitMeta meta = this.m_mimicUnitMetaScratch[mi];
         if(!meta.active){
             this.m_warmMimicLambda[mi] = 0.0f;
             continue;
@@ -783,7 +783,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         const f32 warmLam = this.m_warmMimicLambda[mi];
         if(Abs(VectorSingle(warmLam)).x <= 1.0e-9f)
             continue;
-        in ArticulationMimicConstraint mc = this.mimicConstraints[mi];
+        const ArticulationMimicConstraint mc = this.mimicConstraints[mi];
         if(meta.cached){
             this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, warmLam);
         }
@@ -803,7 +803,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     }
 
     for(usize ti = 0u; ti < tendonCount; ++ti){
-        in ArticulationPgsUnitMeta meta = this.m_tendonUnitMetaScratch[ti];
+        const ArticulationPgsUnitMeta meta = this.m_tendonUnitMetaScratch[ti];
         if(!meta.active){
             this.m_warmTendonLambda[ti] = 0.0f;
             this.m_tendonLambdaScratch[ti] = 0.0f;
@@ -818,7 +818,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         this.m_tendonLambdaScratch[ti] = warmLam;
         if(Abs(VectorSingle(warmLam)).x <= 1.0e-9f)
             continue;
-        in ArticulationTendonConstraint tc = this.tendonConstraints[ti];
+        const ArticulationTendonConstraint tc = this.tendonConstraints[ti];
         const usize mCount = Min(tc.linkIndices.size(), Min(tc.dofIndices.size(), tc.coefficients.size()));
         if(meta.cached){
             this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, warmLam);
@@ -846,7 +846,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     }
 
     for(usize si = 0u; si < spTendonCount; ++si){
-        in ArticulationSpatialTendonMeta meta = this.m_spTendonUnitMetaScratch[si];
+        const ArticulationSpatialTendonMeta meta = this.m_spTendonUnitMetaScratch[si];
         if(!meta.active){
             this.m_warmSpatialTendonLambda[si] = 0.0f;
             this.m_spatialTendonLambdaScratch[si] = 0.0f;
@@ -877,19 +877,19 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     }
 
     for(usize li = 0u; li < loopCount; ++li){
-        in ArticulationLoopUnitMeta meta = this.m_loopUnitMetaScratch[li];
+        const ArticulationLoopUnitMeta meta = this.m_loopUnitMetaScratch[li];
         if(!meta.active){
             for(usize k = 0u; k < 6u; ++k)
                 this.m_warmLoopLambda[li][k] = 0.0f;
             continue;
         }
-        in ArticulationLoopConstraint lc = this.loopConstraints[li];
+        const ArticulationLoopConstraint lc = this.loopConstraints[li];
         const VectorSingle qA(meta.qA);
         const VectorSingle qB(meta.qB);
         const VectorSingle rALoc(meta.rALoc);
         const VectorSingle rBLoc(meta.rBLoc);
-        in Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
-        in Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
+        const Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
+        const Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
         const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), rALoc);
         const VectorSingle pB = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), rBLoc);
         for(u32 axis = 0u; axis < 3u; ++axis){
@@ -941,21 +941,21 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     }
 
     for(usize ri = 0u; ri < rbCount; ++ri){
-        in ArticulationLoopUnitMeta meta = this.m_rbConstraintUnitMetaScratch[ri];
+        const ArticulationLoopUnitMeta meta = this.m_rbConstraintUnitMetaScratch[ri];
         if(!meta.active){
             for(usize k = 0u; k < 6u; ++k)
                 this.m_warmRbConstraintLambda[ri][k] = 0.0f;
             continue;
         }
-        in ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
-        in Body bR = world.m_bodies[rc.bodyId.index];
+        const ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
+        const Body bR = world.m_bodies[rc.bodyId.index];
         if(bR.setIndex >= world.m_solverSets.size() || bR.localIndex >= world.m_solverSets[bR.setIndex].sims.size())
             continue;
-        in BodySim simR = world.m_solverSets[bR.setIndex].sims[bR.localIndex];
+        const BodySim simR = world.m_solverSets[bR.setIndex].sims[bR.localIndex];
         const b8 bodyDyn = (bR.type == BodyType::Dynamic);
         const VectorSingle qA(meta.qA);
         const VectorSingle rALoc(meta.rALoc);
-        in Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
+        const Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
         const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), rALoc);
         const VectorSingle pB = TransformPointValues(VectorSingle(simR.transform.position), SafeNormalizeQuat(VectorSingle(simR.transform.rotation)), VectorSingle(meta.rBLoc));
         const VectorSingle rBCom = pB - simR.center();
@@ -1115,9 +1115,9 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
             const VectorSingle rALoc(c.cachedRLocA);
             VectorSingle vHitW = VectorSingle(c.vHit);
             if(c.hitIsDynamic){
-                in Body bH = world.m_bodies[c.hitBodyId.index];
+                const Body bH = world.m_bodies[c.hitBodyId.index];
                 if(bH.setIndex < world.m_solverSets.size() && bH.localIndex < world.m_solverSets[bH.setIndex].states.size()){
-                    in BodyState bsH = world.m_solverSets[bH.setIndex].states[bH.localIndex];
+                    const BodyState bsH = world.m_solverSets[bH.setIndex].states[bH.localIndex];
                     vHitW = VectorSingle(bsH.linearVelocity) + Cross(VectorSingle(bsH.angularVelocity), ptB - VectorSingle(c.comHit));
                 }
             }
@@ -1152,9 +1152,9 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
             VectorSingle vHitAfter = vHitW;
             VectorSingle angHitW(0.0f);
             if(c.hitCanMove){
-                in Body bH2 = world.m_bodies[c.hitBodyId.index];
+                const Body bH2 = world.m_bodies[c.hitBodyId.index];
                 if(bH2.setIndex < world.m_solverSets.size() && bH2.localIndex < world.m_solverSets[bH2.setIndex].states.size()){
-                    in BodyState bsH2 = world.m_solverSets[bH2.setIndex].states[bH2.localIndex];
+                    const BodyState bsH2 = world.m_solverSets[bH2.setIndex].states[bH2.localIndex];
                     angHitW = VectorSingle(bsH2.angularVelocity);
                     if(c.hitIsDynamic)
                         vHitAfter = VectorSingle(bsH2.linearVelocity) + Cross(angHitW, rB);
@@ -1251,10 +1251,10 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
 
         for(usize mi = 0u; mi < mimicCount; ++mi){
-            in ArticulationPgsUnitMeta meta = this.m_mimicUnitMetaScratch[mi];
+            const ArticulationPgsUnitMeta meta = this.m_mimicUnitMetaScratch[mi];
             if(!meta.active)
                 continue;
-            in ArticulationMimicConstraint mc = this.mimicConstraints[mi];
+            const ArticulationMimicConstraint mc = this.mimicConstraints[mi];
             const f32 qdA = this.readLinkDofVal(VectorSingle(this.linkStates[mc.linkIndex].qd3), mc.dofIndex);
             const f32 qdB = this.readLinkDofVal(VectorSingle(this.linkStates[mc.targetLinkIndex].qd3), mc.targetDofIndex);
             const f32 cDot = qdA - mc.gearRatio * qdB;
@@ -1285,10 +1285,10 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
 
         for(usize ti = 0u; ti < tendonCount; ++ti){
-            in ArticulationPgsUnitMeta meta = this.m_tendonUnitMetaScratch[ti];
+            const ArticulationPgsUnitMeta meta = this.m_tendonUnitMetaScratch[ti];
             if(!meta.active)
                 continue;
-            in ArticulationTendonConstraint tc = this.tendonConstraints[ti];
+            const ArticulationTendonConstraint tc = this.tendonConstraints[ti];
             const usize mCount = Min(tc.linkIndices.size(), Min(tc.dofIndices.size(), tc.coefficients.size()));
             f32 vel = 0.0f;
             for(usize k = 0u; k < mCount; ++k){
@@ -1335,10 +1335,10 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
 
         for(usize si = 0u; si < spTendonCount; ++si){
-            in ArticulationSpatialTendonMeta meta = this.m_spTendonUnitMetaScratch[si];
+            const ArticulationSpatialTendonMeta meta = this.m_spTendonUnitMetaScratch[si];
             if(!meta.active)
                 continue;
-            in ArticulationSpatialTendon st = this.spatialTendons[si];
+            const ArticulationSpatialTendon st = this.spatialTendons[si];
             f32 lenDot = 0.0f;
             for(usize uk = 0u; uk < meta.uniqueLinks.size(); ++uk)
                 lenDot += SpatialDot(meta.linkWrenches[uk], this.linkStates[meta.uniqueLinks[uk]].spatialVelocity);
@@ -1372,17 +1372,17 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
 
         for(usize li = 0u; li < loopCount; ++li){
-            in ArticulationLoopUnitMeta meta = this.m_loopUnitMetaScratch[li];
+            const ArticulationLoopUnitMeta meta = this.m_loopUnitMetaScratch[li];
             if(!meta.active)
                 continue;
-            in ArticulationLoopConstraint lc = this.loopConstraints[li];
+            const ArticulationLoopConstraint lc = this.loopConstraints[li];
             const VectorSingle qA(meta.qA);
             const VectorSingle qB(meta.qB);
             const VectorSingle rALoc(meta.rALoc);
             const VectorSingle rBLoc(meta.rBLoc);
             const VectorSingle posErrVec(meta.posErrVec);
-            in Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
-            in Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
+            const Transform3D xfA = this.linkStates[lc.linkIndexA].worldTransform;
+            const Transform3D xfB = this.linkStates[lc.linkIndexB].worldTransform;
             const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), rALoc);
             const VectorSingle pB = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), rBLoc);
 
@@ -1451,22 +1451,22 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         }
 
         for(usize ri = 0u; ri < rbCount; ++ri){
-            in ArticulationLoopUnitMeta meta = this.m_rbConstraintUnitMetaScratch[ri];
+            const ArticulationLoopUnitMeta meta = this.m_rbConstraintUnitMetaScratch[ri];
             if(!meta.active)
                 continue;
-            in ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
-            in Body bR = world.m_bodies[rc.bodyId.index];
+            const ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
+            const Body bR = world.m_bodies[rc.bodyId.index];
             if(bR.setIndex >= world.m_solverSets.size() || bR.localIndex >= world.m_solverSets[bR.setIndex].sims.size())
                 continue;
-            in SolverSet ssR = world.m_solverSets[bR.setIndex];
-            in BodySim simR = ssR.sims[bR.localIndex];
+            const SolverSet ssR = world.m_solverSets[bR.setIndex];
+            const BodySim simR = ssR.sims[bR.localIndex];
             const b8 bodyCanMove = (bR.type == BodyType::Dynamic || bR.type == BodyType::Kinematic);
             const b8 bodyDyn = (bR.type == BodyType::Dynamic);
 
             const VectorSingle qA(meta.qA);
             const VectorSingle rALoc(meta.rALoc);
             const VectorSingle posErrVec(meta.posErrVec);
-            in Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
+            const Transform3D xfA = this.linkStates[rc.linkIndex].worldTransform;
             const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), rALoc);
             const VectorSingle pB = TransformPointValues(VectorSingle(simR.transform.position), SafeNormalizeQuat(VectorSingle(simR.transform.rotation)), VectorSingle(meta.rBLoc));
             const VectorSingle rBCom = pB - simR.center();
@@ -1479,7 +1479,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 const VectorSingle vA = this.linkPointWorldVelocity(rc.linkIndex, pA);
                 VectorSingle vB(0.0f);
                 if(bodyCanMove && bR.localIndex < ssR.states.size()){
-                    in BodyState stR = ssR.states[bR.localIndex];
+                    const BodyState stR = ssR.states[bR.localIndex];
                     vB = VectorSingle(stR.linearVelocity) + Cross(VectorSingle(stR.angularVelocity), rBCom);
                 }
                 const f32 relV = Dot(dirW.xyz, (vA - vB).xyz);
@@ -1544,7 +1544,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
 
     b8 anyPosPen = false;
     for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
-        in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+        const ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
         if(c.depth > 0.002f && c.effInvN > 1.0e-8f){
             anyPosPen = true;
             break;
@@ -1557,7 +1557,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         b8 anyPosCorrected = false;
         for(u32 pIter = 0u; pIter < 3u; ++pIter){
             for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
-                in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+                const ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
                 if(c.depth <= 0.002f || c.effInvN <= 1.0e-8f)
                     continue;
                 const VectorSingle nOut(c.normalOut);
@@ -1628,7 +1628,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
     this.m_warmContactLambdaN.clear();
     this.m_warmContactLambdaT.clear();
     for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
-        in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+        const ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
         if(c.lambdaN > 0.0f)
             this.m_warmContactLambdaN.insert_or_assign(c.warmKey, c.lambdaN);
         if(LengthSq(VectorSingle(c.lambdaT).xyz) > 0.0f)

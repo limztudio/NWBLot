@@ -15,9 +15,9 @@
 class SwShadowTransparentClassifyPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        in GpuRWTexture2DArray<f32x4> coarseStorage,
-        in NwbSwShadowTransparentClassifyParams params,
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuRWTexture2DArray<f32x4> coarseStorage,
+        const NwbSwShadowTransparentClassifyParams params,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage,
         mut GpuBuffer<u32> edgeCounter,
         mut GpuBuffer<u32> edgeList

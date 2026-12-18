@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<String, EditTextStatus> NormalizeSingleLineText(in StringView source, in usize maxBytes){
+Expected<String, EditTextStatus> NormalizeSingleLineText(const StringView source, const usize maxBytes){
     String candidate;
     const Expected<usize, EditTextStatus> status = NormalizeEditTextInto(source, maxBytes, false, candidate);
     if(!status.has_value())
@@ -16,7 +16,7 @@ Expected<String, EditTextStatus> NormalizeSingleLineText(in StringView source, i
     return candidate;
 }
 
-Expected<String, EditTextStatus> NormalizeMultilineText(in StringView source, in usize maxBytes){
+Expected<String, EditTextStatus> NormalizeMultilineText(const StringView source, const usize maxBytes){
     String candidate;
     const Expected<usize, EditTextStatus> status = NormalizeEditTextInto(source, maxBytes, true, candidate);
     if(!status.has_value())

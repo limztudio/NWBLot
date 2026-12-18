@@ -11,17 +11,17 @@
 
 
 class FrameGraphSoftwareBvhBuildStateInputs{
-    public in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
+    public const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources;
     public b8 softwareTraceResourcesPrepared;
 
-    public FrameGraphSoftwareBvhBuildStateInputs(in RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources){
+    public FrameGraphSoftwareBvhBuildStateInputs(const RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources){
         this.rayTracingShadowResources = inRayTracingShadowResources;
         this.softwareTraceResourcesPrepared = false;
     }
 
     public FrameGraphSoftwareBvhBuildStateInputs(
-        in RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources,
-        in b8 inSoftwareTraceResourcesPrepared
+        const RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources,
+        const b8 inSoftwareTraceResourcesPrepared
     ){
         this.rayTracingShadowResources = inRayTracingShadowResources;
         this.softwareTraceResourcesPrepared = inSoftwareTraceResourcesPrepared;
@@ -43,7 +43,7 @@ class FrameGraphSoftwareBvhBuildStateImporter : NoCopy{
         this.m_meshSystem = meshSystem;
     }
 
-    public Expected<FrameGraphSoftwareBvhBuildStateResult> declare(in FrameGraphSoftwareBvhBuildStateInputs inputs);
+    public Expected<FrameGraphSoftwareBvhBuildStateResult> declare(const FrameGraphSoftwareBvhBuildStateInputs inputs);
 }
 
 class FrameGraphTraceGeometryResult{
@@ -70,8 +70,8 @@ class FrameGraphTraceGeometryImporter : NoCopy{
         this.m_meshSystem = meshSystem;
     }
 
-    public Expected<FrameGraphTraceGeometryResult> declare(in RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources);
-    private GpuGraphResourceSetId importSet(in Span<GpuGraphResourceId> members, in Name identity, in StringView markerLabel);
+    public Expected<FrameGraphTraceGeometryResult> declare(const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources);
+    private GpuGraphResourceSetId importSet(const Span<GpuGraphResourceId> members, const Name identity, const StringView markerLabel);
 }
 
 

@@ -35,7 +35,7 @@ class SeamArrayHandlesCpu{
 }
 
 [gpu_kernel(2, 2)]
-void SeamArrayHandlesKernel(in SeamArrayHandlesGpu bundle, in GpuTexture2D<f32x4> tex, mut GpuSpan<f32> outVals){
+void SeamArrayHandlesKernel(const SeamArrayHandlesGpu bundle, const GpuTexture2D<f32x4> tex, mut GpuSpan<f32> outVals){
     const u32x2u thread = GpuIndex2();
     const u32 idx = thread.x + 2u * thread.y;
     const f32x4 t = tex.sample(bundle.smp, f32x2u(0.75f, 0.25f));
@@ -44,13 +44,13 @@ void SeamArrayHandlesKernel(in SeamArrayHandlesGpu bundle, in GpuTexture2D<f32x4
 
 [gpu_kernel(2, 2)]
 void SeamSamplerAndCubeKernel(
-    in GpuTexture2D<f32x4> tex2d,
-    in GpuTextureCube<f32x4> texCube,
-    in GpuTexture2D<f32> depth2d,
-    in GpuTextureCube<f32> depthCube,
-    in GpuSampler linearWrapSmp,
-    in GpuSampler pointBorderSmp,
-    in GpuSamplerComparison cmpSmp,
+    const GpuTexture2D<f32x4> tex2d,
+    const GpuTextureCube<f32x4> texCube,
+    const GpuTexture2D<f32> depth2d,
+    const GpuTextureCube<f32> depthCube,
+    const GpuSampler linearWrapSmp,
+    const GpuSampler pointBorderSmp,
+    const GpuSamplerComparison cmpSmp,
     mut GpuSpan<f32x4> outVecs,
     mut GpuSpan<f32> outCmp
 ){
@@ -65,7 +65,7 @@ void SeamSamplerAndCubeKernel(
     }
 }
 
-u32 SeamHelperBarrierAndWaveStep(in u32 x){
+u32 SeamHelperBarrierAndWaveStep(const u32 x){
     GroupMemoryBarrierWithGroupSync();
     const u32 wSum = WaveActiveSum(x);
     u32 leaderBonus = 0u;
@@ -91,7 +91,7 @@ void SeamHelperCoroutineKernel(mut GpuSpan<u32> outVals){
 
 class SeamPipelineCoordinates{
     [numthreads(2, 2, 2)]
-    public void compute(in u32 groupIndex, mut GpuSpan<u32> dst){
+    public void compute(const u32 groupIndex, mut GpuSpan<u32> dst){
         const u32x3u tid = GpuIndex3();
         const u32x3u local = GpuLocalIndex3();
         const u32x3u group = GpuGroupId3();
@@ -101,12 +101,12 @@ class SeamPipelineCoordinates{
 }
 
 class SeamPipelineBarrier{
-    private u32 sum(in u32 lane){
+    private u32 sum(const u32 lane){
         GroupMemoryBarrierWithGroupSync();
         return WaveActiveSum(lane + 1u);
     }
 
-    private u32 reduce(in u32 lane){
+    private u32 reduce(const u32 lane){
         return this.sum(lane);
     }
 
@@ -121,11 +121,11 @@ class SeamPipelineBarrier{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView SeamSlangView(in CompileResult result){
+StringView SeamSlangView(const CompileResult result){
     return StringView(result.generatedSlang);
 }
 
-void SeamExpectCompileFails(mut HeapStorage arena, in StringView badSource, in StringView path){
+void SeamExpectCompileFails(mut HeapStorage arena, const StringView badSource, const StringView path){
     CompilerOptions badOpts;
     badOpts.source = badSource;
     badOpts.virtualFilePath = path;
@@ -158,7 +158,7 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
 
     {
         CompilerOptions opts;
-        opts.source = "u32 InnerCoord(){ return GpuLocalIndex() + GpuGroupId() + GpuGroupIndex(); }\r\nu32 OuterCoord(){ return GpuIndex() + InnerCoord(); }\r\n[gpu_kernel(8)]\r\nvoid PlainKernel(mut GpuSpan<u32> outBuf){\r\n    outBuf[GpuIndex()] = OuterCoord();\r\n}\r\n[gpu_kernel(8)]\r\nvoid AtomicCapKernel(mut GpuSpan<u64> u64Buf, mut GpuRWTexture2D<f32> f32Tex, mut GpuRWRawBuffer rawBuf){\r\n    const u32 idx = GpuIndex();\r\n    u64Buf.atomicAdd(idx, 1u);\r\n    f32Tex.atomicAdd(u32x2u(idx, 0u), 1.0f);\r\n    f32Tex.atomicMin(u32x2u(idx, 0u), 0.5f);\r\n    rawBuf.atomicExchange64(0u, 2u);\r\n}\r\n[gpu_kernel(8)]\r\nvoid MultiTlasKernel(in GpuAccelStruct tlasA, in GpuAccelStruct tlasB, mut GpuSpan<u32> outHits){\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 10.0f;\r\n    RayQuery<RAY_FLAG_NONE> qA;\r\n    qA.TraceRayInline(tlasA, RAY_FLAG_NONE, 0xffu, ray);\r\n    RayQuery<RAY_FLAG_NONE> qB;\r\n    qB.TraceRayInline(tlasB, RAY_FLAG_NONE, 0xffu, ray);\r\n    u32 hits = 0u;\r\n    if(qA.Proceed()){ hits = hits + 1u; }\r\n    if(qB.Proceed()){ hits = hits + 2u; }\r\n    outHits[GpuIndex()] = hits;\r\n}\r\n";
+        opts.source = "u32 InnerCoord(){ return GpuLocalIndex() + GpuGroupId() + GpuGroupIndex(); }\r\nu32 OuterCoord(){ return GpuIndex() + InnerCoord(); }\r\n[gpu_kernel(8)]\r\nvoid PlainKernel(mut GpuSpan<u32> outBuf){\r\n    outBuf[GpuIndex()] = OuterCoord();\r\n}\r\n[gpu_kernel(8)]\r\nvoid AtomicCapKernel(mut GpuSpan<u64> u64Buf, mut GpuRWTexture2D<f32> f32Tex, mut GpuRWRawBuffer rawBuf){\r\n    const u32 idx = GpuIndex();\r\n    u64Buf.atomicAdd(idx, 1u);\r\n    f32Tex.atomicAdd(u32x2u(idx, 0u), 1.0f);\r\n    f32Tex.atomicMin(u32x2u(idx, 0u), 0.5f);\r\n    rawBuf.atomicExchange64(0u, 2u);\r\n}\r\n[gpu_kernel(8)]\r\nvoid MultiTlasKernel(const GpuAccelStruct tlasA, const GpuAccelStruct tlasB, mut GpuSpan<u32> outHits){\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 10.0f;\r\n    RayQuery<RAY_FLAG_NONE> qA;\r\n    qA.TraceRayInline(tlasA, RAY_FLAG_NONE, 0xffu, ray);\r\n    RayQuery<RAY_FLAG_NONE> qB;\r\n    qB.TraceRayInline(tlasB, RAY_FLAG_NONE, 0xffu, ray);\r\n    u32 hits = 0u;\r\n    if(qA.Proceed()){ hits = hits + 1u; }\r\n    if(qB.Proceed()){ hits = hits + 2u; }\r\n    outHits[GpuIndex()] = hits;\r\n}\r\n";
         opts.virtualFilePath = "impl/shaders/phase1_seam.adhd";
         CompileResult res(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
@@ -185,12 +185,12 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
 
     SeamExpectCompileFails(
         arena.arena,
-        "u32 BadDirectRec(in u32 n){ if(n == 0u){ return 0u; } return BadDirectRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = BadDirectRec(2u); }\r\n",
+        "u32 BadDirectRec(const u32 n){ if(n == 0u){ return 0u; } return BadDirectRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = BadDirectRec(2u); }\r\n",
         "impl/shaders/bad_direct_rec.adhd"
     );
     SeamExpectCompileFails(
         arena.arena,
-        "u32 PingRec(in u32 n);\r\nu32 PongRec(in u32 n){ return PingRec(n); }\r\nu32 PingRec(in u32 n){ if(n == 0u){ return 0u; } return PongRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = PingRec(2u); }\r\n",
+        "u32 PingRec(const u32 n);\r\nu32 PongRec(const u32 n){ return PingRec(n); }\r\nu32 PingRec(const u32 n){ if(n == 0u){ return 0u; } return PongRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = PingRec(2u); }\r\n",
         "impl/shaders/bad_mutual_rec.adhd"
     );
 }
@@ -298,7 +298,7 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
 
     {
         CompilerOptions memberOpts;
-        memberOpts.source = "class Gate{ public u32 value = 0u; public void sync()const{ GroupMemoryBarrierWithGroupSync(); } public void sync(in u32 x){ this.value = x; } }\r\n[gpu_kernel(4)] void WithSync(mut GpuSpan<u32> dst){ Gate g; g.sync(); if(GpuIndex() < 3u){ dst[GpuIndex()] = g.value; } }\r\n[gpu_kernel(4)] void WithoutSync(mut GpuSpan<u32> dst){ Gate g; g.sync(7u); dst[GpuIndex()] = g.value; }\r\n";
+        memberOpts.source = "class Gate{ public u32 value = 0u; public void sync()const{ GroupMemoryBarrierWithGroupSync(); } public void sync(const u32 x){ this.value = x; } }\r\n[gpu_kernel(4)] void WithSync(mut GpuSpan<u32> dst){ Gate g; g.sync(); if(GpuIndex() < 3u){ dst[GpuIndex()] = g.value; } }\r\n[gpu_kernel(4)] void WithoutSync(mut GpuSpan<u32> dst){ Gate g; g.sync(7u); dst[GpuIndex()] = g.value; }\r\n";
         memberOpts.virtualFilePath = "tests/shaders/partial_group_member_barrier.adhd";
         CompileResult memberRes(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(memberOpts, arena.arena, memberRes));
@@ -309,7 +309,7 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     }
 
     CompilerOptions opts;
-    opts.source = "u32 HelperBarrier(in u32 x){\r\n    GroupMemoryBarrierWithGroupSync();\r\n    return WaveActiveSum(x);\r\n}\r\n[gpu_kernel(64)]\r\nvoid KernelWave(mut GpuSpan<u32> outBuf){\r\n    [groupshared] u32 shVal;\r\n    if(GpuLocalIndex() == 0u){ shVal = 9u; }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    outBuf[GpuIndex()] = shVal + HelperBarrier(GpuLocalIndex()) + WaveGetLaneCount();\r\n}\r\nvoid Launch(mut Span<u32> outBuf){ GpuRunCpu(KernelWave, 64u, outBuf); }\r\n";
+    opts.source = "u32 HelperBarrier(const u32 x){\r\n    GroupMemoryBarrierWithGroupSync();\r\n    return WaveActiveSum(x);\r\n}\r\n[gpu_kernel(64)]\r\nvoid KernelWave(mut GpuSpan<u32> outBuf){\r\n    [groupshared] u32 shVal;\r\n    if(GpuLocalIndex() == 0u){ shVal = 9u; }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    outBuf[GpuIndex()] = shVal + HelperBarrier(GpuLocalIndex()) + WaveGetLaneCount();\r\n}\r\nvoid Launch(mut Span<u32> outBuf){ GpuRunCpu(KernelWave, 64u, outBuf); }\r\n";
     opts.virtualFilePath = "impl/shaders/phase4_helper_wave.adhd";
     CompileResult res(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));

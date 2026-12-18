@@ -24,7 +24,7 @@ class NwbRuntimeMeshBounds{
 }
 static_assert(size_of<NwbRuntimeMeshBounds>() == s_RuntimeMeshBoundsByteSize, "Runtime mesh bounds byte size must match shader ABI");
 
-GpuBuffer<NwbRuntimeMeshBounds> NwbHeapRuntimeMeshBounds(in u32 slot){
+GpuBuffer<NwbRuntimeMeshBounds> NwbHeapRuntimeMeshBounds(const u32 slot){
     return GpuBuffer<NwbRuntimeMeshBounds>(slot);
 }
 

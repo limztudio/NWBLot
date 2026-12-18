@@ -13,9 +13,9 @@ extern enum Latin1TextError : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<void, Latin1TextError> DecodeLatin1Text(in StringView a0, in isize a1, mut String a2);
+extern Expected<void, Latin1TextError> DecodeLatin1Text(const StringView a0, const isize a1, mut String a2);
 
-extern Expected<void, Latin1TextError> EncodeLatin1Text(in StringView a0, in isize a1, mut String a2);
+extern Expected<void, Latin1TextError> EncodeLatin1Text(const StringView a0, const isize a1, mut String a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

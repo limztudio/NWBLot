@@ -32,7 +32,7 @@ class PhysicsApplyEnvironmentComputeParams{
     public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsApplyEnvironmentComputeParams params){
+b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, const PhysicsApplyEnvironmentComputeParams params){
     if(params.awakeCount == 0u)
         return true;
 
@@ -106,7 +106,7 @@ class PhysicsApplyExplosionComputeParams{
     public f32x4 pos(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-b8 RecordGpuApplyExplosionCompute(mut GpuKernelCommandContext ctx, in PhysicsApplyExplosionComputeParams params){
+b8 RecordGpuApplyExplosionCompute(mut GpuKernelCommandContext ctx, const PhysicsApplyExplosionComputeParams params){
     if(params.awakeCount == 0u)
         return true;
 
@@ -173,10 +173,10 @@ class PhysicsBatchSpatialQueryComputeParams{
 
 b8 DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
     mut GpuKernelCommandContext ctx,
-    in PhysicsBatchSpatialQueryComputeParams params,
-    in u32 queryLbvhBit,
-    in GpuBuffer<GpuPhysicsSpatialQueryResult> resultsHandle,
-    in GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle
+    const PhysicsBatchSpatialQueryComputeParams params,
+    const u32 queryLbvhBit,
+    const GpuBuffer<GpuPhysicsSpatialQueryResult> resultsHandle,
+    const GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle
 ){
     return GpuDispatch(
         ctx,
@@ -201,7 +201,7 @@ b8 DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
     );
 }
 
-b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in PhysicsBatchSpatialQueryComputeParams params){
+b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, const PhysicsBatchSpatialQueryComputeParams params){
     if(params.queryCount == 0u || (!params.hasStandardQueries && !params.hasShapeQueries && !params.hasRotShapeQueries))
         return false;
 
@@ -275,22 +275,22 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
 
 b8 RecordExportRenderTransformsDispatchesBody(
     mut GpuKernelCommandContext ctx,
-    in GpuBuffer<GpuPhysicsRenderTransformBinding> bindings,
-    in GpuBuffer<GpuPhysicsBodyOut> resOuts,
-    in GpuBuffer<GpuPhysicsBodySim> resSims,
-    in GpuBuffer<f32x4> resPrevPoses,
-    in u32 resBodyCount,
-    in GpuBuffer<GpuPhysicsExportPose> exportPoses,
-    in u32 poseCount,
-    in GpuBuffer<f32x4> outFloat4,
-    in u32 exportMode,
-    in u32 strideFloat4,
-    in f32 interpAlpha,
-    in u32 bindBase,
-    in u32 poseBase,
-    in u32 baseFloat4Offset,
-    in u32 resCount,
-    in u32 poseBindCount
+    const GpuBuffer<GpuPhysicsRenderTransformBinding> bindings,
+    const GpuBuffer<GpuPhysicsBodyOut> resOuts,
+    const GpuBuffer<GpuPhysicsBodySim> resSims,
+    const GpuBuffer<f32x4> resPrevPoses,
+    const u32 resBodyCount,
+    const GpuBuffer<GpuPhysicsExportPose> exportPoses,
+    const u32 poseCount,
+    const GpuBuffer<f32x4> outFloat4,
+    const u32 exportMode,
+    const u32 strideFloat4,
+    const f32 interpAlpha,
+    const u32 bindBase,
+    const u32 poseBase,
+    const u32 baseFloat4Offset,
+    const u32 resCount,
+    const u32 poseBindCount
 ){
     b8 lastOk = true;
     if(resCount > 0u && resBodyCount > 0u){

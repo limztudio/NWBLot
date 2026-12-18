@@ -3,10 +3,10 @@
 
 
 [cpp_name("::NWB::PhysicsCookIO::ResolvePhysicsSourcePath")]
-extern void ResolvePhysicsSourcePath(in auto baseFile, in StringView relativeOrAbs, mut Path outPath);
+extern void ResolvePhysicsSourcePath(const auto baseFile, const StringView relativeOrAbs, mut Path outPath);
 
 [cpp_name("::NWB::PhysicsCookIO::TransformPhysicsSourceVertices")]
-extern b8 TransformPhysicsSourceVertices(in VectorSingle scale, in VectorSingle rotation, in VectorSingle offset, mut Vector<f32x4> vertices, mut b8 outInvertedOrientation);
+extern b8 TransformPhysicsSourceVertices(const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, mut Vector<f32x4> vertices, mut b8 outInvertedOrientation);
 
 [cpp_name("::NWB::PhysicsCookIO::ReverseTriangleWinding")]
 extern void ReverseTriangleWinding(mut Vector<u32> indices);
@@ -15,34 +15,34 @@ extern void ReverseTriangleWinding(mut Vector<u32> indices);
 extern void ReverseTetrahedronWinding(mut Vector<u32> tetIndices);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshVertices")]
-extern b8 LoadExternalMeshVertices(in Path filePath, in VectorSingle scale, in VectorSingle rotation, in VectorSingle offset, in StringView submeshName, in b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices);
+extern b8 LoadExternalMeshVertices(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshTriangles")]
-extern b8 LoadExternalMeshTriangles(in Path filePath, in VectorSingle scale, in VectorSingle rotation, in VectorSingle offset, in StringView submeshName, in b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices);
+extern b8 LoadExternalMeshTriangles(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshFile")]
-extern b8 LoadExternalMeshFile(in Path filePath, in VectorSingle scale, in VectorSingle rotation, in VectorSingle offset, in StringView submeshName, in b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices, mut Vector<u16> outTriangleMaterialIndices);
+extern b8 LoadExternalMeshFile(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices, mut Vector<u16> outTriangleMaterialIndices);
 
 [cpp_name("::NWB::PhysicsCookIO::CollectGltfExternalBufferPaths")]
-extern b8 CollectGltfExternalBufferPaths(in Path filePath, in auto onPath);
+extern b8 CollectGltfExternalBufferPaths(const Path filePath, const auto onPath);
 
 [cpp_name("::NWB::PhysicsCookIO::CollectObjExternalMaterialPaths")]
-extern b8 CollectObjExternalMaterialPaths(in Path filePath, in auto onPath);
+extern b8 CollectObjExternalMaterialPaths(const Path filePath, const auto onPath);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadHeightmapImage")]
-extern b8 LoadHeightmapImage(in Path filePath, in u32 channelMode, in f32 heightMin, in f32 heightMax, mut u32 outCols, mut u32 outRows, mut Vector<f32> outHeights);
+extern b8 LoadHeightmapImage(const Path filePath, const u32 channelMode, const f32 heightMin, const f32 heightMax, mut u32 outCols, mut u32 outRows, mut Vector<f32> outHeights);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadHeightmapRawBinary")]
-extern b8 LoadHeightmapRawBinary(in Path filePath, in u32 cols, in u32 rows, in u32 bitsPerSample, in b8 bigEndian, in b8 isFloat, in b8 isSigned, in f32 heightMin, in f32 heightMax, mut Vector<f32> outHeights);
+extern b8 LoadHeightmapRawBinary(const Path filePath, const u32 cols, const u32 rows, const u32 bitsPerSample, const b8 bigEndian, const b8 isFloat, const b8 isSigned, const f32 heightMin, const f32 heightMax, mut Vector<f32> outHeights);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadHeightmapHoleMask")]
-extern b8 LoadHeightmapHoleMask(in Path filePath, in u32 expectedCols, in u32 expectedRows, in f32 threshold, in u32 channelMode, mut Vector<u8> outCellHoles);
+extern b8 LoadHeightmapHoleMask(const Path filePath, const u32 expectedCols, const u32 expectedRows, const f32 threshold, const u32 channelMode, mut Vector<u8> outCellHoles);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadPhysicsTextFile")]
-extern b8 LoadPhysicsTextFile(in Path filePath, mut String outText);
+extern b8 LoadPhysicsTextFile(const Path filePath, mut String outText);
 
 [cpp_name("::NWB::PhysicsCookIO::LoadExternalTetMeshFile")]
-extern b8 LoadExternalTetMeshFile(in Path filePath, mut Vector<f32x4> outVertices, mut Vector<u32> outTetIndices);
+extern b8 LoadExternalTetMeshFile(const Path filePath, mut Vector<f32x4> outVertices, mut Vector<u32> outTetIndices);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

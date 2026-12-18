@@ -12,7 +12,7 @@ extern class ScopeNonNull<T>;
 extern ScopeNonNull<T> MakeScopeNonNull<T>(mut T record);
 
 [cpp_name("::NWB::Tests::TelemetryCases::FindScopeAddress")]
-extern usize FindScopeAddress<T>(in Span<BorrowedScopePointer<T>> records, in TimingScopeId scope);
+extern usize FindScopeAddress<T>(const Span<BorrowedScopePointer<T>> records, const TimingScopeId scope);
 
 [cpp_name("::NWB::Tests::TelemetryCases::ThrowingScopeName")]
 extern class ThrowingScopeName{ u32 failure; };
@@ -24,7 +24,7 @@ extern const b8 s_ExplicitScopeConversionIsNothrow;
 extern const b8 s_ImplicitScopeConversionIsNothrow;
 
 [cpp_header("<global/named_registry.h>"), cpp_name("::ScopeNameAt")]
-extern Name TestScopeNameAt<T>(in Span<ScopeNonNull<T>> records, in usize index);
+extern Name TestScopeNameAt<T>(const Span<ScopeNonNull<T>> records, const usize index);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

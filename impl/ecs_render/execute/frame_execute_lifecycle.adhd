@@ -17,7 +17,7 @@ class ShadowPrepareStateLifecycleContext{
         this.renderer = renderer;
     }
 
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         mut RendererFramePipeline renderer = this.renderer;
         renderer.m_raytracingSystem.confirmPreparedSceneTlasBuild();
         renderer.m_raytracingSystem.confirmPreparedMeshBlasBuilds();
@@ -30,7 +30,7 @@ class ShadowPrepareStateLifecycleContext{
 class ShadowVisibilityStateLifecycleContext{
     public mut RendererFramePipeline renderer;
     public mut DeferredFrameTargets targets;
-    public Optional<in b8> lightSpacePrepared;
+    public Optional<const b8> lightSpacePrepared;
     public LightSpaceCaptureTicket lightSpaceCaptureTicket;
 
     public ShadowVisibilityStateLifecycleContext(mut RendererFramePipeline renderer, mut DeferredFrameTargets targets){
@@ -38,7 +38,7 @@ class ShadowVisibilityStateLifecycleContext{
         this.targets = targets;
     }
 
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         this.renderer.m_raytracingSystem.finalizeSoftShadowTemporalHistory(this.targets);
         if(this.lightSpacePrepared.has_value())
             this.renderer.m_raytracingSystem.acceptLightSpaceShadowCapture(this.lightSpaceCaptureTicket, this.lightSpacePrepared.value());
@@ -53,7 +53,7 @@ class SurfelGiStateLifecycleContext{
         this.renderer = renderer;
     }
 
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         this.renderer.m_raytracingSystem.confirmRayTraceContextReadSubmission(token);
         return true;
     }
@@ -69,7 +69,7 @@ class DeferredLightingStateLifecycleContext{
         this.targets = targets;
     }
 
-    public b8 accepted(in QueueSubmissionToken token){
+    public b8 accepted(const QueueSubmissionToken token){
         if(this.usesLaggedHistory){
             this.targets.laggedLightingHistory.slotsUploaded = true;
             this.renderer.reportLaggedLightingTransition(LaggedLightingReport::ActiveHistoryAccepted, this.targets.laggedLightingHistory.generation);

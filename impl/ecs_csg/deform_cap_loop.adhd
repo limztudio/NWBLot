@@ -13,7 +13,7 @@ class CsgDeformBoundaryEdgeCount{
     public u32 first;
     public u32 second;
 
-    public CsgDeformBoundaryEdgeCount(in u32 inCount, in u32 inFirst, in u32 inSecond){
+    public CsgDeformBoundaryEdgeCount(const u32 inCount, const u32 inFirst, const u32 inSecond){
         this.count = inCount;
         this.first = inFirst;
         this.second = inSecond;
@@ -32,8 +32,8 @@ class CsgDeformBoundaryAdjacency{
 }
 
 void PrependCsgDeformBoundaryVertexEdge(
-    in u32 vertex,
-    in usize edgeIndex,
+    const u32 vertex,
+    const usize edgeIndex,
     mut HashMap<u32, CsgDeformVertexEdgeHead> vertexHeads,
     mut Vector<usize> nextLinks
 ){
@@ -44,7 +44,7 @@ void PrependCsgDeformBoundaryVertexEdge(
     ++entry.degree;
 }
 
-void BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut CsgDeformBoundaryAdjacency outAdj){
+void BuildCsgDeformBoundaryAdjacency(const Span<CsgDeformCutLoopEdge> edges, mut CsgDeformBoundaryAdjacency outAdj){
     outAdj.vertexHeads.clear();
     outAdj.vertexHeads.reserve(edges.size() + s_ReserveSlack);
     outAdj.nextForFirst.clear();
@@ -53,7 +53,7 @@ void BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut Cs
     outAdj.nextForSecond.resize(edges.size(), usize.max);
     for(usize reverseStep = edges.size(); reverseStep > 0u; --reverseStep){
         const usize edgeIndex = reverseStep - 1u;
-        in CsgDeformCutLoopEdge edge = edges[edgeIndex];
+        const CsgDeformCutLoopEdge edge = edges[edgeIndex];
         PrependCsgDeformBoundaryVertexEdge(edge.first, edgeIndex, outAdj.vertexHeads, outAdj.nextForFirst);
         if(edge.first == edge.second){
             const auto found = outAdj.vertexHeads.find(edge.first);
@@ -66,9 +66,9 @@ void BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut Cs
 }
 
 void EnqueueIncidentCsgDeformEdges(
-    in Span<CsgDeformCutLoopEdge> edges,
-    in CsgDeformBoundaryAdjacency adj,
-    in u32 vertex,
+    const Span<CsgDeformCutLoopEdge> edges,
+    const CsgDeformBoundaryAdjacency adj,
+    const u32 vertex,
     mut Vector<u8> edgeVisited,
     mut Vector<usize> bfsQueue,
     mut b8 validComponent
@@ -86,7 +86,7 @@ void EnqueueIncidentCsgDeformEdges(
             edgeVisited[curEdge] = 1u;
             bfsQueue.push_back(curEdge);
         }
-        in CsgDeformCutLoopEdge edge = edges[curEdge];
+        const CsgDeformCutLoopEdge edge = edges[curEdge];
         if(edge.first == vertex)
             curEdge = adj.nextForFirst[curEdge];
         else
@@ -95,10 +95,10 @@ void EnqueueIncidentCsgDeformEdges(
 }
 
 usize PickFirstCsgDeformLoopEdge(
-    in Span<CsgDeformCutLoopEdge> edges,
-    in CsgDeformBoundaryAdjacency adj,
-    in u32 startVertex,
-    in usize preferredEdgeIndex
+    const Span<CsgDeformCutLoopEdge> edges,
+    const CsgDeformBoundaryAdjacency adj,
+    const u32 startVertex,
+    const usize preferredEdgeIndex
 ){
     const auto found = adj.vertexHeads.find(startVertex);
     if(found == adj.vertexHeads.end())
@@ -110,7 +110,7 @@ usize PickFirstCsgDeformLoopEdge(
             return preferredEdgeIndex;
         if(curEdge < earliestEdge)
             earliestEdge = curEdge;
-        in CsgDeformCutLoopEdge edge = edges[curEdge];
+        const CsgDeformCutLoopEdge edge = edges[curEdge];
         if(edge.first == startVertex)
             curEdge = adj.nextForFirst[curEdge];
         else
@@ -120,11 +120,11 @@ usize PickFirstCsgDeformLoopEdge(
 }
 
 b8 WalkCsgDeformSimpleCycle(
-    in Span<CsgDeformCutLoopEdge> edges,
-    in CsgDeformBoundaryAdjacency adj,
-    in u32 startVertex,
-    in usize firstEdgeIndex,
-    in usize expectedEdgeCount,
+    const Span<CsgDeformCutLoopEdge> edges,
+    const CsgDeformBoundaryAdjacency adj,
+    const u32 startVertex,
+    const usize firstEdgeIndex,
+    const usize expectedEdgeCount,
     mut Vector<u8> edgeWalked,
     mut Vector<u32> outLoop
 ){
@@ -139,7 +139,7 @@ b8 WalkCsgDeformSimpleCycle(
     while(currentEdge != usize.max && walkedEdges < expectedEdgeCount){
         if(edgeWalked[currentEdge] != 0u)
             return false;
-        in CsgDeformCutLoopEdge edge = edges[currentEdge];
+        const CsgDeformCutLoopEdge edge = edges[currentEdge];
         if(edge.first == edge.second)
             return false;
         edgeWalked[currentEdge] = 1u;
@@ -159,7 +159,7 @@ b8 WalkCsgDeformSimpleCycle(
                 nextEdge = candidateEdge;
                 break;
             }
-            in CsgDeformCutLoopEdge candidate = edges[candidateEdge];
+            const CsgDeformCutLoopEdge candidate = edges[candidateEdge];
             if(candidate.first == cursor)
                 candidateEdge = adj.nextForFirst[candidateEdge];
             else
@@ -170,7 +170,7 @@ b8 WalkCsgDeformSimpleCycle(
     return cursor == startVertex && walkedEdges == expectedEdgeCount && outLoop.size() == expectedEdgeCount;
 }
 
-void CollectCsgDeformBoundaryEdges(in Span<CsgDeformTriangle> triangles, mut Vector<CsgDeformCutLoopEdge> outEdges){
+void CollectCsgDeformBoundaryEdges(const Span<CsgDeformTriangle> triangles, mut Vector<CsgDeformCutLoopEdge> outEdges){
     outEdges.clear();
     if(triangles.empty())
         return;
@@ -178,7 +178,7 @@ void CollectCsgDeformBoundaryEdges(in Span<CsgDeformTriangle> triangles, mut Vec
     Vector<CsgDeformBoundaryEdgeCount> uniqueEdges;
     edgeIndexByKey.reserve(triangles.size() * 2u + s_ReserveSlack);
     uniqueEdges.reserve(triangles.size() * 2u + s_ReserveSlack);
-    for(in CsgDeformTriangle triangle : triangles){
+    for(const CsgDeformTriangle triangle : triangles){
         Array<u32, s_TriangleCornerCount> starts;
         Array<u32, s_TriangleCornerCount> ends;
         starts[0u] = triangle.indices[0u];
@@ -200,7 +200,7 @@ void CollectCsgDeformBoundaryEdges(in Span<CsgDeformTriangle> triangles, mut Vec
         }
     }
     outEdges.reserve(triangles.size());
-    for(in CsgDeformBoundaryEdgeCount entry : uniqueEdges){
+    for(const CsgDeformBoundaryEdgeCount entry : uniqueEdges){
         if(entry.count == 1u)
             outEdges.push_back(MakeCsgDeformCutLoopEdge(entry.first, entry.second));
     }
@@ -245,7 +245,7 @@ Expected<u32> FillCsgDeformCutCaps(
         for(usize q = 0u; q < bfsQueue.size(); ++q){
             const usize eIdx = bfsQueue[q];
             componentEdges.push_back(eIdx);
-            in CsgDeformCutLoopEdge edge = edges[eIdx];
+            const CsgDeformCutLoopEdge edge = edges[eIdx];
             if(edge.first == edge.second)
                 validComponent = false;
             if(edge.first < minVertex)

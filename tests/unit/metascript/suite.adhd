@@ -13,12 +13,12 @@ class AdhdTestArena{ public HeapStorage arena; }
 
 class MockIncludeResolver : MetascriptIIncludeResolver{
     public u32 resolveCallCount = 0u;
-    public b8 resolveInclude(in StringView includePath, in b8 isSystem, mut GlobalAllocator arena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
+    public b8 resolveInclude(const StringView includePath, const b8 isSystem, mut GlobalAllocator arena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
         ++this.resolveCallCount;
         outResolvedKey = GlobalString(includePath, arena);
         if(includePath == "shared_service.adhd"){
             const StringView s_ServiceHeader =
-                "interface IStore<T> {\r\n    void put(in T value);\r\n}\r\n[reflect]\r\nclass SharedService {\r\n    private i32 m_total = 0;\r\n    public i32 accumulate(in i32 delta);\r\n}\r\n";
+                "interface IStore<T> {\r\n    void put(const T value);\r\n}\r\n[reflect]\r\nclass SharedService {\r\n    private i32 m_total = 0;\r\n    public i32 accumulate(const i32 delta);\r\n}\r\n";
             outContent = GlobalString(s_ServiceHeader, arena);
             return true;
         }
@@ -30,13 +30,13 @@ class MockIncludeResolver : MetascriptIIncludeResolver{
         }
         if(includePath == "foreign_defs.adhd"){
             const StringView s_ForeignDefs =
-                "const u32 kForeignCap = 4;\r\nconst u32 kForeignConst = 7u;\r\nconst u32 kForeignOther = 11u;\r\nenum<u8> ForeignMode { Alpha = 1, Beta = 2, kCount }\r\n[serialize]\r\nclass ForeignItem {\r\n    public u32 tag = 1u;\r\n}\r\n[asset(\"mock_foreign\")]\r\nclass ForeignAsset {\r\n    public u32 dummy = 0u;\r\n}\r\nu32 ForeignFn(in u32 x) {\r\n    return x + kForeignOther;\r\n}\r\n";
+                "const u32 kForeignCap = 4;\r\nconst u32 kForeignConst = 7u;\r\nconst u32 kForeignOther = 11u;\r\nenum<u8> ForeignMode { Alpha = 1, Beta = 2, kCount }\r\n[serialize]\r\nclass ForeignItem {\r\n    public u32 tag = 1u;\r\n}\r\n[asset(\"mock_foreign\")]\r\nclass ForeignAsset {\r\n    public u32 dummy = 0u;\r\n}\r\nu32 ForeignFn(const u32 x) {\r\n    return x + kForeignOther;\r\n}\r\n";
             outContent = GlobalString(s_ForeignDefs, arena);
             return true;
         }
         if(includePath == "impl/modular_box.adhd"){
             const StringView s_ModularBoxHeader =
-                "class RefTarget {\r\n    public u32 value = 0u;\r\n}\r\nclass ModularBox : NoCopy {\r\n    private mut RefTarget m_target;\r\n    private Vector<u32> m_items;\r\n    public ModularBox(mut RefTarget target, in u32 seed);\r\n    public u32 read()const;\r\n    public void append(in u32 val);\r\n}\r\n";
+                "class RefTarget {\r\n    public u32 value = 0u;\r\n}\r\nclass ModularBox : NoCopy {\r\n    private mut RefTarget m_target;\r\n    private Vector<u32> m_items;\r\n    public ModularBox(mut RefTarget target, const u32 seed);\r\n    public u32 read()const;\r\n    public void append(const u32 val);\r\n}\r\n";
             outContent = GlobalString(s_ModularBoxHeader, arena);
             return true;
         }
@@ -44,7 +44,7 @@ class MockIncludeResolver : MetascriptIIncludeResolver{
         outContent = GlobalString(s_HeaderCode, arena);
         return true;
     }
-    public StringView resolveIncludeNamespace(in StringView resolvedKey)const override{
+    public StringView resolveIncludeNamespace(const StringView resolvedKey)const override{
         if(resolvedKey == "foreign_defs.adhd")
             return "NWB::MockForeign";
         return StringView();
@@ -55,7 +55,7 @@ class MockIncludeResolver : MetascriptIIncludeResolver{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CompileWithResolver(in StringView source, in StringView path, mut MetascriptIIncludeResolver resolver, mut HeapStorage arena, mut CompileResult result){
+b8 CompileWithResolver(const StringView source, const StringView path, mut MetascriptIIncludeResolver resolver, mut HeapStorage arena, mut CompileResult result){
     CompilerOptions options;
     options.source = source;
     options.virtualFilePath = path;
@@ -63,47 +63,47 @@ b8 CompileWithResolver(in StringView source, in StringView path, mut MetascriptI
     return CompileOptionsResult(options, arena, result);
 }
 
-StringView GeneratedHeaderView(in CompileResult result){ return StringView(result.generatedHeader); }
+StringView GeneratedHeaderView(const CompileResult result){ return StringView(result.generatedHeader); }
 
-StringView GeneratedSourceView(in CompileResult result){ return StringView(result.generatedSource); }
+StringView GeneratedSourceView(const CompileResult result){ return StringView(result.generatedSource); }
 
-StringView FirstErrorMessage(in CompileResult result){ return StringView(result.errors[0u].message); }
+StringView FirstErrorMessage(const CompileResult result){ return StringView(result.errors[0u].message); }
 
-StringView MStringAsView(in GlobalString text){ return StringView(text); }
+StringView MStringAsView(const GlobalString text){ return StringView(text); }
 
-usize UnitClassCount(in CompileResult result){ return result.unit.classes.size(); }
+usize UnitClassCount(const CompileResult result){ return result.unit.classes.size(); }
 
-b8 UnitClassIsSerialize(in CompileResult result, in usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().isSerialize; }
+b8 UnitClassIsSerialize(const CompileResult result, const usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().isSerialize; }
 
-usize UnitClassTotalAlign(in CompileResult result, in usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().totalAlign; }
+usize UnitClassTotalAlign(const CompileResult result, const usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().totalAlign; }
 
-usize UnitClassTotalSize(in CompileResult result, in usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().totalSize; }
+usize UnitClassTotalSize(const CompileResult result, const usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().totalSize; }
 
-StringView UnitClassName(in CompileResult result, in usize classIdx){ return StringView(BorrowAstNode(result.unit.classes, classIdx).value().name); }
+StringView UnitClassName(const CompileResult result, const usize classIdx){ return StringView(BorrowAstNode(result.unit.classes, classIdx).value().name); }
 
-usize UnitClassOrderedFieldCount(in CompileResult result, in usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().orderedFields.size(); }
+usize UnitClassOrderedFieldCount(const CompileResult result, const usize classIdx){ return BorrowAstNode(result.unit.classes, classIdx).value().orderedFields.size(); }
 
-StringView UnitClassOrderedFieldName(in CompileResult result, in usize classIdx, in usize fieldIdx){ return StringView(BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().name); }
+StringView UnitClassOrderedFieldName(const CompileResult result, const usize classIdx, const usize fieldIdx){ return StringView(BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().name); }
 
-usize UnitClassOrderedFieldAlign(in CompileResult result, in usize classIdx, in usize fieldIdx){ return BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().resolvedAlign; }
+usize UnitClassOrderedFieldAlign(const CompileResult result, const usize classIdx, const usize fieldIdx){ return BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().resolvedAlign; }
 
-usize UnitClassOrderedFieldOffset(in CompileResult result, in usize classIdx, in usize fieldIdx){ return BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().resolvedOffset; }
+usize UnitClassOrderedFieldOffset(const CompileResult result, const usize classIdx, const usize fieldIdx){ return BorrowAstNode(BorrowAstNode(result.unit.classes, classIdx).value().orderedFields, fieldIdx).value().resolvedOffset; }
 
-usize UnitTemplateInstCount(in CompileResult result){ return result.unit.templateInstantiations.size(); }
+usize UnitTemplateInstCount(const CompileResult result){ return result.unit.templateInstantiations.size(); }
 
-usize UnitTemplateInstOrderedFieldCount(in CompileResult result, in usize instIdx){ return BorrowAstNode(result.unit.templateInstantiations, instIdx).value().orderedFields.size(); }
+usize UnitTemplateInstOrderedFieldCount(const CompileResult result, const usize instIdx){ return BorrowAstNode(result.unit.templateInstantiations, instIdx).value().orderedFields.size(); }
 
-StringView UnitTemplateInstOrderedFieldName(in CompileResult result, in usize instIdx, in usize fieldIdx){ return StringView(BorrowAstNode(BorrowAstNode(result.unit.templateInstantiations, instIdx).value().orderedFields, fieldIdx).value().name); }
+StringView UnitTemplateInstOrderedFieldName(const CompileResult result, const usize instIdx, const usize fieldIdx){ return StringView(BorrowAstNode(BorrowAstNode(result.unit.templateInstantiations, instIdx).value().orderedFields, fieldIdx).value().name); }
 
-usize UnitIncludedAdhdFileCount(in CompileResult result){ return result.unit.includedAdhdFiles.size(); }
+usize UnitIncludedAdhdFileCount(const CompileResult result){ return result.unit.includedAdhdFiles.size(); }
 
-StringView UnitIncludedAdhdFileView(in CompileResult result, in usize idx){ return StringView(result.unit.includedAdhdFiles[idx]); }
+StringView UnitIncludedAdhdFileView(const CompileResult result, const usize idx){ return StringView(result.unit.includedAdhdFiles[idx]); }
 
-usize UnitResolvedIncludedFileCount(in CompileResult result){ return result.unit.resolvedIncludedFiles.size(); }
+usize UnitResolvedIncludedFileCount(const CompileResult result){ return result.unit.resolvedIncludedFiles.size(); }
 
-StringView UnitResolvedIncludedFileView(in CompileResult result, in usize idx){ return StringView(result.unit.resolvedIncludedFiles[idx]); }
+StringView UnitResolvedIncludedFileView(const CompileResult result, const usize idx){ return StringView(result.unit.resolvedIncludedFiles[idx]); }
 
-b8 CompileNamed(in StringView source, in StringView path, in StringView name, mut HeapStorage arena, mut CompileResult result){
+b8 CompileNamed(const StringView source, const StringView path, const StringView name, mut HeapStorage arena, mut CompileResult result){
     CompilerOptions options;
     options.source = source;
     options.virtualFilePath = path;
@@ -111,12 +111,12 @@ b8 CompileNamed(in StringView source, in StringView path, in StringView name, mu
     return CompileOptionsResult(options, arena, result);
 }
 
-void ExpectCompileFails(mut AdhdTestArena arena, in StringView source, in StringView virtualPath){
+void ExpectCompileFails(mut AdhdTestArena arena, const StringView source, const StringView virtualPath){
     CompileResult result = CompileResult(arena.arena);
     EXPECT_FALSE(Compile(source, virtualPath, arena.arena, result));
 }
 
-void ExpectCompileFailsWithMessage(mut AdhdTestArena arena, in StringView source, in StringView virtualPath, in StringView expectedMessage){
+void ExpectCompileFailsWithMessage(mut AdhdTestArena arena, const StringView source, const StringView virtualPath, const StringView expectedMessage){
     CompileResult result = CompileResult(arena.arena);
     EXPECT_FALSE(Compile(source, virtualPath, arena.arena, result));
     ASSERT_FALSE(result.errors.empty());
@@ -127,9 +127,9 @@ void ExpectCompileFailsWithMessage(mut AdhdTestArena arena, in StringView source
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView GeneratedSlangView(in CompileResult result){ return StringView(result.generatedSlang); }
+StringView GeneratedSlangView(const CompileResult result){ return StringView(result.generatedSlang); }
 
-void ExpectCompilationFails(mut HeapStorage arena, in StringView badSource, in StringView path){
+void ExpectCompilationFails(mut HeapStorage arena, const StringView badSource, const StringView path){
     CompilerOptions badOpts;
     badOpts.source = badSource;
     badOpts.virtualFilePath = path;
@@ -139,11 +139,11 @@ void ExpectCompilationFails(mut HeapStorage arena, in StringView badSource, in S
 
 void ExpectSlangDirCompileFailsWithMessage(
     mut HeapStorage arena,
-    in StringView badSource,
-    in StringView virtualPath,
-    in HeapStorageVector<GlobalString> cppDirs,
-    in HeapStorageVector<GlobalString> slangDirs,
-    in StringView expectedMessage
+    const StringView badSource,
+    const StringView virtualPath,
+    const HeapStorageVector<GlobalString> cppDirs,
+    const HeapStorageVector<GlobalString> slangDirs,
+    const StringView expectedMessage
 ){
     CompilerOptions badOpts;
     badOpts.source = badSource;

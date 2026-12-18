@@ -9,9 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ExtractCsgShapeDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    in CookDependencyItemContext contextRef = context;
-    return context.visitDocument(lambda[in contextRef](in MetascriptDocument doc) -> b8{
+b8 ExtractCsgShapeDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const borrow CookDependencyItemContext contextRef = context;
+    return context.visitDocument(lambda[const contextRef](const MetascriptDocument doc) -> b8{
         return ParseCsgShapeCookMetadata(contextRef.nwbFilePath, doc).has_value();
     });
 }

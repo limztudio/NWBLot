@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ExpectMemoryStatsEqual(in ArenaMemoryStats expected, in ArenaMemoryStats actual){
+void ExpectMemoryStatsEqual(const ArenaMemoryStats expected, const ArenaMemoryStats actual){
     EXPECT_EQ(actual.reservedBytes, expected.reservedBytes);
     EXPECT_EQ(actual.usedBytes, expected.usedBytes);
     EXPECT_EQ(actual.peakUsedBytes, expected.peakUsedBytes);
@@ -17,7 +17,7 @@ void ExpectMemoryStatsEqual(in ArenaMemoryStats expected, in ArenaMemoryStats ac
     EXPECT_EQ(actual.deallocationCount, expected.deallocationCount);
 }
 
-Optional<ArenaMemoryStats> FindOwnerStats(in Name name, in ArenaMemorySource source){
+Optional<ArenaMemoryStats> FindOwnerStats(const Name name, const ArenaMemorySource source){
     ArenaMemoryOwnerCursor owners;
     ArenaMemoryOwnerSnapshot snapshot;
     while(owners.next(snapshot)){
@@ -27,14 +27,14 @@ Optional<ArenaMemoryStats> FindOwnerStats(in Name name, in ArenaMemorySource sou
     return Optional<ArenaMemoryStats>();
 }
 
-ArenaMemoryStats OwnerStats(in Name name, in ArenaMemorySource source){
+ArenaMemoryStats OwnerStats(const Name name, const ArenaMemorySource source){
     const Optional<ArenaMemoryStats> stats = FindOwnerStats(name, source);
     if(stats.has_value())
         return stats.value();
     return ArenaMemoryStats();
 }
 
-ArenaMemoryStats OwnerStats(in Name name){
+ArenaMemoryStats OwnerStats(const Name name){
     return OwnerStats(name, ArenaMemorySource::Arena);
 }
 

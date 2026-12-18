@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogCsgShapeInvalidParameterSize(in Name name){
+void LogCsgShapeInvalidParameterSize(const Name name){
     error("CsgShapeRegistry: rejected shape type '{}' with parameter size larger than the inline shader ABI", name.resolvedText());
 }
 
-void LogCsgShapeAlreadyRegistered(in Name name){
+void LogCsgShapeAlreadyRegistered(const Name name){
     error("CsgShapeRegistry: shape type '{}' is already registered", name.resolvedText());
 }
 
 b8 ValidateCsgShapeTypeDescFields(
-    in Name name,
-    in u32 parameterByteSize,
-    in usize defaultParameterByteCount,
-    in b8 hasBoundsCallback
+    const Name name,
+    const u32 parameterByteSize,
+    const usize defaultParameterByteCount,
+    const b8 hasBoundsCallback
 ){
     if(name == s_NameNone){
         error("CsgShapeRegistry: rejected shape type with empty name");
@@ -40,7 +40,7 @@ b8 ValidateCsgShapeTypeDescFields(
     return true;
 }
 
-Expected<CsgShapeTypeId> TryResolveCsgShapeRegistryId(in Name name){
+Expected<CsgShapeTypeId> TryResolveCsgShapeRegistryId(const Name name){
     const Expected<CsgShapeTypeId> canonicalIdResult = TryResolveCsgShapeTypeIdFromName(name);
     if(!canonicalIdResult.has_value()){
         error("CsgShapeRegistry: rejected shape type '{}' with invalid canonical GPU id", name.resolvedText());
@@ -50,11 +50,11 @@ Expected<CsgShapeTypeId> TryResolveCsgShapeRegistryId(in Name name){
 }
 
 b8 ValidateCsgShapeRegistryInsertion(
-    in Name name,
-    in CsgShapeTypeId canonicalId,
-    in usize currentShapeTypeCount,
-    in b8 hasCanonicalIdCollision,
-    in Name conflictingName
+    const Name name,
+    const CsgShapeTypeId canonicalId,
+    const usize currentShapeTypeCount,
+    const b8 hasCanonicalIdCollision,
+    const Name conflictingName
 ){
     if(currentShapeTypeCount >= cast<usize>(u16.max)){
         error("CsgShapeRegistry: rejected shape type '{}' because the registry is full", name.resolvedText());
@@ -72,7 +72,7 @@ b8 ValidateCsgShapeRegistryInsertion(
     return true;
 }
 
-Expected<CsgBuiltInShapeKind> TryResolveBuiltInCsgShapeKind(in Name shapeType){
+Expected<CsgBuiltInShapeKind> TryResolveBuiltInCsgShapeKind(const Name shapeType){
     if(shapeType == s_CsgPlaneShapeName)
         return CsgBuiltInShapeKind::Plane;
     if(shapeType == s_CsgBoxShapeName)
@@ -85,10 +85,10 @@ Expected<CsgBuiltInShapeKind> TryResolveBuiltInCsgShapeKind(in Name shapeType){
 }
 
 Expected<Span<u8>> TryResolveCsgShapeParameterBytes(
-    in u32 expectedByteSize,
-    in Span<u8> defaultParameterBytes,
-    in b8 hasExplicitParameterData,
-    in Span<u8> parameterBytes
+    const u32 expectedByteSize,
+    const Span<u8> defaultParameterBytes,
+    const b8 hasExplicitParameterData,
+    const Span<u8> parameterBytes
 ){
     Span<u8> resolved = parameterBytes;
     if(parameterBytes.empty() && !hasExplicitParameterData && !defaultParameterBytes.empty())
@@ -99,8 +99,8 @@ Expected<Span<u8>> TryResolveCsgShapeParameterBytes(
 }
 
 Expected<CsgShapeBounds> TryTransformCsgShapeLocalBounds(
-    in MatrixSingle shapeToWorld,
-    in CsgShapeBounds localBounds
+    const MatrixSingle shapeToWorld,
+    const CsgShapeBounds localBounds
 ){
     if(!localBounds.finiteBounds)
         return CsgShapeBounds();

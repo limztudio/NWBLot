@@ -8,7 +8,7 @@ extern class AssetFilesystemWriteRequest{
     StringView configuration;
     Span<DeferredWriteItem> files;
     b8 writeFiles(mut IFilesystem filesystem)const;
-    b8 publish(in FilesystemFactory factory)const;
+    b8 publish(const FilesystemFactory factory)const;
 };
 
 

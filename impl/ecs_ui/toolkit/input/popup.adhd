@@ -25,11 +25,11 @@ enum<u8> PopupDismissReason{
 }
 
 class PopupToken{
-    public b8 operator==(in PopupToken rhs)const{
+    public b8 operator==(const PopupToken rhs)const{
         return this.widget == rhs.widget && this.declarationGeneration == rhs.declarationGeneration && this.instanceGeneration == rhs.instanceGeneration && this.openGeneration == rhs.openGeneration;
     }
 
-    public b8 operator!=(in PopupToken rhs)const{
+    public b8 operator!=(const PopupToken rhs)const{
         return this.widget != rhs.widget || this.declarationGeneration != rhs.declarationGeneration || this.instanceGeneration != rhs.instanceGeneration || this.openGeneration != rhs.openGeneration;
     }
 
@@ -80,7 +80,7 @@ class PopupRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasValidPopupScopeGeometry(in PopupScope scope){
+b8 HasValidPopupScopeGeometry(const PopupScope scope){
     const VectorSingle boundsVec(scope.bounds.x, scope.bounds.y, scope.bounds.width, scope.bounds.height);
     const VectorSingle viewportVec(scope.viewport.x, scope.viewport.y, scope.viewport.width, scope.viewport.height);
     if(
@@ -92,11 +92,11 @@ b8 HasValidPopupScopeGeometry(in PopupScope scope){
     return IsFinite(ends) && scope.bounds.x >= scope.viewport.x && scope.bounds.y >= scope.viewport.y && ends.x <= ends.z && ends.y <= ends.w;
 }
 
-b8 IsPopupScopeBlockingOutside(in PopupScope scope){
+b8 IsPopupScopeBlockingOutside(const PopupScope scope){
     return scope.modal || scope.blockOutsideInput;
 }
 
-b8 HasBlockingRouterPopup(in Span<PopupRecord> popups){
+b8 HasBlockingRouterPopup(const Span<PopupRecord> popups){
     for(usize index = 0u; index < popups.size(); ++index){
         if(IsPopupScopeBlockingOutside(popups[index].scope))
             return true;
@@ -104,7 +104,7 @@ b8 HasBlockingRouterPopup(in Span<PopupRecord> popups){
     return false;
 }
 
-b8 CanDismissPopupScope(in PopupScope scope, in b8 closing, in PopupDismissReason reason){
+b8 CanDismissPopupScope(const PopupScope scope, const b8 closing, const PopupDismissReason reason){
     if(closing || reason <= PopupDismissReason::None || reason > PopupDismissReason::FocusLost)
         return false;
     if(reason == PopupDismissReason::Cancel && !scope.dismissCancel)
@@ -116,7 +116,7 @@ b8 CanDismissPopupScope(in PopupScope scope, in b8 closing, in PopupDismissReaso
     return true;
 }
 
-b8 IsPopupTokenDescendant(in Span<PopupRecord> popups, in PopupToken token, in PopupToken ancestor){
+b8 IsPopupTokenDescendant(const Span<PopupRecord> popups, const PopupToken token, const PopupToken ancestor){
     PopupToken current = token;
     for(usize depth = 0u; depth < s_InputMaxPopups && current.valid(); ++depth){
         if(current == ancestor)
@@ -135,7 +135,7 @@ b8 IsPopupTokenDescendant(in Span<PopupRecord> popups, in PopupToken token, in P
     return false;
 }
 
-b8 ValidateStagedPopupScopes(in Span<PopupScope> scopes, in Span<PopupRecord> existingPopups){
+b8 ValidateStagedPopupScopes(const Span<PopupScope> scopes, const Span<PopupRecord> existingPopups){
     const usize count = scopes.size();
     if(count > s_InputMaxPopups)
         return false;
@@ -167,8 +167,8 @@ b8 ValidateStagedPopupScopes(in Span<PopupScope> scopes, in Span<PopupRecord> ex
 }
 
 void BindPopupParentState(
-    in PopupToken parent,
-    in u64 openGeneration,
+    const PopupToken parent,
+    const u64 openGeneration,
     mut b8 inOutOpen,
     mut b8 inOutParentBound,
     mut PopupToken inOutParent,

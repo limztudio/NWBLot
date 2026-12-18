@@ -9,13 +9,13 @@
 
 
 [cpp_name("::NWB::Tests::Metascript::CaptureReturnedValue")]
-extern mut T CaptureReturnedValue<T>(mut TestValueSlot<T> slot, in T value);
+extern mut T CaptureReturnedValue<T>(mut TestValueSlot<T> slot, const T value);
 
 [cpp_name("::NWB::Tests::Metascript::DeserializeReflected")]
-extern b8 DeserializeReflected<T>(mut T value, in MetascriptValue input);
+extern b8 DeserializeReflected<T>(mut T value, const MetascriptValue input);
 
 [cpp_name("::NWB::Tests::Metascript::VisitReflectedDependencies")]
-extern b8 VisitReflectedDependencies<T>(in MetascriptValue input, in Func<64u, void(in Name)> visitor);
+extern b8 VisitReflectedDependencies<T>(const MetascriptValue input, const Func<64u, void(const Name)> visitor);
 
 [cpp_name("::NWB::Tests::Metascript::ReaderWithSpan")]
 extern class ReaderWithSpan{  Expected<usize> readBytes(mut Span<u8> buffer); };
@@ -54,16 +54,16 @@ extern const b8 s_ConcreteRecordNothrow;
 extern const b8 s_VirtualRecordNothrow;
 
 [cpp_name("::NWB::Tests::Metascript::FormatOwnedDiagnosticPath")]
-extern DiagnosticEventText FormatOwnedDiagnosticPath(in Path path, mut HeapStorage storage);
+extern DiagnosticEventText FormatOwnedDiagnosticPath(const Path path, mut HeapStorage storage);
 
 [cpp_name("::NWB::Tests::Metascript::FormatDeferredDiagnosticPath")]
-extern DiagnosticEventText FormatDeferredDiagnosticPath(in Path path);
+extern DiagnosticEventText FormatDeferredDiagnosticPath(const Path path);
 
 [cpp_name("::NWB::Tests::Metascript::FormatWideDiagnosticPath")]
-extern DiagnosticEventText FormatWideDiagnosticPath(in Path path);
+extern DiagnosticEventText FormatWideDiagnosticPath(const Path path);
 
 [cpp_name("::NWB::Tests::Metascript::DiagnosticTerminator")]
-extern u8 DiagnosticTerminator(in DiagnosticEventText text);
+extern u8 DiagnosticTerminator(const DiagnosticEventText text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

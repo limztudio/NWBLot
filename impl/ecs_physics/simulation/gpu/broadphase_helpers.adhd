@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbPhysicsShouldCollideFields(in u32x4u metaA, in u32x4u filterA, in u32x4u metaB, in u32x4u filterB){
+b8 NwbPhysicsShouldCollideFields(const u32x4u metaA, const u32x4u filterA, const u32x4u metaB, const u32x4u filterB){
     const u32 bodyIdxA = metaA.x;
     const u32 bodyIdxB = metaB.x;
     if(bodyIdxA == bodyIdxB)
@@ -32,12 +32,12 @@ void NwbPhysicsEmitBroadphasePair(
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters,
-    in u32 maxPairs,
-    in u32 idxA,
-    in u32 idxB,
-    in u32 bodyA,
-    in u32 bodyB,
-    in u32 bucket
+    const u32 maxPairs,
+    const u32 idxA,
+    const u32 idxB,
+    const u32 bodyA,
+    const u32 bodyB,
+    const u32 bucket
 ){
     const u32 off0 = WavePrefixCountBits(bucket == s_GpuPrimitiveBucket);
     const u32 cnt0 = WaveActiveCountBits(bucket == s_GpuPrimitiveBucket);
@@ -87,13 +87,13 @@ void NwbPhysicsEmitBroadphasePair(
 }
 
 void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
-    in u32 idxA,
-    in u32x4u metaA,
-    in u32 idxB,
-    in u32x4u metaB,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 nonCollideMask,
-    in u32 maxPairs,
+    const u32 idxA,
+    const u32x4u metaA,
+    const u32 idxB,
+    const u32x4u metaB,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 nonCollideMask,
+    const u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters
@@ -115,15 +115,15 @@ void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
 }
 
 void NwbPhysicsTryEmitBroadphasePair(
-    in u32 idxA,
-    in u32x4u metaA,
-    in u32x4u filterA,
-    in u32 idxB,
-    in u32x4u metaB,
-    in u32x4u filterB,
-    in GpuBuffer<u32> nonCollideTable,
-    in u32 nonCollideMask,
-    in u32 maxPairs,
+    const u32 idxA,
+    const u32x4u metaA,
+    const u32x4u filterA,
+    const u32 idxB,
+    const u32x4u metaB,
+    const u32x4u filterB,
+    const GpuBuffer<u32> nonCollideTable,
+    const u32 nonCollideMask,
+    const u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
     mut GpuRWRawBuffer counters

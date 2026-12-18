@@ -29,19 +29,19 @@ class SliderDragResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 ResolveSliderCenterTravelSpan(in SliderOrientation orientation, in Rect centerTravel){
+f32 ResolveSliderCenterTravelSpan(const SliderOrientation orientation, const Rect centerTravel){
     if(orientation == SliderOrientation::Vertical)
         return centerTravel.height;
     return centerTravel.width;
 }
 
-f64 ResolveSliderDragTravelSpan(in SliderOrientation orientation, in Rect referenceRectangle, in Rect targetRectangle){
+f64 ResolveSliderDragTravelSpan(const SliderOrientation orientation, const Rect referenceRectangle, const Rect targetRectangle){
     if(orientation == SliderOrientation::Vertical)
         return cast<f64>(referenceRectangle.height) - cast<f64>(targetRectangle.height);
     return cast<f64>(referenceRectangle.width) - cast<f64>(targetRectangle.width);
 }
 
-Expected<f64> SnapSliderValueToStep(in f64 value, in f64 minimum, in f64 maximum, in f64 step){
+Expected<f64> SnapSliderValueToStep(const f64 value, const f64 minimum, const f64 maximum, const f64 step){
     if(!IsFinite(VectorDouble(value, minimum, maximum, step)))
         return MakeUnexpected(Failure());
     if(step <= 0.0 || minimum == maximum)
@@ -72,7 +72,7 @@ Expected<f64> SnapSliderValueToStep(in f64 value, in f64 minimum, in f64 maximum
     return result;
 }
 
-f64 ResolveSliderKeyStep(in f64 minimum, in f64 maximum, in f64 configuredKeyStep, in f64 configuredStep){
+f64 ResolveSliderKeyStep(const f64 minimum, const f64 maximum, const f64 configuredKeyStep, const f64 configuredStep){
     if(configuredKeyStep > 0.0)
         return configuredKeyStep;
     if(configuredStep > 0.0)
@@ -87,7 +87,7 @@ f64 ResolveSliderKeyStep(in f64 minimum, in f64 maximum, in f64 configuredKeySte
     return (maximum / s_SliderDefaultKeyStepDivisor) - (minimum / s_SliderDefaultKeyStepDivisor);
 }
 
-Expected<f64> TryStepSliderValue(in f64 currentValue, in SliderOptions options, in ControlActionKind kind){
+Expected<f64> TryStepSliderValue(const f64 currentValue, const SliderOptions options, const ControlActionKind kind){
     f64 step = 0.0;
     f64 value = currentValue;
     switch(kind){
@@ -121,7 +121,7 @@ Expected<f64> TryStepSliderValue(in f64 currentValue, in SliderOptions options, 
     return value;
 }
 
-Expected<f64> TryComputeSliderSeekValue(in SliderOptions options, in PointerGesture gesture){
+Expected<f64> TryComputeSliderSeekValue(const SliderOptions options, const PointerGesture gesture){
     f64 normalizedValue = 0.0;
     if(options.orientation == SliderOrientation::Vertical)
         normalizedValue = 1.0 - (cast<f64>(gesture.position.y) - cast<f64>(gesture.referenceRectangle.y)) / cast<f64>(gesture.referenceRectangle.height);
@@ -136,7 +136,7 @@ Expected<f64> TryComputeSliderSeekValue(in SliderOptions options, in PointerGest
     return SnapSliderValueToStep(interpolated.value(), options.minimum, options.maximum, options.step);
 }
 
-Expected<SliderDragResult> TryComputeSliderDragValue(in f64 currentValue, in f64 baseline, in SliderOptions options, in PointerGesture gesture, in b8 previouslyMoved){
+Expected<SliderDragResult> TryComputeSliderDragValue(const f64 currentValue, const f64 baseline, const SliderOptions options, const PointerGesture gesture, const b8 previouslyMoved){
     SliderDragResult result;
     result.value = currentValue;
     result.moved = previouslyMoved;
@@ -171,7 +171,7 @@ Expected<SliderDragResult> TryComputeSliderDragValue(in f64 currentValue, in f64
     return result;
 }
 
-b8 SameSliderOptionsValues(in f64 stateMin, in f64 stateMax, in f64 stateKeyStep, in f64 stateStep, in b8 stateEnabled, in SliderOrientation stateOrientation, in SliderOptions options){
+b8 SameSliderOptionsValues(const f64 stateMin, const f64 stateMax, const f64 stateKeyStep, const f64 stateStep, const b8 stateEnabled, const SliderOrientation stateOrientation, const SliderOptions options){
     return bit_cast<u64>(stateMin) == bit_cast<u64>(options.minimum)
         && bit_cast<u64>(stateMax) == bit_cast<u64>(options.maximum)
         && bit_cast<u64>(stateKeyStep) == bit_cast<u64>(options.keyStep)
@@ -181,16 +181,16 @@ b8 SameSliderOptionsValues(in f64 stateMin, in f64 stateMax, in f64 stateKeyStep
 }
 
 Expected<b8> TryEvaluateSliderAdmission(
-    in b8 admitted,
-    in f64 stateMin,
-    in f64 stateMax,
-    in f64 stateKeyStep,
-    in f64 stateStep,
-    in b8 stateEnabled,
-    in SliderOrientation stateOrientation,
-    in SliderPlacement stateAdmission,
-    in SliderOptions options,
-    in SliderPlacement placement
+    const b8 admitted,
+    const f64 stateMin,
+    const f64 stateMax,
+    const f64 stateKeyStep,
+    const f64 stateStep,
+    const b8 stateEnabled,
+    const SliderOrientation stateOrientation,
+    const SliderPlacement stateAdmission,
+    const SliderOptions options,
+    const SliderPlacement placement
 ){
     if(!IsValidSliderOptions(options) || !IsValidSliderPlacement(placement))
         return MakeUnexpected(Failure());
@@ -200,17 +200,17 @@ Expected<b8> TryEvaluateSliderAdmission(
 }
 
 Expected<SliderActionOutcome> TryApplySliderControlAction(
-    in b8 admitted,
-    in f64 stateMin,
-    in f64 stateMax,
-    in f64 stateKeyStep,
-    in f64 stateStep,
-    in b8 stateEnabled,
-    in SliderOrientation stateOrientation,
-    in ControlToken stateToken,
-    in f64 currentValue,
-    in SliderOptions options,
-    in ControlAction action,
+    const b8 admitted,
+    const f64 stateMin,
+    const f64 stateMax,
+    const f64 stateKeyStep,
+    const f64 stateStep,
+    const b8 stateEnabled,
+    const SliderOrientation stateOrientation,
+    const ControlToken stateToken,
+    const f64 currentValue,
+    const SliderOptions options,
+    const ControlAction action,
     mut SliderResult inOutResult
 ){
     SliderActionOutcome outcome = SliderActionOutcome();

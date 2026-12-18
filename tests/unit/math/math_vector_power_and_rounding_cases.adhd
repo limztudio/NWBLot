@@ -47,7 +47,7 @@ class MxcsrEnvironmentGuard{
     private u32 m_heldControl = ReadMxcsr();
 
     public b8 valid()const{ return this.m_original.has_value(); }
-    public void applyMode(in u32 mode)const{ WriteMxcsr((this.m_heldControl & ~0x807fu) | mode); }
+    public void applyMode(const u32 mode)const{ WriteMxcsr((this.m_heldControl & ~0x807fu) | mode); }
     public ~MxcsrEnvironmentGuard(){
         if(this.m_original.has_value() && !SetFloatingPointEnvironment(this.m_original.value()).has_value())
             TerminateInvariant();
@@ -56,11 +56,11 @@ class MxcsrEnvironmentGuard{
 }
 
 
-VectorSingle ScalarPower(in VectorSingle x, in VectorSingle y){
+VectorSingle ScalarPower(const VectorSingle x, const VectorSingle y){
     return VectorSingle(Pow(x.x, y.x), Pow(x.y, y.y), Pow(x.z, y.z), Pow(x.w, y.w));
 }
 
-Expected<PowerObservation> ObservePower(in b8 reference, in VectorSingle x, in VectorSingle y, in i32 initialFlags, in u64 initialNativeFlags){
+Expected<PowerObservation> ObservePower(const b8 reference, const VectorSingle x, const VectorSingle y, const i32 initialFlags, const u64 initialNativeFlags){
     WriteRawStatus(0u);
     ClearNativeStatus();
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value() || !RaiseFloatingPointExceptions(initialFlags).has_value())
@@ -85,59 +85,59 @@ Expected<PowerObservation> ObservePower(in b8 reference, in VectorSingle x, in V
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle EvalPowerSetInt(in u32 x, in u32 y, in u32 z, in u32 w){
+VectorSingle EvalPowerSetInt(const u32 x, const u32 y, const u32 z, const u32 w){
     return VectorSetInt(x, y, z, w);
 }
 
-VectorSingle EvalPowerVectorMultiplyAddExpression(in VectorSingle lhs, in VectorSingle rhs, in VectorSingle addend){
+VectorSingle EvalPowerVectorMultiplyAddExpression(const VectorSingle lhs, const VectorSingle rhs, const VectorSingle addend){
     return VectorMultiplyAddExpression(lhs, rhs, addend);
 }
 
-VectorSingle EvalPowerVectorNegativeMultiplySubtractExpression(in VectorSingle lhs, in VectorSingle rhs, in VectorSingle minuend){
+VectorSingle EvalPowerVectorNegativeMultiplySubtractExpression(const VectorSingle lhs, const VectorSingle rhs, const VectorSingle minuend){
     return VectorNegativeMultiplySubtractExpression(lhs, rhs, minuend);
 }
 
-VectorDouble EvalPowerVectorDoubleClampOrdered(in VectorDouble value, in VectorDouble minVal, in VectorDouble maxVal){
+VectorDouble EvalPowerVectorDoubleClampOrdered(const VectorDouble value, const VectorDouble minVal, const VectorDouble maxVal){
     return VectorDoubleClampOrdered(value, minVal, maxVal);
 }
 
-VectorDouble EvalPowerDoubleMultiplyAddExpression(in VectorDouble first, in VectorDouble second, in VectorDouble addend){
+VectorDouble EvalPowerDoubleMultiplyAddExpression(const VectorDouble first, const VectorDouble second, const VectorDouble addend){
     return DoubleMultiplyAddExpression(first, second, addend);
 }
 
-VectorDouble EvalPowerDoubleMultiplyThenAdd(in VectorDouble first, in VectorDouble second, in VectorDouble addend){
+VectorDouble EvalPowerDoubleMultiplyThenAdd(const VectorDouble first, const VectorDouble second, const VectorDouble addend){
     return DoubleMultiplyThenAdd(first, second, addend);
 }
 
-VectorDouble EvalPowerVectorDoubleMultiplyAddExpression(in VectorDouble first, in VectorDouble second, in VectorDouble addend){
+VectorDouble EvalPowerVectorDoubleMultiplyAddExpression(const VectorDouble first, const VectorDouble second, const VectorDouble addend){
     return VectorDoubleMultiplyAddExpression(first, second, addend);
 }
 
-VectorDouble EvalPowerVectorDoubleMultiplySubtract(in VectorDouble first, in VectorDouble second, in VectorDouble subtrahend){
+VectorDouble EvalPowerVectorDoubleMultiplySubtract(const VectorDouble first, const VectorDouble second, const VectorDouble subtrahend){
     return VectorDoubleMultiplySubtract(first, second, subtrahend);
 }
 
-VectorDouble EvalPowerVectorDoubleMultiplyAdd(in VectorDouble first, in VectorDouble second, in VectorDouble addend){
+VectorDouble EvalPowerVectorDoubleMultiplyAdd(const VectorDouble first, const VectorDouble second, const VectorDouble addend){
     return VectorDoubleMultiplyAdd(first, second, addend);
 }
 
-VectorDouble EvalPowerVectorDoubleNegativeMultiplySubtract(in VectorDouble first, in VectorDouble second, in VectorDouble minuend){
+VectorDouble EvalPowerVectorDoubleNegativeMultiplySubtract(const VectorDouble first, const VectorDouble second, const VectorDouble minuend){
     return VectorDoubleNegativeMultiplySubtract(first, second, minuend);
 }
 
-VectorSingle EvalPowerVectorMultiplySubtract(in VectorSingle first, in VectorSingle second, in VectorSingle subtrahend){
+VectorSingle EvalPowerVectorMultiplySubtract(const VectorSingle first, const VectorSingle second, const VectorSingle subtrahend){
     return VectorMultiplySubtract(first, second, subtrahend);
 }
 
-VectorSingle EvalPowerVectorTruncate(in VectorSingle value){
+VectorSingle EvalPowerVectorTruncate(const VectorSingle value){
     return VectorTruncate(value);
 }
 
-VectorDouble EvalPowerVectorDoubleTruncate(in VectorDouble value){
+VectorDouble EvalPowerVectorDoubleTruncate(const VectorDouble value){
     return VectorDoubleTruncate(value);
 }
 
-void CheckPowerObservationPair(in VectorSingle x, in VectorSingle y, in i32 seed, in u64 nativeSeed){
+void CheckPowerObservationPair(const VectorSingle x, const VectorSingle y, const i32 seed, const u64 nativeSeed){
     const Expected<PowerObservation> expected = ObservePower(true, x, y, seed, nativeSeed);
     const Expected<PowerObservation> actual = ObservePower(false, x, y, seed, nativeSeed);
     ASSERT_TRUE(expected.has_value());
@@ -191,11 +191,11 @@ void VerifyMath_VectorPowerPreservesMixedSpecialsAndAdjacentSrgbRoundingWithSeed
     for(usize modeIndex = 0u; modeIndex < modeCount; ++modeIndex){
         const u32 denormalMode = modes[modeIndex];
         ASSERT_TRUE(ConfigurePowerDenormalMode(denormalMode, false));
-        for(in i32 mode : s_FloatingPointRoundingModes){
+        for(const i32 mode : s_FloatingPointRoundingModes){
             ASSERT_TRUE(SetFloatingPointRoundingMode(mode).has_value());
             for(usize seedIndex = 0u; seedIndex < seedCount; ++seedIndex){
                 const u64 nativeSeed = seeds[seedIndex];
-                for(in i32 seed : s_PowerInitialFlags){
+                for(const i32 seed : s_PowerInitialFlags){
                     for(usize index = 0u; index < 8u; ++index){
                         ScopedTestTrace trace(index);
                         const u32x4 cx = casesX[index];
@@ -230,11 +230,11 @@ void VerifyMath_VectorPowerKeepsDenormalInputStatusWithInvalidTrapEnabled(){
     for(usize modeIndex = 0u; modeIndex < modeCount; ++modeIndex){
         const u32 denormalMode = modes[modeIndex];
         ASSERT_TRUE(ConfigurePowerDenormalMode(denormalMode, true));
-        for(in i32 mode : s_FloatingPointRoundingModes){
+        for(const i32 mode : s_FloatingPointRoundingModes){
             ASSERT_TRUE(SetFloatingPointRoundingMode(mode).has_value());
             for(usize seedIndex = 0u; seedIndex < seedCount; ++seedIndex){
                 const u64 nativeSeed = seeds[seedIndex];
-                for(in i32 seed : s_PowerInitialFlags){
+                for(const i32 seed : s_PowerInitialFlags){
                     CheckPowerObservationPair(x, y, seed, nativeSeed);
                 }
             }
@@ -326,7 +326,7 @@ void VerifyMath_MinMaxReturnSecondOperandForSignedZeroAndUnorderedLanes(){
     directions[1u] = true;
 
     for(usize pair = 0u; pair < 4u; pair += 2u){
-        for(in b8 reverse : directions){
+        for(const b8 reverse : directions){
             usize firstRow = pair;
             usize secondRow = pair + 1u;
             if(reverse){
@@ -525,7 +525,7 @@ void VerifyMath_SingleFixedRoundingPreservesTiesSignedZeroAndSpecialValuesAcross
     expected[3u] = MakeF32x4Array4(VectorSingle(1.0f, -0.0f, 2.0f, -1.0f), VectorSingle(1.0f, -0.0f, 3.0f, -2.0f), VectorSingle(-0.0f, 0.0f, p23, n23), VectorSingle(1.0f, -0.0f, p23, negTruncP23));
     const Array<u32, 4> specialBits = MakeU32Array4(0x7f800000u, 0xff800000u, 0x7fc01234u, 0xffc05678u);
 
-    for(in i32 mode : s_FloatingPointRoundingModes){
+    for(const i32 mode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(mode).has_value());
         for(usize row = 0u; row < 4u; ++row){
             const f32x4 r = runtimeInputs[row];
@@ -584,7 +584,7 @@ void VerifyMath_DoubleFixedRoundingIgnoresAmbientDirectedModesAndKeepsNearestTie
     expected[2u] = MakeF64x4Array4(VectorDouble(0.0, -1.0, 1.0, -2.0), VectorDouble(0.0, -1.0, 2.0, -3.0), VectorDouble(-0.0, 0.0, p53, n53), VectorDouble(0.0, -1.0, truncP52, n52));
     expected[3u] = MakeF64x4Array4(VectorDouble(1.0, -0.0, 2.0, -1.0), VectorDouble(1.0, -0.0, 3.0, -2.0), VectorDouble(-0.0, 0.0, p53, n53), VectorDouble(1.0, -0.0, p52, negTruncP52));
 
-    for(in i32 mode : s_DirectedRoundingModes){
+    for(const i32 mode : s_DirectedRoundingModes){
         const b8 setOk = SetFloatingPointRoundingMode(mode).has_value();
         EXPECT_TRUE(setOk);
         if(!setOk)
@@ -630,7 +630,7 @@ void VerifyMath_ScalarRoundTiesToEvenAndMatrix33Inverse(){
     ScopedHeldFloatingPointEnvironment envGuard = ScopedHeldFloatingPointEnvironment();
     ASSERT_TRUE(envGuard.valid());
 
-    for(in i32 mode : s_FloatingPointRoundingModes){
+    for(const i32 mode : s_FloatingPointRoundingModes){
         ASSERT_TRUE(SetFloatingPointRoundingMode(mode).has_value());
         EXPECT_EQ(bit_cast<u32>(Round(ObserveValue<f32>(0.5f))), bit_cast<u32>(0.0f));
         EXPECT_EQ(bit_cast<u32>(Round(ObserveValue<f32>(1.5f))), bit_cast<u32>(2.0f));

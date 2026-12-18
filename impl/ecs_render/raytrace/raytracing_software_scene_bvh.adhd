@@ -23,7 +23,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PreparedSceneSwBvhTraversal::capture(in Span<PreparedSceneSwBvhMesh> meshes, in u32 instanceCount, in b8 storageReady, in World world){
+b8 PreparedSceneSwBvhTraversal::capture(const Span<PreparedSceneSwBvhMesh> meshes, const u32 instanceCount, const b8 storageReady, const World world){
     this.clear();
     SoftwareSceneBvhValidationPolicy validationPolicy;
     const usize meshCount = meshes.size();
@@ -31,7 +31,7 @@ b8 PreparedSceneSwBvhTraversal::capture(in Span<PreparedSceneSwBvhMesh> meshes, 
         return false;
 
     this.m_preparedSceneSwBvhMeshes.reserve(meshCount);
-    for(in PreparedSceneSwBvhMesh mesh : meshes){
+    for(const PreparedSceneSwBvhMesh mesh : meshes){
         if(
             !validationPolicy.validateTraversalMeshMetadata(mesh.meshName, mesh.primitiveCount, mesh.nodeByteSize, mesh.positionByteSize, mesh.triangleIndexByteSize, mesh.attributeByteSize)
             || !mesh.nodeBuffer.valid()
@@ -56,13 +56,13 @@ b8 PreparedSceneSwBvhTraversal::capture(in Span<PreparedSceneSwBvhMesh> meshes, 
     return true;
 }
 
-b8 PreparedSceneSwBvhTraversal::matchesWorld(in World world)const{
+b8 PreparedSceneSwBvhTraversal::matchesWorld(const World world)const{
     return world.componentMutationVersion<RendererComponent>() == this.m_preparedSceneSwBvhRendererMutationVersion
         && world.componentMutationVersion<TransformComponent>() == this.m_preparedSceneSwBvhTransformMutationVersion
         && world.componentMutationVersion<MaterialInstanceComponent>() == this.m_preparedSceneSwBvhMaterialMutationVersion;
 }
 
-b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances){
+b8 PreparedSceneBvhUpload::capture(const RendererRayTracingState state, const b8 staticScene, const u64 staticSceneHash, const Span<NwbBvhNode> nodes, const Span<NwbSwBvhInstance> instances){
     this.clear();
     const usize nodeCount = nodes.size();
     const usize instanceCount = instances.size();
@@ -86,7 +86,7 @@ b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 stati
     return true;
 }
 
-b8 PreparedSceneBvhUpload::captureCacheReuse(in RendererRayTracingState state, in u64 staticSceneHash, in u32 instanceCount){
+b8 PreparedSceneBvhUpload::captureCacheReuse(const RendererRayTracingState state, const u64 staticSceneHash, const u32 instanceCount){
     this.clear();
     if(instanceCount == 0u)
         return false;
@@ -115,7 +115,7 @@ b8 PreparedSceneBvhUpload::publishAcceptedUpload(mut RendererRayTracingState sta
     return SceneBvhUploadPolicy().publishAcceptedUpload(this.m_ready, this.m_uploadRequired, this.m_static, this.m_staticSceneHash, state.sceneBvh.m_sceneSwBvhStaticSceneHash, state.sceneBvh.m_sceneSwBvhStaticSceneHashValid);
 }
 
-b8 PreparedSceneBvhUpload::storageMatches(in RendererRayTracingState state)const{
+b8 PreparedSceneBvhUpload::storageMatches(const RendererRayTracingState state)const{
     return state.sceneBvh.m_sceneBvhNodes.owned.buffer == this.m_nodeBuffer
         && state.sceneBvh.m_sceneInstances.owned.buffer == this.m_instanceBuffer
         && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) == this.m_nodeCapacity
@@ -124,13 +124,13 @@ b8 PreparedSceneBvhUpload::storageMatches(in RendererRayTracingState state)const
         && state.sceneBvh.m_sceneInstances.owned.srv.descriptor == this.m_instanceHeapHandle;
 }
 
-b8 PreparedSceneBvhUpload::snapshotAccepted(in RendererRayTracingState state)const{
+b8 PreparedSceneBvhUpload::snapshotAccepted(const RendererRayTracingState state)const{
     return SceneBvhUploadPolicy().snapshotAccepted(this.m_uploadRequired, this.m_static, state.sceneBvh.m_sceneSwBvhStaticSceneHashValid, state.sceneBvh.m_sceneSwBvhStaticSceneHash, this.m_staticSceneHash,
         state.sceneBvh.m_sceneBvhInstanceCount, this.m_instanceCount);
 }
 
 
-Expected<PreparedSceneBvhUploads> PreparedSceneBvhUpload::retainUploads(in RendererRayTracingState state, mut GpuTaskGraph graph)const{
+Expected<PreparedSceneBvhUploads> PreparedSceneBvhUpload::retainUploads(const RendererRayTracingState state, mut GpuTaskGraph graph)const{
     PreparedSceneBvhUploads result;
     if(!this.m_ready)
         return result;
@@ -174,10 +174,10 @@ b8 RendererRayTracingSystem::rejectPreparedTraversal(){
     return false;
 }
 
-b8 RendererRayTracingSystem::matchesPreparedTraversalMesh(in MeshRayTracingResourceSnapshot mesh, in PreparedSceneSwBvhMesh prepared)const{
+b8 RendererRayTracingSystem::matchesPreparedTraversalMesh(const MeshRayTracingResourceSnapshot mesh, const PreparedSceneSwBvhMesh prepared)const{
     if(!prepared.attributeBuffer.valid())
         return false;
-    in RtMeshHeapHandleCache cache = this.m_rayTracingState.shadow.m_swMeshHeapHandleCache;
+    const RtMeshHeapHandleCache cache = this.m_rayTracingState.shadow.m_swMeshHeapHandleCache;
     const b8 topologyReady = mesh.swBvhTopologyBuilt || this.preparedMeshSwBvhBuildProducesTopology(mesh);
     const auto foundAttr = cache.find(prepared.attributeBuffer.identity());
     return
@@ -237,7 +237,7 @@ b8 RendererRayTracingSystem::recordPreparedSceneSwBvhTraversal(){
         return this.rejectPreparedTraversal();
     }
 
-    for(in PreparedSceneSwBvhMesh prepared : meshes){
+    for(const PreparedSceneSwBvhMesh prepared : meshes){
         auto meshResult = this.m_meshSystem.findRayTracingResourceSnapshot(prepared.meshName);
         if(!meshResult.has_value() || !this.matchesPreparedTraversalMesh(meshResult.value(), prepared)){
             warning("RendererSystem: frozen software scene lost mesh '{}'", prepared.meshName.resolvedText());
@@ -263,7 +263,7 @@ b8 RendererRayTracingSystem::recordPreparedSceneSwBvhTraversal(){
         return this.rejectPreparedTraversal();
     }
     for(usize index = 0u; index < meshes.size(); ++index){
-        in PreparedSceneSwBvhMesh prepared = meshes[index];
+        const PreparedSceneSwBvhMesh prepared = meshes[index];
         if(
             !prepared.nodeBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshNodeBuffers[index], prepared.nodeBuffer.deref())
             || !prepared.positionBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshPositionBuffers[index], prepared.positionBuffer.deref())

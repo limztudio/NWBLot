@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<DistanceOutput> PhysicsWorld::shapeDistance(in ShapeId shapeIdA, in ShapeId shapeIdB)const{
+Expected<DistanceOutput> PhysicsWorld::shapeDistance(const ShapeId shapeIdA, const ShapeId shapeIdB)const{
     if(!this.isValidShape(shapeIdA) || !this.isValidShape(shapeIdB))
         return MakeUnexpected(Failure());
-    in Shape sA = this.m_shapes[shapeIdA.index];
-    in Shape sB = this.m_shapes[shapeIdB.index];
-    in Body bA = this.m_bodies[sA.bodyId];
-    in Body bB = this.m_bodies[sB.bodyId];
+    const Shape sA = this.m_shapes[shapeIdA.index];
+    const Shape sB = this.m_shapes[shapeIdB.index];
+    const Body bA = this.m_bodies[sA.bodyId];
+    const Body bB = this.m_bodies[sB.bodyId];
     if(bA.setIndex >= this.m_solverSets.size() || bA.localIndex >= this.m_solverSets[bA.setIndex].sims.size())
         return MakeUnexpected(Failure());
     if(bB.setIndex >= this.m_solverSets.size() || bB.localIndex >= this.m_solverSets[bB.setIndex].sims.size())
         return MakeUnexpected(Failure());
-    in Transform3D bodyXfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-    in Transform3D bodyXfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const Transform3D bodyXfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    const Transform3D bodyXfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
     VectorSingle posA(0.0f);
     VectorSingle rotA(0.0f, 0.0f, 0.0f, 1.0f);
     sA.worldTransformValues(VectorSingle(bodyXfA.position), VectorSingle(bodyXfA.rotation), posA, rotA);
@@ -31,12 +31,12 @@ Expected<DistanceOutput> PhysicsWorld::shapeDistance(in ShapeId shapeIdA, in Sha
 }
 
 Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
-    in Shape shapeA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in Shape shapeB,
-    in VectorSingle posB,
-    in VectorSingle rotB
+    const Shape shapeA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const Shape shapeB,
+    const VectorSingle posB,
+    const VectorSingle rotB
 )const{
     Shape sA = shapeA;
     Shape sB = shapeB;
@@ -76,7 +76,7 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
     VectorSingle deepN(0.0f, 1.0f, 0.0f, 0.0f);
     if(ovM.pointCount() > 0u){
         for(u32 pi = 0u; pi < ovM.pointCount(); ++pi){
-            in ManifoldPoint pt = ovM.points[pi];
+            const ManifoldPoint pt = ovM.points[pi];
             if(pt.separation() <= 0.0f && (!hasOverlap || pt.separation() < deepestSep)){
                 hasOverlap = true;
                 deepestSep = pt.separation();
@@ -87,9 +87,9 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
         }
     }
     for(usize ei = 0u; ei < ovExtras.size(); ++ei){
-        in Manifold exM = ovExtras[ei];
+        const Manifold exM = ovExtras[ei];
         for(u32 pi = 0u; pi < exM.pointCount(); ++pi){
-            in ManifoldPoint pt = exM.points[pi];
+            const ManifoldPoint pt = exM.points[pi];
             if(pt.separation() <= 0.0f && (!hasOverlap || pt.separation() < deepestSep)){
                 hasOverlap = true;
                 deepestSep = pt.separation();
@@ -131,15 +131,15 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
 }
 
 Expected<DistanceOutput> PhysicsWorld::projectClosestShapePair(
-    in Shape sA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in Shape sB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle seedMin,
-    in VectorSingle seedMax,
-    in f32 lowerBoundSq
+    const Shape sA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const Shape sB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle seedMin,
+    const VectorSingle seedMax,
+    const f32 lowerBoundSq
 )const{
     const VectorSingle center = (seedMin + seedMax) * 0.5f;
     Array<f32x4, 7u> seeds;
@@ -213,12 +213,12 @@ Expected<DistanceOutput> PhysicsWorld::projectClosestShapePair(
 }
 
 b8 PhysicsWorld::evalCompoundChildDistance(
-    in CompoundSubShape ch,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in Shape sB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
+    const CompoundSubShape ch,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const Shape sB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
     mut b8 ioFound,
     mut DistanceOutput ioBestOut
 )const{
@@ -237,17 +237,17 @@ b8 PhysicsWorld::evalCompoundChildDistance(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
-    in Shape sA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in Shape sB,
-    in VectorSingle posB,
-    in VectorSingle rotB
+    const Shape sA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const Shape sB,
+    const VectorSingle posB,
+    const VectorSingle rotB
 )const{
     if(sA.type == ShapeType::Compound){
         if(sA.geometryIndex >= this.m_compoundShapes.size())
             return MakeUnexpected(Failure());
-        in CompoundShape comp = this.m_compoundShapes[sA.geometryIndex];
+        const CompoundShape comp = this.m_compoundShapes[sA.geometryIndex];
         if(!comp.isValid())
             return MakeUnexpected(Failure());
         b8 found = false;
@@ -272,14 +272,14 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
             BvhSpillStack<MeshDistBvhPair, 128u> stack;
             MeshDistBvhPair rootPair;
             rootPair.nodeA = 0u;
-            in MeshBvhNode rootNode = comp.nodes[0u];
+            const MeshBvhNode rootNode = comp.nodes[0u];
             rootPair.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
             stack.push(rootPair);
             MeshDistBvhPair topPair;
             while(stack.pop(topPair)){
                 if(found && topPair.lowerBoundSq >= bestPruneSq)
                     continue;
-                in MeshBvhNode node = comp.nodes[topPair.nodeA];
+                const MeshBvhNode node = comp.nodes[topPair.nodeA];
                 if(node.isLeaf()){
                     const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                     for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
@@ -295,8 +295,8 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                 else{
                     const u32 leftIdx = node.leftOrFirst();
                     const u32 rightIdx = node.rightOrCount();
-                    in MeshBvhNode lNode = comp.nodes[leftIdx];
-                    in MeshBvhNode rNode = comp.nodes[rightIdx];
+                    const MeshBvhNode lNode = comp.nodes[leftIdx];
+                    const MeshBvhNode rNode = comp.nodes[rightIdx];
                     const f32 lLb = AabbPairMinDistanceSq(VectorSingle(lNode.aabbMinLeft, 0.0f), VectorSingle(lNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
                     const f32 rLb = AabbPairMinDistanceSq(VectorSingle(rNode.aabbMinLeft, 0.0f), VectorSingle(rNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
                     const b8 keepL = !found || lLb < bestPruneSq;
@@ -358,7 +358,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
     if(sA.type == ShapeType::Scaled && !sAConvex){
         if(sA.geometryIndex >= this.m_scaledShapes.size())
             return MakeUnexpected(Failure());
-        in ScaledShape sc = this.m_scaledShapes[sA.geometryIndex];
+        const ScaledShape sc = this.m_scaledShapes[sA.geometryIndex];
         if(!sc.isValid())
             return MakeUnexpected(Failure());
         if(sBConvex && sc.childType == ShapeType::Mesh && sc.childGeometryIndex < this.m_meshShapes.size()){
@@ -398,7 +398,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
     if(sB.type == ShapeType::Chain){
         if(sB.geometryIndex >= this.m_chainShapes.size())
             return MakeUnexpected(Failure());
-        in ChainShape chainB = this.m_chainShapes[sB.geometryIndex];
+        const ChainShape chainB = this.m_chainShapes[sB.geometryIndex];
         if(!chainB.isValid())
             return MakeUnexpected(Failure());
         const usize segCount = chainB.segmentCount();
@@ -435,7 +435,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
     if(sB.type == ShapeType::Sdf){
         if(sB.geometryIndex >= this.m_sdfShapes.size())
             return MakeUnexpected(Failure());
-        in SdfShape sdfB = this.m_sdfShapes[sB.geometryIndex];
+        const SdfShape sdfB = this.m_sdfShapes[sB.geometryIndex];
         if(!sdfB.isValid())
             return MakeUnexpected(Failure());
         if(sAConvex){
@@ -556,7 +556,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
             }
             if(hfGeom >= this.m_heightfieldShapes.size())
                 return MakeUnexpected(Failure());
-            in HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
+            const HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
             if(!hf.isValid())
                 return MakeUnexpected(Failure());
             if(!pl.isFiniteExtent())
@@ -566,22 +566,25 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
             return this.shapeProxyViewVsHeightfieldDistance(pQuad, posPlane, rotPlane, hf, posHf, rotHf, flipOrder);
         }
 
-        in Shape convexS = sA;
+        const b8 planeIsA = (sA.type == ShapeType::Plane);
         VectorSingle posConvex = posA;
         VectorSingle rotConvex = rotA;
         PlaneShape pl = sB.planeShape();
         VectorSingle posPlane = posB;
         VectorSingle rotPlane = rotB;
-        if(sA.type == ShapeType::Plane){
-            convexS = sB;
+        Array<f32x3u, 2u> cPts;
+        ShapeProxyView pConvex;
+        if(planeIsA){
             posConvex = posB;
             rotConvex = rotB;
             pl = sA.planeShape();
             posPlane = posA;
             rotPlane = rotA;
+            pConvex = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, cPts);
         }
-        Array<f32x3u, 2u> cPts;
-        const ShapeProxyView pConvex = MakeShapeProxyViewFromShape(convexS, this.m_hullShapes, this.m_scaledShapes, cPts);
+        else{
+            pConvex = MakeShapeProxyViewFromShape(sA, this.m_hullShapes, this.m_scaledShapes, cPts);
+        }
         if(pl.isFiniteExtent()){
             Array<f32x3u, 4u> quadPts;
             const ShapeProxyView pPlane = MakeFinitePlaneQuadProxyView(pl, quadPts);
@@ -614,8 +617,8 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
     if(sA.type == ShapeType::Heightfield && sB.type == ShapeType::Heightfield){
         if(sA.geometryIndex >= this.m_heightfieldShapes.size() || sB.geometryIndex >= this.m_heightfieldShapes.size())
             return MakeUnexpected(Failure());
-        in HeightfieldShape hfA = this.m_heightfieldShapes[sA.geometryIndex];
-        in HeightfieldShape hfB = this.m_heightfieldShapes[sB.geometryIndex];
+        const HeightfieldShape hfA = this.m_heightfieldShapes[sA.geometryIndex];
+        const HeightfieldShape hfB = this.m_heightfieldShapes[sB.geometryIndex];
         if(!hfA.isValid() || !hfB.isValid())
             return MakeUnexpected(Failure());
         return this.shapeHeightfieldNonConvexDistance(hfA, posA, rotA, hfB.computeLocalAabb(), hfB.thickness, posB, rotB, false, s_NullIndex, sB.geometryIndex, false);
@@ -639,22 +642,21 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
         }
         if(hfGeom >= this.m_heightfieldShapes.size() || meshGeom >= this.m_meshShapes.size())
             return MakeUnexpected(Failure());
-        in HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
-        in MeshShape mesh = this.m_meshShapes[meshGeom];
+        const HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
+        const MeshShape mesh = this.m_meshShapes[meshGeom];
         if(!hf.isValid() || mesh.triangles.empty())
             return MakeUnexpected(Failure());
         return this.shapeHeightfieldNonConvexDistance(hf, posHf, rotHf, mesh.localAabb(), mesh.radius(), posMesh, rotMesh, true, meshGeom, s_NullIndex, flipOrder);
     }
 
     if(sA.type == ShapeType::Heightfield || sB.type == ShapeType::Heightfield){
-        in Shape convexS = sA;
+        const b8 hfIsA = (sA.type == ShapeType::Heightfield);
         VectorSingle posConvex = posA;
         VectorSingle rotConvex = rotA;
         u32 hfIdx = sB.geometryIndex;
         VectorSingle posHf = posB;
         VectorSingle rotHf = rotB;
-        if(sA.type == ShapeType::Heightfield){
-            convexS = sB;
+        if(hfIsA){
             posConvex = posB;
             rotConvex = rotB;
             hfIdx = sA.geometryIndex;
@@ -663,17 +665,21 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
         }
         if(hfIdx >= this.m_heightfieldShapes.size())
             return MakeUnexpected(Failure());
-        in HeightfieldShape hf = this.m_heightfieldShapes[hfIdx];
+        const HeightfieldShape hf = this.m_heightfieldShapes[hfIdx];
         if(!hf.isValid())
             return MakeUnexpected(Failure());
         Array<f32x3u, 2u> convexPts;
-        const ShapeProxyView pConvex = MakeShapeProxyViewFromShape(convexS, this.m_hullShapes, this.m_scaledShapes, convexPts);
-        return this.shapeProxyViewVsHeightfieldDistance(pConvex, posConvex, rotConvex, hf, posHf, rotHf, sA.type == ShapeType::Heightfield);
+        ShapeProxyView pConvex;
+        if(hfIsA)
+            pConvex = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, convexPts);
+        else
+            pConvex = MakeShapeProxyViewFromShape(sA, this.m_hullShapes, this.m_scaledShapes, convexPts);
+        return this.shapeProxyViewVsHeightfieldDistance(pConvex, posConvex, rotConvex, hf, posHf, rotHf, hfIsA);
     }
 
     if(sA.type == ShapeType::Mesh && sB.type == ShapeType::Mesh){
-        in MeshShape meshA = this.m_meshShapes[sA.geometryIndex];
-        in MeshShape meshB = this.m_meshShapes[sB.geometryIndex];
+        const MeshShape meshA = this.m_meshShapes[sA.geometryIndex];
+        const MeshShape meshB = this.m_meshShapes[sB.geometryIndex];
         if(meshA.triangles.empty() || meshB.triangles.empty())
             return MakeUnexpected(Failure());
 
@@ -699,14 +705,14 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
 
         if(meshA.nodes.empty() || meshB.nodes.empty()){
             for(usize ai = 0u; ai < meshA.triangles.size(); ++ai){
-                in MeshTriangle tA = meshA.triangles[ai];
+                const MeshTriangle tA = meshA.triangles[ai];
                 Array<f32x3u, 3u> ptsA;
                 ptsA[0u] = tA.v0;
                 ptsA[1u] = tA.v1;
                 ptsA[2u] = tA.v2;
                 const ShapeProxyView pA = MakeSpanProxyView(Span<f32x3u>(ptsA), meshA.radius());
                 for(usize bi = 0u; bi < meshB.triangles.size(); ++bi){
-                    in MeshTriangle tB = meshB.triangles[bi];
+                    const MeshTriangle tB = meshB.triangles[bi];
                     Array<f32x3u, 3u> ptsB;
                     ptsB[0u] = f32x3u(TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f)));
                     ptsB[1u] = f32x3u(TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f)));
@@ -730,8 +736,8 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
             MeshDistBvhPair rootPair;
             rootPair.nodeA = 0u;
             rootPair.nodeB = 0u;
-            in MeshBvhNode rootNodeA = meshA.nodes[0u];
-            in MeshBvhNode rootNodeB = meshB.nodes[0u];
+            const MeshBvhNode rootNodeA = meshA.nodes[0u];
+            const MeshBvhNode rootNodeB = meshB.nodes[0u];
             VectorSingle rMinB(0.0f);
             VectorSingle rMaxB(0.0f);
             TransformAabbValuesWithBasis(VectorSingle(rootNodeB.aabbMinLeft, 0.0f), VectorSingle(rootNodeB.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, rMinB, rMaxB);
@@ -743,8 +749,8 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                 if(bestFound && topPair.lowerBoundSq > bestCoreBoundSq)
                     continue;
 
-                in MeshBvhNode nodeA = meshA.nodes[topPair.nodeA];
-                in MeshBvhNode nodeB = meshB.nodes[topPair.nodeB];
+                const MeshBvhNode nodeA = meshA.nodes[topPair.nodeA];
+                const MeshBvhNode nodeB = meshB.nodes[topPair.nodeB];
                 if(nodeA.isLeaf() && nodeB.isLeaf()){
                     const u32 firstA = nodeA.leftOrFirst();
                     const u32 endA = firstA + nodeA.rightOrCount();
@@ -753,7 +759,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                     FixedVector<f32x3u, 48u> triVertsBInA;
                     FixedVector<Aabb3D, 16u> triBoxesBInA;
                     for(u32 biOff = 0u; biOff < cntB; ++biOff){
-                        in MeshTriangle tB = meshB.triangles[firstB + biOff];
+                        const MeshTriangle tB = meshB.triangles[firstB + biOff];
                         const VectorSingle bv0 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f));
                         const VectorSingle bv1 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f));
                         const VectorSingle bv2 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v2, 0.0f));
@@ -765,7 +771,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                         }
                     }
                     for(u32 ai = firstA; ai < endA; ++ai){
-                        in MeshTriangle tA = meshA.triangles[ai];
+                        const MeshTriangle tA = meshA.triangles[ai];
                         const VectorSingle av0(tA.v0, 0.0f);
                         const VectorSingle av1(tA.v1, 0.0f);
                         const VectorSingle av2(tA.v2, 0.0f);
@@ -785,12 +791,12 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                                 ptsB[0u] = triVertsBInA[baseV];
                                 ptsB[1u] = triVertsBInA[baseV + 1u];
                                 ptsB[2u] = triVertsBInA[baseV + 2u];
-                                in Aabb3D bCached = triBoxesBInA[biOff];
+                                const Aabb3D bCached = triBoxesBInA[biOff];
                                 minB = VectorSingle(bCached.lowerBound);
                                 maxB = VectorSingle(bCached.upperBound);
                             }
                             else{
-                                in MeshTriangle tB = meshB.triangles[firstB + biOff];
+                                const MeshTriangle tB = meshB.triangles[firstB + biOff];
                                 const VectorSingle bv0 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f));
                                 const VectorSingle bv1 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f));
                                 const VectorSingle bv2 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v2, 0.0f));
@@ -835,24 +841,24 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
                 if(descendA){
                     c0.nodeA = nodeA.leftOrFirst();
                     c0.nodeB = topPair.nodeB;
-                    in MeshBvhNode nA0 = meshA.nodes[c0.nodeA];
+                    const MeshBvhNode nA0 = meshA.nodes[c0.nodeA];
                     c0.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(nA0.aabbMinLeft, 0.0f), VectorSingle(nA0.aabbMaxRight, 0.0f), boxBInAMin, boxBInAMax);
                     c1.nodeA = nodeA.rightOrCount();
                     c1.nodeB = topPair.nodeB;
-                    in MeshBvhNode nA1 = meshA.nodes[c1.nodeA];
+                    const MeshBvhNode nA1 = meshA.nodes[c1.nodeA];
                     c1.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(nA1.aabbMinLeft, 0.0f), VectorSingle(nA1.aabbMaxRight, 0.0f), boxBInAMin, boxBInAMax);
                 }
                 else{
                     c0.nodeA = topPair.nodeA;
                     c0.nodeB = nodeB.leftOrFirst();
-                    in MeshBvhNode nB0 = meshB.nodes[c0.nodeB];
+                    const MeshBvhNode nB0 = meshB.nodes[c0.nodeB];
                     VectorSingle c0Min(0.0f);
                     VectorSingle c0Max(0.0f);
                     TransformAabbValuesWithBasis(VectorSingle(nB0.aabbMinLeft, 0.0f), VectorSingle(nB0.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, c0Min, c0Max);
                     c0.lowerBoundSq = AabbPairMinDistanceSq(boxAMin, boxAMax, c0Min, c0Max);
                     c1.nodeA = topPair.nodeA;
                     c1.nodeB = nodeB.rightOrCount();
-                    in MeshBvhNode nB1 = meshB.nodes[c1.nodeB];
+                    const MeshBvhNode nB1 = meshB.nodes[c1.nodeB];
                     VectorSingle c1Min(0.0f);
                     VectorSingle c1Max(0.0f);
                     TransformAabbValuesWithBasis(VectorSingle(nB1.aabbMinLeft, 0.0f), VectorSingle(nB1.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, c1Min, c1Max);
@@ -897,13 +903,13 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeConvexVsMeshDistance(
-    in Shape convexShape,
-    in VectorSingle convexPos,
-    in VectorSingle convexRot,
-    in Shape meshShapeWrap,
-    in VectorSingle meshPos,
-    in VectorSingle meshRot,
-    in b8 flipOrder
+    const Shape convexShape,
+    const VectorSingle convexPos,
+    const VectorSingle convexRot,
+    const Shape meshShapeWrap,
+    const VectorSingle meshPos,
+    const VectorSingle meshRot,
+    const b8 flipOrder
 )const{
     if(meshShapeWrap.geometryIndex >= this.m_meshShapes.size())
         return MakeUnexpected(Failure());
@@ -913,16 +919,16 @@ Expected<DistanceOutput> PhysicsWorld::shapeConvexVsMeshDistance(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistanceWithRel(
-    in ShapeProxyView pConvex,
-    in VectorSingle posConvexInHf,
-    in VectorSingle rotConvexInHf,
-    in HeightfieldShape hf,
-    in VectorSingle posHf,
-    in VectorSingle rotHf,
-    in b8 flipOrder,
-    in b8 hasInitialBound,
-    in f32 initialBestSurfDist,
-    in f32 initialCoreBoundSq
+    const ShapeProxyView pConvex,
+    const VectorSingle posConvexInHf,
+    const VectorSingle rotConvexInHf,
+    const HeightfieldShape hf,
+    const VectorSingle posHf,
+    const VectorSingle rotHf,
+    const b8 flipOrder,
+    const b8 hasInitialBound,
+    const f32 initialBestSurfDist,
+    const f32 initialCoreBoundSq
 )const{
     if(!hf.isValid())
         return MakeUnexpected(Failure());
@@ -944,16 +950,16 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistanceWithRe
     f32 bestCoreBoundSq = initialCoreBoundSq;
     u32 bestKey = s_NullIndex;
 
-    in HeightfieldShape hfRef = hf;
-    in ShapeProxyView convexViewRef = convexViewInHf;
-    in ShapeProxyView pConvexRef = pConvex;
+    const borrow HeightfieldShape hfRef = hf;
+    const borrow ShapeProxyView convexViewRef = convexViewInHf;
+    const borrow ShapeProxyView pConvexRef = pConvex;
     TraverseHeightfieldDistanceRings(
         hf,
         cMin,
         cMax,
         false,
         initialBestSurfDist,
-        lambda[in hfRef, in cellCols, in cMin, in cMax, in combR, in convexViewRef, in pConvexRef, in posConvexInHf, in rotConvexInHf, in useLocalPts, mut hasBound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq, mut bestKey](in u32 cx, in u32 cz) -> void{
+        lambda[const hfRef, const cellCols, const cMin, const cMax, const combR, const convexViewRef, const pConvexRef, const posConvexInHf, const rotConvexInHf, const useLocalPts, mut hasBound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq, mut bestKey](const u32 cx, const u32 cz) -> void{
             EvalHeightfieldDistanceCell(hfRef, cx, cz, cellCols, cMin, cMax, combR, convexViewRef, pConvexRef, posConvexInHf, rotConvexInHf, useLocalPts, hasBound, bestOut, bestSurfDist, bestCoreBoundSq, bestKey);
         },
         bestSurfDist,
@@ -986,13 +992,13 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistanceWithRe
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistance(
-    in ShapeProxyView pConvex,
-    in VectorSingle convexPos,
-    in VectorSingle convexRot,
-    in HeightfieldShape hf,
-    in VectorSingle posHf,
-    in VectorSingle rotHf,
-    in b8 flipOrder
+    const ShapeProxyView pConvex,
+    const VectorSingle convexPos,
+    const VectorSingle convexRot,
+    const HeightfieldShape hf,
+    const VectorSingle posHf,
+    const VectorSingle rotHf,
+    const b8 flipOrder
 )const{
     if(!hf.isValid())
         return MakeUnexpected(Failure());
@@ -1003,20 +1009,20 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistance(
 }
 
 void PhysicsWorld::evalHeightfieldNonConvexDistanceCell(
-    in HeightfieldShape hf,
-    in u32 cx,
-    in u32 cz,
-    in VectorSingle cMin,
-    in VectorSingle cMax,
-    in f32 combR,
-    in VectorSingle posOther,
-    in VectorSingle rotOther,
-    in VectorSingle posHfInOther,
-    in VectorSingle rotHfInOther,
-    in b8 targetIsMesh,
-    in u32 meshIdx,
-    in u32 hfBIdx,
-    in b8 flipOrder,
+    const HeightfieldShape hf,
+    const u32 cx,
+    const u32 cz,
+    const VectorSingle cMin,
+    const VectorSingle cMax,
+    const f32 combR,
+    const VectorSingle posOther,
+    const VectorSingle rotOther,
+    const VectorSingle posHfInOther,
+    const VectorSingle rotHfInOther,
+    const b8 targetIsMesh,
+    const u32 meshIdx,
+    const u32 hfBIdx,
+    const b8 flipOrder,
     mut b8 bestFound,
     mut DistanceOutput bestOut,
     mut f32 bestSurfDist,
@@ -1048,7 +1054,7 @@ void PhysicsWorld::evalHeightfieldNonConvexDistanceCell(
             triRes = this.shapeProxyViewVsHeightfieldDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_heightfieldShapes[hfBIdx], posOther, rotOther, flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
         if(!triRes.has_value())
             continue;
-        in DistanceOutput d = triRes.value();
+        const DistanceOutput d = triRes.value();
         const f32 dist = d.distance();
         if(!bestFound || dist < bestSurfDist){
             bestFound = true;
@@ -1063,17 +1069,17 @@ void PhysicsWorld::evalHeightfieldNonConvexDistanceCell(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
-    in HeightfieldShape hf,
-    in VectorSingle posHf,
-    in VectorSingle rotHf,
-    in Aabb3D otherLocalBox,
-    in f32 otherRad,
-    in VectorSingle posOther,
-    in VectorSingle rotOther,
-    in b8 targetIsMesh,
-    in u32 meshIdx,
-    in u32 hfBIdx,
-    in b8 flipOrder
+    const HeightfieldShape hf,
+    const VectorSingle posHf,
+    const VectorSingle rotHf,
+    const Aabb3D otherLocalBox,
+    const f32 otherRad,
+    const VectorSingle posOther,
+    const VectorSingle rotOther,
+    const b8 targetIsMesh,
+    const u32 meshIdx,
+    const u32 hfBIdx,
+    const b8 flipOrder
 )const{
     VectorSingle relPosOther(0.0f);
     VectorSingle relRotOther(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1094,14 +1100,14 @@ Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
     f32 bestSurfDist = s_MaxF32;
     f32 bestCoreBoundSq = s_MaxF32;
 
-    in HeightfieldShape hfRef = hf;
+    const borrow HeightfieldShape hfRef = hf;
     TraverseHeightfieldDistanceRings(
         hf,
         cMin,
         cMax,
         true,
         s_MaxF32,
-        lambda[in this, in hfRef, in cMin, in cMax, in combR, in posOther, in rotOther, in posHfInOther, in rotHfInOther, in targetIsMesh, in meshIdx, in hfBIdx, in flipOrder, mut bestFound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq](in u32 cx, in u32 cz) -> void{
+        lambda[const this, const hfRef, const cMin, const cMax, const combR, const posOther, const rotOther, const posHfInOther, const rotHfInOther, const targetIsMesh, const meshIdx, const hfBIdx, const flipOrder, mut bestFound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq](const u32 cx, const u32 cz) -> void{
             this.evalHeightfieldNonConvexDistanceCell(hfRef, cx, cz, cMin, cMax, combR, posOther, rotOther, posHfInOther, rotHfInOther, targetIsMesh, meshIdx, hfBIdx, flipOrder, bestFound, bestOut, bestSurfDist, bestCoreBoundSq);
         },
         bestSurfDist,
@@ -1112,7 +1118,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
     return bestOut;
 }
 
-f32 MeshNodeDistanceLowerBoundSq(in VectorSingle lo, in VectorSingle hi, in MeshBvhNode node, in VectorSingle scale, in b8 scaled){
+f32 MeshNodeDistanceLowerBoundSq(const VectorSingle lo, const VectorSingle hi, const MeshBvhNode node, const VectorSingle scale, const b8 scaled){
     VectorSingle nodeMin(node.aabbMinLeft, 0.0f);
     VectorSingle nodeMax(node.aabbMaxRight, 0.0f);
     if(scaled)
@@ -1121,10 +1127,10 @@ f32 MeshNodeDistanceLowerBoundSq(in VectorSingle lo, in VectorSingle hi, in Mesh
 }
 
 ShapeProxyView MeshTriangleDistanceProxy(
-    in MeshTriangle tri,
-    in f32 radius,
-    in VectorSingle scale,
-    in b8 scaled,
+    const MeshTriangle tri,
+    const f32 radius,
+    const VectorSingle scale,
+    const b8 scaled,
     mut Array<f32x3u, 3u> pts
 ){
     pts[0u] = tri.v0;
@@ -1137,17 +1143,17 @@ ShapeProxyView MeshTriangleDistanceProxy(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
-    in ShapeProxyView pConvex,
-    in VectorSingle posConvexInMesh,
-    in VectorSingle rotConvexInMesh,
-    in MeshShape mesh,
-    in VectorSingle meshPos,
-    in VectorSingle meshRot,
-    in VectorSingle meshScale,
-    in b8 flipOrder,
-    in b8 hasInitialBound,
-    in f32 initialBestSurfDist,
-    in f32 initialCoreBoundSq
+    const ShapeProxyView pConvex,
+    const VectorSingle posConvexInMesh,
+    const VectorSingle rotConvexInMesh,
+    const MeshShape mesh,
+    const VectorSingle meshPos,
+    const VectorSingle meshRot,
+    const VectorSingle meshScale,
+    const b8 flipOrder,
+    const b8 hasInitialBound,
+    const f32 initialBestSurfDist,
+    const f32 initialCoreBoundSq
 )const{
     if(mesh.triangles.empty())
         return MakeUnexpected(Failure());
@@ -1171,7 +1177,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
 
     if(mesh.nodes.empty()){
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
-            in MeshTriangle tri = mesh.triangles[ti];
+            const MeshTriangle tri = mesh.triangles[ti];
             Array<f32x3u, 3u> triPts;
             const ShapeProxyView triView = MeshTriangleDistanceProxy(tri, mesh.radius(), meshScale, scaled, triPts);
             SimplexCache cache;
@@ -1194,19 +1200,19 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
     }
     else{
         BvhMetricSpillStack<256u> stack;
-        in MeshBvhNode rootNode = mesh.nodes[0u];
+        const MeshBvhNode rootNode = mesh.nodes[0u];
         stack.push(0u, MeshNodeDistanceLowerBoundSq(cMin, cMax, rootNode, meshScale, scaled));
         f32 lbSq = 0.0f;
         u32 nodeIdx = 0u;
         while(stack.pop(nodeIdx, lbSq)){
             if(hasBound && lbSq > bestCoreBoundSq)
                 continue;
-            in MeshBvhNode node = mesh.nodes[nodeIdx];
+            const MeshBvhNode node = mesh.nodes[nodeIdx];
             if(node.isLeaf()){
                 const u32 firstTri = node.leftOrFirst();
                 const u32 endTri = firstTri + node.rightOrCount();
                 for(u32 ti = firstTri; ti < endTri; ++ti){
-                    in MeshTriangle tri = mesh.triangles[ti];
+                    const MeshTriangle tri = mesh.triangles[ti];
                     const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f) * meshScale;
                     const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f) * meshScale;
                     const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f) * meshScale;
@@ -1235,8 +1241,8 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
             else{
                 const u32 leftIdx = node.leftOrFirst();
                 const u32 rightIdx = node.rightOrCount();
-                in MeshBvhNode nLeft = mesh.nodes[leftIdx];
-                in MeshBvhNode nRight = mesh.nodes[rightIdx];
+                const MeshBvhNode nLeft = mesh.nodes[leftIdx];
+                const MeshBvhNode nRight = mesh.nodes[rightIdx];
                 const f32 lbLeft = MeshNodeDistanceLowerBoundSq(cMin, cMax, nLeft, meshScale, scaled);
                 const f32 lbRight = MeshNodeDistanceLowerBoundSq(cMin, cMax, nRight, meshScale, scaled);
                 const b8 keepL = (!hasBound || lbLeft <= bestCoreBoundSq);
@@ -1268,13 +1274,13 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
 }
 
 Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistance(
-    in ShapeProxyView pConvex,
-    in VectorSingle convexPos,
-    in VectorSingle convexRot,
-    in MeshShape mesh,
-    in VectorSingle meshPos,
-    in VectorSingle meshRot,
-    in b8 flipOrder
+    const ShapeProxyView pConvex,
+    const VectorSingle convexPos,
+    const VectorSingle convexRot,
+    const MeshShape mesh,
+    const VectorSingle meshPos,
+    const VectorSingle meshRot,
+    const b8 flipOrder
 )const{
     if(mesh.triangles.empty())
         return MakeUnexpected(Failure());
@@ -1285,15 +1291,15 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistance(
 }
 
 PenetrationResult PhysicsWorld::computePenetrationImpl(
-    in ShapeProxyView queryView,
-    in ShapeId queryShapeId,
-    in b8 useShapeId,
-    in Transform3D queryTransform,
-    in Filter filter,
-    in b8 hitSensors,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in u32 maxIterations
+    const ShapeProxyView queryView,
+    const ShapeId queryShapeId,
+    const b8 useShapeId,
+    const Transform3D queryTransform,
+    const Filter filter,
+    const b8 hitSensors,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const u32 maxIterations
 )const{
     PenetrationResult outResult;
     const VectorSingle startPos(queryTransform.position);
@@ -1324,7 +1330,7 @@ PenetrationResult PhysicsWorld::computePenetrationImpl(
     if(useShapeId){
         if(!effIgnoreShape.valid())
             effIgnoreShape = queryShapeId;
-        in Shape qShape = this.m_shapes[queryShapeId.index];
+        const Shape qShape = this.m_shapes[queryShapeId.index];
         if(IsConvexShapeForProxy(qShape, this.m_scaledShapes)){
             convexView = MakeShapeProxyViewFromShape(qShape, this.m_hullShapes, this.m_scaledShapes, convexPts);
             if(!IsProxyViewEmpty(convexView)){
@@ -1340,7 +1346,7 @@ PenetrationResult PhysicsWorld::computePenetrationImpl(
             leafWorldOffsets.reserve(leafProxies.size());
             leafWorldRots.reserve(leafProxies.size());
             for(usize li = 0u; li < leafProxies.size(); ++li){
-                in Transform3D relXf = leafTransforms[li];
+                const Transform3D relXf = leafTransforms[li];
                 leafWorldOffsets.push_back(f32x4(Vector3Rotate(VectorSingle(relXf.position), rot), 0.0f));
                 leafWorldRots.push_back(f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, VectorSingle(relXf.rotation)))));
             }
@@ -1351,7 +1357,7 @@ PenetrationResult PhysicsWorld::computePenetrationImpl(
         u32 iterHitCount = 0u;
         f32 maxIterDepth = 0.0f;
         VectorSingle iterDelta(0.0f);
-        const OverlapCollectorCallback penCollector(lambda[mut iterHitCount, mut maxIterDepth, mut iterDelta](in ShapeOverlapHit hit) -> b8{
+        const OverlapCollectorCallback penCollector(lambda[mut iterHitCount, mut maxIterDepth, mut iterDelta](const ShapeOverlapHit hit) -> b8{
             ++iterHitCount;
             if(hit.penetrationDepth > maxIterDepth)
                 maxIterDepth = hit.penetrationDepth;

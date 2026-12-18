@@ -12,7 +12,7 @@
 
 
 class NwbSmokeCsgEventStateBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
         u32 layers = 0u;
         if(!NwbCsgDiagnosticEventBounds(resources, pixel, layers))

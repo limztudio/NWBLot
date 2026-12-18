@@ -451,26 +451,26 @@ void VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems(){
         charEnt.removeComponent<ColliderComponent>();
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
         {
-            in CharacterControllerComponent ccComp = charEnt.getComponent<CharacterControllerComponent>();
+            const CharacterControllerComponent ccComp = charEnt.getComponent<CharacterControllerComponent>();
             EXPECT_FALSE(ccComp.def.ignoreBodyId.valid());
             EXPECT_NEAR(ccComp.controller.linearVelocity.x, 3.0f, 0.2f);
         }
 
         {
-            in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            const SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
             EXPECT_NEAR(sbComp.softBody.distanceConstraints[0u].restLength, 2.0f, 1.0e-4f);
             EXPECT_EQ(sbComp.softBody.attachments[0u].bodyId, anchorEnt.getComponent<RigidBodyComponent>().runtimeBodyId);
         }
 
         {
-            in RagdollComponent ragComp = ragEnt.getComponent<RagdollComponent>();
+            const RagdollComponent ragComp = ragEnt.getComponent<RagdollComponent>();
             const Transform3D ragBoneXf = physSys.physicsWorld().tryGetBodyTransform(ragComp.instance.boneBodies[0u]).value();
             EXPECT_NEAR(ragBoneXf.position.x, 8.0f, 1.0e-4f);
             EXPECT_NEAR(ragBoneXf.position.y, 2.0f, 1.0e-4f);
         }
 
         {
-            in ArticulationComponent artComp = artEnt.getComponent<ArticulationComponent>();
+            const ArticulationComponent artComp = artEnt.getComponent<ArticulationComponent>();
             EXPECT_EQ(artComp.articulation.subSteps, 5u);
             EXPECT_EQ(artComp.links[0u].proxyBodyId, anchorEnt.getComponent<RigidBodyComponent>().runtimeBodyId);
         }

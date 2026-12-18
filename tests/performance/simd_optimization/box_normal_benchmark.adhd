@@ -9,9 +9,9 @@
 
 
 [cpp_header("<global/simd/collision_detail.h>"), cpp_name("::CollisionDetail::Vector3SignedUnitMask")]
-extern VectorSingle BenchmarkSingleSignedUnitMask(in VectorSingle position, in VectorSingle componentMask);
+extern VectorSingle BenchmarkSingleSignedUnitMask(const VectorSingle position, const VectorSingle componentMask);
 [cpp_header("<global/simd/collision_detail.h>"), cpp_name("::CollisionDoubleDetail::VectorDouble3SignedUnitMask")]
-extern VectorDouble BenchmarkDoubleSignedUnitMask(in VectorDouble position, in VectorDouble componentMask);
+extern VectorDouble BenchmarkDoubleSignedUnitMask(const VectorDouble position, const VectorDouble componentMask);
 
 const usize s_BoxNormalCaseCount = 32768u;
 const usize s_BoxNormalDataCount = 128u;
@@ -40,7 +40,7 @@ class BoxNormalDoubleCase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle OriginalSingle(in VectorSingle position, in VectorSingle halfExtents, in VectorSingle fallback, in f32 minLengthSquared){
+VectorSingle OriginalSingle(const VectorSingle position, const VectorSingle halfExtents, const VectorSingle fallback, const f32 minLengthSquared){
     const VectorSingle q = VectorSubtract(VectorAbs(position), halfExtents);
     const VectorSingle outside = VectorMax(q, VectorZero());
     const VectorSingle signedOutside = VectorSelect(VectorNegate(outside), outside, VectorGreaterOrEqual(position, VectorZero()));
@@ -60,7 +60,7 @@ VectorSingle OriginalSingle(in VectorSingle position, in VectorSingle halfExtent
     return VectorSelect(faceNormal, outsideNormal, useOutside);
 }
 
-VectorDouble OriginalDouble(in VectorDouble position, in VectorDouble halfExtents, in VectorDouble fallback, in f64 minLengthSquared){
+VectorDouble OriginalDouble(const VectorDouble position, const VectorDouble halfExtents, const VectorDouble fallback, const f64 minLengthSquared){
     const VectorDouble q = VectorDoubleSubtract(VectorDoubleAbs(position), halfExtents);
     const VectorDouble outside = VectorDoubleMax(q, VectorDoubleZero());
     const VectorDouble signedOutside = VectorDoubleSelect(VectorDoubleNegate(outside), outside, VectorDoubleGreaterOrEqual(position, VectorDoubleZero()));
@@ -80,15 +80,15 @@ VectorDouble OriginalDouble(in VectorDouble position, in VectorDouble halfExtent
     return VectorDoubleSelect(faceNormal, outsideNormal, useOutside);
 }
 
-VectorSingle CandidateSingle(in VectorSingle position, in VectorSingle halfExtents, in VectorSingle fallback, in f32 minLengthSquared){
+VectorSingle CandidateSingle(const VectorSingle position, const VectorSingle halfExtents, const VectorSingle fallback, const f32 minLengthSquared){
     return SdfBoxNormal(position, halfExtents, fallback, minLengthSquared);
 }
 
-VectorDouble CandidateDouble(in VectorDouble position, in VectorDouble halfExtents, in VectorDouble fallback, in f64 minLengthSquared){
+VectorDouble CandidateDouble(const VectorDouble position, const VectorDouble halfExtents, const VectorDouble fallback, const f64 minLengthSquared){
     return SdfDoubleBoxNormal(position, halfExtents, fallback, minLengthSquared);
 }
 
-VectorSingle RunSingle<const b8 Candidate>(in BoxNormalSingleCase input){
+VectorSingle RunSingle<const b8 Candidate>(const BoxNormalSingleCase input){
     const VectorSingle position = VectorSingle(input.position);
     const VectorSingle extents = VectorSingle(input.extents);
     const VectorSingle fallback = VectorSingle(input.fallback);
@@ -98,7 +98,7 @@ VectorSingle RunSingle<const b8 Candidate>(in BoxNormalSingleCase input){
         return OriginalSingle(position, extents, fallback, input.threshold);
 }
 
-VectorDouble RunDouble<const b8 Candidate>(in BoxNormalDoubleCase input){
+VectorDouble RunDouble<const b8 Candidate>(const BoxNormalDoubleCase input){
     const VectorDouble position = VectorDouble(input.position);
     const VectorDouble extents = VectorDouble(input.extents);
     const VectorDouble fallback = VectorDouble(input.fallback);
@@ -108,7 +108,7 @@ VectorDouble RunDouble<const b8 Candidate>(in BoxNormalDoubleCase input){
         return OriginalDouble(position, extents, fallback, input.threshold);
 }
 
-u64 WorkloadSingle<const b8 Candidate, const b8 Latency>(in Array<BoxNormalSingleCase, s_BoxNormalDataCount> data, in usize iterations){
+u64 WorkloadSingle<const b8 Candidate, const b8 Latency>(const Array<BoxNormalSingleCase, s_BoxNormalDataCount> data, const usize iterations){
     Array<f32x4, 8> accumulators;
     for(usize lane = 0u; lane < 8u; ++lane)
         accumulators[lane] = f32x4(data[0u].position);
@@ -124,7 +124,7 @@ u64 WorkloadSingle<const b8 Candidate, const b8 Latency>(in Array<BoxNormalSingl
         }
     }
     u64 checksum = 0u;
-    for(in f32x4 accumulator : accumulators){
+    for(const f32x4 accumulator : accumulators){
         for(usize lane = 0u; lane < 4u; ++lane)
             checksum ^= SimdGetSingleLaneBits(VectorSingle(accumulator), lane);
     }
@@ -132,7 +132,7 @@ u64 WorkloadSingle<const b8 Candidate, const b8 Latency>(in Array<BoxNormalSingl
     return checksum;
 }
 
-u64 WorkloadDouble<const b8 Candidate, const b8 Latency>(in Array<BoxNormalDoubleCase, s_BoxNormalDataCount> data, in usize iterations){
+u64 WorkloadDouble<const b8 Candidate, const b8 Latency>(const Array<BoxNormalDoubleCase, s_BoxNormalDataCount> data, const usize iterations){
     Array<f64x4, 8> accumulators;
     for(usize lane = 0u; lane < 8u; ++lane)
         accumulators[lane] = f64x4(data[0u].position);
@@ -148,7 +148,7 @@ u64 WorkloadDouble<const b8 Candidate, const b8 Latency>(in Array<BoxNormalDoubl
         }
     }
     u64 checksum = 0u;
-    for(in f64x4 accumulator : accumulators){
+    for(const f64x4 accumulator : accumulators){
         for(usize lane = 0u; lane < 4u; ++lane)
             checksum ^= SimdGetDoubleLaneBits(VectorDouble(accumulator), lane);
     }
@@ -156,7 +156,7 @@ u64 WorkloadDouble<const b8 Candidate, const b8 Latency>(in Array<BoxNormalDoubl
     return checksum;
 }
 
-b8 CompareBoxNormalSingleKernel(in BoxNormalSingleCase input, mut b8 outEqual, mut i32 outOriginalFlags, mut i32 outCandidateFlags, mut i32 outOriginalErrno, mut i32 outCandidateErrno){
+b8 CompareBoxNormalSingleKernel(const BoxNormalSingleCase input, mut b8 outEqual, mut i32 outOriginalFlags, mut i32 outCandidateFlags, mut i32 outOriginalErrno, mut i32 outCandidateErrno){
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return false;
     WritePowerError(71);
@@ -176,7 +176,7 @@ b8 CompareBoxNormalSingleKernel(in BoxNormalSingleCase input, mut b8 outEqual, m
     return true;
 }
 
-b8 CompareBoxNormalDoubleKernel(in BoxNormalDoubleCase input, mut b8 outEqual, mut i32 outOriginalFlags, mut i32 outCandidateFlags, mut i32 outOriginalErrno, mut i32 outCandidateErrno){
+b8 CompareBoxNormalDoubleKernel(const BoxNormalDoubleCase input, mut b8 outEqual, mut i32 outOriginalFlags, mut i32 outCandidateFlags, mut i32 outOriginalErrno, mut i32 outCandidateErrno){
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return false;
     WritePowerError(71);
@@ -196,7 +196,7 @@ b8 CompareBoxNormalDoubleKernel(in BoxNormalDoubleCase input, mut b8 outEqual, m
     return true;
 }
 
-u64 DispatchBoxNormalSingleWorkload(in Array<BoxNormalSingleCase, s_BoxNormalDataCount> data, in b8 candidate, in b8 latency, in usize iterations){
+u64 DispatchBoxNormalSingleWorkload(const Array<BoxNormalSingleCase, s_BoxNormalDataCount> data, const b8 candidate, const b8 latency, const usize iterations){
     if(latency){
         if(candidate)
             return WorkloadSingle<true, true>(data, iterations);
@@ -207,7 +207,7 @@ u64 DispatchBoxNormalSingleWorkload(in Array<BoxNormalSingleCase, s_BoxNormalDat
     return WorkloadSingle<false, false>(data, iterations);
 }
 
-u64 DispatchBoxNormalDoubleWorkload(in Array<BoxNormalDoubleCase, s_BoxNormalDataCount> data, in b8 candidate, in b8 latency, in usize iterations){
+u64 DispatchBoxNormalDoubleWorkload(const Array<BoxNormalDoubleCase, s_BoxNormalDataCount> data, const b8 candidate, const b8 latency, const usize iterations){
     if(latency){
         if(candidate)
             return WorkloadDouble<true, true>(data, iterations);
@@ -218,13 +218,13 @@ u64 DispatchBoxNormalDoubleWorkload(in Array<BoxNormalDoubleCase, s_BoxNormalDat
     return WorkloadDouble<false, false>(data, iterations);
 }
 
-u32 BoolToBoxNormalFlag(in b8 value){
+u32 BoolToBoxNormalFlag(const b8 value){
     if(value)
         return 1u;
     return 0u;
 }
 
-u32 ExceptionalBoxNormalBits32(in usize index){
+u32 ExceptionalBoxNormalBits32(const usize index){
     switch(index){
     case 0u: return 0u;
     case 1u: return 0x80000000u;
@@ -244,7 +244,7 @@ u32 ExceptionalBoxNormalBits32(in usize index){
     }
 }
 
-u64 ExceptionalBoxNormalBits64(in usize index){
+u64 ExceptionalBoxNormalBits64(const usize index){
     switch(index){
     case 0u: return 0u;
     case 1u: return 0x8000000000000000ull;
@@ -264,7 +264,7 @@ u64 ExceptionalBoxNormalBits64(in usize index){
     }
 }
 
-BoxNormalSingleCase FillBoxNormalSingleCase(in usize index, mut u64 seed){
+BoxNormalSingleCase FillBoxNormalSingleCase(const usize index, mut u64 seed){
     Array<u32, 13> words;
     for(usize word = 0u; word < words.size(); ++word){
         const u64 random = NextSeed(seed);
@@ -281,7 +281,7 @@ BoxNormalSingleCase FillBoxNormalSingleCase(in usize index, mut u64 seed){
     return result;
 }
 
-BoxNormalDoubleCase FillBoxNormalDoubleCase(in usize index, mut u64 seed){
+BoxNormalDoubleCase FillBoxNormalDoubleCase(const usize index, mut u64 seed){
     Array<u64, 13> words;
     for(usize word = 0u; word < words.size(); ++word){
         const u64 random = NextSeed(seed);
@@ -408,7 +408,7 @@ void InitializeBoxNormalDoubleData(mut Array<BoxNormalDoubleCase, s_BoxNormalDat
     }
 }
 
-i32 MeasureBoxNormalSingle(in b8 candidate, in b8 latency, in usize iterations){
+i32 MeasureBoxNormalSingle(const b8 candidate, const b8 latency, const usize iterations){
     Array<BoxNormalSingleCase, s_BoxNormalDataCount> data;
     InitializeBoxNormalSingleData(data);
     const Timer begin = TimerNow();
@@ -426,7 +426,7 @@ i32 MeasureBoxNormalSingle(in b8 candidate, in b8 latency, in usize iterations){
     return 0;
 }
 
-i32 MeasureBoxNormalDouble(in b8 candidate, in b8 latency, in usize iterations){
+i32 MeasureBoxNormalDouble(const b8 candidate, const b8 latency, const usize iterations){
     Array<BoxNormalDoubleCase, s_BoxNormalDataCount> data;
     InitializeBoxNormalDoubleData(data);
     const Timer begin = TimerNow();
@@ -457,7 +457,7 @@ i32 RunBoxNormalVerify(){
     return 0;
 }
 
-i32 RunBoxNormalBenchmarkCli(in Span<StringView> args){
+i32 RunBoxNormalBenchmarkCli(const Span<StringView> args){
     if(args.size() == 2u && args[1] == "verify")
         return RunBoxNormalVerify();
     if(args.size() == 6u && args[1] == "measure"){

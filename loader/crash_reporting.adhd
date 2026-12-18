@@ -8,30 +8,30 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveCrashUploadServerUrl(in b8 useStandaloneLogger, in StringView logAddress){
+StringView ResolveCrashUploadServerUrl(const b8 useStandaloneLogger, const StringView logAddress){
     if(useStandaloneLogger)
         return "";
     return logAddress;
 }
 
-StringView SelectGpuDebugMetadataValue(in b8 enableGpuDebug){
+StringView SelectGpuDebugMetadataValue(const b8 enableGpuDebug){
     if(enableGpuDebug)
         return s_EnabledText;
     return s_DisabledText;
 }
 
-b8 ShouldWarnOnGpuCrashDumpCapture(in b8 requestAccepted, in b8 packageWriteFailed){
+b8 ShouldWarnOnGpuCrashDumpCapture(const b8 requestAccepted, const b8 packageWriteFailed){
     return !requestAccepted || packageWriteFailed;
 }
 
 void ConfigureCrashReporting(
-    in b8 crashReportingInstalled,
-    in b8 useStandaloneLogger,
-    in StringView logAddress,
-    in StringView crashUploadToken,
-    in b8 enableGpuDebug,
-    in Func<b8(in StringView, in StringView)> setUploadDestination,
-    in Func<b8(in StringView, in StringView)> setMetadata
+    const b8 crashReportingInstalled,
+    const b8 useStandaloneLogger,
+    const StringView logAddress,
+    const StringView crashUploadToken,
+    const b8 enableGpuDebug,
+    const Func<b8(const StringView, const StringView)> setUploadDestination,
+    const Func<b8(const StringView, const StringView)> setMetadata
 ){
     if(!crashReportingInstalled){
         error("Loader: crash reporting unavailable - ERROR/FATAL/crash dumps will NOT be captured this run");

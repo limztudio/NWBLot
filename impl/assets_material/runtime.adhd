@@ -9,17 +9,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanAssignMaterialStageShader(in b8 isSupportedStage, in b8 isShaderValid){
+b8 CanAssignMaterialStageShader(const b8 isSupportedStage, const b8 isShaderValid){
     return isSupportedStage && isShaderValid;
 }
 
-u32 NextMaterialStageShaderCount(in u32 currentCount, in b8 hadExistingStageShader){
+u32 NextMaterialStageShaderCount(const u32 currentCount, const b8 hadExistingStageShader){
     if(hadExistingStageShader)
         return currentCount;
     return currentCount + 1u;
 }
 
-b8 Material::loadBinary(in Span<u8> binary){
+b8 Material::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("Material::loadBinary"))
         return false;
 
@@ -50,7 +50,7 @@ b8 Material::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 Material::validatePayload(in StringView failureContext)const{
+b8 Material::validatePayload(const StringView failureContext)const{
     if(!this.checkVirtualPath(failureContext))
         return false;
     return ValidateMaterialPayloadData(
@@ -75,10 +75,10 @@ b8 Material::validatePayload()const{
 }
 
 void Material::setTypedLayout(
-    in u64 layoutHash,
-    in Span<MaterialTypedLayoutBlock> blocks,
-    in Span<MaterialTypedLayoutField> fields,
-    in Span<u8> blockBytes
+    const u64 layoutHash,
+    const Span<MaterialTypedLayoutBlock> blocks,
+    const Span<MaterialTypedLayoutField> fields,
+    const Span<u8> blockBytes
 ){
     AssignMaterialTypedLayoutPayload(
         layoutHash,
@@ -92,11 +92,11 @@ void Material::setTypedLayout(
     );
 }
 
-void Material::setResourceReferences(in Span<MaterialResourceReference> resourceReferences){
+void Material::setResourceReferences(const Span<MaterialResourceReference> resourceReferences){
     AssignMaterialResourceReferencesPayload(resourceReferences, this.m_resourceReferences);
 }
 
-b8 Material::setShaderForStage(in ShaderType shaderType, in AssetRef<IShader> shaderAsset){
+b8 Material::setShaderForStage(const ShaderType shaderType, const AssetRef<IShader> shaderAsset){
     if(!CanAssignMaterialStageShader(IsSupportedMaterialShaderStage(shaderType), shaderAsset.valid()))
         return false;
 

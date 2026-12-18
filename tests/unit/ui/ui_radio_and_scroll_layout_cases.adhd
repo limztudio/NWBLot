@@ -44,19 +44,19 @@ class UiRadioGroupPopupTests : RadioGroupFixture{
     public WidgetId parentHost()const{
         return GetUiRadioGroupPopupParentHost(this);
     }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return BeginUiRadioGroupPopupParent(this, generation);
     }
-    public b8 declareFamily(in u64 generation){
+    public b8 declareFamily(const u64 generation){
         return DeclareUiRadioGroupPopupFamily(this, generation);
     }
     public b8 finishParent(){
         return FinishUiRadioGroupPopupParent(this);
     }
-    public b8 acceptParent(in u64 generation){
+    public b8 acceptParent(const u64 generation){
         return AcceptUiRadioGroupPopupParent(this, generation);
     }
-    public b8 acceptFamily(in u64 generation){
+    public b8 acceptFamily(const u64 generation){
         return AcceptUiRadioGroupPopupFamily(this, generation);
     }
 }
@@ -65,18 +65,18 @@ class UiRadioGroupPopupTests : RadioGroupFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-WidgetId GetUiRadioGroupPopupParentHost(in UiRadioGroupPopupTests self){
+WidgetId GetUiRadioGroupPopupParentHost(const UiRadioGroupPopupTests self){
     return RequireUiWidgetId(RequireUiWidgetId(RequireUiRootId(self.m_root), s_UiFixtureParentPopupKey), s_RadioGroupKey);
 }
 
-b8 BeginUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, in u64 generation){
+b8 BeginUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, const u64 generation){
     if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent))
         return false;
     self.m_result = self.m_builder.radioGroup(s_RadioGroupKey, self.m_source, self.m_state);
     return self.m_result.valid;
 }
 
-b8 DeclareUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, in u64 generation){
+b8 DeclareUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, const u64 generation){
     if(!BeginUiRadioGroupPopupParent(self, generation) || !self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child))
         return false;
     self.m_childResult = self.m_builder.radioGroup(s_RadioGroupKey, self.m_childSource, self.m_childState);
@@ -87,16 +87,16 @@ b8 FinishUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self){
     return self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame();
 }
 
-b8 AcceptUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, in u64 generation){
+b8 AcceptUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, const u64 generation){
     return BeginUiRadioGroupPopupParent(self, generation) && FinishUiRadioGroupPopupParent(self) && self.m_context.commitFrame(generation);
 }
 
-b8 AcceptUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, in u64 generation){
+b8 AcceptUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, const u64 generation){
     return DeclareUiRadioGroupPopupFamily(self, generation) && FinishUiRadioGroupPopupParent(self) && self.m_context.commitFrame(generation);
 }
 
 
-RadioGroupChoices MakeUiRadioGroupLayoutChoices(in u32 count){
+RadioGroupChoices MakeUiRadioGroupLayoutChoices(const u32 count){
     RadioGroupChoices choices = RadioGroupChoices();
     choices.sourceGeneration = 41u;
     choices.sourceRevision = 7u;
@@ -111,7 +111,7 @@ RadioGroupChoices MakeUiRadioGroupLayoutChoices(in u32 count){
     return choices;
 }
 
-void ExpectUiRadioGroupPopupSourceClosure(mut UiRadioGroupPopupTests self, in RadioCallbackSite site){
+void ExpectUiRadioGroupPopupSourceClosure(mut UiRadioGroupPopupTests self, const RadioCallbackSite site){
     ASSERT_TRUE(self.acceptParent(1u));
     ASSERT_EQ(self.m_context.input().focus(), self.parentHost());
     InputEvent held = InputEvent();
@@ -147,11 +147,11 @@ void ExpectUiRadioGroupPopupSourceClosure(mut UiRadioGroupPopupTests self, in Ra
     ASSERT_TRUE(self.send(held).commandConsumed);
 }
 
-void ExpectUiScrollLayoutRejected(in Rect bounds, in Rect clip, in Insets padding, in f32 width, in f32 minimum, in f32 height, in f64 offset){
+void ExpectUiScrollLayoutRejected(const Rect bounds, const Rect clip, const Insets padding, const f32 width, const f32 minimum, const f32 height, const f64 offset){
     EXPECT_FALSE(CalculateScrollPlacement(bounds, clip, padding, width, minimum, 20u, height, offset).has_value());
 }
 
-void ExpectUiScrollbarBar(in ScrollbarPlacement actual, in ScrollbarPlacement expected){
+void ExpectUiScrollbarBar(const ScrollbarPlacement actual, const ScrollbarPlacement expected){
     ExpectUiRect(actual.track, expected.track);
     ExpectUiRect(actual.thumb, expected.thumb);
     EXPECT_DOUBLE_EQ(actual.contentExtent, expected.contentExtent);
@@ -161,7 +161,7 @@ void ExpectUiScrollbarBar(in ScrollbarPlacement actual, in ScrollbarPlacement ex
     EXPECT_EQ(actual.visible, expected.visible);
 }
 
-void ExpectUiScrollbarPlacement(in ScrollViewportPlacement actual, in ScrollViewportPlacement expected){
+void ExpectUiScrollbarPlacement(const ScrollViewportPlacement actual, const ScrollViewportPlacement expected){
     ExpectUiRect(actual.viewport, expected.viewport);
     ExpectUiRect(actual.contentClip, expected.contentClip);
     ExpectUiRect(actual.corner, expected.corner);
@@ -169,7 +169,7 @@ void ExpectUiScrollbarPlacement(in ScrollViewportPlacement actual, in ScrollView
     ExpectUiScrollbarBar(actual.vertical, expected.vertical);
 }
 
-void ExpectUiScrollbarReservedGeometry(in ScrollViewportPlacement actual, in ScrollViewportPlacement expected){
+void ExpectUiScrollbarReservedGeometry(const ScrollViewportPlacement actual, const ScrollViewportPlacement expected){
     ExpectUiRect(actual.viewport, expected.viewport);
     ExpectUiRect(actual.contentClip, expected.contentClip);
     ExpectUiRect(actual.corner, expected.corner);
@@ -189,7 +189,7 @@ void ExpectUiScrollbarReservedGeometry(in ScrollViewportPlacement actual, in Scr
     EXPECT_EQ(actual.vertical.visible, expected.vertical.visible);
 }
 
-void ExpectUiScrollbarViewportRejected(in Rect valueBounds, in Rect clip, in Insets valuePadding, in Point measure, in f32 caret, in Point scroll, in f32 thickness, in f32 minimum){
+void ExpectUiScrollbarViewportRejected(const Rect valueBounds, const Rect clip, const Insets valuePadding, const Point measure, const f32 caret, const Point scroll, const f32 thickness, const f32 minimum){
     EXPECT_FALSE(CalculateScrollViewportPlacement(valueBounds, clip, valuePadding, measure, caret, scroll, thickness, minimum).has_value());
 }
 
@@ -295,7 +295,7 @@ void VerifyUiRadioGroupLayoutTests_InvalidAndUnrepresentableBoundsRejectPlacemen
     invalid[1u] = Rect(bit_cast<f32>(s_UiRadioScrollQuietNaNF32Bits), 0.0f, 140.0f, 112.0f);
     invalid[2u] = Rect(f32.max, 0.0f, f32.max, 112.0f);
     invalid[3u] = Rect(0.0f, 1.0e20f, 140.0f, 112.0f);
-    for(in Rect rectangle : invalid)
+    for(const Rect rectangle : invalid)
         EXPECT_FALSE(PlaceRadioGroup(rectangle, bounds, choices, metrics.value()).has_value());
     EXPECT_FALSE(PlaceRadioGroup(bounds, Rect(0.0f, 0.0f, 140.0f, -1.0f), choices, metrics.value()).has_value());
 }
@@ -610,7 +610,7 @@ void VerifyUiScrollLayoutTests_DisjointAndZeroAreaClipsHaveNoVisibleRowsButKeepS
     clips[1u] = Rect(10.0f, 200.0f, 100.0f, 100.0f);
     clips[2u] = Rect(10.0f, 20.0f, 0.0f, 100.0f);
     clips[3u] = Rect(10.0f, 20.0f, 100.0f, 0.0f);
-    for(in Rect clip : clips){
+    for(const Rect clip : clips){
         const auto placementResult = CalculateScrollPlacement(bounds, clip, Insets(), 12.0f, 16.0f, 20u, 20.0f, 40.0);
         ASSERT_TRUE(placementResult.has_value());
         const ScrollPlacement placement = placementResult.value();
@@ -851,7 +851,7 @@ void VerifyUiScrollbarLayoutTests_DisjointAndZeroAreaClipsKeepOffsetsAndLogicalB
     clips[1u] = Rect(10.0f, 200.0f, 200.0f, 10.0f);
     clips[2u] = Rect(10.0f, 20.0f, 0.0f, 100.0f);
     clips[3u] = Rect(10.0f, 20.0f, 200.0f, 0.0f);
-    for(in Rect clip : clips){
+    for(const Rect clip : clips){
         const auto placementResult = CalculateScrollViewportPlacement(bounds, clip, Insets(), Point(399.0f, 300.0f), 1.0f, Point(60.0f, 70.0f), 12.0f, 16.0f);
         ASSERT_TRUE(placementResult.has_value());
         const ScrollViewportPlacement placement = placementResult.value();

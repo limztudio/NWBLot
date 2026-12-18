@@ -4,8 +4,8 @@
 
 extern class MutableByteView{
     usize size()const;
-    MutableByteView subspan(in usize offset, in usize count)const;
-    void copyFrom(in Span<u8> source)const;
+    MutableByteView subspan(const usize offset, const usize count)const;
+    void copyFrom(const Span<u8> source)const;
 };
 
 extern MutableByteView WritableBytes(mut Span<u8> bytes);
@@ -13,7 +13,7 @@ extern MutableByteView WritableBytes(mut Span<u8> bytes);
 
 extern class BinaryByteView{
     usize byteCount;
-    u8 operator[](in usize index)const;
+    u8 operator[](const usize index)const;
     b8 empty()const;
     usize size()const;
     b8 hasData()const;
@@ -25,7 +25,7 @@ extern class BinaryByteView{
 
 
 [cpp_name("::BinaryByteView::FromBytes")]
-extern BinaryByteView BinaryViewFromBytes(in Span<u8> bytes);
+extern BinaryByteView BinaryViewFromBytes(const Span<u8> bytes);
 
 
 [cpp_name("::BinaryVectorPayloadFailure::Enum")]
@@ -41,63 +41,63 @@ extern enum BinaryVectorPayloadFailure : u8{
 
 extern void ClearByteOutput(mut auto output);
 
-extern void ReserveByteOutput(mut auto output, in usize count);
+extern void ReserveByteOutput(mut auto output, const usize count);
 
-extern void AppendOutputByte(mut auto output, in u8 value);
+extern void AppendOutputByte(mut auto output, const u8 value);
 
-extern usize ByteOutputSize(in auto output);
+extern usize ByteOutputSize(const auto output);
 
-extern Span<u8> ByteOutputView(in auto output);
+extern Span<u8> ByteOutputView(const auto output);
 
-extern b8 AddBinaryRepeatedReserveBytes(mut usize a0, in isize a1, in isize a2);
+extern b8 AddBinaryRepeatedReserveBytes(mut usize a0, const isize a1, const isize a2);
 
-extern b8 AddBinaryReserveBytes(mut usize a0, in isize a1);
+extern b8 AddBinaryReserveBytes(mut usize a0, const isize a1);
 
-extern b8 AddBinaryStringReserveBytes(mut usize a0, in StringView a1);
+extern b8 AddBinaryStringReserveBytes(mut usize a0, const StringView a1);
 
-extern b8 AddStringTableTextReserveBytes(mut usize a0, in StringView a1);
+extern b8 AddStringTableTextReserveBytes(mut usize a0, const StringView a1);
 
-extern Expected<void, BinaryVectorPayloadFailure> AppendBinaryVectorPayload(mut auto a0, in auto a1);
+extern Expected<void, BinaryVectorPayloadFailure> AppendBinaryVectorPayload(mut auto a0, const auto a1);
 
-extern void AppendPOD(mut auto a0, in auto a1);
+extern void AppendPOD(mut auto a0, const auto a1);
 
-extern b8 AppendString(mut auto a0, in StringView a1);
+extern b8 AppendString(mut auto a0, const StringView a1);
 
-extern Expected<u32> AppendStringTableText(mut auto a0, in StringView a1);
+extern Expected<u32> AppendStringTableText(mut auto a0, const StringView a1);
 
-extern Span<u8> PodArrayBytes<T>(in Span<T> values);
+extern Span<u8> PodArrayBytes<T>(const Span<T> values);
 
-extern Span<u8> PodBytes(in auto value);
+extern Span<u8> PodBytes(const auto value);
 
-extern b8 BytesMatch(in auto a0, in auto a1);
+extern b8 BytesMatch(const auto a0, const auto a1);
 
-extern b8 CanAppendBytes(in auto a0, in isize a1);
+extern b8 CanAppendBytes(const auto a0, const isize a1);
 
-extern b8 CanReadBytes(in auto a0, in isize a1, in isize a2);
+extern b8 CanReadBytes(const auto a0, const isize a1, const isize a2);
 
-extern b8 CanStoreValueCount(in auto a0, in isize a1);
+extern b8 CanStoreValueCount(const auto a0, const isize a1);
 
-extern Expected<usize, BinaryVectorPayloadFailure> ComputeBinaryVectorPayloadBytes<T>(in isize a0);
+extern Expected<usize, BinaryVectorPayloadFailure> ComputeBinaryVectorPayloadBytes<T>(const isize a0);
 
-extern Expected<usize> FindBinaryTextOffset(in Span<u8> a0, in StringView a1);
+extern Expected<usize> FindBinaryTextOffset(const Span<u8> a0, const StringView a1);
 
-extern Expected<StringView> ReadBinaryTextSlice(in Span<u8> a0, in isize a1, in isize a2);
+extern Expected<StringView> ReadBinaryTextSlice(const Span<u8> a0, const isize a1, const isize a2);
 
-extern Expected<void, BinaryVectorPayloadFailure> ReadBinaryVectorPayload(in auto a0, in isize a1, mut usize a2, mut auto a3);
+extern Expected<void, BinaryVectorPayloadFailure> ReadBinaryVectorPayload(const auto a0, const isize a1, mut usize a2, mut auto a3);
 
-extern Expected<T> ReadPOD<T>(in auto a0, mut usize a1);
+extern Expected<T> ReadPOD<T>(const auto a0, mut usize a1);
 
-extern u32 ReadPartialU32LittleEndian(in Span<u8> a0, in isize a1);
+extern u32 ReadPartialU32LittleEndian(const Span<u8> a0, const isize a1);
 
-extern Expected<StringView> ReadString(in auto a0, mut usize a1);
+extern Expected<StringView> ReadString(const auto a0, mut usize a1);
 
-extern Expected<CompactString> ReadStringTableText(in auto a0, in isize a1, in isize a2, in isize a3);
+extern Expected<CompactString> ReadStringTableText(const auto a0, const isize a1, const isize a2, const isize a3);
 
-extern Expected<StringView> ReadStringTableTextView(in auto a0, in isize a1, in isize a2, in isize a3);
+extern Expected<StringView> ReadStringTableTextView(const auto a0, const isize a1, const isize a2, const isize a3);
 
-extern void ReserveAppendBytesIfSupported(mut auto a0, in isize a1);
+extern void ReserveAppendBytesIfSupported(mut auto a0, const isize a1);
 
-extern b8 SkipBytes(in auto a0, in isize a1, mut usize a2);
+extern b8 SkipBytes(const auto a0, const isize a1, mut usize a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

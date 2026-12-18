@@ -30,10 +30,10 @@ extern enum AdhdStmtKind : u8{
 
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsTerminalJumpStmtKind")]
-extern b8 IsTerminalJumpStmtKind(in AdhdStmtKind a0);
+extern b8 IsTerminalJumpStmtKind(const AdhdStmtKind a0);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsSequentialLoopStmtKind")]
-extern b8 IsSequentialLoopStmtKind(in AdhdStmtKind a0);
+extern b8 IsSequentialLoopStmtKind(const AdhdStmtKind a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

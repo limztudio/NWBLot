@@ -35,15 +35,15 @@ const Name s_DeferredCompositeColorTargetName = "engine/deferred/composite_color
 const Name s_DeferredDepthTargetName = "engine/deferred/depth";
 
 Expected<TextureHandle> CreateDeferredTargetTexture(
-    in u32 width,
-    in u32 height,
-    in Format format,
-    in b8 isUav,
-    in b8 isRenderTarget,
-    in b8 useClearValue,
-    in Color clearValue,
-    in Name textureName,
-    in StringView errorMessage,
+    const u32 width,
+    const u32 height,
+    const Format format,
+    const b8 isUav,
+    const b8 isRenderTarget,
+    const b8 useClearValue,
+    const Color clearValue,
+    const Name textureName,
+    const StringView errorMessage,
     mut GraphicsRuntime graphics
 ){
     TextureDesc desc;
@@ -69,11 +69,11 @@ Expected<TextureHandle> CreateDeferredTargetTexture(
 }
 
 
-b8 ValidDeferredTargetExtent(in u32 width, in u32 height){
+b8 ValidDeferredTargetExtent(const u32 width, const u32 height){
     return width > 0u && height > 0u;
 }
 
-b8 AllDeferredTargetFormatsKnown(in b8 gbufferFormatsKnown, in b8 csgEnabled, in b8 csgPeelFormatsKnown, in b8 csgStorageFormatsKnown){
+b8 AllDeferredTargetFormatsKnown(const b8 gbufferFormatsKnown, const b8 csgEnabled, const b8 csgPeelFormatsKnown, const b8 csgStorageFormatsKnown){
     return gbufferFormatsKnown && (!csgEnabled || (csgPeelFormatsKnown && csgStorageFormatsKnown));
 }
 
@@ -85,7 +85,7 @@ void LogLaggedLightingHistoryHeapMissing(){
     error("RendererSystem: lagged lighting history requires the global descriptor heap");
 }
 
-b8 RendererDeferredSystem::setPresentationSettings(in PresentationSettings settings){
+b8 RendererDeferredSystem::setPresentationSettings(const PresentationSettings settings){
     if(!ValidatePresentationSettings(settings))
         return false;
     this.m_deferredState.m_presentationSettings = settings;
@@ -133,7 +133,7 @@ void RendererDeferredSystem::resetLaggedLightingHistoryResources(mut DeferredFra
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTargets(in u32 width, in u32 height, in b8 csgEnabled){
+Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTargets(const u32 width, const u32 height, const b8 csgEnabled){
     if(!ValidDeferredTargetExtent(width, height))
         return MakeUnexpected(Failure());
 
@@ -247,7 +247,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     gbufferAttachments[s_ShaderMeshGbufferWorldPositionLocation].setTexture(createdTargets.worldPosition.deref()).setSubresources(s_FramebufferSubresources);
     gbufferAttachments[s_ShaderMeshGbufferSpecularRoughnessLocation].setTexture(createdTargets.specularRoughness.deref()).setSubresources(s_FramebufferSubresources);
     FramebufferDesc framebufferDesc;
-    for(in FramebufferAttachment attachment : gbufferAttachments)
+    for(const FramebufferAttachment attachment : gbufferAttachments)
         framebufferDesc.addColorAttachment(attachment);
     framebufferDesc.setDepthAttachment(createdTargets.depth.deref(), s_FramebufferSubresources);
     const Expected<FramebufferHandle> framebufferResult = device.createFramebuffer(framebufferDesc);

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunBenchmarkCli<const usize Capacity>(in ConsoleArguments arguments, in Func<0u, i32(in Span<StringView>)> run){
+i32 RunBenchmarkCli<const usize Capacity>(const ConsoleArguments arguments, const Func<0u, i32(const Span<StringView>)> run){
     if(arguments.count <= 0)
         return 2;
     Array<StringView, Capacity> args;

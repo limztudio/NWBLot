@@ -31,26 +31,26 @@ class MeshBlasBuildPlanDecision{
 
 class PreparedMeshBlasValidationPolicy{
     public b8 matchesCoreRevisionState(
-        in Name meshName,
-        in Name buildMeshName,
-        in b8 runtimeMesh,
-        in b8 buildRuntimeMesh,
-        in u64 runtimeMeshVersion,
-        in u64 buildRuntimeMeshVersion,
-        in u64 geometryContentRevision,
-        in u64 buildGeometryContentRevision,
-        in u64 acceptedGeometryContentRevision,
-        in u64 buildAcceptedGeometryContentRevision,
-        in u32 indexCount,
-        in u32 buildIndexCount,
-        in b8 buildPending,
-        in b8 expectedBuildPending,
-        in b8 blasBuildAccepted,
-        in b8 expectedFirstBuild,
-        in b8 backingFresh,
-        in b8 expectedBackingFresh,
-        in u32 refitsSinceRebuild,
-        in u32 buildRefitsBeforeBuild
+        const Name meshName,
+        const Name buildMeshName,
+        const b8 runtimeMesh,
+        const b8 buildRuntimeMesh,
+        const u64 runtimeMeshVersion,
+        const u64 buildRuntimeMeshVersion,
+        const u64 geometryContentRevision,
+        const u64 buildGeometryContentRevision,
+        const u64 acceptedGeometryContentRevision,
+        const u64 buildAcceptedGeometryContentRevision,
+        const u32 indexCount,
+        const u32 buildIndexCount,
+        const b8 buildPending,
+        const b8 expectedBuildPending,
+        const b8 blasBuildAccepted,
+        const b8 expectedFirstBuild,
+        const b8 backingFresh,
+        const b8 expectedBackingFresh,
+        const u32 refitsSinceRebuild,
+        const u32 buildRefitsBeforeBuild
     )const{
         const b8 currentFirstBuild = buildPending || !blasBuildAccepted;
         return meshName == buildMeshName
@@ -65,7 +65,7 @@ class PreparedMeshBlasValidationPolicy{
             && refitsSinceRebuild == buildRefitsBeforeBuild;
     }
 
-    public b8 hasValidRecordDimensions(in u32 vertexStride, in u32 vertexCount, in u32 indexCount)const{
+    public b8 hasValidRecordDimensions(const u32 vertexStride, const u32 vertexCount, const u32 indexCount)const{
         return vertexStride != 0u && vertexCount != 0u && indexCount != 0u;
     }
 }
@@ -74,13 +74,13 @@ class PreparedMeshBlasValidationPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ComputeMeshBlasVertexCount(in usize positionByteSize, in usize structStride){
+u32 ComputeMeshBlasVertexCount(const usize positionByteSize, const usize structStride){
     if(structStride == 0u)
         return 0u;
     return cast<u32>(positionByteSize / structStride);
 }
 
-b8 MatchesMeshBlasPositionLayout(in usize structStride, in usize byteSize, in u32 expectedStride, in usize expectedByteSize, in u32 expectedVertexCount){
+b8 MatchesMeshBlasPositionLayout(const usize structStride, const usize byteSize, const u32 expectedStride, const usize expectedByteSize, const u32 expectedVertexCount){
     return structStride == cast<usize>(expectedStride)
         && byteSize == expectedByteSize
         && expectedStride != 0u
@@ -88,13 +88,13 @@ b8 MatchesMeshBlasPositionLayout(in usize structStride, in usize byteSize, in u3
 }
 
 MeshBlasBuildPlanDecision ResolveMeshBlasBuildPlanDecision(
-    in usize positionByteSize,
-    in usize positionStructStride,
-    in u32 primitiveIndexCount,
-    in b8 runtimeMesh,
-    in b8 blasBuildPending,
-    in b8 blasBuildAccepted,
-    in u32 blasRefitsSinceRebuild
+    const usize positionByteSize,
+    const usize positionStructStride,
+    const u32 primitiveIndexCount,
+    const b8 runtimeMesh,
+    const b8 blasBuildPending,
+    const b8 blasBuildAccepted,
+    const u32 blasRefitsSinceRebuild
 ){
     MeshBlasBuildPlanDecision decision;
     decision.vertexStride = cast<u32>(positionStructStride);
@@ -134,7 +134,7 @@ void PreparedSceneTlasBuild::confirm(mut RendererRayTracingState state){
     this.clear();
 }
 
-b8 PreparedSceneTlasBuild::storageMatches(in RendererRayTracingState state)const{
+b8 PreparedSceneTlasBuild::storageMatches(const RendererRayTracingState state)const{
     if(
         !state.sceneBvh.m_tlas.valid()
         || state.sceneBvh.m_tlas != this.m_tlas
@@ -153,12 +153,12 @@ b8 PreparedSceneTlasBuild::storageMatches(in RendererRayTracingState state)const
 }
 
 
-Expected<PreparedMeshBlasBuild> ResolvePreparedMeshBlasBuild(in MeshRayTracingResourceSnapshot meshResources){
+Expected<PreparedMeshBlasBuild> ResolvePreparedMeshBlasBuild(const MeshRayTracingResourceSnapshot meshResources){
     PreparedMeshBlasBuild build;
     if(meshResources.meshName == s_NameNone || !meshResources.positionBuffer.valid() || !meshResources.triangleIndexBuffer.valid() || !meshResources.blas.valid() || !meshResources.blas.deref().getBackingBufferHandle().valid())
         return MakeUnexpected(Failure());
 
-    in BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
+    const BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
     if(positionDesc.structStride == 0u || meshResources.meshletPrimitiveIndexCount == 0u)
         return MakeUnexpected(Failure());
 
@@ -193,7 +193,7 @@ Expected<PreparedMeshBlasBuild> ResolvePreparedMeshBlasBuild(in MeshRayTracingRe
     return build;
 }
 
-b8 MatchesPreparedMeshBlasBuild(in MeshRayTracingResourceSnapshot meshResources, in PreparedMeshBlasBuild build){
+b8 MatchesPreparedMeshBlasBuild(const MeshRayTracingResourceSnapshot meshResources, const PreparedMeshBlasBuild build){
     if(
         !PreparedMeshBlasValidationPolicy().matchesCoreRevisionState(
             meshResources.meshName,
@@ -225,7 +225,7 @@ b8 MatchesPreparedMeshBlasBuild(in MeshRayTracingResourceSnapshot meshResources,
     )
         return false;
 
-    in BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
+    const BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
     return MatchesMeshBlasPositionLayout(positionDesc.structStride, positionDesc.byteSize, build.vertexStride, build.positionByteSize, build.vertexCount);
 }
 
@@ -233,7 +233,7 @@ b8 MatchesPreparedMeshBlasBuild(in MeshRayTracingResourceSnapshot meshResources,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RecordPreparedMeshBlasBuild(in PreparedMeshBlasBuild build, mut CommandList commandList){
+b8 RecordPreparedMeshBlasBuild(const PreparedMeshBlasBuild build, mut CommandList commandList){
     if(
         !build.positionBuffer.valid()
         || !build.triangleIndexBuffer.valid()
@@ -264,7 +264,7 @@ void RendererRayTracingSystem::confirmPreparedMeshBlasBuilds(){
         return;
 
     b8 allPlansCurrent = true;
-    for(in PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
+    for(const PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
         auto meshResourcesResult = this.m_meshSystem.findRayTracingResourceSnapshot(build.meshName);
         if(!meshResourcesResult.has_value() || !MatchesPreparedMeshBlasBuild(meshResourcesResult.value(), build)){
             allPlansCurrent = false;
@@ -349,7 +349,7 @@ b8 RendererRayTracingSystem::capturePreparedMeshBlasBuilds(){
     mut MeshRayTracingResourceSnapshotVector meshes = this.m_sceneGatherScratch.pendingMeshBuildSnapshots;
     this.m_blasLedgerStaticSkipped += this.m_pendingBlasStaticSkipped;
     this.m_pendingBlasStaticSkipped = 0u;
-    for(in MeshRayTracingResourceSnapshot meshResources : meshes){
+    for(const MeshRayTracingResourceSnapshot meshResources : meshes){
         auto build = ResolvePreparedMeshBlasBuild(meshResources);
         if(!build.has_value()){
             warning("RendererSystem: could not freeze BLAS build for mesh '{}'", meshResources.meshName.resolvedText());
@@ -368,14 +368,14 @@ b8 RendererRayTracingSystem::recordPreparedMeshBlasBuilds(mut CommandList comman
     if(!this.m_preparedMeshBlasBuildsReady || this.m_preparedMeshBlasBuilds.empty())
         return false;
 
-    for(in PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
+    for(const PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
         auto meshResourcesResult = this.m_meshSystem.findRayTracingResourceSnapshot(build.meshName);
         if(!meshResourcesResult.has_value() || !MatchesPreparedMeshBlasBuild(meshResourcesResult.value(), build)){
             warning("RendererSystem: frozen BLAS build no longer matches mesh '{}'", build.meshName.resolvedText());
             return false;
         }
     }
-    for(in PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
+    for(const PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
         if(!RecordPreparedMeshBlasBuild(build, commandList)){
             warning("RendererSystem: failed to record frozen BLAS build for mesh '{}'", build.meshName.resolvedText());
             return false;
@@ -393,7 +393,7 @@ b8 RendererRayTracingSystem::prepareMeshBlasResources(mut MeshRayTracingResource
     if(!meshResources.positionBuffer.valid() || !meshResources.triangleIndexBuffer.valid())
         return false;
 
-    in BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
+    const BufferDesc positionDesc = meshResources.positionBuffer.deref().getCreationDescription();
     if(positionDesc.structStride == 0u || meshResources.meshletPrimitiveIndexCount == 0u)
         return false;
 
@@ -438,14 +438,14 @@ b8 RendererRayTracingSystem::prepareMeshBlasResources(mut MeshRayTracingResource
 }
 
 void PreparedSceneTlasBuild::finalizeCaptureMetadata(
-    in RendererRayTracingState state,
-    in u32 instanceCount,
-    in u64 staticSceneHash,
-    in u64 topologyHash,
-    in u64 patchMembershipSignature,
-    in b8 performUpdate,
-    in b8 useInstanceBuffer,
-    in b8 staticScene
+    const RendererRayTracingState state,
+    const u32 instanceCount,
+    const u64 staticSceneHash,
+    const u64 topologyHash,
+    const u64 patchMembershipSignature,
+    const b8 performUpdate,
+    const b8 useInstanceBuffer,
+    const b8 staticScene
 ){
     this.m_tlas = state.sceneBvh.m_tlas;
     this.m_backingBuffer = state.sceneBvh.m_tlas.deref().getBackingBufferHandle();
@@ -462,13 +462,13 @@ void PreparedSceneTlasBuild::finalizeCaptureMetadata(
 }
 
 b8 PreparedSceneTlasBuild::capture(
-    in RendererRayTracingState state,
-    in b8 staticScene,
-    in u64 staticSceneHash,
-    in u64 topologyHash,
-    in b8 performUpdate,
-    in Span<RayTracingInstanceDesc> instances,
-    in Span<RayTracingAccelStructHandle> instanceBlases
+    const RendererRayTracingState state,
+    const b8 staticScene,
+    const u64 staticSceneHash,
+    const u64 topologyHash,
+    const b8 performUpdate,
+    const Span<RayTracingInstanceDesc> instances,
+    const Span<RayTracingAccelStructHandle> instanceBlases
 ){
     this.clear();
     if(instances.empty() || instances.size() != instanceBlases.size() || !IsPreparedSceneTlasStorageReady(state, instances.size()))
@@ -477,7 +477,7 @@ b8 PreparedSceneTlasBuild::capture(
     this.m_instances.reserve(instances.size());
     this.m_blases.reserve(instanceBlases.size());
     for(usize index = 0u; index < instances.size(); ++index){
-        in RayTracingAccelStructHandle blas = instanceBlases[index];
+        const RayTracingAccelStructHandle blas = instanceBlases[index];
         if(!blas.valid() || instances[index].bottomLevelIdentity() != blas.identity()){
             this.clear();
             return false;
@@ -490,15 +490,15 @@ b8 PreparedSceneTlasBuild::capture(
 }
 
 b8 PreparedSceneTlasBuild::captureFromInstanceBuffer(
-    in RendererRayTracingState state,
-    in b8 staticScene,
-    in u64 staticSceneHash,
-    in u64 topologyHash,
-    in u64 patchMembershipSignature,
-    in b8 performUpdate,
-    in Span<RayTracingInstanceDesc> instances,
-    in Span<RayTracingAccelStructHandle> instanceBlases,
-    in Span<u32> instanceEntityIds
+    const RendererRayTracingState state,
+    const b8 staticScene,
+    const u64 staticSceneHash,
+    const u64 topologyHash,
+    const u64 patchMembershipSignature,
+    const b8 performUpdate,
+    const Span<RayTracingInstanceDesc> instances,
+    const Span<RayTracingAccelStructHandle> instanceBlases,
+    const Span<u32> instanceEntityIds
 ){
     this.clear();
     if(
@@ -516,7 +516,7 @@ b8 PreparedSceneTlasBuild::captureFromInstanceBuffer(
     this.m_blases.reserve(instanceBlases.size());
     this.m_instanceEntityIds.reserve(instanceEntityIds.size());
     for(usize index = 0u; index < instances.size(); ++index){
-        in RayTracingAccelStructHandle blas = instanceBlases[index];
+        const RayTracingAccelStructHandle blas = instanceBlases[index];
         if(!blas.valid() || instances[index].bottomLevelIdentity() != blas.identity()){
             this.clear();
             return false;
@@ -531,7 +531,7 @@ b8 PreparedSceneTlasBuild::captureFromInstanceBuffer(
     return true;
 }
 
-Expected<Optional<GpuUploadBlobId>> PreparedSceneTlasBuild::retainUpload(in RendererRayTracingState state, mut GpuTaskGraph graph)const{
+Expected<Optional<GpuUploadBlobId>> PreparedSceneTlasBuild::retainUpload(const RendererRayTracingState state, mut GpuTaskGraph graph)const{
     Optional<GpuUploadBlobId> emptyBlob;
     if(!this.m_ready || !this.m_useInstanceBuffer || this.m_gpuInstances.empty())
         return emptyBlob;
@@ -579,11 +579,11 @@ b8 PreparedSceneTlasBuild::record(mut RendererRayTracingState state, mut Command
     return true;
 }
 
-u64 ComputeTlasTopologyIdentity(in Span<RayTracingInstanceDesc> instances){
+u64 ComputeTlasTopologyIdentity(const Span<RayTracingInstanceDesc> instances){
     u64 hash = s_Fnv64OffsetBasis;
     Fnv64AppendValue(hash, s_SceneStaticCacheHashVersion);
     Fnv64AppendValue(hash, instances.size());
-    for(in RayTracingInstanceDesc instance : instances){
+    for(const RayTracingInstanceDesc instance : instances){
         Fnv64AppendValue(hash, cast<u32>(instance.instanceID));
         Fnv64AppendValue(hash, cast<u32>(instance.instanceMask));
         Fnv64AppendValue(hash, cast<u32>(instance.instanceContributionToHitGroupIndex));
@@ -593,7 +593,7 @@ u64 ComputeTlasTopologyIdentity(in Span<RayTracingInstanceDesc> instances){
     return hash;
 }
 
-void AppendTlasStaticSceneIdentity(in RayTracingInstanceDesc instance, mut u64 inOutHash){
+void AppendTlasStaticSceneIdentity(const RayTracingInstanceDesc instance, mut u64 inOutHash){
     RayTracingSceneIdentityBuilder().updateTlasStaticInput(
         MatrixSingle(instance.transform),
         cast<u32>(instance.instanceID),
@@ -605,16 +605,16 @@ void AppendTlasStaticSceneIdentity(in RayTracingInstanceDesc instance, mut u64 i
     Fnv64AppendValue(inOutHash, instance.bottomLevelIdentity());
 }
 
-u64 ComputeTlasStaticSceneIdentity(in Span<RayTracingInstanceDesc> instances){
+u64 ComputeTlasStaticSceneIdentity(const Span<RayTracingInstanceDesc> instances){
     u64 hash = s_Fnv64OffsetBasis;
     Fnv64AppendValue(hash, s_SceneStaticCacheHashVersion);
     Fnv64AppendValue(hash, instances.size());
-    for(in RayTracingInstanceDesc instance : instances)
+    for(const RayTracingInstanceDesc instance : instances)
         AppendTlasStaticSceneIdentity(instance, hash);
     return hash;
 }
 
-Expected<GpuDescriptorHandle> MeshHeapHandleGather::acquire(in BufferHandle bufferHandle){
+Expected<GpuDescriptorHandle> MeshHeapHandleGather::acquire(const BufferHandle bufferHandle){
     if(!bufferHandle.valid())
         return MakeUnexpected(Failure());
     mut Buffer buffer = bufferHandle.deref();

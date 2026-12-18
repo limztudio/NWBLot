@@ -19,7 +19,7 @@ const f32 s_RuntimeMeshletScaledDirEps = 1.0e-12f;
 
 
 class RuntimeMeshMeshletBoundsPipeline{
-    private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
+    private u32x3u loadPrimitive(const GpuRawBuffer primitiveIndices, const MeshletDesc meshlet, const u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
         return u32x3u(
             NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 0u),
@@ -29,11 +29,11 @@ class RuntimeMeshMeshletBoundsPipeline{
     }
 
     private b8 loadLocalPosition(
-        in GpuBuffer<f32x3u> positions,
-        in GpuRawBuffer positionRefDeltas,
-        in MeshletDesc meshlet,
-        in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localPositionIndex,
+        const GpuBuffer<f32x3u> positions,
+        const GpuRawBuffer positionRefDeltas,
+        const MeshletDesc meshlet,
+        const NwbMeshletRefDecodeInfo decodeInfo,
+        const u32 localPositionIndex,
         out VectorSingle outPosition
     )const{
         const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, false);
@@ -42,12 +42,12 @@ class RuntimeMeshMeshletBoundsPipeline{
     }
 
     private b8 loadLocalVertexPosition(
-        in GpuBuffer<f32x3u> positions,
-        in GpuRawBuffer positionRefDeltas,
-        in GpuBuffer<u32> localVertexRefs,
-        in MeshletDesc meshlet,
-        in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localVertexIndex,
+        const GpuBuffer<f32x3u> positions,
+        const GpuRawBuffer positionRefDeltas,
+        const GpuBuffer<u32> localVertexRefs,
+        const MeshletDesc meshlet,
+        const NwbMeshletRefDecodeInfo decodeInfo,
+        const u32 localVertexIndex,
         out VectorSingle outPosition
     )const{
         const u32 localPositionIndex = localVertexRefs[meshlet.localVertexOffset + localVertexIndex] & s_MeshletPackedHalfwordMask;
@@ -55,14 +55,14 @@ class RuntimeMeshMeshletBoundsPipeline{
     }
 
     private b8 faceNormal(
-        in GpuBuffer<f32x3u> positions,
-        in GpuRawBuffer positionRefDeltas,
-        in GpuBuffer<u32> localVertexRefs,
-        in GpuRawBuffer primitiveIndices,
-        in MeshletDesc meshlet,
-        in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localPrimitiveIndex,
-        in f32 invRadiusSq,
+        const GpuBuffer<f32x3u> positions,
+        const GpuRawBuffer positionRefDeltas,
+        const GpuBuffer<u32> localVertexRefs,
+        const GpuRawBuffer primitiveIndices,
+        const MeshletDesc meshlet,
+        const NwbMeshletRefDecodeInfo decodeInfo,
+        const u32 localPrimitiveIndex,
+        const f32 invRadiusSq,
         out VectorSingle outScaledAreaNormal,
         out VectorSingle outUnitNormal
     )const{
@@ -104,12 +104,12 @@ class RuntimeMeshMeshletBoundsPipeline{
 
     [numthreads(s_RuntimeMeshBoundsGroupSizeX)]
     public void compute(
-        in GpuBuffer<f32x3u> positions,
-        in GpuBuffer<MeshletDesc> meshletDesc,
-        in GpuRawBuffer positionRefDeltas,
-        in GpuBuffer<u32> localVertexRefs,
-        in GpuRawBuffer primitiveIndices,
-        in u32 meshletCount,
+        const GpuBuffer<f32x3u> positions,
+        const GpuBuffer<MeshletDesc> meshletDesc,
+        const GpuRawBuffer positionRefDeltas,
+        const GpuBuffer<u32> localVertexRefs,
+        const GpuRawBuffer primitiveIndices,
+        const u32 meshletCount,
         out GpuBuffer<MeshletBounds> outMeshletBounds,
         out GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds
     ){

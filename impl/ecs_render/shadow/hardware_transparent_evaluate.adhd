@@ -50,7 +50,7 @@ class NwbHardwareTransparentStream{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x3u NwbHwShadowWaveLoadTriIndices(in u32 slot, in u32 indexBase){
+u32x3u NwbHwShadowWaveLoadTriIndices(const u32 slot, const u32 indexBase){
     const GpuBuffer<u32> indexBuffer = GpuBuffer<u32>(slot);
     return u32x3u(
         indexBuffer[indexBase + 0u],
@@ -59,15 +59,15 @@ u32x3u NwbHwShadowWaveLoadTriIndices(in u32 slot, in u32 indexBase){
     );
 }
 
-VectorSingle NwbHwShadowWaveLoadPos(in u32 slot, in u32 vertexIndex){
+VectorSingle NwbHwShadowWaveLoadPos(const u32 slot, const u32 vertexIndex){
     return VectorSingle(GpuBuffer<f32x3u>(slot)[vertexIndex], 0.0f);
 }
 
-NwbRayTraceVertexAttrib NwbHwShadowWaveLoadAttrib(in u32 slot, in u32 cornerIndex){
+NwbRayTraceVertexAttrib NwbHwShadowWaveLoadAttrib(const u32 slot, const u32 cornerIndex){
     return NwbRayTraceDecodeVertexAttrib(GpuBuffer<NwbRayTracePackedVertexAttrib>(slot)[cornerIndex]);
 }
 
-VectorSingle NwbHwShadowGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive){
+VectorSingle NwbHwShadowGeometricNormal(const NwbRtInstanceMaterial material, const u32 primitive){
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
     const u32x3u triIndices = NwbHwShadowWaveLoadTriIndices(material.indices.slot, indexBase);
     const u32 posSlot = material.positions.slot;
@@ -79,7 +79,7 @@ VectorSingle NwbHwShadowGeometricNormal(in NwbRtInstanceMaterial material, in u3
     return NwbRayTraceScaleGeometryVector(Cross(edge1.xyz, edge2.xyz));
 }
 
-VectorSingle NwbHwShadowObjectDirection(in NwbMeshInstanceData instance, in VectorSingle direction){
+VectorSingle NwbHwShadowObjectDirection(const NwbMeshInstanceData instance, const VectorSingle direction){
     const VectorSingle rot = VectorSingle(instance.rotation);
     const VectorSingle invRot = VectorSingle(-rot.x, -rot.y, -rot.z, rot.w);
     const VectorSingle rotated = NwbRotateVectorByQuaternion(direction, invRot);
@@ -87,7 +87,7 @@ VectorSingle NwbHwShadowObjectDirection(in NwbMeshInstanceData instance, in Vect
     return VectorSingle((rotated / scale).xyz, 0.0f);
 }
 
-u32 NwbHwShadowFacing(in VectorSingle geometricNormal, in VectorSingle objectDirection){
+u32 NwbHwShadowFacing(const VectorSingle geometricNormal, const VectorSingle objectDirection){
     const VectorSingle scaledDir = NwbRayTraceScaleGeometryVector(objectDirection);
     const f32 facing = Dot(geometricNormal.xyz, scaledDir.xyz);
     if(facing < 0.0f)
@@ -97,7 +97,7 @@ u32 NwbHwShadowFacing(in VectorSingle geometricNormal, in VectorSingle objectDir
     return 0u;
 }
 
-u32 NwbHwShadowCrossingFacing(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray, in NwbHardwareTransparentCrossing crossing){
+u32 NwbHwShadowCrossingFacing(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray, const NwbHardwareTransparentCrossing crossing){
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial.loadUniform(crossing.instance);
     const NwbMeshInstanceData instance = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
     return NwbHwShadowFacing(
@@ -106,7 +106,7 @@ u32 NwbHwShadowCrossingFacing(in NwbRayTraceMaterialContextSlots contextSlots, i
     );
 }
 
-NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray, in NwbHardwareTransparentCrossing crossing){
+NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray, const NwbHardwareTransparentCrossing crossing){
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial.loadUniform(crossing.instance);
     const NwbMeshInstanceData instance = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
     const u32 corner = crossing.primitive * s_RaytraceTriangleCornerCount;
@@ -195,7 +195,7 @@ void NwbHwShadowFinishCluster(mut NwbHardwareTransparentStream stream){
     ++stream.crossingCount;
 }
 
-void NwbHwShadowFinishInstance(mut NwbHardwareTransparentStream stream, in RayDesc ray){
+void NwbHwShadowFinishInstance(mut NwbHardwareTransparentStream stream, const RayDesc ray){
     if(!stream.hasInstance || stream.crossingCount == 0u)
         return;
     VectorHalf totalDepth = VectorHalf(stream.opticalDepth, 0.0h);
@@ -216,7 +216,7 @@ void NwbHwShadowFinishInstance(mut NwbHardwareTransparentStream stream, in RayDe
     stream.opticalDepth = f16x3(totalDepth.x, totalDepth.y, totalDepth.z);
 }
 
-void NwbHwShadowConsumeCrossing(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray, in NwbHardwareTransparentCrossing crossing, mut NwbHardwareTransparentStream stream){
+void NwbHwShadowConsumeCrossing(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray, const NwbHardwareTransparentCrossing crossing, mut NwbHardwareTransparentStream stream){
     if(stream.hasCluster && stream.instance == crossing.instance && NwbShadowCrossingMatchesEndpoint(crossing.distance, stream.clusterDistance)){
         stream.clusterOptics.facing |= NwbHwShadowCrossingFacing(contextSlots, ray, crossing);
         return;
@@ -237,7 +237,7 @@ void NwbHwShadowConsumeCrossing(in NwbRayTraceMaterialContextSlots contextSlots,
     stream.hasCluster = true;
 }
 
-VectorHalf NwbHwShadowStreamFinish(mut NwbHardwareTransparentStream stream, in RayDesc ray){
+VectorHalf NwbHwShadowStreamFinish(mut NwbHardwareTransparentStream stream, const RayDesc ray){
     NwbHwShadowFinishCluster(stream);
     NwbHwShadowFinishInstance(stream, ray);
     const VectorHalf opticalDepth = VectorHalf(stream.opticalDepth, 0.0h);
@@ -245,7 +245,7 @@ VectorHalf NwbHwShadowStreamFinish(mut NwbHardwareTransparentStream stream, in R
     return VectorHalf(result.xyz, 0.0h);
 }
 
-VectorHalf NwbHwShadowEvaluateGathered(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> crossings, in RayDesc ray, in u32 pixel, in u32 rayCount){
+VectorHalf NwbHwShadowEvaluateGathered(const NwbRayTraceMaterialContextSlots contextSlots, const GpuBuffer<u32> crossings, const RayDesc ray, const u32 pixel, const u32 rayCount){
     const u32 count = crossings[pixel];
     NwbHardwareTransparentStream stream = NwbHwShadowStreamBegin();
     u32 remaining = (1u << count) - 1u;

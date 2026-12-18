@@ -9,11 +9,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CsgReceiverBoundsCanCull(in NwbCsgBounds bounds){
+b8 CsgReceiverBoundsCanCull(const NwbCsgBounds bounds){
     return bounds.valid() && bounds.finite();
 }
 
-void RefreshRuntimeMeshCsgBounds(in VectorSingle minBounds, in VectorSingle maxBounds, in b8 finiteBounds, mut NwbCsgBounds outBounds){
+void RefreshRuntimeMeshCsgBounds(const VectorSingle minBounds, const VectorSingle maxBounds, const b8 finiteBounds, mut NwbCsgBounds outBounds){
     i32 minFlags = cast<i32>(s_ShaderCsgBoundsValidFlag);
     if(finiteBounds)
         minFlags = minFlags | cast<i32>(s_ShaderCsgBoundsFiniteFlag);
@@ -23,13 +23,13 @@ void RefreshRuntimeMeshCsgBounds(in VectorSingle minBounds, in VectorSingle maxB
     outBounds.maxFlags = 0;
 }
 
-Expected<NwbCsgBounds> BuildPositionStreamBounds(in Span<f32x3u> positions){
+Expected<NwbCsgBounds> BuildPositionStreamBounds(const Span<f32x3u> positions){
     if(positions.empty())
         return MakeUnexpected(Failure());
 
     VectorSingle minBounds(f32.max, f32.max, f32.max, 0.0f);
     VectorSingle maxBounds(-f32.max, -f32.max, -f32.max, 0.0f);
-    for(in f32x3u pos : positions){
+    for(const f32x3u pos : positions){
         const VectorSingle p(pos);
         if(!IsFinite(p.xyz))
             return MakeUnexpected(Failure());
@@ -53,7 +53,7 @@ Expected<NwbCsgBounds> BuildPositionStreamBounds(in Span<f32x3u> positions){
     return outBounds;
 }
 
-f32 ComputeWorldToShapeScaleBound(in MatrixSingle worldToShape){
+f32 ComputeWorldToShapeScaleBound(const MatrixSingle worldToShape){
     const MatrixSingle transposed = Transpose(worldToShape);
     const VectorSingle row0 = Mul(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), transposed);
     const VectorSingle row1 = Mul(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), transposed);
@@ -63,7 +63,7 @@ f32 ComputeWorldToShapeScaleBound(in MatrixSingle worldToShape){
     return Sqrt(lengthSquared).x;
 }
 
-b8 CsgFrameHasReceiverPassWork(in CsgFrameState csgFrameState, in CsgReceiverPass receiverPass){
+b8 CsgFrameHasReceiverPassWork(const CsgFrameState csgFrameState, const CsgReceiverPass receiverPass){
     switch(receiverPass){
     case CsgReceiverPass::Opaque:
         return csgFrameState.hasOpaqueStaticWork || csgFrameState.hasOpaqueSkinnedWork;
@@ -74,7 +74,7 @@ b8 CsgFrameHasReceiverPassWork(in CsgFrameState csgFrameState, in CsgReceiverPas
     }
 }
 
-u32 PackCsgConservativeHalfUp(in f32 value){
+u32 PackCsgConservativeHalfUp(const f32 value){
     u32 bits = F32ToF16(value) & 0xffffu;
     if(F16ToF32(bits) < value && bits < 0x7bffu)
         ++bits;
@@ -82,9 +82,9 @@ u32 PackCsgConservativeHalfUp(in f32 value){
 }
 
 NwbCsgCutter BuildCsgCutterGpuData(
-    in CsgShapeTypeId shapeType,
-    in MatrixSingle worldToShape,
-    in Span<u8> parameterBytes
+    const CsgShapeTypeId shapeType,
+    const MatrixSingle worldToShape,
+    const Span<u8> parameterBytes
 ){
     NwbCsgCutter outCutter;
     outCutter.shapeType = shapeType;
@@ -133,11 +133,11 @@ NwbCsgCutter BuildCsgCutterGpuData(
     return outCutter;
 }
 
-b8 IsFiniteCsgMatrixRow(in VectorSingle row){
+b8 IsFiniteCsgMatrixRow(const VectorSingle row){
     return IsFinite(row);
 }
 
-b8 IsFiniteCsgMatrix(in MatrixSingle matrix){
+b8 IsFiniteCsgMatrix(const MatrixSingle matrix){
     return IsFiniteCsgMatrixRow(matrix[0u])
         && IsFiniteCsgMatrixRow(matrix[1u])
         && IsFiniteCsgMatrixRow(matrix[2u])
@@ -146,10 +146,10 @@ b8 IsFiniteCsgMatrix(in MatrixSingle matrix){
 }
 
 void AppendShadowCutterRecord(
-    in CsgShapeTypeId shapeTypeId,
-    in MatrixSingle worldToShape,
-    in MatrixSingle shapeToWorld,
-    in Span<u8> parameterBytes,
+    const CsgShapeTypeId shapeTypeId,
+    const MatrixSingle worldToShape,
+    const MatrixSingle shapeToWorld,
+    const Span<u8> parameterBytes,
     mut CsgShadowReceiverRangeGpu inOutRange,
     mut Vector<NwbCsgCutter> inOutCutters
 ){

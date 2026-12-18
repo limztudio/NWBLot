@@ -12,7 +12,7 @@ class MeshSolidVolumeCase{
     public f32 size = 0.0f;
 }
 
-MeshSolidVolumeCase MakeMeshSolidVolumeCase(in f32 ox, in f32 oy, in f32 oz, in f32 size){
+MeshSolidVolumeCase MakeMeshSolidVolumeCase(const f32 ox, const f32 oy, const f32 oz, const f32 size){
     MeshSolidVolumeCase item = MeshSolidVolumeCase();
     item.origin = f32x3u(ox, oy, oz);
     item.size = size;

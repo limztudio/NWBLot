@@ -39,7 +39,7 @@ enum<u8> CallbackMutation{
     FailContext
 }
 
-b8 SeedPreferredNavigationColumn(mut UiEditNavigationLifetimeTests self, in EditBoxOptions options){
+b8 SeedPreferredNavigationColumn(mut UiEditNavigationLifetimeTests self, const EditBoxOptions options){
     if(!self.m_navigationModel.setText("abcdef\nx\nabcdef") || !self.m_navigationModel.setSelection(5u, 5u) || !self.activateNavigation(options) || !self.core.key(Key::Down) || !self.navigationFrame(options)){
         return false;
     }
@@ -52,7 +52,7 @@ b8 SeedPreferredNavigationColumn(mut UiEditNavigationLifetimeTests self){
     return SeedPreferredNavigationColumn(self, EditBoxOptions());
 }
 
-b8 WordSelectDown(mut UiEditWordSelectionTests self, in usize byte, in u64 timestampMs, in b8 shift){
+b8 WordSelectDown(mut UiEditWordSelectionTests self, const usize byte, const u64 timestampMs, const b8 shift){
     InputEvent event = InputEvent();
     event.timestampMs = timestampMs;
     event.position = self.atByte(byte);
@@ -61,33 +61,33 @@ b8 WordSelectDown(mut UiEditWordSelectionTests self, in usize byte, in u64 times
     return self.dispatch(event);
 }
 
-b8 WordSelectDown(mut UiEditWordSelectionTests self, in usize byte, in u64 timestampMs){
+b8 WordSelectDown(mut UiEditWordSelectionTests self, const usize byte, const u64 timestampMs){
     return WordSelectDown(self, byte, timestampMs, false);
 }
 
-b8 WordSelectMove(mut UiEditWordSelectionTests self, in usize byte){
+b8 WordSelectMove(mut UiEditWordSelectionTests self, const usize byte){
     InputEvent event = InputEvent();
     event.position = self.atByte(byte);
     event.type = InputEventType::PointerMove;
     return self.dispatch(event);
 }
 
-b8 WordSelectUp(mut UiEditWordSelectionTests self, in usize byte){
+b8 WordSelectUp(mut UiEditWordSelectionTests self, const usize byte){
     InputEvent event = InputEvent();
     event.position = self.atByte(byte);
     event.type = InputEventType::PrimaryUp;
     return self.dispatch(event);
 }
 
-b8 WordSelectClick(mut UiEditWordSelectionTests self, in usize byte, in u64 timestampMs, in b8 shift){
+b8 WordSelectClick(mut UiEditWordSelectionTests self, const usize byte, const u64 timestampMs, const b8 shift){
     return WordSelectDown(self, byte, timestampMs, shift) && WordSelectUp(self, byte);
 }
 
-b8 WordSelectClick(mut UiEditWordSelectionTests self, in usize byte, in u64 timestampMs){
+b8 WordSelectClick(mut UiEditWordSelectionTests self, const usize byte, const u64 timestampMs){
     return WordSelectClick(self, byte, timestampMs, false);
 }
 
-b8 WordSelectClickAt(mut UiEditWordSelectionTests self, in Point point, in u64 timestampMs){
+b8 WordSelectClickAt(mut UiEditWordSelectionTests self, const Point point, const u64 timestampMs){
     InputEvent down = InputEvent();
     down.timestampMs = timestampMs;
     down.position = point;
@@ -99,7 +99,7 @@ b8 WordSelectClickAt(mut UiEditWordSelectionTests self, in Point point, in u64 t
 }
 
 
-void RejectEcsUiNavigationTarget(mut UiEditNavigationGuardTests self, in Expected<EditNavigationResult> target){
+void RejectEcsUiNavigationTarget(mut UiEditNavigationGuardTests self, const Expected<EditNavigationResult> target){
     ASSERT_TRUE(self.m_navigationModel.setText("e\xcc\x81\nxy"));
     ASSERT_TRUE(self.m_navigationModel.setSelection(0u, 0u));
     ASSERT_TRUE(self.activateNavigation());
@@ -121,7 +121,7 @@ void RejectEcsUiNavigationTarget(mut UiEditNavigationGuardTests self, in Expecte
     EXPECT_EQ(self.core.m_context.input().targets().size(), targets);
 }
 
-void ApplyEcsUiNavigationCallbackMutation(in CallbackMutation mutation, mut UiEditNavigationGuardTests self, mut EditModelSnapshot callbackModel, mut EditNavigationSnapshot callbackNavigation, mut usize callbacks, mut b8 mutationAccepted, mut b8 innerRejected){
+void ApplyEcsUiNavigationCallbackMutation(const CallbackMutation mutation, mut UiEditNavigationGuardTests self, mut EditModelSnapshot callbackModel, mut EditNavigationSnapshot callbackNavigation, mut usize callbacks, mut b8 mutationAccepted, mut b8 innerRejected){
     ++callbacks;
     if(mutation == CallbackMutation::IdenticalSelection){
         mutationAccepted = self.m_navigationModel.setSelection(1u, 1u);
@@ -159,7 +159,7 @@ void ApplyEcsUiNavigationCallbackMutation(in CallbackMutation mutation, mut UiEd
     callbackNavigation = self.m_navigation.snapshot();
 }
 
-void RejectEcsUiNavigationMutation(mut UiEditNavigationGuardTests self, in CallbackMutation mutation){
+void RejectEcsUiNavigationMutation(mut UiEditNavigationGuardTests self, const CallbackMutation mutation){
     ASSERT_TRUE(self.m_navigationModel.setText("ab\ncdef"));
     ASSERT_TRUE(self.m_navigationModel.setSelection(1u, 1u));
     ASSERT_TRUE(self.activateNavigation());
@@ -171,7 +171,7 @@ void RejectEcsUiNavigationMutation(mut UiEditNavigationGuardTests self, in Callb
     usize callbacks = 0u;
     b8 mutationAccepted = false;
     b8 innerRejected = false;
-    self.m_resolver.hook = lambda[mut self, in mutation, mut callbackModel, mut callbackNavigation, mut callbacks, mut mutationAccepted, mut innerRejected]() -> void{
+    self.m_resolver.hook = lambda[mut self, const mutation, mut callbackModel, mut callbackNavigation, mut callbacks, mut mutationAccepted, mut innerRejected]() -> void{
         ApplyEcsUiNavigationCallbackMutation(mutation, self, callbackModel, callbackNavigation, callbacks, mutationAccepted, innerRejected);
     };
     ASSERT_TRUE(self.core.key(Key::Down));
@@ -194,7 +194,7 @@ void RejectEcsUiNavigationMutation(mut UiEditNavigationGuardTests self, in Callb
     EXPECT_EQ(self.core.m_context.input().targets().size(), targets);
 }
 
-b8 PublishEcsUiPointerCapturePart(mut UiEditPointerCaptureTests self, in b8 gesture){
+b8 PublishEcsUiPointerCapturePart(mut UiEditPointerCaptureTests self, const b8 gesture){
     Array<HitTarget, 2> targets = Array<HitTarget, 2>();
     const Expected<HitTarget> foundTarget = self.core.m_context.input().tryFindTarget(self.core.m_widget.id, 0u);
     if(!foundTarget.has_value()){
@@ -224,7 +224,7 @@ b8 PublishEcsUiPointerCapturePart(mut UiEditPointerCaptureTests self, in b8 gest
 }
 
 
-EditNavigationResult MakeNavigationResult(in usize committedByte, in f32 preferredX){
+EditNavigationResult MakeNavigationResult(const usize committedByte, const f32 preferredX){
     EditNavigationResult result = EditNavigationResult();
     result.committedByte = committedByte;
     result.preferredX = preferredX;
@@ -544,7 +544,7 @@ void VerifyUiEditPointerSourceTests_TouchTimestampsCannotManufactureNativeDouble
     Array<u64, 2> timestamps = Array<u64, 2>();
     timestamps[0u] = 1000u;
     timestamps[1u] = 1200u;
-    for(in u64 timestamp : timestamps){
+    for(const u64 timestamp : timestamps){
         PointerInput press = PointerInput();
         press.source = touch;
         press.timestampMs = timestamp;
@@ -571,7 +571,7 @@ void VerifyUiEditPointerSourceTests_CancelledContactCannotEraseAnEarlierComplete
     Array<InputSource, 2> sources = Array<InputSource, 2>();
     sources[0u] = completed;
     sources[1u] = next;
-    for(in InputSource cancelled : sources){
+    for(const InputSource cancelled : sources){
         ASSERT_TRUE(self.m_model.setSelection(0u, 0u));
         ASSERT_TRUE(self.frame(self.m_model));
 
@@ -805,7 +805,7 @@ void VerifyUiFrameDeltaTests_LongStallSaturatesAtPaintDeltaLimit(){
     EXPECT_FLOAT_EQ(delta.consume(), 0.0f);
 }
 
-UiTextEditOwner MakeMultilineOwner(in u64 widgetValue, in u64 modelGeneration){
+UiTextEditOwner MakeMultilineOwner(const u64 widgetValue, const u64 modelGeneration){
     UiTextEditOwner owner = UiTextEditOwner();
     owner.widget.value = widgetValue;
     owner.declarationGeneration = 1u;

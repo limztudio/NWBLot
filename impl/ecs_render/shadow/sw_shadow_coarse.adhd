@@ -12,12 +12,12 @@
 
 
 void NwbSwShadowCoarseTrace<const u32 occluder>(
-    in u32x2u coarsePixel,
-    in u32 coarseWidth,
-    in u32 coarseHeight,
-    in u32 instanceCount,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32x2u coarsePixel,
+    const u32 coarseWidth,
+    const u32 coarseHeight,
+    const u32 instanceCount,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     mut GpuRWTexture2DArray<f32x4> coarse
 ){
     if(coarsePixel.x >= coarseWidth || coarsePixel.y >= coarseHeight)

@@ -60,7 +60,7 @@ class SliderResult{
 }
 
 class SliderSnapshot{
-    public b8 operator==(in SliderSnapshot rhs)const{
+    public b8 operator==(const SliderSnapshot rhs)const{
         return this.instanceGeneration == rhs.instanceGeneration
             && this.inputGeneration == rhs.inputGeneration
             && this.revision == rhs.revision
@@ -70,7 +70,7 @@ class SliderSnapshot{
             && this.pressMoved == rhs.pressMoved;
     }
 
-    public b8 operator!=(in SliderSnapshot rhs)const{
+    public b8 operator!=(const SliderSnapshot rhs)const{
         return this.instanceGeneration != rhs.instanceGeneration
             || this.inputGeneration != rhs.inputGeneration
             || this.revision != rhs.revision
@@ -108,7 +108,7 @@ class SliderPlacement{
     public SliderOrientation orientation = SliderOrientation::Horizontal;
 }
 
-b8 SameSliderPlacementGeometry(in SliderPlacement lhs, in SliderPlacement rhs){
+b8 SameSliderPlacementGeometry(const SliderPlacement lhs, const SliderPlacement rhs){
     return EqualUiRect(lhs.bounds, rhs.bounds)
         && EqualUiRect(lhs.clip, rhs.clip)
         && EqualUiRect(lhs.travelBounds, rhs.travelBounds)
@@ -119,11 +119,11 @@ b8 SameSliderPlacementGeometry(in SliderPlacement lhs, in SliderPlacement rhs){
         && lhs.orientation == rhs.orientation;
 }
 
-b8 IsValidSliderRange(in f64 minimum, in f64 maximum){
+b8 IsValidSliderRange(const f64 minimum, const f64 maximum){
     return IsFinite(VectorDouble(cast<f64>(minimum), cast<f64>(maximum), 0.0, 0.0)) && minimum <= maximum;
 }
 
-b8 IsValidSliderPlacement(in SliderPlacement placement){
+b8 IsValidSliderPlacement(const SliderPlacement placement){
     return IsPreciseUiRect(placement.bounds)
         && IsPreciseUiRect(placement.clip)
         && IsPreciseUiRect(placement.travelBounds)
@@ -142,7 +142,7 @@ b8 IsValidSliderPlacement(in SliderPlacement placement){
         && placement.track.height <= placement.travelBounds.height;
 }
 
-b8 IsValidSliderGesture(in PointerGesture gesture){
+b8 IsValidSliderGesture(const PointerGesture gesture){
     return gesture.id.valid()
         && gesture.updateSequence != 0u
         && gesture.state <= PointerGestureState::Completed
@@ -151,7 +151,7 @@ b8 IsValidSliderGesture(in PointerGesture gesture){
         && IsPreciseUiRect(gesture.referenceRectangle);
 }
 
-b8 IsValidSliderOptions(in SliderOptions options){
+b8 IsValidSliderOptions(const SliderOptions options){
     return IsValidSliderRange(options.minimum, options.maximum)
         && IsFinite(VectorDouble(options.keyStep, options.step, 0.0, 0.0))
         && options.keyStep >= 0.0
@@ -162,7 +162,7 @@ b8 IsValidSliderOptions(in SliderOptions options){
         && options.height >= 0.0f;
 }
 
-b8 IsValidSliderMetrics(in SliderMetrics metrics){
+b8 IsValidSliderMetrics(const SliderMetrics metrics){
     if(
         !IsValidUiPadding(metrics.padding)
         || !IsFinite(VectorSingle(metrics.thumbExtent.x, metrics.thumbExtent.y, metrics.trackHeight, 0.0f))
@@ -186,7 +186,7 @@ b8 IsValidSliderMetrics(in SliderMetrics metrics){
         && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
 }
 
-Expected<SliderMetrics> MeasureSlider(in SliderOptions options, in SliderStyle style){
+Expected<SliderMetrics> MeasureSlider(const SliderOptions options, const SliderStyle style){
     if(
         !IsValidSliderOptions(options)
         || !IsValidUiPadding(style.padding)
@@ -218,7 +218,7 @@ Expected<SliderMetrics> MeasureSlider(in SliderOptions options, in SliderStyle s
     return candidate;
 }
 
-Expected<SliderPlacement> PlaceSlider(in Rect bounds, in Rect clip, in SliderMetrics metrics, in f64 normalized){
+Expected<SliderPlacement> PlaceSlider(const Rect bounds, const Rect clip, const SliderMetrics metrics, const f64 normalized){
     if(!IsPreciseUiRect(bounds) || !IsPreciseUiRect(clip) || !IsValidSliderMetrics(metrics) || !IsFinite(VectorDouble(normalized)) || normalized < 0.0 || normalized > 1.0)
         return MakeUnexpected(Failure());
     SliderPlacement candidate;

@@ -40,11 +40,11 @@ class NwbBvhRayIterator<const u32 capacity>{
 }
 
 void NwbBvhInitWalkState(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayWalkState state
 ){
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
@@ -65,9 +65,9 @@ void NwbBvhInitWalkState(
 }
 
 void NwbBvhApplyConservativeToState(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut NwbBvhRayWalkState state
 ){
     const NwbBvhNode root = nodes[0u];
@@ -95,7 +95,7 @@ void NwbBvhApplyConservativeToState(
     state.padded = true;
 }
 
-void NwbBvhCopyStateToIterator<const u32 capacity>(in NwbBvhRayWalkState state, mut NwbBvhRayIterator<capacity> iterator){
+void NwbBvhCopyStateToIterator<const u32 capacity>(const NwbBvhRayWalkState state, mut NwbBvhRayIterator<capacity> iterator){
     iterator.origin = state.origin;
     iterator.direction = state.direction;
     iterator.inverseDirection = state.inverseDirection;
@@ -110,11 +110,11 @@ void NwbBvhCopyStateToIterator<const u32 capacity>(in NwbBvhRayWalkState state, 
 }
 
 void NwbBvhBeginWalkState<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayWalkState state,
     mut Array<u32, capacity> stack,
     mut Array<f32, capacity> stackEntryT
@@ -125,11 +125,11 @@ void NwbBvhBeginWalkState<const u32 capacity>(
 }
 
 void NwbBvhBeginWalkStackOnly<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayWalkState state,
     mut Array<u32, capacity> stack
 ){
@@ -138,11 +138,11 @@ void NwbBvhBeginWalkStackOnly<const u32 capacity>(
 }
 
 void NwbBvhBeginConservativeWalkState<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayWalkState state,
     mut Array<u32, capacity> stack,
     mut Array<f32, capacity> stackEntryT
@@ -152,11 +152,11 @@ void NwbBvhBeginConservativeWalkState<const u32 capacity>(
 }
 
 void NwbBvhBeginConservativeWalkStackOnly<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayWalkState state,
     mut Array<u32, capacity> stack
 ){
@@ -165,11 +165,11 @@ void NwbBvhBeginConservativeWalkStackOnly<const u32 capacity>(
 }
 
 void NwbBvhRayBeginWalk<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayIterator<capacity> iterator
 ){
     NwbBvhRayWalkState state;
@@ -180,11 +180,11 @@ void NwbBvhRayBeginWalk<const u32 capacity>(
 }
 
 void NwbBvhRayBeginConservativeWalk<const u32 capacity>(
-    in GpuBuffer<NwbBvhNode> nodes,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
     mut NwbBvhRayIterator<capacity> iterator
 ){
     NwbBvhRayWalkState state;
@@ -196,15 +196,15 @@ void NwbBvhRayBeginConservativeWalk<const u32 capacity>(
 }
 
 b8 NwbBvhRayConservativeNode(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in VectorSingle inverseDirection,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in b8 padded,
-    in f32 minimum,
-    in f32 maximum,
-    in NwbBvhNode node,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const VectorSingle inverseDirection,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const b8 padded,
+    const f32 minimum,
+    const f32 maximum,
+    const NwbBvhNode node,
     mut f32 entry
 ){
     const VectorSingle boxMin = VectorSingle(node.aabbMin, 0.0f);
@@ -219,16 +219,16 @@ b8 NwbBvhRayConservativeNode(
 }
 
 b8 NwbBvhPickNearNode<const b8 conservative>(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in VectorSingle inverseDirection,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in b8 padded,
-    in f32 minimum,
-    in f32 maximum,
-    in GpuBuffer<NwbBvhNode> nodes,
-    in NwbBvhNode node,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const VectorSingle inverseDirection,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const b8 padded,
+    const f32 minimum,
+    const f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const NwbBvhNode node,
     out NwbBvhNode outDescendNode,
     out u32 outFarChild,
     out f32 outFarEntryT,
@@ -266,15 +266,15 @@ b8 NwbBvhPickNearNode<const b8 conservative>(
 }
 
 b8 NwbBvhRayRootHit<const b8 conservative>(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in VectorSingle inverseDirection,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in b8 padded,
-    in f32 minimum,
-    in f32 maximum,
-    in NwbBvhNode node
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const VectorSingle inverseDirection,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const b8 padded,
+    const f32 minimum,
+    const f32 maximum,
+    const NwbBvhNode node
 ){
     f32 entry = 0.0f;
     if(conservative)

@@ -156,7 +156,7 @@ class RagdollSelfPairBinary{
 
 
 class RagdollBinaryCodec{
-    private u16 packShapeDefFlags(in ShapeDef sd)const{
+    private u16 packShapeDefFlags(const ShapeDef sd)const{
         u16 flags = 0u;
         if(sd.isSensor) flags |= s_PhysicsShapeFlagIsSensor;
         if(sd.enableContactEvents) flags |= s_PhysicsShapeFlagContactEvents;
@@ -169,7 +169,7 @@ class RagdollBinaryCodec{
         return flags;
     }
 
-    private void unpackShapeDefFlags(in u16 flags, mut ShapeDef sd)const{
+    private void unpackShapeDefFlags(const u16 flags, mut ShapeDef sd)const{
         sd.isSensor = (flags & s_PhysicsShapeFlagIsSensor) != 0u;
         sd.enableContactEvents = (flags & s_PhysicsShapeFlagContactEvents) != 0u;
         sd.enableHitEvents = (flags & s_PhysicsShapeFlagHitEvents) != 0u;
@@ -181,13 +181,13 @@ class RagdollBinaryCodec{
     }
 
     private b8 validRagdollShapeFields(
-        in RagdollBoneShapeType shapeType,
-        in CapsuleShape cap,
-        in SphereShape sph,
-        in VectorSingle boxHalfExtents,
-        in Span<f32x4> hullVertices,
-        in f32 hullRadius,
-        in ShapeDef sd
+        const RagdollBoneShapeType shapeType,
+        const CapsuleShape cap,
+        const SphereShape sph,
+        const VectorSingle boxHalfExtents,
+        const Span<f32x4> hullVertices,
+        const f32 hullRadius,
+        const ShapeDef sd
     )const{
         if(cast<u8>(shapeType) >= cast<u8>(RagdollBoneShapeType::kCount))
             return false;
@@ -224,7 +224,7 @@ class RagdollBinaryCodec{
         return true;
     }
 
-    private b8 hasRagdollParentCycle(in Vector<RagdollBoneDef> bones, mut Span<u8> visitState)const{
+    private b8 hasRagdollParentCycle(const Vector<RagdollBoneDef> bones, mut Span<u8> visitState)const{
         const usize boneCount = bones.size();
         for(usize bi = 0u; bi < boneCount; ++bi){
             if(visitState[bi] != 0u)
@@ -246,15 +246,15 @@ class RagdollBinaryCodec{
     }
 
     public b8 validRagdollFields(
-        in Vector<RagdollBoneDef> bones,
-        in RagdollMode mode,
-        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
-        in RagdollAutoGenParams autoGenParams,
-        in f32 driveStrengthMultiplier,
-        in RagdollBalanceParams balanceParams,
-        in Vector<b8> boneKinematicMask,
-        in Vector<u32> boneJointIndices,
-        in b8 allowEmptyBones
+        const Vector<RagdollBoneDef> bones,
+        const RagdollMode mode,
+        const Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        const RagdollAutoGenParams autoGenParams,
+        const f32 driveStrengthMultiplier,
+        const RagdollBalanceParams balanceParams,
+        const Vector<b8> boneKinematicMask,
+        const Vector<u32> boneJointIndices,
+        const b8 allowEmptyBones
     )const{
         if(cast<u8>(mode) >= cast<u8>(RagdollMode::kCount))
             return false;
@@ -288,7 +288,7 @@ class RagdollBinaryCodec{
 
         const usize boneCount = bones.size();
         for(usize bi = 0u; bi < boneCount; ++bi){
-            in RagdollBoneDef b = bones[bi];
+            const RagdollBoneDef b = bones[bi];
             if(b.parentIndex != s_NullIndex && (cast<usize>(b.parentIndex) >= boneCount || cast<usize>(b.parentIndex) == bi))
                 return false;
             if(cast<u8>(b.bodyDef.type) >= cast<u8>(BodyType::kCount) || cast<u8>(b.preset) >= cast<u8>(RagdollJointPreset::kCount))
@@ -321,7 +321,7 @@ class RagdollBinaryCodec{
             if(b.extraShapes.size() > 4u)
                 return false;
             for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
-                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                const RagdollExtraShapeDef es = b.extraShapes[ei];
                 if(
                     !IsValidPositionVec3(VectorSingle(es.localOffset))
                     || !ValidPhysicsQuaternion(VectorSingle(es.localRotation))
@@ -368,7 +368,7 @@ class RagdollBinaryCodec{
         }
 
         for(usize pi = 0u; pi < disabledSelfCollisionPairs.size(); ++pi){
-            in RagdollSelfCollisionPair pair = disabledSelfCollisionPairs[pi];
+            const RagdollSelfCollisionPair pair = disabledSelfCollisionPairs[pi];
             if(cast<usize>(pair.boneA) >= boneCount || cast<usize>(pair.boneB) >= boneCount || pair.boneA == pair.boneB)
                 return false;
         }
@@ -380,10 +380,10 @@ class RagdollBinaryCodec{
     }
 
     public b8 ragdollFieldsPayloadBytes(
-        in Vector<RagdollBoneDef> bones,
-        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
-        in Vector<b8> boneKinematicMask,
-        in Vector<u32> boneJointIndices,
+        const Vector<RagdollBoneDef> bones,
+        const Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        const Vector<b8> boneKinematicMask,
+        const Vector<u32> boneJointIndices,
         mut usize outBytes
     )const{
         if(
@@ -397,7 +397,7 @@ class RagdollBinaryCodec{
         if(!AddPayloadItemsBytes(outBytes, bones.size(), size_of<RagdollBoneFullBinary>()))
             return false;
         for(usize bi = 0u; bi < bones.size(); ++bi){
-            in RagdollBoneDef b = bones[bi];
+            const RagdollBoneDef b = bones[bi];
             if(b.hullVertices.size() > cast<usize>(u32.max) || b.extraShapes.size() > cast<usize>(u32.max))
                 return false;
             if(!AddPayloadItemsBytes(outBytes, b.hullVertices.size(), size_of<f32x4>()))
@@ -405,7 +405,7 @@ class RagdollBinaryCodec{
             if(!AddPayloadItemsBytes(outBytes, b.extraShapes.size(), size_of<RagdollExtraShapeFullBinary>()))
                 return false;
             for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
-                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                const RagdollExtraShapeDef es = b.extraShapes[ei];
                 if(es.hullVertices.size() > cast<usize>(u32.max))
                     return false;
                 if(!AddPayloadItemsBytes(outBytes, es.hullVertices.size(), size_of<f32x4>()))
@@ -418,17 +418,17 @@ class RagdollBinaryCodec{
     }
 
     public b8 appendRagdollFieldsReserved(
-        in Vector<RagdollBoneDef> bones,
-        in RagdollMode mode,
-        in b8 enableSelfCollision,
-        in b8 autoExcludeInitialOverlaps,
-        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
-        in RagdollAutoGenParams autoGenParams,
-        in f32 driveStrengthMultiplier,
-        in b8 enableActiveBalance,
-        in RagdollBalanceParams balanceParams,
-        in Vector<b8> boneKinematicMask,
-        in Vector<u32> boneJointIndices,
+        const Vector<RagdollBoneDef> bones,
+        const RagdollMode mode,
+        const b8 enableSelfCollision,
+        const b8 autoExcludeInitialOverlaps,
+        const Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        const RagdollAutoGenParams autoGenParams,
+        const f32 driveStrengthMultiplier,
+        const b8 enableActiveBalance,
+        const RagdollBalanceParams balanceParams,
+        const Vector<b8> boneKinematicMask,
+        const Vector<u32> boneJointIndices,
         mut Vector<u8> outBinary
     )const{
         static_assert(size_of<RagdollPayloadHeaderBinary>() == 80u && size_of<RagdollBoneFullBinary>() == 624u && size_of<RagdollExtraShapeFullBinary>() == 256u && size_of<RagdollSelfPairBinary>() == 8u);
@@ -463,7 +463,7 @@ class RagdollBinaryCodec{
         AppendPOD(outBinary, hdr);
 
         for(usize bi = 0u; bi < bones.size(); ++bi){
-            in RagdollBoneDef b = bones[bi];
+            const RagdollBoneDef b = bones[bi];
             RagdollBoneFullBinary bbin;
             bbin.position = b.bodyDef.position;
             bbin.rotation = b.bodyDef.rotation;
@@ -523,7 +523,7 @@ class RagdollBinaryCodec{
             for(usize hi = 0u; hi < b.hullVertices.size(); ++hi)
                 AppendPOD(outBinary, b.hullVertices[hi]);
             for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
-                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                const RagdollExtraShapeDef es = b.extraShapes[ei];
                 RagdollExtraShapeFullBinary esBin;
                 esBin.capsuleCenter1Radius = es.capsule.center1Radius;
                 esBin.capsuleCenter2 = es.capsule.center2;
@@ -563,8 +563,8 @@ class RagdollBinaryCodec{
     }
 
     public b8 readRagdollFieldsInto(
-        in Span<u8> binary,
-        in b8 allowEmptyBones,
+        const Span<u8> binary,
+        const b8 allowEmptyBones,
         mut usize cursor,
         mut Vector<RagdollBoneDef> bones,
         mut RagdollMode mode,
@@ -581,7 +581,7 @@ class RagdollBinaryCodec{
         const Expected<RagdollPayloadHeaderBinary> hdrRes = ReadPOD<RagdollPayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
             return false;
-        in RagdollPayloadHeaderBinary hdr = hdrRes.value();
+        const RagdollPayloadHeaderBinary hdr = hdrRes.value();
         if(
             hdr.reserved0 != 0u
             || hdr.mode >= cast<u8>(RagdollMode::kCount)
@@ -622,7 +622,7 @@ class RagdollBinaryCodec{
             const Expected<RagdollBoneFullBinary> bRes = ReadPOD<RagdollBoneFullBinary>(binary, cursor);
             if(!bRes.has_value())
                 return false;
-            in RagdollBoneFullBinary bbin = bRes.value();
+            const RagdollBoneFullBinary bbin = bRes.value();
             if(
                 bbin.reserved0 != 0u
                 || bbin.reserved1 != 0u
@@ -711,7 +711,7 @@ class RagdollBinaryCodec{
                 const Expected<RagdollExtraShapeFullBinary> esRes = ReadPOD<RagdollExtraShapeFullBinary>(binary, cursor);
                 if(!esRes.has_value())
                     return false;
-                in RagdollExtraShapeFullBinary esBin = esRes.value();
+                const RagdollExtraShapeFullBinary esBin = esRes.value();
                 if(esBin.reserved0 != 0u || esBin.hullVertexCount > 32u || (esBin.shapeFlags & ~s_PhysicsShapeAllFlagsMask) != 0u || esBin.shapeType >= cast<u8>(RagdollBoneShapeType::kCount))
                     return false;
                 const Expected<SurfaceMaterial> esMat = assetCodec.unpackSurfaceMaterialFields(esBin.shapeMaterial);

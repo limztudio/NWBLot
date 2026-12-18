@@ -21,10 +21,10 @@ extern class X11TextInputDispatchFence{
 
 [cpp_header("<core/os/linux/x11/text_input_key_history.h>"), cpp_name("::NWB::Core::X11FilteredKeyHistory")]
 extern class X11FilteredKeyHistory{
-    void synchronizeSession(in TextInputSessionToken token);
-    void recordFiltered(in u32 keycode, in b8 released, in u32 timestamp, in u32 serial, in u64 receivedAt);
-    b8 isForwardedDuplicate(in u32 keycode, in b8 released, in u32 timestamp, in u32 serial, in b8 sent, in u64 receivedAt)const;
-    b8 isRetiredDuplicate(in u32 keycode, in b8 released, in u32 timestamp, in u32 serial, in b8 sent, in u64 receivedAt)const;
+    void synchronizeSession(const TextInputSessionToken token);
+    void recordFiltered(const u32 keycode, const b8 released, const u32 timestamp, const u32 serial, const u64 receivedAt);
+    b8 isForwardedDuplicate(const u32 keycode, const b8 released, const u32 timestamp, const u32 serial, const b8 sent, const u64 receivedAt)const;
+    b8 isRetiredDuplicate(const u32 keycode, const b8 released, const u32 timestamp, const u32 serial, const b8 sent, const u64 receivedAt)const;
     void reset();
 };
 
@@ -32,8 +32,8 @@ extern class X11FilteredKeyHistory{
 extern class X11PreeditBuffer{
     StringView text()const;
     usize caretByte()const;
-    b8 replace(in usize start, in usize count, in StringView insertion, in usize caret);
-    b8 moveCaret(in usize character);
+    b8 replace(const usize start, const usize count, const StringView insertion, const usize caret);
+    b8 moveCaret(const usize character);
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurrounding")]
@@ -56,30 +56,30 @@ extern class WaylandTextInputProvenance{
 extern class WaylandTextInputSurroundingState{
     void reset();
     u64 revision()const;
-    WaylandTextInputSurrounding update(in StringView text, in usize anchor, in usize caret, in u64 revision);
+    WaylandTextInputSurrounding update(const StringView text, const usize anchor, const usize caret, const u64 revision);
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputDeferredState")]
 extern class WaylandTextInputDeferredState{
     void clear();
     void caretChanged();
-    void surroundingChanged(in TextInputChangeCause cause);
+    void surroundingChanged(const TextInputChangeCause cause);
     b8 pending()const;
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSerialTracker")]
 extern class WaylandTextInputSerialTracker{
     void reset();
-    void record(in u32 serial, in TextInputSessionToken token, in u64 revision);
-    WaylandTextInputProvenance resolve(in u32 serial, in TextInputSessionToken current)const;
+    void record(const u32 serial, const TextInputSessionToken token, const u64 revision);
+    WaylandTextInputProvenance resolve(const u32 serial, const TextInputSessionToken current)const;
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::SliceWaylandTextInputSurrounding")]
-extern WaylandTextInputSurrounding SliceWaylandTextInputSurrounding(in StringView text, in usize anchor, in usize caret);
+extern WaylandTextInputSurrounding SliceWaylandTextInputSurrounding(const StringView text, const usize anchor, const usize caret);
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::CanApplyWaylandTextInputDeletion")]
-extern b8 CanApplyWaylandTextInputDeletion(in WaylandTextInputProvenance stamp, in u64 revision, in WaylandTextInputSurroundingState wire, in usize anchor, in usize caret, in usize before, in usize after);
+extern b8 CanApplyWaylandTextInputDeletion(const WaylandTextInputProvenance stamp, const u64 revision, const WaylandTextInputSurroundingState wire, const usize anchor, const usize caret, const usize before, const usize after);
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputRectForPixels")]
-extern TextInputRect WaylandTextInputRectForPixels(in TextInputRect pixels, in i32 scale);
+extern TextInputRect WaylandTextInputRectForPixels(const TextInputRect pixels, const i32 scale);
 [cpp_header("<core/os/linux/x11/text_input_preedit.h>"), cpp_name("::NWB::Core::X11PreeditBuffer::s_MaxBytes")]
 extern const usize s_MaxOsX11PreeditBytes;
 
@@ -279,7 +279,7 @@ void VerifyX11PreeditBuffer_MalformedReplacementPreservesPublishedTextAndCaret()
     invalid.push_back("\xC0\xAF");
     invalid.push_back("\xED\xA0\x80");
     invalid.push_back(StringView("a\0b", 3u));
-    for(in StringView text : invalid){
+    for(const StringView text : invalid){
         EXPECT_FALSE(ctx.preedit.replace(1u, 2u, text, 1u));
         EXPECT_EQ(ctx.preedit.text(), "valid");
         EXPECT_EQ(ctx.preedit.caretByte(), 3u);

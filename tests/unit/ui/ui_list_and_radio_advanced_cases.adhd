@@ -20,7 +20,7 @@ class AdvancedListSource : IListDataSource{
     public TestObserved<String> m_temporary;
     public TestObserved<u64> m_textCalls;
 
-    public void initRange(in u64 count){
+    public void initRange(const u64 count){
         this.m_keys.clear();
         this.m_enabled.clear();
         this.m_keys.reserve(cast<usize>(count));
@@ -34,19 +34,19 @@ class AdvancedListSource : IListDataSource{
     public u64 instanceGeneration()const override{ return this.m_generation; }
     public u64 revision()const override{ return this.m_revision; }
     public u64 rowCount()const override{ return cast<u64>(this.m_keys.size()); }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         if(index >= this.m_keys.size())
             return 0u;
         return this.m_keys[cast<usize>(index)];
     }
-    public Expected<u64> indexOf(in u64 value)const override{
+    public Expected<u64> indexOf(const u64 value)const override{
         for(usize index = 0u; index < this.m_keys.size(); ++index){
             if(this.m_keys[index] == value)
                 return cast<u64>(index);
         }
         return MakeUnexpected(Failure());
     }
-    public Expected<u64> findEnabled(in u64 start, in b8 backwards)const override{
+    public Expected<u64> findEnabled(const u64 start, const b8 backwards)const override{
         if(this.m_keys.empty() || start >= this.m_keys.size())
             return MakeUnexpected(Failure());
         usize index = cast<usize>(start);
@@ -66,7 +66,7 @@ class AdvancedListSource : IListDataSource{
         }
         return MakeUnexpected(Failure());
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         ++this.m_textCalls.value();
         mut String buffer = this.m_temporary.value();
         if(this.m_wideAll || index == this.m_longTextIndex){
@@ -76,7 +76,7 @@ class AdvancedListSource : IListDataSource{
         buffer.assign("Row");
         return StringView(buffer);
     }
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         return index < this.m_enabled.size() && this.m_enabled[cast<usize>(index)];
     }
 }
@@ -88,7 +88,7 @@ class VariableRowHeightProvider : IListRowHeightProvider{
     public b8 m_emitNaN = false;
 
     public u64 rowHeightRevision()const override{ return this.m_revision; }
-    public f32 rowHeight(in u64 index, in f32 defaultRowHeight)const override{
+    public f32 rowHeight(const u64 index, const f32 defaultRowHeight)const override{
         if(this.m_emitNaN)
             return bit_cast<f32>(0x7fc00000u);
         if(this.m_emitZero)
@@ -106,7 +106,7 @@ class VariableRowHeightProvider : IListRowHeightProvider{
 type UiAdvancedListTests = UiListBuilderTests;
 type UiAdvancedRadioTests = RadioGroupFixture;
 
-void TapUiModifiedKey(mut WidgetFixture self, in KeyEnum keyValue, in b8 shift, in b8 control){
+void TapUiModifiedKey(mut WidgetFixture self, const KeyEnum keyValue, const b8 shift, const b8 control){
     InputEvent down = InputEvent();
     down.type = InputEventType::KeyDown;
     down.key = keyValue;
@@ -121,7 +121,7 @@ void TapUiModifiedKey(mut WidgetFixture self, in KeyEnum keyValue, in b8 shift, 
     EXPECT_TRUE(self.send(up).commandConsumed);
 }
 
-void ModifiedInputClick(mut WidgetFixture self, in Point pos, in b8 shift, in b8 control){
+void ModifiedInputClick(mut WidgetFixture self, const Point pos, const b8 shift, const b8 control){
     InputEvent down = InputEvent();
     down.type = InputEventType::PrimaryDown;
     down.position = pos;
@@ -138,7 +138,7 @@ void ModifiedInputClick(mut WidgetFixture self, in Point pos, in b8 shift, in b8
     EXPECT_TRUE(self.send(up).pointerConsumed);
 }
 
-void RawModifiedPointerClick(mut WidgetFixture self, in Point pos, in b8 extend, in b8 toggle){
+void RawModifiedPointerClick(mut WidgetFixture self, const Point pos, const b8 extend, const b8 toggle){
     PointerInput down = PointerInput();
     down.source = s_NativePointerSource;
     down.phase = PointerPhase::Press;
@@ -156,7 +156,7 @@ void RawModifiedPointerClick(mut WidgetFixture self, in Point pos, in b8 extend,
     EXPECT_TRUE(self.m_context.input().process().pointerConsumed);
 }
 
-Point AdvancedRowCenter(in UiListBuilderTests self, in u64 keyValue){
+Point AdvancedRowCenter(const UiListBuilderTests self, const u64 keyValue){
     const Expected<HitTarget> found = self.tryTarget(self.row(keyValue));
     EXPECT_TRUE(found.has_value());
     if(!found.has_value())
@@ -164,7 +164,7 @@ Point AdvancedRowCenter(in UiListBuilderTests self, in u64 keyValue){
     return CenterUiRect(found.value().rectangle);
 }
 
-RadioGroupChoices MakeAdvancedRadioChoices(in u32 count, in u64 disabledKey){
+RadioGroupChoices MakeAdvancedRadioChoices(const u32 count, const u64 disabledKey){
     RadioGroupChoices choices = RadioGroupChoices();
     choices.sourceGeneration = 101u;
     choices.sourceRevision = 1u;

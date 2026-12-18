@@ -13,7 +13,7 @@
 
 
 [gpu_kernel(64)]
-void DispatchCalibrationKernel(mut GpuSpan<u32> data, in u32 rounds){
+void DispatchCalibrationKernel(mut GpuSpan<u32> data, const u32 rounds){
     const u32 i = GpuIndex();
     u32 v = data[i];
     for(u32 j = 0u; j < rounds; ++j){
@@ -31,11 +31,11 @@ void DispatchCalibrationKernel(mut GpuSpan<u32> data, in u32 rounds){
 
 
 b8 RunCalibrationGpu(
-    in u32 count,
-    in u32 rounds,
-    in b8 graph,
-    in b8 staged,
-    in b8 automatic,
+    const u32 count,
+    const u32 rounds,
+    const b8 graph,
+    const b8 staged,
+    const b8 automatic,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache cache,
     mut CommandList cmd,
@@ -107,11 +107,11 @@ void MeasureDispatch(
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache cache,
     mut CommandList cmd,
-    in StringView mode,
-    in b8 graph,
-    in b8 staged,
-    in u32 count,
-    in u32 rounds
+    const StringView mode,
+    const b8 graph,
+    const b8 staged,
+    const u32 count,
+    const u32 rounds
 ){
     Vector<u32> host(count, 0u);
     for(u32 i = 0u; i < count; ++i)
@@ -221,9 +221,9 @@ void VerifyDispatchMode(
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache cache,
     mut CommandList cmd,
-    in StringView mode,
-    in b8 graph,
-    in b8 staged
+    const StringView mode,
+    const b8 graph,
+    const b8 staged
 ){
     u32 observedCutoff = 0u;
     b8 reachedGpu = false;

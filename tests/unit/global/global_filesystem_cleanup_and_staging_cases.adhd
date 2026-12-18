@@ -378,7 +378,7 @@ void VerifyGlobal_UniquePublicationPreservesWinnersAcrossRaces(){
         mismatchRejectedWithFileExists = !mismatch.has_value() && mismatch.error() == MakeErrorCode(ErrorCondition::file_exists);
         verifiedInitialBytes = VerifyBinaryFileBytes(path, Span<u8>(bytes));
         Vector<u8> borrowedBytes;
-        for(in u8 byte : different)
+        for(const u8 byte : different)
             borrowedBytes.push_back(byte);
         borrowedMismatchRejected = !PublishUniqueFileIfAbsentOrIdentical(path, Span<u8>(borrowedBytes)).has_value();
         borrowedBytesUntouched = BytesMatch(borrowedBytes, different);
@@ -387,7 +387,7 @@ void VerifyGlobal_UniquePublicationPreservesWinnersAcrossRaces(){
         TestAtomic<b8> start(false);
         Array<Optional<JoiningThread>, 2u> workers;
         for(usize index = 0u; index < workers.size(); ++index){
-            workers[index].emplace(lambda[in index, in pathText, in bytes, mut start, mut identicalRaceResults]() -> void{
+            workers[index].emplace(lambda[const index, const pathText, const bytes, mut start, mut identicalRaceResults]() -> void{
                 const Path workerPath = Path(StringView(pathText));
                 while(!start.load(MemoryOrder::acquire))
                     YieldThread();
@@ -408,7 +408,7 @@ void VerifyGlobal_UniquePublicationPreservesWinnersAcrossRaces(){
         ASSERT_TRUE(cleanup.has_value() && cleanup.value());
         start.store(false, MemoryOrder::relaxed);
         for(usize index = 0u; index < workers.size(); ++index){
-            workers[index].emplace(lambda[in index, in pathText, in bytes, in different, mut start, mut conflictRaceResults]() -> void{
+            workers[index].emplace(lambda[const index, const pathText, const bytes, const different, mut start, mut conflictRaceResults]() -> void{
                 const Path workerPath = Path(StringView(pathText));
                 while(!start.load(MemoryOrder::acquire))
                     YieldThread();
@@ -468,7 +468,7 @@ void VerifyGlobal_StagedPairFailureIdentifiesEachWorkPath(){
         const StagedFilePairPaths paths(primary, secondary);
         const Array<Path, 4u> expected = Array<Path, 4u>(paths.primaryTemporary, paths.secondaryTemporary, paths.primaryBackup, paths.secondaryBackup);
         const Array<StagedFilePairFailureStage, 2u> stages = Array<StagedFilePairFailureStage, 2u>(StagedFilePairFailureStage::InspectOutput, StagedFilePairFailureStage::NonRegularOutput);
-        for(in StagedFilePairFailureStage stage : stages){
+        for(const StagedFilePairFailureStage stage : stages){
             StagedFilePairResult result;
             result.failureStage = stage;
             result.failedWorkPath = true;

@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle VectorLinearToSRGB(in VectorSingle a0);
+extern VectorSingle VectorLinearToSRGB(const VectorSingle a0);
 
-extern VectorSingle VectorQuantizeSNorm(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorQuantizeSNorm(const VectorSingle a0, const VectorSingle a1);
 
-extern VectorSingle VectorQuantizeUNorm(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle VectorQuantizeUNorm(const VectorSingle a0, const VectorSingle a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

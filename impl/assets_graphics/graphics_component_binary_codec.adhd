@@ -29,12 +29,12 @@ static_assert(size_of<CsgMeshReceiverPayloadBinary>() == s_CsgMeshReceiverPayloa
 static_assert(size_of<CsgCutterComponentHeaderBinary>() == s_CsgCutterComponentHeaderBinaryBytes, "CsgCutterComponentHeaderBinary size mismatch");
 static_assert(offset_of<CsgCutterComponentHeaderBinary>(worldToShape) == 128u && offset_of<CsgCutterComponentHeaderBinary>(reserved1) == 232u, "CsgCutterComponentHeaderBinary layout mismatch");
 
-b8 IsFiniteCsgCutterMatrix3x4(in MatrixSingle matrix){
+b8 IsFiniteCsgCutterMatrix3x4(const MatrixSingle matrix){
     return IsFinite(matrix[0u]) && IsFinite(matrix[1u]) && IsFinite(matrix[2u]);
 }
 
 class GraphicsComponentBinaryCodec{
-    private RendererComponentPayloadBinary packRenderer(in RendererComponent component)const{
+    private RendererComponentPayloadBinary packRenderer(const RendererComponent component)const{
         RendererComponentPayloadBinary binaryPayload;
         binaryPayload.materialHash = component.material.name().hash();
         binaryPayload.opticalVolumeGroupHash = component.opticalVolumeGroup.hash();
@@ -51,7 +51,7 @@ class GraphicsComponentBinaryCodec{
         return binaryPayload;
     }
 
-    private Expected<RendererComponent> unpackRenderer(in RendererComponentPayloadBinary binaryPayload)const{
+    private Expected<RendererComponent> unpackRenderer(const RendererComponentPayloadBinary binaryPayload)const{
         if(
             binaryPayload.visible > 1u
             || binaryPayload.opticalVolumeCoincidence > cast<u8>(OpticalVolumeCoincidence::SharedGroup)
@@ -71,14 +71,14 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    private b8 validOpticalConfig(in RendererComponent component)const{
+    private b8 validOpticalConfig(const RendererComponent component)const{
         return
             cast<u8>(component.opticalVolumeCoincidence) <= cast<u8>(OpticalVolumeCoincidence::SharedGroup)
             && cast<u8>(component.opticalBoundaryMode) <= cast<u8>(OpticalBoundaryMode::ClosedPriority)
         ;
     }
 
-    public b8 validateRenderer(in RendererComponent component, in Name virtualPath)const{
+    public b8 validateRenderer(const RendererComponent component, const Name virtualPath)const{
         if(!component.material.valid()){
             error("RendererComponentAsset::validatePayload failed: renderer_component '{}' material must not be empty", virtualPath.resolvedText());
             return false;
@@ -97,16 +97,16 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    private SingleAssetRefComponentPayloadBinary packAssetRef(in Name assetName)const{
+    private SingleAssetRefComponentPayloadBinary packAssetRef(const Name assetName)const{
         SingleAssetRefComponentPayloadBinary binaryPayload;
         binaryPayload.assetHash = assetName.hash();
         return binaryPayload;
     }
 
     private b8 tryAppendSkeletonHeader(
-        in u8 skinningMode,
-        in usize jointCount,
-        in usize strideBytes,
+        const u8 skinningMode,
+        const usize jointCount,
+        const usize strideBytes,
         mut Vector<u8> outBinary,
         mut usize outStartSize
     )const{
@@ -128,10 +128,10 @@ class GraphicsComponentBinaryCodec{
     }
 
     private b8 readSkeletonHeaderAndJointCount(
-        in Span<u8> payload,
-        in usize strideBytes,
-        in StringView context,
-        in StringView sizeMismatchMessage,
+        const Span<u8> payload,
+        const usize strideBytes,
+        const StringView context,
+        const StringView sizeMismatchMessage,
         mut usize cursor,
         mut u8 outSkinningMode,
         mut usize outJointCount
@@ -157,7 +157,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 validateAssetRef(in b8 validAssetRef, in Name virtualPath, in StringView context, in StringView kindLabel)const{
+    public b8 validateAssetRef(const b8 validAssetRef, const Name virtualPath, const StringView context, const StringView kindLabel)const{
         if(validAssetRef)
             return true;
 
@@ -165,32 +165,32 @@ class GraphicsComponentBinaryCodec{
         return false;
     }
 
-    public b8 appendAssetRef(in Name assetName, mut Vector<u8> outBinary)const{
+    public b8 appendAssetRef(const Name assetName, mut Vector<u8> outBinary)const{
         return AppendFixedPodPayload(this.packAssetRef(assetName), outBinary);
     }
 
-    public b8 serializeAssetRef(in Name assetName, mut Vector<u8> outPayload)const{
+    public b8 serializeAssetRef(const Name assetName, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendAssetRef(assetName, outPayload);
     }
 
-    public Expected<Name> deserializeAssetRef(in Span<u8> payload, in StringView context)const{
+    public Expected<Name> deserializeAssetRef(const Span<u8> payload, const StringView context)const{
         const Expected<SingleAssetRefComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SingleAssetRefComponentPayloadBinary>(payload, context);
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         return Name(binaryPayload.value().assetHash);
     }
 
-    public b8 appendRenderer(in RendererComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendRenderer(const RendererComponent component, mut Vector<u8> outBinary)const{
         return AppendFixedPodPayload(this.packRenderer(component), outBinary);
     }
 
-    public b8 serializeRenderer(in RendererComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeRenderer(const RendererComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendRenderer(component, outPayload);
     }
 
-    public Expected<RendererComponent> deserializeRenderer(in Span<u8> payload)const{
+    public Expected<RendererComponent> deserializeRenderer(const Span<u8> payload)const{
         const Expected<RendererComponentPayloadBinary> binaryPayload = ReadExactPodPayload<RendererComponentPayloadBinary>(
             payload,
             "RendererComponentAsset::loadComponentPayload"
@@ -205,7 +205,7 @@ class GraphicsComponentBinaryCodec{
         return unpacked.value();
     }
 
-    public b8 validateMaterialInstance(in MaterialInstanceComponent component, in Name virtualPath, in StringView context)const{
+    public b8 validateMaterialInstance(const MaterialInstanceComponent component, const Name virtualPath, const StringView context)const{
         if(component.materialInterface == s_NameNone){
             error("{} failed: material_instance_component '{}' material_interface must not be empty", context, virtualPath.resolvedText());
             return false;
@@ -246,7 +246,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 appendMaterialInstance(in MaterialInstanceComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendMaterialInstance(const MaterialInstanceComponent component, mut Vector<u8> outBinary)const{
         const Span<u8> overrideBytes = component.mutableOverrideBytes();
         const Span<u8> overrideMask = component.mutableOverrideMask();
         const usize byteCount = overrideBytes.size();
@@ -267,19 +267,19 @@ class GraphicsComponentBinaryCodec{
         header.reserved0 = 0u;
         outBinary.reserve(outBinary.size() + totalBytes);
         AppendPOD(outBinary, header);
-        for(in u8 b : overrideBytes)
+        for(const u8 b : overrideBytes)
             outBinary.push_back(b);
-        for(in u8 m : overrideMask)
+        for(const u8 m : overrideMask)
             outBinary.push_back(m);
         return true;
     }
 
-    public b8 serializeMaterialInstance(in MaterialInstanceComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeMaterialInstance(const MaterialInstanceComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendMaterialInstance(component, outPayload);
     }
 
-    public Expected<MaterialInstanceComponent> deserializeMaterialInstance(in Span<u8> payload)const{
+    public Expected<MaterialInstanceComponent> deserializeMaterialInstance(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<MaterialInstanceComponentHeaderBinary> headerResult = ReadPOD<MaterialInstanceComponentHeaderBinary>(payload, cursor);
         if(!headerResult.has_value()){
@@ -345,7 +345,7 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    public b8 validateSkeletonJointPalette(in SkeletonJointPaletteComponent component, in Name virtualPath, in StringView context)const{
+    public b8 validateSkeletonJointPalette(const SkeletonJointPaletteComponent component, const Name virtualPath, const StringView context)const{
         if(!ValidSkeletonSkinningMode(component.skinningMode)){
             error("{} failed: skeleton_joint_palette_component '{}' has invalid skinning mode", context, virtualPath.resolvedText());
             return false;
@@ -354,7 +354,7 @@ class GraphicsComponentBinaryCodec{
             error("{} failed: skeleton_joint_palette_component '{}' joint count overflows", context, virtualPath.resolvedText());
             return false;
         }
-        for(in SkeletonJointMatrix joint : component.joints){
+        for(const SkeletonJointMatrix joint : component.joints){
             if(!IsFiniteSkeletonJointMatrix(MatrixSingle(joint))){
                 error("{} failed: skeleton_joint_palette_component '{}' contains non-finite joint matrix", context, virtualPath.resolvedText());
                 return false;
@@ -363,7 +363,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 appendSkeletonJointPalette(in SkeletonJointPaletteComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendSkeletonJointPalette(const SkeletonJointPaletteComponent component, mut Vector<u8> outBinary)const{
         usize startSize = 0u;
         if(!this.tryAppendSkeletonHeader(component.skinningMode, component.joints.size(), s_SkeletonJointMatrixBinaryBytes, outBinary, startSize))
             return false;
@@ -374,12 +374,12 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeSkeletonJointPalette(in SkeletonJointPaletteComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeSkeletonJointPalette(const SkeletonJointPaletteComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendSkeletonJointPalette(component, outPayload);
     }
 
-    public Expected<SkeletonJointPaletteComponent> deserializeSkeletonJointPalette(in Span<u8> payload)const{
+    public Expected<SkeletonJointPaletteComponent> deserializeSkeletonJointPalette(const Span<u8> payload)const{
         usize cursor = 0u;
         u8 skinningMode = 0u;
         usize jointCount = 0u;
@@ -404,7 +404,7 @@ class GraphicsComponentBinaryCodec{
             error("SkeletonJointPaletteComponentAsset::loadComponentPayload failed: joint payload size mismatch");
             return MakeUnexpected(Failure());
         }
-        for(in SkeletonJointMatrix joint : outComponent.joints){
+        for(const SkeletonJointMatrix joint : outComponent.joints){
             if(!IsFiniteSkeletonJointMatrix(MatrixSingle(joint))){
                 error("SkeletonJointPaletteComponentAsset::loadComponentPayload failed: invalid joint matrix");
                 return MakeUnexpected(Failure());
@@ -413,7 +413,7 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    public b8 validateSkeletonPose(in SkeletonPoseComponent component, in Name virtualPath, in StringView context)const{
+    public b8 validateSkeletonPose(const SkeletonPoseComponent component, const Name virtualPath, const StringView context)const{
         if(!ValidSkeletonSkinningMode(component.skinningMode)){
             error("{} failed: skeleton_pose_component '{}' has invalid skinning mode", context, virtualPath.resolvedText());
             return false;
@@ -426,7 +426,7 @@ class GraphicsComponentBinaryCodec{
             error("{} failed: skeleton_pose_component '{}' has invalid parent joint topology", context, virtualPath.resolvedText());
             return false;
         }
-        for(in SkeletonJointMatrix joint : component.localJoints){
+        for(const SkeletonJointMatrix joint : component.localJoints){
             if(!IsFiniteSkeletonJointMatrix(MatrixSingle(joint))){
                 error("{} failed: skeleton_pose_component '{}' contains non-finite joint matrix", context, virtualPath.resolvedText());
                 return false;
@@ -435,7 +435,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 appendSkeletonPose(in SkeletonPoseComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendSkeletonPose(const SkeletonPoseComponent component, mut Vector<u8> outBinary)const{
         if(component.parentJoints.size() != component.localJoints.size())
             return false;
         usize startSize = 0u;
@@ -451,12 +451,12 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeSkeletonPose(in SkeletonPoseComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeSkeletonPose(const SkeletonPoseComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendSkeletonPose(component, outPayload);
     }
 
-    public Expected<SkeletonPoseComponent> deserializeSkeletonPose(in Span<u8> payload)const{
+    public Expected<SkeletonPoseComponent> deserializeSkeletonPose(const Span<u8> payload)const{
         usize cursor = 0u;
         u8 skinningMode = 0u;
         usize jointCount = 0u;
@@ -485,7 +485,7 @@ class GraphicsComponentBinaryCodec{
             error("SkeletonPoseComponentAsset::loadComponentPayload failed: joint pose payload size mismatch");
             return MakeUnexpected(Failure());
         }
-        for(in SkeletonJointMatrix joint : outComponent.localJoints){
+        for(const SkeletonJointMatrix joint : outComponent.localJoints){
             if(!IsFiniteSkeletonJointMatrix(MatrixSingle(joint))){
                 error("SkeletonPoseComponentAsset::loadComponentPayload failed: invalid local joint matrix");
                 return MakeUnexpected(Failure());
@@ -498,19 +498,19 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    public b8 appendSkinnedMeshBinding(in SkinnedMeshBindingComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendSkinnedMeshBinding(const SkinnedMeshBindingComponent component, mut Vector<u8> outBinary)const{
         SkinnedMeshBindingComponentPayloadBinary binaryPayload;
         binaryPayload.skinHash = component.skin.name().hash();
         binaryPayload.skeletonEntityNameHash = component.skeletonEntityName.hash();
         return AppendFixedPodPayload(binaryPayload, outBinary);
     }
 
-    public b8 serializeSkinnedMeshBinding(in SkinnedMeshBindingComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeSkinnedMeshBinding(const SkinnedMeshBindingComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendSkinnedMeshBinding(component, outPayload);
     }
 
-    public Expected<SkinnedMeshBindingComponent> deserializeSkinnedMeshBinding(in Span<u8> payload)const{
+    public Expected<SkinnedMeshBindingComponent> deserializeSkinnedMeshBinding(const Span<u8> payload)const{
         const Expected<SkinnedMeshBindingComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SkinnedMeshBindingComponentPayloadBinary>(
             payload,
             "SkinnedMeshBindingComponentAsset::loadComponentPayload"
@@ -525,7 +525,7 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    public b8 appendCsgReceiver(in CsgReceiverSettings settings, mut Vector<u8> outBinary)const{
+    public b8 appendCsgReceiver(const CsgReceiverSettings settings, mut Vector<u8> outBinary)const{
         CsgMeshReceiverPayloadBinary binaryPayload;
         binaryPayload.receiverGroupHash = settings.receiverGroup.hash();
         if(settings.enabled)
@@ -545,12 +545,12 @@ class GraphicsComponentBinaryCodec{
         return AppendFixedPodPayload(binaryPayload, outBinary);
     }
 
-    public b8 serializeCsgReceiver(in CsgReceiverSettings settings, mut Vector<u8> outPayload)const{
+    public b8 serializeCsgReceiver(const CsgReceiverSettings settings, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendCsgReceiver(settings, outPayload);
     }
 
-    public Expected<CsgReceiverSettings> deserializeCsgReceiver(in Span<u8> payload, in StringView context)const{
+    public Expected<CsgReceiverSettings> deserializeCsgReceiver(const Span<u8> payload, const StringView context)const{
         const Expected<CsgMeshReceiverPayloadBinary> binaryResult = ReadExactPodPayload<CsgMeshReceiverPayloadBinary>(payload, context);
         if(!binaryResult.has_value())
             return MakeUnexpected(Failure());
@@ -573,7 +573,7 @@ class GraphicsComponentBinaryCodec{
         return outSettings;
     }
 
-    public b8 validateCsgCutter(in CsgCutterComponent component, in Name virtualPath, in StringView context)const{
+    public b8 validateCsgCutter(const CsgCutterComponent component, const Name virtualPath, const StringView context)const{
         if(component.shapeType == s_NameNone){
             error("{} failed: csg_cutter_component '{}' shape_type must not be empty", context, virtualPath.resolvedText());
             return false;
@@ -592,7 +592,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 appendCsgCutter(in CsgCutterComponent component, mut Vector<u8> outBinary)const{
+    public b8 appendCsgCutter(const CsgCutterComponent component, mut Vector<u8> outBinary)const{
         if(component.parameterBytes.size() > cast<usize>(u32.max))
             return false;
         if(component.parameterBytes.size() > usize.max - s_CsgCutterComponentHeaderBinaryBytes)
@@ -632,12 +632,12 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    public b8 serializeCsgCutter(in CsgCutterComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeCsgCutter(const CsgCutterComponent component, mut Vector<u8> outPayload)const{
         outPayload.clear();
         return this.appendCsgCutter(component, outPayload);
     }
 
-    public Expected<CsgCutterComponent> deserializeCsgCutter(in Span<u8> payload)const{
+    public Expected<CsgCutterComponent> deserializeCsgCutter(const Span<u8> payload)const{
         usize cursor = 0u;
         const Expected<CsgCutterComponentHeaderBinary> headerResult = ReadPOD<CsgCutterComponentHeaderBinary>(payload, cursor);
         if(!headerResult.has_value()){

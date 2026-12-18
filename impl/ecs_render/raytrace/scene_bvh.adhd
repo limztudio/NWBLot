@@ -60,14 +60,14 @@ class SceneBvhTopInternalNode{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidSceneBvhNodeChildren(in u32 leftChild, in u32 rightChild, in u32 nodeIndex, in u32 nodeCount, in u32 leafCount){
+b8 IsValidSceneBvhNodeChildren(const u32 leftChild, const u32 rightChild, const u32 nodeIndex, const u32 nodeCount, const u32 leafCount){
     const b8 leaf = (leftChild & s_BvhLeafFlag) != 0u;
     if(leaf)
         return (leftChild & ~s_BvhLeafFlag) < leafCount && rightChild == 1u;
     return leftChild > nodeIndex && rightChild > nodeIndex && leftChild < nodeCount && rightChild < nodeCount;
 }
 
-SceneBvhPrimitiveCalculation MakeSceneBvhPrimitiveCalculation(in VectorSingle worldMin, in VectorSingle worldMax, in u32 materialFlags){
+SceneBvhPrimitiveCalculation MakeSceneBvhPrimitiveCalculation(const VectorSingle worldMin, const VectorSingle worldMax, const u32 materialFlags){
     SceneBvhPrimitiveCalculation bvhPrimitive;
     bvhPrimitive.aabbMin = f32x4(worldMin);
     bvhPrimitive.aabbMax = f32x4(worldMax);
@@ -76,12 +76,12 @@ SceneBvhPrimitiveCalculation MakeSceneBvhPrimitiveCalculation(in VectorSingle wo
     return bvhPrimitive;
 }
 
-f32 ComputeSceneBvhAabbHalfArea(in VectorSingle minBounds, in VectorSingle maxBounds){
+f32 ComputeSceneBvhAabbHalfArea(const VectorSingle minBounds, const VectorSingle maxBounds){
     const VectorSingle extent = maxBounds - minBounds;
     return Dot(extent.xyz, extent.yzx);
 }
 
-NwbBvhNode PackSceneBvhLeafNodeGpu(in SceneBvhBuildWorkItem item){
+NwbBvhNode PackSceneBvhLeafNodeGpu(const SceneBvhBuildWorkItem item){
     NwbBvhNode node;
     node.aabbMin = f32x3u(VectorSingle(item.aabbMin));
     node.leftChild = s_BvhLeafFlag | item.instance;
@@ -96,12 +96,12 @@ NwbBvhNode PackSceneBvhLeafNodeGpu(in SceneBvhBuildWorkItem item){
 }
 
 NwbBvhNode PackSceneBvhInternalNodeGpu(
-    in VectorSingle minBounds,
-    in VectorSingle maxBounds,
-    in b8 containsTransparentOccluder,
-    in b8 containsOpaqueOccluder,
-    in u32 leftChild,
-    in u32 rightChild
+    const VectorSingle minBounds,
+    const VectorSingle maxBounds,
+    const b8 containsTransparentOccluder,
+    const b8 containsOpaqueOccluder,
+    const u32 leftChild,
+    const u32 rightChild
 ){
     NwbBvhNode node;
     node.aabbMin = f32x3u(minBounds);
@@ -117,7 +117,7 @@ NwbBvhNode PackSceneBvhInternalNodeGpu(
 }
 
 void ExtractSceneBvhBoundsFromGpuNode(
-    in NwbBvhNode node,
+    const NwbBvhNode node,
     mut VectorSingle outAabbMin,
     mut VectorSingle outAabbMax,
     mut b8 outContainsTransparentOccluder,
@@ -130,11 +130,11 @@ void ExtractSceneBvhBoundsFromGpuNode(
 }
 
 SceneBvhSahSplit SelectSceneBvhSahSplitWork(
-    in u32 lo,
-    in u32 hi,
-    in VectorSingle centroidMin,
-    in VectorSingle centroidMax,
-    in Span<SceneBvhBuildWorkItem> work
+    const u32 lo,
+    const u32 hi,
+    const VectorSingle centroidMin,
+    const VectorSingle centroidMax,
+    const Span<SceneBvhBuildWorkItem> work
 ){
     SceneBvhSahSplit split;
     Array<f32, s_SceneBvhAxisCount> axisLoExtent;
@@ -180,7 +180,7 @@ SceneBvhSahSplit SelectSceneBvhSahSplitWork(
     const b8 active1 = axisActive[1u];
     const b8 active2 = axisActive[2u];
     for(u32 i = lo; i < hi; ++i){
-        in SceneBvhBuildWorkItem item = work[cast<usize>(i)];
+        const SceneBvhBuildWorkItem item = work[cast<usize>(i)];
         const u64 cost = cast<u64>(item.leafCost);
         const VectorSingle scaled = (VectorSingle(item.centroid) - centroidMin) * invExtentVec;
         const VectorSingle primMin(item.aabbMin);
@@ -278,7 +278,7 @@ SceneBvhSahSplit SelectSceneBvhSahSplitWork(
     return split;
 }
 
-void SwapSceneBvhBuildWorkItems(mut Span<SceneBvhBuildWorkItem> work, in u32 a, in u32 b){
+void SwapSceneBvhBuildWorkItems(mut Span<SceneBvhBuildWorkItem> work, const u32 a, const u32 b){
     if(a == b)
         return;
     const SceneBvhBuildWorkItem temp = work[cast<usize>(a)];
@@ -287,9 +287,9 @@ void SwapSceneBvhBuildWorkItems(mut Span<SceneBvhBuildWorkItem> work, in u32 a, 
 }
 
 void ComputeSceneBvhCentroidBoundsRange(
-    in Span<SceneBvhBuildWorkItem> work,
-    in u32 begin,
-    in u32 end,
+    const Span<SceneBvhBuildWorkItem> work,
+    const u32 begin,
+    const u32 end,
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
@@ -305,9 +305,9 @@ void ComputeSceneBvhCentroidBoundsRange(
 }
 
 void PartitionSceneBvhWorkRange(
-    in SceneBvhSahSplit split,
-    in u32 lo,
-    in u32 hi,
+    const SceneBvhSahSplit split,
+    const u32 lo,
+    const u32 hi,
     mut Span<SceneBvhBuildWorkItem> work,
     mut u32 outMid,
     mut VectorSingle outLeftCentroidMin,
@@ -355,11 +355,11 @@ void PartitionSceneBvhWorkRange(
 }
 
 void BuildSceneBvhSubtreeDirect(
-    in u32 lo,
-    in u32 hi,
-    in u32 nodeIndex,
-    in VectorSingle centroidMin,
-    in VectorSingle centroidMax,
+    const u32 lo,
+    const u32 hi,
+    const u32 nodeIndex,
+    const VectorSingle centroidMin,
+    const VectorSingle centroidMax,
     mut Span<SceneBvhBuildWorkItem> work,
     mut Span<NwbBvhNode> outNodes,
     mut VectorSingle outAabbMin,
@@ -369,7 +369,7 @@ void BuildSceneBvhSubtreeDirect(
 ){
     const u32 count = hi - lo;
     if(count == 1u){
-        in SceneBvhBuildWorkItem item = work[cast<usize>(lo)];
+        const SceneBvhBuildWorkItem item = work[cast<usize>(lo)];
         outNodes[cast<usize>(nodeIndex)] = PackSceneBvhLeafNodeGpu(item);
         outAabbMin = VectorSingle(item.aabbMin);
         outAabbMax = VectorSingle(item.aabbMax);
@@ -378,8 +378,8 @@ void BuildSceneBvhSubtreeDirect(
         return;
     }
     if(count == 2u){
-        in SceneBvhBuildWorkItem leftItem = work[cast<usize>(lo)];
-        in SceneBvhBuildWorkItem rightItem = work[cast<usize>(lo + 1u)];
+        const SceneBvhBuildWorkItem leftItem = work[cast<usize>(lo)];
+        const SceneBvhBuildWorkItem rightItem = work[cast<usize>(lo + 1u)];
         const u32 leftChild = nodeIndex + 1u;
         const u32 rightChild = nodeIndex + 2u;
         outNodes[cast<usize>(leftChild)] = PackSceneBvhLeafNodeGpu(leftItem);
@@ -420,8 +420,8 @@ void BuildSceneBvhSubtreeDirect(
 }
 
 void BuildSceneBvhDirectInto(
-    in VectorSingle rootCentroidMin,
-    in VectorSingle rootCentroidMax,
+    const VectorSingle rootCentroidMin,
+    const VectorSingle rootCentroidMax,
     mut Span<SceneBvhBuildWorkItem> work,
     mut Span<NwbBvhNode> outNodes
 ){
@@ -499,7 +499,7 @@ void BuildSceneBvhDirectInto(
 
     const usize jobCount = jobs.size();
     parallel_for(usize jobIdx = 0u; jobIdx < jobCount; ++jobIdx){
-        in SceneBvhSubtreeJob job = jobs[jobIdx];
+        const SceneBvhSubtreeJob job = jobs[jobIdx];
         VectorSingle jobMin = VectorZero();
         VectorSingle jobMax = VectorZero();
         b8 jobTransparent = false;
@@ -520,7 +520,7 @@ void BuildSceneBvhDirectInto(
     }
 
     for(usize idx = topInternals.size(); idx >= 1u; --idx){
-        in SceneBvhTopInternalNode internalNode = topInternals[idx - 1u];
+        const SceneBvhTopInternalNode internalNode = topInternals[idx - 1u];
         VectorSingle leftMin = VectorZero();
         VectorSingle leftMax = VectorZero();
         b8 leftTransparent = false;

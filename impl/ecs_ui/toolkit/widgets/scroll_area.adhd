@@ -35,7 +35,7 @@ class ScrollAreaOptions{
 }
 
 class ScrollAreaScrollSnapshot{
-    public b8 operator==(in ScrollAreaScrollSnapshot rhs)const{
+    public b8 operator==(const ScrollAreaScrollSnapshot rhs)const{
         return this.widget == rhs.widget
             && this.popup == rhs.popup
             && this.declarationGeneration == rhs.declarationGeneration
@@ -44,7 +44,7 @@ class ScrollAreaScrollSnapshot{
             && this.enabled == rhs.enabled;
     }
 
-    public b8 operator!=(in ScrollAreaScrollSnapshot rhs)const{
+    public b8 operator!=(const ScrollAreaScrollSnapshot rhs)const{
         return this.widget != rhs.widget
             || this.popup != rhs.popup
             || this.declarationGeneration != rhs.declarationGeneration
@@ -63,14 +63,14 @@ class ScrollAreaScrollSnapshot{
 
 class ScrollAreaScrollState{
     public ControlToken prepare(
-        in WidgetState widget,
-        in PopupToken popup,
-        in u64 stateGeneration,
-        in u64 stateRevision,
-        in u64 inputGeneration,
-        in b8 enabled,
-        in ScrollViewportPlacement inPlacement,
-        in Point inStep
+        const WidgetState widget,
+        const PopupToken popup,
+        const u64 stateGeneration,
+        const u64 stateRevision,
+        const u64 inputGeneration,
+        const b8 enabled,
+        const ScrollViewportPlacement inPlacement,
+        const Point inStep
     ){
         ScrollAreaScrollSnapshot next;
         next.widget = widget.id;
@@ -137,11 +137,11 @@ class ScrollAreaState : NoCopy{
         return this.m_contentSize;
     }
 
-    public in ScrollViewportPlacement scrollbars()const{
+    public const ScrollViewportPlacement scrollbars()const{
         return this.m_scrollInput.placement;
     }
 
-    public b8 scrollTo(in Point scroll){
+    public b8 scrollTo(const Point scroll){
         if(!IsValidUiExtent(scroll))
             return false;
         AdvanceNonWrappingRevision(this.m_revision);
@@ -164,7 +164,7 @@ class ScrollAreaState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidScrollAreaOptions(in ScrollAreaOptions options){
+b8 IsValidScrollAreaOptions(const ScrollAreaOptions options){
     return options.direction >= LayoutDirection::Row
         && options.direction <= LayoutDirection::Grid
         && IsValidLayoutSize(options.width)
@@ -182,9 +182,9 @@ b8 IsValidScrollAreaOptions(in ScrollAreaOptions options){
 }
 
 b8 TryApplyScrollAreaControlAction(
-    in ControlAction action,
-    in ScrollViewportPlacement accepted,
-    in Point step,
+    const ControlAction action,
+    const ScrollViewportPlacement accepted,
+    const Point step,
     mut Point inOutScroll
 ){
     Point next = inOutScroll;

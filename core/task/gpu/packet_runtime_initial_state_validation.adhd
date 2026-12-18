@@ -12,7 +12,7 @@ extern class GpuInitialStateHandoffValidation{
 
 
 [cpp_name("::NWB::Core::GpuInitialStateHandoffValidation::ValidBufferRange")]
-extern b8 GpuInitialStateHandoffValidationValidBufferRange(in auto a0, in isize a1);
+extern b8 GpuInitialStateHandoffValidationValidBufferRange(const auto a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

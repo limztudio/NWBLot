@@ -17,7 +17,7 @@ static_assert(align_of<NwbMeshViewBuffer>() >= align_of<f32x4>(), "NwbMeshViewBu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshViewBuffer ResolveMeshViewState(in f32 fallbackAspectRatio, mut World world){
+NwbMeshViewBuffer ResolveMeshViewState(const f32 fallbackAspectRatio, mut World world){
     MatrixSingle viewBasis = BuildDefaultSceneViewBasis();
     CameraProjection projection = StoreDefaultCameraProjection(fallbackAspectRatio);
 

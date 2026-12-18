@@ -47,8 +47,8 @@ type GpuTaskGraphAnalysisStatusEnum = GpuTaskGraphAnalysisStatus;
 class TestArena{
     public HeapStorage arena;
     public TestArena(){ this.arena = HeapStorage(); }
-    public TestArena(in Name name){ this.arena = HeapStorage(name); }
-    public GpuTaskTimingHistoryStore makeTimingHistory(in u32 capacity){ return this.arena.makeValue<GpuTaskTimingHistoryStore>(capacity); }
+    public TestArena(const Name name){ this.arena = HeapStorage(name); }
+    public GpuTaskTimingHistoryStore makeTimingHistory(const u32 capacity){ return this.arena.makeValue<GpuTaskTimingHistoryStore>(capacity); }
     public GpuTaskTimingHistoryStore makeTimingHistory(){ return this.makeTimingHistory(s_DefaultGpuTaskTimingHistorySampleCount); }
     public GpuTaskTimingHistorySnapshot makeTimingSnapshot(){ return this.arena.makeValue<GpuTaskTimingHistorySnapshot>(); }
 }
@@ -56,13 +56,13 @@ class TestArena{
 class TestScratchArena{
     public ScratchStorage scratchArena;
     public TestScratchArena(){ this.scratchArena = ScratchStorage(s_TaskGraphScratchArena); }
-    public TestScratchArena(in Name scopeName){ this.scratchArena = ScratchStorage(scopeName); }
+    public TestScratchArena(const Name scopeName){ this.scratchArena = ScratchStorage(scopeName); }
 }
 
 class GpuTaskGraphReadViews{
     public GpuTaskGraphDeclarationReadView declarations;
     public GpuCompiledGraphReadView compiled;
-    public GpuTaskGraphReadViews(in GpuTaskGraph graph, in GpuCompiledGraph compiledGraph){
+    public GpuTaskGraphReadViews(const GpuTaskGraph graph, const GpuCompiledGraph compiledGraph){
         this.declarations = GpuTaskGraphDeclarationReadView(graph);
         this.compiled = GpuCompiledGraphReadView(compiledGraph);
     }
@@ -85,14 +85,14 @@ class SingleQueueCompile{
         this.assignments = GpuTaskGraphQueueAssignments(testArena.arena);
         this.compiledGraph = GpuCompiledGraph(testArena.arena);
     }
-    public b8 compile(in GpuTaskGraph graph, in GpuTaskGraphCompileOptions options){
+    public b8 compile(const GpuTaskGraph graph, const GpuTaskGraphCompileOptions options){
         const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
         GpuTaskGraphCompileOptions metadataOptions = options;
         metadataOptions.allowMetadataOnlyTasks = true;
         const GpuTaskGraphDeclarationReadView declarations(graph);
         return compiler.compile(declarations, this.topology, metadataOptions, this.scratchArena, this.analysis, this.assignments, this.compiledGraph);
     }
-    public b8 compile(in GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
+    public b8 compile(const GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
 }
 
 class TwoQueueCompile{
@@ -115,7 +115,7 @@ class TwoQueueCompile{
         this.assignments = GpuTaskGraphQueueAssignments(testArena.arena);
         this.compiledGraph = GpuCompiledGraph(testArena.arena);
     }
-    public b8 compile(in GpuTaskGraph graph, in GpuTaskGraphCompileOptions options){
+    public b8 compile(const GpuTaskGraph graph, const GpuTaskGraphCompileOptions options){
         Array<GpuPhysicalQueueInfo, 2> separated = this.queueStorage;
         separated[0u].capabilities = MaskOutQueueCapability(separated[0u].capabilities, GpuQueueCapability::Compute);
         const GpuPhysicalQueueTopology topology = MakeTopology(Span<GpuPhysicalQueueInfo>(separated));
@@ -125,7 +125,7 @@ class TwoQueueCompile{
         const GpuTaskGraphDeclarationReadView declarations(graph);
         return compiler.compile(declarations, topology, metadataOptions, this.scratchArena, this.analysis, this.assignments, this.compiledGraph);
     }
-    public b8 compile(in GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
+    public b8 compile(const GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
 }
 
 class ThreeQueueCompile{
@@ -150,7 +150,7 @@ class ThreeQueueCompile{
         this.assignments = GpuTaskGraphQueueAssignments(testArena.arena);
         this.compiledGraph = GpuCompiledGraph(testArena.arena);
     }
-    public b8 compile(in GpuTaskGraph graph, in GpuTaskGraphCompileOptions options){
+    public b8 compile(const GpuTaskGraph graph, const GpuTaskGraphCompileOptions options){
         Array<GpuPhysicalQueueInfo, 3> separated = this.queueStorage;
         separated[0u].capabilities = MaskOutQueueCapability(separated[0u].capabilities, GpuQueueCapability::Compute);
         separated[0u].capabilities = MaskOutQueueCapability(separated[0u].capabilities, GpuQueueCapability::Transfer);
@@ -162,36 +162,36 @@ class ThreeQueueCompile{
         const GpuTaskGraphDeclarationReadView declarations(graph);
         return compiler.compile(declarations, topology, metadataOptions, this.scratchArena, this.analysis, this.assignments, this.compiledGraph);
     }
-    public b8 compile(in GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
+    public b8 compile(const GpuTaskGraph graph){ return this.compile(graph, GpuTaskGraphCompileOptions()); }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuQueueCapability CombineQueueCapabilities(in GpuQueueCapability first, in GpuQueueCapability second, in GpuQueueCapability third){
+GpuQueueCapability CombineQueueCapabilities(const GpuQueueCapability first, const GpuQueueCapability second, const GpuQueueCapability third){
     return cast<GpuQueueCapability>(cast<u8>(first) | cast<u8>(second) | cast<u8>(third));
 }
 
-GpuQueueCapability MaskOutQueueCapability(in GpuQueueCapability mask, in GpuQueueCapability excluded){
+GpuQueueCapability MaskOutQueueCapability(const GpuQueueCapability mask, const GpuQueueCapability excluded){
     return cast<GpuQueueCapability>(cast<u8>(mask) & ~cast<u8>(excluded));
 }
 
-Span<T> PrefixSpan<T>(in Span<T> items, in usize count){ return items.subspan(0u, count); }
+Span<T> PrefixSpan<T>(const Span<T> items, const usize count){ return items.subspan(0u, count); }
 
-Span<T> SubSpan<T>(in Span<T> items, in usize offset, in usize count){ return items.subspan(offset, count); }
+Span<T> SubSpan<T>(const Span<T> items, const usize offset, const usize count){ return items.subspan(offset, count); }
 
-Span<GpuTaskId> MakeNullTaskSpan(in usize count){ return TestArrayData<GpuTaskId>().declaredSpan(count); }
+Span<GpuTaskId> MakeNullTaskSpan(const usize count){ return TestArrayData<GpuTaskId>().declaredSpan(count); }
 
-GpuDescriptorHandle MakeSampledImageDescriptor(in u32 index){ return GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage, index); }
+GpuDescriptorHandle MakeSampledImageDescriptor(const u32 index){ return GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage, index); }
 
-GpuTaskGraphQueueAssignmentOptions MakeQueueAssignmentOptionsWithLoads(in Span<GpuTaskQueueLoad> loads){
+GpuTaskGraphQueueAssignmentOptions MakeQueueAssignmentOptionsWithLoads(const Span<GpuTaskQueueLoad> loads){
     GpuTaskGraphQueueAssignmentOptions options;
     options.setQueueLoads(loads);
     return options;
 }
 
-b8 TryBuildResourceVersionDependencyEdges(in GpuTaskGraphDeclarationReadView declarations, mut ScratchStorage scratch, mut ScratchDependencyEdges outEdges){
+b8 TryBuildResourceVersionDependencyEdges(const GpuTaskGraphDeclarationReadView declarations, mut ScratchStorage scratch, mut ScratchDependencyEdges outEdges){
     ScratchDependencyEdges rawEdges(scratch);
     if(!BuildResourceVersionDependencyEdges(declarations, scratch, rawEdges).has_value())
         return false;
@@ -200,105 +200,105 @@ b8 TryBuildResourceVersionDependencyEdges(in GpuTaskGraphDeclarationReadView dec
     return true;
 }
 
-GpuPhysicalQueueTopology MakeTopology(in Span<GpuPhysicalQueueInfo> queues){
+GpuPhysicalQueueTopology MakeTopology(const Span<GpuPhysicalQueueInfo> queues){
     GpuPhysicalQueueTopology topology;
     topology.setQueues(queues);
     return topology;
 }
 
-GpuPhysicalQueueTopology MakeTopologyPrefix(in Span<GpuPhysicalQueueInfo> queues, in usize count){
+GpuPhysicalQueueTopology MakeTopologyPrefix(const Span<GpuPhysicalQueueInfo> queues, const usize count){
     GpuPhysicalQueueTopology topology = MakeTopology(queues);
     topology.queueCount = count;
     return topology;
 }
 
-b8 HasTopologyQueuesPtr(in GpuPhysicalQueueTopology topology){ return HasSpanStorage<GpuPhysicalQueueInfo>(topology.queueSpan()); }
+b8 HasTopologyQueuesPtr(const GpuPhysicalQueueTopology topology){ return HasSpanStorage<GpuPhysicalQueueInfo>(topology.queueSpan()); }
 
-Span<GpuPhysicalQueueInfo> TopologyQueues(in GpuPhysicalQueueTopology topology){ return topology.queueSpan(); }
+Span<GpuPhysicalQueueInfo> TopologyQueues(const GpuPhysicalQueueTopology topology){ return topology.queueSpan(); }
 
 b8 TestHasFatalFailure(){ return HasFatalTestFailure(); }
 
-b8 HasPrologueStateSeedsPtr(in GpuCompiledTaskView view){ return view.hasPrologueStateSeeds(); }
+b8 HasPrologueStateSeedsPtr(const GpuCompiledTaskView view){ return view.hasPrologueStateSeeds(); }
 
-Span<GpuPacketStateSeed> PrologueStateSeeds(in GpuCompiledTaskView view){ return view.prologueStateSeedsSpan(); }
+Span<GpuPacketStateSeed> PrologueStateSeeds(const GpuCompiledTaskView view){ return view.prologueStateSeedsSpan(); }
 
-b8 HasPrologueBarriersPtr(in GpuCompiledTaskView view){ return view.hasPrologueBarriers(); }
+b8 HasPrologueBarriersPtr(const GpuCompiledTaskView view){ return view.hasPrologueBarriers(); }
 
-Span<GpuCompiledBarrier> PrologueBarriers(in GpuCompiledTaskView view){ return view.prologueBarriersSpan(); }
+Span<GpuCompiledBarrier> PrologueBarriers(const GpuCompiledTaskView view){ return view.prologueBarriersSpan(); }
 
-b8 HasEpilogueBarriersPtr(in GpuCompiledTaskView view){ return view.hasEpilogueBarriers(); }
+b8 HasEpilogueBarriersPtr(const GpuCompiledTaskView view){ return view.hasEpilogueBarriers(); }
 
-Span<GpuCompiledBarrier> EpilogueBarriers(in GpuCompiledTaskView view){ return view.epilogueBarriersSpan(); }
+Span<GpuCompiledBarrier> EpilogueBarriers(const GpuCompiledTaskView view){ return view.epilogueBarriersSpan(); }
 
-b8 HasPacketTasksPtr(in GpuCompiledPacketView view){ return view.hasTasks(); }
+b8 HasPacketTasksPtr(const GpuCompiledPacketView view){ return view.hasTasks(); }
 
-Span<GpuTaskId> PacketTasks(in GpuCompiledPacketView view){ return view.tasksSpan(); }
+Span<GpuTaskId> PacketTasks(const GpuCompiledPacketView view){ return view.tasksSpan(); }
 
-b8 HasPacketDependenciesPtr(in GpuCompiledPacketView view){ return view.hasDependencies(); }
+b8 HasPacketDependenciesPtr(const GpuCompiledPacketView view){ return view.hasDependencies(); }
 
-Span<GpuPacketDependency> PacketDependencies(in GpuCompiledPacketView view){ return view.dependenciesSpan(); }
+Span<GpuPacketDependency> PacketDependencies(const GpuCompiledPacketView view){ return view.dependenciesSpan(); }
 
-Span<GpuExternalCompletionId> PacketExternalDependencies(in GpuCompiledPacketView view){ return view.externalDependenciesSpan(); }
+Span<GpuExternalCompletionId> PacketExternalDependencies(const GpuCompiledPacketView view){ return view.externalDependenciesSpan(); }
 
-b8 HasExportSourcesPtr(in GpuCompiledExternalResourceExportView view){ return view.hasSources(); }
+b8 HasExportSourcesPtr(const GpuCompiledExternalResourceExportView view){ return view.hasSources(); }
 
-Span<GpuCompiledExternalResourceExportSource> ExportSources(in GpuCompiledExternalResourceExportView view){ return view.sourcesSpan(); }
+Span<GpuCompiledExternalResourceExportSource> ExportSources(const GpuCompiledExternalResourceExportView view){ return view.sourcesSpan(); }
 
-Span<GpuTaskId> TaskDependenciesSpan(in GpuTaskGraphTaskView view){ return view.dependenciesSpan(); }
+Span<GpuTaskId> TaskDependenciesSpan(const GpuTaskGraphTaskView view){ return view.dependenciesSpan(); }
 
-Span<GpuExternalCompletionId> TaskExternalDependenciesSpan(in GpuTaskGraphTaskView view){ return view.externalDependenciesSpan(); }
+Span<GpuExternalCompletionId> TaskExternalDependenciesSpan(const GpuTaskGraphTaskView view){ return view.externalDependenciesSpan(); }
 
-Span<GpuTaskResourceUse> TaskResourceUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceUsesSpan(); }
+Span<GpuTaskResourceUse> TaskResourceUsesSpan(const GpuTaskGraphTaskView view){ return view.resourceUsesSpan(); }
 
-b8 HasTaskResourceVersionUsesPtr(in GpuTaskGraphTaskView view){ return view.hasResourceVersionUses(); }
+b8 HasTaskResourceVersionUsesPtr(const GpuTaskGraphTaskView view){ return view.hasResourceVersionUses(); }
 
-Span<GpuTaskResourceVersionUse> TaskResourceVersionUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceVersionUsesSpan(); }
+Span<GpuTaskResourceVersionUse> TaskResourceVersionUsesSpan(const GpuTaskGraphTaskView view){ return view.resourceVersionUsesSpan(); }
 
-Span<GpuGraphResourceId> ResourceSetMembersSpan(in GpuTaskGraphResourceSetView view){ return view.membersSpan(); }
+Span<GpuGraphResourceId> ResourceSetMembersSpan(const GpuTaskGraphResourceSetView view){ return view.membersSpan(); }
 
-Optional<GpuCompiledTask> TaskPlan(in GpuCompiledTaskView view){ return view.taskPlan(); }
+Optional<GpuCompiledTask> TaskPlan(const GpuCompiledTaskView view){ return view.taskPlan(); }
 
-b8 HasTaskPlan(in GpuCompiledTaskView view){ return view.taskPlan().has_value(); }
+b8 HasTaskPlan(const GpuCompiledTaskView view){ return view.taskPlan().has_value(); }
 
-Optional<GpuSubmissionPacket> PacketPlan(in GpuCompiledPacketView view){ return view.packetPlan(); }
+Optional<GpuSubmissionPacket> PacketPlan(const GpuCompiledPacketView view){ return view.packetPlan(); }
 
-Optional<GpuCompiledExternalResourceExport> ExportPlan(in GpuCompiledExternalResourceExportView view){ return view.exportPlan(); }
+Optional<GpuCompiledExternalResourceExport> ExportPlan(const GpuCompiledExternalResourceExportView view){ return view.exportPlan(); }
 
-b8 HasQueueAssignment(in GpuTaskGraphQueueAssignments assignments, in GpuTaskId task){ return assignments.findAssignment(task).has_value(); }
+b8 HasQueueAssignment(const GpuTaskGraphQueueAssignments assignments, const GpuTaskId task){ return assignments.findAssignment(task).has_value(); }
 
-Optional<GpuTaskQueueAssignment> FindQueueAssignment(in GpuTaskGraphQueueAssignments assignments, in GpuTaskId task){ return assignments.findAssignment(task); }
+Optional<GpuTaskQueueAssignment> FindQueueAssignment(const GpuTaskGraphQueueAssignments assignments, const GpuTaskId task){ return assignments.findAssignment(task); }
 
-b8 HasLogicalOwnershipTransfersPtr(in GpuCompiledGraphReadView view){ return HasSpanStorage<GpuCompiledOwnershipTransfer>(view.logicalOwnershipTransferSpan()); }
+b8 HasLogicalOwnershipTransfersPtr(const GpuCompiledGraphReadView view){ return HasSpanStorage<GpuCompiledOwnershipTransfer>(view.logicalOwnershipTransferSpan()); }
 
-Span<GpuCompiledOwnershipTransfer> LogicalOwnershipTransfers(in GpuCompiledGraphReadView view){ return view.logicalOwnershipTransferSpan(); }
+Span<GpuCompiledOwnershipTransfer> LogicalOwnershipTransfers(const GpuCompiledGraphReadView view){ return view.logicalOwnershipTransferSpan(); }
 
-Optional<GpuCompiledOwnershipTransfer> LogicalOwnershipTransferAtValue(in GpuCompiledGraphReadView view, in usize index){
+Optional<GpuCompiledOwnershipTransfer> LogicalOwnershipTransferAtValue(const GpuCompiledGraphReadView view, const usize index){
     const Span<GpuCompiledOwnershipTransfer> transfers = view.logicalOwnershipTransferSpan();
     if(index < transfers.size())
         return Optional<GpuCompiledOwnershipTransfer>(transfers[index]);
     return Optional<GpuCompiledOwnershipTransfer>();
 }
 
-Optional<GpuPhysicalQueueInfo> QueueInfoForTaskValue(in GpuCompiledGraphReadView view, in GpuTaskId task){ return view.findQueueInfoForTask(task); }
+Optional<GpuPhysicalQueueInfo> QueueInfoForTaskValue(const GpuCompiledGraphReadView view, const GpuTaskId task){ return view.findQueueInfoForTask(task); }
 
-Optional<GpuPhysicalQueueInfo> QueueInfoValue(in GpuCompiledGraphReadView view, in GpuPhysicalQueueId queue){ return view.findQueueInfo(queue); }
+Optional<GpuPhysicalQueueInfo> QueueInfoValue(const GpuCompiledGraphReadView view, const GpuPhysicalQueueId queue){ return view.findQueueInfo(queue); }
 
-Optional<QueueSubmissionToken> ExternalCompletionTokenValue(in GpuTaskGraphDeclarationReadView view, in GpuExternalCompletionId completion){ return view.findCompletionToken(completion); }
+Optional<QueueSubmissionToken> ExternalCompletionTokenValue(const GpuTaskGraphDeclarationReadView view, const GpuExternalCompletionId completion){ return view.findCompletionToken(completion); }
 
-GpuTaskGraphTelemetryOptions MakeTelemetryOptions(in borrow GpuTaskGraphQueueAssignments assignments){
+GpuTaskGraphTelemetryOptions MakeTelemetryOptions(const borrow GpuTaskGraphQueueAssignments assignments){
     GpuTaskGraphTelemetryOptions options;
     options.setQueueAssignments(assignments);
     return options;
 }
 
-GpuTaskGraphTelemetryOptions MakeTelemetryOptions(in borrow GpuTaskGraphQueueAssignments assignments, in borrow GpuCompiledGraphReadView compiledPlan){
+GpuTaskGraphTelemetryOptions MakeTelemetryOptions(const borrow GpuTaskGraphQueueAssignments assignments, const borrow GpuCompiledGraphReadView compiledPlan){
     GpuTaskGraphTelemetryOptions options;
     options.setQueueAssignments(assignments);
     options.setCompiledPlan(compiledPlan);
     return options;
 }
 
-GpuTaskGraphTelemetryOptions MakeTelemetryOptions(in borrow GpuTaskGraphQueueAssignments assignments, in borrow GpuCompiledGraphReadView compiledPlan, in borrow GpuTaskGraphQueueAssignmentTelemetryTracker tracker){
+GpuTaskGraphTelemetryOptions MakeTelemetryOptions(const borrow GpuTaskGraphQueueAssignments assignments, const borrow GpuCompiledGraphReadView compiledPlan, const borrow GpuTaskGraphQueueAssignmentTelemetryTracker tracker){
     GpuTaskGraphTelemetryOptions options;
     options.setQueueAssignments(assignments);
     options.setCompiledPlan(compiledPlan);
@@ -306,29 +306,29 @@ GpuTaskGraphTelemetryOptions MakeTelemetryOptions(in borrow GpuTaskGraphQueueAss
     return options;
 }
 
-Expected<Name> IndexedName(in Name prefix, in usize index){
+Expected<Name> IndexedName(const Name prefix, const usize index){
     CompactString text = CompactString();
     AppendUnsignedU64Text(text, cast<u64>(index));
     return DeriveName(prefix, text);
 }
 
 GpuQueueCapabilityMask QueueCapabilities(
-    in GpuQueueCapabilityMask first,
-    in GpuQueueCapabilityMask second,
-    in GpuQueueCapabilityMask third
+    const GpuQueueCapabilityMask first,
+    const GpuQueueCapabilityMask second,
+    const GpuQueueCapabilityMask third
 ){
     return CombineQueueCapabilities(first, second, third);
 }
 
-GpuQueueCapabilityMask QueueCapabilities(in GpuQueueCapabilityMask first, in GpuQueueCapabilityMask second){
+GpuQueueCapabilityMask QueueCapabilities(const GpuQueueCapabilityMask first, const GpuQueueCapabilityMask second){
     return CombineQueueCapabilities(first, second, GpuQueueCapability::None);
 }
 
-GpuQueueCapabilityMask QueueCapabilities(in GpuQueueCapabilityMask first){
+GpuQueueCapabilityMask QueueCapabilities(const GpuQueueCapabilityMask first){
     return first;
 }
 
-GpuPhysicalQueueInfo GraphicsQueue(in u16 index, in GpuQueueCapabilityMask capabilities){
+GpuPhysicalQueueInfo GraphicsQueue(const u16 index, const GpuQueueCapabilityMask capabilities){
     GpuPhysicalQueueInfo queueInfo = GpuPhysicalQueueInfo();
     queueInfo.familyIndex = 0u;
     queueInfo.queueIndex = 0u;
@@ -340,7 +340,7 @@ GpuPhysicalQueueInfo GraphicsQueue(in u16 index, in GpuQueueCapabilityMask capab
     return queueInfo;
 }
 
-GpuPhysicalQueueInfo GraphicsQueue(in u16 index){
+GpuPhysicalQueueInfo GraphicsQueue(const u16 index){
     return GraphicsQueue(
         index,
         QueueCapabilities(GpuQueueCapability::Graphics, GpuQueueCapability::Compute, GpuQueueCapability::Transfer)
@@ -351,7 +351,7 @@ GpuPhysicalQueueInfo GraphicsQueue(){
     return GraphicsQueue(0u);
 }
 
-GpuPhysicalQueueInfo DedicatedComputeQueue(in u16 index){
+GpuPhysicalQueueInfo DedicatedComputeQueue(const u16 index){
     GpuPhysicalQueueInfo queueInfo = GpuPhysicalQueueInfo();
     queueInfo.familyIndex = 1u;
     queueInfo.queueIndex = 0u;
@@ -367,7 +367,7 @@ GpuPhysicalQueueInfo DedicatedComputeQueue(){
     return DedicatedComputeQueue(1u);
 }
 
-GpuPhysicalQueueInfo DedicatedTransferQueue(in u16 index){
+GpuPhysicalQueueInfo DedicatedTransferQueue(const u16 index){
     GpuPhysicalQueueInfo queueInfo = GpuPhysicalQueueInfo();
     queueInfo.familyIndex = 2u;
     queueInfo.queueIndex = 0u;
@@ -386,10 +386,10 @@ GpuPhysicalQueueInfo DedicatedTransferQueue(){
 b8 Assign(
     mut GpuTaskGraphQueueAssignments assignments,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuTaskGraphAnalysis analysis,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskGraphQueueAssignmentOptions options
+    const GpuTaskGraph graph,
+    const GpuTaskGraphAnalysis analysis,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskGraphQueueAssignmentOptions options
 ){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
@@ -399,9 +399,9 @@ b8 Assign(
 b8 Assign(
     mut GpuTaskGraphQueueAssignments assignments,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuTaskGraphAnalysis analysis,
-    in GpuPhysicalQueueTopology topology
+    const GpuTaskGraph graph,
+    const GpuTaskGraphAnalysis analysis,
+    const GpuPhysicalQueueTopology topology
 ){
     const GpuTaskGraphQueueAssignmentOptions options = GpuTaskGraphQueueAssignmentOptions();
     return Assign(assignments, scratch, graph, analysis, topology, options);
@@ -412,9 +412,9 @@ b8 Compile(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskGraphCompileOptions options
+    const GpuTaskGraph graph,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskGraphCompileOptions options
 ){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     GpuTaskGraphCompileOptions metadataOptions = options;
@@ -428,8 +428,8 @@ b8 Compile(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuPhysicalQueueTopology topology
+    const GpuTaskGraph graph,
+    const GpuPhysicalQueueTopology topology
 ){
     const GpuTaskGraphCompileOptions options = GpuTaskGraphCompileOptions();
     return Compile(analysis, assignments, compiledGraph, scratch, graph, topology, options);
@@ -440,9 +440,9 @@ b8 CompileWithSeparatedCommandQueues(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskGraphCompileOptions options
+    const GpuTaskGraph graph,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskGraphCompileOptions options
 ){
     if(!HasTopologyQueuesPtr(topology))
         return Compile(analysis, assignments, compiledGraph, scratch, graph, topology, options);
@@ -450,14 +450,14 @@ b8 CompileWithSeparatedCommandQueues(
     const Span<GpuPhysicalQueueInfo> sourceQueues = TopologyQueues(topology);
     b8 hasComputeQueue = false;
     b8 hasTransferQueue = false;
-    for(in GpuPhysicalQueueInfo queue : sourceQueues){
+    for(const GpuPhysicalQueueInfo queue : sourceQueues){
         hasComputeQueue = hasComputeQueue || queue.queueClass == CommandQueue::Compute;
         hasTransferQueue = hasTransferQueue || queue.queueClass == CommandQueue::Transfer;
     }
 
     Vector<GpuPhysicalQueueInfo> queues = Vector<GpuPhysicalQueueInfo>();
     queues.reserve(sourceQueues.size());
-    for(in GpuPhysicalQueueInfo sourceQueue : sourceQueues){
+    for(const GpuPhysicalQueueInfo sourceQueue : sourceQueues){
         GpuPhysicalQueueInfo adjusted = sourceQueue;
         if(hasComputeQueue && adjusted.queueClass == CommandQueue::Graphics)
             adjusted.capabilities = MaskOutQueueCapability(adjusted.capabilities, GpuQueueCapability::Compute);
@@ -473,17 +473,17 @@ b8 CompileWithSeparatedCommandQueues(
     mut GpuTaskGraphQueueAssignments assignments,
     mut GpuCompiledGraph compiledGraph,
     mut TestScratchArena scratch,
-    in GpuTaskGraph graph,
-    in GpuPhysicalQueueTopology topology
+    const GpuTaskGraph graph,
+    const GpuPhysicalQueueTopology topology
 ){
     const GpuTaskGraphCompileOptions options = GpuTaskGraphCompileOptions();
     return CompileWithSeparatedCommandQueues(analysis, assignments, compiledGraph, scratch, graph, topology, options);
 }
 
 Optional<GpuTaskDependencyEdge> TryFindEdge(
-    in GpuTaskGraphAnalysis analysis,
-    in GpuTaskId producer,
-    in GpuTaskId consumer
+    const GpuTaskGraphAnalysis analysis,
+    const GpuTaskId producer,
+    const GpuTaskId consumer
 ){
     const Span<GpuTaskDependencyEdge> edges = analysis.edges();
     for(usize i = 0u; i < edges.size(); ++i){
@@ -494,7 +494,7 @@ Optional<GpuTaskDependencyEdge> TryFindEdge(
     return Optional<GpuTaskDependencyEdge>();
 }
 
-b8 HasEdge(in GpuTaskGraphAnalysis analysis, in GpuTaskId producer, in GpuTaskId consumer){
+b8 HasEdge(const GpuTaskGraphAnalysis analysis, const GpuTaskId producer, const GpuTaskId consumer){
     return TryFindEdge(analysis, producer, consumer).has_value();
 }
 
@@ -510,7 +510,7 @@ GpuTaskCommandRequirements ComputeCommands(){
     return requirements;
 }
 
-Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, in GpuGraphResourceType type, in Name identity, in StringView label, in ResourceStates initialState, in ResourceQueueSharing queueSharing){
+Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, const GpuGraphResourceType type, const Name identity, const StringView label, const ResourceStates initialState, const ResourceQueueSharing queueSharing){
     GpuGraphResourceDesc desc;
     desc.setIdentity(identity);
     desc.setMarkerLabel(label);
@@ -520,30 +520,30 @@ Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, in GpuG
     return graph.importResource(desc);
 }
 
-Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, in GpuGraphResourceType type, in Name identity, in StringView label, in ResourceStates initialState){
+Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, const GpuGraphResourceType type, const Name identity, const StringView label, const ResourceStates initialState){
     return AddResourceMetadata(graph, type, identity, label, initialState, ResourceQueueSharing::Exclusive);
 }
 
-Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, in GpuGraphResourceType type, in Name identity, in StringView label){
+Expected<GpuGraphResourceId> AddResourceMetadata(mut GpuTaskGraph graph, const GpuGraphResourceType type, const Name identity, const StringView label){
     return AddResourceMetadata(graph, type, identity, label, ResourceStates::Common, ResourceQueueSharing::Exclusive);
 }
 
-Optional<T> CopyGpuSnapshotValue<T>(in Optional<in T> found){
+Optional<T> CopyGpuSnapshotValue<T>(const Optional<const T> found){
     if(!found.has_value())
         return Optional<T>();
-    in T value = found.value();
+    const T value = found.value();
     return value;
 }
 
-Optional<GpuTaskTimingAssignmentState> FindStoreTimingAssignmentValue(in GpuTaskTimingHistoryStore source, in GpuTaskTimingAssignmentKey key){
+Optional<GpuTaskTimingAssignmentState> FindStoreTimingAssignmentValue(const GpuTaskTimingHistoryStore source, const GpuTaskTimingAssignmentKey key){
     return CopyGpuSnapshotValue<GpuTaskTimingAssignmentState>(BorrowStoreTimingAssignment(source, key));
 }
 
-Expected<GpuUploadBlobId> CopyGpuUploadBytes(mut GpuTaskGraph graph, in Span<u8> bytes, in usize alignment){
+Expected<GpuUploadBlobId> CopyGpuUploadBytes(mut GpuTaskGraph graph, const Span<u8> bytes, const usize alignment){
     return graph.copyAlignedUploadBytes(BinaryViewFromBytes(bytes), alignment);
 }
 
-Expected<GpuGraphResourceId> AddHazardDomain(mut GpuTaskGraph graph, in Name identity, in StringView label){
+Expected<GpuGraphResourceId> AddHazardDomain(mut GpuTaskGraph graph, const Name identity, const StringView label){
     GpuGraphResourceDesc desc = GpuGraphResourceDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel(label);
@@ -551,7 +551,7 @@ Expected<GpuGraphResourceId> AddHazardDomain(mut GpuTaskGraph graph, in Name ide
     return graph.importHazardDomain(desc);
 }
 
-Expected<GpuGraphPipelineId> AddPipelineMetadata(mut GpuTaskGraph graph, in Name identity, in StringView label, in GpuGraphPipelineTypeEnum type){
+Expected<GpuGraphPipelineId> AddPipelineMetadata(mut GpuTaskGraph graph, const Name identity, const StringView label, const GpuGraphPipelineTypeEnum type){
     GpuGraphPipelineDesc desc = GpuGraphPipelineDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel(label);
@@ -560,13 +560,13 @@ Expected<GpuGraphPipelineId> AddPipelineMetadata(mut GpuTaskGraph graph, in Name
 }
 
 Expected<GpuTaskId> AddTask(
-    in Name identity,
-    in StringView label,
-    in Span<GpuTaskId> dependencies,
-    in Span<GpuTaskResourceUse> resourceUses,
-    in Span<GpuTaskResourceSetUse> resourceSetUses,
-    in Span<GpuTaskResourceVersionUse> resourceVersionUses,
-    in Span<GpuExternalCompletionId> externalDependencies,
+    const Name identity,
+    const StringView label,
+    const Span<GpuTaskId> dependencies,
+    const Span<GpuTaskResourceUse> resourceUses,
+    const Span<GpuTaskResourceSetUse> resourceSetUses,
+    const Span<GpuTaskResourceVersionUse> resourceVersionUses,
+    const Span<GpuExternalCompletionId> externalDependencies,
     mut GpuTaskGraph graph
 ){
     GpuTaskDesc desc = GpuTaskDesc();
@@ -581,12 +581,12 @@ Expected<GpuTaskId> AddTask(
 }
 
 Expected<GpuTaskId> AddTaskWithCommands(
-    in Name identity,
-    in StringView label,
-    in GpuTaskCommandRequirements commands,
-    in GpuTaskSchedulingHint scheduling,
-    in GpuTaskTimingMetadata timing,
-    in Span<GpuTaskId> dependencies,
+    const Name identity,
+    const StringView label,
+    const GpuTaskCommandRequirements commands,
+    const GpuTaskSchedulingHint scheduling,
+    const GpuTaskTimingMetadata timing,
+    const Span<GpuTaskId> dependencies,
     mut GpuTaskGraph graph
 ){
     GpuTaskDesc desc = GpuTaskDesc();
@@ -598,18 +598,18 @@ Expected<GpuTaskId> AddTaskWithCommands(
     return graph.addTask(desc, commands);
 }
 
-b8 Analyze(in GpuTaskGraph graph, mut TestScratchArena scratch, mut GpuTaskGraphAnalysis analysis){
+b8 Analyze(const GpuTaskGraph graph, mut TestScratchArena scratch, mut GpuTaskGraphAnalysis analysis){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     return compiler.analyze(declarations, scratch.scratchArena, analysis);
 }
 
 b8 HasInferredHazard(
-    in GpuTaskGraphAnalysis analysis,
-    in GpuTaskId producer,
-    in GpuTaskId consumer,
-    in GpuGraphResourceId resource,
-    in GpuTaskHazardTypeEnum hazard
+    const GpuTaskGraphAnalysis analysis,
+    const GpuTaskId producer,
+    const GpuTaskId consumer,
+    const GpuGraphResourceId resource,
+    const GpuTaskHazardTypeEnum hazard
 ){
     const Span<GpuTaskDependencyEdge> edges = analysis.inferredEdges();
     for(usize i = 0u; i < edges.size(); ++i){

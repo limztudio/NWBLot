@@ -16,7 +16,7 @@ class InputBindings : NoCopy{
         this.restoreDefaults();
     }
 
-    public b8 set(in Span<InputKeyBinding> bindings){
+    public b8 set(const Span<InputKeyBinding> bindings){
         Vector<InputKeyBinding> candidate;
         if(!TryBuildInputKeyBindingProfile(bindings, candidate))
             return false;
@@ -31,7 +31,7 @@ class InputBindings : NoCopy{
         this.m_bindings = candidate;
     }
 
-    public InputCommandIntent resolve(in i32 key, in i32 modifiers)const{
+    public InputCommandIntent resolve(const i32 key, const i32 modifiers)const{
         return ResolveInputKeyBinding(this.m_bindings, key, modifiers, IsValidInputKeyCode(key), s_InputBindingModifierMask, s_InputLockModifierMask, s_InputModifierShift);
     }
 
@@ -44,7 +44,7 @@ class InputBindings : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-InputKeyBinding ResolveDefaultInputKeyBinding(in usize index){
+InputKeyBinding ResolveDefaultInputKeyBinding(const usize index){
     const i32 shift = s_InputModifierShift;
     const i32 ctrl = s_InputModifierControl;
     const i32 alt = s_InputModifierAlt;
@@ -109,12 +109,12 @@ InputKeyBinding ResolveDefaultInputKeyBinding(in usize index){
     }
 }
 
-b8 TryBuildInputKeyBindingProfile(in Span<InputKeyBinding> bindings, mut Vector<InputKeyBinding> outBindings){
+b8 TryBuildInputKeyBindingProfile(const Span<InputKeyBinding> bindings, mut Vector<InputKeyBinding> outBindings){
     if(!ValidateInputKeyBindingProfile(bindings, s_InputBindingModifierMask))
         return false;
     outBindings.clear();
     outBindings.reserve(s_InputMaxBindings);
-    for(in InputKeyBinding binding : bindings)
+    for(const InputKeyBinding binding : bindings)
         outBindings.push_back(binding);
     return true;
 }

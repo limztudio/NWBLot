@@ -17,15 +17,15 @@ extern class ErasedExtension{
 };
 [cpp_name("::NWB::Core::Assets::ParsedMetadataExtensionMap")]
 extern class PlainExtensionMap{
-    mut ErasedExtension at(in Name key);
+    mut ErasedExtension at(const Name key);
     usize size()const;
     b8 empty()const;
-    usize erase(in Name name);
+    usize erase(const Name name);
     void clear();
 };
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::PolicyMap")]
 extern class PolicyExtensionMap<Policy>{
-    void reserve(in usize count);
+    void reserve(const usize count);
     b8 empty()const;
 };
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Map")]
@@ -33,19 +33,19 @@ extern mut PlainExtensionMap ExtensionMap(mut ParsedAssetMetadata metadata);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::MakeMap")]
 extern PlainExtensionMap NewExtensionMap(mut HeapStorage storage);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Require")]
-extern mut T RequireExtension<T>(mut ParsedAssetMetadata metadata, in Name name, ...);
+extern mut T RequireExtension<T>(mut ParsedAssetMetadata metadata, const Name name, ...);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Make")]
 extern ErasedExtension NewExtension<T>(mut HeapStorage owner, ...);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Find")]
-extern usize FindExtensionAddress<T>(mut ParsedAssetMetadata metadata, in Name name);
+extern usize FindExtensionAddress<T>(mut ParsedAssetMetadata metadata, const Name name);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Find")]
-extern usize FindConstExtensionAddress<T>(in ParsedAssetMetadata metadata, in Name name);
+extern usize FindConstExtensionAddress<T>(const ParsedAssetMetadata metadata, const Name name);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::OwnerAddress")]
-extern usize ExtensionAddress(in ErasedExtension value);
+extern usize ExtensionAddress(const ErasedExtension value);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Stored")]
 extern mut T StoredExtension<T>(mut ErasedExtension value);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::Insert")]
-extern b8 InsertExtension(in Name name, mut auto map, mut ErasedExtension owner);
+extern b8 InsertExtension(const Name name, mut auto map, mut ErasedExtension owner);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::MakePolicyMap")]
 extern PolicyExtensionMap<Policy> NewPolicyExtensionMap<Policy>(mut HeapStorage storage, mut Policy policy);
 [cpp_name("::NWB::Tests::GraphicsExtensionSdk::SavedNameCallbacks")]
@@ -55,7 +55,7 @@ extern const b8 s_DebugNameBinding;
 [cpp_name("::NameDetail::s_SymbolTextBufferCount")]
 extern const usize s_NameBufferCount;
 [cpp_name("::Hasher<Name>{}")]
-extern usize HashExtensionKey(in Name key);
+extern usize HashExtensionKey(const Name key);
 
 
 [cpp_header("<global/type_borrow.h>"), cpp_name("::IsCopyConstructible")]

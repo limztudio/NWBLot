@@ -9,10 +9,10 @@
 
 
 CsgIntervalSampleStateGpuData ResolveCsgIntervalSampleState(
-    in CsgFrameWorkRegion workRegion,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in GpuConstant<NwbMeshViewBuffer> meshView
+    const CsgFrameWorkRegion workRegion,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const GpuConstant<NwbMeshViewBuffer> meshView
 ){
     const CsgWorkRect workRect = workRegion.resolveRect(frameWidth, frameHeight);
     CsgIntervalSampleStateGpuData state;
@@ -25,13 +25,13 @@ CsgIntervalSampleStateGpuData ResolveCsgIntervalSampleState(
 }
 
 CsgIntervalDispatchPushConstants ResolveCsgIntervalDispatchPushConstants(
-    in CsgFrameWorkRegion workRegion,
-    in u32 frameWidth,
-    in u32 frameHeight,
-    in u32 csgPeelLayerCount,
-    in u32 receiverCount,
-    in GpuConstant<NwbMeshViewBuffer> meshView,
-    in GpuConstant<CsgClipContextSlots> csgContext
+    const CsgFrameWorkRegion workRegion,
+    const u32 frameWidth,
+    const u32 frameHeight,
+    const u32 csgPeelLayerCount,
+    const u32 receiverCount,
+    const GpuConstant<NwbMeshViewBuffer> meshView,
+    const GpuConstant<CsgClipContextSlots> csgContext
 ){
     const CsgWorkRect workRect = workRegion.resolveRect(frameWidth, frameHeight);
     CsgIntervalDispatchPushConstants pushConstants;
@@ -49,16 +49,16 @@ CsgIntervalDispatchPushConstants ResolveCsgIntervalDispatchPushConstants(
 }
 
 CsgClipContextSlots ResolveCsgClipContextSlots(
-    in GpuBuffer<NwbCsgReceiverRange> receiverRanges,
-    in GpuBuffer<NwbCsgCutter> cutters,
-    in GpuRawBuffer materialTyped,
-    in GpuBuffer<NwbMeshInstanceData> meshInstances,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResourcesSlot,
-    in GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState,
-    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
-    in GpuRWTexture2DArray<f32x4> removedIntervalCapNormal,
-    in GpuRWTexture2DArray<u32x4> removedIntervalData,
-    in GpuRWTexture2DArray<u32x2u> removedIntervalCount
+    const GpuBuffer<NwbCsgReceiverRange> receiverRanges,
+    const GpuBuffer<NwbCsgCutter> cutters,
+    const GpuRawBuffer materialTyped,
+    const GpuBuffer<NwbMeshInstanceData> meshInstances,
+    const GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResourcesSlot,
+    const GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState,
+    const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    const GpuRWTexture2DArray<f32x4> removedIntervalCapNormal,
+    const GpuRWTexture2DArray<u32x4> removedIntervalData,
+    const GpuRWTexture2DArray<u32x2u> removedIntervalCount
 ){
     CsgClipContextSlots contextSlots;
     contextSlots.receiverRanges = receiverRanges;
@@ -74,20 +74,20 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     return contextSlots;
 }
 
-b8 CsgClipCutterRequiresShapeBounds(in b8 receiverBoundsValid, in Name shapeName){
+b8 CsgClipCutterRequiresShapeBounds(const b8 receiverBoundsValid, const Name shapeName){
     if(receiverBoundsValid)
         return true;
     return shapeName == s_CsgBoxShapeName || shapeName == s_CsgSphereShapeName || shapeName == s_CsgCapsuleShapeName;
 }
 
 b8 ResolveCsgClipWorkBoundsValues(
-    in b8 receiverValid,
-    in VectorSingle receiverMinBounds,
-    in VectorSingle receiverMaxBounds,
-    in b8 cutterBoundsResolved,
-    in b8 cutterFiniteBounds,
-    in VectorSingle cutterMinBounds,
-    in VectorSingle cutterMaxBounds,
+    const b8 receiverValid,
+    const VectorSingle receiverMinBounds,
+    const VectorSingle receiverMaxBounds,
+    const b8 cutterBoundsResolved,
+    const b8 cutterFiniteBounds,
+    const VectorSingle cutterMinBounds,
+    const VectorSingle cutterMaxBounds,
     mut b8 outValid,
     mut VectorSingle outMinBounds,
     mut VectorSingle outMaxBounds
@@ -136,9 +136,9 @@ b8 ResolveCsgClipWorkBoundsValues(
 }
 
 Expected<Span<u8>> TryResolveCsgCutterParameterBytes(
-    in u32 parameterByteSize,
-    in Span<u8> defaultParameterBytes,
-    in Span<u8> cutterParameterBytes
+    const u32 parameterByteSize,
+    const Span<u8> defaultParameterBytes,
+    const Span<u8> cutterParameterBytes
 ){
     Span<u8> resolved = cutterParameterBytes;
     if(cutterParameterBytes.empty())
@@ -148,7 +148,7 @@ Expected<Span<u8>> TryResolveCsgCutterParameterBytes(
     return resolved;
 }
 
-b8 TryInvertCsgReceiverLocalToWorld(in b8 hasTransform, in MatrixSingle localToWorld, mut MatrixSingle outMatrix){
+b8 TryInvertCsgReceiverLocalToWorld(const b8 hasTransform, const MatrixSingle localToWorld, mut MatrixSingle outMatrix){
     if(!hasTransform){
         outMatrix = MatrixIdentity();
         return true;
@@ -161,9 +161,9 @@ b8 TryInvertCsgReceiverLocalToWorld(in b8 hasTransform, in MatrixSingle localToW
 }
 
 void LoadCsgReceiverWorldBoundsValuesFromMatrix(
-    in NwbCsgBounds receiverBounds,
-    in b8 hasTransform,
-    in MatrixSingle localToWorld,
+    const NwbCsgBounds receiverBounds,
+    const b8 hasTransform,
+    const MatrixSingle localToWorld,
     mut b8 outValid,
     mut VectorSingle outMinBounds,
     mut VectorSingle outMaxBounds
@@ -196,11 +196,11 @@ void LoadCsgReceiverWorldBoundsValuesFromMatrix(
 }
 
 void LoadCsgReceiverWorldBoundsValuesFromTransform(
-    in NwbCsgBounds receiverBounds,
-    in b8 hasTransform,
-    in VectorSingle position,
-    in VectorSingle rotation,
-    in VectorSingle scale,
+    const NwbCsgBounds receiverBounds,
+    const b8 hasTransform,
+    const VectorSingle position,
+    const VectorSingle rotation,
+    const VectorSingle scale,
     mut b8 outValid,
     mut VectorSingle outMinBounds,
     mut VectorSingle outMaxBounds
@@ -220,16 +220,16 @@ b8 TryAccumulateCsgReceiverClipDrawInfo(mut CsgReceiverClipDrawInfo inOutInfo){
 }
 
 NwbCsgCutter BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
-    in CsgShapeTypeId shapeType,
-    in MatrixSingle worldToShape,
-    in Span<u8> parameterBytes,
-    in b8 workValid,
-    in VectorSingle workMinBounds,
-    in VectorSingle workMaxBounds,
-    in b8 meshViewReady,
-    in MatrixSingle worldToClip,
-    in u32 frameWidth,
-    in u32 frameHeight,
+    const CsgShapeTypeId shapeType,
+    const MatrixSingle worldToShape,
+    const Span<u8> parameterBytes,
+    const b8 workValid,
+    const VectorSingle workMinBounds,
+    const VectorSingle workMaxBounds,
+    const b8 meshViewReady,
+    const MatrixSingle worldToClip,
+    const u32 frameWidth,
+    const u32 frameHeight,
     mut CsgFrameWorkRegion inOutReceiverWorkRegion
 ){
     const NwbCsgCutter cutterGpuData = BuildCsgCutterGpuData(shapeType, worldToShape, parameterBytes);
@@ -241,9 +241,9 @@ NwbCsgCutter BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
 }
 
 void FinalizeCsgReceiverRangeWorkRegion(
-    in CsgFrameWorkRegion receiverWorkRegion,
-    in u32 frameWidth,
-    in u32 frameHeight,
+    const CsgFrameWorkRegion receiverWorkRegion,
+    const u32 frameWidth,
+    const u32 frameHeight,
     mut NwbCsgReceiverRange inOutRange,
     mut CsgFrameWorkRegion inOutFrameWorkRegion
 ){

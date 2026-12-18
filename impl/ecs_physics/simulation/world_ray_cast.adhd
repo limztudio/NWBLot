@@ -9,17 +9,17 @@
 
 
 b8 PhysicsWorld::passesQueryShapeFilter(
-    in u32 shapeIdx,
-    in Filter filter,
-    in BodyId ignoreBodyId,
-    in ShapeId ignoreShapeId,
-    in b8 hitSensors,
-    in b8 useCustomFilter,
-    in Optional<ShapeQueryFilterCallback> queryFilter
+    const u32 shapeIdx,
+    const Filter filter,
+    const BodyId ignoreBodyId,
+    const ShapeId ignoreShapeId,
+    const b8 hitSensors,
+    const b8 useCustomFilter,
+    const Optional<ShapeQueryFilterCallback> queryFilter
 )const{
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return false;
-    in Shape shape = this.m_shapes[shapeIdx];
+    const Shape shape = this.m_shapes[shapeIdx];
     if(shape.isSensor() && !hitSensors)
         return false;
     const ShapeId sId = this.makeShapeId(shapeIdx);
@@ -40,20 +40,20 @@ b8 PhysicsWorld::passesQueryShapeFilter(
     return true;
 }
 
-Optional<TriangleFilterCallback> PhysicsWorld::makeEffectiveTriangleFilter(in u32 subShapeIdx)const{
+Optional<TriangleFilterCallback> PhysicsWorld::makeEffectiveTriangleFilter(const u32 subShapeIdx)const{
     if(!this.m_subShapeFilterCallback.has_value())
         return this.m_triangleFilterCallback;
-    in Optional<TriangleFilterCallback> triOpt = this.m_triangleFilterCallback;
-    in Optional<SubShapeFilterCallback> subOpt = this.m_subShapeFilterCallback;
+    const borrow Optional<TriangleFilterCallback> triOpt = this.m_triangleFilterCallback;
+    const borrow Optional<SubShapeFilterCallback> subOpt = this.m_subShapeFilterCallback;
     return Optional<TriangleFilterCallback>(
-        lambda[in triOpt, in subOpt, in subShapeIdx](in ShapeId sId, in u32 leafIdx) -> b8{
+        lambda[const triOpt, const subOpt, const subShapeIdx](const ShapeId sId, const u32 leafIdx) -> b8{
             if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
                 return false;
             return subOpt.value()(sId, subShapeIdx, leafIdx);
         });
 }
 
-b8 PhysicsWorld::unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const{
+b8 PhysicsWorld::unwrapScaledShapeForQuery(const Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const{
     outScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     outInvScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     outLeafShape = inShape;
@@ -62,7 +62,7 @@ b8 PhysicsWorld::unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafSh
     for(u32 depth = 0u; depth < 8u && outLeafShape.type == ShapeType::Scaled; ++depth){
         if(outLeafShape.geometryIndex >= this.m_scaledShapes.size())
             return false;
-        in ScaledShape sc = this.m_scaledShapes[outLeafShape.geometryIndex];
+        const ScaledShape sc = this.m_scaledShapes[outLeafShape.geometryIndex];
         if(!sc.isValid())
             return false;
         outScale = outScale * sc.scaleVec();
@@ -78,12 +78,12 @@ b8 PhysicsWorld::unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafSh
 }
 
 usize PhysicsWorld::computeAdaptiveSweepSubstepCount(
-    in ShapeProxyView view,
-    in VectorSingle trans,
-    in b8 hasRotation,
-    in VectorSingle q0,
-    in VectorSingle q1,
-    in f32 maxFraction
+    const ShapeProxyView view,
+    const VectorSingle trans,
+    const b8 hasRotation,
+    const VectorSingle q0,
+    const VectorSingle q1,
+    const f32 maxFraction
 )const{
     if(!hasRotation)
         return 1u;
@@ -101,7 +101,7 @@ usize PhysicsWorld::computeAdaptiveSweepSubstepCount(
     return cast<usize>(Clamp(Ceil(VectorSingle(travel / 0.1f)).x, 8.0f, 64.0f));
 }
 
-b8 PhysicsWorld::isIsotropicSameSignScale(in VectorSingle s)const{
+b8 PhysicsWorld::isIsotropicSameSignScale(const VectorSingle s)const{
     const f32 maxC = Vector3MaxComponent(Abs(s)).x;
     const f32 tol = 1.0e-5f * Max(maxC, 1.0f);
     const VectorSingle sDiff = Abs(s - VectorSingle(s.y, s.z, s.z, 0.0f));
@@ -111,9 +111,9 @@ b8 PhysicsWorld::isIsotropicSameSignScale(in VectorSingle s)const{
 }
 
 void PhysicsWorld::bakeScaledQueryViewAtRotation(
-    in ShapeProxyView view,
-    in VectorSingle relRot,
-    in VectorSingle invS,
+    const ShapeProxyView view,
+    const VectorSingle relRot,
+    const VectorSingle invS,
     mut FixedVector<f32x3u, s_MaxHullVertices> outPts,
     mut ShapeProxyView outView
 )const{
@@ -165,14 +165,14 @@ void PhysicsWorld::bakeScaledQueryViewAtRotation(
 }
 
 LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
-    in ChainShape chain,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in ShapeId shapeId,
-    in u32 subShapeIdx,
+    const ChainShape chain,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const ShapeId shapeId,
+    const u32 subShapeIdx,
     mut u32 outSegmentIndex
 )const{
     outSegmentIndex = s_NullIndex;
@@ -191,7 +191,7 @@ LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
     f32 curMax = maxFraction;
     if(!chain.nodes.empty()){
         f32 rootTMin = 0.0f;
-        in MeshBvhNode rootNode = chain.nodes[0u];
+        const MeshBvhNode rootNode = chain.nodes[0u];
         if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, rootTMin))
             return best;
         BvhMetricSpillStack<128u> stack;
@@ -201,7 +201,7 @@ LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
         while(stack.pop(nodeIdx, poppedTMin)){
             if(poppedTMin > curMax)
                 continue;
-            in MeshBvhNode node = chain.nodes[nodeIdx];
+            const MeshBvhNode node = chain.nodes[nodeIdx];
             if(node.isLeaf()){
                 const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                 for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
@@ -222,8 +222,8 @@ LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
             else{
                 const u32 leftIdx = node.leftOrFirst();
                 const u32 rightIdx = node.rightOrCount();
-                in MeshBvhNode leftNode = chain.nodes[leftIdx];
-                in MeshBvhNode rightNode = chain.nodes[rightIdx];
+                const MeshBvhNode leftNode = chain.nodes[leftIdx];
+                const MeshBvhNode rightNode = chain.nodes[rightIdx];
                 f32 tL = 0.0f;
                 f32 tR = 0.0f;
                 const b8 hitL = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f), VectorSingle(leftNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tL);
@@ -257,17 +257,17 @@ LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
 }
 
 LocalRayHit PhysicsWorld::rayCastShapeInternal(
-    in Shape shape,
-    in ShapeId shapeId,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in b8 cullBackFaces,
-    in Filter queryFilter,
-    in b8 useQueryFilter,
-    in u32 currentSubShapeIdx,
+    const Shape shape,
+    const ShapeId shapeId,
+    const VectorSingle xfPos,
+    const VectorSingle xfRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const b8 cullBackFaces,
+    const Filter queryFilter,
+    const b8 useQueryFilter,
+    const u32 currentSubShapeIdx,
     mut u32 outTriangleIndex,
     mut u32 outSubShapeIndex,
     mut u32 outSegmentIndex,
@@ -317,7 +317,7 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
     if(shape.type == ShapeType::Compound){
         if(shape.geometryIndex >= this.m_compoundShapes.size())
             return LocalRayHit();
-        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        const CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
         if(!comp.isValid())
             return LocalRayHit();
         const VectorSingle localOrigin = InverseTransformPointValues(effPos, effRot, origin);
@@ -329,7 +329,7 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
         f32 curMax = maxFraction;
         if(!comp.nodes.empty()){
             f32 rootTMin = 0.0f;
-            in MeshBvhNode rootNode = comp.nodes[0u];
+            const MeshBvhNode rootNode = comp.nodes[0u];
             if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, rootTMin))
                 return best;
             BvhMetricSpillStack<128u> stack;
@@ -339,14 +339,14 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
             while(stack.pop(nodeIdx, poppedTMin)){
                 if(poppedTMin > curMax)
                     continue;
-                in MeshBvhNode node = comp.nodes[nodeIdx];
+                const MeshBvhNode node = comp.nodes[nodeIdx];
                 if(node.isLeaf()){
                     const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                     for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
                         const u32 chIdx = comp.bvhChildOrder[oi];
                         if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
                             continue;
-                        in CompoundSubShape ch = comp.children[chIdx];
+                        const CompoundSubShape ch = comp.children[chIdx];
                         Shape childShape;
                         if(!this.prepareCompoundQueryChild(ch, shape.filter, queryFilter, useQueryFilter, childShape))
                             continue;
@@ -373,8 +373,8 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
                 else{
                     const u32 leftIdx = node.leftOrFirst();
                     const u32 rightIdx = node.rightOrCount();
-                    in MeshBvhNode leftNode = comp.nodes[leftIdx];
-                    in MeshBvhNode rightNode = comp.nodes[rightIdx];
+                    const MeshBvhNode leftNode = comp.nodes[leftIdx];
+                    const MeshBvhNode rightNode = comp.nodes[rightIdx];
                     f32 tL = 0.0f;
                     f32 tR = 0.0f;
                     const b8 hitL = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f), VectorSingle(leftNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tL);
@@ -409,7 +409,7 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
     return LocalRayHit();
 }
 
-RayCastHit PhysicsWorld::rayCastShape(in ShapeId shapeId, in RayCastInput input)const{
+RayCastHit PhysicsWorld::rayCastShape(const ShapeId shapeId, const RayCastInput input)const{
     RayCastHit hit;
     if(!this.isValidShape(shapeId))
         return hit;
@@ -419,11 +419,11 @@ RayCastHit PhysicsWorld::rayCastShape(in ShapeId shapeId, in RayCastInput input)
         return hit;
     if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
         return hit;
-    in Shape shape = this.m_shapes[shapeId.index];
-    in Body body = this.m_bodies[shape.bodyId];
+    const Shape shape = this.m_shapes[shapeId.index];
+    const Body body = this.m_bodies[shape.bodyId];
     if(body.setIndex >= this.m_solverSets.size() || body.localIndex >= this.m_solverSets[body.setIndex].sims.size())
         return hit;
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
@@ -444,18 +444,18 @@ RayCastHit PhysicsWorld::rayCastShape(in ShapeId shapeId, in RayCastInput input)
 }
 
 RayCastHit PhysicsWorld::testRayCastShapeAt(
-    in u32 shapeIdx,
-    in VectorSingle bodyPos,
-    in VectorSingle bodyRot,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
-    in b8 cullBackFaces
+    const u32 shapeIdx,
+    const VectorSingle bodyPos,
+    const VectorSingle bodyRot,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
+    const b8 cullBackFaces
 )const{
     RayCastHit hit;
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return hit;
-    in Shape shape = this.m_shapes[shapeIdx];
+    const Shape shape = this.m_shapes[shapeIdx];
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
@@ -477,20 +477,20 @@ RayCastHit PhysicsWorld::testRayCastShapeAt(
 }
 
 f32 PhysicsWorld::evalRayCastClosestShape(
-    in u32 shapeIdx,
-    in RayCastInput inputRef,
-    in Optional<ShapeQueryFilterCallback> filterRef,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
+    const u32 shapeIdx,
+    const RayCastInput inputRef,
+    const Optional<ShapeQueryFilterCallback> filterRef,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
     mut RayCastHit best
 )const{
     if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
         return maxFraction;
 
-    in Shape shape = this.m_shapes[shapeIdx];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeIdx];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
@@ -512,7 +512,7 @@ f32 PhysicsWorld::evalRayCastClosestShape(
     return maxFraction;
 }
 
-RayCastHit PhysicsWorld::rayCastClosestInCandidates(in RayCastInput input, in Span<u32> candidateShapeIds)const{
+RayCastHit PhysicsWorld::rayCastClosestInCandidates(const RayCastInput input, const Span<u32> candidateShapeIds)const{
     RayCastHit best;
     best.fraction = 1.0f;
     best.hit = false;
@@ -536,7 +536,7 @@ RayCastHit PhysicsWorld::rayCastClosestInCandidates(in RayCastInput input, in Sp
         const u32 shapeIdx = candidateShapeIds[ci];
         if(shapeIdx >= this.m_shapes.size())
             continue;
-        in Shape shape = this.m_shapes[shapeIdx];
+        const Shape shape = this.m_shapes[shapeIdx];
         if(!shape.alive())
             continue;
         f32 tAabb = 0.0f;
@@ -549,18 +549,18 @@ RayCastHit PhysicsWorld::rayCastClosestInCandidates(in RayCastInput input, in Sp
     return best;
 }
 
-RayCastHit PhysicsWorld::rayCastClosestImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter)const{
+RayCastHit PhysicsWorld::rayCastClosestImpl(const RayCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const{
     RayCastHit best;
     best.fraction = 1.0f;
     best.hit = false;
     f32 maxFrac = 1.0f;
-    in RayCastInput inputRef = input;
-    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    const borrow RayCastInput inputRef = input;
+    const borrow Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
     const VectorSingle origin = VectorSingle(input.origin);
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        lambda[in this, in inputRef, in filterRef, in origin, in translation, mut best, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+        lambda[const this, const inputRef, const filterRef, const origin, const translation, mut best, mut maxFrac](const u32 shapeIdx, const f32 treeMaxFrac, mut b8 outStop) -> f32{
             const f32 nextFrac = this.evalRayCastClosestShape(shapeIdx, inputRef, filterRef, origin, translation, treeMaxFrac, best);
             maxFrac = best.fraction;
             if(best.hit && best.fraction <= 0.0f)
@@ -573,19 +573,19 @@ RayCastHit PhysicsWorld::rayCastClosestImpl(in RayCastInput input, in Optional<S
 }
 
 f32 PhysicsWorld::evalRayCastAnyShape(
-    in u32 shapeIdx,
-    in RayCastInput inputRef,
-    in Optional<ShapeQueryFilterCallback> filterRef,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in f32 maxFraction,
+    const u32 shapeIdx,
+    const RayCastInput inputRef,
+    const Optional<ShapeQueryFilterCallback> filterRef,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const f32 maxFraction,
     mut b8 anyHit
 )const{
     if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
         return maxFraction;
-    in Shape shape = this.m_shapes[shapeIdx];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeIdx];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
@@ -598,16 +598,16 @@ f32 PhysicsWorld::evalRayCastAnyShape(
     return maxFraction;
 }
 
-b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter)const{
+b8 PhysicsWorld::rayCastAnyImpl(const RayCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const{
     b8 anyHit = false;
     f32 maxFrac = 1.0f;
-    in RayCastInput inputRef = input;
-    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    const borrow RayCastInput inputRef = input;
+    const borrow Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
     const VectorSingle origin = VectorSingle(input.origin);
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        lambda[in this, in inputRef, in filterRef, in origin, in translation, mut anyHit, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+        lambda[const this, const inputRef, const filterRef, const origin, const translation, mut anyHit, mut maxFrac](const u32 shapeIdx, const f32 treeMaxFrac, mut b8 outStop) -> f32{
             const f32 nextFrac = this.evalRayCastAnyShape(shapeIdx, inputRef, filterRef, origin, translation, 1.0f, anyHit);
             if(anyHit){
                 maxFrac = 0.0f;
@@ -622,12 +622,12 @@ b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFil
 }
 
 f32 PhysicsWorld::evalRayCastCollectShape(
-    in u32 shapeIdx,
-    in RayCastInput inputRef,
-    in Optional<ShapeQueryFilterCallback> filterRef,
-    in VectorSingle origin,
-    in VectorSingle translation,
-    in RayCastCollectorCallback collectorRef,
+    const u32 shapeIdx,
+    const RayCastInput inputRef,
+    const Optional<ShapeQueryFilterCallback> filterRef,
+    const VectorSingle origin,
+    const VectorSingle translation,
+    const RayCastCollectorCallback collectorRef,
     mut f32 curMaxFrac,
     mut b8 stopped
 )const{
@@ -636,9 +636,9 @@ f32 PhysicsWorld::evalRayCastCollectShape(
     if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
         return curMaxFrac;
 
-    in Shape shape = this.m_shapes[shapeIdx];
-    in Body body = this.m_bodies[shape.bodyId];
-    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const Shape shape = this.m_shapes[shapeIdx];
+    const Body body = this.m_bodies[shape.bodyId];
+    const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
@@ -667,16 +667,16 @@ f32 PhysicsWorld::evalRayCastCollectShape(
     return curMaxFrac;
 }
 
-void PhysicsWorld::rayCastCollectImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter, in RayCastCollectorCallback collector)const{
+void PhysicsWorld::rayCastCollectImpl(const RayCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, const RayCastCollectorCallback collector)const{
     f32 curMaxFrac = 1.0f;
-    in RayCastInput inputRef = input;
-    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
-    in RayCastCollectorCallback collectorRef = collector;
+    const borrow RayCastInput inputRef = input;
+    const borrow Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    const borrow RayCastCollectorCallback collectorRef = collector;
     const VectorSingle origin = VectorSingle(input.origin);
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        lambda[in this, in inputRef, in filterRef, in origin, in translation, in collectorRef, mut curMaxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+        lambda[const this, const inputRef, const filterRef, const origin, const translation, const collectorRef, mut curMaxFrac](const u32 shapeIdx, const f32 treeMaxFrac, mut b8 outStop) -> f32{
             curMaxFrac = treeMaxFrac;
             return this.evalRayCastCollectShape(shapeIdx, inputRef, filterRef, origin, translation, collectorRef, curMaxFrac, outStop);
         },

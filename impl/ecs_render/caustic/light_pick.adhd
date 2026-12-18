@@ -10,11 +10,11 @@
 
 
 b8 NwbCausticSelectLightAndTarget(
-    in GpuConstant<NwbSceneShadingBuffer> shading,
-    in GpuBuffer<NwbSceneLight> lights,
-    in u32 photonIndex,
-    in u32 photonCount,
-    in u32 emissionTargetCount,
+    const GpuConstant<NwbSceneShadingBuffer> shading,
+    const GpuBuffer<NwbSceneLight> lights,
+    const u32 photonIndex,
+    const u32 photonCount,
+    const u32 emissionTargetCount,
     mut NwbSceneLight outLight,
     mut u32 outTargetIndex,
     mut u32 outLocalIndex,

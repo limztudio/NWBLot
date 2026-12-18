@@ -4,17 +4,17 @@
 
 extern class RandomAccessFile : MoveOnly{
     b8 isOpen()const;
-    Expected<void, ErrorCode> open(in Path path, in b8 writable);
+    Expected<void, ErrorCode> open(const Path path, const b8 writable);
     Expected<void, ErrorCode> close();
     Expected<u64, ErrorCode> size()const;
-    Expected<void, ErrorCode> resize(in u64 length);
-    Expected<usize, ErrorCode> readAt(in u64 offset, in MutableByteView destination)const;
-    Expected<usize, ErrorCode> writeAt(in u64 offset, in Span<u8> source);
+    Expected<void, ErrorCode> resize(const u64 length);
+    Expected<usize, ErrorCode> readAt(const u64 offset, const MutableByteView destination)const;
+    Expected<usize, ErrorCode> writeAt(const u64 offset, const Span<u8> source);
 };
 
 extern class ReadOnlyFileMapping : MoveOnly{
     Span<u8> bytes()const;
-    b8 open(in Path path);
+    b8 open(const Path path);
     void close();
 };
 

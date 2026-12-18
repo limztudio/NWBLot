@@ -8,27 +8,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsSingleLineScalar(in u32 scalar){
+b8 IsSingleLineScalar(const u32 scalar){
     return scalar != 0u && scalar != s_EditUnicodeLineFeed && scalar != s_EditUnicodeCarriageReturn && scalar != s_TextUnicodeLineSeparator && scalar != s_TextUnicodeParagraphSeparator;
 }
 
-b8 IsSingleLineSpaceScalar(in u32 scalar){
+b8 IsSingleLineSpaceScalar(const u32 scalar){
     return (scalar >= s_EditUnicodeTab && scalar <= s_EditUnicodeCarriageReturn) || scalar == s_EditUnicodeNextLine || scalar == s_TextUnicodeLineSeparator || scalar == s_TextUnicodeParagraphSeparator;
 }
 
-b8 IsSingleLineRejectedScalar(in u32 scalar){
+b8 IsSingleLineRejectedScalar(const u32 scalar){
     return !IsSingleLineSpaceScalar(scalar) && (scalar < s_TextUnicodeSpace || scalar == s_TextUnicodeDelete);
 }
 
-b8 IsMultilineLineBreakScalar(in u32 scalar){
+b8 IsMultilineLineBreakScalar(const u32 scalar){
     return scalar == s_EditUnicodeCarriageReturn || scalar == s_EditUnicodeNextLine || scalar == s_TextUnicodeLineSeparator || scalar == s_TextUnicodeParagraphSeparator;
 }
 
-b8 IsCanonicalMultilineScalar(in u32 scalar){
+b8 IsCanonicalMultilineScalar(const u32 scalar){
     return scalar == s_EditUnicodeTab || scalar == s_EditUnicodeLineFeed || (scalar >= s_TextUnicodeSpace && (scalar < s_TextUnicodeDelete || scalar > s_TextUnicodeC1Last) && scalar != s_TextUnicodeLineSeparator && scalar != s_TextUnicodeParagraphSeparator);
 }
 
-f64 AdvanceCaretPhase(in f64 phase, in f64 deltaSeconds){
+f64 AdvanceCaretPhase(const f64 phase, const f64 deltaSeconds){
     const b8 validPhase = IsFinite(VectorDouble(phase)) && phase > 0.0;
     const b8 validDelta = IsFinite(VectorDouble(deltaSeconds)) && deltaSeconds > 0.0;
     f64 phaseIn = 0.0;
@@ -51,7 +51,7 @@ f64 AdvanceCaretPhase(in f64 phase, in f64 deltaSeconds){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<EditTextStep> TryBuildEditTextStep(in StringView source, in usize offset, in u32 scalar, in usize decodedBytes, in b8 multiline){
+Expected<EditTextStep> TryBuildEditTextStep(const StringView source, const usize offset, const u32 scalar, const usize decodedBytes, const b8 multiline){
     EditTextStep outStep;
     outStep.sourceBytes = decodedBytes;
     if(multiline){
@@ -80,7 +80,7 @@ Expected<EditTextStep> TryBuildEditTextStep(in StringView source, in usize offse
     return outStep;
 }
 
-b8 ValidateTextScalars(in StringView text, in b8 singleLine, in b8 canonicalMultiline){
+b8 ValidateTextScalars(const StringView text, const b8 singleLine, const b8 canonicalMultiline){
     if(text.size() > cast<usize>(i32.max))
         return false;
     usize offset = 0u;
@@ -98,15 +98,15 @@ b8 ValidateTextScalars(in StringView text, in b8 singleLine, in b8 canonicalMult
     return true;
 }
 
-b8 ValidateGraphemeText(in StringView text, in b8 singleLine){
+b8 ValidateGraphemeText(const StringView text, const b8 singleLine){
     return ValidateTextScalars(text, singleLine, false);
 }
 
-b8 ValidateMultilineText(in StringView text){
+b8 ValidateMultilineText(const StringView text){
     return ValidateTextScalars(text, false, true);
 }
 
-Expected<EditTextStep> ReadEditTextStep(in StringView source, in usize offset, in b8 multiline){
+Expected<EditTextStep> ReadEditTextStep(const StringView source, const usize offset, const b8 multiline){
     u32 scalar = 0u;
     usize byteCount = 0u;
     if(!TryDecodeUtf8Scalar(source.substr(offset, s_EditUtf8MaxSequenceBytes), scalar, byteCount))
@@ -114,13 +114,13 @@ Expected<EditTextStep> ReadEditTextStep(in StringView source, in usize offset, i
     return TryBuildEditTextStep(source, offset, scalar, byteCount, multiline);
 }
 
-b8 ValidateEditTextForMode(in StringView text, in EditTextMode textMode){
+b8 ValidateEditTextForMode(const StringView text, const EditTextMode textMode){
     if(textMode == EditTextMode::Multiline)
         return ValidateMultilineText(text);
     return ValidateGraphemeText(text, true);
 }
 
-Expected<usize, EditTextStatus> NormalizeEditTextInto(in StringView source, in usize maxBytes, in b8 multiline, mut String outCandidate){
+Expected<usize, EditTextStatus> NormalizeEditTextInto(const StringView source, const usize maxBytes, const b8 multiline, mut String outCandidate){
     if(!ValidateGraphemeText(source, false))
         return MakeUnexpected(EditTextStatus::InvalidText);
     usize normalizedBytes = 0u;
@@ -154,7 +154,7 @@ Expected<usize, EditTextStatus> NormalizeEditTextInto(in StringView source, in u
     return normalizedBytes;
 }
 
-void BuildReplacedEditString(in StringView currentText, in usize begin, in usize end, in StringView replacement, mut String outCandidate){
+void BuildReplacedEditString(const StringView currentText, const usize begin, const usize end, const StringView replacement, mut String outCandidate){
     const usize retainedBytes = currentText.size() - (end - begin);
     outCandidate.reserve(retainedBytes + replacement.size());
     outCandidate.clear();
@@ -164,7 +164,7 @@ void BuildReplacedEditString(in StringView currentText, in usize begin, in usize
     outCandidate.append(currentText.substr(end, currentText.size() - end));
 }
 
-void BuildErasedAroundSelectionEditString(in StringView currentText, in usize beforeBytes, in usize afterBytes, in usize start, in usize end, mut String outCandidate){
+void BuildErasedAroundSelectionEditString(const StringView currentText, const usize beforeBytes, const usize afterBytes, const usize start, const usize end, mut String outCandidate){
     const usize prefixEnd = start - beforeBytes;
     const usize suffixStart = end + afterBytes;
     outCandidate.reserve(currentText.size() - beforeBytes - afterBytes);
@@ -174,7 +174,7 @@ void BuildErasedAroundSelectionEditString(in StringView currentText, in usize be
     outCandidate.append(currentText.substr(suffixStart, currentText.size() - suffixStart));
 }
 
-b8 TryBuildGraphemeBoundariesInto(in StringView text, in b8 singleLine, mut Vector<usize> outBoundaries){
+b8 TryBuildGraphemeBoundariesInto(const StringView text, const b8 singleLine, mut Vector<usize> outBoundaries){
     if(!ValidateGraphemeText(text, singleLine) || text.size() == usize.max)
         return false;
     outBoundaries.reserve(text.size() + 1u);

@@ -49,7 +49,7 @@ def write_cases(cases):
             lines.append(",\n".join(values))
             lines.extend([");", ""])
     for name in ("Text", "Offsets"):
-        lines.append(f"StringView GetUiGrapheme{name}(in usize index){{")
+        lines.append(f"StringView GetUiGrapheme{name}(const usize index){{")
         for group, start in enumerate(range(0, len(cases), CASES_PER_CHUNK)):
             end = min(start + CASES_PER_CHUNK, len(cases))
             lines.extend([f"    if(index < {end}u)", f"        return s_Grapheme{name}{group}[index - {start}u];"])

@@ -10,11 +10,11 @@
 
 
 void NwbPhysicsTestPathSegment(
-    in GpuRWRawBuffer jointAux,
-    in u32 auxOff,
-    in u32 numPoints,
-    in u32 si,
-    in VectorSingle localPt,
+    const GpuRWRawBuffer jointAux,
+    const u32 auxOff,
+    const u32 numPoints,
+    const u32 si,
+    const VectorSingle localPt,
     mut f32 inOutBestDistSq,
     mut u32 inOutBestSeg,
     mut VectorSingle inOutClosest,
@@ -39,8 +39,8 @@ void NwbPhysicsTestPathSegment(
 }
 
 void NwbPhysicsEvaluatePathClosestPoint(
-    in u32 auxOff,
-    in VectorSingle localPt,
+    const u32 auxOff,
+    const VectorSingle localPt,
     mut GpuRWRawBuffer jointAux,
     mut VectorSingle outClosest,
     mut VectorSingle outTangent,
@@ -115,7 +115,7 @@ void NwbPhysicsEvaluatePathClosestPoint(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbPhysicsClearJointAuxWarmStart(in u32 jointIdx, in GpuBuffer<GpuPhysicsJointConstraint> joints, mut GpuRWRawBuffer jointAux){
+void NwbPhysicsClearJointAuxWarmStart(const u32 jointIdx, const GpuBuffer<GpuPhysicsJointConstraint> joints, mut GpuRWRawBuffer jointAux){
     if(!jointAux.valid())
         return;
     const GpuPhysicsJointConstraint jc = joints[jointIdx];
@@ -135,7 +135,7 @@ void NwbPhysicsClearJointAuxWarmStart(in u32 jointIdx, in GpuBuffer<GpuPhysicsJo
     }
 }
 
-GpuPhysicsJointImpulseOut NwbPhysicsBuildJointImpulseOut(in u32 jointIdx, in GpuBuffer<GpuPhysicsJointConstraint> joints){
+GpuPhysicsJointImpulseOut NwbPhysicsBuildJointImpulseOut(const u32 jointIdx, const GpuBuffer<GpuPhysicsJointConstraint> joints){
     GpuPhysicsJointImpulseOut outImp;
     const GpuPhysicsJointConstraint jc = joints[jointIdx];
     const u32 jFlags = jc.indicesTypeFlags.w;
@@ -152,10 +152,10 @@ GpuPhysicsJointImpulseOut NwbPhysicsBuildJointImpulseOut(in u32 jointIdx, in Gpu
 }
 
 void NwbPhysicsRefreshResidentJoint(
-    in u32 jointIdx,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
+    const u32 jointIdx,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    const GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuRWRawBuffer jointAux
 ){
@@ -251,10 +251,10 @@ void NwbPhysicsRefreshResidentJoint(
 }
 
 void NwbPhysicsCheckResidentJointBreak(
-    in u32 jointIdx,
-    in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
-    in u32 maxEvents,
-    in f32 invH,
+    const u32 jointIdx,
+    const GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
+    const u32 maxEvents,
+    const f32 invH,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuBuffer<GpuPhysicsJointImpulseOut> jointOuts,
     mut GpuRWRawBuffer prepCounters,
@@ -313,9 +313,9 @@ void NwbPhysicsCheckResidentJointBreak(
 }
 
 void NwbPhysicsWarmStartSingleJoint(
-    in u32 jointIdx,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in u32 flags,
+    const u32 jointIdx,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const u32 flags,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuRWRawBuffer jointAux
@@ -592,20 +592,20 @@ void NwbPhysicsWarmStartSingleJoint(
 }
 
 void NwbPhysicsResolveJointAnchorFrame(
-    in GpuPhysicsJointConstraint jc,
-    in u32 jType,
-    in b8 enableLimit,
-    in b8 enableTwistLimit,
-    in b8 enableMotor,
-    in b8 hasAux,
-    in u32 indexA,
-    in u32 flagsA,
-    in VectorSingle deltaPosA,
-    in VectorSingle deltaRotA,
-    in u32 indexB,
-    in u32 flagsB,
-    in VectorSingle deltaPosB,
-    in VectorSingle deltaRotB,
+    const GpuPhysicsJointConstraint jc,
+    const u32 jType,
+    const b8 enableLimit,
+    const b8 enableTwistLimit,
+    const b8 enableMotor,
+    const b8 hasAux,
+    const u32 indexA,
+    const u32 flagsA,
+    const VectorSingle deltaPosA,
+    const VectorSingle deltaRotA,
+    const u32 indexB,
+    const u32 flagsB,
+    const VectorSingle deltaPosB,
+    const VectorSingle deltaRotB,
     mut VectorSingle outRA0,
     mut VectorSingle outRB0,
     mut VectorSingle outBaseCenterDeltaMaxMotor,
@@ -663,11 +663,11 @@ void NwbPhysicsResolveJointAnchorFrame(
 }
 
 void NwbPhysicsSolveSingleJoint(
-    in u32 jointIdx,
-    in b8 useBias,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in f32 restitutionThreshold,
-    in f32 h,
+    const u32 jointIdx,
+    const b8 useBias,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const f32 restitutionThreshold,
+    const f32 h,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuRWRawBuffer jointAux
@@ -1698,12 +1698,12 @@ void NwbPhysicsSolveSingleJoint(
 }
 
 void NwbPhysicsLoadScaledJointInvInertias(
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in u32 indexA,
-    in u32 indexB,
-    in u32 flagsA,
-    in u32 flagsB,
-    in VectorSingle inertiaScaleAB,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const u32 indexA,
+    const u32 indexB,
+    const u32 flagsA,
+    const u32 flagsB,
+    const VectorSingle inertiaScaleAB,
     mut VectorSingle outInvIA0,
     mut VectorSingle outInvIA1,
     mut VectorSingle outInvIB0,
@@ -1722,9 +1722,9 @@ void NwbPhysicsLoadScaledJointInvInertias(
 }
 
 b8 NwbPhysicsProjectSingleJoint(
-    in u32 jointIdx,
-    in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<GpuPhysicsJointConstraint> joints,
+    const u32 jointIdx,
+    const GpuBuffer<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer jointAux
 ){

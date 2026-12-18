@@ -16,22 +16,22 @@ extern enum MemoryOrder : u32{
 
 
 extern class AtomicFlag{
-    b8 test(in MemoryOrder order = {})const;
-    b8 testAndSet(in MemoryOrder order = {});
-    void clear(in MemoryOrder order = {});
+    b8 test(const MemoryOrder order = {})const;
+    b8 testAndSet(const MemoryOrder order = {});
+    void clear(const MemoryOrder order = {});
 };
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AtomicSignalFence(in auto a0);
+extern void AtomicSignalFence(const auto a0);
 
-extern void AtomicThreadFence(in auto a0);
+extern void AtomicThreadFence(const auto a0);
 
 extern u64 DecrementAtomicOrTerminate(mut auto a0);
 
-extern void UpdateAtomicMaxRelaxed(mut auto a0, in auto a1);
+extern void UpdateAtomicMaxRelaxed(mut auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -11,7 +11,7 @@ extern class GpuGraphResourceNode{
 extern class GpuResourcePointerKey;
 
 [cpp_header("<core/task/gpu/task_graph_nodes.h>"), cpp_name("::NWB::Core::GpuTaskGraphDetail::ResourcePointerKey::FromObject")]
-extern GpuResourcePointerKey GpuResourcePointerKeyFromObject(in borrow auto object, in GpuGraphResourceType type);
+extern GpuResourcePointerKey GpuResourcePointerKeyFromObject(const borrow auto object, const GpuGraphResourceType type);
 
 [cpp_header("<core/task/gpu/task_graph_nodes.h>"), cpp_name("::NWB::Core::GpuTaskGraphDetail::ResourceImportMatch")]
 extern class GpuResourceImportMatch{
@@ -27,11 +27,11 @@ extern class GpuResourceImportPublication{
 
 [cpp_name("::NWB::Core::GpuGraphResourceImportIndex")]
 extern class GpuGraphResourceImportIndex{
-    void prepareResourceIndexes(in Span<GpuGraphResourceNode> resources, in GpuResourcePointerKey pointer);
-    b8 publishResource(mut GpuResourceImportPublication publication, in NameHash identity, in GpuResourcePointerKey pointer, in u32 index);
-    void rollbackResource(in NameHash identity, in GpuResourcePointerKey pointer, in GpuResourceImportPublication publication);
-    u32 findResourceIdentity(in Span<GpuGraphResourceNode> resources, in Name name)const;
-    GpuResourceImportMatch findPointerMatch(in Span<GpuGraphResourceNode> resources, in GpuResourcePointerKey pointer)const;
+    void prepareResourceIndexes(const Span<GpuGraphResourceNode> resources, const GpuResourcePointerKey pointer);
+    b8 publishResource(mut GpuResourceImportPublication publication, const NameHash identity, const GpuResourcePointerKey pointer, const u32 index);
+    void rollbackResource(const NameHash identity, const GpuResourcePointerKey pointer, const GpuResourceImportPublication publication);
+    u32 findResourceIdentity(const Span<GpuGraphResourceNode> resources, const Name name)const;
+    GpuResourceImportMatch findPointerMatch(const Span<GpuGraphResourceNode> resources, const GpuResourcePointerKey pointer)const;
 };
 
 

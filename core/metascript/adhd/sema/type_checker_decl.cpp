@@ -133,25 +133,6 @@ void NormalizeAdhdCppTypeName(const MStringView raw, MetaArena& arena, MString& 
     return false;
 }
 
-[[nodiscard]] b8 IsValidConstFieldTarget(
-    const TypeRef& typeRef,
-    const SymbolTable& symbols,
-    const u32 depth = 0u
-)noexcept{
-    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
-        return false;
-    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
-    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
-    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-    if(hk != GpuHandleKind::None){
-        return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
-    }
-    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
-        return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);
-    return false;
-}
-
 [[nodiscard]] b8 AreExternClassFieldsGpuPortable(
     const ClassDecl& cls,
     const SymbolTable& symbols,
@@ -303,7 +284,7 @@ void NormalizeAdhdCppTypeName(const MStringView raw, MetaArena& arena, MString& 
             return false;
         }
         if(!bestMatch){
-            errors.push_back(ParseError{ ctor.span.line, ctor.span.column, MString("cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters", arena) });
+            errors.push_back(ParseError{ ctor.span.line, ctor.span.column, MString("cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'const borrow' parameters", arena) });
             return false;
         }
 
@@ -546,7 +527,7 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
     for(usize pi = 0u; pi < gsMethod.params.size(); ++pi){
         ParamDecl& p = gsMethod.params[pi];
         p.geometryInputPrimitive = GeometryInputPrimitiveKind::None;
-        if(p.mode != ParamPassingMode::In || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u || p.isGloballyCoherent)
+        if(p.mode != ParamPassingMode::Const || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u || p.isGloballyCoherent)
             continue;
         const TypeRef* unw = symbols.unwrapTypeAlias(p.type);
         const TypeRef& eff = unw ? *unw : *p.type;
@@ -688,7 +669,7 @@ namespace TessDomainDeduceStatus{
         b8 isCandidate = (TryDeduceTessDomainFromType(*pm->returnType, symbols, 0u, dummyDomain, dummyErr) != TessDomainDeduceStatus::NotFound);
         if(!isCandidate && !pipeline.templateParams.empty() && dsMethod && FindEnclosingTemplateParam(&pipeline, pm, pm->returnType->name, false) != nullptr){
             for(const ParamDecl& dp : dsMethod->params){
-                if(dp.mode == ParamPassingMode::In && dp.type && TypeComparator(symbols).areEquivalent(pm->returnType, dp.type)){
+                if(dp.mode == ParamPassingMode::Const && dp.type && TypeComparator(symbols).areEquivalent(pm->returnType, dp.type)){
                     isCandidate = true;
                     break;
                 }
@@ -731,8 +712,8 @@ namespace TessDomainDeduceStatus{
             ReportAdhdDiagnostic(arena, errors, errSpan, "'InputPatch<T, N>' parameter is only valid in 'hull' shader stages or 'patchconstantfunc'");
             ok = false;
         }
-        else if(p.mode != ParamPassingMode::In){
-            ReportAdhdDiagnostic(arena, errors, errSpan, "'InputPatch<T, N>' parameter must use 'in' passing mode");
+        else if(p.mode != ParamPassingMode::Const){
+            ReportAdhdDiagnostic(arena, errors, errSpan, "'InputPatch<T, N>' parameter must use 'const' passing mode");
             ok = false;
         }
         else if(pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[1].constantExpr
@@ -751,8 +732,8 @@ namespace TessDomainDeduceStatus{
             ReportAdhdDiagnostic(arena, errors, errSpan, "'OutputPatch<T, N>' parameter is only valid in 'domain' shader stages or 'patchconstantfunc'");
             ok = false;
         }
-        else if(p.mode != ParamPassingMode::In){
-            ReportAdhdDiagnostic(arena, errors, errSpan, "'OutputPatch<T, N>' parameter must use 'in' passing mode");
+        else if(p.mode != ParamPassingMode::Const){
+            ReportAdhdDiagnostic(arena, errors, errSpan, "'OutputPatch<T, N>' parameter must use 'const' passing mode");
             ok = false;
         }
         else if(pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[1].constantExpr
@@ -832,7 +813,7 @@ namespace TessDomainDeduceStatus{
     const SymbolTable& symbols,
     const Span<const TemplateParamDecl> pipeTmplParams
 )noexcept{
-    if(param.mode != ParamPassingMode::In || !param.type || !param.shaderSemantic.empty() || param.shaderInterpolationMask != 0u)
+    if(param.mode != ParamPassingMode::Const || !param.type || !param.shaderSemantic.empty() || param.shaderInterpolationMask != 0u)
         return false;
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(param.type);
     const TypeRef& eff = unwrapped ? *unwrapped : *param.type;
@@ -985,7 +966,7 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
             continue;
         for(const ParamDecl& param : m->params){
             if(param.retainsBorrow){
-                reportError(errors, param.span, "'in borrow' cannot change an interface contract");
+                reportError(errors, param.span, "'const borrow' cannot change an interface contract");
                 ok = false;
             }
         }
@@ -1115,7 +1096,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             ok = false;
         }
         if(method.params.size() == 1u && method.params[0].mode == ParamPassingMode::Mut){
-            reportError(errors, method.params[0].span, "operator overload parameter must be passed by 'in', not 'mut'");
+            reportError(errors, method.params[0].span, "operator overload parameter must be passed by 'const', not 'mut'");
             ok = false;
         }
         if(OperatorSemantics::IsBoolReturnOperatorSymbol(method.name)){
@@ -1145,7 +1126,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             }
         }
         if(p.retainsBorrow && (method.isOverride || method.isOperator)){
-            reportError(errors, p.span, "'in borrow' cannot change an imposed callable contract");
+            reportError(errors, p.span, "'const borrow' cannot change an imposed callable contract");
             ok = false;
         }
         if(p.isShaderRecord){
@@ -1323,7 +1304,7 @@ b8 TypeChecker::validateClassImplementsInterfaceMethods(
             ok = false;
         }
         if(usize mismatchIdx = 0u; !TypeComparator(m_symbols).doParamListsMatchWithSubst(impl->params, req->params, ifaceParams, ifaceArgs, &mismatchIdx)){
-            reportError(errors, impl->params[mismatchIdx].span, "override method parameter 'in'/'mut' mode or type does not match interface contract");
+            reportError(errors, impl->params[mismatchIdx].span, "override method parameter 'const'/'mut' mode or type does not match interface contract");
             ok = false;
         }
     }
@@ -1350,8 +1331,8 @@ b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseE
                     ok = false;
                 if(!checkExpr(fieldRefMode == ParamPassingMode::Mut, &classDecl, emptyScope, fieldInitDummy, *field->defaultExpr, errors))
                     ok = false;
-                if(fieldRefMode == ParamPassingMode::In && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
-                    reportError(errors, field->span, "cannot bind 'in' reference member default initializer to a literal or rvalue temporary");
+                if(fieldRefMode == ParamPassingMode::Const && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
+                    reportError(errors, field->span, "cannot bind 'const' reference member default initializer to a literal or rvalue temporary");
                     ok = false;
                 }
             }
@@ -1365,15 +1346,23 @@ b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseE
     return ok;
 }
 
+b8 TypeChecker::IsValidConstFieldTarget(const TypeRef& typeRef, const SymbolTable& symbols, const u32 depth)noexcept{
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
+        return false;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None)
+        return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
+    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
+        return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);
+    return false;
+}
+
 b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors){
     if(classDecl.isExtern){
         b8 ok = true;
-        for(const FieldDecl* field : classDecl.fields){
-            if(field && field->isConst && field->type && !__hidden_adhd_type_checker_decl::IsValidConstFieldTarget(*field->type, m_symbols)){
-                reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'Ptr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
-                ok = false;
-            }
-        }
         if(!classDecl.hasExplicitLayout
             && !classDecl.isSlangExtern
             && !classDecl.isSlangStruct
@@ -1735,7 +1724,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             if(!classDecl.isExtern && !classDecl.isImported){
                 const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
                 if(m_symbols.resolveRefMode(field->type) == ParamPassingMode::None && (m_symbols.findInterface(baseFieldType) || m_symbols.isAbstractBuiltinType(baseFieldType))){
-                    reportError(errors, field->span, "class member of 'interface' type must specify 'in' or 'mut'; interfaces cannot be stored by value");
+                    reportError(errors, field->span, "class member of 'interface' type must specify 'const' or 'mut'; interfaces cannot be stored by value");
                     ok = false;
                 }
                 if(TypeLayoutAnalyzer(m_symbols).containsSimdRegisterType(*field->type)){
@@ -1746,8 +1735,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     reportError(errors, field->span, "'[globallycoherent]' on a field requires a writable GPU handle ('GpuBuffer<T>', 'GpuSpan<T>', 'GpuRWRawBuffer', 'GpuRWTexture*', 'RWStructuredBuffer<T>', 'RWByteAddressBuffer', 'RWTexture*') or struct containing writable GPU handles");
                     ok = false;
                 }
-                if(field->isConst && !__hidden_adhd_type_checker_decl::IsValidConstFieldTarget(*field->type, m_symbols)){
-                    reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'Ptr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
+                if(field->isConst && (field->isReflect || field->isTransient || (classDecl.isReflect && field->access == AccessSpecifier::Public))){
+                    reportError(errors, field->span, "'const' GPU handle fields cannot be combined with '[reflect]' or '[transient]'");
                     ok = false;
                 }
                 if(!field->isStatic && (!field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced) && field->shaderSemantic.empty()){
@@ -1941,7 +1930,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 }
                 if(prevPush){
                     if(prevPush->param->mode != p.mode || !TypeComparator(m_symbols).areEquivalent(prevPush->param->type, p.type)){
-                        reportError(errors, p.span, "shared parameter across '[gpu_pipeline]' stages must have matching 'in'/'mut' mode and type");
+                        reportError(errors, p.span, "shared parameter across '[gpu_pipeline]' stages must have matching 'const'/'mut' mode and type");
                         ok = false;
                     }
                 }
@@ -2180,7 +2169,7 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
                 ParamDecl* unsharedMatch = nullptr;
                 ParamDecl* firstMatch = nullptr;
                 for(ParamDecl& p : dsMethod->params){
-                    if(p.mode != ParamPassingMode::In || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u)
+                    if(p.mode != ParamPassingMode::Const || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u)
                         continue;
                     const TypeRef* pUnw = m_symbols.unwrapTypeAlias(p.type);
                     const TypeRef* pEff = pUnw ? pUnw : p.type;
@@ -2213,7 +2202,7 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
             const b8 sameAsVert = meshVertType && comp.areEquivalent(meshVertType, meshPrimType);
             b8 skippedVert = !sameAsVert;
             for(ParamDecl& p : fsMethod->params){
-                if(p.mode != ParamPassingMode::In || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u)
+                if(p.mode != ParamPassingMode::Const || !p.type || !p.shaderSemantic.empty() || p.shaderInterpolationMask != 0u)
                     continue;
                 if(!comp.areEquivalent(meshPrimType, p.type))
                     continue;
@@ -2351,7 +2340,7 @@ b8 TypeChecker::validateGpuPipelineStageParamAttribute(
     b8 ok = true;
     const b8 isPatchConstFn = (GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(pipeline) == &stageMethod);
     const MStringView stageName = isPatchConstFn ? MStringView{} : GpuPartitionAnalyzer::EffectivePipelineStageName(stageMethod);
-    if(stageName == "fragment" && param.mode == ParamPassingMode::In && param.type && !param.shaderSemantic.empty()
+    if(stageName == "fragment" && param.mode == ParamPassingMode::Const && param.type && !param.shaderSemantic.empty()
         && !__hidden_adhd_type_checker_decl::DeduceIntegerInterpolation(*param.type, param.shaderSemantic, m_symbols, errorSpan, param.shaderInterpolationMask, m_arena, errors))
     {
         ok = false;
@@ -2379,8 +2368,8 @@ b8 TypeChecker::validateGpuPipelineStageParamAttribute(
             reportError(errors, errorSpan, "'[shader_record]' is only permitted on ray-tracing stage methods in '[gpu_pipeline]'");
             ok = false;
         }
-        else if(param.mode != ParamPassingMode::In){
-            reportError(errors, errorSpan, "'[shader_record]' parameter must use 'in' passing mode");
+        else if(param.mode != ParamPassingMode::Const){
+            reportError(errors, errorSpan, "'[shader_record]' parameter must use 'const' passing mode");
             ok = false;
         }
         else if(param.type){
@@ -2401,8 +2390,8 @@ b8 TypeChecker::validateGpuPipelineStageParamAttribute(
             reportError(errors, errorSpan, "'[perprimitive]' is only valid on 'fragment' stage input parameters");
             ok = false;
         }
-        else if(param.mode != ParamPassingMode::In){
-            reportError(errors, errorSpan, "'[perprimitive]' parameter must use 'in' passing mode");
+        else if(param.mode != ParamPassingMode::Const){
+            reportError(errors, errorSpan, "'[perprimitive]' parameter must use 'const' passing mode");
             ok = false;
         }
         else if(param.type){
@@ -2628,7 +2617,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         }
     };
     if(fsMethod){
-        if(!fsMethod->params.empty() && fsMethod->params[0].type && fsMethod->params[0].mode == ParamPassingMode::In
+        if(!fsMethod->params.empty() && fsMethod->params[0].type && fsMethod->params[0].mode == ParamPassingMode::Const
             && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, *fsMethod, 0u, fsMethod->params[0], m_symbols)
             && fsMethod->params[0].shaderSemantic.empty()){
             markStageIoClassIfConcrete(fsMethod->params[0].type, true);
@@ -2663,7 +2652,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         return eff;
     };
 
-    if(!vsMethod->params.empty() && vsMethod->params[0].type && vsMethod->params[0].mode == ParamPassingMode::In
+    if(!vsMethod->params.empty() && vsMethod->params[0].type && vsMethod->params[0].mode == ParamPassingMode::Const
         && !__hidden_adhd_type_checker_decl::TypeRefDependsOnTemplateParams(*vsMethod->params[0].type, pipeTmplParams)
         && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, *vsMethod, 0u, vsMethod->params[0], m_symbols)
         && vsMethod->params[0].shaderSemantic.empty())
@@ -2710,7 +2699,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         u64 inputPatchCpCount = 0u;
         b8 hasKnownInputPatchCpCount = false;
         if(inPatchParamCount != 1u || !hsPatchType || hsPatchType->templateArgs.size() < 2u || !hsPatchType->templateArgs[0].type){
-            reportError(errors, hsMethod->span, "'hull' stage in '[gpu_pipeline]' requires exactly one 'in InputPatch<VertexOut, N>' parameter");
+            reportError(errors, hsMethod->span, "'hull' stage in '[gpu_pipeline]' requires exactly one 'const InputPatch<VertexOut, N>' parameter");
             ok = false;
         }
         else{
@@ -2764,7 +2753,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
                 domainLocParam = &p;
         }
         if(outPatchParamCount != 1u || !dsPatchType || dsPatchType->templateArgs.size() < 2u || !dsPatchType->templateArgs[0].type){
-            reportError(errors, dsMethod->span, "'domain' stage in '[gpu_pipeline]' requires exactly one 'in OutputPatch<HullOut, N>' parameter");
+            reportError(errors, dsMethod->span, "'domain' stage in '[gpu_pipeline]' requires exactly one 'const OutputPatch<HullOut, N>' parameter");
             ok = false;
         }
         else{
@@ -2796,7 +2785,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
             }
         }
         if(patchConstType && patchConstParamCount != 1u){
-            reportError(errors, dsMethod->span, "'domain' stage in '[gpu_pipeline]' must accept an 'in' parameter matching the return class of 'patchconstantfunc'");
+            reportError(errors, dsMethod->span, "'domain' stage in '[gpu_pipeline]' must accept a 'const' parameter matching the return class of 'patchconstantfunc'");
             ok = false;
         }
         if(domainLocParam && domainLocParam->type && !dsMethod->tessDomain.empty()){
@@ -2860,7 +2849,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         }
         if(geomInCount != 1u || !geomInParam || !geomInParam->type){
             if(geomArrayValid){
-                reportError(errors, gsMethod->span, "'geometry' stage in '[gpu_pipeline]' requires one geometry input array parameter ('in Array<T, N>' with N in {1, 2, 3, 4, 6})");
+                reportError(errors, gsMethod->span, "'geometry' stage in '[gpu_pipeline]' requires one geometry input array parameter ('const Array<T, N>' with N in {1, 2, 3, 4, 6})");
                 ok = false;
             }
         }
@@ -2891,11 +2880,11 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
     if(fsMethod && activeOutputType){
         const TypeRef* fsInUnw = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
         const TypeRef* fsInEff = fsInUnw ? fsInUnw : (!fsMethod->params.empty() ? fsMethod->params[0].type : nullptr);
-        if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::In || !fsInEff
+        if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::Const || !fsInEff
             || !comparator.areEquivalent(activeOutputType, fsInEff))
         {
             MString msg(m_arena);
-            msg.append("'fragment' stage first parameter must match the 'in' output class from '").append(activeOutputStageName).push_back('\'');
+            msg.append("'fragment' stage first parameter must match the 'const' output class from '").append(activeOutputStageName).push_back('\'');
             reportError(errors, fsMethod->span, MStringView(msg.data(), msg.size()));
             ok = false;
         }
@@ -2962,7 +2951,7 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
         }
         if(meshVertDependent){
             if(fsMethod){
-                if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::In || !fsMethod->params[0].type
+                if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::Const || !fsMethod->params[0].type
                     || !TypeComparator(m_symbols).areEquivalent(meshVertType, fsMethod->params[0].type)){
                     reportError(errors, fsMethod->span, "'fragment' stage first parameter must match 'OutputVertices' vertex class of 'mesh'");
                     ok = false;
@@ -2978,7 +2967,7 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
                 if(fsMethod){
                     const TypeRef* fsInUnwrapped = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
                     const MStringView fsInBase = fsInUnwrapped ? m_symbols.resolveBaseTypeName(fsInUnwrapped->name) : MStringView{};
-                    if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::In || m_symbols.findClass(fsInBase) != meshVertCls){
+                    if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::Const || m_symbols.findClass(fsInBase) != meshVertCls){
                         reportError(errors, fsMethod->span, "'fragment' stage first parameter must match 'OutputVertices' vertex class of 'mesh'");
                         ok = false;
                     }
@@ -3093,7 +3082,7 @@ b8 TypeChecker::finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, 
             ok = false;
         }
         else{
-            reportError(errors, msMethod->span, "'mesh' stage in '[gpu_pipeline]' with 'amplification' must accept an 'in' payload parameter matching the payload type passed to 'DispatchMesh'");
+            reportError(errors, msMethod->span, "'mesh' stage in '[gpu_pipeline]' with 'amplification' must accept a 'const' payload parameter matching the payload type passed to 'DispatchMesh'");
             ok = false;
         }
     };
@@ -3283,7 +3272,7 @@ b8 TypeChecker::finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVecto
                 const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
                 if((stageName == "closesthit" || stageName == "anyhit")
                     && (baseName == "BuiltInTriangleIntersectionAttributes"
-                        || (pi == 1u && p.mode == ParamPassingMode::In && !BuiltinTypeSemantics::IsGpuHandleType(baseName) && m_symbols.findClass(baseName) != nullptr)))
+                        || (pi == 1u && p.mode == ParamPassingMode::Const && !BuiltinTypeSemantics::IsGpuHandleType(baseName) && m_symbols.findClass(baseName) != nullptr)))
                 {
                     recordAttrType(&eff);
                 }

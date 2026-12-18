@@ -39,79 +39,79 @@ extern class BoundingSphere{
 
 
 [cpp_name("::BoundingDoubleSphere::ContainedByValue")]
-extern ContainmentType BoundingDoubleSphereContainedByValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5, in VectorDouble a6);
+extern ContainmentType BoundingDoubleSphereContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6);
 
 [cpp_name("::BoundingDoubleSphere::ContainsPointValue")]
-extern ContainmentType BoundingDoubleSphereContainsPointValue(in VectorDouble a0, in VectorDouble a1);
+extern ContainmentType BoundingDoubleSphereContainsPointValue(const VectorDouble a0, const VectorDouble a1);
 
 [cpp_name("::BoundingDoubleSphere::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleSphereContainsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern ContainmentType BoundingDoubleSphereContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 [cpp_name("::BoundingDoubleSphere::CreateFromBoundingBox")]
-extern void BoundingDoubleSphereCreateFromBoundingBox(mut auto a0, in auto a1);
+extern void BoundingDoubleSphereCreateFromBoundingBox(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingDoubleSphere::CreateFromFrustum")]
-extern void BoundingDoubleSphereCreateFromFrustum(mut auto a0, in auto a1);
+extern void BoundingDoubleSphereCreateFromFrustum(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingDoubleSphere::CreateMerged")]
-extern void BoundingDoubleSphereCreateMerged(mut auto a0, in auto a1, in auto a2);
+extern void BoundingDoubleSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleSphereIntersectsPlaneValue(in VectorDouble a0, in VectorDouble a1);
+extern PlaneIntersectionType BoundingDoubleSphereIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleSphereIntersectsRayValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
+extern Expected<f64> BoundingDoubleSphereIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsTriangleValue")]
-extern b8 BoundingDoubleSphereIntersectsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern b8 BoundingDoubleSphereIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 [cpp_name("::BoundingDoubleSphere::MergeSphereValues")]
-extern VectorDouble BoundingDoubleSphereMergeSphereValues(in VectorDouble a0, in VectorDouble a1, mut auto a2, mut auto a3);
+extern VectorDouble BoundingDoubleSphereMergeSphereValues(const VectorDouble a0, const VectorDouble a1, mut auto a2, mut auto a3);
 
 [cpp_name("::BoundingDoubleSphere::SphereFromCenterExtentsValue")]
-extern VectorDouble BoundingDoubleSphereSphereFromCenterExtentsValue(in VectorDouble a0, in VectorDouble a1);
+extern VectorDouble BoundingDoubleSphereSphereFromCenterExtentsValue(const VectorDouble a0, const VectorDouble a1);
 
 [cpp_name("::BoundingDoubleSphere::TransformSphereValue")]
-extern VectorDouble BoundingDoubleSphereTransformSphereValue(in VectorDouble a0, in auto a1, in auto a2 = {}, in auto a3 = {});
+extern VectorDouble BoundingDoubleSphereTransformSphereValue(const VectorDouble a0, const auto a1, const auto a2 = {}, const auto a3 = {});
 
 [cpp_name("::BoundingSphere::ContainedByValue")]
-extern ContainmentType BoundingSphereContainedByValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5, in VectorSingle a6);
+extern ContainmentType BoundingSphereContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6);
 
 [cpp_name("::BoundingSphere::ContainsPointValue")]
-extern ContainmentType BoundingSphereContainsPointValue(in VectorSingle a0, in VectorSingle a1);
+extern ContainmentType BoundingSphereContainsPointValue(const VectorSingle a0, const VectorSingle a1);
 
 [cpp_name("::BoundingSphere::ContainsTriangleValue")]
-extern ContainmentType BoundingSphereContainsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern ContainmentType BoundingSphereContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
 [cpp_name("::BoundingSphere::CreateFromBoundingBox")]
-extern void BoundingSphereCreateFromBoundingBox(mut auto a0, in auto a1);
+extern void BoundingSphereCreateFromBoundingBox(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingSphere::CreateFromFrustum")]
-extern void BoundingSphereCreateFromFrustum(mut auto a0, in auto a1);
+extern void BoundingSphereCreateFromFrustum(mut auto a0, const auto a1);
 
 [cpp_name("::BoundingSphere::CreateFromPoints")]
-extern void BoundingSphereCreateFromPoints(mut auto a0, in isize a1, in auto a2, in isize a3);
+extern void BoundingSphereCreateFromPoints(mut auto a0, const isize a1, const auto a2, const isize a3);
 
 [cpp_name("::BoundingSphere::CreateMerged")]
-extern void BoundingSphereCreateMerged(mut auto a0, in auto a1, in auto a2);
+extern void BoundingSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
 
 [cpp_name("::BoundingSphere::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingSphereIntersectsPlaneValue(in VectorSingle a0, in VectorSingle a1);
+extern PlaneIntersectionType BoundingSphereIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1);
 
 [cpp_name("::BoundingSphere::IntersectsRayValue")]
-extern Expected<f32> BoundingSphereIntersectsRayValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
+extern Expected<f32> BoundingSphereIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
 
 [cpp_name("::BoundingSphere::IntersectsTriangleValue")]
-extern b8 BoundingSphereIntersectsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern b8 BoundingSphereIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
 [cpp_name("::BoundingSphere::MergeSphereValues")]
-extern VectorSingle BoundingSphereMergeSphereValues(in VectorSingle a0, in VectorSingle a1, mut auto a2, mut auto a3);
+extern VectorSingle BoundingSphereMergeSphereValues(const VectorSingle a0, const VectorSingle a1, mut auto a2, mut auto a3);
 
 [cpp_name("::BoundingSphere::SphereFromCenterExtentsValue")]
-extern VectorSingle BoundingSphereSphereFromCenterExtentsValue(in VectorSingle a0, in VectorSingle a1);
+extern VectorSingle BoundingSphereSphereFromCenterExtentsValue(const VectorSingle a0, const VectorSingle a1);
 
 [cpp_name("::BoundingSphere::TransformSphereValue")]
-extern VectorSingle BoundingSphereTransformSphereValue(in VectorSingle a0, in auto a1, in auto a2 = {}, in auto a3 = {});
+extern VectorSingle BoundingSphereTransformSphereValue(const VectorSingle a0, const auto a1, const auto a2 = {}, const auto a3 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -47,27 +47,27 @@ class SearchBehaviorFilteredView : IListDataSource{
         }
         return this.count;
     }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         if(index < this.count)
             return this.start + index + 1u;
         return 0u;
     }
-    public Expected<u64> indexOf(in u64 keyValue)const override{
+    public Expected<u64> indexOf(const u64 keyValue)const override{
         u64 index = 0u;
         if(keyValue <= this.start || keyValue - this.start > this.count)
             return MakeUnexpected(Failure());
         index = keyValue - this.start - 1u;
         return index;
     }
-    public Expected<u64> findEnabled(in u64 first, in b8 arg1)const override{
+    public Expected<u64> findEnabled(const u64 first, const b8 arg1)const override{
         u64 index = 0u;
         if(first >= this.count)
             return MakeUnexpected(Failure());
         index = first;
         return index;
     }
-    public StringView text(in u64 arg0)const override{ return "match"; }
-    public b8 enabled(in u64 index)const override{ return index < this.count; }
+    public StringView text(const u64 arg0)const override{ return "match"; }
+    public b8 enabled(const u64 index)const override{ return index < this.count; }
 }
 
 
@@ -106,28 +106,28 @@ class UiSearchComboBehaviorSource : ISearchableListDataSource{
     }
     public u64 revision()const override{ return this.revisionValue; }
     public u64 rowCount()const override{ return this.count; }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         if(index < this.count)
             return index + 1u;
         return 0u;
     }
-    public Expected<u64> indexOf(in u64 keyValue)const override{
+    public Expected<u64> indexOf(const u64 keyValue)const override{
         u64 index = 0u;
         if(keyValue == 0u || keyValue > this.count)
             return MakeUnexpected(Failure());
         index = keyValue - 1u;
         return index;
     }
-    public Expected<u64> findEnabled(in u64 start, in b8 arg1)const override{
+    public Expected<u64> findEnabled(const u64 start, const b8 arg1)const override{
         u64 index = 0u;
         if(start >= this.count)
             return MakeUnexpected(Failure());
         index = start;
         return index;
     }
-    public StringView text(in u64 arg0)const override{ return "full row"; }
-    public b8 enabled(in u64 index)const override{ return index < this.count; }
-    public b8 filter(in StringView query)override{
+    public StringView text(const u64 arg0)const override{ return "full row"; }
+    public b8 enabled(const u64 index)const override{ return index < this.count; }
+    public b8 filter(const StringView query)override{
         ++this.filterCalls;
         if(this.failFilter)
             return false;
@@ -162,7 +162,7 @@ class UiSearchComboBehaviorSource : ISearchableListDataSource{
         this.mutate();
         return true;
     }
-    public in IListDataSource filtered()const override{ return this.view; }
+    public const IListDataSource filtered()const override{ return this.view; }
     public StringView queryView()const{ return StringView(this.queryBytes); }
     public void mutate(){
         const UiSearchComboBehaviorMutation mutation = this.onFilter;
@@ -226,7 +226,7 @@ class SelectionProbe{
     public TestObserved<u64> m_calls;
 
     public SelectionProbe(mut EditModel query){ this.m_query = query; }
-    public void arm(in UiSearchSelectionMutation mutation){
+    public void arm(const UiSearchSelectionMutation mutation){
         this.m_mutation.value() = mutation;
         this.m_anchor = this.m_query.anchor();
         this.m_caret = this.m_query.caret();
@@ -246,26 +246,26 @@ class SelectionProbe{
 
 
 class SelectionView : IListDataSource{
-    public in IListDataSource m_source;
+    public const IListDataSource m_source;
     public SelectionProbe m_probe;
     public TestObserved<u64> m_textCalls;
 
-    public SelectionView(in borrow IListDataSource source, mut EditModel query){ this.m_source = source; this.m_probe = SelectionProbe(query); }
+    public SelectionView(const borrow IListDataSource source, mut EditModel query){ this.m_source = source; this.m_probe = SelectionProbe(query); }
     public u64 instanceGeneration()const override{ return this.m_source.instanceGeneration(); }
     public u64 revision()const override{ return this.m_source.revision(); }
     public u64 rowCount()const override{ return this.m_source.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_source.key(index); }
-    public Expected<u64> indexOf(in u64 key)const override{ return this.m_source.indexOf(key); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+    public u64 key(const u64 index)const override{ return this.m_source.key(index); }
+    public Expected<u64> indexOf(const u64 key)const override{ return this.m_source.indexOf(key); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
         return this.m_source.findEnabled(start, reverse);
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         ++this.m_textCalls.value();
         EXPECT_TRUE(this.m_probe.apply());
         return this.m_source.text(index);
     }
-    public b8 enabled(in u64 index)const override{ return this.m_source.enabled(index); }
-    public void arm(in UiSearchSelectionMutation mutation){ this.m_probe.arm(mutation); }
+    public b8 enabled(const u64 index)const override{ return this.m_source.enabled(index); }
+    public void arm(const UiSearchSelectionMutation mutation){ this.m_probe.arm(mutation); }
     public u64 mutationCalls()const{ return this.m_probe.calls(); }
     public u64 textCalls()const{ return this.m_textCalls.value(); }
 }
@@ -280,18 +280,18 @@ class SelectionSource : ISearchableListDataSource{
     public u64 instanceGeneration()const override{ return this.m_source.instanceGeneration(); }
     public u64 revision()const override{ return this.m_source.revision(); }
     public u64 rowCount()const override{ return this.m_source.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.m_source.key(index); }
-    public Expected<u64> indexOf(in u64 key)const override{ return this.m_source.indexOf(key); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+    public u64 key(const u64 index)const override{ return this.m_source.key(index); }
+    public Expected<u64> indexOf(const u64 key)const override{ return this.m_source.indexOf(key); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
         return this.m_source.findEnabled(start, reverse);
     }
-    public StringView text(in u64 index)const override{ return this.m_source.text(index); }
-    public b8 enabled(in u64 index)const override{ return this.m_source.enabled(index); }
-    public b8 filter(in StringView query)override{
+    public StringView text(const u64 index)const override{ return this.m_source.text(index); }
+    public b8 enabled(const u64 index)const override{ return this.m_source.enabled(index); }
+    public b8 filter(const StringView query)override{
         return this.m_probe.apply() && this.m_source.filter(query);
     }
-    public in IListDataSource filtered()const override{ return this.m_view; }
-    public void armFilter(in UiSearchSelectionMutation mutation){ this.m_probe.arm(mutation); }
+    public const IListDataSource filtered()const override{ return this.m_view; }
+    public void armFilter(const UiSearchSelectionMutation mutation){ this.m_probe.arm(mutation); }
     public u64 filterMutationCalls()const{ return this.m_probe.calls(); }
     public mut SelectionView view(){ return this.m_view; }
 }
@@ -307,21 +307,21 @@ class UiSearchSelectionEpochTests : SearchFixture{
     public u64 m_selectionGeneration = 0u;
 
     public UiSearchSelectionEpochTests(){ this.m_epochSource = SelectionSource(this.m_searchSource, this.m_search.query()); }
-    public b8 declareEpochSearch(in u64 generation){
+    public b8 declareEpochSearch(const u64 generation){
         return DeclareUiSearchSelectionEpoch(this, generation);
     }
 }
 
 
-b8 UiSearchComboReconcilePreview(mut SearchComboState state, in IListDataSource source){ return ReconcileListState(state.combo().listState(), source); }
-void UiSearchComboSelectPreview(mut SearchComboState state, in u64 key){ state.combo().listState().select(key); }
-b8 UiSearchComboScrollPreview(mut SearchComboState state, in f64 offset){ return state.combo().listState().scrollTo(offset); }
+b8 UiSearchComboReconcilePreview(mut SearchComboState state, const IListDataSource source){ return ReconcileListState(state.combo().listState(), source); }
+void UiSearchComboSelectPreview(mut SearchComboState state, const u64 key){ state.combo().listState().select(key); }
+b8 UiSearchComboScrollPreview(mut SearchComboState state, const f64 offset){ return state.combo().listState().scrollTo(offset); }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareUiSearchSelectionEpoch(mut UiSearchSelectionEpochTests self, in u64 generation){
+b8 DeclareUiSearchSelectionEpoch(mut UiSearchSelectionEpochTests self, const u64 generation){
     Rect bounds = Rect();
     bounds.x = 10.0f;
     bounds.y = 10.0f;
@@ -353,7 +353,7 @@ b8 AcceptUiSearchSelectionEpochInitial(mut UiSearchSelectionEpochTests self){
     return true;
 }
 
-void ExpectUiSearchSelectionEpochPreservedState(mut UiSearchSelectionEpochTests self, in b8 focusRetired){
+void ExpectUiSearchSelectionEpochPreservedState(mut UiSearchSelectionEpochTests self, const b8 focusRetired){
     EXPECT_EQ(self.m_search.query().text(), s_UiSearchComboSecondHalfQuery);
     EXPECT_EQ(self.m_search.query().anchor(), 1u);
     EXPECT_EQ(self.m_search.query().caret(), 4u);
@@ -376,7 +376,7 @@ void ExpectUiSearchSelectionEpochPreservedState(mut UiSearchSelectionEpochTests 
     ExpectUiRect(actualEditor, self.m_displayedEditor);
 }
 
-void VerifyUiSearchSelectionEpochFilterRejection(mut UiSearchSelectionEpochTests self, in UiSearchSelectionMutation mutation){
+void VerifyUiSearchSelectionEpochFilterRejection(mut UiSearchSelectionEpochTests self, const UiSearchSelectionMutation mutation){
     ASSERT_TRUE(AcceptUiSearchSelectionEpochInitial(self));
     const u64 loans = self.m_host.loans;
     const u64 rowCalls = self.m_epochSource.view().textCalls();
@@ -390,7 +390,7 @@ void VerifyUiSearchSelectionEpochFilterRejection(mut UiSearchSelectionEpochTests
     ExpectUiSearchSelectionEpochPreservedState(self, false);
 }
 
-void VerifyUiSearchSelectionEpochDeferredPaintRejection(mut UiSearchSelectionEpochTests self, in UiSearchSelectionMutation mutation){
+void VerifyUiSearchSelectionEpochDeferredPaintRejection(mut UiSearchSelectionEpochTests self, const UiSearchSelectionMutation mutation){
     ASSERT_TRUE(AcceptUiSearchSelectionEpochInitial(self));
     ASSERT_TRUE(self.declareEpochSearch(2u));
     const u64 rowCalls = self.m_epochSource.view().textCalls();

@@ -58,18 +58,18 @@ class TaskTimingFeedbackContext{
     }
     public Expected<GpuTimingSampleAttribution> allocateSampleAttribution(){ return this.timingRecorder.allocateSampleAttribution(); }
     public ArenaMemoryStats memoryStats()const{ return this.testArena.memoryStats(); }
-    public Optional<GpuTaskTimingAssignmentState> findAssignment(in GpuTaskTimingKey key)const{
-        const Optional<in GpuTaskTimingAssignmentState> found = BorrowSnapshotTimingAssignment(this.snapshot, GpuTaskTimingAssignmentKeyFromHistoryKey(key));
+    public Optional<GpuTaskTimingAssignmentState> findAssignment(const GpuTaskTimingKey key)const{
+        const Optional<const GpuTaskTimingAssignmentState> found = BorrowSnapshotTimingAssignment(this.snapshot, GpuTaskTimingAssignmentKeyFromHistoryKey(key));
         if(found.has_value()){
-            in GpuTaskTimingAssignmentState value = found.value();
+            const GpuTaskTimingAssignmentState value = found.value();
             return value;
         }
         return Optional<GpuTaskTimingAssignmentState>();
     }
-    public Optional<GpuTaskTimingHistory> findTiming(in GpuTaskTimingKey key, in GpuPhysicalQueueId queue)const{
-        const Optional<in GpuTaskTimingHistory> found = BorrowSnapshotTimingHistory(this.snapshot, key, queue);
+    public Optional<GpuTaskTimingHistory> findTiming(const GpuTaskTimingKey key, const GpuPhysicalQueueId queue)const{
+        const Optional<const GpuTaskTimingHistory> found = BorrowSnapshotTimingHistory(this.snapshot, key, queue);
         if(found.has_value()){
-            in GpuTaskTimingHistory value = found.value();
+            const GpuTaskTimingHistory value = found.value();
             return value;
         }
         return Optional<GpuTaskTimingHistory>();
@@ -86,11 +86,11 @@ class ShadowPacketPlan{
         this.graph = GpuTaskGraph(this.testArena);
         this.compiledGraph = GpuCompiledGraph(this.testArena);
     }
-    public b8 sharesPacket(in PreparedShadowVisibilityTasks candidate)const{
+    public b8 sharesPacket(const PreparedShadowVisibilityTasks candidate)const{
         const GpuCompiledGraphReadView plan(this.compiledGraph);
         return PreparedShadowVisibilityTasksSharePacket(plan, candidate);
     }
-    public b8 build(in b8 combinedUpsample, in b8 temporalMerge, in u32 splitStage, in b8 combinedWavelet, in b8 combinedTemporal, in b8 diagnostics){
+    public b8 build(const b8 combinedUpsample, const b8 temporalMerge, const u32 splitStage, const b8 combinedWavelet, const b8 combinedTemporal, const b8 diagnostics){
         const Array<Name, 8> identities(s_EcsCaseTestsShadowPacketOpaque,
             s_EcsCaseTestsShadowPacketOpaqueWavelet,
             s_EcsCaseTestsShadowPacketOpaqueUpsample,
@@ -159,7 +159,7 @@ class SurfelFieldRecord{
     public f32x3u position;
     public f32 radiance;
     public i32x3u cell;
-    public SurfelFieldRecord(in f32x3u position, in f32 radiance){
+    public SurfelFieldRecord(const f32x3u position, const f32 radiance){
         this.position = position;
         this.radiance = radiance;
         this.cell = NwbSurfelCellCoord(VectorSingle(position.x, position.y, position.z, 0.0f), s_ShaderSurfelCellSize);
@@ -170,9 +170,9 @@ class SurfelFieldRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RayTracingSceneContentStamp MakeRtSceneStamp(in u64 geometry, in u64 material, in b8 trusted){ return RayTracingSceneContentStamp(geometry, material, trusted); }
+RayTracingSceneContentStamp MakeRtSceneStamp(const u64 geometry, const u64 material, const b8 trusted){ return RayTracingSceneContentStamp(geometry, material, trusted); }
 
-f32 GatherBoundaryValue(in VectorSingle position, in b8 validateCell){
+f32 GatherBoundaryValue(const VectorSingle position, const b8 validateCell){
     const VectorSingle biasedPositionVec = position + VectorSingle(0.0f, 0.0f, 0.05f, 0.0f);
     const i32x3u baseCell = NwbSurfelCellCoord(biasedPositionVec, s_ShaderSurfelCellSize);
     const Array<SurfelFieldRecord, 2> records(SurfelFieldRecord(f32x3u(0.61f, 0.61f, 0.0f), 1.0f), SurfelFieldRecord(f32x3u(1.21f, 0.61f, 0.0f), 0.0f));
@@ -183,7 +183,7 @@ f32 GatherBoundaryValue(in VectorSingle position, in b8 validateCell){
     for(i32 x = -2; x <= 2; ++x){
         const i32x3u visitedCell(baseCell.x + x, baseCell.y + y, baseCell.z + z);
         const u32 visitedBucket = NwbSurfelHashCell(visitedCell, s_ShaderSurfelHashCellCount);
-        for(in SurfelFieldRecord record : records){
+        for(const SurfelFieldRecord record : records){
             if(NwbSurfelHashCell(record.cell, s_ShaderSurfelHashCellCount) != visitedBucket)
                 continue;
             if(validateCell && !NwbSurfelSameCell(record.cell, visitedCell))
@@ -209,10 +209,10 @@ void VerifyShadowMaterialContext_TypedByteCountPreservesAlignmentAndWrapping(){
 }
 
 void CaptureShadowMaterialContextBytes(
-    in ShadowMaterialContextPolicy policy,
-    in Span<NwbRtInstanceMaterial> materials,
-    in Span<NwbMeshInstanceData> instances,
-    in Span<u8> typed,
+    const ShadowMaterialContextPolicy policy,
+    const Span<NwbRtInstanceMaterial> materials,
+    const Span<NwbMeshInstanceData> instances,
+    const Span<u8> typed,
     mut Vector<u8> materialBytes,
     mut Vector<u8> instanceBytes,
     mut Vector<u8> typedBytes
@@ -221,13 +221,13 @@ void CaptureShadowMaterialContextBytes(
 }
 
 b8 ValidateShadowMaterialContextRetainState(
-    in ShadowMaterialContextPolicy policy,
-    in usize materialCount,
-    in usize instanceCount,
-    in usize typedCount,
-    in usize materialSize,
-    in usize instanceSize,
-    in usize typedSize
+    const ShadowMaterialContextPolicy policy,
+    const usize materialCount,
+    const usize instanceCount,
+    const usize typedCount,
+    const usize materialSize,
+    const usize instanceSize,
+    const usize typedSize
 ){
     return policy.validateRetainState(
         PreparedShadowMaterialContextRoute::Hardware,
@@ -304,7 +304,7 @@ void VerifyShadowQualitySettings_RejectsUnknownReceiverResolution(){
     invalidValues[1u] = 1u;
     invalidValues[2u] = 3u;
     invalidValues[3u] = 255u;
-    for(in u8 invalid : invalidValues){
+    for(const u8 invalid : invalidValues){
         settings.receiverResolution = cast<ShadowReceiverResolutionEnum>(invalid);
         EXPECT_FALSE(ValidateShadowQualitySettings(settings));
     }
@@ -344,7 +344,7 @@ void VerifyShadowQualitySettings_FailedSubmissionsRetainAcceptedFrontButCannotPu
 }
 
 
-void AssignRequiredShadowVisibilityStage(mut PreparedShadowVisibilityTasks tasks, in u32 stageIndex, in GpuTaskId taskId){
+void AssignRequiredShadowVisibilityStage(mut PreparedShadowVisibilityTasks tasks, const u32 stageIndex, const GpuTaskId taskId){
     switch(stageIndex){
     case 0u:
         tasks.terminal = taskId;
@@ -361,7 +361,7 @@ void AssignRequiredShadowVisibilityStage(mut PreparedShadowVisibilityTasks tasks
     }
 }
 
-GpuTaskId ReadRequiredShadowVisibilityStage(in PreparedShadowVisibilityTasks tasks, in u32 stageIndex){
+GpuTaskId ReadRequiredShadowVisibilityStage(const PreparedShadowVisibilityTasks tasks, const u32 stageIndex){
     switch(stageIndex){
     case 0u:
         return tasks.terminal;
@@ -378,7 +378,7 @@ void VerifyShadowVisibilityMergeValidator_MissingStagesAndForeignGraphIdentities
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 combined : flags){
+    for(const b8 combined : flags){
         ShadowPacketPlan fixture = ShadowPacketPlan();
         ShadowPacketPlan foreign = ShadowPacketPlan();
         ASSERT_TRUE(fixture.build(combined, true, u32.max, false, false, false));
@@ -401,7 +401,7 @@ void VerifyShadowVisibilityMergeValidator_EverySeparateSubmissionBoundaryRejects
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 combined : flags){
+    for(const b8 combined : flags){
         for(u32 splitStage = 1u; splitStage < 7u; ++splitStage){
             if(combined && splitStage == 2u)
                 continue;
@@ -418,7 +418,7 @@ void VerifyShadowVisibilityMergeValidator_TrailingDiagnosticsCannotExportScratch
     Array<b8, 2> flags = Array<b8, 2>();
     flags[0u] = false;
     flags[1u] = true;
-    for(in b8 combined : flags){
+    for(const b8 combined : flags){
         {
             ShadowPacketPlan fixture = ShadowPacketPlan();
             ASSERT_TRUE(fixture.build(combined, true, 7u, false, false, true));
@@ -585,7 +585,7 @@ void VerifySurfelGiQualitySettings_RejectsUnsupportedResolveScales(){
     factors[2u] = 3u;
     factors[3u] = 5u;
     factors[4u] = 255u;
-    for(in u32 factor : factors){
+    for(const u32 factor : factors){
         SurfelGiQualitySettings settings = SurfelGiQualitySettings();
         settings.resolveResolution = cast<SurfelGiResolveResolutionEnum>(factor);
         EXPECT_FALSE(ValidateSurfelGiQualitySettings(settings));
@@ -597,7 +597,7 @@ void VerifySurfelGiQualitySettings_EmptyAndLargestExtentsDoNotWrapTheReducedSize
     Array<u32, 2> factors = Array<u32, 2>();
     factors[0u] = 2u;
     factors[1u] = 4u;
-    for(in u32 factor : factors){
+    for(const u32 factor : factors){
         const SurfelGiResolveSize empty = MakeSurfelGiResolveSize(0u, 0u, factor);
         EXPECT_EQ(empty.width, 0u);
         EXPECT_EQ(empty.height, 0u);
@@ -664,14 +664,14 @@ void VerifySurfelSpawnPolicy_DifferentCellsSharingAHashBucketDoNotDeduplicate(){
 }
 
 
-GpuTaskTimingKey MakeTaskTimingKey(in Name task, in CommandQueueEnum queue){
+GpuTaskTimingKey MakeTaskTimingKey(const Name task, const CommandQueueEnum queue){
     GpuTaskTimingKey key = GpuTaskTimingKey();
     key.task = task;
     key.queue = queue;
     return key;
 }
 
-GpuTaskTimingKey MakeVariantTaskTimingKey(in Name task, in u32 variant, in u32 resolutionClass, in CommandQueueEnum queue){
+GpuTaskTimingKey MakeVariantTaskTimingKey(const Name task, const u32 variant, const u32 resolutionClass, const CommandQueueEnum queue){
     GpuTaskTimingKey key = GpuTaskTimingKey();
     key.task = task;
     key.variant = variant;

@@ -9,7 +9,7 @@
 
 
 class MaterialBinaryWriter{
-    private MaterialTypedLayoutBlockBinary packTypedLayoutBlock(in MaterialTypedLayoutBlock block)const{
+    private MaterialTypedLayoutBlockBinary packTypedLayoutBlock(const MaterialTypedLayoutBlock block)const{
         MaterialTypedLayoutBlockBinary blockBinary;
         blockBinary.blockNameHash = block.blockName.hash();
         blockBinary.blockClass = cast<u32>(block.blockClass);
@@ -19,7 +19,7 @@ class MaterialBinaryWriter{
         return blockBinary;
     }
 
-    private MaterialTypedLayoutFieldBinary packTypedLayoutField(in MaterialTypedLayoutField field)const{
+    private MaterialTypedLayoutFieldBinary packTypedLayoutField(const MaterialTypedLayoutField field)const{
         MaterialTypedLayoutFieldBinary fieldBinary;
         fieldBinary.fieldNameHash = field.fieldName.hash();
         fieldBinary.fieldType = cast<u32>(field.fieldType);
@@ -28,7 +28,7 @@ class MaterialBinaryWriter{
         return fieldBinary;
     }
 
-    private MaterialResourceReferenceBinary packResourceReference(in MaterialResourceReference resourceReference)const{
+    private MaterialResourceReferenceBinary packResourceReference(const MaterialResourceReference resourceReference)const{
         MaterialResourceReferenceBinary resourceReferenceBinary;
         resourceReferenceBinary.blockNameHash = resourceReference.blockName.hash();
         resourceReferenceBinary.fieldNameHash = resourceReference.fieldName.hash();
@@ -41,7 +41,7 @@ class MaterialBinaryWriter{
         return resourceReferenceBinary;
     }
 
-    private u32 packFlags(in b8 transparent, in b8 twoSided, in b8 refractive)const{
+    private u32 packFlags(const b8 transparent, const b8 twoSided, const b8 refractive)const{
         u32 materialFlags = 0u;
         if(transparent)
             materialFlags |= cast<u32>(MaterialFlag::Transparent);
@@ -53,14 +53,14 @@ class MaterialBinaryWriter{
     }
 
     private b8 appendHeaderAndTypedLayout(
-        in StringView shaderVariant,
-        in Name materialInterface,
-        in u64 typedLayoutHash,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Span<u8> typedBlockBytes,
-        in Span<MaterialResourceReference> resourceReferences,
-        in u32 stageShaderCount,
+        const StringView shaderVariant,
+        const Name materialInterface,
+        const u64 typedLayoutHash,
+        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
+        const Span<u8> typedBlockBytes,
+        const Span<MaterialResourceReference> resourceReferences,
+        const u32 stageShaderCount,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = size_of<u32>();
@@ -100,21 +100,21 @@ class MaterialBinaryWriter{
         AppendPOD(outBinary, typedLayoutHash);
         AppendPOD(outBinary, cast<u32>(typedLayoutBlocks.size()));
         AppendPOD(outBinary, cast<u32>(typedLayoutFields.size()));
-        for(in MaterialTypedLayoutBlock block : typedLayoutBlocks)
+        for(const MaterialTypedLayoutBlock block : typedLayoutBlocks)
             AppendPOD(outBinary, this.packTypedLayoutBlock(block));
-        for(in MaterialTypedLayoutField field : typedLayoutFields)
+        for(const MaterialTypedLayoutField field : typedLayoutFields)
             AppendPOD(outBinary, this.packTypedLayoutField(field));
         AppendPOD(outBinary, cast<u32>(typedBlockBytes.size()));
-        for(in u8 byteValue : typedBlockBytes)
+        for(const u8 byteValue : typedBlockBytes)
             outBinary.push_back(byteValue);
         AppendPOD(outBinary, cast<u32>(resourceReferences.size()));
-        for(in MaterialResourceReference resourceReference : resourceReferences)
+        for(const MaterialResourceReference resourceReference : resourceReferences)
             AppendPOD(outBinary, this.packResourceReference(resourceReference));
         AppendPOD(outBinary, stageShaderCount);
         return true;
     }
 
-    private void appendOptionalAvboitPixelShader(in AssetRef<PixelShader> shaderRef, mut Vector<u8> outBinary)const{
+    private void appendOptionalAvboitPixelShader(const AssetRef<PixelShader> shaderRef, mut Vector<u8> outBinary)const{
         if(shaderRef.valid()){
             AppendPOD(outBinary, 1u);
             AppendPOD(outBinary, shaderRef.name().hash());
@@ -124,14 +124,14 @@ class MaterialBinaryWriter{
     }
 
     private void appendFooter(
-        in b8 transparent,
-        in b8 twoSided,
-        in b8 refractive,
-        in u32 shadingModelId,
-        in u32 surfaceDispatchId,
-        in AssetRef<PixelShader> avboitAccumulatePixelShader,
-        in AssetRef<PixelShader> avboitOccupancyPixelShader,
-        in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
+        const b8 transparent,
+        const b8 twoSided,
+        const b8 refractive,
+        const u32 shadingModelId,
+        const u32 surfaceDispatchId,
+        const AssetRef<PixelShader> avboitAccumulatePixelShader,
+        const AssetRef<PixelShader> avboitOccupancyPixelShader,
+        const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
         AppendPOD(outBinary, this.packFlags(transparent, twoSided, refractive));
@@ -143,23 +143,23 @@ class MaterialBinaryWriter{
     }
 
     public b8 serialize<TStageShader>(
-        in StringView shaderVariant,
-        in Name materialInterface,
-        in u64 typedLayoutHash,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Span<u8> typedBlockBytes,
-        in Span<MaterialResourceReference> resourceReferences,
-        in Array<AssetRef<TStageShader>, s_MaterialShaderStageCount> stageShaders,
-        in u32 stageShaderCount,
-        in b8 transparent,
-        in b8 twoSided,
-        in b8 refractive,
-        in u32 shadingModelId,
-        in u32 surfaceDispatchId,
-        in AssetRef<PixelShader> avboitAccumulatePixelShader,
-        in AssetRef<PixelShader> avboitOccupancyPixelShader,
-        in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
+        const StringView shaderVariant,
+        const Name materialInterface,
+        const u64 typedLayoutHash,
+        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
+        const Span<u8> typedBlockBytes,
+        const Span<MaterialResourceReference> resourceReferences,
+        const Array<AssetRef<TStageShader>, s_MaterialShaderStageCount> stageShaders,
+        const u32 stageShaderCount,
+        const b8 transparent,
+        const b8 twoSided,
+        const b8 refractive,
+        const u32 shadingModelId,
+        const u32 surfaceDispatchId,
+        const AssetRef<PixelShader> avboitAccumulatePixelShader,
+        const AssetRef<PixelShader> avboitOccupancyPixelShader,
+        const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
         if(!this.appendHeaderAndTypedLayout(

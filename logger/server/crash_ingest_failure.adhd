@@ -7,13 +7,13 @@ class CrashIngestFailure{
     public Optional<ErrorCode> code;
 }
 
-CrashIngestFailure MakeCrashIngestFailure(in StringView detail){
+CrashIngestFailure MakeCrashIngestFailure(const StringView detail){
     CrashIngestFailure failure;
     failure.detail = detail;
     return failure;
 }
 
-CrashIngestFailure MakeCrashIngestCodeFailure(in StringView detail, in ErrorCode code){
+CrashIngestFailure MakeCrashIngestCodeFailure(const StringView detail, const ErrorCode code){
     CrashIngestFailure failure;
     failure.detail = detail;
     failure.code = Optional<ErrorCode>(code);

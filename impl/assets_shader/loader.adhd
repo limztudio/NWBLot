@@ -18,7 +18,7 @@ class ShaderLoadOptions{
         return this.requiredWaveSize == 0u && this.specializations.empty();
     }
 
-    public b8 addSpecialization(in ShaderSpecialization spec){
+    public b8 addSpecialization(const ShaderSpecialization spec){
         for(usize i = 0u; i < this.specializations.size(); ++i){
             if(this.specializations[i].constantID == spec.constantID){
                 this.specializations[i] = spec;
@@ -31,7 +31,7 @@ class ShaderLoadOptions{
         return true;
     }
 
-    public b8 setSpecializations(in Span<ShaderSpecialization> entries){
+    public b8 setSpecializations(const Span<ShaderSpecialization> entries){
         if(entries.size() > s_MaxShaderSpecializations)
             return false;
         for(usize i = 0u; i < entries.size(); ++i){
@@ -58,13 +58,13 @@ class ShaderLoadOptions{
 
 
 b8 Load<ShaderT : IShader, Resolver>(
-    in Name shaderName,
-    in StringView variantName,
-    in Name debugName,
-    in StringView owner,
-    in AssetManager assets,
-    in Optional<Name> archiveStage,
-    in ShaderLoadOptions loadOptions,
+    const Name shaderName,
+    const StringView variantName,
+    const Name debugName,
+    const StringView owner,
+    const AssetManager assets,
+    const Optional<Name> archiveStage,
+    const ShaderLoadOptions loadOptions,
     mut GraphicsRuntime graphics,
     mut Resolver resolve,
     mut ShaderHandle outShader
@@ -107,9 +107,9 @@ b8 Load<ShaderT : IShader, Resolver>(
     const Expected<UniquePtr<ShaderT>> loaded = LoadTypedAssetSync<ShaderT>(assets, path.value(), owner);
     if(!loaded.has_value())
         return false;
-    in ShaderT shader = loaded.value().deref();
+    const ShaderT shader = loaded.value().deref();
     const StringView entryPoint = shader.entryPoint();
-    in auto binary = shader.bytecode();
+    const auto binary = shader.bytecode();
     assert(!entryPoint.empty() && !binary.empty() && (binary.size() & s_SpvWordByteMask) == 0u);
     ShaderDesc descriptor;
     descriptor.setShaderType(mask);

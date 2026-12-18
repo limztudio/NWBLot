@@ -24,14 +24,14 @@ extern class DisplayConnection{
     mut X11Display display()const;
     i32 pending()const;
     i32 next(mut OsXEvent event);
-    b8 checkTyped(in i32 type, mut OsXEvent event);
+    b8 checkTyped(const i32 type, mut OsXEvent event);
     u64 atom(...)const;
     u64 rootWindow()const;
-    u64 createWindow(in u64 parent, in u32 width, in u32 height);
-    void destroyWindow(in u64 window);
+    u64 createWindow(const u64 parent, const u32 width, const u32 height);
+    void destroyWindow(const u64 window);
     void sync()const;
-    void setOwner(in u64 atom, in u64 window, in u64 time);
-    u64 owner(in u64 atom)const;
+    void setOwner(const u64 atom, const u64 window, const u64 time);
+    u64 owner(const u64 atom)const;
 };
 
 [cpp_name("::NWB::Core::X11Property")]
@@ -64,7 +64,7 @@ extern class ClipboardPipeReadFailure{
 
 [cpp_name("::NWB::Core::ClipboardPipeWriter")]
 extern class ClipboardPipeWriter{
-    b8 begin(in i32 fd, in StringView text);
+    b8 begin(const i32 fd, const StringView text);
     ClipboardStatus advance();
     b8 finished()const;
 };
@@ -80,29 +80,29 @@ extern class OsPollFd{
 extern class OsSignalMask;
 
 [cpp_name("::NWB::Tests::OsSdk::SelectionClearAtom")]
-extern u64 OsSelectionClearAtom(in OsXEvent event);
+extern u64 OsSelectionClearAtom(const OsXEvent event);
 [cpp_name("::NWB::Core::DispatchX11ClipboardEvent")]
-extern b8 DispatchOsX11ClipboardEvent(mut IClipboardService service, in OsXEvent event);
+extern b8 DispatchOsX11ClipboardEvent(mut IClipboardService service, const OsXEvent event);
 [cpp_name("::NWB::Core::CreateX11ClipboardService")]
 extern Expected<OsClipboardServiceOwner> OpenOsX11ClipboardService(mut HeapStorage storage, mut X11Display display);
 [cpp_name("::NWB::Core::ReadX11Property")]
-extern Expected<OsX11Property, OsX11PropertyFailure> ReadOsX11Property(mut X11Display display, in u64 window, in u64 property, in b8 remove, in usize byteLimit);
+extern Expected<OsX11Property, OsX11PropertyFailure> ReadOsX11Property(mut X11Display display, const u64 window, const u64 property, const b8 remove, const usize byteLimit);
 [cpp_name("::NWB::Core::OpenClipboardPipe")]
 extern Expected<OsPipe> OpenClipboardPipe();
 [cpp_name("::NWB::Core::CloseClipboardPipe")]
 extern void CloseClipboardPipe(mut i32 fd);
 [cpp_name("::NWB::Core::ReadClipboardPipe")]
-extern Expected<b8, ClipboardPipeReadFailure> ReadClipboardPipe(in i32 fd, mut ClipboardTextAccumulator text);
+extern Expected<b8, ClipboardPipeReadFailure> ReadClipboardPipe(const i32 fd, mut ClipboardTextAccumulator text);
 [cpp_name("::NWB::Tests::OsSdk::WriteFd")]
-extern isize WriteOsFd(in i32 fd, in StringView bytes);
+extern isize WriteOsFd(const i32 fd, const StringView bytes);
 [cpp_name("::NWB::Tests::OsSdk::PollFd")]
-extern i32 PollOsFd(mut OsPollFd descriptor, in i32 timeout);
+extern i32 PollOsFd(mut OsPollFd descriptor, const i32 timeout);
 [cpp_name("::NWB::Tests::OsSdk::CurrentSignalMask")]
 extern i32 CurrentOsSignalMask(mut OsSignalMask mask);
 [cpp_name("::NWB::Tests::OsSdk::SignalMember")]
-extern i32 OsSignalMember(in OsSignalMask mask, in i32 signal);
+extern i32 OsSignalMember(const OsSignalMask mask, const i32 signal);
 [cpp_name("::fcntl")]
-extern i32 OsFdFlags(in i32 fd, in i32 flag);
+extern i32 OsFdFlags(const i32 fd, const i32 flag);
 [cpp_name("F_GETFL")]
 extern const i32 s_OsGetFileFlags;
 [cpp_name("O_NONBLOCK")]

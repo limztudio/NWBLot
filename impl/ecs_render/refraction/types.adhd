@@ -101,7 +101,7 @@ class RefractionStatistics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CopyRefractionDiagnosticCounters(in Span<u32> completedCounters, mut RefractionStatistics latest){
+void CopyRefractionDiagnosticCounters(const Span<u32> completedCounters, mut RefractionStatistics latest){
     latest.hardwarePixels = completedCounters[s_ShaderRefractionCounterHardwarePixels / s_ShaderRefractionDiagnosticWordBytes];
     latest.entryQueries = completedCounters[s_ShaderRefractionCounterEntryQueries / s_ShaderRefractionDiagnosticWordBytes];
     latest.entryAssociationMisses = completedCounters[s_ShaderRefractionCounterEntryAssociationMisses / s_ShaderRefractionDiagnosticWordBytes];
@@ -134,13 +134,13 @@ void CopyRefractionDiagnosticCounters(in Span<u32> completedCounters, mut Refrac
 }
 
 RefractionStatistics MakeRefractionSnapshotMetadata(
-    in u32 frameIndex,
-    in u64 graphicsFrameIndex,
-    in u32 width,
-    in u32 height,
-    in b8 hardwareRequested,
-    in b8 usesHardwareTrace,
-    in b8 csg
+    const u32 frameIndex,
+    const u64 graphicsFrameIndex,
+    const u32 width,
+    const u32 height,
+    const b8 hardwareRequested,
+    const b8 usesHardwareTrace,
+    const b8 csg
 ){
     RefractionStatistics metadata;
     metadata.frameIndex = frameIndex;
@@ -153,7 +153,7 @@ RefractionStatistics MakeRefractionSnapshotMetadata(
     return metadata;
 }
 
-void LogCreatedRefractionResolvePipeline(in b8 hardware, in b8 dense){
+void LogCreatedRefractionResolvePipeline(const b8 hardware, const b8 dense){
     StringView traceLabel = "screen space";
     if(hardware)
         traceLabel = "hardware ray query";
@@ -168,7 +168,7 @@ void LogCreatedRefractionResolvePipeline(in b8 hardware, in b8 dense){
     );
 }
 
-void LogAcceptedRefractionResolveIfNeeded(in b8 usedHardware, mut b8 inOutLogged){
+void LogAcceptedRefractionResolveIfNeeded(const b8 usedHardware, mut b8 inOutLogged){
     if(inOutLogged)
         return;
     StringView routeLabel = "screen-space";

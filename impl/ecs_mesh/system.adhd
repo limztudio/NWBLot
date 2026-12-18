@@ -23,11 +23,11 @@ class MeshSystem : IRuntimeMeshRegistry{
         this.readAccess<SkinnedMeshBindingComponent>();
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         return Expected<void, CpuTaskAdmissionError>();
     }
 
-    public Expected<AssetRef<Mesh>> resolveMesh(in EntityID entity)const{
+    public Expected<AssetRef<Mesh>> resolveMesh(const EntityID entity)const{
         if(!this.m_world.hasComponent<MeshComponent>(entity))
             return MakeUnexpected(Failure());
 
@@ -38,7 +38,7 @@ class MeshSystem : IRuntimeMeshRegistry{
         return mesh.mesh;
     }
 
-    public Expected<RenderableMeshDesc, RenderableMeshResolution> resolveRenderableMeshStatus(in EntityID entity)const{
+    public Expected<RenderableMeshDesc, RenderableMeshResolution> resolveRenderableMeshStatus(const EntityID entity)const{
         RenderableMeshDesc mesh;
 
         for(usize i = 0u; i < this.m_runtimeMeshProviders.size(); ++i){
@@ -63,7 +63,7 @@ class MeshSystem : IRuntimeMeshRegistry{
         return mesh;
     }
 
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const{
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const{
         if(this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity))
             return true;
         for(usize i = 0u; i < this.m_runtimeMeshProviders.size(); ++i){

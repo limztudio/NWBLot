@@ -19,24 +19,24 @@ class FrameExecuteStateLifecycleSet : NoCopy{
     public FrameExecuteStateLifecycleSet(
         mut RendererFramePipeline renderer,
         mut DeferredFrameTargets targets,
-        in b8 usesLaggedHistory
+        const b8 usesLaggedHistory
     ){
         this.shadowPrepareStateLifecycle = ShadowPrepareStateLifecycleContext(renderer);
         this.shadowVisibilityStateLifecycle = ShadowVisibilityStateLifecycleContext(renderer, targets);
         this.surfelGiStateLifecycle = SurfelGiStateLifecycleContext(renderer);
         this.deferredLightingStateLifecycle = DeferredLightingStateLifecycleContext(renderer, targets);
-        in LightSpaceShadowSnapshot lightSpaceShadowResources = renderer.m_raytracingSystem.lightSpaceShadowSnapshotRef();
-        this.shadowVisibilityStateLifecycle.lightSpacePrepared = Optional<in b8>(renderer.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
+        const LightSpaceShadowSnapshot lightSpaceShadowResources = renderer.m_raytracingSystem.lightSpaceShadowSnapshotRef();
+        this.shadowVisibilityStateLifecycle.lightSpacePrepared = Optional<const b8>(renderer.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
         this.shadowVisibilityStateLifecycle.lightSpaceCaptureTicket = lightSpaceShadowResources.captureTicket;
         this.deferredLightingStateLifecycle.usesLaggedHistory = usesLaggedHistory;
         this.bindCallbacks(renderer);
     }
 
-    private void bindTaskLifecycle<ContextT>(in GpuTaskId taskId, mut ContextT lifecycle){
+    private void bindTaskLifecycle<ContextT>(const GpuTaskId taskId, mut ContextT lifecycle){
         this.acceptedCallbacks[this.acceptedCallbackCount++] = MakeGpuTaskAcceptedCallback(taskId, lifecycle);
     }
 
-    private void bindCallbacks(in RendererFramePipeline renderer){
+    private void bindCallbacks(const RendererFramePipeline renderer){
         this.bindTaskLifecycle(renderer.m_shadowPrepareGraph.m_deferredShadowPrepareTask, this.shadowPrepareStateLifecycle);
         this.bindTaskLifecycle(renderer.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, this.shadowVisibilityStateLifecycle);
         this.bindTaskLifecycle(renderer.m_surfelGiGraph.m_deferredSurfelGiTask, this.surfelGiStateLifecycle);

@@ -11,19 +11,19 @@
 
 
 class ListLayoutPreparer{
-    private in BuilderScopeFrame m_scope;
-    private in Context m_context;
+    private const BuilderScopeFrame m_scope;
+    private const Context m_context;
     private mut TextService m_text;
-    private in PaintBuilder m_paint;
+    private const PaintBuilder m_paint;
 
-    public ListLayoutPreparer(in BuilderScopeFrame scope, in Context context, in PaintBuilder paint, mut TextService text){
+    public ListLayoutPreparer(const BuilderScopeFrame scope, const Context context, const PaintBuilder paint, mut TextService text){
         this.m_scope = scope;
         this.m_context = context;
         this.m_text = text;
         this.m_paint = paint;
     }
 
-    private Expected<BuilderListRow> prepareListRow(in BuilderListFrame frame, in u64 index)const{
+    private Expected<BuilderListRow> prepareListRow(const BuilderListFrame frame, const u64 index)const{
         BuilderListRow row;
         if(!this.m_scope.listMatches(this.m_context, frame) || index >= frame.rowCount)
             return MakeUnexpected(Failure());
@@ -60,7 +60,7 @@ class ListLayoutPreparer{
         return row;
     }
 
-    public b8 ensureVariableRowOffsets(in BuilderListFrame frame, mut ListState state)const{
+    public b8 ensureVariableRowOffsets(const BuilderListFrame frame, mut ListState state)const{
         if(!frame.rowHeights.has_value()){
             if(!state.m_rowOffsets.empty())
                 state.m_rowOffsets.clear();
@@ -72,7 +72,7 @@ class ListLayoutPreparer{
         Vector<f64> offsets;
         offsets.resize(cast<usize>(frame.rowCount) + 1u, 0.0);
         f64 total = 0.0;
-        in IListRowHeightProvider heights = frame.rowHeights.value();
+        const IListRowHeightProvider heights = frame.rowHeights.value();
         for(u64 index = 0u; index < frame.rowCount; ++index){
             if(!this.m_scope.listMatches(this.m_context, frame) || state.m_inputGeneration != inputGeneration)
                 return false;
@@ -95,7 +95,7 @@ class ListLayoutPreparer{
         return true;
     }
 
-    public Expected<ListScrollPlacementResult> measureListPlacement(mut BuilderListFrame frame, in LayoutBox box, in Rect clip)const{
+    public Expected<ListScrollPlacementResult> measureListPlacement(mut BuilderListFrame frame, const LayoutBox box, const Rect clip)const{
         mut Vector<BuilderListRow> rows = frame.rows;
         mut ListState state = frame.state.value();
         ScrollState scroll;
@@ -227,7 +227,7 @@ class ListLayoutPreparer{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryResolveListCursorScrollSpan(in u64 cursorIndex, in f32 rowHeight, in Span<f64> rowOffsets, mut VectorDouble outSpan){
+b8 TryResolveListCursorScrollSpan(const u64 cursorIndex, const f32 rowHeight, const Span<f64> rowOffsets, mut VectorDouble outSpan){
     if(!rowOffsets.empty()){
         if(cursorIndex + 1u >= rowOffsets.size())
             return false;
@@ -248,7 +248,7 @@ b8 TryResolveListCursorScrollSpan(in u64 cursorIndex, in f32 rowHeight, in Span<
     return true;
 }
 
-usize ListRowInsertionIndex(in Vector<BuilderListRow> rows, in u64 index){
+usize ListRowInsertionIndex(const Vector<BuilderListRow> rows, const u64 index){
     usize begin = 0u;
     usize end = rows.size();
     while(begin < end){

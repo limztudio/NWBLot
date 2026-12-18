@@ -101,7 +101,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         EXPECT_TRUE(sleepSpecWorld.isBodyAwake(dynId));
         b8 sawActiveSpec = false;
         for(usize ci = 0u; ci < sleepSpecWorld.m_contacts.size(); ++ci){
-            in Contact c = sleepSpecWorld.m_contacts[ci];
+            const Contact c = sleepSpecWorld.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Touching)) != 0u)
                 continue;
             if(c.colorIndex != s_NullIndex)
@@ -113,7 +113,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
             StepPhysicsWorld(sleepSpecWorld, 1.0f / 60.0f, 2u);
         EXPECT_FALSE(sleepSpecWorld.isBodyAwake(dynId));
         for(usize ci = 0u; ci < sleepSpecWorld.m_contacts.size(); ++ci){
-            in Contact c = sleepSpecWorld.m_contacts[ci];
+            const Contact c = sleepSpecWorld.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
                 continue;
             if(c.edges[0u].bodyId == dynId.index || c.edges[1u].bodyId == dynId.index)
@@ -159,7 +159,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         EXPECT_TRUE(wakeWorld.isBodyAwake(sleepDynId));
         b8 linkedKinContact = false;
         for(usize ci = 0u; ci < wakeWorld.m_contacts.size(); ++ci){
-            in Contact c = wakeWorld.m_contacts[ci];
+            const Contact c = wakeWorld.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
                 continue;
             const b8 isKinPair =
@@ -228,8 +228,8 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
             VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)
         );
         EXPECT_TRUE(massHullWorld.setBodyMassData(massId, customMd));
-        in Body mb = massHullWorld.m_bodies[massId.index];
-        in BodySim msim = massHullWorld.m_solverSets[mb.setIndex].sims[mb.localIndex];
+        const Body mb = massHullWorld.m_bodies[massId.index];
+        const BodySim msim = massHullWorld.m_solverSets[mb.setIndex].sims[mb.localIndex];
         EXPECT_GT(msim.minExtent(), 0.0f);
         EXPECT_GT(msim.maxExtent(), 0.0f);
 
@@ -580,8 +580,8 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         ASSERT_FALSE(mw.isBodyAwake(bId));
         EXPECT_TRUE(mw.destroyShape(sId, true));
         EXPECT_TRUE(mw.isBodyAwake(bId));
-        in Body b = mw.m_bodies[bId.index];
-        in BodySim sim = mw.m_solverSets[b.setIndex].sims[b.localIndex];
+        const Body b = mw.m_bodies[bId.index];
+        const BodySim sim = mw.m_solverSets[b.setIndex].sims[b.localIndex];
         EXPECT_NEAR(sim.minExtent(), 0.0f, 1.0e-6f);
         EXPECT_NEAR(sim.maxExtent(), 0.0f, 1.0e-6f);
 

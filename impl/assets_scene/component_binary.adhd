@@ -127,8 +127,8 @@ class LightComponentPayloadBinary{
 class TransformComponentAsset : IComponent{
     public TransformComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<TransformComponent>() = this.component;
@@ -141,8 +141,8 @@ class TransformComponentAsset : IComponent{
 class CameraComponentAsset : IComponent{
     public CameraComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<CameraComponent>() = this.component;
@@ -155,8 +155,8 @@ class CameraComponentAsset : IComponent{
 class LightComponentAsset : IComponent{
     public LightComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<LightComponent>() = this.component;
@@ -167,8 +167,8 @@ class LightComponentAsset : IComponent{
 
 [asset("active_camera_component")]
 class ActiveCameraComponentAsset : IComponent{
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<ActiveCameraComponent>().camera = entity.id();
@@ -181,8 +181,8 @@ class ActiveCameraComponentAsset : IComponent{
 class LocalTransformComponentAsset : IComponent{
     public LocalTransformComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<LocalTransformComponent>() = this.component;
@@ -195,8 +195,8 @@ class LocalTransformComponentAsset : IComponent{
 class SceneParentComponentAsset : IComponent{
     public SceneParentComponent component;
 
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         mut SceneParentComponent dst = entity.addComponent<SceneParentComponent>();
@@ -211,7 +211,7 @@ class SceneParentComponentAsset : IComponent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ComponentHeaderBinary MakeComponentHeaderBinary(in NameHash componentTypeHash, in u64 payloadByteCount){
+ComponentHeaderBinary MakeComponentHeaderBinary(const NameHash componentTypeHash, const u64 payloadByteCount){
     ComponentHeaderBinary header;
     header.componentTypeHash = componentTypeHash;
     header.payloadByteCount = payloadByteCount;
@@ -219,9 +219,9 @@ ComponentHeaderBinary MakeComponentHeaderBinary(in NameHash componentTypeHash, i
 }
 
 TransformComponentPayloadBinary PackDecomposedTransformPayloadBinary(
-    in VectorSingle position,
-    in VectorSingle rotation,
-    in VectorSingle scale
+    const VectorSingle position,
+    const VectorSingle rotation,
+    const VectorSingle scale
 ){
     TransformComponentPayloadBinary binaryPayload;
     binaryPayload.position = f32x4(position, 0.0f);
@@ -230,7 +230,7 @@ TransformComponentPayloadBinary PackDecomposedTransformPayloadBinary(
     return binaryPayload;
 }
 
-ComponentT UnpackDecomposedTransformComponent<ComponentT>(in TransformComponentPayloadBinary binaryPayload){
+ComponentT UnpackDecomposedTransformComponent<ComponentT>(const TransformComponentPayloadBinary binaryPayload){
     ComponentT component = ComponentT();
     component.position = binaryPayload.position;
     component.rotation = binaryPayload.rotation;
@@ -238,7 +238,7 @@ ComponentT UnpackDecomposedTransformComponent<ComponentT>(in TransformComponentP
     return component;
 }
 
-TransformComponentPayloadBinary PackTransformComponentPayloadBinary(in TransformComponent component){
+TransformComponentPayloadBinary PackTransformComponentPayloadBinary(const TransformComponent component){
     return PackDecomposedTransformPayloadBinary(
         VectorSingle(component.position),
         VectorSingle(component.rotation),
@@ -246,11 +246,11 @@ TransformComponentPayloadBinary PackTransformComponentPayloadBinary(in Transform
     );
 }
 
-TransformComponent UnpackTransformComponentPayloadBinary(in TransformComponentPayloadBinary binaryPayload){
+TransformComponent UnpackTransformComponentPayloadBinary(const TransformComponentPayloadBinary binaryPayload){
     return UnpackDecomposedTransformComponent<TransformComponent>(binaryPayload);
 }
 
-TransformComponentPayloadBinary PackLocalTransformComponentPayloadBinary(in LocalTransformComponent component){
+TransformComponentPayloadBinary PackLocalTransformComponentPayloadBinary(const LocalTransformComponent component){
     return PackDecomposedTransformPayloadBinary(
         VectorSingle(component.position),
         VectorSingle(component.rotation),
@@ -258,11 +258,11 @@ TransformComponentPayloadBinary PackLocalTransformComponentPayloadBinary(in Loca
     );
 }
 
-LocalTransformComponent UnpackLocalTransformComponentPayloadBinary(in TransformComponentPayloadBinary binaryPayload){
+LocalTransformComponent UnpackLocalTransformComponentPayloadBinary(const TransformComponentPayloadBinary binaryPayload){
     return UnpackDecomposedTransformComponent<LocalTransformComponent>(binaryPayload);
 }
 
-SceneParentComponentPayloadBinary PackSceneParentComponentPayloadBinary(in SceneParentComponent component){
+SceneParentComponentPayloadBinary PackSceneParentComponentPayloadBinary(const SceneParentComponent component){
     SceneParentComponentPayloadBinary binaryPayload;
     binaryPayload.parentEntityNameHash = component.parentEntityName.hash();
     if(component.inheritScale)
@@ -275,7 +275,7 @@ SceneParentComponentPayloadBinary PackSceneParentComponentPayloadBinary(in Scene
     return binaryPayload;
 }
 
-Expected<SceneParentComponent> UnpackSceneParentComponentPayloadBinary(in SceneParentComponentPayloadBinary binaryPayload){
+Expected<SceneParentComponent> UnpackSceneParentComponentPayloadBinary(const SceneParentComponentPayloadBinary binaryPayload){
     if(binaryPayload.inheritScale > 1u || binaryPayload.reserved0 != 0u || binaryPayload.reserved1 != 0u || binaryPayload.reserved2 != 0u)
         return MakeUnexpected(Failure());
 
@@ -286,19 +286,19 @@ Expected<SceneParentComponent> UnpackSceneParentComponentPayloadBinary(in SceneP
     return component;
 }
 
-CameraComponentPayloadBinary PackCameraComponentPayloadBinary(in CameraComponent component){
+CameraComponentPayloadBinary PackCameraComponentPayloadBinary(const CameraComponent component){
     CameraComponentPayloadBinary binaryPayload;
     binaryPayload.projection = component.projection;
     return binaryPayload;
 }
 
-CameraComponent UnpackCameraComponentPayloadBinary(in CameraComponentPayloadBinary binaryPayload){
+CameraComponent UnpackCameraComponentPayloadBinary(const CameraComponentPayloadBinary binaryPayload){
     CameraComponent component;
     component.projection = binaryPayload.projection;
     return component;
 }
 
-LightComponentPayloadBinary PackLightComponentPayloadBinary(in LightComponent component){
+LightComponentPayloadBinary PackLightComponentPayloadBinary(const LightComponent component){
     LightComponentPayloadBinary binaryPayload;
     binaryPayload.colorIntensity = component.colorIntensity;
     binaryPayload.range = component.range;
@@ -320,7 +320,7 @@ LightComponentPayloadBinary PackLightComponentPayloadBinary(in LightComponent co
     return binaryPayload;
 }
 
-Expected<LightComponent> UnpackLightComponentPayloadBinary(in LightComponentPayloadBinary binaryPayload){
+Expected<LightComponent> UnpackLightComponentPayloadBinary(const LightComponentPayloadBinary binaryPayload){
     if(binaryPayload.enableCaustics > 1u || binaryPayload.reserved != 0u)
         return MakeUnexpected(Failure());
 

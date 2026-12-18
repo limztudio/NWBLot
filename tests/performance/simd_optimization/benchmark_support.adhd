@@ -12,7 +12,7 @@
 
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::ConsumeChecksum")]
-extern void ConsumeBenchmarkChecksum(in u64 value);
+extern void ConsumeBenchmarkChecksum(const u64 value);
 
 const b8 s_BenchmarkUsesSsePairs = s_HasSse2InstructionSet && !s_HasAvxInstructionSet;
 const usize s_DataCount = 64u;
@@ -23,16 +23,16 @@ const u64 s_InitialSeed = 0x8923409102431291ull;
 
 
 interface IDoubleBinaryEvaluator{
-    VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const;
+    VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const;
 }
 
 interface IAdditionalReductionCheck{
     b8 check(
-        in VectorDouble lhs,
-        in VectorDouble rhs,
-        in Observation expected,
-        in Observation actual,
-        in usize index,
+        const VectorDouble lhs,
+        const VectorDouble rhs,
+        const Observation expected,
+        const Observation actual,
+        const usize index,
         mut u32 failures
     )const;
 }
@@ -59,11 +59,11 @@ class Observation{
 
 class NoAdditionalReductionCheck : IAdditionalReductionCheck{
     public b8 check(
-        in VectorDouble lhs,
-        in VectorDouble rhs,
-        in Observation expected,
-        in Observation actual,
-        in usize index,
+        const VectorDouble lhs,
+        const VectorDouble rhs,
+        const Observation expected,
+        const Observation actual,
+        const usize index,
         mut u32 failures
     )const override{
         return true;
@@ -85,17 +85,17 @@ class MeasureOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void WriteBenchmarkStdout(in StringView text){ ConsoleWrite(text); }
+void WriteBenchmarkStdout(const StringView text){ ConsoleWrite(text); }
 
-void WriteBenchmarkStderr(in StringView text){ ConsoleWriteError(text); }
+void WriteBenchmarkStderr(const StringView text){ ConsoleWriteError(text); }
 
-u64 SimdGetDoubleLaneBits(in VectorDouble value, in usize lane){ return VectorDoubleGetIntByIndex(value, lane); }
+u64 SimdGetDoubleLaneBits(const VectorDouble value, const usize lane){ return VectorDoubleGetIntByIndex(value, lane); }
 
-u32 SimdGetSingleLaneBits(in VectorSingle value, in usize lane){ return VectorGetIntByIndex(value, lane); }
+u32 SimdGetSingleLaneBits(const VectorSingle value, const usize lane){ return VectorGetIntByIndex(value, lane); }
 
-f32 SimdGetSingleLane(in VectorSingle value, in usize lane){ return VectorGetByIndex(value, lane); }
+f32 SimdGetSingleLane(const VectorSingle value, const usize lane){ return VectorGetByIndex(value, lane); }
 
-i32 SimdRoundingModeByIndex(in usize index){
+i32 SimdRoundingModeByIndex(const usize index){
     const Array<i32, 4> modes(FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO);
     return modes[index];
 }
@@ -107,7 +107,7 @@ u64 NextSeed(mut u64 seed){
     return seed;
 }
 
-void InitializeDataset(in u64 initialSeed, mut Dataset dataset){
+void InitializeDataset(const u64 initialSeed, mut Dataset dataset){
     u64 seed = initialSeed;
     const VectorDouble step = VectorDouble(0x1p-10, 0x1p-10, 0x1p-10, 0x1p-10);
     const VectorDouble offset = VectorDouble(-4.0, -4.0, -4.0, -4.0);
@@ -126,7 +126,7 @@ void InitializeDataset(in u64 initialSeed, mut Dataset dataset){
     }
 }
 
-b8 EqualObservation(in Observation lhs, in Observation rhs){
+b8 EqualObservation(const Observation lhs, const Observation rhs){
     for(usize lane = 0u; lane < 4u; ++lane){
         if(lhs.bits[lane] != rhs.bits[lane])
             return false;
@@ -134,36 +134,36 @@ b8 EqualObservation(in Observation lhs, in Observation rhs){
     return lhs.flags == rhs.flags && lhs.error == rhs.error;
 }
 
-VectorDouble BaselineDot2(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble BaselineDot2(const VectorDouble lhs, const VectorDouble rhs){
     const VectorDouble mask = VectorDouble(u64x4(u64.max, u64.max, 0u, 0u));
     const VectorDouble product = VectorDoubleMultiply(VectorDoubleAndInt(lhs, mask), VectorDoubleAndInt(rhs, mask));
     return VectorDoubleAdd(VectorDoubleSplatX(product), VectorDoubleSplatY(product));
 }
 
-VectorDouble BaselineDot3(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble BaselineDot3(const VectorDouble lhs, const VectorDouble rhs){
     const VectorDouble mask = VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u));
     const VectorDouble product = VectorDoubleMultiply(VectorDoubleAndInt(lhs, mask), VectorDoubleAndInt(rhs, mask));
     const VectorDouble xy = VectorDoubleAdd(VectorDoubleSplatX(product), VectorDoubleSplatY(product));
     return VectorDoubleAdd(xy, VectorDoubleSplatZ(product));
 }
 
-VectorDouble BaselineDot4(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble BaselineDot4(const VectorDouble lhs, const VectorDouble rhs){
     const VectorDouble product = VectorDoubleMultiply(lhs, rhs);
     const VectorDouble xy = VectorDoubleAdd(VectorDoubleSplatX(product), VectorDoubleSplatY(product));
     const VectorDouble xyz = VectorDoubleAdd(xy, VectorDoubleSplatZ(product));
     return VectorDoubleAdd(xyz, VectorDoubleSplatW(product));
 }
 
-VectorDouble BaselineSum(in VectorDouble value){
+VectorDouble BaselineSum(const VectorDouble value){
     const VectorDouble xy = VectorDoubleAdd(VectorDoubleSplatX(value), VectorDoubleSplatY(value));
     const VectorDouble xyz = VectorDoubleAdd(xy, VectorDoubleSplatZ(value));
     return VectorDoubleAdd(xyz, VectorDoubleSplatW(value));
 }
 
 Expected<Observation> ObserveBinary<EvalT : IDoubleBinaryEvaluator>(
-    in EvalT evaluator,
-    in VectorDouble lhs,
-    in VectorDouble rhs
+    const EvalT evaluator,
+    const VectorDouble lhs,
+    const VectorDouble rhs
 ){
     Observation observation = Observation();
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
@@ -182,10 +182,10 @@ u32 VerifyReductionCases<
     CandidateT : IDoubleBinaryEvaluator,
     AdditionalT : IAdditionalReductionCheck
 >(
-    in StringView operation,
-    in BaselineT baseline,
-    in CandidateT candidate,
-    in AdditionalT additional,
+    const StringView operation,
+    const BaselineT baseline,
+    const CandidateT candidate,
+    const AdditionalT additional,
     mut u64 seed
 ){
     Array<u64, 14> exceptional;
@@ -242,7 +242,7 @@ u32 VerifyReductionCases<
     return failures;
 }
 
-VerificationSweep VerifyRoundingModes<VerifyT : IRoundingModeVerifier>(in VerifyT verifier){
+VerificationSweep VerifyRoundingModes<VerifyT : IRoundingModeVerifier>(const VerifyT verifier){
     VerificationSweep sweep = VerificationSweep();
     const Expected<FloatingPointEnvironment> environment = HoldFloatingPointExceptions();
     if(!environment.has_value()){
@@ -270,11 +270,11 @@ VerificationSweep VerifyRoundingModes<VerifyT : IRoundingModeVerifier>(in Verify
 }
 
 void MeasureWorkload<WorkloadT : IDoubleWorkloadRunner>(
-    in StringView operation,
-    in b8 candidate,
-    in b8 latency,
-    in usize operations,
-    in WorkloadT workload
+    const StringView operation,
+    const b8 candidate,
+    const b8 latency,
+    const usize operations,
+    const WorkloadT workload
 ){
     const Timer start = TimerNow();
     const VectorDouble result = workload.run();
@@ -305,12 +305,12 @@ void SelectVariant<
     CandidateWorkloadT : IDoubleWorkloadRunner,
     BaselineWorkloadT : IDoubleWorkloadRunner
 >(
-    in StringView operation,
-    in b8 candidate,
-    in b8 latency,
-    in usize operations,
-    in CandidateWorkloadT candidateWorkload,
-    in BaselineWorkloadT baselineWorkload
+    const StringView operation,
+    const b8 candidate,
+    const b8 latency,
+    const usize operations,
+    const CandidateWorkloadT candidateWorkload,
+    const BaselineWorkloadT baselineWorkload
 ){
     if(candidate)
         MeasureWorkload(operation, true, latency, operations, candidateWorkload);
@@ -319,11 +319,11 @@ void SelectVariant<
 }
 
 Expected<MeasureOptions> ParseMeasureOptions(
-    in StringView variantArg,
-    in StringView iterationsArg,
-    in StringView workloadArg,
-    in usize maximumIterations,
-    in b8 allowLatency
+    const StringView variantArg,
+    const StringView iterationsArg,
+    const StringView workloadArg,
+    const usize maximumIterations,
+    const b8 allowLatency
 ){
     const b8 candidate = variantArg == "candidate";
     if(!candidate && variantArg != "baseline")
@@ -343,7 +343,7 @@ Expected<MeasureOptions> ParseMeasureOptions(
     return options;
 }
 
-VectorDouble ThroughputWorkload<const usize Lanes, Reducer : IDoubleBinaryEvaluator>(in Dataset data, in usize dataCount, in usize iterations, in Reducer reduce){
+VectorDouble ThroughputWorkload<const usize Lanes, Reducer : IDoubleBinaryEvaluator>(const Dataset data, const usize dataCount, const usize iterations, const Reducer reduce){
     Array<f64x4, 8> accumulators;
     for(usize lane = 0u; lane < 8u; ++lane)
         accumulators[lane] = f64x4(0.125, 0.25, 0.5, 1.0);

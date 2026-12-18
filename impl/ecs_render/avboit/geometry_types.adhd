@@ -22,7 +22,7 @@ class AvboitGeometryPreparationInputs{
         this.phase = AvboitGeometryPhase::Occupancy;
     }
 
-    public AvboitGeometryPreparationInputs(in AvboitGeometryDrawSets drawItemSets, in AvboitGeometryPhase phase){
+    public AvboitGeometryPreparationInputs(const AvboitGeometryDrawSets drawItemSets, const AvboitGeometryPhase phase){
         this.drawItemSets = drawItemSets;
         this.phase = phase;
     }
@@ -66,11 +66,11 @@ class AvboitUploadedStreamState{
         this.csgWorkRegion = CsgFrameWorkRegion();
     }
 
-    public b8 matchesMaterial(in u64 streamToken)const{
+    public b8 matchesMaterial(const u64 streamToken)const{
         return this.materialStreamsUploaded && streamToken != 0u && this.materialStreamToken == streamToken;
     }
 
-    public b8 matchesCsg(in u64 streamToken, in u32 fbWidth, in u32 fbHeight, in CsgFrameGpuDataView csgFrameData)const{
+    public b8 matchesCsg(const u64 streamToken, const u32 fbWidth, const u32 fbHeight, const CsgFrameGpuDataView csgFrameData)const{
         return this.csgStreamsUploaded
             && this.matchesMaterial(streamToken)
             && this.csgFramebufferWidth == fbWidth
@@ -80,12 +80,12 @@ class AvboitUploadedStreamState{
             && EqualCsgFrameWorkRegion(this.csgWorkRegion, csgFrameData.workRegion);
     }
 
-    public void markMaterialUploaded(in u64 streamToken){
+    public void markMaterialUploaded(const u64 streamToken){
         this.materialStreamsUploaded = streamToken != 0u;
         this.materialStreamToken = streamToken;
     }
 
-    public void markCsgUploaded(in u32 fbWidth, in u32 fbHeight, in CsgFrameGpuDataView csgFrameData){
+    public void markCsgUploaded(const u32 fbWidth, const u32 fbHeight, const CsgFrameGpuDataView csgFrameData){
         this.csgFramebufferWidth = fbWidth;
         this.csgFramebufferHeight = fbHeight;
         this.csgReceiverCount = csgFrameData.receiverRanges.size();
@@ -111,9 +111,9 @@ class AvboitGeneratedGeometryReuse : NoCopy{
     private b8 m_captured = false;
 
     public void reset();
-    public b8 capture(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass);
-    public b8 matches(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass);
-    public b8 publishProducer(in GpuTaskId task);
+    public b8 capture(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot frameBindings, const NwbMeshViewBuffer view, const MaterialPipelinePass pass);
+    public b8 matches(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot frameBindings, const NwbMeshViewBuffer view, const MaterialPipelinePass pass);
+    public b8 publishProducer(const GpuTaskId task);
     public GpuTaskId producerTask()const{ return this.m_producer; }
 }
 
@@ -121,7 +121,7 @@ class AvboitGeneratedGeometryReuse : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EqualCsgFrameWorkRegion(in CsgFrameWorkRegion lhs, in CsgFrameWorkRegion rhs){
+b8 EqualCsgFrameWorkRegion(const CsgFrameWorkRegion lhs, const CsgFrameWorkRegion rhs){
     return lhs.minX == rhs.minX
         && lhs.minY == rhs.minY
         && lhs.maxX == rhs.maxX
@@ -129,7 +129,7 @@ b8 EqualCsgFrameWorkRegion(in CsgFrameWorkRegion lhs, in CsgFrameWorkRegion rhs)
         && lhs.fullFrame == rhs.fullFrame;
 }
 
-b8 CanPublishAvboitReusableGeometryProducer(in b8 captured, in b8 taskValid){
+b8 CanPublishAvboitReusableGeometryProducer(const b8 captured, const b8 taskValid){
     return captured && taskValid;
 }
 

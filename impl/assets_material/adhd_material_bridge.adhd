@@ -10,16 +10,16 @@
 
 [cpp_name("::NWB::Impl::ExtractAdhdMaterialInterface")]
 extern b8 ExtractAdhdMaterialInterface(
-    in Path sourcePath,
-    in Span<Path> includeDirectories,
+    const Path sourcePath,
+    const Span<Path> includeDirectories,
     mut AdhdExtractedMaterialInterface outInterface,
     mut String outErrorMessage
 );
 
 [cpp_name("::NWB::Impl::TryExtractAdhdMaterialInterfaceIfPresent")]
 extern b8 TryExtractAdhdMaterialInterfaceIfPresent(
-    in Path sourcePath,
-    in Span<Path> includeDirectories,
+    const Path sourcePath,
+    const Span<Path> includeDirectories,
     mut b8 outFoundInterface,
     mut AdhdExtractedMaterialInterface outInterface,
     mut String outErrorMessage

@@ -33,38 +33,38 @@ const f32 s_MortonAxisCellMax = 1023.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbLuminance(in VectorSingle color){
+f32 NwbLuminance(const VectorSingle color){
     return Dot(color.xyz, VectorSingle(s_LuminanceRec709Red, s_LuminanceRec709Green, s_LuminanceRec709Blue, 0.0f).xyz);
 }
 
-u32 NwbPackHalf2x16(in f32 x, in f32 y){
+u32 NwbPackHalf2x16(const f32 x, const f32 y){
     return (F32ToF16(x) & s_HalfBitsMask) | ((F32ToF16(y) & s_HalfBitsMask) << s_HalfBitCount);
 }
 
-VectorSingle NwbUnpackHalf2x16(in u32 value){
+VectorSingle NwbUnpackHalf2x16(const u32 value){
     return VectorSingle(F16ToF32(value & s_HalfBitsMask), F16ToF32((value >> s_HalfBitCount) & s_HalfBitsMask), 0.0f, 0.0f);
 }
 
-u32x2u NwbPackHalf4(in VectorSingle value){
+u32x2u NwbPackHalf4(const VectorSingle value){
     return u32x2u(
         NwbPackHalf2x16(value.x, value.y),
         NwbPackHalf2x16(value.z, value.w)
     );
 }
 
-VectorSingle NwbUnpackHalf4(in u32x2u packed){
+VectorSingle NwbUnpackHalf4(const u32x2u packed){
     const VectorSingle lo = NwbUnpackHalf2x16(packed.x);
     const VectorSingle hi = NwbUnpackHalf2x16(packed.y);
     return VectorSingle(lo.x, lo.y, hi.x, hi.y);
 }
 
-u32 NwbClz32(in u32 value){
+u32 NwbClz32(const u32 value){
     if(value == 0u)
         return s_ClzBitCount;
     return s_ClzHighestBit - FloorLog2(value);
 }
 
-u32 NwbExpandBits10(in u32 value){
+u32 NwbExpandBits10(const u32 value){
     u32 expanded = value;
     expanded = (expanded * 0x00010001u) & 0xFF0000FFu;
     expanded = (expanded * 0x00000101u) & 0x0F00F00Fu;
@@ -73,7 +73,7 @@ u32 NwbExpandBits10(in u32 value){
     return expanded;
 }
 
-u32 NwbMorton3D(in VectorSingle normalizedPosition){
+u32 NwbMorton3D(const VectorSingle normalizedPosition){
     const VectorSingle clamped = Clamp(VectorSingle(normalizedPosition.xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
     const VectorSingle scaled = Clamp(
         clamped * s_MortonAxisCellCount,
@@ -86,19 +86,19 @@ u32 NwbMorton3D(in VectorSingle normalizedPosition){
     return (x << 2u) | (y << 1u) | z;
 }
 
-b8 NwbFiniteFloat(in f32 value){
+b8 NwbFiniteFloat(const f32 value){
     return IsFinite(value);
 }
 
-b8 NwbFiniteFloat3(in VectorSingle value){
+b8 NwbFiniteFloat3(const VectorSingle value){
     return IsFinite(VectorSingle(value.xyz, 0.0f));
 }
 
-b8 NwbFiniteFloat4(in VectorSingle value){
+b8 NwbFiniteFloat4(const VectorSingle value){
     return IsFinite(value);
 }
 
-VectorSingle NwbSafeNormalizeMinLengthSquared(in VectorSingle value, in VectorSingle fallback, in f32 minLengthSquared){
+VectorSingle NwbSafeNormalizeMinLengthSquared(const VectorSingle value, const VectorSingle fallback, const f32 minLengthSquared){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     const f32 lengthSquared = Dot(v3.xyz, v3.xyz);
     const f32 threshold = Max(minLengthSquared, 0.0f);
@@ -107,25 +107,25 @@ VectorSingle NwbSafeNormalizeMinLengthSquared(in VectorSingle value, in VectorSi
     return v3 * Rsqrt(lengthSquared);
 }
 
-VectorSingle NwbSafeNormalize(in VectorSingle value, in VectorSingle fallback){
+VectorSingle NwbSafeNormalize(const VectorSingle value, const VectorSingle fallback){
     return NwbSafeNormalizeMinLengthSquared(value, fallback, s_SafeNormalizeMinLengthSquared);
 }
 
-VectorSingle NwbSafeFrameNormalize(in VectorSingle value, in VectorSingle fallback){
+VectorSingle NwbSafeFrameNormalize(const VectorSingle value, const VectorSingle fallback){
     return NwbSafeNormalizeMinLengthSquared(value, fallback, s_SafeFrameNormalizeMinLengthSquared);
 }
 
-VectorSingle NwbTransformPointRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle point){
+VectorSingle NwbTransformPointRows(const VectorSingle r0, const VectorSingle r1, const VectorSingle r2, const VectorSingle point){
     const VectorSingle pt = VectorSingle(point.xyz, 1.0f);
     return VectorSingle(Dot(r0, pt), Dot(r1, pt), Dot(r2, pt), 0.0f);
 }
 
-VectorSingle NwbTransformVectorRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle direction){
+VectorSingle NwbTransformVectorRows(const VectorSingle r0, const VectorSingle r1, const VectorSingle r2, const VectorSingle direction){
     const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
     return VectorSingle(Dot(r0.xyz, dir3.xyz), Dot(r1.xyz, dir3.xyz), Dot(r2.xyz, dir3.xyz), 0.0f);
 }
 
-VectorSingle NwbTransformNormalTransposeRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle normal){
+VectorSingle NwbTransformNormalTransposeRows(const VectorSingle r0, const VectorSingle r1, const VectorSingle r2, const VectorSingle normal){
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     return VectorSingle(
         Dot(VectorSingle(r0.x, r1.x, r2.x, 0.0f).xyz, n3.xyz),
@@ -145,13 +145,13 @@ class NwbRayTriangleHit{
 }
 
 NwbRayTriangleHit NwbRayTriangleMollerTrumbore(
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2
 ){
     NwbRayTriangleHit result;
 
@@ -187,29 +187,29 @@ NwbRayTriangleHit NwbRayTriangleMollerTrumbore(
     return result;
 }
 
-b8 NwbValidFrameDirection(in VectorSingle value){
+b8 NwbValidFrameDirection(const VectorSingle value){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     return NwbFiniteFloat3(v3) && Dot(v3.xyz, v3.xyz) > s_SafeFrameNormalizeMinLengthSquared;
 }
 
-VectorSingle NwbProjectOntoPlane(in VectorSingle value, in VectorSingle normal){
+VectorSingle NwbProjectOntoPlane(const VectorSingle value, const VectorSingle normal){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     return v3 - n3 * Dot(v3.xyz, n3.xyz);
 }
 
-VectorSingle NwbFrameFallbackTangent(in VectorSingle normal){
+VectorSingle NwbFrameFallbackTangent(const VectorSingle normal){
     VectorSingle axis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     if(Abs(normal.z) < s_FrameFallbackAxisZMax)
         axis = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     return NwbSafeFrameNormalize(Cross(axis.xyz, normal.xyz), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
 }
 
-VectorSingle NwbFrameOrthonormalTangent(in VectorSingle tangent, in VectorSingle normal){
+VectorSingle NwbFrameOrthonormalTangent(const VectorSingle tangent, const VectorSingle normal){
     return NwbSafeNormalize(NwbProjectOntoPlane(tangent, normal), NwbFrameFallbackTangent(normal));
 }
 
-f32 NwbTangentHandedness(in f32 handedness, in f32 fallbackHandedness){
+f32 NwbTangentHandedness(const f32 handedness, const f32 fallbackHandedness){
     if(Abs(handedness) > s_TangentHandednessEpsilon){
         if(handedness < 0.0f)
             return -1.0f;
@@ -220,7 +220,7 @@ f32 NwbTangentHandedness(in f32 handedness, in f32 fallbackHandedness){
     return 1.0f;
 }
 
-VectorSingle NwbResolveFrameTangent(in VectorSingle normal, in VectorSingle tangent, in VectorSingle fallbackTangent){
+VectorSingle NwbResolveFrameTangent(const VectorSingle normal, const VectorSingle tangent, const VectorSingle fallbackTangent){
     const VectorSingle safeFallbackTangent = NwbFrameFallbackTangent(normal);
 
     VectorSingle projectedTangent = safeFallbackTangent;
@@ -238,14 +238,14 @@ VectorSingle NwbResolveFrameTangent(in VectorSingle normal, in VectorSingle tang
     return NwbSafeFrameNormalize(projectedTangent, safeFallbackTangent);
 }
 
-void NwbOrthonormalizeFrame(mut VectorSingle normal, mut VectorSingle tangent, in VectorSingle fallbackNormal, in VectorSingle fallbackTangent){
+void NwbOrthonormalizeFrame(mut VectorSingle normal, mut VectorSingle tangent, const VectorSingle fallbackNormal, const VectorSingle fallbackTangent){
     normal = NwbSafeFrameNormalize(normal, NwbSafeFrameNormalize(fallbackNormal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)));
     const VectorSingle orthoTangent = NwbResolveFrameTangent(normal, tangent, fallbackTangent);
     const f32 handedness = NwbTangentHandedness(tangent.w, fallbackTangent.w);
     tangent = VectorSingle(orthoTangent.xyz, handedness);
 }
 
-VectorSingle NwbOctFoldNegativeZ(in VectorSingle axis){
+VectorSingle NwbOctFoldNegativeZ(const VectorSingle axis){
     const VectorSingle zero(0.0f);
     const VectorSingle one(1.0f);
     const VectorSingle absYx = Abs(VectorSingle(axis.y, axis.x, 0.0f, 0.0f));
@@ -255,13 +255,13 @@ VectorSingle NwbOctFoldNegativeZ(in VectorSingle axis){
     return VectorSingle(xy.x, xy.y, axis.z, 0.0f);
 }
 
-VectorSingle NwbOctEncodeNormal(in VectorSingle normal){
+VectorSingle NwbOctEncodeNormal(const VectorSingle normal){
     const f32 normL1 = Dot(Abs(VectorSingle(normal.xyz, 0.0f)).xyz, VectorSingle(1.0f).xyz);
     const VectorSingle folded = NwbOctFoldNegativeZ(normal / VectorSingle(normL1));
     return VectorSingle(folded.x, folded.y, 0.0f, 0.0f);
 }
 
-VectorSingle NwbOctDecodeNormal(in VectorSingle encoded){
+VectorSingle NwbOctDecodeNormal(const VectorSingle encoded){
     const VectorSingle zero(0.0f);
     const VectorSingle xy(encoded.x, encoded.y, 0.0f, 0.0f);
     const VectorSingle absXY = Abs(xy);
@@ -271,7 +271,7 @@ VectorSingle NwbOctDecodeNormal(in VectorSingle encoded){
     return Normalize(VectorSingle(unfolded.x, unfolded.y, nz, 0.0f).xyz);
 }
 
-VectorSingle NwbQuaternionMultiply(in VectorSingle lhs, in VectorSingle rhs){
+VectorSingle NwbQuaternionMultiply(const VectorSingle lhs, const VectorSingle rhs){
     const VectorSingle lhsW(lhs.w);
     const VectorSingle lhsX(lhs.x);
     const VectorSingle lhsY(lhs.y);
@@ -285,14 +285,14 @@ VectorSingle NwbQuaternionMultiply(in VectorSingle lhs, in VectorSingle rhs){
         + lhsZ * rhsYxwz * VectorSingle(-1.0f, 1.0f, 1.0f, -1.0f);
 }
 
-VectorSingle NwbRotateVectorByQuaternion(in VectorSingle value, in VectorSingle rotation){
+VectorSingle NwbRotateVectorByQuaternion(const VectorSingle value, const VectorSingle rotation){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     const VectorSingle r3 = VectorSingle(rotation.xyz, 0.0f);
     const VectorSingle twiceCross = 2.0f * Cross(r3.xyz, v3.xyz);
     return VectorSingle((v3 + rotation.w * twiceCross + Cross(r3.xyz, twiceCross)).xyz, 0.0f);
 }
 
-b8 NwbNormalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual, in f32 minLengthSquared){
+b8 NwbNormalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual, const f32 minLengthSquared){
     const f32 lengthSquared = Dot(real, real);
     if(!IsFinite(lengthSquared) || lengthSquared <= minLengthSquared)
         return false;
@@ -304,14 +304,14 @@ b8 NwbNormalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual, in f
     return IsFinite(real) && IsFinite(dual);
 }
 
-VectorSingle NwbTransformDualQuaternionPosition(in VectorSingle real, in VectorSingle dual, in VectorSingle position){
+VectorSingle NwbTransformDualQuaternionPosition(const VectorSingle real, const VectorSingle dual, const VectorSingle position){
     const VectorSingle rotatedPosition = NwbRotateVectorByQuaternion(position, real);
     const VectorSingle conjReal = VectorSingle(-real.x, -real.y, -real.z, real.w);
     const VectorSingle translation = 2.0f * NwbQuaternionMultiply(dual, conjReal);
     return VectorSingle((rotatedPosition + translation).xyz, 0.0f);
 }
 
-u32 NwbHashU32(in u32 value){
+u32 NwbHashU32(const u32 value){
     u32 x = value;
     x ^= x >> 16u;
     x *= 0x7feb352du;
@@ -332,7 +332,7 @@ class NwbWoopRay{
     public b8 valid = false;
 }
 
-NwbWoopRay NwbMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
+NwbWoopRay NwbMakeWoopRay(const VectorSingle origin, const VectorSingle direction){
     NwbWoopRay woop;
     woop.origin = origin.xyz;
     woop.valid = IsFinite(VectorSingle(origin.xyz, 0.0f))
@@ -383,40 +383,40 @@ NwbWoopRay NwbMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
     return woop;
 }
 
-VectorSingle NwbGBufferDecodeNormal(in VectorSingle packed, in VectorSingle fallback){
+VectorSingle NwbGBufferDecodeNormal(const VectorSingle packed, const VectorSingle fallback){
     const VectorSingle decoded = VectorSingle(packed.xyz, 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     return NwbSafeNormalize(decoded, fallback);
 }
 
-VectorSingle NwbGBufferDecodeNormal(in VectorSingle packed){
+VectorSingle NwbGBufferDecodeNormal(const VectorSingle packed){
     return NwbGBufferDecodeNormal(packed, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
-VectorSingle NwbNdcToUv(in VectorSingle ndc){
+VectorSingle NwbNdcToUv(const VectorSingle ndc){
     return VectorSingle(ndc.x, ndc.y, 0.0f, 0.0f) * VectorSingle(0.5f, -0.5f, 0.0f, 0.0f) + VectorSingle(0.5f, 0.5f, 0.0f, 0.0f);
 }
 
-VectorSingle NwbUvToNdc(in VectorSingle uv){
+VectorSingle NwbUvToNdc(const VectorSingle uv){
     return VectorSingle(uv.x, uv.y, 0.0f, 0.0f) * VectorSingle(2.0f, -2.0f, 0.0f, 0.0f) + VectorSingle(-1.0f, 1.0f, 0.0f, 0.0f);
 }
 
-f16 NwbSchlickFresnelWeight(in f16 cosine){
+f16 NwbSchlickFresnelWeight(const f16 cosine){
     const f16 complement = 1.0h - Saturate(cosine);
     const f16 square = complement * complement;
     return square * square * complement;
 }
 
-f16 NwbDielectricR0(in f16 ior){
+f16 NwbDielectricR0(const f16 ior){
     const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
     return ratio * ratio;
 }
 
-f16 NwbDielectricFresnelTransmissionFromR0(in f16 r0, in f16 cosine){
+f16 NwbDielectricFresnelTransmissionFromR0(const f16 r0, const f16 cosine){
     const f16 reflectance = r0 + (1.0h - r0) * NwbSchlickFresnelWeight(cosine);
     return 1.0h - reflectance;
 }
 
-f16 NwbDielectricFresnelTransmission(in f16 ior, in f16 cosine){
+f16 NwbDielectricFresnelTransmission(const f16 ior, const f16 cosine){
     if(ior == 1.0h)
         return 1.0h;
     return NwbDielectricFresnelTransmissionFromR0(NwbDielectricR0(ior), cosine);

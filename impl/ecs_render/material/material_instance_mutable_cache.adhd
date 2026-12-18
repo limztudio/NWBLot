@@ -19,12 +19,12 @@ class MaterialInstanceMutableCache : NoCopy{
         return MaterialInstanceMutableCacheEntry();
     }
 
-    private b8 matches(in MaterialInstanceMutableCacheEntry entry, in MaterialSurfaceInfo surface, in MaterialInstanceComponent instance)const{
+    private b8 matches(const MaterialInstanceMutableCacheEntry entry, const MaterialSurfaceInfo surface, const MaterialInstanceComponent instance)const{
         return MaterialInstanceMutableCacheEntryMatches(entry.materialName, entry.materialInterface, entry.typedLayoutHash, entry.revision,
             surface.materialName, surface.materialInterface, surface.typedLayoutHash, instance);
     }
 
-    public Expected<Span<u8>> prepare(mut World world, in EntityID entity, in MaterialSurfaceInfo surface, in Optional<in MaterialInstanceComponent> instance){
+    public Expected<Span<u8>> prepare(mut World world, const EntityID entity, const MaterialSurfaceInfo surface, const Optional<const MaterialInstanceComponent> instance){
         this.prune(world);
         if(!instance.has_value() || !instance.value().hasMutableOverrides())
             return Span<u8>(surface.mutableDefaultTypedBytes);
@@ -47,7 +47,7 @@ class MaterialInstanceMutableCache : NoCopy{
         return Span<u8>(entry.mutableTypedBytes);
     }
 
-    public Expected<Span<u8>> find(in EntityID entity, in MaterialSurfaceInfo surface, in Optional<in MaterialInstanceComponent> instance)const{
+    public Expected<Span<u8>> find(const EntityID entity, const MaterialSurfaceInfo surface, const Optional<const MaterialInstanceComponent> instance)const{
         if(!instance.has_value() || !instance.value().hasMutableOverrides())
             return Span<u8>(surface.mutableDefaultTypedBytes);
         const auto found = this.m_entries.find(entity);
@@ -66,12 +66,12 @@ class MaterialInstanceMutableCache : NoCopy{
             return;
 
         this.m_deadEntities.clear();
-        for(in auto entry : this.m_entries){
+        for(const auto entry : this.m_entries){
             const EntityID entity = entry.first;
             if(!world.hasComponent<MaterialInstanceComponent>(entity))
                 this.m_deadEntities.push_back(entity);
         }
-        for(in EntityID dead : this.m_deadEntities)
+        for(const EntityID dead : this.m_deadEntities)
             this.m_entries.erase(dead);
     }
 

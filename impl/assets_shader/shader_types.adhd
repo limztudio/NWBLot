@@ -31,7 +31,7 @@ static_assert(s_ShaderAssetTypes.size() == cast<usize>(ShaderType::kCount), "Sha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name AssetTypeNameFromShaderType(in ShaderType stage){
+Name AssetTypeNameFromShaderType(const ShaderType stage){
     const usize index = cast<usize>(stage);
     if(index >= s_ShaderAssetTypes.size())
         return s_NameNone;

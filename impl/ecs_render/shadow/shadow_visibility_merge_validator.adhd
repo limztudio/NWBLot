@@ -10,24 +10,24 @@
 
 
 class ShadowVisibilityMergeValidator : NoCopy{
-    private in RendererFramePipeline m_pipeline;
+    private const RendererFramePipeline m_pipeline;
 
-    public ShadowVisibilityMergeValidator(in RendererFramePipeline pipeline){
+    public ShadowVisibilityMergeValidator(const RendererFramePipeline pipeline){
         this.m_pipeline = pipeline;
     }
 
-    public void validate(in GpuCompiledGraphReadView compiledPlan, mut ShadowVisibilityMergeValidationResult outResult)const;
+    public void validate(const GpuCompiledGraphReadView compiledPlan, mut ShadowVisibilityMergeValidationResult outResult)const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasEmptyPreparedShadowVisibilityRoute(in PreparedShadowVisibilityTasks tasks){
+b8 HasEmptyPreparedShadowVisibilityRoute(const PreparedShadowVisibilityTasks tasks){
     return !tasks.combinedUpsample && !tasks.combinedWavelet && !tasks.combinedTemporal && !tasks.diagnostics.valid();
 }
 
-b8 ValidatePreparedShadowVisibilityTaskShape(in PreparedShadowVisibilityTasks tasks){
+b8 ValidatePreparedShadowVisibilityTaskShape(const PreparedShadowVisibilityTasks tasks){
     if(tasks.combinedTemporal && (!tasks.combinedWavelet || tasks.opaqueFirstWavelet.valid()))
         return false;
     if(tasks.combinedWavelet && (!tasks.combinedUpsample || !tasks.transparentTemporalMerge.valid()))
@@ -46,7 +46,7 @@ b8 ValidatePreparedShadowVisibilityTaskShape(in PreparedShadowVisibilityTasks ta
     return true;
 }
 
-b8 PreparedShadowVisibilityTasksSharePacket(in GpuCompiledGraphReadView compiledPlan, in PreparedShadowVisibilityTasks tasks){
+b8 PreparedShadowVisibilityTasksSharePacket(const GpuCompiledGraphReadView compiledPlan, const PreparedShadowVisibilityTasks tasks){
     if(!tasks.opaque.valid()){
         if(tasks.combinedTemporal && (!tasks.combinedWavelet || tasks.opaqueFirstWavelet.valid()))
             return false;

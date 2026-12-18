@@ -49,10 +49,10 @@ type GpuRenderTransformExportComponentCodec = TypedComponentAssetCodec<GpuRender
 
 
 b8 ParsePhysicsEntityNameListValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView key,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView key,
     mut Vector<Name> outNames
 ){
     if(!fieldVal.isList()){
@@ -80,12 +80,12 @@ b8 ParsePhysicsEntityNameListValue(
     return true;
 }
 
-b8 ParsePhysicsAabbMap(in Path file, in MetascriptValue mapVal, in StringView prefix, in StringView field, mut Aabb3D outBounds){
+b8 ParsePhysicsAabbMap(const Path file, const MetascriptValue mapVal, const StringView prefix, const StringView field, mut Aabb3D outBounds){
     if(!mapVal.isMap()){
         error("{} '{}': field '{}' must be a map", prefix, PathToString(file), field);
         return false;
     }
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outBounds](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outBounds](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "lower"){
             VectorSingle v(0.0f);
             if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
@@ -106,10 +106,10 @@ b8 ParsePhysicsAabbMap(in Path file, in MetascriptValue mapVal, in StringView pr
 }
 
 b8 ReadPhysicsFloat4ArrayValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView key,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView key,
     mut Vector<f32x4> outValues
 ){
     if(!fieldVal.isList()){
@@ -132,14 +132,14 @@ b8 ReadPhysicsFloat4ArrayValue(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<CharacterControllerComponentCookEntry> ParseCharacterControllerComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<CharacterControllerComponentCookEntry> ParseCharacterControllerComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     CharacterControllerComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_CharacterControllerComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_CharacterControllerComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[in file, mut entry](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
             mut CharacterControllerDef d = entry.component.def;
             if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_CharacterControllerComponentDiagnosticPrefix, key, entry.component.collisionLayer);
             if(key == "custom_hull_asset") return ReadPhysicsAssetRefValue<ConvexHullAsset>(file, fieldVal, s_CharacterControllerComponentDiagnosticPrefix, key, entry.component.customHullAsset);
@@ -219,20 +219,20 @@ Expected<CharacterControllerComponentCookEntry> ParseCharacterControllerComponen
     return entry;
 }
 
-Expected<VehicleComponentCookEntry> ParseVehicleComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<VehicleComponentCookEntry> ParseVehicleComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     VehicleComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_VehicleComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_VehicleComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        in auto fileRef = file;
+        const borrow auto fileRef = file;
         VehicleAssetData rigData;
         const b8 ok = ParseRigVehicleDataFromMapWithExtra(
             file,
             value,
             s_VehicleComponentDiagnosticPrefix,
-            lambda[in fileRef, mut entry](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            lambda[const fileRef, mut entry](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
                 outHandled = true;
                 if(key == "collision_layer") return ReadPhysicsNameValue(fileRef, fieldVal, s_VehicleComponentDiagnosticPrefix, key, entry.component.collisionLayer);
                 if(key == "enabled") return ReadPhysicsBoolValue(fileRef, fieldVal, s_VehicleComponentDiagnosticPrefix, key, entry.component.enabled);
@@ -263,20 +263,20 @@ Expected<VehicleComponentCookEntry> ParseVehicleComponentCookMetadata(in Name vi
     return entry;
 }
 
-Expected<RagdollComponentCookEntry> ParseRagdollComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<RagdollComponentCookEntry> ParseRagdollComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     RagdollComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_RagdollComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_RagdollComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        in auto fileRef = file;
+        const borrow auto fileRef = file;
         RagdollAssetData rigData;
         const b8 ok = ParseRigRagdollDataFromMapWithExtra(
             file,
             value,
             s_RagdollComponentDiagnosticPrefix,
-            lambda[in fileRef, mut entry](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            lambda[const fileRef, mut entry](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
                 outHandled = true;
                 if(key == "collision_layer") return ReadPhysicsNameValue(fileRef, fieldVal, s_RagdollComponentDiagnosticPrefix, key, entry.component.collisionLayer);
                 if(key == "enabled") return ReadPhysicsBoolValue(fileRef, fieldVal, s_RagdollComponentDiagnosticPrefix, key, entry.component.enabled);
@@ -320,7 +320,7 @@ Expected<RagdollComponentCookEntry> ParseRagdollComponentCookMetadata(in Name vi
     return entry;
 }
 
-b8 ParseFluidGerstnerWavesList(in Path file, in MetascriptValue listVal, mut Vector<FluidGerstnerWave> outWaves){
+b8 ParseFluidGerstnerWavesList(const Path file, const MetascriptValue listVal, mut Vector<FluidGerstnerWave> outWaves){
     if(!listVal.isList()){
         error("{} '{}': field 'gerstner_waves' must be a list of wave maps", s_FluidVolumeComponentDiagnosticPrefix, PathToString(file));
         return false;
@@ -334,7 +334,7 @@ b8 ParseFluidGerstnerWavesList(in Path file, in MetascriptValue listVal, mut Vec
             return false;
         }
         mut FluidGerstnerWave w = outWaves[wi];
-        if(!items[wi].forEachMapEntry(lambda[in file, mut w](in StringView wKey, in MetascriptValue wVal) -> b8{
+        if(!items[wi].forEachMapEntry(lambda[const file, mut w](const StringView wKey, const MetascriptValue wVal) -> b8{
             if(wKey == "direction"){
                 VectorSingle v(0.0f);
                 if(!DecodePhysicsFloat3Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, v)) return false;
@@ -359,7 +359,7 @@ b8 ParseFluidGerstnerWavesList(in Path file, in MetascriptValue listVal, mut Vec
     return true;
 }
 
-Expected<FluidVolumeComponentCookEntry> ParseFluidVolumeComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<FluidVolumeComponentCookEntry> ParseFluidVolumeComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     FluidVolumeComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_FluidVolumeComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_FluidVolumeComponentDiagnosticPrefix, entry))
@@ -367,7 +367,7 @@ Expected<FluidVolumeComponentCookEntry> ParseFluidVolumeComponentCookMetadata(in
 
     if(value.isMap()){
         u32 obbRotCount = 0u;
-        if(!value.forEachMapEntry(lambda[in file, mut entry, mut obbRotCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry, mut obbRotCount](const StringView key, const MetascriptValue fieldVal) -> b8{
             mut FluidVolume v = entry.component.volume;
             if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_FluidVolumeComponentDiagnosticPrefix, key, entry.component.collisionLayer);
             if(key == "shape"){
@@ -471,7 +471,7 @@ Expected<FluidVolumeComponentCookEntry> ParseFluidVolumeComponentCookMetadata(in
     return entry;
 }
 
-Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ForceFieldComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_ForceFieldComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_ForceFieldComponentDiagnosticPrefix, entry))
@@ -479,7 +479,7 @@ Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(in N
 
     if(value.isMap()){
         u32 obbRotCount = 0u;
-        if(!value.forEachMapEntry(lambda[in file, mut entry, mut obbRotCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry, mut obbRotCount](const StringView key, const MetascriptValue fieldVal) -> b8{
             mut ForceField f = entry.component.field;
             if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, entry.component.collisionLayer);
             if(key == "type"){
@@ -602,20 +602,20 @@ Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(in N
     return entry;
 }
 
-Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ArticulationComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_ArticulationComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_ArticulationComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        in auto fileRef = file;
+        const borrow auto fileRef = file;
         ArticulationAssetData rigData;
         const b8 ok = ParseRigArticulationDataFromMapWithExtra(
             file,
             value,
             s_ArticulationComponentDiagnosticPrefix,
-            lambda[in fileRef, mut entry](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            lambda[const fileRef, mut entry](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
                 outHandled = true;
                 if(key == "collision_layer") return ReadPhysicsNameValue(fileRef, fieldVal, s_ArticulationComponentDiagnosticPrefix, key, entry.component.collisionLayer);
                 if(key == "enabled") return ReadPhysicsBoolValue(fileRef, fieldVal, s_ArticulationComponentDiagnosticPrefix, key, entry.component.enabled);
@@ -666,7 +666,7 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                         mut ArticulationRigidBodyConstraint rbc = entry.component.rigidBodyConstraints[ri];
                         Name bodyEntName = s_NameNone;
                         u32 rotCnt = 0u;
-                        if(!items[ri].forEachMapEntry(lambda[in fileRef, mut rbc, mut bodyEntName, mut rotCnt](in StringView rKey, in MetascriptValue rVal) -> b8{
+                        if(!items[ri].forEachMapEntry(lambda[const fileRef, mut rbc, mut bodyEntName, mut rotCnt](const StringView rKey, const MetascriptValue rVal) -> b8{
                             if(rKey == "link_index") return ReadPhysicsU32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.linkIndex);
                             if(rKey == "body_entity_name") return ReadPhysicsNameValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, bodyEntName);
                             if(rKey == "local_anchor_link"){
@@ -714,7 +714,7 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                         }
                         mut ArticulationIkTarget tgt = entry.component.ikTargets[ti];
                         u32 rotCnt = 0u;
-                        if(!items[ti].forEachMapEntry(lambda[in fileRef, mut tgt, mut rotCnt](in StringView tKey, in MetascriptValue tVal) -> b8{
+                        if(!items[ti].forEachMapEntry(lambda[const fileRef, mut tgt, mut rotCnt](const StringView tKey, const MetascriptValue tVal) -> b8{
                             if(tKey == "link_index") return ReadPhysicsU32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.linkIndex);
                             if(tKey == "local_offset"){
                                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, 0.0f);
@@ -773,19 +773,19 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
     return entry;
 }
 
-Expected<SoftBodyComponentCookEntry> ParseSoftBodyComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<SoftBodyComponentCookEntry> ParseSoftBodyComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     SoftBodyComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_SoftBodyComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SoftBodyComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        in auto fileRef = file;
+        const borrow auto fileRef = file;
         const b8 ok = ParseRigSoftBodyDataFromMapWithExtra(
             file,
             value,
             s_SoftBodyComponentDiagnosticPrefix,
-            lambda[in fileRef, mut entry](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            lambda[const fileRef, mut entry](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
                 outHandled = true;
                 if(key == "collision_layer") return ReadPhysicsNameValue(fileRef, fieldVal, s_SoftBodyComponentDiagnosticPrefix, key, entry.component.collisionLayer);
                 if(key == "enabled") return ReadPhysicsBoolValue(fileRef, fieldVal, s_SoftBodyComponentDiagnosticPrefix, key, entry.component.enabled);
@@ -795,7 +795,7 @@ Expected<SoftBodyComponentCookEntry> ParseSoftBodyComponentCookMetadata(in Name 
                 outHandled = false;
                 return true;
             },
-            lambda[in fileRef, mut entry](in usize attachIdx, in usize attachCount, in StringView aKey, in MetascriptValue aVal, mut b8 outHandled) -> b8{
+            lambda[const fileRef, mut entry](const usize attachIdx, const usize attachCount, const StringView aKey, const MetascriptValue aVal, mut b8 outHandled) -> b8{
                 outHandled = true;
                 if(aKey == "body_entity"){
                     Name bodyName = s_NameNone;
@@ -820,7 +820,7 @@ Expected<SoftBodyComponentCookEntry> ParseSoftBodyComponentCookMetadata(in Name 
     return entry;
 }
 
-Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     FractureComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_FractureComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_FractureComponentDiagnosticPrefix, entry))
@@ -832,8 +832,8 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
 
     if(value.isMap()){
         if(!value.forEachMapEntry(lambda[
-            in file, mut entry, mut srcOpts, mut customVertices, mut hasUseCustomHullExplicit
-        ](in StringView key, in MetascriptValue fieldVal) -> b8{
+            const file, mut entry, mut srcOpts, mut customVertices, mut hasUseCustomHullExplicit
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
             mut FractureComponent fc = entry.component;
             if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionLayer);
             if(key == "enabled") return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.enabled);
@@ -914,14 +914,14 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
     return entry;
 }
 
-Expected<GpuRenderTransformExportComponentCookEntry> ParseGpuRenderTransformExportComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<GpuRenderTransformExportComponentCookEntry> ParseGpuRenderTransformExportComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     GpuRenderTransformExportComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_GpuRenderTransformExportComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_GpuRenderTransformExportComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[in file, mut entry](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "enabled") return ReadPhysicsBoolValue(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key, entry.component.enabled);
             if(key == "target"){
                 const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key);

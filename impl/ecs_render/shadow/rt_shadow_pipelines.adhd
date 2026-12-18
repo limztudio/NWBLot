@@ -36,15 +36,15 @@ static_assert(GpuParamsByteSize(ShadowRayqueryPipeline) <= GpuParamsByteSize(Sha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ResolveSoftwareShadowEdgeCounterByteSize(in u32 counterWordCount){
+u64 ResolveSoftwareShadowEdgeCounterByteSize(const u32 counterWordCount){
     return cast<u64>(counterWordCount) * 4ull;
 }
 
-u64 ResolveSoftwareShadowIndirectArgsByteSize(in u32 indirectArgsWordCount){
+u64 ResolveSoftwareShadowIndirectArgsByteSize(const u32 indirectArgsWordCount){
     return cast<u64>(indirectArgsWordCount) * 4ull;
 }
 
-b8 CanPrepareSoftCombinedResolvePipelines(in b8 softShadowReady, in b8 softTransparentReady){
+b8 CanPrepareSoftCombinedResolvePipelines(const b8 softShadowReady, const b8 softTransparentReady){
     return softShadowReady && softTransparentReady;
 }
 
@@ -53,7 +53,7 @@ b8 CanPrepareSoftCombinedResolvePipelines(in b8 softShadowReady, in b8 softTrans
 
 
 b8 EnsureResolveChannel(
-    in StringView channelVariant,
+    const StringView channelVariant,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut RendererShaderSystem shaders,
     mut Device device,
@@ -82,7 +82,7 @@ b8 EnsureResolveChannel(
 }
 
 b8 EnsureCachedShadowPipeline(
-    in Name shaderId,
+    const Name shaderId,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
@@ -100,10 +100,10 @@ b8 EnsureCachedShadowPipeline(
 }
 
 b8 EnsureRayQueryShadowPipeline(
-    in Name shaderId,
-    in StringView tlasHeapError,
-    in StringView pipelineFailError,
-    in StringView successInfo,
+    const Name shaderId,
+    const StringView tlasHeapError,
+    const StringView pipelineFailError,
+    const StringView successInfo,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut RendererShaderSystem shaderSystem,
@@ -139,7 +139,7 @@ b8 EnsureSwShadowPassPipeline(
     mut RendererShaderSystem shaderSystem,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelPipelineCache,
-    in Name shaderId
+    const Name shaderId
 ){
     if(!RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, graphics.getDevice(), shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, false)){
         error("RendererSystem: failed to create software shadow compute pipeline");

@@ -45,9 +45,9 @@ void VehicleController::sanitizeTrailerLink(mut PhysicsWorld world){
 }
 
 b8 VehicleController::extractBodyPredState(
-    in PhysicsWorld world,
-    in BodyId bodyId,
-    in VectorSingle worldGrav,
+    const PhysicsWorld world,
+    const BodyId bodyId,
+    const VectorSingle worldGrav,
     mut b8 outIsDynamic,
     mut VectorSingle outPos,
     mut VectorSingle outRot,
@@ -83,11 +83,11 @@ b8 VehicleController::extractBodyPredState(
     outAngDamp = 0.01f;
     if(!bodyId.valid() || !world.isValidBody(bodyId))
         return false;
-    in Body b = world.m_bodies[bodyId.index];
+    const Body b = world.m_bodies[bodyId.index];
     if(!b.alive || b.setIndex >= world.m_solverSets.size() || b.localIndex >= world.m_solverSets[b.setIndex].sims.size())
         return false;
-    in BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
-    in BodyState st = world.m_solverSets[b.setIndex].states[b.localIndex];
+    const BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+    const BodyState st = world.m_solverSets[b.setIndex].states[b.localIndex];
     outPos = VectorSingle(sim.transform.position);
     outRot = SafeNormalizeQuat(VectorSingle(sim.transform.rotation));
     outCenter = sim.center();
@@ -114,20 +114,20 @@ b8 VehicleController::extractBodyPredState(
 }
 
 void VehicleController::advanceBodyPredState(
-    in PhysicsWorld world,
-    in BodyId bodyId,
-    in b8 isDynamic,
-    in f32 subDt,
-    in b8 useDirectImpulses,
-    in VectorSingle directImpLin,
-    in VectorSingle directImpAng,
-    in f32 invMass,
-    in MatrixSingle invInertiaLocal,
-    in VectorSingle localCom,
-    in u32 flags,
-    in f32 linDamp,
-    in f32 angDamp,
-    in VehicleSuspensionBody suspension,
+    const PhysicsWorld world,
+    const BodyId bodyId,
+    const b8 isDynamic,
+    const f32 subDt,
+    const b8 useDirectImpulses,
+    const VectorSingle directImpLin,
+    const VectorSingle directImpAng,
+    const f32 invMass,
+    const MatrixSingle invInertiaLocal,
+    const VectorSingle localCom,
+    const u32 flags,
+    const f32 linDamp,
+    const f32 angDamp,
+    const VehicleSuspensionBody suspension,
     mut VectorSingle ioPrevWorldLinVel,
     mut VectorSingle ioPrevWorldAngVel,
     mut VectorSingle ioLinVel,
@@ -138,9 +138,9 @@ void VehicleController::advanceBodyPredState(
     mut MatrixSingle ioInvI
 )const{
     if(isDynamic && bodyId.valid() && world.isValidBody(bodyId)){
-        in Body b = world.m_bodies[bodyId.index];
+        const Body b = world.m_bodies[bodyId.index];
         if(b.alive && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].sims.size()){
-            in BodyState st = world.m_solverSets[b.setIndex].states[b.localIndex];
+            const BodyState st = world.m_solverSets[b.setIndex].states[b.localIndex];
             const VectorSingle curWorldLin = VectorSingle(st.linearVelocity);
             const VectorSingle curWorldAng = VectorSingle(st.angularVelocity);
             VectorSingle dvLin(0.0f);
@@ -168,7 +168,7 @@ void VehicleController::advanceBodyPredState(
         ioInvI = Matrix3MaskAngularLocks(RotateSymMatrix3(ioRot, invInertiaLocal), flags);
 }
 
-void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
+void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, const f32 dt){
     if(!IsPositivePhysicsTimeStep(dt) || this.wheelDefs.empty())
         return;
     VectorSingle accumWind(0.0f);
@@ -179,7 +179,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
             chassisPos = VectorSingle(cXf.value().position);
     }
     for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-        in ForceField ff = env.forceFields[ffi];
+        const ForceField ff = env.forceFields[ffi];
         if(!ff.enabled || !ShouldCollideFilters(this.queryFilter, ff.filter))
             continue;
         if(ff.type == ForceFieldType::BoxWind || ff.type == ForceFieldType::Directional || ff.type == ForceFieldType::VectorField){
@@ -224,10 +224,10 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
             ownerInvMass[oi] = 0.0f;
             const BodyId oid = ownerIds[oi];
             if(oid.valid() && world.isValidBody(oid)){
-                in Body ob = world.m_bodies[oid.index];
+                const Body ob = world.m_bodies[oid.index];
                 if(ob.alive && ob.type == BodyType::Dynamic && ob.setIndex < world.m_solverSets.size() && ob.localIndex < world.m_solverSets[ob.setIndex].sims.size()){
-                    in BodySim oSim = world.m_solverSets[ob.setIndex].sims[ob.localIndex];
-                    in BodyState oSt = world.m_solverSets[ob.setIndex].states[ob.localIndex];
+                    const BodySim oSim = world.m_solverSets[ob.setIndex].sims[ob.localIndex];
+                    const BodyState oSt = world.m_solverSets[ob.setIndex].states[ob.localIndex];
                     ownerInvMass[oi] = oSim.invMass();
                     if(ownerInvMass[oi] > 0.0f){
                         ownerDyn[oi] = true;
@@ -247,7 +247,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
         b8 anyWheelSubmerged = false;
 
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-            in FluidVolume fv = env.fluids[fi];
+            const FluidVolume fv = env.fluids[fi];
             if(!fv.enabled || !ShouldCollideFilters(this.queryFilter, fv.filter))
                 continue;
             const VectorSingle n = fv.normalizedSurfaceNormal();
@@ -263,7 +263,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
             const f32 fvLinDrag = Max(0.0f, fv.linearDrag);
             const f32 sleepTolImp = Max(0.0f, this.sleepWheelBuoyancyThreshold);
             for(usize wi = 0u; wi < wCnt; ++wi){
-                in VehicleWheelDef wDef = this.wheelDefs[wi];
+                const VehicleWheelDef wDef = this.wheelDefs[wi];
                 const VectorSingle wPos(this.wheelStates[wi].worldTransform.position);
                 const f32 wr = Max(0.05f, wDef.wheelRadius);
                 if(hasFluidBox){
@@ -327,7 +327,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
     }
 }
 
-void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
+void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, const f32 dt){
     if(!IsPositivePhysicsTimeStep(dt) || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
         return;
     this.sanitizeTrailerLink(world);
@@ -338,7 +338,7 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
     const f32 invDt = 1.0f / Max(1.0e-5f, dt);
     const usize chainCount = this.trailerChainBodyIds.size();
     for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-        in FluidVolume fl = env.fluids[fi];
+        const FluidVolume fl = env.fluids[fi];
         if(!fl.enabled)
             continue;
         const VectorSingle surfNorm = fl.normalizedSurfaceNormal();
@@ -365,7 +365,7 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
     VectorSingle hoistedDir(0.0f);
     Aabb3D unusedBox;
     for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-        in ForceField ff = env.forceFields[ffi];
+        const ForceField ff = env.forceFields[ffi];
         if(!ff.enabled)
             continue;
         ResolveForceFieldDirectionAndQueryBox(ff, hoistedDir, unusedBox);
@@ -386,7 +386,7 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
     }
 }
 
-void VehicleController::castWheelsSerial(in PhysicsWorld world, in usize wheelCount){
+void VehicleController::castWheelsSerial(const PhysicsWorld world, const usize wheelCount){
     for(usize i = 0u; i < wheelCount; ++i){
         this.m_castResults[i] = CastSingleVehicleWheel(
             world,
@@ -403,17 +403,17 @@ void VehicleController::castWheelsSerial(in PhysicsWorld world, in usize wheelCo
 }
 
 void VehicleController::prepareVehicleSubstep(
-    in VehicleInput input,
-    in f32 dt,
-    in f32 gravMag,
-    in VectorSingle worldUp,
-    in VectorSingle chassisPos,
-    in VectorSingle chassisRot,
-    in VectorSingle chassisLinVel,
-    in b8 hasTrailer,
-    in VectorSingle trailerPos,
-    in VectorSingle trailerRot,
-    in usize wheelCount,
+    const VehicleInput input,
+    const f32 dt,
+    const f32 gravMag,
+    const VectorSingle worldUp,
+    const VectorSingle chassisPos,
+    const VectorSingle chassisRot,
+    const VectorSingle chassisLinVel,
+    const b8 hasTrailer,
+    const VectorSingle trailerPos,
+    const VectorSingle trailerRot,
+    const usize wheelCount,
     mut VectorSingle outChassisUp,
     mut VectorSingle outChassisFwd,
     mut VectorSingle outChassisSide
@@ -430,7 +430,7 @@ void VehicleController::prepareVehicleSubstep(
     this.prepareWheelTransformsAndSteer(chassisPos, chassisRot, hasTrailer, trailerPos, trailerRot, outChassisUp, outChassisSide, worldUp, gravMag, wheelCount, input.steer, dt);
 }
 
-b8 VehicleController::beginVehicleStepFrame(in f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf){
+b8 VehicleController::beginVehicleStepFrame(const f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf){
     this.stepEvents.clear();
     if(!IsPositivePhysicsTimeStep(dt) || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
         return false;
@@ -456,8 +456,8 @@ b8 VehicleController::beginVehicleStepFrame(in f32 dt, mut PhysicsWorld world, m
 }
 
 void VehicleController::castWheels(
-    in PhysicsWorld world,
-    in usize wheelCount
+    const PhysicsWorld world,
+    const usize wheelCount
 ){
     if(world.isCpuParallelEnabled() && wheelCount >= 4u){
         parallel_for(usize wi = 0u; wi < wheelCount; ++wi){
@@ -479,10 +479,10 @@ void VehicleController::castWheels(
 }
 
 void VehicleController::stepCoreLoop(
-    in VehicleInput input,
-    in f32 dt,
-    in usize wheelCount,
-    in Transform3D initChassisXf,
+    const VehicleInput input,
+    const f32 dt,
+    const usize wheelCount,
+    const Transform3D initChassisXf,
     mut PhysicsWorld world
 ){
     const u32 steps = Clamp(this.engine.subSteps, 1u, 16u);
@@ -685,7 +685,7 @@ void VehicleController::stepCoreLoop(
             }
         }
     }
-    for(in VehicleSuspensionBody body : this.m_suspensionBodies){
+    for(const VehicleSuspensionBody body : this.m_suspensionBodies){
         if(!body.id.valid())
             continue;
         const VectorSingle impulse(body.frameImpulse);

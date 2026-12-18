@@ -20,7 +20,7 @@ class SdfGlyphSupportOffset{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryTranslateTextInk(in Point position, in Rect ink, mut VectorDouble outInk){
+b8 TryTranslateTextInk(const Point position, const Rect ink, mut VectorDouble outInk){
     const VectorDouble origin = VectorDouble(cast<f64>(position.x), cast<f64>(position.y), 0.0, 0.0) + VectorDouble(cast<f64>(ink.x), cast<f64>(ink.y), 0.0, 0.0);
     const VectorDouble end = origin + VectorDouble(cast<f64>(ink.width), cast<f64>(ink.height), 0.0, 0.0);
     if(!FitsTextCoordinates(VectorDouble(origin.x, origin.y, end.x, end.y)))
@@ -33,7 +33,7 @@ b8 TryTranslateTextInk(in Point position, in Rect ink, mut VectorDouble outInk){
     return true;
 }
 
-b8 TryIncludeTextInk(in VectorDouble ink, mut VectorDouble inoutBounds, mut b8 inoutHasInk){
+b8 TryIncludeTextInk(const VectorDouble ink, mut VectorDouble inoutBounds, mut b8 inoutHasInk){
     if(ink.z <= 0.0 || ink.w <= 0.0)
         return true;
     if(!inoutHasInk){
@@ -59,15 +59,15 @@ b8 TryIncludeTextInk(in VectorDouble ink, mut VectorDouble inoutBounds, mut b8 i
 }
 
 Expected<SdfGlyphSupportOffset> TryComputeSdfGlyphSupportOffset(
-    in f64 planeWidth,
-    in f64 planeHeight,
-    in FontAtlasGlyph glyph,
-    in u32 pageWidth,
-    in u32 pageHeight,
-    in u32 channelCount,
-    in u32 spreadPixels,
-    in Span<u8> pixels,
-    in DisplayMetrics display
+    const f64 planeWidth,
+    const f64 planeHeight,
+    const FontAtlasGlyph glyph,
+    const u32 pageWidth,
+    const u32 pageHeight,
+    const u32 channelCount,
+    const u32 spreadPixels,
+    const Span<u8> pixels,
+    const DisplayMetrics display
 ){
     const VectorDouble glyphExtent(cast<f64>(glyph.width), cast<f64>(glyph.height), cast<f64>(glyph.width), cast<f64>(glyph.height));
     const VectorDouble texelSize = VectorDouble(planeWidth, planeHeight, planeWidth, planeHeight) / glyphExtent;
@@ -189,7 +189,7 @@ Expected<SdfGlyphSupportOffset> TryComputeSdfGlyphSupportOffset(
     return result;
 }
 
-b8 ResolveSdfGlyphSupportBounds(in VectorDouble plane, in SdfGlyphSupportOffset offset, mut VectorDouble outBounds){
+b8 ResolveSdfGlyphSupportBounds(const VectorDouble plane, const SdfGlyphSupportOffset offset, mut VectorDouble outBounds){
     if(plane.z <= 0.0 || plane.w <= 0.0){
         outBounds = plane;
         return true;

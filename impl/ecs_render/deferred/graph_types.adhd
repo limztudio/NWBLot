@@ -46,7 +46,7 @@ class OpaqueSharedComputeEmulationChainResult{
         this.taskCount = 0u;
     }
 
-    public OpaqueSharedComputeEmulationChainResult(in GpuTaskId completionTask, in usize taskCount){
+    public OpaqueSharedComputeEmulationChainResult(const GpuTaskId completionTask, const usize taskCount){
         this.completionTask = completionTask;
         this.taskCount = taskCount;
     }

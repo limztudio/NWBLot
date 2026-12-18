@@ -36,11 +36,11 @@ class ComboLoanCallbackSource : ComboSource{
         this.mutate(UiComboLoanMutationKind::RevisionSelect);
         return this.baseRevision() + this.m_revisionDelta.value();
     }
-    public u64 key(in u64 index)const override{
+    public u64 key(const u64 index)const override{
         this.mutate(UiComboLoanMutationKind::KeySelect);
         return this.baseKey(index);
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         this.mutate(UiComboLoanMutationKind::TextSelect);
         if(this.m_kind.value() == UiComboLoanMutationKind::TextRevision){
             this.m_kind.value() = UiComboLoanMutationKind::None;
@@ -49,17 +49,17 @@ class ComboLoanCallbackSource : ComboSource{
         }
         return this.baseText(index);
     }
-    public b8 enabled(in u64 index)const override{
+    public b8 enabled(const u64 index)const override{
         this.mutate(UiComboLoanMutationKind::EnabledOpen);
         return this.baseEnabled(index);
     }
-    public void arm(in UiComboLoanMutationKind kind){ this.arm(kind, 8u); }
-    public void arm(in UiComboLoanMutationKind kind, in u64 key){
+    public void arm(const UiComboLoanMutationKind kind){ this.arm(kind, 8u); }
+    public void arm(const UiComboLoanMutationKind kind, const u64 key){
         this.m_kind.value() = kind;
         this.m_key = key;
     }
     public u64 mutations()const{ return this.m_mutations.value(); }
-    public void mutate(in UiComboLoanMutationKind kind)const{
+    public void mutate(const UiComboLoanMutationKind kind)const{
         if(this.m_kind.value() != kind)
             return;
         this.m_kind.value() = UiComboLoanMutationKind::None;
@@ -77,7 +77,7 @@ class UiComboLoanForeignRevisionSource : ComboSource{
     public TestObserved<u64> m_mutations;
 
     public UiComboLoanForeignRevisionSource(mut ComboSource source){ this.m_foreign = source; }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         if(this.m_armed.value()){
             this.m_armed.value() = false;
             ++this.m_foreign.contentRevision;
@@ -93,10 +93,10 @@ class UiComboLoanTests : ComboFixture{
     public ComboLoanCallbackSource m_callbacks;
 
     public UiComboLoanTests(){ this.m_callbacks = ComboLoanCallbackSource(this.m_state); }
-    public b8 declareCallbacks(in u64 generation){
+    public b8 declareCallbacks(const u64 generation){
         return this.declareSource(generation, this.m_callbacks, this.m_state);
     }
-    public b8 acceptCallbacks(in u64 generation){
+    public b8 acceptCallbacks(const u64 generation){
         return this.declareCallbacks(generation) && this.finishPanel() && this.m_context.commitFrame(generation);
     }
     public UiComboLoanAcceptedState accepted()const{ return CaptureAcceptedInput<32u>(this.m_context.input()); }
@@ -112,7 +112,7 @@ class UiCommandInputRouted{
 class UiCommandInputTests{
     public InputRouter m_router;
 
-    public UiCommandInputRouted send(in InputEvent event){
+    public UiCommandInputRouted send(const InputEvent event){
         const auto resolved = this.m_router.queue(NativeInput(event));
         EXPECT_TRUE(resolved.has_value());
         UiCommandInputRouted result;
@@ -122,10 +122,10 @@ class UiCommandInputTests{
         }
         return result;
     }
-    public Expected<InputEvent> queueNative(in InputEvent event){
+    public Expected<InputEvent> queueNative(const InputEvent event){
         return this.m_router.queue(NativeInput(event));
     }
-    public Expected<ControlAction> take(in HitTarget host){
+    public Expected<ControlAction> take(const HitTarget host){
         return this.m_router.consumeControlAction(host.id, host.declarationGeneration, host.control);
     }
 }
@@ -140,7 +140,7 @@ class UiCommandOwnerTests : RouterTestFixture{
         this.m_targets[2u].control.instanceGeneration = 32u;
         this.bind(this.m_targets[1u]);
     }
-    public void bind(in HitTarget owner){
+    public void bind(const HitTarget owner){
         this.m_targets[0u].commandOwner = owner.id;
         this.m_targets[0u].commandOwnerDeclarationGeneration = owner.declarationGeneration;
         this.m_targets[0u].commandControl = owner.control;
@@ -150,7 +150,7 @@ class UiCommandOwnerTests : RouterTestFixture{
         this.m_targets[0u].commandOwnerDeclarationGeneration = 0u;
         this.m_targets[0u].commandControl = ControlToken();
     }
-    public void press(in Key key){
+    public void press(const Key key){
         EXPECT_TRUE(this.send(Key(InputEventType::KeyDown, key)).commandConsumed);
         EXPECT_TRUE(this.send(Key(InputEventType::KeyUp, key)).commandConsumed);
     }
@@ -164,8 +164,8 @@ class UiCommandOwnerTests : RouterTestFixture{
         EXPECT_EQ(this.m_router.focus(), this.m_targets[0u].id);
     }
     public Expected<ControlAction> take(){ return this.take(1u); }
-    public Expected<ControlAction> take(in usize owner){
-        in HitTarget target = this.m_targets[owner];
+    public Expected<ControlAction> take(const usize owner){
+        const HitTarget target = this.m_targets[owner];
         return this.m_router.consumeControlAction(target.id, target.declarationGeneration, target.control);
     }
     public PopupScope popup(){
@@ -181,13 +181,13 @@ class UiCommandOwnerTests : RouterTestFixture{
 class UiContextClaimTests{
     public Context m_context;
 
-    public b8 begin(in u64 generation){
+    public b8 begin(const u64 generation){
         return this.m_context.beginFrame(generation) && this.m_context.beginRoot(WidgetRoot(17u, 1u));
     }
-    public b8 commit(in u64 generation){
+    public b8 commit(const u64 generation){
         return this.m_context.endRoot() && this.m_context.finishFrame() && this.m_context.commitFrame(generation);
     }
-    public Expected<WidgetState> declareState(in StringView stableKey, in WidgetKind kind){
+    public Expected<WidgetState> declareState(const StringView stableKey, const WidgetKind kind){
         const auto declared = this.m_context.declare(stableKey, kind);
         if(!declared.has_value())
             return MakeUnexpected(Failure());
@@ -211,7 +211,7 @@ HitTarget MakeCommandOwnerEditor(){
     return target;
 }
 
-HitTarget MakeCommandOwnerList(in u64 id, in f32 x){
+HitTarget MakeCommandOwnerList(const u64 id, const f32 x){
     HitTarget target;
     target.id = WidgetId(id);
     target.declarationGeneration = 11u;
@@ -224,7 +224,7 @@ HitTarget MakeCommandOwnerList(in u64 id, in f32 x){
     return target;
 }
 
-HitTarget MakeUiCommandInputTarget(in u64 id){
+HitTarget MakeUiCommandInputTarget(const u64 id){
     HitTarget target = HitTarget();
     target.id.value = id;
     target.rectangle = Rect(0.0f, 0.0f, 80.0f, 40.0f);
@@ -236,7 +236,7 @@ HitTarget MakeUiCommandInputTarget(in u64 id){
     return target;
 }
 
-HitTarget MakeUiCommandInputControl(in u64 id){
+HitTarget MakeUiCommandInputControl(const u64 id){
     HitTarget target = MakeUiCommandInputTarget(id);
     target.navigable = true;
     target.horizontalNavigation = true;
@@ -246,7 +246,7 @@ HitTarget MakeUiCommandInputControl(in u64 id){
     return target;
 }
 
-InputEvent MakeUiCommandInputCommand(in InputEventType type, in InputSource source, in InputCommand command, in b8 repeat){
+InputEvent MakeUiCommandInputCommand(const InputEventType type, const InputSource source, const InputCommand command, const b8 repeat){
     InputEvent event = InputEvent();
     event.type = type;
     event.source = source;
@@ -255,7 +255,7 @@ InputEvent MakeUiCommandInputCommand(in InputEventType type, in InputSource sour
     return event;
 }
 
-InputEvent MakeUiCommandInputKey(in InputEventType type, in b8 shift, in b8 repeat){
+InputEvent MakeUiCommandInputKey(const InputEventType type, const b8 shift, const b8 repeat){
     InputEvent event = InputEvent();
     event.type = type;
     event.key = Key::W;
@@ -264,13 +264,13 @@ InputEvent MakeUiCommandInputKey(in InputEventType type, in b8 shift, in b8 repe
     return event;
 }
 
-Array<InputKeyBinding, 1u> MakeUiSingleKeyBindingArray(in InputKeyBinding binding){
+Array<InputKeyBinding, 1u> MakeUiSingleKeyBindingArray(const InputKeyBinding binding){
     Array<InputKeyBinding, 1u> bindings = Array<InputKeyBinding, 1u>();
     bindings[0u] = binding;
     return bindings;
 }
 
-b8 DeclareUiComboLoanPair(in u64 generation, in IListDataSource secondSource, mut UiComboLoanTests self, mut ComboState secondState){
+b8 DeclareUiComboLoanPair(const u64 generation, const IListDataSource secondSource, mut UiComboLoanTests self, mut ComboState secondState){
     if(!self.begin(generation) || !self.m_builder.beginPanel(s_UiComboLoanPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)))
         return false;
     const ComboOptions options = MakeComboFixtureOptions();
@@ -629,7 +629,7 @@ void VerifyUiCommandInputTests_MalformedCommandSourcesRejectWithoutChangingExist
     Array<InputSource, 2u> invalidSources = Array<InputSource, 2u>();
     invalidSources[0u] = InputSource();
     invalidSources[1u] = MakeUiInputSource(1u, 0u);
-    for(in InputSource source : invalidSources)
+    for(const InputSource source : invalidSources)
         EXPECT_FALSE(self.queueNative(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::Activate, false)).has_value());
     EXPECT_FALSE(self.queueNative(MakeUiCommandInputCommand(InputEventType::CommandDown, MakeUiInputSource(1u, 1u), cast<InputCommand>(255u), false)).has_value());
     EXPECT_FALSE(self.m_router.process().commandConsumed);
@@ -743,7 +743,7 @@ void VerifyUiCommandInputTests_EditorCancelRetiresAllSubmitSourcesButKeepsTheirR
     Array<InputSource, 2u> submitSources = Array<InputSource, 2u>();
     submitSources[0u] = first;
     submitSources[1u] = second;
-    for(in InputSource source : submitSources){
+    for(const InputSource source : submitSources){
         const Expected<InputEvent> release = self.queueNative(MakeUiCommandInputCommand(InputEventType::CommandUp, source, InputCommand::None, false));
         ASSERT_TRUE(release.has_value());
         EXPECT_FALSE(self.m_router.canSubmitCommand(release.value()));

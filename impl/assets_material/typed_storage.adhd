@@ -9,7 +9,7 @@
 
 
 class MaterialTypedStorage{
-    public Expected<MaterialTypedStorageByteSizes> tryComputeMaterialTypedStorageByteSizes(in Span<MaterialTypedLayoutBlock> blocks){
+    public Expected<MaterialTypedStorageByteSizes> tryComputeMaterialTypedStorageByteSizes(const Span<MaterialTypedLayoutBlock> blocks){
         MaterialTypedStorageByteSizes outSizes;
         for(usize i = 0u; i < blocks.size(); ++i){
             const MaterialTypedLayoutBlock block = blocks[i];
@@ -29,7 +29,7 @@ class MaterialTypedStorage{
         return outSizes;
     }
 
-    public u32 computeMaterialBlockStorageByteBegin(in Span<MaterialTypedLayoutBlock> blocks, in u32 blockIndex){
+    public u32 computeMaterialBlockStorageByteBegin(const Span<MaterialTypedLayoutBlock> blocks, const u32 blockIndex){
         u32 byteBegin = 0u;
         const MaterialBlockClass blockClass = blocks[cast<usize>(blockIndex)].blockClass;
         for(u32 currentBlockIndex = 0u; currentBlockIndex < blockIndex; ++currentBlockIndex){
@@ -41,7 +41,7 @@ class MaterialTypedStorage{
         return byteBegin;
     }
 
-    public u8 extractMaterialLayoutValueByte(in u32x4u value, in u32 byteIndex){
+    public u8 extractMaterialLayoutValueByte(const u32x4u value, const u32 byteIndex){
         const u32 wordIndex = byteIndex / 4u;
         const u32 shift = (byteIndex % 4u) * 8u;
         u32 word = value.w;
@@ -54,7 +54,7 @@ class MaterialTypedStorage{
         return cast<u8>((word >> shift) & 0xffu);
     }
 
-    public void appendMaterialTypedLayoutFieldBytes(in MaterialLayoutFieldType fieldType, in u32x4u value, mut Vector<u8> inOutBlockBytes){
+    public void appendMaterialTypedLayoutFieldBytes(const MaterialLayoutFieldType fieldType, const u32x4u value, mut Vector<u8> inOutBlockBytes){
         const u32 byteSize = MaterialLayoutFieldByteSize(fieldType);
         assert(byteSize != 0u && byteSize <= 16u);
         const usize oldSize = inOutBlockBytes.size();
@@ -63,13 +63,13 @@ class MaterialTypedStorage{
             inOutBlockBytes[oldSize + cast<usize>(i)] = this.extractMaterialLayoutValueByte(value, i);
     }
 
-    public void padMaterialTypedLayoutBytesTo(in usize targetByteSize, mut Vector<u8> inOutBlockBytes){
+    public void padMaterialTypedLayoutBytesTo(const usize targetByteSize, mut Vector<u8> inOutBlockBytes){
         assert(targetByteSize >= inOutBlockBytes.size());
         inOutBlockBytes.reserve(targetByteSize);
         inOutBlockBytes.resize(targetByteSize, 0u);
     }
 
-    public b8 writeMaterialTypedLayoutFieldBytes(in usize byteOffset, in MaterialLayoutFieldType fieldType, in u32x4u value, mut Vector<u8> inOutBlockBytes){
+    public b8 writeMaterialTypedLayoutFieldBytes(const usize byteOffset, const MaterialLayoutFieldType fieldType, const u32x4u value, mut Vector<u8> inOutBlockBytes){
         const u32 byteSize = MaterialLayoutFieldByteSize(fieldType);
         if(byteSize == 0u || byteSize > 16u)
             return false;

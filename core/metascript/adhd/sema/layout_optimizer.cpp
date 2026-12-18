@@ -74,7 +74,7 @@ namespace __hidden_adhd_layout_optimizer{
         return true;
 
     if(type.refMode != ParamPassingMode::None){
-        outReason = "'[serialize]' class cannot contain non-transient 'in'/'mut' reference members";
+        outReason = "'[serialize]' class cannot contain non-transient 'const'/'mut' reference members";
         return false;
     }
 
@@ -83,7 +83,7 @@ namespace __hidden_adhd_layout_optimizer{
         return true;
 
     if(unwrapped->refMode != ParamPassingMode::None){
-        outReason = "'[serialize]' class cannot contain non-transient 'in'/'mut' reference members";
+        outReason = "'[serialize]' class cannot contain non-transient 'const'/'mut' reference members";
         return false;
     }
 
@@ -432,7 +432,7 @@ b8 LayoutOptimizer::validateAndInitClassLayout(const b8 hasPolymorphicBase, cons
             continue;
 
         if(!classDecl.isImported && __hidden_adhd_layout_optimizer::TypeReferencesClassByValue(*field->type, classDecl.name, m_symbols)){
-            ReportAdhdDiagnostic(m_arena, errors, field->span, "recursive by-value class member layout is prohibited; use 'in'/'mut' reference or 'Vector<T>'");
+            ReportAdhdDiagnostic(m_arena, errors, field->span, "recursive by-value class member layout is prohibited; use 'const'/'mut' reference or 'Vector<T>'");
             return false;
         }
 

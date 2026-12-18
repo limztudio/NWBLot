@@ -39,7 +39,7 @@ class TransparentShadowSamplingHistory{
         this.m_pendingSlots = 0u;
     }
 
-    public void record(in u32 slotMask){
+    public void record(const u32 slotMask){
         this.m_pendingSlots |= slotMask;
     }
 
@@ -52,7 +52,7 @@ class TransparentShadowSamplingHistory{
         this.m_pendingSlots = 0u;
     }
 
-    public b8 covers(in u32 slotMask)const{
+    public b8 covers(const u32 slotMask)const{
         return slotMask != 0u && (this.m_acceptedSlots & slotMask) == slotMask;
     }
 
@@ -64,23 +64,23 @@ class TransparentShadowSamplingHistory{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateShadowQualitySettings(in ShadowQualitySettings settings){
+b8 ValidateShadowQualitySettings(const ShadowQualitySettings settings){
     return cast<u8>(settings.transparentSampling) <= cast<u8>(TransparentShadowSampling::TemporalOne) && (settings.receiverResolution == ShadowReceiverResolution::Half || settings.receiverResolution == ShadowReceiverResolution::Quarter);
 }
 
-u32 ResolveTransparentShadowSampleCount(in ShadowQualitySettings settings, in b8 temporalHistoryUsable){
+u32 ResolveTransparentShadowSampleCount(const ShadowQualitySettings settings, const b8 temporalHistoryUsable){
     if(settings.transparentSampling == TransparentShadowSampling::TemporalOne && temporalHistoryUsable)
         return 1u;
     return s_SwShadowTransparentSpp;
 }
 
-b8 SameShadowQualitySettings(in ShadowQualitySettings first, in ShadowQualitySettings second){
+b8 SameShadowQualitySettings(const ShadowQualitySettings first, const ShadowQualitySettings second){
     return first.transparentSampling == second.transparentSampling && first.receiverResolution == second.receiverResolution;
 }
 
 void LogTransparentShadowSamplingIfNeeded(
-    in u32 sampleCount,
-    in b8 hardwareReady,
+    const u32 sampleCount,
+    const b8 hardwareReady,
     mut b8 inOutLogged
 ){
     if(sampleCount != 1u || inOutLogged)
@@ -98,9 +98,9 @@ void LogTransparentShadowSamplingIfNeeded(
 }
 
 void LogHardwareTransparentShadowDispatchIfNeeded(
-    in u32 width,
-    in u32 height,
-    in usize tlasInstanceCount,
+    const u32 width,
+    const u32 height,
+    const usize tlasInstanceCount,
     mut b8 inOutDispatchLogged
 ){
     if(inOutDispatchLogged)
@@ -116,11 +116,11 @@ void LogHardwareTransparentShadowDispatchIfNeeded(
 }
 
 void LogCreatedShadowReceiverGrid(
-    in u32 receiverFactor,
-    in u32 fullWidth,
-    in u32 fullHeight,
-    in u32 receiverWidth,
-    in u32 receiverHeight
+    const u32 receiverFactor,
+    const u32 fullWidth,
+    const u32 fullHeight,
+    const u32 receiverWidth,
+    const u32 receiverHeight
 ){
     [essential]
     info(
@@ -134,9 +134,9 @@ void LogCreatedShadowReceiverGrid(
 }
 
 void LogSoftwareShadowTraversalDispatchIfNeeded(
-    in u32 width,
-    in u32 height,
-    in u32 sceneBvhInstanceCount,
+    const u32 width,
+    const u32 height,
+    const u32 sceneBvhInstanceCount,
     mut b8 inOutDispatchLogged
 ){
     if(inOutDispatchLogged)
@@ -152,7 +152,7 @@ void LogSoftwareShadowTraversalDispatchIfNeeded(
 }
 
 void ApplyShadowQualitySettingsChange(
-    in ShadowQualitySettings settings,
+    const ShadowQualitySettings settings,
     mut ShadowQualitySettings outSettings,
     mut b8 outTemporalOneShadowSamplingLogged,
     mut TransparentShadowSamplingHistory outTransparentShadowSamplingHistory,

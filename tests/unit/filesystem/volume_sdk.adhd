@@ -14,15 +14,15 @@
 
 
 [cpp_name("::NWB::Tests::FilesystemSdk::ReadCursor")]
-extern Expected<usize> ReadTestCursor(in auto fs, mut FileCursor cursor, mut Span<u8> bytes);
+extern Expected<usize> ReadTestCursor(const auto fs, mut FileCursor cursor, mut Span<u8> bytes);
 [cpp_name("::NWB::Tests::FilesystemSdk::WriteNull")]
-extern b8 WriteTestNull(mut IFilesystem fs, in Name path, in usize count);
+extern b8 WriteTestNull(mut IFilesystem fs, const Name path, const usize count);
 [cpp_name("::NWB::Tests::FilesystemSdk::ReadNull")]
-extern Expected<usize> ReadTestNull(in IFilesystem fs, in Name path, in u64 offset, in usize count);
+extern Expected<usize> ReadTestNull(const IFilesystem fs, const Name path, const u64 offset, const usize count);
 [cpp_name("::NWB::Tests::FilesystemSdk::Visit")]
-extern Optional<b8> VisitTestFile(in IFilesystem filesystem, in Name path, mut auto visitor);
+extern Optional<b8> VisitTestFile(const IFilesystem filesystem, const Name path, mut auto visitor);
 [cpp_name("::NWB::Tests::FilesystemSdk::CreateWithFactory")]
-extern Expected<UniquePtr<IFilesystem>> CreateWithFactory<Factory>(mut HeapStorage storage, in VolumeMountDesc desc);
+extern Expected<UniquePtr<IFilesystem>> CreateWithFactory<Factory>(mut HeapStorage storage, const VolumeMountDesc desc);
 [cpp_name("::NWB::Tests::FilesystemSdk::s_WarningsEnabled")]
 extern const b8 s_FilesystemWarnings;
 

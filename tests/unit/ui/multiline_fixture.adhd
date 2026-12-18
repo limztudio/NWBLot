@@ -33,11 +33,11 @@ class MultilineSnapshot{
     private b8 m_undo = false;
     private b8 m_redo = false;
 
-    public MultilineSnapshot(in EditModel model){
+    public MultilineSnapshot(const EditModel model){
         this.capture(model);
     }
 
-    private void capture(in EditModel model){
+    private void capture(const EditModel model){
         const StringView textView = model.text();
         if(!textView.empty())
             this.m_text.assign(textView.data(), textView.size());
@@ -61,7 +61,7 @@ class MultilineSnapshot{
         this.m_composition.text = "";
     }
 
-    public void expectUnchanged(in EditModel model)const{
+    public void expectUnchanged(const EditModel model)const{
         EXPECT_EQ(model.text(), StringView(this.m_text.data(), this.m_text.size()));
         const usize actualCount = model.graphemeBoundaries().size();
         EXPECT_EQ(actualCount, this.m_boundaries.size());

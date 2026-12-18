@@ -24,13 +24,13 @@ class TimingProbeUnfocusedPass : IRenderPass{
     public b8 shouldRenderUnfocused()override{ return true; }
     public b8 registered()const{ return this.m_registered; }
 
-    public b8 prepareScope(in Name scope, in u32 ranges){
+    public b8 prepareScope(const Name scope, const u32 ranges){
         mut GraphicsRuntime graphics = this.getGraphics();
         return graphics.gpuTiming().prepareScopeQueries(scope, ranges, graphics.getDevice());
     }
 
-    public b8 prepareScopes(in Span<Name> scopes, in StringView probeName, in StringView scopeLabel){
-        for(in Name scope : scopes){
+    public b8 prepareScopes(const Span<Name> scopes, const StringView probeName, const StringView scopeLabel){
+        for(const Name scope : scopes){
             if(!this.prepareScope(scope, s_TimingProbeInFlightRanges)){
                 error("{}: failed to prepare {} '{}'", probeName, scopeLabel, scope.resolvedText());
                 return false;
@@ -46,7 +46,7 @@ class TimingProbeUnfocusedPass : IRenderPass{
         }
     }
 
-    public b8 start(in Span<Name> scopes, in StringView probeName){
+    public b8 start(const Span<Name> scopes, const StringView probeName){
         if(this.m_registered)
             return true;
         if(!this.prepareScopes(scopes, probeName, "scope"))
@@ -74,7 +74,7 @@ class AvboitTimingRenderPass{
         return this.start(false);
     }
 
-    public b8 start(in b8 includeCaustics){
+    public b8 start(const b8 includeCaustics){
         if(this.m_pass.registered())
             return this.m_includeCaustics == includeCaustics;
 

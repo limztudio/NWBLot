@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RenderState ApplyRenderStateTwoSided(in RenderState baseState, in b8 twoSided){
+RenderState ApplyRenderStateTwoSided(const RenderState baseState, const b8 twoSided){
     if(!twoSided)
         return baseState;
     RenderState result = baseState;
@@ -35,7 +35,7 @@ RenderState BuildCsgReceiverSurfaceRenderState(){
     return renderState;
 }
 
-RenderState BuildRenderStateForPass(in MaterialPipelinePass pass, in b8 twoSided){
+RenderState BuildRenderStateForPass(const MaterialPipelinePass pass, const b8 twoSided){
     switch(pass){
     case MaterialPipelinePass::Opaque:
         return ApplyRenderStateTwoSided(BuildMeshRenderState(), twoSided);

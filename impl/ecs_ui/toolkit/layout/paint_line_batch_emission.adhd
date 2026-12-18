@@ -9,7 +9,7 @@
 
 
 b8 EmitPaintLineBatchColorCheck(
-    in Color color,
+    const Color color,
     mut b8 hasCachedValidColor,
     mut u32 cachedR,
     mut u32 cachedG,
@@ -39,7 +39,7 @@ b8 EmitPaintLineBatchColorCheck(
 }
 
 b8 TryFastPaintLineBatchColorCheck(
-    in Color color,
+    const Color color,
     mut b8 hasCachedValidColor,
     mut u32 cachedR,
     mut u32 cachedG,
@@ -67,14 +67,14 @@ b8 TryFastPaintLineBatchColorCheck(
 }
 
 b8 EmitPaintSingleLineNoTransform(
-    in PaintClipEntry clipEntry,
-    in PaintLineSegment seg,
-    in b8 hasDefaultThickness,
-    in f32 defaultHalfW,
-    in f32 defaultMinX,
-    in f32 defaultMaxX,
-    in f32 defaultMinY,
-    in f32 defaultMaxY,
+    const PaintClipEntry clipEntry,
+    const PaintLineSegment seg,
+    const b8 hasDefaultThickness,
+    const f32 defaultHalfW,
+    const f32 defaultMinX,
+    const f32 defaultMaxX,
+    const f32 defaultMinY,
+    const f32 defaultMaxY,
     mut b8 hasCachedValidColor,
     mut u32 cachedR,
     mut u32 cachedG,
@@ -93,8 +93,8 @@ b8 EmitPaintSingleLineNoTransform(
     if(!useSegThickness && !hasDefaultThickness)
         return true;
 
-    in Point p0 = seg.start;
-    in Point p1 = seg.end;
+    const Point p0 = seg.start;
+    const Point p1 = seg.end;
     f32 halfW = defaultHalfW;
     f32 minX = defaultMinX;
     f32 maxX = defaultMaxX;
@@ -135,14 +135,14 @@ b8 EmitPaintSingleLineNoTransform(
 
 
 void EmitPaintLineBatchCore(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<PaintLineSegment> lines,
-    in f32 thickness,
-    in b8 hasTransform,
-    in PaintTransform2D xf,
-    in f32 xfScale,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<PaintLineSegment> lines,
+    const f32 thickness,
+    const b8 hasTransform,
+    const PaintTransform2D xf,
+    const f32 xfScale,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -166,7 +166,7 @@ void EmitPaintLineBatchCore(
     const b8 hasDefaultThickness = IsFinite(VectorSingle(thickness, scaledDefaultThickness, 0.0f, 0.0f).xy) && thickness > 0.0f;
     if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy)){
         for(usize li = 0u; li < lines.size(); ++li){
-            in Color color = lines[li].color;
+            const Color color = lines[li].color;
             if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f)
                 ReportPaintLineInvalidColor();
         }
@@ -215,10 +215,10 @@ void EmitPaintLineBatchCore(
             const VectorSingle maxFinV(3.4028234e38f);
             b8 brokeEarly = false;
             while(li + 4u <= lineCount){
-                in PaintLineSegment seg0 = lines[li];
-                in PaintLineSegment seg1 = lines[li + 1u];
-                in PaintLineSegment seg2 = lines[li + 2u];
-                in PaintLineSegment seg3 = lines[li + 3u];
+                const PaintLineSegment seg0 = lines[li];
+                const PaintLineSegment seg1 = lines[li + 1u];
+                const PaintLineSegment seg2 = lines[li + 2u];
+                const PaintLineSegment seg3 = lines[li + 3u];
                 b8 simdReady =
                     seg0.thickness == 0.0f
                     && seg1.thickness == 0.0f
@@ -285,7 +285,7 @@ void EmitPaintLineBatchCore(
                             for(u32 k = 0u; k < 4u; ++k){
                                 if((activeMask & (1u << k)) == 0u)
                                     continue;
-                                in PaintLineSegment seg = lines[li + cast<usize>(k)];
+                                const PaintLineSegment seg = lines[li + cast<usize>(k)];
                                 if((trivMask & (1u << k)) != 0u){
                                     const f32 nxk = nxA[k];
                                     const f32 nyk = nyA[k];
@@ -346,7 +346,7 @@ void EmitPaintLineBatchCore(
     }
     else{
         for(usize li = 0u; li < lines.size(); ++li){
-            in PaintLineSegment seg = lines[li];
+            const PaintLineSegment seg = lines[li];
             if(!EmitPaintLineBatchColorCheck(seg.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul) || !cachedVisible)
                 continue;
 
@@ -427,11 +427,11 @@ void EmitPaintLineBatchCore(
 }
 
 void EmitPaintLineBatch(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<PaintLineSegment> lines,
-    in f32 thickness,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<PaintLineSegment> lines,
+    const f32 thickness,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -445,13 +445,13 @@ void EmitPaintLineBatch(
 }
 
 void EmitPaintLineBatchTransformed(
-    in b8 recording,
-    in PaintClipEntry clipEntry,
-    in Span<PaintLineSegment> lines,
-    in f32 thickness,
-    in PaintTransform2D xf,
-    in f32 xfScale,
-    in u32 layer,
+    const b8 recording,
+    const PaintClipEntry clipEntry,
+    const Span<PaintLineSegment> lines,
+    const f32 thickness,
+    const PaintTransform2D xf,
+    const f32 xfScale,
+    const u32 layer,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,

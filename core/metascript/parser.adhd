@@ -5,14 +5,14 @@
 [cpp_name("::NWB::Core::Metascript::Document")]
 extern class MetascriptDocument{
     Span<MetascriptParseError> errors(...)const;
-    Optional<StringView> declarationType(in StringView name)const;
+    Optional<StringView> declarationType(const StringView name)const;
     usize declarationCount()const;
-    b8 forEachDeclaration(in Func<64u, b8(in StringView, in StringView)> visitor)const;
+    b8 forEachDeclaration(const Func<64u, b8(const StringView, const StringView)> visitor)const;
     b8 hasErrors(...)const;
     b8 hasVariable(...)const;
-    Optional<in MetascriptValue> borrowVariable(in StringView name)const;
+    Optional<const MetascriptValue> borrowVariable(const StringView name)const;
     b8 parse(...);
-    b8 visitVariable(in StringView a0, in Func<b8(mut MetascriptValue)> a1)const;
+    b8 visitVariable(const StringView a0, const Func<b8(mut MetascriptValue)> a1)const;
 };
 
 [cpp_name("::NWB::Core::Metascript::ParseError")]

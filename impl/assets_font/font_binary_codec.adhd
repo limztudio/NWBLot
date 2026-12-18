@@ -9,14 +9,14 @@
 
 
 class FontBinaryCodec{
-    private FontBinaryHeader makeHeader(in u32 faceIndex, in u64 byteCount)const{
+    private FontBinaryHeader makeHeader(const u32 faceIndex, const u64 byteCount)const{
         FontBinaryHeader header;
         header.faceIndex = faceIndex;
         header.byteCount = byteCount;
         return header;
     }
 
-    private b8 validHeader(in FontBinaryHeader header)const{
+    private b8 validHeader(const FontBinaryHeader header)const{
         return
             header.magic == s_FontBinaryMagic
             && header.version == s_FontBinaryVersion
@@ -25,7 +25,7 @@ class FontBinaryCodec{
         ;
     }
 
-    private b8 validatePayloadHeader(in FontBinaryHeader header, in usize remainingBytes)const{
+    private b8 validatePayloadHeader(const FontBinaryHeader header, const usize remainingBytes)const{
         if(!this.validHeader(header)){
             error("Font::loadBinary failed: unsupported version, flags, or face index; recook required");
             return false;
@@ -41,7 +41,7 @@ class FontBinaryCodec{
         return true;
     }
 
-    public b8 serialize(in u32 faceIndex, in Span<u8> fontBytes, mut Vector<u8> outBinary)const{
+    public b8 serialize(const u32 faceIndex, const Span<u8> fontBytes, mut Vector<u8> outBinary)const{
         const FontBinaryHeader header = this.makeHeader(faceIndex, cast<u64>(fontBytes.size()));
         outBinary.clear();
         outBinary.reserve(s_FontBinaryHeaderBytes + fontBytes.size());
@@ -53,7 +53,7 @@ class FontBinaryCodec{
         return true;
     }
 
-    public Expected<u32> deserialize(in Span<u8> binary, mut Vector<u8> outFontBytes)const{
+    public Expected<u32> deserialize(const Span<u8> binary, mut Vector<u8> outFontBytes)const{
         usize cursor = 0u;
         const Expected<FontBinaryHeader> headerResult = ReadPOD<FontBinaryHeader>(binary, cursor);
         if(!headerResult.has_value()){

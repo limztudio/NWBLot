@@ -479,7 +479,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         PhysicsWorld ow;
         PhysicsWorld lw;
         const HullShape slabBox = MakeBoxHull(2.5f, 0.25f, 25.0f, 0.0f).value();
-        const auto addSplitMuGround = lambda[](mut PhysicsWorld dstW, in HullShape boxShape) -> b8{
+        const auto addSplitMuGround = lambda[](mut PhysicsWorld dstW, const HullShape boxShape) -> b8{
             BodyDef leftFloor;
             leftFloor.type = BodyType::Static;
             leftFloor.position = f32x4(-2.55f, -0.25f, 0.0f, 0.0f);

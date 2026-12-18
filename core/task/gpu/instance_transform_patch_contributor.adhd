@@ -27,14 +27,14 @@ extern class IGpuTaskGraphInstanceTransformPatchContributor{
     b8 hasActiveInstanceTransformPatches()const;
     u64 instanceTransformPatchMembershipSignature()const;
     Expected<GpuTaskId> declareBatchInstanceTransformPatches(
-        in Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
-        in Span<u32> packedEntityIds,
-        in Span<u32> entityIdOffsets,
-        in Span<u32> entityIdCounts,
-        in Name batchIdentityPrefix,
-        in GpuTaskId dependency,
-        in b8 mergeWithPrevious,
-        in b8 allowMergeAcrossConsumerFrontier,
+        const Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
+        const Span<u32> packedEntityIds,
+        const Span<u32> entityIdOffsets,
+        const Span<u32> entityIdCounts,
+        const Name batchIdentityPrefix,
+        const GpuTaskId dependency,
+        const b8 mergeWithPrevious,
+        const b8 allowMergeAcrossConsumerFrontier,
         mut GpuTaskGraph graph
     );
 };

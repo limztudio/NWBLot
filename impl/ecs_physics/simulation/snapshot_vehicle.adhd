@@ -8,12 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, mut TSink w){
+b8 SnapWriteVehicleController<TSink : ISnapshotSink>(const VehicleController veh, mut TSink w){
     SnapWriteBodyId(w, veh.chassisBodyId);
     SnapWriteBodyId(w, veh.trailerBodyId);
     SnapWriteJointId(veh.trailerJointId, w);
 
-    in VehicleEngineDef eng = veh.engine;
+    const VehicleEngineDef eng = veh.engine;
     w.writeF32(eng.maxTorque);
     w.writeF32(eng.idleRpm);
     w.writeF32(eng.maxRpm);
@@ -31,7 +31,7 @@ b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, m
     if(!w.writeCount(eng.torqueCurvePoints.size()))
         return false;
     for(usize i = 0u; i < eng.torqueCurvePoints.size(); ++i){
-        in f32x2u pt = eng.torqueCurvePoints[i];
+        const f32x2u pt = eng.torqueCurvePoints[i];
         SnapWriteVec2F(w, pt.x, pt.y);
     }
     w.writeU32(eng.gearCount);
@@ -78,7 +78,7 @@ b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, m
     if(!w.writeCount(veh.wheelDefs.size()))
         return false;
     for(usize i = 0u; i < veh.wheelDefs.size(); ++i){
-        in VehicleWheelDef wd = veh.wheelDefs[i];
+        const VehicleWheelDef wd = veh.wheelDefs[i];
         SnapWriteVec4(w, VectorSingle(wd.attachmentPoint));
         SnapWriteVec4(w, VectorSingle(wd.suspensionDirection));
         SnapWriteVec4(w, VectorSingle(wd.axleAxis));
@@ -137,7 +137,7 @@ b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, m
     if(!w.writeCount(veh.wheelStates.size()))
         return false;
     for(usize i = 0u; i < veh.wheelStates.size(); ++i){
-        in VehicleWheelState ws = veh.wheelStates[i];
+        const VehicleWheelState ws = veh.wheelStates[i];
         w.writeF32(ws.suspensionLength);
         w.writeF32(ws.prevSuspensionLength);
         w.writeF32(ws.steerAngle);
@@ -197,7 +197,7 @@ b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, m
     return true;
 }
 
-b8 SnapReadVehicleController(in Span<u8> bytes, mut SnapshotByteReader r, mut VehicleController outVeh){
+b8 SnapReadVehicleController(const Span<u8> bytes, mut SnapshotByteReader r, mut VehicleController outVeh){
     if(
         !r.readBodyId(bytes, outVeh.chassisBodyId)
         || !r.readBodyId(bytes, outVeh.trailerBodyId)

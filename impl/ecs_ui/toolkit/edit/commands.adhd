@@ -10,7 +10,7 @@
 
 
 class EditCommandMapping{
-    public Expected<EditMove> movement(in EditCommand command){
+    public Expected<EditMove> movement(const EditCommand command){
         switch(command){
         case EditCommand::Left: return EditMove::Left;
         case EditCommand::Right: return EditMove::Right;
@@ -24,7 +24,7 @@ class EditCommandMapping{
         }
     }
 
-    public Expected<EditCommandResult> passiveResult(in EditCommand command){
+    public Expected<EditCommandResult> passiveResult(const EditCommand command){
         EditCommandResult outResult;
         outResult.handled = true;
         switch(command){
@@ -42,24 +42,24 @@ class EditCommandMapping{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAdmittedEditCommand(in EditCommand command){
+b8 IsAdmittedEditCommand(const EditCommand command){
     return command != EditCommand::None && cast<u8>(command) <= cast<u8>(EditCommand::InsertTab);
 }
 
-EditMove ResolveEditWordEraseMove(in b8 forward){
+EditMove ResolveEditWordEraseMove(const b8 forward){
     if(forward)
         return EditMove::WordRight;
     return EditMove::WordLeft;
 }
 
 void FinalizeAppliedEditCommand(
-    in b8 applied,
-    in u64 previousRevision,
-    in u64 currentRevision,
-    in usize previousAnchor,
-    in usize currentAnchor,
-    in usize previousCaret,
-    in usize currentCaret,
+    const b8 applied,
+    const u64 previousRevision,
+    const u64 currentRevision,
+    const usize previousAnchor,
+    const usize currentAnchor,
+    const usize previousCaret,
+    const usize currentCaret,
     mut EditCommandResult inOutResult
 ){
     if(applied){
@@ -68,7 +68,7 @@ void FinalizeAppliedEditCommand(
     }
 }
 
-b8 EraseEditWord(mut EditModel model, in b8 forward){
+b8 EraseEditWord(mut EditModel model, const b8 forward){
     if(model.hasSelection())
         return model.replaceSelection("");
     const usize caret = model.caret();
@@ -83,7 +83,7 @@ b8 EraseEditWord(mut EditModel model, in b8 forward){
     return model.eraseSurrounding(beforeBytes, afterBytes);
 }
 
-EditCommandResult ApplyEditCommand(mut EditModel model, in EditCommandRequest request, in b8 readOnly){
+EditCommandResult ApplyEditCommand(mut EditModel model, const EditCommandRequest request, const b8 readOnly){
     EditCommandResult result;
     if(!IsAdmittedEditCommand(request.command))
         return result;

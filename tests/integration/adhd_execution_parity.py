@@ -9,18 +9,18 @@ def run_execution_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -
     source.write_text(
         """class MockCmd{
     public u32 gx = 0u;
-    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}
+    public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){}
     public b8 lastBindSucceeded()const{ return true; }
     public b8 hasCommandRecordingFailed()const{ return false; }
-    public void declareKernelResources<B>(in B b){}
-    public void setPushConstants<P>(in P p){}
-    public void dispatch(in u32 x, in u32 y, in u32 z){ this.gx = x; }
+    public void declareKernelResources<B>(const B b){}
+    public void setPushConstants<P>(const P p){}
+    public void dispatch(const u32 x, const u32 y, const u32 z){ this.gx = x; }
 }
 
 [gpu_kernel(64)]
 void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 9u; }
 
-u32 CheckedDispatch(in i32 count, in u64 wide){
+u32 CheckedDispatch(const i32 count, const u64 wide){
     MockCmd cmd;
     GpuSpan<u32> dst(4u, 128u, 0u);
     GpuDispatch(cmd, Fill, count, dst);
@@ -28,11 +28,11 @@ u32 CheckedDispatch(in i32 count, in u64 wide){
     return cmd.gx;
 }
 
-void CheckedRunCpu(in u64 count, mut Span<u32> dst){
+void CheckedRunCpu(const u64 count, mut Span<u32> dst){
     GpuRunCpu(Fill, count, dst);
 }
 
-u32 ByteIndex(in i64 start, in i32 end, in u32 stride){
+u32 ByteIndex(const i64 start, const i32 end, const u32 stride){
     MockCmd cmd;
     GpuSpan<u32> dst(4u, 256u, 0u);
     gpu_for(cmd, u8 i = start; i < end; i += stride){ dst[GpuIndex()] = cast<u32>(i); }
@@ -43,7 +43,7 @@ void SignedIndex(mut MockCmd cmd, mut GpuSpan<i32> dst){
     gpu_for(cmd, i32 i = -2000000000; i < 300000000; i += 1100000000){ dst[GpuIndex()] = i; }
 }
 
-u32 CheckBounds(in i32 count){
+u32 CheckBounds(const i32 count){
     MockCmd cmd;
     GpuSpan<u32> dst(4u, 128u, 0u);
     gpu_for(cmd, u32 i = 0u; i < count + 0; ++i){ dst[i] = i; }
@@ -51,23 +51,23 @@ u32 CheckBounds(in i32 count){
     return cmd.gx;
 }
 
-u32 Strided(in i32 stride){
+u32 Strided(const i32 stride){
     MockCmd cmd;
     GpuSpan<u32> dst(4u, 129u, 0u);
     gpu_for(cmd, u32 i = 0u; i <= 128u; i += stride){ dst[i] = i; }
     return cmd.gx;
 }
 
-void Scale<T>(mut MockCmd cmd, mut GpuSpan<T> dst, in T factor){
+void Scale<T>(mut MockCmd cmd, mut GpuSpan<T> dst, const T factor){
     gpu_for(cmd, u32 i = 0u; i < dst.size(); ++i){ dst[i] = dst[i] * factor; }
 }
 
-void Forward<T>(mut MockCmd cmd, mut GpuSpan<T> dst, in T factor){
+void Forward<T>(mut MockCmd cmd, mut GpuSpan<T> dst, const T factor){
     Scale(cmd, dst, factor);
 }
 
 class Scaler<T>{
-    public void apply(mut MockCmd cmd, mut GpuSpan<T> dst, in T factor){
+    public void apply(mut MockCmd cmd, mut GpuSpan<T> dst, const T factor){
         gpu_for(cmd, u32 i = 0u; i < dst.size(); ++i){ dst[i] = dst[i] * factor; }
     }
 }
@@ -84,7 +84,7 @@ u32 Substituted(){
     return cmd.gx;
 }
 
-GpuSpan<T> ViewFrom<T>(in GpuSpan<T> src, in u32 start){
+GpuSpan<T> ViewFrom<T>(const GpuSpan<T> src, const u32 start){
     return src.subspan(start);
 }
 
@@ -98,7 +98,7 @@ class MappedViewEntry{
 }
 
 [gpu_kernel(1)]
-void MappedViews(in GpuSpan<MappedViewEntry> src, mut GpuSpan<u32> dst){
+void MappedViews(const GpuSpan<MappedViewEntry> src, mut GpuSpan<u32> dst){
     const auto tail = src.subspan(1u, 2u);
     const GpuSpan<MappedViewEntry> byByte(src, 2u, 12u);
     dst[0u] = u32(tail.byteSize());
@@ -107,7 +107,7 @@ void MappedViews(in GpuSpan<MappedViewEntry> src, mut GpuSpan<u32> dst){
 }
 
 [gpu_kernel(1)]
-void PointerViews(in Ptr<u32> src, mut Ptr<u32> dst){
+void PointerViews(const Ptr<u32> src, mut Ptr<u32> dst){
     const Ptr<u32> copied(src);
     const auto fromExpr = Ptr<u32>(copied);
     dst.store(fromExpr.load(1u));
@@ -115,16 +115,16 @@ void PointerViews(in Ptr<u32> src, mut Ptr<u32> dst){
     dst[2u] = copied.byteOffset(12u).load();
 }
 
-void RunPointers(in Ptr<u32> src, mut Ptr<u32> dst){
+void RunPointers(const Ptr<u32> src, mut Ptr<u32> dst){
     GpuRunCpu(PointerViews, 1u, src, dst);
 }
 
-void RunCpuPointers(in GpuCpuPtr<u32> src, mut GpuCpuPtr<u32> dst){
+void RunCpuPointers(const GpuCpuPtr<u32> src, mut GpuCpuPtr<u32> dst){
     GpuRunCpu(PointerViews, 1u, src, dst);
 }
 
 [gpu_kernel(1)]
-void WidePointerViews(in Ptr<u32> src, mut Ptr<u32> dst){
+void WidePointerViews(const Ptr<u32> src, mut Ptr<u32> dst){
     dst.store(4294967297ull, src.load(4294967298ull));
     if(src.offset(4294967300ull).valid() && dst.offset(4294967299ull).valid())
         dst[4294967299ull] = src[4294967300ull];
@@ -140,7 +140,7 @@ class PointerEntry{
 }
 
 [gpu_kernel(1)]
-void PointerAddresses(in u64 address, in Ptr<PointerEntry> entries, mut GpuSpan<u32> dst){
+void PointerAddresses(const u64 address, const Ptr<PointerEntry> entries, mut GpuSpan<u32> dst){
     const Ptr<u32> direct(address);
     const Ptr<u32> nested = entries.load(1u).data;
     dst[0u] = direct.load(1u);
@@ -153,7 +153,7 @@ void PointerAddresses(in u64 address, in Ptr<PointerEntry> entries, mut GpuSpan<
 }
 
 [gpu_kernel(1)]
-void RawDimensions(in GpuRawBuffer src, mut GpuRWRawBuffer dst){
+void RawDimensions(const GpuRawBuffer src, mut GpuRWRawBuffer dst){
     dst.storeU32(0u, src.sizeBytes());
     dst.storeU32(4u, dst.sizeBytes());
     dst.storeU32(8u, src.loadU32x3(4u).z);
@@ -167,7 +167,7 @@ class SlotData{
 }
 
 [gpu_kernel(1)]
-void SlotHandles(mut GpuSpan<u32> dst, in u64 slot){
+void SlotHandles(mut GpuSpan<u32> dst, const u64 slot){
     const GpuRawBuffer raw(slot);
     const GpuRawBuffer rawCopy(raw);
     const auto rw = GpuRWRawBuffer(slot);
@@ -203,7 +203,7 @@ void SlotEffects(mut GpuSpan<u32> dst){
 }
 
 [gpu_kernel(1)]
-void SlotViews(mut GpuSpan<u32> dst, in u64 slot, in i64 count, in i64 offset){
+void SlotViews(mut GpuSpan<u32> dst, const u64 slot, const i64 count, const i64 offset){
     const GpuBuffer<u32> buffer(slot);
     const auto copy = GpuBuffer<u32>(buffer);
     const GpuBuffer<u32> another(copy);
@@ -224,7 +224,7 @@ void SlotViews(mut GpuSpan<u32> dst, in u64 slot, in i64 count, in i64 offset){
 }
 
 [gpu_kernel(1)]
-void WideViews(in GpuSpan<u32> src, mut GpuSpan<u32> dst, in u64 first, in i64 length){
+void WideViews(const GpuSpan<u32> src, mut GpuSpan<u32> dst, const u64 first, const i64 length){
     const GpuSpan<u32> part(src, length, first);
     const auto tail = src.subspan(first, length);
     dst[0u] = part.size();
@@ -232,7 +232,7 @@ void WideViews(in GpuSpan<u32> src, mut GpuSpan<u32> dst, in u64 first, in i64 l
 }
 
 [gpu_kernel(1)]
-void TestViews(in GpuSpan<u32> src, in GpuBuffer<u32> buf, mut GpuSpan<u32> dst){
+void TestViews(const GpuSpan<u32> src, const GpuBuffer<u32> buf, mut GpuSpan<u32> dst){
     const GpuSpan<u32> sourceCopy(src);
     const GpuSpan<u32> part(sourceCopy, 3u, 4u);
     const GpuSpan<u32> tail = GpuSpan<u32>(part, 2u, 4u);
@@ -257,62 +257,62 @@ void TestViews(in GpuSpan<u32> src, in GpuBuffer<u32> buf, mut GpuSpan<u32> dst)
     dst[8u] = src.subspan(0xffffffffu).size();
 }
 
-T FirstElement<T>(in GpuSpan<T> src){
+T FirstElement<T>(const GpuSpan<T> src){
     return src[0u];
 }
 
-T FirstBufferElement<T>(in GpuBuffer<T> src){
+T FirstBufferElement<T>(const GpuBuffer<T> src){
     return src[0u];
 }
 
-T SummedMagnitude<T>(in GpuSpan<T> src){
+T SummedMagnitude<T>(const GpuSpan<T> src){
     return Abs(src[0u]) + Abs(src[1u]);
 }
 
-T ScaledMagnitude<T, const u32 N>(in T value){
+T ScaledMagnitude<T, const u32 N>(const T value){
     return Abs(value) * T(N);
 }
 
 class NumericTransform<T>{
     public T factor;
 
-    public T scaled(in T value)const{
+    public T scaled(const T value)const{
         return this.factor * value;
     }
 
-    public T squared(in T value)const{
+    public T squared(const T value)const{
         return value * value;
     }
 
-    public T magnitude(in T value)const{
+    public T magnitude(const T value)const{
         return Abs(value);
     }
 }
 
 class NumericLength<T>{
-    public f32 lengthOf(in T value)const{
+    public f32 lengthOf(const T value)const{
         return Length(value.xyz);
     }
 }
 
 class NumericReader{
-    public T magnitude<T>(in GpuSpan<T> src)const{
+    public T magnitude<T>(const GpuSpan<T> src)const{
         return Abs(src[0u]);
     }
 }
 
 class NumericScale{
-    public f32 lengthOf<T>(in T value)const{
+    public f32 lengthOf<T>(const T value)const{
         return Length(value.xyz);
     }
 
-    public T apply<T, const u32 N>(in T value)const{
+    public T apply<T, const u32 N>(const T value)const{
         return Abs(value) * T(N);
     }
 }
 
 [gpu_kernel(1)]
-void NumericViews(in GpuSpan<f32> src, mut GpuSpan<f32> dst, mut GpuBuffer<f32> buffer){
+void NumericViews(const GpuSpan<f32> src, mut GpuSpan<f32> dst, mut GpuBuffer<f32> buffer){
     NumericTransform<f32> transform;
     NumericScale scale;
     dst[0u] = SummedMagnitude(src);
@@ -331,29 +331,29 @@ void NumericViews(in GpuSpan<f32> src, mut GpuSpan<f32> dst, mut GpuBuffer<f32> 
     dst[11u] = transform.scaled(src[1u]);
 }
 
-T NumericAbs<T>(in T value){
+T NumericAbs<T>(const T value){
     return Abs(value);
 }
 
-void NumericOut<T>(in T value, out T result){
+void NumericOut<T>(const T value, out T result){
     result = Abs(value);
 }
 
-T NumericRound<T>(in T value){
+T NumericRound<T>(const T value){
     return Round(NumericAbs(value));
 }
 
-T NumericStep<T>(in T value){
+T NumericStep<T>(const T value){
     const T increment = T(1.0h);
     return Fma(value, increment, increment) - value;
 }
 
-T NumericUnit<T>(in T value){
+T NumericUnit<T>(const T value){
     return Normalize(value);
 }
 
 [gpu_kernel(1)]
-void NumericTemplate<T>(in GpuSpan<T> src, mut GpuSpan<T> dst){
+void NumericTemplate<T>(const GpuSpan<T> src, mut GpuSpan<T> dst){
     dst[GpuIndex()] = NumericRound(src[GpuIndex()]);
 }
 
@@ -436,7 +436,7 @@ gpu_instantiate Folded<
 >;
 
 [gpu_kernel(1)]
-void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
+void NumericKernel(const GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
     const VectorHalf v = VectorHalf(src[GpuIndex()]);
     dst[0u] = f16x4(NumericStep(v));
     dst[1u] = f16x4(NumericRound<VectorHalf>(v));
@@ -446,31 +446,31 @@ void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f3
     scalar[GpuIndex()] = magnitude + NumericRound(-2.25f);
 }
 
-f16x3 Rounded(in f16x3 src){
+f16x3 Rounded(const f16x3 src){
     const VectorHalf x = VectorHalf(src, 0.0h);
     const VectorHalf y = (x + VectorHalf(1.0h)) - x;
     return f16x3(y.xyz);
 }
 
-f16x3 Fused(in f16x3 src){
+f16x3 Fused(const f16x3 src){
     const VectorHalf x = VectorHalf(src, 0.0h);
     const VectorHalf y = Fma(x, VectorHalf(1.0h), VectorHalf(1.0h)) - x;
     return f16x3(y.xyz);
 }
 
-f32 DotDifference(in f16x3 src){
+f32 DotDifference(const f16x3 src){
     const VectorHalf x = VectorHalf(src, 0.0h);
     return cast<f32>(Dot(x.xy, VectorHalf(1.0h).xy)) - cast<f32>(x.x);
 }
 
 [gpu_kernel(1)]
-void FusedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst, mut GpuSpan<f32> differences){
+void FusedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst, mut GpuSpan<f32> differences){
     dst[GpuIndex()] = Fused(src[GpuIndex()]);
     differences[GpuIndex()] = DotDifference(src[GpuIndex()]);
 }
 
 [gpu_kernel(8)]
-void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
+void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     dst[GpuIndex()] = Rounded(src[GpuIndex()]);
 }
 """,
@@ -541,7 +541,7 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
                       cwd=root, expect_ok=True, context="imported shader template layout")
     mixed = root / "mixed.adhd"
     mixed.write_text(
-        'u32 SharedOffset(in u32 i){ return i + 1u; }\n'
+        'u32 SharedOffset(const u32 i){ return i + 1u; }\n'
         'u32 ShaderOffset(){ return SharedOffset(GpuIndex()); }\n',
         encoding="utf-8",
     )
@@ -562,7 +562,7 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     imported.write_text(
         '#include "execution.adhd"\n'
         '#include "bridge.adhd"\n'
-        'u32 HostOffset(in u32 i){ return SharedOffset(i); }\n'
+        'u32 HostOffset(const u32 i){ return SharedOffset(i); }\n'
         'void TestImport(mut MockCmd cmd, mut GpuSpan<i32> dst){ Forward<i32>(cmd, dst, 2); }\n',
         encoding="utf-8",
     )
@@ -618,7 +618,7 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     ):
         view_source.write_text(
             'void WriteFirst<T>(mut GpuSpan<T> values){values[0u] = T(1u);}'
-            '[gpu_kernel(1)] void Views(in GpuBuffer<u32> src, mut GpuBuffer<u32> dst){' + code + '}',
+            '[gpu_kernel(1)] void Views(const GpuBuffer<u32> src, mut GpuBuffer<u32> dst){' + code + '}',
             encoding="utf-8",
         )
         result = run_adhd_compiler(compiler, ["--input", view_source, "-I", root, "-o", root],

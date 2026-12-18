@@ -15,25 +15,25 @@ const u32 s_BvhKeyBitCount = 32u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbBvhNodeIsLeaf(in NwbBvhNode node){
+b8 NwbBvhNodeIsLeaf(const NwbBvhNode node){
     return (node.leftChild & s_BvhLeafFlag) != 0u;
 }
 
-u32 NwbBvhLeafPrimitive(in NwbBvhNode node){
+u32 NwbBvhLeafPrimitive(const NwbBvhNode node){
     return node.leftChild & ~s_BvhLeafFlag;
 }
 
-u32 NwbBvhNodeRightChildIndex(in NwbBvhNode node){
+u32 NwbBvhNodeRightChildIndex(const NwbBvhNode node){
     if(node.rightChild == s_BvhInvalid)
         return s_BvhInvalid;
     return node.rightChild & s_BvhChildIndexMask;
 }
 
-b8 NwbBvhNodeContainsTransparentOccluder(in NwbBvhNode node){
+b8 NwbBvhNodeContainsTransparentOccluder(const NwbBvhNode node){
     return (node.rightChild & s_BvhTransparentSubtreeFlag) != 0u;
 }
 
-b8 NwbBvhNodeContainsOpaqueOccluder(in NwbBvhNode node){
+b8 NwbBvhNodeContainsOpaqueOccluder(const NwbBvhNode node){
     return (node.rightChild & s_BvhOpaqueSubtreeFlag) != 0u;
 }
 

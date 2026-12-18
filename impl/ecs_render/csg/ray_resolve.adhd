@@ -22,15 +22,15 @@
 
 #if NWB_CSG_RAY_STRICT_NORMALS
 f32 NwbCsgRayCollapsedOpticalBoundary(
-    in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
-    in u32 crossingCount,
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in i32 initialWinding,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount
+    const Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    const u32 crossingCount,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const i32 initialWinding,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount
 ){
     u32 first = 0u;
     i32 winding = initialWinding;
@@ -86,17 +86,17 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
 }
 #endif
 
-VectorSingle NwbCsgRayCollectionSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle origin, in VectorSingle direction, in u32 cutCount){
+VectorSingle NwbCsgRayCollectionSegment(const NwbCsgRayInstance instance, const NwbBvhNode root, const VectorSingle origin, const VectorSingle direction, const u32 cutCount){
     return NwbCsgRayReceiverSegment(instance, root, origin, direction);
 }
 
 b8 NwbCsgRayReceiverSegmentRemoved(
-    in VectorSingle segment,
-    in VectorSingle origin,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount
+    const VectorSingle segment,
+    const VectorSingle origin,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount
 ){
     const VectorSingle receiverSegment = VectorSingle(Max(segment.x, minimum), Min(segment.y, maximum), 0.0f, 0.0f);
     if(cutCount != 0u && receiverSegment.y > receiverSegment.x){
@@ -110,17 +110,17 @@ b8 NwbCsgRayReceiverSegmentRemoved(
 }
 
 NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in NwbBvhNode root,
-    in VectorSingle localOrigin,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount,
-    in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
-    in u32 crossingCount,
-    in NwbCsgRayBoundary openBoundary
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const NwbBvhNode root,
+    const VectorSingle localOrigin,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount,
+    const Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    const u32 crossingCount,
+    const NwbCsgRayBoundary openBoundary
 ){
     NwbCsgRayBoundary result;
     NwbCsgRaySolidIterator iterator;
@@ -157,18 +157,18 @@ NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
 
 #if NWB_CSG_RAY_OPTICAL_REUSE
 NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
-    in u32 materialSlot,
-    in u32 instanceIndex,
-    in VectorSingle segment,
-    in NwbBvhNode root,
-    in VectorSingle localOrigin,
-    in VectorSingle origin,
-    in f32 minimum,
-    in f32 maximum,
-    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    in u32 cutCount,
-    in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
-    in u32 crossingCount
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle segment,
+    const NwbBvhNode root,
+    const VectorSingle localOrigin,
+    const VectorSingle origin,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const u32 cutCount,
+    const Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    const u32 crossingCount
 ){
     NwbCsgRayClosedWindows result;
     NwbCsgRayBoundary noOpenBoundary;
@@ -229,25 +229,25 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
 
 #if NWB_CSG_RAY_HARDWARE
 NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings(
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #else
 NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 #endif
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut b8 closedCrossingsReady,
-    in u32 contextSlot,
-    in u32 materialSlot,
+    const u32 contextSlot,
+    const u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
-    in u32 instanceHeapSlot,
+    const u32 instanceHeapSlot,
 #endif
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    , in b8 requestCertificate
+    , const b8 requestCertificate
 #endif
 ){
     NwbCsgRayResolution result;
@@ -358,22 +358,22 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 
 #if NWB_CSG_RAY_HARDWARE
 NwbCsgRayResolution NwbCsgRayResolveBoundary(
-    in GpuAccelStruct tlas,
+    const GpuAccelStruct tlas,
 #else
 NwbCsgRayResolution NwbCsgRayResolveBoundary<const u32 StackSize>(
 #endif
-    in u32 contextSlot,
-    in u32 materialSlot,
+    const u32 contextSlot,
+    const u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
-    in u32 instanceHeapSlot,
+    const u32 instanceHeapSlot,
 #endif
-    in u32 instanceIndex,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 minimum,
-    in f32 maximum
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    , in b8 requestCertificate
+    , const b8 requestCertificate
 #endif
 ){
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;

@@ -19,7 +19,7 @@ class WidgetStateStore : NoCopy{
         this.m_entries.reserve(s_WidgetStateRetainedCapacity);
         this.m_index.reserve(s_WidgetStateRetainedCapacity);
     }
-    public Expected<mut WidgetState> touch(in WidgetId id, in WidgetRoot root, in WidgetKind kind, in u64 frameGeneration){
+    public Expected<mut WidgetState> touch(const WidgetId id, const WidgetRoot root, const WidgetKind kind, const u64 frameGeneration){
         b8 invariantFailed = false;
         this.m_lastTouchKindChanged = false;
         const Expected<usize> index = WidgetStateIndexPolicy().touch(
@@ -32,36 +32,36 @@ class WidgetStateStore : NoCopy{
         return Expected<mut WidgetState>(this.m_entries[index.value()]);
     }
     public b8 lastTouchKindChanged()const{ return this.m_lastTouchKindChanged; }
-    public Optional<mut WidgetState> find(in WidgetId id){
+    public Optional<mut WidgetState> find(const WidgetId id){
         this.finishRetirement();
         const Expected<usize> index = WidgetStateIndexPolicy().lookup(this.m_entries, id, this.m_index);
         if(!index.has_value())
             return Optional<mut WidgetState>();
         return Optional<mut WidgetState>(this.m_entries[index.value()]);
     }
-    public Optional<in WidgetState> find(in WidgetId id)const{
+    public Optional<const WidgetState> find(const WidgetId id)const{
         if(this.m_indexDirty){
             for(usize i = 0u; i < this.m_entries.size(); ++i){
                 if(this.m_entries[i].id == id)
-                    return Optional<in WidgetState>(this.m_entries[i]);
+                    return Optional<const WidgetState>(this.m_entries[i]);
             }
-            return Optional<in WidgetState>();
+            return Optional<const WidgetState>();
         }
         const Expected<usize> index = WidgetStateIndexPolicy().lookup(this.m_entries, id, this.m_index);
         if(!index.has_value())
-            return Optional<in WidgetState>();
-        return Optional<in WidgetState>(this.m_entries[index.value()]);
+            return Optional<const WidgetState>();
+        return Optional<const WidgetState>(this.m_entries[index.value()]);
     }
-    public in Vector<WidgetState> entries()const{ return this.m_entries; }
+    public const Vector<WidgetState> entries()const{ return this.m_entries; }
     public void finishRetirement(){
         if(!WidgetStateIndexPolicy().refreshIndex(this.m_entries, this.m_index, this.m_indexDirty))
             TerminateInvariant();
     }
-    public void erase(in usize index){ WidgetStateIndexPolicy().eraseAt(index, this.m_entries, this.m_indexDirty); }
-    public void retireUnseen(in u64 frameGeneration, mut Vector<WidgetId> outRetiredIds){
+    public void erase(const usize index){ WidgetStateIndexPolicy().eraseAt(index, this.m_entries, this.m_indexDirty); }
+    public void retireUnseen(const u64 frameGeneration, mut Vector<WidgetId> outRetiredIds){
         WidgetStateIndexPolicy().compactRetireUnseen(frameGeneration, this.m_entries, this.m_indexDirty, outRetiredIds);
     }
-    public void retainRoots(in HashSet<WidgetRoot> retainedRoots, mut Vector<WidgetId> outRetiredIds){
+    public void retainRoots(const HashSet<WidgetRoot> retainedRoots, mut Vector<WidgetId> outRetiredIds){
         WidgetStateIndexPolicy().compactRetainRoots(retainedRoots, this.m_entries, this.m_indexDirty, outRetiredIds);
     }
 }

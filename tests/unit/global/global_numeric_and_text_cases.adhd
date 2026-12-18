@@ -44,7 +44,7 @@ class TextEdit<Offset>{
     public Offset end;
     public StringView text;
 
-    public TextEdit(in Offset first, in Offset last, in StringView text){
+    public TextEdit(const Offset first, const Offset last, const StringView text){
         this.begin = first;
         this.end = last;
         this.text = text;
@@ -290,7 +290,7 @@ void VerifyTerminalEntry_TypedTerminalHandlerRunsAfterWorkUnwindsWhileReportingC
                 ThrowTestException<TerminalTestError>(failure);
                 return -1;
             },
-            lambda[mut cleanupCount, mut reportingContextAlive, mut handled](in TerminalTestError failure) -> i32{
+            lambda[mut cleanupCount, mut reportingContextAlive, mut handled](const TerminalTestError failure) -> i32{
                 EXPECT_EQ(cleanupCount, 1u);
                 EXPECT_TRUE(reportingContextAlive);
                 ++handled;
@@ -318,7 +318,7 @@ void VerifyTerminalEntry_UnknownFailureUsesItsTerminalHandlerAfterReverseOrderCl
             ThrowTestException<i32>(42);
             return -1;
         },
-        lambda[mut typedHandled](in TerminalTestError failure) -> i32{ typedHandled = true; return 0; },
+        lambda[mut typedHandled](const TerminalTestError failure) -> i32{ typedHandled = true; return 0; },
         lambda[mut order, mut count]() -> i32{ order[count] = 3u; ++count; return -1; }
     );
     EXPECT_EQ(result, -1);
@@ -444,7 +444,7 @@ void VerifyGlobal_CallAndOptionTextRejectInvalidBoundaries(){
     choices[0u] = 0u;
     choices[1u] = 1u;
     choices[2u] = 2u;
-    const auto optionText = lambda[](in u32 value) -> StringView{
+    const auto optionText = lambda[](const u32 value) -> StringView{
         if(value == 2u)
             return "other";
         return "mixed";
@@ -498,7 +498,7 @@ void VerifyGlobal_TextReplacementsAndIdentifiersPreserveInputBoundaries(){
     EXPECT_EQ(pascalSelected, 1u);
 }
 
-Latin1VoidResult EvalEncodeLatin1Text(in StringView text, in usize maxBytes, mut String output){
+Latin1VoidResult EvalEncodeLatin1Text(const StringView text, const usize maxBytes, mut String output){
     return EncodeLatin1Text(text, maxBytes, output);
 }
 

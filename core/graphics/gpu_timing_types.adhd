@@ -61,7 +61,7 @@ extern class GpuTimingSampleAttribution{
 [cpp_name("::NWB::Core::GpuTimingRecordedSample")]
 extern class GpuTimingRecordedSample{
     GpuTimingSampleAttribution attribution()const;
-    void record(in GpuTimingSampleAttribution attribution)const;
+    void record(const GpuTimingSampleAttribution attribution)const;
     void reset();
 };
 
@@ -101,7 +101,7 @@ extern class GpuTimingScopeDefinition{
 
 
 [cpp_name("::NWB::Core::GpuTimingScopeDefinition::FromText")]
-extern Expected<GpuTimingScopeDefinition, NameTextError> GpuTimingScopeDefinitionFromText(in StringView a0);
+extern Expected<GpuTimingScopeDefinition, NameTextError> GpuTimingScopeDefinitionFromText(const StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

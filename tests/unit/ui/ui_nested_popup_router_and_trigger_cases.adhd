@@ -37,7 +37,7 @@ class UiNestedPopupLoanMutationSource : ComboSource{
     public TestObserved<Optional<mut UiNestedPopupLoanMutationSource>> armSourceOnText;
     public Optional<mut ListState> armList;
 
-    public UiNestedPopupLoanMutationSource(in u64 instance){
+    public UiNestedPopupLoanMutationSource(const u64 instance){
         this.generation = instance;
         this.count = 5u;
     }
@@ -52,7 +52,7 @@ class UiNestedPopupLoanMutationSource : ComboSource{
         return this.contentRevision;
     }
     public u64 rowCount()const override{ ++this.metadataCalls.value(); return this.count; }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView value = this.baseText(index);
         if(this.closePopupOnText.value().has_value()){
             mut PopupState state = this.closePopupOnText.value().value();
@@ -120,14 +120,14 @@ class NestedSearchSource : ISearchableListDataSource{
     public u64 instanceGeneration()const override{ return this.full.instanceGeneration(); }
     public u64 revision()const override{ return this.full.revision(); }
     public u64 rowCount()const override{ return this.full.rowCount(); }
-    public u64 key(in u64 index)const override{ return this.full.key(index); }
-    public Expected<u64> indexOf(in u64 key)const override{ return this.full.indexOf(key); }
-    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+    public u64 key(const u64 index)const override{ return this.full.key(index); }
+    public Expected<u64> indexOf(const u64 key)const override{ return this.full.indexOf(key); }
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
         return this.full.findEnabled(start, reverse);
     }
-    public StringView text(in u64 index)const override{ return this.full.text(index); }
-    public b8 enabled(in u64 index)const override{ return this.full.enabled(index); }
-    public b8 filter(in StringView query)override{
+    public StringView text(const u64 index)const override{ return this.full.text(index); }
+    public b8 enabled(const u64 index)const override{ return this.full.enabled(index); }
+    public b8 filter(const StringView query)override{
         ++this.filterCalls;
         const StringView previous = StringView(this.m_query);
         if(previous != query){
@@ -139,7 +139,7 @@ class NestedSearchSource : ISearchableListDataSource{
             this.view.count = this.full.count;
         return true;
     }
-    public in IListDataSource filtered()const override{ ++this.filteredCalls.value(); return this.view; }
+    public const IListDataSource filtered()const override{ ++this.filteredCalls.value(); return this.view; }
 }
 
 class UiNestedPopupLoanTests : WidgetFixture{
@@ -164,27 +164,27 @@ class UiNestedPopupLoanTests : WidgetFixture{
         this.m_parent.open();
         this.m_child.open();
     }
-    public b8 beginParent(in u64 generation){
+    public b8 beginParent(const u64 generation){
         return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, MakeNestedParentPopupOptions(), this.m_parent);
     }
-    public b8 acceptBase(in u64 generation){
+    public b8 acceptBase(const u64 generation){
         if(!this.begin(generation) || !this.m_builder.beginPanel("base", Rect(0.0f, 0.0f, 100.0f, 80.0f)))
             return false;
         if(!this.m_builder.label("label", "Baseline") || !this.m_builder.endPanel() || !this.finishRoot())
             return false;
         return this.m_context.commitFrame(generation);
     }
-    public b8 declareLists(in u64 generation){
+    public b8 declareLists(const u64 generation){
         if(!this.beginParent(generation) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_parentSource, MakeLargeLoanListOptions(), this.m_parentList).valid)
             return false;
         if(!this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid)
             return false;
         return this.m_builder.endPopup();
     }
-    public b8 acceptLists(in u64 generation){
+    public b8 acceptLists(const u64 generation){
         return this.declareLists(generation) && this.m_builder.endPopup() && this.finishRoot() && this.m_context.commitFrame(generation);
     }
-    public b8 declareChildCompounds(in u64 generation){
+    public b8 declareChildCompounds(const u64 generation){
         if(!this.beginParent(generation) || !this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child))
             return false;
         if(!this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid || !this.m_builder.comboBox(s_ComboKey, this.m_comboSource, MakeComboFixtureOptions(), this.m_combo).valid)
@@ -227,7 +227,7 @@ class UiNestedPopupLoanTests : WidgetFixture{
 }
 
 class ReentrySource : ComboSource{
-    public Optional<in ReentrySource> m_observer;
+    public Optional<const ReentrySource> m_observer;
     public TestObserved<Optional<mut Builder>> m_textBuilder;
     public TestObserved<Optional<mut Builder>> m_revisionBuilder;
     public TestObserved<Optional<mut Builder>> m_armBuilder;
@@ -244,7 +244,7 @@ class ReentrySource : ComboSource{
     public TestObserved<b8> m_endAccepted;
     public TestObserved<b8> m_failedAtAttempt;
 
-    public ReentrySource(in u64 instance){
+    public ReentrySource(const u64 instance){
         this.generation = instance;
         this.count = 5u;
     }
@@ -268,7 +268,7 @@ class ReentrySource : ComboSource{
         ++this.m_metadataCalls.value();
         return this.count;
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView value = this.baseText(index);
         if(this.m_textBuilder.value().has_value()){
             mut Builder builder = this.m_textBuilder.value().value();
@@ -285,7 +285,7 @@ class ReentrySource : ComboSource{
         }
         return value;
     }
-    public void armText(in UiNestedPopupReentryKind kind, mut Builder builder){
+    public void armText(const UiNestedPopupReentryKind kind, mut Builder builder){
         this.m_textBuilder.value() = Optional<mut Builder>(builder);
         this.m_kind = kind;
     }
@@ -293,7 +293,7 @@ class ReentrySource : ComboSource{
         this.m_armSource.value() = Optional<mut ReentrySource>(source);
         this.m_armBuilder.value() = Optional<mut Builder>(builder);
     }
-    public void observeAttemptsOf(in borrow ReentrySource source){ this.m_observer = Optional<in ReentrySource>(source); }
+    public void observeAttemptsOf(const borrow ReentrySource source){ this.m_observer = Optional<const ReentrySource>(source); }
     public void resetObservations()const{
         this.resetCounters();
         this.m_metadataCalls.value() = 0u;
@@ -321,7 +321,7 @@ class ReentrySource : ComboSource{
         if(this.m_attempts.value() != 0u || (this.m_observer.has_value() && this.m_observer.value().attempts() != 0u))
             ++this.m_callbacksAfterAttempt.value();
     }
-    public void attempt(in UiNestedPopupReentryKind kind, mut Builder builder)const{
+    public void attempt(const UiNestedPopupReentryKind kind, mut Builder builder)const{
         ++this.m_attempts.value();
         if(kind == UiNestedPopupReentryKind::Reset){
             ++this.m_resetAttempts.value();
@@ -395,7 +395,7 @@ class UiNestedPopupReentryTests : WidgetFixture{
             frame.targets[index] = this.m_context.input().targets()[index];
         return frame;
     }
-    public void expectRejected(in UiNestedPopupReentryAcceptedFrame frame)const{
+    public void expectRejected(const UiNestedPopupReentryAcceptedFrame frame)const{
         EXPECT_TRUE(this.m_builder.failed());
         EXPECT_TRUE(this.m_context.failed());
         EXPECT_FALSE(this.m_context.ready());
@@ -406,8 +406,8 @@ class UiNestedPopupReentryTests : WidgetFixture{
         ASSERT_EQ(this.m_context.input().targets().size(), frame.count);
         ASSERT_LE(frame.count, frame.targets.size());
         for(usize index = 0u; index < frame.count; ++index){
-            in HitTarget before = frame.targets[index];
-            in HitTarget after = this.m_context.input().targets()[index];
+            const HitTarget before = frame.targets[index];
+            const HitTarget after = this.m_context.input().targets()[index];
             ExpectUiHitTargetIdentity(after, before);
             EXPECT_EQ(after.ownerDeclarationGeneration, before.ownerDeclarationGeneration);
             EXPECT_EQ(after.popup, before.popup);
@@ -415,19 +415,19 @@ class UiNestedPopupReentryTests : WidgetFixture{
             ExpectUiRect(after.clip, before.clip);
         }
     }
-    public void expectSourcePreserved(in ReentrySource source, in u64 generation)const{
+    public void expectSourcePreserved(const ReentrySource source, const u64 generation)const{
         EXPECT_EQ(source.generation, generation);
         EXPECT_EQ(source.contentRevision, 1u);
         EXPECT_EQ(source.count, 5u);
         EXPECT_EQ(source.callbacksAfterAttempt(), 0u);
     }
-    public void expectListPreserved(in ListState state, in u64 generation)const{
+    public void expectListPreserved(const ListState state, const u64 generation)const{
         EXPECT_EQ(state.inputGeneration(), generation);
         EXPECT_EQ(state.selectedKey(), 2u);
         EXPECT_EQ(state.cursorKey(), 2u);
         EXPECT_DOUBLE_EQ(state.scrollOffset(), 0.0);
     }
-    public void expectPanelRejected(in ReentrySource source)const{
+    public void expectPanelRejected(const ReentrySource source)const{
         EXPECT_EQ(source.attempts(), 1u);
         EXPECT_EQ(source.beginAttempts(), 1u);
         EXPECT_EQ(source.endAttempts(), 1u);
@@ -438,8 +438,8 @@ class UiNestedPopupReentryTests : WidgetFixture{
 }
 
 class UiNestedPopupRouterTests : RouterTestFixture{
-    public b8 install(in Span<PopupScope> scopes, in u64 generation){ return this.install(scopes, generation, false); }
-    public b8 install(in Span<PopupScope> scopes, in u64 generation, in b8 navigation){
+    public b8 install(const Span<PopupScope> scopes, const u64 generation){ return this.install(scopes, generation, false); }
+    public b8 install(const Span<PopupScope> scopes, const u64 generation, const b8 navigation){
         Array<HitTarget, s_NestedRouterTargetCount> targets;
         targets[0u] = MakeUiNestedPopupRouterBaseHitTarget();
         for(usize index = 0u; index < scopes.size(); ++index){
@@ -450,27 +450,27 @@ class UiNestedPopupRouterTests : RouterTestFixture{
         }
         return this.m_router.commitTargets(Span<HitTarget>(targets).subspan(0u, 1u + scopes.size() * 3u), generation, scopes, u64.max);
     }
-    public b8 installEmpty(in u64 generation){ return this.installEmpty(generation, false); }
-    public b8 installEmpty(in u64 generation, in b8 navigation){
+    public b8 installEmpty(const u64 generation){ return this.installEmpty(generation, false); }
+    public b8 installEmpty(const u64 generation, const b8 navigation){
         return this.install(Span<PopupScope>(), generation, navigation);
     }
-    public b8 installOne(in PopupScope scope, in u64 generation){ return this.installOne(scope, generation, false); }
-    public b8 installOne(in PopupScope scope, in u64 generation, in b8 navigation){
+    public b8 installOne(const PopupScope scope, const u64 generation){ return this.installOne(scope, generation, false); }
+    public b8 installOne(const PopupScope scope, const u64 generation, const b8 navigation){
         return this.install(MakeUiSinglePopupScopeArray(scope), generation, navigation);
     }
-    public b8 commitSingleScopeTargets(in Span<HitTarget> targets, in u64 generation, in PopupScope scope){
+    public b8 commitSingleScopeTargets(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public Optional<PopupScope> findPopupScope(in PopupToken token)const{
+    public Optional<PopupScope> findPopupScope(const PopupToken token)const{
         const auto found = this.m_router.popupScope(token);
         if(found.has_value())
             return Optional<PopupScope>(found.value());
         return Optional<PopupScope>();
     }
-    public b8 hasPopupScope(in PopupToken token)const{
+    public b8 hasPopupScope(const PopupToken token)const{
         return this.m_router.popupScope(token).has_value();
     }
-    public b8 hasRouterTarget(in WidgetId id)const{
+    public b8 hasRouterTarget(const WidgetId id)const{
         return this.m_router.findTarget(id).has_value();
     }
     public void focusBase(){
@@ -494,9 +494,9 @@ HitTarget MakeUiNestedPopupRouterBaseHitTarget(){
     return target;
 }
 
-PopupScope MakeUiNestedPopupRouterScope(in u64 widget, in u32 layer){ return MakeUiNestedPopupRouterScope(widget, layer, PopupToken()); }
+PopupScope MakeUiNestedPopupRouterScope(const u64 widget, const u32 layer){ return MakeUiNestedPopupRouterScope(widget, layer, PopupToken()); }
 
-PopupScope MakeUiNestedPopupRouterScope(in u64 widget, in u32 layer, in PopupToken parent){
+PopupScope MakeUiNestedPopupRouterScope(const u64 widget, const u32 layer, const PopupToken parent){
     PopupScope scope;
     scope.token = PopupToken(WidgetId(widget), 10u, 20u, 1u);
     if(widget == 100u)
@@ -513,7 +513,7 @@ PopupScope MakeUiNestedPopupRouterScope(in u64 widget, in u32 layer, in PopupTok
     return scope;
 }
 
-HitTarget MakeUiNestedPopupRouterBarrier(in PopupScope scope, in u32 order){
+HitTarget MakeUiNestedPopupRouterBarrier(const PopupScope scope, const u32 order){
     HitTarget target;
     target.id = scope.token.widget;
     target.declarationGeneration = scope.token.declarationGeneration;
@@ -525,7 +525,7 @@ HitTarget MakeUiNestedPopupRouterBarrier(in PopupScope scope, in u32 order){
     return target;
 }
 
-HitTarget MakeUiNestedPopupRouterChild(in PopupScope scope, in u64 offset, in u32 order, in b8 navigation){
+HitTarget MakeUiNestedPopupRouterChild(const PopupScope scope, const u64 offset, const u32 order, const b8 navigation){
     HitTarget target;
     target.id = WidgetId(scope.token.widget.value + offset);
     target.declarationGeneration = 10u;
@@ -545,7 +545,7 @@ HitTarget MakeUiNestedPopupRouterChild(in PopupScope scope, in u64 offset, in u3
     return target;
 }
 
-void ExpectNoNestedSourceCallbacks(in UiNestedPopupLoanMutationSource source){
+void ExpectNoNestedSourceCallbacks(const UiNestedPopupLoanMutationSource source){
     EXPECT_EQ(source.metadataCalls.value(), 0u);
     EXPECT_EQ(source.keyCalls.value(), 0u);
     EXPECT_EQ(source.lookupCalls.value(), 0u);
@@ -1062,7 +1062,7 @@ void VerifyUiNestedPopupRouterTests_InvalidOrMissingAncestryRejectsAtomicallyAga
     invalid[2u].parent = MakeUiPopupToken(999u, 10u, 20u, 1u);
     invalid[3u].parent = child.token;
     invalid[4u].parent = PopupToken();
-    for(in PopupScope candidate : invalid){
+    for(const PopupScope candidate : invalid){
         Array<PopupScope, 2u> rejected = Array<PopupScope, 2u>();
         rejected[0u] = parent;
         rejected[1u] = candidate;
@@ -1182,7 +1182,7 @@ void VerifyUiNestedPopupRouterTests_NativeFocusLossDismissesWholeFamilyWithoutRe
     EXPECT_FALSE(self.m_router.focus().valid());
     EXPECT_FALSE(self.m_router.hitTest(Point(285.0f, 205.0f)).valid());
     PopupDismissReason reason = PopupDismissReason::None;
-    for(in PopupScope scope : scopes){
+    for(const PopupScope scope : scopes){
         const auto reasonResult = self.m_router.consumePopupDismissal(scope.token);
         ASSERT_TRUE(reasonResult.has_value());
         reason = reasonResult.value();

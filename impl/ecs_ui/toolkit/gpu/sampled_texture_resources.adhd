@@ -30,12 +30,12 @@ class GpuSampledTextureImportDesc{
     }
 
     public GpuSampledTextureImportDesc(
-        in StringView readyMarkerLabel,
-        in StringView completionLabel,
-        in QueueSubmissionToken readinessToken,
-        in StringView textureMarkerLabel,
-        in TextureHandle texture,
-        in usize index
+        const StringView readyMarkerLabel,
+        const StringView completionLabel,
+        const QueueSubmissionToken readinessToken,
+        const StringView textureMarkerLabel,
+        const TextureHandle texture,
+        const usize index
     ){
         this.readyMarkerLabel = readyMarkerLabel;
         this.completionLabel = completionLabel;
@@ -63,12 +63,12 @@ class GpuPageTextureUploadDesc{
     }
 
     public GpuPageTextureUploadDesc(
-        in Name name,
-        in Span<u8> pixels,
-        in usize rowPitch,
-        in u32 width,
-        in u32 height,
-        in Format format
+        const Name name,
+        const Span<u8> pixels,
+        const usize rowPitch,
+        const u32 width,
+        const u32 height,
+        const Format format
     ){
         this.name = name;
         this.pixels = pixels;
@@ -89,10 +89,10 @@ class GpuSampledTextureNameTable{
     private Array<GpuSampledTextureNameBucket, 3u> m_buckets;
 
     public b8 resolvePair(
-        in u32 category,
-        in usize index,
-        in Name readyPrefix,
-        in Name texturePrefix,
+        const u32 category,
+        const usize index,
+        const Name readyPrefix,
+        const Name texturePrefix,
         mut Name outReady,
         mut Name outTexture
     ){
@@ -129,7 +129,7 @@ class GpuPageUploadResult{
 class GpuSampledTextures{
     public Expected<GpuPageUploadResult> createAndUploadPage(
         mut GraphicsRuntime graphics,
-        in GpuPageTextureUploadDesc desc
+        const GpuPageTextureUploadDesc desc
     ){
         TextureDesc description;
         description.setName(desc.name);
@@ -172,9 +172,9 @@ class GpuSampledTextures{
 
 
 Expected<GpuGraphResourceId, GpuSampledTextureImportError> ImportGpuSampledTextureWithNames(
-    in GpuSampledTextureImportDesc desc,
-    in Name readyIdentity,
-    in Name textureIdentity,
+    const GpuSampledTextureImportDesc desc,
+    const Name readyIdentity,
+    const Name textureIdentity,
     mut GpuTaskGraph graph,
     mut GpuRasterResourceUses uses
 ){

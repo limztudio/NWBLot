@@ -88,7 +88,7 @@ class TexConvAlphaOption{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateTexConvInputModeCount(in b8 hasInput, in b8 hasCube, in b8 hasVolume){
+b8 ValidateTexConvInputModeCount(const b8 hasInput, const b8 hasCube, const b8 hasVolume){
     const u32 modeCount = cast<u32>(hasInput) + cast<u32>(hasCube) + cast<u32>(hasVolume);
     if(modeCount != s_SingleTextureInputModeCount){
         error("tex_conv: provide exactly one of a 2D input, --cube, or --volume.");
@@ -97,7 +97,7 @@ b8 ValidateTexConvInputModeCount(in b8 hasInput, in b8 hasCube, in b8 hasVolume)
     return true;
 }
 
-b8 ValidateTexConvInputImageCount(in usize inputCount, in b8 validDimension, in b8 is2d, in b8 isCube, in usize cubeFaceCount){
+b8 ValidateTexConvInputImageCount(const usize inputCount, const b8 validDimension, const b8 is2d, const b8 isCube, const usize cubeFaceCount){
     if(inputCount == 0u || inputCount > cast<usize>(u32.max))
         return false;
     if(!validDimension || (is2d && inputCount != 1u) || (isCube && inputCount != cubeFaceCount)){
@@ -107,21 +107,21 @@ b8 ValidateTexConvInputImageCount(in usize inputCount, in b8 validDimension, in 
     return true;
 }
 
-b8 IsValidAlphaSourceMode(in AlphaSourceMode mode){
+b8 IsValidAlphaSourceMode(const AlphaSourceMode mode){
     return mode == AlphaSourceMode::Original || mode == AlphaSourceMode::Constant || mode == AlphaSourceMode::Image;
 }
 
-f32 ResolveMaxTexConvRgb(in b8 hdr){
+f32 ResolveMaxTexConvRgb(const b8 hdr){
     if(hdr)
         return s_UastcHdrMaximum;
     return 1.0f;
 }
 
-VectorSingle QuantizeUnorm(in VectorSingle value){
+VectorSingle QuantizeUnorm(const VectorSingle value){
     return Saturate(value) * s_UnormScale + s_UnormRoundingBias;
 }
 
-b8 ValidateTexConvRgbPixel(in VectorSingle rgb, in f32 maxRgb){
+b8 ValidateTexConvRgbPixel(const VectorSingle rgb, const f32 maxRgb){
     if(
         !IsFinite(rgb.xyz)
         || rgb.x < 0.0f
@@ -138,10 +138,10 @@ b8 ValidateTexConvRgbPixel(in VectorSingle rgb, in f32 maxRgb){
 }
 
 Expected<f32> TryResolveTexConvPixelAlpha(
-    in AlphaSourceMode mode,
-    in f32 sourceAlpha,
-    in f32 constantAlpha,
-    in f32 maskAlpha
+    const AlphaSourceMode mode,
+    const f32 sourceAlpha,
+    const f32 constantAlpha,
+    const f32 maskAlpha
 ){
     f32 alpha = sourceAlpha;
     if(mode == AlphaSourceMode::Constant)
@@ -166,13 +166,13 @@ Expected<f32> TryResolveTexConvPixelAlpha(
 }
 
 b8 ValidateTexConvPlaneResolution(
-    in b8 isFirstPlane,
-    in b8 isCube,
-    in b8 hasAlphaMask,
-    in u32 planeWidth,
-    in u32 planeHeight,
-    in u32 alphaWidth,
-    in u32 alphaHeight,
+    const b8 isFirstPlane,
+    const b8 isCube,
+    const b8 hasAlphaMask,
+    const u32 planeWidth,
+    const u32 planeHeight,
+    const u32 alphaWidth,
+    const u32 alphaHeight,
     mut u32 inOutWidth,
     mut u32 inOutHeight
 ){
@@ -196,20 +196,20 @@ b8 ValidateTexConvPlaneResolution(
     return true;
 }
 
-VectorSingle SrgbToLinearRgb(in VectorSingle rgb){
+VectorSingle SrgbToLinearRgb(const VectorSingle rgb){
     const VectorSingle linearPart = rgb * VectorSingle(1.0f / s_SrgbLinearSegmentScale);
     const VectorSingle nonlinearPart = Pow((rgb + VectorSingle(s_SrgbOffset)) * VectorSingle(1.0f / s_SrgbOffsetScale), VectorSingle(s_SrgbDecodeExponent));
     return VectorSelect(nonlinearPart, linearPart, VectorLessOrEqual(rgb, VectorSingle(s_SrgbLinearThreshold)));
 }
 
 b8 TryPrepareTexConvLinearPixel(
-    in VectorSingle rgb,
-    in f32 sourceAlpha,
-    in AlphaSourceMode alphaMode,
-    in f32 constantAlpha,
-    in f32 maskAlpha,
-    in f32 maxRgb,
-    in b8 srgb,
+    const VectorSingle rgb,
+    const f32 sourceAlpha,
+    const AlphaSourceMode alphaMode,
+    const f32 constantAlpha,
+    const f32 maskAlpha,
+    const f32 maxRgb,
+    const b8 srgb,
     mut VectorSingle outPixel
 ){
     if(!ValidateTexConvRgbPixel(rgb, maxRgb))
@@ -224,7 +224,7 @@ b8 TryPrepareTexConvLinearPixel(
     return true;
 }
 
-Expected<TexConvAlphaOption> TryParseTexConvAlphaOption(in StringView alphaText){
+Expected<TexConvAlphaOption> TryParseTexConvAlphaOption(const StringView alphaText){
     if(alphaText.empty()){
         error("tex_conv: --alpha expects an image path, white, or black.");
         return MakeUnexpected(Failure());

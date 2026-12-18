@@ -105,21 +105,21 @@ class ReflectionOpticalCsgBuilder{
     }
 
     public EntityID addPlane(
-        in EntityID receiver,
-        in Name group,
-        in b8 affectOpaque,
-        in b8 affectTransparent,
-        in VectorSingle normalDistance
+        const EntityID receiver,
+        const Name group,
+        const b8 affectOpaque,
+        const b8 affectTransparent,
+        const VectorSingle normalDistance
     ){
         AddStaticCsgMeshReceiver(receiver, group, affectOpaque, affectTransparent, this.m_world);
         return CreateSmokeCsgPlaneCutter(group, s_CsgPlaneShapeName, true, VectorSingle(normalDistance), this.m_world);
     }
 
     public void addBox(
-        in EntityID receiver,
-        in Name group,
-        in VectorSingle halfExtents,
-        in VectorSingle center
+        const EntityID receiver,
+        const Name group,
+        const VectorSingle halfExtents,
+        const VectorSingle center
     ){
         AddStaticCsgMeshReceiver(receiver, group, false, true, this.m_world);
         CreateSmokeCsgBoxCutter(group, s_CsgBoxShapeName, true, VectorSingle(halfExtents), center, QuaternionIdentity(), this.m_world);
@@ -137,15 +137,15 @@ class ReflectionCsgContextProbe : ISmokeCapturePredicate{
         StopAndResetSmokeFramebufferCapture(this.m_capture);
     }
 
-    public b8 shouldCapture(in u64 sourceFrame)const{
+    public b8 shouldCapture(const u64 sourceFrame)const{
         return sourceFrame == this.m_targetSource;
     }
 
-    public b8 shouldCaptureFrame(in u64 sourceFrame)const override{
+    public b8 shouldCaptureFrame(const u64 sourceFrame)const override{
         return this.shouldCapture(sourceFrame);
     }
 
-    public b8 create(in u32 rayCapacity, mut World world){
+    public b8 create(const u32 rayCapacity, mut World world){
         this.m_rayCapacity = rayCapacity;
         const Expected<String> output = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
         if(!output.has_value()){
@@ -164,7 +164,7 @@ class ReflectionCsgContextProbe : ISmokeCapturePredicate{
         return this.beginPhase(world);
     }
 
-    public b8 sampleSynchronizedFrame(in ReflectionStatistics statistics, mut World world, mut RendererSystem renderer){
+    public b8 sampleSynchronizedFrame(const ReflectionStatistics statistics, mut World world, mut RendererSystem renderer){
         if(!this.m_context.graphics.waitForIdle()){
             error("ReflectionCsgContext: diagnostic frame synchronization failed");
             return false;
@@ -281,11 +281,11 @@ class ReflectionCsgContextProbe : ISmokeCapturePredicate{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsReflectionFeedbackMutationCase(in ReflectionFeedbackCase mode){
+b8 IsReflectionFeedbackMutationCase(const ReflectionFeedbackCase mode){
     return mode == ReflectionFeedbackCase::Mutation;
 }
 
-b8 IsReflectionRoughnessMutationCase(in ReflectionRoughnessCase mode){
+b8 IsReflectionRoughnessMutationCase(const ReflectionRoughnessCase mode){
     return mode == ReflectionRoughnessCase::Camera
         || mode == ReflectionRoughnessCase::Transform
         || mode == ReflectionRoughnessCase::Material
@@ -293,11 +293,11 @@ b8 IsReflectionRoughnessMutationCase(in ReflectionRoughnessCase mode){
         || mode == ReflectionRoughnessCase::Deform;
 }
 
-b8 IsReflectionRoughnessDeformingCase(in ReflectionRoughnessCase mode){
+b8 IsReflectionRoughnessDeformingCase(const ReflectionRoughnessCase mode){
     return mode == ReflectionRoughnessCase::Deform || mode == ReflectionRoughnessCase::StaticDeform;
 }
 
-b8 ApplyReflectionSurfaceParameters(in EntityID entity, in f32 f0, in f32 roughness, mut World world){
+b8 ApplyReflectionSurfaceParameters(const EntityID entity, const f32 f0, const f32 roughness, mut World world){
     return SetSmokeSurfaceRoughnessF0(
         entity,
         s_ReflectionSurfaceInterfaceName,
@@ -308,10 +308,10 @@ b8 ApplyReflectionSurfaceParameters(in EntityID entity, in f32 f0, in f32 roughn
 }
 
 EntityID CreateReflectionOpticalPanel(
-    in VectorSingle color,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in f32 f0,
+    const VectorSingle color,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const f32 f0,
     mut World world
 ){
     const EntityID entity = CreateTintedStaticMeshEntity(
@@ -334,24 +334,24 @@ EntityID CreateReflectionOpticalPanel(
 }
 
 EntityID CreateReflectionOpticalPanel(
-    in VectorSingle color,
-    in VectorSingle position,
-    in VectorSingle scale,
+    const VectorSingle color,
+    const VectorSingle position,
+    const VectorSingle scale,
     mut World world
 ){
     return CreateReflectionOpticalPanel(color, position, scale, 0.0f, world);
 }
 
 EntityID CreateReflectionOpticalBoundary(
-    in SmokeMeshRef mesh,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
-    in i32 priority,
-    in f32 coverage,
-    in b8 pane,
+    const SmokeMeshRef mesh,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
+    const i32 priority,
+    const f32 coverage,
+    const b8 pane,
     mut World world
 ){
     SmokeMaterialRef material = s_ReflectionOpticalVolumeMaterial;
@@ -376,36 +376,36 @@ EntityID CreateReflectionOpticalBoundary(
 }
 
 EntityID CreateReflectionOpticalBoundary(
-    in SmokeMeshRef mesh,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
+    const SmokeMeshRef mesh,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
     mut World world
 ){
     return CreateReflectionOpticalBoundary(mesh, position, scale, ior, transmission, mode, 0, 0.0f, false, world);
 }
 
 EntityID CreateReflectionOpticalBoundary(
-    in SmokeMeshRef mesh,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in f32 ior,
-    in VectorSingle transmission,
+    const SmokeMeshRef mesh,
+    const VectorSingle position,
+    const VectorSingle scale,
+    const f32 ior,
+    const VectorSingle transmission,
     mut World world
 ){
     return CreateReflectionOpticalBoundary(mesh, position, scale, ior, transmission, OpticalBoundaryMode::ClosedNested, 0, 0.0f, false, world);
 }
 
 EntityID CreateReflectionOpticalBox(
-    in f32 centerZ,
-    in f32 thickness,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
-    in i32 priority,
-    in f32 xyScale,
+    const f32 centerZ,
+    const f32 thickness,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
+    const i32 priority,
+    const f32 xyScale,
     mut World world
 ){
     return CreateReflectionOpticalBoundary(
@@ -423,39 +423,39 @@ EntityID CreateReflectionOpticalBox(
 }
 
 EntityID CreateReflectionOpticalBox(
-    in f32 centerZ,
-    in f32 thickness,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
-    in i32 priority,
+    const f32 centerZ,
+    const f32 thickness,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
+    const i32 priority,
     mut World world
 ){
     return CreateReflectionOpticalBox(centerZ, thickness, ior, transmission, mode, priority, 1.0f, world);
 }
 
 EntityID CreateReflectionOpticalBox(
-    in f32 centerZ,
-    in f32 thickness,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
+    const f32 centerZ,
+    const f32 thickness,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
     mut World world
 ){
     return CreateReflectionOpticalBox(centerZ, thickness, ior, transmission, mode, 0, 1.0f, world);
 }
 
 EntityID CreateReflectionOpticalBox(
-    in f32 centerZ,
-    in f32 thickness,
-    in f32 ior,
-    in VectorSingle transmission,
+    const f32 centerZ,
+    const f32 thickness,
+    const f32 ior,
+    const VectorSingle transmission,
     mut World world
 ){
     return CreateReflectionOpticalBox(centerZ, thickness, ior, transmission, OpticalBoundaryMode::ClosedNested, 0, 1.0f, world);
 }
 
-Expected<OpticalReceiverEntities> CreateReflectionDenseReceiver(in b8 csg, mut World world){
+Expected<OpticalReceiverEntities> CreateReflectionDenseReceiver(const b8 csg, mut World world){
     const EntityID receiver = CreateTintedStaticMeshEntity(
         s_ReflectionOpticalDenseMesh,
         s_ReflectionOpticalOpaqueMaterial,
@@ -481,11 +481,11 @@ Expected<OpticalReceiverEntities> CreateReflectionDenseReceiver(in b8 csg, mut W
 }
 
 Expected<OpticalReceiverEntities> CreateReflectionCsgBoundaryReceiver(
-    in SmokeMeshRef mesh,
-    in b8 cavity,
-    in f32 ior,
-    in VectorSingle transmission,
-    in OpticalBoundaryMode mode,
+    const SmokeMeshRef mesh,
+    const b8 cavity,
+    const f32 ior,
+    const VectorSingle transmission,
+    const OpticalBoundaryMode mode,
     mut World world
 ){
     f32 posZ = -9.0f;
@@ -513,7 +513,7 @@ Expected<OpticalReceiverEntities> CreateReflectionCsgBoundaryReceiver(
     return result;
 }
 
-b8 CreateReflectionOpticalObjects(in StringView caseName, mut World world){
+b8 CreateReflectionOpticalObjects(const StringView caseName, mut World world){
     const VectorSingle clearTrans = VectorSingle(s_ReflectionOpticalClearTransmission);
     const VectorSingle tintedTrans = VectorSingle(s_ReflectionOpticalTintedTransmission);
     if(caseName == "optical_dense" || caseName == s_OpticalCsgDenseCase)
@@ -839,7 +839,7 @@ Expected<ReflectionCsgContextEntities> CreateReflectionCsgContextScene(mut World
     return entities;
 }
 
-b8 CreateReflectionOpticalScene(in StringView caseName, mut World world){
+b8 CreateReflectionOpticalScene(const StringView caseName, mut World world){
     if(!CreateReflectionOpticalPanel(VectorSingle(0.12f, 0.12f, 0.12f, 1.0f), VectorSingle(0.0f, 1.4f, 2.0f, 0.0f), VectorSingle(6.0f, 1.0f, 4.5f, 0.0f), world).valid())
         return false;
     if(!CreateReflectionOpticalPanel(VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(0.0f, 1.4f, 0.0f, 0.0f), VectorSingle(2.8f, 1.0f, 1.8f, 0.0f), 0.95f, world).valid())
@@ -868,8 +868,8 @@ b8 CreateReflectionOpticalScene(in StringView caseName, mut World world){
 }
 
 void ReportReflectionStagePackets(
-    in u32 rayCapacity,
-    in u64 sourceFrame,
+    const u32 rayCapacity,
+    const u64 sourceFrame,
     mut ProjectRuntimeContext context,
     mut RendererSystem renderer
 ){
@@ -890,7 +890,7 @@ void ReportReflectionStagePackets(
     deviceGeneration = primaryGraphics.deviceGeneration;
     graphicsQueueIndex = primaryGraphics.index;
     b8 runtimePresent = false;
-    for(in FrameGraphNodeDesc node : graph.nodes){
+    for(const FrameGraphNodeDesc node : graph.nodes){
         if(node.name == s_SmokeTimingNameEcsRenderFrame && node.runtimeStatistics.present){
             runtimePresent = graphAvailable && node.runtimeStatistics.deviceGeneration == primaryGraphics.deviceGeneration;
             planGeneration = node.runtimeStatistics.planGeneration;
@@ -900,7 +900,7 @@ void ReportReflectionStagePackets(
     runtimePresentVal = cast<u32>(runtimePresent);
 
     Array<u32, 2u> packets;
-    for(in FrameGraphNodeDesc node : graph.nodes){
+    for(const FrameGraphNodeDesc node : graph.nodes){
         if(node.label != s_ReflectionHardwareResolveTaskLabel && node.label != s_ReflectionBuildArgsTaskLabel)
             continue;
         ++stageNodes;
@@ -915,7 +915,7 @@ void ReportReflectionStagePackets(
         ++compiledNodes;
         if(!node.queueAssignment.present || !node.queueAssignment.acceptedQueue.valid() || node.queueAssignment.acceptance == FrameGraphQueueAssignmentAcceptance::NotAccepted)
             continue;
-        for(in FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
+        for(const FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
             if(packet.packetIndex != node.compiledTask.packetIndex || packet.packetGeneration != planGeneration || packet.queue != node.queueAssignment.acceptedQueue || packet.commandListCount == 0u || packet.recoverySubmission)
                 continue;
             // Adjacent stages can be merged, but the submission must account for every task.

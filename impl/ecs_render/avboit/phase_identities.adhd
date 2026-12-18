@@ -81,7 +81,7 @@ class AvboitMaterialUploadIdentities{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AvboitGeometryPhaseIdentities ResolveAvboitGeometryPhaseIdentities(in AvboitGeometryPhase phase){
+AvboitGeometryPhaseIdentities ResolveAvboitGeometryPhaseIdentities(const AvboitGeometryPhase phase){
     AvboitGeometryPhaseIdentities identities;
     switch(phase){
     case AvboitGeometryPhase::Accumulation:
@@ -100,7 +100,7 @@ AvboitGeometryPhaseIdentities ResolveAvboitGeometryPhaseIdentities(in AvboitGeom
     }
 }
 
-AvboitMaterialUploadIdentities ResolveAvboitMaterialUploadIdentities(in AvboitGeometryPhase phase){
+AvboitMaterialUploadIdentities ResolveAvboitMaterialUploadIdentities(const AvboitGeometryPhase phase){
     AvboitMaterialUploadIdentities identities;
     switch(phase){
     case AvboitGeometryPhase::Accumulation:

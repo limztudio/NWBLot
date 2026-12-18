@@ -17,7 +17,7 @@
 [cpp_header("<tests/integration/fbx_to_nwb/ufbx_fixture.h>"), cpp_name("::NWB::Tests::FbxSkinCases::NodeStorage")]
 extern class NodeStorage{
     UfbxNode view()const;
-    void setName(in StringView name);
+    void setName(const StringView name);
 };
 
 [cpp_header("<tests/integration/fbx_to_nwb/ufbx_fixture.h>"), cpp_name("::NWB::Tests::FbxSkinCases::SkinStorage")]

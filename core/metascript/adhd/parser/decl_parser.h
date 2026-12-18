@@ -123,6 +123,8 @@ private:
         MStringView missingTerminatorMessage
     );
     [[nodiscard]] b8 parseClassMember(ClassDecl& classDecl);
+    [[nodiscard]] b8 looksLikeCallableParamList(b8 isExtern, b8 checkAfterParenForDefinition);
+    [[nodiscard]] b8 looksTopLevelConstCallable(b8 isExtern);
     [[nodiscard]] b8 parseCallableOwnerOrTemplateHeader(b8 failOnInvalidTemplateParams, MVector<MStringView>& outOwnerTemplateParams, MVector<TemplateParamDecl>& outOwnerTemplateParamDecls, MVector<TemplateParamDecl>& outTemplateParams);
     [[nodiscard]] MethodDecl* parseFreeOrOutOfLineCallable(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
     [[nodiscard]] b8 applyCallableAttributes(MethodDecl& decl, Span<const ParsedAttribute> attributes, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false);

@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginScrollArea(in StringView stableKey, in ScrollAreaOptions options, mut ScrollAreaState state){
+b8 Builder::beginScrollArea(const StringView stableKey, const ScrollAreaOptions options, mut ScrollAreaState state){
     if(
         this.panelDeclarationBlocked()
         || this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth
@@ -104,7 +104,7 @@ b8 Builder::endScrollArea(){
         this.m_context.fail();
         return false;
     }
-    in BuilderItem beginItem = this.m_scope.value().m_items[beginItemIndex];
+    const BuilderItem beginItem = this.m_scope.value().m_items[beginItemIndex];
     auto endItem = this.makeItem();
     endItem.styleIndex = beginItem.styleIndex;
     endItem.state = beginItem.state;
@@ -117,7 +117,7 @@ b8 Builder::endScrollArea(){
     return this.m_context.popScope();
 }
 
-b8 Builder::applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions options, mut ScrollAreaState state){
+b8 Builder::applyScrollAreaInput(const WidgetState widget, const ScrollAreaOptions options, mut ScrollAreaState state){
     const ControlToken activeToken = ControlToken(state.instanceGeneration(), state.inputGeneration(), state.m_scrollInput.revision);
     this.m_context.input().fenceControl(widget.id, widget.declarationGeneration, activeToken);
     if(!options.enabled){
@@ -131,21 +131,21 @@ b8 Builder::applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions opt
     if(!horizontalId.has_value() || !verticalId.has_value())
         return false;
     Point scroll = state.scroll();
-    const ScrollGestureApplyFn onHorizontal = lambda[mut scroll](in PointerGesture gesture) -> ListActionOutcome{
+    const ScrollGestureApplyFn onHorizontal = lambda[mut scroll](const PointerGesture gesture) -> ListActionOutcome{
         const auto dragged = TryDragScrollbarOffset(gesture, true);
         if(!dragged.has_value())
             return ListActionOutcome::Failed;
         scroll.x = dragged.value();
         return ListActionOutcome::Continue;
     };
-    const ScrollGestureApplyFn onVertical = lambda[mut scroll](in PointerGesture gesture) -> ListActionOutcome{
+    const ScrollGestureApplyFn onVertical = lambda[mut scroll](const PointerGesture gesture) -> ListActionOutcome{
         const auto dragged = TryDragScrollbarOffset(gesture, false);
         if(!dragged.has_value())
             return ListActionOutcome::Failed;
         scroll.y = dragged.value();
         return ListActionOutcome::Continue;
     };
-    const ScrollActionApplyFn onAction = lambda[mut state, mut scroll](in ControlAction act) -> ListActionOutcome{
+    const ScrollActionApplyFn onAction = lambda[mut state, mut scroll](const ControlAction act) -> ListActionOutcome{
         if(!TryApplyScrollAreaControlAction(act, state.scrollbars(), state.m_scrollInput.step, scroll))
             return ListActionOutcome::Failed;
         return ListActionOutcome::Continue;
@@ -156,7 +156,7 @@ b8 Builder::applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions opt
     return true;
 }
 
-b8 Builder::paintScrollAreaBegin(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintScrollAreaBegin(const BuilderItem item, const LayoutBox box){
     if(item.scrollArea >= this.m_scope.value().m_scrollAreas.size())
         return false;
     mut BuilderScrollAreaFrame frame = this.m_scope.value().m_scrollAreas[item.scrollArea];
@@ -238,16 +238,16 @@ b8 Builder::paintScrollAreaBegin(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::paintScrollAreaEnd(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintScrollAreaEnd(const BuilderItem item, const LayoutBox box){
     this.m_context.popAccessibleParent();
     if(!this.m_context.popScrollOwner())
         return false;
     if(item.scrollArea >= this.m_scope.value().m_scrollAreas.size())
         return false;
-    in BuilderScrollAreaFrame frame = this.m_scope.value().m_scrollAreas[item.scrollArea];
+    const BuilderScrollAreaFrame frame = this.m_scope.value().m_scrollAreas[item.scrollArea];
     if(!this.popupAncestorsVisible() || !frame.state.has_value())
         return false;
-    in ScrollAreaState state = frame.state.value();
+    const ScrollAreaState state = frame.state.value();
     if(state.revision() != frame.stateRevision || state.inputGeneration() != frame.inputGeneration)
         return false;
     const Rect clip = this.visibleClip(box.clip);
@@ -268,12 +268,12 @@ b8 Builder::paintScrollAreaEnd(in BuilderItem item, in LayoutBox box){
 }
 
 b8 Builder::paintScrollbarsForHost(
-    in WidgetState owner,
-    in ScrollbarStyle scrollbarStyle,
-    in ScrollViewportPlacement placement,
-    in Rect clip,
-    in ControlToken token,
-    in b8 enabled
+    const WidgetState owner,
+    const ScrollbarStyle scrollbarStyle,
+    const ScrollViewportPlacement placement,
+    const Rect clip,
+    const ControlToken token,
+    const b8 enabled
 ){
     b8 horizontalHovered = false;
     b8 horizontalPressed = false;
@@ -322,16 +322,16 @@ b8 Builder::paintScrollbarsForHost(
 }
 
 b8 Builder::paintScrollbarAxisForHost(
-    in WidgetState owner,
-    in ScrollbarPlacement bar,
-    in Rect clip,
-    in ControlToken token,
-    in b8 horizontal,
-    in u32 beforeAction,
-    in u32 afterAction,
-    in StringView beforeKey,
-    in StringView afterKey,
-    in StringView thumbKey
+    const WidgetState owner,
+    const ScrollbarPlacement bar,
+    const Rect clip,
+    const ControlToken token,
+    const b8 horizontal,
+    const u32 beforeAction,
+    const u32 afterAction,
+    const StringView beforeKey,
+    const StringView afterKey,
+    const StringView thumbKey
 ){
     if(!bar.visible)
         return true;
@@ -366,7 +366,7 @@ b8 Builder::paintScrollbarAxisForHost(
     return true;
 }
 
-b8 Builder::collapsibleHeader(in StringView stableKey, in StringView text, in CollapsibleHeaderOptions options, mut b8 expanded){
+b8 Builder::collapsibleHeader(const StringView stableKey, const StringView text, const CollapsibleHeaderOptions options, mut b8 expanded){
     WidgetOptions widgetOptions;
     widgetOptions.width = options.width;
     widgetOptions.height = options.height;
@@ -381,7 +381,7 @@ b8 Builder::collapsibleHeader(in StringView stableKey, in StringView text, in Co
     return expanded;
 }
 
-TabBarResult Builder::tabBar(in StringView stableKey, in Span<TabBarItem> tabs, in TabBarOptions options, mut TabBarState state){
+TabBarResult Builder::tabBar(const StringView stableKey, const Span<TabBarItem> tabs, const TabBarOptions options, mut TabBarState state){
     TabBarResult result;
     if(
         this.itemDeclarationBlocked()
@@ -443,7 +443,7 @@ TabBarResult Builder::tabBar(in StringView stableKey, in Span<TabBarItem> tabs, 
     frame.labels.reserve(tabs.size());
     frame.labelWidths.reserve(tabs.size());
     f32 maxLabelHeight = 0.0f;
-    for(in TabBarItem tab : tabs){
+    for(const TabBarItem tab : tabs){
         const auto measuredLabel = this.m_text.layoutAndMeasureShared(this.textShapeRequest(tab.label, frame.widgetStyle.fontSize), this.m_paint.displayMetrics());
         if(!measuredLabel.has_value()){
             this.m_context.fail();
@@ -485,7 +485,7 @@ TabBarResult Builder::tabBar(in StringView stableKey, in Span<TabBarItem> tabs, 
     return result;
 }
 
-b8 Builder::paintTabBar(in BuilderItem item, in LayoutBox box){
+b8 Builder::paintTabBar(const BuilderItem item, const LayoutBox box){
     if(item.tabBar >= this.m_scope.value().m_tabBars.size())
         return false;
     mut BuilderTabBarFrame frame = this.m_scope.value().m_tabBars[item.tabBar];
@@ -507,7 +507,7 @@ b8 Builder::paintTabBar(in BuilderItem item, in LayoutBox box){
     const auto closeGroupId = TryMakeWidgetId(item.state.id, s_WidgetPartTabClose);
     if(!tabsGroupId.has_value() || !closeGroupId.has_value())
         return false;
-    in InputRouter input = this.m_context.input();
+    const InputRouter input = this.m_context.input();
     const b8 focused = item.enabled && input.focus() == item.state.id;
     WidgetId pressedId;
     if(input.primaryDown())
@@ -547,7 +547,7 @@ b8 Builder::paintTabBar(in BuilderItem item, in LayoutBox box){
         tabBarActions
     );
     for(u32 index = 0u; index < placement.value().count; ++index){
-        in TabBarTabPlacement tab = placement.value().tabs[index];
+        const TabBarTabPlacement tab = placement.value().tabs[index];
         const auto tabPartId = TryMakeWidgetPartId(tabsGroupId.value(), tab.key);
         if(!tabPartId.has_value())
             return false;

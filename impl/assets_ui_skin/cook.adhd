@@ -11,12 +11,12 @@
 
 
 UiSkinRegion BuildParsedUiSkinRegion(
-    in Name name,
-    in UiSkinDrawMode drawMode,
-    in Array<u32, 4> rectangleValues,
-    in Array<u32, 4> sliceValues,
-    in Array<f32, 4> paddingValues,
-    in Array<f32, 2> minimumSizeValues
+    const Name name,
+    const UiSkinDrawMode drawMode,
+    const Array<u32, 4> rectangleValues,
+    const Array<u32, 4> sliceValues,
+    const Array<f32, 4> paddingValues,
+    const Array<f32, 2> minimumSizeValues
 ){
     UiSkinRegion region;
     region.name = name;
@@ -29,19 +29,19 @@ UiSkinRegion BuildParsedUiSkinRegion(
     return region;
 }
 
-b8 IsValidNewUiSkinPaletteRole(in usize role, in b8 alreadySeen){
+b8 IsValidNewUiSkinPaletteRole(const usize role, const b8 alreadySeen){
     return role < cast<usize>(UiSkinColorRole::kCount) && !alreadySeen;
 }
 
-UiSkinColor BuildParsedUiSkinPaletteColor(in Array<f32, 4> components){
+UiSkinColor BuildParsedUiSkinPaletteColor(const Array<f32, 4> components){
     return UiSkinColor(components[0u], components[1u], components[2u], components[3u]);
 }
 
-b8 IsValidUiSkinToolkitContractOption(in b8 hasToolkitContract, in StringView toolkitContract){
+b8 IsValidUiSkinToolkitContractOption(const b8 hasToolkitContract, const StringView toolkitContract){
     return !hasToolkitContract || toolkitContract == s_UiSkinWidgetsContract;
 }
 
-Expected<u32> ValidateUiSkinU32FieldValue(in Path path, in StringView fieldName, in b8 isInteger, in i64 rawValue){
+Expected<u32> ValidateUiSkinU32FieldValue(const Path path, const StringView fieldName, const b8 isInteger, const i64 rawValue){
     if(isInteger && FitsU32(rawValue))
         return cast<u32>(rawValue);
 
@@ -50,12 +50,12 @@ Expected<u32> ValidateUiSkinU32FieldValue(in Path path, in StringView fieldName,
 }
 
 b8 ValidateUiSkinComponentListLength(
-    in Path path,
-    in StringView fieldName,
-    in b8 isList,
-    in usize listSize,
-    in usize expectedCount,
-    in StringView kindLabel
+    const Path path,
+    const StringView fieldName,
+    const b8 isList,
+    const usize listSize,
+    const usize expectedCount,
+    const StringView kindLabel
 ){
     if(isList && listSize == expectedCount)
         return true;
@@ -64,7 +64,7 @@ b8 ValidateUiSkinComponentListLength(
     return false;
 }
 
-b8 ValidateUiSkinPaletteRoleCount(in Path path, in usize count){
+b8 ValidateUiSkinPaletteRoleCount(const Path path, const usize count){
     if(count == cast<usize>(UiSkinColorRole::kCount))
         return true;
 
@@ -72,7 +72,7 @@ b8 ValidateUiSkinPaletteRoleCount(in Path path, in usize count){
     return false;
 }
 
-b8 ValidateUiSkinNewPaletteRole(in Path path, in StringView name, in usize role, in b8 alreadySeen){
+b8 ValidateUiSkinNewPaletteRole(const Path path, const StringView name, const usize role, const b8 alreadySeen){
     if(IsValidNewUiSkinPaletteRole(role, alreadySeen))
         return true;
 
@@ -80,7 +80,7 @@ b8 ValidateUiSkinNewPaletteRole(in Path path, in StringView name, in usize role,
     return false;
 }
 
-b8 ValidateUiSkinPaletteChannelList(in Path path, in StringView name, in b8 isValidList){
+b8 ValidateUiSkinPaletteChannelList(const Path path, const StringView name, const b8 isValidList){
     if(isValidList)
         return true;
 
@@ -88,7 +88,7 @@ b8 ValidateUiSkinPaletteChannelList(in Path path, in StringView name, in b8 isVa
     return false;
 }
 
-b8 ValidateUiSkinPaletteChannel(in Path path, in StringView name, in f32 value, in u64 index){
+b8 ValidateUiSkinPaletteChannel(const Path path, const StringView name, const f32 value, const u64 index){
     if(IsValidUiSkinPaletteChannelValue(value, index))
         return true;
 
@@ -96,7 +96,7 @@ b8 ValidateUiSkinPaletteChannel(in Path path, in StringView name, in f32 value, 
     return false;
 }
 
-b8 ValidateUiSkinTypographyPresent(in Path path, in b8 present){
+b8 ValidateUiSkinTypographyPresent(const Path path, const b8 present){
     if(present)
         return true;
 
@@ -104,7 +104,7 @@ b8 ValidateUiSkinTypographyPresent(in Path path, in b8 present){
     return false;
 }
 
-b8 ValidateUiSkinDefaultFontSizeValue(in Path path, in f32 defaultFontSize){
+b8 ValidateUiSkinDefaultFontSizeValue(const Path path, const f32 defaultFontSize){
     if(IsValidUiSkinDefaultFontSize(defaultFontSize))
         return true;
 
@@ -112,7 +112,7 @@ b8 ValidateUiSkinDefaultFontSizeValue(in Path path, in f32 defaultFontSize){
     return false;
 }
 
-b8 ValidateUiSkinToolkitContractValue(in Path path, in b8 hasToolkitContract, in StringView toolkitContract){
+b8 ValidateUiSkinToolkitContractValue(const Path path, const b8 hasToolkitContract, const StringView toolkitContract){
     if(IsValidUiSkinToolkitContractOption(hasToolkitContract, toolkitContract))
         return true;
 
@@ -120,7 +120,7 @@ b8 ValidateUiSkinToolkitContractValue(in Path path, in b8 hasToolkitContract, in
     return false;
 }
 
-b8 ValidateUiSkinRegionsListCount(in Path path, in usize count){
+b8 ValidateUiSkinRegionsListCount(const Path path, const usize count){
     if(count > cast<usize>(s_UiSkinMaxRegionCount)){
         error("{} '{}': regions exceed schema limit {}", s_UiSkinDiagnosticPrefix, path, s_UiSkinMaxRegionCount);
         return false;
@@ -132,7 +132,7 @@ b8 ValidateUiSkinRegionsListCount(in Path path, in usize count){
     return true;
 }
 
-Expected<u32> ReadUiSkinU32Value(in Path path, in MetascriptValue value, in StringView fieldName){
+Expected<u32> ReadUiSkinU32Value(const Path path, const MetascriptValue value, const StringView fieldName){
     const b8 isInteger = value.isInteger();
     i64 rawValue = 0;
     if(isInteger)
@@ -141,12 +141,12 @@ Expected<u32> ReadUiSkinU32Value(in Path path, in MetascriptValue value, in Stri
 }
 
 Expected<Span<MetascriptValue>> ReadUiSkinListValues(
-    in Path path,
-    in MetascriptValue object,
-    in StringView fieldName,
-    in b8 required,
-    in usize expectedCount,
-    in StringView kindLabel,
+    const Path path,
+    const MetascriptValue object,
+    const StringView fieldName,
+    const b8 required,
+    const usize expectedCount,
+    const StringView kindLabel,
     mut b8 outPresent
 ){
     outPresent = false;
@@ -154,7 +154,7 @@ Expected<Span<MetascriptValue>> ReadUiSkinListValues(
     Span<MetascriptValue> items = Span<MetascriptValue>();
     if(object.visitField(
         fieldName,
-        lambda[mut isList, mut items](in MetascriptValue fieldVal) -> void{
+        lambda[mut isList, mut items](const MetascriptValue fieldVal) -> void{
             isList = fieldVal.isList();
             if(isList)
                 items = fieldVal.listView();
@@ -172,7 +172,7 @@ Expected<Span<MetascriptValue>> ReadUiSkinListValues(
     return items;
 }
 
-Expected<Array<u32, 4>> ReadUiSkinU32Array(in Path path, in MetascriptValue object, in StringView fieldName, in b8 required, in usize count){
+Expected<Array<u32, 4>> ReadUiSkinU32Array(const Path path, const MetascriptValue object, const StringView fieldName, const b8 required, const usize count){
     Array<u32, 4> values = Array<u32, 4>();
     b8 present = false;
     const Expected<Span<MetascriptValue>> itemsResult = ReadUiSkinListValues(path, object, fieldName, required, count, "integer", present);
@@ -190,7 +190,7 @@ Expected<Array<u32, 4>> ReadUiSkinU32Array(in Path path, in MetascriptValue obje
     return values;
 }
 
-Expected<Array<f32, 4>> ReadUiSkinLogicalArray(in Path path, in MetascriptValue object, in StringView fieldName, in usize count){
+Expected<Array<f32, 4>> ReadUiSkinLogicalArray(const Path path, const MetascriptValue object, const StringView fieldName, const usize count){
     Array<f32, 4> values = Array<f32, 4>();
     b8 present = false;
     const Expected<Span<MetascriptValue>> itemsResult = ReadUiSkinListValues(path, object, fieldName, false, count, "numeric", present);
@@ -208,7 +208,7 @@ Expected<Array<f32, 4>> ReadUiSkinLogicalArray(in Path path, in MetascriptValue 
     return values;
 }
 
-Expected<UiSkinDrawMode> ParseUiSkinDrawMode(in Path path, in MetascriptValue object){
+Expected<UiSkinDrawMode> ParseUiSkinDrawMode(const Path path, const MetascriptValue object){
     if(!object.hasField(s_UiSkinDrawModeField))
         return UiSkinDrawMode::Sprite;
     const Expected<MetadataStringField> text = ReadMetadataStringField(path, object, s_UiSkinDiagnosticPrefix, s_UiSkinDrawModeField, true);
@@ -222,7 +222,7 @@ Expected<UiSkinDrawMode> ParseUiSkinDrawMode(in Path path, in MetascriptValue ob
     return MakeUnexpected(Failure());
 }
 
-Expected<UiSkinRegion> ParseUiSkinRegion(in Path path, in MetascriptValue object){
+Expected<UiSkinRegion> ParseUiSkinRegion(const Path path, const MetascriptValue object){
     if(!CheckMetadataAssetMap(path, object, s_UiSkinDiagnosticPrefix))
         return MakeUnexpected(Failure());
     const Expected<UiSkinDrawMode> drawModeResult = ParseUiSkinDrawMode(path, object);
@@ -230,7 +230,7 @@ Expected<UiSkinRegion> ParseUiSkinRegion(in Path path, in MetascriptValue object
         return MakeUnexpected(Failure());
     const UiSkinDrawMode drawMode = drawModeResult.value();
     const b8 hasSlice = drawMode == UiSkinDrawMode::NineSlice;
-    if(!ValidateMetadataAssetFields(path, object, s_UiSkinDiagnosticPrefix, lambda[in hasSlice](in StringView field) -> b8{
+    if(!ValidateMetadataAssetFields(path, object, s_UiSkinDiagnosticPrefix, lambda[const hasSlice](const StringView field) -> b8{
         return IsAllowedUiSkinRegionField(field, hasSlice);
     }))
         return MakeUnexpected(Failure());
@@ -262,7 +262,7 @@ Expected<UiSkinRegion> ParseUiSkinRegion(in Path path, in MetascriptValue object
     );
 }
 
-Expected<UiSkinPalette> ParseUiSkinPalette(in Path path, in MetascriptValue asset){
+Expected<UiSkinPalette> ParseUiSkinPalette(const Path path, const MetascriptValue asset){
     UiSkinPalette palette;
     const Expected<Span<MetascriptValue>> colorsResult = ReadMetadataListField(path, asset, s_UiSkinDiagnosticPrefix, s_UiSkinColorsField);
     if(!colorsResult.has_value())
@@ -276,7 +276,7 @@ Expected<UiSkinPalette> ParseUiSkinPalette(in Path path, in MetascriptValue asse
         const MetascriptValue value = colors[colorIndex];
         if(
             !CheckMetadataAssetMap(path, value, s_UiSkinDiagnosticPrefix)
-            || !ValidateMetadataAssetFields(path, value, s_UiSkinDiagnosticPrefix, lambda[](in StringView field) -> b8{
+            || !ValidateMetadataAssetFields(path, value, s_UiSkinDiagnosticPrefix, lambda[](const StringView field) -> b8{
                 return IsAllowedUiSkinPaletteRoleField(field);
             })
         )
@@ -296,7 +296,7 @@ Expected<UiSkinPalette> ParseUiSkinPalette(in Path path, in MetascriptValue asse
         Span<MetascriptValue> rgbaItems = Span<MetascriptValue>();
         value.visitField(
             s_UiSkinRgbaField,
-            lambda[mut isRgbaList, mut rgbaItems](in MetascriptValue fieldVal) -> void{
+            lambda[mut isRgbaList, mut rgbaItems](const MetascriptValue fieldVal) -> void{
                 if(fieldVal.isList()){
                     rgbaItems = fieldVal.listView();
                     isRgbaList = rgbaItems.size() == cast<usize>(s_UiSkinRgbaComponentCount);
@@ -319,15 +319,15 @@ Expected<UiSkinPalette> ParseUiSkinPalette(in Path path, in MetascriptValue asse
     return palette;
 }
 
-Expected<UiSkinTypography> ParseUiSkinTypography(in Path path, in MetascriptValue asset){
+Expected<UiSkinTypography> ParseUiSkinTypography(const Path path, const MetascriptValue asset){
     UiSkinTypography result;
     b8 typographyOk = true;
     const b8 found = asset.visitField(
         s_UiSkinTypographyField,
-        lambda[in path, mut typographyOk, mut result](in MetascriptValue fieldVal) -> void{
+        lambda[const path, mut typographyOk, mut result](const MetascriptValue fieldVal) -> void{
             if(
                 !CheckMetadataAssetMap(path, fieldVal, s_UiSkinDiagnosticPrefix)
-                || !ValidateMetadataAssetFields(path, fieldVal, s_UiSkinDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+                || !ValidateMetadataAssetFields(path, fieldVal, s_UiSkinDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
                     return IsAllowedUiSkinTypographyField(fieldName);
                 })
             ){
@@ -347,7 +347,7 @@ Expected<UiSkinTypography> ParseUiSkinTypography(in Path path, in MetascriptValu
     return result;
 }
 
-b8 SerializeUiSkinAsset(in UiSkin skin, mut Vector<u8> outBinary){
+b8 SerializeUiSkinAsset(const UiSkin skin, mut Vector<u8> outBinary){
     if(!skin.validatePayload())
         return false;
 
@@ -364,15 +364,15 @@ b8 SerializeUiSkinAsset(in UiSkin skin, mut Vector<u8> outBinary){
 }
 
 Expected<UiSkin> BuildUiSkinAssetFromCookData(
-    in Name virtualPath,
-    in AssetRef<Texture> texture,
-    in u32 atlasWidth,
-    in u32 atlasHeight,
-    in f32 referenceDensity,
-    in Vector<UiSkinRegion> regions,
-    in UiSkinPalette palette,
-    in UiSkinTypography typography,
-    in b8 completeToolkitSkin
+    const Name virtualPath,
+    const AssetRef<Texture> texture,
+    const u32 atlasWidth,
+    const u32 atlasHeight,
+    const f32 referenceDensity,
+    const Vector<UiSkinRegion> regions,
+    const UiSkinPalette palette,
+    const UiSkinTypography typography,
+    const b8 completeToolkitSkin
 ){
     if(!ValidateUiSkinCookRegionCount(regions.size()))
         return MakeUnexpected(Failure());
@@ -391,7 +391,7 @@ Expected<UiSkin> BuildUiSkinAssetFromCookData(
     return candidate;
 }
 
-b8 ParseUiSkinRegions(in Path path, in MetascriptValue asset, mut Vector<UiSkinRegion> outRegions){
+b8 ParseUiSkinRegions(const Path path, const MetascriptValue asset, mut Vector<UiSkinRegion> outRegions){
     const Expected<Span<MetascriptValue>> regions = ReadMetadataListField(path, asset, s_UiSkinDiagnosticPrefix, s_UiSkinRegionsField);
     if(!regions.has_value())
         return false;
@@ -400,7 +400,7 @@ b8 ParseUiSkinRegions(in Path path, in MetascriptValue asset, mut Vector<UiSkinR
 
     outRegions.clear();
     outRegions.reserve(regions.value().size());
-    for(in MetascriptValue value : regions.value()){
+    for(const MetascriptValue value : regions.value()){
         const Expected<UiSkinRegion> regionResult = ParseUiSkinRegion(path, value);
         if(!regionResult.has_value())
             return false;
@@ -409,7 +409,7 @@ b8 ParseUiSkinRegions(in Path path, in MetascriptValue asset, mut Vector<UiSkinR
     return true;
 }
 
-Expected<UiSkin> BuildUiSkinAsset(in UiSkinCookEntry entry){
+Expected<UiSkin> BuildUiSkinAsset(const UiSkinCookEntry entry){
     return BuildUiSkinAssetFromCookData(
         entry.virtualPath,
         entry.texture,
@@ -423,13 +423,13 @@ Expected<UiSkin> BuildUiSkinAsset(in UiSkinCookEntry entry){
     );
 }
 
-Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
     UiSkinCookEntry parsed;
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_UiSkinDiagnosticPrefix))
         return MakeUnexpected(Failure());
     if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_UiSkinDiagnosticPrefix, parsed))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_UiSkinDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_UiSkinDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedUiSkinMetadataField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -478,8 +478,8 @@ Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(in Name virtualPath, in Path n
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument document){
-    return ParseCookMetadataDocument<UiSkinCookEntry>(root, virtualRoot, file, document, s_UiSkinDiagnosticPrefix, lambda[in file](in Name path, in MetascriptValue value) -> Expected<UiSkinCookEntry>{
+Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<UiSkinCookEntry>(root, virtualRoot, file, document, s_UiSkinDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<UiSkinCookEntry>{
         return ParseUiSkinCookMetadata(path, file, value);
     });
 }

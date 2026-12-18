@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeTimedGraphDotReserveBytes(in usize nodeCount, in usize edgeCount, in usize labelBytes, in usize runtimeStatisticsBytes){
+usize ComputeTimedGraphDotReserveBytes(const usize nodeCount, const usize edgeCount, const usize labelBytes, const usize runtimeStatisticsBytes){
     return s_LogTelemetryReportDotTimedGraphDotFixedReserveBytes
         + s_LogTelemetryReportDotTimedGraphDotBytesPerGraph
         + nodeCount * s_LogTelemetryReportDotTimedGraphDotBytesPerNode
@@ -17,11 +17,11 @@ usize ComputeTimedGraphDotReserveBytes(in usize nodeCount, in usize edgeCount, i
         + runtimeStatisticsBytes;
 }
 
-usize HashGraphTimingKeyPair(in u64 frameIndex, in Name scopeName){
+usize HashGraphTimingKeyPair(const u64 frameIndex, const Name scopeName){
     return HashCombineValue(HashValue(frameIndex), HashValue(scopeName));
 }
 
-StringView SelectFrameGraphNodeShapeText(in u32 kindIndex){
+StringView SelectFrameGraphNodeShapeText(const u32 kindIndex){
     switch(kindIndex){
     case 2u:
         return "ellipse";
@@ -32,7 +32,7 @@ StringView SelectFrameGraphNodeShapeText(in u32 kindIndex){
     }
 }
 
-StringView SelectFrameGraphNodeKindText(in u32 kindIndex){
+StringView SelectFrameGraphNodeKindText(const u32 kindIndex){
     switch(kindIndex){
     case 1u:
         return "pass";
@@ -45,7 +45,7 @@ StringView SelectFrameGraphNodeKindText(in u32 kindIndex){
     }
 }
 
-StringView SelectFrameGraphEdgeLabelText(in u32 kindIndex){
+StringView SelectFrameGraphEdgeLabelText(const u32 kindIndex){
     switch(kindIndex){
     case 1u:
         return "reads";
@@ -58,7 +58,7 @@ StringView SelectFrameGraphEdgeLabelText(in u32 kindIndex){
     }
 }
 
-StringView SelectFrameGraphQueueClassText(in u32 queueClassIndex){
+StringView SelectFrameGraphQueueClassText(const u32 queueClassIndex){
     switch(queueClassIndex){
     case 1u:
         return "graphics";
@@ -71,7 +71,7 @@ StringView SelectFrameGraphQueueClassText(in u32 queueClassIndex){
     }
 }
 
-StringView SelectFrameGraphQueueAssignmentReasonText(in u32 reasonIndex){
+StringView SelectFrameGraphQueueAssignmentReasonText(const u32 reasonIndex){
     switch(reasonIndex){
     case 1u:
         return "requiredGraphics";
@@ -84,7 +84,7 @@ StringView SelectFrameGraphQueueAssignmentReasonText(in u32 reasonIndex){
     }
 }
 
-StringView SelectFrameGraphQueueAssignmentAcceptanceText(in u32 acceptanceIndex){
+StringView SelectFrameGraphQueueAssignmentAcceptanceText(const u32 acceptanceIndex){
     switch(acceptanceIndex){
     case 0u:
         return "notAccepted";
@@ -99,7 +99,7 @@ StringView SelectFrameGraphQueueAssignmentAcceptanceText(in u32 acceptanceIndex)
     }
 }
 
-StringView SelectFrameGraphTaskPacketizationDecisionText(in u32 decisionIndex){
+StringView SelectFrameGraphTaskPacketizationDecisionText(const u32 decisionIndex){
     switch(decisionIndex){
     case 1u:
         return "firstTask";
@@ -128,7 +128,7 @@ StringView SelectFrameGraphTaskPacketizationDecisionText(in u32 decisionIndex){
     }
 }
 
-void AppendPhysicalQueueDotText(in StringView prefix, in b8 valid, in u32 index, in u32 deviceGeneration, mut String out){
+void AppendPhysicalQueueDotText(const StringView prefix, const b8 valid, const u32 index, const u32 deviceGeneration, mut String out){
     if(!valid){
         StringAppendFormat(out, ", {}_index=\"none\", {}_device_generation=\"none\"", prefix, prefix);
         return;
@@ -136,7 +136,7 @@ void AppendPhysicalQueueDotText(in StringView prefix, in b8 valid, in u32 index,
     StringAppendFormat(out, ", {}_index={}, {}_device_generation={}", prefix, index, prefix, deviceGeneration);
 }
 
-void AppendCompiledTaskDotText(in b8 present, in u64 planGeneration, in u32 packetIndex, in u32 decisionIndex, mut String out){
+void AppendCompiledTaskDotText(const b8 present, const u64 planGeneration, const u32 packetIndex, const u32 decisionIndex, mut String out){
     if(!present){
         out.append(", compiled_task=\"none\"");
         return;
@@ -147,15 +147,15 @@ void AppendCompiledTaskDotText(in b8 present, in u64 planGeneration, in u32 pack
 }
 
 void AppendRuntimeStatisticsDotText(
-    in b8 present,
-    in u64 graphGeneration,
-    in u64 planGeneration,
-    in u64 recordingAttemptGeneration,
-    in u32 deviceGeneration,
-    in usize physicalQueueRuntimeStatisticsCount,
-    in usize packetSubmissionStatisticsCount,
-    in b8 physicalQueueRuntimeStatisticsPresent,
-    in b8 packetSubmissionStatisticsPresent,
+    const b8 present,
+    const u64 graphGeneration,
+    const u64 planGeneration,
+    const u64 recordingAttemptGeneration,
+    const u32 deviceGeneration,
+    const usize physicalQueueRuntimeStatisticsCount,
+    const usize packetSubmissionStatisticsCount,
+    const b8 physicalQueueRuntimeStatisticsPresent,
+    const b8 packetSubmissionStatisticsPresent,
     mut String out
 ){
     if(!present){

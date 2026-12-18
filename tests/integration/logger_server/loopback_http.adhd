@@ -9,12 +9,12 @@ extern class TestHttpRequest{
     b8 begin();
     Span<u8> body()const;
     void consume();
-    b8 respond(in u32 status);
+    b8 respond(const u32 status);
 };
 
 [cpp_name("::NWB::Tests::LoopbackHttp::Server")]
 extern class TestHttpServer{
-    b8 start(in Func<64u, b8(mut TestHttpRequest)> handler, mut u16 port);
+    b8 start(const Func<64u, b8(mut TestHttpRequest)> handler, mut u16 port);
     void stop();
 };
 

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CandidateCopy<const usize FixedCount>(in ReadAddress source, in usize bytes, in usize capacity, in ByteAddress destination){
+void CandidateCopy<const usize FixedCount>(const ReadAddress source, const usize bytes, const usize capacity, const ByteAddress destination){
     usize count = bytes;
     if(FixedCount != 0u)
         count = FixedCount;
@@ -77,7 +77,7 @@ void CandidateCopy<const usize FixedCount>(in ReadAddress source, in usize bytes
         CopyProbePacket<1u>(dst, src);
 }
 
-b8 CandidateEqualFirstWord<const usize Words>(in ByteAddress lhs, in ByteAddress rhs){
+b8 CandidateEqualFirstWord<const usize Words>(const ByteAddress lhs, const ByteAddress rhs){
     return ProbeWord(lhs, 0u) == ProbeWord(rhs, 0u) && CandidateEqual<Words>(lhs, rhs);
 }
 

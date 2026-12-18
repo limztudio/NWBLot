@@ -22,7 +22,7 @@ b8 AdmitBakeFontFace(mut FreeTypeFaceView face){
     return true;
 }
 
-b8 ConfigureBakeFontFace(in BakeOptions options, mut FreeTypeLibrary library, mut FreeTypeFaceView face, mut FontAtlasPayload payload){
+b8 ConfigureBakeFontFace(const BakeOptions options, mut FreeTypeLibrary library, mut FreeTypeFaceView face, mut FontAtlasPayload payload){
     if(!IsValidBakeFontFaceMetrics(face.glyphCount(), cast<u16>(face.unitsPerEm()))){
         error("font_builder: unsupported glyph count or units per em");
         return false;
@@ -59,7 +59,7 @@ b8 ConfigureBakeFontFace(in BakeOptions options, mut FreeTypeLibrary library, mu
     return true;
 }
 
-b8 RasterizeBakeGlyphs(in BakeOptions options, mut FreeTypeFaceView face, mut RasterGlyphs glyphs){
+b8 RasterizeBakeGlyphs(const BakeOptions options, mut FreeTypeFaceView face, mut RasterGlyphs glyphs){
     const f32 designPerPixel = ComputeFontAtlasUnitsPerPixel(face.unitsPerEm(), options.ppem);
     const u64 capacity = ComputeBakePixelCapacity(options.extent, options.maxGroups);
     u64 rasterBytes = 0u;
@@ -112,7 +112,7 @@ b8 RasterizeBakeGlyphs(in BakeOptions options, mut FreeTypeFaceView face, mut Ra
     return true;
 }
 
-b8 BakeFontRasterizer::rasterize(in BakeOptions options, in Span<u8> sourceBytes, mut FontAtlasPayload payload){
+b8 BakeFontRasterizer::rasterize(const BakeOptions options, const Span<u8> sourceBytes, mut FontAtlasPayload payload){
     mut RasterGlyphs glyphs = this.glyphs;
     if(!ValidateFontSourceDirectory(sourceBytes, 0u)){
         error("font_builder: source admission failed");
@@ -127,8 +127,8 @@ b8 BakeFontRasterizer::rasterize(in BakeOptions options, in Span<u8> sourceBytes
     }
     library.addDefaultModules();
     b8 rasterized = false;
-    in BakeOptions bakeOptions = options;
-    Func<64u, void(mut FreeTypeFaceView)> raster = lambda[in bakeOptions, mut library, mut glyphs, mut payload, mut rasterized](mut FreeTypeFaceView face) -> void{
+    const borrow BakeOptions bakeOptions = options;
+    Func<64u, void(mut FreeTypeFaceView)> raster = lambda[const bakeOptions, mut library, mut glyphs, mut payload, mut rasterized](mut FreeTypeFaceView face) -> void{
         if(!AdmitBakeFontFace(face)){
             error("font_builder: source admission failed");
             return;

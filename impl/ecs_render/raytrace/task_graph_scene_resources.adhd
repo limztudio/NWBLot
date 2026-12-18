@@ -62,7 +62,7 @@ class TraceResourceSetUses{
     public usize useCount = 0u;
 }
 
-TraceResourceSetUses MakeTraceResourceSetUses(in GpuGraphResourceSetId traceGeometrySet, in GpuGraphResourceSetId traceMaterialSampledTextureSet){
+TraceResourceSetUses MakeTraceResourceSetUses(const GpuGraphResourceSetId traceGeometrySet, const GpuGraphResourceSetId traceMaterialSampledTextureSet){
     TraceResourceSetUses result;
     if(traceGeometrySet.valid()){
         GpuTaskResourceSetUse use;
@@ -85,7 +85,7 @@ TraceResourceSetUses MakeTraceResourceSetUses(in GpuGraphResourceSetId traceGeom
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendCurrentCsgBufferRead(in BufferHandle buffer, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
+b8 AppendCurrentCsgBufferRead(const BufferHandle buffer, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
     if(!buffer.valid())
         return false;
     GpuGraphResourceId resource;
@@ -107,19 +107,19 @@ b8 AppendCurrentCsgBufferRead(in BufferHandle buffer, mut GpuTaskGraph graph, mu
     return true;
 }
 
-b8 AppendCurrentCsgRayGeometry(in BufferHandle context, in Span<BufferHandle> bounds, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
+b8 AppendCurrentCsgRayGeometry(const BufferHandle context, const Span<BufferHandle> bounds, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
     if(!context.valid())
         return true;
     if(!AppendCurrentCsgBufferRead(context, graph, resourceUses))
         return false;
-    for(in BufferHandle buffer : bounds){
+    for(const BufferHandle buffer : bounds){
         if(!AppendCurrentCsgBufferRead(buffer, graph, resourceUses))
             return false;
     }
     return true;
 }
 
-b8 AppendRayTracingSceneShadowBuffers(in RayTracingDeferredGraphResourceSnapshot rayTracingResources, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
+b8 AppendRayTracingSceneShadowBuffers(const RayTracingDeferredGraphResourceSnapshot rayTracingResources, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> resourceUses){
     Array<BufferHandle, s_SceneShadowBufferCount> sceneShadowBuffers;
     sceneShadowBuffers[0u] = rayTracingResources.sceneBvhNodeBuffer;
     sceneShadowBuffers[1u] = rayTracingResources.sceneInstanceBuffer;
@@ -139,7 +139,7 @@ b8 AppendRayTracingSceneShadowBuffers(in RayTracingDeferredGraphResourceSnapshot
     sceneShadowLabels[3u] = s_SceneShadowMaterialTypedLabel;
     sceneShadowLabels[4u] = s_SceneShadowInstancesLabel;
     for(usize bufferIndex = 0u; bufferIndex < s_SceneShadowBufferCount; ++bufferIndex){
-        in BufferHandle buffer = sceneShadowBuffers[bufferIndex];
+        const BufferHandle buffer = sceneShadowBuffers[bufferIndex];
         if(!buffer.valid())
             continue;
         const auto resourceResult = ImportExternalBuffer(graph, buffer, sceneShadowIdentities[bufferIndex], sceneShadowLabels[bufferIndex]);
@@ -151,7 +151,7 @@ b8 AppendRayTracingSceneShadowBuffers(in RayTracingDeferredGraphResourceSnapshot
     return true;
 }
 
-Expected<RayTracingSceneGraphReads> ImportRayTracingSceneGraphReads(in RayTracingSceneGraphResources resources, in ResourceStates tlasInitialState, in borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
+Expected<RayTracingSceneGraphReads> ImportRayTracingSceneGraphReads(const RayTracingSceneGraphResources resources, const ResourceStates tlasInitialState, const borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
     if(!resources.valid())
         return MakeUnexpected(Failure());
 
@@ -171,7 +171,7 @@ Expected<RayTracingSceneGraphReads> ImportRayTracingSceneGraphReads(in RayTracin
     for(usize index = 0u; index < s_SceneImportedBufferCount; ++index){
         if(importedBuffers[index].valid())
             continue;
-        in BufferHandle buffer = buffers[index];
+        const BufferHandle buffer = buffers[index];
         const Name identity = buffer.deref().getCreationDescription().debugName;
         if(identity == Name())
             return MakeUnexpected(Failure());

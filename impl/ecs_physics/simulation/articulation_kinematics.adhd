@@ -8,9 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Transform3D Articulation::computeJointTransform(in usize idx)const{
-    in ArticulationLinkDef d = this.linkDefs[idx];
-    in ArticulationLinkState s = this.linkStates[idx];
+Transform3D Articulation::computeJointTransform(const usize idx)const{
+    const ArticulationLinkDef d = this.linkDefs[idx];
+    const ArticulationLinkState s = this.linkStates[idx];
     if(d.jointType == ArticulationJointType::Fixed)
         return Transform3D();
     if(d.jointType == ArticulationJointType::Spherical)
@@ -38,7 +38,7 @@ b8 Articulation::canReuseRelativeTransforms()const{
         || this.m_syncedQ3.size() != count || this.m_syncedJointRot.size() != count)
         return false;
     for(usize i = 1u; i < count; ++i){
-        in ArticulationLinkState state = this.linkStates[i];
+        const ArticulationLinkState state = this.linkStates[i];
         if(LengthSq((VectorSingle(state.q3) - VectorSingle(this.m_syncedQ3[i])).xyz) > 0.0f)
             return false;
         if(this.linkDefs[i].jointType == ArticulationJointType::Spherical
@@ -48,13 +48,13 @@ b8 Articulation::canReuseRelativeTransforms()const{
     return true;
 }
 
-Transform3D Articulation::relativeTransformForDynamics(in usize idx, in b8 cached)const{
+Transform3D Articulation::relativeTransformForDynamics(const usize idx, const b8 cached)const{
     if(cached)
         return this.m_relP2C[idx];
-    in ArticulationLinkDef link = this.linkDefs[idx];
+    const ArticulationLinkDef link = this.linkDefs[idx];
     Transform3D joint = this.computeJointTransform(idx);
     if(link.jointType == ArticulationJointType::Spherical){
-        in ArticulationLinkState state = this.linkStates[idx];
+        const ArticulationLinkState state = this.linkStates[idx];
         VectorSingle prevAngles(0.0f);
         VectorSingle prevRotation = QuaternionIdentity();
         if(idx < this.m_syncedQ3.size() && idx < this.m_syncedJointRot.size()){
@@ -79,7 +79,7 @@ void Articulation::rebuildForwardKinematics(){
         this.m_rootFactors.resize(n);
     this.m_relP2C.resize(n);
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         mut ArticulationLinkState s = this.linkStates[i];
         if(i == 0u){
             s.worldTransform = this.baseTransform;
@@ -107,14 +107,14 @@ void Articulation::rebuildForwardKinematics(){
     this.m_aggregateEnvAabbValid = false;
 }
 
-void Articulation::recomputeLinkFkTransform(in usize i){
+void Articulation::recomputeLinkFkTransform(const usize i){
     const usize n = this.linkDefs.size();
     if(i >= n || this.isRootLink(i) || this.isLinkDetached(i))
         return;
     if(this.m_relP2C.size() < n)
         this.m_rootFactors.resize(n);
     this.m_relP2C.resize(n);
-    in ArticulationLinkDef d = this.linkDefs[i];
+    const ArticulationLinkDef d = this.linkDefs[i];
     const Transform3D jRel = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
     this.m_relP2C[i] = jRel;
     this.linkStates[i].worldTransform = ComposeTransform(this.linkStates[d.parentIndex].worldTransform, jRel);
@@ -129,9 +129,9 @@ void Articulation::recomputeLinkFkTransform(in usize i){
 }
 
 b8 Articulation::evaluateEllipticSwingLimit(
-    in ArticulationLinkDef d,
-    in f32 swingY,
-    in f32 swingZ,
+    const ArticulationLinkDef d,
+    const f32 swingY,
+    const f32 swingZ,
     mut f32 outClampedY,
     mut f32 outClampedZ,
     mut f32 outInvR,
@@ -190,8 +190,8 @@ b8 Articulation::evaluateEllipticSwingLimit(
 }
 
 void Articulation::resolveAxisDriveParams(
-    in ArticulationLinkDef d,
-    in u32 dofIdx,
+    const ArticulationLinkDef d,
+    const u32 dofIdx,
     mut f32 outPos,
     mut f32 outVel,
     mut f32 outStiffness,
@@ -205,7 +205,7 @@ void Articulation::resolveAxisDriveParams(
     outMaxForce = this.readLinkDofVal(VectorSingle(d.driveMaxForce3), dofIdx);
 }
 
-b8 Articulation::isOwnProxyBody(in BodyId bodyId)const{
+b8 Articulation::isOwnProxyBody(const BodyId bodyId)const{
     if(this.m_cachedProxyBodies.size() == this.linkDefs.size()){
         if(!this.m_ownBodyUseMap){
             const u32 bIdx = bodyId.index;

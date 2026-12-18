@@ -726,7 +726,7 @@ void VerifyFilesystemVolumeTest_MetadataImagePreservesCompleteHashesAndClearsRem
             VolumeIndexEntryDisk(hashes[0u], 512u, 3u)
         );
         const auto segmentPath = MakeVolumeSegmentPath(self.m_directory, self.m_desc.volumeName.view(), 0u);
-        const auto verifyImage = lambda[mut expected, mut actual, mut self, in records, in segmentPath, in payload](in usize firstRecord) -> void{
+        const auto verifyImage = lambda[mut expected, mut actual, mut self, const records, const segmentPath, const payload](const usize firstRecord) -> void{
             VolumeHeaderDisk header;
             header.magic = s_VolumeMagic;
             header.segmentSize = self.m_options.segmentSize;
@@ -739,8 +739,8 @@ void VerifyFilesystemVolumeTest_MetadataImagePreservesCompleteHashesAndClearsRem
             for(usize index = firstRecord; index < records.size(); ++index)
                 AppendPOD(expected, records[index]);
             expected.resize(cast<usize>(self.m_options.metadataSize), 0u);
-            for(in u8 byte : payload) expected.push_back(byte);
-            for(in u8 byte : payload) expected.push_back(byte);
+            for(const u8 byte : payload) expected.push_back(byte);
+            for(const u8 byte : payload) expected.push_back(byte);
             ASSERT_TRUE(ReadBinaryFile(segmentPath, actual));
             ASSERT_EQ(actual.size(), expected.size());
             EXPECT_TRUE(BytesMatch(Span<u8>(actual), Span<u8>(expected)));
@@ -816,7 +816,7 @@ void VerifyFilesystemVolumeTest_EarlyPublicationFailureCleansOwnedWorkDirectorie
     EXPECT_FALSE(backupExists.value());
 }
 
-void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, in b8 throwingLogger){
+void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, const b8 throwingLogger){
     StagedDirectoryPaths paths = StagedDirectoryPaths();
     b8 rollbackFailed = false;
 
@@ -862,7 +862,7 @@ void VerifyFilesystemVolumeTest_ThrowingDiagnosticStillRetainsIncompleteRollback
     VerifyIncompletePublicationRollback(self, true);
 }
 
-void VerifyFailedSegmentPromotion(mut FilesystemVolumeTest self, in b8 throwingLogger){
+void VerifyFailedSegmentPromotion(mut FilesystemVolumeTest self, const b8 throwingLogger){
     const Path baseDirectory = self.m_directory;
     StagedDirectoryPaths stagedPaths = StagedDirectoryPaths();
     stagedPaths.stageDirectory = baseDirectory / s_FilesystemStageDirectory;

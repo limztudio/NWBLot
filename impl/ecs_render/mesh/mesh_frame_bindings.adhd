@@ -14,7 +14,7 @@ class MeshFrameBindings : NoCopy{
     private MeshFrameBindingSnapshot m_snapshot;
     private GpuDescriptorTracker m_descriptors;
 
-    public b8 prepare(mut GraphicsRuntime graphics, in MaterialPassBufferSnapshot materialBuffers, in BufferHandle meshViewBuffer){
+    public b8 prepare(mut GraphicsRuntime graphics, const MaterialPassBufferSnapshot materialBuffers, const BufferHandle meshViewBuffer){
         if(this.m_snapshot.matches(materialBuffers, meshViewBuffer))
             return true;
 
@@ -79,7 +79,7 @@ class MeshFrameBindings : NoCopy{
         return true;
     }
 
-    public MeshFrameBindingSnapshot snapshot(in BufferHandle meshViewBuffer)const{
+    public MeshFrameBindingSnapshot snapshot(const BufferHandle meshViewBuffer)const{
         return MeshFrameBindingSnapshot(
             this.m_snapshot.instanceBuffer,
             this.m_snapshot.materialTypedBuffer,
@@ -92,7 +92,7 @@ class MeshFrameBindings : NoCopy{
         );
     }
 
-    public MeshViewBufferSnapshot viewSnapshot(in BufferHandle meshViewBuffer)const{
+    public MeshViewBufferSnapshot viewSnapshot(const BufferHandle meshViewBuffer)const{
         MeshViewBufferSnapshot snapshot;
         snapshot.buffer = meshViewBuffer;
         if(this.m_snapshot.meshView.buffer == meshViewBuffer)

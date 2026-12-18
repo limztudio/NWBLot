@@ -32,7 +32,7 @@ const u32 s_BvhBuildModeRefit = 1u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 AdaptiveRefitsBeforeRebuild(in u32 primitiveCount){
+u32 AdaptiveRefitsBeforeRebuild(const u32 primitiveCount){
     u32 log2Val = 0u;
     u32 n = primitiveCount;
     while(n > 1u){
@@ -47,7 +47,7 @@ u32 AdaptiveRefitsBeforeRebuild(in u32 primitiveCount){
     return budget;
 }
 
-u32 ResolveBvhPaddedSortCount(in u32 primitiveCount){
+u32 ResolveBvhPaddedSortCount(const u32 primitiveCount){
     u32 paddedCount = s_ShaderBvhSortGroupSize;
     while(paddedCount < primitiveCount)
         paddedCount <<= 1u;

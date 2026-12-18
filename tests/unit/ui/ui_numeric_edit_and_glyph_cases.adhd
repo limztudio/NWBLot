@@ -13,9 +13,9 @@
 
 
 [cpp_header("<tests/unit/ui/numeric_format_buffer.h>"), cpp_name("::NWB::Tests::UiCases::FormatF64Bytes")]
-extern Expected<usize, ErrorCode> FormatF64Bytes(in f64 value, mut Span<u8> buffer);
+extern Expected<usize, ErrorCode> FormatF64Bytes(const f64 value, mut Span<u8> buffer);
 [cpp_header("<tests/unit/ui/numeric_format_buffer.h>"), cpp_name("::NWB::Tests::UiCases::FormatI64Bytes")]
-extern Expected<usize, ErrorCode> FormatI64Bytes(in i64 value, mut Span<u8> buffer);
+extern Expected<usize, ErrorCode> FormatI64Bytes(const i64 value, mut Span<u8> buffer);
 
 type NumericLifetimeIntegerModel = IntegerEditModel;
 type NumericLifetimeFloatModel = FloatEditModel;
@@ -56,8 +56,8 @@ class UiNumericFormatGuardedOneByteBuffer{
     public u8 first = 'a';
     public Array<u8, 1u> buffer = Array<u8, 1u>('x');
     public u8 last = 'z';
-    public Expected<usize, ErrorCode> formatInteger(in i64 value){ return FormatI64Bytes(value, this.buffer); }
-    public Expected<usize, ErrorCode> formatFloat(in f64 value){ return FormatF64Bytes(value, this.buffer); }
+    public Expected<usize, ErrorCode> formatInteger(const i64 value){ return FormatI64Bytes(value, this.buffer); }
+    public Expected<usize, ErrorCode> formatFloat(const f64 value){ return FormatF64Bytes(value, this.buffer); }
     public b8 firstIntact()const{ return this.first == 'a'; }
     public b8 lastIntact()const{ return this.last == 'z'; }
 }
@@ -65,16 +65,16 @@ class UiNumericFormatGuardedOneByteBuffer{
 class UiNumericEditBuilderPlainHost : IEditBoxHost{
     public usize edits = 0u;
 
-    public EditBoxResult edit(in WidgetState arg0, in EditBoxOptions arg1, mut EditModel arg2)override{
+    public EditBoxResult edit(const WidgetState arg0, const EditBoxOptions arg1, mut EditModel arg2)override{
         ++this.edits;
         EditBoxResult result;
         result.valid = true;
         return result;
     }
-    public EditBoxResult editInPopup(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
-    public EditBoxResult editActions(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
-    public EditBoxResult editNavigated(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
-    public b8 publish(in WidgetState arg0, in EditBoxView arg1, in EditBoxPlacement arg2, in EditBoxOptions arg3)override{ return true; }
+    public EditBoxResult editInPopup(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3)override{ return EditBoxResult(); }
+    public EditBoxResult editActions(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
+    public EditBoxResult editNavigated(const WidgetState arg0, const EditBoxOptions arg1, const PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
+    public b8 publish(const WidgetState arg0, const EditBoxView arg1, const EditBoxPlacement arg2, const EditBoxOptions arg3)override{ return true; }
 }
 
 class UiNumericEditBuilderTests : NumericFixture{
@@ -105,7 +105,7 @@ class UiNumericEditLoanMutationSource : ComboSource{
         }
         return this.contentRevision;
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView result = this.baseText(index);
         if(this.onText.value().has_value()){
             mut IntegerEditModel model = this.onText.value().value();
@@ -153,7 +153,7 @@ class UiNumericSelectionEpochSource : ComboSource{
         }
         return this.contentRevision;
     }
-    public StringView text(in u64 index)const override{
+    public StringView text(const u64 index)const override{
         const StringView result = this.baseText(index);
         if(this.onText.value().has_value()){
             mut EditModel draft = this.onText.value().value();
@@ -176,7 +176,7 @@ class UiNumericSelectionEpochSource : ComboSource{
 }
 
 class UiPaintGlyphTests : PaintTextFixture{
-    public b8 prepareSingleGlyphPage(in SharedGlyphPage page){ return this.m_builder.prepareGlyphPages(Array<SharedGlyphPage, 1u>(page)); }
+    public b8 prepareSingleGlyphPage(const SharedGlyphPage page){ return this.m_builder.prepareGlyphPages(Array<SharedGlyphPage, 1u>(page)); }
 }
 
 class UiNumericParseExpectationCase{
@@ -188,12 +188,12 @@ class UiNumericParseExpectationCase{
         this.status = NumericParseStatus::Invalid;
     }
 
-    public UiNumericParseExpectationCase(in StringView inText){
+    public UiNumericParseExpectationCase(const StringView inText){
         this.text = inText;
         this.status = NumericParseStatus::Invalid;
     }
 
-    public UiNumericParseExpectationCase(in StringView inText, in NumericParseStatus inStatus){
+    public UiNumericParseExpectationCase(const StringView inText, const NumericParseStatus inStatus){
         this.text = inText;
         this.status = inStatus;
     }
@@ -208,7 +208,7 @@ class UiNumericParseIntegerCompleteCase{
         this.value = 0;
     }
 
-    public UiNumericParseIntegerCompleteCase(in StringView inText, in i64 inValue){
+    public UiNumericParseIntegerCompleteCase(const StringView inText, const i64 inValue){
         this.text = inText;
         this.value = inValue;
     }
@@ -223,7 +223,7 @@ class UiNumericParseFloatCompleteCase{
         this.value = 0.0;
     }
 
-    public UiNumericParseFloatCompleteCase(in StringView inText, in f64 inValue){
+    public UiNumericParseFloatCompleteCase(const StringView inText, const f64 inValue){
         this.text = inText;
         this.value = inValue;
     }
@@ -233,19 +233,19 @@ class UiNumericParseFloatCompleteCase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiNumericFormatBuffer FormatUiNumericI64(in i64 value){
+UiNumericFormatBuffer FormatUiNumericI64(const i64 value){
     UiNumericFormatBuffer out;
     out.result = FormatI64Bytes(value, out.storage);
     return out;
 }
 
-UiNumericFormatBuffer FormatUiNumericF64(in f64 value){
+UiNumericFormatBuffer FormatUiNumericF64(const f64 value){
     UiNumericFormatBuffer out;
     out.result = FormatF64Bytes(value, out.storage);
     return out;
 }
 
-b8 MutateUiNumericSelectionEpochDraft(in UiNumericSelectionEpochMutation mutation, mut EditModel draft){
+b8 MutateUiNumericSelectionEpochDraft(const UiNumericSelectionEpochMutation mutation, mut EditModel draft){
     const usize anchor = draft.anchor();
     const usize caret = draft.caret();
     if(mutation == UiNumericSelectionEpochMutation::SelectionRoundTrip)
@@ -258,7 +258,7 @@ b8 MutateUiNumericSelectionEpochDraft(in UiNumericSelectionEpochMutation mutatio
     return true;
 }
 
-void ExpectUiNumericAtomicBadIntegerBounds(in IntegerBounds bounds, mut IntegerEditModel model){
+void ExpectUiNumericAtomicBadIntegerBounds(const IntegerBounds bounds, mut IntegerEditModel model){
     ASSERT_TRUE(model.setValue(7));
     ASSERT_TRUE(model.lendDraft().replaceSelection("8"));
     ASSERT_TRUE(model.lendDraft().setSelection(0u, 1u));
@@ -276,7 +276,7 @@ void ExpectUiNumericAtomicBadIntegerBounds(in IntegerBounds bounds, mut IntegerE
     before.expectUnchanged(model.draft());
 }
 
-void ExpectUiNumericAtomicBadFloatBounds(in FloatBounds bounds, mut FloatEditModel model){
+void ExpectUiNumericAtomicBadFloatBounds(const FloatBounds bounds, mut FloatEditModel model){
     ASSERT_TRUE(model.setValue(7.0));
     ASSERT_TRUE(model.lendDraft().replaceSelection("8"));
     ASSERT_TRUE(model.lendDraft().setSelection(0u, 1u));
@@ -635,7 +635,7 @@ void VerifyUiNumericFormatTests_IntegerCanonicalTextRoundtripsExtremaWithoutFloa
     values[1u] = -9007199254740993ll;
     values[2u] = i64.min;
     values[3u] = i64.max;
-    for(in i64 value : values){
+    for(const i64 value : values){
         const ScopedTestTrace trace = ScopedTestTrace(value);
         const UiNumericFormatBuffer formatted = FormatUiNumericI64(value);
         ASSERT_TRUE(formatted.hasValue());
@@ -662,7 +662,7 @@ void VerifyUiNumericFormatTests_ExtremeSubnormalSignedZeroAndAdjacentUlpValuesRo
     patterns[7u] = 0x4340000000000001ull;
     patterns[8u] = 0x7fefffffffffffffull;
     patterns[9u] = 0xffefffffffffffffull;
-    for(in u64 bits : patterns){
+    for(const u64 bits : patterns){
         const ScopedTestTrace trace = ScopedTestTrace(bits);
         const UiNumericFormatBuffer formatted = FormatUiNumericF64(bit_cast<f64>(bits));
         ASSERT_TRUE(formatted.hasValue());
@@ -694,7 +694,7 @@ void VerifyUiNumericFormatTests_NonfiniteFloatFormattingIsRejected(){
     values[0u] = bit_cast<f64>(cast<u64>(0x7ff0000000000000u));
     values[1u] = -bit_cast<f64>(cast<u64>(0x7ff0000000000000u));
     values[2u] = bit_cast<f64>(cast<u64>(0x7ff8000000000000u));
-    for(in f64 value : values){
+    for(const f64 value : values){
         const UiNumericFormatBuffer formatted = FormatUiNumericF64(value);
         ASSERT_FALSE(formatted.hasValue());
         EXPECT_EQ(formatted.error(), MakeErrorCode(ErrorCondition::invalid_argument));
@@ -979,7 +979,7 @@ void VerifyUiNumericParseTests_IntegerPrefixesAndMalformedSyntaxRetainErrorClass
     cases[20u] = UiNumericParseExpectationCase("999999999999999999999999x");
     cases[21u] = UiNumericParseExpectationCase("9223372036854775808", NumericParseStatus::OutOfRange);
     cases[22u] = UiNumericParseExpectationCase("-9223372036854775809", NumericParseStatus::OutOfRange);
-    for(in UiNumericParseExpectationCase test : cases){
+    for(const UiNumericParseExpectationCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.text);
         const auto parsed = ParseIntegerDraft(test.text);
         ASSERT_FALSE(parsed.has_value());
@@ -992,7 +992,7 @@ void VerifyUiNumericParseTests_IntegerConversionPreservesSignedBoundsAndLargeExa
     cases[0u] = UiNumericParseIntegerCompleteCase("9007199254740993", 9007199254740993ll);
     cases[1u] = UiNumericParseIntegerCompleteCase("-9223372036854775808", i64.min);
     cases[2u] = UiNumericParseIntegerCompleteCase("+9223372036854775807", i64.max);
-    for(in UiNumericParseIntegerCompleteCase test : cases){
+    for(const UiNumericParseIntegerCompleteCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.text);
         const auto parsed = ParseIntegerDraft(test.text);
         ASSERT_TRUE(parsed.has_value());
@@ -1032,7 +1032,7 @@ void VerifyUiNumericParseTests_FloatPrefixesAndMalformedSyntaxAreClassifiedBefor
     cases[27u] = UiNumericParseExpectationCase("1e309", NumericParseStatus::OutOfRange);
     cases[28u] = UiNumericParseExpectationCase("1e-9999", NumericParseStatus::OutOfRange);
     cases[29u] = UiNumericParseExpectationCase("2e308", NumericParseStatus::OutOfRange);
-    for(in UiNumericParseExpectationCase test : cases){
+    for(const UiNumericParseExpectationCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.text);
         const auto parsed = ParseFloatDraft(test.text);
         ASSERT_FALSE(parsed.has_value());
@@ -1045,7 +1045,7 @@ void VerifyUiNumericParseTests_SignedZeroDraftSpellingsPreserveTheSignBit(){
     cases[0u] = UiNumericParseFloatCompleteCase("-0", -0.0);
     cases[1u] = UiNumericParseFloatCompleteCase("-0.0", -0.0);
     cases[2u] = UiNumericParseFloatCompleteCase("-0e100", -0.0);
-    for(in UiNumericParseFloatCompleteCase test : cases){
+    for(const UiNumericParseFloatCompleteCase test : cases){
         const ScopedTestTrace trace = ScopedTestTrace(test.text);
         const auto parsed = ParseFloatDraft(test.text);
         ASSERT_TRUE(parsed.has_value());
@@ -1061,7 +1061,7 @@ void VerifyUiNumericParseTests_EveryAsciiEdgeWhitespaceIsAcceptedButInteriorWhit
     whitespace[3u] = "\r";
     whitespace[4u] = "\f";
     whitespace[5u] = "\v";
-    for(in StringView edge : whitespace){
+    for(const StringView edge : whitespace){
         String trimmed = "";
         trimmed += edge;
         trimmed += "+7";

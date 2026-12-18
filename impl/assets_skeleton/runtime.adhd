@@ -10,9 +10,9 @@
 
 
 b8 ValidateSkeletonRuntimePayload(
-    in b8 hasValidVirtualPath,
-    in Span<SkeletonJoint> joints,
-    in HashMap<Name, u32> jointIndices,
+    const b8 hasValidVirtualPath,
+    const Span<SkeletonJoint> joints,
+    const HashMap<Name, u32> jointIndices,
     mut Vector<u8> scratchNamedJoints
 ){
     if(!hasValidVirtualPath)
@@ -30,7 +30,7 @@ b8 Skeleton::validatePayload()const{
     );
 }
 
-b8 Skeleton::loadBinary(in Span<u8> binary){
+b8 Skeleton::loadBinary(const Span<u8> binary){
     Skeleton candidate(this.virtualPath());
     if(!DeserializeSkeletonBinaryPayload(binary, candidate.m_joints, candidate.m_jointIndices))
         return false;

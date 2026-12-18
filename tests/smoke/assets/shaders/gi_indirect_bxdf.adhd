@@ -9,7 +9,7 @@
 
 
 class NwbSmokeGiIndirectBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
         const VectorHalf bounceColor = Max(VectorHalf(surface.baseColor) * VectorHalf(surface.indirectIrradiance), VectorHalf(0.0h));
         return VectorHalf(bounceColor.xyz, 0.0h);
     }

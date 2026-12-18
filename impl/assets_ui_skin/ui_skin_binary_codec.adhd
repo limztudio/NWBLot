@@ -10,11 +10,11 @@
 
 class UiSkinBinaryCodec{
     private UiSkinHeaderBinary makeHeader(
-        in NameHash textureNameHash,
-        in u32 atlasWidth,
-        in u32 atlasHeight,
-        in f32 referenceDensity,
-        in u32 regionCount
+        const NameHash textureNameHash,
+        const u32 atlasWidth,
+        const u32 atlasHeight,
+        const f32 referenceDensity,
+        const u32 regionCount
     )const{
         UiSkinHeaderBinary header;
         header.textureNameHash = textureNameHash;
@@ -25,7 +25,7 @@ class UiSkinBinaryCodec{
         return header;
     }
 
-    private UiSkinRegionBinary packRegion(in UiSkinRegion region)const{
+    private UiSkinRegionBinary packRegion(const UiSkinRegion region)const{
         UiSkinRegionBinary packed;
         packed.nameHash = region.name.hash();
         packed.x = region.rectangle.x;
@@ -46,7 +46,7 @@ class UiSkinBinaryCodec{
         return packed;
     }
 
-    private UiSkinRegion unpackRegion(in UiSkinRegionBinary packed)const{
+    private UiSkinRegion unpackRegion(const UiSkinRegionBinary packed)const{
         UiSkinRegion region;
         region.name = Name(packed.nameHash);
         region.rectangle.x = packed.x;
@@ -70,15 +70,15 @@ class UiSkinBinaryCodec{
         return region;
     }
 
-    private b8 isValidHeaderFlags(in UiSkinHeaderBinary header)const{
+    private b8 isValidHeaderFlags(const UiSkinHeaderBinary header)const{
         return header.reserved0 == 0u && header.reserved1 == 0u;
     }
 
-    private b8 isValidRegionFlags(in UiSkinRegionBinary packed)const{
+    private b8 isValidRegionFlags(const UiSkinRegionBinary packed)const{
         return packed.reserved == 0u && packed.drawMode <= cast<u32>(UiSkinDrawMode::NineSlice);
     }
 
-    private b8 validateHeader(in UiSkinHeaderBinary header, in usize remainingBytes, in usize regionBinaryBytes)const{
+    private b8 validateHeader(const UiSkinHeaderBinary header, const usize remainingBytes, const usize regionBinaryBytes)const{
         if(header.version != s_UiSkinBinaryVersion){
             error("UiSkin::loadBinary failed: unsupported UI skin version {}; recook required", header.version);
             return false;
@@ -98,7 +98,7 @@ class UiSkinBinaryCodec{
         return true;
     }
 
-    private Expected<UiSkinRegion> tryUnpackRegion(in UiSkinRegionBinary packed, in u32 index)const{
+    private Expected<UiSkinRegion> tryUnpackRegion(const UiSkinRegionBinary packed, const u32 index)const{
         if(!this.isValidRegionFlags(packed)){
             error("UiSkin::loadBinary failed: region {} contains an invalid draw mode or flags", index);
             return MakeUnexpected(Failure());
@@ -107,8 +107,8 @@ class UiSkinBinaryCodec{
     }
 
     private b8 readRegionsPaletteAndTypography(
-        in Span<u8> binary,
-        in u32 regionCount,
+        const Span<u8> binary,
+        const u32 regionCount,
         mut usize inOutCursor,
         mut Vector<UiSkinRegion> outRegions,
         mut UiSkinPalette outPalette,
@@ -146,13 +146,13 @@ class UiSkinBinaryCodec{
     }
 
     public b8 serialize(
-        in AssetRef<Texture> texture,
-        in u32 atlasWidth,
-        in u32 atlasHeight,
-        in f32 referenceDensity,
-        in Span<UiSkinRegion> regions,
-        in UiSkinPalette palette,
-        in UiSkinTypography typography,
+        const AssetRef<Texture> texture,
+        const u32 atlasWidth,
+        const u32 atlasHeight,
+        const f32 referenceDensity,
+        const Span<UiSkinRegion> regions,
+        const UiSkinPalette palette,
+        const UiSkinTypography typography,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = s_UiSkinHeaderBinaryBytes;
@@ -180,16 +180,16 @@ class UiSkinBinaryCodec{
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, header);
-        for(in UiSkinRegion region : regions)
+        for(const UiSkinRegion region : regions)
             AppendPOD(outBinary, this.packRegion(region));
-        for(in UiSkinColor color : palette.colors)
+        for(const UiSkinColor color : palette.colors)
             AppendPOD(outBinary, color);
         AppendPOD(outBinary, typography);
         return true;
     }
 
     public b8 deserialize(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut AssetRef<Texture> outTexture,
         mut u32 outAtlasWidth,
         mut u32 outAtlasHeight,

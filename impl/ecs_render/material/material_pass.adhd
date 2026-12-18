@@ -21,32 +21,32 @@
 
 
 b8 IsRejectedReusedEmulationOutputHandoff(
-    in b8 emulationOutputReused,
-    in b8 emulationOutputEntryStateGraphOwned,
-    in b8 csgEmulationOutputEntryStateGraphOwned
+    const b8 emulationOutputReused,
+    const b8 emulationOutputEntryStateGraphOwned,
+    const b8 csgEmulationOutputEntryStateGraphOwned
 ){
     return emulationOutputReused && (!emulationOutputEntryStateGraphOwned || csgEmulationOutputEntryStateGraphOwned);
 }
 
 b8 UsesSplitEmulationTiming(
-    in b8 emulationOutputEntryStateGraphOwned,
-    in b8 csgEmulationOutputEntryStateGraphOwned,
-    in b8 emulationOutputReused
+    const b8 emulationOutputEntryStateGraphOwned,
+    const b8 csgEmulationOutputEntryStateGraphOwned,
+    const b8 emulationOutputReused
 ){
     return (emulationOutputEntryStateGraphOwned || csgEmulationOutputEntryStateGraphOwned) && !emulationOutputReused;
 }
 
-u32 ApplyConservativeGeometryScissorFlag(in u32 dispatchFlags, in b8 conservativeGeometryScissor){
+u32 ApplyConservativeGeometryScissorFlag(const u32 dispatchFlags, const b8 conservativeGeometryScissor){
     if(conservativeGeometryScissor)
         return dispatchFlags & ~s_ShaderMeshDispatchFlagScissorCull;
     return dispatchFlags;
 }
 
-u32 ComputeObjectGeometryDecodeGroupCount(in u32 meshletCount){
+u32 ComputeObjectGeometryDecodeGroupCount(const u32 meshletCount){
     return Max(meshletCount, 1u);
 }
 
-Optional<u32> ResolveClipContextHeapSlot(in Optional<CsgGraphResourceSnapshot> csgResources){
+Optional<u32> ResolveClipContextHeapSlot(const Optional<CsgGraphResourceSnapshot> csgResources){
     if(!csgResources.has_value())
         return Optional<u32>();
     const Expected<u32> resolved = csgResources.value().findClipContextHeapSlot();
@@ -59,21 +59,21 @@ Optional<u32> ResolveClipContextHeapSlot(in Optional<CsgGraphResourceSnapshot> c
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MaterialPassDrawRecorder::meshMaterialPassDrawResourcesReady(in Span<MaterialPassDrawItem> drawItems, in MeshFrameBindingSnapshot frameBindings){
-    for(in MaterialPassDrawItem drawItem : drawItems){
+b8 MaterialPassDrawRecorder::meshMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings){
+    for(const MaterialPassDrawItem drawItem : drawItems){
         if(!this.materialPassDrawResourcesReady(drawItem.mesh(), frameBindings) || !drawItem.pipeline().meshletPipeline.valid())
             return false;
     }
     return true;
 }
 
-b8 MaterialPassDrawRecorder::computeMaterialPassDrawResourcesReady(in Span<MaterialPassDrawItem> drawItems, in MeshFrameBindingSnapshot frameBindings){
+b8 MaterialPassDrawRecorder::computeMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings){
     if(drawItems.empty())
         return true;
 
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
         if(
             !this.materialPassDrawResourcesReady(mesh, frameBindings)
             || !pipelineResources.computePipeline.valid()
@@ -89,11 +89,11 @@ b8 MaterialPassDrawRecorder::computeMaterialPassDrawResourcesReady(in Span<Mater
 
 b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
     mut MaterialPassDrawContext context,
-    in MaterialPassDrawItem drawItem,
-    in MaterialPassMeshResourceSnapshot mesh,
-    in MeshFrameHeapSlots baseFrameHeapSlots,
-    in b8 usesAvboit,
-    in Optional<u32> clipContextHeapSlot
+    const MaterialPassDrawItem drawItem,
+    const MaterialPassMeshResourceSnapshot mesh,
+    const MeshFrameHeapSlots baseFrameHeapSlots,
+    const b8 usesAvboit,
+    const Optional<u32> clipContextHeapSlot
 ){
     const u32 dispatchFlags = ResolveMaterialPassDrawDispatchFlags(
         mesh.runtimeMesh,
@@ -136,10 +136,10 @@ b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
 
 void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItemPrepared(
     mut MaterialPassDrawContext context,
-    in MaterialPassDrawItem drawItem,
-    in MaterialPassMeshResourceSnapshot mesh,
-    in MaterialPassPipelineResourceSnapshot pipelineResources,
-    in MeshFrameHeapSlots baseFrameHeapSlots
+    const MaterialPassDrawItem drawItem,
+    const MaterialPassMeshResourceSnapshot mesh,
+    const MaterialPassPipelineResourceSnapshot pipelineResources,
+    const MeshFrameHeapSlots baseFrameHeapSlots
 ){
     MeshFrameHeapSlots frameHeapSlots = baseFrameHeapSlots;
     frameHeapSlots.generatedVertex = GpuBuffer<NwbMeshGeneratedVertex>(mesh.emulationVertexHeapHandle.slot());
@@ -180,7 +180,7 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItemPrepared(
     context.commandList.dispatch(mesh.meshletCount, 1u, 1u);
 }
 
-void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, in MaterialPassDrawItem drawItem, in MaterialPassMeshResourceSnapshot mesh, in MaterialPassPipelineResourceSnapshot pipelineResources){
+void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, const MaterialPassDrawItem drawItem, const MaterialPassMeshResourceSnapshot mesh, const MaterialPassPipelineResourceSnapshot pipelineResources){
     ComputeState computeState;
     computeState.setPipeline(pipelineResources.computePipeline.deref());
 
@@ -196,19 +196,19 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItem(mut MaterialP
 }
 
 void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
-    in MaterialPassDrawItem drawItem,
-    in MaterialPassMeshResourceSnapshot mesh,
-    in MaterialPassPipelineResourceSnapshot pipelineResources,
-    in MeshFrameHeapSlots baseFrameHeapSlots,
-    in b8 usesAvboit,
-    in Optional<u32> clipContextHeapSlot,
+    const MaterialPassDrawItem drawItem,
+    const MaterialPassMeshResourceSnapshot mesh,
+    const MaterialPassPipelineResourceSnapshot pipelineResources,
+    const MeshFrameHeapSlots baseFrameHeapSlots,
+    const b8 usesAvboit,
+    const Optional<u32> clipContextHeapSlot,
     mut MaterialPassDrawContext context,
     mut GraphicsPipelineHandle lastPipeline,
     mut BufferHandle lastBuffer,
     mut u32 lastIndexByteOffset,
     mut b8 lastIndexed
 ){
-    in GraphicsPipelineHandle pipeline = pipelineResources.emulationPipeline;
+    const GraphicsPipelineHandle pipeline = pipelineResources.emulationPipeline;
     const b8 indexed = pipelineResources.indexedGeometryOutput;
     if(
         pipeline != lastPipeline
@@ -254,7 +254,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
         context.commandList.draw(drawArgs);
 }
 
-void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, in MaterialPassDrawItem drawItem, in MaterialPassMeshResourceSnapshot mesh, in MaterialPassPipelineResourceSnapshot pipelineResources){
+void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassDrawContext context, const MaterialPassDrawItem drawItem, const MaterialPassMeshResourceSnapshot mesh, const MaterialPassPipelineResourceSnapshot pipelineResources){
     GraphicsPipelineHandle lastPipeline;
     BufferHandle lastBuffer;
     u32 lastIndexByteOffset = 0u;
@@ -277,7 +277,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
     );
 }
 
-void MaterialPassDrawRecorder::renderMaterialPassDrawItems(mut MaterialPassDrawContext context, in MaterialPassDrawItemsView drawItems){
+void MaterialPassDrawRecorder::renderMaterialPassDrawItems(mut MaterialPassDrawContext context, const MaterialPassDrawItemsView drawItems){
     this.renderMeshMaterialPassDrawItems(context, drawItems.meshDrawItems);
     this.renderIndexedMaterialPassDrawItems(context, drawItems.indexedDrawItems);
     if(context.emulationOutputEntryStateGraphOwned)
@@ -286,7 +286,7 @@ void MaterialPassDrawRecorder::renderMaterialPassDrawItems(mut MaterialPassDrawC
         this.renderComputeMaterialPassDrawItems(context, drawItems.computeDrawItems);
 }
 
-void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
+void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
 
@@ -301,9 +301,9 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
     MeshletPipelineHandle lastPipeline;
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshDispatch, this.m_graphics.getDevice(), context.commandList);
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.meshletPipeline.valid());
 
@@ -321,7 +321,7 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
     }
 }
 
-void MaterialPassDrawRecorder::generateComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
+void MaterialPassDrawRecorder::generateComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
     assert(context.emulationOutputEntryStateGraphOwned);
@@ -333,9 +333,9 @@ void MaterialPassDrawRecorder::generateComputeMaterialPassDrawItems(mut Material
     ComputePipelineHandle lastPipeline;
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshDispatch, this.m_graphics.getDevice(), context.commandList);
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.computePipeline.valid());
         assert(mesh.emulationVertexHeapHandle.valid());
@@ -351,7 +351,7 @@ void MaterialPassDrawRecorder::generateComputeMaterialPassDrawItems(mut Material
     }
 }
 
-void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
+void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
     assert(context.emulationOutputEntryStateGraphOwned);
@@ -366,9 +366,9 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
     b8 lastIndexed = false;
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.emulationPipeline.valid());
         assert(mesh.emulationVertexBuffer.valid());
@@ -388,15 +388,15 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
     }
 }
 
-void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
+void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
     assert(!context.emulationOutputEntryStateGraphOwned);
     assert(context.frameBindings.meshView.buffer.valid());
 
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.computePipeline.valid());
         assert(pipelineResources.emulationPipeline.valid());
@@ -409,18 +409,18 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItems(mut MaterialPa
     }
 }
 
-b8 MaterialPassDrawRecorder::prepareIndexedMaterialPassResourceBindings(in Span<MaterialPassDrawItem> drawItems){
-    for(in MaterialPassDrawItem draw : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = draw.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = draw.pipeline();
-        in ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
+b8 MaterialPassDrawRecorder::prepareIndexedMaterialPassResourceBindings(const Span<MaterialPassDrawItem> drawItems){
+    for(const MaterialPassDrawItem draw : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = draw.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = draw.pipeline();
+        const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
         if(!mesh.valid() || !pipelineResources.indexedPipeline.valid() || !cache.valid() || cache.decoderPipeline != pipelineResources.objectGeometryDecodePipeline)
             return false;
     }
     return true;
 }
 
-void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
+void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPassDrawContext context, const Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
     assert(this.indexedMaterialPassDrawResourcesReady(drawItems, context.frameBindings));
@@ -434,10 +434,10 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
     u32 lastIndexByteOffset = 0u;
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
-    for(in MaterialPassDrawItem drawItem : drawItems){
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
-        in GraphicsPipelineHandle pipeline = drawItem.pipeline().indexedPipeline;
+    for(const MaterialPassDrawItem drawItem : drawItems){
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
+        const GraphicsPipelineHandle pipeline = drawItem.pipeline().indexedPipeline;
         if(pipeline != lastPipeline || cache.buffer != lastBuffer || cache.indexByteOffset != lastIndexByteOffset){
             GraphicsState state;
             state.setPipeline(pipeline.deref());
@@ -469,17 +469,17 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
     }
 }
 
-b8 MaterialPassDrawRecorder::prepareMaterialPassResourceBindingsImpl(in Span<MaterialPassDrawItem> drawItems, in b8 computeEmulation){
+b8 MaterialPassDrawRecorder::prepareMaterialPassResourceBindingsImpl(const Span<MaterialPassDrawItem> drawItems, const b8 computeEmulation){
     if(drawItems.empty())
         return true;
 
     b8 ready = true;
-    for(in MaterialPassDrawItem drawItem : drawItems){
+    for(const MaterialPassDrawItem drawItem : drawItems){
         if(!ready)
             break;
 
-        in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-        in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
+        const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+        const MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
 
         if(!computeEmulation){
             ready = pipelineResources.meshletPipeline.valid() && mesh.valid();
@@ -502,7 +502,7 @@ b8 MaterialPassDrawRecorder::prepareMaterialPassResourceBindingsImpl(in Span<Mat
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTimingScopeDefinition MaterialPassGpuTimingScope(in MaterialPipelinePass pass){
+GpuTimingScopeDefinition MaterialPassGpuTimingScope(const MaterialPipelinePass pass){
     switch(pass){
     case MaterialPipelinePass::AvboitOccupancy: return s_TimingScopeAvboitOccupancy;
     case MaterialPipelinePass::AvboitAccumulate: return s_TimingScopeAvboitAccumulate;
@@ -512,21 +512,21 @@ GpuTimingScopeDefinition MaterialPassGpuTimingScope(in MaterialPipelinePass pass
 
 void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     mut CommandList commands,
-    in FramebufferHandle framebuffer,
-    in MaterialPipelinePass pass,
-    in AvboitFrameTargets avboitTargets,
-    in MaterialPassDrawItemPartitionsView drawItems,
-    in CsgFrameGpuDataView csgFrameData,
-    in CsgGraphResourceSnapshot csgResources,
-    in MeshFrameBindingSnapshot frameBindings,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 emulationOutputEntryStateGraphOwned,
-    in b8 csgEmulationOutputEntryStateGraphOwned,
-    in b8 emulationOutputReused,
-    in Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming
+    const FramebufferHandle framebuffer,
+    const MaterialPipelinePass pass,
+    const AvboitFrameTargets avboitTargets,
+    const MaterialPassDrawItemPartitionsView drawItems,
+    const CsgFrameGpuDataView csgFrameData,
+    const CsgGraphResourceSnapshot csgResources,
+    const MeshFrameBindingSnapshot frameBindings,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 emulationOutputEntryStateGraphOwned,
+    const b8 csgEmulationOutputEntryStateGraphOwned,
+    const b8 emulationOutputReused,
+    const Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming
 ){
-    auto discardEmulationOutputTiming = lambda[in emulationOutputTiming]() -> void{
+    auto discardEmulationOutputTiming = lambda[const emulationOutputTiming]() -> void{
         if(!emulationOutputTiming.has_value() || !emulationOutputTiming.value().has_value())
             return;
         emulationOutputTiming.value().value().discardTiming();
@@ -601,8 +601,8 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     );
     csgDrawContext.setFramebuffer(framebuffer).setCsgResources(csgResources);
     csgDrawContext.setAvboitTargets(avboitTargets);
-    in MaterialPassDrawItemPartitionsView drawItemsRef = drawItems;
-    auto recordPreparedDraws = lambda[mut this, in regularDrawResourcesReady, in csgDrawResourcesReady, mut regularDrawContext, mut csgDrawContext, in drawItemsRef]() -> void{
+    const borrow MaterialPassDrawItemPartitionsView drawItemsRef = drawItems;
+    auto recordPreparedDraws = lambda[mut this, const regularDrawResourcesReady, const csgDrawResourcesReady, mut regularDrawContext, mut csgDrawContext, const drawItemsRef]() -> void{
         if(regularDrawResourcesReady)
             this.m_drawRecorder.renderMaterialPassDrawItems(regularDrawContext, drawItemsRef.regular);
         if(csgDrawResourcesReady)
@@ -620,7 +620,7 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     }
 }
 
-void RendererMaterialSystem::prepareMaterialPassInstanceUploadData(in CsgGraphResourceSnapshot csgResources, mut Span<NwbMeshInstanceData> instanceData){
+void RendererMaterialSystem::prepareMaterialPassInstanceUploadData(const CsgGraphResourceSnapshot csgResources, mut Span<NwbMeshInstanceData> instanceData){
     const auto slot = csgResources.findClipContextHeapSlot();
     for(mut NwbMeshInstanceData instance : instanceData)
         instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot] = slot.value_or(0u);
@@ -634,7 +634,7 @@ void RendererMaterialSystem::invalidateResources(){
     this.m_materialState.invalidateResources();
 }
 
-b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPipelineResources resources, in b8 positionOnly){
+b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPipelineResources resources, const b8 positionOnly){
     if(!this.m_kernelPipelineCache.ensureBindingLayout())
         return false;
     mut Device device = this.m_graphics.getDevice();
@@ -680,10 +680,10 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     return true;
 }
 
-b8 RendererMaterialSystem::recordObjectGeometryDecode(in MaterialPassDrawContext context, in MaterialPassDrawItem drawItem){
-    in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
-    in ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
-    in ComputePipelineHandle pipeline = drawItem.pipeline().objectGeometryDecodePipeline;
+b8 RendererMaterialSystem::recordObjectGeometryDecode(const MaterialPassDrawContext context, const MaterialPassDrawItem drawItem){
+    const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+    const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
+    const ComputePipelineHandle pipeline = drawItem.pipeline().objectGeometryDecodePipeline;
     if(!pipeline.valid() || pipeline != cache.decoderPipeline || !cache.valid() || !this.m_drawRecorder.materialPassDrawResourcesReady(mesh, context.frameBindings))
         return false;
     mut CommandList commandList = context.commandList;

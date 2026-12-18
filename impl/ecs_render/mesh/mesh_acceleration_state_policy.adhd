@@ -4,39 +4,39 @@
 
 class MeshAccelerationStatePolicy{
     public b8 requiresBlasUpdate(
-        in b8 blasBuildPending,
-        in b8 blasBuildAccepted,
-        in b8 runtimeMesh,
-        in u64 runtimeGeometryContentRevision,
-        in u64 blasGeometryContentRevision
+        const b8 blasBuildPending,
+        const b8 blasBuildAccepted,
+        const b8 runtimeMesh,
+        const u64 runtimeGeometryContentRevision,
+        const u64 blasGeometryContentRevision
     )const{
         return blasBuildPending || !blasBuildAccepted || (runtimeMesh && (runtimeGeometryContentRevision == 0u || runtimeGeometryContentRevision != blasGeometryContentRevision));
     }
 
     public b8 requiresSoftwareBvhUpdate(
-        in b8 swBvhBuildPending,
-        in b8 swBvhTopologyBuilt,
-        in b8 swBvhBuildAccepted,
-        in b8 runtimeMesh,
-        in u64 runtimeGeometryContentRevision,
-        in u64 swBvhGeometryContentRevision
+        const b8 swBvhBuildPending,
+        const b8 swBvhTopologyBuilt,
+        const b8 swBvhBuildAccepted,
+        const b8 runtimeMesh,
+        const u64 runtimeGeometryContentRevision,
+        const u64 swBvhGeometryContentRevision
     )const{
         return swBvhBuildPending || !swBvhTopologyBuilt || !swBvhBuildAccepted || (runtimeMesh && (runtimeGeometryContentRevision == 0u || runtimeGeometryContentRevision != swBvhGeometryContentRevision));
     }
 
     public void commitSnapshot(
-        in b8 blasReplaced,
-        in b8 swBvhReplaced,
-        in u32 desiredBlasRefitsSinceRebuild,
-        in u32 desiredSwBvhRefitsSinceRebuild,
-        in b8 desiredBlasBuildPending,
-        in b8 desiredBlasBackingFresh,
-        in b8 desiredSwBvhBuildPending,
-        in b8 desiredSwBvhTopologyBuilt,
-        in b8 desiredBlasBuildAccepted,
-        in b8 desiredSwBvhBuildAccepted,
-        in u64 desiredBlasGeometryContentRevision,
-        in u64 desiredSwBvhGeometryContentRevision,
+        const b8 blasReplaced,
+        const b8 swBvhReplaced,
+        const u32 desiredBlasRefitsSinceRebuild,
+        const u32 desiredSwBvhRefitsSinceRebuild,
+        const b8 desiredBlasBuildPending,
+        const b8 desiredBlasBackingFresh,
+        const b8 desiredSwBvhBuildPending,
+        const b8 desiredSwBvhTopologyBuilt,
+        const b8 desiredBlasBuildAccepted,
+        const b8 desiredSwBvhBuildAccepted,
+        const u64 desiredBlasGeometryContentRevision,
+        const u64 desiredSwBvhGeometryContentRevision,
         mut u32 outBlasRefitsSinceRebuild,
         mut u32 outSwBvhRefitsSinceRebuild,
         mut b8 outBlasBuildPending,
@@ -77,8 +77,8 @@ class MeshAccelerationStatePolicy{
     }
 
     public void resetBuild(
-        in b8 hasBlas,
-        in b8 hasSwBvhBuffers,
+        const b8 hasBlas,
+        const b8 hasSwBvhBuffers,
         mut b8 inOutBlasBuildPending,
         mut b8 outBlasBuildAccepted,
         mut u64 outBlasGeometryContentRevision,

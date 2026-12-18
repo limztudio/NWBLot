@@ -50,7 +50,7 @@ const u32 s_GiSwActiveMeshStackSize = s_ShaderGiSwMeshStackSize;
 [groupshared] Array<u32, s_GiSwActiveMeshStackSize * s_GiSwSharedGroupSize> g_NwbGiSwFastMeshStack;
 #endif
 
-u32 NwbGiSwMeshStackRead(in u32 idx){
+u32 NwbGiSwMeshStackRead(const u32 idx){
 #if NWB_GI_CSG_FAST
     return g_NwbGiSwFastMeshStack[idx];
 #else
@@ -58,7 +58,7 @@ u32 NwbGiSwMeshStackRead(in u32 idx){
 #endif
 }
 
-void NwbGiSwMeshStackWrite(in u32 idx, in u32 val){
+void NwbGiSwMeshStackWrite(const u32 idx, const u32 val){
 #if NWB_GI_CSG_FAST
     g_NwbGiSwFastMeshStack[idx] = val;
 #else
@@ -66,7 +66,7 @@ void NwbGiSwMeshStackWrite(in u32 idx, in u32 val){
 #endif
 }
 
-void NwbGiSwInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
+void NwbGiSwInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
     if(localIndex == 0u){
         g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
         NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
@@ -76,7 +76,7 @@ void NwbGiSwInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slo
     }
 }
 
-void NwbGiSwStreamInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
+void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
     NwbGiSwInitShared(localIndex, slots);
     GroupMemoryBarrierWithGroupSync();
 }
@@ -86,7 +86,7 @@ b8 NwbGiSwSupportsGlobalFastPath(){
     return (g_NwbGiSwCsgHeader.headerFlags & required) == required;
 }
 
-b8 NwbGiSwGlobalCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+b8 NwbGiSwGlobalCutterEntryT(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut f32 outCutEntryT){
     outCutEntryT = minimum;
     if(!NwbGiSwSupportsGlobalFastPath())
         return true;
@@ -98,7 +98,7 @@ b8 NwbGiSwGlobalCutterEntryT(in VectorSingle origin, in VectorSingle direction, 
     return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
 }
 
-b8 NwbGiSwOcclusionHitCertified(in VectorSingle hitPos, in b8 hitIsActiveCsg){
+b8 NwbGiSwOcclusionHitCertified(const VectorSingle hitPos, const b8 hitIsActiveCsg){
     if(!NwbGiSwSupportsGlobalFastPath())
         return false;
     if(!hitIsActiveCsg)
@@ -111,12 +111,12 @@ b8 NwbGiSwOcclusionHitCertified(in VectorSingle hitPos, in b8 hitIsActiveCsg){
 }
 
 void NwbGiSwSceneBeginWalk(
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in u32 lane,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const u32 lane,
     mut NwbBvhRayWalkState outState
 ){
     NwbBvhInitWalkState(slots.sceneBvhNodes, origin, direction, tMin, tMax, outState);
@@ -124,8 +124,8 @@ void NwbGiSwSceneBeginWalk(
 }
 
 b8 NwbGiSwSceneNextLeafClosest(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 lane,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 lane,
     mut NwbBvhRayWalkState state,
     mut u32 outInstance
 ){
@@ -176,8 +176,8 @@ b8 NwbGiSwSceneNextLeafClosest(
 }
 
 b8 NwbGiSwSceneNextLeafOccluded(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 lane,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 lane,
     mut NwbBvhRayWalkState state,
     mut u32 outInstance
 ){
@@ -229,7 +229,7 @@ b8 NwbGiSwSceneNextLeafOccluded(
 #endif
 
 #if NWB_GI_CSG_STREAM
-void NwbGiSwPushCsgInstance(in u32 inst, mut u32 ioCount, mut u32x4u ioCsg0, mut u32x4u ioCsg1, mut b8 ioOverflow){
+void NwbGiSwPushCsgInstance(const u32 inst, mut u32 ioCount, mut u32x4u ioCsg0, mut u32x4u ioCsg1, mut b8 ioOverflow){
     if(ioCount == 0u)
         ioCsg0.x = inst;
     else if(ioCount == 1u)
@@ -253,7 +253,7 @@ void NwbGiSwPushCsgInstance(in u32 inst, mut u32 ioCount, mut u32x4u ioCsg0, mut
     ++ioCount;
 }
 
-u32 NwbGiSwGetCsgInstance(in u32 idx, in u32x4u csg0, in u32x4u csg1){
+u32 NwbGiSwGetCsgInstance(const u32 idx, const u32x4u csg0, const u32x4u csg1){
     if(idx == 0u)
         return csg0.x;
     if(idx == 1u)
@@ -274,12 +274,12 @@ u32 NwbGiSwGetCsgInstance(in u32 idx, in u32x4u csg0, in u32x4u csg1){
 
 
 NwbRayTriangleHit NwbGiSwTriangleHitPtr(
-    in Ptr<u32> indexBuffer,
-    in Ptr<f32x3u> positionBuffer,
-    in u32 primitive,
-    in NwbWoopRay woopRay,
-    in f32 minimum,
-    in f32 maximum
+    const Ptr<u32> indexBuffer,
+    const Ptr<f32x3u> positionBuffer,
+    const u32 primitive,
+    const NwbWoopRay woopRay,
+    const f32 minimum,
+    const f32 maximum
 ){
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
     const u32 i0 = indexBuffer[indexBase + 0u];
@@ -292,14 +292,14 @@ NwbRayTriangleHit NwbGiSwTriangleHitPtr(
 }
 
 void NwbGiSwInstanceClosest(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 minimum,
-    in b8 csgCutPossible,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    const b8 csgCutPossible,
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    in u32 lane,
+    const u32 lane,
 #else
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut Array<f32, s_GiSwActiveMeshStackSize> meshEntryT,
@@ -461,13 +461,13 @@ void NwbGiSwInstanceClosest(
 }
 
 NwbGiTraceHit NwbGiSwTraceClosest(
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    in u32 lane,
+    const u32 lane,
 #else
     mut Array<u32, s_ShaderGiSwSceneStackSize> sceneStack,
     mut Array<f32, s_ShaderGiSwSceneStackSize> sceneEntryT,
@@ -475,13 +475,13 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     mut Array<f32, s_GiSwActiveMeshStackSize> meshEntryT,
 #endif
     mut GpuBuffer<u32> counterBuffer,
-    in b8 primaryKnownCertified,
-    in b8 hasFastHint,
-    in b8 fastHintHit,
-    in u32 fastHintInst,
-    in f32 fastHintT,
-    in u32 fastHintPrim,
-    in f32x2u fastHintBary
+    const b8 primaryKnownCertified,
+    const b8 hasFastHint,
+    const b8 fastHintHit,
+    const u32 fastHintInst,
+    const f32 fastHintT,
+    const u32 fastHintPrim,
+    const f32x2u fastHintBary
 ){
     if(s_ShaderGiSwSceneStackSize == 0u)
         return NwbGiTraceHit();
@@ -662,13 +662,13 @@ NwbGiTraceHit NwbGiSwTraceClosest(
 
 #if !NWB_GI_CSG_FAST && !NWB_GI_CSG_STREAM
 b8 NwbGiSwInstanceOccluded(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 minimum,
-    in f32 maximum,
-    in b8 csgCutPossible,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    const f32 maximum,
+    const b8 csgCutPossible,
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut GpuBuffer<u32> counterBuffer
 ){
@@ -730,13 +730,13 @@ b8 NwbGiSwInstanceOccluded(
 #endif
 
 b8 NwbGiSwTraceOccluded(
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    in u32 lane,
+    const u32 lane,
 #else
     mut Array<u32, s_ShaderGiSwSceneStackSize> sceneStack,
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
@@ -770,15 +770,15 @@ b8 NwbGiSwTraceOccluded(
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
 b8 NwbGiSwInstanceOccludedFast(
-    in NwbRayTraceMaterialContextSlots slots,
-    in u32 instanceIndex,
-    in u32 lane,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 minimum,
-    in f32 maximum,
-    in b8 cutsPossible,
-    in f32 cutEntryT,
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceIndex,
+    const u32 lane,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    const f32 maximum,
+    const b8 cutsPossible,
+    const f32 cutEntryT,
     mut b8 outSawAmbiguous,
     mut b8 outOverflow
 ){
@@ -920,14 +920,14 @@ b8 NwbGiSwInstanceOccludedFast(
 }
 
 b8 NwbGiSwTraceOccludedFast(
-    in NwbRayTraceMaterialContextSlots slots,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in u32 lane,
+    const NwbRayTraceMaterialContextSlots slots,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const u32 lane,
     mut GpuBuffer<u32> counterBuffer,
-    in b8 shadowNonCsgClear,
+    const b8 shadowNonCsgClear,
     mut b8 outAmbiguous,
     mut b8 outNonCsgClear
 ){
@@ -1032,12 +1032,12 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
 #endif
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    public void setLane(in u32 lane){
+    public void setLane(const u32 lane){
         this.m_lane = lane;
     }
 #endif
 
-    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, in b8 primaryKnownCertified)override{
+    public NwbGiTraceHit traceClosest(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, const b8 primaryKnownCertified)override{
 #if NWB_GI_CSG_STREAM
         const b8 hasHint = this.m_hasFastHint;
         const b8 hintHit = this.m_fastHintHit;
@@ -1054,7 +1054,7 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
 #endif
     }
 
-    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)override{
+    public b8 traceOccluded(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter)override{
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
         return NwbGiSwTraceOccluded(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter);
 #else
@@ -1063,7 +1063,7 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
     }
 
 #if NWB_GI_CSG_STREAM
-    public void setFastPrimaryHint(in b8 hit, in u32 instanceIndex, in f32 t, in u32 primitive, in f32x2u bary)override{
+    public void setFastPrimaryHint(const b8 hit, const u32 instanceIndex, const f32 t, const u32 primitive, const f32x2u bary)override{
         this.m_hasFastHint = hit;
         this.m_fastHintHit = hit;
         this.m_fastHintInst = instanceIndex;
@@ -1072,13 +1072,13 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
         this.m_fastHintBary = bary;
     }
 
-    public void setShadowNonCsgClear(in b8 clear)override{
+    public void setShadowNonCsgClear(const b8 clear)override{
         this.m_shadowNonCsgClear = clear;
     }
 #endif
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    public b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear)override{
+    public b8 traceOccludedFast(const NwbRayTraceMaterialContextSlots materialSlots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear)override{
 #if NWB_GI_CSG_STREAM
         const b8 nonCsgClear = this.m_shadowNonCsgClear;
         this.m_shadowNonCsgClear = false;

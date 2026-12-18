@@ -18,13 +18,13 @@ const u32 s_SkinningBenchmarkTestJointCount = 64u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 JointMatrixBitsEqual(in MatrixSingle a, in MatrixSingle b){
+b8 JointMatrixBitsEqual(const MatrixSingle a, const MatrixSingle b){
     return EqualF32x4Bits(a[0u], b[0u])
         && EqualF32x4Bits(a[1u], b[1u])
         && EqualF32x4Bits(a[2u], b[2u]);
 }
 
-void AnimateSkinningBenchmarkTestEntities(mut EcsTestWorld context, in Span<EntityID> entities, in Span<f32x3x4> bindJoints, in f32 timeSeconds, in b8 staticPreview){
+void AnimateSkinningBenchmarkTestEntities(mut EcsTestWorld context, const Span<EntityID> entities, const Span<f32x3x4> bindJoints, const f32 timeSeconds, const b8 staticPreview){
     for(usize entityIndex = 0u; entityIndex < entities.size(); ++entityIndex){
         const EntityID entity = entities[entityIndex];
         const u32 seedIndex = cast<u32>(entityIndex);
@@ -35,15 +35,15 @@ void AnimateSkinningBenchmarkTestEntities(mut EcsTestWorld context, in Span<Enti
     }
 }
 
-void ReadSkinningBenchmarkPoseJoints(in EcsTestWorld context, in EntityID entity, mut Vector<f32x3x4> outJoints){
+void ReadSkinningBenchmarkPoseJoints(const EcsTestWorld context, const EntityID entity, mut Vector<f32x3x4> outJoints){
     outJoints.clear();
     if(context.world.hasComponent<SkeletonPoseComponent>(entity)){
-        for(in f32x3x4 joint : context.world.getComponent<SkeletonPoseComponent>(entity).localJoints)
+        for(const f32x3x4 joint : context.world.getComponent<SkeletonPoseComponent>(entity).localJoints)
             outJoints.push_back(joint);
     }
 }
 
-void VerifySkinningBenchmarkPoseStep1(in Span<f32x3x4> bindJoints, in Span<f32x3x4> localJoints, mut Vector<f32x3x4> firstPose){
+void VerifySkinningBenchmarkPoseStep1(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints, mut Vector<f32x3x4> firstPose){
     EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[0u]), MatrixSingle(bindJoints[0u])));
     u32 changedJoints = 0u;
     for(usize i = 0u; i < bindJoints.size(); ++i){
@@ -54,19 +54,19 @@ void VerifySkinningBenchmarkPoseStep1(in Span<f32x3x4> bindJoints, in Span<f32x3
     EXPECT_GT(changedJoints, 0u);
 }
 
-void VerifySkinningBenchmarkPoseStep2(in Span<f32x3x4> firstPose, in Span<f32x3x4> localJoints){
+void VerifySkinningBenchmarkPoseStep2(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
     for(usize i = 0u; i < firstPose.size(); ++i)
         EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[i]), MatrixSingle(firstPose[i])));
 }
 
-void VerifySkinningBenchmarkPoseStep3(in Span<f32x3x4> firstPose, in Span<f32x3x4> localJoints){
+void VerifySkinningBenchmarkPoseStep3(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
     b8 changedWithTime = false;
     for(usize i = 1u; i < firstPose.size(); ++i)
         changedWithTime = changedWithTime || !JointMatrixBitsEqual(MatrixSingle(localJoints[i]), MatrixSingle(firstPose[i]));
     EXPECT_TRUE(changedWithTime);
 }
 
-void VerifySkinningBenchmarkPoseStep4(in Span<f32x3x4> bindJoints, in Span<f32x3x4> localJoints){
+void VerifySkinningBenchmarkPoseStep4(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints){
     EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[0u]), MatrixSingle(bindJoints[0u])));
     b8 changedInBenchmarkMode = false;
     for(usize i = 1u; i < bindJoints.size(); ++i)
@@ -91,7 +91,7 @@ void VerifySkinningBenchmarkPose(){
     Entity missingEntity = context.world.createEntity();
     missingPose = missingEntity.id();
     mut SkeletonPoseComponent pose = skeletonEntity.addComponent<SkeletonPoseComponent>();
-    for(in f32x3x4 joint : bindJoints)
+    for(const f32x3x4 joint : bindJoints)
         pose.localJoints.push_back(joint);
     Array<EntityID, 2u> entities;
     entities[0u] = missingPose;

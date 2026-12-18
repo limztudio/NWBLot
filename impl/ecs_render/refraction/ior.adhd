@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbRefractionIorEligible(in f32 ior){
+b8 NwbRefractionIorEligible(const f32 ior){
     return (AsUInt(ior) - (s_FloatOneBits + 1u)) <= (s_FloatMaxBits - (s_FloatOneBits + 1u));
 }
 

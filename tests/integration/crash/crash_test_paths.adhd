@@ -23,15 +23,15 @@ Path TestRootDirectory(){
     return CrashRootDirectory() / s_TestStorageDirectoryName;
 }
 
-Path TestCaseDirectory(in StringView testGroup){
+Path TestCaseDirectory(const StringView testGroup){
     return TestRootDirectory() / testGroup;
 }
 
-Path SpoolDirectory(in StringView testGroup){
+Path SpoolDirectory(const StringView testGroup){
     return TestCaseDirectory(testGroup) / s_SpoolDirectoryName;
 }
 
-void RemoveTestArtifacts(in StringView testGroup){
+void RemoveTestArtifacts(const StringView testGroup){
     EXPECT_TRUE(RemoveAllIfExists(TestCaseDirectory(testGroup)).has_value());
 }
 

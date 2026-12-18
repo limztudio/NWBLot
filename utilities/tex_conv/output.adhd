@@ -14,15 +14,15 @@ class TexConvOutputPaths{
     public Path data;
 }
 
-b8 IsValidTexConvDescriptorText(in StringView format, in StringView dimension, in StringView alphaMode){
+b8 IsValidTexConvDescriptorText(const StringView format, const StringView dimension, const StringView alphaMode){
     return !format.empty() && !dimension.empty() && !alphaMode.empty();
 }
 
-b8 IsCompleteTexConvMipCount(in b8 hasMipCount, in u32 completeMipCount, in u32 payloadMipCount){
+b8 IsCompleteTexConvMipCount(const b8 hasMipCount, const u32 completeMipCount, const u32 payloadMipCount){
     return hasMipCount && completeMipCount == payloadMipCount;
 }
 
-Expected<TexConvOutputPaths> ResolveTexConvOutputPaths(in Path inputPath, in StringView outputArgument){
+Expected<TexConvOutputPaths> ResolveTexConvOutputPaths(const Path inputPath, const StringView outputArgument){
     TexConvOutputPaths paths;
     if(outputArgument.empty()){
         paths.metadata = inputPath;
@@ -46,15 +46,15 @@ Expected<TexConvOutputPaths> ResolveTexConvOutputPaths(in Path inputPath, in Str
 }
 
 String BuildTexConvMetadataText(
-    in StringView format,
-    in StringView dimension,
-    in u32 width,
-    in u32 height,
-    in u32 depth,
-    in b8 is3d,
-    in StringView alphaMode,
-    in b8 isConstantUnorm8,
-    in u8 alphaConstantUnorm8
+    const StringView format,
+    const StringView dimension,
+    const u32 width,
+    const u32 height,
+    const u32 depth,
+    const b8 is3d,
+    const StringView alphaMode,
+    const b8 isConstantUnorm8,
+    const u8 alphaConstantUnorm8
 ){
     String out;
     out.reserve(s_MetadataTextReserveBytes);

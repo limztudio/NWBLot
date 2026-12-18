@@ -22,7 +22,7 @@ class GraphicsPrefixGraphContext{
     public mut RendererMeshSystem mesh;
     public mut RendererRayTracingSystem rayTracing;
     public Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor;
-    public in GpuTaskId shadowVisibilityTask;
+    public const GpuTaskId shadowVisibilityTask;
 
     public GraphicsPrefixGraphContext(
         mut GraphicsRuntime graphics,
@@ -32,7 +32,7 @@ class GraphicsPrefixGraphContext{
         mut RendererMaterialSystem material,
         mut RendererMeshSystem mesh,
         mut RendererRayTracingSystem rayTracing,
-        in GpuTaskId shadowVisibilityTask
+        const GpuTaskId shadowVisibilityTask
     ){
         this.graphics = graphics;
         this.graph = graph;
@@ -48,22 +48,22 @@ class GraphicsPrefixGraphContext{
 
 class GraphicsPrefixGraphCoordinator : NoCopy{
     public Expected<u64> declareDeferredGraphicsPrefixTasks(
-        in GraphicsPrefixGraphContext context,
-        in GpuTaskId shadowPrepareTask,
-        in CsgFrameState csgFrameState,
-        in MeshFrameBindingSnapshot frameBindings,
-        in CsgGraphResourceSnapshot csgResources,
-        in b8 hasOpaqueCsgFrameWork,
-        in f32 meshViewAspectRatio,
-        in NwbMeshViewBuffer meshViewState,
-        in b8 meshViewUploadRequired,
-        in DeferredGraphResourceImportResult resources,
-        in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-        in Span<GpuGraphResourceId> shadowTraceGeometryResources,
-        in GpuGraphResourceSetId shadowTraceGeometrySet,
-        in GpuGraphResourceSetId traceMaterialSampledTextureSet,
-        in borrow b8 asyncPrefixTimingSpansOnePacket,
-        in Span<GraphicsPrefixTimingTicket> timingTickets,
+        const GraphicsPrefixGraphContext context,
+        const GpuTaskId shadowPrepareTask,
+        const CsgFrameState csgFrameState,
+        const MeshFrameBindingSnapshot frameBindings,
+        const CsgGraphResourceSnapshot csgResources,
+        const b8 hasOpaqueCsgFrameWork,
+        const f32 meshViewAspectRatio,
+        const NwbMeshViewBuffer meshViewState,
+        const b8 meshViewUploadRequired,
+        const DeferredGraphResourceImportResult resources,
+        const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+        const Span<GpuGraphResourceId> shadowTraceGeometryResources,
+        const GpuGraphResourceSetId shadowTraceGeometrySet,
+        const GpuGraphResourceSetId traceMaterialSampledTextureSet,
+        const borrow b8 asyncPrefixTimingSpansOnePacket,
+        const Span<GraphicsPrefixTimingTicket> timingTickets,
         mut DeferredFrameTargets deferredTargets,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,

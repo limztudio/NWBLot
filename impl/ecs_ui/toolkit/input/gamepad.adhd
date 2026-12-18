@@ -51,7 +51,7 @@ class GamepadSlotState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryMapGamepadStickFocusDirection(in GamepadStickDirection stickDir, mut FocusDirection outDir){
+b8 TryMapGamepadStickFocusDirection(const GamepadStickDirection stickDir, mut FocusDirection outDir){
     switch(stickDir){
     case GamepadStickDirection::Up:
         outDir = FocusDirection::Up;
@@ -70,7 +70,7 @@ b8 TryMapGamepadStickFocusDirection(in GamepadStickDirection stickDir, mut Focus
     }
 }
 
-b8 TryMapGamepadDpadStickDirection(in i32 button, mut GamepadStickDirection outDir){
+b8 TryMapGamepadDpadStickDirection(const i32 button, mut GamepadStickDirection outDir){
     if(button == cast<i32>(GamepadButton::DPadUp)){
         outDir = GamepadStickDirection::Up;
         return true;
@@ -90,7 +90,7 @@ b8 TryMapGamepadDpadStickDirection(in i32 button, mut GamepadStickDirection outD
     return false;
 }
 
-u64 GamepadDpadControlForDirection(in GamepadStickDirection dir){
+u64 GamepadDpadControlForDirection(const GamepadStickDirection dir){
     switch(dir){
     case GamepadStickDirection::Up: return cast<u64>(GamepadButton::DPadUp) + 1u;
     case GamepadStickDirection::Down: return cast<u64>(GamepadButton::DPadDown) + 1u;
@@ -100,16 +100,16 @@ u64 GamepadDpadControlForDirection(in GamepadStickDirection dir){
     }
 }
 
-InputCommand ResolveGamepadDirectionCommand(in InputRouter router, in FocusDirection dir){
+InputCommand ResolveGamepadDirectionCommand(const InputRouter router, const FocusDirection dir){
     b8 navigable = false;
     b8 horizontalNav = false;
     b8 horizontalOnly = false;
     if(router.focus().valid()){
-        const Optional<in HitTarget> focused = router.findTarget(router.focus());
+        const Optional<const HitTarget> focused = router.findTarget(router.focus());
         if(focused.has_value()){
             HitTarget host = focused.value();
             if(!host.navigable && host.commandOwner.valid()){
-                const Optional<in HitTarget> owner = router.findTarget(host.commandOwner, host.commandOwnerDeclarationGeneration);
+                const Optional<const HitTarget> owner = router.findTarget(host.commandOwner, host.commandOwnerDeclarationGeneration);
                 if(owner.has_value())
                     host = owner.value();
             }
@@ -149,7 +149,7 @@ InputCommand ResolveGamepadDirectionCommand(in InputRouter router, in FocusDirec
     return InputCommand::FocusDown;
 }
 
-InputCommand ResolveGamepadButtonCommand(in i32 button, in InputRouter router){
+InputCommand ResolveGamepadButtonCommand(const i32 button, const InputRouter router){
     if(button == cast<i32>(GamepadButton::A))
         return InputCommand::Activate;
     if(button == cast<i32>(GamepadButton::B))
@@ -171,7 +171,7 @@ InputCommand ResolveGamepadButtonCommand(in i32 button, in InputRouter router){
     return InputCommand::None;
 }
 
-GamepadStickDirection ClassifyLeftStickDirection(in f32 lx, in f32 ly){
+GamepadStickDirection ClassifyLeftStickDirection(const f32 lx, const f32 ly){
     const VectorSingle absVec = Abs(VectorSingle(lx, ly, 0.0f, 0.0f));
     if(absVec.x >= absVec.y){
         if(lx >= 0.0f)
@@ -183,9 +183,9 @@ GamepadStickDirection ClassifyLeftStickDirection(in f32 lx, in f32 ly){
     return GamepadStickDirection::Down;
 }
 
-Point ResolveGamepadScrollAnchor(in InputRouter router){
+Point ResolveGamepadScrollAnchor(const InputRouter router){
     if(router.focus().valid()){
-        const Optional<in HitTarget> focused = router.findTarget(router.focus());
+        const Optional<const HitTarget> focused = router.findTarget(router.focus());
         if(focused.has_value()){
             const VectorSingle bounds = ComputeVisibleSpatialBounds(focused.value());
             return Point((bounds.x + bounds.z) * 0.5f, (bounds.y + bounds.w) * 0.5f);
@@ -193,7 +193,7 @@ Point ResolveGamepadScrollAnchor(in InputRouter router){
     }
     if(router.pointerKnown())
         return router.pointerPosition();
-    for(in HitTarget target : router.targets()){
+    for(const HitTarget target : router.targets()){
         if(target.scrollable && target.enabled){
             const VectorSingle bounds = ComputeVisibleSpatialBounds(target);
             if(bounds.z > bounds.x && bounds.w > bounds.y)
@@ -208,18 +208,18 @@ class GamepadNavigationAdapter{
     private Array<GamepadSlotState, 4u> m_slots;
 
     public GamepadNavigationConfig config()const{ return this.m_config; }
-    public void setConfig(in GamepadNavigationConfig config){ this.m_config = config; }
+    public void setConfig(const GamepadNavigationConfig config){ this.m_config = config; }
 
-    private u64 deviceIdForPad(in u32 gamepadIndex)const{
+    private u64 deviceIdForPad(const u32 gamepadIndex)const{
         return this.m_config.deviceBaseId + cast<u64>(gamepadIndex);
     }
 
     private b8 queueCommand(
-        in u64 deviceId,
-        in u64 controlId,
-        in InputEventType type,
-        in InputCommand command,
-        in b8 repeat,
+        const u64 deviceId,
+        const u64 controlId,
+        const InputEventType type,
+        const InputCommand command,
+        const b8 repeat,
         mut InputRouter router
     ){
         InputEvent ev;
@@ -233,7 +233,7 @@ class GamepadNavigationAdapter{
         return queued.has_value();
     }
 
-    public void onConnection(in u32 gamepadIndex, in b8 connected, mut InputRouter router){
+    public void onConnection(const u32 gamepadIndex, const b8 connected, mut InputRouter router){
         if(gamepadIndex >= s_MaxGamepadCount)
             return;
         const u64 deviceId = this.deviceIdForPad(gamepadIndex);
@@ -249,7 +249,7 @@ class GamepadNavigationAdapter{
             this.onConnection(index, false, router);
     }
 
-    public b8 onButton(in u32 gamepadIndex, in i32 button, in i32 action, mut InputRouter router){
+    public b8 onButton(const u32 gamepadIndex, const i32 button, const i32 action, mut InputRouter router){
         if(gamepadIndex >= s_MaxGamepadCount || button < 0 || button >= cast<i32>(GamepadButton::kCount))
             return false;
         if(action != s_InputActionPress && action != s_InputActionRepeat && action != s_InputActionReleaseBase)
@@ -289,9 +289,9 @@ class GamepadNavigationAdapter{
     }
 
     public b8 stageAxis(
-        in u32 gamepadIndex,
-        in i32 axis,
-        in f32 value,
+        const u32 gamepadIndex,
+        const i32 axis,
+        const f32 value,
         mut GamepadStickDirection outPrevDir,
         mut GamepadStickDirection outNextDir
     ){
@@ -336,9 +336,9 @@ class GamepadNavigationAdapter{
     }
 
     public b8 commitAxisTransition(
-        in u32 gamepadIndex,
-        in GamepadStickDirection previous,
-        in GamepadStickDirection nextDir,
+        const u32 gamepadIndex,
+        const GamepadStickDirection previous,
+        const GamepadStickDirection nextDir,
         mut InputRouter router
     ){
         if(gamepadIndex >= s_MaxGamepadCount || nextDir == previous)
@@ -372,7 +372,7 @@ class GamepadNavigationAdapter{
         return router.process().commandConsumed;
     }
 
-    public b8 onAxis(in u32 gamepadIndex, in i32 axis, in f32 value, mut InputRouter router){
+    public b8 onAxis(const u32 gamepadIndex, const i32 axis, const f32 value, mut InputRouter router){
         GamepadStickDirection previous = GamepadStickDirection::None;
         GamepadStickDirection nextDir = GamepadStickDirection::None;
         if(!this.stageAxis(gamepadIndex, axis, value, previous, nextDir))
@@ -380,7 +380,7 @@ class GamepadNavigationAdapter{
         return this.commitAxisTransition(gamepadIndex, previous, nextDir, router);
     }
 
-    public b8 tick(in f32 deltaSeconds, mut InputRouter router){
+    public b8 tick(const f32 deltaSeconds, mut InputRouter router){
         if(!IsFinite(VectorSingle(deltaSeconds)) || deltaSeconds <= 0.0f)
             return false;
 

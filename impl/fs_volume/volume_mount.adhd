@@ -22,7 +22,7 @@ class MountGuard : NoCopy{
     }
 }
 
-b8 CreateEmptyVolume(mut VolumeStorage storage, in VolumeOptions options){
+b8 CreateEmptyVolume(mut VolumeStorage storage, const VolumeOptions options){
     storage.segmentSize = options.segmentSize;
     if(storage.segmentSize == 0u)
         storage.segmentSize = s_DefaultSegmentSize;
@@ -36,7 +36,7 @@ b8 CreateEmptyVolume(mut VolumeStorage storage, in VolumeOptions options){
     return CreateVolumeSegment(storage) && FlushVolumeMetadata(storage, s_NameNone);
 }
 
-b8 OpenExistingVolume(mut VolumeStorage storage, in VolumeOptions options){
+b8 OpenExistingVolume(mut VolumeStorage storage, const VolumeOptions options){
     const auto header = ReadVolumeHeader(storage);
     if(!header.has_value())
         return false;
@@ -54,11 +54,11 @@ b8 OpenExistingVolume(mut VolumeStorage storage, in VolumeOptions options){
 
 b8 MountVolume(
     mut VolumeStorage storage,
-    in CompactString name,
-    in Path directory,
-    in VolumeOptions options,
-    in VolumeUsage usage,
-    in b8 createIfMissing
+    const CompactString name,
+    const Path directory,
+    const VolumeOptions options,
+    const VolumeUsage usage,
+    const b8 createIfMissing
 ){
     MountGuard guard(storage);
     storage.name = name;

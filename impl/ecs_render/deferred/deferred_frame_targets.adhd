@@ -17,7 +17,7 @@ class DeferredLightingGraphResources{
     public DeferredLightingGraphResources(){
     }
 
-    public DeferredLightingGraphResources(in BufferHandle sceneShadingBufferIn, in BufferHandle lightBufferIn){
+    public DeferredLightingGraphResources(const BufferHandle sceneShadingBufferIn, const BufferHandle lightBufferIn){
         this.sceneShadingBuffer = sceneShadingBufferIn;
         this.lightBuffer = lightBufferIn;
     }
@@ -271,7 +271,7 @@ class DeferredFrameTargets{
     public DeferredLaggedLightingHistoryResources laggedLightingHistory;
     public AvboitFrameTargets avboit;
 
-    public void configureCsgLayers(in b8 enabled){
+    public void configureCsgLayers(const b8 enabled){
         if(enabled){
             this.csgPeelLayerCount = s_ShaderCsgPeelLayerCount;
             this.csgReceiverEventLayerCount = s_ShaderCsgReceiverEventLayerCount;
@@ -330,15 +330,15 @@ class DeferredFrameTargets{
 
 
 b8 ValidDeferredCsgTargetLayerCounts(
-    in u32 peelLayerCount,
-    in u32 receiverEventLayerCount,
-    in u32 receiverSpanLayerCount,
-    in u32 removedIntervalLayerCount
+    const u32 peelLayerCount,
+    const u32 receiverEventLayerCount,
+    const u32 receiverSpanLayerCount,
+    const u32 removedIntervalLayerCount
 ){
     return peelLayerCount > 0u && receiverEventLayerCount > 0u && receiverSpanLayerCount > 0u && removedIntervalLayerCount > 0u;
 }
 
-b8 ValidLaggedLightingHistoryState(in b8 hasTextures, in b8 hasSlotsBuffer, in b8 descriptorsValid, in u64 generation){
+b8 ValidLaggedLightingHistoryState(const b8 hasTextures, const b8 hasSlotsBuffer, const b8 descriptorsValid, const u64 generation){
     return hasTextures && hasSlotsBuffer && descriptorsValid && generation != 0u;
 }
 

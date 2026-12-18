@@ -19,8 +19,8 @@ void RendererMeshSystem::pruneRuntimeMeshResources(){
         requestCapacity = this.m_meshState.m_runtimeMeshCount;
     RuntimeMeshRequestSet requests(requestCapacity);
     if(meshSystem.has_value()){
-        for(in auto entry : this.m_meshState.m_meshes){
-            in MeshResources mesh = entry.second;
+        for(const auto entry : this.m_meshState.m_meshes){
+            const MeshResources mesh = entry.second;
             if(mesh.runtimeMesh)
                 requests.add(mesh.meshName, mesh.runtimeMeshVersion);
         }

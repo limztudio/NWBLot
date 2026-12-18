@@ -8,15 +8,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ResolveTexConvMipHdrMode(in b8 alphaOnly, in b8 isHdrPayloadFormat){
+b8 ResolveTexConvMipHdrMode(const b8 alphaOnly, const b8 isHdrPayloadFormat){
     return !alphaOnly && isHdrPayloadFormat;
 }
 
-u64 ComputeTexConvMipPlaneByteCount(in u64 sizeBytes, in u32 sliceCount){
+u64 ComputeTexConvMipPlaneByteCount(const u64 sizeBytes, const u32 sliceCount){
     return sizeBytes / cast<u64>(sliceCount);
 }
 
-usize SelectTexConvSliceEntry(in u32 sourceFileIndex, in u32 sliceCount, in Span<usize> slices){
+usize SelectTexConvSliceEntry(const u32 sourceFileIndex, const u32 sliceCount, const Span<usize> slices){
     if(sourceFileIndex < sliceCount)
         return slices[cast<usize>(sourceFileIndex)];
     return 0u;

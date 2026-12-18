@@ -21,7 +21,7 @@
 
 
 class NwbSharedMeshVertexBuilder : INwbMeshVertexBuilder{
-    public NwbMeshGeneratedVertex buildVertex(in u32 triangleIndex, in u32 corner, in NwbMeshSourceVertex source, in NwbMeshInstanceData instance)const override{
+    public NwbMeshGeneratedVertex buildVertex(const u32 triangleIndex, const u32 corner, const NwbMeshSourceVertex source, const NwbMeshInstanceData instance)const override{
         const VectorSingle transformedNormal = NwbMeshTransformDirection(VectorSingle(source.normal, 0.0f), instance);
         const VectorSingle transformedTangent = NwbMeshTransformDirection(VectorSingle(source.tangent.x, source.tangent.y, source.tangent.z, 0.0f), instance);
         return NwbMeshBuildGeneratedVertex(
@@ -39,9 +39,9 @@ class SharedMeshPipeline{
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
     [numthreads(s_MeshShaderGroupSizeX)]
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
-    public void compute(in NwbMeshIndexedPushConstants push){
+    public void compute(const NwbMeshIndexedPushConstants push){
 #else
-    public void compute(in NwbMeshDrawPushConstants push){
+    public void compute(const NwbMeshDrawPushConstants push){
 #endif
         const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
         NwbMeshEntrypointCompute<NwbSharedMeshVertexBuilder>(builder, GpuLocalIndex3(), GpuGroupId3(), push);
@@ -51,7 +51,7 @@ class SharedMeshPipeline{
     public void mesh(
         out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
         out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles,
-        in NwbMeshDrawPushConstants push
+        const NwbMeshDrawPushConstants push
     ){
         const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
         NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, GpuLocalIndex3(), GpuGroupId3(), push, vertices, triangles);

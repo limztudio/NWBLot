@@ -29,7 +29,7 @@ class NwbUiPixelOutput{
 
 [raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false), rt_formats("RGBA16_FLOAT")]
 class UiPaintPipeline{
-    private f32 erf(in f32 x)const{
+    private f32 erf(const f32 x)const{
         const f32 s = Abs(x);
         const f32 t = 1.0f + s * (0.278393f + s * (0.230389f + s * (0.000972f + s * 0.078108f)));
         const f32 t2 = t * t;
@@ -39,14 +39,14 @@ class UiPaintPipeline{
         return res;
     }
 
-    private f32 sdRoundedBox(in VectorSingle p, in VectorSingle halfSize, in f32 radius)const{
+    private f32 sdRoundedBox(const VectorSingle p, const VectorSingle halfSize, const f32 radius)const{
         const VectorSingle inner = Max(VectorSingle(halfSize.x, halfSize.y, 0.0f, 0.0f) - VectorSingle(radius, radius, 0.0f, 0.0f), VectorSingle(0.0f));
         const VectorSingle q = Abs(VectorSingle(p.x, p.y, 0.0f, 0.0f)) - inner;
         const VectorSingle qClamped = Max(q, VectorSingle(0.0f));
         return Length(VectorSingle(qClamped.x, qClamped.y, 0.0f, 0.0f)) + Min(Max(q.x, q.y), 0.0f) - radius;
     }
 
-    private f32 applySpread(in u32 spread, in f32 rawT)const{
+    private f32 applySpread(const u32 spread, const f32 rawT)const{
         if(spread == s_ShaderUiGradientSpreadRepeat)
             return Frac(rawT);
         if(spread == s_ShaderUiGradientSpreadMirror){
@@ -58,7 +58,7 @@ class UiPaintPipeline{
         return Clamp(rawT, 0.0f, 1.0f);
     }
 
-    private f32 evaluateAnalyticClipMask(in VectorSingle pos, in GpuBuffer<UiAnalyticClipRecord> analyticClips, in u32 headIndex)const{
+    private f32 evaluateAnalyticClipMask(const VectorSingle pos, const GpuBuffer<UiAnalyticClipRecord> analyticClips, const u32 headIndex)const{
         if(headIndex == s_ShaderUiInvalidEffectIndex)
             return 1.0f;
         f32 mask = 1.0f;
@@ -95,7 +95,7 @@ class UiPaintPipeline{
         return mask;
     }
 
-    private VectorSingle evaluateGradient(in VectorSingle pos, in GpuBuffer<UiGradientRecord> gradients, in u32 effectIndex, in VectorSingle vertexColor)const{
+    private VectorSingle evaluateGradient(const VectorSingle pos, const GpuBuffer<UiGradientRecord> gradients, const u32 effectIndex, const VectorSingle vertexColor)const{
         if(effectIndex == s_ShaderUiInvalidEffectIndex)
             return VectorSingle(0.0f);
         const UiGradientRecord grad = gradients.loadUniform(effectIndex);
@@ -219,7 +219,7 @@ class UiPaintPipeline{
         return Lerp(c0, c1, factor) * vertexColor.w;
     }
 
-    private VectorSingle evaluateDropShadow(in VectorSingle pos, in GpuBuffer<UiDropShadowRecord> dropShadows, in u32 effectIndex, in VectorSingle vertexColor)const{
+    private VectorSingle evaluateDropShadow(const VectorSingle pos, const GpuBuffer<UiDropShadowRecord> dropShadows, const u32 effectIndex, const VectorSingle vertexColor)const{
         if(effectIndex == s_ShaderUiInvalidEffectIndex)
             return VectorSingle(0.0f);
         const UiDropShadowRecord shadow = dropShadows.loadUniform(effectIndex);
@@ -295,11 +295,11 @@ class UiPaintPipeline{
     }
 
     private VectorSingle evaluateBlur(
-        in VectorSingle uv,
-        in GpuTexture2D<f32x4> texture,
-        in GpuSampler sampler,
-        in GpuBuffer<UiBlurRecord> blurs,
-        in u32 effectIndex
+        const VectorSingle uv,
+        const GpuTexture2D<f32x4> texture,
+        const GpuSampler sampler,
+        const GpuBuffer<UiBlurRecord> blurs,
+        const u32 effectIndex
     )const{
         if(effectIndex == s_ShaderUiInvalidEffectIndex)
             return VectorSingle(0.0f);
@@ -337,10 +337,10 @@ class UiPaintPipeline{
     }
 
     public NwbUiVertexOutput vertex(
-        [semantic("SV_VertexID")] in u32 vertexIndex,
-        in f32x2u scale,
-        in f32x2u translate,
-        in GpuBuffer<Vertex> vertices
+        [semantic("SV_VertexID")] const u32 vertexIndex,
+        const f32x2u scale,
+        const f32x2u translate,
+        const GpuBuffer<Vertex> vertices
     ){
         const Vertex input = vertices.loadUniform(vertexIndex);
         const f32x2u inputPos = f32x2u(input.position.x, input.position.y);
@@ -358,15 +358,15 @@ class UiPaintPipeline{
     }
 
     public NwbUiPixelOutput fragment(
-        in NwbUiVertexOutput input,
-        in GpuTexture2D<f32x4> texture,
-        in GpuSampler sampler,
-        in u32 material,
-        in u32 sdfChannel,
-        in u32 sdfSpreadPixels,
-        in UiEffectBuffers effects,
-        in u32 effectIndex,
-        in u32 clipMaskIndex
+        const NwbUiVertexOutput input,
+        const GpuTexture2D<f32x4> texture,
+        const GpuSampler sampler,
+        const u32 material,
+        const u32 sdfChannel,
+        const u32 sdfSpreadPixels,
+        const UiEffectBuffers effects,
+        const u32 effectIndex,
+        const u32 clipMaskIndex
     ){
         NwbUiPixelOutput output;
         const VectorSingle inputColor = VectorSingle(input.color);

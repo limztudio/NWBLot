@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplyModelObjectRenderer(in EntityID owner, in AssetRef<Material> material, mut World world, mut Entity entity){
+void ApplyModelObjectRenderer(const EntityID owner, const AssetRef<Material> material, mut World world, mut Entity entity){
     const Optional<mut RendererComponent> ownerRendererOpt = world.borrowComponent<RendererComponent>(owner);
     const RendererComponent defaultOwnerRenderer = RendererComponent();
     Expected<RendererComponent> resolvedRenderer = MakeUnexpected(Failure());
@@ -42,7 +42,7 @@ void SyncModelObjectRenderers(mut World world){
     Optional<mut RendererComponent> lastOwnerRenderer;
     Optional<mut MaterialInstanceComponent> lastOwnerMat;
 
-    world.view<ModelObjectComponent>().each(lambda[mut worldMut, in defaultOwnerRenderer, mut lastOwner, mut lastOwnerAlive, mut lastOwnerRenderer, mut lastOwnerMat](in EntityID entity, in ModelObjectComponent object) -> void{
+    world.view<ModelObjectComponent>().each(lambda[mut worldMut, const defaultOwnerRenderer, mut lastOwner, mut lastOwnerAlive, mut lastOwnerRenderer, mut lastOwnerMat](const EntityID entity, const ModelObjectComponent object) -> void{
         if(object.kind == ModelObjectKind::Skeleton || !object.owner.valid())
             return;
         if(object.owner != lastOwner){
@@ -100,7 +100,7 @@ void SyncModelObjectRenderers(mut World world){
                 lastOwner = s_InvalidEntityId;
             }
             else{
-                in MaterialInstanceComponent ownerMat = lastOwnerMat.value();
+                const MaterialInstanceComponent ownerMat = lastOwnerMat.value();
                 mut MaterialInstanceComponent childMat = childMatOpt.value();
                 if(!ModelObjectMaterialInstancesEqual(ownerMat, childMat))
                     CopyModelObjectMaterialInstance(ownerMat, childMat);
@@ -113,7 +113,7 @@ void SyncModelObjectRenderers(mut World world){
     });
 }
 
-ComponentAccess MakeWriteComponentAccess(in usize typeId){
+ComponentAccess MakeWriteComponentAccess(const usize typeId){
     ComponentAccess access = ComponentAccess();
     access.typeId = typeId;
     access.mode = AccessMode::Write;

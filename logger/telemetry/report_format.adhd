@@ -20,17 +20,17 @@ const StringView s_TelemetryPerfSourceGpu = "gpu";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeTelemetryPerfCsvReserveBytes(in usize eventCount){
+usize ComputeTelemetryPerfCsvReserveBytes(const usize eventCount){
     return s_LogTelemetryReportPerfCsvFixedReserveBytes + eventCount * s_LogTelemetryReportPerfCsvBytesPerEvent;
 }
 
-usize SelectTelemetryEventKindBucket(in usize kindIndex, in usize kindCount, in usize unknownBucket){
+usize SelectTelemetryEventKindBucket(const usize kindIndex, const usize kindCount, const usize unknownBucket){
     if(kindIndex < kindCount)
         return kindIndex;
     return unknownBucket;
 }
 
-StringView SelectTelemetryPerfSourceText(in u32 sourceIndex){
+StringView SelectTelemetryPerfSourceText(const u32 sourceIndex){
     switch(sourceIndex){
     case 1u:
         return s_TelemetryPerfSourceCpu;
@@ -41,11 +41,11 @@ StringView SelectTelemetryPerfSourceText(in u32 sourceIndex){
     }
 }
 
-b8 IsFiniteTimingSecondsTotal(in f64 total){
+b8 IsFiniteTimingSecondsTotal(const f64 total){
     return (bit_cast<u64>(total) & s_LogTelemetryReportTimingSecondsExponentMask) != s_LogTelemetryReportTimingSecondsExponentMask;
 }
 
-void RecordTelemetryFrameRange(in u64 frameIndex, mut TelemetryReportSummary summary){
+void RecordTelemetryFrameRange(const u64 frameIndex, mut TelemetryReportSummary summary){
     if(!summary.hasFrameRange){
         summary.hasFrameRange = true;
         summary.minFrameIndex = frameIndex;
@@ -59,7 +59,7 @@ void RecordTelemetryFrameRange(in u64 frameIndex, mut TelemetryReportSummary sum
         summary.maxFrameIndex = frameIndex;
 }
 
-void AccumulateTelemetryFrameGraphSummary(in usize nodeCount, in usize edgeCount, mut TelemetryReportSummary summary){
+void AccumulateTelemetryFrameGraphSummary(const usize nodeCount, const usize edgeCount, mut TelemetryReportSummary summary){
     ++summary.frameGraphFrameCount;
     summary.frameGraphNodeCount += cast<u64>(nodeCount);
     summary.frameGraphEdgeCount += cast<u64>(edgeCount);

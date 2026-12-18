@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeMeshletLocalBoundsByteSize(in usize meshletCount, in u64 boundsRecordByteSize){
+u64 ComputeMeshletLocalBoundsByteSize(const usize meshletCount, const u64 boundsRecordByteSize){
     return cast<u64>(meshletCount) * boundsRecordByteSize;
 }
 

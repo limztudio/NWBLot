@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunConsole(in ConsoleArguments arguments){
+i32 RunConsole(const ConsoleArguments arguments){
     String source;
     String output;
     String renderer(s_FontAtlasRasterModeBitmap);

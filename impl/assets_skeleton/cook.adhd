@@ -18,7 +18,7 @@ class SkeletonCookEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSkeletonJointEntryMap(in b8 isMap, in Path nwbFilePath, in usize jointIndex){
+b8 ValidateSkeletonJointEntryMap(const b8 isMap, const Path nwbFilePath, const usize jointIndex){
     if(isMap)
         return true;
 
@@ -26,18 +26,18 @@ b8 ValidateSkeletonJointEntryMap(in b8 isMap, in Path nwbFilePath, in usize join
     return false;
 }
 
-b8 SerializeSkeletonAsset(in Skeleton skeleton, mut Vector<u8> outBinary){
+b8 SerializeSkeletonAsset(const Skeleton skeleton, mut Vector<u8> outBinary){
     if(!skeleton.validatePayload())
         return false;
     return SerializeSkeletonBinaryPayload(skeleton.joints(), skeleton.jointIndices(), outBinary);
 }
 
 Expected<Array<f32, 4>> ParseSkeletonJointMatrixRow(
-    in Path nwbFilePath,
-    in MetascriptValue rowValue,
-    in StringView metaKind,
-    in StringView label,
-    in usize rowIndex
+    const Path nwbFilePath,
+    const MetascriptValue rowValue,
+    const StringView metaKind,
+    const StringView label,
+    const usize rowIndex
 ){
     if(!rowValue.isList()){
         ValidateSkeletonJointMatrixColumnList(false, 0u, nwbFilePath, metaKind, label, rowIndex);
@@ -66,10 +66,10 @@ Expected<Array<f32, 4>> ParseSkeletonJointMatrixRow(
 }
 
 Expected<SkeletonJointMatrix> ParseSkeletonJointMatrix(
-    in Path nwbFilePath,
-    in MetascriptValue value,
-    in StringView metaKind,
-    in StringView label
+    const Path nwbFilePath,
+    const MetascriptValue value,
+    const StringView metaKind,
+    const StringView label
 ){
     if(!value.isList()){
         ValidateSkeletonJointMatrixRowList(false, 0u, nwbFilePath, metaKind, label);
@@ -93,10 +93,10 @@ Expected<SkeletonJointMatrix> ParseSkeletonJointMatrix(
     return BuildSkeletonJointMatrixFromRows(row0.value(), row1.value(), row2.value());
 }
 
-Expected<SkeletonCookJoint> ParseSkeletonCookJoint(in Path nwbFilePath, in MetascriptValue jointValue){
+Expected<SkeletonCookJoint> ParseSkeletonCookJoint(const Path nwbFilePath, const MetascriptValue jointValue){
     SkeletonCookJoint joint;
 
-    if(!ValidateMetadataAssetFields(nwbFilePath, jointValue, s_SkeletonJointDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, jointValue, s_SkeletonJointDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedSkeletonJointMetadataField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -115,7 +115,7 @@ Expected<SkeletonCookJoint> ParseSkeletonCookJoint(in Path nwbFilePath, in Metas
     SkeletonJointMatrix localBindPose = joint.localBindPose;
     jointValue.visitField(
         s_SkeletonLocalBindPoseField,
-        lambda[in nwbFilePath, mut poseOk, mut localBindPose](in MetascriptValue fieldVal) -> void{
+        lambda[const nwbFilePath, mut poseOk, mut localBindPose](const MetascriptValue fieldVal) -> void{
             const Expected<SkeletonJointMatrix> matrixResult = ParseSkeletonJointMatrix(nwbFilePath, fieldVal, s_SkeletonMetaKind, s_SkeletonLocalBindPoseField);
             if(!matrixResult.has_value()){
                 poseOk = false;
@@ -129,10 +129,10 @@ Expected<SkeletonCookJoint> ParseSkeletonCookJoint(in Path nwbFilePath, in Metas
     return joint;
 }
 
-Expected<Vector<SkeletonCookJoint>> ParseSkeletonCookJoints(in Path nwbFilePath, in MetascriptValue asset){
+Expected<Vector<SkeletonCookJoint>> ParseSkeletonCookJoints(const Path nwbFilePath, const MetascriptValue asset){
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix, lambda[](in StringView fieldName) -> b8{
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
         return IsAllowedSkeletonMetadataField(fieldName);
     }))
         return MakeUnexpected(Failure());
@@ -157,7 +157,7 @@ Expected<Vector<SkeletonCookJoint>> ParseSkeletonCookJoints(in Path nwbFilePath,
     return result;
 }
 
-Expected<Skeleton> BuildSkeletonAssetFromCookJoints(in Name virtualPath, in Span<SkeletonCookJoint> cookJoints){
+Expected<Skeleton> BuildSkeletonAssetFromCookJoints(const Name virtualPath, const Span<SkeletonCookJoint> cookJoints){
     Vector<SkeletonJoint> joints;
     HashMap<Name, u32> jointIndices;
     if(!BuildSkeletonCookJoints(virtualPath, cookJoints, joints, jointIndices))
@@ -170,7 +170,7 @@ Expected<Skeleton> BuildSkeletonAssetFromCookJoints(in Name virtualPath, in Span
     return asset;
 }
 
-Expected<SkeletonCookEntry> ParseSkeletonCookMetadata(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<SkeletonCookEntry> ParseSkeletonCookMetadata(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
     SkeletonCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_SkeletonMetaDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
@@ -187,13 +187,13 @@ Expected<SkeletonCookEntry> ParseSkeletonCookMetadata(in Name virtualPath, in Pa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<SkeletonCookEntry> ParseSkeletonCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument document){
-    return ParseCookMetadataDocument<SkeletonCookEntry>(root, virtualRoot, file, document, s_SkeletonMetaDiagnosticPrefix, lambda[in file](in Name path, in MetascriptValue value) -> Expected<SkeletonCookEntry>{
+Expected<SkeletonCookEntry> ParseSkeletonCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<SkeletonCookEntry>(root, virtualRoot, file, document, s_SkeletonMetaDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<SkeletonCookEntry>{
         return ParseSkeletonCookMetadata(path, file, value);
     });
 }
 
-Expected<Skeleton> BuildSkeletonAsset(in SkeletonCookEntry entry){
+Expected<Skeleton> BuildSkeletonAsset(const SkeletonCookEntry entry){
     return BuildSkeletonAssetFromCookJoints(entry.virtualPath, entry.joints);
 }
 

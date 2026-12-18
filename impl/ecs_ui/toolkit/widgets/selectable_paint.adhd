@@ -11,20 +11,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Optional<in UiSkinRegion> TryResolveSelectableStateRegion(in borrow UiSkin skin, in Name preferred, in Name fallback){
+Optional<const UiSkinRegion> TryResolveSelectableStateRegion(const borrow UiSkin skin, const Name preferred, const Name fallback){
     const auto preferredIdx = skin.findRegionIndex(preferred);
     if(preferredIdx.has_value())
-        return Optional<in UiSkinRegion>(skin.regions()[preferredIdx.value()]);
+        return Optional<const UiSkinRegion>(skin.regions()[preferredIdx.value()]);
     if(fallback != preferred){
         const auto fallbackIdx = skin.findRegionIndex(fallback);
         if(fallbackIdx.has_value())
-            return Optional<in UiSkinRegion>(skin.regions()[fallbackIdx.value()]);
+            return Optional<const UiSkinRegion>(skin.regions()[fallbackIdx.value()]);
     }
-    return Optional<in UiSkinRegion>();
+    return Optional<const UiSkinRegion>();
 }
 
-b8 AccumulateSelectableStateMetrics(in UiSkin skin, in Name preferred, in Name fallback, mut SelectableMetrics metrics){
-    const Optional<in UiSkinRegion> region = TryResolveSelectableStateRegion(skin, preferred, fallback);
+b8 AccumulateSelectableStateMetrics(const UiSkin skin, const Name preferred, const Name fallback, mut SelectableMetrics metrics){
+    const Optional<const UiSkinRegion> region = TryResolveSelectableStateRegion(skin, preferred, fallback);
     if(!region.has_value())
         return false;
     const Insets padding(region.value().padding.left, region.value().padding.top, region.value().padding.right, region.value().padding.bottom);
@@ -37,7 +37,7 @@ b8 AccumulateSelectableStateMetrics(in UiSkin skin, in Name preferred, in Name f
     return true;
 }
 
-Expected<SelectableMetrics> MeasureSelectable(in UiSkin skin, in SelectableStyle style){
+Expected<SelectableMetrics> MeasureSelectable(const UiSkin skin, const SelectableStyle style){
     if(!IsBoundedUiPadding(style.padding))
         return MakeUnexpected(Failure());
     SelectableMetrics metrics;
@@ -54,11 +54,11 @@ Expected<SelectableMetrics> MeasureSelectable(in UiSkin skin, in SelectableStyle
 }
 
 Optional<usize> ResolveSelectableRegionIndex(
-    in PaintBuilder paint,
-    in SelectableStyle style,
-    in b8 enabled,
-    in b8 selected,
-    in b8 hovered
+    const PaintBuilder paint,
+    const SelectableStyle style,
+    const b8 enabled,
+    const b8 selected,
+    const b8 hovered
 ){
     Name preferred = style.normal;
     Name fallback = style.fallback;
@@ -80,16 +80,16 @@ Optional<usize> ResolveSelectableRegionIndex(
 b8 PaintSelectable(
     mut PaintBuilder paint,
     mut TextService text,
-    in TextLayout layout,
-    in Rect textBounds,
-    in Insets padding,
-    in Rect bounds,
-    in Rect clip,
-    in SelectableStyle style,
-    in SelectablePaintFlags flags,
-    in Color textColor,
-    in Color disabledTextColor,
-    in f32 horizontalScrollOffset
+    const TextLayout layout,
+    const Rect textBounds,
+    const Insets padding,
+    const Rect bounds,
+    const Rect clip,
+    const SelectableStyle style,
+    const SelectablePaintFlags flags,
+    const Color textColor,
+    const Color disabledTextColor,
+    const f32 horizontalScrollOffset
 ){
     const Optional<usize> regionIdx = ResolveSelectableRegionIndex(paint, style, flags.enabled, flags.selected, flags.hover);
     if(!regionIdx.has_value())
@@ -115,15 +115,15 @@ b8 PaintSelectable(
 b8 PaintSelectable(
     mut PaintBuilder paint,
     mut TextService text,
-    in TextLayout layout,
-    in Rect textBounds,
-    in Insets padding,
-    in Rect bounds,
-    in Rect clip,
-    in SelectableStyle style,
-    in SelectablePaintFlags flags,
-    in Color textColor,
-    in Color disabledTextColor
+    const TextLayout layout,
+    const Rect textBounds,
+    const Insets padding,
+    const Rect bounds,
+    const Rect clip,
+    const SelectableStyle style,
+    const SelectablePaintFlags flags,
+    const Color textColor,
+    const Color disabledTextColor
 ){
     return PaintSelectable(
         paint,

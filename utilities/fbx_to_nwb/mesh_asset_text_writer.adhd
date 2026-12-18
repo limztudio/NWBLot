@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendMeshField<Value>(in StringView variableName, in StringView fieldName, in Span<Value> values, in StringView indent, mut String out){
+void AppendMeshField<Value>(const StringView variableName, const StringView fieldName, const Span<Value> values, const StringView indent, mut String out){
     out.append(variableName);
     out.append(s_FieldAccessText);
     out.append(fieldName);
@@ -19,15 +19,15 @@ void AppendMeshField<Value>(in StringView variableName, in StringView fieldName,
 }
 
 void AppendMeshAssetBodyText(
-    in Span<Vec3> positions,
-    in Span<Vec3> normals,
-    in Span<Vec4> tangents,
-    in Span<Vec2> uv0,
-    in Span<Vec4> colors,
-    in Span<SourceVertexRef> vertexRefs,
-    in Span<u32> indices,
-    in StringView variableName,
-    in StringView indent,
+    const Span<Vec3> positions,
+    const Span<Vec3> normals,
+    const Span<Vec4> tangents,
+    const Span<Vec2> uv0,
+    const Span<Vec4> colors,
+    const Span<SourceVertexRef> vertexRefs,
+    const Span<u32> indices,
+    const StringView variableName,
+    const StringView indent,
     mut String out
 ){
     AppendMeshField<Vec3>(variableName, s_MeshPositionsFieldNameView, positions, indent, out);

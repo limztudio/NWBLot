@@ -9,40 +9,40 @@
 
 
 class CsgSnapshotIdentityBuilder{
-    public u64 updateFnv64BoolValue(in u64 hash, in b8 value)const{
+    public u64 updateFnv64BoolValue(const u64 hash, const b8 value)const{
         u8 byteValue = 0u;
         if(value)
             byteValue = 1u;
         return UpdateFnv64Byte(hash, byteValue);
     }
 
-    public u64 updateFnv64ByteSpan(in u64 hash, in Span<u8> bytes)const{
+    public u64 updateFnv64ByteSpan(const u64 hash, const Span<u8> bytes)const{
         u64 result = UpdateFnv64U64(hash, cast<u64>(bytes.size()));
-        for(in u8 byte : bytes)
+        for(const u8 byte : bytes)
             result = UpdateFnv64Byte(result, byte);
         return result;
     }
 
-    public u64 updateFnv64Vector4Bits(in u64 hash, in VectorSingle value)const{
+    public u64 updateFnv64Vector4Bits(const u64 hash, const VectorSingle value)const{
         u64 result = UpdateFnv64U32(hash, bit_cast<u32>(value.x));
         result = UpdateFnv64U32(result, bit_cast<u32>(value.y));
         result = UpdateFnv64U32(result, bit_cast<u32>(value.z));
         return UpdateFnv64U32(result, bit_cast<u32>(value.w));
     }
 
-    public u64 updateFnv64Float3UBits(in u64 hash, in f32x3u value)const{
+    public u64 updateFnv64Float3UBits(const u64 hash, const f32x3u value)const{
         u64 result = UpdateFnv64U32(hash, bit_cast<u32>(value.x));
         result = UpdateFnv64U32(result, bit_cast<u32>(value.y));
         return UpdateFnv64U32(result, bit_cast<u32>(value.z));
     }
 
-    public u64 updateFnv64Matrix34Bits(in u64 hash, in MatrixSingle value)const{
+    public u64 updateFnv64Matrix34Bits(const u64 hash, const MatrixSingle value)const{
         u64 result = this.updateFnv64Vector4Bits(hash, value[0u]);
         result = this.updateFnv64Vector4Bits(result, value[1u]);
         return this.updateFnv64Vector4Bits(result, value[2u]);
     }
 
-    public u64 updateFnv64ShadowReceiverRangeGpu(in u64 hash, in CsgShadowReceiverRangeGpu range)const{
+    public u64 updateFnv64ShadowReceiverRangeGpu(const u64 hash, const CsgShadowReceiverRangeGpu range)const{
         u64 result = UpdateFnv64U32(hash, range.firstCutter);
         result = UpdateFnv64U32(result, range.cutterCount);
         result = UpdateFnv64U32(result, range.flags);
@@ -50,10 +50,10 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateCsgFrameStateCutterSignature(
-        in EntityID entity,
-        in CsgCutterComponent cutter,
-        in MatrixSingle worldToShape,
-        in MatrixSingle shapeToWorld,
+        const EntityID entity,
+        const CsgCutterComponent cutter,
+        const MatrixSingle worldToShape,
+        const MatrixSingle shapeToWorld,
         mut u64 inOutContentHash
     )const{
         inOutContentHash = UpdateFnv64U32(inOutContentHash, entity.id);
@@ -68,11 +68,11 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateCsgFrameStateCutterTransformSignature(
-        in EntityID entity,
-        in CsgCutterComponent cutter,
-        in VectorSingle position,
-        in VectorSingle rotation,
-        in VectorSingle scale,
+        const EntityID entity,
+        const CsgCutterComponent cutter,
+        const VectorSingle position,
+        const VectorSingle rotation,
+        const VectorSingle scale,
         mut u64 inOutContentHash
     )const{
         inOutContentHash = UpdateFnv64U32(inOutContentHash, entity.id);
@@ -88,18 +88,18 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateCsgFrameStateReceiverSignature(
-        in EntityID entity,
-        in CsgReceiverSettings receiver,
-        in b8 hasRenderer,
-        in b8 rendererVisible,
-        in Name materialName,
-        in b8 hasMesh,
-        in Name meshName,
-        in b8 hasRuntimeMeshBinding,
-        in b8 hasTransform,
-        in VectorSingle position,
-        in VectorSingle rotation,
-        in VectorSingle scale,
+        const EntityID entity,
+        const CsgReceiverSettings receiver,
+        const b8 hasRenderer,
+        const b8 rendererVisible,
+        const Name materialName,
+        const b8 hasMesh,
+        const Name meshName,
+        const b8 hasRuntimeMeshBinding,
+        const b8 hasTransform,
+        const VectorSingle position,
+        const VectorSingle rotation,
+        const VectorSingle scale,
         mut u64 inOutContentHash,
         mut b8 inOutCacheable
     )const{
@@ -133,8 +133,8 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void initializeShadowCutterSnapshotHashes(
-        in u64 shapeRegistryRevision,
-        in usize receiverCount,
+        const u64 shapeRegistryRevision,
+        const usize receiverCount,
         mut u64 outContentIdentity,
         mut u64 outIdentity
     )const{
@@ -145,8 +145,8 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateShadowReceiverSnapshotHeaderHashes(
-        in CsgShadowReceiverInput receiver,
-        in b8 drawStateActive,
+        const CsgShadowReceiverInput receiver,
+        const b8 drawStateActive,
         mut u64 inOutContentIdentity,
         mut u64 inOutIdentity
     )const{
@@ -164,11 +164,11 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateShadowCutterSnapshotHashes(
-        in EntityID entity,
-        in Name shapeType,
-        in MatrixSingle worldToShape,
-        in MatrixSingle shapeToWorld,
-        in Span<u8> parameters,
+        const EntityID entity,
+        const Name shapeType,
+        const MatrixSingle worldToShape,
+        const MatrixSingle shapeToWorld,
+        const Span<u8> parameters,
         mut u64 inOutContentIdentity,
         mut u64 inOutIdentity
     )const{
@@ -183,7 +183,7 @@ class CsgSnapshotIdentityBuilder{
     }
 
     public void updateShadowReceiverSnapshotRangeHashes(
-        in CsgShadowReceiverRangeGpu range,
+        const CsgShadowReceiverRangeGpu range,
         mut u64 inOutContentIdentity,
         mut u64 inOutIdentity
     )const{

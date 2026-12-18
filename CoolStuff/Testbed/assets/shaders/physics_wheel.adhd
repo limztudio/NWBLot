@@ -10,7 +10,7 @@
 
 
 class NwbTestbedWheelSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         const VectorHalf color = NwbMaterialVertexColor(VectorHalf(inputs.color)) * NwbMaterialSurfaceBaseColor(inputs.material);
         return NwbMakeMeshSurface(color, VectorSingle(inputs.normal));
     }

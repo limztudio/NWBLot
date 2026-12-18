@@ -60,19 +60,19 @@ class AllocatorWorkerResult{
     public b8 contentsPreserved = true;
 }
 
-AllocationRequest MakeAllocationRequest(in usize alignment, in usize bytes){
+AllocationRequest MakeAllocationRequest(const usize alignment, const usize bytes){
     AllocationRequest request = AllocationRequest();
     request.alignment = alignment;
     request.bytes = bytes;
     return request;
 }
 
-void FillPattern(in RawAllocation bytes, in usize count){
+void FillPattern(const RawAllocation bytes, const usize count){
     for(usize index = 0u; index < count; ++index)
         bytes[index] = cast<u8>(index * 17u + 3u);
 }
 
-void ExpectPattern(in RawAllocation bytes, in usize count){
+void ExpectPattern(const RawAllocation bytes, const usize count){
     for(usize index = 0u; index < count; ++index){
         const u8 expected = cast<u8>(index * 17u + 3u);
         EXPECT_EQ(bytes[index], expected);

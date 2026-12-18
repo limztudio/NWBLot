@@ -27,7 +27,7 @@ class GpuPaintParams{
     public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
 }
 
-Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in GpuSampler sampler, in GpuBuffer<Vertex> vertices){
+Expected<GpuPaintParams> TryInitializeGpuPaintParams(const GpuRasterGeometry geometry, const GpuSampler sampler, const GpuBuffer<Vertex> vertices){
     GpuPaintParams outPush;
     const VectorSingle projection = VectorSingle(s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent, s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent) * VectorSingle(geometry.pixelScale);
     const VectorSingle projectionScale = projection / VectorSingle(geometry.targetSize);
@@ -42,7 +42,7 @@ Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geomet
     return outPush;
 }
 
-Expected<GpuScissorRect> TryComputeGpuScissorBounds(in GpuRasterGeometry geometry, in DrawCommand draw){
+Expected<GpuScissorRect> TryComputeGpuScissorBounds(const GpuRasterGeometry geometry, const DrawCommand draw){
     const VectorSingle clipEnd = VectorSingle(draw.clip.x, draw.clip.y, draw.clip.x, draw.clip.y) + VectorSingle(draw.clip.width, draw.clip.height, draw.clip.width, draw.clip.height);
     const VectorSingle coordinates(draw.clip.x, draw.clip.y, clipEnd.x, clipEnd.y);
     const VectorSingle physicalClip = coordinates * VectorSingle(geometry.pixelScale);
@@ -55,21 +55,21 @@ Expected<GpuScissorRect> TryComputeGpuScissorBounds(in GpuRasterGeometry geometr
     return GpuScissorRect(cast<i32>(minimum.x), cast<i32>(maximum.x), cast<i32>(minimum.y), cast<i32>(maximum.y));
 }
 
-u32 ComputeGpuTimingResolutionHash(in u32 width, in u32 height){
+u32 ComputeGpuTimingResolutionHash(const u32 width, const u32 height){
     return width ^ (height << s_GpuTimingHeightShift);
 }
 
-b8 IsValidGpuRendererExtent(in u32 width, in u32 height){
+b8 IsValidGpuRendererExtent(const u32 width, const u32 height){
     return width != 0u && height != 0u && width <= cast<u32>(i32.max) && height <= cast<u32>(i32.max);
 }
 
 b8 IsEmptyGpuSceneSnapshot(
-    in usize commandCount,
-    in usize vertexCount,
-    in usize indexCount,
-    in usize glyphPageCount,
-    in usize sdfPageCount,
-    in usize textureImageCount
+    const usize commandCount,
+    const usize vertexCount,
+    const usize indexCount,
+    const usize glyphPageCount,
+    const usize sdfPageCount,
+    const usize textureImageCount
 ){
     return commandCount == 0u
         && vertexCount == 0u
@@ -80,11 +80,11 @@ b8 IsEmptyGpuSceneSnapshot(
 }
 
 void ExpandGpuSdfPagePixels(
-    in u32 width,
-    in u32 height,
-    in u32 sourceChannels,
-    in u32 uploadChannels,
-    in Span<u8> sourcePixels,
+    const u32 width,
+    const u32 height,
+    const u32 sourceChannels,
+    const u32 uploadChannels,
+    const Span<u8> sourcePixels,
     mut Vector<u8> outExpanded
 ){
     const usize texels = cast<usize>(width) * cast<usize>(height);
@@ -100,10 +100,10 @@ void ExpandGpuSdfPagePixels(
 }
 
 usize ComputeGpuGrowingBufferCapacity(
-    in usize currentCapacity,
-    in usize requiredCount,
-    in usize initialCapacity,
-    in usize elementBytes
+    const usize currentCapacity,
+    const usize requiredCount,
+    const usize initialCapacity,
+    const usize elementBytes
 ){
     usize capacity = initialCapacity;
     if(currentCapacity > initialCapacity)
@@ -123,10 +123,10 @@ usize ComputeGpuGrowingBufferCapacity(
 }
 
 b8 IsValidGpuSnapshotBufferCounts(
-    in usize vertexCount,
-    in usize indexCount,
-    in usize vertexStride,
-    in usize indexStride
+    const usize vertexCount,
+    const usize indexCount,
+    const usize vertexStride,
+    const usize indexStride
 ){
     return vertexCount != 0u
         && indexCount != 0u
@@ -135,24 +135,24 @@ b8 IsValidGpuSnapshotBufferCounts(
 }
 
 b8 IsValidGpuTextureImageResourceDesc(
-    in b8 isNormalizedOrFloat,
-    in b8 hasDepth,
-    in b8 hasStencil,
-    in b8 hasAnyChannel,
-    in b8 isSampledImageClass,
-    in b8 readinessTokenValid,
-    in b8 readinessHasPhysicalQueue,
-    in b8 isTexture2D,
-    in u32 descDepth,
-    in u32 descArraySize,
-    in u32 descSampleCount,
-    in b8 formatMatches,
-    in u32 descWidth,
-    in u32 textureWidth,
-    in u32 descHeight,
-    in u32 textureHeight,
-    in u32 descMipLevels,
-    in usize textureMipCount
+    const b8 isNormalizedOrFloat,
+    const b8 hasDepth,
+    const b8 hasStencil,
+    const b8 hasAnyChannel,
+    const b8 isSampledImageClass,
+    const b8 readinessTokenValid,
+    const b8 readinessHasPhysicalQueue,
+    const b8 isTexture2D,
+    const u32 descDepth,
+    const u32 descArraySize,
+    const u32 descSampleCount,
+    const b8 formatMatches,
+    const u32 descWidth,
+    const u32 textureWidth,
+    const u32 descHeight,
+    const u32 textureHeight,
+    const u32 descMipLevels,
+    const usize textureMipCount
 ){
     return isNormalizedOrFloat
         && !hasDepth
@@ -172,13 +172,13 @@ b8 IsValidGpuTextureImageResourceDesc(
 }
 
 void AssignGpuPaintMaterialParams(
-    in PaintMaterial material,
-    in GpuTexture2D<f32x4> texture,
-    in u32 sdfChannel,
-    in u32 sdfSpreadPixels,
-    in UiEffectBuffers effects,
-    in u32 effectIndex,
-    in u32 clipMaskIndex,
+    const PaintMaterial material,
+    const GpuTexture2D<f32x4> texture,
+    const u32 sdfChannel,
+    const u32 sdfSpreadPixels,
+    const UiEffectBuffers effects,
+    const u32 effectIndex,
+    const u32 clipMaskIndex,
     mut GpuPaintParams inOutPush
 ){
     inOutPush.material = cast<u32>(material);
@@ -192,7 +192,7 @@ void AssignGpuPaintMaterialParams(
     inOutPush.clipMaskIndex = clipMaskIndex;
 }
 
-b8 SameGpuPaintParams(in GpuPaintParams lhs, in GpuPaintParams rhs){
+b8 SameGpuPaintParams(const GpuPaintParams lhs, const GpuPaintParams rhs){
     if(
         lhs.material != rhs.material
         || lhs.vertices.slot != rhs.vertices.slot
@@ -216,31 +216,31 @@ b8 SameGpuPaintParams(in GpuPaintParams lhs, in GpuPaintParams rhs){
 }
 
 b8 ShouldTrimGpuImageCache(
-    in usize glyphCount,
-    in usize sdfCount,
-    in usize textureCount,
-    in usize missingCount
+    const usize glyphCount,
+    const usize sdfCount,
+    const usize textureCount,
+    const usize missingCount
 ){
     return glyphCount + sdfCount + textureCount + missingCount > s_PaintMaxImages;
 }
 
 b8 ShouldEvictGpuImageCacheBeforeInsert(
-    in usize glyphCount,
-    in usize sdfCount,
-    in usize textureCount
+    const usize glyphCount,
+    const usize sdfCount,
+    const usize textureCount
 ){
     return glyphCount + sdfCount + textureCount == s_PaintMaxImages;
 }
 
 b8 IsValidGpuPresentationAttachments(
-    in usize colorAttachmentCount,
-    in b8 colorTextureMatches,
-    in b8 hasDepthAttachment,
-    in u32 backBufferWidth,
-    in u32 targetWidth,
-    in u32 backBufferHeight,
-    in u32 targetHeight,
-    in u32 backBufferSampleCount
+    const usize colorAttachmentCount,
+    const b8 colorTextureMatches,
+    const b8 hasDepthAttachment,
+    const u32 backBufferWidth,
+    const u32 targetWidth,
+    const u32 backBufferHeight,
+    const u32 targetHeight,
+    const u32 backBufferSampleCount
 ){
     return colorAttachmentCount == 1u
         && colorTextureMatches
@@ -250,7 +250,7 @@ b8 IsValidGpuPresentationAttachments(
         && backBufferSampleCount == 1u;
 }
 
-b8 MatchesGpuAcquiredPresentationFrame(in AcquiredPresentationFrame first, in AcquiredPresentationFrame second){
+b8 MatchesGpuAcquiredPresentationFrame(const AcquiredPresentationFrame first, const AcquiredPresentationFrame second){
     return
         first.valid() && second.valid()
         && first.backBuffer.texture == second.backBuffer.texture && first.framebuffer == second.framebuffer
@@ -260,12 +260,12 @@ b8 MatchesGpuAcquiredPresentationFrame(in AcquiredPresentationFrame first, in Ac
 }
 
 
-b8 MatchesPendingGpuFrameGeneration(in b8 hasPending, in u64 pendingGeneration, in u64 acceptedGeneration){
+b8 MatchesPendingGpuFrameGeneration(const b8 hasPending, const u64 pendingGeneration, const u64 acceptedGeneration){
     return hasPending && pendingGeneration == acceptedGeneration;
 }
 
 
-b8 IsValidGpuSubmissionReadinessToken(in b8 tokenValid, in b8 hasPhysicalQueueIdentity){
+b8 IsValidGpuSubmissionReadinessToken(const b8 tokenValid, const b8 hasPhysicalQueueIdentity){
     return tokenValid && hasPhysicalQueueIdentity;
 }
 

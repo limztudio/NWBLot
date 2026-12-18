@@ -53,7 +53,7 @@ class CsgReceiverClipDrawInfo{
 }
 
 class CsgFrameStateCacheSignature{
-    public b8 operator==(in CsgFrameStateCacheSignature rhs)const{
+    public b8 operator==(const CsgFrameStateCacheSignature rhs)const{
         return this.contentHash == rhs.contentHash && this.shapeRegistryRevision == rhs.shapeRegistryRevision;
     }
 
@@ -70,15 +70,15 @@ class CsgStructuredBufferCapacity{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasTransparentCsgWork(in b8 hasTransparentStaticWork, in b8 hasTransparentSkinnedWork){
+b8 HasTransparentCsgWork(const b8 hasTransparentStaticWork, const b8 hasTransparentSkinnedWork){
     return hasTransparentStaticWork || hasTransparentSkinnedWork;
 }
 
 
 Expected<CsgStructuredBufferCapacity> ResolveCsgStructuredBufferCapacity(
-    in usize currentCapacity,
-    in usize requiredCount,
-    in usize elementByteSize
+    const usize currentCapacity,
+    const usize requiredCount,
+    const usize elementByteSize
 ){
     assert(elementByteSize != 0u);
     if(requiredCount > usize.max / elementByteSize)
@@ -93,11 +93,11 @@ Expected<CsgStructuredBufferCapacity> ResolveCsgStructuredBufferCapacity(
 }
 
 Expected<u64> ResolveCsgTraceContextBufferCapacity(
-    in b8 heapInitialized,
-    in usize byteCount,
-    in u64 maxStorageBufferRange,
-    in b8 hasExistingBuffer,
-    in u64 previousCapacity
+    const b8 heapInitialized,
+    const usize byteCount,
+    const u64 maxStorageBufferRange,
+    const b8 hasExistingBuffer,
+    const u64 previousCapacity
 ){
     const u64 maximumCapacity = Min(maxStorageBufferRange, cast<u64>(u32.max));
     if(!heapInitialized || byteCount == 0u || cast<u64>(byteCount) > maximumCapacity){

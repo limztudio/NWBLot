@@ -79,10 +79,10 @@ extern class CooperativeVectorMatrixLayoutDesc{
 
 
 [cpp_name("::NWB::Core::GetCooperativeVectorDataTypeSize")]
-extern usize GetCooperativeVectorDataTypeSize(in auto a0);
+extern usize GetCooperativeVectorDataTypeSize(const auto a0);
 
 [cpp_name("::NWB::Core::GetCooperativeVectorOptimalMatrixStride")]
-extern Expected<usize> GetCooperativeVectorOptimalMatrixStride(in auto a0, in auto a1, in isize a2, in isize a3);
+extern Expected<usize> GetCooperativeVectorOptimalMatrixStride(const auto a0, const auto a1, const isize a2, const isize a3);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

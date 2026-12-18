@@ -3,7 +3,7 @@
 
 
 [cpp_header("<global/assert.h>"), cpp_name("FOUNDATION_ASSERT_CHECK")]
-extern b8 AssertionCheck(in b8 condition);
+extern b8 AssertionCheck(const b8 condition);
 
 extern class DiagnosticEventRecord{
     StringView category;
@@ -25,20 +25,20 @@ extern class DiagnosticEventText{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void SetDiagnosticEventCallback(in auto callback);
+extern void SetDiagnosticEventCallback(const auto callback);
 
-extern void ClearDiagnosticEventCallback(in auto callback);
+extern void ClearDiagnosticEventCallback(const auto callback);
 
-extern void CaptureDiagnosticEvent(in DiagnosticEventRecord a0);
+extern void CaptureDiagnosticEvent(const DiagnosticEventRecord a0);
 
-extern void CaptureDiagnosticEventAtCallSite(in DiagnosticEventRecord record);
+extern void CaptureDiagnosticEventAtCallSite(const DiagnosticEventRecord record);
 
 [cpp_name("::CaptureDiagnosticEvent")]
-extern void CaptureDiagnosticMessage(in StringView category, in StringView message, in StringView file = {}, in u32 line = {});
+extern void CaptureDiagnosticMessage(const StringView category, const StringView message, const StringView file = {}, const u32 line = {});
 
-extern StringView DiagnosticEventNameFromCategory(in StringView a0);
+extern StringView DiagnosticEventNameFromCategory(const StringView a0);
 
-extern StringView DiagnosticEventNameFromRecord(in DiagnosticEventRecord a0);
+extern StringView DiagnosticEventNameFromRecord(const DiagnosticEventRecord a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -65,7 +65,7 @@ extern const StringView s_DiagnosticEventWarning;
 
 
 [cpp_name("::MakeDiagnosticEventText")]
-extern DiagnosticEventText FormatPathErrorDiagnostic(in StringView format, in StringView path, in i32 value);
+extern DiagnosticEventText FormatPathErrorDiagnostic(const StringView format, const StringView path, const i32 value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -18,7 +18,7 @@ enum<u8> MaterialInterfaceDependencyMergeAction{
     kCount
 }
 
-MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterface(in b8 dependsOnMultipleInterfaces, in Name currentInterfaceName, in Name incomingInterfaceName){
+MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterface(const b8 dependsOnMultipleInterfaces, const Name currentInterfaceName, const Name incomingInterfaceName){
     if(dependsOnMultipleInterfaces)
         return MaterialInterfaceDependencyMergeAction::KeepMultiInterface;
     if(currentInterfaceName == s_NameNone)
@@ -28,7 +28,7 @@ MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterf
     return MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface;
 }
 
-usize CountVariantAssignmentReserve(in StringView rawVariantView){
+usize CountVariantAssignmentReserve(const StringView rawVariantView){
     usize count = 1u;
     for(usize i = 0u; i < rawVariantView.size(); ++i){
         if(rawVariantView[i] == ';')
@@ -37,7 +37,7 @@ usize CountVariantAssignmentReserve(in StringView rawVariantView){
     return count;
 }
 
-Expected<b8> TryConvertMaterialBoolInteger(in i64 propertyInt){
+Expected<b8> TryConvertMaterialBoolInteger(const i64 propertyInt){
     if(propertyInt == 0)
         return false;
     if(propertyInt == 1)
@@ -45,7 +45,7 @@ Expected<b8> TryConvertMaterialBoolInteger(in i64 propertyInt){
     return MakeUnexpected(Failure());
 }
 
-b8 ValidateNonEmptyMaterialCookInterface(in StringView materialVirtualPath, in StringView materialInterface){
+b8 ValidateNonEmptyMaterialCookInterface(const StringView materialVirtualPath, const StringView materialInterface){
     if(!materialInterface.empty())
         return true;
 
@@ -53,12 +53,12 @@ b8 ValidateNonEmptyMaterialCookInterface(in StringView materialVirtualPath, in S
     return false;
 }
 
-Expected<b8> ParseMaterialBoolProperty(in Path nwbFilePath, in MetascriptValue asset, in StringView fieldName){
+Expected<b8> ParseMaterialBoolProperty(const Path nwbFilePath, const MetascriptValue asset, const StringView fieldName){
     b8 isInteger = false;
     i64 integerValue = 0;
     const b8 found = asset.visitField(
         fieldName,
-        lambda[mut isInteger, mut integerValue](in MetascriptValue propertyValue) -> void{
+        lambda[mut isInteger, mut integerValue](const MetascriptValue propertyValue) -> void{
             if(propertyValue.isInteger()){
                 isInteger = true;
                 integerValue = propertyValue.asInteger();
@@ -78,9 +78,9 @@ Expected<b8> ParseMaterialBoolProperty(in Path nwbFilePath, in MetascriptValue a
 }
 
 b8 AppendParsedMaterialParameter(
-    in Path nwbFilePath,
-    in StringView paramKeyText,
-    in MetascriptValue paramValue,
+    const Path nwbFilePath,
+    const StringView paramKeyText,
+    const MetascriptValue paramValue,
     mut HashMap<CompactString, CompactString> outParameters
 ){
     if(!paramValue.isString()){
@@ -108,8 +108,8 @@ b8 AppendParsedMaterialParameter(
 }
 
 b8 ParseMaterialMetadataParametersInto(
-    in Path nwbFilePath,
-    in MetascriptValue asset,
+    const Path nwbFilePath,
+    const MetascriptValue asset,
     mut HashMap<CompactString, CompactString> outParameters
 ){
     outParameters.clear();
@@ -117,10 +117,10 @@ b8 ParseMaterialMetadataParametersInto(
     b8 found = false;
     b8 isMap = false;
     b8 ok = true;
-    in auto nwbFilePathRef = nwbFilePath;
+    const borrow auto nwbFilePathRef = nwbFilePath;
     asset.visitField(
         s_MaterialMetaParametersField,
-        lambda[in nwbFilePathRef, mut found, mut isMap, mut ok, mut outParameters](in MetascriptValue parametersValue) -> void{
+        lambda[const nwbFilePathRef, mut found, mut isMap, mut ok, mut outParameters](const MetascriptValue parametersValue) -> void{
             found = true;
             isMap = parametersValue.isMap();
             if(!isMap){
@@ -128,7 +128,7 @@ b8 ParseMaterialMetadataParametersInto(
                 return;
             }
             if(!parametersValue.forEachMapEntry(
-                lambda[in nwbFilePathRef, mut ok, mut outParameters](in StringView paramKeyText, in MetascriptValue paramValue) -> b8{
+                lambda[const nwbFilePathRef, mut ok, mut outParameters](const StringView paramKeyText, const MetascriptValue paramValue) -> b8{
                     if(paramValue.isString()){
                         error("Material meta '{}': interface parameter '{}' must be declared inside a block map", nwbFilePathRef, paramKeyText);
                         ok = false;
@@ -146,7 +146,7 @@ b8 ParseMaterialMetadataParametersInto(
                     }
 
                     return paramValue.forEachMapEntry(
-                        lambda[in nwbFilePathRef, in paramKeyText, mut ok, mut outParameters](in StringView blockParamKeyText, in MetascriptValue blockParamValue) -> b8{
+                        lambda[const nwbFilePathRef, const paramKeyText, mut ok, mut outParameters](const StringView blockParamKeyText, const MetascriptValue blockParamValue) -> b8{
                             if(blockParamKeyText.empty()){
                                 error("Material meta '{}': parameter names in block '{}' must not be empty", nwbFilePathRef, paramKeyText);
                                 ok = false;
@@ -178,13 +178,13 @@ b8 ParseMaterialMetadataParametersInto(
     return ok;
 }
 
-b8 HasProjectAssetVirtualRoot(in StringView path){
+b8 HasProjectAssetVirtualRoot(const StringView path){
     const Expected<CompactString> root = ExtractAssetVirtualRoot(path);
     return root.has_value() && root.value().view() == s_ProjectVirtualRoot;
 }
 
-b8 ReadMaterialVariant(in Path file, in MetascriptValue asset, mut String result){
-    const Optional<in MetascriptValue> field = asset.borrowField(s_MaterialMetaShaderVariantField);
+b8 ReadMaterialVariant(const Path file, const MetascriptValue asset, mut String result){
+    const Optional<const MetascriptValue> field = asset.borrowField(s_MaterialMetaShaderVariantField);
     if(!field.has_value()){
         error("Material meta '{}': field '{}' is required", file, s_MaterialMetaShaderVariantField);
         return false;
@@ -221,16 +221,16 @@ b8 ReadMaterialVariant(in Path file, in MetascriptValue asset, mut String result
     return true;
 }
 
-b8 ReadMaterialStageShaders(in Path file, in MetascriptValue asset, mut MaterialStageShaderMap stages){
-    const Optional<in MetascriptValue> field = asset.borrowField(s_MaterialMetaShadersField);
+b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut MaterialStageShaderMap stages){
+    const Optional<const MetascriptValue> field = asset.borrowField(s_MaterialMetaShadersField);
     if(!field.has_value())
         return true;
     if(!field.value().isMap()){
         error("Material meta '{}': shaders must be a map", file);
         return false;
     }
-    in auto fileRef = file;
-    if(!field.value().forEachMapEntry(lambda[in fileRef, mut stages](in StringView key, in MetascriptValue value) -> b8{
+    const borrow auto fileRef = file;
+    if(!field.value().forEachMapEntry(lambda[const fileRef, mut stages](const StringView key, const MetascriptValue value) -> b8{
         if(!value.isString()){
             error("Material meta '{}': shader '{}' must be a string", fileRef, key);
             return false;
@@ -270,7 +270,7 @@ b8 ReadMaterialStageShaders(in Path file, in MetascriptValue asset, mut Material
     return true;
 }
 
-b8 ReadMaterialVirtualAssetField(in Path file, in MetascriptValue asset, in StringView field, in StringView extension, in b8 isInterface, mut String result){
+b8 ReadMaterialVirtualAssetField(const Path file, const MetascriptValue asset, const StringView field, const StringView extension, const b8 isInterface, mut String result){
     const Expected<MetadataStringField> value = ReadMetadataStringField(file, asset, s_MaterialMetaDiagnosticPrefix, field, isInterface);
     if(!value.has_value())
         return false;
@@ -307,7 +307,7 @@ b8 ReadMaterialVirtualAssetField(in Path file, in MetascriptValue asset, in Stri
     return true;
 }
 
-b8 FillMaterialCookEntry(in Path root, in StringView virtualRoot, in Path file, in MetascriptValue asset, mut MaterialCookEntry entry){
+b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Path file, const MetascriptValue asset, mut MaterialCookEntry entry){
     const Expected<String> path = DeriveAssetVirtualPathText(root, virtualRoot, file);
     if(!path.has_value())
         return false;
@@ -344,18 +344,18 @@ b8 FillMaterialCookEntry(in Path root, in StringView virtualRoot, in Path file, 
     return ParseMaterialMetadataParametersInto(file, asset, entry.parameters);
 }
 
-Expected<MaterialCookEntry> ParseMaterialCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument doc){
+Expected<MaterialCookEntry> ParseMaterialCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument doc){
     MaterialCookEntry entry;
-    in auto rootRef = root;
-    in auto fileRef = file;
-    if(!VisitMetadataAssetMap(file, doc, s_MaterialMetaDiagnosticPrefix, lambda[in rootRef, in virtualRoot, in fileRef, mut entry](in MetascriptValue asset) -> b8{
+    const borrow auto rootRef = root;
+    const borrow auto fileRef = file;
+    if(!VisitMetadataAssetMap(file, doc, s_MaterialMetaDiagnosticPrefix, lambda[const rootRef, const virtualRoot, const fileRef, mut entry](const MetascriptValue asset) -> b8{
         return FillMaterialCookEntry(rootRef, virtualRoot, fileRef, asset, entry);
     }))
         return MakeUnexpected(Failure());
     return entry;
 }
 
-b8 SerializeMaterialAsset(in Material material, mut Vector<u8> outBinary){
+b8 SerializeMaterialAsset(const Material material, mut Vector<u8> outBinary){
     if(!material.validatePayload(s_MaterialSerializeContextText))
         return false;
     return MaterialBinaryWriter().serialize(
@@ -384,7 +384,7 @@ b8 SerializeMaterialAsset(in Material material, mut Vector<u8> outBinary){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Material> BuildMaterialAsset(in MaterialCookEntry entry){
+Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
     if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPath, entry.materialInterface, entry.typedLayoutHash, entry.shaderVariant))
         return MakeUnexpected(Failure());
     const Expected<Optional<Name>, NameTextError> path = ToName(entry.virtualPath);
@@ -426,7 +426,7 @@ Expected<Material> BuildMaterialAsset(in MaterialCookEntry entry){
     }
     asset.setTypedLayout(entry.typedLayoutHash, entry.typedLayoutBlocks, entry.typedLayoutFields, entry.typedBlockBytes);
     asset.setResourceReferences(entry.resourceReferences);
-    for(in auto stage : entry.stageShaders){
+    for(const auto stage : entry.stageShaders){
         if(!asset.setShaderForStage(stage.first, stage.second)){
             error("Material cook: invalid shader stage '{}' for '{}'", ArchiveStageNameFromShaderType(stage.first).resolvedText(), entry.virtualPath);
             return MakeUnexpected(Failure());
@@ -439,19 +439,19 @@ Expected<Material> BuildMaterialAsset(in MaterialCookEntry entry){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-String NormalizeMaterialDependencyPathString(in Path p){
+String NormalizeMaterialDependencyPathString(const Path p){
     String text = PathToString(p.lexicallyNormal());
     NormalizePathSlashes(text);
     return text;
 }
 
 Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<PathRange>(
-    in StringView shaderName,
-    in Path cacheDirectory,
-    in Span<ResolvedAssetRoot> assetRoots,
-    in Span<Path> includeDirectories,
-    in Span<MaterialInterfaceEntry> entries,
-    in PathRange dependencies,
+    const StringView shaderName,
+    const Path cacheDirectory,
+    const Span<ResolvedAssetRoot> assetRoots,
+    const Span<Path> includeDirectories,
+    const Span<MaterialInterfaceEntry> entries,
+    const PathRange dependencies,
     mut HashMap<String, b8> nonInterfaceCache
 ){
     MaterialInterfaceDependency result;
@@ -478,7 +478,7 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
 
     Vector<Path> normalizedRoots;
     normalizedRoots.reserve(assetRoots.size());
-    for(in ResolvedAssetRoot root : assetRoots){
+    for(const ResolvedAssetRoot root : assetRoots){
         const Expected<Path, ErrorCode> absRoot = AbsolutePath(root.path);
         if(!absRoot.has_value()){
             error("Material interface dependency: failed to normalize asset root '{}': {}", PathToString(root.path), ErrorCodeMessage(absRoot.error()));
@@ -489,7 +489,7 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
 
     String ifacePath;
     b8 multiple = false;
-    for(in auto dependency : dependencies){
+    for(const auto dependency : dependencies){
         const Expected<Path, ErrorCode> absDep = AbsolutePath(dependency);
         if(!absDep.has_value()){
             error("Material interface dependency: failed to normalize shader dependency '{}': {}", PathToString(dependency), ErrorCodeMessage(absDep.error()));
@@ -505,7 +505,7 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
         Path interfaceSourcePath;
         const String depKey = NormalizeMaterialDependencyPathString(normDep);
         if(entryByPath.contains(depKey)){
-            in MaterialInterfaceEntry matched = entries[entryByPath.at(depKey)];
+            const MaterialInterfaceEntry matched = entries[entryByPath.at(depKey)];
             ifacePath.assign(StringView(matched.virtualPath));
             interfaceSourcePath = Path(matched.source);
         }
@@ -569,8 +569,8 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
 }
 
 b8 PopulateMaterialTypedLayoutAndParameters(
-    in Name interfaceName,
-    in MaterialInterfaceEntry source,
+    const Name interfaceName,
+    const MaterialInterfaceEntry source,
     mut MaterialCookEntry material,
     mut MaterialTypedLayoutCache cache
 ){
@@ -585,7 +585,7 @@ b8 PopulateMaterialTypedLayoutAndParameters(
         error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPath, material.materialInterface);
         return false;
     }
-    in MaterialTypedLayout layout = cache.entries[layoutIndex.value()];
+    const MaterialTypedLayout layout = cache.entries[layoutIndex.value()];
     CopyMaterialTypedLayoutDefaults(layout, material.typedLayoutHash, material.typedLayoutBlocks, material.typedLayoutFields, material.typedBlockBytes);
     const Expected<Name> name = ReadMaterialCookName(material.virtualPath);
     if(!name.has_value() || !ApplyMaterialTypedLayoutParameters(layout, name.value(), material.parameters, material.typedBlockBytes, material.resourceReferences))
@@ -597,7 +597,7 @@ b8 PopulateMaterialTypedLayoutAndParameters(
     return true;
 }
 
-b8 ValidateMaterialCookInterfaces(in Span<MaterialInterfaceEntry> entries, mut Span<MaterialCookEntry> materials){
+b8 ValidateMaterialCookInterfaces(const Span<MaterialInterfaceEntry> entries, mut Span<MaterialCookEntry> materials){
     const Expected<MaterialInterfaceLookup> lookup = BuildMaterialInterfaceLookup(entries);
     if(!lookup.has_value())
         return false;
@@ -616,7 +616,7 @@ b8 ValidateMaterialCookInterfaces(in Span<MaterialInterfaceEntry> entries, mut S
             error("Material '{}' references unknown material interface '{}'", material.virtualPath, material.materialInterface);
             return false;
         }
-        in MaterialInterfaceEntry source = entries[lookup.value().at(interfaceName.value())];
+        const MaterialInterfaceEntry source = entries[lookup.value().at(interfaceName.value())];
         if(!PopulateMaterialTypedLayoutAndParameters(interfaceName.value(), source, material, cache))
             return false;
     }

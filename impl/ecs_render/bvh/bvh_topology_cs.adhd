@@ -10,7 +10,7 @@
 
 
 class BvhTopologyPipeline{
-    private i32 delta(in i32 lhs, in i32 rhs, in u32 primitiveCount, in GpuBuffer<u32> keys)const{
+    private i32 delta(const i32 lhs, const i32 rhs, const u32 primitiveCount, const GpuBuffer<u32> keys)const{
         if(rhs < 0 || rhs >= cast<i32>(primitiveCount))
             return -1;
         const u32 keyLhs = keys[cast<u32>(lhs)];
@@ -20,7 +20,7 @@ class BvhTopologyPipeline{
         return cast<i32>(s_BvhKeyBitCount + NwbClz32(cast<u32>(lhs) ^ cast<u32>(rhs)));
     }
 
-    private i32 findSplit(in i32 first, in i32 last, in u32 primitiveCount, in GpuBuffer<u32> keys)const{
+    private i32 findSplit(const i32 first, const i32 last, const u32 primitiveCount, const GpuBuffer<u32> keys)const{
         const i32 commonPrefix = this.delta(first, last, primitiveCount, keys);
         i32 split = first;
         i32 step = last - first;
@@ -37,8 +37,8 @@ class BvhTopologyPipeline{
 
     [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        in GpuBuffer<u32> keys,
-        in u32 primitiveCount,
+        const GpuBuffer<u32> keys,
+        const u32 primitiveCount,
         mut GpuBuffer<NwbBvhNode> nodes,
         out GpuBuffer<u32> parents
     ){

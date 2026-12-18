@@ -15,19 +15,19 @@
 
 
 b8 StepEcsPhysicsSubsystemBridges(
-    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in EcsScopedEntityNames scopedNames,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    in b8 collisionLayerMatrixChanged,
-    in Optional<mut AssetManager> assetManager,
-    in f32 dt,
-    in b8 useCollectedEnv,
-    in b8 gpuResidentActive,
-    in b8 writeBackCharacters,
-    in b8 interpolateTransforms,
-    in b8 hasAnyPhysicsParents,
-    in b8 isFinalStep,
-    in b8 wantSoftBodyImpactEvents,
+    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    const EcsScopedEntityNames scopedNames,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const b8 collisionLayerMatrixChanged,
+    const Optional<mut AssetManager> assetManager,
+    const f32 dt,
+    const b8 useCollectedEnv,
+    const b8 gpuResidentActive,
+    const b8 writeBackCharacters,
+    const b8 interpolateTransforms,
+    const b8 hasAnyPhysicsParents,
+    const b8 isFinalStep,
+    const b8 wantSoftBodyImpactEvents,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
@@ -87,7 +87,7 @@ b8 StepEcsPhysicsSubsystemBridges(
             if(hasFluids){
                 scratch.envFluidEntitiesScratch.reserve(fluidCandidateCount);
                 fluidView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
+                    lambda[const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const cacheEnvFields, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](const EntityID ent, mut FluidVolumeComponent fvc) -> void{
                         if(!fvc.enabled || !fvc.volume.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -115,7 +115,7 @@ b8 StepEcsPhysicsSubsystemBridges(
             if(hasFields){
                 const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
                 fieldView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in gravEpoch, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
+                    lambda[const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const cacheEnvFields, const gravEpoch, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](const EntityID ent, const ForceFieldComponent ffc) -> void{
                         if(!ffc.enabled || !ffc.field.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -157,14 +157,14 @@ b8 StepEcsPhysicsSubsystemBridges(
         envScratch.stepSplashEvents.clear();
 
     if(hasCharacters){
-        in HashMap<EntityID, EcsEntityPhysicsRecord> charRecordsRef = entityRecords;
-        in Vector<EcsSlotOwner> charBodyOwnersRef = bodyIndexToEntity;
-        in Vector<EcsSlotOwner> charShapeOwnersRef = shapeIndexToEntity;
-        in Optional<mut AssetManager> charAssetManagerRef = assetManager;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> charRecordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> charBodyOwnersRef = bodyIndexToEntity;
+        const borrow Vector<EcsSlotOwner> charShapeOwnersRef = shapeIndexToEntity;
+        const borrow Optional<mut AssetManager> charAssetManagerRef = assetManager;
         const b8 hasCharEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         scratch.activeCharacterEntitiesScratch.clear();
         charView.each(
-            lambda[in dt, in writeBackCharacters, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in charRecordsRef, in charBodyOwnersRef, in charShapeOwnersRef, in charAssetManagerRef, in hasCharEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](in EntityID entity, mut CharacterControllerComponent cc) -> void{
+            lambda[const dt, const writeBackCharacters, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const charRecordsRef, const charBodyOwnersRef, const charShapeOwnersRef, const charAssetManagerRef, const hasCharEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](const EntityID entity, mut CharacterControllerComponent cc) -> void{
                 if(!cc.enabled)
                     return;
                 mut EcsCharacterControllerSyncState syncState = scratch.characterSyncStates.try_emplace(entity, EcsCharacterControllerSyncState()).first.value();
@@ -247,7 +247,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 syncState.currPosition = cc.controller.position;
                 syncState.currRotation = cc.controller.rotation;
                 for(usize ei = 0u; ei < cc.controller.stepEvents.size(); ++ei){
-                    in CharacterControllerEvent ce = cc.controller.stepEvents[ei];
+                    const CharacterControllerEvent ce = cc.controller.stepEvents[ei];
                     EcsCharacterControllerEvent ecsEv;
                     ecsEv.entity = entity;
                     ecsEv.otherEntity = ResolveEcsBodyOrShapeOwnerEntity(ce.otherBodyId, ce.otherShapeId, charBodyOwnersRef, charShapeOwnersRef);
@@ -343,15 +343,15 @@ b8 StepEcsPhysicsSubsystemBridges(
 
     if(hasVehicles){
         const u32 ownerCount = cast<u32>(bodyIndexToEntity.size());
-        in EcsScopedEntityNames vehScopedRef = scopedNames;
-        in HashMap<EntityID, EcsEntityPhysicsRecord> recordsRef = entityRecords;
-        in Vector<EcsSlotOwner> ownersRef = bodyIndexToEntity;
-        in Optional<mut AssetManager> vehAssetManagerRef = assetManager;
+        const borrow EcsScopedEntityNames vehScopedRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> recordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> ownersRef = bodyIndexToEntity;
+        const borrow Optional<mut AssetManager> vehAssetManagerRef = assetManager;
         const b8 hasVehEnv = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         const u64 vehNamedVersion = scratch.namedEntitiesVersion;
         vehicleView.each(
-            lambda[in dt, in ownerCount, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in vehScopedRef, in recordsRef, in ownersRef, in vehAssetManagerRef, in hasVehEnv, in vehNamedVersion, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](
-                in EntityID entity,
+            lambda[const dt, const ownerCount, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const vehScopedRef, const recordsRef, const ownersRef, const vehAssetManagerRef, const hasVehEnv, const vehNamedVersion, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](
+                const EntityID entity,
                 mut VehicleComponent vc
             ) -> void{
                 if(!vc.enabled){
@@ -520,7 +520,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 u32 groundedCount = 0u;
                 f32 maxSlip = 0.0f;
                 for(usize wi = 0u; wi < vc.controller.wheelStates.size(); ++wi){
-                    in VehicleWheelState ws = vc.controller.wheelStates[wi];
+                    const VehicleWheelState ws = vc.controller.wheelStates[wi];
                     if(ws.isGrounded)
                         ++groundedCount;
                     const f32 wheelSlip = Max(Abs(VectorSingle(ws.longitudinalSlip)).x, Abs(VectorSingle(ws.lateralSlip)).x);
@@ -548,11 +548,11 @@ b8 StepEcsPhysicsSubsystemBridges(
 
     if(hasRagdolls){
         const b8 checkTopology = !scratch.hasRagdollTopology || (physicsWorld.m_topologyVersion != scratch.lastRagdollTopologyVersion);
-        in EcsScopedEntityNames ragdollScopedRef = scopedNames;
-        in Optional<mut AssetManager> ragdollAssetManagerRef = assetManager;
+        const borrow EcsScopedEntityNames ragdollScopedRef = scopedNames;
+        const borrow Optional<mut AssetManager> ragdollAssetManagerRef = assetManager;
         const b8 hasRagdollEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         ragdollView.each(
-            lambda[in checkTopology, in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in ragdollScopedRef, in ragdollAssetManagerRef, in hasRagdollEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut activeRagdolls, mut bodyIndexToEntity, mut shapeIndexToEntity, mut jointIndexToEntity, mut scratch](in EntityID entity, mut RagdollComponent rc) -> void{
+            lambda[const checkTopology, const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const ragdollScopedRef, const ragdollAssetManagerRef, const hasRagdollEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut activeRagdolls, mut bodyIndexToEntity, mut shapeIndexToEntity, mut jointIndexToEntity, mut scratch](const EntityID entity, mut RagdollComponent rc) -> void{
                 if(!rc.enabled)
                     return;
                 const auto trackedIt = activeRagdolls.find(entity);
@@ -636,7 +636,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                         targetFilter = ResolveEcsNamedLayerFilter(targetFilter, rc.collisionLayer, collisionLayerMatrix);
                                     }
                                     else if(bi < rc.bones.size()){
-                                        in RagdollBoneDef bDef = rc.bones[bi];
+                                        const RagdollBoneDef bDef = rc.bones[bi];
                                         if(si == 0u)
                                             targetFilter = bDef.shapeDef.filter;
                                         else if(si - 1u < bDef.extraShapes.size())
@@ -703,14 +703,14 @@ b8 StepEcsPhysicsSubsystemBridges(
     }
 
     if(hasArticulations){
-        in EcsScopedEntityNames artScopedNamesRef = scopedNames;
-        in HashMap<EntityID, EcsEntityPhysicsRecord> artRecordsRef = entityRecords;
-        in Optional<mut AssetManager> artAssetManagerRef = assetManager;
+        const borrow EcsScopedEntityNames artScopedNamesRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> artRecordsRef = entityRecords;
+        const borrow Optional<mut AssetManager> artAssetManagerRef = assetManager;
         const u64 namedVersion = scratch.namedEntitiesVersion;
         const b8 hasArtEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         scratch.activeArticulationEntitiesScratch.clear();
         artView.each(
-            lambda[in dt, in isFinalStep, in interpolateTransforms, in namedVersion, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in artScopedNamesRef, in artRecordsRef, in artAssetManagerRef, in hasArtEnvForces, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut envScratch, mut scratch](in EntityID entity, mut ArticulationComponent ac) -> void{
+            lambda[const dt, const isFinalStep, const interpolateTransforms, const namedVersion, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const artScopedNamesRef, const artRecordsRef, const artAssetManagerRef, const hasArtEnvForces, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut envScratch, mut scratch](const EntityID entity, mut ArticulationComponent ac) -> void{
                 if(!ac.enabled){
                     const auto disArtIt = scratch.articulationLiveStates.find(entity);
                     if(disArtIt != scratch.articulationLiveStates.end())
@@ -802,7 +802,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                         const EntityID skelEntGen = ResolveEcsSkeletonTargetEntityCached(entity, ac.skeletonEntity, ac.skeletonEntityName, artScopedNamesRef, world, scratch);
                         b8 generatedArt = false;
                         if(skelEntGen.valid() && world.hasComponent<SkeletonPoseComponent>(skelEntGen)){
-                            in SkeletonPoseComponent poseComp = world.getComponent<SkeletonPoseComponent>(skelEntGen);
+                            const SkeletonPoseComponent poseComp = world.getComponent<SkeletonPoseComponent>(skelEntGen);
                             const Expected<Vector<ArticulationLinkDef>> genRes = BuildArticulationLinksFromSkeletonPose(poseComp, ac.isFixedBase);
                             if(genRes.has_value() && !genRes.value().empty()){
                                 ac.links = genRes.value();
@@ -871,7 +871,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                             ArticulationImportResult proxyImport;
                             proxyImport.collisionGeoms.resize(ac.importedCollisionGeoms.size());
                             for(usize cgi = 0u; cgi < ac.importedCollisionGeoms.size(); ++cgi){
-                                in ArticulationImportedVisualGeom srcG = ac.importedCollisionGeoms[cgi];
+                                const borrow ArticulationImportedVisualGeom srcG = ac.importedCollisionGeoms[cgi];
                                 mut ArticulationImportedGeom dstG = proxyImport.collisionGeoms[cgi];
                                 dstG.linkIndex = srcG.linkIndex;
                                 dstG.geomType = srcG.geomType;
@@ -992,7 +992,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 const EntityID ent = scratch.activeArticulationEntitiesScratch[i];
                 if(!world.alive(ent) || !world.hasComponent<ArticulationComponent>(ent))
                     continue;
-                in ArticulationComponent ac = world.getComponent<ArticulationComponent>(ent);
+                const ArticulationComponent ac = world.getComponent<ArticulationComponent>(ent);
                 if(!ac.enabled || !ac.initialized || !ac.articulation.enableContactCoupling)
                     continue;
                 EcsArticulationPairwiseEntry pw;
@@ -1041,11 +1041,11 @@ b8 StepEcsPhysicsSubsystemBridges(
     }
 
     if(hasSoftBodies){
-        in EcsScopedEntityNames softScopedRef = scopedNames;
-        in HashMap<EntityID, EcsEntityPhysicsRecord> softRecordsRef = entityRecords;
-        in Vector<EcsSlotOwner> softOwnersRef = bodyIndexToEntity;
-        in Vector<EcsSlotOwner> softShapeOwnersRef = shapeIndexToEntity;
-        in Optional<mut AssetManager> softAssetManagerRef = assetManager;
+        const borrow EcsScopedEntityNames softScopedRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> softRecordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> softOwnersRef = bodyIndexToEntity;
+        const borrow Vector<EcsSlotOwner> softShapeOwnersRef = shapeIndexToEntity;
+        const borrow Optional<mut AssetManager> softAssetManagerRef = assetManager;
         const u32 softOwnerCount = cast<u32>(bodyIndexToEntity.size());
         const VectorSingle softGravityW = physicsWorld.gravity();
         const b8 gpuSoftReady = (physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly) && gpuDispatcher.isReady();
@@ -1069,7 +1069,7 @@ b8 StepEcsPhysicsSubsystemBridges(
         scratch.softBodyPairwiseEntriesScratch.clear();
         b8 softBodySyncFailed = false;
         softView.each(
-            lambda[mut softBodySyncFailed, in dt, in softGravityW, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in softOwnerCount, in gpuSoftReady, in softEnvGpuSupported, in wantSoftBodyImpactEvents, in softScopedRef, in softRecordsRef, in softOwnersRef, in softShapeOwnersRef, in softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](in EntityID entity, mut SoftBodyComponent sb) -> void{
+            lambda[mut softBodySyncFailed, const dt, const softGravityW, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const softOwnerCount, const gpuSoftReady, const softEnvGpuSupported, const wantSoftBodyImpactEvents, const softScopedRef, const softRecordsRef, const softOwnersRef, const softShapeOwnersRef, const softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](const EntityID entity, mut SoftBodyComponent sb) -> void{
                 if(softBodySyncFailed || !sb.enabled)
                     return;
                 mut EcsSoftBodySyncState syncState = scratch.softBodySyncStates.try_emplace(entity, EcsSoftBodySyncState()).first.value();
@@ -1269,7 +1269,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 Aabb3D gpuStepWorldBox;
                 b8 hasGpuStepWorldBox = false;
                 if(softGpuEligible){
-                    if(gpuDispatcher.stepSoftBodyGpu(entity.id, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, sb.softBody, gpuStepWorldBox)){
+                    if(gpuDispatcher.stepSoftBodyGpu(entity.id, physicsWorld, Optional<const PhysicsEnvironment>(envScratch), dt, true, sb.softBody, gpuStepWorldBox)){
                         steppedOnGpu = true;
                         hasGpuStepWorldBox = true;
                     }
@@ -1306,7 +1306,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     scratch.frameSoftBodyConstraintTearEvents.push_back(tearEv);
                 }
                 for(usize ei = 0u; ei < sb.softBody.stepImpactEvents.size(); ++ei){
-                    in SoftBodyImpactEvent imp = sb.softBody.stepImpactEvents[ei];
+                    const SoftBodyImpactEvent imp = sb.softBody.stepImpactEvents[ei];
                     EcsSoftBodyImpactEvent impEv;
                     impEv.entity = entity;
                     impEv.otherEntity = ResolveEcsBodyOrShapeOwnerEntity(imp.otherBodyId, imp.otherShapeId, softOwnersRef, softShapeOwnersRef);
@@ -1326,7 +1326,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 const Optional<mut SoftBodyComponent> sbOpt = world.borrowComponent<SoftBodyComponent>(entry.entity);
                 if(!sbOpt.has_value())
                     continue;
-                in SoftBodyComponent sbComp = sbOpt.value();
+                const SoftBodyComponent sbComp = sbOpt.value();
                 if(!sbComp.enabled || sbComp.softBody.particles.empty())
                     continue;
                 entry.collisionFilter = sbComp.softBody.collisionFilter;
@@ -1399,7 +1399,7 @@ b8 StepEcsPhysicsSubsystemBridges(
         scratch.softBodyPairwiseEntriesScratch.clear();
         if(isFinalStep && !scratch.softBodySyncStates.empty()){
             scratch.deadRagdolls.clear();
-            for(in auto kv : scratch.softBodySyncStates){
+            for(const auto kv : scratch.softBodySyncStates){
                 const EntityID deadEnt = kv.first;
                 if(!world.alive(deadEnt) || !world.hasComponent<SoftBodyComponent>(deadEnt))
                     scratch.deadRagdolls.push_back(deadEnt);
@@ -1460,10 +1460,10 @@ b8 StepEcsPhysicsSubsystemBridges(
 
     const auto fracView = world.view<FractureComponent>();
     if(fracView.candidateCount() > 0u){
-        in Optional<mut AssetManager> fracAssetManagerRef = assetManager;
+        const borrow Optional<mut AssetManager> fracAssetManagerRef = assetManager;
         scratch.fractureChunkSyncEntitiesScratch.clear();
         fracView.each(
-            lambda[in dt, in collisionLayerMatrix, in collisionLayerMatrixChanged, in hasAnyPhysicsParents, in fracAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut activeFractures, mut scratch](in EntityID entity, mut FractureComponent fc) -> void{
+            lambda[const dt, const collisionLayerMatrix, const collisionLayerMatrixChanged, const hasAnyPhysicsParents, const fracAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut activeFractures, mut scratch](const EntityID entity, mut FractureComponent fc) -> void{
                 if(!fc.enabled)
                     return;
 
@@ -1650,11 +1650,11 @@ b8 StepEcsPhysicsSubsystemBridges(
                                 fc.cluster.compressionStrengthMultiplier = Max(1.0e-3f, fc.compressionStrengthMultiplier);
 
                                 if(fc.generateChunkVisualMeshes && world.hasComponent<MeshComponent>(entity) && fracAssetManagerRef.has_value()){
-                                    in MeshComponent meshComp = world.getComponent<MeshComponent>(entity);
+                                    const MeshComponent meshComp = world.getComponent<MeshComponent>(entity);
                                     if(meshComp.mesh.valid()){
                                         const auto meshRes = LoadTypedAssetSync<Mesh>(fracAssetManagerRef.value(), meshComp.mesh.name(), "PhysicsFracture");
                                         if(meshRes.has_value()){
-                                            in Mesh loadedMesh = meshRes.value().deref();
+                                            const Mesh loadedMesh = meshRes.value().deref();
                                             const Span<f32x3u> srcPos(loadedMesh.positionStream());
                                             const Span<f16x4u> srcNorm(loadedMesh.normalStream());
                                             const Span<f32x2u> srcUv(loadedMesh.uv0Stream());
@@ -1670,7 +1670,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                             flatNorm.reserve(estCorners);
                                             ForEachDecodedMeshletTriangle(
                                                 loadedMesh,
-                                                lambda[in srcPos, in srcUv, in srcNorm, in absScale, in invAbsScale, mut flatPos, mut flatIdx, mut flatUv, mut flatNorm](in DecodedMeshletTriangle tri) -> void{
+                                                lambda[const srcPos, const srcUv, const srcNorm, const absScale, const invAbsScale, mut flatPos, mut flatIdx, mut flatUv, mut flatNorm](const DecodedMeshletTriangle tri) -> void{
                                                     const u32 baseV = cast<u32>(flatPos.size());
                                                     for(u32 c = 0u; c < cast<u32>(s_MeshletTriangleIndexCount); ++c){
                                                         const f32x3u rawP = srcPos[cast<usize>(tri.positions[c])];

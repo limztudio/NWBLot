@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbCsgShadowRayFailure(mut GpuBuffer<u32> csgContext, in u32 failure){
+VectorHalf NwbCsgShadowRayFailure(mut GpuBuffer<u32> csgContext, const u32 failure){
     csgContext.atomicOr(s_ShaderCsgShadowRayFailureOffset / s_ShaderLightSpacePixelWordBytes, failure);
     return VectorHalf(0.0h);
 }

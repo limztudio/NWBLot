@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsWorld::registerSensorContactSlot(in u32 contactId){
+void PhysicsWorld::registerSensorContactSlot(const u32 contactId){
     const usize cidSz = cast<usize>(contactId);
     if(this.m_sensorSlotByContactId.size() <= cidSz)
         this.m_sensorSlotByContactId.resize(cidSz + 1u, s_NullIndex);
@@ -18,7 +18,7 @@ void PhysicsWorld::registerSensorContactSlot(in u32 contactId){
     this.m_sensorContactIds.push_back(contactId);
 }
 
-void PhysicsWorld::unregisterSensorContactSlot(in u32 contactId){
+void PhysicsWorld::unregisterSensorContactSlot(const u32 contactId){
     const usize cidSz = cast<usize>(contactId);
     if(cidSz >= this.m_sensorSlotByContactId.size())
         return;
@@ -36,7 +36,7 @@ void PhysicsWorld::unregisterSensorContactSlot(in u32 contactId){
     this.m_sensorSlotByContactId[cidSz] = s_NullIndex;
 }
 
-u32 PhysicsWorld::createContactAllocAndLinkInternal(in u32 orderedA, in u32 orderedB, in u64 pairKey){
+u32 PhysicsWorld::createContactAllocAndLinkInternal(const u32 orderedA, const u32 orderedB, const u64 pairKey){
     u32 cId = s_NullIndex;
     if(!this.m_freeContactIds.empty()){
         cId = this.m_freeContactIds[this.m_freeContactIds.size() - 1u];
@@ -53,14 +53,14 @@ u32 PhysicsWorld::createContactAllocAndLinkInternal(in u32 orderedA, in u32 orde
     c.pairKey = pairKey;
     c.shapeIdA = orderedA;
     c.shapeIdB = orderedB;
-    in Shape sA = this.m_shapes[orderedA];
-    in Shape sB = this.m_shapes[orderedB];
+    const Shape sA = this.m_shapes[orderedA];
+    const Shape sB = this.m_shapes[orderedB];
     const u32 bodyIdA = sA.bodyId;
     const u32 bodyIdB = sB.bodyId;
-    in Body bA = this.m_bodies[bodyIdA];
-    in Body bB = this.m_bodies[bodyIdB];
-    in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-    in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const Body bA = this.m_bodies[bodyIdA];
+    const Body bB = this.m_bodies[bodyIdB];
+    const Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    const Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
     c.flags = cast<u32>(ContactFlags::Alive);
     this.applyCombinedContactMaterials(sA, VectorSingle(xfA.rotation), sB, VectorSingle(xfB.rotation), c);
     if(sA.isSensor() || sB.isSensor())
@@ -100,7 +100,7 @@ u32 PhysicsWorld::createContactAllocAndLinkInternal(in u32 orderedA, in u32 orde
     return cId;
 }
 
-void PhysicsWorld::removeIgnoredBodyPeerHalf(in u32 ownerBody, in u32 targetPeer){
+void PhysicsWorld::removeIgnoredBodyPeerHalf(const u32 ownerBody, const u32 targetPeer){
     if(cast<usize>(ownerBody) >= this.m_ignoredBodyPeers.size())
         return;
     mut Vector<u32> peers = this.m_ignoredBodyPeers[ownerBody];
@@ -115,7 +115,7 @@ void PhysicsWorld::removeIgnoredBodyPeerHalf(in u32 ownerBody, in u32 targetPeer
     }
 }
 
-b8 PhysicsWorld::addIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
+b8 PhysicsWorld::addIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyIdB){
     if(!this.isValidBody(bodyIdA) || !this.isValidBody(bodyIdB) || bodyIdA.index == bodyIdB.index)
         return false;
     const u32 bA = bodyIdA.index;
@@ -143,7 +143,7 @@ b8 PhysicsWorld::addIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
     return true;
 }
 
-b8 PhysicsWorld::removeIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
+b8 PhysicsWorld::removeIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyIdB){
     if(!this.isValidBody(bodyIdA) || !this.isValidBody(bodyIdB) || bodyIdA.index == bodyIdB.index)
         return false;
     const u32 bA = bodyIdA.index;
@@ -170,7 +170,7 @@ void PhysicsWorld::clearIgnoreCollisionPairs(){
         return;
     Vector<u64> keys;
     keys.reserve(this.m_ignoredBodyPairs.size());
-    for(in u64 key : this.m_ignoredBodyPairs)
+    for(const u64 key : this.m_ignoredBodyPairs)
         keys.push_back(key);
     this.m_ignoredBodyPairs.clear();
     this.m_ignoredBodyPairCounts.clear();
@@ -187,9 +187,9 @@ void PhysicsWorld::clearIgnoreCollisionPairs(){
     }
 }
 
-u32 PhysicsWorld::createContactFromUniqueNewPair(in u32 orderedA, in u32 orderedB, in u64 pairKey){
-    in Shape sA = this.m_shapes[orderedA];
-    in Shape sB = this.m_shapes[orderedB];
+u32 PhysicsWorld::createContactFromUniqueNewPair(const u32 orderedA, const u32 orderedB, const u64 pairKey){
+    const Shape sA = this.m_shapes[orderedA];
+    const Shape sB = this.m_shapes[orderedB];
     if(!sA.isSensor() && !sB.isSensor() && this.isBodyPairIgnoredInternal(sA.bodyId, sB.bodyId))
         return s_NullIndex;
     if(this.m_customFilterCallback.has_value()){
@@ -199,7 +199,7 @@ u32 PhysicsWorld::createContactFromUniqueNewPair(in u32 orderedA, in u32 ordered
     return this.createContactAllocAndLinkInternal(orderedA, orderedB, pairKey);
 }
 
-u32 PhysicsWorld::createContactInternal(in u32 shapeIdA, in u32 shapeIdB){
+u32 PhysicsWorld::createContactInternal(const u32 shapeIdA, const u32 shapeIdB){
     if(shapeIdA >= this.m_shapes.size() || shapeIdB >= this.m_shapes.size() || shapeIdA == shapeIdB)
         return s_NullIndex;
 
@@ -219,13 +219,13 @@ u32 PhysicsWorld::createContactInternal(in u32 shapeIdA, in u32 shapeIdB){
         return s_NullIndex;
     }
 
-    in Shape sA = this.m_shapes[shapeIdA];
-    in Shape sB = this.m_shapes[shapeIdB];
+    const Shape sA = this.m_shapes[shapeIdA];
+    const Shape sB = this.m_shapes[shapeIdB];
     if(!sA.alive() || !sB.alive() || sA.bodyId == sB.bodyId)
         return s_NullIndex;
 
-    in Body bA = this.m_bodies[sA.bodyId];
-    in Body bB = this.m_bodies[sB.bodyId];
+    const Body bA = this.m_bodies[sA.bodyId];
+    const Body bB = this.m_bodies[sB.bodyId];
     const b8 hasSensor = sA.isSensor() || sB.isSensor();
     const b8 hasDynamic = (bA.type == BodyType::Dynamic) || (bB.type == BodyType::Dynamic);
     if(!hasDynamic && !this.allowsNonDynamicContact(bA.type == BodyType::Static && bB.type == BodyType::Static, hasSensor))
@@ -249,7 +249,7 @@ u32 PhysicsWorld::createContactInternal(in u32 shapeIdA, in u32 shapeIdB){
     return this.createContactAllocAndLinkInternal(orderedA, orderedB, pairKey);
 }
 
-void PhysicsWorld::destroyContactInternal(in u32 contactId){
+void PhysicsWorld::destroyContactInternal(const u32 contactId){
     if(contactId >= this.m_contacts.size())
         return;
     if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Alive)) == 0u)

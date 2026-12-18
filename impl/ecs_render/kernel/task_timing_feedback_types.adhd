@@ -13,29 +13,29 @@ class RendererTaskTimingFeedbackState : NoCopy{
     private Vector<RendererTaskTimingPendingSample> m_pendingSamples;
 
     public b8 trackSample(
-        in GpuTimingSampleAttribution attribution,
-        in Name scopeName,
-        in GpuTaskTimingKey key,
-        in GpuPhysicalQueueId expectedQueue,
-        in u64 sourceFrameIndex,
-        in b8 recordsNonCommittingTimingSample
+        const GpuTimingSampleAttribution attribution,
+        const Name scopeName,
+        const GpuTaskTimingKey key,
+        const GpuPhysicalQueueId expectedQueue,
+        const u64 sourceFrameIndex,
+        const b8 recordsNonCommittingTimingSample
     ){
         return TrackRendererTaskTimingSample(attribution, scopeName, key, expectedQueue, sourceFrameIndex, recordsNonCommittingTimingSample, this.m_pendingSamples);
     }
 
-    public void acceptSubmission(in GpuTimingSampleAttribution attribution, in QueueSubmissionToken token, in b8 feedbackActive){
+    public void acceptSubmission(const GpuTimingSampleAttribution attribution, const QueueSubmissionToken token, const b8 feedbackActive){
         AcceptRendererTaskTimingSubmission(attribution, token, feedbackActive, true, this.m_pendingSamples);
     }
 
-    public void discardRecording(in GpuTimingSampleAttribution attribution){
+    public void discardRecording(const GpuTimingSampleAttribution attribution){
         DiscardRendererTaskTimingRecording(attribution, this.m_pendingSamples);
     }
 
-    public void completeSample(in GpuTimingSample sample, in b8 feedbackActive){
+    public void completeSample(const GpuTimingSample sample, const b8 feedbackActive){
         CompleteRendererTaskTimingSample(sample, feedbackActive, this.m_pendingSamples);
     }
 
-    public RendererTaskTimingFeedbackDrainResult drain(mut GpuTaskTimingHistoryStore history, in u16 deviceGeneration){
+    public RendererTaskTimingFeedbackDrainResult drain(mut GpuTaskTimingHistoryStore history, const u16 deviceGeneration){
         return DrainRendererTaskTimingPendingSamples(deviceGeneration, history, this.m_pendingSamples);
     }
 

@@ -26,7 +26,7 @@ class RtRefractionState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 SelectRefractionCertifiedInstanceIndex(in b8 csg, in u32 certifiedInstanceIndex){
+u32 SelectRefractionCertifiedInstanceIndex(const b8 csg, const u32 certifiedInstanceIndex){
     if(csg)
         return s_BindlessInvalidSlot;
     return certifiedInstanceIndex;

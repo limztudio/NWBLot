@@ -32,8 +32,8 @@ const u32 s_MpmcGateTimeoutMS = 4000u;
 
 class DeadlineGuard{
     private JoiningThread m_watchdog;
-    public DeadlineGuard(in b8 deathTest, in u32 timeoutMS){
-        this.m_watchdog = JoiningThread(lambda[in deathTest, in timeoutMS](in StopToken stop) -> void{
+    public DeadlineGuard(const b8 deathTest, const u32 timeoutMS){
+        this.m_watchdog = JoiningThread(lambda[const deathTest, const timeoutMS](const StopToken stop) -> void{
             const Timer begin = TimerNow();
             while(!stop.stop_requested()){
                 if(DurationInMS<u64>(TimerNow(), begin) >= timeoutMS){
@@ -49,7 +49,7 @@ class DeadlineGuard{
 class LifetimeProbe{
     private mut Atomic<u32> m_retirements;
     public u32 value;
-    public LifetimeProbe(mut Atomic<u32> counter, in u32 value){ this.m_retirements = counter; this.value = value; }
+    public LifetimeProbe(mut Atomic<u32> counter, const u32 value){ this.m_retirements = counter; this.value = value; }
     public void retire(){ this.m_retirements.fetch_add(1u, MemoryOrder::release); }
 }
 
@@ -76,7 +76,7 @@ CpuTaskOptions MainThreadOptions(){
     return options;
 }
 
-void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
+void VerifyFanIn(const usize uniqueDependencyCount, const usize repetitionCount){
     DeadlineGuard deadline(false, s_FanInTestTimeoutMS);
     Atomic<b8> rootEntered(false);
     Atomic<b8> releaseRoot(false);
@@ -116,7 +116,7 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
     tasks.reserve(uniqueDependencyCount);
     dependencies.reserve(uniqueDependencyCount * repetitionCount + 2u);
     for(usize index = 0u; index < uniqueDependencyCount; ++index){
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut dependencyInvocations, mut dependencyCompletionCount, in index]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut dependencyInvocations, mut dependencyCompletionCount, const index]() -> void{
             ++dependencyInvocations[index];
             dependencyCompletionCount.fetch_add(1u, MemoryOrder::release);
         }, root);
@@ -153,7 +153,7 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
     EXPECT_EQ(dependencyCompletionCount.load(MemoryOrder::acquire), cast<u32>(uniqueDependencyCount));
     EXPECT_EQ(completionCountObservedByJoin.load(MemoryOrder::acquire), cast<u32>(uniqueDependencyCount));
     EXPECT_EQ(joinInvocationCount.load(MemoryOrder::acquire), 1u);
-    for(in u32 invocations : dependencyInvocations){
+    for(const u32 invocations : dependencyInvocations){
         EXPECT_EQ(invocations, 1u);
     }
     const auto stats = scheduler.statistics();
@@ -162,18 +162,18 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
     EXPECT_EQ(stats.outstandingTasks, 0u);
 }
 
-void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut ProducerState state, in u32 producer){
+void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut ProducerState state, const u32 producer){
     if(!WaitUntil(state.start, s_MpmcGateTimeoutMS)){
         state.expired.store(true, MemoryOrder::release);
         return;
     }
     for(u32 task = 0u; task < s_MpmcTasksPerProducer; ++task){
         const u32 slot = (producer * s_MpmcTasksPerProducer + task) * 4u;
-        auto callback = lambda[mut scheduler, mut state, in slot]() -> void{
+        auto callback = lambda[mut scheduler, mut state, const slot]() -> void{
             state.visits[slot].fetch_add(1u, MemoryOrder::relaxed);
-            const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut state, in slot]() -> void{
+            const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut state, const slot]() -> void{
                 state.visits[slot + 1u].fetch_add(1u, MemoryOrder::relaxed);
-                const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut state, in slot]() -> void{
+                const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut state, const slot]() -> void{
                     state.visits[slot + 2u].fetch_add(1u, MemoryOrder::relaxed);
                 });
                 if(!secondCpuTaskAdmission.has_value() || !secondCpuTaskAdmission.value().valid()){
@@ -226,7 +226,7 @@ void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut Produce
     for(u32 task = 0u; task < s_MpmcTasksPerProducer; ++task){
         const u32 slot = (producer * s_MpmcTasksPerProducer + task) * 4u;
         const u32 precedingSlot = (predecessor * s_MpmcTasksPerProducer + task) * 4u;
-        const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut state, in slot, in precedingSlot]() -> void{
+        const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut state, const slot, const precedingSlot]() -> void{
             for(u32 descendant = 0u; descendant < 3u; ++descendant){
                 if(state.visits[precedingSlot + descendant].load(MemoryOrder::acquire) != 1u){
                     state.invalidOrder.store(true, MemoryOrder::release);

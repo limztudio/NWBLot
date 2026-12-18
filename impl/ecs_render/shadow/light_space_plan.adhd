@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settings, in Span<LightSpaceLightRequest> requests, in u64 maxStorageBufferRange, in u32 drawCount, in b8 csgIntervalDepth){
+Expected<LightSpacePlan> TryBuildLightSpacePlan(const SoftwareShadowSettings settings, const Span<LightSpaceLightRequest> requests, const u64 maxStorageBufferRange, const u32 drawCount, const b8 csgIntervalDepth){
     LightSpacePlan outPlan;
     const usize requestCount = requests.size();
     if(maxStorageBufferRange == 0u || !ValidateSoftwareShadowSettings(settings) || requestCount > s_ShaderSceneShadowSlotCount)
@@ -103,13 +103,13 @@ Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settin
     return outPlan;
 }
 
-u32 LightSpaceCasterDrawCount(in u32 meshletCount){
+u32 LightSpaceCasterDrawCount(const u32 meshletCount){
     if(meshletCount == 0u)
         return 1u;
     return DivideUp(meshletCount, s_ShaderLightSpaceMeshletsPerDraw);
 }
 
-b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterCsg, in b8 passTransparent, in u32 indexCount, in u32 csgFlags){
+b8 LightSpaceCasterEligibleForCapturePass(const b8 casterTransparent, const b8 casterCsg, const b8 passTransparent, const u32 indexCount, const u32 csgFlags){
     if(indexCount == 0u)
         return false;
     if((csgFlags & s_ShaderCsgShadowFlagEnabled) == 0u)
@@ -124,7 +124,7 @@ b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterC
     return casterCsg || !passTransparent;
 }
 
-u8 ResolveLightSpaceLightRequestType(in f32 lightTypeParam, in b8 hasCsg){
+u8 ResolveLightSpaceLightRequestType(const f32 lightTypeParam, const b8 hasCsg){
     if(lightTypeParam < s_LightTypeDirectionalMax)
         return s_LightSpaceLightTypeDirectional;
     if(lightTypeParam < s_LightTypePointMax || hasCsg)
@@ -133,13 +133,13 @@ u8 ResolveLightSpaceLightRequestType(in f32 lightTypeParam, in b8 hasCsg){
 }
 
 NwbCsgRayInstance BuildLightSpaceCsgInstanceGpu(
-    in MatrixSingle worldToObject,
-    in VectorSingle localMin,
-    in VectorSingle localMax,
-    in u32 meshletPrimitiveIndexCount,
-    in GpuBuffer<NwbRuntimeMeshBounds> runtimeBounds,
-    in b8 hardware,
-    in GpuBuffer<NwbBvhNode> swBvhNodes
+    const MatrixSingle worldToObject,
+    const VectorSingle localMin,
+    const VectorSingle localMax,
+    const u32 meshletPrimitiveIndexCount,
+    const GpuBuffer<NwbRuntimeMeshBounds> runtimeBounds,
+    const b8 hardware,
+    const GpuBuffer<NwbBvhNode> swBvhNodes
 ){
     NwbCsgRayInstance instance;
     instance.worldToObjectRow0 = f32x4(worldToObject[0u]);
@@ -154,7 +154,7 @@ NwbCsgRayInstance BuildLightSpaceCsgInstanceGpu(
     return instance;
 }
 
-b8 LightSpaceShadowStorageFits(in LightSpacePlan plan, in LightSpaceShadowStorageCapacity capacity){
+b8 LightSpaceShadowStorageFits(const LightSpacePlan plan, const LightSpaceShadowStorageCapacity capacity){
     return
         plan.viewCount != 0u && plan.textureResolution != 0u
         && plan.countByteSize != 0u && plan.eventByteSize != 0u && plan.viewByteSize != 0u && plan.drawArgumentByteSize != 0u
@@ -165,10 +165,10 @@ b8 LightSpaceShadowStorageFits(in LightSpacePlan plan, in LightSpaceShadowStorag
     ;
 }
 
-b8 HasAnyLightSpaceCsgActiveLight(in b8 hasCsg, in Span<NwbSceneLight> lights){
+b8 HasAnyLightSpaceCsgActiveLight(const b8 hasCsg, const Span<NwbSceneLight> lights){
     if(!hasCsg)
         return false;
-    for(in NwbSceneLight light : lights){
+    for(const NwbSceneLight light : lights){
         if(light.params.z >= 0.0f)
             return true;
     }
@@ -176,12 +176,12 @@ b8 HasAnyLightSpaceCsgActiveLight(in b8 hasCsg, in Span<NwbSceneLight> lights){
 }
 
 Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
-    in SoftwareShadowSettings baseSettings,
-    in Span<NwbSceneLight> lights,
-    in u64 maxStorageBufferRange,
-    in u32 drawCount,
-    in b8 hasCsg,
-    in usize csgContextBytes
+    const SoftwareShadowSettings baseSettings,
+    const Span<NwbSceneLight> lights,
+    const u64 maxStorageBufferRange,
+    const u32 drawCount,
+    const b8 hasCsg,
+    const usize csgContextBytes
 ){
     const usize lightCount = lights.size();
     if(lightCount > cast<usize>(s_ShaderMaxSceneLights))
@@ -226,7 +226,7 @@ Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
     return plan.value();
 }
 
-u32 ResolveLightSpaceCsgFlags(in b8 hasCsg, in b8 hardwareSupported, in b8 hasOrdinaryTransparent){
+u32 ResolveLightSpaceCsgFlags(const b8 hasCsg, const b8 hardwareSupported, const b8 hasOrdinaryTransparent){
     u32 flags = 0u;
     if(hasCsg){
         flags = s_ShaderCsgShadowFlagEnabled;

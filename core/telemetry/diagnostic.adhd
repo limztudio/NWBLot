@@ -53,10 +53,10 @@ extern class EncodedDiagnosticPayloadHeader{
 
 
 [cpp_name("::NWB::Core::Telemetry::BuildDiagnosticPayload")]
-extern b8 BuildDiagnosticPayload(in auto a0, mut auto a1, mut auto a2);
+extern b8 BuildDiagnosticPayload(const auto a0, mut auto a1, mut auto a2);
 
 [cpp_name("::NWB::Core::Telemetry::RecordDiagnostic")]
-extern b8 RecordDiagnostic(mut auto a0, in auto a1, in auto a2 = {}, in auto a3 = {});
+extern b8 RecordDiagnostic(mut auto a0, const auto a1, const auto a2 = {}, const auto a3 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

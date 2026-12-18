@@ -46,10 +46,10 @@ class RendererReflectionPostprocess : NoCopy{
         this.m_shaders = shaders;
     }
     public void invalidateResources();
-    public b8 prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, mut GpuKernelPipelineCache kernelPipelineCache);
-    public ReflectionPostprocessSnapshot snapshot(in ReflectionRadianceBinding base, in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in u64 graphicsFrameIndex)const;
+    public b8 prepareResources(const u32 width, const u32 height, const ReflectionSettings settings, mut GpuKernelPipelineCache kernelPipelineCache);
+    public ReflectionPostprocessSnapshot snapshot(const ReflectionRadianceBinding base, const ReflectionSceneContentStamp stamp, const ReflectionSettings settings, const u64 graphicsFrameIndex)const;
     private void releaseTargets();
-    private b8 prepareImage(mut GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> image, in Name name);
+    private b8 prepareImage(mut GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> image, const Name name);
 }
 
 

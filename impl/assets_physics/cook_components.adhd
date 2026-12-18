@@ -35,10 +35,10 @@ type PhysicsParentComponentCodec = TypedComponentAssetCodec<PhysicsParentCompone
 
 
 b8 ReadPhysicsU32Value(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut u32 outVal
 ){
     if(fieldVal.isInteger()){
@@ -65,10 +65,10 @@ b8 ReadPhysicsU32Value(
 }
 
 b8 ReadPhysicsU64Value(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut u64 outVal
 ){
     if(fieldVal.isInteger()){
@@ -95,10 +95,10 @@ b8 ReadPhysicsU64Value(
 }
 
 b8 ReadPhysicsU64BitMaskValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut u64 outVal
 ){
     if(fieldVal.isInteger()){
@@ -109,10 +109,10 @@ b8 ReadPhysicsU64BitMaskValue(
 }
 
 b8 ReadPhysicsI32Value(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut i32 outVal
 ){
     if(!fieldVal.isInteger()){
@@ -129,10 +129,10 @@ b8 ReadPhysicsI32Value(
 }
 
 b8 ReadPhysicsF32Value(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut f32 outVal
 ){
     const Expected<f32> parsed = ReadMetadataFiniteF32Value(file, fieldVal, prefix, field);
@@ -143,10 +143,10 @@ b8 ReadPhysicsF32Value(
 }
 
 b8 ReadPhysicsBoolValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut b8 outVal
 ){
     const Expected<b8> parsed = ParseMetadataBoolField(file, prefix, fieldVal, field, "must be 0 or 1");
@@ -157,10 +157,10 @@ b8 ReadPhysicsBoolValue(
 }
 
 Expected<StringView> ReadPhysicsStringValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field
 ){
     if(!fieldVal.isString()){
         error("{} '{}': field '{}' must be a string", prefix, PathToString(file), field);
@@ -175,10 +175,10 @@ Expected<StringView> ReadPhysicsStringValue(
 }
 
 b8 ReadPhysicsNameValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut Name outName
 ){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
@@ -194,10 +194,10 @@ b8 ReadPhysicsNameValue(
 }
 
 b8 DecodePhysicsFloat3Value(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
     mut VectorSingle outValue
 ){
     if(!listVal.isList()){
@@ -223,11 +223,11 @@ b8 DecodePhysicsFloat3Value(
 }
 
 Expected<f32x4> ReadPhysicsFloat3AsF32x4(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
-    in f32 wValue
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
+    const f32 wValue
 ){
     VectorSingle v(0.0f);
     if(!DecodePhysicsFloat3Value(file, listVal, prefix, field, v))
@@ -236,13 +236,13 @@ Expected<f32x4> ReadPhysicsFloat3AsF32x4(
 }
 
 b8 TryReadPhysicsRotationField(
-    in Path file,
-    in StringView key,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView quatField,
-    in StringView eulerField,
-    in StringView eulerDegField,
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView quatField,
+    const StringView eulerField,
+    const StringView eulerDegField,
     mut u32 rotFieldCount,
     mut VectorSingle outQuat,
     mut b8 outOk
@@ -271,10 +271,10 @@ b8 TryReadPhysicsRotationField(
 }
 
 b8 ReadPhysicsFloat3ArrayValue(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
     mut Vector<f32x4> outPoints
 ){
     if(!listVal.isList()){
@@ -294,10 +294,10 @@ b8 ReadPhysicsFloat3ArrayValue(
 }
 
 b8 ReadPhysicsU32ArrayValue(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
     mut Vector<u32> outIndices
 ){
     if(!listVal.isList()){
@@ -317,10 +317,10 @@ b8 ReadPhysicsU32ArrayValue(
 }
 
 b8 ReadPhysicsU16ArrayValue(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
     mut Vector<u16> outIndices
 ){
     if(!listVal.isList()){
@@ -344,10 +344,10 @@ b8 ReadPhysicsU16ArrayValue(
 }
 
 b8 ReadPhysicsF32OrNaNValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut f32 outVal
 ){
     if(fieldVal.isString()){
@@ -370,12 +370,12 @@ b8 ReadPhysicsF32OrNaNValue(
 }
 
 b8 ParseHeightfieldCellHolesValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
-    in u32 cols,
-    in u32 rows,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
+    const u32 cols,
+    const u32 rows,
     mut Vector<u8> outCellHoles
 ){
     if(!fieldVal.isList()){
@@ -397,7 +397,7 @@ b8 ParseHeightfieldCellHolesValue(
     const usize byteCount = (cellCount + 7u) / 8u;
     outCellHoles.assign(byteCount, 0u);
     for(usize i = 0u; i < items.size(); ++i){
-        in MetascriptValue pairVal = items[i];
+        const MetascriptValue pairVal = items[i];
         if(!pairVal.isList() || pairVal.listView().size() != 2u){
             error("{} '{}': '{}[{}]' must be a [col, row] 2-element list", prefix, PathToString(file), field, i);
             return false;
@@ -418,10 +418,10 @@ b8 ParseHeightfieldCellHolesValue(
 }
 
 Expected<MaterialCombineMode> ParseMaterialCombineModeValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field
 ){
     const Expected<StringView> textRes = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!textRes.has_value())
@@ -437,13 +437,13 @@ Expected<MaterialCombineMode> ParseMaterialCombineModeValue(
 }
 
 b8 ParseSurfaceMaterialMap(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
     mut SurfaceMaterial outMaterial
 ){
     SurfaceMaterial mat;
-    if(!mapVal.forEachMapEntry(lambda[in file, in prefix, mut mat](in StringView key, in MetascriptValue fieldVal) -> b8{
+    if(!mapVal.forEachMapEntry(lambda[const file, const prefix, mut mat](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "friction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.friction);
         if(key == "static_friction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.staticFriction);
         if(key == "restitution") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.restitution);
@@ -496,10 +496,10 @@ b8 ParseSurfaceMaterialMap(
 }
 
 b8 ParsePhysicsSurfaceMaterialList(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView fieldName,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView fieldName,
     mut Vector<SurfaceMaterial> outMaterials
 ){
     if(!listVal.isList()){
@@ -521,10 +521,10 @@ b8 ParsePhysicsSurfaceMaterialList(
 }
 
 b8 ReadPhysicsAssetRefValue<T>(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView key,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView key,
     mut AssetRef<T> outRef
 ){
     const Expected<StringView> refText = ReadPhysicsStringValue(file, fieldVal, prefix, key);
@@ -538,10 +538,10 @@ b8 ReadPhysicsAssetRefValue<T>(
 }
 
 b8 ReadPhysicsBroadPhaseLayerValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut u8 outLayer
 ){
     u32 val = 0u;
@@ -556,10 +556,10 @@ b8 ReadPhysicsBroadPhaseLayerValue(
 }
 
 b8 ReadPhysicsAssetRefListValue<T>(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
     mut Vector<AssetRef<T>> outRefs
 ){
     if(!listVal.isList()){
@@ -588,10 +588,10 @@ b8 ReadPhysicsAssetRefListValue<T>(
 }
 
 b8 ParsePhysicsShapeTypeName(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView field,
     mut ShapeType outType
 ){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
@@ -619,10 +619,10 @@ b8 ParsePhysicsShapeTypeName(
 }
 
 b8 ParsePhysicsBodyTypeValue(
-    in Path file,
-    in MetascriptValue fieldVal,
-    in StringView prefix,
-    in StringView key,
+    const Path file,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    const StringView key,
     mut BodyType outType
 ){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
@@ -638,7 +638,7 @@ b8 ParsePhysicsBodyTypeValue(
     return true;
 }
 
-b8 ReadPhysicsU8Value(in Path file, in MetascriptValue value, in StringView prefix, in StringView key, mut u8 outVal){
+b8 ReadPhysicsU8Value(const Path file, const MetascriptValue value, const StringView prefix, const StringView key, mut u8 outVal){
     u32 tmp = 0u;
     if(!ReadPhysicsU32Value(file, value, prefix, key, tmp))
         return false;
@@ -650,7 +650,7 @@ b8 ReadPhysicsU8Value(in Path file, in MetascriptValue value, in StringView pref
     return true;
 }
 
-Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     RigidBodyComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_RigidBodyComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_RigidBodyComponentDiagnosticPrefix, entry))
@@ -658,7 +658,7 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Nam
 
     b8 explicitCustomMaxAngVel = false;
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[in file, mut entry, mut explicitCustomMaxAngVel](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry, mut explicitCustomMaxAngVel](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "type") return ParsePhysicsBodyTypeValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.type);
             if(key == "linear_velocity" || key == "angular_velocity" || key == "custom_center_of_mass" || key == "custom_inertia_diag" || key == "custom_inertia_off_diag"){
                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, 0.0f);
@@ -718,11 +718,11 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Nam
 }
 
 b8 ReadPhysicsF32ArrayValue(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field,
-    in b8 allowNaN,
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field,
+    const b8 allowNaN,
     mut Vector<f32> outValues
 ){
     if(!listVal.isList()){
@@ -747,10 +747,10 @@ b8 ReadPhysicsF32ArrayValue(
 }
 
 Expected<f32x4> DecodePhysicsFloat4Value(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    in StringView field
+    const Path file,
+    const MetascriptValue listVal,
+    const StringView prefix,
+    const StringView field
 ){
     if(!listVal.isList() || listVal.listView().size() != 4u){
         error("{} '{}': field '{}' must be a 4-element numeric list", prefix, PathToString(file), field);
@@ -769,7 +769,7 @@ Expected<f32x4> DecodePhysicsFloat4Value(
     return f32x4(x, y, z, w);
 }
 
-b8 ParseCompoundSubShapeEntryMapWithDepth(in Path file, in MetascriptValue mapVal, in u32 depth, mut CompoundSubShapeEntry outSub){
+b8 ParseCompoundSubShapeEntryMapWithDepth(const Path file, const MetascriptValue mapVal, const u32 depth, mut CompoundSubShapeEntry outSub){
     if(depth >= 7u){
         error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
@@ -777,7 +777,7 @@ b8 ParseCompoundSubShapeEntryMapWithDepth(in Path file, in MetascriptValue mapVa
     outSub = CompoundSubShapeEntry();
     u32 rotFieldCount = 0u;
     b8 explicitOverrideMat = false;
-    if(!mapVal.forEachMapEntry(lambda[in file, in depth, mut outSub, mut rotFieldCount, mut explicitOverrideMat](in StringView key, in MetascriptValue fieldVal) -> b8{
+    if(!mapVal.forEachMapEntry(lambda[const file, const depth, mut outSub, mut rotFieldCount, mut explicitOverrideMat](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "shape_type")
             return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.shapeType);
         if(key == "scaled_child_type"){
@@ -902,7 +902,7 @@ b8 ParseCompoundSubShapeEntryMapWithDepth(in Path file, in MetascriptValue mapVa
     }))
         return false;
 
-    const Optional<in MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
+    const Optional<const MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
     if(holesOpt.has_value()){
         if(!ParseHeightfieldCellHolesValue(
             file,
@@ -919,16 +919,16 @@ b8 ParseCompoundSubShapeEntryMapWithDepth(in Path file, in MetascriptValue mapVa
 }
 
 b8 ValidateCookCompoundSubShapesWithDepth(
-    in Path file,
-    in Span<CompoundSubShapeEntry> subs,
-    in u32 depth
+    const Path file,
+    const Span<CompoundSubShapeEntry> subs,
+    const u32 depth
 ){
     if(depth >= 7u){
         error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
     }
     for(usize si = 0u; si < subs.size(); ++si){
-        in CompoundSubShapeEntry sub = subs[si];
+        const CompoundSubShapeEntry sub = subs[si];
         ShapeType effType = sub.shapeType;
         if(sub.shapeType == ShapeType::Scaled){
             if(sub.scaledChildType == ShapeType::Scaled){
@@ -987,7 +987,7 @@ b8 ValidateCookCompoundSubShapesWithDepth(
     return true;
 }
 
-b8 ValidateCookColliderEntryGeometry(in Path file, in ColliderShapeEntry e){
+b8 ValidateCookColliderEntryGeometry(const Path file, const ColliderShapeEntry e){
     if(!ValidVhacdParams(
         e.vhacdMaxHulls,
         e.vhacdMaxRecursionDepth,
@@ -1206,9 +1206,9 @@ b8 ValidateCookColliderEntryGeometry(in Path file, in ColliderShapeEntry e){
 }
 
 b8 ApplyColliderShapeField(
-    in Path file,
-    in StringView key,
-    in MetascriptValue fieldVal,
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
     mut ColliderShapeEntry outEntry,
     mut u32 inOutRotFieldCount,
     mut b8 inOutExplicitGhostStart,
@@ -1437,15 +1437,15 @@ b8 ApplyColliderShapeField(
     return false;
 }
 
-b8 ParseColliderShapeEntryMap(in Path file, in MetascriptValue mapVal, mut ColliderShapeEntry outEntry){
+b8 ParseColliderShapeEntryMap(const Path file, const MetascriptValue mapVal, mut ColliderShapeEntry outEntry){
     u32 rotFieldCount = 0u;
     b8 explicitGhostStart = false;
     b8 explicitGhostEnd = false;
-    if(!mapVal.forEachMapEntry(lambda[in file, mut outEntry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](in StringView key, in MetascriptValue fieldVal) -> b8{
+    if(!mapVal.forEachMapEntry(lambda[const file, mut outEntry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
         return ApplyColliderShapeField(file, key, fieldVal, outEntry, rotFieldCount, explicitGhostStart, explicitGhostEnd);
     }))
         return false;
-    const Optional<in MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
+    const Optional<const MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
     if(holesOpt.has_value()){
         if(!ParseHeightfieldCellHolesValue(
             file,
@@ -1461,7 +1461,7 @@ b8 ParseColliderShapeEntryMap(in Path file, in MetascriptValue mapVal, mut Colli
     return ValidateCookColliderEntryGeometry(file, outEntry);
 }
 
-Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ColliderComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_ColliderComponentDiagnosticPrefix, entry))
@@ -1471,7 +1471,7 @@ Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(in Name 
         u32 rotFieldCount = 0u;
         b8 explicitGhostStart = false;
         b8 explicitGhostEnd = false;
-        if(!value.forEachMapEntry(lambda[in file, mut entry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "entity_tag")
                 return ReadPhysicsNameValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, "entity_tag", entry.component.entityTag);
             if(key == "extra_shapes"){
@@ -1483,7 +1483,7 @@ Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(in Name 
                 entry.component.extraShapes.clear();
                 entry.component.extraShapes.resize(items.size());
                 for(usize i = 0u; i < items.size(); ++i){
-                    in MetascriptValue item = items[i];
+                    const MetascriptValue item = items[i];
                     if(!item.isMap()){
                         error("{} '{}': 'extra_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
                         return false;
@@ -1497,7 +1497,7 @@ Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(in Name 
         }))
             return MakeUnexpected(Failure());
 
-        const Optional<in MetascriptValue> holesOpt = value.borrowField("heightfield_cell_holes");
+        const Optional<const MetascriptValue> holesOpt = value.borrowField("heightfield_cell_holes");
         if(holesOpt.has_value()){
             if(!ParseHeightfieldCellHolesValue(
                 file,
@@ -1519,8 +1519,8 @@ Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(in Name 
     return entry;
 }
 
-b8 ParseSixDofAxisConfigMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut SixDofAxisConfig outCfg){
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outCfg](in StringView key, in MetascriptValue fieldVal) -> b8{
+b8 ParseSixDofAxisConfigMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut SixDofAxisConfig outCfg){
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outCfg](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "motion"){
             const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!text.has_value())
@@ -1548,7 +1548,7 @@ b8 ParseSixDofAxisConfigMap(in Path file, in MetascriptValue mapVal, in StringVi
     });
 }
 
-b8 ParseSixDofAxesList(in Path file, in MetascriptValue fieldVal, in StringView prefix, in b8 requireExactSix, mut Array<SixDofAxisConfig, 6u> outAxes){
+b8 ParseSixDofAxesList(const Path file, const MetascriptValue fieldVal, const StringView prefix, const b8 requireExactSix, mut Array<SixDofAxisConfig, 6u> outAxes){
     if(!fieldVal.isList()){
         error("{} '{}': field 'six_dof_axes' must be a list of axis maps", prefix, PathToString(file));
         return false;
@@ -1574,9 +1574,9 @@ b8 ParseSixDofAxesList(in Path file, in MetascriptValue fieldVal, in StringView 
 }
 
 b8 ApplyJointEntryField(
-    in Path file,
-    in StringView key,
-    in MetascriptValue fieldVal,
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
     mut JointEntry outEntry,
     mut u32 inOutRotFieldCount,
     mut u32 inOutTargetRotFieldCount
@@ -1704,7 +1704,7 @@ b8 ApplyJointEntryField(
     return false;
 }
 
-Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     JointComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_JointComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_JointComponentDiagnosticPrefix, entry))
@@ -1713,7 +1713,7 @@ Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(in Name virtua
     if(value.isMap()){
         u32 rotFieldCount = 0u;
         u32 targetRotFieldCount = 0u;
-        if(!value.forEachMapEntry(lambda[in file, mut entry, mut rotFieldCount, mut targetRotFieldCount](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry, mut rotFieldCount, mut targetRotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "extra_joints"){
                 if(!fieldVal.isList()){
                     error("{} '{}': field 'extra_joints' must be a list of joint maps", s_JointComponentDiagnosticPrefix, PathToString(file));
@@ -1723,14 +1723,14 @@ Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(in Name virtua
                 entry.component.extraJoints.clear();
                 entry.component.extraJoints.resize(items.size());
                 for(usize i = 0u; i < items.size(); ++i){
-                    in MetascriptValue item = items[i];
+                    const MetascriptValue item = items[i];
                     if(!item.isMap()){
                         error("{} '{}': 'extra_joints[{}]' must be a map", s_JointComponentDiagnosticPrefix, PathToString(file), i);
                         return false;
                     }
                     u32 extraRotFieldCount = 0u;
                     u32 extraTargetRotFieldCount = 0u;
-                    if(!item.forEachMapEntry(lambda[in file, mut entry, in i, mut extraRotFieldCount, mut extraTargetRotFieldCount](in StringView eKey, in MetascriptValue eVal) -> b8{
+                    if(!item.forEachMapEntry(lambda[const file, mut entry, const i, mut extraRotFieldCount, mut extraTargetRotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
                         return ApplyJointEntryField(file, eKey, eVal, entry.component.extraJoints[i], extraRotFieldCount, extraTargetRotFieldCount);
                     }))
                         return false;
@@ -1747,14 +1747,14 @@ Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(in Name virtua
     return entry;
 }
 
-Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsWorldConfigComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsWorldConfigComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsWorldConfigComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[in file, mut entry](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "backend_mode"){
                 const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, "backend_mode");
                 if(!text.has_value())
@@ -1838,14 +1838,14 @@ Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentC
     return entry;
 }
 
-Expected<PhysicsParentComponentCookEntry> ParsePhysicsParentComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<PhysicsParentComponentCookEntry> ParsePhysicsParentComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsParentComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsParentComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsParentComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[in file, mut entry](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "parent_entity") return ReadPhysicsNameValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.parentEntityName);
             if(key == "inherit_scale") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.inheritScale);
             if(key == "attach_collider_to_parent") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.attachColliderToParentBody);

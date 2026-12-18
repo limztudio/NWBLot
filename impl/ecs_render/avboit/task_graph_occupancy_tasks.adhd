@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRecordAvboitPrePass(in b8 transparentCsgStreamsUploaded, in b8 snapshotCaptured){
+b8 CanRecordAvboitPrePass(const b8 transparentCsgStreamsUploaded, const b8 snapshotCaptured){
     return transparentCsgStreamsUploaded == snapshotCaptured;
 }
 

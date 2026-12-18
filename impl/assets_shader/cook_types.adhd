@@ -19,7 +19,7 @@ class ShaderVariantSegmentFailure{
 }
 
 
-StringView ResolveAutomaticSlangOptimizationArgument(in StringView configuration, in b8 emitDebugInfo){
+StringView ResolveAutomaticSlangOptimizationArgument(const StringView configuration, const b8 emitDebugInfo){
     if(!emitDebugInfo || configuration == s_ShaderFinalConfigText)
         return s_SlangOptimizationMaximalArgument;
     if(configuration == s_ShaderDebugConfigText || configuration == s_ShaderToolDebugConfigText)
@@ -38,7 +38,7 @@ StringView CurrentBuildShaderConfigurationText(){
 }
 
 Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(
-    in StringView variantSignature,
+    const StringView variantSignature,
     mut usize inOutCursor
 ){
     const usize begin = inOutCursor;
@@ -90,7 +90,7 @@ b8 BuildSortedShaderVariantName(mut Vector<ShaderVariantAssignment> assignments,
         result.assign(s_ShaderDefaultVariantText);
         return true;
     }
-    SortSequence<ShaderVariantAssignment>(assignments, lambda[](in ShaderVariantAssignment lhs, in ShaderVariantAssignment rhs) -> b8{
+    SortSequence<ShaderVariantAssignment>(assignments, lambda[](const ShaderVariantAssignment lhs, const ShaderVariantAssignment rhs) -> b8{
         return lhs.key < rhs.key;
     });
     usize bytes = assignments.size() - 1u;
@@ -112,9 +112,9 @@ b8 BuildSortedShaderVariantName(mut Vector<ShaderVariantAssignment> assignments,
 }
 
 b8 ValidateVariantSignaturePreamble(
-    in StringView contextLabel,
-    in StringView variantSignature,
-    in b8 definesEmpty
+    const StringView contextLabel,
+    const StringView variantSignature,
+    const b8 definesEmpty
 ){
     if(variantSignature.empty())
         return true;
@@ -132,13 +132,13 @@ b8 ValidateVariantSignaturePreamble(
 }
 
 b8 ValidateVariantSignatureAssignmentStatus(
-    in StringView contextLabel,
-    in StringView variantSignature,
-    in StringView defineName,
-    in StringView defineValue,
-    in b8 defineKnown,
-    in b8 valueFound,
-    in b8 insertedUnique
+    const StringView contextLabel,
+    const StringView variantSignature,
+    const StringView defineName,
+    const StringView defineValue,
+    const b8 defineKnown,
+    const b8 valueFound,
+    const b8 insertedUnique
 ){
     if(!defineKnown){
         error("Meta '{}': variant '{}' references unknown define '{}'", contextLabel, variantSignature, defineName);
@@ -156,10 +156,10 @@ b8 ValidateVariantSignatureAssignmentStatus(
 }
 
 void ReportVariantSignatureSegmentError(
-    in StringView contextLabel,
-    in StringView variantSignature,
-    in VariantSignatureSegmentError segmentError,
-    in StringView segment
+    const StringView contextLabel,
+    const StringView variantSignature,
+    const VariantSignatureSegmentError segmentError,
+    const StringView segment
 ){
     if(segmentError == VariantSignatureSegmentError::EmptySegment)
         error("Meta '{}': variant '{}' has invalid empty segment", contextLabel, variantSignature);
@@ -168,10 +168,10 @@ void ReportVariantSignatureSegmentError(
 }
 
 b8 ValidateVariantSignatureSeenCount(
-    in StringView contextLabel,
-    in StringView variantSignature,
-    in usize seenCount,
-    in usize expectedCount
+    const StringView contextLabel,
+    const StringView variantSignature,
+    const usize seenCount,
+    const usize expectedCount
 ){
     if(seenCount == expectedCount)
         return true;
@@ -180,7 +180,7 @@ b8 ValidateVariantSignatureSeenCount(
     return false;
 }
 
-Expected<usize> TryComputeCompilerPathTextCapacity(in usize pathUnitCount, in b8 narrowPath){
+Expected<usize> TryComputeCompilerPathTextCapacity(const usize pathUnitCount, const b8 narrowPath){
     usize bytesPerUnit = s_MaxEncodedPathBytesPerWideUnit;
     if(narrowPath)
         bytesPerUnit = s_MaxEncodedPathBytesPerCharUnit;
@@ -198,16 +198,16 @@ void NormalizePathSlashes(mut String text){
     }
 }
 
-Expected<usize> TryComputeShaderExpandedCombinationCount(in usize combinationCount, in usize valueCount){
+Expected<usize> TryComputeShaderExpandedCombinationCount(const usize combinationCount, const usize valueCount){
     if(valueCount != 0u && combinationCount > usize.max / valueCount)
         return MakeUnexpected(Failure());
     return combinationCount * valueCount;
 }
 
 Expected<String> BuildShaderVariantWithDefine(
-    in StringView baseVariant,
-    in StringView defineName,
-    in StringView defineValue
+    const StringView baseVariant,
+    const StringView defineName,
+    const StringView defineValue
 ){
     if(baseVariant.empty() || defineName.empty() || defineValue.empty())
         return MakeUnexpected(Failure());

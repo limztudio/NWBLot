@@ -120,7 +120,7 @@ class SkinnedCausticSmokeProjectImpl : IProjectEntryCallbacks{
         [essential] info("SkinnedCausticSmokeProject: shutdown");
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         f32 safeDelta = 0.0f;
         if(IsFinite(VectorSingle(delta))){
             const VectorSingle deltaVec(delta);
@@ -220,7 +220,7 @@ Expected<NotNullUniquePtr<World>> CreateSkinnedCausticWorld(mut ProjectRuntimeCo
     return TakeSmokeWorld(world);
 }
 
-MatrixSingle BuildSkinnedCausticWaveJointMatrix(in MatrixSingle bindJoint, in f32 jointIndex, in f32 timeSeconds){
+MatrixSingle BuildSkinnedCausticWaveJointMatrix(const MatrixSingle bindJoint, const f32 jointIndex, const f32 timeSeconds){
     const f32 angle = VectorSin(VectorSingle(timeSeconds * s_SkinnedCausticPoseAnimationSpeed + jointIndex * 0.7f)).x * s_SkinnedCausticPoseAnimationAngle;
     const VectorSingle rotationAngles = VectorSingle(0.4f, 1.0f, 0.25f, 0.0f) * angle;
     const MatrixSingle rotation = MatrixRotationRollPitchYawFromVector(rotationAngles);

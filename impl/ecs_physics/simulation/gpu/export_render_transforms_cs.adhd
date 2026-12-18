@@ -9,13 +9,13 @@
 
 
 void NwbPhysicsExportResolveResidentPose(
-    in u32 bodyIdx,
-    in GpuPhysicsBodyOut bo,
-    in VectorSingle localCenter,
-    in GpuBuffer<f32x4> prevPoses,
-    in f32 interpAlpha,
-    in VectorSingle localOffsetPosFlag,
-    in VectorSingle localOffsetRot,
+    const u32 bodyIdx,
+    const GpuPhysicsBodyOut bo,
+    const VectorSingle localCenter,
+    const GpuBuffer<f32x4> prevPoses,
+    const f32 interpAlpha,
+    const VectorSingle localOffsetPosFlag,
+    const VectorSingle localOffsetRot,
     mut VectorSingle outOrigin,
     mut VectorSingle outRot,
     mut VectorSingle outLinVel
@@ -58,14 +58,14 @@ void NwbPhysicsExportResolveResidentPose(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ExportRenderTransformsBodyOutPatchKernel(
-    in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
-    in GpuSpan<GpuPhysicsBodyOut> bodyOuts,
-    in GpuSpan<GpuPhysicsBodySim> bodySims,
-    in GpuBuffer<f32x4> prevPoses,
-    in u32 exportMode,
-    in u32 strideFloat4,
-    in u32 baseFloat4Offset,
-    in f32 interpAlpha,
+    const GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
+    const GpuSpan<GpuPhysicsBodyOut> bodyOuts,
+    const GpuSpan<GpuPhysicsBodySim> bodySims,
+    const GpuBuffer<f32x4> prevPoses,
+    const u32 exportMode,
+    const u32 strideFloat4,
+    const u32 baseFloat4Offset,
+    const f32 interpAlpha,
     mut GpuBuffer<f32x4> outFloat4
 ){
     const u32 tid = GpuIndex();
@@ -112,11 +112,11 @@ void ExportRenderTransformsBodyOutPatchKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize)]
 void ExportRenderTransformsBodyPosePatchKernel(
-    in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
-    in GpuSpan<GpuPhysicsExportPose> exportPoses,
-    in u32 exportMode,
-    in u32 strideFloat4,
-    in u32 baseFloat4Offset,
+    const GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
+    const GpuSpan<GpuPhysicsExportPose> exportPoses,
+    const u32 exportMode,
+    const u32 strideFloat4,
+    const u32 baseFloat4Offset,
     mut GpuBuffer<f32x4> outFloat4
 ){
     const u32 tid = GpuIndex();

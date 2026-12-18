@@ -9,7 +9,7 @@
 
 
 b8 SoftBody::hasValidRodTopology()const{
-    for(in SoftBodyRodElement element : this.rodElements){
+    for(const SoftBodyRodElement element : this.rodElements){
         const f32 qLengthSq = LengthSq(VectorSingle(element.orientation));
         if(
             element.p0 >= this.particles.size() || element.p1 >= this.particles.size() || element.p0 == element.p1
@@ -20,7 +20,7 @@ b8 SoftBody::hasValidRodTopology()const{
         )
             return false;
     }
-    for(in SoftBodyRodBendTwistConstraint bend : this.rodBendTwistConstraints){
+    for(const SoftBodyRodBendTwistConstraint bend : this.rodBendTwistConstraints){
         const f32 qLengthSq = LengthSq(VectorSingle(bend.restDarboux));
         if(
             bend.rodA >= this.rodElements.size() || bend.rodB >= this.rodElements.size() || bend.rodA == bend.rodB
@@ -33,12 +33,12 @@ b8 SoftBody::hasValidRodTopology()const{
 }
 
 b8 SoftBody::initRodChain(
-    in Span<f32x4> points,
-    in f32 massPerNode,
-    in f32 radius,
-    in f32 stretchCompliance,
-    in f32 bendCompliance,
-    in f32 twistCompliance
+    const Span<f32x4> points,
+    const f32 massPerNode,
+    const f32 radius,
+    const f32 stretchCompliance,
+    const f32 bendCompliance,
+    const f32 twistCompliance
 ){
     if(
         points.size() < 2u || points.size() > cast<usize>(u32.max)
@@ -152,7 +152,7 @@ b8 SoftBody::initRodChain(
     return true;
 }
 
-void SoftBody::predictRodOrientations(in f32 h){
+void SoftBody::predictRodOrientations(const f32 h){
     if(this.rodElements.empty())
         return;
     for(usize i = 0u; i < this.rodElements.size(); ++i){
@@ -169,7 +169,7 @@ void SoftBody::predictRodOrientations(in f32 h){
     }
 }
 
-void SoftBody::solveRodConstraints(in f32 invDt2){
+void SoftBody::solveRodConstraints(const f32 invDt2){
     if(this.rodElements.empty())
         return;
     const usize pCount = this.particles.size();
@@ -254,7 +254,7 @@ void SoftBody::solveRodConstraints(in f32 invDt2){
     }
 }
 
-void SoftBody::finalizeRodVelocities(in f32 invH, in f32 dampScale){
+void SoftBody::finalizeRodVelocities(const f32 invH, const f32 dampScale){
     if(this.rodElements.empty())
         return;
     for(usize i = 0u; i < this.rodElements.size(); ++i){

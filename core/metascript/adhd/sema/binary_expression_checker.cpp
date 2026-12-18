@@ -37,9 +37,9 @@ b8 BinaryExpressionChecker::applyInterfaceRefRebind(
     if(targetRefMode == ParamPassingMode::Mut){
         inOutRhsNeedsMut = true;
     }
-    else if(targetRefMode == ParamPassingMode::In && assignExpr.rhs){
+    else if(targetRefMode == ParamPassingMode::Const && assignExpr.rhs){
         if(m_checker.isRvalueTemporaryExpr(ownerClass, &method, *assignExpr.rhs, scope)){
-            m_checker.reportError(errors, assignExpr.span, "cannot rebind 'in' reference to a literal or rvalue temporary");
+            m_checker.reportError(errors, assignExpr.span, "cannot rebind 'const' reference to a literal or rvalue temporary");
             return false;
         }
         PromoteStringByteReadToConstRef(*assignExpr.rhs);
@@ -97,13 +97,18 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
     const FieldDecl* lhsThisField = nullptr;
     ScopedVarInfo* lhsLocal = nullptr;
     const TypeRef* lhsMemberOrIndexTypeRef = nullptr;
-    auto isRebindableRef = [&](const ParamPassingMode::Enum refMode, const MStringView baseTypeName, const b8 allowMutRebind)noexcept -> b8{
+    auto isRebindableFieldRef = [&](const ParamPassingMode::Enum refMode, const MStringView baseTypeName, const b8 allowMutRebind)noexcept -> b8{
         return refMode != ParamPassingMode::None && (
             allowMutRebind
-            || refMode == ParamPassingMode::In
+            || refMode == ParamPassingMode::Const
             || m_checker.m_symbols.findInterface(baseTypeName)
             || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName)
         );
+    };
+    auto isRebindableLocalInterfaceRef = [&](const ScopedVarInfo& localVar, const ParamPassingMode::Enum refMode, const MStringView baseTypeName)noexcept -> b8{
+        return !localVar.isConst
+            && refMode == ParamPassingMode::Mut
+            && (m_checker.m_symbols.findInterface(baseTypeName) || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName));
     };
     if(expr.op == TokenType::Equal && expr.lhs){
         if(expr.lhs->kind == ExprKind::ThisMember && ownerClass && !expr.lhs->text.empty()){
@@ -111,9 +116,9 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             if(lhsThisField && lhsThisField->type){
                 const MStringView baseFieldTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsThisField->type->name);
                 const ParamPassingMode::Enum fieldRefMode = m_checker.m_symbols.resolveRefMode(lhsThisField->type);
-                if(isRebindableRef(fieldRefMode, baseFieldTypeName, method.isConstructor)){
+                if(isRebindableFieldRef(fieldRefMode, baseFieldTypeName, method.isConstructor)){
                     if(m_checker.isThisConstInScope(method, scope)){
-                        m_checker.reportError(errors, expr.lhs->span, "cannot mutate 'this.member' inside a 'const' method or 'in this' lambda");
+                        m_checker.reportError(errors, expr.lhs->span, "cannot mutate 'this.member' inside a 'const' method or 'const this' lambda");
                         ok = false;
                     }
                     lhsNeedsMut = false;
@@ -125,7 +130,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             if(lhsLocal && lhsLocal->type && !lhsLocal->isParam){
                 const MStringView baseLocalTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsLocal->type->name);
                 const ParamPassingMode::Enum localRefMode = (lhsLocal->mode != ParamPassingMode::None) ? lhsLocal->mode : m_checker.m_symbols.resolveRefMode(lhsLocal->type);
-                if(isRebindableRef(localRefMode, baseLocalTypeName, false))
+                if(isRebindableLocalInterfaceRef(*lhsLocal, localRefMode, baseLocalTypeName))
                     lhsNeedsMut = false;
             }
         }
@@ -133,7 +138,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             lhsMemberOrIndexTypeRef = m_checker.inferExprTypeRef(ownerClass, &method, *expr.lhs, scope);
             const ParamPassingMode::Enum lhsRefMode = m_checker.m_symbols.resolveRefMode(lhsMemberOrIndexTypeRef);
             const MStringView baseLhsTypeName = lhsMemberOrIndexTypeRef ? m_checker.m_symbols.resolveBaseTypeName(lhsMemberOrIndexTypeRef->name) : MStringView{};
-            if(isRebindableRef(lhsRefMode, baseLhsTypeName, false)){
+            if(isRebindableFieldRef(lhsRefMode, baseLhsTypeName, false)){
                 lhsNeedsMut = false;
                 if(expr.lhs->lhs){
                     const b8 savedDeref = expr.lhs->lhs->derefNotNull;
@@ -152,7 +157,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         if(lhsThisField->type && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*lhsThisField->type))
             rhsInClassArenaCtx = true;
         const ParamPassingMode::Enum fieldRefMode = lhsThisField->type ? m_checker.m_symbols.resolveRefMode(lhsThisField->type) : ParamPassingMode::None;
-        if(isRebindableRef(fieldRefMode, baseFieldTypeName, method.isConstructor)){
+        if(isRebindableFieldRef(fieldRefMode, baseFieldTypeName, method.isConstructor)){
             if(!applyInterfaceRefRebind(
                 ownerClass,
                 method,
@@ -175,15 +180,12 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const ParamPassingMode::Enum resolvedLocalRefMode = (lhsLocal->mode != ParamPassingMode::None) ? lhsLocal->mode : m_checker.m_symbols.resolveRefMode(lhsLocal->type);
         if(m_checker.m_symbols.isMutableGenericBorrowView(lhsLocal->type))
             rhsNeedsMut = true;
-        if(expr.lhs->derefNotNull && !lhsLocal->isParam && isRebindableRef(resolvedLocalRefMode, baseLocalTypeName, false)){
-            const ParamPassingMode::Enum rebindMode = (resolvedLocalRefMode == ParamPassingMode::Mut)
-                ? ParamPassingMode::Mut
-                : ParamPassingMode::In;
+        if(expr.lhs->derefNotNull && !lhsLocal->isParam && isRebindableLocalInterfaceRef(*lhsLocal, resolvedLocalRefMode, baseLocalTypeName)){
             if(!applyInterfaceRefRebind(
                 ownerClass,
                 method,
                 lhsLocal->type,
-                rebindMode,
+                ParamPassingMode::Mut,
                 scope,
                 "cannot rebind interface reference to concrete class that does not implement the interface",
                 expr,
@@ -229,7 +231,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             ok = false;
         const ParamPassingMode::Enum lhsRefMode = m_checker.m_symbols.resolveRefMode(lhsMemberOrIndexTypeRef);
         const MStringView baseLhsTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsMemberOrIndexTypeRef->name);
-        if(expr.lhs->derefNotNull && isRebindableRef(lhsRefMode, baseLhsTypeName, false)){
+        if(expr.lhs->derefNotNull && isRebindableFieldRef(lhsRefMode, baseLhsTypeName, false)){
             if(!applyInterfaceRefRebind(
                 ownerClass,
                 method,

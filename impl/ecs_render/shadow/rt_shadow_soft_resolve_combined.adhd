@@ -18,17 +18,17 @@
 
 
 b8 CanRenderSoftShadowTerminalUpsample(
-    in b8 pipelineReady,
-    in b8 softShadowReady,
-    in u32 softShadowSlotMask,
-    in u32 opaquePassCount,
-    in u32 transparentPassCount,
-    in b8 lightingResourcesValid,
-    in b8 bindlessValid,
-    in b8 baseTargetsReady,
-    in b8 transparentReady,
-    in b8 softTransparentReady,
-    in b8 shadowSoftHalfAReady
+    const b8 pipelineReady,
+    const b8 softShadowReady,
+    const u32 softShadowSlotMask,
+    const u32 opaquePassCount,
+    const u32 transparentPassCount,
+    const b8 lightingResourcesValid,
+    const b8 bindlessValid,
+    const b8 baseTargetsReady,
+    const b8 transparentReady,
+    const b8 softTransparentReady,
+    const b8 shadowSoftHalfAReady
 ){
     if(
         !pipelineReady
@@ -47,10 +47,10 @@ b8 CanRenderSoftShadowTerminalUpsample(
 }
 
 void ResolveSoftShadowCombinedHalfExtentsAndGroups(
-    in u32 width,
-    in u32 height,
-    in u32 receiverFactor,
-    in u32 groupSize,
+    const u32 width,
+    const u32 height,
+    const u32 receiverFactor,
+    const u32 groupSize,
     mut u32 outHalfWidth,
     mut u32 outHalfHeight,
     mut u32 outGroupsX,
@@ -80,7 +80,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
     ))
         return false;
 
-    in DeferredBindlessFrameResources bindless = targets.bindless;
+    const DeferredBindlessFrameResources bindless = targets.bindless;
     const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
     const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable();
     const b8 transparentHistoryReadable = this.softTransparentShadowTemporalHistoryUsable();
@@ -185,7 +185,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
         groupsX,
         groupsY
     );
-    in DeferredBindlessFrameResources bindless = targets.bindless;
+    const DeferredBindlessFrameResources bindless = targets.bindless;
     GpuTexture2DArray<f32x4> transparentInput = bindless.transparentHistA;
     GpuTexture2DArray<f32x4> transparentMoments = bindless.transparentMomentsA;
     GpuTexture2DArray<f32x4> opaqueInput = bindless.shadowHistA;
@@ -218,7 +218,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
     );
 }
 
-b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in b8 transparentReady){
+b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const b8 transparentReady){
     b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), GpuVariantName(ShadowResolveUpsamplePipeline, ShadowResolveUpsamplePipeline::NwbShadowResolveChannels::V1)).has_value();
     if(transparentReady){
         pipelineReady =
@@ -246,7 +246,7 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
     ))
         return false;
 
-    in DeferredBindlessFrameResources bindless = targets.bindless;
+    const DeferredBindlessFrameResources bindless = targets.bindless;
     GpuTexture2DArray<f32x4> inputColor = bindless.shadowSoftHalfB;
     if(transparentReady)
         inputColor = bindless.shadowSoftHalfA;

@@ -71,7 +71,7 @@ void VerifyUiTextWrapTabImeTests_TabStopAlignmentSpacingAndZeroGlyphQuads(mut Ui
     tabOnlyRequest.tabStopSpaces = 4u;
     const auto shapedFontLayout = self.m_text.layout(tabOnlyRequest);
     ASSERT_TRUE(shapedFontLayout.has_value());
-    in TextLayout tabLayout = shapedFontLayout.value();
+    const TextLayout tabLayout = shapedFontLayout.value();
     ASSERT_EQ(tabLayout.clusters().size(), 3u);
     EXPECT_GT(tabLayout.clusters()[1u].trailingX, tabLayout.clusters()[1u].leadingX);
 
@@ -80,7 +80,7 @@ void VerifyUiTextWrapTabImeTests_TabStopAlignmentSpacingAndZeroGlyphQuads(mut Ui
     ASSERT_TRUE(self.finishRoot());
     const DrawSnapshot snapshot = self.m_paint.freeze();
     usize glyphQuadIndices = 0u;
-    for(in DrawCommand cmd : snapshot.commands()){
+    for(const DrawCommand cmd : snapshot.commands()){
         if(cmd.material == PaintMaterial::Glyph || cmd.material == PaintMaterial::SdfGlyph)
             glyphQuadIndices += cast<usize>(cmd.indexCount);
     }
@@ -188,8 +188,8 @@ void VerifyUiTextWrapTabImeTests_TextAreaAcceptTabInsertsTabAndAllowsShiftTabOut
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
 
-    const Optional<in HitTarget> areaTarget = self.target(self.id("area", "tabPanel"));
-    const Optional<in HitTarget> btnTarget = self.target(self.id("nextBtn", "tabPanel"));
+    const Optional<const HitTarget> areaTarget = self.target(self.id("area", "tabPanel"));
+    const Optional<const HitTarget> btnTarget = self.target(self.id("nextBtn", "tabPanel"));
     ASSERT_TRUE(areaTarget.has_value());
     ASSERT_TRUE(btnTarget.has_value());
     EXPECT_TRUE(areaTarget.value().acceptTab);
@@ -268,7 +268,7 @@ void VerifyUiTextWrapTabImeTests_MultiClauseImeValidationMaskingAndPaintGeometry
 
     DisplayMetrics metrics = DisplayMetrics(400.0f, 100.0f, 1.0f, 1.0f);
     self.m_paint.begin(metrics, 1u, self.m_skinGeneration, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
-    ASSERT_TRUE(view.paint(self.m_text, self.m_paint, self.m_skin, placement.value(), style, flags, Optional<in TextLayout>()));
+    ASSERT_TRUE(view.paint(self.m_text, self.m_paint, self.m_skin, placement.value(), style, flags, Optional<const TextLayout>()));
     EXPECT_FALSE(self.m_paint.popClip());
     const DrawSnapshot snapshot = self.m_paint.freeze();
     const Color expectedHighlight(style.preeditTarget.r * 0.25f, style.preeditTarget.g * 0.25f, style.preeditTarget.b * 0.25f, 0.25f);

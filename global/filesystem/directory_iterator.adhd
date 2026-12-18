@@ -16,10 +16,10 @@ extern class RecursiveDirectoryIterator;
 
 
 [cpp_name("::DirectoryIterator<::ArenaBase>::Create")]
-extern Expected<DirectoryIterator, ErrorCode> DirectoryIteratorCreate(in Path a0);
+extern Expected<DirectoryIterator, ErrorCode> DirectoryIteratorCreate(const Path a0);
 
 [cpp_name("::RecursiveDirectoryIterator<::ArenaBase>::Create")]
-extern Expected<RecursiveDirectoryIterator, ErrorCode> RecursiveDirectoryIteratorCreate(in Path a0);
+extern Expected<RecursiveDirectoryIterator, ErrorCode> RecursiveDirectoryIteratorCreate(const Path a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

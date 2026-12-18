@@ -24,12 +24,12 @@ void MarkRayTracingOpticalSceneIncomplete(mut NwbOpticalSceneHeader inOutHeader,
 }
 
 NwbOpticalInstance BuildRayTracingOpticalInstance(
-    in EntityID entity,
-    in RendererComponent renderer,
-    in b8 transparent,
-    in VectorSingle boundsMin,
-    in VectorSingle boundsMax,
-    in b8 boundsValid,
+    const EntityID entity,
+    const RendererComponent renderer,
+    const b8 transparent,
+    const VectorSingle boundsMin,
+    const VectorSingle boundsMax,
+    const b8 boundsValid,
     mut NwbOpticalSceneHeader inOutHeader,
     mut b8 inOutHasBounds,
     mut b8 inOutBoundsCompleteExceptRuntime,
@@ -75,9 +75,9 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
 }
 
 NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(
-    in MatrixSingle objectToWorld,
-    in u32 localBoundsSlot,
-    in u32 instanceIndex
+    const MatrixSingle objectToWorld,
+    const u32 localBoundsSlot,
+    const u32 instanceIndex
 ){
     NwbOpticalRuntimeInput input;
     for(u32 row = 0u; row < 3u; ++row)
@@ -88,18 +88,18 @@ NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(
 }
 
 b8 ValidateRayTracingOpticalRuntimeBoundsBinding(
-    in b8 hasBuffer,
-    in b8 descriptorValid,
-    in u32 instanceIndex,
-    in u32 instanceCount,
-    in b8 isStorageBufferClass,
-    in b8 hasPreviousInput,
-    in u32 previousIndex,
-    in u64 bufferDeviceGeneration,
-    in u64 currentDeviceGeneration,
-    in u64 bufferByteSize,
-    in u64 minBoundsByteSize,
-    in u32 instanceFlags
+    const b8 hasBuffer,
+    const b8 descriptorValid,
+    const u32 instanceIndex,
+    const u32 instanceCount,
+    const b8 isStorageBufferClass,
+    const b8 hasPreviousInput,
+    const u32 previousIndex,
+    const u64 bufferDeviceGeneration,
+    const u64 currentDeviceGeneration,
+    const u64 bufferByteSize,
+    const u64 minBoundsByteSize,
+    const u32 instanceFlags
 ){
     if(
         !hasBuffer
@@ -117,15 +117,15 @@ b8 ValidateRayTracingOpticalRuntimeBoundsBinding(
     return true;
 }
 
-b8 OpticalUploadByteSizeFits(in usize byteSize, in u64 capacity, in usize alignment){
+b8 OpticalUploadByteSizeFits(const usize byteSize, const u64 capacity, const usize alignment){
     return byteSize != 0u && cast<u64>(byteSize) <= capacity && alignment != 0u && (byteSize % alignment) == 0u;
 }
 
-b8 OpticalRuntimeInputCountFits(in usize count, in usize inputByteSize){
+b8 OpticalRuntimeInputCountFits(const usize count, const usize inputByteSize){
     return inputByteSize != 0u && count <= cast<usize>(u32.max) / inputByteSize;
 }
 
-b8 OpticalSceneInstanceCountFits(in usize instanceCount){
+b8 OpticalSceneInstanceCountFits(const usize instanceCount){
     return instanceCount <= (cast<usize>(u32.max) - size_of<NwbOpticalSceneHeader>()) / size_of<NwbOpticalInstance>();
 }
 

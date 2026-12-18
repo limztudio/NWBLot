@@ -70,11 +70,11 @@ class UiPopupInputTests{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiTextEditOwner SelectionDeletionTestOwner(in UiSelectionDeletionTests self){
+UiTextEditOwner SelectionDeletionTestOwner(const UiSelectionDeletionTests self){
     return MakeSelectionDeletionOwner(self.m_model.instanceGeneration());
 }
 
-UiTextEditOwner SelectionEpochTestOwner(in UiSelectionEpochTests self){
+UiTextEditOwner SelectionEpochTestOwner(const UiSelectionEpochTests self){
     UiTextEditOwner owner = UiTextEditOwner();
     owner.widget.value = 271u;
     owner.declarationGeneration = 3u;
@@ -95,7 +95,7 @@ InputEvent MakeEcsUiFocusGainedEvent(){
     return event;
 }
 
-PopupToken MakeEcsUiPopupToken(in WidgetState owner, in u64 instanceGen, in u64 openGen){
+PopupToken MakeEcsUiPopupToken(const WidgetState owner, const u64 instanceGen, const u64 openGen){
     PopupToken token = PopupToken();
     token.widget = owner.id;
     token.declarationGeneration = owner.declarationGeneration;
@@ -104,7 +104,7 @@ PopupToken MakeEcsUiPopupToken(in WidgetState owner, in u64 instanceGen, in u64 
     return token;
 }
 
-b8 DeclareEcsUiPopupEdit(in StringView key, in Rect bounds, mut UiPopupInputTests self, mut EditModel model, mut WidgetState outWidget, mut EditBoxResult outResult){
+b8 DeclareEcsUiPopupEdit(const StringView key, const Rect bounds, mut UiPopupInputTests self, mut EditModel model, mut WidgetState outWidget, mut EditBoxResult outResult){
     outWidget = WidgetState();
     outResult = EditBoxResult();
     const auto declaredWidget = self.m_context.declare(key, WidgetKind::EditBox);
@@ -332,7 +332,7 @@ b8 CommitEcsUiPopupFrame(mut UiPopupInputTests self){
     return CommitEcsUiHostFrame(self.m_context, self.m_host, self.m_generation);
 }
 
-InputRoutingResult DispatchEcsUiPopupEvent(mut UiPopupInputTests self, in InputEvent event){
+InputRoutingResult DispatchEcsUiPopupEvent(mut UiPopupInputTests self, const InputEvent event){
     return DispatchEcsUiHostEvent(self.m_context, self.m_host, event, true).value_or(InputRoutingResult());
 }
 
@@ -344,7 +344,7 @@ b8 NestedFrameEcsUiPopup(mut UiPopupInputTests self){
     return PrepareEcsUiNestedPopupFrame(self) && CommitEcsUiPopupFrame(self);
 }
 
-void DispatchEcsUiPopupKey(mut UiPopupInputTests self, in Key value, in b8 control){
+void DispatchEcsUiPopupKey(mut UiPopupInputTests self, const Key value, const b8 control){
     InputEvent down = InputEvent();
     down.key = value;
     down.type = InputEventType::KeyDown;
@@ -357,7 +357,7 @@ void DispatchEcsUiPopupKey(mut UiPopupInputTests self, in Key value, in b8 contr
     EXPECT_TRUE(DispatchEcsUiPopupEvent(self, up).commandConsumed);
 }
 
-void DispatchEcsUiPopupKey(mut UiPopupInputTests self, in Key value){
+void DispatchEcsUiPopupKey(mut UiPopupInputTests self, const Key value){
     DispatchEcsUiPopupKey(self, value, false);
 }
 
@@ -380,7 +380,7 @@ void FocusEcsUiPopupEditor(mut UiPopupInputTests self){
     ASSERT_EQ(self.m_textInput.surrounding(), s_EcsUiPopupKey);
 }
 
-b8 SeedSelectionDeletion(mut UiSelectionDeletionTests self, in b8 reverse){
+b8 SeedSelectionDeletion(mut UiSelectionDeletionTests self, const b8 reverse){
     if(!self.m_model.setText("abcDEFghi")){
         return false;
     }
@@ -390,7 +390,7 @@ b8 SeedSelectionDeletion(mut UiSelectionDeletionTests self, in b8 reverse){
     return self.m_model.setSelection(3u, 6u);
 }
 
-b8 MutateSelectionDeletion(mut UiSelectionDeletionTests self, in DeletionMutation mutation){
+b8 MutateSelectionDeletion(mut UiSelectionDeletionTests self, const DeletionMutation mutation){
     const usize anchor = self.m_model.anchor();
     const usize caret = self.m_model.caret();
     if(mutation == DeletionMutation::SelectionRoundTrip){
@@ -405,7 +405,7 @@ b8 MutateSelectionDeletion(mut UiSelectionDeletionTests self, in DeletionMutatio
     return false;
 }
 
-void ExpectSelectionDeletionBaseline(in UiSelectionDeletionTests self, in u64 revision, in u64 externalRevision, in u64 selectionGeneration){
+void ExpectSelectionDeletionBaseline(const UiSelectionDeletionTests self, const u64 revision, const u64 externalRevision, const u64 selectionGeneration){
     EXPECT_EQ(self.m_model.text(), "abcDEFghi");
     EXPECT_EQ(self.m_model.anchor(), 3u);
     EXPECT_EQ(self.m_model.caret(), 6u);
@@ -415,7 +415,7 @@ void ExpectSelectionDeletionBaseline(in UiSelectionDeletionTests self, in u64 re
     EXPECT_FALSE(self.m_model.composition().active);
 }
 
-void ExpectSelectionDeletionUndoHistory(mut EditModel model, in b8 reverse){
+void ExpectSelectionDeletionUndoHistory(mut EditModel model, const b8 reverse){
     ASSERT_TRUE(model.undo());
     EXPECT_EQ(model.text(), "abDEFhi");
     usize expectedMidAnchor = 2u;
@@ -437,7 +437,7 @@ void ExpectSelectionDeletionUndoHistory(mut EditModel model, in b8 reverse){
     EXPECT_FALSE(model.canUndo());
 }
 
-void VerifySelectionDeletionSessionOrder(mut UiSelectionDeletionTests self, in b8 reverse){
+void VerifySelectionDeletionSessionOrder(mut UiSelectionDeletionTests self, const b8 reverse){
     ASSERT_TRUE(SeedSelectionDeletion(self, reverse));
     UiTextEditSession session = UiTextEditSession(self.m_textInput);
     ASSERT_EQ(session.begin(SelectionDeletionTestOwner(self), s_SelectionDeletionCaret, self.m_model), TextInputAdmission::Accepted);
@@ -460,7 +460,7 @@ void VerifySelectionDeletionSessionOrder(mut UiSelectionDeletionTests self, in b
     ExpectSelectionDeletionUndoHistory(self.m_model, reverse);
 }
 
-void VerifySelectionDeletionSessionRejected(mut UiSelectionDeletionTests self, in DeletionMutation mutation){
+void VerifySelectionDeletionSessionRejected(mut UiSelectionDeletionTests self, const DeletionMutation mutation){
     ASSERT_TRUE(SeedSelectionDeletion(self, false));
     UiTextEditSession session = UiTextEditSession(self.m_textInput);
     ASSERT_EQ(session.begin(SelectionDeletionTestOwner(self), s_SelectionDeletionCaret, self.m_model), TextInputAdmission::Accepted);
@@ -488,7 +488,7 @@ void VerifySelectionDeletionSessionRejected(mut UiSelectionDeletionTests self, i
     EXPECT_EQ(self.m_textInput.sendCommit(token, "later"), TextInputAdmission::InvalidSession);
 }
 
-void VerifySelectionDeletionHostRejected(mut UiSelectionDeletionTests self, in DeletionMutation mutation){
+void VerifySelectionDeletionHostRejected(mut UiSelectionDeletionTests self, const DeletionMutation mutation){
     ASSERT_TRUE(SeedSelectionDeletion(self, false));
     ASSERT_TRUE(self.activate());
     const TextInputSessionToken token = self.m_textInput.activeSession();
@@ -515,7 +515,7 @@ b8 SeedSelectionEpoch(mut UiSelectionEpochTests self){
     return self.m_model.setText("abcd") && self.m_model.setSelection(1u, 3u);
 }
 
-b8 MutateSelectionEpoch(mut UiSelectionEpochTests self, in EpochMutation mutation){
+b8 MutateSelectionEpoch(mut UiSelectionEpochTests self, const EpochMutation mutation){
     const usize anchor = self.m_model.anchor();
     const usize caret = self.m_model.caret();
     if(mutation == EpochMutation::SelectionRoundTrip){
@@ -531,7 +531,7 @@ b8 MutateSelectionEpoch(mut UiSelectionEpochTests self, in EpochMutation mutatio
     return true;
 }
 
-void ExpectSelectionEpochPreserved(in UiSelectionEpochTests self, in u64 revision, in u64 externalRevision){
+void ExpectSelectionEpochPreserved(const UiSelectionEpochTests self, const u64 revision, const u64 externalRevision){
     EXPECT_EQ(self.m_model.text(), "abcd");
     EXPECT_EQ(self.m_model.revision(), revision);
     EXPECT_EQ(self.m_model.externalRevision(), externalRevision);
@@ -541,7 +541,7 @@ void ExpectSelectionEpochPreserved(in UiSelectionEpochTests self, in u64 revisio
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
-void VerifySelectionEpochClipboardActionRejected(mut UiSelectionEpochTests self, in EpochMutation mutation, in EditClipboardAction action){
+void VerifySelectionEpochClipboardActionRejected(mut UiSelectionEpochTests self, const EpochMutation mutation, const EditClipboardAction action){
     const ScopedTestTrace trace = ScopedTestTrace(action);
     ASSERT_TRUE(SeedSelectionEpoch(self));
     UiEditClipboardController controller = UiEditClipboardController(self.m_clipboard);
@@ -562,13 +562,13 @@ void VerifySelectionEpochClipboardActionRejected(mut UiSelectionEpochTests self,
     EXPECT_FALSE(self.m_clipboard.deliver(token, ClipboardStatus::Success, "later"));
 }
 
-void VerifySelectionEpochClipboardRejected(mut UiSelectionEpochTests self, in EpochMutation mutation){
+void VerifySelectionEpochClipboardRejected(mut UiSelectionEpochTests self, const EpochMutation mutation){
     self.m_clipboard.delayed = true;
     VerifySelectionEpochClipboardActionRejected(self, mutation, EditClipboardAction::Cut);
     VerifySelectionEpochClipboardActionRejected(self, mutation, EditClipboardAction::Paste);
 }
 
-void VerifySelectionEpochSessionRejected(mut UiSelectionEpochTests self, in EpochMutation mutation, in b8 refresh){
+void VerifySelectionEpochSessionRejected(mut UiSelectionEpochTests self, const EpochMutation mutation, const b8 refresh){
     ASSERT_TRUE(SeedSelectionEpoch(self));
     UiTextEditSession session = UiTextEditSession(self.m_textInput);
     ASSERT_EQ(session.begin(SelectionEpochTestOwner(self), s_SessionTestCaret, self.m_model), TextInputAdmission::Accepted);
@@ -602,7 +602,7 @@ void VerifySelectionEpochSessionRejected(mut UiSelectionEpochTests self, in Epoc
     ExpectSelectionEpochPreserved(self, revision, externalRevision);
 }
 
-void VerifySelectionEpochHostRejected(mut UiSelectionEpochTests self, in EpochMutation mutation){
+void VerifySelectionEpochHostRejected(mut UiSelectionEpochTests self, const EpochMutation mutation){
     ASSERT_TRUE(SeedSelectionEpoch(self));
     ASSERT_TRUE(self.activate());
     const TextInputSessionToken token = self.m_textInput.activeSession();

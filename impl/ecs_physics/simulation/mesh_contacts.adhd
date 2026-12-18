@@ -9,29 +9,29 @@
 
 
 b8 SmoothMeshContactNormal(
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in VectorSingle triN,
-    in u8 edgeFlags,
-    in VectorSingle closestPt,
-    in VectorSingle rawNormalMeshToOtherLocal,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2,
+    const VectorSingle triN,
+    const u8 edgeFlags,
+    const VectorSingle closestPt,
+    const VectorSingle rawNormalMeshToOtherLocal,
     mut VectorSingle outNormalLocal
 ){
     return NwbPhysicsSmoothMeshNormal(triN, cast<u32>(edgeFlags), closestPt, v0, v1, v2, rawNormalMeshToOtherLocal, outNormalLocal);
 }
 
 void CollideSphereAndMeshCore(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
-    in b8 collectMulti,
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
+    const b8 collectMulti,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -70,7 +70,7 @@ void CollideSphereAndMeshCore(
         stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
 
@@ -80,7 +80,7 @@ void CollideSphereAndMeshCore(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0, 0.0f);
                 const VectorSingle tv1(tri.v1, 0.0f);
                 const VectorSingle tv2(tri.v2, 0.0f);
@@ -238,15 +238,15 @@ void CollideSphereAndMeshCore(
 }
 
 Manifold CollideSphereAndMeshFiltered(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     Manifold m;
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtra;
@@ -255,9 +255,9 @@ Manifold CollideSphereAndMeshFiltered(
 }
 
 b8 ClipSegmentAgainstTriangleEdgePlane(
-    in VectorSingle ev0,
-    in VectorSingle ev1,
-    in VectorSingle triNormal,
+    const VectorSingle ev0,
+    const VectorSingle ev1,
+    const VectorSingle triNormal,
     mut VectorSingle ioClip0,
     mut VectorSingle ioClip1
 ){
@@ -277,18 +277,18 @@ b8 ClipSegmentAgainstTriangleEdgePlane(
 }
 
 void TryAppendCapsuleTriangleClipPoint(
-    in VectorSingle clipPt,
-    in VectorSingle triVertex,
-    in VectorSingle triNormal,
-    in b8 flippedSide,
-    in f32 totalR,
-    in f32 capR,
-    in f32 maxDistance,
-    in VectorSingle posA,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in VectorSingle bestNormal,
-    in u32 bestTriIdx,
+    const VectorSingle clipPt,
+    const VectorSingle triVertex,
+    const VectorSingle triNormal,
+    const b8 flippedSide,
+    const f32 totalR,
+    const f32 capR,
+    const f32 maxDistance,
+    const VectorSingle posA,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const VectorSingle bestNormal,
+    const u32 bestTriIdx,
     mut u32 ioEmitted,
     mut Manifold ioManifold
 ){
@@ -306,16 +306,16 @@ void TryAppendCapsuleTriangleClipPoint(
 }
 
 void CollideCapsuleAndMeshCore(
-    in CapsuleShape capA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
-    in b8 collectMulti,
+    const CapsuleShape capA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
+    const b8 collectMulti,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -370,7 +370,7 @@ void CollideCapsuleAndMeshCore(
         stack.push(0u);
     u32 nodeIdx = 0u;
     while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        const MeshBvhNode node = meshB.nodes[nodeIdx];
         if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
             continue;
 
@@ -380,7 +380,7 @@ void CollideCapsuleAndMeshCore(
             for(u32 ti = firstTri; ti < endTri; ++ti){
                 if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
                     continue;
-                in MeshTriangle tri = meshB.triangles[ti];
+                const MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0, 0.0f);
                 const VectorSingle tv1(tri.v1, 0.0f);
                 const VectorSingle tv2(tri.v2, 0.0f);
@@ -625,7 +625,7 @@ void CollideCapsuleAndMeshCore(
         outManifold.normalTwist = f32x4(chosenNormal, 0.0f);
         outManifold.materialTriangleB = bestTriIdx;
         u32 emitted = 0u;
-        in MeshTriangle bTri = meshB.triangles[bestTriIdx];
+        const MeshTriangle bTri = meshB.triangles[bestTriIdx];
         const VectorSingle bt0(bTri.v0, 0.0f);
         const VectorSingle bt1(bTri.v1, 0.0f);
         const VectorSingle bt2(bTri.v2, 0.0f);
@@ -656,15 +656,15 @@ void CollideCapsuleAndMeshCore(
 }
 
 Manifold CollideCapsuleAndMeshFiltered(
-    in CapsuleShape capA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter
+    const CapsuleShape capA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter
 ){
     Manifold m;
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtra;
@@ -673,15 +673,15 @@ Manifold CollideCapsuleAndMeshFiltered(
 }
 
 void CollideSphereAndMeshMulti(
-    in SphereShape sphereA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const SphereShape sphereA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -689,15 +689,15 @@ void CollideSphereAndMeshMulti(
 }
 
 void CollideCapsuleAndMeshMulti(
-    in CapsuleShape capA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in MeshShape meshB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId meshShapeId,
-    in Optional<TriangleFilterCallback> triFilter,
+    const CapsuleShape capA,
+    const VectorSingle posA,
+    const VectorSingle rotA,
+    const MeshShape meshB,
+    const VectorSingle posB,
+    const VectorSingle rotB,
+    const f32 maxDistance,
+    const ShapeId meshShapeId,
+    const Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){

@@ -50,21 +50,21 @@ class CsgShadowSnapshot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize AccumulateShadowCutterCapacity(in usize currentCapacity, in u32 drawStateCutterCount){
+usize AccumulateShadowCutterCapacity(const usize currentCapacity, const u32 drawStateCutterCount){
     const usize clampedCount = Min(cast<usize>(drawStateCutterCount), cast<usize>(s_ShaderCsgRayMaxCutters));
     if(currentCapacity > usize.max - clampedCount)
         return usize.max;
     return currentCapacity + clampedCount;
 }
 
-b8 HasActiveShadowCsgRange(in CsgShadowReceiverRangeGpu range){
+b8 HasActiveShadowCsgRange(const CsgShadowReceiverRangeGpu range){
     return (range.flags & s_ShaderCsgRayReceiverActive) != 0u;
 }
 
 void AppendReceiverCutters(
-    in CsgShadowReceiverInput receiver,
-    in CsgReceiverDrawState drawState,
-    in CsgFrameReceiverLookup receiverLookup,
+    const CsgShadowReceiverInput receiver,
+    const CsgReceiverDrawState drawState,
+    const CsgFrameReceiverLookup receiverLookup,
     mut CsgShadowSnapshot snapshot,
     mut CsgShadowReceiverRangeGpu range,
     mut b8 anyCutterSyncFromTransform,
@@ -79,7 +79,7 @@ void AppendReceiverCutters(
     const b8 boundsCanCull = receiver.boundsValid && AabbValid(receiverMin, receiverMax);
     range.firstCutter = cast<u32>(snapshot.cutters.size());
     assert(receiverLookup.hasPrecomputedCutters());
-    for(in CsgPrecomputedCutter cutter : receiverLookup.precomputedReceiverCutters(drawState)){
+    for(const CsgPrecomputedCutter cutter : receiverLookup.precomputedReceiverCutters(drawState)){
         if(!cutter.valid || !cutter.boundsResolved)
             continue;
         if(boundsCanCull && cutter.finiteBounds && !AabbIntersects(receiverMin, receiverMax, VectorSingle(cutter.boundsMin), VectorSingle(cutter.boundsMax)))
@@ -135,17 +135,17 @@ void AppendReceiverCutters(
     snapshot.cutterEntityIds.resize(snapshot.cutters.size());
 }
 
-f32x4 PadCsgBoundsMin(in VectorSingle minBounds, in VectorSingle maxAbs){
+f32x4 PadCsgBoundsMin(const VectorSingle minBounds, const VectorSingle maxAbs){
     const VectorSingle pad = Max(VectorSingle(s_ShaderCsgBoundsEpsilon), maxAbs * 1.0e-4f);
     return f32x4((minBounds - pad).xyz, 0.0f);
 }
 
-f32x4 PadCsgBoundsMax(in VectorSingle maxBounds, in VectorSingle maxAbs){
+f32x4 PadCsgBoundsMax(const VectorSingle maxBounds, const VectorSingle maxAbs){
     const VectorSingle pad = Max(VectorSingle(s_ShaderCsgBoundsEpsilon), maxAbs * 1.0e-4f);
     return f32x4((maxBounds + pad).xyz, 0.0f);
 }
 
-b8 BuildCsgShadowSnapshot(in CsgShapeRegistry shapeRegistry, in Span<CsgShadowReceiverInput> receivers, mut World world, mut CsgShadowSnapshot outSnapshot){
+b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgShadowReceiverInput> receivers, mut World world, mut CsgShadowSnapshot outSnapshot){
     outSnapshot.receiverRanges.clear();
     outSnapshot.cutters.clear();
     outSnapshot.cutterEntityIds.clear();
@@ -217,7 +217,7 @@ b8 BuildCsgShadowSnapshot(in CsgShapeRegistry shapeRegistry, in Span<CsgShadowRe
     VectorSingle transReceiverMax(-f32.max, -f32.max, -f32.max, 0.0f);
     b8 noOrdinaryTransparent = true;
     for(usize index = 0u; index < receiverCount; ++index){
-        in CsgShadowReceiverInput receiver = receivers[index];
+        const CsgShadowReceiverInput receiver = receivers[index];
         const b8 isTransparent = receiver.receiverPass == CsgReceiverPass::Transparent;
         CsgSnapshotIdentityBuilder().updateShadowReceiverSnapshotHeaderHashes(receiver, drawStates[index].active, outSnapshot.contentIdentity, outSnapshot.identity);
         mut CsgShadowReceiverRangeGpu range = outSnapshot.receiverRanges[index];
@@ -266,7 +266,7 @@ b8 BuildCsgShadowSnapshot(in CsgShapeRegistry shapeRegistry, in Span<CsgShadowRe
     }
     else{
         b8 allSupported = true;
-        for(in CsgShadowReceiverRangeGpu range : outSnapshot.receiverRanges){
+        for(const CsgShadowReceiverRangeGpu range : outSnapshot.receiverRanges){
             if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u){
                 allSupported = false;
                 break;

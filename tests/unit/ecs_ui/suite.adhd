@@ -34,7 +34,7 @@ class RecordingNavigationResolver : IEditNavigationResolver{
 
     public RecordingNavigationResolver(mut TextLayoutBuilder builder){ this.m_layoutBuilder = builder; }
     public mut TextLayoutBuilder layoutBuilder(){ return this.m_layoutBuilder; }
-    public Expected<EditNavigationResult> resolve(in EditModel model, in EditNavigationDirection direction, in EditNavigationSnapshot navigation, in f32 viewportHeight)override{
+    public Expected<EditNavigationResult> resolve(const EditModel model, const EditNavigationDirection direction, const EditNavigationSnapshot navigation, const f32 viewportHeight)override{
         return ResolveEcsUiEditViewNavigation(this, model, direction, navigation, viewportHeight);
     }
     public void invokeHookIfPresent(){
@@ -53,8 +53,8 @@ class NavigationAction{
 
 class AcceptingNavigationActions : IEditActionSink{
     public Vector<NavigationAction> records;
-    public b8 apply(mut EditModel model, in EditAction action, in b8 readOnly)override{ return ApplyEcsUiAcceptingNavigationAction(this, model, action); }
-    public usize count(in EditAction action)const{ return CountEcsUiNavigationActions(this, action); }
+    public b8 apply(mut EditModel model, const EditAction action, const b8 readOnly)override{ return ApplyEcsUiAcceptingNavigationAction(this, model, action); }
+    public usize count(const EditAction action)const{ return CountEcsUiNavigationActions(this, action); }
 }
 
 class UiEditNavigationHostTests{
@@ -66,32 +66,32 @@ class UiEditNavigationHostTests{
 
     public UiEditNavigationHostTests(){ this.m_resolver = RecordingNavigationResolver(this.core.m_layoutBuilder); }
     public void setup(){ this.core.setup(); this.core.m_includeButton = true; }
-    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, in EditBoxOptions options, in Rect bounds, in Point scroll){
+    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, const EditBoxOptions options, const Rect bounds, const Point scroll){
         return PrepareEcsUiNavigationModel(this, model, nav, options, bounds, scroll);
     }
-    public b8 prepareNavigation(in EditBoxOptions options, in Rect bounds, in Point scroll){ return this.prepareNavigationModel(this.m_navigationModel, this.m_navigation, options, bounds, scroll); }
-    public b8 navigationFrame(in EditBoxOptions options, in Rect bounds, in Point scroll){ return this.prepareNavigation(options, bounds, scroll) && this.core.commit(); }
-    public b8 activateNavigation(in EditBoxOptions options, in Rect bounds){
+    public b8 prepareNavigation(const EditBoxOptions options, const Rect bounds, const Point scroll){ return this.prepareNavigationModel(this.m_navigationModel, this.m_navigation, options, bounds, scroll); }
+    public b8 navigationFrame(const EditBoxOptions options, const Rect bounds, const Point scroll){ return this.prepareNavigation(options, bounds, scroll) && this.core.commit(); }
+    public b8 activateNavigation(const EditBoxOptions options, const Rect bounds){
         return this.navigationFrame(options, bounds) && this.core.key(Key::Tab) && this.navigationFrame(options, bounds) && this.core.m_context.input().focus() == this.core.m_widget.id;
     }
-    public b8 commitNative(in StringView text){ return CommitEcsUiNavigationText(this, text); }
-    public b8 click(in Point position){ return this.click(position, false); }
-    public b8 click(in Point position, in b8 shift){
+    public b8 commitNative(const StringView text){ return CommitEcsUiNavigationText(this, text); }
+    public b8 click(const Point position){ return this.click(position, false); }
+    public b8 click(const Point position, const b8 shift){
         return this.core.dispatchPoint(position, InputEventType::PrimaryDown, shift) && this.core.dispatchPoint(position, InputEventType::PrimaryUp, shift);
     }
     public b8 focusOther(){ return this.core.key(Key::Tab) && this.core.m_context.input().focus() == this.core.m_otherWidget.id; }
     public b8 focusNavigation(){ return this.core.key(Key::Tab) && this.core.m_context.input().focus() == this.core.m_widget.id; }
     public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav){ return this.prepareNavigationModel(model, nav, EditBoxOptions()); }
-    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, in EditBoxOptions options){ return this.prepareNavigationModel(model, nav, options, DefaultNavigationBounds()); }
-    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, in EditBoxOptions options, in Rect bounds){ return this.prepareNavigationModel(model, nav, options, bounds, Point()); }
+    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, const EditBoxOptions options){ return this.prepareNavigationModel(model, nav, options, DefaultNavigationBounds()); }
+    public b8 prepareNavigationModel(mut EditModel model, mut EditNavigationState nav, const EditBoxOptions options, const Rect bounds){ return this.prepareNavigationModel(model, nav, options, bounds, Point()); }
     public b8 prepareNavigation(){ return this.prepareNavigation(EditBoxOptions()); }
-    public b8 prepareNavigation(in EditBoxOptions options){ return this.prepareNavigation(options, DefaultNavigationBounds()); }
-    public b8 prepareNavigation(in EditBoxOptions options, in Rect bounds){ return this.prepareNavigation(options, bounds, Point()); }
+    public b8 prepareNavigation(const EditBoxOptions options){ return this.prepareNavigation(options, DefaultNavigationBounds()); }
+    public b8 prepareNavigation(const EditBoxOptions options, const Rect bounds){ return this.prepareNavigation(options, bounds, Point()); }
     public b8 navigationFrame(){ return this.navigationFrame(EditBoxOptions()); }
-    public b8 navigationFrame(in EditBoxOptions options){ return this.navigationFrame(options, DefaultNavigationBounds()); }
-    public b8 navigationFrame(in EditBoxOptions options, in Rect bounds){ return this.navigationFrame(options, bounds, Point()); }
+    public b8 navigationFrame(const EditBoxOptions options){ return this.navigationFrame(options, DefaultNavigationBounds()); }
+    public b8 navigationFrame(const EditBoxOptions options, const Rect bounds){ return this.navigationFrame(options, bounds, Point()); }
     public b8 activateNavigation(){ return this.activateNavigation(EditBoxOptions()); }
-    public b8 activateNavigation(in EditBoxOptions options){ return this.activateNavigation(options, DefaultNavigationBounds()); }
+    public b8 activateNavigation(const EditBoxOptions options){ return this.activateNavigation(options, DefaultNavigationBounds()); }
 }
 
 
@@ -100,7 +100,7 @@ class UiEditNavigationHostTests{
 
 Rect DefaultNavigationBounds(){ return Rect(10.0f, 20.0f, 180.0f, 48.0f); }
 
-Expected<EditNavigationResult> ResolveEcsUiEditViewNavigation(mut RecordingNavigationResolver self, in EditModel model, in EditNavigationDirection direction, in EditNavigationSnapshot navigation, in f32 viewportHeight){
+Expected<EditNavigationResult> ResolveEcsUiEditViewNavigation(mut RecordingNavigationResolver self, const EditModel model, const EditNavigationDirection direction, const EditNavigationSnapshot navigation, const f32 viewportHeight){
     NavigationCall record = NavigationCall();
     record.text.assign(model.text().data(), model.text().size());
     record.navigation = navigation;
@@ -145,7 +145,7 @@ Expected<EditNavigationResult> ResolveEcsUiEditViewNavigation(mut RecordingNavig
     return result;
 }
 
-b8 ApplyEcsUiAcceptingNavigationAction(mut AcceptingNavigationActions self, mut EditModel model, in EditAction action){
+b8 ApplyEcsUiAcceptingNavigationAction(mut AcceptingNavigationActions self, mut EditModel model, const EditAction action){
     NavigationAction record = NavigationAction();
     record.text.assign(model.text().data(), model.text().size());
     record.action = action;
@@ -153,7 +153,7 @@ b8 ApplyEcsUiAcceptingNavigationAction(mut AcceptingNavigationActions self, mut 
     return true;
 }
 
-usize CountEcsUiNavigationActions(in AcceptingNavigationActions self, in EditAction action){
+usize CountEcsUiNavigationActions(const AcceptingNavigationActions self, const EditAction action){
     usize result = 0u;
     for(usize i = 0u; i < self.records.size(); ++i){
         if(self.records[i].action == action){
@@ -163,7 +163,7 @@ usize CountEcsUiNavigationActions(in AcceptingNavigationActions self, in EditAct
     return result;
 }
 
-b8 PrepareEcsUiNavigationModel(mut UiEditNavigationHostTests self, mut EditModel model, mut EditNavigationState navigation, in EditBoxOptions options, in Rect bounds, in Point previousScroll){
+b8 PrepareEcsUiNavigationModel(mut UiEditNavigationHostTests self, mut EditModel model, mut EditNavigationState navigation, const EditBoxOptions options, const Rect bounds, const Point previousScroll){
     if(!BeginEcsUiEditFrame(self.core)){
         return false;
     }
@@ -188,7 +188,7 @@ b8 PrepareEcsUiNavigationModel(mut UiEditNavigationHostTests self, mut EditModel
     return true;
 }
 
-b8 CommitEcsUiNavigationText(mut UiEditNavigationHostTests self, in StringView text){
+b8 CommitEcsUiNavigationText(mut UiEditNavigationHostTests self, const StringView text){
     if(self.core.m_textInput.commit(text) != TextInputAdmission::Accepted){
         return false;
     }

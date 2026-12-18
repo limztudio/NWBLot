@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 AllValidAndDistinct(in auto a0, in auto a1, in auto a2);
+extern b8 AllValidAndDistinct(const auto a0, const auto a1, const auto a2);
 
-extern usize CountMissingCacheEntries(in auto cache, in auto requested, in auto sameKey);
+extern usize CountMissingCacheEntries(const auto cache, const auto requested, const auto sameKey);
 
-extern Expected<u64> FindDirectionalIndex(in isize a0, in b8 a1, in auto a2, in auto a3);
+extern Expected<u64> FindDirectionalIndex(const isize a0, const b8 a1, const auto a2, const auto a3);
 
-extern void RetainReferencedCacheEntries(in auto requested, in auto sameKey, mut auto cache);
+extern void RetainReferencedCacheEntries(const auto requested, const auto sameKey, mut auto cache);
 
-extern void StableDeduplicate(mut auto a0, in auto a1);
+extern void StableDeduplicate(mut auto a0, const auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -12,8 +12,8 @@
 class SwShadowTransparentBuildArgsPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        in u32 traceGroupSize,
-        in u32 edgeCapacity,
+        const u32 traceGroupSize,
+        const u32 edgeCapacity,
         mut GpuBuffer<u32> edgeCounter,
         mut GpuBuffer<u32> indirectArgs
     ){

@@ -33,7 +33,7 @@ class ProbeBufferImport{
     public ResourceStates state;
     public GpuTaskResourceAccess access;
 
-    public ProbeBufferImport(in BufferHandle buffer, in StringView label, in ResourceStates state, in GpuTaskResourceAccess access){
+    public ProbeBufferImport(const BufferHandle buffer, const StringView label, const ResourceStates state, const GpuTaskResourceAccess access){
         this.buffer = buffer;
         this.label = label;
         this.state = state;
@@ -55,7 +55,7 @@ class ProbeBufferImport{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskResourceUse ProbeResourceUse(in GpuGraphResourceId resource, in ResourceStates state, in GpuTaskResourceAccess access){
+GpuTaskResourceUse ProbeResourceUse(const GpuGraphResourceId resource, const ResourceStates state, const GpuTaskResourceAccess access){
     GpuTaskResourceUse use;
     use.resource = resource;
     use.requiredState = state;
@@ -63,19 +63,19 @@ GpuTaskResourceUse ProbeResourceUse(in GpuGraphResourceId resource, in ResourceS
     return use;
 }
 
-GpuTaskResourceUse ProbeReadUse(in GpuGraphResourceId resource, in ResourceStates state){
+GpuTaskResourceUse ProbeReadUse(const GpuGraphResourceId resource, const ResourceStates state){
     return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Read);
 }
 
-GpuTaskResourceUse ProbeWriteUse(in GpuGraphResourceId resource, in ResourceStates state){
+GpuTaskResourceUse ProbeWriteUse(const GpuGraphResourceId resource, const ResourceStates state){
     return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Write);
 }
 
-GpuTaskResourceUse ProbeReadWriteUse(in GpuGraphResourceId resource, in ResourceStates state){
+GpuTaskResourceUse ProbeReadWriteUse(const GpuGraphResourceId resource, const ResourceStates state){
     return ProbeResourceUse(resource, state, GpuTaskResourceAccess::ReadWrite);
 }
 
-b8 ImportProbeBufferUses(in Span<ProbeBufferImport> buffers, mut GpuTaskGraph graph, mut Span<GpuTaskResourceUse> uses){
+b8 ImportProbeBufferUses(const Span<ProbeBufferImport> buffers, mut GpuTaskGraph graph, mut Span<GpuTaskResourceUse> uses){
     if(uses.size() < buffers.size())
         return false;
     for(usize i = 0u; i < buffers.size(); ++i){
@@ -87,7 +87,7 @@ b8 ImportProbeBufferUses(in Span<ProbeBufferImport> buffers, mut GpuTaskGraph gr
     return true;
 }
 
-Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, in Name name, in u64 wordCount, in b8 indirect){
+Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, const Name name, const u64 wordCount, const b8 indirect){
     BufferDesc desc;
     desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
         .setIsDrawIndirectArgs(indirect).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)

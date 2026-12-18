@@ -10,7 +10,7 @@
 
 
 class FontAtlasTableValidator{
-    public FontAtlasTableValidator(in Span<u8> bytes, in u32 glyphCount){
+    public FontAtlasTableValidator(const Span<u8> bytes, const u32 glyphCount){
         this.m_reader = FontAtlasOtTableReader(bytes, glyphCount);
     }
 
@@ -46,7 +46,7 @@ class FontAtlasTableValidator{
 
     private FontAtlasOtTableReader m_reader;
 
-    private b8 pairPos(in u64 offset){
+    private b8 pairPos(const u64 offset){
         if(!this.m_reader.range(offset, s_FontAtlasPairPosSetHeaderBytes))
             return false;
         const u16 format = this.m_reader.u16At(offset);
@@ -106,7 +106,7 @@ class FontAtlasTableValidator{
         return true;
     }
 
-    private b8 subtable(in u64 offset, in u32 type){
+    private b8 subtable(const u64 offset, const u32 type){
         if(!this.m_reader.range(offset, s_FontAtlasPosSubtableHeaderBytes))
             return false;
         if(type == s_FontAtlasGposExtensionLookupType){
@@ -142,7 +142,7 @@ class FontAtlasTableValidator{
         return (type == s_FontAtlasGposContextLookupType || type == s_FontAtlasGposChainedContextLookupType) && format >= 1u && format <= s_FontAtlasContextMaxFormat;
     }
 
-    private b8 lookupList(in u64 offset){
+    private b8 lookupList(const u64 offset){
         if(!this.m_reader.range(offset, s_FontAtlasOtU16Bytes))
             return false;
         const u32 count = cast<u32>(this.m_reader.u16At(offset));
@@ -171,7 +171,7 @@ class FontAtlasTableValidator{
     }
 }
 
-b8 ValidateFontAtlasPositioningTableBytes(in u32 tag, in Span<u8> bytes, in u32 glyphCount){
+b8 ValidateFontAtlasPositioningTableBytes(const u32 tag, const Span<u8> bytes, const u32 glyphCount){
     if(bytes.empty() || bytes.size() > s_FontAtlasMaxPositioningBytes || glyphCount == 0u || glyphCount > s_FontAtlasMaxGlyphCount)
         return false;
     FontAtlasTableValidator validator(bytes, glyphCount);
@@ -189,10 +189,10 @@ b8 ValidateFontAtlasPositioningTableBytes(in u32 tag, in Span<u8> bytes, in u32 
 }
 
 b8 ValidateFontAtlasPositioningTableEntry(
-    in u32 tag,
-    in Span<u8> tableBytes,
-    in Span<u8> expectedSha256Bytes,
-    in u32 sourceGlyphCount,
+    const u32 tag,
+    const Span<u8> tableBytes,
+    const Span<u8> expectedSha256Bytes,
+    const u32 sourceGlyphCount,
     mut u32 inOutPreviousTag,
     mut u64 inOutPositioningBytes
 ){
@@ -211,9 +211,9 @@ b8 ValidateFontAtlasPositioningTableEntry(
 }
 
 Expected<Span<u8>> FindFontAtlasSourcePositioningTableBytes(
-    in FontSfntDirectory directory,
-    in u32 tag,
-    in u32 sourceGlyphCount,
+    const FontSfntDirectory directory,
+    const u32 tag,
+    const u32 sourceGlyphCount,
     mut u64 inOutTotalBytes
 ){
     for(u16 index = 0u; index < directory.tableCount(); ++index){
@@ -242,14 +242,14 @@ Expected<Span<u8>> FindFontAtlasSourcePositioningTableBytes(
 }
 
 Expected<FontSfntDirectory> ValidateFontAtlasSourceHeaderAndMetrics(
-    in Name payloadFontName,
-    in Name fontVirtualPath,
-    in u32 payloadFaceIndex,
-    in u32 fontFaceIndex,
-    in Span<u8> sourceBytes,
-    in Span<u8> payloadFontSha256Bytes,
-    in u32 payloadUnitsPerEm,
-    in u32 payloadSourceGlyphCount
+    const Name payloadFontName,
+    const Name fontVirtualPath,
+    const u32 payloadFaceIndex,
+    const u32 fontFaceIndex,
+    const Span<u8> sourceBytes,
+    const Span<u8> payloadFontSha256Bytes,
+    const u32 payloadUnitsPerEm,
+    const u32 payloadSourceGlyphCount
 ){
     if(
         payloadFontName != fontVirtualPath

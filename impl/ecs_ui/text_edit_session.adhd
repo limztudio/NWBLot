@@ -27,7 +27,7 @@ class UiTextEditSession : NoCopy{
             TerminateInvariant();
     }
 
-    public TextInputAdmission begin(in UiTextEditOwner owner, in TextInputRect caret, mut EditModel model){
+    public TextInputAdmission begin(const UiTextEditOwner owner, const TextInputRect caret, mut EditModel model){
         if(!this.m_service.isOwnerThread())
             return TextInputAdmission::WrongThread;
         if(!owner.valid() || model.composition().active)
@@ -54,11 +54,11 @@ class UiTextEditSession : NoCopy{
         return TextInputAdmission::Accepted;
     }
 
-    public TextInputAdmission refresh(in UiTextEditOwner owner, in EditModel model, in TextInputRect caret){
+    public TextInputAdmission refresh(const UiTextEditOwner owner, const EditModel model, const TextInputRect caret){
         return this.syncSession(owner, model, caret, TextInputChangeCause::InputMethod, false);
     }
 
-    public UiTextEditResult drain(in UiTextEditOwner owner, mut EditModel model){
+    public UiTextEditResult drain(const UiTextEditOwner owner, mut EditModel model){
         UiTextEditResult result;
         if(!this.m_service.isOwnerThread()){
             result.status = UiTextEditStatus::WrongThread;
@@ -122,11 +122,11 @@ class UiTextEditSession : NoCopy{
         return this.m_service.poll(this.m_token, event);
     }
 
-    public TextInputAdmission adoptLocal(in UiTextEditOwner owner, in EditModel model, in TextInputRect caret, in TextInputChangeCause cause){
+    public TextInputAdmission adoptLocal(const UiTextEditOwner owner, const EditModel model, const TextInputRect caret, const TextInputChangeCause cause){
         return this.syncSession(owner, model, caret, cause, true);
     }
 
-    public b8 end(in UiTextEditOwner owner, mut EditModel model){
+    public b8 end(const UiTextEditOwner owner, mut EditModel model){
         if(!this.m_service.isOwnerThread() || !this.m_token.valid() || this.m_owner != owner)
             return false;
         if(this.m_expectedModel.matches(model))
@@ -152,7 +152,7 @@ class UiTextEditSession : NoCopy{
         return this.m_token;
     }
 
-    public in UiTextEditOwner owner()const{
+    public const UiTextEditOwner owner()const{
         return this.m_owner;
     }
 
@@ -162,11 +162,11 @@ class UiTextEditSession : NoCopy{
         return 0u;
     }
 
-    public b8 matchesPublished(in UiTextEditOwner owner, in EditModel model)const{
+    public b8 matchesPublished(const UiTextEditOwner owner, const EditModel model)const{
         return this.m_token.valid() && this.m_owner == owner && this.m_expectedModel.matches(model) && this.m_publishedModel.matchesSurrounding(model);
     }
 
-    private TextInputAdmission syncSession(in UiTextEditOwner owner, in EditModel model, in TextInputRect caret, in TextInputChangeCause cause, in b8 adoptExpected){
+    private TextInputAdmission syncSession(const UiTextEditOwner owner, const EditModel model, const TextInputRect caret, const TextInputChangeCause cause, const b8 adoptExpected){
         if(!this.m_service.isOwnerThread())
             return TextInputAdmission::WrongThread;
         b8 sessionValid = false;
@@ -189,7 +189,7 @@ class UiTextEditSession : NoCopy{
         return TextInputAdmission::Accepted;
     }
 
-    private TextInputAdmission publishSurrounding(in EditModel model, in TextInputChangeCause cause){
+    private TextInputAdmission publishSurrounding(const EditModel model, const TextInputChangeCause cause){
         const TextInputAdmission admission = this.m_service.updateSurrounding(this.m_token, model.text(), model.anchor(), model.caret(), cause);
         if(admission != TextInputAdmission::Accepted)
             return admission;
@@ -198,7 +198,7 @@ class UiTextEditSession : NoCopy{
         return TextInputAdmission::Accepted;
     }
 
-    private TextInputAdmission publishSurrounding(in EditModel model){
+    private TextInputAdmission publishSurrounding(const EditModel model){
         return this.publishSurrounding(model, TextInputChangeCause::InputMethod);
     }
 }
@@ -207,13 +207,13 @@ class UiTextEditSession : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiTextEditStatus ToUiTextEditAppliedStatus(in b8 applied){
+UiTextEditStatus ToUiTextEditAppliedStatus(const b8 applied){
     if(applied)
         return UiTextEditStatus::Applied;
     return UiTextEditStatus::ModelRejected;
 }
 
-UiTextEditStatus ResolveStaleUiTextEditSessionStatus(in b8 sameOwner, in b8 cancelledCleanly){
+UiTextEditStatus ResolveStaleUiTextEditSessionStatus(const b8 sameOwner, const b8 cancelledCleanly){
     if(!cancelledCleanly)
         return UiTextEditStatus::NativeFailure;
     if(sameOwner)
@@ -222,18 +222,18 @@ UiTextEditStatus ResolveStaleUiTextEditSessionStatus(in b8 sameOwner, in b8 canc
 }
 
 b8 IsStaleUiTextEditSurroundingRevision(
-    in u64 expectedSurroundingRevision,
-    in u64 eventSurroundingRevision,
-    in b8 matchesPublishedModel
+    const u64 expectedSurroundingRevision,
+    const u64 eventSurroundingRevision,
+    const b8 matchesPublishedModel
 ){
     return expectedSurroundingRevision == 0u || eventSurroundingRevision != expectedSurroundingRevision || !matchesPublishedModel;
 }
 
 UiTextEditStatus ApplyUiTextEditEvent(
     mut EditModel model,
-    in TextInputEvent event,
-    in u64 expectedSurroundingRevision,
-    in b8 matchesPublishedModel
+    const TextInputEvent event,
+    const u64 expectedSurroundingRevision,
+    const b8 matchesPublishedModel
 ){
     switch(event.kind){
     case TextInputEventKind::Commit: {
@@ -282,7 +282,7 @@ UiTextEditStatus ApplyUiTextEditEvent(
             return UiTextEditStatus::ModelRejected;
         Vector<EditPreeditClause> clauses;
         clauses.reserve(event.preeditClauses.size());
-        for(in TextInputPreeditClause clause : event.preeditClauses){
+        for(const TextInputPreeditClause clause : event.preeditClauses){
             EditPreeditClause converted;
             converted.beginByte = clause.beginByte;
             converted.endByte = clause.endByte;

@@ -24,7 +24,7 @@ class TooltipStyle{
 }
 
 class TooltipOptions{
-    public b8 operator==(in TooltipOptions rhs)const{
+    public b8 operator==(const TooltipOptions rhs)const{
         return this.enabled == rhs.enabled
             && this.side == rhs.side
             && this.delaySeconds == rhs.delaySeconds
@@ -32,7 +32,7 @@ class TooltipOptions{
             && this.gap == rhs.gap;
     }
 
-    public b8 operator!=(in TooltipOptions rhs)const{
+    public b8 operator!=(const TooltipOptions rhs)const{
         return this.enabled != rhs.enabled
             || this.side != rhs.side
             || this.delaySeconds != rhs.delaySeconds
@@ -93,7 +93,7 @@ class TooltipState : NoCopy{
         return this.m_visible;
     }
 
-    public in PopupPlacement placement()const{
+    public const PopupPlacement placement()const{
         return this.m_placement;
     }
 }
@@ -102,7 +102,7 @@ class TooltipState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTooltipOptions(in TooltipOptions options){
+b8 IsValidTooltipOptions(const TooltipOptions options){
     return IsFinite(VectorSingle(options.delaySeconds, options.maximumWidth, options.gap, 0.0f).xyz)
         && options.delaySeconds >= 0.0f
         && options.maximumWidth > 0.0f
@@ -110,19 +110,19 @@ b8 IsValidTooltipOptions(in TooltipOptions options){
         && options.side <= PopupPlacementSide::Center;
 }
 
-void ApplySkinPaletteToTooltipStyle(in UiSkinPalette palette, mut TooltipStyle style){
+void ApplySkinPaletteToTooltipStyle(const UiSkinPalette palette, mut TooltipStyle style){
     style.text = ResolveUiSkinColor(palette, UiSkinColorRole::TextTooltip);
 }
 
 Expected<b8> TryEvaluateTooltipStateUpdate(
-    in WidgetId anchor,
-    in u64 declarationGeneration,
-    in PopupToken popup,
-    in u64 focusLossGeneration,
-    in u64 hoverActivityGeneration,
-    in b8 hovered,
-    in f32 deltaSeconds,
-    in TooltipOptions options,
+    const WidgetId anchor,
+    const u64 declarationGeneration,
+    const PopupToken popup,
+    const u64 focusLossGeneration,
+    const u64 hoverActivityGeneration,
+    const b8 hovered,
+    const f32 deltaSeconds,
+    const TooltipOptions options,
     mut WidgetId inOutAnchor,
     mut u64 inOutDeclarationGeneration,
     mut PopupToken inOutPopup,
@@ -166,11 +166,11 @@ Expected<b8> TryEvaluateTooltipStateUpdate(
 }
 
 PopupOptions BuildTooltipPopupOptions(
-    in Rect anchorRect,
-    in Point measured,
-    in Insets padding,
-    in UiSkinRegion background,
-    in TooltipOptions tooltipOptions
+    const Rect anchorRect,
+    const Point measured,
+    const Insets padding,
+    const UiSkinRegion background,
+    const TooltipOptions tooltipOptions
 ){
     PopupOptions options;
     options.anchor = anchorRect;
@@ -212,8 +212,8 @@ void ResetTooltipStateFields(
 }
 
 b8 BindTooltipOwner(
-    in WidgetId owner,
-    in u64 ownerDeclaration,
+    const WidgetId owner,
+    const u64 ownerDeclaration,
     mut WidgetId inOutOwner,
     mut u64 inOutOwnerDeclaration
 ){
@@ -226,14 +226,14 @@ b8 BindTooltipOwner(
 
 b8 UpdateTooltipState(
     mut TooltipState state,
-    in WidgetId anchor,
-    in u64 declarationGeneration,
-    in PopupToken popup,
-    in u64 focusLossGeneration,
-    in u64 hoverActivityGeneration,
-    in b8 hovered,
-    in f32 deltaSeconds,
-    in TooltipOptions options
+    const WidgetId anchor,
+    const u64 declarationGeneration,
+    const PopupToken popup,
+    const u64 focusLossGeneration,
+    const u64 hoverActivityGeneration,
+    const b8 hovered,
+    const f32 deltaSeconds,
+    const TooltipOptions options
 ){
     const Expected<b8> changed = TryEvaluateTooltipStateUpdate(
         anchor,

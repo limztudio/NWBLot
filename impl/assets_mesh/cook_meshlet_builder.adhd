@@ -19,7 +19,7 @@ void AdvanceMeshletVertexStamp(mut Vector<u32> vertexMeshletStamps, mut u32 inOu
 }
 
 void ResetMeshletBuilderState(
-    in usize primitiveOffset,
+    const usize primitiveOffset,
     mut UnpackedMeshletDesc outCurrent,
     mut Vector<u32> outLocalSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,
@@ -34,8 +34,8 @@ void ResetMeshletBuilderState(
 }
 
 void PrepareMeshletBuildOutputStreams(
-    in usize indexCount,
-    in usize triangleCount,
+    const usize indexCount,
+    const usize triangleCount,
     mut Vector<UnpackedMeshletDesc> outMeshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
     mut Vector<MeshletPositionStreamRef> outPositionStreamRefs,
@@ -69,17 +69,17 @@ void PrepareMeshletBuildOutputStreams(
 }
 
 b8 AddMeshletTriangleToBuilder(
-    in StringView metaKind,
-    in StringView filePathText,
-    in MeshletTriangleData triangle,
-    in u32 currentMeshletStamp,
+    const StringView metaKind,
+    const StringView filePathText,
+    const MeshletTriangleData triangle,
+    const u32 currentMeshletStamp,
     mut Vector<u32> localSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
     mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices
 ){
-    for(in u32 vertexRefIndex : triangle.vertexRefs){
+    for(const u32 vertexRefIndex : triangle.vertexRefs){
         u8 localVertex = 0u;
         const usize vertexSlot = cast<usize>(vertexRefIndex);
         if(vertexMeshletStamps[vertexSlot] == currentMeshletStamp)
@@ -101,14 +101,14 @@ b8 AddMeshletTriangleToBuilder(
 }
 
 b8 AddVisitedMeshletTriangle(
-    in StringView metaKind,
-    in StringView filePathText,
-    in u32 triangleIndex,
-    in Span<MeshletTriangleData> triangles,
-    in Span<MeshletTriangleCalculation> triangleCalculations,
-    in Span<u32> positionTriangleOffsets,
-    in Span<u32> positionTriangleIndices,
-    in u32 currentMeshletStamp,
+    const StringView metaKind,
+    const StringView filePathText,
+    const u32 triangleIndex,
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u32> positionTriangleOffsets,
+    const Span<u32> positionTriangleIndices,
+    const u32 currentMeshletStamp,
     mut Vector<u8> visitedTriangles,
     mut Vector<u32> localSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,

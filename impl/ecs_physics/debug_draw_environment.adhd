@@ -10,10 +10,10 @@
 
 
 void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in FluidVolume vol,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in VectorSingle fluidCol,
+    const FluidVolume vol,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const VectorSingle fluidCol,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -269,10 +269,10 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in ForceField field,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in VectorSingle fieldCol,
+    const ForceField field,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const VectorSingle fieldCol,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -484,9 +484,9 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void WithDebugResolvedFluidVolume<Callback>(
-    in EntityID ent,
-    in FluidVolumeComponent fvc,
-    in Callback callback,
+    const EntityID ent,
+    const FluidVolumeComponent fvc,
+    const Callback callback,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch
 ){
@@ -503,9 +503,9 @@ void WithDebugResolvedFluidVolume<Callback>(
 }
 
 void WithDebugResolvedForceField<Callback>(
-    in EntityID ent,
-    in ForceFieldComponent ffc,
-    in Callback callback,
+    const EntityID ent,
+    const ForceFieldComponent ffc,
+    const Callback callback,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch
 ){
@@ -522,11 +522,11 @@ void WithDebugResolvedForceField<Callback>(
 }
 
 void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID ent,
-    in FluidVolumeComponent fvc,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in VectorSingle fluidCol,
+    const EntityID ent,
+    const FluidVolumeComponent fvc,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const VectorSingle fluidCol,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
@@ -537,7 +537,7 @@ void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
     WithDebugResolvedFluidVolume(
         ent,
         fvc,
-        lambda[in projector, in useProjector, in fluidCol, mut scratch, mut sink, mut budget](in FluidVolume resolvedVol) -> void{
+        lambda[const projector, const useProjector, const fluidCol, mut scratch, mut sink, mut budget](const FluidVolume resolvedVol) -> void{
             AppendEcsFluidDebugLineItem(resolvedVol, projector, useProjector, fluidCol, scratch, sink, budget);
         },
         ecsWorld,
@@ -546,11 +546,11 @@ void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    in EntityID ent,
-    in ForceFieldComponent ffc,
-    in PhysicsDebugScreenProjector projector,
-    in b8 useProjector,
-    in VectorSingle fieldCol,
+    const EntityID ent,
+    const ForceFieldComponent ffc,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const VectorSingle fieldCol,
     mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
@@ -561,7 +561,7 @@ void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
     WithDebugResolvedForceField(
         ent,
         ffc,
-        lambda[in projector, in useProjector, in fieldCol, mut sink, mut budget](in ForceField resolvedField) -> void{
+        lambda[const projector, const useProjector, const fieldCol, mut sink, mut budget](const ForceField resolvedField) -> void{
             AppendEcsForceFieldDebugLineItem(resolvedField, projector, useProjector, fieldCol, sink, budget);
         },
         ecsWorld,

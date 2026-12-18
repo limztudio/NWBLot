@@ -35,7 +35,7 @@ class SubsystemHeaderBinary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSubsystemDependentRef(in Name virtualPath, in Name refName, in b8 isValidRef, in usize index){
+b8 ValidateSubsystemDependentRef(const Name virtualPath, const Name refName, const b8 isValidRef, const usize index){
     if(!isValidRef){
         error("ISubsystem::validatePayload failed: subsystem '{}' dependent subsystem entry {} must not be empty", virtualPath.resolvedText(), index);
         return false;
@@ -47,7 +47,7 @@ b8 ValidateSubsystemDependentRef(in Name virtualPath, in Name refName, in b8 isV
     return true;
 }
 
-b8 ValidateSubsystemFieldValueCount(in Name virtualPath, in SubsystemFieldValueDescriptor descriptor, in usize valueCount){
+b8 ValidateSubsystemFieldValueCount(const Name virtualPath, const SubsystemFieldValueDescriptor descriptor, const usize valueCount){
     if(descriptor.isArray){
         if(valueCount == 0u){
             error(
@@ -70,7 +70,7 @@ b8 ValidateSubsystemFieldValueCount(in Name virtualPath, in SubsystemFieldValueD
     return true;
 }
 
-b8 ValidateSubsystemFieldElementValue(in Name virtualPath, in SubsystemFieldValueDescriptor descriptor, in Name value, in b8 isDuplicate){
+b8 ValidateSubsystemFieldElementValue(const Name virtualPath, const SubsystemFieldValueDescriptor descriptor, const Name value, const b8 isDuplicate){
     if(value == s_NameNone){
         error("ISubsystem::validatePayload failed: subsystem '{}' field '{}' must not be empty", virtualPath.resolvedText(), descriptor.fieldName);
         return false;
@@ -87,7 +87,7 @@ b8 ValidateSubsystemFieldElementValue(in Name virtualPath, in SubsystemFieldValu
     return true;
 }
 
-b8 ValidateSubsystemBinaryScalarFieldCount(in Name assetType, in SubsystemFieldValueDescriptor descriptor, in u64 elementCount){
+b8 ValidateSubsystemBinaryScalarFieldCount(const Name assetType, const SubsystemFieldValueDescriptor descriptor, const u64 elementCount){
     if(descriptor.isArray || elementCount == 1u)
         return true;
 
@@ -120,7 +120,7 @@ void DeduplicateSubsystemRefs<TAsset>(mut Vector<AssetRef<TAsset>> subsystems){
     subsystems.resize(writeIndex);
 }
 
-b8 ValidateNonEmptySubsystemRefName(in Name subsystemName){
+b8 ValidateNonEmptySubsystemRefName(const Name subsystemName){
     if(subsystemName != s_NameNone)
         return true;
 
@@ -128,10 +128,10 @@ b8 ValidateNonEmptySubsystemRefName(in Name subsystemName){
     return false;
 }
 
-b8 UnpackSubsystemRefHashes<TAsset>(in Span<NameHash> subsystemHashes, mut Vector<AssetRef<TAsset>> outSubsystems){
+b8 UnpackSubsystemRefHashes<TAsset>(const Span<NameHash> subsystemHashes, mut Vector<AssetRef<TAsset>> outSubsystems){
     outSubsystems.clear();
     outSubsystems.reserve(subsystemHashes.size());
-    for(in NameHash subsystemHash : subsystemHashes){
+    for(const NameHash subsystemHash : subsystemHashes){
         const Name subsystemName(subsystemHash);
         if(!ValidateNonEmptySubsystemRefName(subsystemName))
             return false;

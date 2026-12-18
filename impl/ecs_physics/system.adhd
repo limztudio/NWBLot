@@ -11,31 +11,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type EcsPhysicsPreStepCallback = Func<64u, void(mut World, mut PhysicsWorld, in f32)>;
-type EcsContactBeginCallback = Func<64u, void(in EcsContactBeginEvent)>;
-type EcsContactEndCallback = Func<64u, void(in EcsContactEndEvent)>;
-type EcsContactPersistCallback = Func<64u, void(in EcsContactPersistEvent)>;
-type EcsContactHitCallback = Func<64u, void(in EcsContactHitEvent)>;
-type EcsSensorBeginCallback = Func<64u, void(in EcsSensorBeginEvent)>;
-type EcsSensorEndCallback = Func<64u, void(in EcsSensorEndEvent)>;
-type EcsSensorStayCallback = Func<64u, void(in EcsSensorStayEvent)>;
-type EcsBodyMoveCallback = Func<64u, void(in EcsBodyMoveEvent)>;
-type EcsBodyWakeCallback = Func<64u, void(in EcsBodyWakeEvent)>;
-type EcsJointBreakCallback = Func<64u, void(in EcsJointBreakEvent)>;
-type EcsCharacterEventCallback = Func<64u, void(in EcsCharacterControllerEvent)>;
-type EcsCharacterGroundChangedCallback = Func<64u, void(in EcsCharacterGroundChangedEvent)>;
-type EcsVehicleEventCallback = Func<64u, void(in EcsVehicleTelemetryEvent)>;
-type EcsVehicleStateCallback = Func<64u, void(in EcsVehicleStateEvent)>;
-type EcsFluidSplashCallback = Func<64u, void(in EcsFluidSplashEvent)>;
-type EcsFluidVolumeCallback = Func<64u, void(in EcsFluidVolumeEvent)>;
-type EcsSoftBodyTearCallback = Func<64u, void(in EcsSoftBodyTearEvent)>;
-type EcsSoftBodyConstraintTearCallback = Func<64u, void(in EcsSoftBodyConstraintTearEvent)>;
-type EcsSoftBodyImpactCallback = Func<64u, void(in EcsSoftBodyImpactEvent)>;
-type EcsFractureEventCallback = Func<64u, void(in EcsFractureEvent)>;
-type EcsArticulationJointBreakEventCallback = Func<64u, void(in EcsArticulationJointBreakEvent)>;
+type EcsPhysicsPreStepCallback = Func<64u, void(mut World, mut PhysicsWorld, const f32)>;
+type EcsContactBeginCallback = Func<64u, void(const EcsContactBeginEvent)>;
+type EcsContactEndCallback = Func<64u, void(const EcsContactEndEvent)>;
+type EcsContactPersistCallback = Func<64u, void(const EcsContactPersistEvent)>;
+type EcsContactHitCallback = Func<64u, void(const EcsContactHitEvent)>;
+type EcsSensorBeginCallback = Func<64u, void(const EcsSensorBeginEvent)>;
+type EcsSensorEndCallback = Func<64u, void(const EcsSensorEndEvent)>;
+type EcsSensorStayCallback = Func<64u, void(const EcsSensorStayEvent)>;
+type EcsBodyMoveCallback = Func<64u, void(const EcsBodyMoveEvent)>;
+type EcsBodyWakeCallback = Func<64u, void(const EcsBodyWakeEvent)>;
+type EcsJointBreakCallback = Func<64u, void(const EcsJointBreakEvent)>;
+type EcsCharacterEventCallback = Func<64u, void(const EcsCharacterControllerEvent)>;
+type EcsCharacterGroundChangedCallback = Func<64u, void(const EcsCharacterGroundChangedEvent)>;
+type EcsVehicleEventCallback = Func<64u, void(const EcsVehicleTelemetryEvent)>;
+type EcsVehicleStateCallback = Func<64u, void(const EcsVehicleStateEvent)>;
+type EcsFluidSplashCallback = Func<64u, void(const EcsFluidSplashEvent)>;
+type EcsFluidVolumeCallback = Func<64u, void(const EcsFluidVolumeEvent)>;
+type EcsSoftBodyTearCallback = Func<64u, void(const EcsSoftBodyTearEvent)>;
+type EcsSoftBodyConstraintTearCallback = Func<64u, void(const EcsSoftBodyConstraintTearEvent)>;
+type EcsSoftBodyImpactCallback = Func<64u, void(const EcsSoftBodyImpactEvent)>;
+type EcsFractureEventCallback = Func<64u, void(const EcsFractureEvent)>;
+type EcsArticulationJointBreakEventCallback = Func<64u, void(const EcsArticulationJointBreakEvent)>;
 
 
-void AppendEventSpan<T>(in Span<T> src, mut Vector<T> dst){
+void AppendEventSpan<T>(const Span<T> src, mut Vector<T> dst){
     if(src.empty())
         return;
     dst.reserve(dst.size() + src.size());
@@ -43,12 +43,12 @@ void AppendEventSpan<T>(in Span<T> src, mut Vector<T> dst){
         dst.push_back(src[i]);
 }
 
-void PublishEventSpan<T>(in Vector<T> src, mut World world){
+void PublishEventSpan<T>(const Vector<T> src, mut World world){
     for(usize i = 0u; i < src.size(); ++i)
         world.postMessage(src[i]);
 }
 
-void DispatchEcsEventCallback<TCallback, TEvent>(in Optional<TCallback> cbOpt, in Vector<TEvent> events){
+void DispatchEcsEventCallback<TCallback, TEvent>(const Optional<TCallback> cbOpt, const Vector<TEvent> events){
     if(!cbOpt.has_value())
         return;
     for(usize i = 0u; i < events.size(); ++i)
@@ -59,19 +59,19 @@ void CollectSortedEntities<T>(mut World world, mut Vector<EntityID> outEntities)
     outEntities.clear();
     const auto view = world.view<T>();
     outEntities.reserve(view.candidateCount());
-    for(in auto row : view)
+    for(const auto row : view)
         outEntities.push_back(Get<0>(row));
-    SortSequence<EntityID>(outEntities, lambda[](in EntityID lhs, in EntityID rhs) -> b8{
+    SortSequence<EntityID>(outEntities, lambda[](const EntityID lhs, const EntityID rhs) -> b8{
         return lhs.id < rhs.id;
     });
 }
 
-SoftBody ExtractEcsSnapshotPayload(in SoftBodyComponent c){ return c.softBody; }
-VehicleController ExtractEcsSnapshotPayload(in VehicleComponent c){ return c.controller; }
-RagdollInstance ExtractEcsSnapshotPayload(in RagdollComponent c){ return c.instance; }
-CharacterController ExtractEcsSnapshotPayload(in CharacterControllerComponent c){ return c.controller; }
-Articulation ExtractEcsSnapshotPayload(in ArticulationComponent c){ return c.articulation; }
-FractureClusterBody ExtractEcsSnapshotPayload(in FractureComponent c){ return c.cluster; }
+SoftBody ExtractEcsSnapshotPayload(const SoftBodyComponent c){ return c.softBody; }
+VehicleController ExtractEcsSnapshotPayload(const VehicleComponent c){ return c.controller; }
+RagdollInstance ExtractEcsSnapshotPayload(const RagdollComponent c){ return c.instance; }
+CharacterController ExtractEcsSnapshotPayload(const CharacterControllerComponent c){ return c.controller; }
+Articulation ExtractEcsSnapshotPayload(const ArticulationComponent c){ return c.articulation; }
+FractureClusterBody ExtractEcsSnapshotPayload(const FractureComponent c){ return c.cluster; }
 
 void CollectSortedComponentPayload<TComp, TOut>(
     mut World world,
@@ -191,7 +191,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         mut World world,
         mut GraphicsRuntime graphics,
         mut AssetManager assetManager,
-        in ShaderArchivePathResolver shaderPathResolver
+        const ShaderArchivePathResolver shaderPathResolver
     ){
         this.m_world = world;
         this.m_assetManager = Optional<mut AssetManager>(assetManager);
@@ -272,7 +272,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(!jId.valid())
                 continue;
             if(jId.index < cast<u32>(this.m_jointIndexToEntity.size())){
-                in EcsSlotOwner owner = this.m_jointIndexToEntity[jId.index];
+                const EcsSlotOwner owner = this.m_jointIndexToEntity[jId.index];
                 if(owner.entity.valid() && owner.generation == jId.generation)
                     this.m_syncScratch.destroyedJointOwners.insert_or_assign(PackEcsSlotKey(jId.index, jId.generation), owner.entity);
             }
@@ -292,12 +292,12 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         AppendEventSpan(this.m_physicsWorld.jointBreakEvents(), this.m_frameJointBreakEvents);
     }
 
-    private EntityID resolveEcsEventBodyEntity(in BodyId bodyId, in b8 topoTrusted)const{
+    private EntityID resolveEcsEventBodyEntity(const BodyId bodyId, const b8 topoTrusted)const{
         if(!bodyId.valid() || bodyId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(topoTrusted){
             if(bodyId.index < cast<u32>(this.m_bodyIndexToEntity.size())){
-                in EcsSlotOwner owner = this.m_bodyIndexToEntity[bodyId.index];
+                const EcsSlotOwner owner = this.m_bodyIndexToEntity[bodyId.index];
                 if(owner.entity.valid() && owner.generation == bodyId.generation)
                     return owner.entity;
             }
@@ -311,12 +311,12 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.entityForBodyIncludingDestroyed(bodyId);
     }
 
-    private EntityID resolveEcsEventShapeEntity(in ShapeId shapeId, in b8 topoTrusted)const{
+    private EntityID resolveEcsEventShapeEntity(const ShapeId shapeId, const b8 topoTrusted)const{
         if(!shapeId.valid() || shapeId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(topoTrusted){
             if(shapeId.index < cast<u32>(this.m_shapeIndexToEntity.size())){
-                in EcsSlotOwner owner = this.m_shapeIndexToEntity[shapeId.index];
+                const EcsSlotOwner owner = this.m_shapeIndexToEntity[shapeId.index];
                 if(owner.entity.valid() && owner.generation == shapeId.generation)
                     return owner.entity;
             }
@@ -341,38 +341,38 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private void publishFrameEventsToMessageBus(mut World world);
     private void dispatchFrameEventCallbacks();
 
-    public void setPublishEventsToMessageBus(in b8 enabled){ this.m_publishEventsToMessageBus = enabled; }
+    public void setPublishEventsToMessageBus(const b8 enabled){ this.m_publishEventsToMessageBus = enabled; }
     public b8 publishEventsToMessageBus()const{ return this.m_publishEventsToMessageBus || this.m_cfgPublishEventsToMessageBus; }
-    public void setPublishContinuousEventsToMessageBus(in b8 enabled){ this.m_publishContinuousEventsToMessageBus = enabled; }
+    public void setPublishContinuousEventsToMessageBus(const b8 enabled){ this.m_publishContinuousEventsToMessageBus = enabled; }
     public b8 publishContinuousEventsToMessageBus()const{ return this.m_publishContinuousEventsToMessageBus || this.m_cfgPublishContinuousEventsToMessageBus; }
 
     public mut PhysicsWorld physicsWorld(){ return this.m_physicsWorld; }
-    public in PhysicsWorld physicsWorld()const{ return this.m_physicsWorld; }
-    public void setDebugDrawEnabled(in b8 enabled){
+    public const PhysicsWorld physicsWorld()const{ return this.m_physicsWorld; }
+    public void setDebugDrawEnabled(const b8 enabled){
         this.m_debugDrawEnabled = CanEnableDebugRuntime() && enabled;
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
     }
     public b8 debugDrawEnabled()const{ return CanEnableDebugRuntime() && this.m_debugDrawEnabled; }
-    public void setDebugDrawOptions(in PhysicsDebugDrawOptions options){
+    public void setDebugDrawOptions(const PhysicsDebugDrawOptions options){
         if(!CanEnableDebugRuntime())
             return;
         this.m_debugDrawOptions = options;
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
     }
-    public in PhysicsDebugDrawOptions debugDrawOptions()const{ return this.m_debugDrawOptions; }
-    public in PhysicsDebugDrawStats lastDebugDrawStats()const{ return this.m_debugDrawStats; }
-    private void refreshDebugWorldLabels(in PhysicsDebugScreenProjector projector, in b8 checkCache);
-    public void updateDebugLabels(in PhysicsDebugScreenProjector projector);
-    public in Vector<PhysicsDebugLabel> debugWorldLabels()const{ return this.m_debugDrawScratch.worldLabels; }
-    public in Vector<PhysicsDebugScreenLabel> debugProjectedLabels()const{ return this.m_debugDrawScratch.projectedLabels; }
+    public const PhysicsDebugDrawOptions debugDrawOptions()const{ return this.m_debugDrawOptions; }
+    public const PhysicsDebugDrawStats lastDebugDrawStats()const{ return this.m_debugDrawStats; }
+    private void refreshDebugWorldLabels(const PhysicsDebugScreenProjector projector, const b8 checkCache);
+    public void updateDebugLabels(const PhysicsDebugScreenProjector projector);
+    public const Vector<PhysicsDebugLabel> debugWorldLabels()const{ return this.m_debugDrawScratch.worldLabels; }
+    public const Vector<PhysicsDebugScreenLabel> debugProjectedLabels()const{ return this.m_debugDrawScratch.projectedLabels; }
     public b8 hasDebugLines()const override{ return this.debugDrawEnabled(); }
-    public void collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj)override;
-    public in EcsScopedEntityNames scopedEntityNames()const{ return this.m_scopedNames; }
+    public void collectDebugLines(mut GpuDebugLineCollector collector, const MatrixSingle viewProj)override;
+    public const EcsScopedEntityNames scopedEntityNames()const{ return this.m_scopedNames; }
     public mut CsgShapeRegistry csgShapeRegistry(){ return this.m_csgShapeRegistry; }
-    public in CsgShapeRegistry csgShapeRegistry()const{ return this.m_csgShapeRegistry; }
+    public const CsgShapeRegistry csgShapeRegistry()const{ return this.m_csgShapeRegistry; }
 
-    public b8 rebuildCsgCollider(in EntityID entity);
-    public in WorldStepStats lastStepStats()const{ return this.m_lastStepStats; }
+    public b8 rebuildCsgCollider(const EntityID entity);
+    public const WorldStepStats lastStepStats()const{ return this.m_lastStepStats; }
     public f64 lastStepMs()const{ return this.m_lastStepMs; }
     public f32 interpolationAlpha()const{ return this.m_interpolationAlpha; }
     public Span<BodyMoveEvent> bodyMoveEvents()const{
@@ -459,7 +459,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public void setAssetManager(mut AssetManager assetManager);
 
-    public void setCustomFilterCallback(in CustomFilterCallback cb){
+    public void setCustomFilterCallback(const CustomFilterCallback cb){
         this.m_physicsWorld.setCustomFilterCallback(cb);
     }
 
@@ -467,7 +467,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.clearCustomFilterCallback();
     }
 
-    public void setPreSolveCallback(in PreSolveCallback cb){
+    public void setPreSolveCallback(const PreSolveCallback cb){
         this.m_physicsWorld.setPreSolveCallback(cb);
     }
 
@@ -475,7 +475,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.clearPreSolveCallback();
     }
 
-    public void setPostSolveCallback(in PostSolveCallback cb){
+    public void setPostSolveCallback(const PostSolveCallback cb){
         this.m_physicsWorld.setPostSolveCallback(cb);
     }
 
@@ -483,7 +483,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.clearPostSolveCallback();
     }
 
-    public void setTriangleFilterCallback(in TriangleFilterCallback cb){
+    public void setTriangleFilterCallback(const TriangleFilterCallback cb){
         this.m_physicsWorld.setTriangleFilterCallback(cb);
     }
 
@@ -491,7 +491,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.clearTriangleFilterCallback();
     }
 
-    public void setMaterialCombineCallback(in MaterialCombineCallback cb){
+    public void setMaterialCombineCallback(const MaterialCombineCallback cb){
         this.m_physicsWorld.setMaterialCombineCallback(cb);
     }
 
@@ -499,7 +499,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.clearMaterialCombineCallback();
     }
 
-    public void setPreStepCallback(in EcsPhysicsPreStepCallback cb){
+    public void setPreStepCallback(const EcsPhysicsPreStepCallback cb){
         this.m_preStepCallback = cb;
     }
 
@@ -507,85 +507,85 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_preStepCallback.reset();
     }
 
-    public void setOnContactBeginCallback(in EcsContactBeginCallback cb){ this.m_onContactBegin = cb; }
+    public void setOnContactBeginCallback(const EcsContactBeginCallback cb){ this.m_onContactBegin = cb; }
     public void clearOnContactBeginCallback(){ this.m_onContactBegin.reset(); }
-    public void setOnContactEndCallback(in EcsContactEndCallback cb){ this.m_onContactEnd = cb; }
+    public void setOnContactEndCallback(const EcsContactEndCallback cb){ this.m_onContactEnd = cb; }
     public void clearOnContactEndCallback(){ this.m_onContactEnd.reset(); }
-    public void setOnContactPersistCallback(in EcsContactPersistCallback cb){ this.m_onContactPersist = cb; }
+    public void setOnContactPersistCallback(const EcsContactPersistCallback cb){ this.m_onContactPersist = cb; }
     public void clearOnContactPersistCallback(){ this.m_onContactPersist.reset(); }
-    public void setOnContactHitCallback(in EcsContactHitCallback cb){ this.m_onContactHit = cb; }
+    public void setOnContactHitCallback(const EcsContactHitCallback cb){ this.m_onContactHit = cb; }
     public void clearOnContactHitCallback(){ this.m_onContactHit.reset(); }
-    public void setOnSensorBeginCallback(in EcsSensorBeginCallback cb){ this.m_onSensorBegin = cb; }
+    public void setOnSensorBeginCallback(const EcsSensorBeginCallback cb){ this.m_onSensorBegin = cb; }
     public void clearOnSensorBeginCallback(){ this.m_onSensorBegin.reset(); }
-    public void setOnSensorEndCallback(in EcsSensorEndCallback cb){ this.m_onSensorEnd = cb; }
+    public void setOnSensorEndCallback(const EcsSensorEndCallback cb){ this.m_onSensorEnd = cb; }
     public void clearOnSensorEndCallback(){ this.m_onSensorEnd.reset(); }
-    public void setOnSensorStayCallback(in EcsSensorStayCallback cb){ this.m_onSensorStay = cb; }
+    public void setOnSensorStayCallback(const EcsSensorStayCallback cb){ this.m_onSensorStay = cb; }
     public void clearOnSensorStayCallback(){ this.m_onSensorStay.reset(); }
-    public void setOnBodyMoveCallback(in EcsBodyMoveCallback cb){ this.m_onBodyMove = cb; }
+    public void setOnBodyMoveCallback(const EcsBodyMoveCallback cb){ this.m_onBodyMove = cb; }
     public void clearOnBodyMoveCallback(){ this.m_onBodyMove.reset(); }
-    public void setOnBodyWakeCallback(in EcsBodyWakeCallback cb){ this.m_onBodyWake = cb; }
+    public void setOnBodyWakeCallback(const EcsBodyWakeCallback cb){ this.m_onBodyWake = cb; }
     public void clearOnBodyWakeCallback(){ this.m_onBodyWake.reset(); }
-    public void setOnJointBreakCallback(in EcsJointBreakCallback cb){ this.m_onJointBreak = cb; }
+    public void setOnJointBreakCallback(const EcsJointBreakCallback cb){ this.m_onJointBreak = cb; }
     public void clearOnJointBreakCallback(){ this.m_onJointBreak.reset(); }
-    public void setOnCharacterEventCallback(in EcsCharacterEventCallback cb){ this.m_onCharacterEvent = cb; }
+    public void setOnCharacterEventCallback(const EcsCharacterEventCallback cb){ this.m_onCharacterEvent = cb; }
     public void clearOnCharacterEventCallback(){ this.m_onCharacterEvent.reset(); }
-    public void setOnCharacterGroundChangedCallback(in EcsCharacterGroundChangedCallback cb){ this.m_onCharacterGroundChanged = cb; }
+    public void setOnCharacterGroundChangedCallback(const EcsCharacterGroundChangedCallback cb){ this.m_onCharacterGroundChanged = cb; }
     public void clearOnCharacterGroundChangedCallback(){ this.m_onCharacterGroundChanged.reset(); }
-    public void setOnVehicleEventCallback(in EcsVehicleEventCallback cb){ this.m_onVehicleEvent = cb; }
+    public void setOnVehicleEventCallback(const EcsVehicleEventCallback cb){ this.m_onVehicleEvent = cb; }
     public void clearOnVehicleEventCallback(){ this.m_onVehicleEvent.reset(); }
-    public void setOnVehicleStateCallback(in EcsVehicleStateCallback cb){ this.m_onVehicleState = cb; }
+    public void setOnVehicleStateCallback(const EcsVehicleStateCallback cb){ this.m_onVehicleState = cb; }
     public void clearOnVehicleStateCallback(){ this.m_onVehicleState.reset(); }
-    public void setOnFluidSplashCallback(in EcsFluidSplashCallback cb){ this.m_onFluidSplash = cb; }
+    public void setOnFluidSplashCallback(const EcsFluidSplashCallback cb){ this.m_onFluidSplash = cb; }
     public void clearOnFluidSplashCallback(){ this.m_onFluidSplash.reset(); }
-    public void setOnFluidVolumeCallback(in EcsFluidVolumeCallback cb){ this.m_onFluidVolume = cb; }
+    public void setOnFluidVolumeCallback(const EcsFluidVolumeCallback cb){ this.m_onFluidVolume = cb; }
     public void clearOnFluidVolumeCallback(){ this.m_onFluidVolume.reset(); }
-    public void setOnSoftBodyTearCallback(in EcsSoftBodyTearCallback cb){ this.m_onSoftBodyTear = cb; }
+    public void setOnSoftBodyTearCallback(const EcsSoftBodyTearCallback cb){ this.m_onSoftBodyTear = cb; }
     public void clearOnSoftBodyTearCallback(){ this.m_onSoftBodyTear.reset(); }
-    public void setOnSoftBodyConstraintTearCallback(in EcsSoftBodyConstraintTearCallback cb){ this.m_onSoftBodyConstraintTear = cb; }
+    public void setOnSoftBodyConstraintTearCallback(const EcsSoftBodyConstraintTearCallback cb){ this.m_onSoftBodyConstraintTear = cb; }
     public void clearOnSoftBodyConstraintTearCallback(){ this.m_onSoftBodyConstraintTear.reset(); }
-    public void setOnSoftBodyImpactCallback(in EcsSoftBodyImpactCallback cb){ this.m_onSoftBodyImpact = cb; }
+    public void setOnSoftBodyImpactCallback(const EcsSoftBodyImpactCallback cb){ this.m_onSoftBodyImpact = cb; }
     public void clearOnSoftBodyImpactCallback(){ this.m_onSoftBodyImpact.reset(); }
-    public void setOnFractureEventCallback(in EcsFractureEventCallback cb){ this.m_onFractureEvent = cb; }
+    public void setOnFractureEventCallback(const EcsFractureEventCallback cb){ this.m_onFractureEvent = cb; }
     public void clearOnFractureEventCallback(){ this.m_onFractureEvent.reset(); }
-    public void setOnArticulationJointBreakEventCallback(in EcsArticulationJointBreakEventCallback cb){ this.m_onArticulationJointBreakEvent = cb; }
+    public void setOnArticulationJointBreakEventCallback(const EcsArticulationJointBreakEventCallback cb){ this.m_onArticulationJointBreakEvent = cb; }
     public void clearOnArticulationJointBreakEventCallback(){ this.m_onArticulationJointBreakEvent.reset(); }
 
     public void clearEventCallbacks();
 
-    public EntityID entityForBody(in BodyId bodyId)const{
+    public EntityID entityForBody(const BodyId bodyId)const{
         if(!bodyId.valid() || !this.m_physicsWorld.isValidBody(bodyId))
             return s_InvalidEntityId;
         if(bodyId.index >= cast<u32>(this.m_bodyIndexToEntity.size()))
             return s_InvalidEntityId;
-        in EcsSlotOwner owner = this.m_bodyIndexToEntity[bodyId.index];
+        const EcsSlotOwner owner = this.m_bodyIndexToEntity[bodyId.index];
         if(!owner.entity.valid() || owner.generation != bodyId.generation)
             return s_InvalidEntityId;
         return owner.entity;
     }
 
-    public EntityID entityForShape(in ShapeId shapeId)const{
+    public EntityID entityForShape(const ShapeId shapeId)const{
         if(!shapeId.valid() || !this.m_physicsWorld.isValidShape(shapeId))
             return s_InvalidEntityId;
         if(shapeId.index >= cast<u32>(this.m_shapeIndexToEntity.size()))
             return s_InvalidEntityId;
-        in EcsSlotOwner owner = this.m_shapeIndexToEntity[shapeId.index];
+        const EcsSlotOwner owner = this.m_shapeIndexToEntity[shapeId.index];
         if(!owner.entity.valid() || owner.generation != shapeId.generation)
             return s_InvalidEntityId;
         return owner.entity;
     }
 
-    public EntityID entityForJoint(in JointId jointId)const{
+    public EntityID entityForJoint(const JointId jointId)const{
         if(!jointId.valid() || jointId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(jointId.index >= cast<u32>(this.m_jointIndexToEntity.size()))
             return s_InvalidEntityId;
-        in EcsSlotOwner owner = this.m_jointIndexToEntity[jointId.index];
+        const EcsSlotOwner owner = this.m_jointIndexToEntity[jointId.index];
         if(!owner.entity.valid() || owner.generation != jointId.generation)
             return s_InvalidEntityId;
         return owner.entity;
     }
 
-    public EntityID entityForBodyIncludingDestroyed(in BodyId bodyId)const{
+    public EntityID entityForBodyIncludingDestroyed(const BodyId bodyId)const{
         const EntityID alive = this.entityForBody(bodyId);
         if(alive.valid())
             return alive;
@@ -597,7 +597,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return found.value();
     }
 
-    public EntityID entityForShapeIncludingDestroyed(in ShapeId shapeId)const{
+    public EntityID entityForShapeIncludingDestroyed(const ShapeId shapeId)const{
         const EntityID alive = this.entityForShape(shapeId);
         if(alive.valid())
             return alive;
@@ -609,7 +609,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return found.value();
     }
 
-    public EntityID entityForJointIncludingDestroyed(in JointId jointId)const{
+    public EntityID entityForJointIncludingDestroyed(const JointId jointId)const{
         const EntityID alive = this.entityForJoint(jointId);
         if(alive.valid())
             return alive;
@@ -621,7 +621,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return found.value();
     }
 
-    public BodyId bodyForEntity(in EntityID entity)const{
+    public BodyId bodyForEntity(const EntityID entity)const{
         if(!entity.valid())
             return BodyId();
         const auto found = this.m_entityRecords.find(entity);
@@ -633,7 +633,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return bodyId;
     }
 
-    public void shapesForEntity(in EntityID entity, mut Vector<ShapeId> outShapes)const{
+    public void shapesForEntity(const EntityID entity, mut Vector<ShapeId> outShapes)const{
         outShapes.clear();
         if(!entity.valid())
             return;
@@ -650,7 +650,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public JointId jointForEntity(in EntityID entity)const{
+    public JointId jointForEntity(const EntityID entity)const{
         if(!entity.valid())
             return JointId();
         const auto found = this.m_entityJoints.find(entity);
@@ -662,7 +662,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return jId;
     }
 
-    public void jointsForEntity(in EntityID entity, mut Vector<JointId> outJoints)const{
+    public void jointsForEntity(const EntityID entity, mut Vector<JointId> outJoints)const{
         outJoints.clear();
         if(!entity.valid())
             return;
@@ -679,11 +679,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public Expected<Transform3D> tryGetInterpolatedTransform(in EntityID entity)const;
-    public Transform3D tryGetInterpolatedBodyTransform(in u32 bodyIdx, in u16 bodyGen)const;
-    public Expected<Transform3D> tryGetInterpolatedCharacterTransform(in EntityID entity)const;
+    public Expected<Transform3D> tryGetInterpolatedTransform(const EntityID entity)const;
+    public Transform3D tryGetInterpolatedBodyTransform(const u32 bodyIdx, const u16 bodyGen)const;
+    public Expected<Transform3D> tryGetInterpolatedCharacterTransform(const EntityID entity)const;
 
-    public Expected<Transform3D> tryGetInterpolatedArticulationBaseTransform(in EntityID entity)const{
+    public Expected<Transform3D> tryGetInterpolatedArticulationBaseTransform(const EntityID entity)const{
         if(!entity.valid())
             return MakeUnexpected(Failure());
         const auto found = this.m_syncScratch.articulationLiveStates.find(entity);
@@ -695,7 +695,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return InterpolatePhysicsTransform(st.prevBaseTransform, st.currBaseTransform, this.m_interpolationAlpha);
     }
 
-    public Expected<Transform3D> tryGetInterpolatedArticulationLinkTransform(in EntityID entity, in usize linkIndex)const{
+    public Expected<Transform3D> tryGetInterpolatedArticulationLinkTransform(const EntityID entity, const usize linkIndex)const{
         if(!entity.valid())
             return MakeUnexpected(Failure());
         const auto found = this.m_syncScratch.articulationLiveStates.find(entity);
@@ -707,7 +707,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return InterpolatePhysicsTransform(st.prevLinkWorldTransforms[linkIndex], st.currLinkWorldTransforms[linkIndex], this.m_interpolationAlpha);
     }
 
-    public void registerNamedEntity(in Name tag, in EntityID entity){
+    public void registerNamedEntity(const Name tag, const EntityID entity){
         if(tag != s_NameNone && entity.valid()){
             this.m_scopedNames.insertName(tag, entity, true);
             this.m_syncScratch.manualNamedEntities.insert_or_assign(tag, entity);
@@ -716,7 +716,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public void unregisterNamedEntity(in Name tag){
+    public void unregisterNamedEntity(const Name tag){
         if(tag != s_NameNone){
             const auto manualIt = this.m_syncScratch.manualNamedEntities.find(tag);
             if(manualIt != this.m_syncScratch.manualNamedEntities.end())
@@ -728,11 +728,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public EntityID findNamedEntity(in Name tag)const{
+    public EntityID findNamedEntity(const Name tag)const{
         return this.m_scopedNames.findFallback(tag);
     }
 
-    public EntityID findNamedEntity(in EntityID requester, in Name tag)const{
+    public EntityID findNamedEntity(const EntityID requester, const Name tag)const{
         return this.m_scopedNames.resolve(requester, tag);
     }
 
@@ -740,7 +740,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_scopedNames.allocateScope();
     }
 
-    public void assignEntityToNameScope(in EntityID entity, in u32 scopeId){
+    public void assignEntityToNameScope(const EntityID entity, const u32 scopeId){
         if(!entity.valid() || !this.m_scopedNames.isValidScope(scopeId))
             return;
         this.m_scopedNames.entityToScope.insert_or_assign(entity, scopeId);
@@ -748,7 +748,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         ++this.m_syncScratch.namedEntitiesVersion;
     }
 
-    public void registerScopedNamedEntity(in u32 scopeId, in Name tag, in EntityID entity){
+    public void registerScopedNamedEntity(const u32 scopeId, const Name tag, const EntityID entity){
         if(!this.m_scopedNames.isValidScope(scopeId) || tag == s_NameNone || !entity.valid())
             return;
         this.m_scopedNames.insertScopedName(scopeId, tag, entity, false);
@@ -756,10 +756,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         ++this.m_syncScratch.namedEntitiesVersion;
     }
 
-    public void registerNamedSceneEntities(in InstantiatedSceneEntities sceneEntities);
-    private void resolveIgnoreEntityTarget(in EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const;
+    public void registerNamedSceneEntities(const InstantiatedSceneEntities sceneEntities);
+    private void resolveIgnoreEntityTarget(const EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const;
 
-    private void collectEcsCastHits<THit, TEcsHit>(in Vector<THit> rawHits, mut Vector<TEcsHit> outHits)const{
+    private void collectEcsCastHits<THit, TEcsHit>(const Vector<THit> rawHits, mut Vector<TEcsHit> outHits)const{
         outHits.clear();
         outHits.resize(rawHits.size());
         for(usize i = 0u; i < rawHits.size(); ++i){
@@ -770,7 +770,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    private void collectEcsOverlapHits(in Vector<ShapeOverlapHit> rawHits, mut Vector<EcsShapeOverlapHit> outHits)const{
+    private void collectEcsOverlapHits(const Vector<ShapeOverlapHit> rawHits, mut Vector<EcsShapeOverlapHit> outHits)const{
         outHits.clear();
         outHits.reserve(rawHits.size());
         for(usize i = 0u; i < rawHits.size(); ++i){
@@ -781,7 +781,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public EcsRayCastHit rayCastShape(in ShapeId shapeId, in RayCastInput input)const{
+    public EcsRayCastHit rayCastShape(const ShapeId shapeId, const RayCastInput input)const{
         EcsRayCastHit outHit;
         outHit.hit = this.m_physicsWorld.rayCastShape(shapeId, input);
         if(outHit.hit.hit)
@@ -789,7 +789,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsRayCastHit rayCastClosest(in RayCastInput input)const{
+    public EcsRayCastHit rayCastClosest(const RayCastInput input)const{
         EcsRayCastHit outHit;
         outHit.hit = this.m_physicsWorld.rayCastClosest(input);
         if(outHit.hit.hit)
@@ -797,7 +797,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsRayCastHit rayCastClosest(in RayCastInput input, in ShapeQueryFilterCallback filterCallback)const{
+    public EcsRayCastHit rayCastClosest(const RayCastInput input, const ShapeQueryFilterCallback filterCallback)const{
         EcsRayCastHit outHit;
         outHit.hit = this.m_physicsWorld.rayCastClosest(input, filterCallback);
         if(outHit.hit.hit)
@@ -805,41 +805,41 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public void rayCastAll(in RayCastInput input, mut Vector<EcsRayCastHit> outHits)const{
+    public void rayCastAll(const RayCastInput input, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastAll(input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void rayCastAll(in RayCastInput input, in ShapeQueryFilterCallback filterCallback, mut Vector<EcsRayCastHit> outHits)const{
+    public void rayCastAll(const RayCastInput input, const ShapeQueryFilterCallback filterCallback, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastAll(input, filterCallback, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public b8 rayCastAny(in RayCastInput input)const{
+    public b8 rayCastAny(const RayCastInput input)const{
         return this.m_physicsWorld.rayCastAny(input);
     }
 
-    public b8 rayCastAny(in RayCastInput input, in ShapeQueryFilterCallback filterCallback)const{
+    public b8 rayCastAny(const RayCastInput input, const ShapeQueryFilterCallback filterCallback)const{
         return this.m_physicsWorld.rayCastAny(input, filterCallback);
     }
 
-    public void rayCastBatch(in Span<RayCastInput> inputs, mut Vector<EcsRayCastHit> outHits)const{
+    public void rayCastBatch(const Span<RayCastInput> inputs, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastBatch(inputs, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void rayCastCollect(in RayCastInput input, in RayCastCollectorCallback collector)const{
+    public void rayCastCollect(const RayCastInput input, const RayCastCollectorCallback collector)const{
         this.m_physicsWorld.rayCastCollect(input, collector);
     }
 
-    public void rayCastCollect(in RayCastInput input, in ShapeQueryFilterCallback filterCallback, in RayCastCollectorCallback collector)const{
+    public void rayCastCollect(const RayCastInput input, const ShapeQueryFilterCallback filterCallback, const RayCastCollectorCallback collector)const{
         this.m_physicsWorld.rayCastCollect(input, filterCallback, collector);
     }
 
-    public EcsClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
+    public EcsClosestPointHit closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors)const{
         EcsClosestPointHit outHit;
         outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors);
         if(outHit.hit.hit)
@@ -847,7 +847,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in ShapeQueryFilterCallback filterCallback)const{
+    public EcsClosestPointHit closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors, const ShapeQueryFilterCallback filterCallback)const{
         EcsClosestPointHit outHit;
         outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, filterCallback);
         if(outHit.hit.hit)
@@ -855,7 +855,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId)const{
+    public EcsClosestPointHit closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId)const{
         EcsClosestPointHit outHit;
         outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId);
         if(outHit.hit.hit)
@@ -863,7 +863,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback)const{
+    public EcsClosestPointHit closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback)const{
         EcsClosestPointHit outHit;
         outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, filterCallback);
         if(outHit.hit.hit)
@@ -871,13 +871,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity)const;
+    public EcsClosestPointHit closestPoint(const VectorSingle worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors, const EntityID ignoreEntity)const;
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         Vector<ShapeOverlapHit> rawHits;
@@ -886,11 +886,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in ShapeQueryFilterCallback filterCallback,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const ShapeQueryFilterCallback filterCallback,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         Vector<ShapeOverlapHit> rawHits;
@@ -899,11 +899,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in BodyId ignoreBodyId,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         Vector<ShapeOverlapHit> rawHits;
@@ -912,12 +912,12 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in BodyId ignoreBodyId,
-        in ShapeId ignoreShapeId,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         Vector<ShapeOverlapHit> rawHits;
@@ -926,13 +926,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in BodyId ignoreBodyId,
-        in ShapeId ignoreShapeId,
-        in ShapeQueryFilterCallback filterCallback,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        const ShapeQueryFilterCallback filterCallback,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         Vector<ShapeOverlapHit> rawHits;
@@ -941,11 +941,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShapeDetailed(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in EntityID ignoreEntity,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const EntityID ignoreEntity,
         mut Vector<EcsShapeOverlapHit> outHits
     )const{
         BodyId ignoreBodyId;
@@ -956,34 +956,34 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.collectEcsOverlapHits(rawHits, outHits);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const OverlapCollectorCallback collector)const{
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, collector);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in ShapeQueryFilterCallback filterCallback, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const ShapeQueryFilterCallback filterCallback, const OverlapCollectorCallback collector)const{
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, filterCallback, collector);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const OverlapCollectorCallback collector)const{
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, collector);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const OverlapCollectorCallback collector)const{
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, collector);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, const OverlapCollectorCallback collector)const{
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, filterCallback, collector);
     }
 
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity, in OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const EntityID ignoreEntity, const OverlapCollectorCallback collector)const{
         BodyId ignoreBodyId;
         ShapeId ignoreShapeId;
         this.resolveIgnoreEntityTarget(ignoreEntity, ignoreBodyId, ignoreShapeId);
         this.m_physicsWorld.overlapShapeCollect(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, collector);
     }
 
-    public EcsShapeCastHit shapeCastClosest(in ShapeProxy queryProxy, in ShapeCastInput input)const{
+    public EcsShapeCastHit shapeCastClosest(const ShapeProxy queryProxy, const ShapeCastInput input)const{
         EcsShapeCastHit outHit;
         outHit.hit = this.m_physicsWorld.shapeCastClosest(queryProxy, input);
         if(outHit.hit.hit)
@@ -991,7 +991,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsShapeCastHit shapeCastClosest(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback)const{
+    public EcsShapeCastHit shapeCastClosest(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback)const{
         EcsShapeCastHit outHit;
         outHit.hit = this.m_physicsWorld.shapeCastClosest(queryProxy, input, filterCallback);
         if(outHit.hit.hit)
@@ -999,49 +999,49 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public b8 shapeCastAny(in ShapeProxy queryProxy, in ShapeCastInput input)const{
+    public b8 shapeCastAny(const ShapeProxy queryProxy, const ShapeCastInput input)const{
         return this.m_physicsWorld.shapeCastAny(queryProxy, input);
     }
 
-    public b8 shapeCastAny(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback)const{
+    public b8 shapeCastAny(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback)const{
         return this.m_physicsWorld.shapeCastAny(queryProxy, input, filterCallback);
     }
 
-    public void shapeCastAll(in ShapeProxy queryProxy, in ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
+    public void shapeCastAll(const ShapeProxy queryProxy, const ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastAll(queryProxy, input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastAll(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback, mut Vector<EcsShapeCastHit> outHits)const{
+    public void shapeCastAll(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastAll(queryProxy, input, filterCallback, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastBatch(in Span<ShapeProxy> queryProxies, in Span<ShapeCastInput> inputs, mut Vector<EcsShapeCastHit> outHits)const{
+    public void shapeCastBatch(const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastBatch(queryProxies, inputs, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastCollect(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeCastCollectorCallback collector)const{
+    public void shapeCastCollect(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeCastCollectorCallback collector)const{
         this.m_physicsWorld.shapeCastCollect(queryProxy, input, collector);
     }
 
-    public void shapeCastCollect(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback, in ShapeCastCollectorCallback collector)const{
+    public void shapeCastCollect(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback, const ShapeCastCollectorCallback collector)const{
         this.m_physicsWorld.shapeCastCollect(queryProxy, input, filterCallback, collector);
     }
 
-    public Expected<DistanceOutput> shapeDistance(in ShapeId shapeIdA, in ShapeId shapeIdB)const{
+    public Expected<DistanceOutput> shapeDistance(const ShapeId shapeIdA, const ShapeId shapeIdB)const{
         return this.m_physicsWorld.shapeDistance(shapeIdA, shapeIdB);
     }
 
-    public b8 testPoint(in ShapeId shapeId, in VectorSingle worldPoint)const{
+    public b8 testPoint(const ShapeId shapeId, const VectorSingle worldPoint)const{
         return this.m_physicsWorld.testPoint(shapeId, worldPoint);
     }
 
-    private void collectUniqueEntitiesFromShapes(in Vector<ShapeId> rawShapes, mut Vector<EntityID> outEntities)const{
+    private void collectUniqueEntitiesFromShapes(const Vector<ShapeId> rawShapes, mut Vector<EntityID> outEntities)const{
         outEntities.reserve(rawShapes.size());
         if(rawShapes.size() <= cast<usize>(16u)){
             for(usize i = 0u; i < rawShapes.size(); ++i){
@@ -1071,35 +1071,35 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapAabb(const Aabb3D queryBox, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, in ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
+    public void overlapAabb(const Aabb3D queryBox, const Filter filter, const b8 hitSensors, const ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, filterCallback, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, mut Vector<EntityID> outEntities)const{
+    public void overlapAabb(const Aabb3D queryBox, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, ignoreBodyId, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
+    public void overlapAabb(const Aabb3D queryBox, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, ignoreBodyId, ignoreShapeId, filterCallback, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity, mut Vector<EntityID> outEntities)const{
+    public void overlapAabb(const Aabb3D queryBox, const Filter filter, const b8 hitSensors, const EntityID ignoreEntity, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         BodyId ignoreBodyId;
         ShapeId ignoreShapeId;
@@ -1108,39 +1108,39 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(!ignoreShapeId.valid())
             this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, ignoreBodyId, rawShapes);
         else
-            this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](in ShapeId id) -> b8{ return true; }), rawShapes);
+            this.m_physicsWorld.overlapAabb(queryBox, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](const ShapeId id) -> b8{ return true; }), rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapPoint(const VectorSingle worldPoint, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
+    public void overlapPoint(const VectorSingle worldPoint, const Filter filter, const b8 hitSensors, const ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, filterCallback, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, mut Vector<EntityID> outEntities)const{
+    public void overlapPoint(const VectorSingle worldPoint, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, ignoreBodyId, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
+    public void overlapPoint(const VectorSingle worldPoint, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> rawShapes;
         this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, ignoreBodyId, ignoreShapeId, filterCallback, rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity, mut Vector<EntityID> outEntities)const{
+    public void overlapPoint(const VectorSingle worldPoint, const Filter filter, const b8 hitSensors, const EntityID ignoreEntity, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         BodyId ignoreBodyId;
         ShapeId ignoreShapeId;
@@ -1149,15 +1149,15 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(!ignoreShapeId.valid())
             this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, ignoreBodyId, rawShapes);
         else
-            this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](in ShapeId id) -> b8{ return true; }), rawShapes);
+            this.m_physicsWorld.overlapPoint(worldPoint, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](const ShapeId id) -> b8{ return true; }), rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
     public void overlapShape(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
         mut Vector<EntityID> outEntities
     )const{
         outEntities.clear();
@@ -1167,11 +1167,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShape(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in ShapeQueryFilterCallback filterCallback,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const ShapeQueryFilterCallback filterCallback,
         mut Vector<EntityID> outEntities
     )const{
         outEntities.clear();
@@ -1181,11 +1181,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShape(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in BodyId ignoreBodyId,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
         mut Vector<EntityID> outEntities
     )const{
         outEntities.clear();
@@ -1195,13 +1195,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShape(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in BodyId ignoreBodyId,
-        in ShapeId ignoreShapeId,
-        in ShapeQueryFilterCallback filterCallback,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        const ShapeQueryFilterCallback filterCallback,
         mut Vector<EntityID> outEntities
     )const{
         outEntities.clear();
@@ -1211,11 +1211,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void overlapShape(
-        in ShapeProxy queryProxy,
-        in Transform3D queryTransform,
-        in Filter filter,
-        in b8 hitSensors,
-        in EntityID ignoreEntity,
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const EntityID ignoreEntity,
         mut Vector<EntityID> outEntities
     )const{
         outEntities.clear();
@@ -1226,11 +1226,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(!ignoreShapeId.valid())
             this.m_physicsWorld.overlapShape(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, rawShapes);
         else
-            this.m_physicsWorld.overlapShape(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](in ShapeId id) -> b8{ return true; }), rawShapes);
+            this.m_physicsWorld.overlapShape(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](const ShapeId id) -> b8{ return true; }), rawShapes);
         this.collectUniqueEntitiesFromShapes(rawShapes, outEntities);
     }
 
-    public b8 bodyContacts(in EntityID entity, mut Vector<ContactPairInfo> outContacts)const{
+    public b8 bodyContacts(const EntityID entity, mut Vector<ContactPairInfo> outContacts)const{
         outContacts.clear();
         const BodyId bodyId = this.bodyForEntity(entity);
         if(!bodyId.valid())
@@ -1239,7 +1239,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 bodyJoints(in EntityID entity, mut Vector<JointId> outJoints)const{
+    public b8 bodyJoints(const EntityID entity, mut Vector<JointId> outJoints)const{
         outJoints.clear();
         const BodyId bodyId = this.bodyForEntity(entity);
         if(!bodyId.valid())
@@ -1248,35 +1248,35 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Expected<f32> tryGetJointAngle(in EntityID entity)const{
+    public Expected<f32> tryGetJointAngle(const EntityID entity)const{
         const JointId jId = this.jointForEntity(entity);
         if(!jId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetJointAngle(jId);
     }
 
-    public Expected<f32> tryGetJointTranslation(in EntityID entity)const{
+    public Expected<f32> tryGetJointTranslation(const EntityID entity)const{
         const JointId jId = this.jointForEntity(entity);
         if(!jId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetJointTranslation(jId);
     }
 
-    public Expected<f32x4> tryGetJointConstraintForce(in EntityID entity)const{
+    public Expected<f32x4> tryGetJointConstraintForce(const EntityID entity)const{
         const JointId jId = this.jointForEntity(entity);
         if(!jId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetJointConstraintForce(jId);
     }
 
-    public Expected<f32x4> tryGetJointConstraintTorque(in EntityID entity)const{
+    public Expected<f32x4> tryGetJointConstraintTorque(const EntityID entity)const{
         const JointId jId = this.jointForEntity(entity);
         if(!jId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetJointConstraintTorque(jId);
     }
 
-    private void syncEcsRigidBodyRuntimeState(in EntityID entity, in BodyId bodyId){
+    private void syncEcsRigidBodyRuntimeState(const EntityID entity, const BodyId bodyId){
         if(!entity.valid() || !this.m_world.alive(entity) || !bodyId.valid() || !this.m_physicsWorld.isValidBody(bodyId))
             return;
         const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
@@ -1284,7 +1284,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             SyncRigidBodyVelocityAndAwakeDirect(this.m_physicsWorld, bodyId.index, rbOpt.value());
     }
 
-    private BodyId bodyForMutation(in EntityID entity, in b8 allowAttached){
+    private BodyId bodyForMutation(const EntityID entity, const b8 allowAttached){
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || (!allowAttached && found.value().attachedToParentBody))
             return BodyId();
@@ -1294,7 +1294,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return body;
     }
 
-    public b8 applyForce(in EntityID entity, in VectorSingle force, in b8 wake){
+    public b8 applyForce(const EntityID entity, const VectorSingle force, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1305,7 +1305,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyForceAtPoint(in EntityID entity, in VectorSingle force, in VectorSingle worldPoint, in b8 wake){
+    public b8 applyForceAtPoint(const EntityID entity, const VectorSingle force, const VectorSingle worldPoint, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1316,7 +1316,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyTorque(in EntityID entity, in VectorSingle torque, in b8 wake){
+    public b8 applyTorque(const EntityID entity, const VectorSingle torque, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1327,7 +1327,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyLinearImpulse(in EntityID entity, in VectorSingle impulse, in b8 wake){
+    public b8 applyLinearImpulse(const EntityID entity, const VectorSingle impulse, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1337,7 +1337,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyLinearImpulseAtPoint(in EntityID entity, in VectorSingle impulse, in VectorSingle worldPoint, in b8 wake){
+    public b8 applyLinearImpulseAtPoint(const EntityID entity, const VectorSingle impulse, const VectorSingle worldPoint, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1347,7 +1347,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyAngularImpulse(in EntityID entity, in VectorSingle impulse, in b8 wake){
+    public b8 applyAngularImpulse(const EntityID entity, const VectorSingle impulse, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1357,7 +1357,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyAcceleration(in EntityID entity, in VectorSingle acceleration, in b8 wake){
+    public b8 applyAcceleration(const EntityID entity, const VectorSingle acceleration, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1368,7 +1368,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyAngularAcceleration(in EntityID entity, in VectorSingle angularAcceleration, in b8 wake){
+    public b8 applyAngularAcceleration(const EntityID entity, const VectorSingle angularAcceleration, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1379,7 +1379,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyVelocityChange(in EntityID entity, in VectorSingle deltaVelocity, in b8 wake){
+    public b8 applyVelocityChange(const EntityID entity, const VectorSingle deltaVelocity, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1389,7 +1389,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyAngularVelocityChange(in EntityID entity, in VectorSingle deltaAngularVelocity, in b8 wake){
+    public b8 applyAngularVelocityChange(const EntityID entity, const VectorSingle deltaAngularVelocity, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1399,7 +1399,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyForceAtLocalPoint(in EntityID entity, in VectorSingle force, in VectorSingle localPoint, in b8 wake){
+    public b8 applyForceAtLocalPoint(const EntityID entity, const VectorSingle force, const VectorSingle localPoint, const b8 wake){
         const BodyId bodyId = this.bodyForMutation(entity, true);
         if(!bodyId.valid())
             return false;
@@ -1410,14 +1410,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Expected<f32x4> tryGetPointVelocity(in EntityID entity, in VectorSingle worldPoint)const{
+    public Expected<f32x4> tryGetPointVelocity(const EntityID entity, const VectorSingle worldPoint)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid() || !this.m_physicsWorld.isValidBody(found.value().bodyId))
             return MakeUnexpected(Failure());
         return f32x4(this.m_physicsWorld.getPointVelocity(found.value().bodyId, worldPoint), 0.0f);
     }
 
-    public b8 setKinematicTarget(in EntityID entity, in Transform3D targetTransform, in f32 dt){
+    public b8 setKinematicTarget(const EntityID entity, const Transform3D targetTransform, const f32 dt){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid())
             return false;
@@ -1427,7 +1427,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 setLinearVelocity(in EntityID entity, in VectorSingle velocity){
+    public b8 setLinearVelocity(const EntityID entity, const VectorSingle velocity){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid())
             return false;
@@ -1437,7 +1437,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 setAngularVelocity(in EntityID entity, in VectorSingle velocity){
+    public b8 setAngularVelocity(const EntityID entity, const VectorSingle velocity){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid())
             return false;
@@ -1447,35 +1447,35 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Expected<f32x4> tryGetLinearVelocity(in EntityID entity)const{
+    public Expected<f32x4> tryGetLinearVelocity(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetLinearVelocity(found.value().bodyId);
     }
 
-    public Expected<f32x4> tryGetAngularVelocity(in EntityID entity)const{
+    public Expected<f32x4> tryGetAngularVelocity(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetAngularVelocity(found.value().bodyId);
     }
 
-    public Expected<f32> tryGetBodyMass(in EntityID entity)const{
+    public Expected<f32> tryGetBodyMass(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetBodyMass(found.value().bodyId);
     }
 
-    public Expected<f32x4> tryGetWorldCenterOfMass(in EntityID entity)const{
+    public Expected<f32x4> tryGetWorldCenterOfMass(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetWorldCenterOfMass(found.value().bodyId);
     }
 
-    public b8 setBodyAwake(in EntityID entity, in b8 awake){
+    public b8 setBodyAwake(const EntityID entity, const b8 awake){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid())
             return false;
@@ -1485,18 +1485,18 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 isBodyAwake(in EntityID entity)const{
+    public b8 isBodyAwake(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return false;
         return this.m_physicsWorld.isBodyAwake(found.value().bodyId);
     }
 
-    public b8 setBodyEnabled(in EntityID entity, in b8 enabled);
-    public b8 setBodyType(in EntityID entity, in BodyType newType);
-    private void finalizeSetBodyTransform(in EntityID entity, in BodyId bodyId, in Transform3D normXf);
+    public b8 setBodyEnabled(const EntityID entity, const b8 enabled);
+    public b8 setBodyType(const EntityID entity, const BodyType newType);
+    private void finalizeSetBodyTransform(const EntityID entity, const BodyId bodyId, const Transform3D normXf);
 
-    public b8 setBodyTransform(in EntityID entity, in VectorSingle position, in VectorSingle rotation){
+    public b8 setBodyTransform(const EntityID entity, const VectorSingle position, const VectorSingle rotation){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid())
             return false;
@@ -1506,18 +1506,18 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Expected<Transform3D> tryGetBodyTransform(in EntityID entity)const{
+    public Expected<Transform3D> tryGetBodyTransform(const EntityID entity)const{
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.tryGetBodyTransform(found.value().bodyId);
     }
 
-    public b8 addIgnoreCollisionPair(in EntityID entityA, in EntityID entityB){
+    public b8 addIgnoreCollisionPair(const EntityID entityA, const EntityID entityB){
         return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.addIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
     }
 
-    public b8 removeIgnoreCollisionPair(in EntityID entityA, in EntityID entityB){
+    public b8 removeIgnoreCollisionPair(const EntityID entityA, const EntityID entityB){
         return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.removeIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
     }
 
@@ -1530,14 +1530,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_physicsWorld.worldOriginOffset();
     }
 
-    public b8 tryGetBodyPositionDouble(in EntityID entity, mut VectorDouble outWorldPos)const{
+    public b8 tryGetBodyPositionDouble(const EntityID entity, mut VectorDouble outWorldPos)const{
         const BodyId bodyId = this.bodyForEntity(entity);
         if(!bodyId.valid())
             return false;
         return this.m_physicsWorld.tryGetBodyPositionDouble(bodyId, outWorldPos);
     }
 
-    public b8 setBodyPositionDouble(in EntityID entity, in VectorDouble worldPos){
+    public b8 setBodyPositionDouble(const EntityID entity, const VectorDouble worldPos){
         const BodyId bodyId = this.bodyForMutation(entity, false);
         if(!bodyId.valid() || !this.m_physicsWorld.setBodyPositionDouble(bodyId, worldPos))
             return false;
@@ -1545,16 +1545,16 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Expected<Transform3DDouble> getBodyTransformDouble(in EntityID entity)const{
+    public Expected<Transform3DDouble> getBodyTransformDouble(const EntityID entity)const{
         const BodyId bodyId = this.bodyForEntity(entity);
         if(!bodyId.valid())
             return MakeUnexpected(Failure());
         return this.m_physicsWorld.getBodyTransformDouble(bodyId);
     }
 
-    public b8 setBodyTransformDouble(in EntityID entity, in VectorDouble position, in VectorSingle rotation);
+    public b8 setBodyTransformDouble(const EntityID entity, const VectorDouble position, const VectorSingle rotation);
 
-    public EcsRayCastDoubleHit rayCastClosestDouble(in RayCastDoubleInput input)const{
+    public EcsRayCastDoubleHit rayCastClosestDouble(const RayCastDoubleInput input)const{
         EcsRayCastDoubleHit outHit;
         outHit.hit = this.m_physicsWorld.rayCastClosestDouble(input);
         if(outHit.hit.hit)
@@ -1562,7 +1562,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public EcsShapeCastDoubleHit shapeCastClosestDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input)const{
+    public EcsShapeCastDoubleHit shapeCastClosestDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input)const{
         EcsShapeCastDoubleHit outHit;
         outHit.hit = this.m_physicsWorld.shapeCastClosestDouble(queryProxy, input);
         if(outHit.hit.hit)
@@ -1570,19 +1570,19 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return outHit;
     }
 
-    public void rayCastBatchDouble(in Span<RayCastDoubleInput> inputs, mut Vector<EcsRayCastDoubleHit> outHits)const{
+    public void rayCastBatchDouble(const Span<RayCastDoubleInput> inputs, mut Vector<EcsRayCastDoubleHit> outHits)const{
         Vector<RayCastDoubleHit> raw;
         this.m_physicsWorld.rayCastBatchDouble(inputs, raw);
         this.collectEcsCastHits(raw, outHits);
     }
 
-    public void shapeCastBatchDouble(in Span<ShapeProxy> queryProxies, in Span<ShapeCastDoubleInput> inputs, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+    public void shapeCastBatchDouble(const Span<ShapeProxy> queryProxies, const Span<ShapeCastDoubleInput> inputs, mut Vector<EcsShapeCastDoubleHit> outHits)const{
         Vector<ShapeCastDoubleHit> raw;
         this.m_physicsWorld.shapeCastBatchDouble(queryProxies, inputs, raw);
         this.collectEcsCastHits(raw, outHits);
     }
 
-    public EcsRayCastDoubleHit rayCastShapeDouble(in ShapeId shapeId, in RayCastDoubleInput input)const{
+    public EcsRayCastDoubleHit rayCastShapeDouble(const ShapeId shapeId, const RayCastDoubleInput input)const{
         EcsRayCastDoubleHit result;
         result.hit = this.m_physicsWorld.rayCastShapeDouble(shapeId, input);
         if(result.hit.hit)
@@ -1590,35 +1590,35 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return result;
     }
 
-    public b8 rayCastAnyDouble(in RayCastDoubleInput input)const{
+    public b8 rayCastAnyDouble(const RayCastDoubleInput input)const{
         return this.m_physicsWorld.rayCastAnyDouble(input);
     }
 
-    public void rayCastAllDouble(in RayCastDoubleInput input, mut Vector<EcsRayCastDoubleHit> outHits)const{
+    public void rayCastAllDouble(const RayCastDoubleInput input, mut Vector<EcsRayCastDoubleHit> outHits)const{
         Vector<RayCastDoubleHit> rawHits;
         this.m_physicsWorld.rayCastAllDouble(input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void rayCastCollectDouble(in RayCastDoubleInput input, in RayCastDoubleCollectorCallback collector)const{
+    public void rayCastCollectDouble(const RayCastDoubleInput input, const RayCastDoubleCollectorCallback collector)const{
         this.m_physicsWorld.rayCastCollectDouble(input, collector);
     }
 
-    public b8 shapeCastAnyDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input)const{
+    public b8 shapeCastAnyDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input)const{
         return this.m_physicsWorld.shapeCastAnyDouble(queryProxy, input);
     }
 
-    public void shapeCastAllDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+    public void shapeCastAllDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
         Vector<ShapeCastDoubleHit> rawHits;
         this.m_physicsWorld.shapeCastAllDouble(queryProxy, input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+    public void shapeCastCollectDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const{
         this.m_physicsWorld.shapeCastCollectDouble(queryProxy, input, collector);
     }
 
-    public EcsShapeCastHit shapeCastClosestShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
+    public EcsShapeCastHit shapeCastClosestShape(const ShapeId queryShapeId, const ShapeCastInput input)const{
         EcsShapeCastHit result;
         result.hit = this.m_physicsWorld.shapeCastClosestShape(queryShapeId, input);
         if(result.hit.hit)
@@ -1626,28 +1626,28 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return result;
     }
 
-    public b8 shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
+    public b8 shapeCastAnyShape(const ShapeId queryShapeId, const ShapeCastInput input)const{
         return this.m_physicsWorld.shapeCastAnyShape(queryShapeId, input);
     }
 
-    public void shapeCastAllShape(in ShapeId queryShapeId, in ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
+    public void shapeCastAllShape(const ShapeId queryShapeId, const ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastAllShape(queryShapeId, input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastCollectShape(in ShapeId queryShapeId, in ShapeCastInput input, in ShapeCastCollectorCallback collector)const{
+    public void shapeCastCollectShape(const ShapeId queryShapeId, const ShapeCastInput input, const ShapeCastCollectorCallback collector)const{
         this.m_physicsWorld.shapeCastCollectShape(queryShapeId, input, collector);
     }
 
-    public void overlapShapeById(in ShapeId queryShapeId, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapShapeById(const ShapeId queryShapeId, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> shapes;
         this.m_physicsWorld.overlapShapeById(queryShapeId, queryTransform, filter, hitSensors, shapes);
         this.collectUniqueEntitiesFromShapes(shapes, outEntities);
     }
 
-    public EcsShapeCastDoubleHit shapeCastClosestShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input)const{
+    public EcsShapeCastDoubleHit shapeCastClosestShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input)const{
         EcsShapeCastDoubleHit result;
         result.hit = this.m_physicsWorld.shapeCastClosestShapeDouble(queryShapeId, input);
         if(result.hit.hit)
@@ -1655,32 +1655,32 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return result;
     }
 
-    public b8 shapeCastAnyShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input)const{
+    public b8 shapeCastAnyShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input)const{
         return this.m_physicsWorld.shapeCastAnyShapeDouble(queryShapeId, input);
     }
 
-    public void shapeCastAllShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+    public void shapeCastAllShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
         Vector<ShapeCastDoubleHit> rawHits;
         this.m_physicsWorld.shapeCastAllShapeDouble(queryShapeId, input, rawHits);
         this.collectEcsCastHits(rawHits, outHits);
     }
 
-    public void shapeCastCollectShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+    public void shapeCastCollectShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const{
         this.m_physicsWorld.shapeCastCollectShapeDouble(queryShapeId, input, collector);
     }
 
-    public void overlapShapeByIdDouble(in ShapeId queryShapeId, in Transform3DDouble queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapShapeByIdDouble(const ShapeId queryShapeId, const Transform3DDouble queryTransform, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> shapes;
         this.m_physicsWorld.overlapShapeByIdDouble(queryShapeId, queryTransform, filter, hitSensors, shapes);
         this.collectUniqueEntitiesFromShapes(shapes, outEntities);
     }
 
-    public b8 testPointDouble(in ShapeId shapeId, in VectorDouble worldPoint)const{
+    public b8 testPointDouble(const ShapeId shapeId, const VectorDouble worldPoint)const{
         return this.m_physicsWorld.testPointDouble(shapeId, worldPoint);
     }
 
-    public EcsClosestPointDoubleHit closestPointDouble(in VectorDouble worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
+    public EcsClosestPointDoubleHit closestPointDouble(const VectorDouble worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors)const{
         EcsClosestPointDoubleHit result;
         result.hit = this.m_physicsWorld.closestPointDouble(worldPoint, maxDistance, filter, hitSensors);
         if(result.hit.hit)
@@ -1688,21 +1688,21 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return result;
     }
 
-    public void overlapPointDouble(in VectorDouble worldPoint, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapPointDouble(const VectorDouble worldPoint, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> shapes;
         this.m_physicsWorld.overlapPointDouble(worldPoint, filter, hitSensors, shapes);
         this.collectUniqueEntitiesFromShapes(shapes, outEntities);
     }
 
-    public void overlapShapeDouble(in ShapeProxy queryProxy, in Transform3DDouble queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapShapeDouble(const ShapeProxy queryProxy, const Transform3DDouble queryTransform, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> shapes;
         this.m_physicsWorld.overlapShapeDouble(queryProxy, queryTransform, filter, hitSensors, shapes);
         this.collectUniqueEntitiesFromShapes(shapes, outEntities);
     }
 
-    public void overlapAabbDouble(in VectorDouble minPoint, in VectorDouble maxPoint, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+    public void overlapAabbDouble(const VectorDouble minPoint, const VectorDouble maxPoint, const Filter filter, const b8 hitSensors, mut Vector<EntityID> outEntities)const{
         outEntities.clear();
         Vector<ShapeId> shapes;
         this.m_physicsWorld.overlapAabbDouble(minPoint, maxPoint, filter, hitSensors, shapes);
@@ -1713,13 +1713,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_physicsWorld.captureQuerySnapshot();
     }
 
-    public b8 updateMeshGeometryVertices(in MeshGeometryId id, in Span<f32x4> newVertices){
+    public b8 updateMeshGeometryVertices(const MeshGeometryId id, const Span<f32x4> newVertices){
         return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.updateMeshGeometryVertices(id, newVertices);
     }
 
-    public b8 updateEntityMeshColliderVertices(in EntityID entity, in Span<f32x4> localVertices);
+    public b8 updateEntityMeshColliderVertices(const EntityID entity, const Span<f32x4> localVertices);
 
-    public b8 setCharacterContactValidateCallback(in EntityID entity, in CharacterContactValidateCallback cb){
+    public b8 setCharacterContactValidateCallback(const EntityID entity, const CharacterContactValidateCallback cb){
         if(!entity.valid() || !this.m_world.alive(entity))
             return false;
         const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(entity);
@@ -1729,7 +1729,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 clearCharacterContactValidateCallback(in EntityID entity){
+    public b8 clearCharacterContactValidateCallback(const EntityID entity){
         if(!entity.valid() || !this.m_world.alive(entity))
             return false;
         const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(entity);
@@ -1739,7 +1739,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 setCharacterContactAddedCallback(in EntityID entity, in CharacterContactAddedCallback cb){
+    public b8 setCharacterContactAddedCallback(const EntityID entity, const CharacterContactAddedCallback cb){
         if(!entity.valid() || !this.m_world.alive(entity))
             return false;
         const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(entity);
@@ -1749,7 +1749,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 clearCharacterContactAddedCallback(in EntityID entity){
+    public b8 clearCharacterContactAddedCallback(const EntityID entity){
         if(!entity.valid() || !this.m_world.alive(entity))
             return false;
         const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(entity);
@@ -1759,7 +1759,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 applyCharacterKnockback(in EntityID entity, in VectorSingle impulse){
+    public b8 applyCharacterKnockback(const EntityID entity, const VectorSingle impulse){
         if(!entity.valid() || !this.m_world.alive(entity))
             return false;
         const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(entity);
@@ -1770,14 +1770,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 attachVehicleTrailer(
-        in EntityID vehicleEntity,
-        in EntityID trailerEntity,
-        in VectorSingle localHitchChassis,
-        in VectorSingle localHitchTrailer,
-        in f32 swingLimitRad
+        const EntityID vehicleEntity,
+        const EntityID trailerEntity,
+        const VectorSingle localHitchChassis,
+        const VectorSingle localHitchTrailer,
+        const f32 swingLimitRad
     );
 
-    public b8 detachVehicleTrailer(in EntityID vehicleEntity){
+    public b8 detachVehicleTrailer(const EntityID vehicleEntity){
         if(!vehicleEntity.valid() || !this.m_world.alive(vehicleEntity))
             return false;
         const Optional<mut VehicleComponent> vcOpt = this.m_world.borrowComponent<VehicleComponent>(vehicleEntity);
@@ -1787,9 +1787,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 setGravityScale(in EntityID entity, in f32 gravityScale);
-    public b8 setBodyBullet(in EntityID entity, in b8 isBullet);
-    public b8 setBodyMaxAngularVelocity(in EntityID entity, in f32 maxAngularVelocity);
+    public b8 setGravityScale(const EntityID entity, const f32 gravityScale);
+    public b8 setBodyBullet(const EntityID entity, const b8 isBullet);
+    public b8 setBodyMaxAngularVelocity(const EntityID entity, const f32 maxAngularVelocity);
 
     public void clearAccumulator(){
         this.m_accumulator = 0.0f;
@@ -1799,7 +1799,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_pendingSingleStep = true;
     }
 
-    public void shiftOrigin(in VectorDouble delta);
+    public void shiftOrigin(const VectorDouble delta);
 
     public b8 captureWorldSnapshot(mut Vector<u8> outBytes){
         if(!this.syncGpuResidentToWorld())
@@ -1823,24 +1823,24 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     private void writeBackSubsystemPoses(
-        in b8 interpolateTransforms,
-        in f32 alpha,
-        in b8 syncVehicleArticulation,
-        in b8 hasAnyPhysicsParents,
+        const b8 interpolateTransforms,
+        const f32 alpha,
+        const b8 syncVehicleArticulation,
+        const b8 hasAnyPhysicsParents,
         mut World world
     );
-    public b8 restoreWorldSnapshot(in Span<u8> bytes);
+    public b8 restoreWorldSnapshot(const Span<u8> bytes);
 
-    public void setCollisionLayerMatrix(in CollisionLayerMatrix matrix){
+    public void setCollisionLayerMatrix(const CollisionLayerMatrix matrix){
         this.m_collisionLayerMatrix = matrix;
         this.m_syncScratch.collisionLayerMatrixChanged = true;
     }
 
-    public in CollisionLayerMatrix collisionLayerMatrix()const{
+    public const CollisionLayerMatrix collisionLayerMatrix()const{
         return this.m_collisionLayerMatrix;
     }
 
-    public b8 loadCollisionLayerMatrixAsset(in AssetRef<CollisionLayerMatrixAsset> assetRef){
+    public b8 loadCollisionLayerMatrixAsset(const AssetRef<CollisionLayerMatrixAsset> assetRef){
         if(!assetRef.valid() || !this.m_assetManager.has_value())
             return false;
         const auto loaded = LoadTypedAssetSync<CollisionLayerMatrixAsset>(this.m_assetManager.value(), assetRef.name(), "PhysicsSystem");
@@ -1851,33 +1851,33 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public Filter makeLayerFilter(in u32 layerIdx, in i32 groupIndex)const{
+    public Filter makeLayerFilter(const u32 layerIdx, const i32 groupIndex)const{
         return this.m_collisionLayerMatrix.makeFilter(layerIdx, groupIndex);
     }
 
-    public Filter makeLayerFilterByName(in Name layerName, in i32 groupIndex)const{
+    public Filter makeLayerFilterByName(const Name layerName, const i32 groupIndex)const{
         return this.m_collisionLayerMatrix.makeFilterByName(layerName, groupIndex);
     }
 
     public b8 dispatchGpuBatchSpatialQueries(
-        in Span<GpuPhysicsSpatialQuery> queries,
+        const Span<GpuPhysicsSpatialQuery> queries,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults
     ){
         return this.m_gpuDispatcher.dispatchBatchSpatialQueries(this.m_physicsWorld, queries, outResults);
     }
 
     public b8 castShapeBatchGpu(
-        in Span<ShapeProxy> queryProxies,
-        in Span<ShapeCastInput> inputs,
+        const Span<ShapeProxy> queryProxies,
+        const Span<ShapeCastInput> inputs,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults
     ){
         return this.m_gpuDispatcher.castShapeBatchGpu(this.m_physicsWorld, queryProxies, inputs, outResults);
     }
 
     public b8 castShapeAllBatchGpu(
-        in Span<ShapeProxy> queryProxies,
-        in Span<ShapeCastInput> inputs,
-        in u32 maxHitsPerQuery,
+        const Span<ShapeProxy> queryProxies,
+        const Span<ShapeCastInput> inputs,
+        const u32 maxHitsPerQuery,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults,
         mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
     ){
@@ -1885,23 +1885,23 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 castShapeAnyBatchGpu(
-        in Span<ShapeProxy> queryProxies,
-        in Span<ShapeCastInput> inputs,
+        const Span<ShapeProxy> queryProxies,
+        const Span<ShapeCastInput> inputs,
         mut Vector<u8> outHits
     ){
         return this.m_gpuDispatcher.castShapeAnyBatchGpu(this.m_physicsWorld, queryProxies, inputs, outHits);
     }
 
     public b8 rayCastBatchGpuDouble(
-        in Span<RayCastDoubleInput> inputs,
+        const Span<RayCastDoubleInput> inputs,
         mut Vector<RayCastDoubleHit> outHits
     ){
         return this.m_gpuDispatcher.rayCastBatchGpuDouble(this.m_physicsWorld, inputs, outHits);
     }
 
     public b8 castShapeBatchGpuDouble(
-        in Span<ShapeProxy> queryProxies,
-        in Span<ShapeCastDoubleInput> inputs,
+        const Span<ShapeProxy> queryProxies,
+        const Span<ShapeCastDoubleInput> inputs,
         mut Vector<ShapeCastDoubleHit> outHits
     ){
         return this.m_gpuDispatcher.castShapeBatchGpuDouble(this.m_physicsWorld, queryProxies, inputs, outHits);
@@ -1915,21 +1915,21 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         b8 synced = true;
         mut PhysicsGpuDispatcher gpu = this.m_gpuDispatcher;
         this.m_world.view<SoftBodyComponent>().each(
-            lambda[mut gpu, mut synced](in EntityID entity, mut SoftBodyComponent sb) -> void{
+            lambda[mut gpu, mut synced](const EntityID entity, mut SoftBodyComponent sb) -> void{
                 if(synced && gpu.isSoftBodyGpuDirtyCpu(entity.id))
                     synced = gpu.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
             });
         return synced;
     }
 
-    public b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const override;
+    public b8 tryResolveSoftBodyGpuParticles(const EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const override;
 
-    public void notifySoftBodyGpuParticlesConsumed(in EntityID entity, in QueueSubmissionToken consumerToken)override{
+    public void notifySoftBodyGpuParticlesConsumed(const EntityID entity, const QueueSubmissionToken consumerToken)override{
         if(entity.valid())
             this.m_gpuDispatcher.notifySoftBodyGpuParticlesConsumed(entity.id, consumerToken);
     }
 
-    public b8 syncSoftBodyGpuToCpu(in EntityID entity)override{
+    public b8 syncSoftBodyGpuToCpu(const EntityID entity)override{
         if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<SoftBodyComponent>(entity))
             return true;
         if(!this.m_gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id))
@@ -1944,7 +1944,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_gpuDispatcher.isGpuResidentDirtyCpu();
     }
 
-    public b8 isSoftBodyGpuDirtyCpu(in EntityID entity)const{
+    public b8 isSoftBodyGpuDirtyCpu(const EntityID entity)const{
         return entity.valid() && this.m_gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id);
     }
 
@@ -1977,19 +1977,19 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public Expected<GpuTaskId> declareBatchInstanceTransformPatches(
-        in Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
-        in Span<u32> packedEntityIds,
-        in Span<u32> entityIdOffsets,
-        in Span<u32> entityIdCounts,
-        in Name batchIdentityPrefix,
-        in GpuTaskId dependency,
-        in b8 mergeWithPrevious,
-        in b8 allowMergeAcrossConsumerFrontier,
+        const Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
+        const Span<u32> packedEntityIds,
+        const Span<u32> entityIdOffsets,
+        const Span<u32> entityIdCounts,
+        const Name batchIdentityPrefix,
+        const GpuTaskId dependency,
+        const b8 mergeWithPrevious,
+        const b8 allowMergeAcrossConsumerFrontier,
         mut GpuTaskGraph graph
     )override;
 
     private b8 resolveGpuResidentFallbackContactPairs(
-        in f32 stepDt,
+        const f32 stepDt,
         mut Vector<u8> outMovedBodies
     ){
         const usize pairCount = this.m_syncScratch.gpuStepFallbackShapeAsScratch.size();
@@ -2001,8 +2001,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             const u32 shapeIdxB = this.m_syncScratch.gpuStepFallbackShapeBsScratch[fi];
             if(shapeIdxA >= this.m_physicsWorld.m_shapes.size() || shapeIdxB >= this.m_physicsWorld.m_shapes.size() || shapeIdxA == shapeIdxB)
                 continue;
-            in Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
-            in Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
+            const Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
+            const Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
             if(!sA.alive() || !sB.alive() || sA.isSensor() || sB.isSensor())
                 continue;
             const u32 bodyIdA = sA.bodyId;
@@ -2047,16 +2047,16 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             const u32 shapeIdxB = this.m_syncScratch.gpuStepFallbackShapeBsScratch[fi];
             if(shapeIdxA >= this.m_physicsWorld.m_shapes.size() || shapeIdxB >= this.m_physicsWorld.m_shapes.size() || shapeIdxA == shapeIdxB)
                 continue;
-            in Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
-            in Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
+            const Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
+            const Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
             if(!sA.alive() || !sB.alive() || sA.isSensor() || sB.isSensor())
                 continue;
             const u32 bodyIdA = sA.bodyId;
             const u32 bodyIdB = sB.bodyId;
             if(bodyIdA == bodyIdB || bodyIdA >= this.m_physicsWorld.m_bodies.size() || bodyIdB >= this.m_physicsWorld.m_bodies.size())
                 continue;
-            in Body bA = this.m_physicsWorld.m_bodies[bodyIdA];
-            in Body bB = this.m_physicsWorld.m_bodies[bodyIdB];
+            const Body bA = this.m_physicsWorld.m_bodies[bodyIdA];
+            const Body bB = this.m_physicsWorld.m_bodies[bodyIdB];
             if(!bA.alive || !bB.alive)
                 continue;
             if(bA.setIndex >= this.m_physicsWorld.m_solverSets.size() || bB.setIndex >= this.m_physicsWorld.m_solverSets.size())
@@ -2069,8 +2069,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(!dynA && !dynB)
                 continue;
 
-            in BodySim simA0 = this.m_physicsWorld.m_solverSets[bA.setIndex].sims[bA.localIndex];
-            in BodySim simB0 = this.m_physicsWorld.m_solverSets[bB.setIndex].sims[bB.localIndex];
+            const BodySim simA0 = this.m_physicsWorld.m_solverSets[bA.setIndex].sims[bA.localIndex];
+            const BodySim simB0 = this.m_physicsWorld.m_solverSets[bB.setIndex].sims[bB.localIndex];
             const VectorSingle posA0(simA0.transform.position);
             const VectorSingle rotA0 = SafeNormalizeQuat(VectorSingle(simA0.transform.rotation));
             const VectorSingle posB0(simB0.transform.position);
@@ -2160,7 +2160,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         mut Span<BodyState> statesSpan(awakeStates);
         for(usize bi = 0u; bi < touchedBodyIds.size(); ++bi){
             const u32 bodyId = touchedBodyIds[bi];
-            in Body bRef = this.m_physicsWorld.m_bodies[bodyId];
+            const Body bRef = this.m_physicsWorld.m_bodies[bodyId];
             velIters = Max(velIters, cast<u32>(bRef.minVelocityIterations));
             posIters = Max(posIters, cast<u32>(bRef.minPositionIterations));
             if(bRef.localIndex >= awakeStates.size())
@@ -2204,7 +2204,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         mut Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
         for(usize bi = 0u; bi < touchedBodyIds.size(); ++bi){
             const u32 bodyId = touchedBodyIds[bi];
-            in Body bRef = this.m_physicsWorld.m_bodies[bodyId];
+            const Body bRef = this.m_physicsWorld.m_bodies[bodyId];
             if(bRef.localIndex >= awakeSims.size() || bRef.localIndex >= awakeStates.size())
                 continue;
             mut BodySim outSim = awakeSims[bRef.localIndex];
@@ -2237,7 +2237,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    private void processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents);
+    private void processGpuResidentStepEvents(const f32 stepDt, const b8 preserveExistingMoveEvents, const b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents);
     private void pollGpuResidentAsyncBodyMoveEvents();
 
     public b8 pollGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
@@ -2248,17 +2248,17 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_gpuDispatcher.readbackGpuResidentEvents(outEvents);
     }
 
-    public b8 stepGpuBulletToiResident(in f32 dt){
+    public b8 stepGpuBulletToiResident(const f32 dt){
         return this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, dt, PhysicsResidentBodyOutReadbackMode::None);
     }
 
-    public b8 applyEnvironmentGpu(in PhysicsEnvironment env, in f32 dt){
+    public b8 applyEnvironmentGpu(const PhysicsEnvironment env, const f32 dt){
         return this.m_gpuDispatcher.applyEnvironmentGpu(this.m_physicsWorld, env, dt);
     }
 
-    public b8 applyExplosion(in ExplosionDef def);
+    public b8 applyExplosion(const ExplosionDef def);
 
-    public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){
+    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
         this.m_gpuDispatcher.setActiveSceneSubsystems(subsystems);
     }
 
@@ -2278,7 +2278,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_gpuDispatcher.invalidateResources();
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override;
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override;
 }
 
 

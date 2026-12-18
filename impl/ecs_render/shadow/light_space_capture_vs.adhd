@@ -28,10 +28,10 @@ class NwbLightSpaceCaptureTransformPtrView{
 
 
 NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
-    in u32 vertex,
-    in u32 primitiveBase,
-    in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
-    in NwbLightSpaceCaptureParams params
+    const u32 vertex,
+    const u32 primitiveBase,
+    const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
+    const NwbLightSpaceCaptureParams params
 ){
     NwbLightSpaceCaptureVertex output;
     output.position = s_LightSpaceCaptureCulledClipPosition;
@@ -67,10 +67,10 @@ NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
 [raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32")]
 class LightSpaceCaptureVertexPipeline{
     public NwbLightSpaceCaptureVertex vertex(
-        [semantic("SV_VertexID")] in u32 vertex,
-        [semantic("SV_StartInstanceLocation")] in u32 primitiveBase,
-        in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
-        in NwbLightSpaceCaptureParams params
+        [semantic("SV_VertexID")] const u32 vertex,
+        [semantic("SV_StartInstanceLocation")] const u32 primitiveBase,
+        const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
+        const NwbLightSpaceCaptureParams params
     ){
         return NwbLightSpaceCaptureVertexMain(vertex, primitiveBase, captureTransforms, params);
     }

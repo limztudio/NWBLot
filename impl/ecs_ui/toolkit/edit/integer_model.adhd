@@ -19,7 +19,7 @@ class IntegerEditModel : NoCopy{
 
     public i64 value()const{ return this.m_value; }
 
-    public in EditModel draft()const{ return this.m_draft.model(); }
+    public const EditModel draft()const{ return this.m_draft.model(); }
 
     public mut EditModel lendDraft(){ return this.m_draft.lend(); }
 
@@ -27,9 +27,9 @@ class IntegerEditModel : NoCopy{
 
     public u64 revision()const{ return this.m_draft.revision(); }
 
-    public b8 setDraft(in StringView text){ return this.m_draft.setText(text); }
+    public b8 setDraft(const StringView text){ return this.m_draft.setText(text); }
 
-    public b8 setValue(in i64 value){
+    public b8 setValue(const i64 value){
         if(!this.canonicalize(value).has_value())
             return false;
         this.m_value = value;
@@ -37,15 +37,15 @@ class IntegerEditModel : NoCopy{
         return true;
     }
 
-    public NumericParseStatus status(in IntegerBounds bounds)const{ return EvaluateIntegerDraftStatus(this.draft().text(), bounds); }
+    public NumericParseStatus status(const IntegerBounds bounds)const{ return EvaluateIntegerDraftStatus(this.draft().text(), bounds); }
 
     public NumericParseStatus status()const{ return this.status(IntegerBounds()); }
 
-    public NumericEditResult submit(in IntegerBounds bounds){ return this.commit(bounds, false); }
+    public NumericEditResult submit(const IntegerBounds bounds){ return this.commit(bounds, false); }
 
     public NumericEditResult submit(){ return this.submit(IntegerBounds()); }
 
-    public NumericEditResult blur(in IntegerBounds bounds){ return this.commit(bounds, true); }
+    public NumericEditResult blur(const IntegerBounds bounds){ return this.commit(bounds, true); }
 
     public NumericEditResult blur(){ return this.blur(IntegerBounds()); }
 
@@ -53,15 +53,15 @@ class IntegerEditModel : NoCopy{
 
     public NumericEditResult abandon(){ return this.m_draft.restore(this.canonicalize(this.m_value), false); }
 
-    public NumericEditResult applyAction(in IntegerBounds bounds, in EditAction action, in b8 readOnly){
+    public NumericEditResult applyAction(const IntegerBounds bounds, const EditAction action, const b8 readOnly){
         return ApplyNumericEditModelAction(bounds, ParseIntegerDraft(this.draft().text()), action, readOnly, this.m_draft, this.m_value);
     }
 
-    private Expected<b8, ErrorCode> canonicalize(in i64 value){
+    private Expected<b8, ErrorCode> canonicalize(const i64 value){
         return CanonicalizeNumericEditDraft(value, this.m_draft);
     }
 
-    private NumericEditResult commit(in IntegerBounds bounds, in b8 canonical){
+    private NumericEditResult commit(const IntegerBounds bounds, const b8 canonical){
         return CommitNumericEdit(bounds, ParseIntegerDraft(this.draft().text()), canonical, this.m_draft, this.m_value);
     }
 }

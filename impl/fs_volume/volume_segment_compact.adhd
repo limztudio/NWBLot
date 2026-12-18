@@ -14,7 +14,7 @@ class CompactionPlan{
     public b8 movesPayload = false;
 }
 
-Expected<CompactionPlan> PlanCompaction(in VolumeStorage storage){
+Expected<CompactionPlan> PlanCompaction(const VolumeStorage storage){
     CompactionPlan plan;
     plan.records.reserve(storage.files.size());
     for(auto it = storage.files.begin(); it != storage.files.end(); ++it){
@@ -28,7 +28,7 @@ Expected<CompactionPlan> PlanCompaction(in VolumeStorage storage){
         }
         plan.records.push_back(entry);
     }
-    SortSequence<VolumeIndexEntryDisk>(plan.records, lambda[](in VolumeIndexEntryDisk lhs, in VolumeIndexEntryDisk rhs) -> b8{
+    SortSequence<VolumeIndexEntryDisk>(plan.records, lambda[](const VolumeIndexEntryDisk lhs, const VolumeIndexEntryDisk rhs) -> b8{
         if(lhs.offset == rhs.offset)
             return lhs.size < rhs.size;
         return lhs.offset < rhs.offset;
@@ -50,8 +50,8 @@ Expected<CompactionPlan> PlanCompaction(in VolumeStorage storage){
     return plan;
 }
 
-void ApplyCompaction(mut VolumeStorage storage, in CompactionPlan plan, in usize segmentCount){
-    for(in VolumeIndexEntryDisk record : plan.records){
+void ApplyCompaction(mut VolumeStorage storage, const CompactionPlan plan, const usize segmentCount){
+    for(const VolumeIndexEntryDisk record : plan.records){
         auto it = storage.files.find(Name(record.hash));
         it.value().offset = record.offset;
     }
@@ -65,7 +65,7 @@ void ApplyCompaction(mut VolumeStorage storage, in CompactionPlan plan, in usize
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CopyCompactedPayloads(in VolumeStorage storage, mut VolumeStorage staged, in CompactionPlan plan, in u64 requiredBytes){
+b8 CopyCompactedPayloads(const VolumeStorage storage, mut VolumeStorage staged, const CompactionPlan plan, const u64 requiredBytes){
     VolumeTransfer input(storage);
     VolumeTransfer output(staged);
     if(!EnsureVolumeCapacity(staged, requiredBytes, output))
@@ -74,7 +74,7 @@ b8 CopyCompactedPayloads(in VolumeStorage storage, mut VolumeStorage staged, in 
     Vector<u8> buffer;
     buffer.resize(cast<usize>(Min(s_MoveChunkBytes, storage.segmentSize)));
     const MutableByteView destination = WritableBytes(buffer);
-    for(in VolumeIndexEntryDisk record : plan.records){
+    for(const VolumeIndexEntryDisk record : plan.records){
         const auto source = storage.files.find(Name(record.hash));
         u64 copied = 0u;
         while(copied < record.size){
@@ -87,7 +87,7 @@ b8 CopyCompactedPayloads(in VolumeStorage storage, mut VolumeStorage staged, in 
     return input.close() && output.close();
 }
 
-Expected<usize> StageCompactedVolume(in VolumeStorage storage, in Path directory, mut CompactionPlan plan, in b8 shrinkSegments){
+Expected<usize> StageCompactedVolume(const VolumeStorage storage, const Path directory, mut CompactionPlan plan, const b8 shrinkSegments){
     u64 requiredBytes = plan.nextFreeOffset;
     if(!shrinkSegments){
         const auto capacity = VolumePhysicalCapacity(storage);
@@ -116,9 +116,9 @@ Expected<usize> StageCompactedVolume(in VolumeStorage storage, in Path directory
 
 class CompactionGuard : NoCopy{
     private mut VolumeStorage m_storage;
-    private in VolumePublicationState m_publication;
+    private const VolumePublicationState m_publication;
 
-    public CompactionGuard(mut VolumeStorage storage, in VolumePublicationState publication){
+    public CompactionGuard(mut VolumeStorage storage, const VolumePublicationState publication){
         this.m_storage = storage;
         this.m_publication = publication;
     }
@@ -129,7 +129,7 @@ class CompactionGuard : NoCopy{
     }
 }
 
-b8 CompactVolume(mut VolumeStorage storage, in b8 shrinkSegments){
+b8 CompactVolume(mut VolumeStorage storage, const b8 shrinkSegments){
     if(!storage.mounted || !storage.writable)
         return storage.fail("compact", "filesystem is not mounted for writing");
     auto planned = PlanCompaction(storage);

@@ -90,15 +90,15 @@ class ComboState : NoCopy{
         return this.m_popup.isOpen();
     }
 
-    public in PopupPlacement placement()const{
+    public const PopupPlacement placement()const{
         return this.m_popup.placement();
     }
 
-    public in Rect bounds()const{
+    public const Rect bounds()const{
         return this.m_bounds;
     }
 
-    public in ListState listState()const{
+    public const ListState listState()const{
         return this.m_list;
     }
 
@@ -106,7 +106,7 @@ class ComboState : NoCopy{
         return this.m_list;
     }
 
-    public void select(in u64 key){
+    public void select(const u64 key){
         this.m_inputGeneration = AllocateServiceIdentity();
         this.m_selectedKey = key;
         this.m_list.select(this.m_selectedKey);
@@ -131,7 +131,7 @@ class ComboState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<b8> TryBindComboOwner(in WidgetId owner, in u64 declarationGeneration, mut WidgetId inOutOwner, mut u64 inOutOwnerDeclaration){
+Expected<b8> TryBindComboOwner(const WidgetId owner, const u64 declarationGeneration, mut WidgetId inOutOwner, mut u64 inOutOwnerDeclaration){
     if(!owner.valid() || declarationGeneration == 0u)
         return MakeUnexpected(Failure());
     const b8 shouldClose = inOutOwner.valid() && (inOutOwner != owner || inOutOwnerDeclaration != declarationGeneration);
@@ -140,7 +140,7 @@ Expected<b8> TryBindComboOwner(in WidgetId owner, in u64 declarationGeneration, 
     return shouldClose;
 }
 
-Name ResolveComboFieldRegionName(in ComboStyle style, in b8 enabled, in b8 open, in b8 focused, in b8 hovered){
+Name ResolveComboFieldRegionName(const ComboStyle style, const b8 enabled, const b8 open, const b8 focused, const b8 hovered){
     if(!enabled)
         return style.disabled;
     if(open)
@@ -152,7 +152,7 @@ Name ResolveComboFieldRegionName(in ComboStyle style, in b8 enabled, in b8 open,
     return style.normal;
 }
 
-void ResolveComboFieldLayout(in Rect bounds, in Insets padding, in f32 arrowExtent, in f32 arrowGap, mut Rect outIcon, mut Rect outTextClip){
+void ResolveComboFieldLayout(const Rect bounds, const Insets padding, const f32 arrowExtent, const f32 arrowGap, mut Rect outIcon, mut Rect outTextClip){
     const Rect content = InsetUiRectBounds(bounds, padding);
     const f32 extent = Min(arrowExtent, Min(content.width, content.height));
     const f32 iconOffsetY = Max(0.0f, (content.height - extent) * s_RectCenterFraction);
@@ -167,7 +167,7 @@ void ResolveComboFieldLayout(in Rect bounds, in Insets padding, in f32 arrowExte
     outTextClip = Rect(textX, textY, textWidth, content.height);
 }
 
-b8 IsValidComboDeclarationOptions(in ComboOptions options, in ComboStyle style){
+b8 IsValidComboDeclarationOptions(const ComboOptions options, const ComboStyle style){
     return
         IsFinite(VectorSingle(options.popupHeight, options.wheelRows, style.arrowExtent, style.arrowGap))
         && options.popupHeight > 0.0f
@@ -177,7 +177,7 @@ b8 IsValidComboDeclarationOptions(in ComboOptions options, in ComboStyle style){
     ;
 }
 
-Point ComputeComboFieldIntrinsicSize(in Point minimumSize, in Point measured, in f32 arrowExtent, in f32 arrowGap, in Insets padding){
+Point ComputeComboFieldIntrinsicSize(const Point minimumSize, const Point measured, const f32 arrowExtent, const f32 arrowGap, const Insets padding){
     const f32 textWidth = (measured.x + arrowExtent) + arrowGap;
     const f32 textHeight = Max(measured.y, arrowExtent);
     const VectorSingle padded = (VectorSingle(textWidth, textHeight, textWidth, textHeight) + VectorSingle(padding.left, padding.top, padding.left, padding.top)) + VectorSingle(padding.right, padding.bottom, padding.right, padding.bottom);
@@ -187,11 +187,11 @@ Point ComputeComboFieldIntrinsicSize(in Point minimumSize, in Point measured, in
     return Point(extent.x, extent.y);
 }
 
-b8 IsValidSearchComboDeclarationOptions(in SearchComboOptions options){
+b8 IsValidSearchComboDeclarationOptions(const SearchComboOptions options){
     return IsFinite(VectorSingle(options.queryHeight, options.queryGap, 0.0f, 0.0f).xy) && options.queryHeight > 0.0f && options.queryGap >= 0.0f;
 }
 
-Rect ResolveComboQueryBoxAndAdvanceContent(in f32 measuredHeight, in f32 queryHeight, in f32 queryGap, mut Rect inOutContentRect){
+Rect ResolveComboQueryBoxAndAdvanceContent(const f32 measuredHeight, const f32 queryHeight, const f32 queryGap, mut Rect inOutContentRect){
     Rect queryRect = inOutContentRect;
     queryRect.height = Min(Max(queryHeight, measuredHeight), inOutContentRect.height);
     const f32 extent = Min(inOutContentRect.height, queryRect.height + queryGap);
@@ -201,20 +201,20 @@ Rect ResolveComboQueryBoxAndAdvanceContent(in f32 measuredHeight, in f32 queryHe
 }
 
 b8 MatchesComboFrameStateValues(
-    in b8 popupAncestorsVisible,
-    in u64 stateInputGeneration,
-    in u64 expectedInstanceGeneration,
-    in u64 listInputGeneration,
-    in u64 expectedListInstanceGeneration,
-    in b8 isOpen,
-    in b8 expectedOpen,
-    in u64 popupInstanceGeneration,
-    in u64 expectedPopupInstanceGeneration,
-    in u64 popupOpenGeneration,
-    in u64 expectedPopupOpenGeneration,
-    in PopupToken popupParent,
-    in PopupToken expectedParentToken,
-    in b8 queryMatches
+    const b8 popupAncestorsVisible,
+    const u64 stateInputGeneration,
+    const u64 expectedInstanceGeneration,
+    const u64 listInputGeneration,
+    const u64 expectedListInstanceGeneration,
+    const b8 isOpen,
+    const b8 expectedOpen,
+    const u64 popupInstanceGeneration,
+    const u64 expectedPopupInstanceGeneration,
+    const u64 popupOpenGeneration,
+    const u64 expectedPopupOpenGeneration,
+    const PopupToken popupParent,
+    const PopupToken expectedParentToken,
+    const b8 queryMatches
 ){
     return popupAncestorsVisible
         && stateInputGeneration == expectedInstanceGeneration
@@ -237,7 +237,7 @@ void CloseComboState(mut ComboState state){
     state.m_popup.close();
 }
 
-b8 BindComboState(mut ComboState state, in WidgetId owner, in u64 declarationGeneration){
+b8 BindComboState(mut ComboState state, const WidgetId owner, const u64 declarationGeneration){
     const Expected<b8> shouldClose = TryBindComboOwner(owner, declarationGeneration, state.m_owner, state.m_ownerDeclaration);
     if(!shouldClose.has_value())
         return false;

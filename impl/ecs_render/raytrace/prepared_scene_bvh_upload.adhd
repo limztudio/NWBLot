@@ -27,8 +27,8 @@ class PreparedSceneBvhUpload : NoCopy{
     private b8 m_ready = false;
     private b8 m_uploadRequired = false;
 
-    public b8 capture(in RendererRayTracingState state, in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances);
-    public b8 captureCacheReuse(in RendererRayTracingState state, in u64 staticSceneHash, in u32 instanceCount);
+    public b8 capture(const RendererRayTracingState state, const b8 staticScene, const u64 staticSceneHash, const Span<NwbBvhNode> nodes, const Span<NwbSwBvhInstance> instances);
+    public b8 captureCacheReuse(const RendererRayTracingState state, const u64 staticSceneHash, const u32 instanceCount);
     public void clear(){
         this.m_nodeBytes.clear();
         this.m_instanceBytes.clear();
@@ -46,25 +46,25 @@ class PreparedSceneBvhUpload : NoCopy{
         this.m_uploadRequired = false;
     }
 
-    public Expected<PreparedSceneBvhUploads> retainUploads(in RendererRayTracingState state, mut GpuTaskGraph graph)const;
+    public Expected<PreparedSceneBvhUploads> retainUploads(const RendererRayTracingState state, mut GpuTaskGraph graph)const;
     public b8 publishAcceptedUpload(mut RendererRayTracingState state)const;
 
-    public b8 storageMatches(in RendererRayTracingState state)const;
-    public b8 covers(in usize sceneInstanceCount)const{ return this.m_ready && this.m_instanceCount == sceneInstanceCount; }
-    public b8 snapshotAccepted(in RendererRayTracingState state)const;
+    public b8 storageMatches(const RendererRayTracingState state)const;
+    public b8 covers(const usize sceneInstanceCount)const{ return this.m_ready && this.m_instanceCount == sceneInstanceCount; }
+    public b8 snapshotAccepted(const RendererRayTracingState state)const;
     public b8 ready()const{ return this.m_ready; }
     public b8 uploadRequired()const{ return this.m_uploadRequired; }
-    public in BufferHandle nodeBuffer()const{ return this.m_nodeBuffer; }
-    public in GpuDescriptorHandle nodeHeapHandle()const{ return this.m_nodeHeapHandle.descriptor; }
-    public in GpuBuffer<NwbBvhNode> nodeHandle()const{ return this.m_nodeHeapHandle.handle; }
-    public in GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> nodeDescriptor()const{ return this.m_nodeHeapHandle; }
+    public const BufferHandle nodeBuffer()const{ return this.m_nodeBuffer; }
+    public const GpuDescriptorHandle nodeHeapHandle()const{ return this.m_nodeHeapHandle.descriptor; }
+    public const GpuBuffer<NwbBvhNode> nodeHandle()const{ return this.m_nodeHeapHandle.handle; }
+    public const GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> nodeDescriptor()const{ return this.m_nodeHeapHandle; }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsPreparedSceneBvhStorageReady(in RendererRayTracingState state, in usize nodeCount, in usize instanceCount){
+b8 IsPreparedSceneBvhStorageReady(const RendererRayTracingState state, const usize nodeCount, const usize instanceCount){
     return state.sceneBvh.m_sceneBvhNodes.owned.buffer.valid()
         && state.sceneBvh.m_sceneInstances.owned.buffer.valid()
         && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) >= nodeCount
@@ -74,7 +74,7 @@ b8 IsPreparedSceneBvhStorageReady(in RendererRayTracingState state, in usize nod
         && IsDescriptorClass(state.sceneBvh.m_sceneInstances.owned.uav.descriptor, GpuDescriptorClass::StorageBuffer);
 }
 
-b8 HasPreparedSceneBvhBuffers(in RendererRayTracingState state, in u32 instanceCount){
+b8 HasPreparedSceneBvhBuffers(const RendererRayTracingState state, const u32 instanceCount){
     assert(instanceCount > 0u);
     const usize requiredNodeCount = cast<usize>(instanceCount) * 2u - 1u;
     return IsPreparedSceneBvhStorageReady(state, requiredNodeCount, instanceCount);

@@ -10,7 +10,7 @@
 
 class RefractionFinalizeTilesPipeline{
     [numthreads(1)]
-    public void compute(mut GpuBuffer<u32> tileArguments, in u32 width, in u32 height){
+    public void compute(mut GpuBuffer<u32> tileArguments, const u32 width, const u32 height){
         const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
         const u32 tilesY = (height + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
         const u32 count = tileArguments[s_ShaderRefractionTileCounterWordIndex];

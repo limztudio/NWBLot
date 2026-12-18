@@ -11,11 +11,11 @@
 
 
 b8 CanCapturePreparedShadowMaterialContext(
-    in PreparedShadowMaterialContextRoute route,
-    in usize instanceMaterialCount,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 validStorage
+    const PreparedShadowMaterialContextRoute route,
+    const usize instanceMaterialCount,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 validStorage
 ){
     return route != PreparedShadowMaterialContextRoute::None
         && instanceMaterialCount != 0u
@@ -25,16 +25,16 @@ b8 CanCapturePreparedShadowMaterialContext(
 }
 
 b8 CanCapturePreparedShadowMaterialContextCacheReuse(
-    in PreparedShadowMaterialContextRoute route,
-    in usize instanceMaterialCount,
-    in usize instanceCount,
-    in usize materialTypedByteCount,
-    in b8 hwHashValid,
-    in u64 hwHash,
-    in b8 swHashValid,
-    in u64 swHash,
-    in u64 expectedHash,
-    in b8 validStorage
+    const PreparedShadowMaterialContextRoute route,
+    const usize instanceMaterialCount,
+    const usize instanceCount,
+    const usize materialTypedByteCount,
+    const b8 hwHashValid,
+    const u64 hwHash,
+    const b8 swHashValid,
+    const u64 swHash,
+    const u64 expectedHash,
+    const b8 validStorage
 ){
     if(instanceMaterialCount == 0u || instanceCount == 0u || materialTypedByteCount == 0u || !validStorage)
         return false;
@@ -42,13 +42,13 @@ b8 CanCapturePreparedShadowMaterialContextCacheReuse(
 }
 
 b8 PreparedShadowMaterialContext::capture(
-    in RendererRayTracingState state,
-    in PreparedShadowMaterialContextRoute route,
-    in b8 staticScene,
-    in u64 hash,
-    in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<NwbMeshInstanceData> instances,
-    in Span<u8> materialTypedBytes
+    const RendererRayTracingState state,
+    const PreparedShadowMaterialContextRoute route,
+    const b8 staticScene,
+    const u64 hash,
+    const Span<NwbRtInstanceMaterial> instanceMaterials,
+    const Span<NwbMeshInstanceData> instances,
+    const Span<u8> materialTypedBytes
 ){
     const usize instanceMaterialCount = instanceMaterials.size();
     const usize instanceCount = instances.size();
@@ -75,12 +75,12 @@ b8 PreparedShadowMaterialContext::capture(
 }
 
 b8 PreparedShadowMaterialContext::captureCacheReuse(
-    in RendererRayTracingState state,
-    in PreparedShadowMaterialContextRoute route,
-    in u64 hash,
-    in usize instanceMaterialCount,
-    in usize instanceCount,
-    in usize materialTypedByteCount
+    const RendererRayTracingState state,
+    const PreparedShadowMaterialContextRoute route,
+    const u64 hash,
+    const usize instanceMaterialCount,
+    const usize instanceCount,
+    const usize materialTypedByteCount
 ){
     this.clear();
     const b8 validStorage = IsPreparedShadowMaterialStorageReady(state, instanceMaterialCount, instanceCount, materialTypedByteCount);
@@ -107,7 +107,7 @@ b8 PreparedShadowMaterialContext::captureCacheReuse(
 }
 
 
-Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::retainUploads(in RendererRayTracingState state, mut GpuTaskGraph graph)const{
+Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::retainUploads(const RendererRayTracingState state, mut GpuTaskGraph graph)const{
     PreparedShadowMaterialContextUploads result;
     if(!this.m_ready)
         return result;
@@ -156,7 +156,7 @@ Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::re
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RayTraceMaterialResources::ensureShadowInstanceMaterialBuffer(in usize instanceCount){
+b8 RayTraceMaterialResources::ensureShadowInstanceMaterialBuffer(const usize instanceCount){
     mut Device device = this.m_graphics.getDevice();
     if(!device.getDescriptorHeap().isInitialized()){
         error("RendererSystem: ray-trace material context requires the initialized global descriptor heap");
@@ -177,7 +177,7 @@ b8 RayTraceMaterialResources::ensureShadowInstanceMaterialBuffer(in usize instan
     return true;
 }
 
-b8 RayTraceMaterialResources::ensureShadowInstanceContextBuffer(in usize instanceCount){
+b8 RayTraceMaterialResources::ensureShadowInstanceContextBuffer(const usize instanceCount){
     if(instanceCount == 0u){
         if(!this.m_shadow.m_shadowInstances.owned.buffer.valid())
             return true;
@@ -202,7 +202,7 @@ b8 RayTraceMaterialResources::ensureShadowInstanceContextBuffer(in usize instanc
     return true;
 }
 
-b8 RayTraceMaterialResources::ensureShadowMaterialTypedBuffer(in usize byteCount){
+b8 RayTraceMaterialResources::ensureShadowMaterialTypedBuffer(const usize byteCount){
     const usize requiredByteCount = ResolveMaterialTypedBufferByteCount(byteCount, sizeof(u32));
     if(this.m_shadow.m_shadowMaterialTypedBuffer.valid() && this.m_shadow.m_shadowMaterialTypedCapacity >= requiredByteCount)
         return this.ensureRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowMaterialTypedBuffer.deref(), this.m_shadow.m_shadowMaterialTypedHeapHandle);
@@ -239,12 +239,12 @@ void RendererRayTracingSystem::confirmPreparedShadowMaterialContextUploads(){
 }
 
 b8 RendererRayTracingSystem::capturePreparedShadowMaterialContext(
-    in PreparedShadowMaterialContextRoute route,
-    in b8 staticScene,
-    in u64 hash,
-    in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<NwbMeshInstanceData> instances,
-    in Span<u8> materialTypedBytes
+    const PreparedShadowMaterialContextRoute route,
+    const b8 staticScene,
+    const u64 hash,
+    const Span<NwbRtInstanceMaterial> instanceMaterials,
+    const Span<NwbMeshInstanceData> instances,
+    const Span<u8> materialTypedBytes
 ){
     if(!this.m_preparedShadowMaterialContext.capture(this.m_rayTracingState, route, staticScene, hash, instanceMaterials, instances, materialTypedBytes))
         return false;
@@ -252,7 +252,7 @@ b8 RendererRayTracingSystem::capturePreparedShadowMaterialContext(
     return true;
 }
 
-b8 RendererRayTracingSystem::capturePreparedShadowMaterialContextCacheReuse(in PreparedShadowMaterialContextRoute route, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount){
+b8 RendererRayTracingSystem::capturePreparedShadowMaterialContextCacheReuse(const PreparedShadowMaterialContextRoute route, const u64 hash, const usize instanceMaterialCount, const usize instanceCount, const usize materialTypedByteCount){
     this.m_preparedSceneSwBvhTraversal.clear();
     return this.m_preparedShadowMaterialContext.captureCacheReuse(this.m_rayTracingState, route, hash, instanceMaterialCount, instanceCount, materialTypedByteCount);
 }

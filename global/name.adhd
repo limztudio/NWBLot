@@ -2,28 +2,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<NameHash> BeginDerivedNameHash(in Name a0);
+extern Expected<NameHash> BeginDerivedNameHash(const Name a0);
 
 [cpp_name("::DeriveName<char>")]
-extern Expected<Name> DeriveName(in Name a0, in StringView a1);
+extern Expected<Name> DeriveName(const Name a0, const StringView a1);
 
-extern Expected<Name> FinishDerivedNameHash(in NameHash a0);
+extern Expected<Name> FinishDerivedNameHash(const NameHash a0);
 
 [cpp_name("::Name::FromText<char>")]
-extern Expected<Name, NameTextError> NameFromText(in StringView text);
+extern Expected<Name, NameTextError> NameFromText(const StringView text);
 
 [cpp_name("::ParseNameText")]
-extern Expected<Name> ParseName(in StringView a0);
+extern Expected<Name> ParseName(const StringView a0);
 
-extern Expected<Name> ParseNameText(in StringView a0);
+extern Expected<Name> ParseNameText(const StringView a0);
 
 [cpp_name("::ToName<char>")]
-extern Expected<Optional<Name>, NameTextError> ToName(in StringView a0);
+extern Expected<Optional<Name>, NameTextError> ToName(const StringView a0);
 
-extern b8 UpdateDerivedNameHashDecimal(mut NameHash a0, in isize a1);
+extern b8 UpdateDerivedNameHashDecimal(mut NameHash a0, const isize a1);
 
 [cpp_name("::UpdateDerivedNameHashText<char>")]
-extern b8 UpdateDerivedNameHashText(mut NameHash a0, in StringView a1);
+extern b8 UpdateDerivedNameHashText(mut NameHash a0, const StringView a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

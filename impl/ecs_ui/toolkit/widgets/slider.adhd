@@ -53,7 +53,7 @@ class SliderState : NoCopy{
         return this.m_result;
     }
 
-    public in SliderPlacement placement()const{
+    public const SliderPlacement placement()const{
         return this.m_placement;
     }
 
@@ -77,11 +77,11 @@ class SliderState : NoCopy{
         return value;
     }
 
-    public b8 matches(in SliderSnapshot value)const{
+    public b8 matches(const SliderSnapshot value)const{
         return this.snapshot() == value;
     }
 
-    public b8 setValue(in f64 value){
+    public b8 setValue(const f64 value){
         if(!IsFinite(VectorDouble(value)))
             return false;
         AdvanceNonWrappingRevision(this.m_revision);
@@ -135,18 +135,18 @@ class SliderFrame : MoveOnly{
 
 
 Expected<SliderGestureOutcome> TrySeekSliderPointerGesture(
-    in b8 admitted,
-    in f64 stateMin,
-    in f64 stateMax,
-    in f64 stateKeyStep,
-    in f64 stateStep,
-    in b8 stateEnabled,
-    in SliderOrientation stateOrientation,
-    in ControlToken stateToken,
-    in SliderPlacement stateAdmission,
-    in f64 currentValue,
-    in SliderOptions options,
-    in PointerGesture gesture,
+    const b8 admitted,
+    const f64 stateMin,
+    const f64 stateMax,
+    const f64 stateKeyStep,
+    const f64 stateStep,
+    const b8 stateEnabled,
+    const SliderOrientation stateOrientation,
+    const ControlToken stateToken,
+    const SliderPlacement stateAdmission,
+    const f64 currentValue,
+    const SliderOptions options,
+    const PointerGesture gesture,
     mut SliderResult inOutResult
 ){
     SliderGestureOutcome outcome = SliderGestureOutcome();
@@ -179,20 +179,20 @@ Expected<SliderGestureOutcome> TrySeekSliderPointerGesture(
 }
 
 Expected<SliderGestureOutcome> TryDragSliderPointerGesture(
-    in b8 admitted,
-    in f64 stateMin,
-    in f64 stateMax,
-    in f64 stateKeyStep,
-    in f64 stateStep,
-    in b8 stateEnabled,
-    in SliderOrientation stateOrientation,
-    in ControlToken stateToken,
-    in SliderPlacement stateAdmission,
-    in f64 currentValue,
-    in InputActionId currentPress,
-    in b8 currentPressMoved,
-    in SliderOptions options,
-    in PointerGesture gesture,
+    const b8 admitted,
+    const f64 stateMin,
+    const f64 stateMax,
+    const f64 stateKeyStep,
+    const f64 stateStep,
+    const b8 stateEnabled,
+    const SliderOrientation stateOrientation,
+    const ControlToken stateToken,
+    const SliderPlacement stateAdmission,
+    const f64 currentValue,
+    const InputActionId currentPress,
+    const b8 currentPressMoved,
+    const SliderOptions options,
+    const PointerGesture gesture,
     mut SliderResult inOutResult
 ){
     SliderGestureOutcome outcome = SliderGestureOutcome();
@@ -234,21 +234,21 @@ Expected<SliderGestureOutcome> TryDragSliderPointerGesture(
     return outcome;
 }
 
-Expected<f32> TryResolveSliderTrackContentWidth(in SliderMetrics metrics, in f32 trackMinimumWidth){
+Expected<f32> TryResolveSliderTrackContentWidth(const SliderMetrics metrics, const f32 trackMinimumWidth){
     const f64 width = cast<f64>(metrics.padding.left) + cast<f64>(metrics.padding.right) + cast<f64>(metrics.thumbExtent.x) + cast<f64>(trackMinimumWidth);
     if(!IsFinite(VectorDouble(width)) || width > s_UiMaxFloatF64)
         return MakeUnexpected(Failure());
     return Max(metrics.contentSize.x, cast<f32>(width));
 }
 
-Expected<f32> TryResolveSliderTrackContentHeight(in SliderMetrics metrics, in f32 trackMinimumHeight){
+Expected<f32> TryResolveSliderTrackContentHeight(const SliderMetrics metrics, const f32 trackMinimumHeight){
     const f64 height = cast<f64>(metrics.padding.top) + cast<f64>(metrics.padding.bottom) + cast<f64>(metrics.thumbExtent.y) + cast<f64>(trackMinimumHeight);
     if(!IsFinite(VectorDouble(height)) || height > s_UiMaxFloatF64)
         return MakeUnexpected(Failure());
     return Max(metrics.contentSize.y, cast<f32>(height));
 }
 
-b8 IsSliderPlacementInteractive(in SliderOptions options, in SliderPlacement placement){
+b8 IsSliderPlacementInteractive(const SliderOptions options, const SliderPlacement placement){
     return options.enabled
         && options.minimum != options.maximum
         && ResolveSliderCenterTravelSpan(placement.orientation, placement.centerTravel) > 0.0f
@@ -258,7 +258,7 @@ b8 IsSliderPlacementInteractive(in SliderOptions options, in SliderPlacement pla
         && placement.clip.height > 0.0f;
 }
 
-Name ResolveSliderThumbPreferredName(in SliderStyle style, in b8 interactive, in b8 pressed, in b8 hover){
+Name ResolveSliderThumbPreferredName(const SliderStyle style, const b8 interactive, const b8 pressed, const b8 hover){
     if(!interactive)
         return style.disabled;
     if(pressed)
@@ -299,8 +299,8 @@ void ResetSliderStateFields(
 }
 
 void CommitSliderAdmissionState(
-    in SliderOptions options,
-    in SliderPlacement placement,
+    const SliderOptions options,
+    const SliderPlacement placement,
     mut f64 outMinimum,
     mut f64 outMaximum,
     mut f64 outKeyStep,
@@ -324,7 +324,7 @@ void CommitSliderAdmissionState(
     outPressMoved = false;
 }
 
-b8 AdmitSliderState(mut SliderState state, in SliderOptions options, in SliderPlacement placement){
+b8 AdmitSliderState(mut SliderState state, const SliderOptions options, const SliderPlacement placement){
     const Expected<b8> changed = TryEvaluateSliderAdmission(state.m_admitted, state.m_minimum, state.m_maximum, state.m_keyStep, state.m_step, state.m_enabled, state.m_orientation, state.m_admission, options, placement);
     if(!changed.has_value())
         return false;
@@ -349,7 +349,7 @@ b8 AdmitSliderState(mut SliderState state, in SliderOptions options, in SliderPl
     return true;
 }
 
-b8 ApplySliderControlAction(in SliderOptions options, in ControlAction action, mut SliderState state, mut SliderResult result){
+b8 ApplySliderControlAction(const SliderOptions options, const ControlAction action, mut SliderState state, mut SliderResult result){
     const Expected<SliderActionOutcome> outcome = TryApplySliderControlAction(state.m_admitted, state.m_minimum, state.m_maximum, state.m_keyStep, state.m_step, state.m_enabled, state.m_orientation, state.controlToken(), state.m_value, options, action, result);
     if(!outcome.has_value())
         return false;
@@ -360,7 +360,7 @@ b8 ApplySliderControlAction(in SliderOptions options, in ControlAction action, m
     return true;
 }
 
-b8 SeekSliderPointerGesture(in SliderOptions options, in PointerGesture gesture, mut SliderState state, mut SliderResult result){
+b8 SeekSliderPointerGesture(const SliderOptions options, const PointerGesture gesture, mut SliderState state, mut SliderResult result){
     const Expected<SliderGestureOutcome> outcome = TrySeekSliderPointerGesture(state.m_admitted, state.m_minimum, state.m_maximum, state.m_keyStep, state.m_step, state.m_enabled, state.m_orientation, state.controlToken(), state.m_admission, state.m_value, options, gesture, result);
     if(!outcome.has_value())
         return false;
@@ -373,7 +373,7 @@ b8 SeekSliderPointerGesture(in SliderOptions options, in PointerGesture gesture,
     return true;
 }
 
-b8 DragSliderPointerGesture(in SliderOptions options, in PointerGesture gesture, mut SliderState state, mut SliderResult result){
+b8 DragSliderPointerGesture(const SliderOptions options, const PointerGesture gesture, mut SliderState state, mut SliderResult result){
     const Expected<SliderGestureOutcome> outcome = TryDragSliderPointerGesture(state.m_admitted, state.m_minimum, state.m_maximum, state.m_keyStep, state.m_step, state.m_enabled, state.m_orientation, state.controlToken(), state.m_admission, state.m_value, state.m_press, state.m_pressMoved, options, gesture, result);
     if(!outcome.has_value())
         return false;

@@ -23,7 +23,7 @@ const u32 s_ReflectionHistoryRoundingGreenSeed = 0x63d83595u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbReflectionRoundHistoryHalf(in f32 value, in u32 random){
+f32 NwbReflectionRoundHistoryHalf(const f32 value, const u32 random){
     const u32 bits = AsUInt(value);
     if(bits == 0u)
         return value;
@@ -42,7 +42,7 @@ f32 NwbReflectionRoundHistoryHalf(in f32 value, in u32 random){
     return cast<f32>((significand >> shift) + increment) * s_ReflectionHistoryHalfSubnormalUnit;
 }
 
-VectorHalf NwbReflectionRoundHistory(in VectorSingle radiance, in u32x2u pixel, in u32 sampleIndex, in u32 samplingSeed){
+VectorHalf NwbReflectionRoundHistory(const VectorSingle radiance, const u32x2u pixel, const u32 sampleIndex, const u32 samplingSeed){
     const u32 pixelSeed = NwbHashU32(pixel.x ^ NwbHashU32(pixel.y ^ samplingSeed));
     const u32 roundingSeed = pixelSeed ^ NwbHashU32(sampleIndex ^ s_ReflectionHistoryRoundingSampleSeed);
     return VectorHalf(

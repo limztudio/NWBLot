@@ -58,7 +58,7 @@ type CsgCutterComponentCodec = TypedComponentAssetCodec<CsgCutterComponentAsset>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateRendererOpticalVolumeGroupUnpadded(in StringView prefix, in Path nwbFilePath, in StringView fieldName, in b8 unpadded){
+b8 ValidateRendererOpticalVolumeGroupUnpadded(const StringView prefix, const Path nwbFilePath, const StringView fieldName, const b8 unpadded){
     if(unpadded)
         return true;
 
@@ -66,7 +66,7 @@ b8 ValidateRendererOpticalVolumeGroupUnpadded(in StringView prefix, in Path nwbF
     return false;
 }
 
-b8 ValidateRendererOpticalVolumeGroupParsedName(in StringView prefix, in Path nwbFilePath, in StringView fieldName, in b8 validName){
+b8 ValidateRendererOpticalVolumeGroupParsedName(const StringView prefix, const Path nwbFilePath, const StringView fieldName, const b8 validName){
     if(validName)
         return true;
 
@@ -74,15 +74,15 @@ b8 ValidateRendererOpticalVolumeGroupParsedName(in StringView prefix, in Path nw
     return false;
 }
 
-b8 IsValidRendererOpticalVolumeGroupName(in b8 parsedOk, in Name groupName){
+b8 IsValidRendererOpticalVolumeGroupName(const b8 parsedOk, const Name groupName){
     return parsedOk && groupName != s_NameNone;
 }
 
-b8 ReadOptionalRendererVisibleField(in Path nwbFilePath, in MetascriptValue asset, mut b8 inOutVisible){
+b8 ReadOptionalRendererVisibleField(const Path nwbFilePath, const MetascriptValue asset, mut b8 inOutVisible){
     return ReadOptionalMetadataBoolField(nwbFilePath, asset, s_RendererComponentDiagnosticPrefix, s_RendererComponentVisibleField, inOutVisible);
 }
 
-Expected<Name> ReadOptionalRendererOpticalVolumeGroupField(in Path nwbFilePath, in MetascriptValue asset){
+Expected<Name> ReadOptionalRendererOpticalVolumeGroupField(const Path nwbFilePath, const MetascriptValue asset){
     if(!asset.hasField(s_RendererComponentOpticalVolumeGroupField))
         return s_NameNone;
 
@@ -102,7 +102,7 @@ Expected<Name> ReadOptionalRendererOpticalVolumeGroupField(in Path nwbFilePath, 
     return resolvedGroup;
 }
 
-b8 ReadOptionalRendererPriorityFields(in Path nwbFilePath, in MetascriptValue asset, mut i32 inOutVolumePriority, mut i32 inOutMediumPriority){
+b8 ReadOptionalRendererPriorityFields(const Path nwbFilePath, const MetascriptValue asset, mut i32 inOutVolumePriority, mut i32 inOutMediumPriority){
     if(!ReadOptionalI32Field(nwbFilePath, asset, s_RendererComponentDiagnosticPrefix, s_RendererComponentOpticalVolumePriorityField, inOutVolumePriority))
         return false;
     return ReadOptionalI32Field(nwbFilePath, asset, s_RendererComponentDiagnosticPrefix, s_RendererComponentOpticalMediumPriorityField, inOutMediumPriority);
@@ -112,7 +112,7 @@ b8 ReadOptionalRendererPriorityFields(in Path nwbFilePath, in MetascriptValue as
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AssetRef<T>> ReadGraphicsComponentReference<T>(in Path file, in MetascriptValue asset, in StringView prefix, in StringView field){
+Expected<AssetRef<T>> ReadGraphicsComponentReference<T>(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field){
     const Expected<MetadataStringField> text = ReadMetadataStringField(file, asset, prefix, field, true);
     if(!text.has_value())
         return MakeUnexpected(Failure());
@@ -120,20 +120,20 @@ Expected<AssetRef<T>> ReadGraphicsComponentReference<T>(in Path file, in Metascr
 }
 
 Expected<AssetRef<T>> ReadSingleGraphicsComponentReference<T, Entry>(
-    in Name virtualPath,
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
+    const Name virtualPath,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
     mut Entry entry
 ){
     if(!CheckMetadataAssetMap(file, asset, prefix) || !AssignCookEntryVirtualPath(virtualPath, file, prefix, entry))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, asset, prefix, lambda[](in StringView key) -> b8{ return key == s_GraphicsComponentAssetField; }))
+    if(!ValidateMetadataAssetFields(file, asset, prefix, lambda[](const StringView key) -> b8{ return key == s_GraphicsComponentAssetField; }))
         return MakeUnexpected(Failure());
     return ReadGraphicsComponentReference<T>(file, asset, prefix, s_GraphicsComponentAssetField);
 }
 
-Expected<ModelComponentCookEntry> ParseModelComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<ModelComponentCookEntry> ParseModelComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ModelComponentCookEntry entry;
     const Expected<AssetRef<Model>> reference = ReadSingleGraphicsComponentReference<Model, ModelComponentCookEntry>(
         virtualPath, file, value, s_ModelComponentDiagnosticPrefix, entry
@@ -146,7 +146,7 @@ Expected<ModelComponentCookEntry> ParseModelComponentCookMetadata(in Name virtua
     return entry;
 }
 
-Expected<MeshComponentCookEntry> ParseMeshComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<MeshComponentCookEntry> ParseMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     MeshComponentCookEntry entry;
     const Expected<AssetRef<Mesh>> reference = ReadSingleGraphicsComponentReference<Mesh, MeshComponentCookEntry>(
         virtualPath, file, value, s_MeshComponentDiagnosticPrefix, entry
@@ -159,7 +159,7 @@ Expected<MeshComponentCookEntry> ParseMeshComponentCookMetadata(in Name virtualP
     return entry;
 }
 
-Expected<OpticalVolumeCoincidence> ReadRendererOpticalVolumeCoincidence(in Path file, in MetascriptValue value){
+Expected<OpticalVolumeCoincidence> ReadRendererOpticalVolumeCoincidence(const Path file, const MetascriptValue value){
     if(!value.hasField(s_RendererComponentOpticalVolumeCoincidenceField))
         return OpticalVolumeCoincidence::Independent;
     const Expected<MetadataStringField> field = ReadMetadataStringField(file, value, s_RendererComponentDiagnosticPrefix, s_RendererComponentOpticalVolumeCoincidenceField, true);
@@ -175,7 +175,7 @@ Expected<OpticalVolumeCoincidence> ReadRendererOpticalVolumeCoincidence(in Path 
     return MakeUnexpected(Failure());
 }
 
-Expected<OpticalBoundaryMode> ReadRendererOpticalBoundaryMode(in Path file, in MetascriptValue value){
+Expected<OpticalBoundaryMode> ReadRendererOpticalBoundaryMode(const Path file, const MetascriptValue value){
     if(!value.hasField(s_RendererComponentOpticalBoundaryModeField))
         return OpticalBoundaryMode::Unspecified;
     const Expected<MetadataStringField> field = ReadMetadataStringField(file, value, s_RendererComponentDiagnosticPrefix, s_RendererComponentOpticalBoundaryModeField, true);
@@ -191,7 +191,7 @@ Expected<OpticalBoundaryMode> ReadRendererOpticalBoundaryMode(in Path file, in M
     return MakeUnexpected(Failure());
 }
 
-Expected<RendererComponentCookEntry> ParseRendererComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<RendererComponentCookEntry> ParseRendererComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     RendererComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_RendererComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_RendererComponentDiagnosticPrefix, entry)
@@ -226,11 +226,11 @@ Expected<RendererComponentCookEntry> ParseRendererComponentCookMetadata(in Name 
 }
 
 Expected<Name> ReadUnpaddedNameField(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
-    in b8 required
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
+    const b8 required
 ){
     const Expected<MetadataStringField> rawField = ReadMetadataStringField(file, asset, prefix, field, required);
     if(!rawField.has_value())
@@ -250,11 +250,11 @@ Expected<Name> ReadUnpaddedNameField(
     return parsed.value();
 }
 
-b8 LessMaterialInstanceCookOverride(in MaterialInstanceComponentCookOverride lhs, in MaterialInstanceComponentCookOverride rhs){
+b8 LessMaterialInstanceCookOverride(const MaterialInstanceComponentCookOverride lhs, const MaterialInstanceComponentCookOverride rhs){
     return StringView(lhs.key) < StringView(rhs.key);
 }
 
-b8 ReadOptionalSkeletonSkinningModeField(in Path file, in MetascriptValue asset, in StringView prefix, mut u32 inOutMode){
+b8 ReadOptionalSkeletonSkinningModeField(const Path file, const MetascriptValue asset, const StringView prefix, mut u32 inOutMode){
     if(!asset.hasField(s_SkeletonSkinningModeField))
         return true;
     const Expected<MetadataStringField> field = ReadMetadataStringField(file, asset, prefix, s_SkeletonSkinningModeField, true);
@@ -273,10 +273,10 @@ b8 ReadOptionalSkeletonSkinningModeField(in Path file, in MetascriptValue asset,
 }
 
 Expected<f32x3x4> ReadMetadataAffineMatrix3x4Value(
-    in Path file,
-    in MetascriptValue value,
-    in StringView prefix,
-    in StringView field
+    const Path file,
+    const MetascriptValue value,
+    const StringView prefix,
+    const StringView field
 ){
     if(!value.isList() || value.listView().size() != 12u){
         error("{} '{}': field '{}' entries must be 12-element numeric lists", prefix, file, field);
@@ -298,13 +298,13 @@ Expected<f32x3x4> ReadMetadataAffineMatrix3x4Value(
 }
 
 b8 ReadOptionalAffineMatrix3x4Field(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
     mut MatrixSingle inOutMatrix
 ){
-    const Optional<in MetascriptValue> fieldVal = asset.borrowField(field);
+    const Optional<const MetascriptValue> fieldVal = asset.borrowField(field);
     if(!fieldVal.has_value())
         return true;
     const Expected<f32x3x4> parsed = ReadMetadataAffineMatrix3x4Value(file, fieldVal.value(), prefix, field);
@@ -315,10 +315,10 @@ b8 ReadOptionalAffineMatrix3x4Field(
 }
 
 b8 ReadOptionalMatrix3x4ListField(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
     mut Vector<SkeletonJointMatrix> outMatrices
 ){
     if(!asset.hasField(field))
@@ -333,7 +333,7 @@ b8 ReadOptionalMatrix3x4ListField(
     }
     outMatrices.clear();
     outMatrices.reserve(items.size());
-    for(in MetascriptValue item : items){
+    for(const MetascriptValue item : items){
         const Expected<f32x3x4> matrix = ReadMetadataAffineMatrix3x4Value(file, item, prefix, field);
         if(!matrix.has_value() || !IsFiniteSkeletonJointMatrix(MatrixSingle(matrix.value())))
             return false;
@@ -343,12 +343,12 @@ b8 ReadOptionalMatrix3x4ListField(
 }
 
 b8 ReadOptionalIntegerListField<OutT>(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
-    in StringView overflowLabel,
-    in Func<64u, b8(in i64, mut OutT)> parseEntry,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
+    const StringView overflowLabel,
+    const Func<64u, b8(const i64, mut OutT)> parseEntry,
     mut Vector<OutT> outValues
 ){
     if(!asset.hasField(field))
@@ -363,7 +363,7 @@ b8 ReadOptionalIntegerListField<OutT>(
     }
     outValues.clear();
     outValues.reserve(items.size());
-    for(in MetascriptValue item : items){
+    for(const MetascriptValue item : items){
         if(!item.isInteger()){
             error("{} '{}': field '{}' entries must be integers", prefix, file, field);
             return false;
@@ -377,22 +377,22 @@ b8 ReadOptionalIntegerListField<OutT>(
 }
 
 b8 ReadOptionalParentJointListField(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
     mut Vector<u32> outParentJoints
 ){
-    in auto fileRef = file;
-    in StringView prefixRef = prefix;
-    in StringView fieldRef = field;
+    const borrow auto fileRef = file;
+    const borrow StringView prefixRef = prefix;
+    const borrow StringView fieldRef = field;
     return ReadOptionalIntegerListField<u32>(
         file,
         asset,
         prefix,
         field,
         "count overflows",
-        lambda[in fileRef, in prefixRef, in fieldRef](in i64 val, mut u32 outValue) -> b8{
+        lambda[const fileRef, const prefixRef, const fieldRef](const i64 val, mut u32 outValue) -> b8{
             if(val == -1){
                 outValue = s_SkeletonInvalidJointIndex;
                 return true;
@@ -409,22 +409,22 @@ b8 ReadOptionalParentJointListField(
 }
 
 b8 ReadOptionalByteListField(
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
-    in StringView field,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
+    const StringView field,
     mut Vector<u8> outBytes
 ){
-    in auto fileRef = file;
-    in StringView prefixRef = prefix;
-    in StringView fieldRef = field;
+    const borrow auto fileRef = file;
+    const borrow StringView prefixRef = prefix;
+    const borrow StringView fieldRef = field;
     return ReadOptionalIntegerListField<u8>(
         file,
         asset,
         prefix,
         field,
         "byte count overflows",
-        lambda[in fileRef, in prefixRef, in fieldRef](in i64 val, mut u8 outValue) -> b8{
+        lambda[const fileRef, const prefixRef, const fieldRef](const i64 val, mut u8 outValue) -> b8{
             if(val < 0 || val > 255){
                 error("{} '{}': field '{}' byte {} out of range [0, 255]", prefixRef, fileRef, fieldRef, val);
                 return false;
@@ -436,7 +436,7 @@ b8 ReadOptionalByteListField(
     );
 }
 
-Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     MaterialInstanceComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_MaterialInstanceComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_MaterialInstanceComponentDiagnosticPrefix, entry)
@@ -461,7 +461,7 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
     entry.component.materialInterface = materialInterface.value();
     entry.materialInterfaceText.assign(trimmedInterface);
 
-    const Optional<in MetascriptValue> overridesField = asset.borrowField(s_MaterialInstanceOverridesField);
+    const Optional<const MetascriptValue> overridesField = asset.borrowField(s_MaterialInstanceOverridesField);
     if(overridesField.has_value()){
         if(!overridesField.value().isMap()){
             error("{} '{}': field '{}' must be a map", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceOverridesField);
@@ -469,7 +469,7 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
         }
         const String fileText = PathToString(file);
         const StringView fileTextRef = fileText;
-        if(!overridesField.value().forEachMapEntry(lambda[in fileTextRef, mut entry](in StringView paramKey, in MetascriptValue paramValue) -> b8{
+        if(!overridesField.value().forEachMapEntry(lambda[const fileTextRef, mut entry](const StringView paramKey, const MetascriptValue paramValue) -> b8{
             const StringView trimmedKey = TrimView(paramKey);
             if(trimmedKey.empty() || trimmedKey != paramKey){
                 error("{} '{}': override key '{}' must not be empty or padded", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
@@ -531,7 +531,7 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
     return entry;
 }
 
-Expected<SkeletonJointPaletteComponentCookEntry> ParseSkeletonJointPaletteComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<SkeletonJointPaletteComponentCookEntry> ParseSkeletonJointPaletteComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkeletonJointPaletteComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkeletonJointPaletteComponentDiagnosticPrefix, entry)
@@ -547,7 +547,7 @@ Expected<SkeletonJointPaletteComponentCookEntry> ParseSkeletonJointPaletteCompon
     return entry;
 }
 
-Expected<SkeletonPoseComponentCookEntry> ParseSkeletonPoseComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<SkeletonPoseComponentCookEntry> ParseSkeletonPoseComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkeletonPoseComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_SkeletonPoseComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkeletonPoseComponentDiagnosticPrefix, entry)
@@ -565,7 +565,7 @@ Expected<SkeletonPoseComponentCookEntry> ParseSkeletonPoseComponentCookMetadata(
     return entry;
 }
 
-Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkinnedMeshBindingComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkinnedMeshBindingComponentDiagnosticPrefix, entry)
@@ -591,10 +591,10 @@ Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentC
 }
 
 b8 ReadCsgMeshReceiverCookData(
-    in Name virtualPath,
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix,
+    const Name virtualPath,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix,
     mut Name outVirtualPath,
     mut CsgReceiverSettings outSettings
 ){
@@ -620,10 +620,10 @@ b8 ReadCsgMeshReceiverCookData(
 }
 
 Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshReceiverComponentCookMetadata<AssetT : IComponent, const u8 Kind>(
-    in Name virtualPath,
-    in Path file,
-    in MetascriptValue asset,
-    in StringView prefix
+    const Name virtualPath,
+    const Path file,
+    const MetascriptValue asset,
+    const StringView prefix
 ){
     TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>> entry;
     CsgReceiverSettings receiver;
@@ -635,19 +635,19 @@ Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshRe
     return entry;
 }
 
-Expected<StaticCsgMeshComponentCookEntry> ParseStaticCsgMeshComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<StaticCsgMeshComponentCookEntry> ParseStaticCsgMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     return ParseCsgMeshReceiverComponentCookMetadata<StaticCsgMeshComponentAsset, 0u>(
         virtualPath, file, asset, s_StaticCsgMeshComponentDiagnosticPrefix
     );
 }
 
-Expected<SkinnedCsgMeshComponentCookEntry> ParseSkinnedCsgMeshComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<SkinnedCsgMeshComponentCookEntry> ParseSkinnedCsgMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     return ParseCsgMeshReceiverComponentCookMetadata<SkinnedCsgMeshComponentAsset, 1u>(
         virtualPath, file, asset, s_SkinnedCsgMeshComponentDiagnosticPrefix
     );
 }
 
-Expected<CsgCutterComponentCookEntry> ParseCsgCutterComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
+Expected<CsgCutterComponentCookEntry> ParseCsgCutterComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     CsgCutterComponentCookEntry entry;
     if(!CheckMetadataAssetMap(file, asset, s_CsgCutterComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_CsgCutterComponentDiagnosticPrefix, entry)

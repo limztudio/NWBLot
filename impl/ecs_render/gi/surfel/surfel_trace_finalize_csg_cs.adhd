@@ -13,8 +13,8 @@
 
 
 void NwbSurfelAccumulateGuideBin(
-    in u32 bin,
-    in f32 obs,
+    const u32 bin,
+    const f32 obs,
     mut VectorSingle obs0,
     mut VectorSingle obs1,
     mut VectorSingle obs2,
@@ -46,7 +46,7 @@ void NwbSurfelAccumulateGuideBin(
     }
 }
 
-f32x4 NwbSurfelUpdateGuideLane(in VectorSingle oldLane, in VectorSingle obsSum, in VectorSingle cntF){
+f32x4 NwbSurfelUpdateGuideLane(const VectorSingle oldLane, const VectorSingle obsSum, const VectorSingle cntF){
     const VectorSingle oldW = Max(oldLane, VectorSingle(s_ShaderSurfelGuideInitialWeight));
     const VectorSingle meanObs = Max(obsSum / Max(cntF, VectorSingle(1.0f)), VectorSingle(s_ShaderSurfelGuideInitialWeight));
     const VectorSingle decayed = Lerp(oldW, VectorSingle(s_ShaderSurfelGuideInitialWeight), s_ShaderSurfelGuideUnobservedDecay);
@@ -57,10 +57,10 @@ f32x4 NwbSurfelUpdateGuideLane(in VectorSingle oldLane, in VectorSingle obsSum, 
 class SurfelTraceFinalizeCsgPipeline{
     [numthreads(s_ShaderSurfelTraceRayListGroupSize)]
     public void compute(
-        in GpuConstant<NwbSurfelConstants> constantsBuffer,
-        in GpuBuffer<u32> finalizeArgs,
-        in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
-        in GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
+        const GpuConstant<NwbSurfelConstants> constantsBuffer,
+        const GpuBuffer<u32> finalizeArgs,
+        const GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+        const GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<f32x4> guidePool
     ){

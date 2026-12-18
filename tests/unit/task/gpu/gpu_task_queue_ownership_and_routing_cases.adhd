@@ -39,7 +39,7 @@ class GpuRoutingStorageCase{
         this.shape = GpuRoutingPartialDagShape::OneEdge;
     }
 
-    public GpuRoutingStorageCase(in usize taskCount, in GpuRoutingPartialDagShape shape){
+    public GpuRoutingStorageCase(const usize taskCount, const GpuRoutingPartialDagShape shape){
         this.taskCount = taskCount;
         this.shape = shape;
     }
@@ -55,14 +55,14 @@ usize ScratchEmptyVectorBookkeepingBytes(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GpuRoutingPushTaskDependency(mut Vector<GpuTaskId> dependencies, in u64 generation, in usize index){
+void GpuRoutingPushTaskDependency(mut Vector<GpuTaskId> dependencies, const u64 generation, const usize index){
     GpuTaskId dep = GpuTaskId();
     dep.generation = generation;
     dep.index = cast<u32>(index);
     dependencies.push_back(dep);
 }
 
-void GpuRoutingDeclarePartialDag(mut GpuTaskGraph graph, in usize taskCount, in GpuRoutingPartialDagShape shape){
+void GpuRoutingDeclarePartialDag(mut GpuTaskGraph graph, const usize taskCount, const GpuRoutingPartialDagShape shape){
     u64 generation = 0u;
     {
         const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
@@ -121,7 +121,7 @@ void GpuRoutingDeclarePartialDag(mut GpuTaskGraph graph, in usize taskCount, in 
     }
 }
 
-b8 GpuRoutingExpectedPartialDagReach(in GpuRoutingPartialDagShape shape, in usize source, in usize destination){
+b8 GpuRoutingExpectedPartialDagReach(const GpuRoutingPartialDagShape shape, const usize source, const usize destination){
     if(source == destination)
         return false;
     switch(shape){
@@ -139,11 +139,11 @@ b8 GpuRoutingExpectedPartialDagReach(in GpuRoutingPartialDagShape shape, in usiz
 }
 
 i32 GpuRoutingReferenceOverlap<const usize TaskCount>(
-    in GpuTaskGraphDeclarationReadView view,
-    in Span<GpuTaskQueueAssignment> assignments,
-    in Span<Array<b8, TaskCount>> reachable,
-    in GpuTaskQueuePlacementGroup group,
-    in GpuPhysicalQueueId queue
+    const GpuTaskGraphDeclarationReadView view,
+    const Span<GpuTaskQueueAssignment> assignments,
+    const Span<Array<b8, TaskCount>> reachable,
+    const GpuTaskQueuePlacementGroup group,
+    const GpuPhysicalQueueId queue
 ){
     u64 overlap = 0u;
     for(usize row = 0u; row < assignments.size(); ++row){
@@ -164,18 +164,18 @@ i32 GpuRoutingReferenceOverlap<const usize TaskCount>(
 }
 
 void GpuRoutingExpectIndexedScores<const usize TaskCount>(
-    in GpuTaskGraphDeclarationReadView view,
-    in GpuTaskGraphAnalysis analysis,
-    in Span<GpuTaskQueueAssignment> assignments,
-    in Span<u32> indices,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskSchedulingReachability reachability,
-    in GpuTaskQueueScoringData scoringData,
-    in Span<GpuPhysicalQueueInfo> queues,
-    in Span<GpuTaskQueuePlacementGroup> groups,
-    in Span<Array<b8, TaskCount>> reachable
+    const GpuTaskGraphDeclarationReadView view,
+    const GpuTaskGraphAnalysis analysis,
+    const Span<GpuTaskQueueAssignment> assignments,
+    const Span<u32> indices,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskSchedulingReachability reachability,
+    const GpuTaskQueueScoringData scoringData,
+    const Span<GpuPhysicalQueueInfo> queues,
+    const Span<GpuTaskQueuePlacementGroup> groups,
+    const Span<Array<b8, TaskCount>> reachable
 ){
-    for(in GpuPhysicalQueueInfo candidate : queues){
+    for(const GpuPhysicalQueueInfo candidate : queues){
         for(usize row = 0u; row < assignments.size(); ++row){
             const GpuTaskId task = assignments[row].task;
             const GpuQueueAssignmentScore score = BuildQueueAssignmentScore(
@@ -195,7 +195,7 @@ void GpuRoutingExpectIndexedScores<const usize TaskCount>(
             singleton.assignmentCount = 1u;
             EXPECT_EQ(score.overlap, GpuRoutingReferenceOverlap<TaskCount>(view, assignments, reachable, singleton, candidate.id));
         }
-        for(in GpuTaskQueuePlacementGroup group : groups){
+        for(const GpuTaskQueuePlacementGroup group : groups){
             const GpuQueueAssignmentScore score = BuildQueuePlacementGroupScore(
                 view,
                 analysis,
@@ -212,7 +212,7 @@ void GpuRoutingExpectIndexedScores<const usize TaskCount>(
     }
 }
 
-void GpuRoutingCheckIndexedScores<const usize TaskCount>(in GpuRoutingPartialDagShape shape){
+void GpuRoutingCheckIndexedScores<const usize TaskCount>(const GpuRoutingPartialDagShape shape){
     const ScopedTestTrace shapeTrace = ScopedTestTrace(cast<u32>(shape));
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -243,7 +243,7 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(in GpuRoutingPartialDag
     );
     AssignmentGraphicsVector assignments = AssignmentGraphicsVector(testArena.arena);
     U32GraphicsVector indices = U32GraphicsVector(TaskCount, u32.max, testArena.arena);
-    for(in GpuTaskId task : analysis.topologicalOrder()){
+    for(const GpuTaskId task : analysis.topologicalOrder()){
         indices[task.index] = cast<u32>(assignments.size());
         const GpuPhysicalQueueId queue = queues[task.index % queues.size()].id;
         GpuTaskQueueAssignment assignment = GpuTaskQueueAssignment();
@@ -258,7 +258,7 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(in GpuRoutingPartialDag
 
     Vector<Array<b8, TaskCount>> reachable = Vector<Array<b8, TaskCount>>();
     reachable.resize(TaskCount);
-    for(in GpuTaskDependencyEdge edge : analysis.schedulingEdges())
+    for(const GpuTaskDependencyEdge edge : analysis.schedulingEdges())
         reachable[edge.producer.index][edge.consumer.index] = true;
     for(usize intermediate = 0u; intermediate < TaskCount; ++intermediate)
         for(usize source = 0u; source < TaskCount; ++source)
@@ -295,12 +295,12 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(in GpuRoutingPartialDag
 }
 
 void GpuRoutingRunCrossFamilySameClassCase(
-    in GpuQueueCapabilityMask capabilities,
-    in GpuPhysicalQueueInfo primaryQueue,
-    in GpuPhysicalQueueInfo auxiliaryQueue,
-    in Name resourceIdentity,
-    in Name producerIdentity,
-    in Name consumerIdentity
+    const GpuQueueCapabilityMask capabilities,
+    const GpuPhysicalQueueInfo primaryQueue,
+    const GpuPhysicalQueueInfo auxiliaryQueue,
+    const Name resourceIdentity,
+    const Name producerIdentity,
+    const Name consumerIdentity
 ){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
 
@@ -842,9 +842,9 @@ void VerifyGpuRouting_LogicalSharingRequiresTwoSelectedFamiliesAcrossEveryMaskAn
     reversedCases[0u] = false;
     reversedCases[1u] = true;
 
-    for(in ResourceQueueSharingMask sharing : sharingMasks){
+    for(const ResourceQueueSharingMask sharing : sharingMasks){
         const ScopedTestTrace traceSharing = ScopedTestTrace(cast<u32>(sharing));
-        for(in CommandQueueEnum splitClass : splitClasses){
+        for(const CommandQueueEnum splitClass : splitClasses){
             const ScopedTestTrace traceSplit = ScopedTestTrace(cast<u32>(splitClass));
             Array<GpuPhysicalQueueInfo, 6> queues = Array<GpuPhysicalQueueInfo, 6>();
             queues[0u] = GraphicsQueue(0u);
@@ -860,7 +860,7 @@ void VerifyGpuRouting_LogicalSharingRequiresTwoSelectedFamiliesAcrossEveryMaskAn
                     queues[queueIndex].familyIndex = 0u;
                 queues[queueIndex].queueIndex = cast<u32>(queueIndex);
             }
-            for(in b8 reversed : reversedCases){
+            for(const b8 reversed : reversedCases){
                 const ScopedTestTrace traceReversed = ScopedTestTrace(reversed);
                 Array<GpuPhysicalQueueInfo, 6> orderedQueues = Array<GpuPhysicalQueueInfo, 6>();
                 for(usize queueIndex = 0u; queueIndex < 6u; ++queueIndex){
@@ -963,7 +963,7 @@ void VerifyGpuRouting_PartialDagMultiwordScoresPreserveIndependentCostsAfterMove
     shapes[2u] = GpuRoutingPartialDagShape::ConnectedBranches;
     shapes[3u] = GpuRoutingPartialDagShape::DenseLayers;
     shapes[4u] = GpuRoutingPartialDagShape::MergedPairs;
-    for(in GpuRoutingPartialDagShape shape : shapes){
+    for(const GpuRoutingPartialDagShape shape : shapes){
         GpuRoutingCheckIndexedScores<130u>(shape);
         ASSERT_FALSE(TestHasFatalFailure());
     }
@@ -976,7 +976,7 @@ void VerifyGpuRouting_CompactedPartialDagScoresPreserveMixedCostsAcrossMovesAndR
     shapes[2u] = GpuRoutingPartialDagShape::ReversedPairs;
     shapes[3u] = GpuRoutingPartialDagShape::DenseLayers;
     shapes[4u] = GpuRoutingPartialDagShape::MergedPairs;
-    for(in GpuRoutingPartialDagShape shape : shapes){
+    for(const GpuRoutingPartialDagShape shape : shapes){
         GpuRoutingCheckIndexedScores<513u>(shape);
         ASSERT_FALSE(TestHasFatalFailure());
     }
@@ -1003,7 +1003,7 @@ void VerifyGpuRouting_SparsePartialRowsAndDenseThresholdsBoundPeakScratch(){
     const usize reachabilityVectorCount = 4u;
     const usize emptyVectorBookkeepingBytes = ScratchEmptyVectorBookkeepingBytes();
     const usize reachabilityBookkeepingBytes = reachabilityVectorCount * emptyVectorBookkeepingBytes;
-    for(in GpuRoutingStorageCase testCase : cases){
+    for(const GpuRoutingStorageCase testCase : cases){
         const ScopedTestTrace traceTaskCount = ScopedTestTrace(testCase.taskCount);
         const ScopedTestTrace traceShape = ScopedTestTrace(cast<u32>(testCase.shape));
         TestArena testArena = TestArena();
@@ -1053,7 +1053,7 @@ void VerifyGpuRouting_RebuildingRelationsClearsCompactedDenseOrderedAndFailedSta
     TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
     GpuTaskId previousTask = GpuTaskId();
-    for(in GpuRoutingPartialDagShape shape : shapes){
+    for(const GpuRoutingPartialDagShape shape : shapes){
         const ScopedTestTrace traceShape = ScopedTestTrace(cast<u32>(shape));
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuRoutingDeclarePartialDag(graph, taskCount, shape);
@@ -1114,7 +1114,7 @@ void VerifyGpuRouting_PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAs
     Array<usize, 2> assignedTasks = Array<usize, 2>();
     assignedTasks[0u] = 0u;
     assignedTasks[1u] = 3u;
-    for(in usize taskIndex : assignedTasks){
+    for(const usize taskIndex : assignedTasks){
         indices[taskIndex] = cast<u32>(assignments.size());
         GpuTaskQueueAssignment assignment = GpuTaskQueueAssignment();
         assignment.task = view.taskAt(taskIndex).id;
@@ -1171,15 +1171,15 @@ void VerifyGpuRouting_PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAs
 }
 
 void GpuRoutingExpectScoresWithoutMasks(
-    in GpuTaskGraphDeclarationReadView view,
-    in GpuTaskGraphAnalysis analysis,
-    in Span<GpuTaskQueueAssignment> assignments,
-    in Span<u32> indices,
-    in GpuPhysicalQueueTopology topology,
-    in GpuTaskSchedulingReachability reachability,
-    in GpuTaskQueueScoringData scoringData,
-    in Span<GpuPhysicalQueueInfo> queues,
-    in usize taskCount
+    const GpuTaskGraphDeclarationReadView view,
+    const GpuTaskGraphAnalysis analysis,
+    const Span<GpuTaskQueueAssignment> assignments,
+    const Span<u32> indices,
+    const GpuPhysicalQueueTopology topology,
+    const GpuTaskSchedulingReachability reachability,
+    const GpuTaskQueueScoringData scoringData,
+    const Span<GpuPhysicalQueueInfo> queues,
+    const usize taskCount
 ){
     EXPECT_EQ(scoringData.taskCostGroups.capacity(), 0u);
     EXPECT_EQ(scoringData.allCostWords.capacity(), 0u);
@@ -1228,7 +1228,7 @@ void VerifyGpuRouting_OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueu
     Array<b8, 2> buildReachabilityCases = Array<b8, 2>();
     buildReachabilityCases[0u] = false;
     buildReachabilityCases[1u] = true;
-    for(in b8 buildReachability : buildReachabilityCases){
+    for(const b8 buildReachability : buildReachabilityCases){
         const ScopedTestTrace traceBuild = ScopedTestTrace(buildReachability);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -1624,7 +1624,7 @@ void VerifyGpuRouting_SerialSchedulingReachabilityPreservesStrictQueriesAcrossRe
     invalidTasks[1u].index = tasks[0u].index;
     invalidTasks[2u].generation = tasks[0u].generation;
     invalidTasks[2u].index = cast<u32>(taskCount);
-    for(in GpuTaskId invalid : invalidTasks){
+    for(const GpuTaskId invalid : invalidTasks){
         EXPECT_FALSE(reachability.reaches(tasks[0u], invalid));
         EXPECT_FALSE(reachability.reaches(invalid, tasks[0u]));
         EXPECT_FALSE(reachability.transitivelyIndependent(tasks[0u], invalid));

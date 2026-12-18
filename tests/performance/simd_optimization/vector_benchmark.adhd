@@ -10,7 +10,7 @@
 
 
 [cpp_header("<tests/performance/simd_optimization/benchmark_abi.h>"), cpp_name("::SimdBenchmarkAbi::DoubleRow")]
-extern VectorDouble BenchmarkDoubleRow(in MatrixDouble matrix, in usize index);
+extern VectorDouble BenchmarkDoubleRow(const MatrixDouble matrix, const usize index);
 
 enum<u32> VectorOperation{
     Dot2 = 0u,
@@ -28,21 +28,21 @@ enum<u32> VectorOperation{
 
 
 class VectorKernelReducer<const u32 KindIndex, const b8 Candidate> : IDoubleBinaryEvaluator{
-    public VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const override{ return VectorKernelReduce<KindIndex, Candidate>(lhs, rhs); }
+    public VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const override{ return VectorKernelReduce<KindIndex, Candidate>(lhs, rhs); }
 }
 
 class VectorEvaluator<const u32 KindIndex, const b8 Candidate> : IDoubleBinaryEvaluator{
-    public VectorDouble evaluate(in VectorDouble lhs, in VectorDouble rhs)const override{
+    public VectorDouble evaluate(const VectorDouble lhs, const VectorDouble rhs)const override{
         return VectorKernelEvaluate<KindIndex, Candidate>(lhs, rhs);
     }
 }
 
 class VectorWorkloadRunner<const u32 KindIndex, const b8 Candidate> : IDoubleWorkloadRunner{
-    private in Dataset m_data;
+    private const Dataset m_data;
     private usize m_iterations;
     private b8 m_latency;
 
-    public VectorWorkloadRunner(in Dataset data, in usize iterations, in b8 latency){
+    public VectorWorkloadRunner(const Dataset data, const usize iterations, const b8 latency){
         this.m_data = data;
         this.m_iterations = iterations;
         this.m_latency = latency;
@@ -72,7 +72,7 @@ class VectorRoundingVerifier : IRoundingModeVerifier{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MatrixDouble VectorKernelRotationX<const b8 Candidate>(in f64 angle){
+MatrixDouble VectorKernelRotationX<const b8 Candidate>(const f64 angle){
     if(Candidate)
         return MatrixDoubleRotationX(angle);
     VectorDouble sine = VectorDoubleZero();
@@ -85,7 +85,7 @@ MatrixDouble VectorKernelRotationX<const b8 Candidate>(in f64 angle){
         VectorDouble(0.0, 0.0, 0.0, 1.0));
 }
 
-MatrixDouble VectorKernelPerspectiveFov<const b8 Candidate>(in f64 angle){
+MatrixDouble VectorKernelPerspectiveFov<const b8 Candidate>(const f64 angle){
     if(Candidate)
         return MatrixDoublePerspectiveFovLH(angle, 1.75, 0.125, 100.0);
     VectorDouble sine = VectorDoubleZero();
@@ -105,7 +105,7 @@ MatrixDouble VectorKernelPerspectiveFov<const b8 Candidate>(in f64 angle){
         VectorDoubleMergeX(zero, zero, VectorDoubleReplicate(1.0), zero));
 }
 
-VectorDouble VectorKernelQuaternionNormal<const b8 Candidate>(in f64 angle, in VectorDouble normal){
+VectorDouble VectorKernelQuaternionNormal<const b8 Candidate>(const f64 angle, const VectorDouble normal){
     if(Candidate)
         return QuaternionDoubleRotationNormal(normal, angle);
     const VectorDouble n = VectorDoubleSelect(VectorDouble(0.0, 0.0, 0.0, 1.0), normal, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u)));
@@ -115,7 +115,7 @@ VectorDouble VectorKernelQuaternionNormal<const b8 Candidate>(in f64 angle, in V
     return VectorDoubleMultiply(n, VectorDoubleSelect(cosine, sine, VectorDouble(u64x4(u64.max, u64.max, u64.max, 0u))));
 }
 
-VectorDouble VectorKernelReduce<const u32 KindIndex, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble VectorKernelReduce<const u32 KindIndex, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
     if(KindIndex == 0u){
         if(Candidate)
             return VectorDouble(Dot(lhs.xy, rhs.xy));
@@ -142,13 +142,13 @@ VectorDouble VectorKernelReduce<const u32 KindIndex, const b8 Candidate>(in Vect
     }
 }
 
-VectorDouble VectorKernelEvaluate<const u32 KindIndex, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
-    return EvaluateBinaryKernel(lambda[](in VectorDouble left, in VectorDouble right) -> VectorDouble{
+VectorDouble VectorKernelEvaluate<const u32 KindIndex, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
+    return EvaluateBinaryKernel(lambda[](const VectorDouble left, const VectorDouble right) -> VectorDouble{
         return VectorKernelReduce<KindIndex, Candidate>(left, right);
     }, lhs, rhs);
 }
 
-MatrixDouble VectorKernelEvaluateFactory<const u32 KindIndex, const b8 Candidate>(in f64 angle){
+MatrixDouble VectorKernelEvaluateFactory<const u32 KindIndex, const b8 Candidate>(const f64 angle){
     if(KindIndex == 4u)
         return VectorKernelRotationX<Candidate>(angle);
     else if(KindIndex == 5u)
@@ -158,13 +158,13 @@ MatrixDouble VectorKernelEvaluateFactory<const u32 KindIndex, const b8 Candidate
     }
 }
 
-VectorDouble VectorKernelEvaluateQuaternionAxis<const b8 Candidate>(in VectorDouble axis, in f64 angle){
-    return EvaluateAxisKernel(lambda[](in VectorDouble normal, in f64 radians) -> VectorDouble{
+VectorDouble VectorKernelEvaluateQuaternionAxis<const b8 Candidate>(const VectorDouble axis, const f64 angle){
+    return EvaluateAxisKernel(lambda[](const VectorDouble normal, const f64 radians) -> VectorDouble{
         return VectorKernelQuaternionNormal<Candidate>(radians, normal);
     }, axis, angle);
 }
 
-VectorDouble VectorKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(in Dataset data, in usize dataCount, in usize iterations, in b8 latency){
+VectorDouble VectorKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(const Dataset data, const usize dataCount, const usize iterations, const b8 latency){
     if(KindIndex <= 3u){
         if(!latency){
             return ThroughputWorkload<8u, VectorKernelReducer<KindIndex, Candidate>>(data, dataCount, iterations, VectorKernelReducer<KindIndex, Candidate>());
@@ -201,7 +201,7 @@ VectorDouble VectorKernelRunWorkload<const u32 KindIndex, const b8 Candidate>(in
     return result;
 }
 
-b8 CompareVectorFactoryPairImpl<const u32 KindIndex>(in u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
+b8 CompareVectorFactoryPairImpl<const u32 KindIndex>(const u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
     const f64 angle = bit_cast<f64>(angleBits);
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return false;
@@ -224,7 +224,7 @@ b8 CompareVectorFactoryPairImpl<const u32 KindIndex>(in u64 angleBits, mut b8 ou
     return true;
 }
 
-b8 CompareVectorFactoryPair(in u32 kindIndex, in u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
+b8 CompareVectorFactoryPair(const u32 kindIndex, const u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
     if(kindIndex == 4u)
         return CompareVectorFactoryPairImpl<4u>(angleBits, outMatch, outExpectedFlags, outActualFlags, outExpectedErrno, outActualErrno);
     if(kindIndex == 5u)
@@ -232,7 +232,7 @@ b8 CompareVectorFactoryPair(in u32 kindIndex, in u64 angleBits, mut b8 outMatch,
     return CompareVectorFactoryPairImpl<6u>(angleBits, outMatch, outExpectedFlags, outActualFlags, outExpectedErrno, outActualErrno);
 }
 
-b8 CompareQuaternionAxisPair(in VectorDouble axis, in u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
+b8 CompareQuaternionAxisPair(const VectorDouble axis, const u64 angleBits, mut b8 outMatch, mut i32 outExpectedFlags, mut i32 outActualFlags, mut i32 outExpectedErrno, mut i32 outActualErrno){
     const f64 angle = bit_cast<f64>(angleBits);
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return false;
@@ -253,7 +253,7 @@ b8 CompareQuaternionAxisPair(in VectorDouble axis, in u64 angleBits, mut b8 outM
     return true;
 }
 
-StringView VectorOperationName(in u32 kindIndex){
+StringView VectorOperationName(const u32 kindIndex){
     switch(kindIndex){
     case 0u: return "dot2";
     case 1u: return "dot3";
@@ -394,7 +394,7 @@ u32 VerifyVectorBenchmark(){
     return failures;
 }
 
-void RunVectorVariant<const u32 KindIndex>(in Dataset data, in b8 candidate, in usize iterations, in b8 latency){
+void RunVectorVariant<const u32 KindIndex>(const Dataset data, const b8 candidate, const usize iterations, const b8 latency){
     usize operations = iterations;
     if(KindIndex <= 3u && !latency)
         operations = iterations * 8u;
@@ -408,7 +408,7 @@ void RunVectorVariant<const u32 KindIndex>(in Dataset data, in b8 candidate, in 
     );
 }
 
-i32 RunVectorBenchmarkCli(in Span<StringView> args){
+i32 RunVectorBenchmarkCli(const Span<StringView> args){
     if(args.size() == 2u && args[1] == "--verify"){
         if(VerifyVectorBenchmark() == 0u)
             return 0;

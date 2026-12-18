@@ -9,13 +9,13 @@
 
 
 void NwbPhysicsPushPlaneCand(
-    in VectorSingle pt,
-    in VectorSingle nPlaneW,
-    in f32 radius,
-    in f32 sep,
-    in b8 planeIsA,
-    in VectorSingle wNormal,
-    in u32 feat,
+    const VectorSingle pt,
+    const VectorSingle nPlaneW,
+    const f32 radius,
+    const f32 sep,
+    const b8 planeIsA,
+    const VectorSingle wNormal,
+    const u32 feat,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
@@ -35,16 +35,16 @@ void NwbPhysicsPushPlaneCand(
 }
 
 void NwbPhysicsCollidePlaneConvexPair(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const b8 planeIsA = (proxyA.bodyIndexTypeShape.y == cast<u32>(ShapeType::Plane));
@@ -307,16 +307,16 @@ void NwbPhysicsCollidePlaneConvexPair(
 }
 
 void NwbPhysicsCollideHeightfieldPair(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result,
     mut GpuPhysicsNarrowphaseManifold secondaryResult,
     mut b8 hasSecondary
@@ -501,17 +501,17 @@ void NwbPhysicsCollideHeightfieldPair(
 }
 
 void NwbPhysicsSdfEvalSample(
-    in GpuRawBuffer geomArena,
-    in u32 sdfBase,
-    in NwbPhysicsSdfHeader sdf,
-    in VectorSingle sdfOrig,
-    in VectorSingle sdfRot,
-    in b8 sdfIsA,
-    in VectorSingle sampleInSdf,
-    in f32 sampleRadius,
-    in b8 directCenterSphere,
-    in f32 maxDist,
-    in u32 featId,
+    const GpuRawBuffer geomArena,
+    const u32 sdfBase,
+    const NwbPhysicsSdfHeader sdf,
+    const VectorSingle sdfOrig,
+    const VectorSingle sdfRot,
+    const b8 sdfIsA,
+    const VectorSingle sampleInSdf,
+    const f32 sampleRadius,
+    const b8 directCenterSphere,
+    const f32 maxDist,
+    const u32 featId,
     mut f32 bestSep,
     mut VectorSingle chosenWorldN,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
@@ -565,16 +565,16 @@ void NwbPhysicsSdfEvalSample(
 }
 
 void NwbPhysicsCollideSdfPair(
-    in GpuPhysicsShapeProxy proxyA,
-    in VectorSingle originA,
-    in VectorSingle rotA,
-    in VectorSingle bodyPosA,
-    in GpuPhysicsShapeProxy proxyB,
-    in VectorSingle originB,
-    in VectorSingle rotB,
-    in VectorSingle bodyPosB,
-    in GpuRawBuffer geomArena,
-    in f32 maxDist,
+    const GpuPhysicsShapeProxy proxyA,
+    const VectorSingle originA,
+    const VectorSingle rotA,
+    const VectorSingle bodyPosA,
+    const GpuPhysicsShapeProxy proxyB,
+    const VectorSingle originB,
+    const VectorSingle rotB,
+    const VectorSingle bodyPosB,
+    const GpuRawBuffer geomArena,
+    const f32 maxDist,
     mut GpuPhysicsNarrowphaseManifold result,
     mut GpuPhysicsNarrowphaseManifold secondaryResult,
     mut b8 hasSecondary
@@ -760,9 +760,9 @@ void NwbPhysicsCollideSdfPair(
 }
 
 void NwbPhysicsEvalBulletShapePose(
-    in GpuPhysicsToiBodySweep body,
-    in GpuPhysicsShapeProxy proxy,
-    in f32 t,
+    const GpuPhysicsToiBodySweep body,
+    const GpuPhysicsShapeProxy proxy,
+    const f32 t,
     mut VectorSingle outOrigin,
     mut VectorSingle outRot
 ){
@@ -781,8 +781,8 @@ void NwbPhysicsEvalBulletShapePose(
 
 void NwbPhysicsWriteBulletToiManifoldResult(
     mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
-    in u32 pairIdx,
-    in GpuPhysicsNarrowphaseManifold result
+    const u32 pairIdx,
+    const GpuPhysicsNarrowphaseManifold result
 ){
     if(result.pairInfo.z > 0u){
         manifolds[pairIdx] = result;

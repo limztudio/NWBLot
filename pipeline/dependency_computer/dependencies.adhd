@@ -51,12 +51,12 @@ class ResolvedDependencyCache{
     private HashMap<Name, usize> m_heads;
     private Vector<ResolvedDependencyEntry> m_entries;
 
-    public void reserve(in usize count){
+    public void reserve(const usize count){
         this.m_heads.reserve(count);
         this.m_entries.reserve(count);
     }
 
-    public Optional<usize> find(in Name path, in Name expectedType)const{
+    public Optional<usize> find(const Name path, const Name expectedType)const{
         const auto head = this.m_heads.find(path);
         if(head == this.m_heads.end())
             return Optional<usize>();
@@ -67,7 +67,7 @@ class ResolvedDependencyCache{
         return Optional<usize>();
     }
 
-    public void insert(in Name path, in Name expectedType, in usize value){
+    public void insert(const Name path, const Name expectedType, const usize value){
         const auto head = this.m_heads.try_emplace(path, s_InvalidProviderIndex);
         for(usize index = head.first.value(); index != s_InvalidProviderIndex; index = this.m_entries[index].next){
             if(this.m_entries[index].expectedType == expectedType){
@@ -99,7 +99,7 @@ class DependencyProviderCatalog : NoCopy{
         this.access = access;
     }
 
-    public b8 discover(in AssetDependencyOptions options){
+    public b8 discover(const AssetDependencyOptions options){
         const auto repo = ResolvePipelineRepoRoot(StringView(options.repoRoot), s_DiagnosticPrefix);
         if(!repo.has_value())
             return false;
@@ -109,7 +109,7 @@ class DependencyProviderCatalog : NoCopy{
         CookFileCatalog discovered(this.m_workspace);
         discovered.setRepoRoot(repo.value());
         discovered.paths.assetRoots.reserve(roots.value().size());
-        for(in PipelineAssetRoot root : roots.value())
+        for(const PipelineAssetRoot root : roots.value())
             discovered.appendRoot(root.path, root.virtualRoot.view());
         if(!discovered.discover(s_NwbExtension))
             return false;
@@ -121,20 +121,20 @@ class DependencyProviderCatalog : NoCopy{
             Vector<u8> derivedOk;
             derivedOk.resize(fileCount, 0u);
             parallel_for(usize index = 0u; index < fileCount; ++index){
-                in DiscoveredNwbFile file = discovered.files[index];
+                const DiscoveredNwbFile file = discovered.files[index];
                 const auto path = BuildDerivedAssetVirtualPath(file.assetRoot, file.virtualRoot.view(), file.filePath);
                 if(path.has_value()){
                     names[index] = path.value();
                     derivedOk[index] = 1u;
                 }
             }
-            for(in u8 ok : derivedOk){
+            for(const u8 ok : derivedOk){
                 if(ok == 0u)
                     return false;
             }
         }
         else if(fileCount == 1u){
-            in DiscoveredNwbFile file = discovered.files[0u];
+            const DiscoveredNwbFile file = discovered.files[0u];
             const auto path = BuildDerivedAssetVirtualPath(file.assetRoot, file.virtualRoot.view(), file.filePath);
             if(!path.has_value())
                 return false;
@@ -159,11 +159,11 @@ class DependencyProviderCatalog : NoCopy{
         return true;
     }
 
-    private b8 matchesType(in Name actual, in Name expected)const{
+    private b8 matchesType(const Name actual, const Name expected)const{
         return expected == s_NameNone || actual == expected || this.access.registry.matchesAssetType(actual, expected);
     }
 
-    private Expected<b8> matchesFile(in DiscoveredNwbFile file, in MetascriptDocument document, in Name path, in Name type)const{
+    private Expected<b8> matchesFile(const DiscoveredNwbFile file, const MetascriptDocument document, const Name path, const Name type)const{
         const auto bunch = HasAssetBunchDeclaration(document);
         if(!bunch.has_value())
             return MakeUnexpected(Failure());
@@ -198,11 +198,11 @@ class DependencyProviderCatalog : NoCopy{
         return true;
     }
 
-    private Expected<b8> matchesChild(in DiscoveredNwbFile file, in MetascriptDocument document, in Name path, in Name type)const{
-        const Optional<in Name> pathOwner(path);
-        const Optional<in Name> typeOwner(type);
-        const auto found = this.access.visitExpanded(file, document, lambda[in this, in pathOwner, in typeOwner](in Span<ExpandedAssetMetadata> items) -> b8{
-            for(in ExpandedAssetMetadata item : items){
+    private Expected<b8> matchesChild(const DiscoveredNwbFile file, const MetascriptDocument document, const Name path, const Name type)const{
+        const Optional<const Name> pathOwner(path);
+        const Optional<const Name> typeOwner(type);
+        const auto found = this.access.visitExpanded(file, document, lambda[const this, const pathOwner, const typeOwner](const Span<ExpandedAssetMetadata> items) -> b8{
+            for(const ExpandedAssetMetadata item : items){
                 if(item.virtualPath == pathOwner.value() && this.matchesType(item.assetType, typeOwner.value()))
                     return true;
             }
@@ -216,12 +216,12 @@ class DependencyProviderCatalog : NoCopy{
         return found.value();
     }
 
-    private b8 resolveCandidates(in Name lookupPath, in b8 exact, in Name path, in Name type, mut usize inOutMatched)const{
+    private b8 resolveCandidates(const Name lookupPath, const b8 exact, const Name path, const Name type, mut usize inOutMatched)const{
         const auto head = this.m_providerHeads.find(lookupPath);
         if(head == this.m_providerHeads.end())
             return true;
         for(usize index = head.value(); index != s_InvalidProviderIndex; index = this.m_providerNext[index]){
-            in DiscoveredNwbFile file = this.catalog.files[index];
+            const DiscoveredNwbFile file = this.catalog.files[index];
             const auto document = this.access.read(file, s_DiagnosticPrefix);
             if(!document.has_value())
                 return false;
@@ -236,7 +236,7 @@ class DependencyProviderCatalog : NoCopy{
         return true;
     }
 
-    public Expected<usize> resolve(in Name path, in Name type, in StringView hint)const{
+    public Expected<usize> resolve(const Name path, const Name type, const StringView hint)const{
         if(path == s_NameNone)
             return MakeUnexpected(Failure());
         const StringView text = ResolveDependencyVirtualPathText(path, hint);
@@ -253,22 +253,22 @@ class DependencyProviderCatalog : NoCopy{
         return matched;
     }
 
-    public Expected<DependencyInputSelection> selectInputs(in AssetDependencyOptions options)const;
+    public Expected<DependencyInputSelection> selectInputs(const AssetDependencyOptions options)const;
 }
 
 class DependencyTraversal : NoCopy{
-    private in DependencyProviderCatalog m_providers;
+    private const DependencyProviderCatalog m_providers;
     private mut Vector<String> m_candidates;
 
-    public DependencyTraversal(in DependencyProviderCatalog providers, mut Vector<String> candidates){
+    public DependencyTraversal(const DependencyProviderCatalog providers, mut Vector<String> candidates){
         this.m_providers = providers;
         this.m_candidates = candidates;
     }
 
-    public b8 traverse(in DependencyInputSelection selected, in b8 includeInitialSelection);
+    public b8 traverse(const DependencyInputSelection selected, const b8 includeInitialSelection);
 }
 
-b8 ValidateSingleProviderAssetDeclaration(in usize declarationCount, in StringView providerPathText){
+b8 ValidateSingleProviderAssetDeclaration(const usize declarationCount, const StringView providerPathText){
     if(declarationCount != 1u){
         error("DependencyComputer: provider '{}' declares multiple assets without an asset_bunch", providerPathText);
         return false;
@@ -276,11 +276,11 @@ b8 ValidateSingleProviderAssetDeclaration(in usize declarationCount, in StringVi
     return true;
 }
 
-void LogMissingMetadataAssetDeclaration(in StringView providerPathText){
+void LogMissingMetadataAssetDeclaration(const StringView providerPathText){
     error("DependencyComputer: meta '{}' is missing asset declaration 'asset'", providerPathText);
 }
 
-b8 WriteDependencyListOutput(in StringView outputPathText, in StringView encodedListText){
+b8 WriteDependencyListOutput(const StringView outputPathText, const StringView encodedListText){
     const Expected<Path, ErrorCode> output = AbsolutePath(Path(outputPathText));
     if(!output.has_value())
         return false;
@@ -293,11 +293,11 @@ void LogUnrepresentableDependencyList(){
     error("DependencyComputer: input paths cannot be represented in the dependency list");
 }
 
-void LogDependencyOutputWriteFailure(in StringView outputPath){
+void LogDependencyOutputWriteFailure(const StringView outputPath){
     error("DependencyComputer: failed to write output '{}'", outputPath);
 }
 
-void LogReturnedDependencyInputCount(in usize count){
+void LogReturnedDependencyInputCount(const usize count){
     [essential] info("DependencyComputer: returned {} inputs", count);
 }
 
@@ -305,28 +305,28 @@ void LogReturnedDependencyInputCount(in usize count){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CollectValuePathHints(in MetascriptValue value, mut DependencyPathHints hints){
+void CollectValuePathHints(const MetascriptValue value, mut DependencyPathHints hints){
     if(value.isString()){
         hints.record(value.asString());
         return;
     }
     if(value.isList()){
-        for(in MetascriptValue item : value.listView())
+        for(const MetascriptValue item : value.listView())
             CollectValuePathHints(item, hints);
         return;
     }
     if(value.isMap())
-        value.forEachMapEntry(lambda[mut hints](in StringView key, in MetascriptValue item) -> b8{
+        value.forEachMapEntry(lambda[mut hints](const StringView key, const MetascriptValue item) -> b8{
             hints.record(key);
             CollectValuePathHints(item, hints);
             return true;
         });
 }
 
-void CollectDocumentPathHints(in MetascriptDocument document, mut DependencyPathHints hints){
-    const Optional<in MetascriptDocument> owner(document);
-    document.forEachDeclaration(lambda[in owner, mut hints](in StringView typeName, in StringView variableName) -> b8{
-        owner.value().visitVariable(variableName, lambda[mut hints](in MetascriptValue value) -> b8{
+void CollectDocumentPathHints(const MetascriptDocument document, mut DependencyPathHints hints){
+    const Optional<const MetascriptDocument> owner(document);
+    document.forEachDeclaration(lambda[const owner, mut hints](const StringView typeName, const StringView variableName) -> b8{
+        owner.value().visitVariable(variableName, lambda[mut hints](const MetascriptValue value) -> b8{
             CollectValuePathHints(value, hints);
             return true;
         });
@@ -334,12 +334,12 @@ void CollectDocumentPathHints(in MetascriptDocument document, mut DependencyPath
     });
 }
 
-Expected<DependencyInputSelection> DependencyProviderCatalog::selectInputs(in AssetDependencyOptions options)const{
+Expected<DependencyInputSelection> DependencyProviderCatalog::selectInputs(const AssetDependencyOptions options)const{
     DependencyInputSelection result;
     result.selected.resize(this.catalog.files.size(), 0u);
     result.order.reserve(this.catalog.files.size());
     if(options.inputs.empty()){
-        in DefaultCookEntryAssetDescriptor entry = this.access.registry.defaultEntryAsset();
+        const DefaultCookEntryAssetDescriptor entry = this.access.registry.defaultEntryAsset();
         if(!ValidateDefaultDependencyEntryAsset(entry.virtualPath))
             return MakeUnexpected(Failure());
         const auto provider = this.resolve(entry.virtualPath, entry.assetType, entry.virtualPathText);
@@ -350,23 +350,23 @@ Expected<DependencyInputSelection> DependencyProviderCatalog::selectInputs(in As
         result.selected[provider.value()] = 1u;
         result.order.push_back(provider.value());
     }
-    else if(!this.catalog.select(options.inputs, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, s_DiagnosticPrefix); }, result.selected, result.order))
+    else if(!this.catalog.select(options.inputs, lambda[](const CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, s_DiagnosticPrefix); }, result.selected, result.order))
         return MakeUnexpected(Failure());
     return result;
 }
 
 b8 ExtractSingleAssetDependencies(
-    in DependencyProviderCatalog providers,
-    in DiscoveredNwbFile file,
-    in Name assetType,
-    in Name virtualPath,
-    in MetascriptValue value,
-    in Optional<in MetascriptDocument> document,
-    in DependencyPathHints hints,
+    const DependencyProviderCatalog providers,
+    const DiscoveredNwbFile file,
+    const Name assetType,
+    const Name virtualPath,
+    const MetascriptValue value,
+    const Optional<const MetascriptDocument> document,
+    const DependencyPathHints hints,
     mut Vector<DependencyRequest> outRequests
 ){
-    const Optional<in DependencyPathHints> hintOwner(hints);
-    return providers.access.extract(providers.catalog.paths, file, assetType, virtualPath, value, document, lambda[in hintOwner, mut outRequests](in Name dep, in Name expected) -> b8{
+    const Optional<const DependencyPathHints> hintOwner(hints);
+    return providers.access.extract(providers.catalog.paths, file, assetType, virtualPath, value, document, lambda[const hintOwner, mut outRequests](const Name dep, const Name expected) -> b8{
         if(dep == s_NameNone)
             return false;
         DependencyRequest req;
@@ -378,23 +378,23 @@ b8 ExtractSingleAssetDependencies(
     });
 }
 
-FrontierExtractionResult ExtractFileDependencies(in DependencyProviderCatalog providers, in usize index){
+FrontierExtractionResult ExtractFileDependencies(const DependencyProviderCatalog providers, const usize index){
     FrontierExtractionResult result;
-    in DiscoveredNwbFile file = providers.catalog.files[index];
+    const DiscoveredNwbFile file = providers.catalog.files[index];
     const auto doc = providers.access.read(file, s_DiagnosticPrefix);
     if(!doc.has_value())
         return result;
-    in MetascriptDocument document = doc.value();
+    const MetascriptDocument document = doc.value();
     DependencyPathHints hints;
     CollectDocumentPathHints(document, hints);
-    const Optional<in DependencyProviderCatalog> providerOwner(providers);
-    const Optional<in DiscoveredNwbFile> fileOwner(file);
+    const Optional<const DependencyProviderCatalog> providerOwner(providers);
+    const Optional<const DiscoveredNwbFile> fileOwner(file);
     Vector<DependencyRequest> requests;
-    const auto expanded = providers.access.visitExpanded(file, document, lambda[in providerOwner, in fileOwner, mut hints, mut requests](in Span<ExpandedAssetMetadata> items) -> b8{
-        for(in ExpandedAssetMetadata item : items)
+    const auto expanded = providers.access.visitExpanded(file, document, lambda[const providerOwner, const fileOwner, mut hints, mut requests](const Span<ExpandedAssetMetadata> items) -> b8{
+        for(const ExpandedAssetMetadata item : items)
             CollectValuePathHints(item.value, hints);
-        for(in ExpandedAssetMetadata item : items){
-            if(!ExtractSingleAssetDependencies(providerOwner.value(), fileOwner.value(), item.assetType, item.virtualPath, item.value, Optional<in MetascriptDocument>(), hints, requests))
+        for(const ExpandedAssetMetadata item : items){
+            if(!ExtractSingleAssetDependencies(providerOwner.value(), fileOwner.value(), item.assetType, item.virtualPath, item.value, Optional<const MetascriptDocument>(), hints, requests))
                 return false;
         }
         return true;
@@ -422,9 +422,9 @@ FrontierExtractionResult ExtractFileDependencies(in DependencyProviderCatalog pr
     }
     const Name declaredType = type.value();
     const Name virtualPath = providers.virtualPaths[index];
-    const Optional<in MetascriptDocument> owner(document);
-    const Optional<in DependencyPathHints> hintOwner(hints);
-    if(!document.visitVariable(s_MetadataAssetVariable, lambda[in providerOwner, in fileOwner, in declaredType, in virtualPath, in owner, in hintOwner, mut requests](in MetascriptValue value) -> b8{
+    const Optional<const MetascriptDocument> owner(document);
+    const Optional<const DependencyPathHints> hintOwner(hints);
+    if(!document.visitVariable(s_MetadataAssetVariable, lambda[const providerOwner, const fileOwner, const declaredType, const virtualPath, const owner, const hintOwner, mut requests](const MetascriptValue value) -> b8{
         return ExtractSingleAssetDependencies(providerOwner.value(), fileOwner.value(), declaredType, virtualPath, value, owner, hintOwner.value(), requests);
     }))
         return result;
@@ -433,8 +433,8 @@ FrontierExtractionResult ExtractFileDependencies(in DependencyProviderCatalog pr
     return result;
 }
 
-b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 includeInitialSelection){
-    in DependencyProviderCatalog providers = this.m_providers;
+b8 DependencyTraversal::traverse(const DependencyInputSelection selected, const b8 includeInitialSelection){
+    const DependencyProviderCatalog providers = this.m_providers;
     const usize fileCount = providers.catalog.files.size();
 
     Vector<u8> included;
@@ -451,7 +451,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
     Vector<String> discoveredPaths;
     discoveredPaths.reserve(fileCount);
 
-    for(in usize file : selected.order){
+    for(const usize file : selected.order){
         if(includeInitialSelection)
             discoveredPaths.push_back(PathToString(providers.catalog.files[file].filePath.lexicallyNormal()));
         if(processed[file] == 0u){
@@ -476,7 +476,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
         }
 
         usize totalRequests = 0u;
-        for(in FrontierExtractionResult entry : waveResults){
+        for(const FrontierExtractionResult entry : waveResults){
             if(!entry.ok)
                 return false;
             totalRequests += entry.requests.size();
@@ -489,8 +489,8 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
         ResolvedDependencyCache wavePending;
         wavePending.reserve(totalRequests);
 
-        for(in FrontierExtractionResult entry : waveResults){
-            for(in DependencyRequest req : entry.requests){
+        for(const FrontierExtractionResult entry : waveResults){
+            for(const DependencyRequest req : entry.requests){
                 const auto cached = resolvedCache.find(req.path, req.expectedType);
                 if(cached.has_value()){
                     waveProviders.push_back(cached.value());
@@ -516,7 +516,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
             resolvedOk.resize(pendingCount, 0u);
             if(pendingCount > 1u){
                 parallel_for(usize reqIndex = 0u; reqIndex < pendingCount; ++reqIndex){
-                    in DependencyRequest req = pendingRequests[reqIndex];
+                    const DependencyRequest req = pendingRequests[reqIndex];
                     const auto found = providers.resolve(req.path, req.expectedType, StringView(req.hint));
                     if(found.has_value()){
                         resolvedProviders[reqIndex] = found.value();
@@ -525,7 +525,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
                 }
             }
             else{
-                in DependencyRequest req = pendingRequests[0u];
+                const DependencyRequest req = pendingRequests[0u];
                 const auto found = providers.resolve(req.path, req.expectedType, StringView(req.hint));
                 if(!found.has_value())
                     return false;
@@ -536,7 +536,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
             for(usize reqIndex = 0u; reqIndex < pendingCount; ++reqIndex){
                 if(resolvedOk[reqIndex] == 0u)
                     return false;
-                in DependencyRequest req = pendingRequests[reqIndex];
+                const DependencyRequest req = pendingRequests[reqIndex];
                 const usize providerIndex = resolvedProviders[reqIndex];
                 resolvedCache.insert(req.path, req.expectedType, providerIndex);
                 waveProviders.push_back(providerIndex);
@@ -545,7 +545,7 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
 
         Vector<usize> nextFrontier;
         nextFrontier.reserve(waveProviders.size());
-        for(in usize providerIndex : waveProviders){
+        for(const usize providerIndex : waveProviders){
             if(included[providerIndex] == 0u){
                 included[providerIndex] = 1u;
                 discoveredPaths.push_back(PathToString(providers.catalog.files[providerIndex].filePath.lexicallyNormal()));
@@ -560,12 +560,12 @@ b8 DependencyTraversal::traverse(in DependencyInputSelection selected, in b8 inc
 
     SortUniqueSequence<String>(discoveredPaths);
     this.m_candidates.reserve(this.m_candidates.size() + discoveredPaths.size());
-    for(in String path : discoveredPaths)
+    for(const String path : discoveredPaths)
         this.m_candidates.push_back(path);
     return true;
 }
 
-Expected<Vector<String>> ComputeAssetDependencies(in AssetDependencyOptions options){
+Expected<Vector<String>> ComputeAssetDependencies(const AssetDependencyOptions options){
     AssetCookWorkspace workspace(s_DependencyComputerArena);
     CookFileCatalog catalog(workspace);
     CookDependencyAccess access(workspace);
@@ -587,7 +587,7 @@ Expected<Vector<String>> ComputeAssetDependencies(in AssetDependencyOptions opti
     return paths;
 }
 
-b8 WriteAssetDependencies(in AssetDependencyOptions options){
+b8 WriteAssetDependencies(const AssetDependencyOptions options){
     const auto paths = ComputeAssetDependencies(options);
     if(!paths.has_value())
         return false;

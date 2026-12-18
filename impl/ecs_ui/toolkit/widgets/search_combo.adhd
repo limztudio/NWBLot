@@ -10,8 +10,8 @@
 
 
 interface ISearchableListDataSource : IListDataSource{
-    b8 filter(in StringView query);
-    in IListDataSource filtered()const;
+    b8 filter(const StringView query);
+    const IListDataSource filtered()const;
 }
 
 
@@ -24,7 +24,7 @@ b8 FilterSearchCombo(mut SearchComboState state, mut ISearchableListDataSource s
     const u64 comboGeneration = state.m_combo.inputGeneration();
     const u64 previewGeneration = state.m_combo.listState().inputGeneration();
     const SearchComboSourceSnapshot full = SearchComboSourceSnapshot(source.instanceGeneration(), source.revision(), source.rowCount());
-    in IListDataSource previousView = source.filtered();
+    const IListDataSource previousView = source.filtered();
     const SearchComboSourceSnapshot previous = SearchComboSourceSnapshot(previousView.instanceGeneration(), previousView.revision(), previousView.rowCount());
     if(full.generation == 0u || full.revision == 0u || !MatchesSearchComboState(state, query, comboGeneration, previewGeneration))
         return false;
@@ -47,7 +47,7 @@ b8 FilterSearchCombo(mut SearchComboState state, mut ISearchableListDataSource s
         if(!source.filter(StringView(candidate)))
             return false;
     }
-    in IListDataSource view = source.filtered();
+    const IListDataSource view = source.filtered();
     const SearchComboSourceSnapshot filtered = SearchComboSourceSnapshot(view.instanceGeneration(), view.revision(), view.rowCount());
     if(
         !rules.validateSearchComboFilteredSnapshot(full, filtered)

@@ -60,7 +60,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         [essential] info("ProjectTestbed: shutdown");
     }
 
-    public void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, in f32 fixedDt)override{
+    public void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, const f32 fixedDt)override{
         ApplyTestbedGrabPreStep(fixedDt, world, physicsWorld, this.m_grabState);
         StepTestbedShowcasePreStep(
             fixedDt,
@@ -74,7 +74,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         );
     }
 
-    public b8 onUpdate(in f32 delta)override{
+    public b8 onUpdate(const f32 delta)override{
         if(this.m_pendingBackendSwitch){
             this.m_pendingBackendSwitch = false;
             this.m_physicsBackendChoice = this.m_pendingBackendChoice;
@@ -217,7 +217,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_physicsEntities,
                 this.m_selectedEntity
             );
-            in World world = this.m_world.deref();
+            const World world = this.m_world.deref();
             if(CanEnableDebugRuntime() && this.m_selectedEntity != previous && this.m_selectedEntity.valid()
                 && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
                 this.m_showPhysicsDebug = true;
@@ -325,7 +325,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         physicsSystem.value().setDebugDrawOptions(this.m_physicsDebugOptions);
     }
 
-    public void windowFocusUpdate(in b8 focused)override{
+    public void windowFocusUpdate(const b8 focused)override{
         if(!focused){
             this.m_cameraInput.clear();
             this.m_controlMoveAxes = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -343,7 +343,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
     }
 
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
         if(action == s_InputActionReleaseBase)
             this.m_cameraInput.setKeyState(key, false);
 
@@ -388,7 +388,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return false;
     }
 
-    public b8 mousePosUpdate(in f64 xpos, in f64 ypos)override{
+    public b8 mousePosUpdate(const f64 xpos, const f64 ypos)override{
         if(IsFinite(VectorDouble(xpos, ypos, 0.0, 0.0).xy)){
             this.m_lastPointerX = cast<f32>(xpos);
             this.m_lastPointerY = cast<f32>(ypos);
@@ -397,7 +397,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return false;
     }
 
-    public b8 mouseButtonUpdate(in i32 button, in i32 action, in i32 mods)override{
+    public b8 mouseButtonUpdate(const i32 button, const i32 action, const i32 mods)override{
         const b8 wantsPointer = WantsUiPointer(this.m_world);
         this.m_cameraInput.updateButton(
             wantsPointer,
@@ -416,7 +416,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return false;
     }
 
-    public b8 mouseScrollUpdate(in f64 x, in f64 y)override{
+    public b8 mouseScrollUpdate(const f64 x, const f64 y)override{
         if(WantsUiPointer(this.m_world) || !IsFinite(VectorDouble(x, y, 0.0, 0.0).xy))
             return false;
         const f32 wheelY = cast<f32>(y);
@@ -488,7 +488,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_inputRegistered = false;
     }
 
-    private void setControlMode(in TestbedControlMode mode){
+    private void setControlMode(const TestbedControlMode mode){
         this.m_controlMode = mode;
         if(mode == TestbedControlMode::Camera)
             this.m_cameraMode = TestbedCameraMode::Fly;
@@ -498,7 +498,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_controlActionPressed = false;
     }
 
-    private void toggleSelectedControl(in TestbedControlMode mode){
+    private void toggleSelectedControl(const TestbedControlMode mode){
         if(this.m_showcaseRefs.controlTarget(this.m_controlMode) == this.m_selectedEntity){
             this.setControlMode(TestbedControlMode::Camera);
             return;
@@ -548,7 +548,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return target.valid() && this.m_world.deref().alive(target);
     }
 
-    private void updateMainCamera(in f32 delta){
+    private void updateMainCamera(const f32 delta){
         b8 pointerCaptured = false;
         b8 keyboardCaptured = false;
         QueryUiCaptureState(this.m_world, pointerCaptured, keyboardCaptured);
@@ -617,7 +617,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         DestroyInitialProjectWorld(this.m_context, this.m_world);
     }
 
-    private b8 formatPhaseLine(in TestbedPhysicsHudStats stats){
+    private b8 formatPhaseLine(const TestbedPhysicsHudStats stats){
         b8 ok = this.m_cachedPhaseLine.assign("Phases: BP ");
         ok = AppendPhysicsDebugCentisText(this.m_cachedPhaseLine, Max(stats.broadphaseMs, 0.0f)) && ok;
         ok = this.m_cachedPhaseLine.append(" NP ") && ok;
@@ -629,11 +629,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return ok;
     }
 
-    private usize hudHistoryIndex(in usize offset)const{
+    private usize hudHistoryIndex(const usize offset)const{
         return (cast<usize>(this.m_historyWriteIndex) + s_HudHistoryCapacity - cast<usize>(this.m_historyCount) + offset) % s_HudHistoryCapacity;
     }
 
-    private void recordHudHistory(in f32 stepMs, in f32 awakeCount){
+    private void recordHudHistory(const f32 stepMs, const f32 awakeCount){
         const usize cap = s_HudHistoryCapacity;
         const u32 idx = cast<u32>(cast<usize>(this.m_historyWriteIndex) % cap);
         f32 safeMs = 0.0f;
@@ -647,11 +647,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     }
 
     private void paintRingSparkline(
-        in Rect box,
-        in Span<f32> history,
-        in f32 maxVal,
-        in PaintLineStyle lineStyle,
-        in Color color,
+        const Rect box,
+        const Span<f32> history,
+        const f32 maxVal,
+        const PaintLineStyle lineStyle,
+        const Color color,
         mut Array<Point, 96u> pts,
         mut UiPaintContext context
     )const{

@@ -3,7 +3,7 @@
 
 
 [cpp_header("<core/alloc/persistent.h>"), cpp_name("::NWB::Core::Alloc::PersistentArena::StructureAlignedSize")]
-extern usize PersistentArenaStructureAlignedSize(in isize bytes, in auto alignment = {});
+extern usize PersistentArenaStructureAlignedSize(const isize bytes, const auto alignment = {});
 
 
 [cpp_name("::NWB::Core::Alloc::GlobalArena")]
@@ -15,20 +15,20 @@ extern class GlobalAllocator{
 extern class GlobalString{
     void append(...);
     void assign(...);
-    void reserve(in usize capacity);
+    void reserve(const usize capacity);
     void resize(...);
     void clear();
     usize size()const;
     b8 empty()const;
-    void push_back(in u8 byte);
-    u8 operator[](in usize index)const;
+    void push_back(const u8 byte);
+    u8 operator[](const usize index)const;
     usize find(...)const;
 };
 
 [cpp_header("<core/alloc/module.h>"), cpp_name("::NWB::Path")]
 extern class GlobalPath{
-    GlobalPath(in auto first, ...);
-    GlobalPath operator/(in auto child)const;
+    GlobalPath(const auto first, ...);
+    GlobalPath operator/(const auto child)const;
     GlobalPath parentPath()const;
     GlobalPath lexicallyNormal()const;
     PlatformStringView native()const;
@@ -38,13 +38,13 @@ extern class GlobalPath{
 };
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::AdhdGetOrCreateTextRecord")]
-extern mut T GetOrCreateTextRecord<T>(mut HashMap<String, T> map, in StringView key);
+extern mut T GetOrCreateTextRecord<T>(mut HashMap<String, T> map, const StringView key);
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::AdhdAppendOwned")]
 extern void AppendOwned<T>(mut Vector<T> destination, mut T source);
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::AdhdAppendParsedValue")]
-extern b8 AppendParsedValue<T>(mut Vector<T> values, in Expected<T> parsed);
+extern b8 AppendParsedValue<T>(mut Vector<T> values, const Expected<T> parsed);
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::AdhdTransferVector")]
 extern void TransferVector<T>(mut Vector<T> destination, mut Vector<T> source);
@@ -54,10 +54,10 @@ extern void MoveInto<T>(mut T destination, mut T source);
 
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::TryEmplaceOwned")]
-extern b8 TryEmplaceOwned<T>(in auto key, mut auto destination, mut T value);
+extern b8 TryEmplaceOwned<T>(const auto key, mut auto destination, mut T value);
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::TryCopyVector")]
-extern b8 TryCopyVector<T>(mut Vector<T> destination, in Span<T> source);
+extern b8 TryCopyVector<T>(mut Vector<T> destination, const Span<T> source);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -68,7 +68,7 @@ extern class ArenaObjectSlot<T>{
     b8 tryEmplace(...);
     b8 valid()const;
     mut T value();
-    in T read()const;
+    const T read()const;
 };
 
 

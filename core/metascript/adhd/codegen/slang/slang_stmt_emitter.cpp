@@ -123,7 +123,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             }
             else if(stmt.isConst && BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(varHk)){
                 const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
-                m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::In, elemType);
+                m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::Const, elemType);
             }
             else{
                 m_typeEmitter.emitType(out, *effectiveType);
@@ -146,7 +146,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 }
                 else if(!m_exprEmitter.emitGpuTypedView(out, stmt.arguments)){
                     const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
-                    m_typeEmitter.emitGpuHandleType(out, hk, stmt.isConst ? ParamPassingMode::In : ParamPassingMode::Mut, elemType);
+                    m_typeEmitter.emitGpuHandleType(out, hk, stmt.isConst ? ParamPassingMode::Const : ParamPassingMode::Mut, elemType);
                     out.append(".__make(");
                     for(usize i = 0u; i < stmt.arguments.size(); ++i){
                         if(i > 0u)
@@ -365,7 +365,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         }
         else{
             EmitCodegenIndent(out, indent + 1u);
-            if(stmt.rangeMode == ParamPassingMode::In)
+            if(stmt.rangeMode == ParamPassingMode::Const)
                 out.append("const ");
             if(elemType && !elemType->isAuto)
                 m_typeEmitter.emitType(out, *elemType);

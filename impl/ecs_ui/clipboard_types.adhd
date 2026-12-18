@@ -58,7 +58,7 @@ class UiEditClipboardResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void FinalizeUiClipboardPublicationDrainStatus(in usize pendingCount, mut UiClipboardPublicationResult inOutResult){
+void FinalizeUiClipboardPublicationDrainStatus(const usize pendingCount, mut UiClipboardPublicationResult inOutResult){
     if(inOutResult.failed == 0u){
         if(inOutResult.published != 0u)
             inOutResult.status = UiClipboardPublicationStatus::Published;

@@ -42,61 +42,61 @@ extern StringView SlangCompilerBuildTag();
 extern Span<StringView> Spirv15BaselineCapabilities();
 
 [cpp_name("::NWB::Impl::SpirvTargetProfileForCapabilities")]
-extern StringView SpirvTargetProfileForCapabilities(in u32 capabilityMask);
+extern StringView SpirvTargetProfileForCapabilities(const u32 capabilityMask);
 
 [cpp_name("::NWB::Impl::CollectSpirvCapabilitiesForMask")]
-extern void CollectSpirvCapabilitiesForMask(in u32 capabilityMask, mut Vector<StringView> outCapabilities);
+extern void CollectSpirvCapabilitiesForMask(const u32 capabilityMask, mut Vector<StringView> outCapabilities);
 
 [cpp_name("::NWB::Impl::ScanAdhdShaderSourceDirectives")]
 extern b8 ScanAdhdShaderSourceDirectives(
-    in StringView sourceText,
+    const StringView sourceText,
     mut Vector<AdhdScannedSourceDirective> outDirectives
 );
 
 [cpp_name("::NWB::Impl::ScanAdhdInterfaceDispatchUsages")]
 extern b8 ScanAdhdInterfaceDispatchUsages(
-    in StringView sourceText,
+    const StringView sourceText,
     mut Vector<String> outInterfaceNames
 );
 
 [cpp_name("::NWB::Impl::ExtractAdhdInterfaceImplClass")]
 extern b8 ExtractAdhdInterfaceImplClass(
-    in Path sourcePath,
-    in StringView targetInterfaceName,
+    const Path sourcePath,
+    const StringView targetInterfaceName,
     mut String outClassName,
     mut String outErrorMessage
 );
 
 [cpp_name("::NWB::Impl::FormatAdhdProgrammaticPipelineEntryPoint")]
 extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
-    in StringView targetName,
-    in Span<StringView> templateArgs,
-    in StringView stageName,
+    const StringView targetName,
+    const Span<StringView> templateArgs,
+    const StringView stageName,
     mut String outEntryPoint
 );
 
 [cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
 extern b8 ExtractAdhdShaderMetadata(
-    in Path sourcePath,
-    in Path repoRoot,
-    in StringView virtualSourcePath,
-    in Span<StringView> reservedDefines,
-    in StringView meshComputeEmulationDefine,
+    const Path sourcePath,
+    const Path repoRoot,
+    const StringView virtualSourcePath,
+    const Span<StringView> reservedDefines,
+    const StringView meshComputeEmulationDefine,
     mut Vector<AdhdExtractedShaderEntry> outEntries,
     mut String outErrorMessage
 );
 
 [cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
 extern b8 CompileAdhdShaderToSlang(
-    in Path sourcePath,
-    in Path repoRoot,
-    in StringView entryPoint,
-    in Span<Path> includeDirectories,
-    in Span<ShaderMacroDefinition> defines,
-    in Span<StringView> reservedDefines,
-    in Span<ShaderInterfaceDispatchTable> dispatchTables,
-    in Span<ShaderProgrammaticInstantiation> programmaticInstantiations,
-    in b8 emitOnlyProgrammaticGpuEntrypoints,
+    const Path sourcePath,
+    const Path repoRoot,
+    const StringView entryPoint,
+    const Span<Path> includeDirectories,
+    const Span<ShaderMacroDefinition> defines,
+    const Span<StringView> reservedDefines,
+    const Span<ShaderInterfaceDispatchTable> dispatchTables,
+    const Span<ShaderProgrammaticInstantiation> programmaticInstantiations,
+    const b8 emitOnlyProgrammaticGpuEntrypoints,
     mut String outSlangSource,
     mut u32 outCapabilityMask,
     mut b8 outHasExternalIncludes,
@@ -106,25 +106,25 @@ extern b8 CompileAdhdShaderToSlang(
 
 [cpp_name("::NWB::Impl::CompileSlangSourceToSpirv")]
 extern b8 CompileSlangSourceToSpirv(
-    in StringView loweredSlang,
-    in Path sourcePath,
-    in StringView entryPoint,
-    in StringView slangStage,
-    in Span<StringView> compilerArguments,
-    in Span<Path> includeDirectories,
-    in Span<ShaderMacroDefinition> defines,
-    in b8 defineFinalMacro,
+    const StringView loweredSlang,
+    const Path sourcePath,
+    const StringView entryPoint,
+    const StringView slangStage,
+    const Span<StringView> compilerArguments,
+    const Span<Path> includeDirectories,
+    const Span<ShaderMacroDefinition> defines,
+    const b8 defineFinalMacro,
     mut Vector<u8> outBytecode,
     mut String outDiagnostics
 );
 
 [cpp_header("<core/assets/override_binary_source.h>"), cpp_name("::NWB::Core::Assets::OverrideAssetBinarySource")]
 extern class OverrideAssetBinarySource : IAssetBinarySource{
-    OverrideAssetBinarySource(in auto arena, in IAssetBinarySource fallback);
-    void setOverride(in Name virtualPath, in Span<u8> bytes);
-    b8 clearOverride(in Name virtualPath);
+    OverrideAssetBinarySource(const auto arena, const IAssetBinarySource fallback);
+    void setOverride(const Name virtualPath, const Span<u8> bytes);
+    b8 clearOverride(const Name virtualPath);
     void clearAll();
-    b8 hasOverride(in Name virtualPath)const;
+    b8 hasOverride(const Name virtualPath)const;
     usize overrideCount()const;
 };
 

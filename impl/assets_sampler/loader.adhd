@@ -28,17 +28,17 @@ class SamplerGpuResource : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Name ResolveSamplerDebugName(in Name debugName, in Name assetVirtualPath){
+Name ResolveSamplerDebugName(const Name debugName, const Name assetVirtualPath){
     if(debugName != s_NameNone)
         return debugName;
     return assetVirtualPath;
 }
 
-b8 HasInitializedSamplerResourceState(in b8 hasSampler, in b8 hasDescriptorHandle){
+b8 HasInitializedSamplerResourceState(const b8 hasSampler, const b8 hasDescriptorHandle){
     return hasSampler || hasDescriptorHandle;
 }
 
-b8 CreateSamplerGpuResource(in Sampler samplerAsset, in Name debugName, in StringView ownerName, mut GraphicsRuntime graphics, mut SamplerGpuResource outResource){
+b8 CreateSamplerGpuResource(const Sampler samplerAsset, const Name debugName, const StringView ownerName, mut GraphicsRuntime graphics, mut SamplerGpuResource outResource){
     const Name samplerName = ResolveSamplerDebugName(debugName, samplerAsset.virtualPath());
     assert(!outResource.valid());
     if(HasInitializedSamplerResourceState(outResource.sampler.valid(), outResource.samplerHeapHandle.valid())){
@@ -79,7 +79,7 @@ b8 CreateSamplerGpuResource(in Sampler samplerAsset, in Name debugName, in Strin
     return true;
 }
 
-b8 LoadSamplerGpuResource(in AssetRef<Sampler> samplerAsset, in Name debugName, in StringView ownerName, in AssetManager assetManager, mut GraphicsRuntime graphics, mut SamplerGpuResource outResource){
+b8 LoadSamplerGpuResource(const AssetRef<Sampler> samplerAsset, const Name debugName, const StringView ownerName, const AssetManager assetManager, mut GraphicsRuntime graphics, mut SamplerGpuResource outResource){
     if(!CheckAssetLoaderEnter(samplerAsset, outResource, ownerName))
         return outResource.valid();
 

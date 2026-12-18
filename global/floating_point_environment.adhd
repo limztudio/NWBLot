@@ -8,19 +8,19 @@ extern class FloatingPointEnvironment;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<void> ClearFloatingPointExceptions(in isize a0);
+extern Expected<void> ClearFloatingPointExceptions(const isize a0);
 
 extern Expected<FloatingPointEnvironment> GetFloatingPointEnvironment();
 
 extern Expected<FloatingPointEnvironment> HoldFloatingPointExceptions();
 
-extern Expected<void> RaiseFloatingPointExceptions(in isize a0);
+extern Expected<void> RaiseFloatingPointExceptions(const isize a0);
 
-extern Expected<void> SetFloatingPointEnvironment(in FloatingPointEnvironment a0);
+extern Expected<void> SetFloatingPointEnvironment(const FloatingPointEnvironment a0);
 
-extern Expected<void> SetFloatingPointRoundingMode(in isize a0);
+extern Expected<void> SetFloatingPointRoundingMode(const isize a0);
 
-extern i32 TestFloatingPointExceptions(in isize a0);
+extern i32 TestFloatingPointExceptions(const isize a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

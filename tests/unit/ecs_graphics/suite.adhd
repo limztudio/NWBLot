@@ -74,9 +74,9 @@ class CoincidentSelectionContext{
     public TestValueSlot<RendererOpticalVolumeSelection> selectionStorage;
     public mut RendererOpticalVolumeSelection selection;
     public CoincidentSelectionContext(){ this.selection = this.selectionStorage.constructIn(this.arena); }
-    public void select(in Span<CoincidentOpticalVolumeCandidate> candidates){ this.selection.select(candidates); }
+    public void select(const Span<CoincidentOpticalVolumeCandidate> candidates){ this.selection.select(candidates); }
     public void selectEmpty(){ this.selection.select(Span<CoincidentOpticalVolumeCandidate>()); }
-    public void selectSingle(in CoincidentOpticalVolumeCandidate candidate){ this.selection.select(SpanOf<CoincidentOpticalVolumeCandidate>(candidate)); }
+    public void selectSingle(const CoincidentOpticalVolumeCandidate candidate){ this.selection.select(SpanOf<CoincidentOpticalVolumeCandidate>(candidate)); }
 }
 
 class ComputeOutputContext{
@@ -105,12 +105,12 @@ class AvboitValidatorContext{
 class FrameCacheRuntimeProvider : IRuntimeMeshProvider{
     public EntityID receiver = s_InvalidEntityId;
     public b8 attached = false;
-    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override{
         if(this.attached && entity == this.receiver)
             return MakeUnexpected(RenderableMeshResolution::Unavailable);
         return MakeUnexpected(RenderableMeshResolution::Absent);
     }
-    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{ return this.attached && entity == this.receiver; }
+    public b8 hasRuntimeMeshBinding(const EntityID entity)const override{ return this.attached && entity == this.receiver; }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override{}
     public b8 prepareFrameGraphWork()override{ return true; }
     public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override{ return Optional<GpuTaskId>(); }
@@ -128,9 +128,9 @@ class CsgShadowSnapshotContext{
         this.registry = this.registryStorage.constructIn(this.testWorld.arena);
         this.snapshot = this.snapshotStorage.constructIn(this.testWorld.arena);
     }
-    public b8 build(in Span<CsgShadowReceiverInput> receivers){ return BuildCsgShadowSnapshot(this.registry, receivers, this.testWorld.world, this.snapshot); }
+    public b8 build(const Span<CsgShadowReceiverInput> receivers){ return BuildCsgShadowSnapshot(this.registry, receivers, this.testWorld.world, this.snapshot); }
     public b8 buildEmpty(){ return this.build(Span<CsgShadowReceiverInput>()); }
-    public EntityID addReceiver(in Name group, in b8 skinned){
+    public EntityID addReceiver(const Name group, const b8 skinned){
         auto entity = this.testWorld.world.createEntity();
         if(skinned)
             entity.addComponent<SkinnedCsgMeshComponent>().receiverGroup = group;
@@ -138,22 +138,22 @@ class CsgShadowSnapshotContext{
             entity.addComponent<StaticCsgMeshComponent>().receiverGroup = group;
         return entity.id();
     }
-    public EntityID addReceiver(in Name group){ return this.addReceiver(group, false); }
+    public EntityID addReceiver(const Name group){ return this.addReceiver(group, false); }
     public EntityID addReceiver(){ return this.addReceiver(s_CsgShadowReceiverGroup, false); }
-    public EntityID addCutter(in Name shape, in Name group){
+    public EntityID addCutter(const Name shape, const Name group){
         auto entity = this.testWorld.world.createEntity();
         mut CsgCutterComponent cutter = entity.addComponent<CsgCutterComponent>();
         cutter.receiverGroup = group;
         cutter.shapeType = shape;
         return entity.id();
     }
-    public EntityID addCutter(in Name shape){ return this.addCutter(shape, s_CsgShadowReceiverGroup); }
-    public void setCutterTranslation(in EntityID id, in f32 x, in f32 y, in f32 z){
+    public EntityID addCutter(const Name shape){ return this.addCutter(shape, s_CsgShadowReceiverGroup); }
+    public void setCutterTranslation(const EntityID id, const f32 x, const f32 y, const f32 z){
         mut CsgCutterComponent cutter = this.testWorld.world.entity(id).getComponent<CsgCutterComponent>();
         cutter.shapeToWorld = f32x4x4(MatrixTranslation(x, y, z));
         cutter.worldToShape = f32x4x4(MatrixTranslation(-x, -y, -z));
     }
-    public void setCutterParameters(in EntityID id, in VectorSingle parameter){
+    public void setCutterParameters(const EntityID id, const VectorSingle parameter){
         SetCsgCutterParameters(parameter, this.testWorld.world.entity(id).getComponent<CsgCutterComponent>());
     }
 }
@@ -162,7 +162,7 @@ class CsgShadowSnapshotContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CoincidentOpticalVolumeCandidate MakeOpticalCandidate(in u32 entityIndex){
+CoincidentOpticalVolumeCandidate MakeOpticalCandidate(const u32 entityIndex){
     CoincidentOpticalVolumeCandidate candidate;
     candidate.entity = EntityID(entityIndex, 0u);
     candidate.mesh = SuiteMeshAssetRef("tests/coincident_optical_volumes/mesh");
@@ -176,14 +176,14 @@ GpuPhysicalQueueInfo MakeSuiteGraphicsPhysicalQueueInfo(){
     return queueInfo;
 }
 
-GpuTaskId MakeSuiteGpuTaskId(in u32 generation, in u32 index){
+GpuTaskId MakeSuiteGpuTaskId(const u32 generation, const u32 index){
     GpuTaskId id;
     id.generation = generation;
     id.index = index;
     return id;
 }
 
-void SetCsgCutterParameters(in VectorSingle parameter, mut CsgCutterComponent cutter){
+void SetCsgCutterParameters(const VectorSingle parameter, mut CsgCutterComponent cutter){
     const f32x4 stored(parameter);
     const Span<u8> bytes = PodBytes(stored);
     cutter.parameterBytes.resize(bytes.size());
@@ -191,7 +191,7 @@ void SetCsgCutterParameters(in VectorSingle parameter, mut CsgCutterComponent cu
         cutter.parameterBytes[i] = bytes[i];
 }
 
-CsgShadowReceiverInput MakeCsgReceiverInput(in EntityID entity){
+CsgShadowReceiverInput MakeCsgReceiverInput(const EntityID entity){
     CsgShadowReceiverInput input;
     input.entity = entity;
     input.worldMin = f32x3u(-2.0f, -2.0f, -2.0f);
@@ -200,19 +200,19 @@ CsgShadowReceiverInput MakeCsgReceiverInput(in EntityID entity){
     return input;
 }
 
-void AppendIdentityLightSpaceCsgReceiver(mut LightSpaceCsgState state, in EntityID receiver, in MeshRayTracingResourceSnapshot mesh){
+void AppendIdentityLightSpaceCsgReceiver(mut LightSpaceCsgState state, const EntityID receiver, const MeshRayTracingResourceSnapshot mesh){
     AppendLightSpaceCsgReceiver(state, receiver, false, MatrixIdentity(), MatrixIdentity(), VectorSingle(mesh.csgLocalBounds.minBounds), VectorSingle(mesh.csgLocalBounds.maxBounds), mesh);
 }
 
-u64 BuildSuiteLightSpaceCsgCaptureIdentity(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterial> materials, in Span<NwbMeshInstanceData> instances, in Span<u8> materialBytes){
+u64 BuildSuiteLightSpaceCsgCaptureIdentity(const LightSpaceCsgState state, const Span<NwbRtInstanceMaterial> materials, const Span<NwbMeshInstanceData> instances, const Span<u8> materialBytes){
     return BuildLightSpaceCsgCaptureIdentityWithMaterialHash(state, materials, instances, materialBytes.size(), UpdateFnv64(s_Fnv64OffsetBasis, materialBytes), Span<TextureHandle>());
 }
 
-u64 BuildSuiteLightSpaceCsgCaptureIdentityEmptyBytes(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterial> materials, in Span<NwbMeshInstanceData> instances){
+u64 BuildSuiteLightSpaceCsgCaptureIdentityEmptyBytes(const LightSpaceCsgState state, const Span<NwbRtInstanceMaterial> materials, const Span<NwbMeshInstanceData> instances){
     return BuildSuiteLightSpaceCsgCaptureIdentity(state, materials, instances, Span<u8>());
 }
 
-GpuDescriptorHandle MakeSuiteStorageBufferDescriptor(in u32 slot){ return GpuDescriptorHandleMake(GpuDescriptorClass::StorageBuffer, slot); }
+GpuDescriptorHandle MakeSuiteStorageBufferDescriptor(const u32 slot){ return GpuDescriptorHandleMake(GpuDescriptorClass::StorageBuffer, slot); }
 
 Span<u32> EmptySuiteU32Span(){ return Span<u32>(); }
 
@@ -222,7 +222,7 @@ class SuiteCsgClipWorkBounds{
     public b8 valid = false;
 }
 
-Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgClipWorkBounds(in CsgShapeRegistry shapeRegistry, in CsgShapeTypeInfo shapeType, in MatrixSingle shapeToWorld, in Span<u8> parameterBytes, in SuiteCsgClipWorkBounds receiverBounds){
+Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgClipWorkBounds(const CsgShapeRegistry shapeRegistry, const CsgShapeTypeInfo shapeType, const MatrixSingle shapeToWorld, const Span<u8> parameterBytes, const SuiteCsgClipWorkBounds receiverBounds){
     if(!CsgClipCutterRequiresShapeBounds(receiverBounds.valid, shapeType.desc.name))
         return SuiteCsgClipWorkBounds();
 
@@ -262,31 +262,31 @@ Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgClipWorkBounds(in CsgShapeRegist
     return outWorkBounds;
 }
 
-Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgBoxWorkBounds(in CsgShapeRegistry registry, in CsgShapeTypeInfo shape, in MatrixSingle transform, in CsgBoxShapeParameters parameters, in SuiteCsgClipWorkBounds receiver){
+Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgBoxWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const MatrixSingle transform, const CsgBoxShapeParameters parameters, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgClipWorkBounds(registry, shape, transform, PodBytes(parameters), receiver);
 }
 
 Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgTranslatedBoxWorkBounds(
-    in CsgShapeRegistry registry,
-    in CsgShapeTypeInfo shape,
-    in f32 x,
-    in f32 y,
-    in f32 z,
-    in CsgBoxShapeParameters parameters,
-    in SuiteCsgClipWorkBounds receiver
+    const CsgShapeRegistry registry,
+    const CsgShapeTypeInfo shape,
+    const f32 x,
+    const f32 y,
+    const f32 z,
+    const CsgBoxShapeParameters parameters,
+    const SuiteCsgClipWorkBounds receiver
 ){
     return ResolveSuiteCsgBoxWorkBounds(registry, shape, MatrixTranslation(x, y, z), parameters, receiver);
 }
 
-void ExpandSuitePerspectiveWorldBounds(mut CsgFrameWorkRegion region, in VectorSingle minimum, in VectorSingle maximum, in u32 width, in u32 height){
+void ExpandSuitePerspectiveWorldBounds(mut CsgFrameWorkRegion region, const VectorSingle minimum, const VectorSingle maximum, const u32 width, const u32 height){
     region.expandWorldBounds(MatrixPerspectiveFovLH(s_HalfPi, 1.0f, 0.1f, 100.0f), minimum, maximum, width, height);
 }
 
-Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgEmptyWorkBounds(in CsgShapeRegistry registry, in CsgShapeTypeInfo shape, in MatrixSingle transform, in SuiteCsgClipWorkBounds receiver){
+Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgEmptyWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const MatrixSingle transform, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgClipWorkBounds(registry, shape, transform, Span<u8>(), receiver);
 }
 
-void SuiteSelectOpticalVolumes(mut CoincidentSelectionContext context, in Span<CoincidentOpticalVolumeCandidate> candidates){
+void SuiteSelectOpticalVolumes(mut CoincidentSelectionContext context, const Span<CoincidentOpticalVolumeCandidate> candidates){
     context.select(candidates);
 }
 
@@ -294,7 +294,7 @@ void SuiteSelectEmptyOpticalVolumes(mut CoincidentSelectionContext context){
     context.selectEmpty();
 }
 
-void SuiteSelectSingleOpticalVolume(mut CoincidentSelectionContext context, in CoincidentOpticalVolumeCandidate candidate){
+void SuiteSelectSingleOpticalVolume(mut CoincidentSelectionContext context, const CoincidentOpticalVolumeCandidate candidate){
     context.selectSingle(candidate);
 }
 
@@ -306,19 +306,19 @@ Expected<SuiteGpuGraphResourceSetId> SuiteGatherComputeOutputs(mut ComputeOutput
     return GatherImportedOutputBufferResourceSet(context.graph, context.plan.generated.captured, context.plan.generated.outputBuffers, s_EcsGraphicsNameTestsComputeOutputSetResources, "Compute Emulation Outputs");
 }
 
-b8 SuiteBuildCsgSnapshot(mut CsgShadowSnapshotContext context, in Span<CsgShadowReceiverInput> receivers){
+b8 SuiteBuildCsgSnapshot(mut CsgShadowSnapshotContext context, const Span<CsgShadowReceiverInput> receivers){
     return context.build(receivers);
 }
 
-void SuiteSetCutterTranslation(mut CsgShadowSnapshotContext context, in EntityID cutterEntity, in f32 x, in f32 y, in f32 z){
+void SuiteSetCutterTranslation(mut CsgShadowSnapshotContext context, const EntityID cutterEntity, const f32 x, const f32 y, const f32 z){
     context.setCutterTranslation(cutterEntity, x, y, z);
 }
 
-void SuiteBeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut CsgShadowSnapshotContext context, in usize capacity, in b8 hardware){
+void SuiteBeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut CsgShadowSnapshotContext context, const usize capacity, const b8 hardware){
     BeginLightSpaceCsgGather(state, context.testWorld.world, capacity, hardware);
 }
 
-void SuiteAppendIdentityCsgReceiver(mut LightSpaceCsgState state, in EntityID receiver, in MeshRayTracingResourceSnapshot mesh){
+void SuiteAppendIdentityCsgReceiver(mut LightSpaceCsgState state, const EntityID receiver, const MeshRayTracingResourceSnapshot mesh){
     AppendIdentityLightSpaceCsgReceiver(state, receiver, mesh);
 }
 
@@ -326,69 +326,69 @@ b8 SuiteFinishLightSpaceCsgGather(mut CsgShadowSnapshotContext context, mut Ligh
     return FinishLightSpaceCsgGather(context.registry, state, context.testWorld.world);
 }
 
-u32 ReadSuiteU32LittleEndian(in Span<u8> bytes, in usize offset){
+u32 ReadSuiteU32LittleEndian(const Span<u8> bytes, const usize offset){
     return cast<u32>(bytes[offset])
         | (cast<u32>(bytes[offset + 1u]) << 8u)
         | (cast<u32>(bytes[offset + 2u]) << 16u)
         | (cast<u32>(bytes[offset + 3u]) << 24u);
 }
 
-Span<u8> AsSuiteByteSpan(in Span<u8> bytes){
+Span<u8> AsSuiteByteSpan(const Span<u8> bytes){
     return bytes;
 }
 
-Span<u32> AsSuiteU32Span(in Span<u32> words){
+Span<u32> AsSuiteU32Span(const Span<u32> words){
     return words;
 }
 
 Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgBoxWorkBounds(
-    in CsgShapeRegistry registry,
-    in CsgShapeTypeInfo shape,
-    in MatrixSingle shapeToWorld,
-    in CsgBoxShapeParameters parameters,
-    in SuiteCsgClipWorkBounds receiver
+    const CsgShapeRegistry registry,
+    const CsgShapeTypeInfo shape,
+    const MatrixSingle shapeToWorld,
+    const CsgBoxShapeParameters parameters,
+    const SuiteCsgClipWorkBounds receiver
 ){
     return ResolveSuiteCsgBoxWorkBounds(registry, shape, shapeToWorld, parameters, receiver);
 }
 
 Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgTranslatedBoxWorkBounds(
-    in CsgShapeRegistry registry,
-    in CsgShapeTypeInfo shape,
-    in f32 tx,
-    in f32 ty,
-    in f32 tz,
-    in CsgBoxShapeParameters parameters,
-    in SuiteCsgClipWorkBounds receiver
+    const CsgShapeRegistry registry,
+    const CsgShapeTypeInfo shape,
+    const f32 tx,
+    const f32 ty,
+    const f32 tz,
+    const CsgBoxShapeParameters parameters,
+    const SuiteCsgClipWorkBounds receiver
 ){
     return ResolveSuiteCsgTranslatedBoxWorkBounds(registry, shape, tx, ty, tz, parameters, receiver);
 }
 
 void SuiteExpandPerspectiveCsgWorldBounds(
     mut CsgFrameWorkRegion region,
-    in VectorSingle minBounds,
-    in VectorSingle maxBounds,
-    in u32 width,
-    in u32 height
+    const VectorSingle minBounds,
+    const VectorSingle maxBounds,
+    const u32 width,
+    const u32 height
 ){
     ExpandSuitePerspectiveWorldBounds(region, minBounds, maxBounds, width, height);
 }
 
 Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgEmptyWorkBounds(
-    in CsgShapeRegistry registry,
-    in CsgShapeTypeInfo shape,
-    in MatrixSingle shapeToWorld,
-    in SuiteCsgClipWorkBounds receiver
+    const CsgShapeRegistry registry,
+    const CsgShapeTypeInfo shape,
+    const MatrixSingle shapeToWorld,
+    const SuiteCsgClipWorkBounds receiver
 ){
     return ResolveSuiteCsgEmptyWorkBounds(registry, shape, shapeToWorld, receiver);
 }
 
 void SuiteExpandCsgWorldBounds(
     mut CsgFrameWorkRegion region,
-    in MatrixSingle viewProj,
-    in VectorSingle minBounds,
-    in VectorSingle maxBounds,
-    in u32 width,
-    in u32 height
+    const MatrixSingle viewProj,
+    const VectorSingle minBounds,
+    const VectorSingle maxBounds,
+    const u32 width,
+    const u32 height
 ){
     region.expandWorldBounds(viewProj, minBounds, maxBounds, width, height);
 }
@@ -411,7 +411,7 @@ void VerifyCausticLightSelectorTests_MissingInputsPreserveSlotsAndPointLightsCan
 
     EXPECT_EQ(selector.assignSlots(allImportance, 0u, lights), 0u);
     EXPECT_EQ(selector.assignSlots(shortImportance, 1u, lights), 0u);
-    for(in NwbSceneLight light : lights)
+    for(const NwbSceneLight light : lights)
         EXPECT_EQ(light.params.w, -1.0f);
     EXPECT_EQ(selector.assignSlots(allImportance, 1u, lights), 2u);
     EXPECT_EQ(lights[0u].params.w, 0.0f);
@@ -428,7 +428,7 @@ void VerifyCausticQualitySettings_RejectsUnsupportedPhotonGridDivisors(){
     divisors[3u] = 8u;
     divisors[4u] = 65536u;
     divisors[5u] = u32.max;
-    for(in u32 divisor : divisors){
+    for(const u32 divisor : divisors){
         settings.photonGridDivisor = divisor;
         EXPECT_FALSE(ValidateCausticQualitySettings(settings));
     }
@@ -529,7 +529,7 @@ void VerifyCoincidentOpticalVolumes_TinyTranslationDifferencesAreNotCoincidentEv
 
     SuiteSelectOpticalVolumes(context, candidates);
 
-    for(in CoincidentOpticalVolumeCandidate candidate : candidates)
+    for(const CoincidentOpticalVolumeCandidate candidate : candidates)
         EXPECT_FALSE(context.selection.isSuppressed(candidate.entity));
 }
 
@@ -550,7 +550,7 @@ void VerifyCoincidentOpticalVolumes_RotationAndScaleDifferencesPreserveDistinctB
 
     SuiteSelectOpticalVolumes(context, candidates);
 
-    for(in CoincidentOpticalVolumeCandidate candidate : candidates)
+    for(const CoincidentOpticalVolumeCandidate candidate : candidates)
         EXPECT_FALSE(context.selection.isSuppressed(candidate.entity));
 }
 
@@ -591,7 +591,7 @@ void VerifyCoincidentOpticalVolumes_InvalidCandidatesCannotSuppressEachOtherOrVa
     invalidCases[9u].scale.z = 0.0f;
     invalidCases[10u].rotation = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 
-    for(in CoincidentOpticalVolumeCandidate invalidCase : invalidCases){
+    for(const CoincidentOpticalVolumeCandidate invalidCase : invalidCases){
         Array<CoincidentOpticalVolumeCandidate, 3> candidates = Array<CoincidentOpticalVolumeCandidate, 3>();
         candidates[0u] = MakeOpticalCandidate(10u);
         candidates[1u] = invalidCase;
@@ -603,7 +603,7 @@ void VerifyCoincidentOpticalVolumes_InvalidCandidatesCannotSuppressEachOtherOrVa
 
         SuiteSelectOpticalVolumes(context, candidates);
 
-        for(in CoincidentOpticalVolumeCandidate candidate : candidates){
+        for(const CoincidentOpticalVolumeCandidate candidate : candidates){
             ScopedTestTrace trace = ScopedTestTrace(StringFormat("entity={}", candidate.entity.id));
             EXPECT_FALSE(context.selection.isSuppressed(candidate.entity));
         }
@@ -688,7 +688,7 @@ void VerifyComputeEmulationLayoutTests_RejectsInvalidSourceSizes(){
     sizes[1u] = 1u;
     sizes[2u] = s_MeshletLocalVertexRefBytes + 1u;
     sizes[3u] = u64.max - 3u;
-    for(in u64 size : sizes)
+    for(const u64 size : sizes)
         EXPECT_FALSE(policy.resolveComputeEmulationLayout(size, 3u).has_value());
     EXPECT_FALSE(policy.resolveComputeEmulationLayout(s_MeshletLocalVertexRefBytes, 0u).has_value());
 }
@@ -943,7 +943,7 @@ void VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCap
     revisions[1u] = 0uLL;
     revisions[2u] = 0uLL;
     revisions[3u] = 8uLL;
-    for(in SoftwareShadowCaptureCadenceEnum cadence : cadences){
+    for(const SoftwareShadowCaptureCadenceEnum cadence : cadences){
         CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
         ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
         const EntityID receiver = context.addReceiver(s_CsgShadowReceiverGroup, true);
@@ -957,7 +957,7 @@ void VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCap
         Array<NwbRtInstanceMaterial, 1> materials = Array<NwbRtInstanceMaterial, 1>();
         Array<NwbMeshInstanceData, 1> instances = Array<NwbMeshInstanceData, 1>();
         LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-        for(in u64 revision : revisions){
+        for(const u64 revision : revisions){
             mesh.runtimeGeometryContentRevision = revision;
             SuiteBeginLightSpaceCsgGather(state, context, 1u, false);
             SuiteAppendIdentityCsgReceiver(state, receiver, mesh);

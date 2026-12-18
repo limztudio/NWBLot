@@ -9,26 +9,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeMeshletParallelCandidateReserve(in u32 workerThreadCount){
+usize ComputeMeshletParallelCandidateReserve(const u32 workerThreadCount){
     return (cast<usize>(workerThreadCount) + 1u) * s_MeshletDisconnectedCandidateParallelOversubscription;
 }
 
-b8 CanSearchDisconnectedMeshletCandidatesParallel(in b8 isParallelEnabled, in usize searchCount){
+b8 CanSearchDisconnectedMeshletCandidatesParallel(const b8 isParallelEnabled, const usize searchCount){
     return isParallelEnabled && searchCount >= s_MeshletDisconnectedCandidateParallelThreshold;
 }
 
 Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidate(
-    in Span<MeshletTriangleData> triangles,
-    in Span<MeshletTriangleCalculation> triangleCalculations,
-    in Span<u8> visitedTriangles,
-    in usize searchOffset,
-    in MeshletScoreState scoreState,
-    in UnpackedMeshletDesc meshlet,
-    in usize localVertexCount,
-    in Span<u32> vertexMeshletStamps,
-    in u32 currentMeshletStamp,
-    in b8 isParallelEnabled,
-    in u32 workerThreadCount,
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u8> visitedTriangles,
+    const usize searchOffset,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp,
+    const b8 isParallelEnabled,
+    const u32 workerThreadCount,
     mut Vector<MeshletCandidateSearchResult> parallelCandidates
 ){
     const usize triangleCount = triangles.size();

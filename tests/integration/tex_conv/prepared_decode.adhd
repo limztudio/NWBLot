@@ -16,7 +16,7 @@ const usize s_MaxFixtureBytes = 64u * 1024u * 1024u;
 const u32 s_ChannelCount = 4u;
 const f32 s_Unorm8MaxF32 = 255.0f;
 
-Expected<u32> ParseMipIndex(in StringView mipText){
+Expected<u32> ParseMipIndex(const StringView mipText){
     if(mipText.empty())
         return MakeUnexpected(Failure());
     u32 mipIndex = 0u;
@@ -32,21 +32,21 @@ Expected<u32> ParseMipIndex(in StringView mipText){
     return mipIndex;
 }
 
-void WriteLittleEndianU32(mut Vector<u8> output, mut usize offset, in u32 value){
+void WriteLittleEndianU32(mut Vector<u8> output, mut usize offset, const u32 value){
     for(u32 byte = 0u; byte < 4u; ++byte){
         output[offset] = cast<u8>(value >> (byte * 8u));
         offset += 1u;
     }
 }
 
-Expected<Texture> CookDecodedTexture(in Path sourcePath, in MetascriptDocument document){
+Expected<Texture> CookDecodedTexture(const Path sourcePath, const MetascriptDocument document){
     const Expected<TextureCookEntry> entry = ParseTextureCookMetadata(sourcePath.parentPath(), "tests", sourcePath, document);
     if(!entry.has_value())
         return MakeUnexpected(Failure());
     return BuildTextureAsset(entry.value());
 }
 
-b8 Decode(in StringView source, in StringView destination, in StringView mipText){
+b8 Decode(const StringView source, const StringView destination, const StringView mipText){
     const Expected<u32> mipIndexResult = ParseMipIndex(mipText);
     if(!mipIndexResult.has_value())
         return false;
@@ -65,7 +65,7 @@ b8 Decode(in StringView source, in StringView destination, in StringView mipText
     if(!builtTexture.has_value() || cast<usize>(mipIndex) >= builtTexture.value().mipLevels().size())
         return false;
 
-    in Texture texture = builtTexture.value();
+    const Texture texture = builtTexture.value();
     const TextureMipLevel mip = texture.mipLevels()[mipIndex];
     const u64 planeTexels = cast<u64>(mip.width) * cast<u64>(mip.height);
     const u64 bytesPerPlaneTexel = cast<u64>(mip.sliceCount) * cast<u64>(s_ChannelCount) * 4u;
@@ -81,7 +81,7 @@ b8 Decode(in StringView source, in StringView destination, in StringView mipText
     const auto decoded = decoder.decode(texture, mip, mipIndex, format);
     if(!decoded.has_value())
         return false;
-    in Vector<u8> decodedBytes = decoded.value().bytes;
+    const Vector<u8> decodedBytes = decoded.value().bytes;
     usize bytesPerComponent = 1u;
     if(hdr)
         bytesPerComponent = 2u;
@@ -113,7 +113,7 @@ b8 Decode(in StringView source, in StringView destination, in StringView mipText
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunConsole(in ConsoleArguments args){
+i32 RunConsole(const ConsoleArguments args){
     if(args.count != 4 || !Decode(args.text(1), args.text(2), args.text(3))){
         error("tex_conv_prepared_decode: expected valid texture metadata with its paired raw sidecar, output filename, and mip index.");
         return 1;

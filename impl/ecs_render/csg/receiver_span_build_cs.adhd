@@ -8,17 +8,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x2u NwbCsgReceiverSpanBuildFrameExtent(in u32 csgContextHeapSlot){
+u32x2u NwbCsgReceiverSpanBuildFrameExtent(const u32 csgContextHeapSlot){
     const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.getDimensions();
     return u32x2u(dims.x, dims.y);
 }
 
 void NwbCsgReceiverSpanBuildWriteSpan(
-    in u32x2u pixel,
-    in u32 spanLayerCount,
-    in u32 receiverIndex,
-    in f32 enterDepth,
-    in f32 exitDepth,
+    const u32x2u pixel,
+    const u32 spanLayerCount,
+    const u32 receiverIndex,
+    const f32 enterDepth,
+    const f32 exitDepth,
     mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
@@ -35,10 +35,10 @@ void NwbCsgReceiverSpanBuildWriteSpan(
 }
 
 void NwbCsgReceiverSpanBuildPairEvents(
-    in u32x2u pixel,
-    in u32 spanLayerCount,
-    in Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
-    in u32 eventCount,
+    const u32x2u pixel,
+    const u32 spanLayerCount,
+    const Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
+    const u32 eventCount,
     mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
@@ -88,9 +88,9 @@ void NwbCsgReceiverSpanBuildPairEvents(
 }
 
 b8 NwbCsgReceiverSpanBuildPairSingleReceiver(
-    in u32 csgContextHeapSlot,
-    in u32x2u pixel,
-    in u32 spanLayerCount,
+    const u32 csgContextHeapSlot,
+    const u32x2u pixel,
+    const u32 spanLayerCount,
     mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
@@ -124,7 +124,7 @@ b8 NwbCsgReceiverSpanBuildPairSingleReceiver(
 
 class CsgReceiverSpanBuildPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
-    public void compute(in CsgIntervalDispatchPushConstants push){
+    public void compute(const CsgIntervalDispatchPushConstants push){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
         const u32x2u frameExtent = NwbCsgReceiverSpanBuildFrameExtent(csgContextHeapSlot);

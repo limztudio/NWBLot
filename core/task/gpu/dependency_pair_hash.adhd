@@ -10,7 +10,7 @@ extern class GpuTaskDependencyPairHasher;
 
 
 [cpp_name("::NWB::Core::PackGpuTaskDependencyPairKey")]
-extern u64 PackGpuTaskDependencyPairKey(in isize a0, in isize a1);
+extern u64 PackGpuTaskDependencyPairKey(const isize a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

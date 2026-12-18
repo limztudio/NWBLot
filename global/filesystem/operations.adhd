@@ -2,46 +2,46 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<Path, ErrorCode> AbsolutePath(in Path a0);
+extern Expected<Path, ErrorCode> AbsolutePath(const Path a0);
 
-extern b8 CanRepresentStreamSize(in isize a0);
+extern b8 CanRepresentStreamSize(const isize a0);
 
-extern Expected<b8, ErrorCode> CreateDirectories(in Path a0);
+extern Expected<b8, ErrorCode> CreateDirectories(const Path a0);
 
 [cpp_name("::GlobalFilesystemDetail::CreateDirectorySingle")]
-extern Expected<b8, ErrorCode> CreateDirectorySingle(in Path path);
+extern Expected<b8, ErrorCode> CreateDirectorySingle(const Path path);
 
-extern Expected<void, ErrorCode> EnsureDirectories(in Path a0);
+extern Expected<void, ErrorCode> EnsureDirectories(const Path a0);
 
-extern Expected<b8, ErrorCode> FileExists(in Path a0);
+extern Expected<b8, ErrorCode> FileExists(const Path a0);
 
-extern Expected<b8, ErrorCode> FileExistsNoFollow(in Path a0);
+extern Expected<b8, ErrorCode> FileExistsNoFollow(const Path a0);
 
 extern Expected<Path, ErrorCode> GetCurrentPath();
 
-extern Expected<b8, ErrorCode> IsDirectory(in Path a0);
+extern Expected<b8, ErrorCode> IsDirectory(const Path a0);
 
-extern Expected<b8, ErrorCode> IsDirectoryNoFollow(in Path a0);
+extern Expected<b8, ErrorCode> IsDirectoryNoFollow(const Path a0);
 
-extern b8 IsMissingOrInvalidPathLookupError(in auto a0);
+extern b8 IsMissingOrInvalidPathLookupError(const auto a0);
 
-extern b8 IsMissingPathError(in auto a0);
+extern b8 IsMissingPathError(const auto a0);
 
-extern Expected<b8, ErrorCode> IsRegularFile(in Path a0);
+extern Expected<b8, ErrorCode> IsRegularFile(const Path a0);
 
 extern ErrorCode LastSystemError();
 
-extern Path LexicallyNormal(in Path a0);
+extern Path LexicallyNormal(const Path a0);
 
-extern usize PathDepth(in Path a0);
+extern usize PathDepth(const Path a0);
 
-extern b8 PathHasDirectoryAncestor(in Path a0, in Path a1);
+extern b8 PathHasDirectoryAncestor(const Path a0, const Path a1);
 
-extern Expected<Path, ErrorCode> ReadSymlink(in Path a0);
+extern Expected<Path, ErrorCode> ReadSymlink(const Path a0);
 
-extern Expected<b8, ErrorCode> RemoveFile(in Path a0);
+extern Expected<b8, ErrorCode> RemoveFile(const Path a0);
 
-extern Expected<void, ErrorCode> RenamePath(in Path a0, in Path a1);
+extern Expected<void, ErrorCode> RenamePath(const Path a0, const Path a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

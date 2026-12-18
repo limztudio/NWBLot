@@ -16,7 +16,7 @@ class RendererReflectionPipelines : NoCopy{
         this.m_shaders = shaders;
     }
 
-    public b8 prepare(in b8 prepareHardware, in b8 prepareCsgHardware, in u32 csgOpticalMode, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources);
+    public b8 prepare(const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources);
     public void invalidate(mut ReflectionFrameSnapshot resources);
 
     private mut GraphicsRuntime m_graphics;

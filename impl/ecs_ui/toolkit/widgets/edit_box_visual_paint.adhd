@@ -12,9 +12,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateEditCaretClusterGlyphs(in Span<TextCluster> clusters, in Span<PlacedGlyph> glyphs){
+b8 ValidateEditCaretClusterGlyphs(const Span<TextCluster> clusters, const Span<PlacedGlyph> glyphs){
     usize nextGlyph = 0u;
-    for(in TextCluster cluster : clusters){
+    for(const TextCluster cluster : clusters){
         if(cluster.glyphCount > glyphs.size() - nextGlyph)
             return false;
         for(u32 i = 0u; i < cluster.glyphCount; ++i){
@@ -29,15 +29,15 @@ b8 ValidateEditCaretClusterGlyphs(in Span<TextCluster> clusters, in Span<PlacedG
 
 b8 PaintEditBoxRangeSegments(
     mut PaintBuilder paint,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in EditBoxRange range,
-    in EditBoxPlacement placement,
-    in TextDirection direction,
-    in Color fillColor
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const EditBoxRange range,
+    const EditBoxPlacement placement,
+    const TextDirection direction,
+    const Color fillColor
 ){
     u32 firstLine = 0u;
     u32 endLine = cast<u32>(caretLines.size());
@@ -60,17 +60,17 @@ b8 PaintEditBoxRangeSegments(
 
 b8 PaintEditBoxPreeditUnderlineRange(
     mut PaintBuilder paint,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in EditBoxRange range,
-    in EditBoxPlacement placement,
-    in TextDirection direction,
-    in Color underlineColor,
-    in f32 thickness,
-    in b8 dashed
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const EditBoxRange range,
+    const EditBoxPlacement placement,
+    const TextDirection direction,
+    const Color underlineColor,
+    const f32 thickness,
+    const b8 dashed
 ){
     u32 firstPreeditLine = 0u;
     u32 endPreeditLine = cast<u32>(caretLines.size());
@@ -105,21 +105,21 @@ b8 PaintEditBoxPreeditUnderlineRange(
 b8 PaintEditBoxViewVisual(
     mut TextService text,
     mut PaintBuilder paint,
-    in UiSkin skin,
-    in TextLayout layout,
-    in StringView utf8Text,
-    in Span<TextLine> textLines,
-    in Span<TextCluster> clusters,
-    in Span<usize> boundaries,
-    in Span<EditCaretLine> caretLines,
-    in EditBoxRange selectionRange,
-    in EditBoxRange preeditRange,
-    in Span<EditPreeditClause> preeditClauses,
-    in b8 composing,
-    in EditBoxPlacement placement,
-    in EditBoxStyle style,
-    in EditBoxPaintFlags flags,
-    in Optional<in TextLayout> placeholder
+    const UiSkin skin,
+    const TextLayout layout,
+    const StringView utf8Text,
+    const Span<TextLine> textLines,
+    const Span<TextCluster> clusters,
+    const Span<usize> boundaries,
+    const Span<EditCaretLine> caretLines,
+    const EditBoxRange selectionRange,
+    const EditBoxRange preeditRange,
+    const Span<EditPreeditClause> preeditClauses,
+    const b8 composing,
+    const EditBoxPlacement placement,
+    const EditBoxStyle style,
+    const EditBoxPaintFlags flags,
+    const Optional<const TextLayout> placeholder
 ){
     if(!IsValidEditBoxPaintStyle(style))
         return false;
@@ -141,7 +141,7 @@ b8 PaintEditBoxViewVisual(
             painted = PaintEditBoxRangeSegments(paint, utf8Text, textLines, clusters, boundaries, caretLines, selectionRange, placement, layout.direction(), selectionColor);
         if(painted && composing && flags.focused && flags.enabled && !preeditClauses.empty()){
             const Color highlightColor = Color(style.preeditTarget.r, style.preeditTarget.g, style.preeditTarget.b, style.preeditTarget.a * 0.25f);
-            for(in EditPreeditClause clause : preeditClauses){
+            for(const EditPreeditClause clause : preeditClauses){
                 if(clause.style != EditPreeditClauseStyle::Selected)
                     continue;
                 EditBoxRange clauseRange;
@@ -169,7 +169,7 @@ b8 PaintEditBoxViewVisual(
             painted = PaintEditBoxPreeditUnderlineRange(paint, utf8Text, textLines, clusters, boundaries, caretLines, preeditRange, placement, layout.direction(), style.preedit, placement.caret.width, false);
         }
         else{
-            for(in EditPreeditClause clause : preeditClauses){
+            for(const EditPreeditClause clause : preeditClauses){
                 EditBoxRange clauseRange;
                 clauseRange.begin = clause.beginByte;
                 clauseRange.end = clause.endByte;
@@ -199,9 +199,9 @@ b8 PaintEditBoxViewVisual(
 }
 
 TextLayoutStatus PrepareEditBoxShapeRequest(
-    in u64 revision,
-    in StringView displayText,
-    in EditTextMode textMode,
+    const u64 revision,
+    const StringView displayText,
+    const EditTextMode textMode,
     mut ShapeRequest inOutRequest
 ){
     if(revision == 0u)
@@ -211,9 +211,9 @@ TextLayoutStatus PrepareEditBoxShapeRequest(
 }
 
 Expected<Rect> MeasureEditBoxViewVisual(
-    in b8 ready,
-    in TextLayout layout,
-    in DisplayMetrics display,
+    const b8 ready,
+    const TextLayout layout,
+    const DisplayMetrics display,
     mut TextService text
 ){
     if(!ready)

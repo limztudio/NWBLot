@@ -41,13 +41,13 @@ class CsgPlaneShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgPlaneDefaultNormalDistance), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(const CsgShapeInlineParameters parameters)const override{
         if(!ValidCsgFiniteVector4(VectorSingle(parameters.parameter0)))
             return MakeUnexpected(Failure());
         return MakeCsgUnboundedLocalBounds();
     }
 
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
+    public f32 evaluateSignedDistance(const VectorSingle shapePosition, const CsgShapeInlineParameters parameters)const override{
         const VectorSingle param0(parameters.parameter0);
         return Dot(shapePosition.xyz, param0.xyz) + param0.w;
     }
@@ -66,11 +66,11 @@ class CsgBoxShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgBoxDefaultHalfExtents), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(const CsgShapeInlineParameters parameters)const override{
         return MakeCsgSymmetricLocalBounds(VectorSingle(parameters.parameter0));
     }
 
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
+    public f32 evaluateSignedDistance(const VectorSingle shapePosition, const CsgShapeInlineParameters parameters)const override{
         const VectorSingle halfExtents(parameters.parameter0, s_CsgShapeBoundsW);
         const VectorSingle zero(s_CsgZeroShapeParameter);
         const VectorSingle q = Abs(shapePosition) - halfExtents;
@@ -94,12 +94,12 @@ class CsgSphereShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgSphereDefaultRadius), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(const CsgShapeInlineParameters parameters)const override{
         const f32 radius = parameters.parameter0.x;
         return MakeCsgSymmetricLocalBounds(VectorSingle(radius, radius, radius, s_CsgShapeBoundsW));
     }
 
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
+    public f32 evaluateSignedDistance(const VectorSingle shapePosition, const CsgShapeInlineParameters parameters)const override{
         return Length(shapePosition.xyz) - parameters.parameter0.x;
     }
 }
@@ -117,7 +117,7 @@ class CsgCapsuleShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgCapsuleDefaultRadiusHalfHeight), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(const CsgShapeInlineParameters parameters)const override{
         const f32 radius = parameters.parameter0.x;
         const f32 halfHeight = parameters.parameter0.y;
         if(!ValidCsgFinitePositiveScalar(radius) || !ValidCsgFiniteNonNegativeScalar(halfHeight))
@@ -127,7 +127,7 @@ class CsgCapsuleShape : ICsgShape{
         return MakeCsgSymmetricLocalBounds(VectorSingle(radius, yExtent, radius, s_CsgShapeBoundsW));
     }
 
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
+    public f32 evaluateSignedDistance(const VectorSingle shapePosition, const CsgShapeInlineParameters parameters)const override{
         const f32 halfHeight = parameters.parameter0.y;
         const VectorSingle clampedAxis = Select(
             VectorSingle(0.0f, 1.0f, 0.0f, 0.0f) > VectorSingle(0.0f),

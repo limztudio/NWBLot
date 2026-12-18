@@ -18,7 +18,7 @@ class SmokeFrameGraphObservation{
     private ScratchStorage m_scratch;
     private u64 m_sourceFrame;
 
-    public SmokeFrameGraphObservation(mut ProjectRuntimeContext context, in Name scope, in u64 sourceFrame){
+    public SmokeFrameGraphObservation(mut ProjectRuntimeContext context, const Name scope, const u64 sourceFrame){
         this.nodes = FrameGraphNodeDescs(context.objectArena);
         this.packets = FrameGraphPacketSubmissionStatisticsRecords(context.objectArena);
         this.m_edges = FrameGraphEdgeDescs(context.objectArena);

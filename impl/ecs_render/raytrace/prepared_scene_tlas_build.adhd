@@ -30,36 +30,36 @@ class PreparedSceneTlasBuild : NoCopy{
     private b8 m_ready = false;
 
     private void finalizeCaptureMetadata(
-        in RendererRayTracingState state,
-        in u32 instanceCount,
-        in u64 staticSceneHash,
-        in u64 topologyHash,
-        in u64 patchMembershipSignature,
-        in b8 performUpdate,
-        in b8 useInstanceBuffer,
-        in b8 staticScene
+        const RendererRayTracingState state,
+        const u32 instanceCount,
+        const u64 staticSceneHash,
+        const u64 topologyHash,
+        const u64 patchMembershipSignature,
+        const b8 performUpdate,
+        const b8 useInstanceBuffer,
+        const b8 staticScene
     );
     public b8 capture(
-        in RendererRayTracingState state,
-        in b8 staticScene,
-        in u64 staticSceneHash,
-        in u64 topologyHash,
-        in b8 performUpdate,
-        in Span<RayTracingInstanceDesc> instances,
-        in Span<RayTracingAccelStructHandle> instanceBlases
+        const RendererRayTracingState state,
+        const b8 staticScene,
+        const u64 staticSceneHash,
+        const u64 topologyHash,
+        const b8 performUpdate,
+        const Span<RayTracingInstanceDesc> instances,
+        const Span<RayTracingAccelStructHandle> instanceBlases
     );
     public b8 captureFromInstanceBuffer(
-        in RendererRayTracingState state,
-        in b8 staticScene,
-        in u64 staticSceneHash,
-        in u64 topologyHash,
-        in u64 patchMembershipSignature,
-        in b8 performUpdate,
-        in Span<RayTracingInstanceDesc> instances,
-        in Span<RayTracingAccelStructHandle> instanceBlases,
-        in Span<u32> instanceEntityIds
+        const RendererRayTracingState state,
+        const b8 staticScene,
+        const u64 staticSceneHash,
+        const u64 topologyHash,
+        const u64 patchMembershipSignature,
+        const b8 performUpdate,
+        const Span<RayTracingInstanceDesc> instances,
+        const Span<RayTracingAccelStructHandle> instanceBlases,
+        const Span<u32> instanceEntityIds
     );
-    public Expected<Optional<GpuUploadBlobId>> retainUpload(in RendererRayTracingState state, mut GpuTaskGraph graph)const;
+    public Expected<Optional<GpuUploadBlobId>> retainUpload(const RendererRayTracingState state, mut GpuTaskGraph graph)const;
     public b8 record(mut RendererRayTracingState state, mut CommandList commandList);
     public void confirm(mut RendererRayTracingState state);
     public void clear(){
@@ -84,16 +84,16 @@ class PreparedSceneTlasBuild : NoCopy{
     }
     public b8 ready()const{ return this.m_ready; }
     public b8 useInstanceBuffer()const{ return this.m_useInstanceBuffer; }
-    public in GpuDescriptorHandle instanceUavHeapHandle()const{ return this.m_instanceUavHeapHandle; }
+    public const GpuDescriptorHandle instanceUavHeapHandle()const{ return this.m_instanceUavHeapHandle; }
     public Span<u32> instanceEntityIds()const{ return Span<u32>(this.m_instanceEntityIds); }
-    public b8 storageMatches(in RendererRayTracingState state)const;
+    public b8 storageMatches(const RendererRayTracingState state)const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsPreparedSceneTlasStorageReady(in RendererRayTracingState state, in usize instanceCount){
+b8 IsPreparedSceneTlasStorageReady(const RendererRayTracingState state, const usize instanceCount){
     return state.sceneBvh.m_tlas.valid()
         && state.sceneBvh.m_tlas.deref().getBackingBufferHandle().valid()
         && state.sceneBvh.m_tlasMaxInstances >= instanceCount

@@ -18,7 +18,7 @@ extern class Futex{
 
 extern class FutexGuard;
 
-extern FutexGuard AcquireFutex(in Futex mutex);
+extern FutexGuard AcquireFutex(const Futex mutex);
 
 extern class MallocMutex{
     void lock(...);
@@ -32,7 +32,7 @@ extern class RecursiveMutex;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void MachinePause(in auto a0 = {});
+extern void MachinePause(const auto a0 = {});
 
 extern void YieldThread();
 
@@ -44,7 +44,7 @@ extern class SharedReadLock;
 extern class ExclusiveWriteLock;
 
 extern class ReadWriteMutex{
-    SharedReadLock read(in b8 acquire = {})const;
+    SharedReadLock read(const b8 acquire = {})const;
     ExclusiveWriteLock write()const;
 };
 

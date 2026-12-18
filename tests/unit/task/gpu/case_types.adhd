@@ -610,7 +610,7 @@ class WholeAllocationCase{
     public ResourceCaseState readState;
     public ResourceCaseState finalState;
 
-    public WholeAllocationCase(in ResourceCaseType resourceType, in ResourceCaseState readState, in ResourceCaseState finalState){
+    public WholeAllocationCase(const ResourceCaseType resourceType, const ResourceCaseState readState, const ResourceCaseState finalState){
         this.resourceType = resourceType;
         this.readState = readState;
         this.finalState = finalState;
@@ -622,7 +622,7 @@ class GpuTaskResourceCase{
     public Name identity;
     public StringView markerLabel;
 
-    public GpuTaskResourceCase(in ResourceCaseType resourceType, in Name identity, in StringView markerLabel){
+    public GpuTaskResourceCase(const ResourceCaseType resourceType, const Name identity, const StringView markerLabel){
         this.resourceType = resourceType;
         this.identity = identity;
         this.markerLabel = markerLabel;
@@ -635,7 +635,7 @@ class GpuTaskInitialOwnerCase{
     public Name identity;
     public StringView markerLabel;
 
-    public GpuTaskInitialOwnerCase(in ResourceCaseType resourceType, in ResourceCaseState initialState, in Name identity, in StringView markerLabel){
+    public GpuTaskInitialOwnerCase(const ResourceCaseType resourceType, const ResourceCaseState initialState, const Name identity, const StringView markerLabel){
         this.resourceType = resourceType;
         this.initialState = initialState;
         this.identity = identity;

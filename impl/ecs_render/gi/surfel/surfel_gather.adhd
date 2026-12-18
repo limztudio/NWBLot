@@ -9,11 +9,11 @@
 
 
 b8 NwbSurfelGather(
-    in GpuBuffer<NwbSurfel> pool,
-    in GpuBuffer<u32> cellHead,
-    in NwbSurfelConstants constants,
-    in VectorSingle worldPosition,
-    in VectorSingle normal,
+    const GpuBuffer<NwbSurfel> pool,
+    const GpuBuffer<u32> cellHead,
+    const NwbSurfelConstants constants,
+    const VectorSingle worldPosition,
+    const VectorSingle normal,
     mut VectorHalf outIrradiance,
     mut f16 outCoverage
 ){

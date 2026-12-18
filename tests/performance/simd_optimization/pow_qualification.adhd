@@ -68,9 +68,9 @@ class PowQualificationEnvironmentScope : NoCopy{
     private b8 m_restoreControl = false;
 
     public PowQualificationEnvironmentScope(){ this.capture(false); }
-    public PowQualificationEnvironmentScope(in b8 restoreControl){ this.capture(restoreControl); }
+    public PowQualificationEnvironmentScope(const b8 restoreControl){ this.capture(restoreControl); }
 
-    private void capture(in b8 restoreControl){
+    private void capture(const b8 restoreControl){
         this.m_restoreControl = restoreControl;
         this.m_error = ReadPowerError();
         if(restoreControl){
@@ -104,7 +104,7 @@ class PowTrapEdge{
     public i32 error = 0;
     public u64 nativeStatus = 0u;
     public u64 nativeControl = 0u;
-    public b8 operator==(in PowTrapEdge rhs)const{
+    public b8 operator==(const PowTrapEdge rhs)const{
         return this.code == rhs.code && this.flags == rhs.flags && this.control == rhs.control && this.valueBits == rhs.valueBits &&
             this.error == rhs.error && this.nativeStatus == rhs.nativeStatus && this.nativeControl == rhs.nativeControl;
     }
@@ -134,11 +134,11 @@ class PowCounts{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle ReferencePow(in VectorSingle x, in VectorSingle y){
+VectorSingle ReferencePow(const VectorSingle x, const VectorSingle y){
     return VectorSingle(Pow(x.x, y.x), Pow(x.y, y.y), Pow(x.z, y.z), Pow(x.w, y.w));
 }
 
-VectorSingle PackedDoublePow(in VectorSingle x, in VectorSingle y){
+VectorSingle PackedDoublePow(const VectorSingle x, const VectorSingle y){
     u32x4 safeBits(0u);
     u32x4 exponentBits(0u);
     u32x4 subnormalMask(0u);
@@ -262,7 +262,7 @@ VectorSingle PackedDoublePow(in VectorSingle x, in VectorSingle y){
     return result;
 }
 
-VectorSingle EvaluatePow(in u8 variant, in b8 reference, in VectorSingle x, in VectorSingle y){
+VectorSingle EvaluatePow(const u8 variant, const b8 reference, const VectorSingle x, const VectorSingle y){
     if(reference)
         return ReferencePow(x, y);
     if(variant == 0u)
@@ -273,10 +273,10 @@ VectorSingle EvaluatePow(in u8 variant, in b8 reference, in VectorSingle x, in V
 }
 
 b8 ObservePowKernel(
-    in u8 variant,
-    in b8 reference,
-    in VectorSingle x,
-    in VectorSingle y,
+    const u8 variant,
+    const b8 reference,
+    const VectorSingle x,
+    const VectorSingle y,
     mut Array<u32, 4> bits,
     mut i32 standardFlags,
     mut u32 mappedFlags,
@@ -298,7 +298,7 @@ b8 ObservePowKernel(
     return true;
 }
 
-u32 ObservePowTrap(in u8 variant, in b8 reference, in VectorSingle x, in VectorSingle y){
+u32 ObservePowTrap(const u8 variant, const b8 reference, const VectorSingle x, const VectorSingle y){
     u32 initial = 0u;
     u32 control = 0u;
     if(!UpdateControl(initial, 0u, 0u))
@@ -306,7 +306,7 @@ u32 ObservePowTrap(in u8 variant, in b8 reference, in VectorSingle x, in VectorS
     ConsumeBenchmarkChecksum(cast<u64>(ClearMappedStatus()));
     if(!UpdateControl(control, initial & ~(s_InvalidMask | s_OverflowMask | s_ZeroDivideMask), s_ControlExceptionMask))
         return 2u;
-    const u32 code = CatchHardwareException(lambda[in variant, in reference, in x, in y]() -> void{
+    const u32 code = CatchHardwareException(lambda[const variant, const reference, const x, const y]() -> void{
         const VectorSingle value = EvaluatePow(variant, reference, x, y);
         ConsumeBenchmarkChecksum(cast<u64>(ObserveValue<u32>(SimdGetSingleLaneBits(value, 0u))));
     });
@@ -317,7 +317,7 @@ u32 ObservePowTrap(in u8 variant, in b8 reference, in VectorSingle x, in VectorS
     return code;
 }
 
-Expected<PowTrapEdge> ObservePowTrapEdge(in u8 variant, in b8 reference, in VectorSingle x, in VectorSingle y, in u32 enabled){
+Expected<PowTrapEdge> ObservePowTrapEdge(const u8 variant, const b8 reference, const VectorSingle x, const VectorSingle y, const u32 enabled){
     u32 initial = 0u;
     u32 control = 0u;
     if(!UpdateControl(initial, 0u, 0u) || !ClearFloatingPointExceptions(FE_ALL_EXCEPT))
@@ -329,7 +329,7 @@ Expected<PowTrapEdge> ObservePowTrapEdge(in u8 variant, in b8 reference, in Vect
     WritePowerError(s_SeedPowerError);
     PowTrapEdge edge;
     u32 valueBits = 0u;
-    edge.code = CatchHardwareException(lambda[in variant, in reference, in x, in y, mut valueBits]() -> void{
+    edge.code = CatchHardwareException(lambda[const variant, const reference, const x, const y, mut valueBits]() -> void{
         const VectorSingle value = EvaluatePow(variant, reference, x, y);
         valueBits = ObserveValue<u32>(SimdGetSingleLaneBits(value, 0u));
     });
@@ -346,7 +346,7 @@ Expected<PowTrapEdge> ObservePowTrapEdge(in u8 variant, in b8 reference, in Vect
     return edge;
 }
 
-i32 VerifyPowTrapsKernel(in u8 variant){
+i32 VerifyPowTrapsKernel(const u8 variant){
     if(!s_HasWindowsTraps){
         WriteBenchmarkStdout("trap qualification unavailable on this platform\n");
         return 2;
@@ -375,7 +375,7 @@ i32 VerifyPowTrapsKernel(in u8 variant){
     return cast<i32>(failures != 0u);
 }
 
-i32 VerifyPowTrapEdgesKernel(in u8 variant){
+i32 VerifyPowTrapEdgesKernel(const u8 variant){
     if(!s_HasWindowsTraps)
         return 2;
     PowQualificationEnvironmentScope guard(true);
@@ -397,7 +397,7 @@ i32 VerifyPowTrapEdgesKernel(in u8 variant){
             const i32 mode = SimdRoundingModeByIndex(modeIndex);
             if(!SetFloatingPointRoundingMode(mode))
                 return 2;
-            for(in u32 enabled : enabledMasks){
+            for(const u32 enabled : enabledMasks){
                 for(usize index = 0u; index < bases.size(); ++index){
                     const auto base = VectorSingle(bases[index]);
                     const auto power = VectorSingle(powers[index]);
@@ -425,7 +425,7 @@ i32 VerifyPowTrapEdgesKernel(in u8 variant){
     return cast<i32>(differences != 0u);
 }
 
-Expected<PowVariant> ParsePowVariant(in StringView text){
+Expected<PowVariant> ParsePowVariant(const StringView text){
     if(text == "production")
         return PowVariant::Production;
     if(text == "packed_single")
@@ -435,11 +435,11 @@ Expected<PowVariant> ParsePowVariant(in StringView text){
     return MakeUnexpected(Failure());
 }
 
-b8 EqualPowFlags(in PowFlagsSnapshot lhs, in PowFlagsSnapshot rhs){
+b8 EqualPowFlags(const PowFlagsSnapshot lhs, const PowFlagsSnapshot rhs){
     return lhs.standard == rhs.standard && lhs.mapped == rhs.mapped && lhs.nativeBits == rhs.nativeBits;
 }
 
-u32 ExceptionalPowBitAt(in usize index){
+u32 ExceptionalPowBitAt(const usize index){
     switch(index){
     case 0u: return 0u;
     case 1u: return 0x80000000u;
@@ -473,7 +473,7 @@ u32 ExceptionalPowBitAt(in usize index){
     }
 }
 
-Expected<PowObservation> ObservePow(in u8 variantCode, in b8 useReference, in VectorSingle x, in VectorSingle y){
+Expected<PowObservation> ObservePow(const u8 variantCode, const b8 useReference, const VectorSingle x, const VectorSingle y){
     PowObservation observation = PowObservation();
     if(!ObservePowKernel(
         variantCode,
@@ -490,7 +490,7 @@ Expected<PowObservation> ObservePow(in u8 variantCode, in b8 useReference, in Ve
     return observation;
 }
 
-VectorSingle EncodePowSrgb(in VectorSingle linear, in u8 variantCode, in b8 useReference){
+VectorSingle EncodePowSrgb(const VectorSingle linear, const u8 variantCode, const b8 useReference){
     const VectorSingle clamped = Saturate(linear);
     const VectorSingle exponent = VectorSingle(s_EncodeExponent, s_EncodeExponent, s_EncodeExponent, s_EncodeExponent);
     const VectorSingle powered = EvaluatePow(variantCode, useReference, clamped, exponent);
@@ -501,11 +501,11 @@ VectorSingle EncodePowSrgb(in VectorSingle linear, in u8 variantCode, in b8 useR
 }
 
 b8 ComparePowCase(
-    in StringView category,
-    in PowVariant variant,
-    in VectorSingle x,
-    in VectorSingle y,
-    in b8 quantize,
+    const StringView category,
+    const PowVariant variant,
+    const VectorSingle x,
+    const VectorSingle y,
+    const b8 quantize,
     mut PowCounts counts
 ){
     const u8 variantCode = cast<u8>(variant);
@@ -588,7 +588,7 @@ b8 ComparePowCase(
     return true;
 }
 
-void PrintPowCounts(in StringView category, in PowCounts counts){
+void PrintPowCounts(const StringView category, const PowCounts counts){
     WriteBenchmarkStdout(StringFormat(
         "summary category={} vectors={} lanes={} bits={} flags={} errno={} quantized={}\n",
         category,
@@ -601,11 +601,11 @@ void PrintPowCounts(in StringView category, in PowCounts counts){
     ));
 }
 
-u64 TotalPowFailures(in PowCounts counts){
+u64 TotalPowFailures(const PowCounts counts){
     return counts.bits + counts.flags + counts.errors + counts.quantized;
 }
 
-u64 VerifyPowVariant(in PowVariant variant){
+u64 VerifyPowVariant(const PowVariant variant){
     u64 failures = 0u;
     const u8 variantCode = cast<u8>(variant);
     const VectorSingle encodeExponent = VectorSingle(s_EncodeExponent, s_EncodeExponent, s_EncodeExponent, s_EncodeExponent);
@@ -741,15 +741,15 @@ u64 VerifyPowVariant(in PowVariant variant){
     return failures;
 }
 
-i32 VerifyPowTraps(in PowVariant variant){
+i32 VerifyPowTraps(const PowVariant variant){
     return VerifyPowTrapsKernel(cast<u8>(variant));
 }
 
-i32 VerifyPowTrapEdges(in PowVariant variant){
+i32 VerifyPowTrapEdges(const PowVariant variant){
     return VerifyPowTrapEdgesKernel(cast<u8>(variant));
 }
 
-i32 RunPowQualificationCli(in Span<StringView> args){
+i32 RunPowQualificationCli(const Span<StringView> args){
     if(args.size() != 2u && args.size() != 3u){
         WriteBenchmarkStderr("usage: simd_pow_qualification production|packed_single|packed_double [traps]\n");
         return 2;

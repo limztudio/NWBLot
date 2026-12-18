@@ -12,7 +12,7 @@
 [cpp_name("::NWB::Tests::GlobalCases::MutableSymbolText")]
 extern class MutableSymbolText{
     usize size()const;
-    void set(in usize index, in u8 byte);
+    void set(const usize index, const u8 byte);
 };
 
 [cpp_name("::NWB::Tests::GlobalCases::ScopedNameCallbacks")]
@@ -43,25 +43,25 @@ extern const WideStringView s_InvalidWideNameText;
 extern class InteropNameText;
 
 [cpp_name("::NWB::Tests::GlobalCases::TerminatorByte")]
-extern u8 TerminatorByte(in StringView value);
+extern u8 TerminatorByte(const StringView value);
 
 [cpp_name("::NWB::Tests::GlobalCases::NullNameHash")]
 extern Expected<NameHash, NameTextError> NullNameHash();
 
 [cpp_name("::NWB::Tests::GlobalCases::LiteralHash")]
-extern NameHash LiteralHash(in auto text);
+extern NameHash LiteralHash(const auto text);
 
 [cpp_name("::Name::FromText<wchar>")]
-extern Expected<Name, NameTextError> WideNameFromText(in WideStringView value);
+extern Expected<Name, NameTextError> WideNameFromText(const WideStringView value);
 
 [cpp_header("<global/diagnostics.h>"), cpp_name("::MakeDiagnosticEventText")]
-extern DiagnosticEventText FormatDiagnosticName(in StringView format, in Name value);
+extern DiagnosticEventText FormatDiagnosticName(const StringView format, const Name value);
 
 [cpp_name("::ToName<wchar>")]
-extern Expected<Optional<Name>, NameTextError> ToWideName(in WideStringView text);
+extern Expected<Optional<Name>, NameTextError> ToWideName(const WideStringView text);
 
 [cpp_name("::ToName")]
-extern Expected<Optional<Name>, NameTextError> ToContainerName(in auto text);
+extern Expected<Optional<Name>, NameTextError> ToContainerName(const auto text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

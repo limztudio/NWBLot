@@ -47,7 +47,7 @@ class MaterialPixelShaderPassSpec{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateDeferredBxdfSource(in StringView materialPath, in StringView bxdfSource){
+b8 ValidateDeferredBxdfSource(const StringView materialPath, const StringView bxdfSource){
     if(bxdfSource.empty()){
         error("Material cook: material '{}' is missing a deferred bxdf", materialPath);
         return false;
@@ -55,7 +55,7 @@ b8 ValidateDeferredBxdfSource(in StringView materialPath, in StringView bxdfSour
     return true;
 }
 
-b8 ValidateMaterialShaderStageCount(in usize count, in StringView kindLabel){
+b8 ValidateMaterialShaderStageCount(const usize count, const StringView kindLabel){
     if(count > cast<usize>(u32.max)){
         error("Material cook: too many unique {}", kindLabel);
         return false;
@@ -63,7 +63,7 @@ b8 ValidateMaterialShaderStageCount(in usize count, in StringView kindLabel){
     return true;
 }
 
-b8 ValidateTransparentMaterialInterface(in StringView materialPath, in StringView materialInterface, in StringView passLabel){
+b8 ValidateTransparentMaterialInterface(const StringView materialPath, const StringView materialInterface, const StringView passLabel){
     if(materialInterface.empty()){
         error("Material cook: transparent material '{}' needs an interface to generate its AVBOIT {} pixel shader", materialPath, passLabel);
         return false;
@@ -71,11 +71,11 @@ b8 ValidateTransparentMaterialInterface(in StringView materialPath, in StringVie
     return true;
 }
 
-b8 IsMaterialOpticalStageCombinationValid(in b8 hasExplicitShaders, in b8 hasSurface, in b8 transparent, in b8 refractive){
+b8 IsMaterialOpticalStageCombinationValid(const b8 hasExplicitShaders, const b8 hasSurface, const b8 transparent, const b8 refractive){
     return !hasExplicitShaders || hasSurface || (!transparent && !refractive);
 }
 
-b8 IsAllowedMaterialAssetField(in StringView fieldName){
+b8 IsAllowedMaterialAssetField(const StringView fieldName){
     return fieldName == s_MaterialMetaInterfaceField
         || fieldName == s_MaterialMetaSurfaceField
         || fieldName == s_MaterialMetaShadersField
@@ -88,10 +88,10 @@ b8 IsAllowedMaterialAssetField(in StringView fieldName){
 }
 
 b8 ValidateMaterialCookEntryRequiredFields(
-    in StringView virtualPath,
-    in StringView materialInterface,
-    in u64 typedLayoutHash,
-    in StringView shaderVariant
+    const StringView virtualPath,
+    const StringView materialInterface,
+    const u64 typedLayoutHash,
+    const StringView shaderVariant
 ){
     if(materialInterface.empty()){
         error("Material cook: material '{}' is missing required material interface", virtualPath);
@@ -108,7 +108,7 @@ b8 ValidateMaterialCookEntryRequiredFields(
     return true;
 }
 
-Expected<AssetRef<PixelShader>> TryResolveOptionalMaterialAvboitPixelShader(in StringView materialVirtualPath, in StringView shaderNameText, in StringView passLabel){
+Expected<AssetRef<PixelShader>> TryResolveOptionalMaterialAvboitPixelShader(const StringView materialVirtualPath, const StringView shaderNameText, const StringView passLabel){
     if(shaderNameText.empty())
         return AssetRef<PixelShader>();
 
@@ -124,10 +124,10 @@ Expected<AssetRef<PixelShader>> TryResolveOptionalMaterialAvboitPixelShader(in S
 }
 
 b8 ValidateMaterialGeneratedPixelShaderEntry(
-    in StringView virtualPath,
-    in b8 hasExplicitShaders,
-    in b8 hasSurface,
-    in StringView materialInterface
+    const StringView virtualPath,
+    const b8 hasExplicitShaders,
+    const b8 hasSurface,
+    const StringView materialInterface
 ){
     if(hasExplicitShaders){
         if(hasSurface){

@@ -24,8 +24,8 @@ class TextureBinaryMetadata{
 
 class TextureBinaryCodec{
     private Expected<TextureBinaryFlags> readMipLevelsAndPayloadBytes(
-        in Span<u8> binary,
-        in TexturePayloadHeaderBinary header,
+        const Span<u8> binary,
+        const TexturePayloadHeaderBinary header,
         mut usize inOutCursor,
         mut Vector<TextureMipLevel> outMipLevels,
         mut Vector<u8> outPayloadBytes
@@ -115,15 +115,15 @@ class TextureBinaryCodec{
     }
 
     public b8 serialize(
-        in TexturePayloadDimension dimension,
-        in u32 width,
-        in u32 height,
-        in u32 depth,
-        in TextureAlphaMode alphaMode,
-        in u8 alphaConstantUnorm8,
-        in TexturePayloadFormat payloadFormat,
-        in Span<TextureMipLevel> mipLevels,
-        in Span<u8> payloadBytes,
+        const TexturePayloadDimension dimension,
+        const u32 width,
+        const u32 height,
+        const u32 depth,
+        const TextureAlphaMode alphaMode,
+        const u8 alphaConstantUnorm8,
+        const TexturePayloadFormat payloadFormat,
+        const Span<TextureMipLevel> mipLevels,
+        const Span<u8> payloadBytes,
         mut Vector<u8> outBinary
     )const{
         if(mipLevels.size() > cast<usize>(u32.max)){
@@ -155,7 +155,7 @@ class TextureBinaryCodec{
         header.payloadByteCount = cast<u64>(payloadBytes.size());
         AppendPOD(outBinary, header);
 
-        for(in TextureMipLevel mip : mipLevels){
+        for(const TextureMipLevel mip : mipLevels){
             TexturePayloadMipLevelBinary mipBin;
             mipBin.width = mip.width;
             mipBin.height = mip.height;
@@ -177,7 +177,7 @@ class TextureBinaryCodec{
     }
 
     public Expected<TextureBinaryMetadata> deserialize(
-        in Span<u8> binary,
+        const Span<u8> binary,
         mut Vector<TextureMipLevel> outMipLevels,
         mut Vector<u8> outPayloadBytes
     )const{

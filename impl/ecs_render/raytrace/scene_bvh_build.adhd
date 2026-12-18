@@ -10,8 +10,8 @@
 
 
 b8 BuildAndPackSceneBvhNodesInto(
-    in Span<NwbSwBvhInstance> instances,
-    in Span<SceneBvhPrimitiveCalculation> instanceBvhPrimitives,
+    const Span<NwbSwBvhInstance> instances,
+    const Span<SceneBvhPrimitiveCalculation> instanceBvhPrimitives,
     mut Vector<NwbBvhNode> outNodes
 ){
     const u32 instanceCount = cast<u32>(instances.size());
@@ -25,7 +25,7 @@ b8 BuildAndPackSceneBvhNodesInto(
     VectorSingle rootCentroidMax(-s_RayTracingFiniteInfinity, -s_RayTracingFiniteInfinity, -s_RayTracingFiniteInfinity, -s_RayTracingFiniteInfinity);
     for(u32 i = 0u; i < instanceCount; ++i){
         const usize idx = cast<usize>(i);
-        in SceneBvhPrimitiveCalculation prim = instanceBvhPrimitives[idx];
+        const SceneBvhPrimitiveCalculation prim = instanceBvhPrimitives[idx];
         mut SceneBvhBuildWorkItem item = work[idx];
         item.aabbMin = prim.aabbMin;
         item.aabbMax = prim.aabbMax;
@@ -42,7 +42,7 @@ b8 BuildAndPackSceneBvhNodesInto(
     BuildSceneBvhDirectInto(rootCentroidMin, rootCentroidMax, work, outNodes);
 
     for(usize nodeIdx = 0u; nodeIdx < requiredNodeCount; ++nodeIdx){
-        in NwbBvhNode node = outNodes[nodeIdx];
+        const NwbBvhNode node = outNodes[nodeIdx];
         const u32 leftChild = node.leftChild;
         const u32 rightChild = node.rightChild & s_BvhChildIndexMask;
         if(!IsValidSceneBvhNodeChildren(leftChild, rightChild, cast<u32>(nodeIdx), cast<u32>(requiredNodeCount), instanceCount))

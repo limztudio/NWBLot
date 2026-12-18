@@ -10,27 +10,27 @@
 
 
 interface IPaintBindingPolicy<T>{
-    b8 same(in T a, in T b)const;
-    b8 compatible(in T a, in T b)const;
-    b8 upgrade(in T existing, in T candidate)const;
+    b8 same(const T a, const T b)const;
+    b8 compatible(const T a, const T b)const;
+    b8 upgrade(const T existing, const T candidate)const;
 }
 
 class CoverageBindingPolicy : IPaintBindingPolicy<GlyphPage>{
-    public b8 same(in GlyphPage a, in GlyphPage b)const override{ return SameGlyphPageKey(a.binding(), b.binding()); }
-    public b8 compatible(in GlyphPage a, in GlyphPage b)const override{ return CompatibleGlyphPageDimensions(a.binding(), b.binding()); }
-    public b8 upgrade(in GlyphPage existing, in GlyphPage candidate)const override{ return ShouldUpgradeBoundGlyphPage(existing.binding(), candidate.binding()); }
+    public b8 same(const GlyphPage a, const GlyphPage b)const override{ return SameGlyphPageKey(a.binding(), b.binding()); }
+    public b8 compatible(const GlyphPage a, const GlyphPage b)const override{ return CompatibleGlyphPageDimensions(a.binding(), b.binding()); }
+    public b8 upgrade(const GlyphPage existing, const GlyphPage candidate)const override{ return ShouldUpgradeBoundGlyphPage(existing.binding(), candidate.binding()); }
 }
 
 class SdfBindingPolicy : IPaintBindingPolicy<SdfAtlasPage>{
-    public b8 same(in SdfAtlasPage a, in SdfAtlasPage b)const override{ return SameSdfAtlasPageKey(a.binding(), b.binding()); }
-    public b8 compatible(in SdfAtlasPage a, in SdfAtlasPage b)const override{ return CompatibleSdfPageBinding(a.binding(), b.binding()); }
-    public b8 upgrade(in SdfAtlasPage a, in SdfAtlasPage b)const override{ return false; }
+    public b8 same(const SdfAtlasPage a, const SdfAtlasPage b)const override{ return SameSdfAtlasPageKey(a.binding(), b.binding()); }
+    public b8 compatible(const SdfAtlasPage a, const SdfAtlasPage b)const override{ return CompatibleSdfPageBinding(a.binding(), b.binding()); }
+    public b8 upgrade(const SdfAtlasPage a, const SdfAtlasPage b)const override{ return false; }
 }
 
 class TextureBindingPolicy : IPaintBindingPolicy<ImageSource>{
-    public b8 same(in ImageSource a, in ImageSource b)const override{ return SameTextureImageKey(a, b); }
-    public b8 compatible(in ImageSource a, in ImageSource b)const override{ return true; }
-    public b8 upgrade(in ImageSource a, in ImageSource b)const override{ return false; }
+    public b8 same(const ImageSource a, const ImageSource b)const override{ return SameTextureImageKey(a, b); }
+    public b8 compatible(const ImageSource a, const ImageSource b)const override{ return true; }
+    public b8 upgrade(const ImageSource a, const ImageSource b)const override{ return false; }
 }
 
 [friend(DrawSnapshotFaultFixture)]
@@ -44,23 +44,23 @@ class PaintImageBindings : MoveOnly{
         this.m_sdfPages.clear();
         this.m_textureImages.clear();
     }
-    public in Vector<SharedGlyphPage> glyphPages()const{ return this.m_glyphPages; }
-    public in Vector<SharedSdfAtlasPage> sdfPages()const{ return this.m_sdfPages; }
-    public in Vector<SharedImageSource> textureImages()const{ return this.m_textureImages; }
+    public const Vector<SharedGlyphPage> glyphPages()const{ return this.m_glyphPages; }
+    public const Vector<SharedSdfAtlasPage> sdfPages()const{ return this.m_sdfPages; }
+    public const Vector<SharedImageSource> textureImages()const{ return this.m_textureImages; }
 
     private usize count()const{ return this.m_glyphPages.size() + this.m_sdfPages.size() + this.m_textureImages.size(); }
 
-    public Expected<u32> resolveGlyph(in SharedGlyphPage page){
+    public Expected<u32> resolveGlyph(const SharedGlyphPage page){
         return ResolvePaintBinding<GlyphPage, CoverageBindingPolicy>(page, this.count(), CoverageBindingPolicy(), this.m_glyphPages);
     }
-    public Expected<u32> resolveSdf(in SharedSdfAtlasPage page){
+    public Expected<u32> resolveSdf(const SharedSdfAtlasPage page){
         return ResolvePaintBinding<SdfAtlasPage, SdfBindingPolicy>(page, this.count(), SdfBindingPolicy(), this.m_sdfPages);
     }
-    public Expected<u32> resolveTexture(in SharedImageSource image){
+    public Expected<u32> resolveTexture(const SharedImageSource image){
         return ResolvePaintBinding<ImageSource, TextureBindingPolicy>(image, this.count(), TextureBindingPolicy(), this.m_textureImages);
     }
 
-    public b8 prepare(in Span<SharedGlyphPage> glyphs, in Span<SharedSdfAtlasPage> sdf, in Span<SharedImageSource> textures){
+    public b8 prepare(const Span<SharedGlyphPage> glyphs, const Span<SharedSdfAtlasPage> sdf, const Span<SharedImageSource> textures){
         if(!WithinPaintImageSpanLimits(glyphs.size(), sdf.size(), textures.size()))
             return false;
         const Expected<usize> addedGlyphs = CountNewPaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, this.m_glyphPages, CoverageBindingPolicy());
@@ -82,8 +82,8 @@ class PaintImageBindings : MoveOnly{
     }
 
     public b8 prepareAndResolveGlyphs(
-        in Span<SharedGlyphPage> glyphs,
-        in Span<SharedSdfAtlasPage> sdf,
+        const Span<SharedGlyphPage> glyphs,
+        const Span<SharedSdfAtlasPage> sdf,
         mut Vector<u32> outGlyphIndices,
         mut Vector<u32> outSdfIndices
     ){
@@ -107,30 +107,30 @@ class PaintImageBindings : MoveOnly{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 WithinPaintImageSpanLimits(in usize glyphCount, in usize sdfCount, in usize textureCount){
+b8 WithinPaintImageSpanLimits(const usize glyphCount, const usize sdfCount, const usize textureCount){
     return glyphCount <= s_PaintMaxImages && sdfCount <= s_PaintMaxImages && textureCount <= s_PaintMaxImages;
 }
 
-b8 CompatibleGlyphPageDimensions<TFont>(in GlyphPageBindingRecord<TFont> candidate, in GlyphPageBindingRecord<TFont> existing){
+b8 CompatibleGlyphPageDimensions<TFont>(const GlyphPageBindingRecord<TFont> candidate, const GlyphPageBindingRecord<TFont> existing){
     return candidate.width == existing.width && candidate.height == existing.height && candidate.channelCount == existing.channelCount;
 }
 
-b8 ShouldUpgradeBoundGlyphPage<TFont>(in GlyphPageBindingRecord<TFont> existing, in GlyphPageBindingRecord<TFont> candidate){
+b8 ShouldUpgradeBoundGlyphPage<TFont>(const GlyphPageBindingRecord<TFont> existing, const GlyphPageBindingRecord<TFont> candidate){
     return existing.generation < candidate.generation;
 }
 
-b8 CompatibleSdfPageBinding<TFont>(in SdfAtlasPageBindingRecord<TFont> candidate, in SdfAtlasPageBindingRecord<TFont> existing){
+b8 CompatibleSdfPageBinding<TFont>(const SdfAtlasPageBindingRecord<TFont> candidate, const SdfAtlasPageBindingRecord<TFont> existing){
     return candidate == existing;
 }
 
-Expected<usize> CountNewPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>> batch, in Vector<Shared<T>> bound, in TPolicy policy){
+Expected<usize> CountNewPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(const Span<Shared<T>> batch, const Vector<Shared<T>> bound, const TPolicy policy){
     usize added = 0u;
     for(usize index = 0u; index < batch.size(); ++index){
-        in Shared<T> candidate = batch[index];
+        const Shared<T> candidate = batch[index];
         if(!candidate.valid())
             return MakeUnexpected(Failure());
         b8 found = false;
-        for(in Shared<T> existing : bound){
+        for(const Shared<T> existing : bound){
             if(existing == candidate){
                 found = true;
                 break;
@@ -156,8 +156,8 @@ Expected<usize> CountNewPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Sp
     return added;
 }
 
-void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>> batch, in TPolicy policy, mut Vector<Shared<T>> bound){
-    for(in Shared<T> candidate : batch){
+void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(const Span<Shared<T>> batch, const TPolicy policy, mut Vector<Shared<T>> bound){
+    for(const Shared<T> candidate : batch){
         b8 found = false;
         for(mut Shared<T> existing : bound){
             if(policy.same(existing.deref(), candidate.deref())){
@@ -173,14 +173,14 @@ void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>
 }
 
 void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(
-    in Span<Shared<T>> batch,
-    in TPolicy policy,
+    const Span<Shared<T>> batch,
+    const TPolicy policy,
     mut Vector<Shared<T>> bound,
     mut Vector<u32> outIndices
 ){
     outIndices.clear();
     outIndices.reserve(batch.size());
-    for(in Shared<T> candidate : batch){
+    for(const Shared<T> candidate : batch){
         usize resolvedIndex = bound.size();
         for(usize index = 0u; index < bound.size(); ++index){
             if(bound[index] == candidate){
@@ -200,7 +200,7 @@ void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(
     }
 }
 
-Expected<u32> ResolvePaintBinding<T, TPolicy : IPaintBindingPolicy<T>>(in Shared<T> candidate, in usize bindingCount, in TPolicy policy, mut Vector<Shared<T>> bound){
+Expected<u32> ResolvePaintBinding<T, TPolicy : IPaintBindingPolicy<T>>(const Shared<T> candidate, const usize bindingCount, const TPolicy policy, mut Vector<Shared<T>> bound){
     if(!candidate.valid())
         return MakeUnexpected(Failure());
     for(usize index = 0u; index < bound.size(); ++index){

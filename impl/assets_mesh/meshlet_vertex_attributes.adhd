@@ -10,12 +10,12 @@
 
 
 Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(
-    in Span<MeshletDesc> meshlets,
-    in Span<MeshletLocalVertexRef> localVertexRefs,
-    in Span<u8> attributeRefDeltas,
-    in Span<u8> primitiveIndices,
-    in Span<f16x4u> normalStream,
-    in Span<f32x2u> uv0Stream
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletLocalVertexRef> localVertexRefs,
+    const Span<u8> attributeRefDeltas,
+    const Span<u8> primitiveIndices,
+    const Span<f16x4u> normalStream,
+    const Span<f32x2u> uv0Stream
 ){
     Vector<AttribGpu> outAttributes;
     outAttributes.resize(primitiveIndices.size());
@@ -24,7 +24,7 @@ Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(
     return outAttributes;
 }
 
-Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(in Mesh payload){
+Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(const Mesh payload){
     return BuildMeshletTriangleAttributes(
         payload.meshlets(),
         payload.meshletLocalVertexRefs(),

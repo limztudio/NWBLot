@@ -4,8 +4,8 @@
 
 [cpp_name("::NWB::Core::GpuTaskSubmissionDetail::TaskCallbackBindings")]
 extern class GpuTaskCallbackBindings<T>{
-    b8 resolve(in GpuTaskGraphDeclarationReadView declarations, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketRange range, in auto callbacks, in usize declaredCount);
-    Optional<in T> findCallback(in GpuTaskId task)const;
+    b8 resolve(const GpuTaskGraphDeclarationReadView declarations, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketRange range, const auto callbacks, const usize declaredCount);
+    Optional<const T> findCallback(const GpuTaskId task)const;
 };
 
 

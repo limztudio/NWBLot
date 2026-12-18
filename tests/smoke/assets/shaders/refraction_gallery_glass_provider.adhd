@@ -10,7 +10,7 @@
 
 
 class NwbSmokeRefractionGalleryGlassSurfaceProvider : INwbMaterialSurfaceProvider{
-    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
         const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
         const VectorHalf tint = VectorHalf(mat.runtime.color_tint.x, mat.runtime.color_tint.y, mat.runtime.color_tint.z, 0.0h);
         NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tint, mat.runtime.color_tint.w);

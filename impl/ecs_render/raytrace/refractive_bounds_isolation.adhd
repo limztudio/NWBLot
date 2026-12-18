@@ -15,7 +15,7 @@ class RayTracingInstanceWorldBounds{
 
 
 class RefractiveBoundsIsolation{
-    public b8 isIsolated(in Span<RayTracingInstanceWorldBounds> instanceWorldBounds, in usize targetIndex)const{
+    public b8 isIsolated(const Span<RayTracingInstanceWorldBounds> instanceWorldBounds, const usize targetIndex)const{
         if(targetIndex >= instanceWorldBounds.size())
             return false;
 

@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type CsgShapeBoundsCallback = Func<Expected<CsgShapeBounds>(in MatrixSingle, in Span<u8>)>;
-type CsgShapeSignedDistanceCallback = Func<Expected<f32>(in VectorSingle, in CsgShapeInlineParameters)>;
+type CsgShapeBoundsCallback = Func<Expected<CsgShapeBounds>(const MatrixSingle, const Span<u8>)>;
+type CsgShapeSignedDistanceCallback = Func<Expected<f32>(const VectorSingle, const CsgShapeInlineParameters)>;
 
 class CsgShapeTypeDesc{
     public Name name = s_NameNone;
@@ -41,7 +41,7 @@ static_assert(is_trivially_copyable<CsgCapsuleShapeParameters>(), "CsgCapsuleSha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<CsgShapeBounds> EvaluateCsgShapeBounds<ShapeT : ICsgShape>(in MatrixSingle shapeToWorld, in Span<u8> parameterBytes){
+Expected<CsgShapeBounds> EvaluateCsgShapeBounds<ShapeT : ICsgShape>(const MatrixSingle shapeToWorld, const Span<u8> parameterBytes){
     const ShapeT shape = ShapeT();
     const Expected<CsgShapeBounds> localBounds = ComputeCsgShapeLocalBoundsFromBytes(shape, parameterBytes);
     if(!localBounds.has_value())
@@ -60,10 +60,10 @@ Expected<CsgShapeTypeDesc> MakeCsgShapeTypeDesc<ShapeT : ICsgShape>(){
         return MakeUnexpected(Failure());
     }
     desc.defaultParameterBytes = defaults.value();
-    desc.boundsCallback = lambda[](in MatrixSingle shapeToWorld, in Span<u8> bytes) -> Expected<CsgShapeBounds>{
+    desc.boundsCallback = lambda[](const MatrixSingle shapeToWorld, const Span<u8> bytes) -> Expected<CsgShapeBounds>{
         return EvaluateCsgShapeBounds<ShapeT>(shapeToWorld, bytes);
     };
-    desc.signedDistanceCallback = lambda[](in VectorSingle position, in CsgShapeInlineParameters parameters) -> Expected<f32>{
+    desc.signedDistanceCallback = lambda[](const VectorSingle position, const CsgShapeInlineParameters parameters) -> Expected<f32>{
         const ShapeT evaluator = ShapeT();
         return evaluator.evaluateSignedDistance(position, parameters);
     };
@@ -79,7 +79,7 @@ class CsgShapeRegistry : NoCopy{
     private HashMap<CsgShapeTypeId, CsgShapeTypeInfo> m_types;
     private u64 m_revision = 0u;
 
-    public Expected<CsgShapeTypeId> registerShapeType(in CsgShapeTypeDesc desc, in b8 replaceExisting){
+    public Expected<CsgShapeTypeId> registerShapeType(const CsgShapeTypeDesc desc, const b8 replaceExisting){
         if(!ValidateCsgShapeTypeDescFields(desc.name, desc.parameterByteSize, desc.defaultParameterBytes.size(), desc.boundsCallback.has_value()))
             return MakeUnexpected(Failure());
         const Expected<CsgShapeTypeId> canonical = TryResolveCsgShapeRegistryId(desc.name);
@@ -111,11 +111,11 @@ class CsgShapeRegistry : NoCopy{
         return id;
     }
 
-    public Expected<CsgShapeTypeId> registerShapeType(in CsgShapeTypeDesc desc){
+    public Expected<CsgShapeTypeId> registerShapeType(const CsgShapeTypeDesc desc){
         return this.registerShapeType(desc, false);
     }
 
-    public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(in b8 replaceExisting){
+    public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(const b8 replaceExisting){
         const auto desc = MakeCsgShapeTypeDesc<ShapeT>();
         if(!desc.has_value())
             return MakeUnexpected(Failure());
@@ -126,14 +126,14 @@ class CsgShapeRegistry : NoCopy{
         return this.registerShape<ShapeT>(false);
     }
 
-    private CsgShapeTypeInfo makeEntry(in CsgShapeTypeId id, in CsgShapeTypeDesc desc)const{
+    private CsgShapeTypeInfo makeEntry(const CsgShapeTypeId id, const CsgShapeTypeDesc desc)const{
         CsgShapeTypeInfo item = CsgShapeTypeInfo();
         item.id = id;
         item.desc = desc;
         return item;
     }
 
-    public CsgShapeTypeId findShapeTypeId(in Name name)const{
+    public CsgShapeTypeId findShapeTypeId(const Name name)const{
         const Expected<CsgShapeTypeId> id = TryResolveCsgShapeTypeIdFromName(name);
         if(!id.has_value())
             return s_InvalidCsgShapeTypeId;
@@ -144,7 +144,7 @@ class CsgShapeRegistry : NoCopy{
         return id.value();
     }
 
-    public Expected<CsgShapeTypeInfo> findShapeType(in Name name)const{
+    public Expected<CsgShapeTypeInfo> findShapeType(const Name name)const{
         const Expected<CsgShapeTypeId> id = TryResolveCsgShapeTypeIdFromName(name);
         if(!id.has_value())
             return MakeUnexpected(Failure());
@@ -155,7 +155,7 @@ class CsgShapeRegistry : NoCopy{
         return found.value();
     }
 
-    public Expected<CsgShapeTypeInfo> findShapeType(in CsgShapeTypeId id)const{
+    public Expected<CsgShapeTypeInfo> findShapeType(const CsgShapeTypeId id)const{
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         const auto found = this.m_types.find(id);
         if(found == this.m_types.end())
@@ -173,15 +173,15 @@ class CsgShapeRegistry : NoCopy{
         return this.m_revision;
     }
 
-    public Expected<CsgShapeBounds> buildShapeBounds(in Name name, in MatrixSingle shapeToWorld, in Span<u8> parameters)const{
+    public Expected<CsgShapeBounds> buildShapeBounds(const Name name, const MatrixSingle shapeToWorld, const Span<u8> parameters)const{
         return this.buildShapeBounds(this.findShapeTypeId(name), shapeToWorld, parameters);
     }
 
-    public Expected<CsgShapeBounds> buildShapeBounds(in CsgShapeTypeId id, in MatrixSingle shapeToWorld, in Span<u8> parameters)const{
+    public Expected<CsgShapeBounds> buildShapeBounds(const CsgShapeTypeId id, const MatrixSingle shapeToWorld, const Span<u8> parameters)const{
         const Expected<CsgShapeTypeInfo> shape = this.findShapeType(id);
         if(!shape.has_value())
             return MakeUnexpected(Failure());
-        in CsgShapeTypeDesc desc = shape.value().desc;
+        const CsgShapeTypeDesc desc = shape.value().desc;
         const auto bytes = TryResolveCsgShapeParameterBytes(desc.parameterByteSize, desc.defaultParameterBytes, HasSpanStorage<u8>(parameters), parameters);
         if(!bytes.has_value() || !desc.boundsCallback.has_value())
             return MakeUnexpected(Failure());
@@ -191,11 +191,11 @@ class CsgShapeRegistry : NoCopy{
         return bounds;
     }
 
-    public Expected<f32> evaluateSignedDistance(in CsgShapeTypeId id, in VectorSingle position, in Span<u8> parameters)const{
+    public Expected<f32> evaluateSignedDistance(const CsgShapeTypeId id, const VectorSingle position, const Span<u8> parameters)const{
         const Expected<CsgShapeTypeInfo> shape = this.findShapeType(id);
         if(!shape.has_value())
             return MakeUnexpected(Failure());
-        in CsgShapeTypeDesc desc = shape.value().desc;
+        const CsgShapeTypeDesc desc = shape.value().desc;
         if(!desc.signedDistanceCallback.has_value())
             return MakeUnexpected(Failure());
         const auto bytes = TryResolveCsgShapeParameterBytes(desc.parameterByteSize, desc.defaultParameterBytes, HasSpanStorage<u8>(parameters), parameters);

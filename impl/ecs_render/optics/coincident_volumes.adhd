@@ -27,7 +27,7 @@ class RendererOpticalVolumeSelection : NoCopy{
         }
 
         this.m_candidates.clear();
-        for(in auto row : world.view<RendererComponent>())
+        for(const auto row : world.view<RendererComponent>())
             TryAppendCoincidentOpticalVolumeCandidate(meshSystem.value(), Get<0>(row), Get<1>(row), world, materials, this.m_candidates);
         if(this.m_candidates.size() < s_MinCoincidentCandidateCount){
             this.reset();
@@ -36,7 +36,7 @@ class RendererOpticalVolumeSelection : NoCopy{
         this.select(Span<CoincidentOpticalVolumeCandidate>(this.m_candidates));
     }
 
-    public void select(in Span<CoincidentOpticalVolumeCandidate> candidates){
+    public void select(const Span<CoincidentOpticalVolumeCandidate> candidates){
         SelectSuppressedCoincidentOpticalVolumes(candidates, this.m_suppressed);
     }
 
@@ -45,7 +45,7 @@ class RendererOpticalVolumeSelection : NoCopy{
         this.m_candidates.clear();
     }
 
-    public b8 isSuppressed(in EntityID entity)const{
+    public b8 isSuppressed(const EntityID entity)const{
         return !this.m_suppressed.empty() && this.m_suppressed.contains(entity);
     }
 }
@@ -55,9 +55,9 @@ class RendererOpticalVolumeSelection : NoCopy{
 
 
 void TryAppendCoincidentOpticalVolumeCandidate(
-    in MeshSystem meshSystem,
-    in EntityID entity,
-    in RendererComponent renderer,
+    const MeshSystem meshSystem,
+    const EntityID entity,
+    const RendererComponent renderer,
     mut World world,
     mut IPreparedMaterialLookup materials,
     mut Vector<CoincidentOpticalVolumeCandidate> candidates
@@ -77,7 +77,7 @@ void TryAppendCoincidentOpticalVolumeCandidate(
     if(csgReceiver.has_value() && csgReceiver.value().receiver.enabled)
         return;
 
-    Optional<in MaterialInstanceComponent> materialInstance;
+    Optional<const MaterialInstanceComponent> materialInstance;
     const Optional<mut MaterialInstanceComponent> borrowedInstance = world.borrowComponent<MaterialInstanceComponent>(entity);
     if(borrowedInstance.has_value())
         materialInstance.emplace(borrowedInstance.value());

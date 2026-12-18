@@ -19,12 +19,12 @@ class FrameExecuteCpuSnapshot{
 class FrameExecuteRecovery : NoCopy{
     private mut RendererFramePipeline m_renderer;
     private mut GpuTimingFrameTransaction m_frameTimingTransaction;
-    private in GpuCompiledGraphReadView m_compiledPlan;
+    private const GpuCompiledGraphReadView m_compiledPlan;
 
     public FrameExecuteRecovery(
         mut RendererFramePipeline renderer,
         mut GpuTimingFrameTransaction frameTimingTransaction,
-        in GpuCompiledGraphReadView compiledPlan
+        const GpuCompiledGraphReadView compiledPlan
     ){
         this.m_renderer = renderer;
         this.m_frameTimingTransaction = frameTimingTransaction;

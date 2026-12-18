@@ -37,11 +37,11 @@ const f16x4 s_TestbedLambertBackLightCueColor = f16x4(0.012h, 0.02h, 0.04h, 0.0h
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f16 NwbTestbedLambertPow3(in f16 x){
+f16 NwbTestbedLambertPow3(const f16 x){
     return x * x * x;
 }
 
-f16 NwbTestbedLambertPow18(in f16 x){
+f16 NwbTestbedLambertPow18(const f16 x){
     const f16 x2 = x * x;
     const f16 x4 = x2 * x2;
     const f16 x8 = x4 * x4;
@@ -49,7 +49,7 @@ f16 NwbTestbedLambertPow18(in f16 x){
     return x16 * x2;
 }
 
-f16 NwbTestbedLambertPow22(in f16 x){
+f16 NwbTestbedLambertPow22(const f16 x){
     const f16 x2 = x * x;
     const f16 x4 = x2 * x2;
     const f16 x8 = x4 * x4;
@@ -57,21 +57,21 @@ f16 NwbTestbedLambertPow22(in f16 x){
     return x16 * x4 * x2;
 }
 
-f16 NwbTestbedLambertPow72From18(in f16 x18){
+f16 NwbTestbedLambertPow72From18(const f16 x18){
     const f16 x36 = x18 * x18;
     return x36 * x36;
 }
 
 VectorHalf NwbTestbedLambertShadeResolvedLight(
-    in VectorSingle lightVector,
-    in VectorHalf lightRadiance,
-    in VectorHalf baseColor,
-    in VectorSingle normalVector,
-    in VectorSingle tangentVector,
-    in VectorSingle bitangentVector,
-    in VectorSingle viewVector,
-    in f16 rim,
-    in f16 viewSpecular
+    const VectorSingle lightVector,
+    const VectorHalf lightRadiance,
+    const VectorHalf baseColor,
+    const VectorSingle normalVector,
+    const VectorSingle tangentVector,
+    const VectorSingle bitangentVector,
+    const VectorSingle viewVector,
+    const f16 rim,
+    const f16 viewSpecular
 ){
     const VectorSingle halfVector = NwbSafeNormalize(lightVector + viewVector, lightVector);
     const f16 ndotl = cast<f16>(Max(Dot(normalVector.xyz, lightVector.xyz), 0.0f));
@@ -94,14 +94,14 @@ VectorHalf NwbTestbedLambertShadeResolvedLight(
 }
 
 VectorHalf NwbTestbedLambertShadeLight(
-    in NwbSceneLight light,
-    in VectorHalf baseColor,
-    in VectorSingle normalVector,
-    in VectorSingle tangentVector,
-    in VectorSingle bitangentVector,
-    in VectorSingle viewVector,
-    in f16 ndotv,
-    in VectorSingle worldPosition
+    const NwbSceneLight light,
+    const VectorHalf baseColor,
+    const VectorSingle normalVector,
+    const VectorSingle tangentVector,
+    const VectorSingle bitangentVector,
+    const VectorSingle viewVector,
+    const f16 ndotv,
+    const VectorSingle worldPosition
 ){
     VectorSingle lightVector = VectorSingle(0.0f);
     VectorHalf lightRadiance = VectorHalf(0.0h);
@@ -119,7 +119,7 @@ VectorHalf NwbTestbedLambertShadeLight(
 
 
 class NwbTestbedLambertBxdf : INwbDeferredBxdf{
-    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+    public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
         const VectorSingle normalVector = VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f);
         const VectorSingle tangentVector = NwbFrameOrthonormalTangent(VectorSingle(0.0f), normalVector);
         const VectorSingle bitangentVector = NwbSafeNormalize(Cross(normalVector.xyz, tangentVector.xyz), Cross(normalVector.xyz, NwbFrameFallbackTangent(normalVector).xyz));

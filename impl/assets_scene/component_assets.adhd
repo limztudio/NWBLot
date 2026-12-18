@@ -26,7 +26,7 @@ class SceneAssetEntryBinary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidLightComponentParameters(in LightComponent component){
+b8 IsValidLightComponentParameters(const LightComponent component){
     VectorSingle color = component.color();
     f32 intensity = component.intensity();
     b8 validType =
@@ -48,7 +48,7 @@ b8 IsValidLightComponentParameters(in LightComponent component){
     return true;
 }
 
-b8 IsAllowedTransformComponentField(in StringView fieldName){
+b8 IsAllowedTransformComponentField(const StringView fieldName){
     return
         fieldName == s_TransformPositionField
         || fieldName == s_TransformRotationField
@@ -58,7 +58,7 @@ b8 IsAllowedTransformComponentField(in StringView fieldName){
     ;
 }
 
-b8 IsAllowedCameraComponentField(in StringView fieldName){
+b8 IsAllowedCameraComponentField(const StringView fieldName){
     return
         fieldName == s_CameraVerticalFovDegreesField
         || fieldName == s_CameraVerticalFovRadiansField
@@ -68,7 +68,7 @@ b8 IsAllowedCameraComponentField(in StringView fieldName){
     ;
 }
 
-b8 IsAllowedLightComponentField(in StringView fieldName){
+b8 IsAllowedLightComponentField(const StringView fieldName){
     return
         fieldName == s_LightTypeField
         || fieldName == s_LightColorField
@@ -82,7 +82,7 @@ b8 IsAllowedLightComponentField(in StringView fieldName){
     ;
 }
 
-b8 TryNormalizeTransformQuaternion(in VectorSingle rawQuaternion, mut VectorSingle outQuaternion){
+b8 TryNormalizeTransformQuaternion(const VectorSingle rawQuaternion, mut VectorSingle outQuaternion){
     const f32 lenSq = LengthSq(rawQuaternion);
     if(!IsFinite(VectorSingle(lenSq)) || lenSq <= s_SceneMinQuaternionLengthSq)
         return false;
@@ -92,9 +92,9 @@ b8 TryNormalizeTransformQuaternion(in VectorSingle rawQuaternion, mut VectorSing
 }
 
 b8 IsValidDecomposedTransformParameters(
-    in VectorSingle position,
-    in VectorSingle rotation,
-    in VectorSingle scale
+    const VectorSingle position,
+    const VectorSingle rotation,
+    const VectorSingle scale
 ){
     if(
         !IsFinite(VectorSingle(position.x, position.y, position.z, 0.0f))
@@ -110,7 +110,7 @@ b8 IsValidDecomposedTransformParameters(
     return Abs(difference).x <= s_TransformRotationUnitLengthSquaredTolerance;
 }
 
-b8 IsValidTransformComponentParameters(in TransformComponent component){
+b8 IsValidTransformComponentParameters(const TransformComponent component){
     return IsValidDecomposedTransformParameters(
         VectorSingle(component.position),
         VectorSingle(component.rotation),
@@ -118,7 +118,7 @@ b8 IsValidTransformComponentParameters(in TransformComponent component){
     );
 }
 
-b8 ValidateTransformComponentAssetPayload(in TransformComponent component, in Name virtualPath){
+b8 ValidateTransformComponentAssetPayload(const TransformComponent component, const Name virtualPath){
     if(IsValidTransformComponentParameters(component))
         return true;
 
@@ -129,7 +129,7 @@ b8 ValidateTransformComponentAssetPayload(in TransformComponent component, in Na
     return false;
 }
 
-b8 ValidateLocalTransformComponentAssetPayload(in LocalTransformComponent component, in Name virtualPath){
+b8 ValidateLocalTransformComponentAssetPayload(const LocalTransformComponent component, const Name virtualPath){
     if(IsValidDecomposedTransformParameters(
         VectorSingle(component.position),
         VectorSingle(component.rotation),
@@ -144,11 +144,11 @@ b8 ValidateLocalTransformComponentAssetPayload(in LocalTransformComponent compon
     return false;
 }
 
-b8 ValidateSceneParentComponentAssetPayload(in SceneParentComponent component, in Name virtualPath){
+b8 ValidateSceneParentComponentAssetPayload(const SceneParentComponent component, const Name virtualPath){
     return virtualPath != s_NameNone;
 }
 
-b8 ValidateCameraComponentAssetPayload(in CameraComponent component, in Name virtualPath){
+b8 ValidateCameraComponentAssetPayload(const CameraComponent component, const Name virtualPath){
     const VectorSingle projection(component.projection);
     const f32 aspectRatio = projection.w;
     const Expected<CameraProjection> builtProjection = TryBuildCameraProjection(
@@ -172,7 +172,7 @@ b8 ValidateCameraComponentAssetPayload(in CameraComponent component, in Name vir
     return true;
 }
 
-b8 ValidateLightComponentAssetPayload(in LightComponent component, in Name virtualPath){
+b8 ValidateLightComponentAssetPayload(const LightComponent component, const Name virtualPath){
     if(IsValidLightComponentParameters(component) && IsValidLightCone(component.innerConeCos, component.outerConeCos))
         return true;
 

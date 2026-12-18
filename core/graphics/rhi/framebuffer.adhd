@@ -12,7 +12,7 @@ extern class FramebufferAttachment{
     FramebufferAttachment setIsReadOnly(...);
     FramebufferAttachment setMipLevel(...);
     FramebufferAttachment setSubresources(...);
-    b8 hasTexture(in RhiTexture value)const;
+    b8 hasTexture(const RhiTexture value)const;
     b8 valid(...)const;
     FramebufferAttachment setTexture(...);
 };

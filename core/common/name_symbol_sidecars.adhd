@@ -16,7 +16,7 @@ extern Expected<Path> NameSymbolSidecarsDefaultPath();
 extern Expected<b8, DefaultFileLoadFailure> NameSymbolSidecarsLoadDefault();
 
 [cpp_name("::NWB::Core::Common::NameSymbolSidecars::Write")]
-extern b8 NameSymbolSidecarsWrite(in Path a0, in StringView a1);
+extern b8 NameSymbolSidecarsWrite(const Path a0, const StringView a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

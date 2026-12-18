@@ -10,22 +10,22 @@ extern class TestScratchAllocator{
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::RawAllocation")]
 extern class RawAllocation{
     usize address()const;
-    mut u8 operator[](in usize index)const;
-    u8 readVolatile(in usize index)const;
-    void writeVolatile(in usize index, in u8 value)const;
+    mut u8 operator[](const usize index)const;
+    u8 readVolatile(const usize index)const;
+    void writeVolatile(const usize index, const u8 value)const;
 };
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::AllocateBytes")]
-extern RawAllocation AllocateBytes(mut auto storage, in usize alignment, in usize count);
+extern RawAllocation AllocateBytes(mut auto storage, const usize alignment, const usize count);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::FreeBytes")]
-extern void FreeBytes(mut auto storage, in RawAllocation block, in usize alignment, in usize count);
+extern void FreeBytes(mut auto storage, const RawAllocation block, const usize alignment, const usize count);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::ResizeBytes")]
-extern RawAllocation ResizeBytes(mut auto storage, in RawAllocation block, in usize alignment, in usize count);
+extern RawAllocation ResizeBytes(mut auto storage, const RawAllocation block, const usize alignment, const usize count);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::BackendSize")]
-extern usize BackendSize(in RawAllocation block);
+extern usize BackendSize(const RawAllocation block);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::HeapStorage")]
 extern class HeapStorageHandle{
@@ -72,14 +72,14 @@ extern class HeapStorageVector<T>{
     b8 empty()const;
     void clear();
     mut T front();
-    in T front()const;
-    in T back()const;
-    void reserve(in usize count);
-    void push_back(in T value);
+    const T front()const;
+    const T back()const;
+    void reserve(const usize count);
+    void push_back(const T value);
     mut T back();
     void resize(...);
-    mut T operator[](in usize index);
-    in T operator[](in usize index)const;
+    mut T operator[](const usize index);
+    const T operator[](const usize index)const;
     usize size()const;
 };
 
@@ -88,15 +88,15 @@ extern class HeapStorageVector<T>{
 extern class ScratchStorageVector<T>{
     void clear();
     mut T front();
-    in T front()const;
-    in T back()const;
+    const T front()const;
+    const T back()const;
     b8 empty()const;
-    void reserve(in usize count);
-    void push_back(in T value);
+    void reserve(const usize count);
+    void push_back(const T value);
     mut T back();
     void resize(...);
-    mut T operator[](in usize index);
-    in T operator[](in usize index)const;
+    mut T operator[](const usize index);
+    const T operator[](const usize index)const;
     usize size()const;
 };
 
@@ -106,7 +106,7 @@ type HeapStorage = HeapStorageHandle;
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::TestArrayData")]
 extern class TestArrayData<T>{
-    Span<T> declaredSpan(in usize count)const;
+    Span<T> declaredSpan(const usize count)const;
 };
 
 

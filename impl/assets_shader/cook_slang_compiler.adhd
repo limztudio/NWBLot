@@ -84,11 +84,11 @@ Expected<u64> ComputeSlangCompilerFingerprint(){
 }
 
 b8 RunSlangShaderCompiler(
-    in ShaderCompilerRequest request,
-    in StringView loweredSlang,
-    in StringView slangStage,
-    in StringView optimization,
-    in u32 capabilityMask,
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const StringView slangStage,
+    const StringView optimization,
+    const u32 capabilityMask,
     mut Vector<u8> outBytecode
 ){
     const Span<StringView> baselineCapabilities = Spirv15BaselineCapabilities();
@@ -96,7 +96,7 @@ b8 RunSlangShaderCompiler(
     CollectSpirvCapabilitiesForMask(capabilityMask, extraCapabilities);
     Vector<StringView> compilerArgs;
     compilerArgs.reserve(s_CommonCompilerArgumentCount + 6u + (baselineCapabilities.size() + extraCapabilities.size()) * 2u);
-    for(in StringView arg : s_CommonCompilerArguments)
+    for(const StringView arg : s_CommonCompilerArguments)
         compilerArgs.push_back(arg);
     compilerArgs.push_back(s_SlangProfileArgument);
     compilerArgs.push_back(SpirvTargetProfileForCapabilities(capabilityMask));
@@ -108,11 +108,11 @@ b8 RunSlangShaderCompiler(
     }
     if(request.emitDebugInfo)
         compilerArgs.push_back(s_SlangDebugInfoArgument);
-    for(in StringView capability : extraCapabilities){
+    for(const StringView capability : extraCapabilities){
         compilerArgs.push_back(s_SlangCapabilityArgument);
         compilerArgs.push_back(capability);
     }
-    for(in StringView capability : baselineCapabilities){
+    for(const StringView capability : baselineCapabilities){
         compilerArgs.push_back(s_SlangCapabilityArgument);
         compilerArgs.push_back(capability);
     }
@@ -140,14 +140,14 @@ b8 RunSlangShaderCompiler(
 }
 
 u64 ComputeLoweredSlangCacheChecksum(
-    in StringView loweredSlang,
-    in u32 capabilityMask,
-    in StringView stage,
-    in StringView entryPoint,
-    in StringView slangOptimization,
-    in b8 emitDebugInfo,
-    in u64 compilerFingerprint,
-    in Span<ShaderMacroDefinition> defines
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const StringView stage,
+    const StringView entryPoint,
+    const StringView slangOptimization,
+    const b8 emitDebugInfo,
+    const u64 compilerFingerprint,
+    const Span<ShaderMacroDefinition> defines
 ){
     ShaderSourceFingerprint fingerprint;
     u64 checksum = s_Fnv64OffsetBasis;
@@ -164,7 +164,7 @@ u64 ComputeLoweredSlangCacheChecksum(
     if(!defines.empty()){
         Vector<ShaderMacroDefinition> sortedDefines;
         sortedDefines.reserve(defines.size());
-        for(in ShaderMacroDefinition def : defines){
+        for(const ShaderMacroDefinition def : defines){
             if(def.name.empty())
                 continue;
             ShaderMacroDefinition item;
@@ -175,12 +175,12 @@ u64 ComputeLoweredSlangCacheChecksum(
                 item.value = "1";
             sortedDefines.push_back(item);
         }
-        SortSequence<ShaderMacroDefinition>(sortedDefines, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{
+        SortSequence<ShaderMacroDefinition>(sortedDefines, lambda[](const ShaderMacroDefinition lhs, const ShaderMacroDefinition rhs) -> b8{
             if(lhs.name != rhs.name)
                 return lhs.name < rhs.name;
             return lhs.value < rhs.value;
         });
-        for(in ShaderMacroDefinition def : sortedDefines){
+        for(const ShaderMacroDefinition def : sortedDefines){
             fingerprint.appendChecksumLine("define", checksum);
             fingerprint.appendChecksumLine(def.name, checksum);
             fingerprint.appendChecksumLine(def.value, checksum);
@@ -191,7 +191,7 @@ u64 ComputeLoweredSlangCacheChecksum(
     return checksum;
 }
 
-b8 ReadVerifiedSpirvBytecodeFile(in Path spvPath, in StringView entryPoint, in ShaderType shaderType, mut Vector<u8> outBytecode){
+b8 ReadVerifiedSpirvBytecodeFile(const Path spvPath, const StringView entryPoint, const ShaderType shaderType, mut Vector<u8> outBytecode){
     outBytecode.clear();
     if(!ReadBinaryFile(spvPath, outBytecode).has_value() || outBytecode.empty())
         return false;
@@ -203,11 +203,11 @@ b8 ReadVerifiedSpirvBytecodeFile(in Path spvPath, in StringView entryPoint, in S
 }
 
 b8 PublishVerifiedSpirvFile(
-    in Path targetPath,
-    in StringView entryPoint,
-    in ShaderType shaderType,
-    in Vector<u8> expectedBytecode,
-    in b8 reportErrorOnFail
+    const Path targetPath,
+    const StringView entryPoint,
+    const ShaderType shaderType,
+    const Vector<u8> expectedBytecode,
+    const b8 reportErrorOnFail
 ){
     if(StagedFileWriter(targetPath).writeBinaryAtomic(expectedBytecode))
         return true;
@@ -223,7 +223,7 @@ b8 PublishVerifiedSpirvFile(
     return false;
 }
 
-Path BuildLoweredSlangCachePath(in Path cacheDir, in u64 loweredChecksum){
+Path BuildLoweredSlangCachePath(const Path cacheDir, const u64 loweredChecksum){
     String fileName("slang_");
     AppendHexU64(loweredChecksum, fileName);
     fileName += ".spv";
@@ -231,11 +231,11 @@ Path BuildLoweredSlangCachePath(in Path cacheDir, in u64 loweredChecksum){
 }
 
 b8 CompileLoweredSlangToBytecodeValidated(
-    in ShaderCompilerRequest request,
-    in StringView loweredSlang,
-    in u32 capabilityMask,
-    in SlangCompilerValidatedInputs validated,
-    in ShaderType shaderType,
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const SlangCompilerValidatedInputs validated,
+    const ShaderType shaderType,
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
@@ -249,9 +249,9 @@ b8 CompileLoweredSlangToBytecodeValidated(
 }
 
 b8 CompileLoweredSlangToBytecode(
-    in ShaderCompilerRequest request,
-    in StringView loweredSlang,
-    in u32 capabilityMask,
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
@@ -266,11 +266,11 @@ b8 CompileLoweredSlangToBytecode(
 }
 
 b8 CompileLoweredSlangVariantValidated(
-    in ShaderCompilerRequest request,
-    in StringView loweredSlang,
-    in u32 capabilityMask,
-    in b8 hasExternalIncludes,
-    in SlangCompilerValidatedInputs validated,
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const b8 hasExternalIncludes,
+    const SlangCompilerValidatedInputs validated,
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
@@ -323,7 +323,7 @@ b8 CompileLoweredSlangVariantValidated(
     return true;
 }
 
-b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
+b8 CompileSlangShaderVariant(const ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
     bytecode.clear();
     outGpuDependencies.clear();
     const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());

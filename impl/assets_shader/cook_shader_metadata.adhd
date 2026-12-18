@@ -37,7 +37,7 @@ class ShaderCookEntry{
     public ShaderCookEntry(){ this.entryPoint.assign(s_DefaultEntryName); }
 }
 
-b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, in StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
+b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
     outEntries.clear();
     Vector<AdhdExtractedShaderEntry> extracted;
     String errMsg;
@@ -46,7 +46,7 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, in StringV
         return false;
     }
     outEntries.reserve(extracted.size());
-    for(in AdhdExtractedShaderEntry src : extracted){
+    for(const AdhdExtractedShaderEntry src : extracted){
         const Expected<Optional<Name>, NameTextError> stageName = ToName(src.archiveStage);
         if(!stageName.has_value() || !stageName.value().has_value()){
             error("Shader '{}': failed to resolve stage '{}'", src.sourcePath, src.archiveStage);
@@ -66,17 +66,17 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, in StringV
         dst.entryPoint.assign(StringView(src.entryPoint));
         dst.meshComputeShadowEntryPoint.assign(StringView(src.meshComputeShadowEntryPoint));
         dst.source.assign(StringView(src.sourcePath));
-        for(in AdhdExtractedShaderDefine srcDef : src.defines){
+        for(const AdhdExtractedShaderDefine srcDef : src.defines){
             mut ShaderDefineEntry defEntry = GetOrCreateTextRecord<ShaderDefineEntry>(dst.defineValues, StringView(srcDef.name));
             defEntry.values.reserve(srcDef.values.size());
-            for(in String srcVal : srcDef.values)
+            for(const String srcVal : srcDef.values)
                 defEntry.values.emplace_back(StringView(srcVal));
         }
     }
     return true;
 }
 
-b8 SetShaderImplicitDefineValue(in StringView name, in StringView value, mut ShaderCookEntry entry){
+b8 SetShaderImplicitDefineValue(const StringView name, const StringView value, mut ShaderCookEntry entry){
     if(entry.defineValues.contains(name)){
         error("Shader '{}': explicit shader_define '{}' conflicts with implicit define", entry.name, name);
         return false;
@@ -85,7 +85,7 @@ b8 SetShaderImplicitDefineValue(in StringView name, in StringView value, mut Sha
     return true;
 }
 
-b8 BuildMeshComputeShadowCookEntry(in ShaderCookEntry meshEntry, mut ShaderCookEntry outShadow){
+b8 BuildMeshComputeShadowCookEntry(const ShaderCookEntry meshEntry, mut ShaderCookEntry outShadow){
     if(meshEntry.meshComputeShadowEntryPoint.empty())
         return false;
     outShadow = meshEntry;

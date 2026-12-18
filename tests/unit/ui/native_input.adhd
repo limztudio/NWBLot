@@ -15,16 +15,16 @@ class InputTestFixtureBase{
 
     protected void bindRouter(mut InputRouter router){ this.m_input = Optional<mut InputRouter>(router); }
     public mut InputRouter inputRouter(){ return this.m_input.value(); }
-    public in InputRouter inputRouter()const{ return this.m_input.value(); }
-    public Optional<in HitTarget> target(in WidgetId widget)const{ return FindHitTarget(this.inputRouter().targets(), widget); }
-    public b8 hasTarget(in WidgetId widget)const{ return this.target(widget).has_value(); }
-    public Expected<HitTarget> tryTarget(in WidgetId widget)const{ return TryFindHitTarget(this.inputRouter().targets(), widget); }
-    public InputRoutingResult send(in InputEvent event){ return SendUiNativeInput(this.inputRouter(), event); }
-    public InputRoutingResult send(in PointerInput input){ return SendUiPointerInput(this.inputRouter(), input); }
+    public const InputRouter inputRouter()const{ return this.m_input.value(); }
+    public Optional<const HitTarget> target(const WidgetId widget)const{ return FindHitTarget(this.inputRouter().targets(), widget); }
+    public b8 hasTarget(const WidgetId widget)const{ return this.target(widget).has_value(); }
+    public Expected<HitTarget> tryTarget(const WidgetId widget)const{ return TryFindHitTarget(this.inputRouter().targets(), widget); }
+    public InputRoutingResult send(const InputEvent event){ return SendUiNativeInput(this.inputRouter(), event); }
+    public InputRoutingResult send(const PointerInput input){ return SendUiPointerInput(this.inputRouter(), input); }
     public void click(){ this.click(Point(15.0f, 15.0f)); }
-    public void click(in Point position){ ClickUiInputRouter(this.inputRouter(), position); }
-    public void key(in Key value){ this.key(value, false); }
-    public void key(in Key value, in b8 shift){ SendUiKeyTap(this.inputRouter(), value, shift); }
+    public void click(const Point position){ ClickUiInputRouter(this.inputRouter(), position); }
+    public void key(const Key value){ this.key(value, false); }
+    public void key(const Key value, const b8 shift){ SendUiKeyTap(this.inputRouter(), value, shift); }
 }
 
 [extensible]
@@ -37,7 +37,7 @@ class RouterTestFixture : InputTestFixtureBase{
 class ContextTestFixture : InputTestFixtureBase{
     public Context m_context;
     public ContextTestFixture(){ this.bindRouter(this.m_context.input()); }
-    public Optional<WidgetState> findState(in WidgetId widget)const{
+    public Optional<WidgetState> findState(const WidgetId widget)const{
         const auto state = this.m_context.states().find(widget);
         if(state.has_value())
             return Optional<WidgetState>(state.value());
@@ -49,35 +49,35 @@ class ContextTestFixture : InputTestFixtureBase{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Optional<in HitTarget> FindHitTarget(in Span<HitTarget> targets, in WidgetId widget){
-    for(in HitTarget target : targets){
+Optional<const HitTarget> FindHitTarget(const Span<HitTarget> targets, const WidgetId widget){
+    for(const HitTarget target : targets){
         if(target.id == widget)
-            return Optional<in HitTarget>(target);
+            return Optional<const HitTarget>(target);
     }
-    return Optional<in HitTarget>();
+    return Optional<const HitTarget>();
 }
 
-InputEvent Pointer(in InputEventType type){ return Pointer(type, Point(15.0f, 15.0f)); }
+InputEvent Pointer(const InputEventType type){ return Pointer(type, Point(15.0f, 15.0f)); }
 
-PointerInput Pointer(in PointerPhase phase, in InputSource source){ return Pointer(phase, source, Point(20.0f, 20.0f)); }
+PointerInput Pointer(const PointerPhase phase, const InputSource source){ return Pointer(phase, source, Point(20.0f, 20.0f)); }
 
-PointerInput Pointer(in PointerPhase phase, in InputSource source, in Point position){ return Pointer(phase, source, position, false); }
+PointerInput Pointer(const PointerPhase phase, const InputSource source, const Point position){ return Pointer(phase, source, position, false); }
 
-PointerInput Pointer(in PointerPhase phase, in InputSource source, in Point position, in b8 hoverCapable){ return Pointer(phase, source, position, hoverCapable, PointerIntent::Activate); }
+PointerInput Pointer(const PointerPhase phase, const InputSource source, const Point position, const b8 hoverCapable){ return Pointer(phase, source, position, hoverCapable, PointerIntent::Activate); }
 
-InputEvent Key(in InputEventType type, in Key key){ return Key(type, key, false, false); }
+InputEvent Key(const InputEventType type, const Key key){ return Key(type, key, false, false); }
 
-InputEvent Key(in InputEventType type, in Key key, in b8 repeat){ return Key(type, key, repeat, false); }
+InputEvent Key(const InputEventType type, const Key key, const b8 repeat){ return Key(type, key, repeat, false); }
 
-InputEvent Key(in Key key){ return Key(key, false, false, false, false); }
+InputEvent Key(const Key key){ return Key(key, false, false, false, false); }
 
-InputEvent Key(in Key key, in b8 shift){ return Key(key, shift, false, false, false); }
+InputEvent Key(const Key key, const b8 shift){ return Key(key, shift, false, false, false); }
 
-InputEvent Key(in Key key, in b8 shift, in b8 control){ return Key(key, shift, control, false, false); }
+InputEvent Key(const Key key, const b8 shift, const b8 control){ return Key(key, shift, control, false, false); }
 
-InputEvent Key(in Key key, in b8 shift, in b8 control, in b8 alt){ return Key(key, shift, control, alt, false); }
+InputEvent Key(const Key key, const b8 shift, const b8 control, const b8 alt){ return Key(key, shift, control, alt, false); }
 
-InputEvent NativeInput(in InputEvent event){
+InputEvent NativeInput(const InputEvent event){
     InputEvent resolved = event;
     switch(event.type){
     case InputEventType::PointerMove:
@@ -99,14 +99,14 @@ InputEvent NativeInput(in InputEvent event){
     return resolved;
 }
 
-InputEvent Pointer(in InputEventType type, in Point position){
+InputEvent Pointer(const InputEventType type, const Point position){
     InputEvent event = InputEvent();
     event.type = type;
     event.position = position;
     return event;
 }
 
-PointerInput Pointer(in PointerPhase phase, in InputSource source, in Point position, in b8 hoverCapable, in PointerIntent intent){
+PointerInput Pointer(const PointerPhase phase, const InputSource source, const Point position, const b8 hoverCapable, const PointerIntent intent){
     PointerInput input = PointerInput();
     input.source = source;
     input.phase = phase;
@@ -116,7 +116,7 @@ PointerInput Pointer(in PointerPhase phase, in InputSource source, in Point posi
     return input;
 }
 
-InputEvent Key(in InputEventType type, in Key key, in b8 repeat, in b8 shift){
+InputEvent Key(const InputEventType type, const Key key, const b8 repeat, const b8 shift){
     InputEvent event = InputEvent();
     event.type = type;
     event.key = key;
@@ -125,7 +125,7 @@ InputEvent Key(in InputEventType type, in Key key, in b8 repeat, in b8 shift){
     return event;
 }
 
-InputEvent Key(in Key key, in b8 shift, in b8 control, in b8 alt, in b8 repeat){
+InputEvent Key(const Key key, const b8 shift, const b8 control, const b8 alt, const b8 repeat){
     InputEvent event = InputEvent();
     event.type = InputEventType::KeyDown;
     event.key = key;
@@ -136,41 +136,41 @@ InputEvent Key(in Key key, in b8 shift, in b8 control, in b8 alt, in b8 repeat){
     return event;
 }
 
-InputRoutingResult SendUiNativeInput(mut InputRouter router, in InputEvent event){
+InputRoutingResult SendUiNativeInput(mut InputRouter router, const InputEvent event){
     EXPECT_TRUE(router.queue(NativeInput(event)).has_value());
     return router.process();
 }
 
-InputRoutingResult SendUiPointerInput(mut InputRouter router, in PointerInput input){
+InputRoutingResult SendUiPointerInput(mut InputRouter router, const PointerInput input){
     EXPECT_TRUE(router.queuePointer(input).has_value());
     return router.process();
 }
 
-void ClickUiInputRouter(mut InputRouter router, in Point position){
+void ClickUiInputRouter(mut InputRouter router, const Point position){
     EXPECT_TRUE(SendUiNativeInput(router, Pointer(InputEventType::PrimaryDown, position)).pointerConsumed);
     EXPECT_TRUE(SendUiNativeInput(router, Pointer(InputEventType::PrimaryUp, position)).pointerConsumed);
 }
 
-void SendUiKeyTap(mut InputRouter router, in Key value, in b8 shift){
+void SendUiKeyTap(mut InputRouter router, const Key value, const b8 shift){
     EXPECT_TRUE(SendUiNativeInput(router, Key(InputEventType::KeyDown, value, false, shift)).commandConsumed);
     EXPECT_TRUE(SendUiNativeInput(router, Key(InputEventType::KeyUp, value, false, shift)).commandConsumed);
 }
 
-Expected<HitTarget> TryFindHitTarget(in Span<HitTarget> targets, in WidgetId widget){
+Expected<HitTarget> TryFindHitTarget(const Span<HitTarget> targets, const WidgetId widget){
     const auto found = FindHitTarget(targets, widget);
     if(found.has_value())
         return found.value();
     return MakeUnexpected(Failure());
 }
 
-InputSource MakeUiInputSource(in u64 device, in u64 control){
+InputSource MakeUiInputSource(const u64 device, const u64 control){
     InputSource source = InputSource();
     source.device = device;
     source.control = control;
     return source;
 }
 
-ControlToken MakeUiControlToken(in u64 instanceGeneration, in u64 contentGeneration, in u64 contentRevision){
+ControlToken MakeUiControlToken(const u64 instanceGeneration, const u64 contentGeneration, const u64 contentRevision){
     ControlToken token = ControlToken();
     token.instanceGeneration = instanceGeneration;
     token.contentGeneration = contentGeneration;
@@ -178,7 +178,7 @@ ControlToken MakeUiControlToken(in u64 instanceGeneration, in u64 contentGenerat
     return token;
 }
 
-PopupToken MakeUiPopupToken(in WidgetId widget, in u64 declarationGeneration, in u64 instanceGeneration, in u64 openGeneration){
+PopupToken MakeUiPopupToken(const WidgetId widget, const u64 declarationGeneration, const u64 instanceGeneration, const u64 openGeneration){
     PopupToken token = PopupToken();
     token.widget = widget;
     token.declarationGeneration = declarationGeneration;
@@ -187,7 +187,7 @@ PopupToken MakeUiPopupToken(in WidgetId widget, in u64 declarationGeneration, in
     return token;
 }
 
-PopupToken MakeUiPopupToken(in u64 widgetValue, in u64 declarationGeneration, in u64 instanceGeneration, in u64 openGeneration){
+PopupToken MakeUiPopupToken(const u64 widgetValue, const u64 declarationGeneration, const u64 instanceGeneration, const u64 openGeneration){
     return MakeUiPopupToken(WidgetId(widgetValue), declarationGeneration, instanceGeneration, openGeneration);
 }
 

@@ -21,7 +21,7 @@ class NwbDielectricInterface{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbDielectricInterface NwbDielectricTransmit(in VectorSingle direction, in VectorSingle opposingNormal, in f16 incidentIor, in f16 transmittedIor){
+NwbDielectricInterface NwbDielectricTransmit(const VectorSingle direction, const VectorSingle opposingNormal, const f16 incidentIor, const f16 transmittedIor){
     NwbDielectricInterface result;
     const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle norm3 = VectorSingle(opposingNormal.xyz, 0.0f);

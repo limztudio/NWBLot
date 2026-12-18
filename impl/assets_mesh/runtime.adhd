@@ -30,7 +30,7 @@ b8 Mesh::validatePayload()const{
     );
 }
 
-b8 Mesh::loadBinary(in Span<u8> binary){
+b8 Mesh::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath("Mesh::loadBinary"))
         return false;
 
@@ -58,7 +58,7 @@ b8 Mesh::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 Skin::loadBinary(in Span<u8> binary){
+b8 Skin::loadBinary(const Span<u8> binary){
     Skin candidate(this.virtualPath());
     const Expected<SkinBinaryReferences> references = SkinBinaryCodec().deserialize(binary, candidate.m_influences, candidate.m_inverseBindMatrices);
     if(!references.has_value())

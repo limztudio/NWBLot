@@ -30,7 +30,7 @@ const Color s_MenuBarDefaultBorderColor = Color(0.28f, 0.32f, 0.38f, 0.85f);
 class MenuBarMenu{
     public u64 key = 0u;
     public StringView label = "";
-    public Optional<in IListDataSource> items;
+    public Optional<const IListDataSource> items;
     public b8 enabled = true;
 }
 
@@ -85,7 +85,7 @@ class MenuBarState : NoCopy{
         return this.m_openMenuKey;
     }
 
-    public void openMenu(in u64 key){
+    public void openMenu(const u64 key){
         if(key == 0u){
             this.close();
             return;
@@ -131,7 +131,7 @@ class StatusBarOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidMenuBarMenus(in Span<MenuBarMenu> menus){
+b8 IsValidMenuBarMenus(const Span<MenuBarMenu> menus){
     for(usize idx = 0u; idx < menus.size(); ++idx){
         if(menus[idx].key == 0u)
             return false;
@@ -143,13 +143,13 @@ b8 IsValidMenuBarMenus(in Span<MenuBarMenu> menus){
     return true;
 }
 
-b8 IsValidMenuBarOptions(in MenuBarOptions options){
+b8 IsValidMenuBarOptions(const MenuBarOptions options){
     return IsValidLayoutSize(options.width)
         && IsFinite(VectorSingle(options.wheelRows))
         && options.wheelRows > 0.0f;
 }
 
-b8 IsValidMenuBarStyle(in MenuBarStyle style){
+b8 IsValidMenuBarStyle(const MenuBarStyle style){
     return IsValidPaintColor(style.borderColor)
         && IsFinite(VectorSingle(style.height, style.itemPaddingX, style.itemGap, style.dropdownSize.x))
         && IsFinite(VectorSingle(style.dropdownSize.y))
@@ -160,7 +160,7 @@ b8 IsValidMenuBarStyle(in MenuBarStyle style){
         && style.dropdownSize.y > 0.0f;
 }
 
-b8 IsValidToolbarOptions(in ToolbarOptions options){
+b8 IsValidToolbarOptions(const ToolbarOptions options){
     return (options.direction == LayoutDirection::Row || options.direction == LayoutDirection::Column)
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
@@ -169,7 +169,7 @@ b8 IsValidToolbarOptions(in ToolbarOptions options){
         && options.gap >= 0.0f;
 }
 
-b8 IsValidStatusBarOptions(in StatusBarOptions options){
+b8 IsValidStatusBarOptions(const StatusBarOptions options){
     return IsValidLayoutSize(options.width)
         && IsBoundedUiPadding(options.padding)
         && IsFinite(VectorSingle(options.height, options.gap, 0.0f, 0.0f))
@@ -177,7 +177,7 @@ b8 IsValidStatusBarOptions(in StatusBarOptions options){
         && options.gap >= 0.0f;
 }
 
-Expected<usize> FindMenuBarIndexByKey(in Span<MenuBarMenu> menus, in u64 key){
+Expected<usize> FindMenuBarIndexByKey(const Span<MenuBarMenu> menus, const u64 key){
     if(key == 0u)
         return MakeUnexpected(Failure());
     for(usize idx = 0u; idx < menus.size(); ++idx){
@@ -187,7 +187,7 @@ Expected<usize> FindMenuBarIndexByKey(in Span<MenuBarMenu> menus, in u64 key){
     return MakeUnexpected(Failure());
 }
 
-u64 FindAdjacentEnabledMenuKey(in Span<u64> keys, in Span<u8> enabledFlags, in u64 currentKey, in b8 forward){
+u64 FindAdjacentEnabledMenuKey(const Span<u64> keys, const Span<u8> enabledFlags, const u64 currentKey, const b8 forward){
     const usize count = keys.size();
     if(count == 0u || enabledFlags.size() != count)
         return 0u;
@@ -220,7 +220,7 @@ u64 FindAdjacentEnabledMenuKey(in Span<u64> keys, in Span<u8> enabledFlags, in u
     return 0u;
 }
 
-void ApplySkinPaletteToMenuBarStyle(in UiSkinPalette palette, mut MenuBarStyle style){
+void ApplySkinPaletteToMenuBarStyle(const UiSkinPalette palette, mut MenuBarStyle style){
     style.borderColor = ResolveUiSkinColor(palette, UiSkinColorRole::TextDisabled);
 }
 

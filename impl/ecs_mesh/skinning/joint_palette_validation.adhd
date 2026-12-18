@@ -9,10 +9,10 @@
 
 
 b8 ValidateMeshSkinningInfluenceRecord(
-    in u64 handleValue,
-    in usize vertexIndex,
-    in u32 skeletonJointCount,
-    in SkinInfluence4 sourceSkin
+    const u64 handleValue,
+    const usize vertexIndex,
+    const u32 skeletonJointCount,
+    const SkinInfluence4 sourceSkin
 ){
     if(!ValidSkinInfluenceWeights(VectorSingle(sourceSkin.weight)) || !SkinInfluenceFitsSkeleton(sourceSkin, skeletonJointCount)){
         error("MeshSkinningSystem: runtime mesh '{}' skin influence {} is invalid", handleValue, vertexIndex);
@@ -22,12 +22,12 @@ b8 ValidateMeshSkinningInfluenceRecord(
 }
 
 b8 ValidateSkinJointPaletteInputs(
-    in u64 handleValue,
-    in u32 skeletonJointCount,
-    in usize skinCount,
-    in usize sourceJointCount,
-    in usize inverseBindMatrixCount,
-    in u32 skinningMode
+    const u64 handleValue,
+    const u32 skeletonJointCount,
+    const usize skinCount,
+    const usize sourceJointCount,
+    const usize inverseBindMatrixCount,
+    const u32 skinningMode
 ){
     if(!ValidSkeletonSkinningMode(skinningMode)){
         error("MeshSkinningSystem: runtime mesh '{}' skinning mode {} is invalid", handleValue, skinningMode);
@@ -66,7 +66,7 @@ b8 ValidateSkinJointPaletteInputs(
     return true;
 }
 
-b8 ValidateMeshSkinningRuntimeResourceCounts(in u64 handleValue, in usize skinSize, in u32 skeletonJointCount){
+b8 ValidateMeshSkinningRuntimeResourceCounts(const u64 handleValue, const usize skinSize, const u32 skeletonJointCount){
     const b8 hasSkinPayload = skinSize != 0u;
     if(skinSize > cast<usize>(u32.max) || (hasSkinPayload && (skeletonJointCount == 0u || skeletonJointCount > cast<u32>(u16.max) + 1u))){
         error("MeshSkinningSystem: runtime mesh '{}' has invalid skin resource counts", handleValue);
@@ -75,7 +75,7 @@ b8 ValidateMeshSkinningRuntimeResourceCounts(in u64 handleValue, in usize skinSi
     return true;
 }
 
-Expected<SkeletonJointMatrix> TryBuildRigidDualQuaternionPayload(in MatrixSingle matrix){
+Expected<SkeletonJointMatrix> TryBuildRigidDualQuaternionPayload(const MatrixSingle matrix){
     VectorSingle real(0.0f);
     VectorSingle dual(0.0f);
     if(!MatrixTryBuildRigidDualQuaternion(matrix, s_SkeletonAffineEpsilon, s_SkeletonRigidJointEpsilon, real, dual))
@@ -84,14 +84,14 @@ Expected<SkeletonJointMatrix> TryBuildRigidDualQuaternionPayload(in MatrixSingle
 }
 
 Expected<SkeletonJointMatrix> TryBuildSkinJointPaletteEntryValidated(
-    in u64 handleValue,
-    in usize jointIndex,
-    in Span<SkeletonJointMatrix> sourceJoints,
-    in b8 sourceJointsValidated,
-    in b8 hasInverseBindMatrices,
-    in Span<SkeletonJointMatrix> inverseBindMatrices,
-    in b8 inverseBindValidated,
-    in b8 useDualQuaternionPayload
+    const u64 handleValue,
+    const usize jointIndex,
+    const Span<SkeletonJointMatrix> sourceJoints,
+    const b8 sourceJointsValidated,
+    const b8 hasInverseBindMatrices,
+    const Span<SkeletonJointMatrix> inverseBindMatrices,
+    const b8 inverseBindValidated,
+    const b8 useDualQuaternionPayload
 ){
     const MatrixSingle sourceJoint(sourceJoints[jointIndex]);
     if(!sourceJointsValidated && !IsInvertibleAffineJointMatrix3x4(sourceJoint, s_SkeletonJointDeterminantEpsilon)){
@@ -125,14 +125,14 @@ Expected<SkeletonJointMatrix> TryBuildSkinJointPaletteEntryValidated(
 }
 
 b8 BuildSkinJointPaletteToGlobalVectorValidated(
-    in u64 handleValue,
-    in u32 skeletonJointCount,
-    in usize skinCount,
-    in Span<SkeletonJointMatrix> sourceJoints,
-    in b8 sourceJointsValidated,
-    in Span<SkeletonJointMatrix> inverseBindMatrices,
-    in b8 inverseBindValidated,
-    in u32 skinningMode,
+    const u64 handleValue,
+    const u32 skeletonJointCount,
+    const usize skinCount,
+    const Span<SkeletonJointMatrix> sourceJoints,
+    const b8 sourceJointsValidated,
+    const Span<SkeletonJointMatrix> inverseBindMatrices,
+    const b8 inverseBindValidated,
+    const u32 skinningMode,
     mut Vector<SkeletonJointMatrix> outJointPalette
 ){
     outJointPalette.clear();
@@ -175,9 +175,9 @@ b8 BuildSkinJointPaletteToGlobalVectorValidated(
 }
 
 b8 ValidateMeshSkinningInfluenceStream(
-    in u64 handleValue,
-    in u32 skeletonJointCount,
-    in Span<SkinInfluence4> skin
+    const u64 handleValue,
+    const u32 skeletonJointCount,
+    const Span<SkinInfluence4> skin
 ){
     if(skin.empty())
         return true;
@@ -192,7 +192,7 @@ b8 ValidateMeshSkinningInfluenceStream(
     return true;
 }
 
-void LogInvalidMeshSkinningSkeletonPose(in u64 handleValue){
+void LogInvalidMeshSkinningSkeletonPose(const u64 handleValue){
     error("MeshSkinningSystem: runtime mesh '{}' skeleton pose is invalid", handleValue);
 }
 

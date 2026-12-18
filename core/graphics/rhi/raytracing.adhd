@@ -285,7 +285,7 @@ extern class RayTracingInstanceDesc{
 extern class RayTracingPackedInstance{};
 
 [cpp_name("::NWB::Core::PackTopLevelAccelStructInstance")]
-extern RayTracingPackedInstance PackTopLevelAccelStructInstance(in RayTracingInstanceDesc desc, in RayTracingAccelStruct blas);
+extern RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc desc, const RayTracingAccelStruct blas);
 
 [cpp_name("::NWB::Core::RayTracingOpacityMicromapDesc")]
 extern class RayTracingOpacityMicromapDesc{
@@ -317,7 +317,7 @@ extern class RayTracingOpacityMicromapUsageCount{
 
 
 [cpp_name("::NWB::Core::RayTracingClusterOperationMode::IsDestinationTopologyValid")]
-extern b8 IsDestinationTopologyValid(in auto a0, in b8 a1, in b8 a2, in b8 a3);
+extern b8 IsDestinationTopologyValid(const auto a0, const b8 a1, const b8 a2, const b8 a3);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

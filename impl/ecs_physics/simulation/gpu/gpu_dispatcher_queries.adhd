@@ -9,12 +9,12 @@
 
 
 void PhysicsGpuDispatcherState::populateQueryBodyIdToGpuSlotMap(
-    in PhysicsWorld world,
-    in u32 queryStaticBodyCount,
-    in u32 queryAwakeBodyOffset,
-    in b8 residentDirtyActive,
-    in u32 resSyncCount,
-    in u32 awakeSetIdx
+    const PhysicsWorld world,
+    const u32 queryStaticBodyCount,
+    const u32 queryAwakeBodyOffset,
+    const b8 residentDirtyActive,
+    const u32 resSyncCount,
+    const u32 awakeSetIdx
 ){
     this.m_queryBodyIdToGpuSlotScratch.clear();
     this.m_queryBodyIdToGpuSlotScratch.resize(world.m_bodies.size(), s_NullIndex);
@@ -38,15 +38,15 @@ void PhysicsGpuDispatcherState::populateQueryBodyIdToGpuSlotMap(
         }
     }
     if(cast<usize>(awakeSetIdx) < world.m_solverSets.size()){
-        in SolverSet awakeSet = world.m_solverSets[awakeSetIdx];
+        const SolverSet awakeSet = world.m_solverSets[awakeSetIdx];
         u32 nonResIdx = 0u;
         for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
-            in BodySim sim = awakeSet.sims[bi];
+            const BodySim sim = awakeSet.sims[bi];
             if(sim.bodyId >= world.m_bodies.size())
                 continue;
             if(residentDirtyActive && cast<usize>(sim.bodyId) < this.m_residentBodyIdToSlotScratch.size() && this.m_residentBodyIdToSlotScratch[sim.bodyId] < resSyncCount)
                 continue;
-            in Body body = world.m_bodies[sim.bodyId];
+            const Body body = world.m_bodies[sim.bodyId];
             if(!body.alive || body.setIndex != awakeSetIdx)
                 continue;
             this.m_queryBodyIdToGpuSlotScratch[sim.bodyId] = queryAwakeBodyOffset + resSyncCount + nonResIdx;
@@ -56,19 +56,19 @@ void PhysicsGpuDispatcherState::populateQueryBodyIdToGpuSlotMap(
 }
 
 void PhysicsGpuDispatcherState::populateSpatialQueryPendingInputs(
-    in Span<GpuPhysicsSpatialQuery> queries,
-    in Span<GpuPhysicsSpatialQueryAux> queryAux,
-    in Span<ShapeProxy> cpuQueryShapes,
-    in Span<Transform3D> cpuQueryTransforms,
-    in Span<f32x4> cpuQueryEndRotations,
-    in Span<u8> cpuQueryHasRotation,
-    in u32 maxHitsPerQuery,
-    in u32 resSyncCount,
-    in b8 hasAux,
-    in b8 useMultiHit,
-    in b8 residentDirtyActive,
-    in b8 forceCpuFallbackAll,
-    in b8 needCpuFallbackCopies,
+    const Span<GpuPhysicsSpatialQuery> queries,
+    const Span<GpuPhysicsSpatialQueryAux> queryAux,
+    const Span<ShapeProxy> cpuQueryShapes,
+    const Span<Transform3D> cpuQueryTransforms,
+    const Span<f32x4> cpuQueryEndRotations,
+    const Span<u8> cpuQueryHasRotation,
+    const u32 maxHitsPerQuery,
+    const u32 resSyncCount,
+    const b8 hasAux,
+    const b8 useMultiHit,
+    const b8 residentDirtyActive,
+    const b8 forceCpuFallbackAll,
+    const b8 needCpuFallbackCopies,
     mut PhysicsBatchSpatialQueryPending pending
 )const{
     if(needCpuFallbackCopies){
@@ -102,15 +102,15 @@ void PhysicsGpuDispatcherState::populateSpatialQueryPendingInputs(
 }
 
 void PhysicsGpuDispatcherState::rebuildQuerySetRangeCache(
-    in PhysicsWorld world,
-    in usize beginSetIdx,
-    in usize endSetIdx,
-    in u32 gpuBodyOffset,
-    in b8 requireLocalIdxMatch,
-    in Span<u32> dataOffSpan,
-    in Span<u32> dataMetaSpan,
-    in u64 setStampVal,
-    in u64 memberStampVal,
+    const PhysicsWorld world,
+    const usize beginSetIdx,
+    const usize endSetIdx,
+    const u32 gpuBodyOffset,
+    const b8 requireLocalIdxMatch,
+    const Span<u32> dataOffSpan,
+    const Span<u32> dataMetaSpan,
+    const u64 setStampVal,
+    const u64 memberStampVal,
     mut PhysicsGpuQueryBodyShapeCache cache
 )const{
     cache.poses.clear();
@@ -125,12 +125,12 @@ void PhysicsGpuDispatcherState::rebuildQuerySetRangeCache(
     b8 hasMesh = false;
     const usize cappedEnd = Min(endSetIdx, world.m_solverSets.size());
     for(usize sIdx = beginSetIdx; sIdx < cappedEnd; ++sIdx){
-        in SolverSet setRef = world.m_solverSets[sIdx];
+        const SolverSet setRef = world.m_solverSets[sIdx];
         for(usize bi = 0u; bi < setRef.sims.size(); ++bi){
-            in BodySim sim = setRef.sims[bi];
+            const BodySim sim = setRef.sims[bi];
             if(sim.bodyId >= world.m_bodies.size())
                 continue;
-            in Body body = world.m_bodies[sim.bodyId];
+            const Body body = world.m_bodies[sim.bodyId];
             if(!body.alive || body.setIndex != cast<u32>(sIdx) || (requireLocalIdxMatch && body.localIndex != cast<u32>(bi)))
                 continue;
             const u32 gpuBodyIdx = gpuBodyOffset + cast<u32>(cache.poses.size());
@@ -140,7 +140,7 @@ void PhysicsGpuDispatcherState::rebuildQuerySetRangeCache(
             const usize prevShCount = cache.shapes.size();
             AppendBodyQueryShapes(world, body, gpuBodyIdx, dataOffSpan, dataMetaSpan, cache.shapes);
             for(usize si = prevShCount; si < cache.shapes.size(); ++si){
-                in GpuPhysicsShapeProxy sh = cache.shapes[si];
+                const GpuPhysicsShapeProxy sh = cache.shapes[si];
                 if(sh.bodyIndexTypeShape.y == cast<u32>(ShapeType::Mesh))
                     hasMesh = true;
                 AccumulateQueryShapeBounds(pose, sh, bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
@@ -180,17 +180,17 @@ u32 PhysicsGpuDispatcherState::acquireSpatialQueryReadbacks(){
 }
 
 PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQueriesAsyncWithShapes(
-    in PhysicsWorld world,
-    in Span<GpuPhysicsSpatialQuery> queries,
-    in Span<GpuPhysicsSpatialQueryAux> queryAux,
-    in Span<GpuPhysicsSpatialQueryShape> queryShapes,
-    in Span<f32x4> extraQueryHullVerts,
-    in Span<ShapeProxy> cpuQueryShapes,
-    in Span<Transform3D> cpuQueryTransforms,
-    in Span<f32x4> cpuQueryEndRotations,
-    in Span<u8> cpuQueryHasRotation,
-    in Span<Filter> cpuFilters,
-    in u32 maxHitsPerQuery
+    const PhysicsWorld world,
+    const Span<GpuPhysicsSpatialQuery> queries,
+    const Span<GpuPhysicsSpatialQueryAux> queryAux,
+    const Span<GpuPhysicsSpatialQueryShape> queryShapes,
+    const Span<f32x4> extraQueryHullVerts,
+    const Span<ShapeProxy> cpuQueryShapes,
+    const Span<Transform3D> cpuQueryTransforms,
+    const Span<f32x4> cpuQueryEndRotations,
+    const Span<u8> cpuQueryHasRotation,
+    const Span<Filter> cpuFilters,
+    const u32 maxHitsPerQuery
 ){
     PhysicsBatchSpatialQueryPending pending;
     if(queries.empty()){
@@ -245,7 +245,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
         if(!cpuFilters.empty() && cpuFilters.size() != queries.size())
             return pending;
         pending.cpuFilters.reserve(cpuFilters.size());
-        for(in Filter filter : cpuFilters)
+        for(const Filter filter : cpuFilters)
             pending.cpuFilters.push_back(filter);
         this.populateSpatialQueryPendingInputs(
             queries,
@@ -464,7 +464,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                         bodyId = this.m_residentSlotToBodyIdScratch[resSlot];
                     if(bodyId >= world.m_bodies.size())
                         continue;
-                    in Body body = world.m_bodies[bodyId];
+                    const Body body = world.m_bodies[bodyId];
                     if(!body.alive || body.setIndex >= solverSetCount || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
                         continue;
                     AppendBodyQueryShapes(world, body, queryAwakeBodyOffset + resSlot, dataOffSpan, dataMetaSpan, this.m_cachedQueryAwakeShapes);
@@ -472,14 +472,14 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
             }
         }
         if(cast<usize>(s_AwakeSetIndex) < solverSetCount){
-            in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+            const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
             for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
-                in BodySim sim = awakeSet.sims[bi];
+                const BodySim sim = awakeSet.sims[bi];
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
                 if(residentDirtyActive && cast<usize>(sim.bodyId) < this.m_residentBodyIdToSlotScratch.size() && this.m_residentBodyIdToSlotScratch[sim.bodyId] < resSyncCount)
                     continue;
-                in Body body = world.m_bodies[sim.bodyId];
+                const Body body = world.m_bodies[sim.bodyId];
                 if(!body.alive || body.setIndex != s_AwakeSetIndex)
                     continue;
                 const u32 gpuBodyIdx = queryAwakeBodyOffset + resSyncCount + cast<u32>(this.m_queryAwakePosesScratch.size());
@@ -601,7 +601,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                 this.m_querySleepingCache.accumulateBoundsInto(bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
                 const u32 nonResBodyOffset = queryAwakeBodyOffset + resSyncCount;
                 for(usize si = 0u; si < this.m_cachedQueryAwakeShapes.size(); ++si){
-                    in GpuPhysicsShapeProxy sp = this.m_cachedQueryAwakeShapes[si];
+                    const GpuPhysicsShapeProxy sp = this.m_cachedQueryAwakeShapes[si];
                     const u32 bodyIdx = sp.bodyIndexTypeShape.x;
                     if(bodyIdx >= nonResBodyOffset){
                         const u32 nonResIdx = bodyIdx - nonResBodyOffset;
@@ -761,42 +761,42 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
             mut this,
             mut graphics,
             mut device,
-            in batchPrefix,
-            in readbacks,
-            in sqParams,
-            in staticPoseSpan,
-            in sleepingPoseSpan,
-            in awakePoseSpan,
-            in staticShapeSpan,
-            in sleepingShapeSpan,
-            in awakeShapeSpan,
-            in queries,
-            in auxUploadSpan,
-            in queryShapesUploadSpan,
-            in geomArenaSpan,
-            in extraQueryHullVerts,
-            in meshNodeSpan,
-            in meshTriSpan,
-            in queryStaticBodyCount,
-            in queryAwakeBodyOffset,
-            in resSyncCount,
-            in queryStaticShapeCount,
-            in queryAwakeShapeOffset,
-            in hullUpOff,
-            in extraHullUpOff,
-            in nodeUpOff,
-            in triUpOff,
-            in residentDirtyActive,
-            in rebuildSceneAccel,
-            in updateAabbCount,
-            in shapeCount,
-            in lbvhPaddedCount,
-            in useLbvh,
-            in hasAuxUpload,
-            in useMultiHit,
-            in maxHitsPerQuery,
-            in queryCount,
-            in queryGeomArenaHandle
+            const batchPrefix,
+            const readbacks,
+            const sqParams,
+            const staticPoseSpan,
+            const sleepingPoseSpan,
+            const awakePoseSpan,
+            const staticShapeSpan,
+            const sleepingShapeSpan,
+            const awakeShapeSpan,
+            const queries,
+            const auxUploadSpan,
+            const queryShapesUploadSpan,
+            const geomArenaSpan,
+            const extraQueryHullVerts,
+            const meshNodeSpan,
+            const meshTriSpan,
+            const queryStaticBodyCount,
+            const queryAwakeBodyOffset,
+            const resSyncCount,
+            const queryStaticShapeCount,
+            const queryAwakeShapeOffset,
+            const hullUpOff,
+            const extraHullUpOff,
+            const nodeUpOff,
+            const triUpOff,
+            const residentDirtyActive,
+            const rebuildSceneAccel,
+            const updateAabbCount,
+            const shapeCount,
+            const lbvhPaddedCount,
+            const useLbvh,
+            const hasAuxUpload,
+            const useMultiHit,
+            const maxHitsPerQuery,
+            const queryCount,
+            const queryGeomArenaHandle
         ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             Vector<GpuExternalCompletionId> extWaits;
             if(!this.importPhysicsExternalWaits(batchPrefix, Span<QueueSubmissionToken>(), device, graph, extWaits))
@@ -910,7 +910,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
             GpuGraphComputePass computePass(compDesc, graph, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
-                lambda[in sqParams](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+                lambda[const sqParams](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{
                     return RecordGpuBatchSpatialQueryCompute(ctx, sqParams);
                 });
             if(!compTaskRes.has_value())
@@ -935,10 +935,10 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                 .setDependency(chainDep)
             ;
             GpuTaskLifecycleHooks resRbHooks;
-            resRbHooks.setAccepted(lambda[in readbacks](in QueueSubmissionToken acceptedTok) -> void{
+            resRbHooks.setAccepted(lambda[const readbacks](const QueueSubmissionToken acceptedTok) -> void{
                 readbacks.deref().results.attachToken(acceptedTok);
             });
-            resRbHooks.setDiscarded(lambda[in readbacks]() -> void{
+            resRbHooks.setDiscarded(lambda[const readbacks]() -> void{
                 readbacks.deref().results.cancel();
             });
             const Expected<GpuTaskId> resRbTaskRes = readbacks.deref().results.scheduleGraphReadback(
@@ -973,10 +973,10 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                     .setDependency(chainDep)
                 ;
                 GpuTaskLifecycleHooks multiRbHooks;
-                multiRbHooks.setAccepted(lambda[in readbacks](in QueueSubmissionToken acceptedTok) -> void{
+                multiRbHooks.setAccepted(lambda[const readbacks](const QueueSubmissionToken acceptedTok) -> void{
                     readbacks.deref().multiHits.attachToken(acceptedTok);
                 });
-                multiRbHooks.setDiscarded(lambda[in readbacks]() -> void{
+                multiRbHooks.setDiscarded(lambda[const readbacks]() -> void{
                     readbacks.deref().multiHits.cancel();
                 });
                 const Expected<GpuTaskId> multiRbTaskRes = readbacks.deref().multiHits.scheduleGraphReadback(
@@ -1057,7 +1057,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     return pending;
 }
 
-b8 PhysicsGpuDispatcherState::isSpatialQueryBatchReady(in PhysicsBatchSpatialQueryPending pending){
+b8 PhysicsGpuDispatcherState::isSpatialQueryBatchReady(const PhysicsBatchSpatialQueryPending pending){
     if(!pending.valid)
         return false;
     if(pending.queryCount == 0u || pending.forceCpuFallbackAll)
@@ -1069,7 +1069,7 @@ b8 PhysicsGpuDispatcherState::isSpatialQueryBatchReady(in PhysicsBatchSpatialQue
     return device.isSubmissionTokenComplete(pending.token);
 }
 
-void PhysicsGpuDispatcherState::resetSpatialQueryBatchScratch(in usize n, in b8 reserveEndRotations){
+void PhysicsGpuDispatcherState::resetSpatialQueryBatchScratch(const usize n, const b8 reserveEndRotations){
     this.m_queryBatchQueriesScratch.clear();
     this.m_queryBatchQueriesScratch.reserve(n);
     this.m_queryBatchAuxScratch.clear();
@@ -1090,10 +1090,10 @@ void PhysicsGpuDispatcherState::resetSpatialQueryBatchScratch(in usize n, in b8 
 }
 
 PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchGpuAsync(
-    in PhysicsWorld world,
-    in Span<ShapeProxy> queryProxies,
-    in Span<ShapeCastInput> inputs,
-    in u32 maxHitsPerQuery
+    const PhysicsWorld world,
+    const Span<ShapeProxy> queryProxies,
+    const Span<ShapeCastInput> inputs,
+    const u32 maxHitsPerQuery
 ){
     PhysicsBatchSpatialQueryPending invalidPending;
     if(queryProxies.size() != inputs.size())
@@ -1108,8 +1108,8 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
     b8 needExactFilters = false;
 
     for(usize i = 0u; i < n; ++i){
-        in ShapeProxy qp = queryProxies[i];
-        in ShapeCastInput sci = inputs[i];
+        const ShapeProxy qp = queryProxies[i];
+        const ShapeCastInput sci = inputs[i];
         const f32 extraR = Max(sci.radius, 0.0f);
 
         GpuPhysicsSpatialQuery q;
@@ -1159,7 +1159,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
     Vector<Filter> cpuFilters;
     if(needExactFilters){
         cpuFilters.reserve(n);
-        for(in ShapeCastInput input : inputs)
+        for(const ShapeCastInput input : inputs)
             cpuFilters.push_back(input.filter);
     }
     const Span<GpuPhysicsSpatialQuery> qSpan(this.m_queryBatchQueriesScratch);

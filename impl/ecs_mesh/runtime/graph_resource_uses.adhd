@@ -10,11 +10,11 @@
 
 Expected<GpuGraphResourceId> ImportRuntimeMeshGraphBuffer(
     mut GpuTaskGraph graph,
-    in BufferHandle buffer,
-    in StringView label,
-    in ResourceStates initialState,
-    in ResourceStates externalFinalState,
-    in GpuExternalCompletionId initialAvailabilityCompletion
+    const BufferHandle buffer,
+    const StringView label,
+    const ResourceStates initialState,
+    const ResourceStates externalFinalState,
+    const GpuExternalCompletionId initialAvailabilityCompletion
 ){
     if(!buffer.valid())
         return MakeUnexpected(Failure());
@@ -28,7 +28,7 @@ Expected<GpuGraphResourceId> ImportRuntimeMeshGraphBuffer(
         }
     }
 
-    in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
+    const BufferDesc bufferDesc = buffer.deref().getCreationDescription();
     if(bufferDesc.debugName == s_NameNone)
         return MakeUnexpected(Failure());
 

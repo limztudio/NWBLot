@@ -15,7 +15,7 @@ class RuntimeMeshRequestSet : NoCopy{
     private usize m_remainingCount = 0u;
     private Optional<HashMap<RuntimeMeshRequestKey, b8>> m_index;
 
-    public RuntimeMeshRequestSet(in usize expectedRequestCount){
+    public RuntimeMeshRequestSet(const usize expectedRequestCount){
         this.m_expectedRequestCount = expectedRequestCount;
         if(expectedRequestCount > s_RuntimeMeshRequestInlineCapacity){
             this.m_index = Optional<HashMap<RuntimeMeshRequestKey, b8>>(HashMap<RuntimeMeshRequestKey, b8>());
@@ -23,7 +23,7 @@ class RuntimeMeshRequestSet : NoCopy{
         }
     }
 
-    public void add(in Name meshKey, in u64 version){
+    public void add(const Name meshKey, const u64 version){
         if(meshKey == s_NameNone)
             return;
         const NameHash meshHash = meshKey.identityHash();
@@ -37,7 +37,7 @@ class RuntimeMeshRequestSet : NoCopy{
             ++this.m_remainingCount;
     }
 
-    public void markLive(in Name meshKey, in u64 version){
+    public void markLive(const Name meshKey, const u64 version){
         if(meshKey == s_NameNone)
             return;
         const NameHash meshHash = meshKey.identityHash();
@@ -48,7 +48,7 @@ class RuntimeMeshRequestSet : NoCopy{
         MarkInlineRuntimeMeshRequestLive(this.m_inlineEntries, this.m_remainingCount, this.m_inlineCount, meshHash, version);
     }
 
-    public b8 containsLive(in Name meshKey, in u64 version)const{
+    public b8 containsLive(const Name meshKey, const u64 version)const{
         if(meshKey == s_NameNone)
             return false;
         const NameHash meshHash = meshKey.identityHash();
@@ -65,12 +65,12 @@ class RuntimeMeshRequestSet : NoCopy{
         this.m_index = Optional<HashMap<RuntimeMeshRequestKey, b8>>(HashMap<RuntimeMeshRequestKey, b8>());
         this.m_index.value().reserve(Max(this.m_expectedRequestCount, s_RuntimeMeshRequestInlineCapacity + 1u) * s_RuntimeMeshIndexBucketsPerRequest);
         for(usize entryIndex = 0u; entryIndex < this.m_inlineCount; ++entryIndex){
-            in RuntimeMeshRequestEntry entry = this.m_inlineEntries[entryIndex];
+            const RuntimeMeshRequestEntry entry = this.m_inlineEntries[entryIndex];
             this.m_index.value().insert_or_assign(entry.key, entry.found);
         }
     }
 
-    private void markIndexedLive(in NameHash meshHash, in u64 version){
+    private void markIndexedLive(const NameHash meshHash, const u64 version){
         const RuntimeMeshRequestKey key(meshHash, version);
         const auto found = this.m_index.value().find(key);
         if(found != this.m_index.value().end() && !found.value()){
@@ -79,7 +79,7 @@ class RuntimeMeshRequestSet : NoCopy{
         }
     }
 
-    private b8 containsIndexedLive(in NameHash meshHash, in u64 version)const{
+    private b8 containsIndexedLive(const NameHash meshHash, const u64 version)const{
         const RuntimeMeshRequestKey key(meshHash, version);
         const auto found = this.m_index.value().find(key);
         return found != this.m_index.value().end() && found.value();

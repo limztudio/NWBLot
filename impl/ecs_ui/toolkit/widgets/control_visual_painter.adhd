@@ -24,21 +24,21 @@ class ControlVisualPainter{
     public b8 paintBasicControlItemVisual(
         mut PaintBuilder paint,
         mut TextService text,
-        in UiSkin skin,
-        in WidgetKind kind,
-        in WidgetStyle style,
-        in TextLayout layout,
-        in Rect textBounds,
-        in Insets padding,
-        in f32 checkboxExtent,
-        in Rect rectangle,
-        in Rect clip,
-        in b8 enabled,
-        in b8 checked,
-        in b8 hover,
-        in b8 pressed,
-        in b8 focused,
-        in b8 interactive
+        const UiSkin skin,
+        const WidgetKind kind,
+        const WidgetStyle style,
+        const TextLayout layout,
+        const Rect textBounds,
+        const Insets padding,
+        const f32 checkboxExtent,
+        const Rect rectangle,
+        const Rect clip,
+        const b8 enabled,
+        const b8 checked,
+        const b8 hover,
+        const b8 pressed,
+        const b8 focused,
+        const b8 interactive
     ){
         paint.pushClip(clip);
         b8 painted = true;
@@ -116,18 +116,18 @@ class ControlVisualPainter{
     public b8 paintComboFieldVisual(
         mut PaintBuilder paint,
         mut TextService text,
-        in ComboStyle comboStyle,
-        in WidgetStyle widgetStyle,
-        in TextLayout layout,
-        in Rect textBounds,
-        in Insets padding,
-        in f32 arrowExtent,
-        in Rect rectangle,
-        in Rect clip,
-        in b8 enabled,
-        in b8 open,
-        in b8 focused,
-        in b8 hovered
+        const ComboStyle comboStyle,
+        const WidgetStyle widgetStyle,
+        const TextLayout layout,
+        const Rect textBounds,
+        const Insets padding,
+        const f32 arrowExtent,
+        const Rect rectangle,
+        const Rect clip,
+        const b8 enabled,
+        const b8 open,
+        const b8 focused,
+        const b8 hovered
     ){
         const Name name = ResolveComboFieldRegionName(comboStyle, enabled, open, focused, hovered);
         const Optional<usize> fieldIdx = paint.resolveRegionIndex(name, comboStyle.fallback);
@@ -158,12 +158,12 @@ class ControlVisualPainter{
 
     public b8 paintSliderVisual(
         mut PaintBuilder paint,
-        in SliderStyle style,
-        in SliderPlacement placement,
-        in b8 interactive,
-        in b8 pressed,
-        in b8 hover,
-        in b8 focused
+        const SliderStyle style,
+        const SliderPlacement placement,
+        const b8 interactive,
+        const b8 pressed,
+        const b8 hover,
+        const b8 focused
     ){
         const Optional<usize> trackIdx = paint.resolveRegionIndex(style.track, style.trackFallback);
         const Name preferredThumb = ResolveSliderThumbPreferredName(style, interactive, pressed, hover);
@@ -188,18 +188,18 @@ class ControlVisualPainter{
     public b8 paintRadioGroupChoiceRow(
         mut PaintBuilder paint,
         mut TextService text,
-        in RadioGroupStyle style,
-        in WidgetStyle widgetStyle,
-        in RadioGroupMetrics metrics,
-        in RadioGroupChoicePlacement row,
-        in TextLayout label,
-        in Rect textBounds,
-        in Name markRegionName,
-        in b8 enabled,
-        in b8 checked,
-        in b8 pressed,
-        in b8 hover,
-        in b8 focused
+        const RadioGroupStyle style,
+        const WidgetStyle widgetStyle,
+        const RadioGroupMetrics metrics,
+        const RadioGroupChoicePlacement row,
+        const TextLayout label,
+        const Rect textBounds,
+        const Name markRegionName,
+        const b8 enabled,
+        const b8 checked,
+        const b8 pressed,
+        const b8 hover,
+        const b8 focused
     ){
         Name preferred;
         Name fallback;
@@ -235,11 +235,11 @@ class ControlVisualPainter{
 
     private b8 paintCollapsibleHeaderBackplate(
         mut PaintBuilder paint,
-        in WidgetStyle style,
-        in Rect bounds,
-        in b8 enabled,
-        in b8 pressed,
-        in b8 hovered
+        const WidgetStyle style,
+        const Rect bounds,
+        const b8 enabled,
+        const b8 pressed,
+        const b8 hovered
     )const{
         Name primary = style.header;
         Name secondary = style.windowTitle;
@@ -260,7 +260,7 @@ class ControlVisualPainter{
         return paint.drawRegionWithFallback(style.windowTitle, style.button, bounds);
     }
 
-    private b8 paintWindowTitleButtonBackplate(mut PaintBuilder paint, in WidgetStyle style, in Rect bounds, in b8 hovered, in b8 pressed)const{
+    private b8 paintWindowTitleButtonBackplate(mut PaintBuilder paint, const WidgetStyle style, const Rect bounds, const b8 hovered, const b8 pressed)const{
         if(!hovered && !pressed)
             return true;
         Name preferred = style.buttonHover;
@@ -271,12 +271,12 @@ class ControlVisualPainter{
 
     private b8 paintCloseButtonSymbol(
         mut PaintBuilder paint,
-        in WidgetStyle style,
-        in Name closeRegion,
-        in Rect bounds,
-        in Color symbolColor,
-        in b8 hovered,
-        in b8 pressed
+        const WidgetStyle style,
+        const Name closeRegion,
+        const Rect bounds,
+        const Color symbolColor,
+        const b8 hovered,
+        const b8 pressed
     )const{
         if(!this.paintWindowTitleButtonBackplate(paint, style, bounds, hovered, pressed))
             return false;
@@ -296,22 +296,22 @@ class ControlVisualPainter{
     public b8 paintWindowTitleHeader(
         mut PaintBuilder paint,
         mut TextService text,
-        in UiSkin skin,
-        in WindowState state,
-        in WidgetStyle style,
-        in WindowMetrics metrics,
-        in b8 collapsible,
-        in b8 collapseHovered,
-        in b8 collapsePressed,
-        in b8 collapseFocused,
-        in b8 closable,
-        in b8 closeHovered,
-        in b8 closePressed,
-        in b8 closeFocused,
-        in TextLayout titleLayout,
-        in Rect titleBounds,
-        in Rect header,
-        in Rect clip
+        const UiSkin skin,
+        const WindowState state,
+        const WidgetStyle style,
+        const WindowMetrics metrics,
+        const b8 collapsible,
+        const b8 collapseHovered,
+        const b8 collapsePressed,
+        const b8 collapseFocused,
+        const b8 closable,
+        const b8 closeHovered,
+        const b8 closePressed,
+        const b8 closeFocused,
+        const TextLayout titleLayout,
+        const Rect titleBounds,
+        const Rect header,
+        const Rect clip
     ){
         paint.pushClip(clip);
         b8 painted = paint.drawRegion(style.windowTitle, header);
@@ -347,9 +347,9 @@ class ControlVisualPainter{
 
     public b8 paintWindowResizeCorner(
         mut PaintBuilder paint,
-        in WidgetStyle style,
-        in Rect corner,
-        in Rect clip
+        const WidgetStyle style,
+        const Rect corner,
+        const Rect clip
     ){
         paint.pushClip(clip);
         b8 painted = true;
@@ -363,7 +363,7 @@ class ControlVisualPainter{
         return painted && popped;
     }
 
-    public b8 paintProgressBarRegions(mut PaintBuilder paint, in ProgressStyle style, in ProgressPlacement placement){
+    public b8 paintProgressBarRegions(mut PaintBuilder paint, const ProgressStyle style, const ProgressPlacement placement){
         paint.pushClip(placement.clip);
         b8 painted = paint.drawRegion(style.track, placement.bounds, style.trackTint);
         if(painted && placement.fillReveal.width > 0.0f && placement.fillReveal.height > 0.0f){
@@ -378,13 +378,13 @@ class ControlVisualPainter{
     public b8 paintTooltipOverlay(
         mut PaintBuilder paint,
         mut TextService text,
-        in u32 layer,
-        in Name backgroundName,
-        in Rect bounds,
-        in Insets padding,
-        in TextLayout layout,
-        in Rect textBounds,
-        in Color textColor
+        const u32 layer,
+        const Name backgroundName,
+        const Rect bounds,
+        const Insets padding,
+        const TextLayout layout,
+        const Rect textBounds,
+        const Color textColor
     ){
         if(!paint.beginOverlay(layer))
             return false;
@@ -405,13 +405,13 @@ class ControlVisualPainter{
 
     public b8 paintListScrollbarAxisVisual(
         mut PaintBuilder paint,
-        in ListStyle style,
-        in Rect track,
-        in Rect thumb,
-        in Rect clip,
-        in b8 enabled,
-        in b8 pressed,
-        in b8 hover
+        const ListStyle style,
+        const Rect track,
+        const Rect thumb,
+        const Rect clip,
+        const b8 enabled,
+        const b8 pressed,
+        const b8 hover
     ){
         Name preferredThumb = style.thumb;
         if(!enabled)
@@ -433,14 +433,14 @@ class ControlVisualPainter{
 
     public b8 paintListScrollbarsVisual(
         mut PaintBuilder paint,
-        in ListStyle style,
-        in ScrollViewportPlacement scrollbars,
-        in Rect clip,
-        in b8 enabled,
-        in b8 horizontalPressed,
-        in b8 horizontalHover,
-        in b8 verticalPressed,
-        in b8 verticalHover
+        const ListStyle style,
+        const ScrollViewportPlacement scrollbars,
+        const Rect clip,
+        const b8 enabled,
+        const b8 horizontalPressed,
+        const b8 horizontalHover,
+        const b8 verticalPressed,
+        const b8 verticalHover
     ){
         if(scrollbars.vertical.visible && !this.paintListScrollbarAxisVisual(paint, style, scrollbars.vertical.track, scrollbars.vertical.thumb, clip, enabled, verticalPressed, verticalHover))
             return false;
@@ -460,11 +460,11 @@ class ControlVisualPainter{
 
     public b8 paintTextAreaScrollbarAxisVisual(
         mut PaintBuilder paint,
-        in ScrollbarStyle scrollbarStyle,
-        in ScrollbarPlacement bar,
-        in b8 enabled,
-        in b8 hovered,
-        in b8 pressed
+        const ScrollbarStyle scrollbarStyle,
+        const ScrollbarPlacement bar,
+        const b8 enabled,
+        const b8 hovered,
+        const b8 pressed
     ){
         if(!bar.visible)
             return true;
@@ -482,14 +482,14 @@ class ControlVisualPainter{
 
     public b8 paintTextAreaScrollbarsVisual(
         mut PaintBuilder paint,
-        in ScrollbarStyle scrollbarStyle,
-        in ScrollViewportPlacement placement,
-        in Rect clip,
-        in b8 enabled,
-        in b8 horizontalHovered,
-        in b8 horizontalPressed,
-        in b8 verticalHovered,
-        in b8 verticalPressed
+        const ScrollbarStyle scrollbarStyle,
+        const ScrollViewportPlacement placement,
+        const Rect clip,
+        const b8 enabled,
+        const b8 horizontalHovered,
+        const b8 horizontalPressed,
+        const b8 verticalHovered,
+        const b8 verticalPressed
     ){
         paint.pushClip(clip);
         const b8 painted = this.paintTextAreaScrollbarAxisVisual(paint, scrollbarStyle, placement.horizontal, enabled, horizontalHovered, horizontalPressed)
@@ -505,17 +505,17 @@ class ControlVisualPainter{
     public b8 paintTabBarVisual(
         mut PaintBuilder paint,
         mut TextService text,
-        in TabBarStyle style,
-        in WidgetStyle widgetStyle,
-        in TabBarPlacement placement,
-        in Span<TabBarLabelEntry> labels,
-        in b8 interactive,
-        in b8 focused,
-        in u64 cursorKey,
-        in WidgetId hoveredId,
-        in WidgetId pressedId,
-        in WidgetId tabsGroupId,
-        in WidgetId closeGroupId
+        const TabBarStyle style,
+        const WidgetStyle widgetStyle,
+        const TabBarPlacement placement,
+        const Span<TabBarLabelEntry> labels,
+        const b8 interactive,
+        const b8 focused,
+        const u64 cursorKey,
+        const WidgetId hoveredId,
+        const WidgetId pressedId,
+        const WidgetId tabsGroupId,
+        const WidgetId closeGroupId
     ){
         if(labels.size() != cast<usize>(placement.count))
             return false;
@@ -524,8 +524,8 @@ class ControlVisualPainter{
         if(placement.track.width > 0.0f && placement.track.height > 0.0f)
             painted = paint.drawRegionWithFallback(style.track, style.trackFallback, placement.track);
         for(u32 index = 0u; painted && index < placement.count; ++index){
-            in TabBarTabPlacement tab = placement.tabs[index];
-            in TabBarLabelEntry labelEntry = labels[index];
+            const TabBarTabPlacement tab = placement.tabs[index];
+            const TabBarLabelEntry labelEntry = labels[index];
             if(!labelEntry.text.valid()){
                 painted = false;
                 break;

@@ -30,7 +30,7 @@ const StringView s_RenderAvboitRefractionCapturePipelineClass = "NwbAvboitRefrac
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MaterialPixelShaderPassSpec RenderMaterialShaderPassSpec(in MaterialPixelPass pass){
+MaterialPixelShaderPassSpec RenderMaterialShaderPassSpec(const MaterialPixelPass pass){
     MaterialPixelShaderPassSpec spec;
     spec.surfaceInterface = s_RenderMaterialSurfaceProviderInterfaceName;
     spec.stage = ShaderType::PixelStage;

@@ -18,7 +18,7 @@ class UiSubsystem{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiSkinRequiredRegion ResolveUiSkinRequiredRegion(in usize index){
+UiSkinRequiredRegion ResolveUiSkinRequiredRegion(const usize index){
     switch(index){
     case 0u:
         return UiSkinRequiredRegion(Name("panel.normal"), "panel.normal");
@@ -81,7 +81,7 @@ UiSkinRequiredRegion ResolveUiSkinRequiredRegion(in usize index){
     }
 }
 
-u64 ResolveUiSkinColorRole(in StringView name){
+u64 ResolveUiSkinColorRole(const StringView name){
     if(name == "text.normal")
         return cast<u64>(UiSkinColorRole::TextNormal);
     if(name == "text.disabled")
@@ -120,9 +120,9 @@ u64 ResolveUiSkinColorRole(in StringView name){
 }
 
 Expected<usize> TryFindUiSkinRegionIndex(
-    in Span<UiSkinRegion> regions,
-    in Span<u32> regionIndex,
-    in Name name
+    const Span<UiSkinRegion> regions,
+    const Span<u32> regionIndex,
+    const Name name
 ){
     if(regions.size() <= s_UiSkinLinearLookupRegionLimit || regions.size() > s_UiSkinMaxRegionCount){
         for(usize i = 0u; i < regions.size(); ++i){
@@ -152,7 +152,7 @@ Expected<usize> TryFindUiSkinRegionIndex(
     return matchedPosition;
 }
 
-f32 ResolveUiSkinSquareExtent(in f32 minimumExtent, in UiSkinRegion region){
+f32 ResolveUiSkinSquareExtent(const f32 minimumExtent, const UiSkinRegion region){
     const VectorSingle vMin(minimumExtent);
     const VectorSingle vW(region.minimumWidth);
     const VectorSingle vH(region.minimumHeight);
@@ -160,13 +160,13 @@ f32 ResolveUiSkinSquareExtent(in f32 minimumExtent, in UiSkinRegion region){
     return VectorSelect(vMin, maxSize, VectorLess(vMin, maxSize)).x;
 }
 
-f32 ResolveUiSkinSquareExtent(in f32 minimumExtent, in UiSkinRegion region, in f32 density){
+f32 ResolveUiSkinSquareExtent(const f32 minimumExtent, const UiSkinRegion region, const f32 density){
     const VectorSingle baseExtent(ResolveUiSkinSquareExtent(minimumExtent, region));
     const VectorSingle sourceExtent = VectorSingle(cast<f32>(Max(region.rectangle.width, region.rectangle.height))) / VectorSingle(density);
     return VectorSelect(baseExtent, sourceExtent, VectorLess(baseExtent, sourceExtent)).x;
 }
 
-void RebuildUiSkinRegionIndex(in Span<UiSkinRegion> regions, mut Vector<u32> outIndex){
+void RebuildUiSkinRegionIndex(const Span<UiSkinRegion> regions, mut Vector<u32> outIndex){
     outIndex.clear();
     if(regions.size() <= cast<usize>(s_UiSkinMaxRegionCount)){
         outIndex.reserve(regions.size());

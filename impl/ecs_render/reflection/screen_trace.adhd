@@ -44,7 +44,7 @@ class NwbReflectionScreenRay{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbReflectionClipScreenHalfspace(in f32 origin, in f32 direction, mut f32 first, mut f32 last){
+b8 NwbReflectionClipScreenHalfspace(const f32 origin, const f32 direction, mut f32 first, mut f32 last){
     if(Abs(direction) < s_ReflectionScreenDirectionEpsilon)
         return origin >= 0.0f;
     const f32 crossing = -origin / direction;
@@ -73,11 +73,11 @@ class NwbReflectionScreenSettings{
 }
 
 b8 NwbReflectionBuildScreenRay(
-    in NwbReflectionScreenSettings settings,
-    in NwbMeshViewBuffer view,
-    in VectorSingle worldOrigin,
-    in VectorSingle surfaceDir,
-    in f32 surfaceBias,
+    const NwbReflectionScreenSettings settings,
+    const NwbMeshViewBuffer view,
+    const VectorSingle worldOrigin,
+    const VectorSingle surfaceDir,
+    const f32 surfaceBias,
     mut NwbReflectionScreenRay ray
 ){
     ray = NwbReflectionScreenRay();
@@ -151,20 +151,20 @@ b8 NwbReflectionBuildScreenRay(
     return true;
 }
 
-f32 NwbReflectionScreenMipExitF(in f32 cellFX, in f32 cellFY, in VectorSingle mipInvDirStep, in VectorSingle mipEdgeBias, in f32 maxParameter){
+f32 NwbReflectionScreenMipExitF(const f32 cellFX, const f32 cellFY, const VectorSingle mipInvDirStep, const VectorSingle mipEdgeBias, const f32 maxParameter){
     const VectorSingle exitT = Fma(VectorSingle(cellFX, cellFY, 0.0f, 0.0f), mipInvDirStep, mipEdgeBias);
     return Min(maxParameter, Min(exitT.x, exitT.y));
 }
 
-VectorSingle NwbReflectionScreenMipDimAndInv(in ReflectionFrameParameters params, in u32 mip){
+VectorSingle NwbReflectionScreenMipDimAndInv(const ReflectionFrameParameters params, const u32 mip){
     const u32 clampedMip = Min(mip, s_ShaderReflectionScreenMipLutSize - 1u);
     return VectorSingle(params.depthMipDimAndInv[clampedMip]);
 }
 
 void NwbReflectionSelectScreenMip(
-    in ReflectionFrameParameters params,
-    in u32 mip,
-    in NwbReflectionScreenRay ray,
+    const ReflectionFrameParameters params,
+    const u32 mip,
+    const NwbReflectionScreenRay ray,
     mut f32x2u mipFloatDimensions,
     mut VectorSingle mipInvDirStep,
     mut VectorSingle mipEdgeBias
@@ -180,17 +180,17 @@ void NwbReflectionSelectScreenMip(
 }
 
 b8 NwbReflectionTestScreenHitCell(
-    in NwbReflectionScreenSettings settings,
-    in DeferredBindlessResourceSlots resources,
-    in NwbMeshViewBuffer view,
-    in u32x2u candidatePixel,
-    in b8 cellKnownOpaque,
-    in VectorSingle surfaceDir,
-    in f32 surfaceBias,
-    in NwbReflectionScreenRay ray,
-    in f32 intervalFirst,
-    in f32 intervalLast,
-    in f32x2u floatDimensions,
+    const NwbReflectionScreenSettings settings,
+    const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer view,
+    const u32x2u candidatePixel,
+    const b8 cellKnownOpaque,
+    const VectorSingle surfaceDir,
+    const f32 surfaceBias,
+    const NwbReflectionScreenRay ray,
+    const f32 intervalFirst,
+    const f32 intervalLast,
+    const f32x2u floatDimensions,
     mut f32 outIncidence,
     mut f32 outDistance,
     mut b8 outHasDepth,
@@ -262,22 +262,22 @@ b8 NwbReflectionTestScreenHitCell(
 }
 
 b8 NwbReflectionFinalizeScreenHit(
-    in NwbReflectionScreenSettings settings,
-    in DeferredBindlessResourceSlots resources,
-    in NwbMeshViewBuffer view,
-    in u32x2u candidatePixel,
-    in b8 hasDepth,
-    in f32 inDepth,
-    in VectorSingle norm3,
-    in VectorSingle pos3,
-    in VectorSingle uv,
-    in VectorSingle surfaceDir,
-    in NwbReflectionScreenRay ray,
-    in f32 incidence,
-    in f32 distance,
-    in f32x2u floatDimensions,
-    in f32x2u invDimensions,
-    in b8 hasOpaqueSpecular,
+    const NwbReflectionScreenSettings settings,
+    const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer view,
+    const u32x2u candidatePixel,
+    const b8 hasDepth,
+    const f32 inDepth,
+    const VectorSingle norm3,
+    const VectorSingle pos3,
+    const VectorSingle uv,
+    const VectorSingle surfaceDir,
+    const NwbReflectionScreenRay ray,
+    const f32 incidence,
+    const f32 distance,
+    const f32x2u floatDimensions,
+    const f32x2u invDimensions,
+    const b8 hasOpaqueSpecular,
     mut VectorHalf radiance,
     mut f16 confidence
 ){
@@ -376,15 +376,15 @@ b8 NwbReflectionFinalizeScreenHit(
 
 
 b8 NwbReflectionTraceScreen(
-    in ReflectionFrameParameters params,
-    in NwbReflectionScreenSettings settings,
-    in DeferredBindlessResourceSlots resources,
-    in NwbMeshViewBuffer view,
-    in u32x2u pixel,
-    in VectorSingle worldOrigin,
-    in VectorSingle surfaceDir,
-    in f32 surfaceBias,
-    in b8 hasOpaqueSpecular,
+    const ReflectionFrameParameters params,
+    const NwbReflectionScreenSettings settings,
+    const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer view,
+    const u32x2u pixel,
+    const VectorSingle worldOrigin,
+    const VectorSingle surfaceDir,
+    const f32 surfaceBias,
+    const b8 hasOpaqueSpecular,
     mut VectorHalf radiance,
     mut f16 confidence,
     mut u32 iterations,

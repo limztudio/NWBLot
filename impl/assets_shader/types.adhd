@@ -44,11 +44,11 @@ class AssetPayloadView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidBytecodeSize(in usize byteSize){
+b8 IsValidBytecodeSize(const usize byteSize){
     return byteSize >= s_SpvWordBytes && (byteSize % s_SpvWordBytes) == 0u;
 }
 
-BytecodeValidationFailure ValidateBytecode(in Span<u8> binary){
+BytecodeValidationFailure ValidateBytecode(const Span<u8> binary){
     if(!IsValidBytecodeSize(binary.size()))
         return BytecodeValidationFailure::InvalidSize;
 
@@ -65,8 +65,8 @@ BytecodeValidationFailure ValidateBytecode(in Span<u8> binary){
 }
 
 Expected<usize> TryComputeShaderAssetPayloadByteCount(
-    in usize entryPointByteLength,
-    in usize bytecodeByteLength
+    const usize entryPointByteLength,
+    const usize bytecodeByteLength
 ){
     usize entryPointBytes = 4u + entryPointByteLength;
     if(entryPointBytes < entryPointByteLength || entryPointBytes > usize.max - s_AssetPayloadHeaderBytes)
@@ -77,7 +77,7 @@ Expected<usize> TryComputeShaderAssetPayloadByteCount(
     return headerAndEntryPointBytes + bytecodeByteLength;
 }
 
-void ReportShaderAssetPayloadDecodeFailure(in AssetPayloadDecodeFailure failure){
+void ReportShaderAssetPayloadDecodeFailure(const AssetPayloadDecodeFailure failure){
     switch(failure){
     case AssetPayloadDecodeFailure::InvalidHeader:
         error("IShader::loadBinaryForStage failed: invalid shader payload header");
@@ -95,8 +95,8 @@ void ReportShaderAssetPayloadDecodeFailure(in AssetPayloadDecodeFailure failure)
 }
 
 AssetPayloadEncodeFailure EncodeAssetPayload(
-    in StringView entryPoint,
-    in Span<u8> bytecode,
+    const StringView entryPoint,
+    const Span<u8> bytecode,
     mut Vector<u8> outPayload
 ){
     if(entryPoint.empty() || entryPoint.size() > s_MaxShaderEntryPointBytes)
@@ -120,8 +120,8 @@ AssetPayloadEncodeFailure EncodeAssetPayload(
 }
 
 b8 SerializeShaderAssetPayload(
-    in StringView entryPoint,
-    in Span<u8> bytecode,
+    const StringView entryPoint,
+    const Span<u8> bytecode,
     mut Vector<u8> outBinary
 ){
     switch(EncodeAssetPayload(entryPoint, bytecode, outBinary)){
@@ -140,7 +140,7 @@ b8 SerializeShaderAssetPayload(
     return false;
 }
 
-Expected<AssetPayloadView, AssetPayloadDecodeFailure> DecodeAssetPayload(in Span<u8> payload){
+Expected<AssetPayloadView, AssetPayloadDecodeFailure> DecodeAssetPayload(const Span<u8> payload){
     usize cursor = 0u;
     const Expected<u32> magic = ReadU32LittleEndian(payload, cursor);
     const Expected<u32> version = ReadU32LittleEndian(payload, cursor);
@@ -161,7 +161,7 @@ Expected<AssetPayloadView, AssetPayloadDecodeFailure> DecodeAssetPayload(in Span
     return outView;
 }
 
-StringView ShaderEntryPointView(in Span<u8> bytecode, in usize offset, in usize length){
+StringView ShaderEntryPointView(const Span<u8> bytecode, const usize offset, const usize length){
     if(length == 0u || offset >= bytecode.size() || length >= bytecode.size() - offset)
         return "";
     const Expected<StringView> entryPoint = ReadBinaryTextSlice(bytecode, offset, length);

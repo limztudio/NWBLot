@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldPromptRefreshOutputPath(in b8 hasOutputOption, in b8 acceptDefaults){
+b8 ShouldPromptRefreshOutputPath(const b8 hasOutputOption, const b8 acceptDefaults){
     return !hasOutputOption && !acceptDefaults;
 }
 
-b8 IsNwbRefreshInputPath(in b8 refreshNwbFlag, in StringView inputPathText){
+b8 IsNwbRefreshInputPath(const b8 refreshNwbFlag, const StringView inputPathText){
     if(refreshNwbFlag)
         return true;
     const Path inputPath(inputPathText);
@@ -21,7 +21,7 @@ b8 IsNwbRefreshInputPath(in b8 refreshNwbFlag, in StringView inputPathText){
     return PathHasListedExtension(inputPath, extensions);
 }
 
-void AppendNwbRefreshCountLine(in StringView name, in usize beforeCount, in usize afterCount, mut String outReport){
+void AppendNwbRefreshCountLine(const StringView name, const usize beforeCount, const usize afterCount, mut String outReport){
     outReport.append("  ");
     outReport.append(name);
     outReport.append(": ");
@@ -32,9 +32,9 @@ void AppendNwbRefreshCountLine(in StringView name, in usize beforeCount, in usiz
 }
 
 String FormatNwbRefreshReport(
-    in StringView outputText,
-    in StringView inputText,
-    in SourceMeshCanonicalizeReport canonicalizeReport
+    const StringView outputText,
+    const StringView inputText,
+    const SourceMeshCanonicalizeReport canonicalizeReport
 ){
     String report;
     report.reserve(256u + outputText.size() + inputText.size());

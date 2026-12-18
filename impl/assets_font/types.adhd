@@ -34,12 +34,12 @@ class PreparedFontSource{
 
 
 b8 IsAdmittedStaticScalableFontFace(
-    in i64 faceCount,
-    in i64 glyphCount,
-    in u32 unitsPerEm,
-    in b8 isSfnt,
-    in b8 isScalable,
-    in b8 hasMultipleMasters
+    const i64 faceCount,
+    const i64 glyphCount,
+    const u32 unitsPerEm,
+    const b8 isSfnt,
+    const b8 isScalable,
+    const b8 hasMultipleMasters
 ){
     return
         faceCount == s_AdmittedFontFaceCount
@@ -51,7 +51,7 @@ b8 IsAdmittedStaticScalableFontFace(
     ;
 }
 
-void ReportFontCleanupFailure(in StringView operation, in i32 errorCode){
+void ReportFontCleanupFailure(const StringView operation, const i32 errorCode){
     if(errorCode == 0)
         return;
     const DiagnosticEventText diagnostic = MakeDiagnosticEventText(s_NativeCleanupFailedFormat, errorCode);
@@ -63,7 +63,7 @@ void ReportFontCleanupFailure(in StringView operation, in i32 errorCode){
     CaptureDiagnosticEventAtCallSite(event);
 }
 
-NativeFontFailure MakeNativeFontFailure(in StringView operation, in i32 nativeError){
+NativeFontFailure MakeNativeFontFailure(const StringView operation, const i32 nativeError){
     NativeFontFailure failure;
     failure.operation = operation;
     failure.nativeError = nativeError;
@@ -71,7 +71,7 @@ NativeFontFailure MakeNativeFontFailure(in StringView operation, in i32 nativeEr
     return failure;
 }
 
-NativeFontFailure MakeNativeFontPolicyFailure(in StringView operation){
+NativeFontFailure MakeNativeFontPolicyFailure(const StringView operation){
     NativeFontFailure failure;
     failure.operation = operation;
     failure.nativeError = 0;
@@ -79,7 +79,7 @@ NativeFontFailure MakeNativeFontPolicyFailure(in StringView operation){
     return failure;
 }
 
-Expected<FontSfntDirectory> ReadFontSfntDirectory(in Span<u8> bytes){
+Expected<FontSfntDirectory> ReadFontSfntDirectory(const Span<u8> bytes){
     if(bytes.size() < s_FontSfntHeaderBytes)
         return MakeUnexpected(Failure());
     const u16 tableCount = ReadFontSfntU16BigEndian(bytes, s_FontSfntHeaderTableCountFieldOffset);
@@ -90,7 +90,7 @@ Expected<FontSfntDirectory> ReadFontSfntDirectory(in Span<u8> bytes){
     return directory;
 }
 
-b8 ValidateFontSfntRequiredTables(in Span<u8> bytes){
+b8 ValidateFontSfntRequiredTables(const Span<u8> bytes){
     const Expected<FontSfntDirectory> directory = ReadFontSfntDirectory(bytes);
     if(!directory.has_value())
         return false;
@@ -156,7 +156,7 @@ b8 ValidateFontSfntRequiredTables(in Span<u8> bytes){
     return hasCff;
 }
 
-b8 ValidateFontSourceDirectory(in Span<u8> bytes, in u32 faceIndex){
+b8 ValidateFontSourceDirectory(const Span<u8> bytes, const u32 faceIndex){
     if(faceIndex != 0u || bytes.empty() || bytes.size() > cast<usize>(s_FontMaxSourceBytes)){
         error("ValidateFontSource failed: face index must be zero and source size must be 1..{} bytes", s_FontMaxSourceBytes);
         return false;
@@ -168,7 +168,7 @@ b8 ValidateFontSourceDirectory(in Span<u8> bytes, in u32 faceIndex){
     return true;
 }
 
-void ReportNativeFontFailure(in NativeFontFailure failure){
+void ReportNativeFontFailure(const NativeFontFailure failure){
     if(failure.hasNativeError)
         error("ValidateFontSource failed: native_operation={} native_domain=FreeType native_code={}", failure.operation, failure.nativeError);
     else

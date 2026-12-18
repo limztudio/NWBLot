@@ -10,12 +10,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbMeshletDecodeRefByte(in GpuRawBuffer buffer, in u32 byteOffset){
+u32 NwbMeshletDecodeRefByte(const GpuRawBuffer buffer, const u32 byteOffset){
     const u32 word = buffer.loadU32(byteOffset & ~s_MeshletPackedWordByteMask);
     return (word >> ((byteOffset & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
 }
 
-u32 NwbMeshletDecodeRefDeltaAtOffset(in GpuRawBuffer buffer, in u32 byteOffset, in u32 width){
+u32 NwbMeshletDecodeRefDeltaAtOffset(const GpuRawBuffer buffer, const u32 byteOffset, const u32 width){
     u32 delta = NwbMeshletDecodeRefByte(buffer, byteOffset);
     if(width == s_MeshletRefWidthU8)
         return delta;
@@ -29,16 +29,16 @@ u32 NwbMeshletDecodeRefDeltaAtOffset(in GpuRawBuffer buffer, in u32 byteOffset, 
     return delta;
 }
 
-u32 NwbMeshletDecodeRefDelta(in GpuRawBuffer buffer, in u32 channelByteOffset, in u32 localIndex, in u32 width){
+u32 NwbMeshletDecodeRefDelta(const GpuRawBuffer buffer, const u32 channelByteOffset, const u32 localIndex, const u32 width){
     return NwbMeshletDecodeRefDeltaAtOffset(buffer, channelByteOffset + localIndex * MeshletRefDeltaByteWidthValue(width), width);
 }
 
 MeshletPositionStreamRef NwbMeshletDecodePositionRef(
-    in GpuRawBuffer buffer,
-    in MeshletDesc meshlet,
-    in NwbMeshletRefDecodeInfo decodeInfo,
-    in u32 localPositionIndex,
-    in b8 skinRequired
+    const GpuRawBuffer buffer,
+    const MeshletDesc meshlet,
+    const NwbMeshletRefDecodeInfo decodeInfo,
+    const u32 localPositionIndex,
+    const b8 skinRequired
 ){
     const u32 positionDelta = NwbMeshletDecodeRefDelta(buffer, decodeInfo.positionByteOffset, localPositionIndex, decodeInfo.positionWidth);
     MeshletPositionStreamRef ref;
@@ -52,10 +52,10 @@ MeshletPositionStreamRef NwbMeshletDecodePositionRef(
 }
 
 MeshletAttributeStreamRef NwbMeshletDecodeAttributeRef(
-    in GpuRawBuffer buffer,
-    in MeshletDesc meshlet,
-    in NwbMeshletRefDecodeInfo decodeInfo,
-    in u32 localAttributeIndex
+    const GpuRawBuffer buffer,
+    const MeshletDesc meshlet,
+    const NwbMeshletRefDecodeInfo decodeInfo,
+    const u32 localAttributeIndex
 ){
     MeshletAttributeStreamRef ref;
     ref.normal = meshlet.normalBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.normalByteOffset, localAttributeIndex, decodeInfo.normalWidth);
@@ -65,11 +65,11 @@ MeshletAttributeStreamRef NwbMeshletDecodeAttributeRef(
     return ref;
 }
 
-u32 NwbMeshletLocalDeformedPosition(in NwbMeshletLocalVertexRef localVertexRef){
+u32 NwbMeshletLocalDeformedPosition(const NwbMeshletLocalVertexRef localVertexRef){
     return localVertexRef.packed & s_MeshletPackedHalfwordMask;
 }
 
-u32 NwbMeshletLocalAttribute(in NwbMeshletLocalVertexRef localVertexRef){
+u32 NwbMeshletLocalAttribute(const NwbMeshletLocalVertexRef localVertexRef){
     return localVertexRef.packed >> s_MeshletPackedHalfwordBits;
 }
 

@@ -27,14 +27,14 @@ class ShadowDispatchGrid2D{
     public u32 groupsY = 0u;
 }
 
-ShadowDispatchGrid2D ResolveFullShadowDispatchGrid(in u32 width, in u32 height, in u32 groupSize){
+ShadowDispatchGrid2D ResolveFullShadowDispatchGrid(const u32 width, const u32 height, const u32 groupSize){
     ShadowDispatchGrid2D grid;
     grid.groupsX = DivideUp(width, groupSize);
     grid.groupsY = DivideUp(height, groupSize);
     return grid;
 }
 
-ShadowDispatchGrid2D ResolveSoftShadowDispatchGrid(in u32 width, in u32 height, in u32 receiverFactor, in u32 groupSize){
+ShadowDispatchGrid2D ResolveSoftShadowDispatchGrid(const u32 width, const u32 height, const u32 receiverFactor, const u32 groupSize){
     ShadowDispatchGrid2D grid;
     grid.groupsX = DivideUp(DivideUpWrappingU32(width, receiverFactor), groupSize);
     grid.groupsY = DivideUp(DivideUpWrappingU32(height, receiverFactor), groupSize);
@@ -120,26 +120,26 @@ class RtSoftShadowState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 SelectSoftShadowOpaqueSampleCount(in b8 temporalHistoryUsable, in u32 temporalSampleCount, in u32 bootstrapSampleCount){
+u32 SelectSoftShadowOpaqueSampleCount(const b8 temporalHistoryUsable, const u32 temporalSampleCount, const u32 bootstrapSampleCount){
     if(temporalHistoryUsable)
         return temporalSampleCount;
     return bootstrapSampleCount;
 }
 
-u32 ToggleSoftShadowHistoryFrontFlag(in u32 frontIsA){
+u32 ToggleSoftShadowHistoryFrontFlag(const u32 frontIsA){
     if(frontIsA != 0u)
         return 0u;
     return 1u;
 }
 
 b8 CanRunSoftShadowCombinedTemporalMerge(
-    in b8 pipelineReady,
-    in b8 softShadowReady,
-    in b8 softTransparentReady,
-    in b8 softShadowTemporalReady,
-    in b8 softTransparentTemporalReady,
-    in b8 bindlessValid,
-    in u32 softShadowSlotMask
+    const b8 pipelineReady,
+    const b8 softShadowReady,
+    const b8 softTransparentReady,
+    const b8 softShadowTemporalReady,
+    const b8 softTransparentTemporalReady,
+    const b8 bindlessValid,
+    const u32 softShadowSlotMask
 ){
     return pipelineReady
         && softShadowReady

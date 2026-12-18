@@ -106,7 +106,7 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
             m_checker.reportError(errors, arg.span, "visitor parameter has the wrong type");
             return false;
         }
-        if(mode != ParamPassingMode::In && (!rule.paramMutable[i] || receiverIsConst || mode != ParamPassingMode::Mut)){
+        if(mode != ParamPassingMode::Const && (!rule.paramMutable[i] || receiverIsConst || mode != ParamPassingMode::Mut)){
             m_checker.reportError(errors, arg.span, "visitor cannot mutate a read-only value");
             return false;
         }
@@ -183,7 +183,7 @@ b8 CallableArgumentChecker::check(
             }
             const ScopedVarInfo* owner = lifetimes.localReferenceOwner(ownerClass, method, *arg, scope, true);
             if(owner && owner->isParam && owner->type && m_checker.m_symbols.isSmallValueType(owner->type->name)){
-                m_checker.reportError(errors, arg->span, "a retained reference cannot bind to a copied parameter; declare the parameter as 'in borrow'");
+                m_checker.reportError(errors, arg->span, "a retained reference cannot bind to a copied parameter; declare the parameter as 'const borrow'");
                 ok = false;
             }
         }

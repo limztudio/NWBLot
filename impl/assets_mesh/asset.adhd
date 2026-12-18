@@ -24,22 +24,22 @@ class Mesh{
     private Vector<u8> m_meshletPrimitiveIndices;
     private Vector<u32> m_solidTriangleWords;
 
-    public b8 loadBinary(in Span<u8> binary);
+    public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
 
     public void setPayload(
-        in Vector<f32x3u> positions,
-        in Vector<f16x4u> normals,
-        in Vector<f16x4u> tangents,
-        in Vector<f32x2u> uv0,
-        in Vector<f16x4u> colors,
-        in Vector<MeshletDesc> meshlets,
-        in Vector<MeshletBounds> meshletBounds,
-        in Vector<u8> meshletPositionRefDeltas,
-        in Vector<u8> meshletAttributeRefDeltas,
-        in Vector<MeshletLocalVertexRef> meshletLocalVertexRefs,
-        in Vector<u8> meshletPrimitiveIndices,
-        in Vector<u32> solidTriangleWords
+        const Vector<f32x3u> positions,
+        const Vector<f16x4u> normals,
+        const Vector<f16x4u> tangents,
+        const Vector<f32x2u> uv0,
+        const Vector<f16x4u> colors,
+        const Vector<MeshletDesc> meshlets,
+        const Vector<MeshletBounds> meshletBounds,
+        const Vector<u8> meshletPositionRefDeltas,
+        const Vector<u8> meshletAttributeRefDeltas,
+        const Vector<MeshletLocalVertexRef> meshletLocalVertexRefs,
+        const Vector<u8> meshletPrimitiveIndices,
+        const Vector<u32> solidTriangleWords
     ){
         this.m_positionStream = positions;
         this.m_normalStream = normals;
@@ -55,18 +55,18 @@ class Mesh{
         this.m_solidTriangleWords = solidTriangleWords;
     }
 
-    public in Vector<f32x3u> positionStream()const{ return this.m_positionStream; }
-    public in Vector<f16x4u> normalStream()const{ return this.m_normalStream; }
-    public in Vector<f16x4u> tangentStream()const{ return this.m_tangentStream; }
-    public in Vector<f32x2u> uv0Stream()const{ return this.m_uv0Stream; }
-    public in Vector<f16x4u> colorStream()const{ return this.m_colorStream; }
-    public in Vector<MeshletDesc> meshlets()const{ return this.m_meshlets; }
-    public in Vector<MeshletBounds> meshletBounds()const{ return this.m_meshletBounds; }
-    public in Vector<u8> meshletPositionRefDeltas()const{ return this.m_meshletPositionRefDeltas; }
-    public in Vector<u8> meshletAttributeRefDeltas()const{ return this.m_meshletAttributeRefDeltas; }
-    public in Vector<MeshletLocalVertexRef> meshletLocalVertexRefs()const{ return this.m_meshletLocalVertexRefs; }
-    public in Vector<u8> meshletPrimitiveIndices()const{ return this.m_meshletPrimitiveIndices; }
-    public in Vector<u32> solidTriangleWords()const{ return this.m_solidTriangleWords; }
+    public const Vector<f32x3u> positionStream()const{ return this.m_positionStream; }
+    public const Vector<f16x4u> normalStream()const{ return this.m_normalStream; }
+    public const Vector<f16x4u> tangentStream()const{ return this.m_tangentStream; }
+    public const Vector<f32x2u> uv0Stream()const{ return this.m_uv0Stream; }
+    public const Vector<f16x4u> colorStream()const{ return this.m_colorStream; }
+    public const Vector<MeshletDesc> meshlets()const{ return this.m_meshlets; }
+    public const Vector<MeshletBounds> meshletBounds()const{ return this.m_meshletBounds; }
+    public const Vector<u8> meshletPositionRefDeltas()const{ return this.m_meshletPositionRefDeltas; }
+    public const Vector<u8> meshletAttributeRefDeltas()const{ return this.m_meshletAttributeRefDeltas; }
+    public const Vector<MeshletLocalVertexRef> meshletLocalVertexRefs()const{ return this.m_meshletLocalVertexRefs; }
+    public const Vector<u8> meshletPrimitiveIndices()const{ return this.m_meshletPrimitiveIndices; }
+    public const Vector<u32> solidTriangleWords()const{ return this.m_solidTriangleWords; }
 }
 
 

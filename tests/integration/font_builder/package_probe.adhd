@@ -17,7 +17,7 @@
 const Name s_PackageArena = s_OneOffNameTestsIntegrationFontBuilderPackage;
 const i32 s_EntryFailure = -1;
 
-StringView TableTag(in u32 tag){
+StringView TableTag(const u32 tag){
     if(tag == s_FontAtlasKernTag)
         return "kern";
     if(tag == s_FontAtlasGposTag)
@@ -27,24 +27,24 @@ StringView TableTag(in u32 tag){
     return "";
 }
 
-b8 WriteAtlasHeaderBinary(in Path directory, in FontAtlasPayload payload){
+b8 WriteAtlasHeaderBinary(const Path directory, const FontAtlasPayload payload){
     if(!EnsureDirectories(directory).has_value())
         return false;
     const Expected<Vector<u8>> binary = SerializeFontAtlasPayload(payload);
     return binary.has_value() && WriteBinaryFile(directory / "atlas.bin", binary.value());
 }
 
-b8 WriteGroupPixelsFile(in Path directory, in usize index, in Span<u8> pixels){
+b8 WriteGroupPixelsFile(const Path directory, const usize index, const Span<u8> pixels){
     const String name = StringFormat("group_{}.pixels", index);
     return WriteBinaryFile(directory / name, pixels);
 }
 
-b8 WritePositioningTableFile(in Path directory, in StringView tag, in Span<u8> bytes){
+b8 WritePositioningTableFile(const Path directory, const StringView tag, const Span<u8> bytes){
     const String name = StringFormat("table_{}.bin", tag);
     return WriteBinaryFile(directory / name, bytes);
 }
 
-b8 ExportPayload(in Path directory, in FontAtlasPayload payload){
+b8 ExportPayload(const Path directory, const FontAtlasPayload payload){
     if(!WriteAtlasHeaderBinary(directory, payload))
         return false;
     for(usize index = 0u; index < payload.groups.size(); ++index){
@@ -61,7 +61,7 @@ b8 ExportPayload(in Path directory, in FontAtlasPayload payload){
     return true;
 }
 
-b8 DecodePackage(in StringView source, in StringView destination){
+b8 DecodePackage(const StringView source, const StringView destination){
     const Path sourcePath = Path(source);
     const Path destinationPath = Path(destination);
     String metadata = "";
@@ -81,7 +81,7 @@ b8 DecodePackage(in StringView source, in StringView destination){
     FontAtlas atlas;
     b8 foundFont = false;
     b8 foundAtlas = false;
-    for(in ExpandedAssetMetadata asset : expanded.value()){
+    for(const ExpandedAssetMetadata asset : expanded.value()){
         if(asset.assetType == Name(s_FontPackageLookupNameFont)){
             if(foundFont)
                 return false;
@@ -123,7 +123,7 @@ b8 DecodePackage(in StringView source, in StringView destination){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunConsole(in ConsoleArguments args){
+i32 RunConsole(const ConsoleArguments args){
     if(args.count != 3){
         error("font_builder_package_probe: expected source .nwb and decoded output directory");
         return s_EntryFailure;

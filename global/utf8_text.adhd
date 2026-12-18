@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern usize CountUtf8ScalarsAssumingValid(in StringView a0);
+extern usize CountUtf8ScalarsAssumingValid(const StringView a0);
 
-extern b8 IsValidUtf8TextWithoutNul(in StringView a0);
+extern b8 IsValidUtf8TextWithoutNul(const StringView a0);
 
-extern Expected<usize> Utf8ByteOffset(in StringView a0, in isize a1);
+extern Expected<usize> Utf8ByteOffset(const StringView a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

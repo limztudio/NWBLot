@@ -52,11 +52,11 @@ extern class StagedFilePairResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Path FailedStagedFilePairPath(in auto a0, in auto a1);
+extern Path FailedStagedFilePairPath(const auto a0, const auto a1);
 
-extern StagedFilePairResult StageAndPublishFilePair(in auto a0, in Span<u8> a1, in StringView a2, in b8 a3, in b8 a4, in b8 a5, in StringView a6);
+extern StagedFilePairResult StageAndPublishFilePair(const auto a0, const Span<u8> a1, const StringView a2, const b8 a3, const b8 a4, const b8 a5, const StringView a6);
 
-extern StagedFilePairResult ValidateStagedFilePairPaths(in auto a0, in b8 a1, in b8 a2);
+extern StagedFilePairResult ValidateStagedFilePairPaths(const auto a0, const b8 a1, const b8 a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

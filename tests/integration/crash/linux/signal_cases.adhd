@@ -34,9 +34,9 @@ class SignalEnvironment{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void OriginalSignalOwner(in i32 signal){}
+void OriginalSignalOwner(const i32 signal){}
 
-void ForeignSignalOwner(in i32 signal){}
+void ForeignSignalOwner(const i32 signal){}
 
 void OriginalTerminateOwner(){ ExitTestChild(123); }
 

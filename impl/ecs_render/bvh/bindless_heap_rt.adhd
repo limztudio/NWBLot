@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuBuffer<NwbRtInstanceMaterial> NwbHeapRtInstanceMaterials(in u32 slot){
+GpuBuffer<NwbRtInstanceMaterial> NwbHeapRtInstanceMaterials(const u32 slot){
     return GpuBuffer<NwbRtInstanceMaterial>(slot);
 }
 

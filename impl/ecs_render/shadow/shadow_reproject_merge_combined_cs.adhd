@@ -21,16 +21,16 @@ const u32 s_ShadowMergeTileTexels = s_ShadowMergeTileSide * s_ShadowMergeTileSid
 [groupshared] Array<f16x4, s_ShadowMergeTileTexels> g_NwbShadowMergeSoft;
 
 NwbShadowMergeResult NwbShadowMergeCombinedOpaqueTile(
-    in i32x2u texel,
-    in u32x3u groupThreadID,
-    in i32x2u hp,
-    in i32 hw,
-    in i32 hh,
-    in u32 slot,
-    in b8 valid,
-    in b8 historyAccepted,
-    in GpuTexture2DArray<f32x4> historyIn,
-    in GpuTexture2DArray<f32x4> momentsIn
+    const i32x2u texel,
+    const u32x3u groupThreadID,
+    const i32x2u hp,
+    const i32 hw,
+    const i32 hh,
+    const u32 slot,
+    const b8 valid,
+    const b8 historyAccepted,
+    const GpuTexture2DArray<f32x4> historyIn,
+    const GpuTexture2DArray<f32x4> momentsIn
 ){
     const u32 centerIdx = (groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u);
     const f16 curHalf = g_NwbShadowMergeSoft[centerIdx].x;
@@ -122,16 +122,16 @@ NwbShadowMergeResult NwbShadowMergeCombinedOpaqueTile(
 }
 
 NwbShadowMergeResult NwbShadowMergeCombinedTransparentTile(
-    in i32x2u texel,
-    in u32x3u groupThreadID,
-    in i32x2u hp,
-    in i32 hw,
-    in i32 hh,
-    in u32 slot,
-    in b8 valid,
-    in b8 historyAccepted,
-    in GpuTexture2DArray<f32x4> historyIn,
-    in GpuTexture2DArray<f32x4> momentsIn
+    const i32x2u texel,
+    const u32x3u groupThreadID,
+    const i32x2u hp,
+    const i32 hw,
+    const i32 hh,
+    const u32 slot,
+    const b8 valid,
+    const b8 historyAccepted,
+    const GpuTexture2DArray<f32x4> historyIn,
+    const GpuTexture2DArray<f32x4> momentsIn
 ){
     const u32 centerIdx = (groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u);
     const f16x4 centerSoft = g_NwbShadowMergeSoft[centerIdx];
@@ -251,16 +251,16 @@ NwbShadowMergeResult NwbShadowMergeCombinedTransparentTile(
 class ShadowReprojectMergeCombinedPipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> geometryCurr,
-        in GpuTexture2D<f32x4> geometryPrev,
-        in GpuTexture2D<f32x4> worldPosition,
-        in GpuTexture2DArray<f32x4> opaqueSoftTrace,
-        in GpuTexture2DArray<f32x4> opaqueHistoryIn,
-        in GpuTexture2DArray<f32x4> opaqueMomentsIn,
-        in GpuTexture2DArray<f32x4> transparentSoftTrace,
-        in GpuTexture2DArray<f32x4> transparentHistoryIn,
-        in GpuTexture2DArray<f32x4> transparentMomentsIn,
-        in NwbShadowCombinedTemporalParams params,
+        const GpuTexture2D<f32x4> geometryCurr,
+        const GpuTexture2D<f32x4> geometryPrev,
+        const GpuTexture2D<f32x4> worldPosition,
+        const GpuTexture2DArray<f32x4> opaqueSoftTrace,
+        const GpuTexture2DArray<f32x4> opaqueHistoryIn,
+        const GpuTexture2DArray<f32x4> opaqueMomentsIn,
+        const GpuTexture2DArray<f32x4> transparentSoftTrace,
+        const GpuTexture2DArray<f32x4> transparentHistoryIn,
+        const GpuTexture2DArray<f32x4> transparentMomentsIn,
+        const NwbShadowCombinedTemporalParams params,
         mut GpuRWTexture2DArray<f32x4> opaqueHistoryOut,
         mut GpuRWTexture2DArray<f32x4> opaqueMomentsOut,
         mut GpuRWTexture2DArray<f32x4> transparentHistoryOut,

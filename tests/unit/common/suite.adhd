@@ -33,7 +33,7 @@ const StringView s_DecodeKnownSymbol = "decode/known";
 class SymbolRegistryScope{
     private b8 m_restore;
 
-    public SymbolRegistryScope(in b8 restore){ this.m_restore = restore; }
+    public SymbolRegistryScope(const b8 restore){ this.m_restore = restore; }
     public ~SymbolRegistryScope(){
         if(this.m_restore)
             InstallRuntimeRegistry();
@@ -60,7 +60,7 @@ class CallbackUnregisterLogger : Utf8LogSink{
         this.m_count = count;
     }
 
-    public void receive(in StringView text, in LogType kind)override{
+    public void receive(const StringView text, const LogType kind)override{
         this.m_count.fetch_add(1u, MemoryOrder::relaxed);
         this.m_entered.arrive_and_wait();
         if(text == "self-unregister"){
@@ -84,17 +84,17 @@ class CallbackUnregisterLogger : Utf8LogSink{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CopyAsciiText(in StringView source, mut MeasuredText text){
+void CopyAsciiText(const StringView source, mut MeasuredText text){
     text.append(source);
 }
 
-void CopyAsciiToPlatform(in StringView source, mut MeasuredPlatformText text){
+void CopyAsciiToPlatform(const StringView source, mut MeasuredPlatformText text){
     text.reserve(source.size());
     for(usize index = 0u; index < source.size(); ++index)
         text.push_back(cast<u8>(source[index]));
 }
 
-void BuildBoundaryTokenSource(in Name known, mut String source){
+void BuildBoundaryTokenSource(const Name known, mut String source){
     String knownTokenText = "";
     String unknownTokenText = "";
     String mutatedKnownTokenText = "";
@@ -269,7 +269,7 @@ void VerifyNameSymbolDecodeTests_RejectsNoncurrentDocumentHeaderBeforePublishing
         StringAppendFormat(record, "{}\truntime\tAdmission/Incoming\n", incomingToken.view());
         const usize retainedCount = EntryCount();
         SymbolBuffer<s_ResolvedCapacity> resolvedText;
-        for(in StringView header : rejectedHeaders){
+        for(const StringView header : rejectedHeaders){
             String document;
             document.append(header);
             document.append(record);
@@ -303,7 +303,7 @@ void VerifyNameSymbolDecodeTests_RejectsNoncurrentDocumentHeaderBeforePublishing
     EXPECT_EQ(incomingView, "admission/incoming");
 }
 
-Expected<b8, ErrorCode> LoadNameSymbolsFileForTest(in Path path){
+Expected<b8, ErrorCode> LoadNameSymbolsFileForTest(const Path path){
     Expected<b8, ErrorCode> loaded = false;
     ScratchStorage storage(s_CommonNameTestsNameSymbolsScratch);
     loaded = LoadSymbolFile(path, storage);
@@ -366,7 +366,7 @@ void VerifyNameSymbolDecodeTests_ConcurrentRecordResolveClearAndUninstallStaySyn
         Latch startLatch(4);
 
         {
-            JoiningThread recorderThread(lambda[mut startLatch, in targetHash, mut identityMismatch, mut recordedCount, mut stop]() -> void{
+            JoiningThread recorderThread(lambda[mut startLatch, const targetHash, mut identityMismatch, mut recordedCount, mut stop]() -> void{
                 startLatch.arrive_and_wait();
                 for(u32 i = 0u; i < s_SymbolRecorderIterations; ++i){
                     const Name recorded(s_TargetText);
@@ -377,7 +377,7 @@ void VerifyNameSymbolDecodeTests_ConcurrentRecordResolveClearAndUninstallStaySyn
                 stop.store(true, MemoryOrder::release);
             });
 
-            JoiningThread resolverThread(lambda[mut startLatch, mut stop, in targetHash, mut resolvedMismatch]() -> void{
+            JoiningThread resolverThread(lambda[mut startLatch, mut stop, const targetHash, mut resolvedMismatch]() -> void{
                 startLatch.arrive_and_wait();
                 SymbolBuffer<s_ResolvedCapacity> buffer;
                 while(!stop.load(MemoryOrder::acquire)){

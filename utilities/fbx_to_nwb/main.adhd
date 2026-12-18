@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ShouldPauseAfterPromptedRun(in b8 prompted, in i32 exitResult){
+b8 ShouldPauseAfterPromptedRun(const b8 prompted, const i32 exitResult){
     return prompted && exitResult >= s_PromptSuccessThreshold;
 }
 
@@ -17,7 +17,7 @@ b8 ShouldPauseAfterPromptedRun(in b8 prompted, in i32 exitResult){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 RunConsole(in ConsoleArguments arguments){
+i32 RunConsole(const ConsoleArguments arguments){
     b8 prompted = false;
     const i32 result = RunFbxCommand(arguments, prompted);
     if(ShouldPauseAfterPromptedRun(prompted, result)){

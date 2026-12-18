@@ -13,7 +13,7 @@ class SharedComputeEmulationPhaseTable{
     public Array<Name, s_SharedComputeEmulationMaximumPhaseCount> identities;
     public Array<StringView, s_SharedComputeEmulationMaximumPhaseCount> markers;
 
-    public void set(in usize index, in Name identity, in StringView marker){
+    public void set(const usize index, const Name identity, const StringView marker){
         this.identities[index] = identity;
         this.markers[index] = marker;
     }
@@ -23,7 +23,7 @@ class SharedComputeEmulationPhaseTable{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendImmutableBufferUpload(in GpuUploadBlobId blob, in GpuGraphResourceId destination, in Name identity, in StringView label, in b8 mergeWithPrevious, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, const b8 mergeWithPrevious, mut GpuTaskGraph graph, mut GpuTaskId dependency){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Tiny;
     scheduling.forceSubmissionBoundary = false;
@@ -46,7 +46,7 @@ b8 AppendImmutableBufferUpload(in GpuUploadBlobId blob, in GpuGraphResourceId de
     return true;
 }
 
-b8 AppendImmutableBufferUpload(in GpuUploadBlobId blob, in GpuGraphResourceId destination, in Name identity, in StringView label, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, mut GpuTaskGraph graph, mut GpuTaskId dependency){
     return AppendImmutableBufferUpload(blob, destination, identity, label, true, graph, dependency);
 }
 
@@ -65,7 +65,7 @@ SharedComputeEmulationPhaseTable OpaqueSharedComputeEmulationPhases(){
     return table;
 }
 
-void ResolveWrappedLinearDispatchGroups(in u32 itemCount, in u32 groupSize, in u32 maxGroupsX, mut u32 outGroupsX, mut u32 outGroupsY){
+void ResolveWrappedLinearDispatchGroups(const u32 itemCount, const u32 groupSize, const u32 maxGroupsX, mut u32 outGroupsX, mut u32 outGroupsY){
     const u32 groups = DivideUp(itemCount, groupSize);
     outGroupsX = Min(groups, maxGroupsX);
     outGroupsY = DivideUp(groups, maxGroupsX);
@@ -112,11 +112,11 @@ GpuTaskSchedulingHint SharedComputeEmulationChainScheduling(){
 }
 
 void MakeSharedComputeEmulationPhaseTaskDesc(
-    in Name identity,
-    in StringView markerLabel,
-    in borrow GpuTaskId dependency,
-    in Span<GpuTaskResourceUse> resourceUses,
-    in Span<GpuTaskResourceSetUse> resourceSetUses,
+    const Name identity,
+    const StringView markerLabel,
+    const borrow GpuTaskId dependency,
+    const Span<GpuTaskResourceUse> resourceUses,
+    const Span<GpuTaskResourceSetUse> resourceSetUses,
     mut GpuTaskDesc desc
 ){
     desc

@@ -86,36 +86,36 @@ extern void AssignCaseStorage(mut auto target, mut auto value);
 
 extern T MoveCaseValue<T>(mut T value);
 
-extern b8 NonemptyCallable(in auto callable);
+extern b8 NonemptyCallable(const auto callable);
 
-extern void FillCaseBytes(mut Span<u8> output, in usize count, in Span<u8> pattern);
+extern void FillCaseBytes(mut Span<u8> output, const usize count, const Span<u8> pattern);
 
-extern void FillNullDestination(in usize count, in Span<u8> pattern);
+extern void FillNullDestination(const usize count, const Span<u8> pattern);
 
-extern void PushTestCopy(mut auto container, in auto value);
+extern void PushTestCopy(mut auto container, const auto value);
 
 [cpp_name("::ReadBinaryText")]
-extern Expected<StringView> ReadCaseBinaryText(in BinaryByteView source, in usize count, mut usize cursor);
+extern Expected<StringView> ReadCaseBinaryText(const BinaryByteView source, const usize count, mut usize cursor);
 
 [cpp_name("::WriteF32LittleEndianAt")]
-extern void WriteProbeFloat(in f32 value, in usize index, mut auto target);
+extern void WriteProbeFloat(const f32 value, const usize index, mut auto target);
 
-extern CaseCleanup WatchAppend(mut auto values, in auto callback);
+extern CaseCleanup WatchAppend(mut auto values, const auto callback);
 
-extern void SymmetrizeCompactBitMatrix(mut auto matrix, in auto offsets, in auto ranges, in usize count, in usize words);
+extern void SymmetrizeCompactBitMatrix(mut auto matrix, const auto offsets, const auto ranges, const usize count, const usize words);
 
 [cpp_name("::GlobalFilesystemDetail::MutableReadBuffer")]
 extern auto ProbeMutableReadBuffer(mut ThrowingMutableByteSource bytes);
 
 extern class CaseIndexSet{
-    void initializeZeros(in Span<u32> flags);
+    void initializeZeros(const Span<u32> flags);
     u32 takeLowest();
-    void add(in usize index);
+    void add(const usize index);
 };
 
 extern void CallStoredFunction(mut FunctionStorage value);
 
-extern void ThrowTestRuntime(in auto text);
+extern void ThrowTestRuntime(const auto text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

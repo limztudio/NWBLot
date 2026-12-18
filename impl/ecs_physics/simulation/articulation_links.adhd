@@ -139,10 +139,10 @@ void Articulation::markCachesDirty(){
 }
 
 void Articulation::finalizeSnapshotRestore(
-    in Span<u64> warmNKeys,
-    in Span<f32> warmNVals,
-    in Span<u64> warmTKeys,
-    in Span<f32x4> warmTVals
+    const Span<u64> warmNKeys,
+    const Span<f32> warmNVals,
+    const Span<u64> warmTKeys,
+    const Span<f32x4> warmTVals
 ){
     const usize n = this.linkDefs.size();
     this.m_cachesDirty = true;
@@ -198,11 +198,11 @@ void Articulation::finalizeSnapshotRestore(
 }
 
 void Articulation::snapshotRestoreWarmConstraints(
-    in Span<f32> inMimic,
-    in Span<f32> inTendon,
-    in Span<f32> inSpatialTendon,
-    in Span<f32> inLoop,
-    in Span<f32> inRb
+    const Span<f32> inMimic,
+    const Span<f32> inTendon,
+    const Span<f32> inSpatialTendon,
+    const Span<f32> inLoop,
+    const Span<f32> inRb
 ){
     this.m_warmMimicLambda.resize(inMimic.size());
     for(usize i = 0u; i < inMimic.size(); ++i)
@@ -232,7 +232,7 @@ void Articulation::refreshDetachedMask(){
     this.m_linkDetachedMask.assign(n, 0u);
     const usize ns = Min(n, this.linkStates.size());
     for(usize i = 1u; i < ns; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         b8 det = this.linkStates[i].jointBroken;
         if(!det && d.parentIndex != s_NullIndex && cast<usize>(d.parentIndex) < i && this.m_linkDetachedMask[d.parentIndex] != 0u)
             det = true;
@@ -241,7 +241,7 @@ void Articulation::refreshDetachedMask(){
     }
 }
 
-u32 Articulation::linkDofCount(in usize idx)const{
+u32 Articulation::linkDofCount(const usize idx)const{
     if(idx >= this.linkDefs.size())
         return 0u;
     if(this.isRootLink(idx)){
@@ -249,7 +249,7 @@ u32 Articulation::linkDofCount(in usize idx)const{
             return 6u;
         return 0u;
     }
-    in ArticulationLinkDef d = this.linkDefs[idx];
+    const ArticulationLinkDef d = this.linkDefs[idx];
     if(d.jointType == ArticulationJointType::Fixed)
         return 0u;
     if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Prismatic || d.jointType == ArticulationJointType::Helical)
@@ -270,7 +270,7 @@ u32 Articulation::totalDofCount()const{
     return total;
 }
 
-u32 Articulation::linkDofOffset(in usize linkIdx)const{
+u32 Articulation::linkDofOffset(const usize linkIdx)const{
     if(!this.m_cachesDirty && this.m_cachedFixedBase == this.fixedBase && linkIdx < this.m_linkDofOffsets.size())
         return this.m_linkDofOffsets[linkIdx];
     u32 offset = 0u;
@@ -280,7 +280,7 @@ u32 Articulation::linkDofOffset(in usize linkIdx)const{
     return offset;
 }
 
-void Articulation::resolveLinkBasis(in usize idx, in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
+void Articulation::resolveLinkBasis(const usize idx, const ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
     if(!this.m_cachesDirty && idx < this.m_linkBasisAxis0.size() && idx < this.m_linkBasisAxis1.size() && idx < this.m_linkBasisAxis2.size()){
         outAxis0 = VectorSingle(this.m_linkBasisAxis0[idx]);
         outAxis1 = VectorSingle(this.m_linkBasisAxis1[idx]);
@@ -290,7 +290,7 @@ void Articulation::resolveLinkBasis(in usize idx, in ArticulationLinkDef d, mut 
     ResolveArticulationLinkJointBasis(d, outAxis0, outAxis1, outAxis2);
 }
 
-SymMat3 Articulation::resolveLinkInertiaSym(in ArticulationLinkDef d)const{
+SymMat3 Articulation::resolveLinkInertiaSym(const ArticulationLinkDef d)const{
     if(d.useFullInertiaTensor){
         return SymMat3(
             Max(1.0e-5f, d.inertiaTensor.m00),
@@ -311,11 +311,11 @@ SymMat3 Articulation::resolveLinkInertiaSym(in ArticulationLinkDef d)const{
     );
 }
 
-ArticulationSubspace Articulation::computeJointSubspaceFromBasis(in usize idx, in VectorSingle a0, in VectorSingle a1, in VectorSingle a2)const{
+ArticulationSubspace Articulation::computeJointSubspaceFromBasis(const usize idx, const VectorSingle a0, const VectorSingle a1, const VectorSingle a2)const{
     ArticulationSubspace sub;
     if(idx >= this.linkDefs.size() || this.isRootLink(idx))
         return sub;
-    in ArticulationLinkDef d = this.linkDefs[idx];
+    const ArticulationLinkDef d = this.linkDefs[idx];
     if(d.jointType == ArticulationJointType::Fixed || cast<u8>(d.jointType) >= cast<u8>(ArticulationJointType::kCount))
         return sub;
 
@@ -372,7 +372,7 @@ ArticulationSubspace Articulation::computeJointSubspaceFromBasis(in usize idx, i
     return sub;
 }
 
-ArticulationSubspace Articulation::computeJointSubspace(in usize idx)const{
+ArticulationSubspace Articulation::computeJointSubspace(const usize idx)const{
     if(idx >= this.linkDefs.size() || this.isRootLink(idx))
         return ArticulationSubspace();
     VectorSingle a0(0.0f);
@@ -382,7 +382,7 @@ ArticulationSubspace Articulation::computeJointSubspace(in usize idx)const{
     return this.computeJointSubspaceFromBasis(idx, a0, a1, a2);
 }
 
-b8 Articulation::cacheKeyMatches(in ArticulationLinkDef d, in ArticulationLinkCacheKey k)const{
+b8 Articulation::cacheKeyMatches(const ArticulationLinkDef d, const ArticulationLinkCacheKey k)const{
     return k.parentIndex == d.parentIndex
         && k.mass == d.mass
         && k.screwPitch == d.screwPitch
@@ -403,7 +403,7 @@ b8 Articulation::cacheKeyMatches(in ArticulationLinkDef d, in ArticulationLinkCa
         && k.jointToChild.rotation.z == d.jointToChild.rotation.z && k.jointToChild.rotation.w == d.jointToChild.rotation.w;
 }
 
-void Articulation::writeCacheKey(in ArticulationLinkDef d, mut ArticulationLinkCacheKey k)const{
+void Articulation::writeCacheKey(const ArticulationLinkDef d, mut ArticulationLinkCacheKey k)const{
     k.parentIndex = d.parentIndex;
     k.parentToJoint = d.parentToJoint;
     k.mass = d.mass;
@@ -440,7 +440,7 @@ void Articulation::syncDofStateInputs(){
     if(this.baseTransformChangedSinceSync())
         this.m_fkDirty = true;
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         mut ArticulationLinkState s = this.linkStates[i];
         if(s.q3.x != this.m_syncedQ3[i].x || s.q3.y != this.m_syncedQ3[i].y || s.q3.z != this.m_syncedQ3[i].z)
             this.m_fkDirty = true;
@@ -599,7 +599,7 @@ void Articulation::ensureLinkCaches(){
     }
     b8 offsetsDirty = sizeMismatch || (this.m_cachedFixedBase != this.fixedBase);
     for(usize i = 0u; i < n; ++i){
-        in ArticulationLinkDef d = this.linkDefs[i];
+        const ArticulationLinkDef d = this.linkDefs[i];
         if(sizeMismatch || !this.cacheKeyMatches(d, this.m_linkCacheKeys[i])){
             const f32 safeMass = Max(1.0e-3f, d.mass);
             this.m_linkSpatialInertia[i] = SpatialInertiaMatrix(safeMass, VectorSingle(d.comLocal), this.resolveLinkInertiaSym(d));
@@ -651,7 +651,7 @@ void Articulation::ensureLinkCaches(){
     this.m_cachesDirty = false;
 }
 
-b8 Articulation::init(in Transform3D rootTransform, in b8 isFixedBase, in Span<ArticulationLinkDef> links){
+b8 Articulation::init(const Transform3D rootTransform, const b8 isFixedBase, const Span<ArticulationLinkDef> links){
     if(links.empty())
         return false;
     this.linkDefs.clear();
@@ -742,7 +742,7 @@ b8 Articulation::init(in Transform3D rootTransform, in b8 isFixedBase, in Span<A
     return true;
 }
 
-b8 Articulation::detachSubtreeToArticulation(in usize breakLinkIdx, mut Articulation outDetached){
+b8 Articulation::detachSubtreeToArticulation(const usize breakLinkIdx, mut Articulation outDetached){
     const usize n = this.linkDefs.size();
     if(breakLinkIdx >= n || this.isRootLink(breakLinkIdx) || this.linkStates.size() != n)
         return false;
@@ -807,12 +807,12 @@ b8 Articulation::detachSubtreeToArticulation(in usize breakLinkIdx, mut Articula
     outDetached.sleepTimeThreshold = this.sleepTimeThreshold;
     outDetached.enableBreakEvents = this.enableBreakEvents;
 
-    in ArticulationLinkState breakState = this.linkStates[breakLinkIdx];
+    const ArticulationLinkState breakState = this.linkStates[breakLinkIdx];
     if(!outDetached.init(breakState.worldTransform, false, Span<ArticulationLinkDef>(subDefs.data(), subDefs.size())))
         return false;
     outDetached.baseVelocity = breakState.spatialVelocity;
     for(usize m = 0u; m < subIndices.size(); ++m){
-        in ArticulationLinkState srcS = this.linkStates[subIndices[m]];
+        const ArticulationLinkState srcS = this.linkStates[subIndices[m]];
         mut ArticulationLinkState dstS = outDetached.linkStates[m];
         dstS = srcS;
         dstS.jointBroken = false;

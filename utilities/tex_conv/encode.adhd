@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ResolveTexConvEncodeDepth(in b8 is3d, in usize inputCount){
+u32 ResolveTexConvEncodeDepth(const b8 is3d, const usize inputCount){
     if(is3d)
         return cast<u32>(inputCount);
     return 1u;
 }
 
-TexConvPayloadFormat ResolveTexConvPayloadFormat(in b8 hdr){
+TexConvPayloadFormat ResolveTexConvPayloadFormat(const b8 hdr){
     if(hdr)
         return TexConvPayloadFormat::UastcHdr4x4;
     return TexConvPayloadFormat::UastcLdr4x4;
 }
 
-Expected<b8> ValidateTexConvInputPathsHdrConsistency(in Span<Path> inputPaths){
+Expected<b8> ValidateTexConvInputPathsHdrConsistency(const Span<Path> inputPaths){
     const b8 hdr = IsHdrTexConvInputPath(inputPaths[0u]);
     for(usize i = 1u; i < inputPaths.size(); ++i){
         if(IsHdrTexConvInputPath(inputPaths[i]) != hdr){

@@ -23,7 +23,7 @@ class MeshSkinningDeformationInputs{
         this.skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
     }
 
-    public MeshSkinningDeformationInputs(in BufferHandle skinnedPositionBufferIn, in u32 editRevisionIn, in u32 skinningModeIn){
+    public MeshSkinningDeformationInputs(const BufferHandle skinnedPositionBufferIn, const u32 editRevisionIn, const u32 skinningModeIn){
         this.skinnedPositionBuffer = skinnedPositionBufferIn;
         this.editRevision = editRevisionIn;
         this.skinningMode = skinningModeIn;
@@ -45,7 +45,7 @@ class MeshSkinningDeformationState{
         this.m_pendingCandidate = 0u;
     }
 
-    public void refreshCurrent(in MeshSkinningDeformationInputs inputs, in Span<SkeletonJointMatrix> joints, in b8 inputDirty){
+    public void refreshCurrent(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints, const b8 inputDirty){
         this.invalidateCurrent();
         this.m_current = CanReuseMeshSkinningDeformationState(
             inputDirty,
@@ -61,7 +61,7 @@ class MeshSkinningDeformationState{
         );
     }
 
-    public Expected<u64> stage(in MeshSkinningDeformationInputs inputs, in Span<SkeletonJointMatrix> joints){
+    public Expected<u64> stage(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints){
         this.invalidateCurrent();
         const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(
             inputs.skinnedPositionBuffer.valid(),
@@ -78,7 +78,7 @@ class MeshSkinningDeformationState{
         return this.m_pendingCandidate;
     }
 
-    public b8 accept(in u64 candidate){
+    public b8 accept(const u64 candidate){
         if(!TryAcceptMeshSkinningDeformationCandidate(candidate, this.m_pendingCandidate, this.m_acceptedRevision, this.m_current))
             return false;
         this.m_acceptedJoints.swap(this.m_pendingJoints);

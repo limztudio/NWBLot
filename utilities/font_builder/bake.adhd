@@ -16,7 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveBakeFontAtlasRasterModeText(in FontAtlasRasterMode mode){
+StringView ResolveBakeFontAtlasRasterModeText(const FontAtlasRasterMode mode){
     if(mode == FontAtlasRasterMode::Bitmap)
         return s_FontAtlasRasterModeBitmap;
     return s_FontAtlasRasterModeOutline;
@@ -46,7 +46,7 @@ void CompactAtlasGroups(mut FontAtlasPayload payload){
     }
 }
 
-void BuildFontMetadata(in FontAtlasPayload payload, mut String outText){
+void BuildFontMetadata(const FontAtlasPayload payload, mut String outText){
     outText.assign("font face;\r\n\r\nfont_atlas atlas;\r\natlas.font = face;\r\n");
     StringAppendFormat(outText, "atlas.bake_ppem = {};\r\n", payload.bakePpem);
     StringAppendFormat(outText, "atlas.spread_pixels = {};\r\n", payload.spreadPixels);
@@ -55,7 +55,7 @@ void BuildFontMetadata(in FontAtlasPayload payload, mut String outText){
     StringAppendFormat(outText, "atlas.descender_units = {:#.9g};\r\n", payload.descenderUnits);
     StringAppendFormat(outText, "atlas.line_gap_units = {:#.9g};\r\n", payload.lineGapUnits);
     outText.append("atlas.glyphs = [\r\n");
-    for(in FontAtlasGlyph glyph : payload.glyphs){
+    for(const FontAtlasGlyph glyph : payload.glyphs){
         if(glyph.drawable == 0u){
             StringAppendFormat(outText, "    {{ \"advance_units\": {:#.9g} }},\r\n", glyph.advanceUnits);
             continue;
@@ -81,11 +81,11 @@ void BuildFontMetadata(in FontAtlasPayload payload, mut String outText){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateOptions(in BakeOptions options){
+b8 ValidateOptions(const BakeOptions options){
     return ValidateBakeOptionsFields(options.ppem, options.spread, options.extent, options.maxGroups, options.source, options.output);
 }
 
-Expected<Vector<u8>, StringView> ReadFontSourceInput(in Path path){
+Expected<Vector<u8>, StringView> ReadFontSourceInput(const Path path){
     if(IsPreparedFontSourcePath(path)){
         auto prepared = ReadPreparedFontSource(path, false);
         if(!prepared.has_value())
@@ -117,16 +117,16 @@ Expected<Vector<u8>, StringView> ReadFontSourceInput(in Path path){
     return bytes;
 }
 
-b8 PackGlyphs(in BakeOptions options, in Span<RasterGlyph> glyphs, mut FontAtlasPayload outPayload){
+b8 PackGlyphs(const BakeOptions options, const Span<RasterGlyph> glyphs, mut FontAtlasPayload outPayload){
     outPayload.glyphs.reserve(glyphs.size());
-    for(in RasterGlyph glyph : glyphs)
+    for(const RasterGlyph glyph : glyphs)
         outPayload.glyphs.push_back(glyph.record);
     const Vector<u32> order = BuildSortedDrawableGlyphOrder(outPayload.glyphs);
     Array<Shelf, s_MaxBakeShelfPages> shelves;
     FontAtlasPacker packer;
     u32 lastPage = 0u;
-    for(in u32 index : order){
-        in RasterGlyph glyph = glyphs[index];
+    for(const u32 index : order){
+        const RasterGlyph glyph = glyphs[index];
         const u32 width = ComputeGuardedGlyphExtent(glyph.record.width);
         const u32 height = ComputeGuardedGlyphExtent(glyph.record.height);
         const Expected<ShelfPlacement> placed = packer.placeInShelves(width, height, options.extent, options.maxGroups, shelves);
@@ -153,7 +153,7 @@ b8 PackGlyphs(in BakeOptions options, in Span<RasterGlyph> glyphs, mut FontAtlas
     return true;
 }
 
-Expected<FontAtlasPayload> Bake(in BakeOptions options, mut Vector<u8> outSourceFontBytes){
+Expected<FontAtlasPayload> Bake(const BakeOptions options, mut Vector<u8> outSourceFontBytes){
     auto source = ReadFontSourceInput(options.source);
     if(!source.has_value()){
         error("font_builder: source admission failed: {}", source.error());
@@ -173,14 +173,14 @@ Expected<FontAtlasPayload> Bake(in BakeOptions options, mut Vector<u8> outSource
     return candidate;
 }
 
-Expected<Vector<u8>, StringView> BuildPreparedFont(in Span<u8> sourceFontBytes, in FontAtlasPayload atlas){
+Expected<Vector<u8>, StringView> BuildPreparedFont(const Span<u8> sourceFontBytes, const FontAtlasPayload atlas){
     if(ComputeSha256(sourceFontBytes) != atlas.fontSha256){
         error("font_builder: source changed during bake");
         return MakeUnexpected(StringView("source changed during bake"));
     }
     Vector<PreparedFontImageView> images;
     images.reserve(atlas.groups.size());
-    for(in FontImageGroup group : atlas.groups)
+    for(const FontImageGroup group : atlas.groups)
         images.push_back(PreparedFontImageView(group.width, group.height, group.channelCount, group.pixels));
     Vector<u8> binary;
     const auto result = WritePreparedFontSource(BinaryByteView(sourceFontBytes.data(), sourceFontBytes.size()), atlas.faceIndex, images, binary);
@@ -189,7 +189,7 @@ Expected<Vector<u8>, StringView> BuildPreparedFont(in Span<u8> sourceFontBytes, 
     return binary;
 }
 
-b8 WriteOutputs(in BakeOptions options, in Span<u8> sourceFontBytes, in FontAtlasPayload payload){
+b8 WriteOutputs(const BakeOptions options, const Span<u8> sourceFontBytes, const FontAtlasPayload payload){
     const auto binary = BuildPreparedFont(sourceFontBytes, payload);
     if(!binary.has_value()){
         error("font_builder: prepared font failed: {}", binary.error());

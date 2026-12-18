@@ -39,11 +39,11 @@ class ShadowOccluderMaterialGather{
     }
 
     public b8 resolve(
-        in EntityID entity,
-        in AssetRef<Material> material,
-        in Optional<in TransformComponent> transform,
-        in u32 meshInstanceIndex,
-        in Optional<mut b8> transparentOccluder,
+        const EntityID entity,
+        const AssetRef<Material> material,
+        const Optional<const TransformComponent> transform,
+        const u32 meshInstanceIndex,
+        const Optional<mut b8> transparentOccluder,
         mut NwbRtInstanceMaterial outMaterial,
         mut NwbMeshInstanceData outInstance
     ){
@@ -79,9 +79,9 @@ class ShadowOccluderMaterialGather{
 
 
 void EvaluateShadowOccluderMaterialCompleteness(
-    in b8 hasMaterialInfo,
-    in b8 transparent,
-    in u32 surfaceDispatchId,
+    const b8 hasMaterialInfo,
+    const b8 transparent,
+    const u32 surfaceDispatchId,
     mut b8 inOutContentComplete,
     mut b8 outMarkOpticalSceneIncomplete
 ){

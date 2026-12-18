@@ -54,11 +54,11 @@ extern class ArenaMemoryTracker{
 
 extern ArenaMemoryStats HeapBackingMemoryStats();
 
-extern void RecordHeapMemoryAllocation(in isize a0);
+extern void RecordHeapMemoryAllocation(const isize a0);
 
-extern void RecordHeapMemoryDeallocation(in isize a0);
+extern void RecordHeapMemoryDeallocation(const isize a0);
 
-extern void RecordHeapMemoryReallocation(in isize a0, in isize a1);
+extern void RecordHeapMemoryReallocation(const isize a0, const isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

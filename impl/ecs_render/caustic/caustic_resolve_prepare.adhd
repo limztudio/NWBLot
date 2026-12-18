@@ -9,12 +9,12 @@
 
 
 void NwbCausticResolvePrepareRun(
-    in NwbCausticResolveParams params,
-    in GpuTexture2D<f32x4> geometryTex,
-    in GpuTexture2DArray<u32> accumulatorTex,
-    in u32x3u dispatchThreadID,
-    in u32x3u groupThreadID,
-    in u32x3u groupID,
+    const NwbCausticResolveParams params,
+    const GpuTexture2D<f32x4> geometryTex,
+    const GpuTexture2DArray<u32> accumulatorTex,
+    const u32x3u dispatchThreadID,
+    const u32x3u groupThreadID,
+    const u32x3u groupID,
     mut GpuBuffer<u32> activityOutput,
     out GpuRWTexture2D<f32x4> resolveOutput
 ){

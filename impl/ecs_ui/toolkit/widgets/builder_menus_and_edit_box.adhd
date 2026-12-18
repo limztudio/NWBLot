@@ -25,10 +25,10 @@ enum<u8> ContextMenuReconcileSourceAction{
 }
 
 ContextMenuReconcileSourceAction ClassifyContextMenuSourceChange(
-    in u64 previousGeneration,
-    in u64 currentGeneration,
-    in u64 previousRevision,
-    in u64 currentRevision
+    const u64 previousGeneration,
+    const u64 currentGeneration,
+    const u64 previousRevision,
+    const u64 currentRevision
 ){
     if(previousGeneration != 0u && previousGeneration != currentGeneration)
         return ContextMenuReconcileSourceAction::CloseOnNewGeneration;
@@ -37,11 +37,11 @@ ContextMenuReconcileSourceAction ClassifyContextMenuSourceChange(
     return ContextMenuReconcileSourceAction::KeepSelectionAndScroll;
 }
 
-Rect BuildContextMenuTriggerAnchorRect(in Point position){
+Rect BuildContextMenuTriggerAnchorRect(const Point position){
     return Rect(position.x, position.y, 0.0f, 0.0f);
 }
 
-PopupOptions BuildContextMenuPopupOptions(in Rect anchor, in Point size){
+PopupOptions BuildContextMenuPopupOptions(const Rect anchor, const Point size){
     PopupOptions options;
     options.anchor = anchor;
     options.size = size;
@@ -49,7 +49,7 @@ PopupOptions BuildContextMenuPopupOptions(in Rect anchor, in Point size){
     return options;
 }
 
-f32 ResolveSinglePixelCaretWidth(in DisplayMetrics display){
+f32 ResolveSinglePixelCaretWidth(const DisplayMetrics display){
     return 1.0f / display.pixelScaleX;
 }
 
@@ -57,7 +57,7 @@ f32 ResolveSinglePixelCaretWidth(in DisplayMetrics display){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SnapshotNumericFrame(in Optional<mut BuilderIntegerEditFrame> loan, in EditModel model, in b8 focused){
+b8 SnapshotNumericFrame(const Optional<mut BuilderIntegerEditFrame> loan, const EditModel model, const b8 focused){
     if(!loan.has_value())
         return true;
     mut BuilderIntegerEditFrame frame = loan.value();
@@ -68,7 +68,7 @@ b8 SnapshotNumericFrame(in Optional<mut BuilderIntegerEditFrame> loan, in EditMo
     return true;
 }
 
-b8 SnapshotNumericFrame(in Optional<mut BuilderFloatEditFrame> loan, in EditModel model, in b8 focused){
+b8 SnapshotNumericFrame(const Optional<mut BuilderFloatEditFrame> loan, const EditModel model, const b8 focused){
     if(!loan.has_value())
         return true;
     mut BuilderFloatEditFrame frame = loan.value();
@@ -80,7 +80,7 @@ b8 SnapshotNumericFrame(in Optional<mut BuilderFloatEditFrame> loan, in EditMode
 }
 
 
-b8 Builder::applySliderInput(mut SliderFrame frame, in SliderPlacement placement, in b8 interactive){
+b8 Builder::applySliderInput(mut SliderFrame frame, const SliderPlacement placement, const b8 interactive){
     if(!this.sliderMatches(frame))
         return false;
     if(!interactive || ResolveSliderCenterTravelSpan(placement.orientation, placement.centerTravel) <= 0.0f)
@@ -146,7 +146,7 @@ b8 Builder::applySliderInput(mut SliderFrame frame, in SliderPlacement placement
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, in ContextMenuOptions options, mut ContextMenuState state){
+ContextMenuResult Builder::contextMenu(const StringView stableKey, const StringView anchorKey, const borrow IListDataSource source, const ContextMenuOptions options, mut ContextMenuState state){
     ContextMenuResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(this.panelDeclarationBlocked() || !anchorIndex.has_value() || !IsValidContextMenuDeclarationOptions(options, this.m_scope.value().m_contextMenus.size(), s_InputMaxPopups)){
@@ -158,7 +158,7 @@ ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView an
         result.valid = true;
         return result;
     }
-    for(in auto previous : this.m_scope.value().m_contextMenus){
+    for(const auto previous : this.m_scope.value().m_contextMenus){
         if(previous.anchor.id == anchor.state.id){
             this.m_context.fail();
             return result;
@@ -174,7 +174,7 @@ ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView an
     frame.widget = widget.value();
     frame.anchor = anchor.state;
     frame.anchorIndex = cast<u32>(anchorIndex.value());
-    frame.source = Optional<in IListDataSource>(source);
+    frame.source = Optional<const IListDataSource>(source);
     frame.state = Optional<mut ContextMenuState>(state);
     frame.popupStyle = this.m_popupStyle;
     frame.options = options;
@@ -316,7 +316,7 @@ b8 Builder::prepareContextMenu(mut BuilderContextMenuFrame frame, mut ContextMen
 }
 
 b8 Builder::applyContextMenuInput(mut BuilderContextMenuFrame frame, mut ContextMenuResult result){
-    const ListInputMatches matches = lambda[in this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
+    const ListInputMatches matches = lambda[const this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
     b8 activated = false;
     u64 key = 0u;
     if(!this.applyPopupMenuListInput(
@@ -360,7 +360,7 @@ b8 Builder::paintContextMenus(){
 }
 
 b8 Builder::paintContextMenuPopup(mut BuilderContextMenuFrame frame){
-    in BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
+    const BuilderItem anchor = this.m_scope.value().m_items[frame.anchorIndex];
     const Optional<LayoutBox> anchorBox = this.m_scope.value().m_layout.box(anchor.node);
     const auto background = this.region(frame.popupStyle.background, frame.popupStyle.fallback);
     if(!anchorBox.has_value() || !background.has_value() || !this.contextMenuMatches(frame))
@@ -373,7 +373,7 @@ b8 Builder::paintContextMenuPopup(mut BuilderContextMenuFrame frame){
         return true;
     }
     const PopupOptions options = BuildContextMenuPopupOptions(frame.state.value().m_anchor, frame.options.size);
-    const ListInputMatches checkMatches = lambda[in this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
+    const ListInputMatches checkMatches = lambda[const this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
     PopupPlacement placement;
     const b8 ok = this.paintPopupListOverlay(
         frame.popup,
@@ -395,7 +395,7 @@ b8 Builder::paintContextMenuPopup(mut BuilderContextMenuFrame frame){
 }
 
 
-b8 Builder::contextMenuStateMatches(in BuilderContextMenuFrame frame)const{
+b8 Builder::contextMenuStateMatches(const BuilderContextMenuFrame frame)const{
     if(!frame.state.has_value())
         return false;
     return MatchesContextMenuFrameStateValues(
@@ -423,7 +423,7 @@ b8 Builder::contextMenuStateMatches(in BuilderContextMenuFrame frame)const{
     );
 }
 
-b8 Builder::contextMenuMatches(in BuilderContextMenuFrame frame)const{
+b8 Builder::contextMenuMatches(const BuilderContextMenuFrame frame)const{
     return
         frame.source.has_value() && this.contextMenuStateMatches(frame)
         && frame.listToken.contentGeneration != 0u && frame.listToken.contentRevision != 0u && frame.source.value().instanceGeneration() == frame.listToken.contentGeneration && this.contextMenuStateMatches(frame)
@@ -437,11 +437,11 @@ b8 Builder::contextMenuMatches(in BuilderContextMenuFrame frame)const{
 
 
 EditBoxResult Builder::declareEditBox(
-    in StringView stableKey,
-    in EditBoxOptions options,
-    in Optional<mut IEditActionSink> actions,
-    in Optional<mut BuilderIntegerEditFrame> integerFrame,
-    in Optional<mut BuilderFloatEditFrame> floatFrame,
+    const StringView stableKey,
+    const EditBoxOptions options,
+    const Optional<mut IEditActionSink> actions,
+    const Optional<mut BuilderIntegerEditFrame> integerFrame,
+    const Optional<mut BuilderFloatEditFrame> floatFrame,
     mut EditModel model,
     mut EditBoxState state
 ){
@@ -535,16 +535,16 @@ EditBoxResult Builder::declareEditBox(
     return result;
 }
 
-b8 Builder::prepareEditBox(in EditBoxResult result, mut EditModel model, mut EditBoxState state, mut BuilderItem item, mut BuilderEditBoxFrame editFrame){
+b8 Builder::prepareEditBox(const EditBoxResult result, mut EditModel model, mut EditBoxState state, mut BuilderItem item, mut BuilderEditBoxFrame editFrame){
     return this.prepareEditBox(result, TextWrapMode::None, 0.0f, s_TextDefaultTabStopSpaces, false, model, state, item, editFrame);
 }
 
 b8 Builder::prepareEditBox(
-    in EditBoxResult result,
-    in TextWrapMode wrapMode,
-    in f32 wrapWidth,
-    in u32 tabStopSpaces,
-    in b8 preserveWrapSpaces,
+    const EditBoxResult result,
+    const TextWrapMode wrapMode,
+    const f32 wrapWidth,
+    const u32 tabStopSpaces,
+    const b8 preserveWrapSpaces,
     mut EditModel model,
     mut EditBoxState state,
     mut BuilderItem item,
@@ -574,7 +574,7 @@ b8 Builder::prepareEditBox(
     const u64 textId = this.m_text.identity();
     const u64 textGen = this.m_text.generation();
     const u32 fontSizeBits = bit_cast<u32>(this.m_style.fontSize);
-    in DisplayMetrics display = this.m_paint.displayMetrics();
+    const DisplayMetrics display = this.m_paint.displayMetrics();
     const u32 scaleXBits = bit_cast<u32>(display.pixelScaleX);
     const u32 scaleYBits = bit_cast<u32>(display.pixelScaleY);
     const u64 atlasId = this.m_text.atlasIdentity();
@@ -637,19 +637,19 @@ b8 Builder::prepareEditBox(
     return true;
 }
 
-b8 Builder::paintEditBox(in BuilderItem item, in LayoutBox box, in Optional<in HitTarget> navigation){
+b8 Builder::paintEditBox(const BuilderItem item, const LayoutBox box, const Optional<const HitTarget> navigation){
     if(item.editBox >= this.m_scope.value().m_editBoxes.size() || !this.numericEditMatches(item))
         return false;
     mut BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
-    in EditBoxView view = this.editViewForFrame(editFrame);
+    const EditBoxView view = this.editViewForFrame(editFrame);
     const f32 caretWidth = ResolveSinglePixelCaretWidth(this.m_paint.displayMetrics());
     const auto arranged = view.arrange(box.rectangle, item.padding, this.visibleClip(box.clip), Point(editFrame.editState.value().scroll, 0.0f), caretWidth);
     if(!arranged.has_value())
         return false;
-    in EditBoxPlacement placement = arranged.value();
-    Optional<in TextLayout> placeholderLayout;
+    const EditBoxPlacement placement = arranged.value();
+    Optional<const TextLayout> placeholderLayout;
     if(editFrame.placeholder.valid())
-        placeholderLayout = Optional<in TextLayout>(editFrame.placeholder.deref());
+        placeholderLayout = Optional<const TextLayout>(editFrame.placeholder.deref());
     if(!view.paint(this.m_text, this.m_paint, this.m_skin.value(), placement, editFrame.editStyle, editFrame.editFlags, placeholderLayout))
         return false;
     editFrame.editState.value().placement = placement;
@@ -668,13 +668,13 @@ b8 Builder::paintEditBox(in BuilderItem item, in LayoutBox box, in Optional<in H
 }
 
 void Builder::emitTextInputAccessibleNode(
-    in BuilderItem item,
-    in LayoutBox box,
-    in Rect clip,
-    in BuilderEditBoxFrame editFrame,
-    in EditBoxView view,
-    in AccessibilityRole role,
-    in u32 extraStateBits
+    const BuilderItem item,
+    const LayoutBox box,
+    const Rect clip,
+    const BuilderEditBoxFrame editFrame,
+    const EditBoxView view,
+    const AccessibilityRole role,
+    const u32 extraStateBits
 ){
     u32 a11yState = ResolveAccessibleVisibilityStateBits(editFrame.editOptions.enabled, clip) | s_AccessibilityStateFocusable | extraStateBits;
     if(editFrame.editOptions.readOnly)

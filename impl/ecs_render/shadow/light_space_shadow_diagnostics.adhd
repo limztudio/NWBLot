@@ -9,7 +9,7 @@
 
 
 class LightSpaceShadowLogReporter{
-    public void reportRayFailures(in u32 failureFlags, mut u32 inOutReportedFailures)const{
+    public void reportRayFailures(const u32 failureFlags, mut u32 inOutReportedFailures)const{
         const u32 newFailures = failureFlags & ~inOutReportedFailures;
         inOutReportedFailures |= failureFlags;
         if((newFailures & s_ShaderCsgRayFailureUnsupported) != 0u)
@@ -23,12 +23,12 @@ class LightSpaceShadowLogReporter{
     }
 
     public void reportUnsupportedLimitations(
-        in Span<CsgShadowReceiverRangeGpu> receiverRanges,
+        const Span<CsgShadowReceiverRangeGpu> receiverRanges,
         mut b8 inOutLimitationLogged
     )const{
         if(inOutLimitationLogged)
             return;
-        for(in CsgShadowReceiverRangeGpu range : receiverRanges){
+        for(const CsgShadowReceiverRangeGpu range : receiverRanges){
             if((range.flags & s_ShaderCsgRayReceiverUnsupported) == 0u)
                 continue;
             inOutLimitationLogged = true;
@@ -38,9 +38,9 @@ class LightSpaceShadowLogReporter{
     }
 
     public void reportCsgDispatch(
-        in b8 csgEnabled,
-        in b8 hardwareCompose,
-        in u32 instanceCount,
+        const b8 csgEnabled,
+        const b8 hardwareCompose,
+        const u32 instanceCount,
         mut b8 inOutCsgDispatchLogged
     )const{
         if(!csgEnabled || inOutCsgDispatchLogged)

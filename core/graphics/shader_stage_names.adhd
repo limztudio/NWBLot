@@ -3,13 +3,13 @@
 
 
 [cpp_name("::NWB::Core::ShaderStageNames::ArchiveStageNameFromShaderType")]
-extern Name ArchiveStageNameFromShaderType(in auto a0);
+extern Name ArchiveStageNameFromShaderType(const auto a0);
 
 [cpp_name("::NWB::Core::ShaderStageNames::ArchiveStageTextFromShaderType")]
-extern StringView ArchiveStageTextFromShaderType(in auto a0);
+extern StringView ArchiveStageTextFromShaderType(const auto a0);
 
 [cpp_name("::NWB::Core::ShaderStageNames::ShaderTypeFromArchiveStageName")]
-extern ShaderType ShaderTypeFromArchiveStageName(in Name a0);
+extern ShaderType ShaderTypeFromArchiveStageName(const Name a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -8,16 +8,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBroadphaseShapeEntry> outEntries){
+void BuildDirtyAwakeBulletShapeEntries(const PhysicsWorld world, mut Vector<AwakeBroadphaseShapeEntry> outEntries){
     outEntries.clear();
     if(!world.m_cpuBroadphaseDirty || s_AwakeSetIndex >= world.m_solverSets.size())
         return;
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const usize awakeCount = awakeSet.sims.size();
     outEntries.reserve(awakeCount * 2u);
     for(usize bi = 0u; bi < awakeCount; ++bi){
-        in BodySim sim = awakeSet.sims[bi];
-        in Body body = world.m_bodies[sim.bodyId];
+        const BodySim sim = awakeSet.sims[bi];
+        const Body body = world.m_bodies[sim.bodyId];
         if(!body.alive)
             continue;
         const VectorSingle disp = sim.center() - sim.center0();
@@ -29,7 +29,7 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
 
         u32 sIdx = body.headShapeId;
         while(sIdx != s_NullIndex){
-            in Shape shape = world.m_shapes[sIdx];
+            const Shape shape = world.m_shapes[sIdx];
             if(shape.alive() && !shape.isSensor()){
                 const f32 pad = ComputeAabbMarginValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound)) + rotPad;
                 const VectorSingle minV = VectorSingle(shape.aabb.lowerBound) + expNeg - VectorSingle(pad);
@@ -48,7 +48,7 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
     }
 }
 
-Sweep3D MakeBodySweep3D(in BodySim sim, in b8 allowMotion){
+Sweep3D MakeBodySweep3D(const BodySim sim, const b8 allowMotion){
     Sweep3D sweep;
     const VectorSingle center = sim.center();
     if(allowMotion){
@@ -68,18 +68,18 @@ Sweep3D MakeBodySweep3D(in BodySim sim, in b8 allowMotion){
 }
 
 void ForEachDirtyAwakeBroadphaseShape<Fn>(
-    in Vector<AwakeBroadphaseShapeEntry> entries,
-    in Aabb3D queryBox,
-    in u64 queryMask,
-    in u32 queryLayerMask,
-    in Fn visitor
+    const Vector<AwakeBroadphaseShapeEntry> entries,
+    const Aabb3D queryBox,
+    const u64 queryMask,
+    const u32 queryLayerMask,
+    const Fn visitor
 ){
     if(queryMask == 0u || queryLayerMask == 0u)
         return;
     const VectorSingle qMin(queryBox.lowerBound);
     const VectorSingle qMax(queryBox.upperBound);
     for(usize ei = 0u; ei < entries.size(); ++ei){
-        in AwakeBroadphaseShapeEntry entry = entries[ei];
+        const AwakeBroadphaseShapeEntry entry = entries[ei];
         if(queryMask != u64.max && (entry.categoryBits & queryMask) == 0u)
             continue;
         if(queryLayerMask != u32.max && (entry.layerBit & queryLayerMask) == 0u)
@@ -111,23 +111,23 @@ class BulletToiCandidateMaterial{
 }
 
 b8 EvaluateBulletToiPreSolve(
-    in PhysicsWorld world,
-    in u32 shapeIdxA,
-    in u32 shapeIdxB,
-    in Sweep3D sweepA,
-    in Sweep3D sweepB,
-    in f32 candidateFrac,
-    in u32 triA,
-    in u32 triB,
-    in u32 subA,
-    in u32 subB,
+    const PhysicsWorld world,
+    const u32 shapeIdxA,
+    const u32 shapeIdxB,
+    const Sweep3D sweepA,
+    const Sweep3D sweepB,
+    const f32 candidateFrac,
+    const u32 triA,
+    const u32 triB,
+    const u32 subA,
+    const u32 subB,
     mut Manifold inOutManifold,
     mut VectorSingle inOutNormal,
     mut VectorSingle inOutPoint,
     mut BulletToiCandidateMaterial outMat
 ){
-    in Shape sA = world.m_shapes[shapeIdxA];
-    in Shape sB = world.m_shapes[shapeIdxB];
+    const Shape sA = world.m_shapes[shapeIdxA];
+    const Shape sB = world.m_shapes[shapeIdxB];
     Contact matC;
     matC.manifold.materialTriangleA = triA;
     matC.manifold.materialTriangleB = triB;
@@ -288,15 +288,15 @@ b8 EvaluateBulletToiPreSolve(
 }
 
 void EvalBulletHeightfieldPairSweep(
-    in PhysicsWorld worldAlias,
-    in Shape sA,
-    in Sweep3D effSweepA,
-    in Shape sB,
-    in Sweep3D effSweepB,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in Optional<TriangleFilterCallback> leafTriFilter,
-    in f32 bestT,
+    const PhysicsWorld worldAlias,
+    const Shape sA,
+    const Sweep3D effSweepA,
+    const Shape sB,
+    const Sweep3D effSweepB,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const Optional<TriangleFilterCallback> leafTriFilter,
+    const f32 bestT,
     mut b8 candidateHit,
     mut f32 candidateFrac,
     mut VectorSingle candidateN,
@@ -322,16 +322,16 @@ void EvalBulletHeightfieldPairSweep(
 }
 
 void EvalBulletInfinitePlaneSweep(
-    in PhysicsWorld worldAlias,
-    in Shape sA,
-    in Sweep3D effSweepA,
-    in Sweep3D sweepARef,
-    in Shape sB,
-    in Sweep3D effSweepB,
-    in Sweep3D sweepB,
-    in ShapeId shapeIdA,
-    in ShapeId shapeIdB,
-    in f32 bestT,
+    const PhysicsWorld worldAlias,
+    const Shape sA,
+    const Sweep3D effSweepA,
+    const Sweep3D sweepARef,
+    const Shape sB,
+    const Sweep3D effSweepB,
+    const Sweep3D sweepB,
+    const ShapeId shapeIdA,
+    const ShapeId shapeIdB,
+    const f32 bestT,
     mut b8 candidateHit,
     mut f32 candidateFrac,
     mut VectorSingle candidateN,
@@ -368,28 +368,28 @@ void EvalBulletInfinitePlaneSweep(
 }
 
 b8 EvalBulletContinuousCandidateShapeB(
-    in PhysicsWorld worldAlias,
-    in u32 bodyIdA,
-    in Body bodyInit,
-    in Sweep3D sweepARef,
-    in b8 sweepANonRotating,
-    in u32 singleShapeIdxA,
-    in ShapeProxyView singleProxyA,
-    in u32 shapeIdxB,
+    const PhysicsWorld worldAlias,
+    const u32 bodyIdA,
+    const Body bodyInit,
+    const Sweep3D sweepARef,
+    const b8 sweepANonRotating,
+    const u32 singleShapeIdxA,
+    const ShapeProxyView singleProxyA,
+    const u32 shapeIdxB,
     mut BulletToiQueryResult outRes
 ){
     if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
         return true;
-    in Shape sB = worldAlias.m_shapes[shapeIdxB];
+    const Shape sB = worldAlias.m_shapes[shapeIdxB];
     if(sB.isSensor() || sB.bodyId == bodyIdA)
         return true;
-    in Body bB = worldAlias.m_bodies[sB.bodyId];
+    const Body bB = worldAlias.m_bodies[sB.bodyId];
     if(!bB.alive || bB.setIndex == s_DisabledSetIndex)
         return true;
     if(worldAlias.areBodiesConnectedNonColliding(bodyIdA, sB.bodyId) || worldAlias.isBodyPairIgnoredInternal(bodyIdA, sB.bodyId))
         return true;
 
-    in BodySim simB = worldAlias.m_solverSets[bB.setIndex].sims[bB.localIndex];
+    const BodySim simB = worldAlias.m_solverSets[bB.setIndex].sims[bB.localIndex];
     const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) == 0u);
 
     const b8 sweepBNonRotating =
@@ -402,11 +402,11 @@ b8 EvalBulletContinuousCandidateShapeB(
     const b8 aNonDyn = (bodyInit.type != BodyType::Dynamic);
     u32 shapeIdxA = bodyInit.headShapeId;
     while(shapeIdxA != s_NullIndex){
-        in Shape sA = worldAlias.m_shapes[shapeIdxA];
+        const Shape sA = worldAlias.m_shapes[shapeIdxA];
         const b8 aConvex = IsConvexShapeForProxy(sA, worldAlias.m_scaledShapes);
         b8 aIsScaledInfPlane = false;
         if(sA.type == ShapeType::Scaled && sA.geometryIndex < worldAlias.m_scaledShapes.size()){
-            in ScaledShape scA = worldAlias.m_scaledShapes[sA.geometryIndex];
+            const ScaledShape scA = worldAlias.m_scaledShapes[sA.geometryIndex];
             aIsScaledInfPlane = (scA.childType == ShapeType::Plane && !(scA.geom1.x > 0.0f && scA.geom1.z > 0.0f));
         }
         const b8 aIsInfPlane = (sA.type == ShapeType::Plane && !sA.planeShape().isFiniteExtent()) || aIsScaledInfPlane;
@@ -465,7 +465,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                             }
                         }
                         else if(sweepBNonRotating && sB.type == ShapeType::Hull && sB.geometryIndex < worldAlias.m_hullShapes.size()){
-                            in HullShape hullB = worldAlias.m_hullShapes[sB.geometryIndex];
+                            const HullShape hullB = worldAlias.m_hullShapes[sB.geometryIndex];
                             if(hullB.isBox()){
                                 usedAnalytical = true;
                                 const VectorSingle rotB0(sweepB.q0);
@@ -682,8 +682,8 @@ b8 EvalBulletContinuousCandidateShapeB(
                         if(sA.geometryIndex < worldAlias.m_meshShapes.size()){
                             if(sB.type == ShapeType::Mesh){
                                 if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
-                                    in MeshShape meshA = worldAlias.m_meshShapes[sA.geometryIndex];
-                                    in MeshShape meshB = worldAlias.m_meshShapes[sB.geometryIndex];
+                                    const MeshShape meshA = worldAlias.m_meshShapes[sA.geometryIndex];
+                                    const MeshShape meshB = worldAlias.m_meshShapes[sB.geometryIndex];
                                     if(!meshA.triangles.empty() && !meshB.triangles.empty() && !meshA.nodes.empty() && !meshB.nodes.empty()){
                                         const VectorSingle dA(VectorSingle(sweepARef.c1) - VectorSingle(sweepARef.c0), 0.0f);
                                         const VectorSingle dB(VectorSingle(sweepB.c1) - VectorSingle(sweepB.c0), 0.0f);
@@ -848,7 +848,7 @@ b8 EvalBulletContinuousCandidateShapeB(
     return outRes.bestT > 0.0f;
 }
 
-void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut BulletToiQueryResult outRes, mut Vector<u32> queryStack){
+void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx, mut BulletToiQueryResult outRes, mut Vector<u32> queryStack){
     outRes.found = false;
     outRes.bestT = 1.0f;
     outRes.bestRestitution = -1.0f;
@@ -876,10 +876,10 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     outRes.bestMaterialSubShapeB = s_NullIndex;
     outRes.bestManifold = Manifold();
 
-    in BodySim simInit = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
+    const BodySim simInit = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
     const u32 bodyIdA = simInit.bodyId;
     outRes.bodyIdA = bodyIdA;
-    in Body bodyInit = worldRef.m_bodies[bodyIdA];
+    const borrow Body bodyInit = worldRef.m_bodies[bodyIdA];
 
     const VectorSingle initCenter = simInit.center();
     const VectorSingle initCenter0 = simInit.center0();
@@ -918,7 +918,7 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     const VectorSingle posEnd(simInit.transform.position);
     const VectorSingle rotEnd(simInit.transform.rotation);
     while(shapeCheckIdx != s_NullIndex){
-        in Shape sA = worldRef.m_shapes[shapeCheckIdx];
+        const Shape sA = worldRef.m_shapes[shapeCheckIdx];
         if(sA.alive() && !sA.isSensor()){
             VectorSingle minS(0.0f);
             VectorSingle maxS(0.0f);
@@ -951,8 +951,8 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     const VectorSingle padVec(s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, 0.0f);
     const Aabb3D queryBox(sweepMin - padVec, sweepMax + padVec);
 
-    in Sweep3D sweepARef = sweepA;
-    in PhysicsWorld worldAlias = worldRef;
+    const borrow Sweep3D sweepARef = sweepA;
+    const borrow PhysicsWorld worldAlias = worldRef;
 
     u32 singleShapeIdxA = s_NullIndex;
     Array<f32x3u, 2u> singleInlinePtsA;
@@ -960,7 +960,7 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     if(bodyInit.shapeCount == 1u){
         const u32 onlyShapeIdx = bodyInit.headShapeId;
         if(onlyShapeIdx != s_NullIndex){
-            in Shape sOnly = worldRef.m_shapes[onlyShapeIdx];
+            const Shape sOnly = worldRef.m_shapes[onlyShapeIdx];
             if(sOnly.alive() && !sOnly.isSensor() && IsConvexShapeForProxy(sOnly, worldRef.m_scaledShapes)){
                 singleShapeIdxA = onlyShapeIdx;
                 singleProxyA = MakeShapeProxyViewFromShape(sOnly, worldRef.m_hullShapes, worldRef.m_scaledShapes, singleInlinePtsA);
@@ -983,7 +983,7 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
             bodyQueryMask,
             bodyQueryLayerMask,
             s_TreeNodeHasNonSensor,
-            lambda[in worldAlias, in t, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 proxyId, in u32 shapeIdxB) -> b8{
+            lambda[const worldAlias, const t, const bodyIdA, const bodyInit, const sweepARef, const sweepANonRotating, const singleShapeIdxA, const singleProxyA, mut outRes](const u32 proxyId, const u32 shapeIdxB) -> b8{
                 if(worldAlias.m_cpuBroadphaseDirty && t != s_TreeStatic){
                     if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
                         return true;
@@ -1011,7 +1011,7 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
             queryBox,
             bodyQueryMask,
             bodyQueryLayerMask,
-            lambda[in worldAlias, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 shapeIdxB) -> b8{
+            lambda[const worldAlias, const bodyIdA, const bodyInit, const sweepARef, const sweepANonRotating, const singleShapeIdxA, const singleProxyA, mut outRes](const u32 shapeIdxB) -> b8{
                 return EvalBulletContinuousCandidateShapeB(
                     worldAlias,
                     bodyIdA,

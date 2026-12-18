@@ -185,11 +185,11 @@ class ArticulationLoopFullBinary{
 
 
 class ArticulationBinaryCodec{
-    private b8 validArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, in usize linkCount)const{
+    private b8 validArticulationImportedGeoms(const Vector<ArticulationImportedVisualGeom> geoms, const usize linkCount)const{
         if(geoms.size() > cast<usize>(u32.max))
             return false;
         for(usize gi = 0u; gi < geoms.size(); ++gi){
-            in ArticulationImportedVisualGeom g = geoms[gi];
+            const ArticulationImportedVisualGeom g = geoms[gi];
             if(
                 cast<u8>(g.geomType) >= cast<u8>(ArticulationGeomType::kCount)
                 || (g.linkIndex != s_NullIndex && cast<usize>(g.linkIndex) >= linkCount)
@@ -207,13 +207,13 @@ class ArticulationBinaryCodec{
         return true;
     }
 
-    private b8 addArticulationImportedGeomsBytes(in Vector<ArticulationImportedVisualGeom> geoms, mut usize inOutBytes)const{
+    private b8 addArticulationImportedGeomsBytes(const Vector<ArticulationImportedVisualGeom> geoms, mut usize inOutBytes)const{
         if(geoms.size() > cast<usize>(u32.max))
             return false;
         if(!AddPayloadItemsBytes(inOutBytes, geoms.size(), size_of<ArticulationImportedGeomBinary>()))
             return false;
         for(usize gi = 0u; gi < geoms.size(); ++gi){
-            in ArticulationImportedVisualGeom g = geoms[gi];
+            const ArticulationImportedVisualGeom g = geoms[gi];
             if(g.name.size() > cast<usize>(u32.max) || g.meshFilename.size() > cast<usize>(u32.max))
                 return false;
             if(!AddPayloadBytes(inOutBytes, size_of<u32>()) || !AddPayloadBytes(inOutBytes, g.name.size()))
@@ -224,9 +224,9 @@ class ArticulationBinaryCodec{
         return true;
     }
 
-    private b8 appendArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, mut Vector<u8> outBinary)const{
+    private b8 appendArticulationImportedGeoms(const Vector<ArticulationImportedVisualGeom> geoms, mut Vector<u8> outBinary)const{
         for(usize gi = 0u; gi < geoms.size(); ++gi){
-            in ArticulationImportedVisualGeom g = geoms[gi];
+            const ArticulationImportedVisualGeom g = geoms[gi];
             ArticulationImportedGeomBinary gbin;
             gbin.localPos = g.localTransform.position;
             gbin.localRot = g.localTransform.rotation;
@@ -243,8 +243,8 @@ class ArticulationBinaryCodec{
     }
 
     private b8 readArticulationImportedGeoms(
-        in Span<u8> binary,
-        in u32 count,
+        const Span<u8> binary,
+        const u32 count,
         mut usize cursor,
         mut Vector<ArticulationImportedVisualGeom> outGeoms
     )const{
@@ -256,7 +256,7 @@ class ArticulationBinaryCodec{
             const Expected<ArticulationImportedGeomBinary> gRes = ReadPOD<ArticulationImportedGeomBinary>(binary, cursor);
             if(!gRes.has_value())
                 return false;
-            in ArticulationImportedGeomBinary gbin = gRes.value();
+            const ArticulationImportedGeomBinary gbin = gRes.value();
             if(gbin.reserved0 != 0u || gbin.reserved1 != 0u || gbin.geomType >= cast<u8>(ArticulationGeomType::kCount))
                 return false;
             const Expected<StringView> nameRes = ReadString(binary, cursor);
@@ -276,28 +276,28 @@ class ArticulationBinaryCodec{
     }
 
     public b8 validArticulationFields(
-        in Vector<ArticulationLinkDef> links,
-        in u32 subSteps,
-        in u32 solverIterations,
-        in f32 contactRestitution,
-        in f32 contactFriction,
-        in Filter contactFilter,
-        in Vector<ArticulationMimicConstraint> mimicConstraints,
-        in Vector<ArticulationTendonConstraint> tendonConstraints,
-        in Vector<ArticulationSpatialTendon> spatialTendons,
-        in Vector<ArticulationLoopConstraint> loopConstraints,
-        in f32 selfCollisionMargin,
-        in f32 ccdMotionThreshold,
-        in f32 sleepLinearThreshold,
-        in f32 sleepAngularThreshold,
-        in f32 sleepTimeThreshold,
-        in f32 driveStrengthMultiplier,
-        in Vector<u32> linkJointIndices,
-        in b8 hasRootTransform,
-        in Transform3D rootTransform,
-        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
-        in Vector<ArticulationImportedVisualGeom> visualGeoms,
-        in b8 allowEmptyLinks
+        const Vector<ArticulationLinkDef> links,
+        const u32 subSteps,
+        const u32 solverIterations,
+        const f32 contactRestitution,
+        const f32 contactFriction,
+        const Filter contactFilter,
+        const Vector<ArticulationMimicConstraint> mimicConstraints,
+        const Vector<ArticulationTendonConstraint> tendonConstraints,
+        const Vector<ArticulationSpatialTendon> spatialTendons,
+        const Vector<ArticulationLoopConstraint> loopConstraints,
+        const f32 selfCollisionMargin,
+        const f32 ccdMotionThreshold,
+        const f32 sleepLinearThreshold,
+        const f32 sleepAngularThreshold,
+        const f32 sleepTimeThreshold,
+        const f32 driveStrengthMultiplier,
+        const Vector<u32> linkJointIndices,
+        const b8 hasRootTransform,
+        const Transform3D rootTransform,
+        const Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        const Vector<ArticulationImportedVisualGeom> visualGeoms,
+        const b8 allowEmptyLinks
     )const{
         if(
             !contactFilter.isValid()
@@ -324,7 +324,7 @@ class ArticulationBinaryCodec{
 
         const usize linkCount = links.size();
         for(usize li = 0u; li < linkCount; ++li){
-            in ArticulationLinkDef l = links[li];
+            const ArticulationLinkDef l = links[li];
             if(li == 0u){
                 if(l.parentIndex != s_NullIndex)
                     return false;
@@ -368,7 +368,7 @@ class ArticulationBinaryCodec{
                 return false;
         }
         for(usize mi = 0u; mi < mimicConstraints.size(); ++mi){
-            in ArticulationMimicConstraint mc = mimicConstraints[mi];
+            const ArticulationMimicConstraint mc = mimicConstraints[mi];
             if(
                 cast<usize>(mc.linkIndex) >= linkCount
                 || cast<usize>(mc.targetLinkIndex) >= linkCount
@@ -380,7 +380,7 @@ class ArticulationBinaryCodec{
                 return false;
         }
         for(usize ti = 0u; ti < tendonConstraints.size(); ++ti){
-            in ArticulationTendonConstraint tc = tendonConstraints[ti];
+            const ArticulationTendonConstraint tc = tendonConstraints[ti];
             if(
                 tc.linkIndices.empty()
                 || tc.linkIndices.size() > 8u
@@ -397,7 +397,7 @@ class ArticulationBinaryCodec{
             }
         }
         for(usize si = 0u; si < spatialTendons.size(); ++si){
-            in ArticulationSpatialTendon st = spatialTendons[si];
+            const ArticulationSpatialTendon st = spatialTendons[si];
             if(
                 st.attachments.size() < 2u
                 || st.attachments.size() > 8u
@@ -413,7 +413,7 @@ class ArticulationBinaryCodec{
             }
         }
         for(usize lpi = 0u; lpi < loopConstraints.size(); ++lpi){
-            in ArticulationLoopConstraint lc = loopConstraints[lpi];
+            const ArticulationLoopConstraint lc = loopConstraints[lpi];
             if(
                 cast<usize>(lc.linkIndexA) >= linkCount
                 || cast<usize>(lc.linkIndexB) >= linkCount
@@ -434,14 +434,14 @@ class ArticulationBinaryCodec{
     }
 
     public b8 articulationFieldsPayloadBytes(
-        in Vector<ArticulationLinkDef> links,
-        in Vector<ArticulationMimicConstraint> mimicConstraints,
-        in Vector<ArticulationTendonConstraint> tendonConstraints,
-        in Vector<ArticulationSpatialTendon> spatialTendons,
-        in Vector<ArticulationLoopConstraint> loopConstraints,
-        in Vector<u32> linkJointIndices,
-        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
-        in Vector<ArticulationImportedVisualGeom> visualGeoms,
+        const Vector<ArticulationLinkDef> links,
+        const Vector<ArticulationMimicConstraint> mimicConstraints,
+        const Vector<ArticulationTendonConstraint> tendonConstraints,
+        const Vector<ArticulationSpatialTendon> spatialTendons,
+        const Vector<ArticulationLoopConstraint> loopConstraints,
+        const Vector<u32> linkJointIndices,
+        const Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        const Vector<ArticulationImportedVisualGeom> visualGeoms,
         mut usize outBytes
     )const{
         if(
@@ -465,33 +465,33 @@ class ArticulationBinaryCodec{
     }
 
     public b8 appendArticulationFieldsReserved(
-        in Vector<ArticulationLinkDef> links,
-        in b8 isFixedBase,
-        in u32 subSteps,
-        in u32 solverIterations,
-        in b8 enableContactCoupling,
-        in b8 overrideContactFriction,
-        in f32 contactRestitution,
-        in f32 contactFriction,
-        in Filter contactFilter,
-        in Vector<ArticulationMimicConstraint> mimicConstraints,
-        in Vector<ArticulationTendonConstraint> tendonConstraints,
-        in Vector<ArticulationSpatialTendon> spatialTendons,
-        in Vector<ArticulationLoopConstraint> loopConstraints,
-        in b8 enableSelfCollision,
-        in f32 selfCollisionMargin,
-        in b8 enableCcd,
-        in f32 ccdMotionThreshold,
-        in b8 enableSleep,
-        in f32 sleepLinearThreshold,
-        in f32 sleepAngularThreshold,
-        in f32 sleepTimeThreshold,
-        in f32 driveStrengthMultiplier,
-        in Vector<u32> linkJointIndices,
-        in b8 hasRootTransform,
-        in Transform3D rootTransform,
-        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
-        in Vector<ArticulationImportedVisualGeom> visualGeoms,
+        const Vector<ArticulationLinkDef> links,
+        const b8 isFixedBase,
+        const u32 subSteps,
+        const u32 solverIterations,
+        const b8 enableContactCoupling,
+        const b8 overrideContactFriction,
+        const f32 contactRestitution,
+        const f32 contactFriction,
+        const Filter contactFilter,
+        const Vector<ArticulationMimicConstraint> mimicConstraints,
+        const Vector<ArticulationTendonConstraint> tendonConstraints,
+        const Vector<ArticulationSpatialTendon> spatialTendons,
+        const Vector<ArticulationLoopConstraint> loopConstraints,
+        const b8 enableSelfCollision,
+        const f32 selfCollisionMargin,
+        const b8 enableCcd,
+        const f32 ccdMotionThreshold,
+        const b8 enableSleep,
+        const f32 sleepLinearThreshold,
+        const f32 sleepAngularThreshold,
+        const f32 sleepTimeThreshold,
+        const f32 driveStrengthMultiplier,
+        const Vector<u32> linkJointIndices,
+        const b8 hasRootTransform,
+        const Transform3D rootTransform,
+        const Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        const Vector<ArticulationImportedVisualGeom> visualGeoms,
         mut Vector<u8> outBinary
     )const{
         static_assert(
@@ -538,7 +538,7 @@ class ArticulationBinaryCodec{
         AppendPOD(outBinary, hdr);
 
         for(usize li = 0u; li < links.size(); ++li){
-            in ArticulationLinkDef l = links[li];
+            const ArticulationLinkDef l = links[li];
             ArticulationLinkFullBinary lbin;
             lbin.parentToJointPos = l.parentToJoint.position;
             lbin.parentToJointRot = l.parentToJoint.rotation;
@@ -588,7 +588,7 @@ class ArticulationBinaryCodec{
         }
 
         for(usize mi = 0u; mi < mimicConstraints.size(); ++mi){
-            in ArticulationMimicConstraint mc = mimicConstraints[mi];
+            const ArticulationMimicConstraint mc = mimicConstraints[mi];
             ArticulationMimicFullBinary mbin;
             mbin.linkIndex = mc.linkIndex;
             mbin.dofIndex = mc.dofIndex;
@@ -603,7 +603,7 @@ class ArticulationBinaryCodec{
         }
 
         for(usize ti = 0u; ti < tendonConstraints.size(); ++ti){
-            in ArticulationTendonConstraint tc = tendonConstraints[ti];
+            const ArticulationTendonConstraint tc = tendonConstraints[ti];
             ArticulationTendonFullBinary tbin;
             tbin.entryCount = cast<u32>(tc.linkIndices.size());
             for(usize ei = 0u; ei < tc.linkIndices.size() && ei < 8u; ++ei){
@@ -621,7 +621,7 @@ class ArticulationBinaryCodec{
         }
 
         for(usize si = 0u; si < spatialTendons.size(); ++si){
-            in ArticulationSpatialTendon st = spatialTendons[si];
+            const ArticulationSpatialTendon st = spatialTendons[si];
             ArticulationSpatialTendonBinary stbin;
             stbin.attachmentCount = cast<u32>(st.attachments.size());
             for(usize ai = 0u; ai < st.attachments.size() && ai < 8u; ++ai){
@@ -640,7 +640,7 @@ class ArticulationBinaryCodec{
         }
 
         for(usize lpi = 0u; lpi < loopConstraints.size(); ++lpi){
-            in ArticulationLoopConstraint lc = loopConstraints[lpi];
+            const ArticulationLoopConstraint lc = loopConstraints[lpi];
             ArticulationLoopFullBinary lpbin;
             lpbin.localAnchorA = lc.localAnchorA;
             lpbin.localAnchorB = lc.localAnchorB;
@@ -660,8 +660,8 @@ class ArticulationBinaryCodec{
     }
 
     public b8 readArticulationFieldsInto(
-        in Span<u8> binary,
-        in b8 allowEmptyLinks,
+        const Span<u8> binary,
+        const b8 allowEmptyLinks,
         mut usize cursor,
         mut Vector<ArticulationLinkDef> links,
         mut b8 isFixedBase,
@@ -694,7 +694,7 @@ class ArticulationBinaryCodec{
         const Expected<ArticulationPayloadHeaderBinary> hdrRes = ReadPOD<ArticulationPayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
             return false;
-        in ArticulationPayloadHeaderBinary hdr = hdrRes.value();
+        const ArticulationPayloadHeaderBinary hdr = hdrRes.value();
         if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reserved2 != 0u || (hdr.flags & ~s_ArticulationAllFlagsMask) != 0u)
             return false;
 
@@ -743,7 +743,7 @@ class ArticulationBinaryCodec{
             const Expected<ArticulationLinkFullBinary> lRes = ReadPOD<ArticulationLinkFullBinary>(binary, cursor);
             if(!lRes.has_value())
                 return false;
-            in ArticulationLinkFullBinary lbin = lRes.value();
+            const ArticulationLinkFullBinary lbin = lRes.value();
             if(
                 lbin.reserved0 != 0u || lbin.reserved1 != 0u || lbin.reserved2 != 0u
                 || (lbin.flags & ~s_ArticulationLinkAllFlagsMask) != 0u
@@ -815,7 +815,7 @@ class ArticulationBinaryCodec{
             const Expected<ArticulationTendonFullBinary> tRes = ReadPOD<ArticulationTendonFullBinary>(binary, cursor);
             if(!tRes.has_value())
                 return false;
-            in ArticulationTendonFullBinary tbin = tRes.value();
+            const ArticulationTendonFullBinary tbin = tRes.value();
             if(tbin.reserved0 != 0u || tbin.reserved1 != 0u || tbin.reserved2 != 0u || tbin.entryCount > 8u || (tbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
                 return false;
             for(u32 ei = 0u; ei < tbin.entryCount; ++ei){
@@ -837,7 +837,7 @@ class ArticulationBinaryCodec{
             const Expected<ArticulationSpatialTendonBinary> sRes = ReadPOD<ArticulationSpatialTendonBinary>(binary, cursor);
             if(!sRes.has_value())
                 return false;
-            in ArticulationSpatialTendonBinary stbin = sRes.value();
+            const ArticulationSpatialTendonBinary stbin = sRes.value();
             if(stbin.reserved0 != 0u || stbin.reserved1 != 0u || stbin.attachmentCount > 8u || (stbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
                 return false;
             for(u32 ai = 0u; ai < stbin.attachmentCount; ++ai){
@@ -861,7 +861,7 @@ class ArticulationBinaryCodec{
             const Expected<ArticulationLoopFullBinary> lpRes = ReadPOD<ArticulationLoopFullBinary>(binary, cursor);
             if(!lpRes.has_value())
                 return false;
-            in ArticulationLoopFullBinary lpbin = lpRes.value();
+            const ArticulationLoopFullBinary lpbin = lpRes.value();
             if(lpbin.reserved0 != 0u || lpbin.reserved1 != 0u || (lpbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
                 return false;
             loopConstraints[lpi].linkIndexA = lpbin.linkIndexA;

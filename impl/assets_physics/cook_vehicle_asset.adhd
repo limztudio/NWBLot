@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseRigVehicleDifferentialModeValue(in Path file, in MetascriptValue fieldVal, in StringView prefix, in StringView field, mut VehicleDifferentialMode outMode){
+b8 ParseRigVehicleDifferentialModeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut VehicleDifferentialMode outMode){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!text.has_value())
         return false;
@@ -22,8 +22,8 @@ b8 ParseRigVehicleDifferentialModeValue(in Path file, in MetascriptValue fieldVa
     return true;
 }
 
-b8 ParseRigVehicleWheelMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut VehicleWheelDef outWheel){
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outWheel](in StringView key, in MetascriptValue fieldVal) -> b8{
+b8 ParseRigVehicleWheelMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut VehicleWheelDef outWheel){
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outWheel](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "attachment_point" || key == "suspension_direction" || key == "axle_axis" || key == "forward_axis"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value()) return false;
@@ -100,13 +100,13 @@ b8 ParseRigVehicleWheelMap(in Path file, in MetascriptValue mapVal, in StringVie
 }
 
 b8 ParseRigVehicleDataFromMapWithExtra(
-    in Path file,
-    in MetascriptValue mapVal,
-    in StringView prefix,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    const Path file,
+    const MetascriptValue mapVal,
+    const StringView prefix,
+    const Func<64u, b8(const StringView, const MetascriptValue, mut b8)> onExtraField,
     mut VehicleAssetData outData
 ){
-    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outData, in onExtraField](in StringView key, in MetascriptValue fieldVal) -> b8{
+    return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outData, const onExtraField](const StringView key, const MetascriptValue fieldVal) -> b8{
         mut VehicleEngineDef e = outData.engine;
         if(key == "max_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.maxTorque);
         if(key == "idle_rpm") return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.idleRpm);
@@ -152,7 +152,7 @@ b8 ParseRigVehicleDataFromMapWithExtra(
             }
             e.torqueCurvePoints.clear();
             for(usize ti = 0u; ti < items.size(); ++ti){
-                in MetascriptValue ptVal = items[ti];
+                const MetascriptValue ptVal = items[ti];
                 if(!ptVal.isList() || ptVal.listView().size() != 2u){
                     error("{} '{}': 'torque_curve_points[{}]' must be [rpm, torque]", prefix, PathToString(file), ti);
                     return false;
@@ -259,7 +259,7 @@ b8 ParseRigVehicleDataFromMapWithExtra(
     });
 }
 
-Expected<VehicleCookEntry> ParseVehicleCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+Expected<VehicleCookEntry> ParseVehicleCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     VehicleCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_VehicleDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_VehicleDiagnosticPrefix, entry))
@@ -269,7 +269,7 @@ Expected<VehicleCookEntry> ParseVehicleCookMetadata(in Name virtualPath, in Path
         file,
         value,
         s_VehicleDiagnosticPrefix,
-        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+        lambda[](const StringView key, const MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
         },
@@ -283,7 +283,7 @@ Expected<VehicleCookEntry> ParseVehicleCookMetadata(in Name virtualPath, in Path
     return entry;
 }
 
-Expected<VehicleAsset> BuildVehicleAsset(in VehicleCookEntry entry){
+Expected<VehicleAsset> BuildVehicleAsset(const VehicleCookEntry entry){
     VehicleAsset asset(entry.virtualPath);
     asset.setVehicle(entry.vehicle);
     if(!entry.validated && !asset.validatePayload())

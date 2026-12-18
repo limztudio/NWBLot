@@ -32,31 +32,31 @@ class FakeTextInput : QueuedTextInputService{
 
     public TextInputCapabilities capabilities()const override{ return FullTestTextInputCapabilities(); }
 
-    public TextInputAdmission sendCommit(in TextInputSessionToken token, in StringView text){ return this.emitCommit(token, text); }
+    public TextInputAdmission sendCommit(const TextInputSessionToken token, const StringView text){ return this.emitCommit(token, text); }
     public TextInputRect currentCaret()const{ return this.caretRect(); }
     public StringView surrounding()const{ return this.surroundingText(); }
-    public TextInputAdmission commit(in StringView text){ return this.emitCommit(this.activeSession(), text); }
-    public TextInputAdmission preedit(in StringView text){ return this.preedit(text, 0u, text.size(), true); }
-    public TextInputAdmission preedit(in StringView text, in usize anchor, in usize caret){ return this.preedit(text, anchor, caret, true); }
-    public TextInputAdmission preedit(in StringView text, in usize anchor, in usize caret, in b8 visible){
+    public TextInputAdmission commit(const StringView text){ return this.emitCommit(this.activeSession(), text); }
+    public TextInputAdmission preedit(const StringView text){ return this.preedit(text, 0u, text.size(), true); }
+    public TextInputAdmission preedit(const StringView text, const usize anchor, const usize caret){ return this.preedit(text, anchor, caret, true); }
+    public TextInputAdmission preedit(const StringView text, const usize anchor, const usize caret, const b8 visible){
         return this.emitPreedit(this.activeSession(), text, anchor, caret, visible);
     }
-    public TextInputAdmission preedit(in StringView text, in usize anchor, in usize caret, in b8 visible, in Span<TextInputPreeditClause> clauses){
+    public TextInputAdmission preedit(const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){
         return this.emitPreedit(this.activeSession(), text, anchor, caret, visible, clauses);
     }
-    public TextInputAdmission erase(in usize before, in usize after, in u64 revision, in TextInputDeletionBasis basis){
+    public TextInputAdmission erase(const usize before, const usize after, const u64 revision, const TextInputDeletionBasis basis){
         return this.emitDeleteSurrounding(this.activeSession(), before, after, revision, basis);
     }
-    public TextInputAdmission startNativeSession(in TextInputSessionToken token, in TextInputSessionDesc description)override{
+    public TextInputAdmission startNativeSession(const TextInputSessionToken token, const TextInputSessionDesc description)override{
         ++this.starts;
         return TextInputAdmission::Accepted;
     }
-    public void endNativeSession(in TextInputSessionToken token)override{ ++this.ends; }
+    public void endNativeSession(const TextInputSessionToken token)override{ ++this.ends; }
 }
 
 class FakeClipboard : QueuedClipboardService{
     public FakeClipboard(mut HeapStorage storage){ this.delayed = false; }
-    public FakeClipboard(mut HeapStorage storage, in b8 delayed){ this.delayed = delayed; }
+    public FakeClipboard(mut HeapStorage storage, const b8 delayed){ this.delayed = delayed; }
 
     public String document;
     public String startedText;
@@ -64,18 +64,18 @@ class FakeClipboard : QueuedClipboardService{
     public ClipboardOperation startedOperation = ClipboardOperation::ReadText;
     public b8 delayed;
 
-    public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
-    public b8 finishRequest(in ClipboardRequestToken token, in ClipboardStatus status, in StringView text){
+    public ClipboardCapabilities capabilities(const ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }
+    public b8 finishRequest(const ClipboardRequestToken token, const ClipboardStatus status, const StringView text){
         return this.completeNativeRequest(token, status, text);
     }
-    public b8 deliver(in ClipboardRequestToken token, in ClipboardStatus status){ return this.deliver(token, status, ""); }
-    public b8 deliver(in ClipboardRequestToken token, in ClipboardStatus status, in StringView text){
+    public b8 deliver(const ClipboardRequestToken token, const ClipboardStatus status){ return this.deliver(token, status, ""); }
+    public b8 deliver(const ClipboardRequestToken token, const ClipboardStatus status, const StringView text){
         return DeliverEcsUiFakeClipboard(this, token, status, text);
     }
-    public b8 complete(in ClipboardRequestToken token, in StringView text){
+    public b8 complete(const ClipboardRequestToken token, const StringView text){
         return this.finishRequest(token, ClipboardStatus::Success, text);
     }
-    public void startNativeRequest(in ClipboardRequestToken token, in ClipboardOperation operation, in ClipboardChannel channel, in StringView text)override{
+    public void startNativeRequest(const ClipboardRequestToken token, const ClipboardOperation operation, const ClipboardChannel channel, const StringView text)override{
         StartEcsUiFakeClipboardRequest(this, token, operation, text);
     }
 }
@@ -95,7 +95,7 @@ class FakeCursor : TrackedCursorService{
         return caps;
     }
 
-    public b8 applyNativeCursor(in CursorShape shape)override{
+    public b8 applyNativeCursor(const CursorShape shape)override{
         if(this.rejectApply)
             return false;
         if(this.historyCount < 64u)
@@ -126,7 +126,7 @@ class FakeAccessibility : TrackedAccessibilityService{
         return caps;
     }
 
-    public b8 pushAction(in u64 targetId, in AccessibilityActionKind kind, in f64 numericValue){
+    public b8 pushAction(const u64 targetId, const AccessibilityActionKind kind, const f64 numericValue){
         AccessibilityActionEvent ev;
         ev.targetId = targetId;
         ev.kind = kind;
@@ -134,11 +134,11 @@ class FakeAccessibility : TrackedAccessibilityService{
         return this.enqueueAction(ev);
     }
 
-    public void onTreePublished(in Span<AccessibilityNodeData> nodes, in StringView textStorage, in u64 focusedId, in u64 version, in f32 scaleX, in f32 scaleY)override{
+    public void onTreePublished(const Span<AccessibilityNodeData> nodes, const StringView textStorage, const u64 focusedId, const u64 version, const f32 scaleX, const f32 scaleY)override{
         RecordEcsUiFakeA11yTree(this, nodes, textStorage, focusedId, version, scaleX, scaleY);
     }
 
-    public void onAnnouncement(in StringView text, in AccessibilityLiveMode politeness)override{
+    public void onAnnouncement(const StringView text, const AccessibilityLiveMode politeness)override{
         RecordEcsUiFakeA11yAnnouncement(this, text, politeness);
     }
 }
@@ -168,33 +168,33 @@ class UiEditBoxHostTests{
 
     public void setup(){ ASSERT_TRUE(this.m_textInput.setFocused(true)); }
     public b8 prepare(mut EditModel model){ return this.prepare(model, EditBoxOptions()); }
-    public b8 prepare(mut EditModel model, in EditBoxOptions options){ return this.prepare(model, options, Rect(10.0f, 20.0f, 180.0f, 30.0f)); }
-    public b8 prepare(mut EditModel model, in EditBoxOptions options, in Rect bounds){ return PrepareEcsUiEditBoxFrame(this, model, options, bounds); }
+    public b8 prepare(mut EditModel model, const EditBoxOptions options){ return this.prepare(model, options, Rect(10.0f, 20.0f, 180.0f, 30.0f)); }
+    public b8 prepare(mut EditModel model, const EditBoxOptions options, const Rect bounds){ return PrepareEcsUiEditBoxFrame(this, model, options, bounds); }
     public b8 commit(){ return CommitEcsUiEditFrame(this); }
     public b8 frame(mut EditModel model){ return this.frame(model, EditBoxOptions()); }
-    public b8 frame(mut EditModel model, in EditBoxOptions options){ return this.prepare(model, options) && this.commit(); }
+    public b8 frame(mut EditModel model, const EditBoxOptions options){ return this.prepare(model, options) && this.commit(); }
 
-    public Point atByte(in usize byte)const{
+    public Point atByte(const usize byte)const{
         return Point(cast<f32>(byte) * 10.0f + this.m_placement.textOrigin.x + 1.0f, this.m_placement.textOrigin.y + 5.0f);
     }
-    public b8 dispatch(in InputEvent event){ return DispatchEcsUiEditEvent(this, event); }
-    public b8 dispatchPointer(in PointerInput input){ return DispatchEcsUiEditPointer(this, input); }
-    public b8 dispatchType(in InputEventType type){
+    public b8 dispatch(const InputEvent event){ return DispatchEcsUiEditEvent(this, event); }
+    public b8 dispatchPointer(const PointerInput input){ return DispatchEcsUiEditPointer(this, input); }
+    public b8 dispatchType(const InputEventType type){
         InputEvent event();
         event.type = type;
         return this.dispatch(event);
     }
-    public b8 dispatchPoint(in Point position, in InputEventType type){ return this.dispatchPoint(position, type, false); }
-    public b8 dispatchPoint(in Point position, in InputEventType type, in b8 shift){
+    public b8 dispatchPoint(const Point position, const InputEventType type){ return this.dispatchPoint(position, type, false); }
+    public b8 dispatchPoint(const Point position, const InputEventType type, const b8 shift){
         InputEvent event();
         event.position = position;
         event.type = type;
         event.shift = shift;
         return this.dispatch(event);
     }
-    public b8 key(in Key value){ return this.key(value, false, false); }
-    public b8 key(in Key value, in b8 shift){ return this.key(value, shift, false); }
-    public b8 key(in Key value, in b8 shift, in b8 control){
+    public b8 key(const Key value){ return this.key(value, false, false); }
+    public b8 key(const Key value, const b8 shift){ return this.key(value, shift, false); }
+    public b8 key(const Key value, const b8 shift, const b8 control){
         InputEvent event();
         event.key = value;
         event.type = InputEventType::KeyDown;
@@ -225,7 +225,7 @@ class RecordingActions : IEditActionSink{
     public b8 rejectBlur = false;
 
     public RecordingActions(){ this.committed.assign("0"); }
-    public b8 apply(mut EditModel draft, in EditAction action, in b8 readOnly)override{ return ApplyEcsUiRecordingAction(this, draft, action, readOnly); }
+    public b8 apply(mut EditModel draft, const EditAction action, const b8 readOnly)override{ return ApplyEcsUiRecordingAction(this, draft, action, readOnly); }
     public void resetIfConfigured(){ if(this.resetHost.has_value()) this.resetHost.value().reset(); }
     public void clear(){ this.records.clear(); }
 }
@@ -236,15 +236,15 @@ class UiEditActionHostTests{
 
     public void setup(){ this.core.setup(); this.core.m_includeButton = true; }
     public b8 actionFrame(){ return this.actionFrame(EditBoxOptions()); }
-    public b8 actionFrame(in EditBoxOptions options){
+    public b8 actionFrame(const EditBoxOptions options){
         return PrepareEcsUiEditActionsFrame(options, Rect(10.0f, 20.0f, 180.0f, 30.0f), this.core, this.core.m_model, this.m_actions) && this.core.commit();
     }
     public b8 activateActions(){ return ActivateEcsUiEditActions(this); }
-    public b8 commitNative(in StringView text){ return this.core.m_textInput.commit(text) == TextInputAdmission::Accepted; }
-    public b8 replaceNative(in StringView text){ return this.core.key(Key::A, false, true) && this.commitNative(text); }
+    public b8 commitNative(const StringView text){ return this.core.m_textInput.commit(text) == TextInputAdmission::Accepted; }
+    public b8 replaceNative(const StringView text){ return this.core.key(Key::A, false, true) && this.commitNative(text); }
     public b8 focusOther(){ return this.core.key(Key::Tab) && this.core.m_context.input().focus() == this.core.m_otherWidget.id; }
     public b8 focusEditor(){ return this.core.key(Key::Tab) && this.core.m_context.input().focus() == this.core.m_widget.id; }
-    public usize actionCount(in EditAction action)const{ return CountEcsUiRecordedActions(this, action); }
+    public usize actionCount(const EditAction action)const{ return CountEcsUiRecordedActions(this, action); }
     public void enableHostResetOnSubmit(){ this.m_actions.resetHost = Optional<mut UiEditBoxHost>(this.core.m_host); }
 }
 
@@ -252,7 +252,7 @@ class UiEditActionHostTests{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeliverEcsUiFakeClipboard(mut FakeClipboard self, in ClipboardRequestToken token, in ClipboardStatus status, in StringView text){
+b8 DeliverEcsUiFakeClipboard(mut FakeClipboard self, const ClipboardRequestToken token, const ClipboardStatus status, const StringView text){
     if(!self.finishRequest(token, status, text)){
         return false;
     }
@@ -262,7 +262,7 @@ b8 DeliverEcsUiFakeClipboard(mut FakeClipboard self, in ClipboardRequestToken to
     return true;
 }
 
-void StartEcsUiFakeClipboardRequest(mut FakeClipboard self, in ClipboardRequestToken token, in ClipboardOperation operation, in StringView text){
+void StartEcsUiFakeClipboardRequest(mut FakeClipboard self, const ClipboardRequestToken token, const ClipboardOperation operation, const StringView text){
     self.startedToken = token;
     self.startedOperation = operation;
     self.startedText.assign(text.data(), text.size());
@@ -275,7 +275,7 @@ void StartEcsUiFakeClipboardRequest(mut FakeClipboard self, in ClipboardRequestT
     }
 }
 
-void RecordEcsUiFakeA11yTree(mut FakeAccessibility self, in Span<AccessibilityNodeData> nodes, in StringView textStorage, in u64 focusedId, in u64 version, in f32 scaleX, in f32 scaleY){
+void RecordEcsUiFakeA11yTree(mut FakeAccessibility self, const Span<AccessibilityNodeData> nodes, const StringView textStorage, const u64 focusedId, const u64 version, const f32 scaleX, const f32 scaleY){
     self.lastVersion = version;
     self.lastFocusedId = focusedId;
     self.lastNodeCount = nodes.size();
@@ -287,13 +287,13 @@ void RecordEcsUiFakeA11yTree(mut FakeAccessibility self, in Span<AccessibilityNo
     self.publishedText.assign(textStorage);
 }
 
-void RecordEcsUiFakeA11yAnnouncement(mut FakeAccessibility self, in StringView text, in AccessibilityLiveMode politeness){
+void RecordEcsUiFakeA11yAnnouncement(mut FakeAccessibility self, const StringView text, const AccessibilityLiveMode politeness){
     String msg;
     msg.assign(text);
     self.announcements.push_back(msg);
 }
 
-b8 PrepareEcsUiEditView(in EditModel model, mut TextLayoutBuilder layoutBuilder, mut EditBoxView view){
+b8 PrepareEcsUiEditView(const EditModel model, mut TextLayoutBuilder layoutBuilder, mut EditBoxView view){
     if(!view.snapshot(model)){
         return false;
     }
@@ -303,7 +303,7 @@ b8 PrepareEcsUiEditView(in EditModel model, mut TextLayoutBuilder layoutBuilder,
     return layout.has_value() && view.adoptLayout(layout.value());
 }
 
-b8 BeginEcsUiFrameState(mut u64 generation, mut Context context, mut UiEditBoxHost host, in f32 width, in f32 height){
+b8 BeginEcsUiFrameState(mut u64 generation, mut Context context, mut UiEditBoxHost host, const f32 width, const f32 height){
     ++generation;
     if(!context.beginFrame(generation)){
         return false;
@@ -334,7 +334,7 @@ b8 BeginEcsUiEditFrame(mut UiEditBoxHostTests self){
     return true;
 }
 
-b8 PublishEcsUiEditBox(mut UiEditBoxHostTests self, mut EditModel model, in EditBoxOptions options, in Rect bounds, in Point previousScroll){
+b8 PublishEcsUiEditBox(mut UiEditBoxHostTests self, mut EditModel model, const EditBoxOptions options, const Rect bounds, const Point previousScroll){
     EditBoxView view = EditBoxView();
     if(!PrepareEcsUiEditView(model, self.m_layoutBuilder, view)){
         return false;
@@ -359,7 +359,7 @@ b8 PublishEcsUiEditBox(mut UiEditBoxHostTests self, mut EditModel model, in Edit
     return self.m_context.addTarget(self.m_widget, target);
 }
 
-b8 FinishEcsUiEditBoxPrepare(mut UiEditBoxHostTests self, mut EditModel model, in EditBoxOptions options, in Rect bounds){
+b8 FinishEcsUiEditBoxPrepare(mut UiEditBoxHostTests self, mut EditModel model, const EditBoxOptions options, const Rect bounds){
     if(!self.m_result.valid || !PublishEcsUiEditBox(self, model, options, bounds, Point())){
         return false;
     }
@@ -385,7 +385,7 @@ b8 FinishEcsUiEditBoxPrepare(mut UiEditBoxHostTests self, mut EditModel model, i
     return true;
 }
 
-b8 PrepareEcsUiEditBoxFrame(mut UiEditBoxHostTests self, mut EditModel model, in EditBoxOptions options, in Rect bounds){
+b8 PrepareEcsUiEditBoxFrame(mut UiEditBoxHostTests self, mut EditModel model, const EditBoxOptions options, const Rect bounds){
     if(!BeginEcsUiEditFrame(self)){
         return false;
     }
@@ -393,7 +393,7 @@ b8 PrepareEcsUiEditBoxFrame(mut UiEditBoxHostTests self, mut EditModel model, in
     return FinishEcsUiEditBoxPrepare(self, model, options, bounds);
 }
 
-b8 PrepareEcsUiEditActionsFrame(in EditBoxOptions options, in Rect bounds, mut UiEditBoxHostTests self, mut EditModel model, mut IEditActionSink actions){
+b8 PrepareEcsUiEditActionsFrame(const EditBoxOptions options, const Rect bounds, mut UiEditBoxHostTests self, mut EditModel model, mut IEditActionSink actions){
     if(!BeginEcsUiEditFrame(self)){
         return false;
     }
@@ -401,14 +401,14 @@ b8 PrepareEcsUiEditActionsFrame(in EditBoxOptions options, in Rect bounds, mut U
     return FinishEcsUiEditBoxPrepare(self, model, options, bounds);
 }
 
-b8 CommitEcsUiHostFrame(mut Context context, mut UiEditBoxHost host, in u64 generation){
+b8 CommitEcsUiHostFrame(mut Context context, mut UiEditBoxHost host, const u64 generation){
     if(!context.commitFrame(generation))
         return false;
     host.commitFrame(generation);
     return true;
 }
 
-Optional<InputRoutingResult> DispatchEcsUiHostEvent(mut Context context, mut UiEditBoxHost host, in InputEvent event, in b8 assertNormalized){
+Optional<InputRoutingResult> DispatchEcsUiHostEvent(mut Context context, mut UiEditBoxHost host, const InputEvent event, const b8 assertNormalized){
     host.collectNative();
     const WidgetId previousCapture = context.input().capture();
     const auto normalized = context.input().queue(NativeInput(event));
@@ -426,12 +426,12 @@ b8 CommitEcsUiEditFrame(mut UiEditBoxHostTests self){
     return CommitEcsUiHostFrame(self.m_context, self.m_host, self.m_generation);
 }
 
-b8 DispatchEcsUiEditEvent(mut UiEditBoxHostTests self, in InputEvent event){
+b8 DispatchEcsUiEditEvent(mut UiEditBoxHostTests self, const InputEvent event){
     const auto result = DispatchEcsUiHostEvent(self.m_context, self.m_host, event, false);
     return result.has_value() && !result.value().activationOverflow && !result.value().gestureOverflow;
 }
 
-b8 DispatchEcsUiEditPointer(mut UiEditBoxHostTests self, in PointerInput input){
+b8 DispatchEcsUiEditPointer(mut UiEditBoxHostTests self, const PointerInput input){
     self.m_host.collectNative();
     const WidgetId previousCapture = self.m_context.input().capture();
     const auto normalized = self.m_context.input().queuePointer(input);
@@ -453,7 +453,7 @@ b8 EmptyEcsUiEditFrame(mut UiEditBoxHostTests self){
     return CommitEcsUiEditFrame(self);
 }
 
-b8 ApplyEcsUiRecordingAction(mut RecordingActions self, mut EditModel draft, in EditAction action, in b8 readOnly){
+b8 ApplyEcsUiRecordingAction(mut RecordingActions self, mut EditModel draft, const EditAction action, const b8 readOnly){
     ActionRecord record = ActionRecord();
     record.action = action;
     record.text.assign(draft.text().data(), draft.text().size());
@@ -483,7 +483,7 @@ b8 ActivateEcsUiEditActions(mut UiEditActionHostTests self){
     return true;
 }
 
-usize CountEcsUiRecordedActions(in UiEditActionHostTests self, in EditAction action){
+usize CountEcsUiRecordedActions(const UiEditActionHostTests self, const EditAction action){
     usize count = 0u;
     for(usize i = 0u; i < self.m_actions.records.size(); ++i){
         if(self.m_actions.records[i].action == action){

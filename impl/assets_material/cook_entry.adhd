@@ -70,7 +70,7 @@ class MaterialTypedLayoutCache{
     public Deque<MaterialTypedLayout> entries;
     public HashMap<Name, usize> lookup;
 
-    public void reserve(in usize count){
+    public void reserve(const usize count){
         this.lookup.reserve(count);
     }
 }
@@ -80,7 +80,7 @@ class MaterialTypedLayoutEntryGuard : NoCopy{
     private usize m_previousSize;
     private b8 m_armed;
 
-    public MaterialTypedLayoutEntryGuard(mut Deque<MaterialTypedLayout> entries, in usize previousSize){
+    public MaterialTypedLayoutEntryGuard(mut Deque<MaterialTypedLayout> entries, const usize previousSize){
         this.m_entries = entries;
         this.m_previousSize = previousSize;
         this.m_armed = false;
@@ -101,7 +101,7 @@ class MaterialTypedLayoutEntryGuard : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Name> ReadMaterialCookName(in StringView text){
+Expected<Name> ReadMaterialCookName(const StringView text){
     const Expected<Optional<Name>, NameTextError> name = ToName(text);
     if(!name.has_value())
         return MakeUnexpected(Failure());
@@ -110,7 +110,7 @@ Expected<Name> ReadMaterialCookName(in StringView text){
     return s_NameNone;
 }
 
-Expected<MaterialInterfaceLookup> BuildMaterialInterfaceLookup(in Span<MaterialInterfaceEntry> entries){
+Expected<MaterialInterfaceLookup> BuildMaterialInterfaceLookup(const Span<MaterialInterfaceEntry> entries){
     MaterialInterfaceLookup lookup;
     lookup.reserve(entries.size());
     for(usize index = 0u; index < entries.size(); ++index){
@@ -125,7 +125,7 @@ Expected<MaterialInterfaceLookup> BuildMaterialInterfaceLookup(in Span<MaterialI
     return lookup;
 }
 
-Expected<usize> FindOrBuildMaterialTypedLayout(in Name materialInterface, in MaterialInterfaceEntry interfaceEntry, mut MaterialTypedLayoutCache cache){
+Expected<usize> FindOrBuildMaterialTypedLayout(const Name materialInterface, const MaterialInterfaceEntry interfaceEntry, mut MaterialTypedLayoutCache cache){
     if(cache.lookup.contains(materialInterface)){
         const usize index = cache.lookup.at(materialInterface);
         assert(index < cache.entries.size());
@@ -159,7 +159,7 @@ Expected<usize> FindOrBuildMaterialTypedLayout(in Name materialInterface, in Mat
 }
 
 void CopyMaterialTypedLayoutDefaults(
-    in MaterialTypedLayout layout,
+    const MaterialTypedLayout layout,
     mut u64 hash,
     mut TypedLayoutBlockVector blocks,
     mut TypedLayoutFieldVector fields,
@@ -170,9 +170,9 @@ void CopyMaterialTypedLayoutDefaults(
 }
 
 b8 ApplyMaterialTypedLayoutParameters(
-    in MaterialTypedLayout layout,
-    in Name name,
-    in MaterialParameterMap parameters,
+    const MaterialTypedLayout layout,
+    const Name name,
+    const MaterialParameterMap parameters,
     mut TypedBlockByteVector bytes,
     mut ResourceReferenceVector references
 ){

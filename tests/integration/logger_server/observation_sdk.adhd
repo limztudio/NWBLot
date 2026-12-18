@@ -9,7 +9,7 @@
 
 
 [cpp_name("::NWB::Tests::CrashObservationSdk::ObserveStackFrame")]
-extern void ObserveStackFrame<Frame>(in auto action);
+extern void ObserveStackFrame<Frame>(const auto action);
 
 [cpp_header("<core/common/log.h>"), cpp_name("::NWB::Core::Common::LoggerDetail::s_DiagnosticEventCategoryError")]
 extern const StringView s_ObservedErrorCategory;

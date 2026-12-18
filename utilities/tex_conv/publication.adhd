@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateOutputPaths(in TexConvOutputPaths outputPaths, in b8 force){
+b8 ValidateOutputPaths(const TexConvOutputPaths outputPaths, const b8 force){
     StagedFilePairPaths paths(outputPaths.data, outputPaths.metadata);
     const auto validation = ValidateStagedFilePairPaths(paths, force, false);
     if(!validation.succeeded()){
@@ -19,7 +19,7 @@ b8 ValidateOutputPaths(in TexConvOutputPaths outputPaths, in b8 force){
     return true;
 }
 
-Expected<String> BuildMetadata(in PreparedTexture payload){
+Expected<String> BuildMetadata(const PreparedTexture payload){
     const auto mipCount = ComputeCompleteMipCount(payload.dimension, payload.width, payload.height, payload.depth);
     if(!IsCompleteTexConvMipCount(mipCount.has_value(), mipCount.value_or(0u), payload.mipCount)
         || !IsValidTextureDescriptor(payload.format, payload.dimension, payload.width, payload.height, payload.depth, payload.alphaMode, payload.alphaConstantUnorm8))
@@ -37,7 +37,7 @@ Expected<String> BuildMetadata(in PreparedTexture payload){
     );
 }
 
-b8 WriteOutputs(in TexConvOutputPaths outputPaths, in PreparedTexture payload, in b8 force){
+b8 WriteOutputs(const TexConvOutputPaths outputPaths, const PreparedTexture payload, const b8 force){
     if(payload.bytes.empty()){
         error("tex_conv: cannot write an empty prepared texture.");
         return false;

@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditLimits MakeUiEditLimits(in usize maxBytes, in usize maxHistoryRecords, in usize maxHistoryBytes){
+EditLimits MakeUiEditLimits(const usize maxBytes, const usize maxHistoryRecords, const usize maxHistoryBytes){
     EditLimits limits = EditLimits();
     limits.maxBytes = maxBytes;
     limits.maxHistoryRecords = maxHistoryRecords;
@@ -19,7 +19,7 @@ EditLimits MakeUiEditLimits(in usize maxBytes, in usize maxHistoryRecords, in us
     return limits;
 }
 
-InputCommandIntent MakeUiCommandIntent(in InputCommand command, in b8 extend, in b8 edit){
+InputCommandIntent MakeUiCommandIntent(const InputCommand command, const b8 extend, const b8 edit){
     InputCommandIntent intent = InputCommandIntent();
     intent.command = command;
     intent.extend = extend;
@@ -27,7 +27,7 @@ InputCommandIntent MakeUiCommandIntent(in InputCommand command, in b8 extend, in
     return intent;
 }
 
-FloatBounds MakeUiFloatBounds(in f64 minimum, in f64 maximum, in NumericBoundsPolicy policy){
+FloatBounds MakeUiFloatBounds(const f64 minimum, const f64 maximum, const NumericBoundsPolicy policy){
     FloatBounds bounds = FloatBounds();
     bounds.minimum = minimum;
     bounds.maximum = maximum;
@@ -35,7 +35,7 @@ FloatBounds MakeUiFloatBounds(in f64 minimum, in f64 maximum, in NumericBoundsPo
     return bounds;
 }
 
-void ExpectNumericEditRejected(in NumericEditResult result, in b8 restored){
+void ExpectNumericEditRejected(const NumericEditResult result, const b8 restored){
     EXPECT_TRUE(result.valid);
     EXPECT_TRUE(result.rejected);
     EXPECT_FALSE(result.committed);

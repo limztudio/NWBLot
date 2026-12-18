@@ -11,8 +11,8 @@
 
 class MaterialTypedLayoutLookupBuilder{
     public b8 buildMaterialTypedLayoutBlockLookup(
-        in StringView contextLabel,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        const StringView contextLabel,
+        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
         mut HashMap<Name, MaterialTypedLayoutBlockLookupEntry> outBlockLookup
     ){
         outBlockLookup.clear();
@@ -49,17 +49,17 @@ class MaterialTypedLayoutLookupBuilder{
     }
 
     public b8 buildMaterialTypedLayoutParameterLookup(
-        in StringView interfacePath,
-        in StringView contextLabel,
-        in HashMap<Name, MaterialTypedLayoutBlockLookupEntry> blockLookup,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
+        const StringView interfacePath,
+        const StringView contextLabel,
+        const HashMap<Name, MaterialTypedLayoutBlockLookupEntry> blockLookup,
+        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        const Span<MaterialTypedLayoutField> typedLayoutFields,
         mut HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> outParameterLookup
     ){
         outParameterLookup.clear();
         outParameterLookup.reserve(typedLayoutFields.size());
 
-        for(in MaterialTypedLayoutBlock block : typedLayoutBlocks){
+        for(const MaterialTypedLayoutBlock block : typedLayoutBlocks){
             assert(blockLookup.contains(block.blockName));
             const MaterialTypedLayoutBlockLookupEntry blockEntry = blockLookup.at(block.blockName);
             const StringView blockNameText = block.blockName.resolvedText();

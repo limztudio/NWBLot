@@ -13,37 +13,37 @@ extern class MetadataStringField{
 
 
 [cpp_name("::NWB::Core::Assets::VisitMetadataDocumentFile")]
-extern b8 VisitMetadataDocumentFile(in Path file, in StringView prefix, in Func<64u, b8(in MetascriptDocument)> visitor);
+extern b8 VisitMetadataDocumentFile(const Path file, const StringView prefix, const Func<64u, b8(const MetascriptDocument)> visitor);
 
 [cpp_name("::NWB::Core::Assets::CheckMetadataAssetMap")]
-extern b8 CheckMetadataAssetMap(in Path a0, in auto a1, in StringView a2);
+extern b8 CheckMetadataAssetMap(const Path a0, const auto a1, const StringView a2);
 
 [cpp_name("::NWB::Core::Assets::VisitMetadataAssetMap")]
-extern b8 VisitMetadataAssetMap(in Path a0, in auto a1, in StringView a2, in auto a3);
+extern b8 VisitMetadataAssetMap(const Path a0, const auto a1, const StringView a2, const auto a3);
 
 [cpp_name("::NWB::Core::Assets::ValidateMetadataAssetFields")]
-extern b8 ValidateMetadataAssetFields(in Path a0, in auto a1, in StringView a2, in auto a3 = {});
+extern b8 ValidateMetadataAssetFields(const Path a0, const auto a1, const StringView a2, const auto a3 = {});
 
 [cpp_name("::NWB::Core::Assets::AssignCookEntryVirtualPath")]
-extern b8 AssignCookEntryVirtualPath(in Name a0, in Path a1, in StringView a2, mut auto a3);
+extern b8 AssignCookEntryVirtualPath(const Name a0, const Path a1, const StringView a2, mut auto a3);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataStringField")]
-extern Expected<MetadataStringField> ReadMetadataStringField(in Path a0, in auto a1, in StringView a2, in StringView a3, in b8 a4);
+extern Expected<MetadataStringField> ReadMetadataStringField(const Path a0, const auto a1, const StringView a2, const StringView a3, const b8 a4);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataNameField")]
-extern Expected<Name> ReadMetadataNameField(in Path a0, in auto a1, in StringView a2, in StringView a3, in b8 a4);
+extern Expected<Name> ReadMetadataNameField(const Path a0, const auto a1, const StringView a2, const StringView a3, const b8 a4);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataAssetRefField")]
-extern Expected<AssetRef<T>> ReadMetadataAssetRefField<T>(in Path a0, in auto a1, in StringView a2, in StringView a3, in b8 a4);
+extern Expected<AssetRef<T>> ReadMetadataAssetRefField<T>(const Path a0, const auto a1, const StringView a2, const StringView a3, const b8 a4);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataFiniteF32Value")]
-extern Expected<f32> ReadMetadataFiniteF32Value(in Path a0, in auto a1, in StringView a2, in StringView a3);
+extern Expected<f32> ReadMetadataFiniteF32Value(const Path a0, const auto a1, const StringView a2, const StringView a3);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataFiniteF32Field")]
-extern Expected<f32> ReadMetadataFiniteF32Field(in Path a0, in auto a1, in StringView a2, in StringView a3, in b8 a4);
+extern Expected<f32> ReadMetadataFiniteF32Field(const Path a0, const auto a1, const StringView a2, const StringView a3, const b8 a4);
 
 [cpp_name("::NWB::Core::Assets::ReadMetadataListField")]
-extern Expected<Span<MetascriptValue>> ReadMetadataListField(in Path a0, in auto a1, in StringView a2, in StringView a3);
+extern Expected<Span<MetascriptValue>> ReadMetadataListField(const Path a0, const auto a1, const StringView a2, const StringView a3);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

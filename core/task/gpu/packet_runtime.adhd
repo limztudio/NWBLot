@@ -17,7 +17,7 @@ extern class GpuGraphSubmissionTransaction{
     b8 discardUnaccepted(...);
     b8 hasAcceptedPackets(...)const;
     QueueSubmissionToken packetToken(...)const;
-    QueueSubmissionToken taskToken(in GpuCompiledGraphReadView plan, in GpuTaskId task)const;
+    QueueSubmissionToken taskToken(const GpuCompiledGraphReadView plan, const GpuTaskId task)const;
     void rejectTask(...);
     void reset(...);
     GpuTaskGraphSubmissionStatistics submissionStatistics(...)const;
@@ -31,11 +31,11 @@ extern class GpuTaskGraphNormalExecutionDesc{
     usize taskAcceptedCallbackCount;
     usize taskSubmissionHookCount;
     usize taskCompletionBindingCount;
-    void setAcceptedCallbacks(in Span<GpuTaskGraphTaskAcceptedCallback> values);
+    void setAcceptedCallbacks(const Span<GpuTaskGraphTaskAcceptedCallback> values);
     void setReadyFrontierScheduler(mut CpuTaskScheduler scheduler);
-    void setSubmissionHooks(in Span<GpuTaskGraphTaskSubmissionHook> values);
-    void setTimingTickets(in Span<GpuTaskGraphTaskTimingTicket> values);
-    void setCompletionBindings(in Span<GpuTaskGraphTaskCompletionBinding> values);
+    void setSubmissionHooks(const Span<GpuTaskGraphTaskSubmissionHook> values);
+    void setTimingTickets(const Span<GpuTaskGraphTaskTimingTicket> values);
+    void setCompletionBindings(const Span<GpuTaskGraphTaskCompletionBinding> values);
 };
 
 [cpp_name("::NWB::Core::GpuTaskGraphPacketSubmissionStatistics")]
@@ -121,18 +121,18 @@ extern class GpuTaskGraphSubmissionStatistics{
 [cpp_name("::NWB::Core::GpuTaskGraphTaskAcceptedCallback")]
 extern class GpuTaskGraphTaskAcceptedCallback{
     GpuTaskId task;
-    b8 notify(in QueueSubmissionToken token)const;
+    b8 notify(const QueueSubmissionToken token)const;
 };
 
 [cpp_name("::NWB::Core::GpuTaskGraphTaskCompletionBinding")]
 extern class GpuTaskGraphTaskCompletionBinding{
     GpuTaskId task;
     CpuTaskHandle completionTask;
-    void bind(in GpuTaskId id, in CpuTaskHandle externalHandle);
+    void bind(const GpuTaskId id, const CpuTaskHandle externalHandle);
 };
 
 [cpp_name("::NWB::Core::MakeGpuTaskAcceptedCallback")]
-extern GpuTaskGraphTaskAcceptedCallback MakeGpuTaskAcceptedCallback(in GpuTaskId task, mut auto observer);
+extern GpuTaskGraphTaskAcceptedCallback MakeGpuTaskAcceptedCallback(const GpuTaskId task, mut auto observer);
 
 [cpp_name("::NWB::Core::GpuTaskGraphTaskSubmissionHook")]
 extern class GpuTaskGraphTaskSubmissionHook{
@@ -143,7 +143,7 @@ extern class GpuTaskGraphTaskSubmissionHook{
 [cpp_name("::NWB::Core::GpuTaskGraphTaskTimingTicket")]
 extern class GpuTaskGraphTaskTimingTicket{
     GpuTaskId task;
-    void bind(in GpuTaskId id, mut GpuTimingSubmissionTicket ticket);
+    void bind(const GpuTaskId id, mut GpuTimingSubmissionTicket ticket);
 };
 
 
@@ -155,11 +155,11 @@ extern class PacketWaitStatistics{
     usize mergedTimelineWaitCount;
 };
 [cpp_header("<core/task/gpu/packet_runtime_internal.h>"), cpp_name("::NWB::Core::GpuPacketRuntimeDetail::CountPacketWaitStatistics")]
-extern PacketWaitStatistics CountPacketWaitStatistics(in GpuPhysicalQueueId queue, in Span<QueueSubmissionToken> waits, mut auto scratch);
+extern PacketWaitStatistics CountPacketWaitStatistics(const GpuPhysicalQueueId queue, const Span<QueueSubmissionToken> waits, mut auto scratch);
 
 
 [cpp_header("<core/task/gpu/packet_runtime_internal.h>"), cpp_name("::NWB::Core::GpuPacketRuntimeDetail::ValidateExternalDependencyTokens")]
-extern b8 ValidateExternalDependencyTokens(in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketRange range);
+extern b8 ValidateExternalDependencyTokens(const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketRange range);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

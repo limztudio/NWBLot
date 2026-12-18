@@ -13,12 +13,12 @@
 
 
 class OpaqueCsgIntervalStageInputs{
-    public in DeferredGraphResourceImportResult resources;
-    public in MeshFrameBindingSnapshot frameBindings;
-    public in CsgGraphResourceSnapshot csgResources;
+    public const DeferredGraphResourceImportResult resources;
+    public const MeshFrameBindingSnapshot frameBindings;
+    public const CsgGraphResourceSnapshot csgResources;
     public MaterialPassDrawItemPartitionsView opaqueDrawItems;
     public CsgFrameGpuDataView csgFrameData;
-    public Optional<in GraphicsPrefixTimingTicket> intervalSampleTimingTicket;
+    public Optional<const GraphicsPrefixTimingTicket> intervalSampleTimingTicket;
     public BufferRange materialInstanceRange;
     public BufferRange materialTypedRange;
     public BufferRange csgReceiverRange;
@@ -32,11 +32,11 @@ class OpaqueCsgIntervalStageInputs{
     public b8 regularComputeEmulationOutputStatesGraphOwned = false;
 
     public OpaqueCsgIntervalStageInputs(
-        in DeferredGraphResourceImportResult resources,
-        in MeshFrameBindingSnapshot frameBindings,
-        in CsgGraphResourceSnapshot csgResources,
-        in MaterialPassDrawItemPartitionsView opaqueDrawItems,
-        in CsgFrameGpuDataView csgFrameData
+        const DeferredGraphResourceImportResult resources,
+        const MeshFrameBindingSnapshot frameBindings,
+        const CsgGraphResourceSnapshot csgResources,
+        const MaterialPassDrawItemPartitionsView opaqueDrawItems,
+        const CsgFrameGpuDataView csgFrameData
     ){
         this.resources = resources;
         this.frameBindings = frameBindings;
@@ -51,15 +51,15 @@ class OpaqueCsgIntervalStage : NoCopy{
     private mut RendererMaterialSystem m_materialSystem;
     private mut Optional<GpuTimingMeasure> m_intervalSampleComputeEmulationTiming;
     private OpaqueCsgIntervalRecordInputs m_computeIntervalInputs;
-    private in GraphicsPrefixTimingTicket m_intervalCombineTimingTicket;
+    private const GraphicsPrefixTimingTicket m_intervalCombineTimingTicket;
     private OpaqueCsgIntervalSampleGraphTask m_intervalSamplePayload;
     private OpaqueCsgIntervalSampleComputeEmulationGraphTask m_intervalSampleComputeEmulationPayload;
 
     public OpaqueCsgIntervalStage(
-        in borrow GraphicsPrefixTimingTicket intervalCombineTicket,
-        in borrow GraphicsPrefixTimingTicket intervalSampleTicket,
-        in borrow b8 meshReady,
-        in borrow b8 shadingReady,
+        const borrow GraphicsPrefixTimingTicket intervalCombineTicket,
+        const borrow GraphicsPrefixTimingTicket intervalSampleTicket,
+        const borrow b8 meshReady,
+        const borrow b8 shadingReady,
         mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut RendererMaterialSystem materials,
@@ -77,17 +77,17 @@ class OpaqueCsgIntervalStage : NoCopy{
     }
 
     public void capturePayloads(
-        in MeshFrameBindingSnapshot frameBindings,
-        in CsgGraphResourceSnapshot csgResources,
-        in MaterialPassDrawItemPartitionsView opaqueDrawItems,
-        in CsgFrameGpuDataView csgFrameData,
-        in usize instanceCount,
-        in usize materialTypedByteCount,
-        in b8 materialDrawBuffersUploaded,
-        in b8 csgFrameBuffersUploaded,
-        in b8 hasOpaqueCsgFrameWork
+        const MeshFrameBindingSnapshot frameBindings,
+        const CsgGraphResourceSnapshot csgResources,
+        const MaterialPassDrawItemPartitionsView opaqueDrawItems,
+        const CsgFrameGpuDataView csgFrameData,
+        const usize instanceCount,
+        const usize materialTypedByteCount,
+        const b8 materialDrawBuffersUploaded,
+        const b8 csgFrameBuffersUploaded,
+        const b8 hasOpaqueCsgFrameWork
     );
-    public Expected<OpaqueCsgIntervalStageTasks> declare(in OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry);
+    public Expected<OpaqueCsgIntervalStageTasks> declare(const OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry);
 }
 
 

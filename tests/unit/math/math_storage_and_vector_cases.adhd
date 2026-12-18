@@ -13,30 +13,30 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle FailSingleTransform(in VectorSingle value, in MatrixSingle matrix){
+VectorSingle FailSingleTransform(const VectorSingle value, const MatrixSingle matrix){
     ThrowTestException<u32>(0xe206u);
     return value;
 }
 
-VectorDouble FailDoubleTransform(in VectorDouble value, in MatrixDouble matrix){
+VectorDouble FailDoubleTransform(const VectorDouble value, const MatrixDouble matrix){
     ThrowTestException<u32>(0xe207u);
     return value;
 }
 
-VectorSingle KeepSingleTransform(in VectorSingle value, in MatrixSingle matrix){ return value; }
-VectorDouble KeepDoubleTransform(in VectorDouble value, in MatrixDouble matrix){ return value; }
+VectorSingle KeepSingleTransform(const VectorSingle value, const MatrixSingle matrix){ return value; }
+VectorDouble KeepDoubleTransform(const VectorDouble value, const MatrixDouble matrix){ return value; }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CheckStorageHashMatchesEquality<T>(in T lhs, in T same, in T different){
+void CheckStorageHashMatchesEquality<T>(const T lhs, const T same, const T different){
     EXPECT_EQ(lhs, same);
     EXPECT_NE(lhs, different);
     EXPECT_EQ(HashValue(lhs), HashValue(same));
 }
 
-Array<f64x3u, 3> MakeTriangleVertices(in f64 x0, in f64 y0, in f64 z0, in f64 x1, in f64 y1, in f64 z1, in f64 x2, in f64 y2, in f64 z2){
+Array<f64x3u, 3> MakeTriangleVertices(const f64 x0, const f64 y0, const f64 z0, const f64 x1, const f64 y1, const f64 z1, const f64 x2, const f64 y2, const f64 z2){
     Array<f64x3u, 3> vertices = Array<f64x3u, 3>();
     vertices[0u] = f64x3u(x0, y0, z0);
     vertices[1u] = f64x3u(x1, y1, z1);
@@ -44,11 +44,11 @@ Array<f64x3u, 3> MakeTriangleVertices(in f64 x0, in f64 y0, in f64 z0, in f64 x1
     return vertices;
 }
 
-b8 EvalTriangleSingleIntersects(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle b0, in VectorSingle b1, in VectorSingle b2){
+b8 EvalTriangleSingleIntersects(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle b0, const VectorSingle b1, const VectorSingle b2){
     return SingleTrianglesIntersect(a0, a1, a2, b0, b1, b2);
 }
 
-b8 EvalTriangleDoubleIntersects(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble b0, in VectorDouble b1, in VectorDouble b2){
+b8 EvalTriangleDoubleIntersects(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble b0, const VectorDouble b1, const VectorDouble b2){
     return DoubleTrianglesIntersect(a0, a1, a2, b0, b1, b2);
 }
 
@@ -63,13 +63,13 @@ Array<Array<usize, 3>, 6> MakeTrianglePermutations(){
     return perms;
 }
 
-void CheckTriangleDoubleWindingAndOrder(in Array<f64x3u, 3> first, in Array<f64x3u, 3> second, in b8 expected){
+void CheckTriangleDoubleWindingAndOrder(const Array<f64x3u, 3> first, const Array<f64x3u, 3> second, const b8 expected){
     const Array<Array<usize, 3>, 6> perms = MakeTrianglePermutations();
-    for(in Array<usize, 3> firstOrder : perms){
+    for(const Array<usize, 3> firstOrder : perms){
         const VectorDouble f0 = VectorDouble(first[firstOrder[0u]], 0.0);
         const VectorDouble f1 = VectorDouble(first[firstOrder[1u]], 0.0);
         const VectorDouble f2 = VectorDouble(first[firstOrder[2u]], 0.0);
-        for(in Array<usize, 3> secondOrder : perms){
+        for(const Array<usize, 3> secondOrder : perms){
             const VectorDouble s0 = VectorDouble(second[secondOrder[0u]], 0.0);
             const VectorDouble s1 = VectorDouble(second[secondOrder[1u]], 0.0);
             const VectorDouble s2 = VectorDouble(second[secondOrder[2u]], 0.0);
@@ -79,7 +79,7 @@ void CheckTriangleDoubleWindingAndOrder(in Array<f64x3u, 3> first, in Array<f64x
     }
 }
 
-void CheckTriangleBothPrecisions(in Array<f64x3u, 3> first, in Array<f64x3u, 3> second, in b8 expected){
+void CheckTriangleBothPrecisions(const Array<f64x3u, 3> first, const Array<f64x3u, 3> second, const b8 expected){
     Array<f32x3u, 3> firstSingle = Array<f32x3u, 3>();
     Array<f32x3u, 3> secondSingle = Array<f32x3u, 3>();
     for(usize idx = 0u; idx < 3u; ++idx){
@@ -87,11 +87,11 @@ void CheckTriangleBothPrecisions(in Array<f64x3u, 3> first, in Array<f64x3u, 3> 
         secondSingle[idx] = f32x3u(cast<f32>(second[idx].x), cast<f32>(second[idx].y), cast<f32>(second[idx].z));
     }
     const Array<Array<usize, 3>, 6> perms = MakeTrianglePermutations();
-    for(in Array<usize, 3> firstOrder : perms){
+    for(const Array<usize, 3> firstOrder : perms){
         const VectorSingle f0 = VectorSingle(firstSingle[firstOrder[0u]], 0.0f);
         const VectorSingle f1 = VectorSingle(firstSingle[firstOrder[1u]], 0.0f);
         const VectorSingle f2 = VectorSingle(firstSingle[firstOrder[2u]], 0.0f);
-        for(in Array<usize, 3> secondOrder : perms){
+        for(const Array<usize, 3> secondOrder : perms){
             const VectorSingle s0 = VectorSingle(secondSingle[secondOrder[0u]], 0.0f);
             const VectorSingle s1 = VectorSingle(secondSingle[secondOrder[1u]], 0.0f);
             const VectorSingle s2 = VectorSingle(secondSingle[secondOrder[2u]], 0.0f);
@@ -102,19 +102,19 @@ void CheckTriangleBothPrecisions(in Array<f64x3u, 3> first, in Array<f64x3u, 3> 
     CheckTriangleDoubleWindingAndOrder(first, second, expected);
 }
 
-VectorDouble EvalStorageVectorDoubleSetIntByIndex(in VectorDouble vec, in u64 value, in usize lane){
+VectorDouble EvalStorageVectorDoubleSetIntByIndex(const VectorDouble vec, const u64 value, const usize lane){
     return VectorDoubleSetIntByIndex(vec, value, lane);
 }
 
-VectorDouble EvalStorageVectorDoubleEqualInt(in VectorDouble lhs, in VectorDouble rhs){
+VectorDouble EvalStorageVectorDoubleEqualInt(const VectorDouble lhs, const VectorDouble rhs){
     return VectorDoubleEqualInt(lhs, rhs);
 }
 
-VectorSingle EvalStorageConvertVectorDoubleToSingle(in VectorDouble vec){
+VectorSingle EvalStorageConvertVectorDoubleToSingle(const VectorDouble vec){
     return ConvertVectorDoubleToSingle(vec);
 }
 
-VectorDouble EvalStorageConvertVectorSingleToDouble(in VectorSingle vec){
+VectorDouble EvalStorageConvertVectorSingleToDouble(const VectorSingle vec){
     return ConvertVectorSingleToDouble(vec);
 }
 
@@ -170,7 +170,7 @@ void VerifyMath_AlignedShortDoubleStoresAndStreamsPreservePoisonedPaddingAndNeig
     streamModes[0u] = false;
     streamModes[1u] = true;
 
-    for(in b8 stream : streamModes){
+    for(const b8 stream : streamModes){
         f64x2 storedPair = f64x2();
         const b8 pairPadOk = RunDoubleStorePaddingStep<f64x2, 2u, VectorDouble>(pairSource, stream, storedPair);
         EXPECT_TRUE(pairPadOk);
@@ -332,7 +332,7 @@ void VerifyMath_DoubleRawIntegerEqualityRequiresBoth32BitHalvesOfEveryLane(){
 
     const VectorDouble first = MakeVolatileDoubleBits(firstBits[0u], firstBits[1u], firstBits[2u], firstBits[3u]);
     for(usize changedLane = 0u; changedLane < 4u; ++changedLane){
-        for(in u64 difference : differences){
+        for(const u64 difference : differences){
             const u64 modifiedBits = firstBits[changedLane] ^ difference;
             const VectorDouble second = EvalStorageVectorDoubleSetIntByIndex(first, modifiedBits, changedLane);
             const VectorDouble maskForward = EvalStorageVectorDoubleEqualInt(first, second);
@@ -568,7 +568,7 @@ void VerifyMath_StorageEqualityPreservesNaNShortCircuitExceptionFlags(){
     nanPatterns[0u] = 0x7FC12345u;
     nanPatterns[1u] = 0x7F812345u;
 
-    for(in u32 nanBits : nanPatterns){
+    for(const u32 nanBits : nanPatterns){
         for(usize nanLane = 0u; nanLane < 4u; ++nanLane){
             for(usize mismatch = 0u; mismatch <= 4u; ++mismatch){
                 b8 expected = false;
@@ -684,10 +684,10 @@ void VerifyMath_StorageEqualityPreservesSubnormalNaNAndSkippedLaneMxcsrFlags(){
     zeroChoices[0u] = false;
     zeroChoices[1u] = true;
 
-    for(in u32 mode : modes){
+    for(const u32 mode : modes){
         envGuard.applyMode(mode);
-        for(in u32 bits : bitPatterns){
-            for(in b8 compareWithZero : zeroChoices){
+        for(const u32 bits : bitPatterns){
+            for(const b8 compareWithZero : zeroChoices){
                 for(usize exceptionalLane = 0u; exceptionalLane < 4u; ++exceptionalLane){
                     for(usize mismatch = 0u; mismatch <= 4u; ++mismatch){
                         EqualityObservation strictObs = EqualityObservation();

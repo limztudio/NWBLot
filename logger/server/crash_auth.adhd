@@ -8,7 +8,7 @@ const StringView s_CrashBearerPrefix = "Bearer ";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CrashUploadAuthorizationMatches(in StringView expectedToken, in StringView authorizationHeader){
+b8 CrashUploadAuthorizationMatches(const StringView expectedToken, const StringView authorizationHeader){
     if(expectedToken.empty())
         return true;
     if(authorizationHeader.empty())

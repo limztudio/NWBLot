@@ -72,7 +72,7 @@ class ComplexSceneBox{
         this.indirectOnly = false;
     }
 
-    public ComplexSceneBox(in VectorSingle pos, in VectorSingle scl, in VectorSingle color, in f32 yawDeg, in b8 indirect){
+    public ComplexSceneBox(const VectorSingle pos, const VectorSingle scl, const VectorSingle color, const f32 yawDeg, const b8 indirect){
         this.position = f32x4(pos);
         this.scale = f32x4(scl);
         this.tint = f32x4(color);
@@ -80,7 +80,7 @@ class ComplexSceneBox{
         this.indirectOnly = indirect;
     }
 
-    public ComplexSceneBox(in VectorSingle pos, in VectorSingle scl, in VectorSingle color, in f32 yawDeg){
+    public ComplexSceneBox(const VectorSingle pos, const VectorSingle scl, const VectorSingle color, const f32 yawDeg){
         this.position = f32x4(pos);
         this.scale = f32x4(scl);
         this.tint = f32x4(color);
@@ -98,7 +98,7 @@ class CsgGiScene : ISmokeCapturePredicate{
         return this.m_liveWarmupComplete && this.m_context.graphics.getSuccessfulPresentationCount() >= this.m_requiredPresentations;
     }
 
-    public b8 shouldCaptureFrame(in u64 frame)const override{
+    public b8 shouldCaptureFrame(const u64 frame)const override{
         return this.shouldCapture();
     }
 
@@ -301,7 +301,7 @@ f32 NextComplexGiRandom24(mut u32 randomState){
     return cast<f32>(randomState >> 8u);
 }
 
-b8 ComplexSceneBoxesOverlap(in ComplexSceneBox a, in ComplexSceneBox b){
+b8 ComplexSceneBoxesOverlap(const ComplexSceneBox a, const ComplexSceneBox b){
     const f32 aHalfY = a.scale.y * 0.5f;
     const f32 bHalfY = b.scale.y * 0.5f;
     if(a.position.y + aHalfY <= b.position.y - bHalfY || b.position.y + bHalfY <= a.position.y - aHalfY)
@@ -320,7 +320,7 @@ b8 ComplexSceneBoxesOverlap(in ComplexSceneBox a, in ComplexSceneBox b){
     return separation.x < combinedHalfExtents.x && separation.y < combinedHalfExtents.y;
 }
 
-b8 CreateComplexGiBoxEntity(in ComplexSceneBox box, mut World world){
+b8 CreateComplexGiBoxEntity(const ComplexSceneBox box, mut World world){
     SmokeMaterialRef material = s_GiDiffuseMaterial;
     if(box.indirectOnly)
         material = s_GiIndirectMaterial;
@@ -343,7 +343,7 @@ b8 CreateComplexGiBoxEntity(in ComplexSceneBox box, mut World world){
     return true;
 }
 
-b8 CreateComplexGiScene(mut World world, in b8 coverageViewEnabled){
+b8 CreateComplexGiScene(mut World world, const b8 coverageViewEnabled){
     Array<ComplexSceneBox, 28u> sceneBoxes = Array<ComplexSceneBox, 28u>();
     Array<ComplexSceneBox, 2u> bouncePatches = Array<ComplexSceneBox, 2u>();
     Array<ComplexSceneBox, 5u> frontEnclosure = Array<ComplexSceneBox, 5u>();
@@ -351,15 +351,15 @@ b8 CreateComplexGiScene(mut World world, in b8 coverageViewEnabled){
     BuildComplexBouncePatches(bouncePatches);
     BuildComplexFrontEnclosureBoxes(frontEnclosure);
 
-    for(in ComplexSceneBox box : sceneBoxes){
+    for(const ComplexSceneBox box : sceneBoxes){
         if(!CreateComplexGiBoxEntity(box, world))
             return false;
     }
-    for(in ComplexSceneBox box : bouncePatches){
+    for(const ComplexSceneBox box : bouncePatches){
         if(!CreateComplexGiBoxEntity(box, world))
             return false;
     }
-    for(in ComplexSceneBox box : frontEnclosure){
+    for(const ComplexSceneBox box : frontEnclosure){
         if(!CreateComplexGiBoxEntity(box, world))
             return false;
     }
@@ -407,11 +407,11 @@ b8 CreateComplexGiScene(mut World world, in b8 coverageViewEnabled){
             continue;
 
         b8 blocked = false;
-        for(in ComplexSceneBox box : sceneBoxes)
+        for(const ComplexSceneBox box : sceneBoxes)
             blocked = blocked || ComplexSceneBoxesOverlap(body, box);
-        for(in ComplexSceneBox box : bouncePatches)
+        for(const ComplexSceneBox box : bouncePatches)
             blocked = blocked || ComplexSceneBoxesOverlap(body, box);
-        for(in ComplexSceneBox box : frontEnclosure)
+        for(const ComplexSceneBox box : frontEnclosure)
             blocked = blocked || ComplexSceneBoxesOverlap(body, box);
         for(u32 i = 0u; i < placedBodyCount; ++i)
             blocked = blocked || ComplexSceneBoxesOverlap(body, placedBodies[i]);
@@ -453,7 +453,7 @@ b8 CreateComplexGiScene(mut World world, in b8 coverageViewEnabled){
     return true;
 }
 
-Name GiCsgGroupName(in u32 slot){
+Name GiCsgGroupName(const u32 slot){
     if(slot == 0u)
         return s_SmokeSceneNameSmokeGiPassage;
     if(slot == 1u)
@@ -461,7 +461,7 @@ Name GiCsgGroupName(in u32 slot){
     return s_SmokeSceneNameSmokeGiMixed;
 }
 
-EntityID CreateGiCsgBox(in SmokeBoxBounds box, in SmokeMaterialRef material, in VectorSingle tint, mut World world){
+EntityID CreateGiCsgBox(const SmokeBoxBounds box, const SmokeMaterialRef material, const VectorSingle tint, mut World world){
     const VectorSingle minimum = VectorSingle(box.minimum, 0.0f);
     const VectorSingle maximum = VectorSingle(box.maximum, 0.0f);
     const VectorSingle center = (minimum + maximum) * 0.5f;
@@ -469,11 +469,11 @@ EntityID CreateGiCsgBox(in SmokeBoxBounds box, in SmokeMaterialRef material, in 
     return CreateTintedStaticMeshEntity(s_GiCubeMesh, material, NameTextAscii(s_SmokeSurfaceMaterialInterface), tint, center, extent, world);
 }
 
-b8 CreateGiCsgReferencePieces(in SmokeBoxBounds box, in SmokeBoxBounds cutter, in SmokeMaterialRef material, in VectorSingle tint, mut World world){
+b8 CreateGiCsgReferencePieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const SmokeMaterialRef material, const VectorSingle tint, mut World world){
     Array<SmokeBoxBounds, 6u> pieces = Array<SmokeBoxBounds, 6u>();
     if(!BuildSmokeBoxSubtractionPieces(box, cutter, pieces))
         return false;
-    for(in SmokeBoxBounds piece : pieces){
+    for(const SmokeBoxBounds piece : pieces){
         if(!SmokeBoxBoundsValid(piece))
             continue;
         if(!CreateGiCsgBox(piece, material, tint, world).valid())
@@ -482,7 +482,7 @@ b8 CreateGiCsgReferencePieces(in SmokeBoxBounds box, in SmokeBoxBounds cutter, i
     return true;
 }
 
-b8 CreateGiCsgSubtraction(in SmokeBoxBounds box, in SmokeBoxBounds cutter, in u32 slot, in StringView arm, mut World world){
+b8 CreateGiCsgSubtraction(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const u32 slot, const StringView arm, mut World world){
     SmokeMaterialRef material = s_GiCsgCapMaterial;
     VectorSingle tint = VectorSingle(s_GiWhiteTint);
     if(slot == 0u){
@@ -507,7 +507,7 @@ b8 CreateGiCsgSubtraction(in SmokeBoxBounds box, in SmokeBoxBounds cutter, in u3
 
     const b8 active = arm == s_GiCsgCutArm;
     const VectorSingle identityRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-    for(in SmokeBoxBounds cut : cuts){
+    for(const SmokeBoxBounds cut : cuts){
         const VectorSingle minimum = VectorSingle(cut.minimum, 0.0f);
         const VectorSingle maximum = VectorSingle(cut.maximum, 0.0f);
         const f32x4 halfExtents = f32x4((maximum - minimum) * 0.5f);
@@ -517,7 +517,7 @@ b8 CreateGiCsgSubtraction(in SmokeBoxBounds box, in SmokeBoxBounds cutter, in u3
     return true;
 }
 
-b8 CreateGiCsgMixedSubtraction(in StringView arm, mut World world){
+b8 CreateGiCsgMixedSubtraction(const StringView arm, mut World world){
     const SmokeBoxBounds box = SmokeBoxBounds(f32x3u(-0.5f, -0.8f, -0.8f), f32x3u(0.5f, 0.2f, 0.8f));
     const SmokeBoxBounds cutter = SmokeBoxBounds(f32x3u(-0.25f, -1.0f, -1.2f), f32x3u(0.25f, 0.2f, 1.0f));
     const VectorSingle white = VectorSingle(s_GiWhiteTint);
@@ -527,7 +527,7 @@ b8 CreateGiCsgMixedSubtraction(in StringView arm, mut World world){
         Array<f32, 2u> quadCenters = Array<f32, 2u>();
         quadCenters[0u] = -0.875f;
         quadCenters[1u] = 0.875f;
-        for(in f32 x : quadCenters){
+        for(const f32 x : quadCenters){
             if(!CreateTintedStaticMeshEntity(
                 s_GiOpenQuadMesh,
                 s_GiCsgMixedMaterial,

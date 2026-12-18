@@ -329,12 +329,12 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
     if(type.kind == CXType_LValueReference){
         const CXType pointee = ::clang_getNonReferenceType(type);
         const b8 isConstPointee = ::clang_isConstQualifiedType(pointee) != 0u;
-        refMode = isConstPointee ? ParamPassingMode::In : ParamPassingMode::Mut;
+        refMode = isConstPointee ? ParamPassingMode::Const : ParamPassingMode::Mut;
         type = pointee;
     }
     else if(type.kind == CXType_RValueReference){
         const CXType pointee = ::clang_getNonReferenceType(type);
-        refMode = isParamContext ? ParamPassingMode::In : ParamPassingMode::None;
+        refMode = isParamContext ? ParamPassingMode::Const : ParamPassingMode::None;
         type = pointee;
     }
 
@@ -347,7 +347,7 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
             return nullptr;
         TypeRef* ref = AllocateAstNode<TypeRef>(m_arena);
         ref->name = name;
-        ref->refMode = (dropInRefMode && refMode == ParamPassingMode::In) ? ParamPassingMode::None : refMode;
+        ref->refMode = (dropInRefMode && refMode == ParamPassingMode::Const) ? ParamPassingMode::None : refMode;
         return ref;
     };
 
@@ -398,7 +398,7 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
         if(formatDeclName(declCursor, adhdName, dummyNs, dummyExport, dummyDirect, dummyFlag)){
             TypeRef* ref = AllocateAstNode<TypeRef>(m_arena);
             ref->name = adhdName;
-            ref->refMode = (dk == CXCursor_EnumDecl && refMode == ParamPassingMode::In) ? ParamPassingMode::None : refMode;
+            ref->refMode = (dk == CXCursor_EnumDecl && refMode == ParamPassingMode::Const) ? ParamPassingMode::None : refMode;
             return ref;
         }
     }

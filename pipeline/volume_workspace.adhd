@@ -10,7 +10,7 @@
 
 [cpp_name("::NWB::Pipeline::GatherMergeCallback")]
 extern class GatherMergeCallback{
-    b8 apply(in Name path, in Span<u8> incoming, mut AssetCookWorkspace workspace, mut Vector<u8> existing)const;
+    b8 apply(const Name path, const Span<u8> incoming, mut AssetCookWorkspace workspace, mut Vector<u8> existing)const;
 };
 
 [cpp_name("::NWB::Pipeline::RegisteredGatherMerge")]
@@ -58,12 +58,12 @@ extern class AssetFilesystemPublisher;
 [cpp_name("::NWB::Pipeline::CookVolumeManifest")]
 extern class CookVolumeManifest{
     CookPackManifest manifest;
-    b8 reserve(in u64 count);
-    b8 append(in Name path, in Span<u8> bytes);
-    Expected<usize> readBuiltAsset(in Path file);
-    BuiltAssetPayload builtEntry(in usize index)const;
-    Span<u8> sourceBytes(in usize offset, in usize size)const;
-    Expected<CookVolumeWriteResult> writeVolume(in Path output, in StringView configuration, in AssetFilesystemPublisher publisher)const;
+    b8 reserve(const u64 count);
+    b8 append(const Name path, const Span<u8> bytes);
+    Expected<usize> readBuiltAsset(const Path file);
+    BuiltAssetPayload builtEntry(const usize index)const;
+    Span<u8> sourceBytes(const usize offset, const usize size)const;
+    Expected<CookVolumeWriteResult> writeVolume(const Path output, const StringView configuration, const AssetFilesystemPublisher publisher)const;
 };
 
 [cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::s_ManifestFilename")]
@@ -78,17 +78,17 @@ extern class CookVolumePreparation{
     u64 plannedFileCount;
     b8 registerEntryTypes();
     b8 parse(mut CpuTaskScheduler scheduler);
-    void setConfiguration(in StringView value);
-    void setEmitShaderDebugInfo(in b8 enabled);
+    void setConfiguration(const StringView value);
+    void setEmitShaderDebugInfo(const b8 enabled);
     b8 registerPreparers();
     usize entryCount()const;
     u64 cachedEntryCount()const;
-    void reservePaths(in usize count);
+    void reservePaths(const usize count);
     b8 seedCachedPaths();
     usize writerCount()const;
-    b8 writeManifest(in usize index, mut CookVolumeManifest volume);
+    b8 writeManifest(const usize index, mut CookVolumeManifest volume);
     b8 writeRegistryObjects(mut CpuTaskScheduler scheduler, mut CookVolumeManifest volume);
-    b8 writeBuiltAssets(in Path output, in CookVolumeManifest volume)const;
+    b8 writeBuiltAssets(const Path output, const CookVolumeManifest volume)const;
 };
 
 

@@ -189,7 +189,7 @@ class LightSpaceCaptureHistory{
         this.m_frameAccepted = false;
     }
 
-    public LightSpaceCaptureTicket prepare(in LightSpaceCaptureIdentity identity, in SoftwareShadowCaptureCadence cadence){
+    public LightSpaceCaptureTicket prepare(const LightSpaceCaptureIdentity identity, const SoftwareShadowCaptureCadence cadence){
         if(cadence == SoftwareShadowCaptureCadence::ReuseTwoFrames)
             this.m_pendingReuseLimit = cast<u8>(s_ShadowCaptureReuseLimitTwoFrames);
         else if(cadence == SoftwareShadowCaptureCadence::ReuseOneFrame)
@@ -215,12 +215,12 @@ class LightSpaceCaptureHistory{
         return this.m_pendingTicket;
     }
 
-    public void recordCapture(in LightSpaceCaptureTicket ticket){
+    public void recordCapture(const LightSpaceCaptureTicket ticket){
         if(ticket.valid() && ticket.sequence == this.m_pendingTicket.sequence && !ticket.reuse && !this.m_pendingTicket.reuse)
             this.m_captureRecorded = true;
     }
 
-    public b8 accept(in LightSpaceCaptureTicket ticket){
+    public b8 accept(const LightSpaceCaptureTicket ticket){
         if(!ticket.valid() || ticket.sequence != this.m_pendingTicket.sequence || ticket.reuse != this.m_pendingTicket.reuse)
             return false;
         if(ticket.reuse){
@@ -278,7 +278,7 @@ class LightSpaceCaptureHistory{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSoftwareShadowSettings(in SoftwareShadowSettings settings){
+b8 ValidateSoftwareShadowSettings(const SoftwareShadowSettings settings){
     return
         cast<u8>(settings.backend) <= cast<u8>(SoftwareShadowBackend::LightSpace)
         && cast<u8>(settings.coverage) <= cast<u8>(SoftwareShadowCoverage::FittedVolume)
@@ -290,7 +290,7 @@ b8 ValidateSoftwareShadowSettings(in SoftwareShadowSettings settings){
     ;
 }
 
-b8 SameSoftwareShadowSettings(in SoftwareShadowSettings first, in SoftwareShadowSettings second){
+b8 SameSoftwareShadowSettings(const SoftwareShadowSettings first, const SoftwareShadowSettings second){
     return
         first.backend == second.backend
         && first.coverage == second.coverage
@@ -302,16 +302,16 @@ b8 SameSoftwareShadowSettings(in SoftwareShadowSettings first, in SoftwareShadow
     ;
 }
 
-u32 ResolveSoftwareShadowRequiredReuses(in SoftwareShadowCaptureCadence cadence){
+u32 ResolveSoftwareShadowRequiredReuses(const SoftwareShadowCaptureCadence cadence){
     if(cadence == SoftwareShadowCaptureCadence::ReuseTwoFrames)
         return s_ShadowCaptureReuseLimitTwoFrames;
     return s_ShadowCaptureReuseLimitOneFrame;
 }
 
 void LogAcceptedLightSpaceCaptureReuseIfNeeded(
-    in b8 ticketReuse,
-    in u32 acceptedReuseAge,
-    in SoftwareShadowCaptureCadence captureCadence,
+    const b8 ticketReuse,
+    const u32 acceptedReuseAge,
+    const SoftwareShadowCaptureCadence captureCadence,
     mut b8 inOutCaptureReuseLogged
 ){
     const u32 requiredReuses = ResolveSoftwareShadowRequiredReuses(captureCadence);
@@ -325,7 +325,7 @@ void LogAcceptedLightSpaceCaptureReuseIfNeeded(
     }
 }
 
-b8 ShouldSkipLightSpacePipeline(in u32 index, in b8 csg, in b8 hardwareCsg){
+b8 ShouldSkipLightSpacePipeline(const u32 index, const b8 csg, const b8 hardwareCsg){
     if(index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex)
         return !csg || !hardwareCsg;
     if(index == s_LightSpaceCsgSwStreamFallbackPipelineIndex)
@@ -339,12 +339,12 @@ b8 ShouldSkipLightSpacePipeline(in u32 index, in b8 csg, in b8 hardwareCsg){
         || (index >= s_LightSpaceFirstCsgAuxPipelineIndex && index <= s_LightSpaceLastCsgAuxPipelineIndex);
 }
 
-b8 IsLightSpaceDiagnosticIntervalDue(in u32 frameIndex, in u32 acceptedFrame){
+b8 IsLightSpaceDiagnosticIntervalDue(const u32 frameIndex, const u32 acceptedFrame){
     return acceptedFrame == 0u || (frameIndex - acceptedFrame) >= s_LightSpaceDiagnosticInterval;
 }
 
 void ApplySoftwareShadowSettingsChange(
-    in SoftwareShadowSettings settings,
+    const SoftwareShadowSettings settings,
     mut SoftwareShadowSettings outSettings,
     mut LightSpaceCaptureHistory outCaptureHistory,
     mut b8 outCaptureReuseLogged,

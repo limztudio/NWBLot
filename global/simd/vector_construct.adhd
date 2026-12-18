@@ -4,27 +4,27 @@
 
 extern VectorDouble VectorDoubleFalseInt();
 
-extern u32 VectorDoubleMoveMask(in VectorDouble a0);
+extern u32 VectorDoubleMoveMask(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleReplicate(in auto a0);
+extern VectorDouble VectorDoubleReplicate(const auto a0);
 
-extern VectorDouble VectorDoubleReplicateInt(in isize a0);
+extern VectorDouble VectorDoubleReplicateInt(const isize a0);
 
-extern VectorDouble VectorDoubleSet(in auto a0, in auto a1, in auto a2, in auto a3);
+extern VectorDouble VectorDoubleSet(const auto a0, const auto a1, const auto a2, const auto a3);
 
-extern VectorDouble VectorDoubleSetInt(in isize a0, in isize a1, in isize a2, in isize a3);
+extern VectorDouble VectorDoubleSetInt(const isize a0, const isize a1, const isize a2, const isize a3);
 
 extern VectorDouble VectorDoubleSplatOne();
 
 extern VectorDouble VectorDoubleSplatSignMask();
 
-extern VectorDouble VectorDoubleSplatW(in VectorDouble a0);
+extern VectorDouble VectorDoubleSplatW(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleSplatX(in VectorDouble a0);
+extern VectorDouble VectorDoubleSplatX(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleSplatY(in VectorDouble a0);
+extern VectorDouble VectorDoubleSplatY(const VectorDouble a0);
 
-extern VectorDouble VectorDoubleSplatZ(in VectorDouble a0);
+extern VectorDouble VectorDoubleSplatZ(const VectorDouble a0);
 
 extern VectorDouble VectorDoubleTrueInt();
 
@@ -32,25 +32,25 @@ extern VectorDouble VectorDoubleZero();
 
 extern VectorSingle VectorFalseInt();
 
-extern u32 VectorMoveMask(in VectorSingle a0);
+extern u32 VectorMoveMask(const VectorSingle a0);
 
-extern VectorSingle VectorReplicate(in auto a0);
+extern VectorSingle VectorReplicate(const auto a0);
 
-extern VectorSingle VectorReplicateInt(in isize a0);
+extern VectorSingle VectorReplicateInt(const isize a0);
 
-extern VectorSingle VectorSet(in auto a0, in auto a1, in auto a2, in auto a3);
+extern VectorSingle VectorSet(const auto a0, const auto a1, const auto a2, const auto a3);
 
-extern VectorSingle VectorSetInt(in isize a0, in isize a1, in isize a2, in isize a3);
+extern VectorSingle VectorSetInt(const isize a0, const isize a1, const isize a2, const isize a3);
 
 extern VectorSingle VectorSplatOne();
 
-extern VectorSingle VectorSplatW(in VectorSingle a0);
+extern VectorSingle VectorSplatW(const VectorSingle a0);
 
-extern VectorSingle VectorSplatX(in VectorSingle a0);
+extern VectorSingle VectorSplatX(const VectorSingle a0);
 
-extern VectorSingle VectorSplatY(in VectorSingle a0);
+extern VectorSingle VectorSplatY(const VectorSingle a0);
 
-extern VectorSingle VectorSplatZ(in VectorSingle a0);
+extern VectorSingle VectorSplatZ(const VectorSingle a0);
 
 extern VectorSingle VectorTrueInt();
 

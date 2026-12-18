@@ -6,11 +6,11 @@
 extern class BasisFloatImage{
     u32 width()const;
     u32 height()const;
-    void resize(in u32 width, in u32 height);
-    b8 load(in Path path);
-    b8 resampleFrom(in BasisFloatImage source, in StringView filter, in u32 channels);
-    VectorSingle pixel(in u32 x, in u32 y)const;
-    void setPixel(in u32 x, in u32 y, in VectorSingle color);
+    void resize(const u32 width, const u32 height);
+    b8 load(const Path path);
+    b8 resampleFrom(const BasisFloatImage source, const StringView filter, const u32 channels);
+    VectorSingle pixel(const u32 x, const u32 y)const;
+    void setPixel(const u32 x, const u32 y, const VectorSingle color);
 };
 
 
@@ -33,16 +33,16 @@ extern class BasisSliceDescription{
 
 [cpp_name("::NWB::TexConv::BasisMipEncoder")]
 extern class BasisMipEncoder{
-    void addPlane(in u32 width, in u32 height);
-    void setHdrPixel(in u32 plane, in u32 x, in u32 y, in VectorSingle color);
-    void setBytePixel(in u32 plane, in u32 x, in u32 y, in Array<u8, 4u> color);
+    void addPlane(const u32 width, const u32 height);
+    void setHdrPixel(const u32 plane, const u32 x, const u32 y, const VectorSingle color);
+    void setBytePixel(const u32 plane, const u32 x, const u32 y, const Array<u8, 4u> color);
     b8 initialize();
     i32 process();
     b8 matchesFormat()const;
     usize sliceCount()const;
     usize imageCount()const;
-    BasisSliceDescription slice(in u32 index)const;
-    Span<u8> sliceBytes(in u32 index)const;
+    BasisSliceDescription slice(const u32 index)const;
+    Span<u8> sliceBytes(const u32 index)const;
 };
 
 

@@ -19,7 +19,7 @@ class TransparentMaterialPassGraphSnapshot{
     public usize materialTypedByteCount = 0u;
     public b8 captured = false;
 
-    public void capture(in MaterialPassDrawItemPartitionsView draws, in CsgFrameGpuDataView frame, in usize instanceCount, in usize typedByteCount){
+    public void capture(const MaterialPassDrawItemPartitionsView draws, const CsgFrameGpuDataView frame, const usize instanceCount, const usize typedByteCount){
         CaptureGraphDrawItems(draws.regular, this.regular);
         CaptureGraphDrawItems(draws.csg, this.csg);
         AssignVector(this.m_receiverRanges, frame.receiverRanges);
@@ -29,7 +29,7 @@ class TransparentMaterialPassGraphSnapshot{
         this.materialTypedByteCount = typedByteCount;
         this.captured = true;
     }
-    public void captureRegularAndFrame(in MaterialPassDrawItemsView regularDraws, in CsgFrameGpuDataView frame, in usize instanceCount, in usize typedByteCount){
+    public void captureRegularAndFrame(const MaterialPassDrawItemsView regularDraws, const CsgFrameGpuDataView frame, const usize instanceCount, const usize typedByteCount){
         CaptureGraphDrawItems(regularDraws, this.regular);
         this.csg.meshDrawItems.clear();
         this.csg.indexedDrawItems.clear();
@@ -54,12 +54,12 @@ class OpaqueMaterialPassGraphSnapshot{
     private MaterialPassDrawItems m_receivers;
     public b8 hasCsgDraws = false;
 
-    public void capture(in MaterialPassDrawItemPartitionsView draws, in CsgFrameGpuDataView frame, in usize instanceCount, in usize typedByteCount){
+    public void capture(const MaterialPassDrawItemPartitionsView draws, const CsgFrameGpuDataView frame, const usize instanceCount, const usize typedByteCount){
         this.passes.capture(draws, frame, instanceCount, typedByteCount);
         CaptureGraphDrawItems(draws.csgReceiverSurface, this.m_receivers);
         this.hasCsgDraws = !draws.csg.empty();
     }
-    public void captureGbuffer(in MaterialPassDrawItemPartitionsView draws, in CsgFrameGpuDataView frame, in usize instanceCount, in usize typedByteCount){
+    public void captureGbuffer(const MaterialPassDrawItemPartitionsView draws, const CsgFrameGpuDataView frame, const usize instanceCount, const usize typedByteCount){
         this.passes.captureRegularAndFrame(draws.regular, frame, instanceCount, typedByteCount);
         CaptureGraphDrawItems(draws.csgReceiverSurface, this.m_receivers);
         this.hasCsgDraws = !draws.csg.empty();
@@ -84,12 +84,12 @@ class OpaqueCsgIntervalFrameSnapshot{
     public b8 captured = false;
 
     public void capture(
-        in CsgFrameGpuDataView frame,
-        in usize instanceCount,
-        in usize typedByteCount,
-        in b8 hasDeferredDrawItems,
-        in b8 csgReceiverSurfaceEmpty,
-        in b8 csgReceiverSurfaceDrawResourcesReady
+        const CsgFrameGpuDataView frame,
+        const usize instanceCount,
+        const usize typedByteCount,
+        const b8 hasDeferredDrawItems,
+        const b8 csgReceiverSurfaceEmpty,
+        const b8 csgReceiverSurfaceDrawResourcesReady
     ){
         AssignVector(this.m_receiverRanges, frame.receiverRanges);
         AssignVector(this.m_cutters, frame.cutters);
@@ -111,7 +111,7 @@ class OpaqueCsgIntervalFrameSnapshot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CaptureGraphDrawItems(in MaterialPassDrawItemsView source, mut MaterialPassDrawItems retained){
+void CaptureGraphDrawItems(const MaterialPassDrawItemsView source, mut MaterialPassDrawItems retained){
     AssignVector(retained.meshDrawItems, source.meshDrawItems);
     AssignVector(retained.indexedDrawItems, source.indexedDrawItems);
     AssignVector(retained.computeDrawItems, source.computeDrawItems);

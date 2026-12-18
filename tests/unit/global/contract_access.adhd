@@ -11,17 +11,17 @@
 [cpp_name("::NWB::Tests::GlobalContractCases::CollisionMap")]
 extern class CollisionMap{
     b8 valid()const;
-    b8 insertOrAssign(in u32 key, in usize value);
+    b8 insertOrAssign(const u32 key, const usize value);
 };
 
 [cpp_name("::NWB::Tests::GlobalContractCases::OrdinaryMap")]
 extern class OrdinaryMap{
     b8 valid()const;
-    b8 insertOrAssign(in u32 key, in usize value);
+    b8 insertOrAssign(const u32 key, const usize value);
 };
 
 [cpp_name("::NWB::Tests::GlobalContractCases::FindIndex")]
-extern Optional<usize> FindIndex(in auto map, in u32 key);
+extern Optional<usize> FindIndex(const auto map, const u32 key);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::ContractNotNull")]
 extern class ContractNotNull;
@@ -36,10 +36,10 @@ extern ThrowingPointerConversion ThrowingPointer(mut i32 value);
 extern ContractNotNull NonNullAddress(mut i32 value);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::PointedValue")]
-extern mut i32 PointedValue(in ContractNotNull pointer);
+extern mut i32 PointedValue(const ContractNotNull pointer);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::AssignPointer")]
-extern void AssignPointer(mut ContractNotNull target, in ThrowingPointerConversion source);
+extern void AssignPointer(mut ContractNotNull target, const ThrowingPointerConversion source);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::StatefulValueDeleter")]
 extern class StatefulValueDeleter<T>{
@@ -49,23 +49,23 @@ extern class StatefulValueDeleter<T>{
 
 [cpp_name("::NWB::Tests::GlobalContractCases::ContractOwner")]
 extern class ContractOwner<T>{
-    in StatefulValueDeleter<T> getDeleter()const;
+    const StatefulValueDeleter<T> getDeleter()const;
 };
 
 [cpp_name("::NWB::Tests::GlobalContractCases::AdoptProbe")]
-extern ContractOwner<T> AdoptProbe<T>(in u32 tag, mut u32 destroyed, mut u32 deleted);
+extern ContractOwner<T> AdoptProbe<T>(const u32 tag, mut u32 destroyed, mut u32 deleted);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::Target")]
-extern mut T ContractTarget<T>(in ContractOwner<T> owner);
+extern mut T ContractTarget<T>(const ContractOwner<T> owner);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::SameProbe")]
-extern b8 SameProbe(in auto lhs, in auto rhs);
+extern b8 SameProbe(const auto lhs, const auto rhs);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::s_WideDecimal")]
 extern const WideStringView s_WideDecimal;
 
 [cpp_name("::ParseDecimalPrefixU64<wchar_t>")]
-extern u64 ParseWideDecimal(in WideStringView text);
+extern u64 ParseWideDecimal(const WideStringView text);
 
 [cpp_name("NWB_CONTRACT_LINUX_CASE")]
 extern registration LinuxContractCase(suite, caseName, verifier);

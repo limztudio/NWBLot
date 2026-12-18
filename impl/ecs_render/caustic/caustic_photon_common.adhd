@@ -29,7 +29,7 @@ const f32 s_CausticTraceTMax = 1.0e7f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCausticSceneBounds(in NwbCausticPhotonParams params, mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
+b8 NwbCausticSceneBounds(const NwbCausticPhotonParams params, mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
     boundsMin = VectorSingle(
         params.sceneBoundsMinX,
         params.sceneBoundsMinY,
@@ -47,11 +47,11 @@ b8 NwbCausticSceneBounds(in NwbCausticPhotonParams params, mut VectorSingle boun
 }
 
 b8 NwbCausticEmitPhoton(
-    in NwbCausticPhotonParams params,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
-    in GpuBuffer<CausticEmissionTarget> emissionTargets,
-    in u32 photonIndex,
+    const NwbCausticPhotonParams params,
+    const GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    const GpuBuffer<NwbSceneLight> lightList,
+    const GpuBuffer<CausticEmissionTarget> emissionTargets,
+    const u32 photonIndex,
     mut NwbCausticPhoton outPhoton
 ){
     outPhoton = NwbCausticPhoton();
@@ -106,12 +106,12 @@ b8 NwbCausticEmitPhoton(
 }
 
 void NwbCausticSplatPhoton(
-    in NwbCausticPhotonParams params,
-    in GpuConstant<NwbMeshViewBuffer> view,
-    in GpuTexture2D<f32x4> depthTex,
-    in GpuTexture2D<f32x4> worldPositionTex,
-    in VectorSingle worldPos,
-    in VectorHalf flux,
+    const NwbCausticPhotonParams params,
+    const GpuConstant<NwbMeshViewBuffer> view,
+    const GpuTexture2D<f32x4> depthTex,
+    const GpuTexture2D<f32x4> worldPositionTex,
+    const VectorSingle worldPos,
+    const VectorHalf flux,
     mut GpuRWTexture2DArray<u32> accumulator
 ){
     NwbCausticSplatWrite(

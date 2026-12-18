@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect IntersectLayoutRectsScalar(in Rect lhs, in Rect rhs){
+Rect IntersectLayoutRectsScalar(const Rect lhs, const Rect rhs){
     const VectorSingle lhsBox(lhs.x, lhs.y, lhs.x + lhs.width, lhs.y + lhs.height);
     const VectorSingle rhsBox(rhs.x, rhs.y, rhs.x + rhs.width, rhs.y + rhs.height);
     const VectorSingle origin = VectorSelect(rhsBox, lhsBox, VectorGreater(lhsBox, rhsBox));
@@ -19,7 +19,7 @@ Rect IntersectLayoutRectsScalar(in Rect lhs, in Rect rhs){
     return Rect(origin.x, origin.y, size.x, size.y);
 }
 
-void ComputeJustifyOffsetsF64(in LayoutJustify justify, in f64 freeSpace, in u32 count, mut f64 outLead, mut f64 outExtraGap){
+void ComputeJustifyOffsetsF64(const LayoutJustify justify, const f64 freeSpace, const u32 count, mut f64 outLead, mut f64 outExtraGap){
     outLead = 0.0;
     outExtraGap = 0.0;
     if(freeSpace <= 0.0 || count == 0u)
@@ -53,11 +53,11 @@ void ComputeJustifyOffsetsF64(in LayoutJustify justify, in f64 freeSpace, in u32
 }
 
 b8 TryUpdateScrollContainerBox(
-    in LayoutNodeDesc description,
-    in VectorDouble contentOrigin,
-    in VectorDouble contentExtent,
-    in Rect inheritedClip,
-    in Point contentSize,
+    const LayoutNodeDesc description,
+    const VectorDouble contentOrigin,
+    const VectorDouble contentExtent,
+    const Rect inheritedClip,
+    const Point contentSize,
     mut LayoutBox inoutBox,
     mut Rect outChildClip
 ){
@@ -117,16 +117,16 @@ b8 TryUpdateScrollContainerBox(
 }
 
 b8 TryComputeFlowChildEffectiveMeasured(
-    in Span<LayoutTreeNode> nodes,
-    in Span<LayoutBox> boxes,
-    in u32 child,
-    in b8 parentIsRow,
-    in f64 parentCrossExtent,
+    const Span<LayoutTreeNode> nodes,
+    const Span<LayoutBox> boxes,
+    const u32 child,
+    const b8 parentIsRow,
+    const f64 parentCrossExtent,
     mut LayoutScratch scratch,
     mut f64 outMain,
     mut f64 outCross
 ){
-    in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+    const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
     const Point baseMeasured = boxes[cast<usize>(child)].measuredSize;
     if(parentIsRow){
         outMain = cast<f64>(baseMeasured.x);
@@ -186,17 +186,17 @@ b8 TryComputeFlowChildEffectiveMeasured(
 }
 
 b8 TryArrangeFlexLineChildren(
-    in Span<LayoutTreeNode> nodes,
-    in Rect childClip,
-    in b8 row,
-    in LayoutNodeDesc parentDesc,
-    in f64 lineMainStart,
-    in f64 lineMainExtent,
-    in f64 lineCrossStart,
-    in f64 lineCrossExtent,
-    in Span<u32> lineChildren,
-    in Span<f64> measuredMain,
-    in Span<f64> measuredCross,
+    const Span<LayoutTreeNode> nodes,
+    const Rect childClip,
+    const b8 row,
+    const LayoutNodeDesc parentDesc,
+    const f64 lineMainStart,
+    const f64 lineMainExtent,
+    const f64 lineCrossStart,
+    const f64 lineCrossExtent,
+    const Span<u32> lineChildren,
+    const Span<f64> measuredMain,
+    const Span<f64> measuredCross,
     mut LayoutScratch scratch,
     mut Vector<LayoutBox> boxes,
     mut Vector<Rect> inheritedClips,
@@ -232,7 +232,7 @@ b8 TryArrangeFlexLineChildren(
     u32 activeStretchCount = 0u;
     for(u32 i = 0u; i < count; ++i){
         const u32 child = lineChildren[cast<usize>(i)];
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
         LayoutSize mainSpec = childDesc.height;
         LayoutSize crossSpec = childDesc.width;
         f32 minM = childDesc.minHeight;
@@ -325,7 +325,7 @@ b8 TryArrangeFlexLineChildren(
     f64 cursor = lineMainStart + leadMain;
     for(u32 i = 0u; i < count; ++i){
         const u32 child = lineChildren[cast<usize>(i)];
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
         const LayoutAlign align = ResolveEffectiveLayoutAlign(parentDesc.alignItems, childDesc.alignSelf);
         LayoutSize mainSpec = childDesc.height;
         LayoutSize crossSpec = childDesc.width;
@@ -385,10 +385,10 @@ b8 TryArrangeFlexLineChildren(
 }
 
 b8 TryArrangeAbsoluteLayoutChild(
-    in Rect parentContent,
-    in Rect childClip,
-    in LayoutNodeDesc childDesc,
-    in Point childMeasured,
+    const Rect parentContent,
+    const Rect childClip,
+    const LayoutNodeDesc childDesc,
+    const Point childMeasured,
     mut LayoutBox outChildBox,
     mut Rect outChildClip
 ){
@@ -464,17 +464,17 @@ b8 TryArrangeAbsoluteLayoutChild(
 }
 
 b8 TryArrangeGridContainer(
-    in Span<LayoutTreeNode> nodes,
-    in u32 index,
-    in Rect childClip,
-    in VectorDouble contentOrigin,
-    in VectorDouble contentExtent,
-    in Rect inheritedClip,
+    const Span<LayoutTreeNode> nodes,
+    const u32 index,
+    const Rect childClip,
+    const VectorDouble contentOrigin,
+    const VectorDouble contentExtent,
+    const Rect inheritedClip,
     mut LayoutScratch scratch,
     mut Vector<LayoutBox> boxes,
     mut Vector<Rect> inheritedClips
 ){
-    in LayoutNodeDesc description = nodes[cast<usize>(index)].description;
+    const LayoutNodeDesc description = nodes[cast<usize>(index)].description;
     u32 passLimit = 1u;
     if(description.scrollable)
         passLimit = s_ScrollbarReservationPassLimit;
@@ -521,8 +521,8 @@ b8 TryArrangeGridContainer(
         if(!TryUpdateScrollContainerBox(description, contentOrigin, contentExtent, inheritedClip, nextContentSize, boxes[cast<usize>(index)], activeChildClip))
             return false;
     }
-    in Vector<f64> colWidths = scratch.gridColWidths;
-    in Vector<f64> rowHeights = scratch.gridRowHeights;
+    const Vector<f64> colWidths = scratch.gridColWidths;
+    const Vector<f64> rowHeights = scratch.gridRowHeights;
     const u32 usedCols = cast<u32>(colWidths.size());
     const u32 usedRows = cast<u32>(rowHeights.size());
     const f64 colGap = cast<f64>(description.gap);
@@ -552,8 +552,8 @@ b8 TryArrangeGridContainer(
         rowY[cast<usize>(r)] = yCur;
         yCur += rowHeights[cast<usize>(r)] + rowGap;
     }
-    for(in auto p : scratch.gridPlacements){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(p.child)].description;
+    for(const auto p : scratch.gridPlacements){
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(p.child)].description;
         const Point childMeasured = boxes[cast<usize>(p.child)].measuredSize;
         const usize lastCol = cast<usize>(p.col + p.colSpan - 1u);
         const usize lastRow = cast<usize>(p.row + p.rowSpan - 1u);
@@ -597,17 +597,17 @@ b8 TryArrangeGridContainer(
 }
 
 b8 ArrangeLayoutTreeNodeAt(
-    in Span<LayoutTreeNode> nodes,
-    in u32 index,
+    const Span<LayoutTreeNode> nodes,
+    const u32 index,
     mut LayoutScratch scratch,
     mut Vector<LayoutBox> boxes,
     mut Vector<Rect> inheritedClips
 ){
     if(!IsValidUiRect(boxes[cast<usize>(index)].rectangle))
         return false;
-    in LayoutTreeNode node = nodes[cast<usize>(index)];
-    in LayoutNodeDesc description = node.description;
-    in Rect inheritedClip = inheritedClips[cast<usize>(index)];
+    const LayoutTreeNode node = nodes[cast<usize>(index)];
+    const LayoutNodeDesc description = node.description;
+    const Rect inheritedClip = inheritedClips[cast<usize>(index)];
     const VectorDouble boxSize(cast<f64>(boxes[cast<usize>(index)].rectangle.width), cast<f64>(boxes[cast<usize>(index)].rectangle.height), 0.0, 0.0);
     const VectorDouble padLeadingRaw(cast<f64>(description.padding.left), cast<f64>(description.padding.top), 0.0, 0.0);
     const VectorDouble padLeading = VectorDoubleSelect(boxSize, padLeadingRaw, VectorDoubleLess(padLeadingRaw, boxSize));
@@ -638,7 +638,7 @@ b8 ArrangeLayoutTreeNodeAt(
         if(row)
             crossLimit = cast<f64>(boxes[cast<usize>(index)].content.height);
         for(u32 child = node.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-            in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+            const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
             if(childDesc.positionMode == LayoutPositionMode::Absolute)
                 continue;
             f64 effMain = 0.0;
@@ -721,7 +721,7 @@ b8 ArrangeLayoutTreeNodeAt(
                     f64 curCross = 0.0;
                     const u32 flowCount = cast<u32>(flowChildren.size());
                     for(u32 fi = 0u; fi < flowCount; ++fi){
-                        in LayoutNodeDesc childDesc = nodes[cast<usize>(flowChildren[cast<usize>(fi)])].description;
+                        const LayoutNodeDesc childDesc = nodes[cast<usize>(flowChildren[cast<usize>(fi)])].description;
                         f64 marginM = cast<f64>(childDesc.margin.top) + cast<f64>(childDesc.margin.bottom);
                         f64 marginC = cast<f64>(childDesc.margin.left) + cast<f64>(childDesc.margin.right);
                         if(row){
@@ -815,7 +815,7 @@ b8 ArrangeLayoutTreeNodeAt(
             scrolled.y -= boxes[cast<usize>(index)].scrollOffset.y;
         }
         for(u32 child = node.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-            in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+            const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
             if(childDesc.positionMode == LayoutPositionMode::Absolute)
                 continue;
             const LayoutAlign alignY = ResolveEffectiveLayoutAlign(description.alignItems, childDesc.alignSelf);
@@ -861,7 +861,7 @@ b8 ArrangeLayoutTreeNodeAt(
         scrolledAbs.y -= boxes[cast<usize>(index)].scrollOffset.y;
     }
     for(u32 child = node.firstChild; child != s_LayoutNoParent; child = nodes[cast<usize>(child)].nextSibling){
-        in LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
+        const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
         if(childDesc.positionMode != LayoutPositionMode::Absolute)
             continue;
         if(!TryArrangeAbsoluteLayoutChild(scrolledAbs, childClip, childDesc, boxes[cast<usize>(child)].measuredSize, boxes[cast<usize>(child)], inheritedClips[cast<usize>(child)]))
@@ -871,9 +871,9 @@ b8 ArrangeLayoutTreeNodeAt(
 }
 
 b8 ArrangeLayoutTree(
-    in Span<LayoutTreeNode> nodes,
-    in b8 buildFailed,
-    in Rect viewport,
+    const Span<LayoutTreeNode> nodes,
+    const b8 buildFailed,
+    const Rect viewport,
     mut LayoutScratch scratch,
     mut Vector<Rect> inheritedClips,
     mut Vector<LayoutBox> stagedBoxes,
@@ -887,7 +887,7 @@ b8 ArrangeLayoutTree(
     inheritedClips.resize(nodes.size());
     if(!MeasureLayoutTreeNodes(nodes, scratch, stagedBoxes))
         return false;
-    in LayoutNodeDesc root = nodes[0u].description;
+    const LayoutNodeDesc root = nodes[0u].description;
     const Point measured = stagedBoxes[0u].measuredSize;
     f64 rawW = cast<f64>(measured.x);
     if(root.width.policy == LayoutSizePolicy::Stretch)

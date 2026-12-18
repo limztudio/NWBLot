@@ -24,7 +24,7 @@ class CaretShaper : ITextShaper{
     public b8 variedHeight = false;
     public b8 zeroAdvance = false;
 
-    public Expected<ShapedRun, TextLayoutStatus> shape(in ShapeRequest request)override{
+    public Expected<ShapedRun, TextLayoutStatus> shape(const ShapeRequest request)override{
         ShapedRun run;
         PopulateCaretShapedRun(this, request, run);
         return run;
@@ -40,36 +40,36 @@ class EditCaretFixture{
     public EditBoundaryVector m_boundaries;
 
     public EditCaretFixture(){ this.m_builder = TextLayoutBuilder(this.m_shaper); }
-    public Expected<TextLayout, TextLayoutStatus> layout(in StringView text){ return this.layout(text, TextDirection::LeftToRight); }
-    public Expected<TextLayout, TextLayoutStatus> layout(in StringView text, in TextDirection direction){
+    public Expected<TextLayout, TextLayoutStatus> layout(const StringView text){ return this.layout(text, TextDirection::LeftToRight); }
+    public Expected<TextLayout, TextLayoutStatus> layout(const StringView text, const TextDirection direction){
         ShapeRequest request;
         request.text = text;
         request.fontSize = 16.0f;
         request.direction = direction;
         return this.m_builder.layout(request);
     }
-    public b8 identityMapping(in StringView text){
+    public b8 identityMapping(const StringView text){
         auto boundaries = BuildEditGraphemeBoundaries(text, false);
         if(!boundaries.has_value())
             return false;
         this.m_boundaries = boundaries.value();
         this.m_mapping.clear();
         this.m_mapping.reserve(this.m_boundaries.size());
-        for(in usize boundary : this.m_boundaries)
+        for(const usize boundary : this.m_boundaries)
             this.m_mapping.push_back(EditCaretMapping(boundary, boundary));
         return true;
     }
-    public b8 adopt(in StringView text, in usize committedBytes){ return this.adopt(text, committedBytes, EditTextMode::Multiline); }
-    public b8 adopt(in StringView text, in usize committedBytes, in EditTextMode mode){
+    public b8 adopt(const StringView text, const usize committedBytes){ return this.adopt(text, committedBytes, EditTextMode::Multiline); }
+    public b8 adopt(const StringView text, const usize committedBytes, const EditTextMode mode){
         auto candidate = this.layout(text);
         return candidate.has_value() && this.m_geometry.adoptLayout(candidate.value(), text, this.m_mapping, committedBytes, mode, Span<usize>());
     }
-    public b8 adoptText(in StringView text){ return this.adoptText(text, EditTextMode::Multiline); }
-    public b8 adoptText(in StringView text, in EditTextMode mode){ return this.identityMapping(text) && this.adopt(text, text.size(), mode); }
-    public void expectCaret(in usize byte, in f32 x, in f32 y)const{ this.expectCaret(byte, x, y, 12.0f); }
-    public void expectCaret(in usize byte, in f32 x, in f32 y, in f32 height)const{ ExpectEditCaretFixtureCaret(this, byte, x, y, height); }
-    public void expectRange(in EditBoxRange range, in u32 line, in Rect expected)const{ this.expectRange(range, line, expected, 1.0f); }
-    public void expectRange(in EditBoxRange range, in u32 line, in Rect expected, in f32 cap)const{ ExpectEditCaretFixtureRange(this, range, line, expected, cap); }
+    public b8 adoptText(const StringView text){ return this.adoptText(text, EditTextMode::Multiline); }
+    public b8 adoptText(const StringView text, const EditTextMode mode){ return this.identityMapping(text) && this.adopt(text, text.size(), mode); }
+    public void expectCaret(const usize byte, const f32 x, const f32 y)const{ this.expectCaret(byte, x, y, 12.0f); }
+    public void expectCaret(const usize byte, const f32 x, const f32 y, const f32 height)const{ ExpectEditCaretFixtureCaret(this, byte, x, y, height); }
+    public void expectRange(const EditBoxRange range, const u32 line, const Rect expected)const{ this.expectRange(range, line, expected, 1.0f); }
+    public void expectRange(const EditBoxRange range, const u32 line, const Rect expected, const f32 cap)const{ ExpectEditCaretFixtureRange(this, range, line, expected, cap); }
 }
 
 [extensible]
@@ -78,22 +78,22 @@ class HorizontalNavigationFixture : RouterTestFixture{
     public u64 m_generation = 0u;
 
     public HorizontalNavigationFixture(){ InitHorizontalNavigationTargets(this.m_targets); }
-    public InputRoutingResult keyDown(in Key key){ return this.keyDown(key, false); }
-    public InputRoutingResult keyDown(in Key key, in b8 repeat){ return SendHorizontalNavigationKeyDown(this, key, repeat); }
-    public InputRoutingResult keyUp(in Key key){ return SendHorizontalNavigationKeyUp(this, key); }
-    public void press(in Key key){ PressHorizontalNavigationKey(this, key); }
+    public InputRoutingResult keyDown(const Key key){ return this.keyDown(key, false); }
+    public InputRoutingResult keyDown(const Key key, const b8 repeat){ return SendHorizontalNavigationKeyDown(this, key, repeat); }
+    public InputRoutingResult keyUp(const Key key){ return SendHorizontalNavigationKeyUp(this, key); }
+    public void press(const Key key){ PressHorizontalNavigationKey(this, key); }
     public void focusTarget(){ this.focusTarget(0u); }
-    public void focusTarget(in usize index){ FocusHorizontalNavigationTarget(this, index); }
+    public void focusTarget(const usize index){ FocusHorizontalNavigationTarget(this, index); }
     public b8 publish(){ return this.publish(2u); }
-    public b8 publish(in usize count){ return this.publish(count, Span<PopupScope>()); }
-    public b8 publish(in usize count, in Span<PopupScope> popups){ return PublishHorizontalNavigationTargets(this, count, popups); }
+    public b8 publish(const usize count){ return this.publish(count, Span<PopupScope>()); }
+    public b8 publish(const usize count, const Span<PopupScope> popups){ return PublishHorizontalNavigationTargets(this, count, popups); }
     public Expected<ControlAction> take(){ return this.take(0u); }
-    public Expected<ControlAction> take(in usize index){ return TakeHorizontalNavigationAction(this, index); }
+    public Expected<ControlAction> take(const usize index){ return TakeHorizontalNavigationAction(this, index); }
     public void bindEditor(){ this.bindEditor(0u); }
-    public void bindEditor(in usize hostIndex){ BindHorizontalNavigationEditor(this, hostIndex); }
+    public void bindEditor(const usize hostIndex){ BindHorizontalNavigationEditor(this, hostIndex); }
 }
 
-b8 ShapeEditBoxView(in EditModel model, mut EditBoxView view, mut TextLayoutBuilder builder){
+b8 ShapeEditBoxView(const EditModel model, mut EditBoxView view, mut TextLayoutBuilder builder){
     if(!view.snapshot(model))
         return false;
     ShapeRequest request;
@@ -122,11 +122,11 @@ class MultilineViewFixture{
         return ShapeEditBoxView(this.m_model, this.m_view, this.m_layoutBuilder);
     }
     public b8 place(){ return this.place(100.0f, 100.0f, Point()); }
-    public b8 place(in f32 width){ return this.place(width, 100.0f, Point()); }
-    public b8 place(in f32 width, in f32 height){ return this.place(width, height, Point()); }
-    public b8 place(in f32 width, in f32 height, in Point scroll){ return PlaceMultilineViewFixture(this, width, height, scroll); }
+    public b8 place(const f32 width){ return this.place(width, 100.0f, Point()); }
+    public b8 place(const f32 width, const f32 height){ return this.place(width, height, Point()); }
+    public b8 place(const f32 width, const f32 height, const Point scroll){ return PlaceMultilineViewFixture(this, width, height, scroll); }
     public b8 loadFont(){ return InstallLatinFixtureFont(this.m_font, this.m_text); }
-    public Expected<DrawSnapshot> paintView(in EditBoxStyle style, in EditBoxPaintFlags flags){
+    public Expected<DrawSnapshot> paintView(const EditBoxStyle style, const EditBoxPaintFlags flags){
         return PaintMultilineViewFixture(this, style, flags);
     }
 }
@@ -137,7 +137,7 @@ class MultilineViewFixture{
 
 Rect MultilineViewViewport(){ return Rect(0.0f, 0.0f, 500.0f, 500.0f); }
 
-HitTarget MakeHorizontalNavigationPart(in HitTarget host){
+HitTarget MakeHorizontalNavigationPart(const HitTarget host){
     HitTarget part = HitTarget();
     part.id.value = 4u;
     part.declarationGeneration = host.declarationGeneration;
@@ -157,7 +157,7 @@ HitTarget MakeHorizontalNavigationPart(in HitTarget host){
     return part;
 }
 
-PopupScope MakeHorizontalNavigationPopup(in HitTarget owner, in u64 openGeneration){
+PopupScope MakeHorizontalNavigationPopup(const HitTarget owner, const u64 openGeneration){
     PopupScope popup = PopupScope();
     popup.token.widget = owner.id;
     popup.token.declarationGeneration = owner.declarationGeneration;
@@ -172,7 +172,7 @@ PopupScope MakeHorizontalNavigationPopup(in HitTarget owner, in u64 openGenerati
     return popup;
 }
 
-void ExpectUiEditBoxPlacement(in EditBoxPlacement actual, in EditBoxPlacement expected){
+void ExpectUiEditBoxPlacement(const EditBoxPlacement actual, const EditBoxPlacement expected){
     ExpectUiRect(actual.bounds, expected.bounds);
     ExpectUiRect(actual.frameClip, expected.frameClip);
     ExpectUiRect(actual.content, expected.content);
@@ -184,14 +184,14 @@ void ExpectUiEditBoxPlacement(in EditBoxPlacement actual, in EditBoxPlacement ex
     EXPECT_FLOAT_EQ(actual.scrollY, expected.scrollY);
 }
 
-void ExpectUiEditCaretRect(in Rect rectangle, in f32 x, in f32 y, in f32 height){
+void ExpectUiEditCaretRect(const Rect rectangle, const f32 x, const f32 y, const f32 height){
     EXPECT_FLOAT_EQ(rectangle.x, x);
     EXPECT_FLOAT_EQ(rectangle.y, y);
     EXPECT_FLOAT_EQ(rectangle.width, 0.0f);
     EXPECT_FLOAT_EQ(rectangle.height, height);
 }
 
-void PopulateCaretShapedRun(in CaretShaper shaper, in ShapeRequest request, mut ShapedRun run){
+void PopulateCaretShapedRun(const CaretShaper shaper, const ShapeRequest request, mut ShapedRun run){
     if(shaper.variedHeight && request.text == "TALL"){
         run.metrics.ascender = 10.0f;
         run.metrics.descender = 4.0f;
@@ -249,13 +249,13 @@ void PopulateCaretShapedRun(in CaretShaper shaper, in ShapeRequest request, mut 
         ReverseGlyphs(run);
 }
 
-void ExpectEditCaretFixtureCaret(in EditCaretFixture self, in usize byte, in f32 x, in f32 y, in f32 height){
+void ExpectEditCaretFixtureCaret(const EditCaretFixture self, const usize byte, const f32 x, const f32 y, const f32 height){
     const Expected<Rect> rectangle = self.m_geometry.caretRect(byte);
     ASSERT_TRUE(rectangle.has_value());
     ExpectUiEditCaretRect(rectangle.value(), x, y, height);
 }
 
-void ExpectEditCaretFixtureRange(in EditCaretFixture self, in EditBoxRange range, in u32 line, in Rect expected, in f32 cap){
+void ExpectEditCaretFixtureRange(const EditCaretFixture self, const EditBoxRange range, const u32 line, const Rect expected, const f32 cap){
     const Expected<Rect> rectangle = self.m_geometry.rangeOnLine(range, line, cap);
     ASSERT_TRUE(rectangle.has_value());
     ExpectUiRect(rectangle.value(), expected);
@@ -286,7 +286,7 @@ void InitHorizontalNavigationTargets(mut Array<HitTarget, 3u> targets){
     targets[2u].control.contentRevision = 103u;
 }
 
-InputRoutingResult SendHorizontalNavigationKeyDown(mut HorizontalNavigationFixture self, in KeyEnum key, in b8 repeat){
+InputRoutingResult SendHorizontalNavigationKeyDown(mut HorizontalNavigationFixture self, const KeyEnum key, const b8 repeat){
     InputEvent event = InputEvent();
     event.key = key;
     event.type = InputEventType::KeyDown;
@@ -294,19 +294,19 @@ InputRoutingResult SendHorizontalNavigationKeyDown(mut HorizontalNavigationFixtu
     return self.send(event);
 }
 
-InputRoutingResult SendHorizontalNavigationKeyUp(mut HorizontalNavigationFixture self, in KeyEnum key){
+InputRoutingResult SendHorizontalNavigationKeyUp(mut HorizontalNavigationFixture self, const KeyEnum key){
     InputEvent event = InputEvent();
     event.key = key;
     event.type = InputEventType::KeyUp;
     return self.send(event);
 }
 
-void PressHorizontalNavigationKey(mut HorizontalNavigationFixture self, in KeyEnum key){
+void PressHorizontalNavigationKey(mut HorizontalNavigationFixture self, const KeyEnum key){
     EXPECT_TRUE(self.keyDown(key).commandConsumed);
     EXPECT_TRUE(self.keyUp(key).commandConsumed);
 }
 
-void FocusHorizontalNavigationTarget(mut HorizontalNavigationFixture self, in usize index){
+void FocusHorizontalNavigationTarget(mut HorizontalNavigationFixture self, const usize index){
     const Rect rectangle = self.m_targets[index].rectangle;
     const VectorSingle offset = VectorSingle(rectangle.x, rectangle.y, rectangle.x, rectangle.y) + VectorSingle(10.0f);
     const Point point = Point(offset.x, offset.y);
@@ -321,7 +321,7 @@ void FocusHorizontalNavigationTarget(mut HorizontalNavigationFixture self, in us
     EXPECT_EQ(self.m_router.focus(), self.m_targets[index].id);
 }
 
-b8 PublishHorizontalNavigationTargets(mut HorizontalNavigationFixture self, in usize count, in Span<PopupScope> popups){
+b8 PublishHorizontalNavigationTargets(mut HorizontalNavigationFixture self, const usize count, const Span<PopupScope> popups){
     const u64 generation = self.m_generation + 1u;
     if(!self.m_router.commitTargets(Span<HitTarget>(self.m_targets).subspan(0u, count), generation, popups, u64.max))
         return false;
@@ -329,12 +329,12 @@ b8 PublishHorizontalNavigationTargets(mut HorizontalNavigationFixture self, in u
     return true;
 }
 
-Expected<ControlAction> TakeHorizontalNavigationAction(mut HorizontalNavigationFixture self, in usize index){
+Expected<ControlAction> TakeHorizontalNavigationAction(mut HorizontalNavigationFixture self, const usize index){
     const HitTarget host = self.m_targets[index];
     return self.m_router.consumeControlAction(host.id, host.declarationGeneration, host.control);
 }
 
-void BindHorizontalNavigationEditor(mut HorizontalNavigationFixture self, in usize hostIndex){
+void BindHorizontalNavigationEditor(mut HorizontalNavigationFixture self, const usize hostIndex){
     const HitTarget host = self.m_targets[hostIndex];
     self.m_targets[2u].commandOwner = host.id;
     self.m_targets[2u].commandOwnerDeclarationGeneration = host.declarationGeneration;
@@ -343,9 +343,9 @@ void BindHorizontalNavigationEditor(mut HorizontalNavigationFixture self, in usi
     self.m_targets[2u].layer = host.layer;
 }
 
-void CollectUiSolidRects(in DrawSnapshot snapshot, in Color color, mut PaintVector<Rect> output){
+void CollectUiSolidRects(const DrawSnapshot snapshot, const Color color, mut PaintVector<Rect> output){
     output.clear();
-    for(in DrawCommand command : snapshot.commands()){
+    for(const DrawCommand command : snapshot.commands()){
         if(command.material != PaintMaterial::Solid)
             continue;
         for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){
@@ -358,7 +358,7 @@ void CollectUiSolidRects(in DrawSnapshot snapshot, in Color color, mut PaintVect
     }
 }
 
-b8 PlaceMultilineViewFixture(mut MultilineViewFixture self, in f32 width, in f32 height, in Point previousScroll){
+b8 PlaceMultilineViewFixture(mut MultilineViewFixture self, const f32 width, const f32 height, const Point previousScroll){
     const Expected<EditBoxPlacement> placement = self.m_view.arrange(Rect(10.0f, 20.0f, width, height), Insets(), MultilineViewViewport(), previousScroll, 1.0f, true);
     if(!placement.has_value())
         return false;
@@ -366,9 +366,9 @@ b8 PlaceMultilineViewFixture(mut MultilineViewFixture self, in f32 width, in f32
     return true;
 }
 
-Expected<DrawSnapshot> PaintMultilineViewFixture(mut MultilineViewFixture self, in EditBoxStyle style, in EditBoxPaintFlags flags){
+Expected<DrawSnapshot> PaintMultilineViewFixture(mut MultilineViewFixture self, const EditBoxStyle style, const EditBoxPaintFlags flags){
     self.m_paint.begin(DisplayMetrics(MultilineViewViewport().width, MultilineViewViewport().height, 1.0f, 1.0f), 1u, 1u, MakeUiFixtureAssetRef<UiSkin>(s_MultilineViewSkinPath), self.m_skin);
-    if(!self.m_view.paint(self.m_text, self.m_paint, self.m_skin, self.m_placement, style, flags, Optional<in TextLayout>()))
+    if(!self.m_view.paint(self.m_text, self.m_paint, self.m_skin, self.m_placement, style, flags, Optional<const TextLayout>()))
         return MakeUnexpected(Failure());
     EXPECT_FALSE(self.m_paint.popClip());
     return self.m_paint.freeze();

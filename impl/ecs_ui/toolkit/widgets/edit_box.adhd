@@ -27,11 +27,11 @@ class EditBoxView : MoveOnly{
     private b8 m_composing = false;
     private b8 m_ready = false;
 
-    public b8 snapshot(in EditModel model){
+    public b8 snapshot(const EditModel model){
         return this.snapshot(model, false, s_EditBoxDefaultMaskCodePoint);
     }
 
-    public b8 snapshot(in EditModel model, in b8 password, in u32 maskCodePoint){
+    public b8 snapshot(const EditModel model, const b8 password, const u32 maskCodePoint){
         return EditBoxSnapshotBuilder().commit(
             model.text(), model.graphemeBoundaries(), model.composition(), model.textMode(),
             model.selectionStart(), model.selectionEnd(), model.caret(), model.revision(),
@@ -41,7 +41,7 @@ class EditBoxView : MoveOnly{
         );
     }
 
-    public TextLayoutStatus shape(mut TextService text, in ShapeRequest options){
+    public TextLayoutStatus shape(mut TextService text, const ShapeRequest options){
         ShapeRequest request = options;
         const TextLayoutStatus validation = PrepareEditBoxShapeRequest(this.m_revision, this.displayText(), this.m_textMode, request);
         if(validation != TextLayoutStatus::Success)
@@ -63,7 +63,7 @@ class EditBoxView : MoveOnly{
         this.m_ready = true;
         return true;
     }
-    public b8 measure(mut TextService text, in DisplayMetrics display){
+    public b8 measure(mut TextService text, const DisplayMetrics display){
         const Expected<Rect> measured = MeasureEditBoxViewVisual(this.m_ready, this.layout(), display, text);
         if(!measured.has_value())
             return false;
@@ -71,10 +71,10 @@ class EditBoxView : MoveOnly{
         return true;
     }
 
-    public Expected<EditBoxPlacement> arrange(in Rect bounds, in Insets padding, in Rect clip, in Point previousScroll, in f32 caretWidth)const{
+    public Expected<EditBoxPlacement> arrange(const Rect bounds, const Insets padding, const Rect clip, const Point previousScroll, const f32 caretWidth)const{
         return this.arrange(bounds, padding, clip, previousScroll, caretWidth, true);
     }
-    public Expected<EditBoxPlacement> arrange(in Rect bounds, in Insets padding, in Rect clip, in Point previousScroll, in f32 caretWidth, in b8 revealCaret)const{
+    public Expected<EditBoxPlacement> arrange(const Rect bounds, const Insets padding, const Rect clip, const Point previousScroll, const f32 caretWidth, const b8 revealCaret)const{
         return TryArrangeEditBox(
             this.m_ready, bounds, padding, clip, previousScroll, caretWidth, revealCaret, this.m_textMode,
             this.m_visualBounds, this.layout().measure(), this.layout().utf8(), this.layout().lines(), this.layout().clusters(),
@@ -83,7 +83,7 @@ class EditBoxView : MoveOnly{
         );
     }
 
-    public Expected<EditBoxPlacement> arrangeViewport(in Rect bounds, in Rect viewport, in Rect clip, in Point previousScroll, in f32 caretWidth, in b8 revealCaret)const{
+    public Expected<EditBoxPlacement> arrangeViewport(const Rect bounds, const Rect viewport, const Rect clip, const Point previousScroll, const f32 caretWidth, const b8 revealCaret)const{
         return TryArrangeEditBoxViewport(
             this.m_ready, bounds, viewport, clip, previousScroll, caretWidth, revealCaret, this.m_textMode,
             this.m_visualBounds, this.layout().measure(), this.layout().utf8(), this.layout().lines(), this.layout().clusters(),
@@ -92,11 +92,11 @@ class EditBoxView : MoveOnly{
         );
     }
 
-    public Expected<usize> hitTest(in Point point, in EditBoxPlacement placement)const{
+    public Expected<usize> hitTest(const Point point, const EditBoxPlacement placement)const{
         return TryHitTestEditBoxView(this.m_ready, this.m_geometry.ready(), point, placement, this.m_geometry.lines(), this.m_geometry.caretStops());
     }
 
-    public b8 paint(mut TextService text, mut PaintBuilder paint, in UiSkin skin, in EditBoxPlacement placement, in EditBoxStyle style, in EditBoxPaintFlags flags, in Optional<in TextLayout> placeholder)const{
+    public b8 paint(mut TextService text, mut PaintBuilder paint, const UiSkin skin, const EditBoxPlacement placement, const EditBoxStyle style, const EditBoxPaintFlags flags, const Optional<const TextLayout> placeholder)const{
         if(!this.m_ready)
             return false;
         return PaintEditBoxViewVisual(
@@ -107,11 +107,11 @@ class EditBoxView : MoveOnly{
     }
 
     public StringView displayText()const{ return StringView(this.m_display); }
-    public in TextLayout layout()const{ return this.m_geometry.layout(); }
-    public in Rect visualBounds()const{ return this.m_visualBounds; }
-    public in Vector<EditBoxCaretStop> caretStops()const{ return this.m_geometry.caretStops(); }
-    public in EditCaretGeometry caretGeometry()const{ return this.m_geometry; }
-    public in SharedEditCaretStopTable sharedCaretStopTable()const{ return this.m_geometry.sharedStopTable(); }
+    public const TextLayout layout()const{ return this.m_geometry.layout(); }
+    public const Rect visualBounds()const{ return this.m_visualBounds; }
+    public const Vector<EditBoxCaretStop> caretStops()const{ return this.m_geometry.caretStops(); }
+    public const EditCaretGeometry caretGeometry()const{ return this.m_geometry; }
+    public const SharedEditCaretStopTable sharedCaretStopTable()const{ return this.m_geometry.sharedStopTable(); }
     public EditTextMode textMode()const{ return this.m_textMode; }
     public u64 revision()const{ return this.m_revision; }
     public usize committedBytes()const{ return this.m_committedBytes; }

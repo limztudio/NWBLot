@@ -11,7 +11,7 @@
 
 
 [cpp_header("<tests/common/gtest_sdk.h>"), cpp_name("::NWB::Tests::RecordTestProperty")]
-extern void RecordTestProperty(in StringView key, in StringView text);
+extern void RecordTestProperty(const StringView key, const StringView text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,33 +26,33 @@ const Array<u32, 6u> s_QuadTriangleIndices = Array<u32, 6u>(0u, 1u, 2u, 0u, 2u, 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NearlyEqual(in f32 lhs, in f32 rhs, in f32 epsilon){
+b8 NearlyEqual(const f32 lhs, const f32 rhs, const f32 epsilon){
     return VectorAbs(VectorSingle(lhs - rhs)).x <= epsilon;
 }
 
-b8 NearlyEqual(in f32 lhs, in f32 rhs){
+b8 NearlyEqual(const f32 lhs, const f32 rhs){
     return NearlyEqual(lhs, rhs, s_DefaultNearlyEqualEpsilon);
 }
 
-b8 NearlyEqual3(in VectorSingle value, in f32 x, in f32 y, in f32 z, in f32 epsilon){
+b8 NearlyEqual3(const VectorSingle value, const f32 x, const f32 y, const f32 z, const f32 epsilon){
     const VectorSingle diff = Abs(value - VectorSingle(x, y, z, 0.0f));
     return diff.x <= epsilon && diff.y <= epsilon && diff.z <= epsilon;
 }
 
-b8 NearlyEqual3(in VectorSingle value, in f32 x, in f32 y, in f32 z){
+b8 NearlyEqual3(const VectorSingle value, const f32 x, const f32 y, const f32 z){
     return NearlyEqual3(value, x, y, z, s_DefaultNearlyEqualEpsilon);
 }
 
-b8 NearlyEqual4(in VectorSingle value, in f32 x, in f32 y, in f32 z, in f32 w, in f32 epsilon){
+b8 NearlyEqual4(const VectorSingle value, const f32 x, const f32 y, const f32 z, const f32 w, const f32 epsilon){
     const VectorSingle diff = Abs(value - VectorSingle(x, y, z, w));
     return diff.x <= epsilon && diff.y <= epsilon && diff.z <= epsilon && diff.w <= epsilon;
 }
 
-b8 NearlyEqual4(in VectorSingle value, in f32 x, in f32 y, in f32 z, in f32 w){
+b8 NearlyEqual4(const VectorSingle value, const f32 x, const f32 y, const f32 z, const f32 w){
     return NearlyEqual4(value, x, y, z, w, s_DefaultNearlyEqualEpsilon);
 }
 
-usize CountText(in StringView text, in StringView expected){
+usize CountText(const StringView text, const StringView expected){
     if(expected.empty())
         return 0u;
 
@@ -72,7 +72,7 @@ usize CountText(in StringView text, in StringView expected){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void RecordUnsignedTestProperty(in StringView key, in u64 value){
+void RecordUnsignedTestProperty(const StringView key, const u64 value){
     String text;
     StringAppendFormat(text, "{}", value);
     RecordTestProperty(key, text);

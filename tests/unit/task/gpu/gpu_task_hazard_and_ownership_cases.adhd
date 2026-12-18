@@ -41,7 +41,7 @@ class GpuHazardOwnerImportContext{
         this.sets = HeapStorageVector<GpuGraphResourceSetId>(this.inputStorage);
     }
 
-    public Span<GpuGraphResourceId> singleResourceSpan(in usize index)const{
+    public Span<GpuGraphResourceId> singleResourceSpan(const usize index)const{
         const Span<GpuGraphResourceId> all = Span<GpuGraphResourceId>(this.resources);
         return all.subspan(index, 1u);
     }
@@ -59,12 +59,12 @@ class GpuHazardOwnerIndexPair{
 }
 
 GpuGraphInitialOwnerHandoffSourceDesc MakeHandoffSourceWithState(
-    in GpuTaskResourceRange range,
-    in GpuPhysicalQueueId sourceQueue,
-    in GpuPhysicalQueueId destinationQueue,
-    in GpuExternalCompletionId completion,
-    in QueueSubmissionToken minimumCompletionToken,
-    in borrow CommandListResourceStateHandoff stateSource
+    const GpuTaskResourceRange range,
+    const GpuPhysicalQueueId sourceQueue,
+    const GpuPhysicalQueueId destinationQueue,
+    const GpuExternalCompletionId completion,
+    const QueueSubmissionToken minimumCompletionToken,
+    const borrow CommandListResourceStateHandoff stateSource
 ){
     GpuGraphInitialOwnerHandoffSourceDesc source;
     source.range = range;
@@ -80,7 +80,7 @@ GpuGraphInitialOwnerHandoffSourceDesc MakeHandoffSourceWithState(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuHazardOwnerExpectedHazard GpuHazardOwner_MakeExpectedHazard(in usize p, in usize c, in GpuTaskHazardTypeEnum h){
+GpuHazardOwnerExpectedHazard GpuHazardOwner_MakeExpectedHazard(const usize p, const usize c, const GpuTaskHazardTypeEnum h){
     GpuHazardOwnerExpectedHazard out = GpuHazardOwnerExpectedHazard();
     out.producer = p;
     out.consumer = c;
@@ -88,7 +88,7 @@ GpuHazardOwnerExpectedHazard GpuHazardOwner_MakeExpectedHazard(in usize p, in us
     return out;
 }
 
-GpuHazardOwnerIndexPair GpuHazardOwner_MakeIndexPair(in usize f, in usize s){
+GpuHazardOwnerIndexPair GpuHazardOwner_MakeIndexPair(const usize f, const usize s){
     GpuHazardOwnerIndexPair out = GpuHazardOwnerIndexPair();
     out.first = f;
     out.second = s;
@@ -96,10 +96,10 @@ GpuHazardOwnerIndexPair GpuHazardOwner_MakeIndexPair(in usize f, in usize s){
 }
 
 GpuTaskResourceUse GpuHazardOwner_BufferUse(
-    in GpuGraphResourceId resource,
-    in u64 offset,
-    in u64 size,
-    in GpuTaskResourceAccessEnum access
+    const GpuGraphResourceId resource,
+    const u64 offset,
+    const u64 size,
+    const GpuTaskResourceAccessEnum access
 ){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
@@ -277,7 +277,7 @@ void VerifyGpuHazardOwner_HazardTrackingPreservesSameTaskAccessAndResetSemantics
     }
 }
 
-GpuGraphResourceDesc GpuHazardOwner_ImportResourceDesc(in Name identity, in GpuGraphResourceTypeEnum resourceType){
+GpuGraphResourceDesc GpuHazardOwner_ImportResourceDesc(const Name identity, const GpuGraphResourceTypeEnum resourceType){
     GpuGraphResourceDesc desc = GpuGraphResourceDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel("Graph Import Index Resource");
@@ -286,7 +286,7 @@ GpuGraphResourceDesc GpuHazardOwner_ImportResourceDesc(in Name identity, in GpuG
     return desc;
 }
 
-GraphStamp GpuHazardOwner_ReadStamp(in GpuTaskGraph graph){
+GraphStamp GpuHazardOwner_ReadStamp(const GpuTaskGraph graph){
     const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
     EXPECT_TRUE(view.valid());
     GraphStamp stamp = GraphStamp();
@@ -297,7 +297,7 @@ GraphStamp GpuHazardOwner_ReadStamp(in GpuTaskGraph graph){
     return stamp;
 }
 
-void GpuHazardOwner_ExpectUnchanged(in GpuTaskGraph graph, in GraphStamp before){
+void GpuHazardOwner_ExpectUnchanged(const GpuTaskGraph graph, const GraphStamp before){
     const GraphStamp after = GpuHazardOwner_ReadStamp(graph);
     EXPECT_EQ(after.generation, before.generation);
     EXPECT_EQ(after.revision, before.revision);
@@ -305,7 +305,7 @@ void GpuHazardOwner_ExpectUnchanged(in GpuTaskGraph graph, in GraphStamp before)
     EXPECT_EQ(after.sets, before.sets);
 }
 
-void GpuHazardOwner_PrepareImportContext(mut GpuHazardOwnerImportContext context, in usize count){
+void GpuHazardOwner_PrepareImportContext(mut GpuHazardOwnerImportContext context, const usize count){
     context.genericDescriptions.resize(count);
     context.setDescriptions.resize(count);
     context.resources.resize(count);
@@ -460,7 +460,7 @@ void VerifyGpuHazardOwner_PreservesCompletionUpgradeConflictsAndResetAcrossIndex
     prefixCounts[0u] = 0u;
     prefixCounts[1u] = 32u;
     prefixCounts[2u] = 33u;
-    for(in usize prefixCount : prefixCounts){
+    for(const usize prefixCount : prefixCounts){
         const ScopedTestTrace trace = ScopedTestTrace(prefixCount);
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -557,10 +557,10 @@ void VerifyGpuHazardOwner_PreservesCompletionUpgradeConflictsAndResetAcrossIndex
 
 Expected<GpuTaskId> GpuHazardOwner_AddFirstUse(
     mut GpuTaskGraph graph,
-    in GpuGraphResourceId resource,
-    in Name identity,
-    in StringView label,
-    in GpuTaskCommandRequirements commands
+    const GpuGraphResourceId resource,
+    const Name identity,
+    const StringView label,
+    const GpuTaskCommandRequirements commands
 ){
     Array<GpuTaskResourceUse, 1> uses = Array<GpuTaskResourceUse, 1>();
     uses[0u].resource = resource;
@@ -575,10 +575,10 @@ Expected<GpuTaskId> GpuHazardOwner_AddFirstUse(
 
 Expected<GpuGraphResourceId> GpuHazardOwner_AddOwnerBuffer(
     mut GpuTaskGraph graph,
-    in Name identity,
-    in StringView label,
-    in GpuPhysicalQueueId owner,
-    in ResourceQueueSharingMask queueSharing
+    const Name identity,
+    const StringView label,
+    const GpuPhysicalQueueId owner,
+    const ResourceQueueSharingMask queueSharing
 ){
     GpuGraphResourceDesc desc = GpuGraphResourceDesc();
     desc.setIdentity(identity);
@@ -713,7 +713,7 @@ void VerifyGpuHazardOwner_RejectsInvalidSingleSourceInitialOwnerHandoffsForBuffe
     CommandListResourceStateHandoff stateSource = CommandListResourceStateHandoff(testArena.arena);
     ASSERT_FALSE(stateSource.valid());
 
-    for(in GpuTaskInitialOwnerCase resourceCase : resourceCases){
+    for(const GpuTaskInitialOwnerCase resourceCase : resourceCases){
         Array<GpuGraphInitialOwnerHandoffSourceDesc, 1> sources = Array<GpuGraphInitialOwnerHandoffSourceDesc, 1>();
         sources[0u] = MakeHandoffSourceWithState(
             GpuTaskResourceRange(),
@@ -887,11 +887,11 @@ void VerifyGpuHazardOwner_RejectsInvalidMultiSourceInitialTextureOwnershipHandof
 
 void GpuHazardOwner_ExpectMissingTypedImport(
     mut TestArena testArena,
-    in GpuPhysicalQueueTopology topology,
-    in Name identity,
-    in StringView label,
-    in GpuGraphResourceTypeEnum resourceType,
-    in ResourceStatesMask requiredState
+    const GpuPhysicalQueueTopology topology,
+    const Name identity,
+    const StringView label,
+    const GpuGraphResourceTypeEnum resourceType,
+    const ResourceStatesMask requiredState
 ){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -1054,7 +1054,7 @@ void VerifyGpuHazardOwner_RejectsPresentationEndpointWithoutNativeBackBuffer(){
     EXPECT_FALSE(analysis.valid());
 }
 
-void GpuHazardOwner_CheckOwnershipStatistics(in usize resourceCount){
+void GpuHazardOwner_CheckOwnershipStatistics(const usize resourceCount){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     TestScratchArena declarationScratch = TestScratchArena(s_TaskGpuScratch);
@@ -1131,7 +1131,7 @@ void GpuHazardOwner_CheckOwnershipStatistics(in usize resourceCount){
         Array<GpuTaskGraphPhysicalQueueCompileStatistics, 2> activeStats = Array<GpuTaskGraphPhysicalQueueCompileStatistics, 2>();
         activeStats[0u] = graphics;
         activeStats[1u] = compute;
-        for(in GpuTaskGraphPhysicalQueueCompileStatistics queue : activeStats){
+        for(const GpuTaskGraphPhysicalQueueCompileStatistics queue : activeStats){
             EXPECT_EQ(queue.incomingLogicalOwnershipTransferCount, resourceCount * 2u);
             EXPECT_EQ(queue.outgoingLogicalOwnershipTransferCount, resourceCount * 2u);
             EXPECT_EQ(queue.incomingLogicalOwnershipTransferSignatureCount, resourceCount);
@@ -1190,7 +1190,7 @@ void VerifyGpuHazardOwner_DeduplicatesMergedPacketExternalDependenciesInTaskOrde
     completions[0u] = completionsAdmission0.value();
     completions[1u] = completionsAdmission1.value();
     completions[2u] = completionsAdmission2.value();
-    for(in GpuExternalCompletionId completion : completions)
+    for(const GpuExternalCompletionId completion : completions)
         ASSERT_TRUE(completion.valid());
 
     Array<GpuExternalCompletionId, 3> firstExternalDependencies = Array<GpuExternalCompletionId, 3>();
@@ -1476,7 +1476,7 @@ void VerifyGpuHazardOwner_KeepsExplicitPacketDependenciesOutOfRecordingReadyFron
     ASSERT_EQ(fourthDeps.size(), 2u);
     b8 hasSecondProducer = false;
     b8 hasThirdProducer = false;
-    for(in GpuPacketDependency dependency : fourthDeps){
+    for(const GpuPacketDependency dependency : fourthDeps){
         if(dependency.producer == secondPacket)
             hasSecondProducer = true;
         if(dependency.producer == thirdPacket)

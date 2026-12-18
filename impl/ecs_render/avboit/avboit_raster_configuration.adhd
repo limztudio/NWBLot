@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-BlendStateRenderTarget BuildAdditiveBlendTarget(in ColorMask colorWriteMask){
+BlendStateRenderTarget BuildAdditiveBlendTarget(const ColorMask colorWriteMask){
     BlendStateRenderTarget target;
     target
         .enableBlend()
@@ -95,10 +95,10 @@ RenderState BuildRendererAvboitRefractionCaptureRenderState(){
 }
 
 b8 AreAvboitTargetFormatsSupported(
-    in b8 lowRasterKnown,
-    in b8 accumColorKnown,
-    in b8 accumExtinctionKnown,
-    in b8 transmittanceKnown
+    const b8 lowRasterKnown,
+    const b8 accumColorKnown,
+    const b8 accumExtinctionKnown,
+    const b8 transmittanceKnown
 ){
     return lowRasterKnown && accumColorKnown && accumExtinctionKnown && transmittanceKnown;
 }

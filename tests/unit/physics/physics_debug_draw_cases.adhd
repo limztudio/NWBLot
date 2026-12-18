@@ -419,7 +419,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
             b8 sawContactLine = false;
             b8 sawJointLine = false;
             for(usize li = 0u; li < tightLines.size(); ++li){
-                in f32x4 c = tightLines[li].color;
+                const f32x4 c = tightLines[li].color;
                 const VectorSingle dc = Abs(VectorSingle(c) - VectorSingle(0.0f, 0.22f, 0.22f, 0.0f));
                 if(c.x > 0.98f && dc.y < 0.03f && dc.z < 0.03f)
                     sawContactLine = true;
@@ -733,7 +733,7 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
             b8 sawCompBvh = false;
             b8 sawRbConstraint = false;
             for(usize li = 0u; li < subLines.size(); ++li){
-                in TestPhysicsDebugLine ln = subLines[li];
+                const TestPhysicsDebugLine ln = subLines[li];
                 if(ln.start.x < -14.0f && ln.start.x > -16.0f)
                     sawCompChar = true;
                 if(ln.start.x < -24.0f && ln.start.x > -26.0f)
@@ -858,10 +858,10 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         }
 
         ASSERT_TRUE(tw.world.tick(dt).has_value());
-        in VehicleComponent vcInit = chassisEnt.getComponent<VehicleComponent>();
+        const VehicleComponent vcInit = chassisEnt.getComponent<VehicleComponent>();
         ASSERT_TRUE(vcInit.controller.trailerJointId.valid());
         EXPECT_TRUE(physSys.physicsWorld().isValidJoint(vcInit.controller.trailerJointId));
-        in RigidBodyComponent chassisRbInit = chassisEnt.getComponent<RigidBodyComponent>();
+        const RigidBodyComponent chassisRbInit = chassisEnt.getComponent<RigidBodyComponent>();
         ASSERT_TRUE(chassisRbInit.runtimeBodyId.valid());
         EXPECT_EQ(physSys.physicsWorld().m_bodies[chassisRbInit.runtimeBodyId.index].minVelocityIterations, 6u);
         EXPECT_EQ(physSys.physicsWorld().m_bodies[chassisRbInit.runtimeBodyId.index].minPositionIterations, 9u);
@@ -943,10 +943,10 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         }
 
         ASSERT_TRUE(tw.world.tick(dt).has_value());
-        in ColliderComponent compColRef = nestedCompEnt.getComponent<ColliderComponent>();
+        const ColliderComponent compColRef = nestedCompEnt.getComponent<ColliderComponent>();
         ASSERT_TRUE(compColRef.runtimeShapeId.valid());
         EXPECT_EQ(physSys.physicsWorld().m_shapes[compColRef.runtimeShapeId.index].type, ShapeType::Compound);
-        in CompoundShape compGeom = physSys.physicsWorld().m_compoundShapes[physSys.physicsWorld().m_shapes[compColRef.runtimeShapeId.index].geometryIndex];
+        const CompoundShape compGeom = physSys.physicsWorld().m_compoundShapes[physSys.physicsWorld().m_shapes[compColRef.runtimeShapeId.index].geometryIndex];
         ASSERT_EQ(compGeom.children.size(), 3u);
         EXPECT_EQ(compGeom.children[0u].type, ShapeType::Heightfield);
         EXPECT_EQ(compGeom.children[1u].type, ShapeType::Scaled);
@@ -962,7 +962,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         artEnt.addComponent<TransformComponent>();
         artEnt.addComponent<ArticulationComponent>().mjcfXml = "<mujoco model=\"edge_test\"><worldbody><body name=\"base\" pos=\"0 1 0\"><geom name=\"base_col\" type=\"box\" size=\"0.2 0.2 0.2\"/><body name=\"arm\" pos=\"0 0 0.5\"><joint name=\"hinge\" type=\"hinge\" axis=\"0 1 0\"/><geom name=\"arm_col\" type=\"capsule\" size=\"0.08 0.25\"/></body></body></worldbody></mujoco>";
         ASSERT_TRUE(tw.world.tick(dt).has_value());
-        in ArticulationComponent acRef = artEnt.getComponent<ArticulationComponent>();
+        const ArticulationComponent acRef = artEnt.getComponent<ArticulationComponent>();
         ASSERT_TRUE(acRef.initialized);
         ASSERT_EQ(acRef.links.size(), 2u);
         EXPECT_TRUE(acRef.hasImportedRootTransform);
@@ -1160,10 +1160,10 @@ class TestRodDebugLineSink : IPhysicsDebugLineSink{
     public FixedVector<TestPhysicsDebugLine, 8u> lines;
 
     public void clear()override{ this.lines.clear(); }
-    public void reserve(in usize capacity)override{}
+    public void reserve(const usize capacity)override{}
     public b8 full()const override{ return this.lines.size() >= 8u; }
 
-    public b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color)override{
+    public b8 emit(const VectorSingle p0, const VectorSingle p1, const VectorSingle color)override{
         if(this.full())
             return false;
         TestPhysicsDebugLine line;
@@ -1201,8 +1201,8 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
         TestRodDebugLineSink sink;
         PhysicsDebugPhaseBudget budget(options.maxLines);
         AppendEcsSoftBodyDebugLineItem(entity.id(), sbc, world, options, PhysicsDebugScreenProjector(), false,
-            Optional<in PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
-        in FixedVector<TestPhysicsDebugLine, 8u> lines = sink.lines;
+            Optional<const PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
+        const FixedVector<TestPhysicsDebugLine, 8u> lines = sink.lines;
         if(pass == 2u){
             EXPECT_EQ(lines.size(), 1u);
             EXPECT_GT(budget.dropped(), 0u);

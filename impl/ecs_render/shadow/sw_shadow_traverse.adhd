@@ -38,7 +38,7 @@ class NwbSwShadowMaterialPtrView{
     public const Ptr<NwbBvhNode> nodesPtr;
 }
 
-NwbSwShadowMaterialPtrView NwbSwShadowLoadMaterialPtrs(in u32 materialSlot, in u32 instanceIndex){
+NwbSwShadowMaterialPtrView NwbSwShadowLoadMaterialPtrs(const u32 materialSlot, const u32 instanceIndex){
     return GpuBuffer<NwbSwShadowMaterialPtrView>(materialSlot).loadUniform(instanceIndex);
 }
 
@@ -47,8 +47,8 @@ NwbSwShadowMaterialPtrView NwbSwShadowLoadMaterialPtrs(in u32 materialSlot, in u
 
 
 void NwbSwShadowRayBiases(
-    in VectorSingle origin,
-    in VectorSingle direction,
+    const VectorSingle origin,
+    const VectorSingle direction,
     mut VectorSingle invDir,
     mut VectorSingle minBias,
     mut VectorSingle maxBias
@@ -60,9 +60,9 @@ void NwbSwShadowRayBiases(
 }
 
 void NwbSwShadowLoadTrianglePositions(
-    in Ptr<u32> indexBuffer,
-    in Ptr<f32x3u> positionBuffer,
-    in u32 triangle,
+    const Ptr<u32> indexBuffer,
+    const Ptr<f32x3u> positionBuffer,
+    const u32 triangle,
     mut VectorSingle v0,
     mut VectorSingle v1,
     mut VectorSingle v2
@@ -77,13 +77,13 @@ void NwbSwShadowLoadTrianglePositions(
 }
 
 f32 NwbSwShadowNodeEntryT(
-    in b8 eligible,
-    in VectorSingle invDir,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in f32 tMin,
-    in f32 tMax,
-    in NwbBvhNode node
+    const b8 eligible,
+    const VectorSingle invDir,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const f32 tMin,
+    const f32 tMax,
+    const NwbBvhNode node
 ){
     if(!eligible)
         return s_SwShadowAabbMiss;
@@ -91,12 +91,12 @@ f32 NwbSwShadowNodeEntryT(
 }
 
 b8 NwbSwShadowStepBvhInternal(
-    in f32 tLeft,
-    in f32 tRight,
-    in u32 left,
-    in u32 right,
-    in NwbBvhNode leftNode,
-    in NwbBvhNode rightNode,
+    const f32 tLeft,
+    const f32 tRight,
+    const u32 left,
+    const u32 right,
+    const NwbBvhNode leftNode,
+    const NwbBvhNode rightNode,
     mut NwbBvhNode node,
     mut u32 farChild,
     mut b8 hasFarChild
@@ -122,15 +122,15 @@ b8 NwbSwShadowStepBvhInternal(
 }
 
 b8 NwbSwShadowPickNearChildPaddedFma(
-    in VectorSingle invDir,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in f32 tMin,
-    in f32 tMax,
-    in u32 left,
-    in u32 right,
-    in NwbBvhNode leftNode,
-    in NwbBvhNode rightNode,
+    const VectorSingle invDir,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const f32 tMin,
+    const f32 tMax,
+    const u32 left,
+    const u32 right,
+    const NwbBvhNode leftNode,
+    const NwbBvhNode rightNode,
     mut NwbBvhNode node,
     mut u32 farChild,
     mut b8 hasFarChild
@@ -162,11 +162,11 @@ b8 NwbSwShadowPickNearChildPaddedFma(
 
 
 b8 NwbSwShadowMeshBlockedOpaque(
-    in NwbSwShadowMaterialPtrView materialPtrs,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax
+    const NwbSwShadowMaterialPtrView materialPtrs,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax
 ){
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
@@ -223,13 +223,13 @@ b8 NwbSwShadowMeshBlockedOpaque(
 }
 
 b8 NwbSwShadowInstanceBlockedOpaque(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 skipCsg
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 skipCsg
 ){
     if(!IsFinite(VectorSingle(worldOrigin.xyz, 0.0f)) || !IsFinite(VectorSingle(worldDirection.xyz, 0.0f)))
         return false;
@@ -247,15 +247,15 @@ b8 NwbSwShadowInstanceBlockedOpaque(
 }
 
 b8 NwbSwShadowPickNearOpaqueChildPaddedFma(
-    in VectorSingle invDir,
-    in VectorSingle minBias,
-    in VectorSingle maxBias,
-    in f32 tMin,
-    in f32 tMax,
-    in u32 left,
-    in u32 right,
-    in NwbBvhNode leftNode,
-    in NwbBvhNode rightNode,
+    const VectorSingle invDir,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const f32 tMin,
+    const f32 tMax,
+    const u32 left,
+    const u32 right,
+    const NwbBvhNode leftNode,
+    const NwbBvhNode rightNode,
     mut NwbBvhNode node,
     mut u32 farChild,
     mut b8 hasFarChild
@@ -266,13 +266,13 @@ b8 NwbSwShadowPickNearOpaqueChildPaddedFma(
 }
 
 b8 NwbSwShadowOpaqueBlockedFromSlots(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 skipCsg
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 skipCsg
 ){
     if(instanceCount == 0u || !IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)))
         return false;
@@ -325,24 +325,24 @@ b8 NwbSwShadowOpaqueBlockedFromSlots(
 }
 
 b8 NwbSwShadowOpaqueBlocked(
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
-    in b8 skipCsg
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
+    const b8 skipCsg
 ){
     return NwbSwShadowOpaqueBlockedFromSlots(materialContextSlots.loadUniform(), instanceCount, origin, direction, tMin, tMax, skipCsg);
 }
 
 NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 skipCsg>(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
+    const f32 tMax,
     mut NwbShadowInstanceOptics optics
 ){
     const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
@@ -459,12 +459,12 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
 }
 
 void NwbSwShadowInstanceOccluded<const u32 occluder, const b8 skipCsg>(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
-    in f32 tMin,
-    in f32 tMax,
+    const NwbRayTraceMaterialContextSlots contextSlots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 tMin,
+    const f32 tMax,
     mut NwbShadowVisibilityAccumulator acc
 ){
     NwbShadowInstanceOptics optics;
@@ -480,12 +480,12 @@ void NwbSwShadowInstanceOccluded<const u32 occluder, const b8 skipCsg>(
 }
 
 void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    in u32 instanceCount,
-    in VectorSingle origin,
-    in VectorSingle direction,
-    in f32 tMin,
-    in f32 tMax,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32 instanceCount,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tMin,
+    const f32 tMax,
     mut NwbShadowVisibilityAccumulator acc
 ){
     if(occluder == s_ShaderSwShadowOccluderOpaque){

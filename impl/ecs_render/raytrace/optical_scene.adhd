@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbOpticalReadInstance(in NwbOpticalTraceConfig config, in u32 instance, mut NwbOpticalInstance optical, mut NwbOpticalTraceResult result){
+b8 NwbOpticalReadInstance(const NwbOpticalTraceConfig config, const u32 instance, mut NwbOpticalInstance optical, mut NwbOpticalTraceResult result){
     optical = NwbOpticalInstance();
     if(instance >= config.opticalInstanceCount){
         result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -25,7 +25,7 @@ b8 NwbOpticalReadInstance(in NwbOpticalTraceConfig config, in u32 instance, mut 
     return true;
 }
 
-b8 NwbOpticalSetMediumProperties(in NwbMeshSurface surface, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
+b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
     medium.ior = cast<f32>(surface.refractionIor);
     const VectorSingle absorptionTint = VectorSingle(
         cast<f32>(surface.shadowAbsorptionTint.x),
@@ -42,7 +42,7 @@ b8 NwbOpticalSetMediumProperties(in NwbMeshSurface surface, mut NwbOpticalMedium
     return true;
 }
 
-b8 NwbOpticalLoadHomogeneousMedium(in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
+b8 NwbOpticalLoadHomogeneousMedium(const NwbOpticalTraceConfig config, const VectorSingle origin, const VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
     const NwbRtInstanceMaterial material = config.instanceMaterials[medium.instance];
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;

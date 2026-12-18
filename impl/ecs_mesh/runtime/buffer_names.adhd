@@ -90,11 +90,11 @@ enum<u8> BufferSetupFailure{
 }
 
 class RuntimeMeshHandle{
-    public b8 operator==(in RuntimeMeshHandle rhs)const{
+    public b8 operator==(const RuntimeMeshHandle rhs)const{
         return this.value == rhs.value;
     }
 
-    public b8 operator!=(in RuntimeMeshHandle rhs)const{
+    public b8 operator!=(const RuntimeMeshHandle rhs)const{
         return this.value != rhs.value;
     }
 
@@ -109,7 +109,7 @@ class RuntimeMeshHandle{
     public u64 value = 0u;
 }
 
-b8 AssignRuntimeMeshDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+b8 AssignRuntimeMeshDescriptorHandle<HandleT>(const Expected<HandleT> registered, mut HandleT outHandle){
     if(!registered.has_value())
         return false;
     outHandle = registered.value();

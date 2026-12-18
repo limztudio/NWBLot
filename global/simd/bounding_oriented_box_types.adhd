@@ -41,49 +41,49 @@ extern class BoundingOrientedBox{
 
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainedByValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainedByValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5, in VectorDouble a6, in VectorDouble a7, in VectorDouble a8);
+extern ContainmentType BoundingDoubleOrientedBoxContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6, const VectorDouble a7, const VectorDouble a8);
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainsPointValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainsPointValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern ContainmentType BoundingDoubleOrientedBoxContainsPointValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5);
+extern ContainmentType BoundingDoubleOrientedBoxContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleOrientedBoxIntersectsPlaneValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3);
+extern PlaneIntersectionType BoundingDoubleOrientedBoxIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleOrientedBoxIntersectsRayValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4);
+extern Expected<f64> BoundingDoubleOrientedBoxIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsTriangleValue")]
-extern b8 BoundingDoubleOrientedBoxIntersectsTriangleValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in VectorDouble a3, in VectorDouble a4, in VectorDouble a5);
+extern b8 BoundingDoubleOrientedBoxIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5);
 
 [cpp_name("::BoundingDoubleOrientedBox::TransformOrientedBoxValue")]
-extern void BoundingDoubleOrientedBoxTransformOrientedBoxValue(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, in auto a3, in auto a4, in auto a5, mut VectorDouble a6, mut auto a7, in auto a8 = {});
+extern void BoundingDoubleOrientedBoxTransformOrientedBoxValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const auto a3, const auto a4, const auto a5, mut VectorDouble a6, mut auto a7, const auto a8 = {});
 
 [cpp_name("::BoundingOrientedBox::ContainedByValue")]
-extern ContainmentType BoundingOrientedBoxContainedByValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5, in VectorSingle a6, in VectorSingle a7, in VectorSingle a8);
+extern ContainmentType BoundingOrientedBoxContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6, const VectorSingle a7, const VectorSingle a8);
 
 [cpp_name("::BoundingOrientedBox::ContainsPointValue")]
-extern ContainmentType BoundingOrientedBoxContainsPointValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern ContainmentType BoundingOrientedBoxContainsPointValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
 [cpp_name("::BoundingOrientedBox::ContainsTriangleValue")]
-extern ContainmentType BoundingOrientedBoxContainsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5);
+extern ContainmentType BoundingOrientedBoxContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5);
 
 [cpp_name("::BoundingOrientedBox::CreateFromPoints")]
-extern void BoundingOrientedBoxCreateFromPoints(mut auto a0, in isize a1, in auto a2, in isize a3);
+extern void BoundingOrientedBoxCreateFromPoints(mut auto a0, const isize a1, const auto a2, const isize a3);
 
 [cpp_name("::BoundingOrientedBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingOrientedBoxIntersectsPlaneValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3);
+extern PlaneIntersectionType BoundingOrientedBoxIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
 
 [cpp_name("::BoundingOrientedBox::IntersectsRayValue")]
-extern Expected<f32> BoundingOrientedBoxIntersectsRayValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4);
+extern Expected<f32> BoundingOrientedBoxIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
 
 [cpp_name("::BoundingOrientedBox::IntersectsTriangleValue")]
-extern b8 BoundingOrientedBoxIntersectsTriangleValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in VectorSingle a3, in VectorSingle a4, in VectorSingle a5);
+extern b8 BoundingOrientedBoxIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5);
 
 [cpp_name("::BoundingOrientedBox::TransformOrientedBoxValue")]
-extern void BoundingOrientedBoxTransformOrientedBoxValue(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in auto a3, in auto a4, in auto a5, mut VectorSingle a6, mut auto a7, in auto a8 = {});
+extern void BoundingOrientedBoxTransformOrientedBoxValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const auto a3, const auto a4, const auto a5, mut VectorSingle a6, mut auto a7, const auto a8 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

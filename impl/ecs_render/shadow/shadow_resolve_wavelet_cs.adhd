@@ -13,10 +13,10 @@
 class ShadowResolveWaveletPipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        in GpuTexture2D<f32x4> geometry,
-        in GpuTexture2DArray<f32x4> inputColor,
-        in GpuTexture2DArray<f32x4> moments,
-        in NwbShadowResolveParams params,
+        const GpuTexture2D<f32x4> geometry,
+        const GpuTexture2DArray<f32x4> inputColor,
+        const GpuTexture2DArray<f32x4> moments,
+        const NwbShadowResolveParams params,
         mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();

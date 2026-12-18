@@ -177,13 +177,13 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
         for(u32 s = 0u; s < 60u; ++s){
             StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u);
             for(usize i = 0u; i < physWorld.sensorBeginEvents().size(); ++i){
-                in SensorBeginTouchEvent ev = physWorld.sensorBeginEvents()[i];
+                const SensorBeginTouchEvent ev = physWorld.sensorBeginEvents()[i];
                 EXPECT_TRUE(ev.sensorShapeId == sensorShape);
                 EXPECT_TRUE(ev.visitorShapeId == visitorShape);
                 ++beginCount;
             }
             for(usize i = 0u; i < physWorld.sensorEndEvents().size(); ++i){
-                in SensorEndTouchEvent ev = physWorld.sensorEndEvents()[i];
+                const SensorEndTouchEvent ev = physWorld.sensorEndEvents()[i];
                 EXPECT_TRUE(ev.sensorShapeId == sensorShape);
                 EXPECT_TRUE(ev.visitorShapeId == visitorShape);
                 ++endCount;
@@ -345,7 +345,7 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         EXPECT_GT(physWorld.m_pairContactMap.size(), 0u);
 
         physWorld.destroyBody(bId);
-        physWorld.setCustomFilterCallback(lambda[in gShape](in ShapeId sA, in ShapeId sB) -> b8{
+        physWorld.setCustomFilterCallback(lambda[const gShape](const ShapeId sA, const ShapeId sB) -> b8{
             return !(sA == gShape || sB == gShape);
         });
 
@@ -704,7 +704,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
             u64.max,
             u32.max,
             0u,
-            lambda[mut hitProxyCount](in u32 pId, in u32 uData) -> b8{
+            lambda[mut hitProxyCount](const u32 pId, const u32 uData) -> b8{
                 if(uData == 77u)
                     ++hitProxyCount;
                 return true;
@@ -939,7 +939,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         EXPECT_EQ(child1Hit.subShapeIndex, 1u);
 
         compWorld.setSubShapeFilterCallback(
-            lambda[](in ShapeId sId, in u32 subIdx, in u32 triIdx) -> b8{
+            lambda[](const ShapeId sId, const u32 subIdx, const u32 triIdx) -> b8{
                 return subIdx != 1u;
             });
         EXPECT_FALSE(compWorld.rayCastClosest(rHitChild1).hit);

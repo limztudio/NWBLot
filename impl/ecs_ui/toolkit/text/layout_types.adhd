@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 FitsTextCoordinates(in VectorDouble values){
+b8 FitsTextCoordinates(const VectorDouble values){
     if(!IsFinite(values))
         return false;
     const VectorDouble magnitude = Abs(values);
@@ -20,7 +20,7 @@ b8 FitsTextCoordinates(in VectorDouble values){
     ;
 }
 
-TextGlyphIntersection TryIntersectTextBounds(in f64 minX, in f64 minY, in f64 maxX, in f64 maxY, in Rect clip){
+TextGlyphIntersection TryIntersectTextBounds(const f64 minX, const f64 minY, const f64 maxX, const f64 maxY, const Rect clip){
     if(!FitsTextCoordinates(VectorDouble(minX, minY, maxX, maxY)) || maxX < minX || maxY < minY)
         return TextGlyphIntersection::Invalid;
     const VectorDouble minVec(minX, minY, minX, minY);
@@ -37,7 +37,7 @@ TextGlyphIntersection TryIntersectTextBounds(in f64 minX, in f64 minY, in f64 ma
     return TextGlyphIntersection::Visible;
 }
 
-TextGlyphIntersection TryIntersectTextRects(in Rect rectangle, in Rect clip){
+TextGlyphIntersection TryIntersectTextRects(const Rect rectangle, const Rect clip){
     if(!IsValidUiRect(rectangle) || !IsValidUiRect(clip))
         return TextGlyphIntersection::Invalid;
     const VectorDouble minVec(cast<f64>(rectangle.x), cast<f64>(rectangle.y), 0.0, 0.0);
@@ -45,7 +45,7 @@ TextGlyphIntersection TryIntersectTextRects(in Rect rectangle, in Rect clip){
     return TryIntersectTextBounds(minVec.x, minVec.y, maxVec.x, maxVec.y, clip);
 }
 
-TextGlyphIntersection TryValidateTextClipRect(in Rect clip){
+TextGlyphIntersection TryValidateTextClipRect(const Rect clip){
     if(!IsValidUiRect(clip))
         return TextGlyphIntersection::Invalid;
     const VectorDouble minVec(cast<f64>(clip.x), cast<f64>(clip.y), 0.0, 0.0);
@@ -60,21 +60,21 @@ TextGlyphIntersection TryValidateTextClipRect(in Rect clip){
     return TextGlyphIntersection::Visible;
 }
 
-Point ResolveLabelPaintOrigin(in Rect bounds, in Rect measured){
+Point ResolveLabelPaintOrigin(const Rect bounds, const Rect measured){
     const VectorSingle origin = VectorSingle(bounds.x, bounds.y, bounds.x, bounds.y) - VectorSingle(measured.x, measured.y, measured.x, measured.y);
     return Point(origin.x, origin.y);
 }
 
-b8 IsValidTextGlyphLocation(in Point glyphPosition, in Point topLeft){
+b8 IsValidTextGlyphLocation(const Point glyphPosition, const Point topLeft){
     return IsFinite(VectorSingle(glyphPosition.x, glyphPosition.y, topLeft.x, topLeft.y));
 }
 
 b8 TryLoadGlyphAtlasRectangle(
-    in Point glyphPosition,
-    in Point topLeft,
-    in f32 fontSize,
-    in u32 unitsPerEm,
-    in FontAtlasGlyph record,
+    const Point glyphPosition,
+    const Point topLeft,
+    const f32 fontSize,
+    const u32 unitsPerEm,
+    const FontAtlasGlyph record,
     mut VectorDouble outRectangle
 ){
     if(!IsValidTextGlyphLocation(glyphPosition, topLeft) || !IsValidTextFontSize(fontSize) || unitsPerEm == 0u)
@@ -109,15 +109,15 @@ b8 TryLoadGlyphAtlasRectangle(
 }
 
 TextGlyphIntersection IntersectTextCoverageInk(
-    in Point glyphPosition,
-    in Point topLeft,
-    in Rect ink,
-    in b8 coverageKnown,
-    in u32 unitsPerEm,
-    in f32 fontSize,
-    in f32 physicalSize,
-    in Rect clip,
-    in Point pixelScale
+    const Point glyphPosition,
+    const Point topLeft,
+    const Rect ink,
+    const b8 coverageKnown,
+    const u32 unitsPerEm,
+    const f32 fontSize,
+    const f32 physicalSize,
+    const Rect clip,
+    const Point pixelScale
 ){
     const f64 fontSizeF64 = cast<f64>(fontSize);
     const f64 shapedSize = VectorDoubleFloor(VectorDouble((fontSizeF64 * s_TextFixedPointScaleF64) + s_TextHalfPixel)).x / s_TextFixedPointScaleF64;
@@ -141,14 +141,14 @@ TextGlyphIntersection IntersectTextCoverageInk(
 }
 
 Expected<Rect> TryResolveGlyphCoverageRectangle(
-    in Point glyphPosition,
-    in u32 pageIndex,
-    in Rect recordPixels,
-    in i32 bearingX,
-    in i32 bearingY,
-    in f32 rasterScale,
-    in Point topLeft,
-    in Point pixelScale
+    const Point glyphPosition,
+    const u32 pageIndex,
+    const Rect recordPixels,
+    const i32 bearingX,
+    const i32 bearingY,
+    const f32 rasterScale,
+    const Point topLeft,
+    const Point pixelScale
 ){
     if(
         !IsValidTextGlyphLocation(glyphPosition, topLeft)
@@ -172,7 +172,7 @@ Expected<Rect> TryResolveGlyphCoverageRectangle(
     return TryMakeUiRect(alignedX, alignedY, size.x, size.y, UiRectPrecision::BoundedEndpoints);
 }
 
-Rect ToTextGlyphAtlasRect(in VectorDouble rectangle){
+Rect ToTextGlyphAtlasRect(const VectorDouble rectangle){
     return Rect(
         cast<f32>(rectangle.x),
         cast<f32>(rectangle.y),
@@ -181,18 +181,18 @@ Rect ToTextGlyphAtlasRect(in VectorDouble rectangle){
     );
 }
 
-TextGlyphIntersection IntersectGlyphAtlasRectangle(in VectorDouble rectangle, in Rect clip){
+TextGlyphIntersection IntersectGlyphAtlasRectangle(const VectorDouble rectangle, const Rect clip){
     const VectorDouble maxXY = VectorDouble(rectangle.x, rectangle.y, 0.0, 0.0) + VectorDouble(rectangle.z, rectangle.w, 0.0, 0.0);
     return TryIntersectTextBounds(rectangle.x, rectangle.y, maxXY.x, maxXY.y, clip);
 }
 
 TextGlyphIntersection ValidateTextGlyphCandidateInputs(
-    in Point glyphPosition,
-    in Point topLeft,
-    in f32 fontSize,
-    in f32 physicalSize,
-    in Rect clip,
-    in Point pixelScale
+    const Point glyphPosition,
+    const Point topLeft,
+    const f32 fontSize,
+    const f32 physicalSize,
+    const Rect clip,
+    const Point pixelScale
 ){
     if(
         !IsValidTextGlyphLocation(glyphPosition, topLeft) || !IsValidTextFontSize(fontSize)
@@ -207,17 +207,17 @@ TextGlyphIntersection ValidateTextGlyphCandidateInputs(
 }
 
 TextGlyphIntersection EvaluateUnselectedAtlasGlyphCandidate(
-    in Point glyphPosition,
-    in Point topLeft,
-    in Rect glyphInk,
-    in GlyphCoverageBounds coverage,
-    in b8 hasValidFace,
-    in b8 coverageInkReliable,
-    in u32 faceUnitsPerEm,
-    in f32 fontSize,
-    in f32 physicalSize,
-    in Rect clip,
-    in Point pixelScale
+    const Point glyphPosition,
+    const Point topLeft,
+    const Rect glyphInk,
+    const GlyphCoverageBounds coverage,
+    const b8 hasValidFace,
+    const b8 coverageInkReliable,
+    const u32 faceUnitsPerEm,
+    const f32 fontSize,
+    const f32 physicalSize,
+    const Rect clip,
+    const Point pixelScale
 ){
     if(!IsValidUiRect(glyphInk) || (coverage.known && !IsValidUiRect(coverage.ink)))
         return TextGlyphIntersection::Invalid;

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SoftBody::ensureShapeMatchRestPositions(in usize pCount){
+void SoftBody::ensureShapeMatchRestPositions(const usize pCount){
     if(this.restLocalPositions.size() == pCount)
         return;
     VectorSingle cmSum(0.0f);
@@ -29,7 +29,7 @@ void SoftBody::ensureShapeMatchRestPositions(in usize pCount){
 }
 
 void SoftBody::accumulateShapeMatchingSerial(
-    in usize pCount,
+    const usize pCount,
     mut VectorSingle outCurCm,
     mut VectorSingle outRow0,
     mut VectorSingle outRow1,
@@ -43,7 +43,7 @@ void SoftBody::accumulateShapeMatchingSerial(
     VectorSingle rawRow1(0.0f);
     VectorSingle rawRow2(0.0f);
     for(usize pi = 0u; pi < pCount; ++pi){
-        in SoftBodyParticle pt = this.particles[pi];
+        const SoftBodyParticle pt = this.particles[pi];
         f32 m = 1.0f;
         if(pt.invMass > 0.0f)
             m = 1.0f / pt.invMass;
@@ -63,7 +63,7 @@ void SoftBody::accumulateShapeMatchingSerial(
     outRow2 = rawRow2 - sumMQ * cmRel.z;
 }
 
-f32 SoftBody::computeShapeMatchFixedBlend(in f32 stiffness, in f32 h)const{
+f32 SoftBody::computeShapeMatchFixedBlend(const f32 stiffness, const f32 h)const{
     const f32 sClamp = Clamp(stiffness, 0.0f, 1.0f);
     if(sClamp <= 0.0f)
         return 0.0f;
@@ -72,7 +72,7 @@ f32 SoftBody::computeShapeMatchFixedBlend(in f32 stiffness, in f32 h)const{
     return 1.0f - Pow(VectorSingle(1.0f - sClamp), VectorSingle(Clamp(h * 60.0f, 1.0e-4f, 4.0f))).x;
 }
 
-u32 SoftBody::nextParSafeEpoch(in usize pCount){
+u32 SoftBody::nextParSafeEpoch(const usize pCount){
     if(this.m_parSafeEpochScratch.size() < pCount)
         this.m_parSafeEpochScratch.resize(pCount, 0u);
     if(this.m_parSafeEpochCounter >= u32.max - 1u){
@@ -84,7 +84,7 @@ u32 SoftBody::nextParSafeEpoch(in usize pCount){
     return this.m_parSafeEpochCounter;
 }
 
-void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
+void SoftBody::buildShapeMatchClusters(const u32 targetClusterCount){
     this.shapeMatchClusters.clear();
     const usize pCount = this.particles.size();
     if(targetClusterCount == 0u || pCount < 3u)
@@ -186,7 +186,7 @@ void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
 
     this.shapeMatchClusters.reserve(validBins.size());
     for(usize ci = 0u; ci < validBins.size(); ++ci){
-        in Vector<u32> cPts = validBins[ci];
+        const Vector<u32> cPts = validBins[ci];
         if(cPts.size() < 3u)
             continue;
         SoftBodyShapeMatchCluster cl;
@@ -211,7 +211,7 @@ void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
     }
 }
 
-void SoftBody::solveShapeMatchClusters(in f32 h, in f32 invDt2){
+void SoftBody::solveShapeMatchClusters(const f32 h, const f32 invDt2){
     const usize clCount = this.shapeMatchClusters.size();
     if(clCount == 0u)
         return;
@@ -275,7 +275,7 @@ void SoftBody::solveShapeMatchClusters(in f32 h, in f32 invDt2){
     for(usize ci = 0u; ci < clCount; ++ci){
         if(this.m_clusterSolveValidScratch[ci] == 0u)
             continue;
-        in SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
+        const SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
         const b8 useCompliance = (cl.compliance > 0.0f);
         const f32 compDt2 = cl.compliance * invDt2;
         f32 fixedBlend = 0.0f;
@@ -319,7 +319,7 @@ void SoftBody::solveShapeMatchClusters(in f32 h, in f32 invDt2){
     }
 }
 
-void SoftBody::solveGlobalShapeMatchingSerial(in usize pCount, in f32 h, in f32 invDt2){
+void SoftBody::solveGlobalShapeMatchingSerial(const usize pCount, const f32 h, const f32 invDt2){
     this.ensureShapeMatchRestPositions(pCount);
 
     VectorSingle curCm(0.0f);
@@ -358,7 +358,7 @@ void SoftBody::solveGlobalShapeMatchingSerial(in usize pCount, in f32 h, in f32 
     }
 }
 
-void SoftBody::solveGoalAndShapeMatching(in f32 h, in f32 invDt2){
+void SoftBody::solveGoalAndShapeMatching(const f32 h, const f32 invDt2){
     const usize pCount = this.particles.size();
     const usize gCount = this.goalConstraints.size();
     b8 parallelGoals = false;
@@ -411,7 +411,7 @@ void SoftBody::solveGoalAndShapeMatching(in f32 h, in f32 invDt2){
                 VectorSingle r1(0.0f);
                 VectorSingle r2(0.0f);
                 for(usize pi = s; pi < e; ++pi){
-                    in SoftBodyParticle pt = this.particles[pi];
+                    const SoftBodyParticle pt = this.particles[pi];
                     f32 m = 1.0f;
                     if(pt.invMass > 0.0f)
                         m = 1.0f / pt.invMass;

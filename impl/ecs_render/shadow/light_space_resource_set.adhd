@@ -24,7 +24,7 @@ class LightSpaceResourceSet : NoCopy{
         mut GpuKernelPipelineCache kernelPipelineCache,
         mut GpuGraphicsPipelineCache graphicsPipelineCache,
         mut LightSpaceShadowState state,
-        in b8 hardwareSupported
+        const b8 hardwareSupported
     ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
@@ -35,7 +35,7 @@ class LightSpaceResourceSet : NoCopy{
     }
 
     public b8 ensureLightSpaceShadowPipelines();
-    public b8 ensureLightSpaceShadowStorage(in LightSpacePlan plan, in u64 fallbackPixels);
+    public b8 ensureLightSpaceShadowStorage(const LightSpacePlan plan, const u64 fallbackPixels);
     public void releaseLightSpaceShadowResources();
 }
 

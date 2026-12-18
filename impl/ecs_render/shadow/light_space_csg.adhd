@@ -74,12 +74,12 @@ class LightSpaceCsgState{
 
 
 u64 BuildLightSpaceCsgCaptureIdentityWithMaterialHash(
-    in LightSpaceCsgState state,
-    in Span<NwbRtInstanceMaterial> materials,
-    in Span<NwbMeshInstanceData> instances,
-    in usize materialByteCount,
-    in u64 materialTypedHash,
-    in Span<TextureHandle> textures
+    const LightSpaceCsgState state,
+    const Span<NwbRtInstanceMaterial> materials,
+    const Span<NwbMeshInstanceData> instances,
+    const usize materialByteCount,
+    const u64 materialTypedHash,
+    const Span<TextureHandle> textures
 ){
     assert(materials.size() == instances.size());
     u64 identity = LightSpaceCaptureIdentityBuilder().buildCsgBaseIdentityWithMaterialHash(
@@ -91,12 +91,12 @@ u64 BuildLightSpaceCsgCaptureIdentityWithMaterialHash(
         materialTypedHash,
         textures.size()
     );
-    for(in TextureHandle texture : textures)
+    for(const TextureHandle texture : textures)
         Fnv64AppendValue(identity, texture.identity());
     return identity;
 }
 
-void BeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut World world, in usize capacity, in b8 hardware){
+void BeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut World world, const usize capacity, const b8 hardware){
     state.gathering = HasCsgFrameCandidates(world);
     state.hardware = hardware;
     state.snapshot.hasCsg = false;
@@ -126,16 +126,16 @@ void BeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut World world, in 
 
 void AppendLightSpaceCsgReceiverWithBounds(
     mut LightSpaceCsgState state,
-    in EntityID entity,
-    in b8 transparent,
-    in MatrixSingle objectToWorld,
-    in MatrixSingle worldToObject,
-    in VectorSingle localMin,
-    in VectorSingle localMax,
-    in b8 hasPrecomputedWorldBounds,
-    in VectorSingle precomputedWorldMin,
-    in VectorSingle precomputedWorldMax,
-    in MeshRayTracingResourceSnapshot mesh
+    const EntityID entity,
+    const b8 transparent,
+    const MatrixSingle objectToWorld,
+    const MatrixSingle worldToObject,
+    const VectorSingle localMin,
+    const VectorSingle localMax,
+    const b8 hasPrecomputedWorldBounds,
+    const VectorSingle precomputedWorldMin,
+    const VectorSingle precomputedWorldMax,
+    const MeshRayTracingResourceSnapshot mesh
 ){
     if(!state.gathering)
         return;
@@ -207,18 +207,18 @@ void AppendLightSpaceCsgReceiverWithBounds(
 
 void AppendLightSpaceCsgReceiver(
     mut LightSpaceCsgState state,
-    in EntityID entity,
-    in b8 transparent,
-    in MatrixSingle objectToWorld,
-    in MatrixSingle worldToObject,
-    in VectorSingle localMin,
-    in VectorSingle localMax,
-    in MeshRayTracingResourceSnapshot mesh
+    const EntityID entity,
+    const b8 transparent,
+    const MatrixSingle objectToWorld,
+    const MatrixSingle worldToObject,
+    const VectorSingle localMin,
+    const VectorSingle localMax,
+    const MeshRayTracingResourceSnapshot mesh
 ){
     AppendLightSpaceCsgReceiverWithBounds(state, entity, transparent, objectToWorld, worldToObject, localMin, localMax, false, VectorZero(), VectorZero(), mesh);
 }
 
-b8 FinishLightSpaceCsgGather(in CsgShapeRegistry registry, mut LightSpaceCsgState state, mut World world){
+b8 FinishLightSpaceCsgGather(const CsgShapeRegistry registry, mut LightSpaceCsgState state, mut World world){
     if(!state.gathering)
         return true;
     if(state.receivers.size() != state.instances.size())

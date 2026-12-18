@@ -4,8 +4,8 @@
 
 [cpp_name("::NWB::Core::Metascript::IIncludeResolver")]
 extern class MetascriptIIncludeResolver{
-    b8 resolveInclude(in StringView path, in b8 system, mut GlobalAllocator storage, mut GlobalString key, mut GlobalString source);
-    StringView resolveIncludeNamespace(in StringView key)const;
+    b8 resolveInclude(const StringView path, const b8 system, mut GlobalAllocator storage, mut GlobalString key, mut GlobalString source);
+    StringView resolveIncludeNamespace(const StringView key)const;
     void popIncludeScope();
 };
 

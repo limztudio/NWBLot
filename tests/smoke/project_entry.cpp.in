@@ -3,6 +3,7 @@
 
 
 #include <loader/project_entry.h>
+#include <impl/fs_volume/factory.adhd.h>
 #include <@entry_header@>
 #include <@configure_header@>
 
@@ -25,6 +26,9 @@ TStringView QueryProjectWindowTitle()noexcept{
 }
 
 b8 ConfigureProjectRuntime(ProjectStartupContext& context)noexcept{
+    context.filesystemFactory = Impl::FsVolume::VolumeFilesystemFactory();
+    context.pipelineCacheFilesystemFactory = Impl::FsVolume::PipelineCacheFilesystemFactory();
+    context.filesystemExists = Impl::FsVolume::VolumeFilesystemProbe();
     return ::@entry_namespace@::ConfigureProject(context);
 }
 

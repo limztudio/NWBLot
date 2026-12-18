@@ -1,0 +1,20 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::Assets::IShaderHotReloader")]
+extern class IShaderHotReloader{
+    b8 init(const Path repoRoot, const Span<Path> includeDirectories, const Path compositionManifestPath, const Span<Path> shaderFiles, const b8 emitDebugInfo);
+    usize watchedSourceCount()const;
+    u32 poll(mut OverrideAssetBinarySource overrides, mut Vector<Name> reloadedShaderIds);
+};
+
+[cpp_name("::NWB::Core::Assets::CreateRegisteredShaderHotReloader")]
+extern Expected<UniquePtr<IShaderHotReloader>> CreateRegisteredShaderHotReloader(mut GlobalAllocator storage);
+
+[cpp_name("NWB_REGISTER_SHADER_HOT_RELOAD")]
+extern registration ShaderHotReload(factory);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

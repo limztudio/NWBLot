@@ -44,3 +44,16 @@ Loading validates the bytecode payload, bounded SPIR-V instruction stream, and e
 Runtime GPU dispatch and graph passes (`nwb_assets_shader_loader`) are implemented across the `gpu_*.adhd` modules (and re-exported through `gpu_kernel_dispatcher.adhd` alongside `gpu_graph_resource_collector.adhd` and `gpu_readback.adhd`): `GpuKernelPipelineCache`, `GpuGraphicsPipelineCache`, `GpuRayTracingPipelineCache`, `GpuKernelCommandContext`, `GpuGraphicsCommandContext`, `GpuRayTracingCommandContext`, `GpuSpillParamAllocator` (timeline-guarded frame ring slots via `GpuSubmissionCompletionFrontier` with dynamic growth up to 8 slots), `GpuOwned*`/`GpuGrowing*`/`GpuOwnedDual*` CPU/GPU coherent mirrors, `GpuGraphResourceUseCollector`, `GpuGraphComputePass`, `GpuGraphComputeScope`, `GpuGraphGraphicsPass`, `GpuGraphRayTracingPass`, `GpuGraphWriteBackBatch`, and `GpuReadbackHandle`/`GpuTextureReadbackHandle`/`GpuReadbackRing`/`GpuReadbackSubmissionTracker`.
 
 Build and cook through the [root launcher](../../launcher/README.md) and [pipeline workflow](../../pipeline/readme.md).
+
+## Application shader hot reload
+
+An application that supports `--shader-hot-reload` calls `nwb_enable_shader_hot_reload(target)`
+after declaring its executable. With `NWB_BUILD_PIPELINE=ON`, this links the ADHD shader
+reloader and generates the shader list for development builds. The final executable omits
+the reloader and its compiler dependencies.
+
+The loader requests a registered `Core::Assets::IShaderHotReloader` only when hot reload
+is enabled. A project can supply its own provider with `registration ShaderHotReload(factory);`
+in a linked ADHD module. Register exactly one factory accepting `mut GlobalAllocator` and
+returning `UniquePtr<IShaderHotReloader>`. If creation or initialization fails, the loader
+continues using the project's original asset binaries.

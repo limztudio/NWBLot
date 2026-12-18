@@ -6,6 +6,8 @@ function(nwb_smoke_project_entry target_name entry_header entry_namespace)
     set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_project_entry.cpp")
     configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/project_entry.cpp.in" "${_entry_source}" @ONLY)
     target_sources(${target_name} PRIVATE "${_entry_source}")
+    target_link_libraries(${target_name} PRIVATE nwb_fs_volume)
+    nwb_enable_shader_hot_reload(${target_name})
 endfunction()
 
 find_package(Python3 COMPONENTS Interpreter)

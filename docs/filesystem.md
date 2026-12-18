@@ -5,7 +5,8 @@ Link `nwb_filesystem` for the storage contract. `core/filesystem/filesystem.h` d
 `core/filesystem/mount.h` defines the logical mount description. `core/filesystem/factory.h` defines
 `FilesystemFactory` and `CreateFilesystem`. None of these select a storage format.
 
-The loader and asset gatherer default to [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
+Testbed, the smoke applications and the asset gatherer default to [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
+The executable selects the runtime implementation. The loader uses the interfaces from `nwb_filesystem`.
 The implementation is written in ADHD under [`impl/fs_volume`](../impl/fs_volume).
 `nwb_fs_volume` owns segmented `.vol` storage. `nwb_fs_volume_cook` owns sizing and staged
 publication of gathered assets. Import the relevant `impl/fs_volume/*.adhd` modules explicitly
@@ -61,18 +62,34 @@ b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
 }
 ```
 
-Leaving `ProjectStartupContext::filesystemFactory` empty selects the loader's volume factories for
-assets and the pipeline cache. A custom factory receives both kinds of mounts. The graphics device
-copies the factory, so any captured services must live until graphics shutdown.
-The default `PipelineCacheFilesystemFactory()` can replace damaged segments on a writable
-cache mount. Use it only for disposable caches. Use `VolumeFilesystemFactory()` for ordinary volumes.
+The loader checks `ProjectStartupContext::filesystemFactory` before device initialization.
+An empty factory stops startup. The graphics device uses the same factory for its pipeline cache
+unless the project supplies `pipelineCacheFilesystemFactory`. The graphics device copies that
+factory, so any captured services must live until graphics shutdown.
+
+For the built-in volume backend, link `nwb_fs_volume` to the application and use the
+[project entry point in Testbed](../CoolStuff/Testbed/project_entry.adhd) as a reference.
+
+```adhd
+#include <loader/project_entry.adhd>
+#include <impl/fs_volume/factory.adhd>
+
+b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
+    context.filesystemFactory = VolumeFilesystemFactory();
+    context.pipelineCacheFilesystemFactory = PipelineCacheFilesystemFactory();
+    context.filesystemExists = VolumeFilesystemProbe();
+    return true;
+}
+```
+
+`PipelineCacheFilesystemFactory()` can replace damaged segments on a writable cache mount.
+Use it only for disposable caches. Use `VolumeFilesystemFactory()` for ordinary volumes.
 
 The loader checks `res` under the working directory, the executable directory, then its parent.
-For volume storage it looks for segment zero. For custom storage it looks for an existing directory.
-Set `ProjectStartupContext::filesystemExists` to a captureless function returning
-`Expected<b8, ErrorCode>` for a candidate directory and logical name if your layout needs a different
-probe. Errors from an explicit probe stop startup. With no match, the mount hint is `res`.
-A project may ignore the hint.
+Without a probe it checks whether the directory exists. The volume probe checks for segment zero.
+For another layout, set `ProjectStartupContext::filesystemExists` to a captureless function returning
+`Expected<b8, ErrorCode>` for a candidate directory and logical name. Errors from an explicit
+probe stop startup. With no match, the mount hint is `res`. A project may ignore the hint.
 
 `CreateFilesystem(arena, desc, factory)` requires an explicit factory and returns
 `Expected<UniquePtr<IFilesystem>>`. An empty factory, an error, a null owner or a failed mount

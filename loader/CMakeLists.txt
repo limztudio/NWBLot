@@ -1,7 +1,3 @@
-if(TARGET nwb_impl_adhd_headers)
-    set(NWB_ADHD_HEADER_BUNDLE nwb_impl_adhd_headers)
-endif()
-
 file(GLOB _nwb_loader_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 list(REMOVE_ITEM _nwb_loader_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"
@@ -22,11 +18,9 @@ target_sources(nwb_loader PRIVATE "${CMAKE_CURRENT_LIST_DIR}/main.cpp")
 unset(_nwb_loader_adhd_sources)
 nwb_target_sources_standalone_runtime(nwb_loader)
 target_link_libraries(nwb_loader PUBLIC nwb_perf nwb_telemetry nwb_loader_runtime_constants)
-target_link_libraries(nwb_loader PRIVATE nwb_assets nwb_common nwb_crash nwb_alloc nwb_fs_volume nwb_frame nwb_graphics nwb_shader_archive nwb_logclient nwb::cli11_headers)
+target_link_libraries(nwb_loader PRIVATE nwb_assets nwb_common nwb_crash nwb_alloc nwb_filesystem nwb_frame nwb_graphics nwb_shader_archive nwb_logclient nwb::cli11_headers)
 
-if(TARGET nwb_assets_shader_cook)
-    set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_loader)
-    target_link_libraries(nwb_loader PRIVATE $<$<NOT:$<CONFIG:fin>>:nwb_assets_shader_cook>)
+if(NWB_BUILD_PIPELINE)
     target_compile_definitions(nwb_loader PRIVATE
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_ENABLED=1>
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_REPO_ROOT="${PROJECT_SOURCE_DIR}">

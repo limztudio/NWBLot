@@ -347,7 +347,9 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
     Vector<Path> shaderFiles;
     shaderFiles.push_back(Path(computeShaderPath));
 
-    ShaderHotReloader reloader;
+    auto provider = CreateRegisteredShaderHotReloader(testArena.arena);
+    ASSERT_TRUE(provider.has_value());
+    mut IShaderHotReloader reloader = provider.value().deref();
     ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Path(manifestPath), Span<Path>(shaderFiles), true));
     EXPECT_EQ(reloader.watchedSourceCount(), 2u);
 

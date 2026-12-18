@@ -16,7 +16,8 @@ const StringView s_RelocatedDirectory = "relocated";
 const StringView s_HeldFileSuffix = ".held";
 
 void VerifyFilesystemVolumeTest_SegmentProbePreservesInspectionErrors(mut FilesystemVolumeTest self){
-    const Expected<b8, ErrorCode> missing = VolumeSegmentExists(self.m_directory, self.m_desc.volumeName.view());
+    const auto probe = VolumeFilesystemProbe();
+    const Expected<b8, ErrorCode> missing = probe(self.m_directory, self.m_desc.volumeName.view());
     ASSERT_TRUE(missing.has_value());
     EXPECT_FALSE(missing.value());
 
@@ -29,13 +30,13 @@ void VerifyFilesystemVolumeTest_SegmentProbePreservesInspectionErrors(mut Filesy
     }
     const Expected<b8, ErrorCode> inspection = IsDirectory(invalidPath);
     ASSERT_FALSE(inspection.has_value());
-    const Expected<b8, ErrorCode> failedProbe = VolumeSegmentExists(invalidPath, self.m_desc.volumeName.view());
+    const Expected<b8, ErrorCode> failedProbe = probe(invalidPath, self.m_desc.volumeName.view());
     ASSERT_FALSE(failedProbe.has_value());
     EXPECT_EQ(failedProbe.error(), inspection.error());
 
     CreatedFilesystem filesystem(self.m_arena, self.m_desc, self.m_options);
     ASSERT_TRUE(filesystem.valid());
-    const Expected<b8, ErrorCode> present = VolumeSegmentExists(self.m_directory, self.m_desc.volumeName.view());
+    const Expected<b8, ErrorCode> present = probe(self.m_directory, self.m_desc.volumeName.view());
     ASSERT_TRUE(present.has_value());
     EXPECT_TRUE(present.value());
     ASSERT_TRUE(filesystem.get().unmount());

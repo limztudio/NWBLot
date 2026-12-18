@@ -443,7 +443,7 @@ b8 CompileShaderSourceOverrides(
     return true;
 }
 
-class ShaderHotReloader : NoCopy{
+class ShaderHotReloader : IShaderHotReloader, NoCopy{
     private Path m_repoRoot;
     private Vector<Path> m_includeDirectories;
     private Vector<ShaderInterfaceDispatchTable> m_dispatchTables;
@@ -454,7 +454,7 @@ class ShaderHotReloader : NoCopy{
     private b8 m_initialized = false;
 
     public b8 initialized()const{ return this.m_initialized; }
-    public usize watchedSourceCount()const{ return this.m_watchedSources.size(); }
+    public usize watchedSourceCount()const override{ return this.m_watchedSources.size(); }
 
     public void reset(){
         this.m_repoRoot.clear();
@@ -497,7 +497,7 @@ class ShaderHotReloader : NoCopy{
         const Path compositionManifestPath,
         const Span<Path> shaderFiles,
         const b8 emitDebugInfo
-    ){
+    )override{
         this.reset();
         const Expected<u64> fingerprintResult = ComputeSlangCompilerFingerprint();
         if(!fingerprintResult.has_value())
@@ -575,7 +575,7 @@ class ShaderHotReloader : NoCopy{
         return true;
     }
 
-    public u32 poll(mut OverrideAssetBinarySource overrides, mut Vector<Name> outReloadedShaderIds){
+    public u32 poll(mut OverrideAssetBinarySource overrides, mut Vector<Name> outReloadedShaderIds)override{
         outReloadedShaderIds.clear();
         if(!this.m_initialized)
             return 0u;
@@ -634,6 +634,16 @@ class ShaderHotReloader : NoCopy{
         return cast<u32>(outReloadedShaderIds.size());
     }
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+UniquePtr<IShaderHotReloader> CreateShaderHotReloader(mut GlobalAllocator storage){
+    return MakeUnique<ShaderHotReloader>(storage);
+}
+
+registration ShaderHotReload(CreateShaderHotReloader);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -13,6 +13,7 @@ extern class ProjectStartupContext{
     GraphicsRuntime graphics;
     GlobalAllocator objectArena;
     FilesystemFactory filesystemFactory;
+    FilesystemFactory pipelineCacheFilesystemFactory;
     Func<Expected<b8, ErrorCode>(const Path, const StringView)> filesystemExists;
 };
 

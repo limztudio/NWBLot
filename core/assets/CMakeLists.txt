@@ -7,6 +7,7 @@ nwb_target_sources(nwb_assets PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/registry.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/manager.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/gather_merge_registry.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/shader_hot_reload.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/*.h"
     "${CMAKE_CURRENT_LIST_DIR}/*.hh"
     "${CMAKE_CURRENT_LIST_DIR}/*.hxx"

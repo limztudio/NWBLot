@@ -73,6 +73,7 @@ struct ProjectStartupContext{
     Core::GraphicsRuntime& graphics;
     Core::Alloc::GlobalArena& objectArena;
     Core::Filesystem::FilesystemFactory filesystemFactory;
+    Core::Filesystem::FilesystemFactory pipelineCacheFilesystemFactory;
     InplaceFunction<0u, Expected<b8, ErrorCode>(const ::Path<::ArenaBase>&, AStringView)> filesystemExists;
 };
 

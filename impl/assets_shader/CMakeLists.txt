@@ -77,6 +77,7 @@ if(NWB_BUILD_PIPELINE)
         ${_nwb_assets_shader_type_adhd_sources}
         ${_nwb_assets_shader_runtime_only_adhd_sources}
         ${_nwb_assets_shader_loader_adhd_sources}
+        "${CMAKE_CURRENT_LIST_DIR}/shader_hot_reloader.adhd"
     )
 
     nwb_declare_static_library(nwb_assets_shader_cook)
@@ -92,7 +93,20 @@ if(NWB_BUILD_PIPELINE)
     )
     target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript PRIVATE nwb_shader_bytecode nwb::slang)
     target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1)
+
+    nwb_declare_static_library(nwb_assets_shader_hot_reload)
+    nwb_target_adhd_sources(nwb_assets_shader_hot_reload NAMESPACE "NWB::Impl" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/shader_hot_reloader.adhd")
+    target_compile_definitions(nwb_assets_shader_hot_reload PRIVATE NWB_COOK=1)
+    target_link_libraries(nwb_assets_shader_hot_reload PUBLIC nwb_assets_shader_cook)
 endif()
+
+function(nwb_enable_shader_hot_reload target)
+    if(TARGET nwb_assets_shader_hot_reload)
+        target_link_libraries(${target} PRIVATE "$<$<NOT:$<CONFIG:fin>>:$<LINK_LIBRARY:WHOLE_ARCHIVE,nwb_assets_shader_hot_reload>>")
+        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS ${target})
+    endif()
+endfunction()
+
 unset(_nwb_assets_shader_type_adhd_sources)
 unset(_nwb_assets_shader_runtime_only_adhd_sources)
 unset(_nwb_assets_shader_loader_adhd_sources)

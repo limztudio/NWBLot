@@ -22,6 +22,8 @@
 #include <core/assets/gather_merge_registry.adhd>
 #include <core/assets/input_list.adhd>
 #include <core/assets/manager.adhd>
+#include <core/assets/override_binary_source.adhd>
+#include <core/assets/shader_hot_reload.adhd>
 #include <core/assets/polymorphic_asset_codec.adhd>
 #include <core/assets/metadata_fields.adhd>
 #include <core/assets/module.adhd>

@@ -3,6 +3,7 @@
 
 
 #include <loader/project_entry.adhd>
+#include <impl/fs_volume/factory.adhd>
 #include "project.adhd"
 
 
@@ -20,6 +21,9 @@ PlatformStringView QueryProjectWindowTitle(){
 }
 
 b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
+    context.filesystemFactory = VolumeFilesystemFactory();
+    context.pipelineCacheFilesystemFactory = PipelineCacheFilesystemFactory();
+    context.filesystemExists = VolumeFilesystemProbe();
     const b8 configured = context.graphics.setBindlessHeapAbi(s_DefaultBindlessHeapAbi)
         && context.graphics.setHDR10OutputEnabled(true);
     return configured;

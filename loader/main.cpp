@@ -21,9 +21,6 @@
 #include <core/graphics/rhi/gpu_crash_diagnostics.h>
 #include <core/graphics/shader_archive.h>
 
-#include <impl/fs_volume/factory.adhd.h>
-#include <impl/fs_volume/volume_naming.adhd.h>
-
 #include <global/filesystem/executable_paths.h>
 #include <global/command_line.h>
 #include <global/terminal_entry.h>
@@ -33,7 +30,7 @@
 #include <core/assets/override_binary_source.h>
 #endif
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
-#include <impl/assets_shader/shader_hot_reloader.adhd.h>
+#include <core/assets/shader_hot_reload.h>
 
 #include <global/filesystem/operations.h>
 #include <global/filesystem/operations_file_io.h>
@@ -122,9 +119,9 @@ struct UpdateCallbackContext{
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
     NWB::Core::GraphicsRuntime* graphics = nullptr;
     NWB::Core::Assets::OverrideAssetBinarySource* assetBinaryOverrides = nullptr;
-    NWB::Impl::ShaderHotReloader* shaderHotReloader = nullptr;
+    NWB::Core::Assets::IShaderHotReloader* shaderHotReloader = nullptr;
     f32 shaderHotReloadTimer = 0.0f;
-    NWB::Core::GraphicsVector<Name> reloadedShaderIds;
+    Vector<Name, ::ArenaBase> reloadedShaderIds;
 
     UpdateCallbackContext(NWB::IProjectEntryCallbacks& inCallbacks, NWB::Core::GraphicsArena& arena)noexcept
         : callbacks(inCallbacks)
@@ -241,11 +238,15 @@ void AppendShaderHotReloadIncludeDirsFromFile(
         AppendShaderHotReloadDirectory(dir, true, arena, outDirs, seenGenericKeys);
 }
 
-UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
+UniquePtr<NWB::Core::Assets::IShaderHotReloader> InitLoaderShaderHotReloader(
     NWB::Core::Alloc::GlobalArena& arena,
     const LoaderOptions& options,
     const ::Path<NWB::Core::Alloc::GlobalArena>& resourceMountDirectory
 ){
+    auto created = NWB::Core::Assets::CreateRegisteredShaderHotReloader(arena);
+    if(!created)
+        return nullptr;
+    auto reloader = Move(*created);
     const TString repoRootNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_REPO_ROOT));
     const AStringView listPathView = options.shaderHotReloadListPath.empty()
         ? AStringView(NWB_SHADER_HOT_RELOAD_LIST_PATH)
@@ -284,7 +285,6 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
     }
 
     const b8 emitDebugInfo = true;
-    auto reloader = MakeUnique<NWB::Impl::ShaderHotReloader>(arena);
     if(!reloader->init(
         repoRoot,
         Span<const ::Path<::ArenaBase>>(includeDirs.data(), includeDirs.size()),
@@ -407,19 +407,18 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
         if(telemetryClient)
             frame.setTelemetryUploadCallback(&UploadTelemetry, telemetryClient);
         frame.graphics().setWindowTitle(projectWindowTitle);
-        NWB::ProjectStartupContext startupContext{ frame.graphics(), frame.projectObjectArena(), {}, {} };
+        NWB::ProjectStartupContext startupContext{ frame.graphics(), frame.projectObjectArena(), {}, {}, {} };
         if(!NWB::ConfigureProjectRuntime(startupContext)){
             NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: project runtime configuration failed before device initialization"));
             return s_LoaderExitFailure;
         }
-        const b8 customFilesystem = static_cast<b8>(startupContext.filesystemFactory);
-        const b8 useDirectoryHint = customFilesystem && !startupContext.filesystemExists;
-        if(!startupContext.filesystemExists){
-            if(customFilesystem)
-                startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, AStringView){ return IsDirectory(directory); };
-            else
-                startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, const AStringView volumeName){ return NWB::Impl::FsVolume::VolumeSegmentExists(directory, volumeName); };
+        if(!startupContext.filesystemFactory){
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Loader: the project must supply an asset filesystem factory before device initialization"));
+            return s_LoaderExitFailure;
         }
+        const b8 useDirectoryHint = !startupContext.filesystemExists;
+        if(useDirectoryHint)
+            startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, AStringView){ return IsDirectory(directory); };
         const auto resourceDirectoryResult = ResolveResourceMountDirectory(scratchArena, startupContext.filesystemExists);
         if(!resourceDirectoryResult){
             const auto& error = resourceDirectoryResult.error();
@@ -432,7 +431,8 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
         const NWB::Path resourceMountDirectory = resourceDirectoryResult ? NWB::Path(frame.projectObjectArena(), *resourceDirectoryResult) : NWB::Path(frame.projectObjectArena(), s_ResourceDirectoryName);
         if(resourceDirectoryResult && !frame.graphics().hasPipelineCacheDirectory())
             frame.graphics().setPipelineCacheDirectory(resourceMountDirectory);
-        if(!frame.graphics().setFilesystemFactory(customFilesystem ? startupContext.filesystemFactory : NWB::Impl::FsVolume::PipelineCacheFilesystemFactory()))
+        const auto& cacheFactory = startupContext.pipelineCacheFilesystemFactory ? startupContext.pipelineCacheFilesystemFactory : startupContext.filesystemFactory;
+        if(!frame.graphics().setFilesystemFactory(cacheFactory))
             return s_LoaderExitFailure;
         if(!ApplyGraphicsOptions(frame.graphics(), options.flags))
             return s_LoaderExitFailure;
@@ -448,8 +448,6 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
         if(!graphicsMount.volumeName.assign(s_GraphicsVolumeName))
             return s_LoaderExitFailure;
         graphicsMount.mountDirectory = resourceMountDirectory;
-        if(!customFilesystem)
-            startupContext.filesystemFactory = NWB::Impl::FsVolume::VolumeFilesystemFactory();
         auto graphicsFilesystemResult = NWB::Core::Filesystem::CreateFilesystem(frame.projectObjectArena(), graphicsMount, startupContext.filesystemFactory);
         if(!graphicsFilesystemResult)
             return s_LoaderExitFailure;
@@ -461,14 +459,13 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
 #if !defined(NWB_FINAL)
             UniquePtr<NWB::Core::Assets::OverrideAssetBinarySource> assetBinaryOverrides;
 #if defined(NWB_SHADER_HOT_RELOAD_ENABLED)
-            UniquePtr<NWB::Impl::ShaderHotReloader> shaderHotReloader;
+            UniquePtr<NWB::Core::Assets::IShaderHotReloader> shaderHotReloader;
             if(options.flags.enableShaderHotReload){
-                assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
                 shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options, resourceMountDirectory);
-                if(!shaderHotReloader){
-                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed; disabling hot-reload"));
-                    assetBinaryOverrides.reset();
-                }
+                if(shaderHotReloader)
+                    assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
+                else
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed, disabling hot-reload"));
             }
 #else
             if(options.flags.enableShaderHotReload)

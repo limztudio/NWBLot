@@ -44,6 +44,11 @@ add_subdirectory(core)
 add_subdirectory(logger/telemetry)
 add_subdirectory(logger/client)
 add_subdirectory(logger/rgd)
+
+if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NWB_BUILD_LOADER)
+    add_subdirectory(loader)
+endif()
+
 add_subdirectory(impl)
 
 if(NWB_BUILD_LOGSERVER AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
@@ -52,10 +57,6 @@ if(NWB_BUILD_LOGSERVER AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     else()
         message(STATUS "Skipping nwb_logserver: libmicrohttpd is unavailable")
     endif()
-endif()
-
-if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NWB_BUILD_LOADER)
-    add_subdirectory(loader)
 endif()
 
 if(NWB_BUILD_PIPELINE OR NWB_BUILD_UTILITIES OR NWB_BUILD_TESTS)

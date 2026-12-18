@@ -118,16 +118,6 @@ extern b8 CompileSlangSourceToSpirv(
     mut String outDiagnostics
 );
 
-[cpp_header("<core/assets/override_binary_source.h>"), cpp_name("::NWB::Core::Assets::OverrideAssetBinarySource")]
-extern class OverrideAssetBinarySource : IAssetBinarySource{
-    OverrideAssetBinarySource(const auto arena, const IAssetBinarySource fallback);
-    void setOverride(const Name virtualPath, const Span<u8> bytes);
-    b8 clearOverride(const Name virtualPath);
-    void clearAll();
-    b8 hasOverride(const Name virtualPath)const;
-    usize overrideCount()const;
-};
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

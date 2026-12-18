@@ -17,7 +17,7 @@ const f32x3u s_ReflectionDefaultEnvironmentBottom(s_ReflectionDefaultEnvBottomRg
 const u32 s_ReflectionGpuTimingQueriesPerRange = 2u;
 const u32 s_ReflectionHardwareStageCount = 5u;
 const u32 s_ReflectionIndirectArgumentBytes = 12u;
-const u64 s_ReflectionClassifyArgsBufferBytes = 32u;
+const u64 s_ReflectionClassifyArgsBufferBytes = 48u;
 const u32 s_ReflectionMaxDepthMips = 32u;
 const usize s_ReflectionTemporalExtraResourceUseCount = 2u;
 const usize s_ReflectionUseCapacity = 16u;
@@ -65,6 +65,7 @@ const Name s_ReflectionGlassParametersUploadTaskName = "render.reflection.glass_
 const Name s_ReflectionClearCountersTaskName = "render.reflection.clear_counters";
 const Name s_ReflectionClearGlassCountersTaskName = "render.reflection.clear_glass_counters";
 const Name s_ReflectionClearOpaqueRadianceTaskName = "render.reflection.clear_opaque_radiance";
+const Name s_ReflectionClearSpatialRadianceTaskName = "render.reflection.clear_spatial_radiance";
 const Name s_ReflectionClearGlassRadianceTaskName = "render.reflection.clear_glass_radiance";
 const Name s_ReflectionClearClassifyArgsTaskName = "render.reflection.clear_classify_args";
 const Name s_ReflectionCompactPixelsTaskName = "render.reflection.compact_pixels";

@@ -31,7 +31,6 @@ const f32 s_ReflectionScreenAlignmentFadeWidth = 0.1f;
 const f16 s_ReflectionScreenBackfaceConfidenceCap = 0.5h;
 
 class NwbReflectionScreenRay{
-    public f32x4 worldOrigin = f32x4(0.0f);
     public f32x4 screenOrigin = f32x4(0.0f);
     public f32x4 screenDirection = f32x4(0.0f);
     public f32 parameterEpsilon = 0.0f;
@@ -55,25 +54,8 @@ b8 NwbReflectionClipScreenHalfspace(const f32 origin, const f32 direction, mut f
     return first <= last;
 }
 
-class NwbReflectionScreenSettings{
-    public GpuConstant<DeferredBindlessResourceSlots> deferredResources;
-    public GpuConstant<NwbMeshViewBuffer> view;
-    public GpuTexture2D<f32x4> depthPyramid;
-    public GpuTexture2D<f32x4> opaqueSpecular;
-    public u32 traceMode = 0u;
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 depthMipCount = 0u;
-    public u32 screenMaxSteps = 0u;
-    public f32 maxRayDistance = 0.0f;
-    public f32 distanceFadeStart = 0.0f;
-    public f32 screenThickness = 0.0f;
-    public f32 screenConfidenceThreshold = 0.0f;
-    public f32 screenEdgeFade = 0.0f;
-}
-
 b8 NwbReflectionBuildScreenRay(
-    const NwbReflectionScreenSettings settings,
+    const ReflectionFrameParameters params,
     const NwbMeshViewBuffer view,
     const VectorSingle worldOrigin,
     const VectorSingle surfaceDir,
@@ -83,16 +65,14 @@ b8 NwbReflectionBuildScreenRay(
     ray = NwbReflectionScreenRay();
     const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
 
-    ray.worldOrigin = f32x4(worldOrigin.x, worldOrigin.y, worldOrigin.z, 0.0f);
-
     const VectorSingle firstClip = Mul(worldToClip, VectorSingle(worldOrigin.xyz, 1.0f));
-    const VectorSingle rayEnd = worldOrigin + surfaceDir * settings.maxRayDistance;
+    const VectorSingle rayEnd = worldOrigin + surfaceDir * params.maxRayDistance;
     const VectorSingle lastClip = Mul(worldToClip, VectorSingle(rayEnd.xyz, 1.0f));
     if(!IsFinite(firstClip) || !IsFinite(lastClip))
         return false;
 
     const VectorSingle delta = lastClip - firstClip;
-    f32 first = surfaceBias / settings.maxRayDistance;
+    f32 first = surfaceBias / params.maxRayDistance;
     f32 last = 1.0f;
     if(!NwbReflectionClipScreenHalfspace(firstClip.w - s_ReflectionScreenNearClipWMargin, delta.w, first, last)
         || !NwbReflectionClipScreenHalfspace(firstClip.x + firstClip.w, delta.x + delta.w, first, last)
@@ -119,8 +99,8 @@ b8 NwbReflectionBuildScreenRay(
     ray.screenOrigin = f32x4(screenOrigin.x, screenOrigin.y, screenOrigin.z, 0.0f);
     ray.screenDirection = f32x4(screenDirection.x, screenDirection.y, screenDirection.z, 0.0f);
 
-    const f32 projectedExtentX = Abs(screenDirection.x) * cast<f32>(settings.width);
-    const f32 projectedExtentY = Abs(screenDirection.y) * cast<f32>(settings.height);
+    const f32 projectedExtentX = Abs(screenDirection.x) * cast<f32>(params.width);
+    const f32 projectedExtentY = Abs(screenDirection.y) * cast<f32>(params.height);
     const f32 projectedLength = Max(projectedExtentX, projectedExtentY);
     if(!IsFinite(screenOrigin) || !IsFinite(screenDirection) || projectedLength <= s_ReflectionScreenMinProjectedLength)
         return false;
@@ -151,53 +131,52 @@ b8 NwbReflectionBuildScreenRay(
     return true;
 }
 
-f32 NwbReflectionScreenMipExitF(const f32 cellFX, const f32 cellFY, const VectorSingle mipInvDirStep, const VectorSingle mipEdgeBias, const f32 maxParameter){
-    const VectorSingle exitT = Fma(VectorSingle(cellFX, cellFY, 0.0f, 0.0f), mipInvDirStep, mipEdgeBias);
-    return Min(maxParameter, Min(exitT.x, exitT.y));
+f32 NwbReflectionScreenMipExitF(const f32 cellFX, const f32 cellFY, const f32x2u mipInvDirStep, const f32x2u mipEdgeBias, const f32 maxParameter){
+    const f32 exitX = Fma(cellFX, mipInvDirStep.x, mipEdgeBias.x);
+    const f32 exitY = Fma(cellFY, mipInvDirStep.y, mipEdgeBias.y);
+    return Min(maxParameter, Min(exitX, exitY));
 }
 
-VectorSingle NwbReflectionScreenMipDimAndInv(const ReflectionFrameParameters params, const u32 mip){
+VectorSingle NwbReflectionScreenMipDimAndInv(const GpuConstant<ReflectionFrameParameters> frameParameters, const u32 mip){
     const u32 clampedMip = Min(mip, s_ShaderReflectionScreenMipLutSize - 1u);
-    return VectorSingle(params.depthMipDimAndInv[clampedMip]);
+    return VectorSingle(frameParameters.loadUniform().depthMipDimAndInv[clampedMip]);
 }
 
 void NwbReflectionSelectScreenMip(
-    const ReflectionFrameParameters params,
+    const GpuConstant<ReflectionFrameParameters> frameParameters,
     const u32 mip,
     const NwbReflectionScreenRay ray,
     mut f32x2u mipFloatDimensions,
-    mut VectorSingle mipInvDirStep,
-    mut VectorSingle mipEdgeBias
+    mut f32x2u mipInvDirStep,
+    mut f32x2u mipEdgeBias
 ){
-    const VectorSingle dimAndInv = NwbReflectionScreenMipDimAndInv(params, mip);
+    const VectorSingle dimAndInv = NwbReflectionScreenMipDimAndInv(frameParameters, mip);
     mipFloatDimensions = f32x2u(dimAndInv.x, dimAndInv.y);
-    mipInvDirStep = VectorSingle(dimAndInv.z, dimAndInv.w, 0.0f, 0.0f) * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
-    mipEdgeBias = Fma(
-        VectorSingle(ray.stepEdgeOffset.x, ray.stepEdgeOffset.y, 0.0f, 0.0f),
-        mipInvDirStep,
-        VectorSingle(ray.negOriginInvDir.x, ray.negOriginInvDir.y, 0.0f, 0.0f)
+    mipInvDirStep = f32x2u(dimAndInv.z * ray.invScreenDirection.x, dimAndInv.w * ray.invScreenDirection.y);
+    mipEdgeBias = f32x2u(
+        Fma(ray.stepEdgeOffset.x, mipInvDirStep.x, ray.negOriginInvDir.x),
+        Fma(ray.stepEdgeOffset.y, mipInvDirStep.y, ray.negOriginInvDir.y)
     );
 }
 
 b8 NwbReflectionTestScreenHitCell(
-    const NwbReflectionScreenSettings settings,
-    const DeferredBindlessResourceSlots resources,
-    const NwbMeshViewBuffer view,
+    const GpuConstant<ReflectionFrameParameters> frameParameters,
     const u32x2u candidatePixel,
     const b8 cellKnownOpaque,
+    const VectorSingle worldOrigin,
     const VectorSingle surfaceDir,
     const f32 surfaceBias,
     const NwbReflectionScreenRay ray,
     const f32 intervalFirst,
     const f32 intervalLast,
     const f32x2u floatDimensions,
-    mut f32 outIncidence,
-    mut f32 outDistance,
-    mut b8 outHasDepth,
-    mut f32 outDepth,
-    mut VectorSingle outNormal,
-    mut VectorSingle outPosition,
-    mut VectorSingle outUv
+    out f32 outIncidence,
+    out f32 outDistance,
+    out b8 outHasDepth,
+    out f32 outDepth,
+    out VectorSingle outNormal,
+    out VectorSingle outPosition,
+    out VectorSingle outUv
 ){
     outIncidence = 0.0f;
     outDistance = 0.0f;
@@ -207,6 +186,8 @@ b8 NwbReflectionTestScreenHitCell(
     outPosition = VectorSingle(0.0f);
     outUv = VectorSingle(0.0f);
 
+    const ReflectionFrameParameters params = frameParameters.loadUniform();
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
     if(!cellKnownOpaque){
@@ -231,11 +212,11 @@ b8 NwbReflectionTestScreenHitCell(
     if(!IsFinite(candPosition))
         return false;
 
-    const VectorSingle worldOrigin = VectorSingle(ray.worldOrigin);
     outDistance = Dot((candPosition - worldOrigin).xyz, candNormal.xyz) / outIncidence;
-    if(!IsFinite(outDistance) || outDistance <= surfaceBias || outDistance > settings.maxRayDistance)
+    if(!IsFinite(outDistance) || outDistance <= surfaceBias || outDistance > params.maxRayDistance)
         return false;
 
+    const NwbMeshViewBuffer view = params.view.loadUniform();
     const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
     const VectorSingle intersectionWorld = worldOrigin + surfaceDir * outDistance;
     const VectorSingle intersectionClip = Mul(worldToClip, VectorSingle(intersectionWorld.xyz, 1.0f));
@@ -262,27 +243,30 @@ b8 NwbReflectionTestScreenHitCell(
 }
 
 b8 NwbReflectionFinalizeScreenHit(
-    const NwbReflectionScreenSettings settings,
-    const DeferredBindlessResourceSlots resources,
-    const NwbMeshViewBuffer view,
+    const GpuConstant<ReflectionFrameParameters> frameParameters,
     const u32x2u candidatePixel,
     const b8 hasDepth,
     const f32 inDepth,
     const VectorSingle norm3,
     const VectorSingle pos3,
     const VectorSingle uv,
+    const VectorSingle worldOrigin,
     const VectorSingle surfaceDir,
-    const NwbReflectionScreenRay ray,
     const f32 incidence,
     const f32 distance,
-    const f32x2u floatDimensions,
-    const f32x2u invDimensions,
     const b8 hasOpaqueSpecular,
-    mut VectorHalf radiance,
-    mut f16 confidence
+    out VectorHalf radiance,
+    out f16 confidence
 ){
     radiance = VectorHalf(0.0h);
     confidence = 0.0h;
+
+    const ReflectionFrameParameters params = frameParameters.loadUniform();
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
+    const NwbMeshViewBuffer view = params.view.loadUniform();
+    const VectorSingle mip0 = VectorSingle(params.depthMipDimAndInv[0u]);
+    const f32x2u floatDimensions = f32x2u(mip0.x, mip0.y);
+    const f32x2u invDimensions = f32x2u(mip0.z, mip0.w);
 
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
     f32 depth = inDepth;
@@ -292,7 +276,7 @@ b8 NwbReflectionFinalizeScreenHit(
         return false;
 
     const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
-    const VectorSingle intersection = VectorSingle(ray.worldOrigin) + surfaceDir * distance;
+    const VectorSingle intersection = worldOrigin + surfaceDir * distance;
     const VectorSingle positionError = Max(Abs(pos3) * s_ShaderReflectionPositionRelativeError, VectorSingle(s_ReflectionScreenPositionErrorMin, s_ReflectionScreenPositionErrorMin, s_ReflectionScreenPositionErrorMin, 0.0f));
     const VectorSingle positionClip = Mul(worldToClip, VectorSingle(pos3.xyz, 1.0f));
     const VectorSingle row0 = VectorSingle(view.worldToClip[0]);
@@ -331,23 +315,23 @@ b8 NwbReflectionFinalizeScreenHit(
     const f32 pixelRadius = positionClip.w * Sqrt(invScaledX * invScaledX + invScaledY * invScaledY);
     const f32 footprint = pixelRadius / Max(Abs(Dot(norm3.xyz, cameraObserver.xyz)), s_ReflectionScreenObserverCosineMin);
     const f32 residual = Max(Length((VectorSingle(intersection.xyz, 0.0f) - pos3).xyz) - footprint - Length(positionError.xyz), 0.0f);
-    if(residual >= settings.screenThickness)
+    if(residual >= params.screenThickness)
         return false;
 
-    const f16 geometryConfidence = 1.0h - cast<f16>(SmoothStep(0.0f, settings.screenThickness, residual));
+    const f16 geometryConfidence = 1.0h - cast<f16>(SmoothStep(0.0f, params.screenThickness, residual));
     const f32 edgeDistX = Min(uv.x, 1.0f - uv.x);
     const f32 edgeDistY = Min(uv.y, 1.0f - uv.y);
     f16 edgeWeightX = 1.0h;
     f16 edgeWeightY = 1.0h;
-    if(settings.screenEdgeFade > 0.0f){
-        edgeWeightX = cast<f16>(SmoothStep(0.0f, settings.screenEdgeFade, edgeDistX));
-        edgeWeightY = cast<f16>(SmoothStep(0.0f, settings.screenEdgeFade, edgeDistY));
+    if(params.screenEdgeFade > 0.0f){
+        edgeWeightX = cast<f16>(SmoothStep(0.0f, params.screenEdgeFade, edgeDistX));
+        edgeWeightY = cast<f16>(SmoothStep(0.0f, params.screenEdgeFade, edgeDistY));
     }
     f16 computedConfidence = geometryConfidence * geometryConfidence * edgeWeightX * edgeWeightY;
     computedConfidence = computedConfidence * cast<f16>(SmoothStep(s_ReflectionScreenIncidenceMin, s_ReflectionScreenIncidenceFull, Abs(incidence)));
 
     if(hasOpaqueSpecular){
-        const VectorSingle specSample = VectorSingle(settings.opaqueSpecular.loadUniform(texel));
+        const VectorSingle specSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
         if(!IsFinite(specSample))
             return false;
         const VectorHalf specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
@@ -359,7 +343,7 @@ b8 NwbReflectionFinalizeScreenHit(
     }
     if(incidence > 0.0f)
         computedConfidence = Min(computedConfidence, s_ReflectionScreenBackfaceConfidenceCap);
-    computedConfidence = computedConfidence * (1.0h - cast<f16>(SmoothStep(settings.distanceFadeStart, settings.maxRayDistance, distance)));
+    computedConfidence = computedConfidence * (1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, distance)));
 
     if(!IsFinite(cast<f32>(computedConfidence)) || computedConfidence <= 0.0h)
         return false;
@@ -376,47 +360,58 @@ b8 NwbReflectionFinalizeScreenHit(
 
 
 b8 NwbReflectionTraceScreen(
-    const ReflectionFrameParameters params,
-    const NwbReflectionScreenSettings settings,
-    const DeferredBindlessResourceSlots resources,
-    const NwbMeshViewBuffer view,
+    const GpuConstant<ReflectionFrameParameters> frameParameters,
     const u32x2u pixel,
     const VectorSingle worldOrigin,
     const VectorSingle surfaceDir,
     const f32 surfaceBias,
     const b8 hasOpaqueSpecular,
-    mut VectorHalf radiance,
-    mut f16 confidence,
-    mut u32 iterations,
-    mut b8 limited
+    out VectorHalf radiance,
+    out f16 confidence,
+    out u32 iterations,
+    out b8 limited
 ){
     radiance = VectorHalf(0.0h);
     confidence = 0.0h;
     iterations = 0u;
     limited = false;
 
-    if(settings.depthMipCount == 0u || settings.screenMaxSteps == 0u)
-        return false;
-
     NwbReflectionScreenRay ray;
-    if(!NwbReflectionBuildScreenRay(settings, view, worldOrigin, surfaceDir, surfaceBias, ray))
-        return false;
+    u32 depthMipCount = 0u;
+    u32 screenMaxSteps = 0u;
+    GpuTexture2D<f32x4> depthPyramid;
+    u32 evenMipMask = 0u;
+    {
+        const ReflectionFrameParameters initParams = frameParameters.loadUniform();
+        depthMipCount = initParams.depthMipCount;
+        screenMaxSteps = initParams.screenMaxSteps;
+        if(depthMipCount == 0u || screenMaxSteps == 0u)
+            return false;
+        const NwbMeshViewBuffer initView = initParams.view.loadUniform();
+        if(!NwbReflectionBuildScreenRay(initParams, initView, worldOrigin, surfaceDir, surfaceBias, ray))
+            return false;
+        depthPyramid = initParams.depthPyramid;
+        for(u32 m = 0u; m < 7u; ++m){
+            const u32 mw = Max(1u, initParams.width >> m);
+            const u32 mh = Max(1u, initParams.height >> m);
+            if((mw > 1u && (mw & 1u) == 0u) && (mh > 1u && (mh & 1u) == 0u))
+                evenMipMask |= (1u << m);
+        }
+    }
 
     const VectorSingle rayScreenOrigin = VectorSingle(ray.screenOrigin);
     const VectorSingle rayScreenDirection = VectorSingle(ray.screenDirection);
 
-    const VectorSingle mip0 = NwbReflectionScreenMipDimAndInv(params, 0u);
+    const VectorSingle mip0 = NwbReflectionScreenMipDimAndInv(frameParameters, 0u);
     const f32x2u fullFloatDimensions = f32x2u(mip0.x, mip0.y);
-    const f32x2u invFullDimensions = f32x2u(mip0.z, mip0.w);
-    const u32 lastMip = Min(settings.depthMipCount, s_ShaderReflectionMaxDepthMips) - 1u;
-    const u32 steps = Min(settings.screenMaxSteps, s_ReflectionScreenMaximumSteps);
+    const u32 lastMip = Min(depthMipCount, s_ShaderReflectionMaxDepthMips) - 1u;
+    const u32 steps = Min(screenMaxSteps, s_ReflectionScreenMaximumSteps);
 
     f32x2u mipFloatDimensions = fullFloatDimensions;
-    VectorSingle mipInvDirStep = VectorSingle(invFullDimensions.x, invFullDimensions.y, 0.0f, 0.0f) * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
-    VectorSingle mipEdgeBias = Fma(
-        VectorSingle(ray.stepEdgeOffset.x, ray.stepEdgeOffset.y, 0.0f, 0.0f),
-        mipInvDirStep,
-        VectorSingle(ray.negOriginInvDir.x, ray.negOriginInvDir.y, 0.0f, 0.0f)
+    f32x2u mipInvDirStep = f32x2u(mip0.z * ray.invScreenDirection.x, mip0.w * ray.invScreenDirection.y);
+    f32x2u mipEdgeBias = f32x2u(
+        Fma(ray.stepEdgeOffset.x, mipInvDirStep.x, ray.negOriginInvDir.x),
+        Fma(ray.stepEdgeOffset.y, mipInvDirStep.y, ray.negOriginInvDir.y)
     );
 
     const f32 firstCellFX = Floor(Min(Saturate(ray.screenOrigin.x) * fullFloatDimensions.x, fullFloatDimensions.x - 1.0f));
@@ -452,9 +447,9 @@ b8 NwbReflectionTraceScreen(
     }
 
     f32 maxParameter = 1.0f;
-    const VectorSingle topDim = NwbReflectionScreenMipDimAndInv(params, lastMip);
+    const VectorSingle topDim = NwbReflectionScreenMipDimAndInv(frameParameters, lastMip);
     if(topDim.x <= 1.0f && topDim.y <= 1.0f){
-        const VectorSingle sceneDepth = VectorSingle(settings.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(lastMip))));
+        const VectorSingle sceneDepth = VectorSingle(depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(lastMip))));
         if(sceneDepth.x >= 1.0f)
             return false;
         const f32 zMin = sceneDepth.x - s_ReflectionScreenDepthRoundoff;
@@ -480,15 +475,6 @@ b8 NwbReflectionTraceScreen(
     if(!IsFinite(position) || position.x < 0.0f || position.y < 0.0f || position.x >= 1.0f || position.y >= 1.0f)
         return false;
 
-    b8 crossedSurface = false;
-    u32x2u hitCell = u32x2u(0u);
-    f32 hitIncidence = 0.0f;
-    f32 hitDistance = 0.0f;
-    b8 hitHasDepth = false;
-    f32 hitDepth = 1.0f;
-    VectorSingle hitNormal = VectorSingle(0.0f);
-    VectorSingle hitPosition = VectorSingle(0.0f);
-    VectorSingle hitUv = VectorSingle(0.0f);
     u32 blockedMipMask = 0u;
 
     for(u32 stepIndex = 0u; stepIndex < steps; ++stepIndex){
@@ -510,7 +496,7 @@ b8 NwbReflectionTraceScreen(
             selfSkip = true;
 
         if(!selfSkip){
-            const VectorSingle depthInterval = VectorSingle(settings.depthPyramid.loadUniform(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
+            const VectorSingle depthInterval = VectorSingle(depthPyramid.loadUniform(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
             const f32 exitDepth = rayScreenOrigin.z + rayScreenDirection.z * cellExit;
             const b8 empty = depthInterval.x >= 1.0f
                 || Max(position.z, exitDepth) < depthInterval.x - s_ReflectionScreenDepthRoundoff
@@ -519,14 +505,27 @@ b8 NwbReflectionTraceScreen(
                 if(mip > 0u){
                     blockedMipMask |= (1u << mip);
                     --mip;
-                    NwbReflectionSelectScreenMip(params, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+                    if((evenMipMask & (1u << mip)) != 0u){
+                        mipFloatDimensions = f32x2u(mipFloatDimensions.x * 2.0f, mipFloatDimensions.y * 2.0f);
+                        mipInvDirStep = f32x2u(mipInvDirStep.x * 0.5f, mipInvDirStep.y * 0.5f);
+                        mipEdgeBias = f32x2u(
+                            Fma(ray.stepEdgeOffset.x, mipInvDirStep.x, ray.negOriginInvDir.x),
+                            Fma(ray.stepEdgeOffset.y, mipInvDirStep.y, ray.negOriginInvDir.y)
+                        );
+                    }
+                    else
+                        NwbReflectionSelectScreenMip(frameParameters, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
                     continue;
                 }
-                if(NwbReflectionTestScreenHitCell(settings, resources, view, cell, depthInterval.y < 1.0f, surfaceDir, surfaceBias, ray, parameter, cellExit, fullFloatDimensions, hitIncidence, hitDistance, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv)){
-                    crossedSurface = true;
-                    hitCell = cell;
-                    break;
-                }
+                f32 hitIncidence = 0.0f;
+                f32 hitDistance = 0.0f;
+                b8 hitHasDepth = false;
+                f32 hitDepth = 1.0f;
+                VectorSingle hitNormal = VectorSingle(0.0f);
+                VectorSingle hitPosition = VectorSingle(0.0f);
+                VectorSingle hitUv = VectorSingle(0.0f);
+                if(NwbReflectionTestScreenHitCell(frameParameters, cell, depthInterval.y < 1.0f, worldOrigin, surfaceDir, surfaceBias, ray, parameter, cellExit, fullFloatDimensions, hitIncidence, hitDistance, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv))
+                    return NwbReflectionFinalizeScreenHit(frameParameters, cell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, worldOrigin, surfaceDir, hitIncidence, hitDistance, hasOpaqueSpecular, radiance, confidence);
                 blockedMipMask |= 2u;
             }
         }
@@ -545,25 +544,43 @@ b8 NwbReflectionTraceScreen(
             b8 promoteMip = true;
             const u32 nextBit = 1u << nextMip;
             if((blockedMipMask & nextBit) != 0u){
-                const VectorSingle nextDim = NwbReflectionScreenMipDimAndInv(params, nextMip);
-                const u32 curParentX = cast<u32>(Floor(Min(prevPosX * nextDim.x, nextDim.x - 1.0f)));
-                const u32 curParentY = cast<u32>(Floor(Min(prevPosY * nextDim.y, nextDim.y - 1.0f)));
-                const u32 nextParentX = cast<u32>(Floor(Min(position.x * nextDim.x, nextDim.x - 1.0f)));
-                const u32 nextParentY = cast<u32>(Floor(Min(position.y * nextDim.y, nextDim.y - 1.0f)));
-                if(nextParentX == curParentX && nextParentY == curParentY)
-                    promoteMip = false;
-                else
-                    blockedMipMask &= ~nextBit;
+                if((evenMipMask & (1u << mip)) != 0u){
+                    const u32 nextCellX = cast<u32>(Floor(Min(position.x * mipFloatDimensions.x, mipFloatDimensions.x - 1.0f)));
+                    const u32 nextCellY = cast<u32>(Floor(Min(position.y * mipFloatDimensions.y, mipFloatDimensions.y - 1.0f)));
+                    if((nextCellX >> 1u) == (cell.x >> 1u) && (nextCellY >> 1u) == (cell.y >> 1u))
+                        promoteMip = false;
+                    else
+                        blockedMipMask &= ~nextBit;
+                }
+                else{
+                    const VectorSingle nextDim = NwbReflectionScreenMipDimAndInv(frameParameters, nextMip);
+                    const u32 curParentX = cast<u32>(Floor(Min(prevPosX * nextDim.x, nextDim.x - 1.0f)));
+                    const u32 curParentY = cast<u32>(Floor(Min(prevPosY * nextDim.y, nextDim.y - 1.0f)));
+                    const u32 nextParentX = cast<u32>(Floor(Min(position.x * nextDim.x, nextDim.x - 1.0f)));
+                    const u32 nextParentY = cast<u32>(Floor(Min(position.y * nextDim.y, nextDim.y - 1.0f)));
+                    if(nextParentX == curParentX && nextParentY == curParentY)
+                        promoteMip = false;
+                    else
+                        blockedMipMask &= ~nextBit;
+                }
             }
             if(promoteMip){
-                mip = nextMip;
-                NwbReflectionSelectScreenMip(params, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+                if((evenMipMask & (1u << mip)) != 0u){
+                    mipFloatDimensions = f32x2u(mipFloatDimensions.x * 0.5f, mipFloatDimensions.y * 0.5f);
+                    mipInvDirStep = f32x2u(mipInvDirStep.x * 2.0f, mipInvDirStep.y * 2.0f);
+                    mipEdgeBias = f32x2u(
+                        Fma(ray.stepEdgeOffset.x, mipInvDirStep.x, ray.negOriginInvDir.x),
+                        Fma(ray.stepEdgeOffset.y, mipInvDirStep.y, ray.negOriginInvDir.y)
+                    );
+                    mip = nextMip;
+                }
+                else{
+                    mip = nextMip;
+                    NwbReflectionSelectScreenMip(frameParameters, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+                }
             }
         }
     }
-
-    if(crossedSurface)
-        return NwbReflectionFinalizeScreenHit(settings, resources, view, hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, surfaceDir, ray, hitIncidence, hitDistance, fullFloatDimensions, invFullDimensions, hasOpaqueSpecular, radiance, confidence);
 
     limited = IsFinite(parameter)
         && parameter < maxParameter

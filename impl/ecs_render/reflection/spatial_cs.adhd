@@ -6,6 +6,10 @@
 #define NWB_REFLECTION_SPATIAL_RADIUS 1
 #endif
 
+#ifndef NWB_REFLECTION_SPATIAL_INDIRECT
+#define NWB_REFLECTION_SPATIAL_INDIRECT 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -53,7 +57,7 @@ static_assert(s_ReflectionSpatialCacheRadius <= s_ShaderReflectionSpatialMaxRadi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_REFLECTION_SPATIAL_RADIUS", "1", "2", "3")]
+[shader_define("NWB_REFLECTION_SPATIAL_RADIUS", "1", "2", "3"), shader_define("NWB_REFLECTION_SPATIAL_INDIRECT", "0", "1")]
 class ReflectionSpatialPipeline{
     [numthreads(s_ShaderReflectionSpatialGroupSize, s_ShaderReflectionSpatialGroupSize)]
     public void compute(
@@ -63,21 +67,41 @@ class ReflectionSpatialPipeline{
         const GpuConstant<NwbMeshViewBuffer> view,
         const u32 width,
         const u32 height,
+        const GpuBuffer<u32> classifyPixels,
+        const GpuBuffer<u32> classifyArgs,
         out GpuRWTexture2D<f32x4> destinationRadiance
     ){
-        const u32x3u dispatchThreadId = GpuIndex3();
-        const u32x3u groupId = GpuGroupId3();
+        const u32x3u localId = GpuLocalIndex3();
         const u32 groupIndex = GpuGroupIndex();
+        u32x2u groupId = u32x2u(0u);
+        u32x2u pixel = u32x2u(0u);
+#if NWB_REFLECTION_SPATIAL_INDIRECT
+        {
+            const u32x3u dispatchGroupId = GpuGroupId3();
+            const u32 tileIndex = dispatchGroupId.y * s_ShaderReflectionMaxGroupCountX + dispatchGroupId.x;
+            if(tileIndex >= classifyArgs.loadUniform(11u))
+                return;
+            const u32 packedTile = classifyPixels.loadUniform(width * height * 2u + tileIndex);
+            groupId = u32x2u(packedTile & 0xffffu, packedTile >> 16u);
+            pixel = u32x2u(groupId.x * s_ShaderReflectionSpatialGroupSize + localId.x, groupId.y * s_ShaderReflectionSpatialGroupSize + localId.y);
+        }
+#else
+        {
+            const u32x3u dispatchGroupId = GpuGroupId3();
+            const u32x3u dispatchThreadId = GpuIndex3();
+            groupId = u32x2u(dispatchGroupId.x, dispatchGroupId.y);
+            pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        }
+#endif
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialRadiance;
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialSpecular;
         [groupshared] Array<f32x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialPositionDepth;
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialNormal;
         [groupshared] u32 g_NwbReflectionSpatialTileEligible;
 
-        const DeferredBindlessResourceSlots resources = deferredResources.load();
-        const NwbMeshViewBuffer viewData = view.load();
+        const DeferredBindlessResourceSlots resources = deferredResources.loadUniform();
+        const NwbMeshViewBuffer viewData = view.loadUniform();
 
-        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const b8 insideImage = pixel.x < width && pixel.y < height;
 
     VectorHalf center = VectorHalf(0.0h);
@@ -86,13 +110,13 @@ class ReflectionSpatialPipeline{
     b8 specularFinite = false;
     if(insideImage){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle centerSample = VectorSingle(sourceRadiance.load(sourceTexel));
+        const VectorSingle centerSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
         center = VectorHalf(cast<f16>(centerSample.x), cast<f16>(centerSample.y), cast<f16>(centerSample.z), cast<f16>(centerSample.w));
         if(center.w > 0.0h){
-            const VectorSingle specSample = VectorSingle(opaqueSpecular.load(sourceTexel));
+            const VectorSingle specSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
             specularFinite = IsFinite(specSample);
             specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
-            depth = resources.gbufferDepth.load(sourceTexel).x;
+            depth = resources.gbufferDepth.loadUniform(sourceTexel).x;
         }
     }
     const b8 filterEligible = insideImage
@@ -113,23 +137,20 @@ class ReflectionSpatialPipeline{
     const b8 tileEligible = g_NwbReflectionSpatialTileEligible != 0u;
     if(!tileEligible){
         if(insideImage)
-            destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+            destinationRadiance.storeUniform(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
-    const u32x2u groupPixel = u32x2u(
-        pixel.x - groupId.x * s_ShaderReflectionSpatialGroupSize,
-        pixel.y - groupId.y * s_ShaderReflectionSpatialGroupSize
-    );
+    const u32x2u groupPixel = u32x2u(localId.x, localId.y);
     const u32x2u tilePixel = u32x2u(groupPixel.x + s_ReflectionSpatialCacheRadius, groupPixel.y + s_ReflectionSpatialCacheRadius);
     const u32 centerIndex = tilePixel.y * s_ReflectionSpatialTileWidth + tilePixel.x;
     VectorSingle centerPositionDepth = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle centerRawNormal = VectorSingle(0.0f);
     if(insideImage && center.w > 0.0h){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle loadedPos = VectorSingle(resources.gbufferWorldPosition.load(sourceTexel));
+        const VectorSingle loadedPos = VectorSingle(resources.gbufferWorldPosition.loadUniform(sourceTexel));
         centerPositionDepth = VectorSingle(loadedPos.xyz, depth);
-        const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.load(sourceTexel));
+        const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.loadUniform(sourceTexel));
         centerRawNormal = VectorSingle(loadedNorm.xyz, 0.0f);
     }
     const VectorSingle centerNorm = NwbGBufferDecodeNormal(centerRawNormal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -159,15 +180,15 @@ class ReflectionSpatialPipeline{
         VectorHalf decodedNormal = VectorHalf(0.0h, 1.0h, 0.0h, 0.0h);
         if(sourceX >= 0 && sourceY >= 0 && sourceX < cast<i32>(width) && sourceY < cast<i32>(height)){
             const i32x3u sourceTexel = i32x3u(sourceX, sourceY, 0);
-            const VectorSingle radSample = VectorSingle(sourceRadiance.load(sourceTexel));
+            const VectorSingle radSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
             radiance = VectorHalf(cast<f16>(radSample.x), cast<f16>(radSample.y), cast<f16>(radSample.z), cast<f16>(radSample.w));
             if(radiance.w > 0.0h){
-                const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.load(sourceTexel));
+                const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
                 neighborSpecular = VectorHalf(cast<f16>(nSpecSample.x), cast<f16>(nSpecSample.y), cast<f16>(nSpecSample.z), cast<f16>(nSpecSample.w));
-                const VectorSingle posSample = VectorSingle(resources.gbufferWorldPosition.load(sourceTexel));
-                const f32 depthSample = resources.gbufferDepth.load(sourceTexel).x;
+                const VectorSingle posSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(sourceTexel));
+                const f32 depthSample = resources.gbufferDepth.loadUniform(sourceTexel).x;
                 positionDepth = VectorSingle(posSample.xyz, depthSample);
-                const VectorSingle normSample = VectorSingle(resources.gbufferNormal.load(sourceTexel));
+                const VectorSingle normSample = VectorSingle(resources.gbufferNormal.loadUniform(sourceTexel));
                 const VectorSingle norm = NwbGBufferDecodeNormal(normSample, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 decodedNormal = VectorHalf(cast<f16>(norm.x), cast<f16>(norm.y), cast<f16>(norm.z), 0.0h);
             }
@@ -182,7 +203,7 @@ class ReflectionSpatialPipeline{
     if(!insideImage)
         return;
     if(!filterEligible){
-        destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+        destinationRadiance.storeUniform(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
@@ -193,7 +214,7 @@ class ReflectionSpatialPipeline{
     const MatrixSingle worldToClip = MatrixSingle(viewData.worldToClip);
     const VectorSingle clip = Mul(worldToClip, VectorSingle(position.xyz, 1.0f));
     if(!IsFinite(position) || !IsFinite(clip)){
-        destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+        destinationRadiance.storeUniform(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
@@ -297,9 +318,12 @@ class ReflectionSpatialPipeline{
     }
 
     const VectorSingle filtered = sum / weightSum;
-    destinationRadiance.store(pixel, f32x4(filtered.x, filtered.y, filtered.z, cast<f32>(center.w)));
+    destinationRadiance.storeUniform(pixel, f32x4(filtered.x, filtered.y, filtered.z, cast<f32>(center.w)));
     }
 }
+
+#undef NWB_REFLECTION_SPATIAL_INDIRECT
+#undef NWB_REFLECTION_SPATIAL_RADIUS
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

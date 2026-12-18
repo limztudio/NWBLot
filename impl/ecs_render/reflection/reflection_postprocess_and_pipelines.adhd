@@ -21,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize(ReflectionBuildArgsPipeline) + size_of<NwbReflectionScreenSettings>(), "Reflection classification parameter size mismatch");
+static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize(ReflectionBuildArgsPipeline), "Reflection classification parameter size mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -208,12 +208,20 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
             spatialAxis = ReflectionSpatialPipeline::NwbReflectionSpatialRadius::V2;
         else if(radiusIndex == 2u)
             spatialAxis = ReflectionSpatialPipeline::NwbReflectionSpatialRadius::V3;
+        kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
         this.m_spatialPipelinesReady[radiusIndex] = RegisterRendererComputePipeline<ReflectionSubsystem>(
             kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionSpatialPipeline, "compute"),
-            GpuVariantName(ReflectionSpatialPipeline, spatialAxis),
+            GpuVariantName(ReflectionSpatialPipeline, ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V0, spatialAxis),
+            false
+        ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
+            kernelPipelineCache,
+            device,
+            this.m_shaders,
+            GpuShaderId(ReflectionSpatialPipeline, "compute"),
+            GpuVariantName(ReflectionSpatialPipeline, ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V1, spatialAxis),
             false
         );
         if(
@@ -323,12 +331,13 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
     if(!kernelPipelineCache.ensureBindingLayout())
         return false;
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionCompactPixelsPipeline, "compute"), 0u);
-    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyDensePipeline, "compute"), 0u);
-    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyDensePipeline, "compute"), s_ShaderReflectionTraceGroupSize);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionResolveHwShadePipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
     resources.depthPyramid.pipelineReady =
         RegisterRendererComputePipeline<ReflectionSubsystem>(
             kernelPipelineCache,

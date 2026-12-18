@@ -18,6 +18,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ReflectionDepthPyramidBatchState : MoveOnly{
+    public ReflectionDepthPyramidSnapshot pyramid;
+
+    public ReflectionDepthPyramidBatchState(const ReflectionDepthPyramidSnapshot inPyramid){
+        this.pyramid = inPyramid;
+    }
+}
+
 class ReflectionTemporalState : MoveOnly{
     public ReflectionPostprocessSnapshot snapshot;
     public ReflectionHistoryReservation reservation;
@@ -77,6 +85,7 @@ b8 CanChainNextReflectionDepthMip(const u32 curWidth, const u32 curHeight, const
 
 Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
     const ReflectionDepthPyramidSnapshot pyramid,
+    const GpuGraphResourceId sourceDepthResource,
     const GpuTaskId initialDependency,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
@@ -97,106 +106,122 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
     if(pyramid.mipCount == 0u)
         return dependency;
 
-    const ReflectionDepthPyramidMip mip0 = pyramid.mips[0u];
-    u32 firstWriteCount = 1u;
-    if(pyramid.mipCount > 1u && CanChainNextReflectionDepthMip(mip0.width, mip0.height, false)){
-        ++firstWriteCount;
-        const ReflectionDepthPyramidMip mip1 = pyramid.mips[1u];
-        if(pyramid.mipCount > 2u && CanChainNextReflectionDepthMip(mip1.width, mip1.height, false))
-            ++firstWriteCount;
-    }
-
-    GpuRWTexture2D<f32x4> firstDst1;
-    if(firstWriteCount >= 2u)
-        firstDst1 = pyramid.mips[1u].storage;
-    GpuRWTexture2D<f32x4> firstDst2;
-    if(firstWriteCount >= 3u)
-        firstDst2 = pyramid.mips[2u].storage;
-    GpuTaskDesc firstDesc = TaskDesc(mip0.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
-    firstDesc.setScheduling(depthScheduling).setTiming(ReflectionPacketTiming());
-    GpuGraphComputePass firstPass(firstDesc, graph, graphics, pipelineCache);
-    firstPass.endRenderPassBeforeLaunch();
-    firstPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
-    const auto firstTask = GpuGraphDispatchGroups(
-        firstPass,
-        ReflectionDepthReduceMip0To2Pipeline,
-        DivideUpWrapping(mip0.width, s_ShaderReflectionDepthPyramidGroupSize),
-        DivideUpWrapping(mip0.height, s_ShaderReflectionDepthPyramidGroupSize),
-        1u,
-        pyramid.sourceDepth,
-        mip0.width,
-        mip0.height,
-        firstWriteCount,
-        mip0.storage,
-        firstDst1,
-        firstDst2
-    );
-    if(!firstTask.has_value())
+    const SharedPool depthPool = SharedPool();
+    const auto depthStateResult = depthPool.make<ReflectionDepthPyramidBatchState>(pyramid);
+    if(!depthStateResult.has_value())
         return MakeUnexpected(Failure());
-    dependency = firstTask.value();
+    const Shared<ReflectionDepthPyramidBatchState> depthState = depthStateResult.value();
 
-    u32 nextMip = firstWriteCount;
-    while(nextMip < pyramid.mipCount){
-        const ReflectionDepthPyramidMip source = pyramid.mips[nextMip - 1u];
-        const ReflectionDepthPyramidMip dst0 = pyramid.mips[nextMip];
-        const b8 singleWorkgroup = dst0.width <= s_ShaderReflectionDepthPyramidGroupSize && dst0.height <= s_ShaderReflectionDepthPyramidGroupSize;
-        u32 chainCount = 1u;
-        const u32 maxChainCount = Min(5u, pyramid.mipCount - nextMip);
-        while(chainCount < maxChainCount){
-            const ReflectionDepthPyramidMip cur = pyramid.mips[nextMip + chainCount - 1u];
-            if(!CanChainNextReflectionDepthMip(cur.width, cur.height, singleWorkgroup))
-                break;
-            ++chainCount;
-        }
+    const Array<GpuTaskResourceUse, 2u> depthUses(
+        ReadUse(sourceDepthResource),
+        WriteTextureUse(outDepthPyramid, TextureSubresourceSet(0u, pyramid.mipCount, 0u, 1u), ResourceStates::UnorderedAccess)
+    );
+    GpuTaskDesc depthDesc = TaskDesc(pyramid.mips[0u].taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
+    depthDesc.setScheduling(depthScheduling).setResourceUses(depthUses).setTiming(ReflectionPacketTiming());
+    GpuGraphComputePass depthPass(depthDesc, graph, graphics, pipelineCache);
+    depthPass.endRenderPassBeforeLaunch();
+    depthPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
+    const auto depthTask = depthPass.submitBatch(
+        lambda[const depthState](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+            const ReflectionDepthPyramidSnapshot st = depthState.deref().pyramid;
+            const ReflectionDepthPyramidMip mip0 = st.mips[0u];
+            u32 firstWriteCount = 1u;
+            if(st.mipCount > 1u && CanChainNextReflectionDepthMip(mip0.width, mip0.height, false)){
+                ++firstWriteCount;
+                const ReflectionDepthPyramidMip mip1 = st.mips[1u];
+                if(st.mipCount > 2u && CanChainNextReflectionDepthMip(mip1.width, mip1.height, false))
+                    ++firstWriteCount;
+            }
 
-        GpuRWTexture2D<f32x4> chainDst1;
-        if(chainCount >= 2u)
-            chainDst1 = pyramid.mips[nextMip + 1u].storage;
-        GpuRWTexture2D<f32x4> chainDst2;
-        if(chainCount >= 3u)
-            chainDst2 = pyramid.mips[nextMip + 2u].storage;
-        GpuRWTexture2D<f32x4> chainDst3;
-        if(chainCount >= 4u)
-            chainDst3 = pyramid.mips[nextMip + 3u].storage;
-        GpuRWTexture2D<f32x4> chainDst4;
-        if(chainCount >= 5u)
-            chainDst4 = pyramid.mips[nextMip + 4u].storage;
+            GpuRWTexture2D<f32x4> firstDst1;
+            if(firstWriteCount >= 2u)
+                firstDst1 = st.mips[1u].storage;
+            GpuRWTexture2D<f32x4> firstDst2;
+            if(firstWriteCount >= 3u)
+                firstDst2 = st.mips[2u].storage;
 
-        GpuTaskDesc depthDesc = TaskDesc(dst0.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
-        depthDesc.setScheduling(depthScheduling).setTiming(ReflectionPacketTiming());
-        GpuGraphComputePass depthPass(depthDesc, graph, graphics, pipelineCache);
-        depthPass.endRenderPassBeforeLaunch();
-        depthPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
-        const auto depthTask = GpuGraphDispatchGroups(
-            depthPass,
-            ReflectionDepthReduceChainPipeline,
-            DivideUpWrapping(dst0.width, s_ShaderReflectionDepthPyramidGroupSize),
-            DivideUpWrapping(dst0.height, s_ShaderReflectionDepthPyramidGroupSize),
-            1u,
-            source.sampled,
-            source.width,
-            source.height,
-            dst0.width,
-            dst0.height,
-            chainCount,
-            dst0.storage,
-            chainDst1,
-            chainDst2,
-            chainDst3,
-            chainDst4
-        );
-        if(!depthTask.has_value())
-            return MakeUnexpected(Failure());
-        dependency = depthTask.value();
-        nextMip += chainCount;
-    }
-    return dependency;
+            ctx.endRenderPass();
+            if(!GpuDispatchGroups(
+                ctx,
+                ReflectionDepthReduceMip0To2Pipeline,
+                DivideUpWrapping(mip0.width, s_ShaderReflectionDepthPyramidGroupSize * 2u),
+                DivideUpWrapping(mip0.height, s_ShaderReflectionDepthPyramidGroupSize * 2u),
+                1u,
+                st.sourceDepth,
+                mip0.width,
+                mip0.height,
+                firstWriteCount,
+                mip0.storage,
+                firstDst1,
+                firstDst2
+            ))
+                return false;
+
+            u32 nextMip = firstWriteCount;
+            mut CommandList commands = ctx.commandList();
+            while(nextMip < st.mipCount){
+                const ReflectionDepthPyramidMip source = st.mips[nextMip - 1u];
+                const ReflectionDepthPyramidMip dst0 = st.mips[nextMip];
+                const b8 singleWorkgroup = dst0.width <= s_ShaderReflectionDepthPyramidGroupSize && dst0.height <= s_ShaderReflectionDepthPyramidGroupSize;
+                u32 chainCount = 1u;
+                const u32 maxChainCount = Min(5u, st.mipCount - nextMip);
+                while(chainCount < maxChainCount){
+                    const ReflectionDepthPyramidMip cur = st.mips[nextMip + chainCount - 1u];
+                    if(!CanChainNextReflectionDepthMip(cur.width, cur.height, singleWorkgroup))
+                        break;
+                    ++chainCount;
+                }
+
+                GpuRWTexture2D<f32x4> chainDst1;
+                if(chainCount >= 2u)
+                    chainDst1 = st.mips[nextMip + 1u].storage;
+                GpuRWTexture2D<f32x4> chainDst2;
+                if(chainCount >= 3u)
+                    chainDst2 = st.mips[nextMip + 2u].storage;
+                GpuRWTexture2D<f32x4> chainDst3;
+                if(chainCount >= 4u)
+                    chainDst3 = st.mips[nextMip + 3u].storage;
+                GpuRWTexture2D<f32x4> chainDst4;
+                if(chainCount >= 5u)
+                    chainDst4 = st.mips[nextMip + 4u].storage;
+
+                commands.setTextureState(st.texture.deref(), TextureSubresourceSet(nextMip - 1u, 1u, 0u, 1u), ResourceStates::UnorderedAccess);
+                commands.commitBarriers();
+                if(!GpuDispatchGroups(
+                    ctx,
+                    ReflectionDepthReduceChainPipeline,
+                    DivideUpWrapping(dst0.width, s_ShaderReflectionDepthPyramidGroupSize),
+                    DivideUpWrapping(dst0.height, s_ShaderReflectionDepthPyramidGroupSize),
+                    1u,
+                    source.storage,
+                    source.width,
+                    source.height,
+                    dst0.width,
+                    dst0.height,
+                    chainCount,
+                    dst0.storage,
+                    chainDst1,
+                    chainDst2,
+                    chainDst3,
+                    chainDst4
+                ))
+                    return false;
+                nextMip += chainCount;
+            }
+            return true;
+        });
+    if(!depthTask.has_value())
+        return MakeUnexpected(depthTask.error());
+    return depthTask.value();
 }
 
 Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     const ReflectionFrameSnapshot resources,
     const ReflectionGraphInputs inputs,
     const GpuTaskId initialDependency,
+    const GpuGraphResourceId classifyPixelsRes,
+    const GpuGraphResourceId classifyArgsRes,
+    const b8 useIndirectSpatial,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache,
@@ -313,29 +338,81 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         spatialAxis = ReflectionSpatialPipeline::NwbReflectionSpatialRadius::V3;
     const u32 width = resources.parameters.width;
     const u32 height = resources.parameters.height;
-    desc = TaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
-    desc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
-    GpuGraphComputePass spatialPass(desc, inputs.surfaceReads, graph, graphics, pipelineCache);
-    spatialPass.endRenderPassBeforeLaunch();
-    spatialPass.setTimingScope(s_TimingScopeReflectionSpatial);
-    const auto spatialTask = GpuGraphDispatchGroupsVariant(
-        spatialPass,
-        ReflectionSpatialPipeline,
-        spatialAxis,
-        DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize),
-        DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
-        1u,
-        srcRadiance,
-        deferredResources,
-        opaqueSpecular,
-        viewConst,
-        width,
-        height,
-        snapshot.spatial.storage
-    );
-    if(!spatialTask.has_value())
-        return MakeUnexpected(spatialTask.error());
-    dependency = spatialTask.value();
+    if(useIndirectSpatial){
+        GpuTaskDesc clearSpatialDesc = TaskDesc(s_ReflectionClearSpatialRadianceTaskName, s_ReflectionSpatialTaskLabel, dependency);
+        clearSpatialDesc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
+        GpuClearTextureTaskDesc clearSpatialTex;
+        clearSpatialTex.destination = spatial;
+        clearSpatialTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
+        clearSpatialTex.valueType = GpuClearTextureTaskValueType::Float;
+        clearSpatialTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
+        const auto clearSpatialResult = graph.addClearTextureTask(clearSpatialDesc, clearSpatialTex);
+        if(!clearSpatialResult.has_value())
+            return MakeUnexpected(clearSpatialResult.error());
+        dependency = clearSpatialResult.value();
+
+        Vector<GpuTaskResourceUse> spatialUses;
+        spatialUses.reserve(inputs.surfaceReads.size() + 4u);
+        for(const GpuTaskResourceUse use : inputs.surfaceReads)
+            spatialUses.push_back(use);
+        spatialUses.push_back(ReadUse(result.opaqueRadiance));
+        spatialUses.push_back(ReadUse(classifyPixelsRes));
+        spatialUses.push_back(ReadUse(classifyArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
+        spatialUses.push_back(ReadWriteUse(spatial, ResourceStates::UnorderedAccess));
+        desc = TaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
+        desc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
+        GpuGraphComputePass spatialPass(desc, spatialUses, graph, graphics, pipelineCache);
+        spatialPass.endRenderPassBeforeLaunch();
+        spatialPass.setTimingScope(s_TimingScopeReflectionSpatial);
+        const auto spatialTask = GpuGraphDispatchIndirectVariant(
+            spatialPass,
+            ReflectionSpatialPipeline,
+            ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V1,
+            spatialAxis,
+            resources.classifyArgs,
+            32u,
+            srcRadiance,
+            deferredResources,
+            opaqueSpecular,
+            viewConst,
+            width,
+            height,
+            resources.classifyPixelsDescriptor,
+            resources.classifyArgsDescriptor,
+            snapshot.spatial.storage
+        );
+        if(!spatialTask.has_value())
+            return MakeUnexpected(spatialTask.error());
+        dependency = spatialTask.value();
+    }
+    else{
+        desc = TaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
+        desc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
+        GpuGraphComputePass spatialPass(desc, inputs.surfaceReads, graph, graphics, pipelineCache);
+        spatialPass.endRenderPassBeforeLaunch();
+        spatialPass.setTimingScope(s_TimingScopeReflectionSpatial);
+        const auto spatialTask = GpuGraphDispatchGroupsVariant(
+            spatialPass,
+            ReflectionSpatialPipeline,
+            ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V0,
+            spatialAxis,
+            DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize),
+            DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
+            1u,
+            srcRadiance,
+            deferredResources,
+            opaqueSpecular,
+            viewConst,
+            width,
+            height,
+            GpuBuffer<u32>(),
+            GpuBuffer<u32>(),
+            snapshot.spatial.storage
+        );
+        if(!spatialTask.has_value())
+            return MakeUnexpected(spatialTask.error());
+        dependency = spatialTask.value();
+    }
     result.opaqueRadiance = spatial;
     return dependency;
 }

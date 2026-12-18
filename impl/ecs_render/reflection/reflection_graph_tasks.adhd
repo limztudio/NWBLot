@@ -180,25 +180,6 @@ void SetReflectionHardwareResolveUses(
         uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
 }
 
-NwbReflectionScreenSettings BuildReflectionScreenSettings(const ReflectionFrameSnapshot resources){
-    NwbReflectionScreenSettings screenSettings;
-    screenSettings.view = resources.parameters.view;
-    screenSettings.deferredResources = resources.parameters.deferredResources;
-    screenSettings.depthPyramid = resources.parameters.depthPyramid;
-    screenSettings.opaqueSpecular = resources.parameters.opaqueSpecular;
-    screenSettings.traceMode = resources.parameters.traceMode;
-    screenSettings.width = resources.parameters.width;
-    screenSettings.height = resources.parameters.height;
-    screenSettings.depthMipCount = resources.parameters.depthMipCount;
-    screenSettings.screenMaxSteps = resources.parameters.screenMaxSteps;
-    screenSettings.maxRayDistance = resources.parameters.maxRayDistance;
-    screenSettings.distanceFadeStart = resources.parameters.distanceFadeStart;
-    screenSettings.screenThickness = resources.parameters.screenThickness;
-    screenSettings.screenConfidenceThreshold = resources.parameters.screenConfidenceThreshold;
-    screenSettings.screenEdgeFade = resources.parameters.screenEdgeFade;
-    return screenSettings;
-}
-
 b8 AddReflectionDispatch(
     const ReflectionGraphInputs inputs,
     const ReflectionFrameSnapshot resources,
@@ -251,9 +232,10 @@ b8 AddReflectionDispatch(
         });
     const b8 buildArgsCsgVariant = resources.buildArgsCsgVariant;
     const GpuConstant<ReflectionFrameParameters> frameParameters = resources.frameParametersDescriptor;
-    const NwbReflectionScreenSettings screenSettings = BuildReflectionScreenSettings(resources);
+    const u32 width = resources.parameters.width;
+    const u32 height = resources.parameters.height;
     const auto added = dispatchPass.submitBatch(
-        lambda[const stageCopy, const buildArgsCsgVariant, const frameParameters, const screenSettings](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+        lambda[const stageCopy, const buildArgsCsgVariant, const frameParameters, const width, const height](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
             b8 dispatchOk = false;
             if(stageCopy == ReflectionDispatchStage::BuildArgs){
                 ReflectionBuildArgsPipeline::NwbRtCsgEnabled csgAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0;
@@ -262,8 +244,8 @@ b8 AddReflectionDispatch(
                 dispatchOk = GpuDispatchGroupsVariant(ctx, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, csgAxis, 1u, 1u, 1u, frameParameters);
             }
             else{
-                const u32 groupsX = DivideUpWrapping(screenSettings.width, s_ShaderReflectionClassifyGroupSize);
-                const u32 groupsY = DivideUpWrapping(screenSettings.height, s_ShaderReflectionClassifyGroupSize);
+                const u32 groupsX = DivideUpWrapping(width, s_ShaderReflectionClassifyGroupSize);
+                const u32 groupsY = DivideUpWrapping(height, s_ShaderReflectionClassifyGroupSize);
                 dispatchOk = GpuDispatchGroupsVariant(
                     ctx,
                     ReflectionClassifyPipeline,
@@ -271,8 +253,7 @@ b8 AddReflectionDispatch(
                     groupsX,
                     groupsY,
                     1u,
-                    frameParameters,
-                    screenSettings
+                    frameParameters
                 ) && GpuDispatchGroupsVariant(
                     ctx,
                     ReflectionClassifyPipeline,
@@ -280,8 +261,7 @@ b8 AddReflectionDispatch(
                     groupsX,
                     groupsY,
                     1u,
-                    frameParameters,
-                    screenSettings
+                    frameParameters
                 );
             }
             return dispatchOk;
@@ -654,7 +634,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuGraphResourceId depthPyramid;
     GpuTaskId depthPyramidTask;
     if(screen){
-        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, setupDependency, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.allowAsyncCompute, depthPyramid);
+        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, inputs.opaqueDepth, setupDependency, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.allowAsyncCompute, depthPyramid);
         if(!depthPyramidTaskResult.has_value())
             return MakeUnexpected(Failure());
         depthPyramidTask = depthPyramidTaskResult.value();
@@ -780,7 +760,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         classifyPixels = classifyPixelsResult.value();
         classifyArgs = classifyArgsResult.value();
 
-        Array<u32, 8u> initialClassifyArgs;
+        Array<u32, 12u> initialClassifyArgs;
         initialClassifyArgs[0u] = 0u;
         initialClassifyArgs[1u] = 1u;
         initialClassifyArgs[2u] = 1u;
@@ -789,6 +769,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         initialClassifyArgs[5u] = 1u;
         initialClassifyArgs[6u] = 1u;
         initialClassifyArgs[7u] = 0u;
+        initialClassifyArgs[8u] = 0u;
+        initialClassifyArgs[9u] = 1u;
+        initialClassifyArgs[10u] = 1u;
+        initialClassifyArgs[11u] = 0u;
         const auto classifyArgsBlob = graph.copyUploadElements<u32>(Span<u32>(initialClassifyArgs));
         if(!classifyArgsBlob.has_value())
             return MakeUnexpected(Failure());
@@ -827,8 +811,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const GpuConstant<ReflectionFrameParameters> compactFrameParams = resources.frameParametersDescriptor;
         const GpuBuffer<u32> compactPixelsDesc = resources.classifyPixelsDescriptor;
         const GpuBuffer<u32> compactArgsDesc = resources.classifyArgsDescriptor;
-        const u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionClassifyGroupSize);
-        const u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionClassifyGroupSize);
+        const u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionCompactGroupSizeX);
+        const u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionCompactGroupSizeY);
         const auto compactTaskResult = compactPass.submitBatch(
             lambda[const compactFrameParams, const compactPixelsDesc, const compactArgsDesc, const compactGroupsX, const compactGroupsY](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchGroups(ctx, ReflectionCompactPixelsPipeline, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc);
@@ -841,7 +825,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     Vector<GpuTaskResourceUse> uses;
     uses.reserve(inputs.surfaceReads.size() + inputs.hardwareReads.size() + s_ReflectionUseCapacity);
     const GpuConstant<ReflectionFrameParameters> denseFrameParams = resources.frameParametersDescriptor;
-    const NwbReflectionScreenSettings denseScreenSettings = BuildReflectionScreenSettings(resources);
     const BufferHandle classifyArgsBuffer = resources.classifyArgs;
     const GpuBuffer<u32> densePixelsDesc = resources.classifyPixelsDescriptor;
     const GpuBuffer<u32> denseArgsDesc = resources.classifyArgsDescriptor;
@@ -886,7 +869,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         GpuGraphComputePass opaqueClassifyPass(opaqueClassifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
         opaqueClassifyPass.endRenderPassBeforeLaunch();
         const auto opaqueClassifyTask = opaqueClassifyPass.submitBatch(
-            lambda[const denseFrameParams, const denseScreenSettings, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+            lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
@@ -895,7 +878,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     classifyArgsBuffer,
                     0u,
                     denseFrameParams,
-                    denseScreenSettings,
                     densePixelsDesc,
                     denseArgsDesc
                 );
@@ -930,7 +912,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 return MakeUnexpected(Failure());
         }
         const GpuTaskId opaqueHwDone = opaqueDep;
-        const auto postprocessResult = DeclareReflectionPostprocessTasks(resources, inputs, opaqueHwDone, graph, graphics, reflectionSystem.kernelPipelineCache(), true, result);
+        const auto postprocessResult = DeclareReflectionPostprocessTasks(resources, inputs, opaqueHwDone, classifyPixels, classifyArgs, true, graph, graphics, reflectionSystem.kernelPipelineCache(), true, result);
         if(!postprocessResult.has_value())
             return MakeUnexpected(Failure());
         result.opaqueCompletion = postprocessResult.value();
@@ -973,7 +955,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
             });
         const auto glassClassifyTask = glassClassifyPass.submitBatch(
-            lambda[const glassDenseFrameParams, const denseScreenSettings, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+            lambda[const glassDenseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
@@ -982,7 +964,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     classifyArgsBuffer,
                     16u,
                     glassDenseFrameParams,
-                    denseScreenSettings,
                     densePixelsDesc,
                     denseArgsDesc
                 );
@@ -1086,7 +1067,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
             });
         const auto classifyTask = classifyPass.submitBatch(
-            lambda[const denseFrameParams, const denseScreenSettings, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+            lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
@@ -1095,7 +1076,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     classifyArgsBuffer,
                     0u,
                     denseFrameParams,
-                    denseScreenSettings,
                     densePixelsDesc,
                     denseArgsDesc
                 ) && GpuDispatchIndirectVariant(
@@ -1106,7 +1086,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     classifyArgsBuffer,
                     16u,
                     denseFrameParams,
-                    denseScreenSettings,
                     densePixelsDesc,
                     denseArgsDesc
                 );
@@ -1142,7 +1121,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             return MakeUnexpected(Failure());
     }
 
-    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics || !inputs.allowAsyncCompute, result);
+    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, classifyPixels, classifyArgs, !feedbackWrites, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics || !inputs.allowAsyncCompute, result);
     if(!postprocess.has_value())
         return MakeUnexpected(Failure());
     dependency = postprocess.value();

@@ -42,6 +42,8 @@ const f32 s_ReflectionDefaultEnvBottomRgb = 0.04f;
 
 
 const u32 s_ShaderReflectionClassifyGroupSize = 8u;
+const u32 s_ShaderReflectionCompactGroupSizeX = 16u;
+const u32 s_ShaderReflectionCompactGroupSizeY = 8u;
 const u32 s_ShaderReflectionTraceGroupSize = 64u;
 const u32 s_ShaderReflectionMaxGroupCountX = 65535u;
 const u32 s_ShaderReflectionIndirectArgumentBytes = 12u;

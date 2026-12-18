@@ -84,11 +84,11 @@ void NwbReflectionStore(const ReflectionFrameParameters params, const u32x2u pix
     const f32x4 output = f32x4(cast<f32>(clampedRadiance.x), cast<f32>(clampedRadiance.y), cast<f32>(clampedRadiance.z), cast<f32>(source));
     if(glass){
         GpuRWTexture2D<f32x4> glassOutput = params.glassOutput;
-        glassOutput.store(pixel, output);
+        glassOutput.storeUniform(pixel, output);
     }
     else{
         GpuRWTexture2D<f32x4> opaqueOutput = params.opaqueOutput;
-        opaqueOutput.store(pixel, output);
+        opaqueOutput.storeUniform(pixel, output);
     }
 }
 

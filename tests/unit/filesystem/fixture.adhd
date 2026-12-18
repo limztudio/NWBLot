@@ -72,16 +72,29 @@ class RestoreSegment{
     }
 }
 
-class RollbackSignal{
-    public b8 triggered = false;
-    public void rollbackFailed(){ this.triggered = true; }
-}
-
 class EmptyVolumeFactory{
     public Expected<UniquePtr<IFilesystem>> create()const{ UniquePtr<IFilesystem> empty; return empty; }
 }
 class FailedVolumeFactory{
     public Expected<UniquePtr<IFilesystem>> create()const{ return MakeUnexpected(Failure()); }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class RejectingFileVisitor{
+    public usize calls = 0u;
+    public usize lastSize = 0u;
+    public u8 lastByte = 0u;
+
+    public b8 visit(in Span<u8> bytes){
+        ++this.calls;
+        this.lastSize = bytes.size();
+        if(!bytes.empty())
+            this.lastByte = bytes.back();
+        return false;
+    }
 }
 
 

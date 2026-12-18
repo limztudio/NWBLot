@@ -1,0 +1,126 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "volume_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadExact(in VolumeStorage storage, in Path path, in RandomAccessFile file, in u64 offset, in MutableByteView output){
+    usize cursor = 0u;
+    while(cursor < output.size()){
+        const auto read = file.readAt(offset + cast<u64>(cursor), output.subspan(cursor, output.size() - cursor));
+        if(!read.has_value())
+            return storage.fileError("read", path, read.error());
+        if(read.value() == 0u || read.value() > output.size() - cursor)
+            return storage.fail("read", "incomplete file range");
+        cursor += read.value();
+    }
+    return true;
+}
+
+b8 WriteExact(in VolumeStorage storage, in Path path, mut RandomAccessFile file, in u64 offset, in Span<u8> bytes){
+    usize cursor = 0u;
+    while(cursor < bytes.size()){
+        const auto written = file.writeAt(offset + cast<u64>(cursor), bytes.subspan(cursor));
+        if(!written.has_value())
+            return storage.fileError("write", path, written.error());
+        if(written.value() == 0u || written.value() > bytes.size() - cursor)
+            return storage.fail("write", "incomplete file range");
+        cursor += written.value();
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VolumeTransfer : NoCopy{
+    private in VolumeStorage m_storage;
+    private RandomAccessFile m_file;
+    private usize m_index = usize.max;
+    private b8 m_writable = false;
+
+    public VolumeTransfer(in VolumeStorage storage){
+        this.m_storage = storage;
+    }
+
+    public b8 close(){
+        if(!this.m_file.isOpen())
+            return true;
+        const auto closed = this.m_file.close();
+        if(!closed.has_value())
+            return this.m_storage.fileError("close", this.m_storage.paths[this.m_index], closed.error());
+        return true;
+    }
+
+    private b8 select(in usize index, in b8 writable){
+        if(this.m_file.isOpen() && this.m_index == index && this.m_writable == writable)
+            return true;
+        if(!this.close())
+            return false;
+        const auto opened = this.m_file.open(this.m_storage.paths[index], writable);
+        if(!opened.has_value())
+            return this.m_storage.fileError("open", this.m_storage.paths[index], opened.error());
+        this.m_index = index;
+        this.m_writable = writable;
+        return true;
+    }
+
+    private b8 checkRange(in u64 offset, in usize bytes)const{
+        const auto capacity = this.m_storage.logicalCapacity();
+        if(!capacity.has_value() || offset > capacity.value() || bytes > capacity.value() - offset)
+            return this.m_storage.fail("transfer", "range exceeds volume capacity");
+        return true;
+    }
+
+    public b8 read(in u64 offset, in MutableByteView output){
+        if(!this.checkRange(offset, output.size()))
+            return false;
+        const u64 segmentSize = this.m_storage.segmentSize;
+        usize cursor = 0u;
+        while(cursor < output.size()){
+            const u64 position = offset + cast<u64>(cursor);
+            const usize index = cast<usize>(position / segmentSize);
+            const u64 start = position % segmentSize;
+            const usize count = cast<usize>(Min(cast<u64>(output.size() - cursor), segmentSize - start));
+            const MutableByteView chunk = output.subspan(cursor, count);
+            if(index < this.m_storage.mappings.size()){
+                const Span<u8> mapped = this.m_storage.mappings[index].bytes();
+                if(start <= mapped.size() && count <= mapped.size() - start){
+                    chunk.copyFrom(mapped.subspan(cast<usize>(start), count));
+                    cursor += count;
+                    continue;
+                }
+            }
+            if(!this.select(index, false) || !ReadExact(this.m_storage, this.m_storage.paths[index], this.m_file, start, chunk))
+                return false;
+            cursor += count;
+        }
+        return true;
+    }
+
+    public b8 write(in u64 offset, in Span<u8> bytes){
+        if(!this.checkRange(offset, bytes.size()))
+            return false;
+        const u64 segmentSize = this.m_storage.segmentSize;
+        usize cursor = 0u;
+        while(cursor < bytes.size()){
+            const u64 position = offset + cast<u64>(cursor);
+            const usize index = cast<usize>(position / segmentSize);
+            const u64 start = position % segmentSize;
+            const usize count = cast<usize>(Min(cast<u64>(bytes.size() - cursor), segmentSize - start));
+            if(!this.select(index, true) || !WriteExact(this.m_storage, this.m_storage.paths[index], this.m_file, start, bytes.subspan(cursor, count)))
+                return false;
+            cursor += count;
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

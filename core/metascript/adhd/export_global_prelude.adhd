@@ -85,6 +85,7 @@
 #include <global/filesystem/operations_file_io.adhd>
 #include <global/filesystem/operations_remove.adhd>
 #include <global/filesystem/path_identity.adhd>
+#include <global/filesystem/random_access_file.adhd>
 #include <global/filesystem/retention.adhd>
 #include <global/filesystem/staged_directory_paths.adhd>
 #include <global/filesystem/staged_file_writer.adhd>

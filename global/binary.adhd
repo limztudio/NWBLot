@@ -2,6 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+extern class MutableByteView{
+    usize size()const;
+    MutableByteView subspan(in usize offset, in usize count)const;
+    void copyFrom(in Span<u8> source)const;
+};
+
+extern MutableByteView WritableBytes(mut Span<u8> bytes);
+
+
 extern class BinaryByteView{
     usize byteCount;
     u8 operator[](in usize index)const;

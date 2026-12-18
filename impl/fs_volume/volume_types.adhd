@@ -2,20 +2,111 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::VolumeOptions")]
-extern class VolumeOptions{
-    u64 segmentSize;
-    u64 metadataSize;
-    usize maxSegments;
-    b8 disposable;
-};
+const usize s_VolumeHeaderBytes = 48u;
+const u64 s_DefaultSegmentSize = 512ul * 1024ul * 1024ul;
+const u64 s_DefaultMetadataBytes = 512ul * 1024ul;
+const u64 s_MinimumMetadataBytes = 4ul * 1024ul;
+const u64 s_MoveChunkBytes = 1024ul * 1024ul;
+const Array<u8, 8u> s_VolumeMagic = Array<u8, 8u>(78u, 87u, 66u, 86u, 79u, 76u, 49u, 0u);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::ComputeVolumeMetadataRequirement")]
-extern Expected<u64> ComputeVolumeMetadataRequirement(in u64 fileCount);
+class VolumeOptions{
+    public u64 segmentSize = 0u;
+    public u64 metadataSize = 0u;
+    public usize maxSegments = 0u;
+    public b8 disposable = false;
+}
+
+[align(8)]
+class VolumeHeaderDisk{
+    public Array<u8, 8u> magic;
+    public u64 segmentSize = 0u;
+    public u64 metadataBytes = 0u;
+    public u64 fileCount = 0u;
+    public u64 indexBytes = 0u;
+    public u64 nextFreeOffset = 0u;
+}
+
+class VolumeIndexEntryDisk{
+    public NameHash hash;
+    public u64 offset = 0u;
+    public u64 size = 0u;
+}
+
+static_assert(size_of<VolumeHeaderDisk>() == s_VolumeHeaderBytes);
+static_assert(size_of<VolumeIndexEntryDisk>() == 80u);
+
+class FileRecord{
+    public u64 offset = 0u;
+    public u64 size = 0u;
+}
+
+class VolumeStorage : NoCopy{
+    public CompactString name;
+    public Path directory;
+    public Vector<Path> paths;
+    public Vector<ReadOnlyFileMapping> mappings;
+    public HashMap<Name, FileRecord> files;
+    public u64 segmentSize = 0u;
+    public u64 metadataBytes = 0u;
+    public u64 nextFreeOffset = 0u;
+    public u64 writtenMetadataBytes = 0u;
+    public usize maxSegments = 0u;
+    public b8 mounted = false;
+    public b8 writable = false;
+
+    public void clear(){
+        this.mappings.clear();
+        this.paths.clear();
+        this.files.clear();
+        this.name.clear();
+        this.directory.clear();
+        this.segmentSize = 0u;
+        this.metadataBytes = 0u;
+        this.nextFreeOffset = 0u;
+        this.writtenMetadataBytes = 0u;
+        this.maxSegments = 0u;
+        this.mounted = false;
+        this.writable = false;
+    }
+
+    public Expected<u64> logicalCapacity()const{
+        if(this.segmentSize == 0u || this.paths.size() > u64.max / this.segmentSize)
+            return MakeUnexpected(Failure());
+        return cast<u64>(this.paths.size()) * this.segmentSize;
+    }
+
+    public b8 fail(in StringView operation, in StringView reason)const{
+        warning("Filesystem('{}'): {} failed: {}", this.name.view(), operation, reason);
+        return false;
+    }
+
+    public b8 fileError(in StringView operation, in Path path, in ErrorCode code)const{
+        warning("Filesystem('{}'): {} failed on '{}': [{}] {}", this.name.view(), operation, path, code.value(), code.message());
+        return false;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<u64> ComputeVolumeMetadataRequirement(in u64 fileCount){
+    const u64 headerBytes = size_of<VolumeHeaderDisk>();
+    const u64 entryBytes = size_of<VolumeIndexEntryDisk>();
+    if(fileCount > (u64.max - headerBytes) / entryBytes)
+        return MakeUnexpected(Failure());
+    return headerBytes + fileCount * entryBytes;
+}
+
+u64 DefaultMetadataBytes(in u64 segmentSize){
+    if(segmentSize > s_DefaultMetadataBytes)
+        return s_DefaultMetadataBytes;
+    return Max(s_MinimumMetadataBytes, segmentSize / 8u);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

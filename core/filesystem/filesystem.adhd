@@ -17,26 +17,48 @@ extern enum FileSeekOrigin : u8{
 extern class FileCursor{
     Name virtualPath;
     u64 offset;
+    b8 belongsTo(in IFilesystem owner)const;
+};
+
+[cpp_name("::NWB::Core::Filesystem::DeferredWriteItem")]
+extern class DeferredWriteItem{
+    Name virtualPath;
+    Span<u8> bytes;
+};
+
+[cpp_name("::NWB::Core::Filesystem::FileReadBuffer")]
+extern class FileReadBuffer{
+    Expected<MutableByteView> prepare(in usize size)const;
+};
+
+[cpp_name("::NWB::Core::Filesystem::FileVisitor")]
+extern class FileVisitor{
+    b8 visit(in Span<u8> bytes)const;
 };
 
 [cpp_name("::NWB::Core::Filesystem::IFilesystem")]
 extern class IFilesystem{
-    void closeFile(...)const;
-    u64 fileCount(...)const;
-    b8 fileExists(...)const;
-    Expected<u64> fileSize(...)const;
-    b8 flush(...);
-    b8 mount(...);
-    b8 mounted(...)const;
-    Expected<FileCursor> openFile(...)const;
+    void closeFile(mut FileCursor cursor)const;
+    u64 fileCount()const;
+    b8 fileExists(in Name path)const;
+    Expected<u64> fileSize(in Name path)const;
+    b8 flush();
+    b8 mount(in VolumeMountDesc desc);
+    b8 mounted()const;
+    Expected<FileCursor> openFile(in Name path)const;
     b8 readFile(in Name path, mut auto bytes)const;
+    Expected<usize> readRange(in Name path, in u64 offset, in MutableByteView output)const;
+    Expected<usize> readWholeFile(in Name path, in FileReadBuffer buffer)const;
+    Optional<b8> visitWholeFile(in Name path, in FileVisitor visitor)const;
+    b8 writeBytes(in Name path, in Span<u8> bytes, in b8 deferred);
+    b8 writeFilesDeferred(in Span<DeferredWriteItem> items);
     b8 writeFile(in Name path, in auto bytes);
     b8 writeFileDeferred(in Name path, in auto bytes);
-    b8 removeFile(...);
-    void reserveFileCapacity(...);
-    b8 seekFile(...)const;
-    b8 unmount(...);
-    b8 writable(...)const;
+    b8 removeFile(in Name path);
+    void reserveFileCapacity(in usize count);
+    b8 seekFile(mut FileCursor cursor, in i64 offset, in FileSeekOrigin origin)const;
+    b8 unmount();
+    b8 writable()const;
 };
 
 [cpp_header("<core/filesystem/factory.h>"), cpp_name("::NWB::Core::Filesystem::FilesystemFactory")]

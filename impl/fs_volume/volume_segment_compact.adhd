@@ -1,0 +1,167 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "volume_mount.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CompactionPlan{
+    public Vector<VolumeIndexEntryDisk> records;
+    public u64 nextFreeOffset = 0u;
+    public b8 movesPayload = false;
+}
+
+Expected<CompactionPlan> PlanCompaction(in VolumeStorage storage){
+    CompactionPlan plan;
+    plan.records.reserve(storage.files.size());
+    for(auto it = storage.files.begin(); it != storage.files.end(); ++it){
+        VolumeIndexEntryDisk entry;
+        entry.hash = it.key().hash();
+        entry.offset = it.value().offset;
+        entry.size = it.value().size;
+        if(entry.offset < storage.metadataBytes || entry.offset > storage.nextFreeOffset || entry.size > storage.nextFreeOffset - entry.offset){
+            storage.fail("compact", "invalid source file layout");
+            return MakeUnexpected(Failure());
+        }
+        plan.records.push_back(entry);
+    }
+    SortSequence<VolumeIndexEntryDisk>(plan.records, lambda[](in VolumeIndexEntryDisk lhs, in VolumeIndexEntryDisk rhs) -> b8{
+        if(lhs.offset == rhs.offset)
+            return lhs.size < rhs.size;
+        return lhs.offset < rhs.offset;
+    });
+
+    u64 sourceEnd = storage.metadataBytes;
+    plan.nextFreeOffset = storage.metadataBytes;
+    for(mut VolumeIndexEntryDisk record : plan.records){
+        if(record.offset < sourceEnd){
+            storage.fail("compact", "file layout overlap detected");
+            return MakeUnexpected(Failure());
+        }
+        if(record.size != 0u && record.offset != plan.nextFreeOffset)
+            plan.movesPayload = true;
+        sourceEnd = record.offset + record.size;
+        record.offset = plan.nextFreeOffset;
+        plan.nextFreeOffset += record.size;
+    }
+    return plan;
+}
+
+void ApplyCompaction(mut VolumeStorage storage, in CompactionPlan plan, in usize segmentCount){
+    for(in VolumeIndexEntryDisk record : plan.records){
+        auto it = storage.files.find(Name(record.hash));
+        it.value().offset = record.offset;
+    }
+    storage.nextFreeOffset = plan.nextFreeOffset;
+    storage.writtenMetadataBytes = size_of<VolumeHeaderDisk>() + cast<u64>(plan.records.size()) * size_of<VolumeIndexEntryDisk>();
+    while(storage.paths.size() > segmentCount)
+        storage.paths.pop_back();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CopyCompactedPayloads(in VolumeStorage storage, mut VolumeStorage staged, in CompactionPlan plan, in u64 requiredBytes){
+    VolumeTransfer input(storage);
+    VolumeTransfer output(staged);
+    if(!EnsureVolumeCapacity(staged, requiredBytes, output))
+        return false;
+
+    Vector<u8> buffer;
+    buffer.resize(cast<usize>(Min(s_MoveChunkBytes, storage.segmentSize)));
+    const MutableByteView destination = WritableBytes(buffer);
+    for(in VolumeIndexEntryDisk record : plan.records){
+        const auto source = storage.files.find(Name(record.hash));
+        u64 copied = 0u;
+        while(copied < record.size){
+            const usize count = cast<usize>(Min(record.size - copied, cast<u64>(buffer.size())));
+            if(!input.read(source.value().offset + copied, destination.subspan(cast<usize>(0u), count)) || !output.write(record.offset + copied, Span<u8>(buffer).subspan(0u, count)))
+                return false;
+            copied += count;
+        }
+    }
+    return input.close() && output.close();
+}
+
+Expected<usize> StageCompactedVolume(in VolumeStorage storage, in Path directory, mut CompactionPlan plan, in b8 shrinkSegments){
+    u64 requiredBytes = plan.nextFreeOffset;
+    if(!shrinkSegments){
+        const auto capacity = VolumePhysicalCapacity(storage);
+        if(!capacity.has_value())
+            return MakeUnexpected(Failure());
+        requiredBytes = capacity.value();
+    }
+
+    VolumeOptions options;
+    options.segmentSize = storage.segmentSize;
+    options.metadataSize = storage.metadataBytes;
+    options.maxSegments = storage.maxSegments;
+    VolumeStorage staged;
+    if(!MountVolume(staged, storage.name, directory, options, VolumeUsage::CookWrite, true))
+        return MakeUnexpected(Failure());
+    if(!CopyCompactedPayloads(storage, staged, plan, requiredBytes) || !TrimVolumeSegments(staged, requiredBytes))
+        return MakeUnexpected(Failure());
+    if(!WriteVolumeIndex(staged, plan.nextFreeOffset, plan.records))
+        return MakeUnexpected(Failure());
+    return staged.paths.size();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CompactionGuard : NoCopy{
+    private mut VolumeStorage m_storage;
+    private in VolumePublicationState m_publication;
+
+    public CompactionGuard(mut VolumeStorage storage, in VolumePublicationState publication){
+        this.m_storage = storage;
+        this.m_publication = publication;
+    }
+
+    public ~CompactionGuard(){
+        if(this.m_publication.rollbackFailed)
+            this.m_storage.clear();
+    }
+}
+
+b8 CompactVolume(mut VolumeStorage storage, in b8 shrinkSegments){
+    if(!storage.mounted || !storage.writable)
+        return storage.fail("compact", "filesystem is not mounted for writing");
+    auto planned = PlanCompaction(storage);
+    if(!planned.has_value())
+        return false;
+    mut CompactionPlan plan = planned.value();
+    if(!plan.movesPayload){
+        if(!WriteVolumeIndex(storage, plan.nextFreeOffset, plan.records))
+            return false;
+        if(plan.nextFreeOffset != storage.nextFreeOffset)
+            ApplyCompaction(storage, plan, storage.paths.size());
+        return !shrinkSegments || TrimVolumeSegments(storage, plan.nextFreeOffset);
+    }
+
+    const StagedDirectoryPaths paths = BuildStagedVolumePaths(storage.directory, storage.name.view());
+    if(!CreateNewStagedDirectory(paths.backupDirectory))
+        return false;
+    StagedDirectoryCleanupGuard backup(paths.backupDirectory);
+    if(!CreateNewStagedDirectory(paths.stageDirectory))
+        return false;
+    StagedDirectoryCleanupGuard stage(paths.stageDirectory);
+    const auto segments = StageCompactedVolume(storage, paths.stageDirectory, plan, shrinkSegments);
+    if(!segments.has_value())
+        return false;
+    VolumePublicationState state;
+    CompactionGuard recovery(storage, state);
+    if(!PublishStagedVolume(paths, storage.directory, storage.name.view(), segments.value(), state, stage, backup))
+        return false;
+    ApplyCompaction(storage, plan, segments.value());
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

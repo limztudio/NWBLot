@@ -1,0 +1,82 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "volume_file_system.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u64 s_MetadataPaddingBytes = 4ul * 1024ul;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<VolumeOptions> PlanAssetVolume(in u64 fileCount){
+    const auto required = ComputeVolumeMetadataRequirement(fileCount);
+    if(!required.has_value() || required.value() > u64.max - s_MetadataPaddingBytes){
+        error("AssetVolume: metadata size overflow while planning volume");
+        return MakeUnexpected(Failure());
+    }
+    VolumeOptions options;
+    options.metadataSize = Max(s_DefaultMetadataBytes, required.value() + s_MetadataPaddingBytes);
+    options.segmentSize = s_DefaultSegmentSize;
+    while(options.segmentSize <= options.metadataSize){
+        if(options.segmentSize > u64.max / 2u){
+            error("AssetVolume: segment size overflow while planning volume");
+            return MakeUnexpected(Failure());
+        }
+        options.segmentSize *= 2u;
+    }
+    return options;
+}
+
+StagedDirectoryPaths AssetVolumeStagePaths(in Path output, in StringView volumeName, in StringView configuration){
+    String token = BuildCanonicalSafeCacheName(volumeName);
+    token += "_";
+    token += configuration;
+    token += "_";
+    const String directory = PathToString(output);
+    AppendHexU64(ComputeFnv64Text(StringView(directory)), token);
+    return CreateStagedDirectoryPaths(output, StringView(token));
+}
+
+Expected<usize> WriteStagedAssetVolume(in AssetFilesystemWriteRequest request, in VolumeOptions options, in Path stageDirectory){
+    VolumeMountDesc mount = request.mount;
+    mount.mountDirectory = stageDirectory;
+    VolumeFileSystem filesystem(options);
+    if(!filesystem.mount(mount) || !request.writeFiles(filesystem))
+        return MakeUnexpected(Failure());
+
+    const usize segments = filesystem.segmentCount();
+    if(!filesystem.unmount())
+        return MakeUnexpected(Failure());
+    return segments;
+}
+
+b8 PublishAssetVolume(in AssetFilesystemWriteRequest request){
+    const auto options = PlanAssetVolume(cast<u64>(request.files.size()));
+    if(!options.has_value())
+        return false;
+    const Path output = Path(request.mount.mountDirectory);
+    const StringView name = request.mount.volumeName.view();
+    const StagedDirectoryPaths paths = AssetVolumeStagePaths(output, name, request.configuration);
+    if(!CreateNewStagedDirectory(paths.backupDirectory))
+        return false;
+    StagedDirectoryCleanupGuard backup(paths.backupDirectory);
+    if(!CreateNewStagedDirectory(paths.stageDirectory))
+        return false;
+    StagedDirectoryCleanupGuard stage(paths.stageDirectory);
+
+    const auto segments = WriteStagedAssetVolume(request, options.value(), paths.stageDirectory);
+    if(!segments.has_value())
+        return false;
+    VolumePublicationState state;
+    return PublishStagedVolume(paths, output, name, segments.value(), state, stage, backup);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -26,10 +26,11 @@ public:
 
 [[nodiscard]] Expected<Core::Assets::AssetFilesystemPublisher> ResolveGatherFilesystem(AStringView name, AssetCookWorkspace& workspace);
 
+#define NWB_REGISTER_GATHER_PUBLISHER(name, publisher) \
+    static const ::NWB::Pipeline::AssetGatherer::FilesystemRegistration NWB_ASSETS_UNIQUE_NAME(s_GatherFilesystem_)(name, publisher);
+
 #define NWB_REGISTER_GATHER_FILESYSTEM(name, factory) \
-    static const ::NWB::Pipeline::AssetGatherer::FilesystemRegistration NWB_ASSETS_UNIQUE_NAME(s_GatherFilesystem_)( \
-        name, [](const ::NWB::Core::Assets::AssetFilesystemWriteRequest& request){ return request.publish(factory); } \
-    );
+    NWB_REGISTER_GATHER_PUBLISHER(name, [](const ::NWB::Core::Assets::AssetFilesystemWriteRequest& request){ return request.publish(factory); })
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

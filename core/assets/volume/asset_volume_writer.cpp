@@ -46,11 +46,7 @@ static b8 BuildWriteItems(const AssetsVolumeCookDetail::AssetVolumePackManifest&
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetVolume: manifest payload identity mismatch '{}'"), ConvertString(entry.virtualPath.resolvedText()));
             return false;
         }
-        Filesystem::DeferredWriteItem item;
-        item.virtualPath = entry.virtualPath;
-        item.data = entry.payloadBytes.empty() ? nullptr : entry.payloadBytes.data();
-        item.bytes = entry.payloadBytes.size();
-        items.push_back(item);
+        items.push_back(Filesystem::DeferredWriteItem{ .virtualPath = entry.virtualPath, .bytes = entry.payloadBytes });
     }
 
     return true;
@@ -92,7 +88,7 @@ b8 AssetFilesystemWriteRequest::writeFiles(Filesystem::IFilesystem& filesystem)c
         return false;
     }
     filesystem.reserveFileCapacity(files.size());
-    if(!filesystem.writeFilesDeferred(files.data(), files.size())){
+    if(!filesystem.writeFilesDeferred(files)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetVolume: failed to write manifest payloads"));
         return false;
     }

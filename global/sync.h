@@ -12,6 +12,7 @@
 #endif
 
 #include <mutex>
+#include <shared_mutex>
 #include <condition_variable>
 #include <semaphore>
 #include <climits>
@@ -240,6 +241,28 @@ private:
 };
 template<typename Mutex>
 NothrowScopedLock(Mutex&) -> NothrowScopedLock<Mutex>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+using SharedReadLock = std::shared_lock<std::shared_mutex>;
+using ExclusiveWriteLock = UniqueLock<std::shared_mutex>;
+
+class ReadWriteMutex final : NoCopy{
+public:
+    [[nodiscard]] SharedReadLock read(const b8 acquire = true)const{
+        if(!acquire)
+            return {};
+        return SharedReadLock(m_mutex);
+    }
+
+    [[nodiscard]] ExclusiveWriteLock write()const{ return ExclusiveWriteLock(m_mutex); }
+
+
+private:
+    mutable std::shared_mutex m_mutex;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

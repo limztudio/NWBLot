@@ -231,6 +231,25 @@ template<typename ValueContainer>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct MutableByteView{
+    Span<u8> bytes;
+
+    [[nodiscard]] usize size()const noexcept{ return bytes.size(); }
+    [[nodiscard]] MutableByteView subspan(const usize offset, const usize count)const noexcept{ return { bytes.subspan(offset, count) }; }
+
+    void copyFrom(const Span<const u8> source)const noexcept{
+        FOUNDATION_ASSERT(source.size() <= bytes.size());
+        if(!source.empty())
+            FOUNDATION_MEMCPY(bytes.data(), bytes.size(), source.data(), source.size());
+    }
+};
+
+[[nodiscard]] inline MutableByteView WritableBytes(const Span<u8> bytes)noexcept{ return { bytes }; }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 struct BinaryByteView{
     using value_type = u8;
 

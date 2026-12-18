@@ -2,32 +2,235 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::StagedDirectoryCleanupGuard")]
-extern class StagedDirectoryCleanupGuard{
-    void dismiss(...);
-};
-
-[cpp_name("::NWB::Impl::FsVolume::VolumePublicationObserver")]
-extern class VolumePublicationObserver;
+#include "volume_naming.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::CreateNewStagedDirectory")]
-extern b8 CreateNewStagedDirectory(in Path a0, in StringView a1, in StringView a2);
-
-[cpp_name("::NWB::Impl::FsVolume::RemoveVolumeSegments")]
-extern b8 RemoveVolumeSegments(in Path a0, in StringView a1, mut auto a2);
+const StringView s_VolumeCleanupCategory = "filesystem_volume_cleanup";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::s_BackupDirectoryLabel")]
-extern const StringView s_BackupDirectoryLabel;
-[cpp_name("::NWB::Impl::FsVolume::s_StageDirectoryLabel")]
-extern const StringView s_StageDirectoryLabel;
+StagedDirectoryPaths BuildStagedVolumePaths(in Path outputDirectory, in StringView volumeName){
+    const String directory = PathToString(outputDirectory);
+    u64 hash = ComputeFnv64Text(StringView(directory));
+    hash = UpdateFnv64TextExact(hash, "|");
+    hash = UpdateFnv64TextExact(hash, volumeName);
+    CompactString token("volume_");
+    AppendHexU64(hash, token);
+    return CreateStagedDirectoryPaths(outputDirectory, token.view());
+}
+
+b8 CreateNewStagedDirectory(in Path directory){
+    const auto parent = EnsureDirectories(directory.parentPath());
+    if(!parent.has_value()){
+        error("Filesystem volume publish: failed to create parent for '{}': {}", directory, parent.error().message());
+        return false;
+    }
+    const auto created = CreateDirectorySingle(directory);
+    if(!created.has_value()){
+        error("Filesystem volume publish: failed to create '{}': {}", directory, created.error().message());
+        return false;
+    }
+    if(!created.value()){
+        error("Filesystem volume publish: '{}' already exists, preserving it for recovery", directory);
+        return false;
+    }
+    return true;
+}
+
+void ReportVolumeCleanupFailure(in StringView format, in Path path, in i32 errorCode){
+    const DiagnosticEventText detail = FormatPathErrorDiagnostic(format, path.native(), errorCode);
+    DiagnosticEventRecord record;
+    record.event = s_DiagnosticEventWarning;
+    record.category = s_VolumeCleanupCategory;
+    record.message = detail.view();
+    CaptureDiagnosticEventAtCallSite(record);
+}
+
+class StagedDirectoryCleanupGuard : NoCopy{
+    private in Path m_directory;
+    private b8 m_active = true;
+
+    public StagedDirectoryCleanupGuard(in Path directory){
+        this.m_directory = directory;
+    }
+
+    public ~StagedDirectoryCleanupGuard(){
+        if(this.m_active){
+            const auto removed = RemoveAllForCleanup(this.m_directory);
+            if(!removed.has_value())
+                ReportVolumeCleanupFailure("Failed to remove volume work directory '{}', error {}", this.m_directory, removed.error().value());
+        }
+    }
+
+    public void dismiss(){ this.m_active = false; }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<usize> CountExistingVolumeSegments(in Path directory, in StringView volumeName){
+    const auto exists = FileExists(directory);
+    if(!exists.has_value()){
+        error("Filesystem volume publish: failed to query '{}': {}", directory, exists.error().message());
+        return MakeUnexpected(Failure());
+    }
+    if(!exists.value())
+        return 0u;
+    const auto isDirectory = IsDirectory(directory);
+    if(!isDirectory.has_value() || !isDirectory.value()){
+        error("Filesystem volume publish: invalid output directory '{}'", directory);
+        return MakeUnexpected(Failure());
+    }
+    for(usize index = 0u; index < usize.max; ++index){
+        const Path path = MakeVolumeSegmentPath(directory, volumeName, index);
+        const auto present = FileExists(path);
+        if(!present.has_value()){
+            error("Filesystem volume publish: failed to query segment '{}': {}", path, present.error().message());
+            return MakeUnexpected(Failure());
+        }
+        if(!present.value())
+            return index;
+    }
+    return MakeUnexpected(Failure());
+}
+
+b8 RemoveVolumeSegments(in Path directory, in StringView volumeName){
+    if(!ValidVolumeName(volumeName))
+        return false;
+    const auto count = CountExistingVolumeSegments(directory, volumeName);
+    if(!count.has_value())
+        return false;
+    for(usize remaining = count.value(); remaining > 0u; --remaining){
+        const Path path = MakeVolumeSegmentPath(directory, volumeName, remaining - 1u);
+        const auto removed = RemoveFile(path);
+        if(!removed.has_value() || !removed.value()){
+            error("Filesystem('{}'): failed to remove segment '{}'", volumeName, path);
+            return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VolumeSegmentMove{
+    public Path source;
+    public Path destination;
+
+    public VolumeSegmentMove(in Path fromDirectory, in Path toDirectory, in CompactString fileName){
+        this.source = fromDirectory / fileName.view();
+        this.destination = toDirectory / fileName.view();
+    }
+}
+
+class VolumePublicationState{
+    public b8 rollbackFailed = false;
+}
+
+class VolumePromotion : NoCopy{
+    private in Vector<VolumeSegmentMove> m_moves;
+    private usize m_existingCount;
+    private usize m_moved = 0u;
+    private mut VolumePublicationState m_state;
+    private mut StagedDirectoryCleanupGuard m_stage;
+    private mut StagedDirectoryCleanupGuard m_backup;
+
+    public VolumePromotion(in Vector<VolumeSegmentMove> moves, in usize existingCount, mut VolumePublicationState state, mut StagedDirectoryCleanupGuard stage, mut StagedDirectoryCleanupGuard backup){
+        this.m_moves = moves;
+        this.m_existingCount = existingCount;
+        this.m_state = state;
+        this.m_stage = stage;
+        this.m_backup = backup;
+    }
+
+    public b8 publish(){
+        while(this.m_moved < this.m_moves.size()){
+            in VolumeSegmentMove move = this.m_moves[this.m_moved];
+            const auto result = RenamePath(move.source, move.destination);
+            if(!result.has_value()){
+                StringView action = "promote staged";
+                if(this.m_moved < this.m_existingCount)
+                    action = "back up existing";
+                error("Filesystem volume publish: failed to {} segment '{}' to '{}': {}", action, move.source, move.destination, result.error().message());
+                return false;
+            }
+            ++this.m_moved;
+        }
+        this.m_moved = 0u;
+        return true;
+    }
+
+    public ~VolumePromotion(){
+        while(this.m_moved > 0u){
+            --this.m_moved;
+            in VolumeSegmentMove move = this.m_moves[this.m_moved];
+            if(this.m_moved < this.m_existingCount){
+                const auto restored = RenamePath(move.destination, move.source);
+                if(!restored.has_value()){
+                    this.m_state.rollbackFailed = true;
+                    ReportVolumeCleanupFailure("Failed to restore original volume segment '{}', error {}", move.source, restored.error().value());
+                }
+            }
+            else{
+                const auto removed = RemoveFile(move.destination);
+                if(!removed.has_value() || !removed.value()){
+                    this.m_state.rollbackFailed = true;
+                    i32 code = 0;
+                    if(!removed.has_value())
+                        code = removed.error().value();
+                    ReportVolumeCleanupFailure("Failed to remove promoted volume segment '{}', error {}", move.destination, code);
+                }
+            }
+        }
+        if(this.m_state.rollbackFailed){
+            this.m_stage.dismiss();
+            this.m_backup.dismiss();
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PublishStagedVolume(
+    in StagedDirectoryPaths paths,
+    in Path directory,
+    in StringView volumeName,
+    in usize segmentCount,
+    mut VolumePublicationState state,
+    mut StagedDirectoryCleanupGuard stage,
+    mut StagedDirectoryCleanupGuard backup
+){
+    if(segmentCount == 0u){
+        error("Filesystem volume publish: staged volume '{}' did not produce any segments", volumeName);
+        return false;
+    }
+    const auto existing = CountExistingVolumeSegments(directory, volumeName);
+    if(!existing.has_value() || segmentCount > usize.max - existing.value())
+        return false;
+    Vector<VolumeSegmentMove> moves;
+    moves.reserve(existing.value() + segmentCount);
+    for(usize index = 0u; index < existing.value(); ++index)
+        moves.emplace_back(directory, paths.backupDirectory, MakeVolumeSegmentFileName(volumeName, index));
+    for(usize index = 0u; index < segmentCount; ++index)
+        moves.emplace_back(paths.stageDirectory, directory, MakeVolumeSegmentFileName(volumeName, index));
+
+    if(!EnsureDirectories(directory).has_value() || (existing.value() != 0u && !EnsureDirectories(paths.backupDirectory).has_value())){
+        error("Filesystem volume publish: failed to prepare output and backup directories for '{}'", directory);
+        return false;
+    }
+    VolumePromotion promotion(moves, existing.value(), state, stage, backup);
+    return promotion.publish();
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

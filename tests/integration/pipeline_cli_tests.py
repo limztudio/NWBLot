@@ -290,6 +290,15 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     if read_volume(empty_output) != {name_hash: b""}:
         raise AssertionError("identical empty payloads did not gather into one empty asset")
 
+    mixed = root / "empty-offset"
+    mixed.mkdir()
+    mixed_payloads = {bytes([i + 1]) * 64: payload for i, payload in enumerate((b"", b"a", b"b", b"c", b"d"))}
+    for i, (key, payload) in enumerate(mixed_payloads.items()):
+        (mixed / f"entry-{i}.nwba").write_bytes(encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), key, b"", payload)]))
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(mixed), LIT_OUTPUT, str(empty_output)], root)
+    if read_volume(empty_output) != mixed_payloads:
+        raise AssertionError("compaction lost an empty asset sharing the following payload's offset")
+
     previous_build_files = {path.relative_to(combined_directory): path.read_bytes() for path in combined_directory.rglob("*") if path.is_file()}
     failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(combined_directory), LIT_ASSET_TYPE, LIT_EMPTY_ASSET_TYPE], root, failure=True,)
     if "unsupported --asset-type ''" not in failure_output:

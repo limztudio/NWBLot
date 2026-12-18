@@ -2,29 +2,305 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "volume_types.adhd"
+#include "volume_segment_compact.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::VolumeFileSystem")]
-extern class VolumeFileSystem : IFilesystem{
-    b8 compact(...);
-    u64 fileCount(...)const;
-    b8 fileExists(...)const;
-    Expected<u64> fileSize(...)const;
-    b8 flush(...);
-    b8 mount(...);
-    b8 mounted(...)const;
-    b8 removeFile(...);
-    void reserveFileCapacity(...);
-    b8 seekFile(...)const;
-    usize segmentCount(...)const;
-    b8 unmount(...);
-    Expected<u64> wastedBytes(...)const;
-    b8 writable(...)const;
-};
+class PendingFileWrite : NoCopy{
+    private mut VolumeStorage m_storage;
+    private Name m_path;
+    private Optional<FileRecord> m_previous;
+    private u64 m_previousOffset;
+    private b8 m_committed = false;
+
+    public PendingFileWrite(mut VolumeStorage storage, in Name path, in FileRecord record){
+        this.m_storage = storage;
+        this.m_path = path;
+        this.m_previousOffset = storage.nextFreeOffset;
+        auto entry = storage.files.try_emplace(path, record);
+        if(!entry.second){
+            this.m_previous = entry.first.value();
+            entry.first.value() = record;
+        }
+        storage.nextFreeOffset = record.offset + record.size;
+    }
+
+    public void commit(){ this.m_committed = true; }
+
+    public ~PendingFileWrite(){
+        if(!this.m_committed){
+            if(this.m_previous.has_value()){
+                auto it = this.m_storage.files.find(this.m_path);
+                it.value() = this.m_previous.value();
+            }
+            else
+                this.m_storage.files.erase(this.m_path);
+            this.m_storage.nextFreeOffset = this.m_previousOffset;
+        }
+    }
+}
+
+b8 WriteVolumeFile(mut VolumeStorage storage, mut VolumeTransfer output, in Name path, in Span<u8> bytes, in b8 deferred){
+    if(!storage.mounted || !storage.writable)
+        return storage.fail("writeFile", "filesystem is not mounted for writing");
+    if(!cast<b8>(path))
+        return storage.fail("writeFile", "invalid virtual path");
+    u64 count = cast<u64>(storage.files.size());
+    if(storage.files.find(path) == storage.files.end()){
+        if(count == u64.max)
+            return storage.fail("writeFile", "file count overflow");
+        ++count;
+    }
+    const auto required = ComputeVolumeMetadataRequirement(count);
+    if(!required.has_value() || required.value() > storage.metadataBytes)
+        return storage.fail("writeFile", "metadata area is full");
+    if(bytes.size() > u64.max - storage.nextFreeOffset)
+        return storage.fail("writeFile", "payload offset overflow");
+
+    FileRecord record;
+    record.offset = storage.nextFreeOffset;
+    record.size = cast<u64>(bytes.size());
+    if(!EnsureVolumeCapacity(storage, record.offset + record.size, output) || !output.write(record.offset, bytes))
+        return false;
+    if(!deferred && !output.close())
+        return false;
+
+    PendingFileWrite update(storage, path, record);
+    if(!deferred && !FlushVolumeMetadata(storage, s_NameNone))
+        return false;
+    update.commit();
+    return true;
+}
+
+Expected<FileRecord> FindVolumeFile(in VolumeStorage storage, in Name path){
+    if(!storage.mounted || !cast<b8>(path)){
+        storage.fail("readFile", "invalid mount or virtual path");
+        return MakeUnexpected(Failure());
+    }
+    const auto it = storage.files.find(path);
+    if(it == storage.files.end()){
+        storage.fail("readFile", "file was not found");
+        return MakeUnexpected(Failure());
+    }
+    return it.value();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VolumeFileSystem : IFilesystem, NoCopy{
+    private VolumeOptions m_options;
+    private VolumeStorage m_storage;
+    private ReadWriteMutex m_mutex;
+    private AtomicFlag m_immutable;
+
+    public VolumeFileSystem(in VolumeOptions options){
+        this.m_options = options;
+    }
+
+    private b8 releaseMount(){
+        this.m_immutable.clear(MemoryOrder::release);
+        if(this.m_storage.mounted && this.m_storage.writable && !FlushVolumeMetadata(this.m_storage, s_NameNone))
+            return false;
+        this.m_storage.clear();
+        return true;
+    }
+
+    public b8 mount(in VolumeMountDesc desc)override{
+        const auto lock = this.m_mutex.write();
+        if(!this.releaseMount())
+            return false;
+        const Path directory = Path(desc.mountDirectory);
+        if(this.m_options.disposable && !desc.createIfMissing){
+            const auto exists = VolumeSegmentExists(directory, desc.volumeName.view());
+            if(!exists.has_value()){
+                warning("Filesystem('{}'): cannot inspect '{}': {}", desc.volumeName.view(), directory, exists.error().message());
+                return false;
+            }
+            if(!exists.value())
+                return false;
+        }
+        if(!MountVolume(this.m_storage, desc.volumeName, directory, this.m_options, desc.usage, desc.createIfMissing)){
+            if(!this.m_options.disposable || !desc.createIfMissing || desc.usage != VolumeUsage::RuntimeReadWrite)
+                return false;
+            if(!RemoveVolumeSegments(directory, desc.volumeName.view()) || !MountVolume(this.m_storage, desc.volumeName, directory, this.m_options, desc.usage, true))
+                return false;
+        }
+
+        if(!this.m_storage.writable)
+            this.m_immutable.testAndSet(MemoryOrder::release);
+        return true;
+    }
+
+    public b8 unmount()override{
+        const auto lock = this.m_mutex.write();
+        return this.releaseMount();
+    }
+
+    public b8 mounted()const override{
+        const auto lock = this.m_mutex.read(true);
+        return this.m_storage.mounted;
+    }
+
+    public b8 writable()const override{
+        const auto lock = this.m_mutex.read(true);
+        return this.m_storage.mounted && this.m_storage.writable;
+    }
+
+    public usize segmentCount()const{
+        const auto lock = this.m_mutex.read(true);
+        return this.m_storage.paths.size();
+    }
+
+    public u64 fileCount()const override{
+        const auto lock = this.m_mutex.read(true);
+        return cast<u64>(this.m_storage.files.size());
+    }
+
+    public Expected<u64> wastedBytes()const{
+        const auto lock = this.m_mutex.read(true);
+        u64 remaining = this.m_storage.nextFreeOffset - this.m_storage.metadataBytes;
+        for(auto it = this.m_storage.files.begin(); it != this.m_storage.files.end(); ++it){
+            if(it.value().size > remaining)
+                return MakeUnexpected(Failure());
+            remaining -= it.value().size;
+        }
+        return remaining;
+    }
+
+    public void reserveFileCapacity(in usize fileCount)override{
+        const auto lock = this.m_mutex.write();
+        if(fileCount > this.m_storage.files.size())
+            this.m_storage.files.reserve(fileCount);
+    }
+
+    public b8 writeBytes(in Name path, in Span<u8> bytes, in b8 deferred)override{
+        const auto lock = this.m_mutex.write();
+        VolumeTransfer output(this.m_storage);
+        return WriteVolumeFile(this.m_storage, output, path, bytes, deferred) && output.close();
+    }
+
+    public b8 writeFilesDeferred(in Span<DeferredWriteItem> items)override{
+        if(items.empty())
+            return true;
+        const auto lock = this.m_mutex.write();
+        if(!this.m_storage.mounted || !this.m_storage.writable)
+            return this.m_storage.fail("writeFilesDeferred", "filesystem is not mounted for writing");
+        if(items.size() <= usize.max - this.m_storage.files.size())
+            this.m_storage.files.reserve(this.m_storage.files.size() + items.size());
+        VolumeTransfer output(this.m_storage);
+        for(in DeferredWriteItem item : items){
+            if(!WriteVolumeFile(this.m_storage, output, item.virtualPath, item.bytes, true))
+                return false;
+        }
+        return output.close();
+    }
+
+    public b8 removeFile(in Name path)override{
+        const auto lock = this.m_mutex.write();
+        if(!this.m_storage.mounted || !this.m_storage.writable)
+            return this.m_storage.fail("removeFile", "filesystem is not mounted for writing");
+        auto it = this.m_storage.files.find(path);
+        if(!cast<b8>(path) || it == this.m_storage.files.end())
+            return this.m_storage.fail("removeFile", "file was not found");
+        if(!FlushVolumeMetadata(this.m_storage, path))
+            return false;
+        this.m_storage.files.erase(it);
+        return true;
+    }
+
+    public b8 compact(in b8 shrinkSegments){
+        const auto lock = this.m_mutex.write();
+        return CompactVolume(this.m_storage, shrinkSegments);
+    }
+
+    public b8 flush()override{
+        return this.compact(true);
+    }
+
+    public b8 fileExists(in Name path)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        return this.m_storage.mounted && cast<b8>(path) && this.m_storage.files.find(path) != this.m_storage.files.end();
+    }
+
+    public Expected<u64> fileSize(in Name path)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        const auto record = FindVolumeFile(this.m_storage, path);
+        if(!record.has_value())
+            return MakeUnexpected(record.error());
+        return record.value().size;
+    }
+
+    public b8 seekFile(mut FileCursor cursor, in i64 offset, in FileSeekOrigin origin)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        if(!cursor.belongsTo(this))
+            return false;
+        const auto record = FindVolumeFile(this.m_storage, cursor.virtualPath);
+        if(!record.has_value())
+            return false;
+        u64 base = 0u;
+        if(origin == FileSeekOrigin::Current)
+            base = cursor.offset;
+        else if(origin == FileSeekOrigin::End)
+            base = record.value().size;
+        else if(origin != FileSeekOrigin::Begin)
+            return false;
+        const auto destination = AddSignedOffset(base, offset);
+        if(!destination.has_value() || destination.value() > record.value().size)
+            return false;
+        cursor.offset = destination.value();
+        return true;
+    }
+
+    public Expected<usize> readRange(in Name path, in u64 offset, in MutableByteView output)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        const auto record = FindVolumeFile(this.m_storage, path);
+        if(!record.has_value() || offset > record.value().size)
+            return MakeUnexpected(Failure());
+        const usize count = cast<usize>(Min(cast<u64>(output.size()), record.value().size - offset));
+        VolumeTransfer input(this.m_storage);
+        if(count != 0u && !input.read(record.value().offset + offset, output.subspan(cast<usize>(0u), count)))
+            return MakeUnexpected(Failure());
+        return count;
+    }
+
+    public Expected<usize> readWholeFile(in Name path, in FileReadBuffer buffer)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        const auto record = FindVolumeFile(this.m_storage, path);
+        if(!record.has_value() || !CanRepresentU64<usize>(record.value().size))
+            return MakeUnexpected(Failure());
+        const usize count = cast<usize>(record.value().size);
+        const auto destination = buffer.prepare(count);
+        if(!destination.has_value())
+            return MakeUnexpected(destination.error());
+        VolumeTransfer input(this.m_storage);
+        if(count != 0u && !input.read(record.value().offset, destination.value()))
+            return MakeUnexpected(Failure());
+        return count;
+    }
+
+    public Optional<b8> visitWholeFile(in Name path, in FileVisitor visitor)const override{
+        const auto lock = this.m_mutex.read(!this.m_immutable.test(MemoryOrder::acquire));
+        if(this.m_storage.writable || this.m_storage.segmentSize == 0u || this.m_storage.mappings.size() != this.m_storage.paths.size())
+            return Optional<b8>();
+        const auto record = FindVolumeFile(this.m_storage, path);
+        if(!record.has_value())
+            return false;
+        if(record.value().size == 0u)
+            return visitor.visit(Span<u8>());
+        const u64 segment = record.value().offset / this.m_storage.segmentSize;
+        const u64 start = record.value().offset % this.m_storage.segmentSize;
+        if(segment >= this.m_storage.mappings.size() || record.value().size > this.m_storage.segmentSize - start)
+            return Optional<b8>();
+        const Span<u8> bytes = this.m_storage.mappings[cast<usize>(segment)].bytes();
+        if(start > bytes.size() || record.value().size > bytes.size() - start)
+            return Optional<b8>();
+        return visitor.visit(bytes.subspan(cast<usize>(start), cast<usize>(record.value().size)));
+    }
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,108 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "volume_metadata.adhd"
+#include "volume_staging.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MountGuard : NoCopy{
+    private mut VolumeStorage m_storage;
+
+    public MountGuard(mut VolumeStorage storage){
+        this.m_storage = storage;
+    }
+
+    public ~MountGuard(){
+        if(!this.m_storage.mounted)
+            this.m_storage.clear();
+    }
+}
+
+b8 CreateEmptyVolume(mut VolumeStorage storage, in VolumeOptions options){
+    storage.segmentSize = options.segmentSize;
+    if(storage.segmentSize == 0u)
+        storage.segmentSize = s_DefaultSegmentSize;
+    storage.metadataBytes = options.metadataSize;
+    if(storage.metadataBytes == 0u)
+        storage.metadataBytes = DefaultMetadataBytes(storage.segmentSize);
+    if(storage.metadataBytes <= size_of<VolumeHeaderDisk>() || storage.metadataBytes >= storage.segmentSize || !CanRepresentU64<usize>(storage.metadataBytes))
+        return storage.fail("mount", "metadata size is outside valid segment bounds");
+
+    storage.nextFreeOffset = storage.metadataBytes;
+    return CreateVolumeSegment(storage) && FlushVolumeMetadata(storage, s_NameNone);
+}
+
+b8 OpenExistingVolume(mut VolumeStorage storage, in VolumeOptions options){
+    const auto header = ReadVolumeHeader(storage);
+    if(!header.has_value())
+        return false;
+    if(options.segmentSize != 0u && options.segmentSize != header.value().segmentSize)
+        return storage.fail("mount", "requested segment size differs from stored size");
+    if(options.metadataSize != 0u && options.metadataSize != header.value().metadataBytes)
+        return storage.fail("mount", "requested metadata size differs from stored size");
+    storage.segmentSize = header.value().segmentSize;
+    return InspectVolumeSegments(storage) && LoadVolumeMetadata(storage, header.value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 MountVolume(
+    mut VolumeStorage storage,
+    in CompactString name,
+    in Path directory,
+    in VolumeOptions options,
+    in VolumeUsage usage,
+    in b8 createIfMissing
+){
+    MountGuard guard(storage);
+    storage.name = name;
+    if(!ValidVolumeName(name.view()))
+        return storage.fail("mount", "invalid volume name");
+    storage.directory = directory;
+    if(storage.directory.empty())
+        storage.directory = Path(".");
+    storage.writable = usage != VolumeUsage::RuntimeReadOnly;
+    storage.maxSegments = options.maxSegments;
+
+    const auto exists = FileExists(storage.directory);
+    if(!exists.has_value())
+        return storage.fileError("mount", storage.directory, exists.error());
+    if(!exists.value()){
+        if(!createIfMissing || !storage.writable)
+            return storage.fail("mount", "directory does not exist and creation is disabled");
+        const auto created = EnsureDirectories(storage.directory);
+        if(!created.has_value())
+            return storage.fileError("mount", storage.directory, created.error());
+    }
+    else{
+        const auto folder = IsDirectory(storage.directory);
+        if(!folder.has_value())
+            return storage.fileError("mount", storage.directory, folder.error());
+        if(!folder.value())
+            return storage.fail("mount", "path is not a directory");
+    }
+
+    if(!ScanVolumeSegments(storage))
+        return false;
+    if(storage.paths.empty()){
+        if(!createIfMissing || !storage.writable)
+            return storage.fail("mount", "volume does not exist and creation is disabled");
+        if(!CreateEmptyVolume(storage, options))
+            return false;
+    }
+    else if(!OpenExistingVolume(storage, options))
+        return false;
+
+    storage.mounted = true;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

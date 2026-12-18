@@ -4,6 +4,8 @@
 
 #include "filesystem.h"
 
+#include <core/common/log.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -14,10 +16,7 @@ NWB_FILESYSTEM_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> IFilesystem::readWholeFile(const Name& virtualPath, void* const context, u8* (* const prepareBuffer)(void* context, usize size))const{
-    if(!prepareBuffer)
-        return MakeUnexpected(Failure{});
-
+Expected<usize> IFilesystem::readWholeFile(const Name& virtualPath, const FileReadBuffer& buffer)const{
     const auto size = fileSize(virtualPath);
     if(!size)
         return MakeUnexpected(size.error());
@@ -26,14 +25,13 @@ Expected<usize> IFilesystem::readWholeFile(const Name& virtualPath, void* const 
         return MakeUnexpected(Failure{});
     }
 
-    const usize byteCount = static_cast<usize>(*size);
-    u8* const destination = prepareBuffer(context, byteCount);
-    if(byteCount != 0u && !destination)
-        return MakeUnexpected(Failure{});
-    return readFile(virtualPath, 0u, byteCount, destination);
+    const auto destination = buffer.prepare(static_cast<usize>(*size));
+    if(!destination)
+        return MakeUnexpected(destination.error());
+    return readRange(virtualPath, 0u, *destination);
 }
 
-Optional<b8> IFilesystem::visitWholeFile([[maybe_unused]] const Name& virtualPath, [[maybe_unused]] void* const context, [[maybe_unused]] b8 (* const visitor)(void* context, Span<const u8> bytes))const{
+Optional<b8> IFilesystem::visitWholeFile([[maybe_unused]] const Name& virtualPath, [[maybe_unused]] const FileVisitor& visitor)const{
     return {};
 }
 
@@ -60,13 +58,9 @@ void IFilesystem::closeFile(FileCursor& cursor)const noexcept{
         cursor = {};
 }
 
-b8 IFilesystem::writeFilesDeferred(const DeferredWriteItem* const items, const usize count){
-    if(count == 0u)
-        return true;
-    if(!items)
-        return false;
-    for(usize i = 0u; i < count; ++i){
-        if(!writeFileDeferred(items[i].virtualPath, items[i].data, items[i].bytes))
+b8 IFilesystem::writeFilesDeferred(const Span<const DeferredWriteItem> items){
+    for(const auto& item : items){
+        if(!writeBytes(item.virtualPath, item.bytes, true))
             return false;
     }
     return true;

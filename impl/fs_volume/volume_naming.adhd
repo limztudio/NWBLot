@@ -2,27 +2,51 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::MakeVolumeSegmentPath")]
-extern Path MakeVolumeSegmentPath(in Path a0, in StringView a1, in isize a2);
-
-[cpp_name("::NWB::Impl::FsVolume::VolumeSegmentExists")]
-extern Expected<b8, ErrorCode> VolumeSegmentExists(in Path a0, in StringView a1, in isize a2 = {});
-
-[cpp_name("::NWB::Impl::FsVolume::HashVolumeSegmentFileName")]
-extern u64 HashVolumeSegmentFileName(in StringView a0, in isize a1);
-
-[cpp_name("::NWB::Impl::FsVolume::MakeVolumeSegmentFileName")]
-extern CompactString MakeVolumeSegmentFileName(in StringView a0, in isize a1);
-
-[cpp_name("::NWB::Impl::FsVolume::ValidVolumeName")]
-extern b8 ValidVolumeName(in StringView a0);
+const StringView s_VolumeSegmentExtension = ".vol";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::s_VolumeSegmentExtension")]
-extern const StringView s_VolumeSegmentExtension;
+b8 ValidVolumeName(in StringView volumeName){
+    if(volumeName.empty())
+        return false;
+    for(in auto ch : volumeName){
+        if(!IsAsciiAlphaNumeric(ch) && ch != '_' && ch != '-')
+            return false;
+    }
+    return true;
+}
+
+u64 HashVolumeSegmentFileName(in StringView volumeName, in usize segmentIndex){
+    CompactString digits;
+    AppendUnsignedDecimal(digits, segmentIndex);
+    u64 hash = UpdateFnv64TextExact(s_Fnv64OffsetBasis, volumeName);
+    hash = UpdateFnv64TextExact(hash, "_");
+    hash = UpdateFnv64TextExact(hash, digits.view());
+    return UpdateFnv64TextExact(hash, s_VolumeSegmentExtension);
+}
+
+CompactString MakeVolumeSegmentFileName(in StringView volumeName, in usize segmentIndex){
+    CompactString fileName;
+    AppendHexU64(HashVolumeSegmentFileName(volumeName, segmentIndex), fileName);
+    fileName += s_VolumeSegmentExtension;
+    return fileName;
+}
+
+Path MakeVolumeSegmentPath(in Path directory, in StringView volumeName, in usize segmentIndex){
+    const CompactString fileName = MakeVolumeSegmentFileName(volumeName, segmentIndex);
+    return directory / fileName.view();
+}
+
+Expected<b8, ErrorCode> VolumeSegmentExists(in Path directory, in StringView volumeName){
+    if(directory.empty())
+        return false;
+    const auto isDirectory = IsDirectory(directory);
+    if(!isDirectory.has_value() || !isDirectory.value())
+        return isDirectory;
+    return FileExists(MakeVolumeSegmentPath(directory, volumeName, 0u));
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

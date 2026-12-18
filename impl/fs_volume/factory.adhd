@@ -2,17 +2,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "volume_types.adhd"
+#include "volume_file_system.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::FsVolume::VolumeFilesystemFactory")]
-extern FilesystemFactory VolumeFilesystemFactory(in VolumeOptions options = {});
+FilesystemFactory VolumeFilesystemFactory(in VolumeOptions options){
+    return FilesystemFactory(lambda[in options](mut GlobalAllocator storage, in VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
+        UniquePtr<IFilesystem> filesystem = MakeUnique<VolumeFileSystem>(storage, options);
+        return filesystem;
+    });
+}
 
-[cpp_name("::NWB::Impl::FsVolume::PipelineCacheFilesystemFactory")]
-extern FilesystemFactory PipelineCacheFilesystemFactory();
+FilesystemFactory VolumeFilesystemFactory(){
+    return VolumeFilesystemFactory(VolumeOptions());
+}
+
+FilesystemFactory PipelineCacheFilesystemFactory(){
+    return FilesystemFactory(lambda[](mut GlobalAllocator storage, in VolumeMountDesc desc) -> Expected<UniquePtr<IFilesystem>>{
+        VolumeOptions options;
+        options.disposable = true;
+        if(desc.createIfMissing){
+            options.segmentSize = 16ul * 1024ul * 1024ul;
+            options.metadataSize = 4ul * 1024ul;
+        }
+        UniquePtr<IFilesystem> filesystem = MakeUnique<VolumeFileSystem>(storage, options);
+        return filesystem;
+    });
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

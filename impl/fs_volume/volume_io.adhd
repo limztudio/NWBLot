@@ -1,0 +1,171 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "volume_naming.adhd"
+#include "volume_segment_transfer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ScanVolumeSegments(mut VolumeStorage storage){
+    storage.paths.clear();
+    for(usize index = 0u; index < usize.max; ++index){
+        const Path path = MakeVolumeSegmentPath(storage.directory, storage.name.view(), index);
+        const auto exists = FileExists(path);
+        if(!exists.has_value())
+            return storage.fileError("scanSegments", path, exists.error());
+        if(!exists.value())
+            return true;
+        const auto regular = IsRegularFile(path);
+        if(!regular.has_value())
+            return storage.fileError("scanSegments", path, regular.error());
+        if(!regular.value())
+            return storage.fail("scanSegments", "segment path is not a regular file");
+        if(storage.maxSegments != 0u && index >= storage.maxSegments)
+            return storage.fail("scanSegments", "segment count exceeds limit");
+        AppendOwnedPath(storage.paths, path);
+    }
+    return false;
+}
+
+b8 CreateVolumeSegment(mut VolumeStorage storage){
+    const usize index = storage.paths.size();
+    if(storage.segmentSize == 0u || index == usize.max || (storage.maxSegments != 0u && index >= storage.maxSegments))
+        return storage.fail("createSegment", "invalid segment size or segment count exceeds limit");
+
+    const Path path = MakeVolumeSegmentPath(storage.directory, storage.name.view(), index);
+    AppendOwnedPath(storage.paths, path);
+    const auto created = CreateSizedFileExclusive(path, storage.segmentSize);
+    if(!created.has_value()){
+        storage.paths.pop_back();
+        if(created.error().created)
+            error("Filesystem('{}'): failed to create '{}', partial segment retained: {}", storage.name.view(), path, created.error().code.message());
+        else
+            error("Filesystem('{}'): failed to create segment '{}': {}", storage.name.view(), path, created.error().code.message());
+        return false;
+    }
+    return true;
+}
+
+b8 InspectVolumeSegments(mut VolumeStorage storage){
+    if(!storage.writable)
+        storage.mappings.resize(storage.paths.size());
+    for(usize i = 0u; i < storage.paths.size(); ++i){
+        in Path path = storage.paths[i];
+        const auto size = FileSize(path);
+        if(!size.has_value())
+            return storage.fileError("mount", path, size.error());
+        if(size.value() == 0u || size.value() > storage.segmentSize || (i + 1u < storage.paths.size() && size.value() != storage.segmentSize))
+            return storage.fail("mount", "segment size is outside logical bounds");
+        if(i == 0u && size.value() < size_of<VolumeHeaderDisk>())
+            return storage.fail("mount", "segment is smaller than the volume header");
+        if(!storage.writable && !storage.mappings[i].open(path))
+            continue;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<u64> VolumePhysicalCapacity(in VolumeStorage storage){
+    const auto logical = storage.logicalCapacity();
+    if(!logical.has_value() || storage.paths.empty())
+        return MakeUnexpected(Failure());
+    u64 lastSize = 0u;
+    if(!storage.mappings.empty())
+        lastSize = cast<u64>(storage.mappings.back().bytes().size());
+    if(lastSize == 0u){
+        const auto size = FileSize(storage.paths.back());
+        if(!size.has_value()){
+            storage.fileError("physicalCapacity", storage.paths.back(), size.error());
+            return MakeUnexpected(Failure());
+        }
+        lastSize = size.value();
+    }
+    if(lastSize == 0u || lastSize > storage.segmentSize){
+        storage.fail("physicalCapacity", "final segment size is outside logical bounds");
+        return MakeUnexpected(Failure());
+    }
+    return logical.value() - storage.segmentSize + lastSize;
+}
+
+b8 GrowLastSegment(in VolumeStorage storage, in u64 minimumBytes){
+    in Path last = storage.paths.back();
+    RandomAccessFile file;
+    const auto opened = file.open(last, true);
+    if(!opened.has_value())
+        return storage.fileError("growSegment", last, opened.error());
+    const auto size = file.size();
+    if(!size.has_value())
+        return storage.fileError("growSegment", last, size.error());
+    if(size.value() == 0u || size.value() < minimumBytes || size.value() > storage.segmentSize)
+        return storage.fail("growSegment", "final segment size is outside logical bounds");
+    if(size.value() < storage.segmentSize){
+        const auto resized = file.resize(storage.segmentSize);
+        if(!resized.has_value())
+            return storage.fileError("growSegment", last, resized.error());
+    }
+    const auto closed = file.close();
+    if(!closed.has_value())
+        return storage.fileError("growSegment", last, closed.error());
+    return true;
+}
+
+b8 EnsureVolumeCapacity(mut VolumeStorage storage, in u64 requiredBytes, mut VolumeTransfer output){
+    if(!storage.writable || storage.paths.empty())
+        return storage.fail("ensureCapacity", "no writable segments mounted");
+
+    while(true){
+        const auto capacity = storage.logicalCapacity();
+        if(!capacity.has_value())
+            return storage.fail("ensureCapacity", "segment capacity overflow");
+        if(requiredBytes <= capacity.value())
+            return true;
+        if(storage.maxSegments != 0u && storage.paths.size() >= storage.maxSegments)
+            return storage.fail("ensureCapacity", "maximum segment count reached");
+        const u64 previous = capacity.value() - storage.segmentSize;
+        u64 minimum = 0u;
+        if(storage.nextFreeOffset > previous)
+            minimum = storage.nextFreeOffset - previous;
+        if(!output.close() || !GrowLastSegment(storage, minimum) || !CreateVolumeSegment(storage))
+            return false;
+    }
+    return false;
+}
+
+b8 TrimVolumeSegments(mut VolumeStorage storage, in u64 requiredBytes){
+    if(!storage.writable || storage.paths.empty() || storage.segmentSize == 0u || requiredBytes < storage.metadataBytes || requiredBytes == 0u)
+        return storage.fail("trimSegments", "invalid writable segment range");
+
+    const u64 count = 1ul + (requiredBytes - 1ul) / storage.segmentSize;
+    if(count > storage.paths.size())
+        return storage.fail("trimSegments", "required segment count exceeds mounted segment count");
+    while(storage.paths.size() > count){
+        in Path path = storage.paths.back();
+        const auto removed = RemoveFile(path);
+        if(!removed.has_value())
+            return storage.fileError("trimSegments", path, removed.error());
+        if(!removed.value())
+            return storage.fail("trimSegments", "segment was not present");
+        storage.paths.pop_back();
+    }
+    const u64 requiredLast = 1ul + (requiredBytes - 1ul) % storage.segmentSize;
+    in Path last = storage.paths.back();
+    const auto size = FileSize(last);
+    if(!size.has_value())
+        return storage.fileError("trimSegments", last, size.error());
+    if(size.value() == requiredLast)
+        return true;
+    const auto resized = ResizeFile(last, requiredLast);
+    if(!resized.has_value())
+        return storage.fileError("trimSegments", last, resized.error());
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

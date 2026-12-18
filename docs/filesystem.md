@@ -5,61 +5,67 @@ Link `nwb_filesystem` for the storage contract. `core/filesystem/filesystem.h` d
 `core/filesystem/mount.h` defines the logical mount description. `core/filesystem/factory.h` defines
 `FilesystemFactory` and `CreateFilesystem`. None of these select a storage format.
 
-The loader and asset gatherer default to `NWB::Impl::FsVolume::VolumeFileSystem` in
-[`impl/fs_volume`](../impl/fs_volume). The `nwb_fs_volume` target owns segmented `.vol` storage.
-`nwb_fs_volume_cook` owns its sizing, staging and publication. ADHD code that uses this implementation
-imports the corresponding `impl/fs_volume/*.adhd` files explicitly.
+The loader and asset gatherer default to [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
+The implementation is written in ADHD under [`impl/fs_volume`](../impl/fs_volume).
+`nwb_fs_volume` owns segmented `.vol` storage. `nwb_fs_volume_cook` owns sizing and staged
+publication of gathered assets. Import the relevant `impl/fs_volume/*.adhd` modules explicitly
+when working with this format. C++ callers include the generated headers such as
+`<impl/fs_volume/factory.adhd.h>`.
+
+## Implement a project filesystem in ADHD
+
+Implement `IFilesystem` directly in the project. The [interface declarations](../core/filesystem/filesystem.adhd)
+and [single-file test backend](../tests/integration/assets_graphics/gather_filesystem.adhd) show the
+signatures and how to register a project factory. The test backend deliberately accepts only one
+deferred payload. The volume implementation covers the full read and write contract.
+
+| Operation | Contract |
+| --- | --- |
+| `mount`, `unmount`, `mounted`, `writable` | Manage the logical namespace, access mode and lifetime. |
+| `readRange(path, offset, output)` | Fill a `MutableByteView` and return the copied byte count. |
+| `writeBytes(path, bytes, deferred)` | Copy the requested `Span<u8>` before returning. Publish immediately when `deferred` is false. |
+| `seekFile` | Validate the cursor's owner, requested origin and destination before updating it. |
+| `fileExists`, `fileSize`, `fileCount`, `removeFile`, `reserveFileCapacity`, `flush` | Query or update the mounted namespace and persist changes. |
+| `readWholeFile`, `visitWholeFile`, `writeFilesDeferred` | Override the shared implementations for snapshot reads, borrowed views or batched writes. |
+
+Define a factory in a shared project module. This example assumes an arena-backed ADHD class
+named `ProjectPatchFilesystem` whose `mount` method handles both assets and pipeline caches.
+
+```adhd
+#include "project_patch_filesystem.adhd"
+
+Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, in VolumeMountDesc desc){
+    UniquePtr<IFilesystem> owner = MakeUnique<ProjectPatchFilesystem>(storage);
+    return owner;
+}
+
+FilesystemFactory PatchFilesystemFactory(){
+    return FilesystemFactory(MakePatchFilesystem);
+}
+```
+
+The factory receives the requested mount so it can choose a different implementation for each
+namespace. Return a fresh, unmounted owner. Use the provided storage for persistent fields.
 
 ## Select a runtime filesystem
 
-Implement `IFilesystem` in the project and return a fresh, unmounted owner from a factory. The same
-factory can serve the gatherer and the runtime. For example, a project could declare the following
-function in its `project_patch_filesystem.h` and define it alongside `ProjectPatchFilesystem`.
+Import the shared module from the loader entry point and select the factory before device initialization.
 
-```cpp
-#include "namespace.h"
-#include "project_patch_filesystem.h"
+```adhd
+#include <loader/project_entry.adhd>
+#include "patch_factory.adhd"
 
-#include <core/filesystem/factory.h>
-#include <impl/fs_volume/factory.h>
-
-PROJECT_BEGIN
-
-Expected<UniquePtr<NWB::Core::Filesystem::IFilesystem>> MakePatchFilesystem(
-    NWB::Core::Alloc::GlobalArena& arena,
-    const NWB::Core::Filesystem::VolumeMountDesc& desc
-){
-    if(desc.volumeName.view() == AStringView("graphics"))
-        return MakeUnique<ProjectPatchFilesystem>(arena);
-
-    return NWB::Impl::FsVolume::PipelineCacheFilesystemFactory()(arena, desc);
-}
-
-PROJECT_END
-```
-
-This example uses the project backend for `graphics` and delegates the loader's other mounts to
-the volume cache factory. Only use that factory for disposable caches. It can remove damaged
-segments when creating a writable cache. Use `VolumeFilesystemFactory()` for ordinary volumes.
-Projects that handle every mount themselves can link their filesystem against `nwb_filesystem` alone.
-
-Set the project factory in the loader entry point, before graphics initialization.
-
-```cpp
-#include "project_patch_filesystem.h"
-
-#include <loader/project_entry.h>
-#include <core/graphics/runtime/runtime.h>
-
-b8 NWB::ConfigureProjectRuntime(NWB::ProjectStartupContext& context)noexcept{
-    context.filesystemFactory = &ExampleApp::MakePatchFilesystem;
-    return context.graphics.setBindlessHeapAbi(NWB::Core::s_DefaultBindlessHeapAbi);
+b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
+    context.filesystemFactory = PatchFilesystemFactory();
+    return true;
 }
 ```
 
 Leaving `ProjectStartupContext::filesystemFactory` empty selects the loader's volume factories for
 assets and the pipeline cache. A custom factory receives both kinds of mounts. The graphics device
 copies the factory, so any captured services must live until graphics shutdown.
+The default `PipelineCacheFilesystemFactory()` can replace damaged segments on a writable
+cache mount. Use it only for disposable caches. Use `VolumeFilesystemFactory()` for ordinary volumes.
 
 The loader checks `res` under the working directory, the executable directory, then its parent.
 For volume storage it looks for segment zero. For custom storage it looks for an existing directory.
@@ -76,50 +82,29 @@ project world have shut down.
 
 ## Select a gatherer filesystem
 
-Compile the registration into the gatherer that will publish your assets. For the factory above,
-put the following in a project source such as `patch_gather.cpp`.
+In a gatherer-only project source such as `patch_gather.adhd`, import the shared factory and
+register the name that the tool will accept.
 
-```cpp
-#include "project_patch_filesystem.h"
-
-#include <pipeline/asset_gatherer/filesystem_registry.h>
-
-NWB_REGISTER_GATHER_FILESYSTEM("patch", ExampleApp::MakePatchFilesystem)
-```
-
-Add that source and its implementation target to the executable after `nwb_asset_gatherer` exists.
-
-```cmake
-target_sources(nwb_asset_gatherer PRIVATE "${CMAKE_CURRENT_LIST_DIR}/patch_gather.cpp")
-target_link_libraries(nwb_asset_gatherer PRIVATE project_patch_filesystem)
-```
-
-When the registration is in a static library, use `nwb_target_link_libraries_whole_archive` to keep
-its initializer. Library users link `nwb_pipeline_asset_gatherer`, compile their gather entry point
-with `NWB_COOK=1` and set `AssetGatherOptions::filesystem`. Filesystem names use `ACompactString`
-canonicalization. Unknown, empty and ambiguous names fail before gathering.
-
-For an ADHD project, import the registry in a gatherer source and register the factory there.
-This example assumes the project class handles every requested mount.
-
-```cpp
+```adhd
 #include <pipeline/asset_gatherer/filesystem_registry.adhd>
-
-[cpp_header("<project_patch_filesystem.h>"), cpp_name("::ExampleApp::ProjectPatchFilesystem")]
-extern class ProjectPatchFilesystem : IFilesystem{};
-
-Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, in VolumeMountDesc desc){
-    UniquePtr<IFilesystem> result = MakeUnique<ProjectPatchFilesystem>(storage);
-    return result;
-}
+#include "patch_factory.adhd"
 
 registration GatherFilesystem("patch", MakePatchFilesystem);
 ```
 
-To use the factory at runtime, put the class binding and factory in a shared project ADHD file.
-Import that file in both targets. Keep the registry import and registration in the gatherer.
-In the project's `ConfigureProjectRuntime`, assign `context.filesystemFactory = MakePatchFilesystem;`.
-Register each name once per executable.
+Build this source in the same namespace as the factory, then link the shared project target.
+
+```cmake
+nwb_target_adhd_sources(nwb_asset_gatherer NAMESPACE "NWB::ExampleApp"
+    SOURCES "${CMAKE_CURRENT_LIST_DIR}/patch_gather.adhd")
+target_link_libraries(nwb_asset_gatherer PRIVATE project_patch_filesystem)
+```
+
+When the registration lives in a static library, use `nwb_target_link_libraries_whole_archive`
+to keep its initializer. Library users link `nwb_pipeline_asset_gatherer`, compile their gather entry
+point with `NWB_COOK=1` and set `AssetGatherOptions::filesystem`. The C++ registration macro
+is `NWB_REGISTER_GATHER_FILESYSTEM` in `pipeline/asset_gatherer/filesystem_registry.h`.
+Names use `ACompactString` canonicalization. Unknown, empty and ambiguous names fail before gathering.
 
 Run the gatherer directly or pass the same option through the pipeline launcher.
 
@@ -138,12 +123,12 @@ directory and `createIfMissing` enabled. The gatherer reserves capacity, writes 
 checks the file count and unmounts. The backend owns replacement and rollback. It must avoid keeping
 stale entries from an earlier gather. Destruction may follow a failed operation without an unmount.
 
-If the format requires a separate transaction, register a
-`NWB::Pipeline::AssetGatherer::FilesystemRegistration` with a publisher of type
-`b8(const NWB::Core::Assets::AssetFilesystemWriteRequest&)`. The request borrows the mount,
-configuration, files and scratch arena for that call. Use `request.writeFiles(filesystem)` on a
-mounted staging filesystem, check unmount and publish only on success. The volume backend
-[demonstrates this sequence](../impl/fs_volume/volume_publisher.cpp). A supplied shader composition
+For a separate transaction, use `registration GatherPublisher("patch", PublishPatch);`
+with a function accepting `in AssetFilesystemWriteRequest request` and returning `b8`.
+The request borrows the mount, configuration and files for that call. Use
+`request.writeFiles(filesystem)` on a mounted staging filesystem, check unmount and
+publish only on success. The volume backend
+[demonstrates this sequence](../impl/fs_volume/volume_publisher.adhd). A supplied shader composition
 manifest remains a host file copied to the output directory after successful publication.
 
 ## Mount and storage contract
@@ -151,7 +136,7 @@ manifest remains a host file copied to the output directory after successful pub
 `VolumeMountDesc` names a logical namespace with `volumeName`, supplies a `mountDirectory` hint and
 specifies `usage` and `createIfMissing`. Segmentation controls belong to
 `NWB::Impl::FsVolume::VolumeOptions`. Pass them to `VolumeFilesystemFactory(options)` or to
-`VolumeFileSystem(arena, options)` when working directly with the volume backend.
+`VolumeFileSystem(options)` when working directly with the volume backend in ADHD.
 
 `RuntimeReadOnly` rejects writes and removal. `RuntimeReadWrite` and `CookWrite` permit writes.
 The default volume publisher creates a fresh staged volume and promotes its segments only after
@@ -160,10 +145,10 @@ successful finalization.
 `writeFile(path, data, bytes)` replaces the complete file; it does not write at a cursor. Empty files are valid
 and use a null pointer with zero bytes. `writeFileDeferred` has the same payload-copy contract, but can defer
 metadata publication until `flush` or `unmount`. Callers may reuse their buffer immediately after either
-write returns. `writeFilesDeferred(items, count)` processes a batch of deferred writes; zero items succeed,
-and a nonzero count requires a valid item array. Failure can leave earlier items deferred, so the batch is
-not an atomic transaction. The volume backend holds its exclusive lock across the batch. `flush` persists
-pending writes; the volume backend also compacts and trims its segments.
+write returns. Both operations call `writeBytes`. The `writeFilesDeferred(items)` operation takes a
+span of `DeferredWriteItem` records containing a virtual path and borrowed byte span. An empty span
+succeeds. Failure can leave earlier items deferred. The volume backend holds its exclusive lock across
+the batch. `flush` persists pending writes and the volume backend compacts and trims its segments.
 `unmount` persists pending metadata before releasing the mount and reports failure; a failed unmount keeps
 the mounted state and pending metadata available for an explicit retry. The volume backend also flushes
 pending metadata before a remount. Writable owners must check `flush` or `unmount` before reporting success
@@ -183,10 +168,10 @@ custom implementation and may be a no-op.
 
 `readFile(path, byteContainer)` clears and sizes the caller's container through the virtual
 `readWholeFile` operation, then checks that the returned byte count matches. It clears the container on
-failure. The default `readWholeFile` implementation queries the size and calls the virtual range read;
-backends may override it. Container overloads require one-byte element types.
+failure. The default `readWholeFile` implementation queries the size, obtains a writable view through
+`FileReadBuffer.prepare(size)` and calls `readRange`. Container overloads require one-byte element types.
 
-`visitWholeFile` optionally lends a byte span to a synchronous visitor. The default implementation returns
+`visitWholeFile` optionally lends a byte span to a synchronous `FileVisitor` through `visitor.visit(bytes)`. The default implementation returns
 an empty `Optional` when it cannot provide a view. The volume backend can visit an empty file or a file
 contained in one mapped segment of a read-only mount; a present boolean carries the visitor's result or a
 read failure. A caller must not retain the borrowed span after the callback.

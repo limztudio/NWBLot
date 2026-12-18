@@ -42,7 +42,7 @@ void VerifyFilesystemVolumeTest_SegmentProbePreservesInspectionErrors(mut Filesy
 }
 
 void VerifyFilesystemVolumeTest_SegmentCreatedAfterMountIsNotTruncated(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     const auto unexpected = MakeVolumeSegmentPath(self.m_directory, self.m_desc.volumeName.view(), 1u);
@@ -70,7 +70,7 @@ void VerifyFilesystemVolumeTest_SegmentCreatedAfterMountIsNotTruncated(mut Files
 }
 
 void VerifyFilesystemVolumeTest_FailedMultiSegmentGrowthKeepsTrimmedVolumeMountable(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     Array<u8, 3> payload = Array<u8, 3>();
@@ -116,7 +116,7 @@ void VerifyFilesystemVolumeTest_FailedMultiSegmentGrowthKeepsTrimmedVolumeMounta
 }
 
 void VerifyFilesystemVolumeTest_GrowthDoesNotPadOverExternallyTruncatedLiveData(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
     const u64 truncatedSize = self.m_options.metadataSize + 1u;
 
@@ -143,7 +143,7 @@ void VerifyFilesystemVolumeTest_GrowthDoesNotPadOverExternallyTruncatedLiveData(
 
 void VerifyFilesystemVolumeTest_GrowthAtSegmentLimitDoesNotExpandTrimmedFile(mut FilesystemVolumeTest self){
     self.m_options.maxSegments = 1u;
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     Array<u8, 3> payload = Array<u8, 3>();
@@ -221,6 +221,40 @@ void VerifyFilesystemVolumeTest_ReadsAcrossSegmentsAndSeeksAtBoundaries(mut File
     bytesRead = ReadTestCursor(filesystem.get(), cursor, buffer);
     EXPECT_FALSE(bytesRead.has_value());
     ASSERT_TRUE(filesystem.get().unmount());
+}
+
+void VerifyFilesystemVolumeTest_RejectedMappedViewIsDistinctFromSplitFileFallback(mut FilesystemVolumeTest self){
+    CreatedFilesystem filesystem(self.m_arena, self.m_desc, self.m_options);
+    ASSERT_TRUE(filesystem.valid());
+    const Array<u8, 2u> small(3u, 5u);
+    Vector<u8> split;
+    split.resize(cast<usize>(self.m_options.segmentSize), 7u);
+    ASSERT_TRUE(filesystem.get().writeFileDeferred(s_FilesystemNameProjectTestsMutationFirst, small));
+    ASSERT_TRUE(filesystem.get().writeFileDeferred(s_FilesystemNameProjectTestsMutationNew, Span<u8>()));
+    ASSERT_TRUE(filesystem.get().writeFileDeferred(s_FilesystemNameProjectTestsPayload, split));
+    RejectingFileVisitor visitor;
+    EXPECT_FALSE(VisitTestFile(filesystem.get(), s_FilesystemNameProjectTestsMutationFirst, visitor).has_value());
+    ASSERT_TRUE(filesystem.get().flush());
+    ASSERT_TRUE(filesystem.get().unmount());
+
+    self.m_desc.createIfMissing = false;
+    self.m_desc.usage = VolumeUsage::RuntimeReadOnly;
+    ASSERT_TRUE(filesystem.get().mount(self.m_desc));
+    const auto rejected = VisitTestFile(filesystem.get(), s_FilesystemNameProjectTestsMutationFirst, visitor);
+    ASSERT_TRUE(rejected.has_value());
+    EXPECT_FALSE(rejected.value());
+    EXPECT_EQ(visitor.lastSize, small.size());
+    EXPECT_EQ(visitor.lastByte, 5u);
+    const auto empty = VisitTestFile(filesystem.get(), s_FilesystemNameProjectTestsMutationNew, visitor);
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_FALSE(empty.value());
+    EXPECT_EQ(visitor.lastSize, 0u);
+    EXPECT_FALSE(VisitTestFile(filesystem.get(), s_FilesystemNameProjectTestsPayload, visitor).has_value());
+    EXPECT_EQ(visitor.calls, 2u);
+    Vector<u8> bytes;
+    ASSERT_TRUE(filesystem.get().readFile(s_FilesystemNameProjectTestsPayload, bytes));
+    EXPECT_TRUE(BytesMatch(bytes, split));
+    EXPECT_TRUE(filesystem.get().unmount());
 }
 
 void VerifyFilesystemVolumeTest_DeferredWritesSurviveUnmountAndReadOnlyMount(mut FilesystemVolumeTest self){
@@ -356,16 +390,8 @@ void VerifyFilesystemVolumeTest_ReplacesRemovesAndReadsEmptyFiles(mut Filesystem
     ASSERT_TRUE(filesystem.get().unmount());
 }
 
-StagedDirectoryPaths BuildStagedVolumePathsForTest(in Path outputDirectory, in StringView volumeName){
-    StagedDirectoryPaths paths = StagedDirectoryPaths();
-    HeapStorage storage(s_FilesystemNameTestsFilesystem);
-    ScratchStorage scratch(s_FilesystemNameTestsFilesystem);
-    ReadTestStagedPaths(outputDirectory, volumeName, storage, scratch, paths);
-    return paths;
-}
-
 void VerifyFilesystemVolumeTest_CompactionPreservesExistingRecoveryDirectories(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     Array<u8, 4> payload = Array<u8, 4>();
@@ -377,7 +403,7 @@ void VerifyFilesystemVolumeTest_CompactionPreservesExistingRecoveryDirectories(m
     ASSERT_TRUE(filesystem.writeFile(s_FilesystemNameProjectTestsPayload, payload));
     ASSERT_TRUE(filesystem.removeFile(s_FilesystemNameProjectTestsRecoveryGap));
 
-    const StagedDirectoryPaths paths = BuildStagedVolumePathsForTest(self.m_directory, self.m_desc.volumeName.view());
+    const StagedDirectoryPaths paths = BuildStagedVolumePaths(self.m_directory, self.m_desc.volumeName.view());
     const Path backupDirectory = paths.backupDirectory;
     const Path stageDirectory = paths.stageDirectory;
     ASSERT_TRUE(EnsureDirectories(backupDirectory).has_value());
@@ -409,7 +435,7 @@ void VerifyFilesystemVolumeTest_IncompleteCompactionRollbackUnmountsTheVolume(mu
         return;
     }
 
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     Vector<u8> abandoned;
@@ -433,7 +459,7 @@ void VerifyFilesystemVolumeTest_IncompleteCompactionRollbackUnmountsTheVolume(mu
         const auto second = MakeVolumeSegmentPath(self.m_directory, self.m_desc.volumeName.view(), 1u);
         Vector<u8> original;
         ASSERT_TRUE(ReadBinaryFile(first, original));
-        const auto paths = BuildStagedVolumePathsForTest(self.m_directory, self.m_desc.volumeName.view());
+        const auto paths = BuildStagedVolumePaths(self.m_directory, self.m_desc.volumeName.view());
         const auto backup = MakeVolumeSegmentPath(paths.backupDirectory, self.m_desc.volumeName.view(), 0u);
         HeldFile held(second);
         handleOpened = held.open();
@@ -462,7 +488,7 @@ void VerifyFilesystemVolumeTest_IncompleteCompactionRollbackUnmountsTheVolume(mu
 }
 
 void VerifyFilesystemVolumeTest_FailedCompactionPreservesOverlappingSourcePayloadBytes(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     {
@@ -503,7 +529,7 @@ void VerifyFilesystemVolumeTest_ImmediateMutationUnwindPreservesIndexedPayloadsA
         return;
     }
 
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     const usize firstSize = cast<usize>(self.m_options.segmentSize - self.m_options.metadataSize);
@@ -561,7 +587,7 @@ void VerifyFilesystemVolumeTest_ImmediateMutationUnwindPreservesIndexedPayloadsA
 }
 
 void VerifyFilesystemVolumeTest_CompactionPreservesCapacityUntilRequestedTrimAndRetainsCursorIdentity(mut FilesystemVolumeTest self){
-    VolumeFileSystem filesystem(self.m_arena, self.m_options);
+    VolumeFileSystem filesystem(self.m_options);
     ASSERT_TRUE(filesystem.mount(self.m_desc));
 
     Vector<u8> abandoned;
@@ -702,7 +728,7 @@ void VerifyFilesystemVolumeTest_MetadataImagePreservesCompleteHashesAndClearsRem
         const auto segmentPath = MakeVolumeSegmentPath(self.m_directory, self.m_desc.volumeName.view(), 0u);
         const auto verifyImage = lambda[mut expected, mut actual, mut self, in records, in segmentPath, in payload](in usize firstRecord) -> void{
             VolumeHeaderDisk header;
-            header.magic = s_DiskMagic;
+            header.magic = s_VolumeMagic;
             header.segmentSize = self.m_options.segmentSize;
             header.metadataBytes = self.m_options.metadataSize;
             header.fileCount = records.size() - firstRecord;
@@ -775,11 +801,10 @@ void VerifyFilesystemVolumeTest_EarlyPublicationFailureCleansOwnedWorkDirectorie
 
     b8 published = true;
     {
-        ScratchStorage scratch(s_FilesystemNameTestsFilesystem);
-        StagedDirectoryCleanupGuard stageCleanup(paths.stageDirectory, "test");
-        StagedDirectoryCleanupGuard backupCleanup(paths.backupDirectory, "test", s_BackupDirectoryLabel);
-        VolumePublicationObserver observer;
-        published = PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 0u, observer, scratch, stageCleanup, backupCleanup);
+        StagedDirectoryCleanupGuard stageCleanup(paths.stageDirectory);
+        StagedDirectoryCleanupGuard backupCleanup(paths.backupDirectory);
+        VolumePublicationState publication;
+        published = PublishStagedVolume(paths, self.m_directory, self.m_desc.volumeName.view(), 0u, publication, stageCleanup, backupCleanup);
     }
 
     EXPECT_FALSE(published);
@@ -796,7 +821,6 @@ void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, in b8 th
     b8 rollbackFailed = false;
 
     {
-        ScratchStorage scratch(s_FilesystemNameTestsFilesystem);
         paths.stageDirectory = self.m_directory / s_FilesystemStageDirectory;
         paths.backupDirectory = self.m_directory / s_FilesystemBackupDirectory;
         ASSERT_TRUE(EnsureDirectories(paths.stageDirectory));
@@ -805,17 +829,16 @@ void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, in b8 th
         const auto backup = MakeVolumeSegmentPath(paths.backupDirectory, self.m_desc.volumeName.view(), 0u);
         const Array<u8, 3u> oldBytes(1u, 2u, 3u);
         ASSERT_TRUE(WriteBinaryFile(output, oldBytes));
-        RollbackSignal signal;
-        const VolumePublicationObserver observer = BindVolumeObserver(signal);
+        VolumePublicationState publication;
         {
-            StagedDirectoryCleanupGuard stageCleanup(paths.stageDirectory, "test");
-            StagedDirectoryCleanupGuard backupCleanup(paths.backupDirectory, "test", s_BackupDirectoryLabel);
+            StagedDirectoryCleanupGuard stageCleanup(paths.stageDirectory);
+            StagedDirectoryCleanupGuard backupCleanup(paths.backupDirectory);
             BlockingRestoreLogger logger(output, throwingLogger);
             LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
             if(throwingLogger)
-                ExpectSignedException(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, observer, scratch, stageCleanup, backupCleanup));
+                ExpectSignedException(PublishStagedVolume(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, publication, stageCleanup, backupCleanup));
             else
-                EXPECT_FALSE(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, observer, scratch, stageCleanup, backupCleanup));
+                EXPECT_FALSE(PublishStagedVolume(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, publication, stageCleanup, backupCleanup));
             EXPECT_TRUE(logger.blocked());
         }
         Vector<u8> loaded;
@@ -825,7 +848,7 @@ void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, in b8 th
         const auto stageExists = IsDirectory(paths.stageDirectory);
         ASSERT_TRUE(stageExists);
         EXPECT_TRUE(stageExists.value());
-        rollbackFailed = signal.triggered;
+        rollbackFailed = publication.rollbackFailed;
     }
 
     EXPECT_TRUE(rollbackFailed);
@@ -859,14 +882,16 @@ void VerifyFailedSegmentPromotion(mut FilesystemVolumeTest self, in b8 throwingL
     ASSERT_TRUE(WriteBinaryFile(firstStaged, replacement));
 
     {
-        ScratchStorage scratch(s_FilesystemNameTestsFilesystem);
+        VolumePublicationState publication;
+        StagedDirectoryCleanupGuard stageCleanup(stagedPaths.stageDirectory);
+        StagedDirectoryCleanupGuard backupCleanup(stagedPaths.backupDirectory);
         if(throwingLogger){
             ThrowingPublishLogger logger;
             LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
-            ExpectSignedException(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, VolumePublicationObserver(), scratch.arena));
+            ExpectSignedException(PublishStagedVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, publication, stageCleanup, backupCleanup));
         }
         else{
-            EXPECT_FALSE(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, VolumePublicationObserver(), scratch.arena));
+            EXPECT_FALSE(PublishStagedVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, publication, stageCleanup, backupCleanup));
             EXPECT_TRUE(SawCapturedError(self.m_logger, "failed to promote staged segment"));
         }
     }
@@ -911,6 +936,7 @@ NWB_ADHD_GTEST_F(FilesystemVolumeTest, FailedMultiSegmentGrowthKeepsTrimmedVolum
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, GrowthDoesNotPadOverExternallyTruncatedLiveData, VerifyFilesystemVolumeTest_GrowthDoesNotPadOverExternallyTruncatedLiveData)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, GrowthAtSegmentLimitDoesNotExpandTrimmedFile, VerifyFilesystemVolumeTest_GrowthAtSegmentLimitDoesNotExpandTrimmedFile)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, ReadsAcrossSegmentsAndSeeksAtBoundaries, VerifyFilesystemVolumeTest_ReadsAcrossSegmentsAndSeeksAtBoundaries)
+NWB_ADHD_GTEST_F(FilesystemVolumeTest, RejectedMappedViewIsDistinctFromSplitFileFallback, VerifyFilesystemVolumeTest_RejectedMappedViewIsDistinctFromSplitFileFallback)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, DeferredWritesSurviveUnmountAndReadOnlyMount, VerifyFilesystemVolumeTest_DeferredWritesSurviveUnmountAndReadOnlyMount)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, FailedUnmountRetainsPendingWritesForExplicitRetry, VerifyFilesystemVolumeTest_FailedUnmountRetainsPendingWritesForExplicitRetry)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, ExplicitFlushSurvivesResourceOnlyDestructionWithoutPersistenceRetry, VerifyFilesystemVolumeTest_ExplicitFlushSurvivesResourceOnlyDestructionWithoutPersistenceRetry)

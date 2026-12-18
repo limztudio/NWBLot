@@ -15,6 +15,7 @@
 #include <core/assets/cook_entry_registry.adhd>
 #include <core/assets/cook_metadata.adhd>
 #include <core/assets/cook_paths.adhd>
+#include <core/assets/volume/asset_volume_writer.adhd>
 #include <core/assets/volume/volume_prepare_registry.adhd>
 #include <core/assets/expanded_metadata.adhd>
 #include <core/assets/family_cook_registration.adhd>

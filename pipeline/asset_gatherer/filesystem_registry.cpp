@@ -6,7 +6,7 @@
 
 #include <core/assets/arena_names.h>
 #include <core/common/log.h>
-#include <impl/fs_volume/volume_publisher.h>
+#include <impl/fs_volume/volume_publisher.adhd.h>
 
 #include <global/algorithm.h>
 

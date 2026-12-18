@@ -51,12 +51,8 @@
 #include <core/ecs/type_id.adhd>
 #include <core/ecs/world.adhd>
 
-#include <core/filesystem/arena_names.adhd>
 #include <core/filesystem/filesystem.adhd>
-#include <core/filesystem/volume_file_system.adhd>
-#include <core/filesystem/volume_naming.adhd>
-#include <core/filesystem/volume_staging.adhd>
-#include <core/filesystem/volume_types.adhd>
+#include <core/filesystem/mount.adhd>
 
 #include <core/frame/arena_names.adhd>
 #include <core/frame/module.adhd>

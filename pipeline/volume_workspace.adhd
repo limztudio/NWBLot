@@ -52,6 +52,9 @@ extern class CookVolumeWriteResult{
     u64 fileCount;
 };
 
+[cpp_header("<core/assets/volume/asset_volume_writer.h>"), cpp_name("::NWB::Core::Assets::AssetFilesystemPublisher")]
+extern class AssetFilesystemPublisher;
+
 [cpp_name("::NWB::Pipeline::CookVolumeManifest")]
 extern class CookVolumeManifest{
     CookPackManifest manifest;
@@ -60,7 +63,7 @@ extern class CookVolumeManifest{
     Expected<usize> readBuiltAsset(in Path file);
     BuiltAssetPayload builtEntry(in usize index)const;
     Span<u8> sourceBytes(in usize offset, in usize size)const;
-    Expected<CookVolumeWriteResult> writeVolume(in Path output, in StringView configuration)const;
+    Expected<CookVolumeWriteResult> writeVolume(in Path output, in StringView configuration, in AssetFilesystemPublisher publisher)const;
 };
 
 [cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::s_ManifestFilename")]

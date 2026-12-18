@@ -13,30 +13,13 @@ extern enum VolumeUsage : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::Filesystem::VolumeBuildConfig")]
-extern class VolumeBuildConfig{
-    CompactString volumeName;
-    u64 segmentSize;
-    u64 metadataSize;
-};
-
 [cpp_name("::NWB::Core::Filesystem::VolumeMountDesc")]
 extern class VolumeMountDesc{
     CompactString volumeName;
     Path mountDirectory;
-    u64 segmentSize;
-    u64 metadataSize;
-    usize maxSegments;
     b8 createIfMissing;
     VolumeUsage usage;
 };
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_name("::NWB::Core::Filesystem::ComputeVolumeMetadataRequirement")]
-extern Expected<u64> ComputeVolumeMetadataRequirement(in isize a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

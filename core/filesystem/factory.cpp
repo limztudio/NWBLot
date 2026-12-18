@@ -3,7 +3,6 @@
 
 
 #include "factory.h"
-#include "volume_file_system.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -16,12 +15,17 @@ NWB_FILESYSTEM_BEGIN
 
 
 Expected<UniquePtr<IFilesystem>> CreateFilesystem(Alloc::GlobalArena& arena, const VolumeMountDesc& desc, const FilesystemFactory& factory){
-    auto created = factory ? factory(arena, desc) : Expected<UniquePtr<IFilesystem>>(MakeUnique<VolumeFileSystem>(arena));
+    if(!factory){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Filesystem: a filesystem factory is required"));
+        return MakeUnexpected(Failure{});
+    }
+
+    auto created = factory(arena, desc);
     if(!created)
         return MakeUnexpected(created.error());
     UniquePtr<IFilesystem> filesystem = Move(*created);
     if(!filesystem){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Filesystem: project factory did not create a filesystem"));
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Filesystem: factory did not create a filesystem"));
         return MakeUnexpected(Failure{});
     }
     if(!filesystem->mount(desc))

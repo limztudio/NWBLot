@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::Filesystem::FilesystemArenaScope::s_CompactScratch")]
+[cpp_name("::NWB::Impl::FsVolume::FilesystemArenaScope::s_CompactScratch")]
 extern const Name s_CompactScratch;
-[cpp_name("::NWB::Core::Filesystem::FilesystemArenaScope::s_LoadMetadataScratch")]
+[cpp_name("::NWB::Impl::FsVolume::FilesystemArenaScope::s_LoadMetadataScratch")]
 extern const Name s_LoadMetadataScratch;
-[cpp_name("::NWB::Core::Filesystem::FilesystemArenaScope::s_SaveMetadataScratch")]
+[cpp_name("::NWB::Impl::FsVolume::FilesystemArenaScope::s_SaveMetadataScratch")]
 extern const Name s_SaveMetadataScratch;
 
 

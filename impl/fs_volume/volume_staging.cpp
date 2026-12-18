@@ -3,11 +3,11 @@
 
 
 #include "volume_staging.h"
+#include "volume_naming.h"
 #include "volume_storage_detail.h"
 
 #include <core/alloc/scratch.h>
 #include <core/common/log.h>
-#include <core/filesystem/volume_naming.h>
 
 #include <global/allocation_size.h>
 #include <global/filesystem/cleanup.h>
@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -102,7 +102,7 @@ constexpr usize s_StagedVolumeHashDigits = sizeof(u64) * 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-using ScratchPath = ::Path<Alloc::ScratchArena>;
+using ScratchPath = ::Path<Core::Alloc::ScratchArena>;
 
 struct VolumeSegmentMove{
     ScratchPath sourcePath;
@@ -111,7 +111,7 @@ struct VolumeSegmentMove{
 
 public:
     template<typename FromArenaT, typename ToArenaT>
-    VolumeSegmentMove(Alloc::ScratchArena& scratchArena, const ::Path<FromArenaT>& fromDirectory, const ::Path<ToArenaT>& toDirectory, const AStringView fileName)
+    VolumeSegmentMove(Core::Alloc::ScratchArena& scratchArena, const ::Path<FromArenaT>& fromDirectory, const ::Path<ToArenaT>& toDirectory, const AStringView fileName)
         : sourcePath(scratchArena)
         , destinationPath(scratchArena)
     {
@@ -138,7 +138,7 @@ static ACompactString FilesystemMutationFailureDetail(const ErrorCode& errorCode
     return detail;
 }
 
-StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, const AStringView volumeName, Alloc::ScratchArena& scratchArena){
+StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, const AStringView volumeName, Core::Alloc::ScratchArena& scratchArena){
 #if defined(FOUNDATION_UNICODE)
     AString<Core::Alloc::ScratchArena> stageKey = PathToString<char>(scratchArena, outputDirectory);
     stageKey += s_StagedVolumeKeySeparator;
@@ -158,7 +158,7 @@ StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, const A
 }
 
 template<typename ArenaT>
-static Expected<usize> CountExistingVolumeSegments(const ::Path<ArenaT>& fromDirectory, const AStringView volumeName, Alloc::ScratchArena& scratchArena){
+static Expected<usize> CountExistingVolumeSegments(const ::Path<ArenaT>& fromDirectory, const AStringView volumeName, Core::Alloc::ScratchArena& scratchArena){
     const auto sourceExists = FileExists(fromDirectory);
     if(!sourceExists){
         const ErrorCode& errorCode = sourceExists.error();
@@ -205,7 +205,7 @@ static Expected<usize> CountExistingVolumeSegments(const ::Path<ArenaT>& fromDir
 
 
 template<typename StagedArenaT, typename OutArenaT>
-static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
     if(segmentCount == 0u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Filesystem volume publish: staged volume '{}' did not produce any segments"), ConvertString(volumeName));
         return false;
@@ -214,7 +214,7 @@ static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& st
     if(!existingSegmentCount)
         return false;
 
-    Vector<FilesystemVolumeStagingDetail::VolumeSegmentMove, Alloc::ScratchArena> moves(scratchArena);
+    Vector<FilesystemVolumeStagingDetail::VolumeSegmentMove, Core::Alloc::ScratchArena> moves(scratchArena);
     moves.reserve(AddSize(*existingSegmentCount, segmentCount));
     ScopeExit releaseMovePaths([&]()noexcept{
         while(!moves.empty())
@@ -295,15 +295,15 @@ static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& st
     return promoted;
 }
 
-b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
     return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
 
-b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+b8 PublishStagedVolume(const ::StagedDirectoryPaths<Core::Alloc::ScratchArena>& stagedPaths, const ::Path<Core::Alloc::ScratchArena>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
     return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
 
-b8 RemoveVolumeSegments(const Path& outputDirectory, const AStringView volumeName, Alloc::ScratchArena& scratchArena){
+b8 RemoveVolumeSegments(const Path& outputDirectory, const AStringView volumeName, Core::Alloc::ScratchArena& scratchArena){
     if(!ValidVolumeName(volumeName)){
         FilesystemVolumeDetail::LogFailure(volumeName, FilesystemVolumeDetail::s_VolumeOpRemove, FilesystemVolumeDetail::s_VolumeDetailInvalidVolumeName);
         return false;
@@ -363,7 +363,7 @@ b8 RemoveVolumeSegments(const Path& outputDirectory, const AStringView volumeNam
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

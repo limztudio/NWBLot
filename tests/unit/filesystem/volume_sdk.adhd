@@ -2,6 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/fs_volume/factory.adhd>
+#include <impl/fs_volume/volume_file_system.adhd>
+#include <impl/fs_volume/volume_naming.adhd>
+#include <impl/fs_volume/volume_staging.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
 
@@ -21,13 +25,13 @@ extern void ReadTestStagedPaths(in Path directory, in StringView name, mut HeapS
 extern VolumePublicationObserver BindVolumeObserver(mut auto state);
 [cpp_name("::NWB::Tests::FilesystemSdk::Publish")]
 extern b8 PublishTestStaged(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, in VolumePublicationObserver observer, mut ScratchStorage scratch, mut StagedDirectoryCleanupGuard stage, mut StagedDirectoryCleanupGuard backup);
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::PublishStagedVolume")]
+[cpp_header("<impl/fs_volume/volume_staging.h>"), cpp_name("::NWB::Impl::FsVolume::PublishStagedVolume")]
 extern b8 PublishTestVolume(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, in VolumePublicationObserver observer, mut TestScratchAllocator scratch);
 [cpp_name("::NWB::Tests::FilesystemSdk::CreateWithFactory")]
 extern Expected<UniquePtr<IFilesystem>> CreateWithFactory<Factory>(mut HeapStorage storage, in VolumeMountDesc desc);
 [cpp_name("::NWB::Tests::FilesystemSdk::s_WarningsEnabled")]
 extern const b8 s_FilesystemWarnings;
-[cpp_header("<core/filesystem/volume_storage_detail.h>"), cpp_name("::NWB::Core::Filesystem::FilesystemVolumeDetail::VolumeHeaderDisk")]
+[cpp_header("<impl/fs_volume/volume_storage_detail.h>"), cpp_name("::NWB::Impl::FsVolume::FilesystemVolumeDetail::VolumeHeaderDisk")]
 extern class VolumeHeaderDisk{
     Array<i8, 8u> magic;
     u64 segmentSize;
@@ -36,13 +40,13 @@ extern class VolumeHeaderDisk{
     u64 indexBytes;
     u64 nextFreeOffset;
 };
-[cpp_header("<core/filesystem/volume_storage_detail.h>"), cpp_name("::NWB::Core::Filesystem::FilesystemVolumeDetail::VolumeIndexEntryDisk")]
+[cpp_header("<impl/fs_volume/volume_storage_detail.h>"), cpp_name("::NWB::Impl::FsVolume::FilesystemVolumeDetail::VolumeIndexEntryDisk")]
 extern class VolumeIndexEntryDisk{
     NameHash hash;
     u64 offset;
     u64 size;
 };
-[cpp_header("<core/filesystem/volume_storage_detail.h>"), cpp_name("::NWB::Core::Filesystem::FilesystemVolumeDetail::s_VolumeMagic")]
+[cpp_header("<impl/fs_volume/volume_storage_detail.h>"), cpp_name("::NWB::Impl::FsVolume::FilesystemVolumeDetail::s_VolumeMagic")]
 extern const Array<i8, 8u> s_DiskMagic;
 
 static_assert(TestNothrowDestructible<VolumeFileSystem>());

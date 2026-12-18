@@ -72,14 +72,19 @@ Directories with `assets.list` use that manifest; other directories are scanned
 for `.nwba` files. Identical duplicate virtual identities and payloads are merged.
 The graphics metadata merge callback combines shader archive index records from
 independent builds; conflicting records or other different payloads for the same
-identity fail. Gathering performs no source parsing or compilation. It publishes the existing `graphics` volume format, using
-the default volume implementation through `IFilesystem`. Validation and packing failures before publication leave the
-previous volume in place. If a publication fails, restoration is attempted; an incomplete rollback can leave the live
-volume incomplete and retains the stage and backup directories for recovery.
+identity fail. Gathering performs no source parsing or compilation.
+
+Use `--filesystem <name>` to select a registered output filesystem for the `graphics` namespace.
+The default, `volume`, publishes segmented `.vol` files using `impl/fs_volume`. It stages the
+new files before replacing the previous volume. If publication fails it attempts to restore the
+old segments and retains the staging and backup directories if recovery is incomplete.
+An unknown or ambiguous name fails before gathering. See the
+[project filesystem guide](../docs/filesystem.md#select-a-gatherer-filesystem) for factory
+registration, project-owned publication and matching runtime readers.
 
 ```console
 python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input built-a built-b --output runtime/res
-python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input-list built/assets.list --output runtime/res
+python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --filesystem volume --input-list built/assets.list --output runtime/res
 ```
 
 `pipeline/launch.py` is discovered by the root launcher as the `pipeline` command,
@@ -87,7 +92,7 @@ using the same convention as the repository's other runnable directories. It val
 asset roots and optional input overrides, configures and
 builds `nwb_pipeline`, calls `dependency_computer`, passes that result plus `--shader-list` (defaulting to `<build_dir>/adhd_shaders.list` when present) to
 `asset_builder`, then passes the builder manifest (and any emitted `--shader-composition-manifest <built>/shader_composition.manifest`) to `asset_gatherer`, optionally writing a Makefile depfile via `--depfile` and `--depfile-target`. Discovery
-errors and failed stages stop the pipeline. A failed publication follows the recovery behavior described above.
+errors and failed stages stop the pipeline. The launcher forwards `--filesystem` only to `asset_gatherer`.
 
 ```console
 python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output runtime/res
@@ -140,13 +145,13 @@ The C++ dependency entry point is `NWB::Pipeline::DependencyComputer::ComputeAss
 with `AssetBuildOptions` in the same namespace; link `nwb_pipeline_asset_builder`
 to call it. The gather entry point is `NWB::Pipeline::AssetGatherer::GatherAssets`,
 declared with `AssetGatherOptions` in `pipeline/asset_gatherer/gather.adhd`; link
-`nwb_pipeline_asset_gatherer` to call it. Each tool is authored in `.adhd` and owns its orchestration API and
+`nwb_pipeline_asset_gatherer` to call it. Set `AssetGatherOptions::filesystem` to the registered name. Each tool is authored in `.adhd` and owns its orchestration API and
 implementation alongside the shared pipeline CLI/workspace layer (`nwb_pipeline_tools_common`
 with `pipeline/command_line.adhd` and `pipeline/root_discovery.adhd`, `pipeline/cook_workspace.{h,adhd}`,
 `pipeline/volume_workspace.{h,adhd}`, `pipeline/dependency_computer/dependency_workspace.{h,adhd}`,
-and `utilities/cli/` for `nwb_tool_cli` / `nwb_target_console_entry`). Shared artifact, cache, manifest, and volume-writing support remains
-in `core/assets/volume`; asset codecs, metadata parsers, and build registrations
-remain in their owning asset modules.
+and `utilities/cli/` for `nwb_tool_cli` / `nwb_target_console_entry`). Shared artifact, cache and manifest validation lives
+in `core/assets/volume`. Each filesystem owns publication of its storage format. Asset codecs,
+metadata parsers and build registrations remain in their owning asset modules.
 
 Library callers gathering independently built graphics assets configure
 `NWB::Pipeline::AssetGatherer::AssetGatherOptions::mergePayloads` (`NWB::Pipeline::GatherMergeCallback`):

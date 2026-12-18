@@ -437,12 +437,13 @@ void VerifyAssetsGraphics_DeferredWriteOwnsScratchBytesBeforeCallerMutation(){
     if(prepared){
         VolumeMountDesc mount(testArena.arena);
         ASSERT_TRUE(mount.volumeName.assign("scratch_test"));
-        mount.segmentSize = 64ul * 1024ul;
-        mount.metadataSize = 4ul * 1024ul;
+        VolumeOptions volumeOptions;
+        volumeOptions.segmentSize = 64ul * 1024ul;
+        volumeOptions.metadataSize = 4ul * 1024ul;
         mount.mountDirectory = root / "volume";
         mount.createIfMissing = true;
         mount.usage = VolumeUsage::CookWrite;
-        auto mounted = CreateVolumeFilesystem(testArena.arena, mount);
+        auto mounted = CreateFilesystem(testArena.arena, mount, VolumeFilesystemFactory(volumeOptions));
         EXPECT_TRUE(mounted.has_value());
         if(mounted.has_value()){
             mut IFilesystem filesystem = mounted.value().deref();

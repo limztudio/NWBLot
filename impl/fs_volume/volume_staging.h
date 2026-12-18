@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -72,20 +72,20 @@ struct VolumePublicationObserver{
     void(*rollbackFailed)(void*)noexcept = nullptr;
 };
 
-b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
-b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
+b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
+b8 PublishStagedVolume(const ::StagedDirectoryPaths<Core::Alloc::ScratchArena>& stagedPaths, const ::Path<Core::Alloc::ScratchArena>& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
 
 template<typename StagedArenaT, typename OutArenaT>
     requires (
-        (!IsSame_V<StagedArenaT, Alloc::GlobalArena> || !IsSame_V<OutArenaT, Alloc::GlobalArena>)
-        && (!IsSame_V<StagedArenaT, Alloc::ScratchArena> || !IsSame_V<OutArenaT, Alloc::ScratchArena>)
+        (!IsSame_V<StagedArenaT, Core::Alloc::GlobalArena> || !IsSame_V<OutArenaT, Core::Alloc::GlobalArena>)
+        && (!IsSame_V<StagedArenaT, Core::Alloc::ScratchArena> || !IsSame_V<OutArenaT, Core::Alloc::ScratchArena>)
     )
-FOUNDATION_INLINE b8 PublishStagedVolume(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup = nullptr, StagedDirectoryCleanupGuard* const backupCleanup = nullptr){
-    const ::StagedDirectoryPaths<Alloc::ScratchArena> scratchStaged(scratchArena, stagedPaths);
-    const ::Path<Alloc::ScratchArena> scratchOutput(scratchArena, outputDirectory);
+FOUNDATION_INLINE b8 PublishStagedVolume(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Core::Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup = nullptr, StagedDirectoryCleanupGuard* const backupCleanup = nullptr){
+    const ::StagedDirectoryPaths<Core::Alloc::ScratchArena> scratchStaged(scratchArena, stagedPaths);
+    const ::Path<Core::Alloc::ScratchArena> scratchOutput(scratchArena, outputDirectory);
     return PublishStagedVolume(scratchStaged, scratchOutput, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
-b8 RemoveVolumeSegments(const Path& outputDirectory, AStringView volumeName, Alloc::ScratchArena& scratchArena);
+b8 RemoveVolumeSegments(const Path& outputDirectory, AStringView volumeName, Core::Alloc::ScratchArena& scratchArena);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -99,7 +99,7 @@ namespace FilesystemVolumeStagingDetail{
 
 inline constexpr AStringView s_VolumePublishLogPrefix = "Filesystem volume publish";
 
-StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, AStringView volumeName, Alloc::ScratchArena& scratchArena);
+StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, AStringView volumeName, Core::Alloc::ScratchArena& scratchArena);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -111,7 +111,7 @@ StagedDirectoryPaths BuildStagedVolumePaths(const Path& outputDirectory, AString
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

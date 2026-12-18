@@ -20,7 +20,9 @@
 #include <core/assets/auto_registration.h>
 #include <core/graphics/rhi/gpu_crash_diagnostics.h>
 #include <core/graphics/shader_archive.h>
-#include <core/filesystem/volume_naming.h>
+
+#include <impl/fs_volume/factory.h>
+#include <impl/fs_volume/volume_naming.h>
 
 #include <global/filesystem/executable_paths.h>
 #include <global/command_line.h>
@@ -405,26 +407,32 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
         if(telemetryClient)
             frame.setTelemetryUploadCallback(&UploadTelemetry, telemetryClient);
         frame.graphics().setWindowTitle(projectWindowTitle);
-        auto resourceDirectoryResult = ResolveResourceMountDirectory(scratchArena, [](const ::Path<::ArenaBase>& directory, const AStringView volumeName) -> Expected<b8, ErrorCode>{
-            return NWB::Core::Filesystem::VolumeSegmentExists(directory, volumeName);
-        });
-        if(resourceDirectoryResult)
-            frame.graphics().setPipelineCacheDirectory(*resourceDirectoryResult);
-        NWB::ProjectStartupContext startupContext{ frame.graphics(), frame.projectObjectArena(), {} };
+        NWB::ProjectStartupContext startupContext{ frame.graphics(), frame.projectObjectArena(), {}, {} };
         if(!NWB::ConfigureProjectRuntime(startupContext)){
             NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: project runtime configuration failed before device initialization"));
             return s_LoaderExitFailure;
         }
+        const b8 customFilesystem = static_cast<b8>(startupContext.filesystemFactory);
+        const b8 useDirectoryHint = customFilesystem && !startupContext.filesystemExists;
+        if(!startupContext.filesystemExists){
+            if(customFilesystem)
+                startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, AStringView){ return IsDirectory(directory); };
+            else
+                startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, const AStringView volumeName){ return NWB::Impl::FsVolume::VolumeSegmentExists(directory, volumeName); };
+        }
+        const auto resourceDirectoryResult = ResolveResourceMountDirectory(scratchArena, startupContext.filesystemExists);
         if(!resourceDirectoryResult){
             const auto& error = resourceDirectoryResult.error();
-            if(!startupContext.filesystemFactory){
+            if(!useDirectoryHint){
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: failed to inspect {} '{}': {}"), ConvertString(error.stage), PathToString<tchar>(error.path), ConvertString(error.code.message()));
                 return s_LoaderExitFailure;
             }
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: failed to inspect {} '{}': {}; continuing with custom filesystem factory"), ConvertString(error.stage), PathToString<tchar>(error.path), ConvertString(error.code.message()));
         }
         const NWB::Path resourceMountDirectory = resourceDirectoryResult ? NWB::Path(frame.projectObjectArena(), *resourceDirectoryResult) : NWB::Path(frame.projectObjectArena(), s_ResourceDirectoryName);
-        if(!frame.graphics().setFilesystemFactory(startupContext.filesystemFactory))
+        if(resourceDirectoryResult && !frame.graphics().hasPipelineCacheDirectory())
+            frame.graphics().setPipelineCacheDirectory(resourceMountDirectory);
+        if(!frame.graphics().setFilesystemFactory(customFilesystem ? startupContext.filesystemFactory : NWB::Impl::FsVolume::PipelineCacheFilesystemFactory()))
             return s_LoaderExitFailure;
         if(!ApplyGraphicsOptions(frame.graphics(), options.flags))
             return s_LoaderExitFailure;
@@ -440,6 +448,8 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
         if(!graphicsMount.volumeName.assign(s_GraphicsVolumeName))
             return s_LoaderExitFailure;
         graphicsMount.mountDirectory = resourceMountDirectory;
+        if(!customFilesystem)
+            startupContext.filesystemFactory = NWB::Impl::FsVolume::VolumeFilesystemFactory();
         auto graphicsFilesystemResult = NWB::Core::Filesystem::CreateFilesystem(frame.projectObjectArena(), graphicsMount, startupContext.filesystemFactory);
         if(!graphicsFilesystemResult)
             return s_LoaderExitFailure;

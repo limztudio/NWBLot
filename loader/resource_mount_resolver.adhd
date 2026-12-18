@@ -34,12 +34,12 @@ class ResourceMountError{
     }
 }
 
-Expected<Path, ResourceMountError> ResolveResourceMountDirectory(in Func<Expected<b8, ErrorCode>(in Path, in StringView)> volumeSegmentExists){
+Expected<Path, ResourceMountError> ResolveResourceMountDirectory(in Func<Expected<b8, ErrorCode>(in Path, in StringView)> filesystemExists){
     const Expected<Path, ErrorCode> currentDirectory = GetCurrentPath();
     if(!currentDirectory.has_value())
         return MakeUnexpected(ResourceMountError(currentDirectory.error(), s_CurrentDirectoryStage, Path()));
     const Path currentResDirectory = currentDirectory.value() / s_ResourceDirectoryName;
-    const Expected<b8, ErrorCode> currentExists = volumeSegmentExists(currentResDirectory, s_GraphicsVolumeName);
+    const Expected<b8, ErrorCode> currentExists = filesystemExists(currentResDirectory, s_GraphicsVolumeName);
     if(!currentExists.has_value())
         return MakeUnexpected(ResourceMountError(currentExists.error(), s_ResourceDirectoryStage, currentResDirectory));
     if(currentExists.value())
@@ -50,7 +50,7 @@ Expected<Path, ResourceMountError> ResolveResourceMountDirectory(in Func<Expecte
         return MakeUnexpected(ResourceMountError(executableDirectory.error(), s_ExecutableDirectoryStage, Path()));
 
     const Path executableResDirectory = executableDirectory.value() / s_ResourceDirectoryName;
-    const Expected<b8, ErrorCode> executableExists = volumeSegmentExists(executableResDirectory, s_GraphicsVolumeName);
+    const Expected<b8, ErrorCode> executableExists = filesystemExists(executableResDirectory, s_GraphicsVolumeName);
     if(!executableExists.has_value())
         return MakeUnexpected(ResourceMountError(executableExists.error(), s_ResourceDirectoryStage, executableResDirectory));
     if(executableExists.value())
@@ -61,7 +61,7 @@ Expected<Path, ResourceMountError> ResolveResourceMountDirectory(in Func<Expecte
         return Path(s_ResourceDirectoryName);
 
     const Path parentResDirectory = parentDirectory / s_ResourceDirectoryName;
-    const Expected<b8, ErrorCode> parentExists = volumeSegmentExists(parentResDirectory, s_GraphicsVolumeName);
+    const Expected<b8, ErrorCode> parentExists = filesystemExists(parentResDirectory, s_GraphicsVolumeName);
     if(!parentExists.has_value())
         return MakeUnexpected(ResourceMountError(parentExists.error(), s_ResourceDirectoryStage, parentResDirectory));
     if(parentExists.value())

@@ -5,10 +5,11 @@
 #pragma once
 
 
-#include "filesystem.h"
+#include "volume_naming.h"
+#include "volume_types.h"
 
 #include <core/alloc/scratch.h>
-#include <core/filesystem/volume_naming.h>
+#include <core/filesystem/filesystem.h>
 
 #include <global/atomic.h>
 
@@ -20,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,7 +32,7 @@ namespace FilesystemVolumeDetail{
 };
 
 
-class VolumeFileSystem final : public IFilesystem, NoCopy{
+class VolumeFileSystem final : public Core::Filesystem::IFilesystem, NoCopy{
 private:
     struct MetadataFlushMode{
         static constexpr u8 s_DeferredBase = 0u;
@@ -124,15 +125,16 @@ private:
 
 
 private:
-    using SegmentPathVector = Vector<Path, Alloc::GlobalArena>;
-    using ReadMappingVector = Vector<ReadOnlySegmentMapping, Alloc::GlobalArena>;
+    using SegmentPathVector = Vector<Path, Core::Alloc::GlobalArena>;
+    using ReadMappingVector = Vector<ReadOnlySegmentMapping, Core::Alloc::GlobalArena>;
 
-    using FileMap = HashMap<Name, FileRecord, Alloc::GlobalArena, Hasher<Name>, EqualTo<Name>>;
+    using FileMap = HashMap<Name, FileRecord, Core::Alloc::GlobalArena, Hasher<Name>, EqualTo<Name>>;
 
 
 public:
-    explicit VolumeFileSystem(Alloc::GlobalArena& arena)
-        : m_mountDirectory(arena)
+    explicit VolumeFileSystem(Core::Alloc::GlobalArena& arena, const VolumeOptions& options = {})
+        : m_options(options)
+        , m_mountDirectory(arena)
         , m_arena(arena)
         , m_segmentPaths(m_arena)
         , m_readMappings(m_arena)
@@ -142,7 +144,7 @@ public:
 
 
 public:
-    virtual b8 mount(const VolumeMountDesc& desc)override;
+    virtual b8 mount(const Core::Filesystem::VolumeMountDesc& desc)override;
     virtual b8 unmount()override;
 
     [[nodiscard]] virtual b8 mounted()const noexcept override;
@@ -154,22 +156,22 @@ public:
 
 
 public:
-    using IFilesystem::readFile;
-    using IFilesystem::writeFile;
-    using IFilesystem::writeFileDeferred;
+    using Core::Filesystem::IFilesystem::readFile;
+    using Core::Filesystem::IFilesystem::writeFile;
+    using Core::Filesystem::IFilesystem::writeFileDeferred;
 
 
 public:
     virtual b8 writeFile(const Name& virtualPath, const void* data, usize bytes)override;
     virtual b8 writeFileDeferred(const Name& virtualPath, const void* data, usize bytes)override;
-    virtual b8 writeFilesDeferred(const DeferredWriteItem* items, usize count)override;
+    virtual b8 writeFilesDeferred(const Core::Filesystem::DeferredWriteItem* items, usize count)override;
     virtual b8 flush()override{ return compact(true); }
     virtual void reserveFileCapacity(usize fileCount)override;
 
     [[nodiscard]] virtual Expected<usize> readFile(const Name& virtualPath, u64 offset, usize bytes, void* data)const override;
     [[nodiscard]] virtual Expected<usize> readWholeFile(const Name& virtualPath, void* context, u8* (*prepareBuffer)(void* context, usize size))const override;
     [[nodiscard]] virtual Optional<b8> visitWholeFile(const Name& virtualPath, void* context, b8 (*visitor)(void* context, Span<const u8> bytes))const override;
-    virtual b8 seekFile(FileCursor& cursor, i64 offset, FileSeekOrigin::Enum origin)const noexcept(!FOUNDATION_OCCUR_WARNING)override;
+    virtual b8 seekFile(Core::Filesystem::FileCursor& cursor, i64 offset, Core::Filesystem::FileSeekOrigin::Enum origin)const noexcept(!FOUNDATION_OCCUR_WARNING)override;
     virtual b8 removeFile(const Name& virtualPath)override;
     virtual b8 fileExists(const Name& virtualPath)const noexcept override;
     [[nodiscard]] virtual Expected<u64> fileSize(const Name& virtualPath)const noexcept(!FOUNDATION_OCCUR_WARNING)override;
@@ -177,15 +179,16 @@ public:
 
 
 private:
-    b8 writeFileLocked(const Name& virtualPath, const void* data, usize bytes, MetadataFlushMode::Enum flushMode, Alloc::ScratchArena* flushScratchArena = nullptr);
+    b8 writeFileLocked(const Name& virtualPath, const void* data, usize bytes, MetadataFlushMode::Enum flushMode, Core::Alloc::ScratchArena* flushScratchArena = nullptr);
+    b8 mountVolumeLocked(const Core::Filesystem::VolumeMountDesc& desc, Core::Alloc::ScratchArena& scratchArena);
     b8 scanSegmentsLocked();
 
     b8 createSegmentLocked(usize segmentIndex);
     b8 ensureCapacityLocked(u64 requiredBytes);
     Expected<u64> computeLogicalCapacityLocked()const noexcept;
 
-    b8 loadMetadataLocked(Alloc::ScratchArena& scratchArena);
-    b8 flushMetadataLocked(Alloc::ScratchArena& scratchArena, const Name& excludedPath = s_NameNone);
+    b8 loadMetadataLocked(Core::Alloc::ScratchArena& scratchArena);
+    b8 flushMetadataLocked(Core::Alloc::ScratchArena& scratchArena, const Name& excludedPath = s_NameNone);
     b8 canFitMetadataForFileCountLocked(u64 fileCount)const noexcept;
     [[nodiscard]] Expected<FileRecord> readFileRecordLocked(const Name& virtualPath)const noexcept(!FOUNDATION_OCCUR_WARNING);
     Expected<u64, ErrorCode> computePhysicalCapacityLocked()const noexcept(!FOUNDATION_OCCUR_WARNING);
@@ -203,6 +206,7 @@ private:
 
 
 private:
+    const VolumeOptions m_options;
     Path m_mountDirectory;
     ACompactString m_volumeName;
 
@@ -210,9 +214,8 @@ private:
     u64 m_segmentSize = 0;
     u64 m_metadataBytes = 0;
     u64 m_nextFreeOffset = 0;
-    usize m_maxSegments = 0;
 
-    Alloc::GlobalArena& m_arena;
+    Core::Alloc::GlobalArena& m_arena;
     SegmentPathVector m_segmentPaths;
     ReadMappingVector m_readMappings;
     FilesystemVolumeDetail::SegmentTransferCache* m_activeWriteCache = nullptr;
@@ -229,7 +232,7 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

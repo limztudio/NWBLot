@@ -63,10 +63,8 @@ public:
         return Span<const u8>(m_source).subspan(offset, size);
     }
     template<typename A>
-    [[nodiscard]] Expected<Core::Assets::AssetsVolumeCookDetail::AssetVolumeWriteResult> writeVolume(const ::Path<A>& output, const AStringView configuration)const{
-        Core::Assets::ResolvedCookPaths paths(m_workspace.arena);
-        paths.outputDirectory = Path(m_workspace.arena, output);
-        return Core::Assets::AssetsVolumeCookDetail::WriteAssetVolume(paths, configuration, manifest, m_workspace.arena, m_workspace.scratch);
+    [[nodiscard]] Expected<Core::Assets::AssetsVolumeCookDetail::AssetVolumeWriteResult> writeVolume(const ::Path<A>& output, const AStringView configuration, const Core::Assets::AssetFilesystemPublisher publisher)const{
+        return Core::Assets::AssetsVolumeCookDetail::WriteAssetVolume(Path(m_workspace.arena, output), configuration, manifest, publisher, m_workspace.scratch);
     }
 
 private:

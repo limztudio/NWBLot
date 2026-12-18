@@ -5,6 +5,7 @@
 #include <pipeline/command_line.adhd>
 #include <pipeline/volume_workspace.adhd>
 #include "constants.adhd"
+#include "filesystem_registry.adhd"
 #include "gather_input_discovery.adhd"
 
 
@@ -18,6 +19,7 @@ class AssetGatherOptions{
     public String outputDirectory;
     public String shaderCompositionManifest;
     public CompactString configuration;
+    public CompactString filesystem = CompactString(s_DefaultGatherFilesystem);
     public GatherMergeCallback mergePayloads;
 }
 
@@ -115,6 +117,10 @@ b8 PropagateShaderCompositionManifest(in StringView manifestPath, in Path output
         error("AssetGatherer: failed to read '{}'", srcManifest);
         return false;
     }
+    if(!EnsureDirectories(outputDirectory).has_value()){
+        error("AssetGatherer: failed to create shader composition manifest directory '{}'", outputDirectory);
+        return false;
+    }
     if(!StagedFileWriter(dstManifest).writeTextAtomic(StringView(content))){
         error("AssetGatherer: failed to write '{}'", dstManifest);
         return false;
@@ -125,10 +131,13 @@ b8 PropagateShaderCompositionManifest(in StringView manifestPath, in Path output
 b8 GatherAssets(in AssetGatherOptions options){
     if(!ValidateAssetGathererOutputDirectory(!options.outputDirectory.empty()))
         return false;
+    AssetCookWorkspace workspace(s_AssetGathererArena);
+    const auto publisher = ResolveGatherFilesystem(options.filesystem.view(), workspace);
+    if(!publisher.has_value())
+        return false;
     const auto files = CollectGatherInputFiles(options);
     if(!files.has_value())
         return false;
-    AssetCookWorkspace workspace(s_AssetGathererArena);
     CookVolumeManifest volume(workspace);
     if(!volume.reserve(cast<u64>(files.value().size())))
         return false;
@@ -166,7 +175,7 @@ b8 GatherAssets(in AssetGatherOptions options){
     }
     const String configuration = ResolveEffectivePipelineConfiguration(options.configuration.view());
     const Path normalizedOutput = output.value().lexicallyNormal();
-    const auto written = volume.writeVolume(normalizedOutput, configuration);
+    const auto written = volume.writeVolume(normalizedOutput, configuration, publisher.value());
     if(!written.has_value())
         return false;
     if(!PropagateShaderCompositionManifest(StringView(options.shaderCompositionManifest), normalizedOutput))

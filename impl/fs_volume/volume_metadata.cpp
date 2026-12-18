@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -57,7 +57,7 @@ Expected<u64> ComputeVolumeMetadataRequirement(const u64 fileCount)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 VolumeFileSystem::loadMetadataLocked(Alloc::ScratchArena& scratchArena){
+b8 VolumeFileSystem::loadMetadataLocked(Core::Alloc::ScratchArena& scratchArena){
     FilesystemVolumeDetail::VolumeHeaderDisk header;
     if(!readBytesLocked(0, sizeof(header), &header)){
         FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpLoadMetadata, "failed to read metadata header");
@@ -196,7 +196,7 @@ b8 VolumeFileSystem::loadMetadataLocked(Alloc::ScratchArena& scratchArena){
     return true;
 }
 
-b8 VolumeFileSystem::flushMetadataLocked(Alloc::ScratchArena& scratchArena, const Name& excludedPath){
+b8 VolumeFileSystem::flushMetadataLocked(Core::Alloc::ScratchArena& scratchArena, const Name& excludedPath){
     FOUNDATION_ASSERT(!excludedPath || m_files.find(excludedPath) != m_files.end());
     if(m_segmentPaths.empty()){
         FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpFlushMetadata, FilesystemVolumeDetail::s_VolumeDetailNoSegmentsMounted);
@@ -286,7 +286,7 @@ b8 VolumeFileSystem::canFitMetadataForFileCountLocked(const u64 fileCount)const 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

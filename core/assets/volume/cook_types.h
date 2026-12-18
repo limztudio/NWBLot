@@ -15,7 +15,6 @@
 #include <core/assets/cook_metadata.h>
 #include <core/assets/cook_paths.h>
 #include <core/alloc/scratch.h>
-#include <core/filesystem/volume_staging.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -34,7 +33,6 @@ namespace AssetsVolumeCookDetail{
 
 
 inline constexpr AStringView s_AssetVolumeName = "graphics";
-inline constexpr AStringView s_AssetVolumeLogPrefix = "AssetVolume";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -43,7 +41,6 @@ inline constexpr AStringView s_AssetVolumeLogPrefix = "AssetVolume";
 struct AssetVolumeWriteResult{
     ACompactString volumeName;
     u64 fileCount = 0;
-    u64 segmentCount = 0;
 };
 
 struct AssetVolumePackManifest;

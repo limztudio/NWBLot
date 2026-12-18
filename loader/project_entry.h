@@ -13,6 +13,8 @@
 #include <core/perf/session.h>
 #include <core/telemetry/event.h>
 
+#include <global/inplace_function.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -71,6 +73,7 @@ struct ProjectStartupContext{
     Core::GraphicsRuntime& graphics;
     Core::Alloc::GlobalArena& objectArena;
     Core::Filesystem::FilesystemFactory filesystemFactory;
+    InplaceFunction<0u, Expected<b8, ErrorCode>(const ::Path<::ArenaBase>&, AStringView)> filesystemExists;
 };
 
 

@@ -11,6 +11,7 @@
 #include "bunch_case_fixture.adhd"
 #include "null_allocation_fixture.adhd"
 #include "texture_case_fixture.adhd"
+#include <impl/fs_volume/factory.adhd>
 #include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
 #include <impl/assets_graphics/components.adhd>
@@ -283,7 +284,8 @@ class GatherInputs{
         if(!AppendTestCookPayload(volume.manifest, name, first, 1u)
             || !AppendTestCookPayload(volume.manifest, name, second, 1u))
             return false;
-        return volume.writeVolume(this.m_root / "out", "tests").has_value();
+        const auto publisher = ResolveGatherFilesystem(this.m_options.filesystem.view(), workspace);
+        return publisher.has_value() && volume.writeVolume(this.m_root / "out", "tests", publisher.value()).has_value();
     }
 }
 
@@ -311,7 +313,7 @@ Expected<UniquePtr<IFilesystem>> MountGraphicsTestVolume(in GraphicsTestPath dir
     VolumeMountDesc desc(storage.arena);
     EXPECT_TRUE(desc.volumeName.assign("graphics"));
     desc.mountDirectory = directory;
-    return CreateVolumeFilesystem(storage.arena, desc);
+    return CreateFilesystem(storage.arena, desc, VolumeFilesystemFactory());
 }
 
 Expected<UniquePtr<IAsset>> LoadCookedAsset<Codec>(in GraphicsTestPath directory, in Name name, in usize expectedCount, mut TestArena storage){

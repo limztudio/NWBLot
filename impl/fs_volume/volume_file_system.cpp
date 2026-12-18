@@ -5,6 +5,7 @@
 #include "volume_file_system.h"
 #include "volume_segment_transfer.h"
 #include "volume_storage_detail.h"
+#include "volume_staging.h"
 #include "arena_names.h"
 
 #include <global/overflow.h>
@@ -19,7 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -29,8 +30,8 @@ VolumeFileSystem::~VolumeFileSystem()noexcept{
     closeReadMappingsLocked();
 }
 
-b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
-    Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_LoadMetadataScratch);
+b8 VolumeFileSystem::mount(const Core::Filesystem::VolumeMountDesc& desc){
+    Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_LoadMetadataScratch);
 
     ExclusiveLockGuard lock(m_mutex);
     m_immutableReadOnly.store(false, MemoryOrder::release);
@@ -38,6 +39,28 @@ b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
         return false;
     unmountLocked();
 
+    if(m_options.disposable && !desc.createIfMissing){
+        const auto exists = VolumeSegmentExists(desc.mountDirectory, desc.volumeName.view());
+        if(!exists){
+            FilesystemVolumeDetail::LogFailureWithFsError(desc.volumeName.view(), FilesystemVolumeDetail::s_VolumeOpMountExists, desc.mountDirectory, exists.error());
+            return false;
+        }
+        if(!*exists)
+            return false;
+    }
+
+    if(mountVolumeLocked(desc, scratchArena))
+        return true;
+    if(!m_options.disposable || !desc.createIfMissing || desc.usage != Core::Filesystem::VolumeUsage::RuntimeReadWrite)
+        return false;
+
+    unmountLocked();
+    if(!RemoveVolumeSegments(desc.mountDirectory, desc.volumeName.view(), scratchArena))
+        return false;
+    return mountVolumeLocked(desc, scratchArena);
+}
+
+b8 VolumeFileSystem::mountVolumeLocked(const Core::Filesystem::VolumeMountDesc& desc, Core::Alloc::ScratchArena& scratchArena){
     if(!ValidVolumeName(desc.volumeName.view())){
         FilesystemVolumeDetail::LogFailure(desc.volumeName.view(), FilesystemVolumeDetail::s_VolumeOpMount, FilesystemVolumeDetail::s_VolumeDetailInvalidVolumeName);
         return false;
@@ -45,8 +68,7 @@ b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
 
     m_volumeName = desc.volumeName;
     m_mountDirectory = desc.mountDirectory.empty() ? Path(m_mountDirectory.arena(), ".") : desc.mountDirectory;
-    m_writable = (desc.usage != VolumeUsage::RuntimeReadOnly);
-    m_maxSegments = desc.maxSegments;
+    m_writable = (desc.usage != Core::Filesystem::VolumeUsage::RuntimeReadOnly);
 
     const auto mountExists = FileExists(m_mountDirectory);
     if(!mountExists){
@@ -79,14 +101,14 @@ b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
     }
 
     if(m_segmentPaths.empty()){
-        if(!desc.createIfMissing || !m_writable || desc.segmentSize == 0){
+        if(!desc.createIfMissing || !m_writable){
             FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpMount, "volume does not exist and creation parameters are invalid");
             unmountLocked();
             return false;
         }
 
-        m_segmentSize = desc.segmentSize;
-        m_metadataBytes = desc.metadataSize == 0 ? FilesystemVolumeDetail::DefaultMetadataBytes(m_segmentSize) : desc.metadataSize;
+        m_segmentSize = m_options.segmentSize == 0 ? s_DefaultSegmentSize : m_options.segmentSize;
+        m_metadataBytes = m_options.metadataSize == 0 ? FilesystemVolumeDetail::DefaultMetadataBytes(m_segmentSize) : m_options.metadataSize;
 
         if(m_metadataBytes <= sizeof(FilesystemVolumeDetail::VolumeHeaderDisk) || m_metadataBytes >= m_segmentSize){
             FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpMount, "metadata size is outside valid segment bounds");
@@ -164,14 +186,14 @@ b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
             return false;
         }
 
-        if(desc.segmentSize != 0 && desc.segmentSize != m_segmentSize){
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: requested segment size {} does not match volume size {}"), ConvertString(m_volumeName), desc.segmentSize, m_segmentSize);
+        if(m_options.segmentSize != 0 && m_options.segmentSize != m_segmentSize){
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: requested segment size {} does not match volume size {}"), ConvertString(m_volumeName), m_options.segmentSize, m_segmentSize);
             unmountLocked();
             return false;
         }
 
-        if(m_maxSegments != 0 && m_segmentPaths.size() > m_maxSegments){
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: discovered {} segments, maxSegments is {}"), ConvertString(m_volumeName), m_segmentPaths.size(), m_maxSegments);
+        if(m_options.maxSegments != 0 && m_segmentPaths.size() > m_options.maxSegments){
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: discovered {} segments, maxSegments is {}"), ConvertString(m_volumeName), m_segmentPaths.size(), m_options.maxSegments);
             unmountLocked();
             return false;
         }
@@ -185,15 +207,15 @@ b8 VolumeFileSystem::mount(const VolumeMountDesc& desc){
             return false;
         }
 
-        if(desc.metadataSize != 0 && desc.metadataSize != m_metadataBytes){
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: requested metadata size {} does not match volume metadata size {}"), ConvertString(m_volumeName), desc.metadataSize, m_metadataBytes);
+        if(m_options.metadataSize != 0 && m_options.metadataSize != m_metadataBytes){
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: requested metadata size {} does not match volume metadata size {}"), ConvertString(m_volumeName), m_options.metadataSize, m_metadataBytes);
             unmountLocked();
             return false;
         }
     }
 
-    if(m_maxSegments != 0 && m_segmentPaths.size() > m_maxSegments){
-        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: discovered {} segments, maxSegments is {}"), ConvertString(m_volumeName), m_segmentPaths.size(), m_maxSegments);
+    if(m_options.maxSegments != 0 && m_segmentPaths.size() > m_options.maxSegments){
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): mount failed: discovered {} segments, maxSegments is {}"), ConvertString(m_volumeName), m_segmentPaths.size(), m_options.maxSegments);
         unmountLocked();
         return false;
     }
@@ -207,7 +229,7 @@ b8 VolumeFileSystem::unmount(){
     ExclusiveLockGuard lock(m_mutex);
     m_immutableReadOnly.store(false, MemoryOrder::release);
     if(m_mounted && m_writable){
-        Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
+        Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
         if(!flushMetadataLocked(scratchArena))
             return false;
     }
@@ -258,7 +280,7 @@ Expected<u64> VolumeFileSystem::wastedBytes()const noexcept{
 
 b8 VolumeFileSystem::writeFile(const Name& virtualPath, const void* data, const usize bytes){
     ExclusiveLockGuard lock(m_mutex);
-    Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
+    Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
     FilesystemVolumeDetail::SegmentTransferCache writeCache(scratchArena, true);
     m_activeWriteCache = AddressOf(writeCache);
     ScopeExit clearCache([this, &writeCache]()noexcept{
@@ -273,7 +295,7 @@ b8 VolumeFileSystem::writeFileDeferred(const Name& virtualPath, const void* data
     return writeFileLocked(virtualPath, data, bytes, MetadataFlushMode::Deferred);
 }
 
-b8 VolumeFileSystem::writeFilesDeferred(const DeferredWriteItem* const items, const usize count){
+b8 VolumeFileSystem::writeFilesDeferred(const Core::Filesystem::DeferredWriteItem* const items, const usize count){
     if(count == 0u)
         return true;
     if(!items){
@@ -290,7 +312,7 @@ b8 VolumeFileSystem::writeFilesDeferred(const DeferredWriteItem* const items, co
     if(count <= Limit<usize>::s_Max - m_files.size())
         m_files.reserve(m_files.size() + count);
 
-    Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
+    Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
     FilesystemVolumeDetail::SegmentTransferCache writeCache(scratchArena, true);
     m_activeWriteCache = AddressOf(writeCache);
     ScopeExit clearCache([this, &writeCache]()noexcept{
@@ -369,7 +391,7 @@ Optional<b8> VolumeFileSystem::visitWholeFile(const Name& virtualPath, void* con
     return visitor(context, Span<const u8>{ mapping.mappedView + static_cast<usize>(segmentOffset), static_cast<usize>(record->size) });
 }
 
-b8 VolumeFileSystem::seekFile(FileCursor& cursor, const i64 offset, const FileSeekOrigin::Enum origin)const noexcept(!FOUNDATION_OCCUR_WARNING){
+b8 VolumeFileSystem::seekFile(Core::Filesystem::FileCursor& cursor, const i64 offset, const Core::Filesystem::FileSeekOrigin::Enum origin)const noexcept(!FOUNDATION_OCCUR_WARNING){
     OptionalSharedLockGuard lock(m_mutex, !m_immutableReadOnly.load(MemoryOrder::acquire));
     if(cursor.filesystem != this)
         return false;
@@ -379,9 +401,9 @@ b8 VolumeFileSystem::seekFile(FileCursor& cursor, const i64 offset, const FileSe
 
     u64 base = 0;
     switch(origin){
-    case FileSeekOrigin::Begin: break;
-    case FileSeekOrigin::Current: base = cursor.offset; break;
-    case FileSeekOrigin::End: base = record->size; break;
+    case Core::Filesystem::FileSeekOrigin::Begin: break;
+    case Core::Filesystem::FileSeekOrigin::Current: base = cursor.offset; break;
+    case Core::Filesystem::FileSeekOrigin::End: base = record->size; break;
     default: return false;
     }
 
@@ -408,7 +430,7 @@ b8 VolumeFileSystem::removeFile(const Name& virtualPath){
         return false;
     }
 
-    Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
+    Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
     if(flushMetadataLocked(scratchArena, virtualPath)){
         m_files.erase(itr);
         return true;
@@ -443,7 +465,7 @@ Expected<u64> VolumeFileSystem::fileSize(const Name& virtualPath)const noexcept(
 }
 
 
-b8 VolumeFileSystem::writeFileLocked(const Name& virtualPath, const void* data, const usize bytes, const MetadataFlushMode::Enum flushMode, Alloc::ScratchArena* const flushScratchArena){
+b8 VolumeFileSystem::writeFileLocked(const Name& virtualPath, const void* data, const usize bytes, const MetadataFlushMode::Enum flushMode, Core::Alloc::ScratchArena* const flushScratchArena){
     if(!m_mounted || !m_writable){
         FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpWriteFile, FilesystemVolumeDetail::s_VolumeDetailNotMountedWritable);
         return false;
@@ -512,7 +534,7 @@ b8 VolumeFileSystem::writeFileLocked(const Name& virtualPath, const void* data, 
     if(flushScratchArena)
         flushed = flushMetadataLocked(*flushScratchArena);
     else{
-        Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
+        Core::Alloc::ScratchArena scratchArena(FilesystemArenaScope::s_SaveMetadataScratch);
         flushed = flushMetadataLocked(scratchArena);
     }
     if(flushed){
@@ -680,7 +702,6 @@ void VolumeFileSystem::unmountLocked()noexcept{
     m_segmentSize = 0;
     m_metadataBytes = 0;
     m_nextFreeOffset = 0;
-    m_maxSegments = 0;
 
     m_segmentPaths.clear();
     m_files.clear();
@@ -690,7 +711,7 @@ void VolumeFileSystem::unmountLocked()noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

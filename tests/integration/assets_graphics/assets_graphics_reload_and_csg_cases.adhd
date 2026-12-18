@@ -670,6 +670,62 @@ void VerifyGatherInputs_IdenticalDuplicatesKeepExactPayloadsWithoutMergeCalls(mu
     ASSERT_FALSE(self.hasFatalFailure());
 }
 
+void VerifyGatherInputs_ShaderManifestDoesNotRequireALocalAssetStore(mut GatherInputs self){
+    const Path output = Path(StringView(self.m_options.outputDirectory));
+    const Path input = output.parentPath() / "empty";
+    ASSERT_TRUE(RemoveAllIfExists(output).has_value());
+    ASSERT_TRUE(EnsureDirectories(input).has_value());
+    const Path manifest = input / s_GatherShaderCompositionManifestFilename;
+    const StringView content = "project shader composition";
+    ASSERT_TRUE(StagedFileWriter(manifest).writeTextAtomic(content));
+    self.m_options.inputs.emplace_back(PathToString(input));
+    self.m_options.shaderCompositionManifest = PathToString(manifest);
+    self.m_options.filesystem = CompactString("empty-snapshot");
+    ASSERT_TRUE(GatherAssets(self.m_options));
+
+    String actual;
+    ASSERT_TRUE(ReadBinaryFile(output / s_GatherShaderCompositionManifestFilename, actual).has_value());
+    EXPECT_EQ(StringView(actual), content);
+}
+
+void VerifyGatherInputs_ProjectFilesystemFailuresNeverReplaceTheDefaultVolume(mut GatherInputs self){
+    self.writeInputs("original", 2u, 4u, 3u);
+    ASSERT_FALSE(self.hasFatalFailure());
+    ASSERT_TRUE(GatherAssets(self.m_options));
+
+    self.m_options.inputs.clear();
+    self.writeInputs("project", 1u, 5u, 7u);
+    ASSERT_FALSE(self.hasFatalFailure());
+    self.m_options.filesystem = CompactString("ambiguous");
+    EXPECT_FALSE(GatherAssets(self.m_options));
+    EXPECT_TRUE(SawCapturedError(self.m_logger, "ambiguous filesystem"));
+    self.m_options.filesystem = CompactString("unavailable");
+    EXPECT_FALSE(GatherAssets(self.m_options));
+    self.m_options.filesystem = CompactString("read-only");
+    EXPECT_FALSE(GatherAssets(self.m_options));
+    EXPECT_TRUE(SawCapturedError(self.m_logger, "requires a writable filesystem mount"));
+
+    self.m_options.filesystem = CompactString("single");
+    ASSERT_TRUE(GatherAssets(self.m_options));
+    const Path projectFile = Path(StringView(self.m_options.outputDirectory)) / "project.bin";
+    Vector<u8> payload;
+    ASSERT_TRUE(ReadBinaryFile(projectFile, payload).has_value());
+    ASSERT_EQ(payload.size(), 5u);
+    EXPECT_EQ(payload.front(), 7u);
+    EXPECT_EQ(payload.back(), 7u);
+
+    self.m_options.inputs.clear();
+    self.writeInputs("too-many", 2u, 5u, 9u);
+    ASSERT_FALSE(self.hasFatalFailure());
+    EXPECT_FALSE(GatherAssets(self.m_options));
+    EXPECT_TRUE(SawCapturedError(self.m_logger, "failed to write manifest payloads"));
+    Vector<u8> retained;
+    ASSERT_TRUE(ReadBinaryFile(projectFile, retained).has_value());
+    EXPECT_TRUE(BytesMatch(payload, retained));
+    self.verifyPayloads(2u, 4u, 3u);
+    ASSERT_FALSE(self.hasFatalFailure());
+}
+
 void VerifyGatherInputs_ConflictingDuplicatesPreservePublishedVolume(mut GatherInputs self){
     self.writeInputs("a", 4u, 8u, 3u);
     ASSERT_FALSE(self.hasFatalFailure());
@@ -780,6 +836,8 @@ NWB_ADHD_GTEST(AssetsGraphics, DecodedShaderIndexOwnsVariantTextAfterEncodedByte
 NWB_ADHD_GTEST_F(GatherInputs, MissingOutputIsRejectedBeforeInputDiscovery, VerifyGatherInputs_MissingOutputIsRejectedBeforeInputDiscovery)
 NWB_ADHD_GTEST_F(GatherInputs, InputListEncodingRejectsUnrepresentablePathsWithoutLosingDuplicates, VerifyGatherInputs_InputListEncodingRejectsUnrepresentablePathsWithoutLosingDuplicates)
 NWB_ADHD_GTEST_F(GatherInputs, IdenticalDuplicatesKeepExactPayloadsWithoutMergeCalls, VerifyGatherInputs_IdenticalDuplicatesKeepExactPayloadsWithoutMergeCalls)
+NWB_ADHD_GTEST_F(GatherInputs, ShaderManifestDoesNotRequireALocalAssetStore, VerifyGatherInputs_ShaderManifestDoesNotRequireALocalAssetStore)
+NWB_ADHD_GTEST_F(GatherInputs, ProjectFilesystemFailuresNeverReplaceTheDefaultVolume, VerifyGatherInputs_ProjectFilesystemFailuresNeverReplaceTheDefaultVolume)
 NWB_ADHD_GTEST_F(GatherInputs, ConflictingDuplicatesPreservePublishedVolume, VerifyGatherInputs_ConflictingDuplicatesPreservePublishedVolume)
 NWB_ADHD_GTEST_F(GatherInputs, DuplicateManifestPathsPreservePublishedVolume, VerifyGatherInputs_DuplicateManifestPathsPreservePublishedVolume)
 NWB_ADHD_GTEST_F(GatherInputs, MergedPayloadIdentitySurvivesLaterIdenticalDuplicate, VerifyGatherInputs_MergedPayloadIdentitySurvivesLaterIdenticalDuplicate)

@@ -40,6 +40,7 @@ OPTION_OUTPUT = "--output"
 OPTION_ASSET_ROOT = "--asset-root"
 OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
+OPTION_FILESYSTEM = "--filesystem"
 OPTION_INPUT_LIST = "--input-list"
 OPTION_SHADER_LIST = "--shader-list"
 OPTION_SHADER_COMPOSITION_MANIFEST = "--shader-composition-manifest"
@@ -60,6 +61,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument(OPTION_DEPFILE_TARGET, help="Target path recorded inside --depfile (defaults to --output)")
     parser.add_argument(OPTION_CONFIGURATION, help="Asset configuration label; defaults to the selected --config")
     parser.add_argument(OPTION_ASSET_TYPE, default="graphics")
+    parser.add_argument(OPTION_FILESYSTEM, help="Registered gatherer output filesystem (default: volume)")
     parser.add_argument("--tool-directory", type=Path, help="Directory containing the three built pipeline executables")
     parser.add_argument("--dependency-computer", type=Path)
     parser.add_argument("--asset-builder", type=Path)
@@ -135,6 +137,8 @@ def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[
     for shader_list in shader_lists:
         builder_arguments.extend([OPTION_SHADER_LIST, str(shader_list)])
     gatherer_arguments = [OPTION_INPUT_LIST, str(built / "assets.list"), OPTION_OUTPUT, str(output)]
+    if options.filesystem is not None:
+        gatherer_arguments.extend([OPTION_FILESYSTEM, options.filesystem])
     if configuration:
         builder_arguments.extend([OPTION_CONFIGURATION, configuration])
         gatherer_arguments.extend([OPTION_CONFIGURATION, configuration])

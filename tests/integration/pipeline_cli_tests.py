@@ -33,6 +33,7 @@ LIT_SAMPLERS = "samplers"
 LIT_NEAREST = "nearest"
 LIT_INPUT = "--input"
 LIT_ASSET_TYPE = "--asset-type"
+LIT_FILESYSTEM = "--filesystem"
 LIT_INPUT_LIST = "--input-list"
 LIT_MAIN = "__main__"
 LIT_EMPTY_ASSET_TYPE = ""
@@ -285,7 +286,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     first_empty.write_bytes(empty_artifact)
     second_empty.write_bytes(empty_artifact)
     empty_output = root / "empty-gathered"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output)], root)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output), LIT_FILESYSTEM, "volume"], root)
     if read_volume(empty_output) != {name_hash: b""}:
         raise AssertionError("identical empty payloads did not gather into one empty asset")
 
@@ -331,6 +332,13 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     if read_volume(cooked_directory) != combined_payloads:
         raise AssertionError("pipeline orchestration did not gather all built runtime payloads")
 
+    bad_filesystem = "unregistered_project_fs"
+    failure_output = run_command([sys.executable, str(args.pipeline_launcher), LIT_SKIP_BUILD, *build_options, LIT_INPUT, str(first_asset), LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),
+         LIT_OUTPUT, str(cooked_directory), LIT_FILESYSTEM, bad_filesystem], root, failure=True)
+    diagnostic = next((line for line in failure_output.splitlines() if f"unknown filesystem '{bad_filesystem}'" in line), "")
+    if "volume" not in diagnostic or read_volume(cooked_directory) != combined_payloads:
+        raise AssertionError(f"launcher lost the filesystem selection or replaced existing assets on failure:\n{failure_output[-4000:]}")
+
     first_asset.unlink()
     second_asset.unlink()
     gathered_directory = root / "gathered"
@@ -345,6 +353,11 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     refreshed_payloads = read_volume(refreshed_directory)
     if set(refreshed_payloads) != set(read_artifacts(individual_directories[0])) or sampler_filters(refreshed_payloads) != [0]:
         raise AssertionError("gathering a rebuilt directory retained stale assets or an old runtime payload")
+
+    for rejected in ("", "x" * 256, bad_filesystem):
+        run_command([str(args.asset_gatherer), LIT_INPUT, str(combined_directory), LIT_OUTPUT, str(gathered_directory), LIT_FILESYSTEM, rejected], root, failure=True)
+        if read_volume(gathered_directory) != combined_payloads:
+            raise AssertionError("invalid filesystem selection changed a published volume")
 
     conflict_asset = second_root / LIT_SAMPLERS / "first.nwb"
     write_sampler(conflict_asset, LIT_LINEAR)

@@ -8,9 +8,9 @@
 #include <engine_namespace.h>
 
 #include <core/filesystem/factory.h>
-#include <core/filesystem/volume_file_system.h>
-#include <core/filesystem/volume_staging.h>
-#include <core/filesystem/volume_storage_detail.h>
+#include <impl/fs_volume/volume_file_system.h>
+#include <impl/fs_volume/volume_staging.h>
+#include <impl/fs_volume/volume_storage_detail.h>
 #include <tests/common/memory_sdk.h>
 
 
@@ -20,6 +20,7 @@
 NWB_BEGIN
 namespace Tests::FilesystemSdk{
 using namespace Core::Filesystem;
+using namespace Impl::FsVolume;
 
 inline Expected<usize> ReadCursor(const IFilesystem& filesystem, FileCursor& cursor, Span<u8> bytes){ return filesystem.readFile(cursor, bytes.data(), bytes.size()); }
 inline b8 WriteNull(IFilesystem& filesystem, const Name path, const usize count){ return filesystem.writeFile(path, nullptr, count); }

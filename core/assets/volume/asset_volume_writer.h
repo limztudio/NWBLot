@@ -14,11 +14,29 @@
 #include "cook_types.h"
 #include "pack_manifest.h"
 
+#include <core/filesystem/factory.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ASSETS_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+struct AssetFilesystemWriteRequest{
+    const Filesystem::VolumeMountDesc& mount;
+    AStringView configuration;
+    Span<const Filesystem::DeferredWriteItem> files;
+    ScratchArena& scratchArena;
+
+    [[nodiscard]] b8 writeFiles(Filesystem::IFilesystem& filesystem)const;
+    [[nodiscard]] b8 publish(const Filesystem::FilesystemFactory& factory)const;
+};
+
+using AssetFilesystemPublisher = b8(*)(const AssetFilesystemWriteRequest& request);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -30,7 +48,7 @@ namespace AssetsVolumeCookDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] Expected<AssetVolumeWriteResult> WriteAssetVolume(const ResolvedCookPaths& resolvedPaths, AStringView configurationSafeName, const AssetVolumePackManifest& manifest, Core::Alloc::GlobalArena& arena, ScratchArena& scratchArena);
+[[nodiscard]] Expected<AssetVolumeWriteResult> WriteAssetVolume(const Path& outputDirectory, AStringView configuration, const AssetVolumePackManifest& manifest, AssetFilesystemPublisher publisher, ScratchArena& scratchArena);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

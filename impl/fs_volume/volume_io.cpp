@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -135,8 +135,8 @@ Expected<VolumeHeaderDisk> ReadVolumeHeaderFromSegment(const AStringView volumeN
 
 
 b8 VolumeFileSystem::createSegmentLocked(const usize segmentIndex){
-    if(m_maxSegments != 0 && segmentIndex >= m_maxSegments){
-        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): createSegment failed: segment index {} exceeds maxSegments {}"), ConvertString(m_volumeName), segmentIndex, m_maxSegments);
+    if(m_options.maxSegments != 0 && segmentIndex >= m_options.maxSegments){
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): createSegment failed: segment index {} exceeds maxSegments {}"), ConvertString(m_volumeName), segmentIndex, m_options.maxSegments);
         return false;
     }
     if(m_segmentSize == 0){
@@ -180,8 +180,8 @@ b8 VolumeFileSystem::ensureCapacityLocked(const u64 requiredBytes){
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): ensureCapacity failed: required {} bytes, current capacity {} bytes, filesystem is read-only"), ConvertString(m_volumeName), requiredBytes, capacity);
             return false;
         }
-        if(m_maxSegments != 0u && m_segmentPaths.size() >= m_maxSegments){
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): ensureCapacity failed: maxSegments {} reached"), ConvertString(m_volumeName), m_maxSegments);
+        if(m_options.maxSegments != 0u && m_segmentPaths.size() >= m_options.maxSegments){
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Filesystem('{}'): ensureCapacity failed: maxSegments {} reached"), ConvertString(m_volumeName), m_options.maxSegments);
             return false;
         }
         if(m_segmentPaths.empty()){
@@ -329,7 +329,7 @@ b8 VolumeFileSystem::writeBytesLocked(const u64 offset, const void* data, const 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

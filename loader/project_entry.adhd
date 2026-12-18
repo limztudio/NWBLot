@@ -13,6 +13,7 @@ extern class ProjectStartupContext{
     GraphicsRuntime graphics;
     GlobalAllocator objectArena;
     FilesystemFactory filesystemFactory;
+    Func<Expected<b8, ErrorCode>(in Path, in StringView)> filesystemExists;
 };
 
 [cpp_name("::NWB::ProjectRuntimeContext")]

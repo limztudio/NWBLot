@@ -17,6 +17,7 @@ class FilesystemVolumeTest{
     public HeapStorage m_arena(s_FilesystemNameTestsFilesystem);
     public Path m_directory("filesystem_unit_test_volume");
     public VolumeMountDesc m_desc(this.m_arena);
+    public VolumeOptions m_options;
     public CapturingLogger m_logger;
     private LoggerRegistrationGuard m_guard(this.m_logger, LoggerBreakPolicy::ReportOnly);
 
@@ -24,8 +25,8 @@ class FilesystemVolumeTest{
         ASSERT_TRUE(RemoveAllIfExists(this.m_directory).has_value());
         ASSERT_TRUE(this.m_desc.volumeName.assign("test"));
         this.m_desc.mountDirectory = this.m_directory;
-        this.m_desc.segmentSize = 4096u;
-        this.m_desc.metadataSize = 512u;
+        this.m_options.segmentSize = 4096u;
+        this.m_options.metadataSize = 512u;
         this.m_desc.createIfMissing = true;
         this.m_desc.usage = VolumeUsage::CookWrite;
     }
@@ -34,7 +35,7 @@ class FilesystemVolumeTest{
 
 class CreatedFilesystem{
     private Expected<UniquePtr<IFilesystem>> m_owner;
-    public CreatedFilesystem(mut HeapStorage storage, in VolumeMountDesc desc){ this.m_owner = CreateVolumeFilesystem(storage, desc); }
+    public CreatedFilesystem(mut HeapStorage storage, in VolumeMountDesc desc, in VolumeOptions options){ this.m_owner = CreateFilesystem(storage, desc, VolumeFilesystemFactory(options)); }
     public b8 valid()const{ return this.m_owner.has_value() && cast<b8>(this.m_owner.value()); }
     public mut IFilesystem get(){ return this.m_owner.value().deref(); }
     public void reset(){ if(this.m_owner.has_value()) this.m_owner.value().reset(); }

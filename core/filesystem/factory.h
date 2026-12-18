@@ -19,7 +19,7 @@ NWB_FILESYSTEM_BEGIN
 
 using FilesystemFactory = Function<Expected<UniquePtr<IFilesystem>>(Alloc::GlobalArena& arena, const VolumeMountDesc& desc)>;
 
-[[nodiscard]] Expected<UniquePtr<IFilesystem>> CreateFilesystem(Alloc::GlobalArena& arena, const VolumeMountDesc& desc, const FilesystemFactory& factory = {});
+[[nodiscard]] Expected<UniquePtr<IFilesystem>> CreateFilesystem(Alloc::GlobalArena& arena, const VolumeMountDesc& desc, const FilesystemFactory& factory);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -16,7 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_BEGIN
+NWB_FS_VOLUME_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -135,15 +135,12 @@ b8 VolumeFileSystem::compact(const b8 shrinkSegments){
     Vector<u8, Core::Alloc::ScratchArena> copyBuffer(static_cast<usize>(copyChunkBytes), 0u, scratchArena);
     usize stagedSegmentCount = 0u;
     {
-        VolumeFileSystem stagedVolume(m_arena);
-        VolumeMountDesc stagedDesc(m_arena);
+        VolumeFileSystem stagedVolume(m_arena, VolumeOptions{ .segmentSize = m_segmentSize, .metadataSize = m_metadataBytes, .maxSegments = m_options.maxSegments });
+        Core::Filesystem::VolumeMountDesc stagedDesc(m_arena);
         stagedDesc.volumeName = m_volumeName;
         stagedDesc.mountDirectory = stagedPaths.stageDirectory;
-        stagedDesc.segmentSize = m_segmentSize;
-        stagedDesc.metadataSize = m_metadataBytes;
-        stagedDesc.maxSegments = m_maxSegments;
         stagedDesc.createIfMissing = true;
-        stagedDesc.usage = VolumeUsage::CookWrite;
+        stagedDesc.usage = Core::Filesystem::VolumeUsage::CookWrite;
         if(!stagedVolume.mount(stagedDesc))
             return false;
         const u64 requiredBytes = shrinkSegments ? compactedWriteOffset : *originalPhysicalCapacity;
@@ -266,7 +263,7 @@ b8 VolumeFileSystem::trimSegmentsForNextFreeOffsetLocked(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_FILESYSTEM_END
+NWB_FS_VOLUME_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

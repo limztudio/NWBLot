@@ -7,7 +7,7 @@
 
 #include "global.h"
 
-#include <global/expected.h>
+#include <global/compact_string.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -28,34 +28,19 @@ namespace VolumeUsage{
     };
 };
 
-using VolumeArena = Alloc::GlobalArena;
-
 struct VolumeMountDesc{
     ACompactString volumeName;
     Path mountDirectory;
-
-    u64 segmentSize = 0;
-    u64 metadataSize = 0;
-    usize maxSegments = 0;
 
     b8 createIfMissing = false;
     VolumeUsage::Enum usage = VolumeUsage::RuntimeReadOnly;
 
 
 public:
-    explicit VolumeMountDesc(VolumeArena& arena)noexcept(noexcept(Path(arena)))
+    explicit VolumeMountDesc(Alloc::GlobalArena& arena)noexcept(noexcept(Path(arena)))
         : mountDirectory(arena)
     {}
 };
-
-
-struct VolumeBuildConfig{
-    ACompactString volumeName;
-    u64 segmentSize = 0;
-    u64 metadataSize = 0;
-};
-
-[[nodiscard]] Expected<u64> ComputeVolumeMetadataRequirement(u64 fileCount)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

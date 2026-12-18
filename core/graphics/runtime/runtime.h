@@ -79,6 +79,7 @@ public:
     b8 setBindlessHeapAbi(const GpuDescriptorHeapAbi& abi)noexcept;
     template<typename ArenaT>
     FOUNDATION_INLINE void setPipelineCacheDirectory(const ::Path<ArenaT>& directory){ m_deviceCreationParams.pipelineCacheDirectory = directory; }
+    [[nodiscard]] b8 hasPipelineCacheDirectory()const noexcept{ return !m_deviceCreationParams.pipelineCacheDirectory.empty(); }
     b8 setFilesystemFactory(const Filesystem::FilesystemFactory& factory);
     void setFrameSubmissionSuspended(b8 suspended)noexcept{ m_frameSubmissionSuspended = suspended; }
     b8 runFrame();

@@ -9,6 +9,7 @@ extern class WideStringView{
 
 extern class ErrorCode{
     i32 value(...)const;
+    String message(...)const;
 };
 
 

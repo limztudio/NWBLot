@@ -19,6 +19,7 @@ class NwbBxdfSurface{
     public f16 param1 = 0.0h;
     public b8 isBackground = false;
     public f16x4 indirectIrradiance = f16x4(0.0h);
+    public f16x4 causticIrradiance = f16x4(0.0h);
 }
 
 interface INwbDeferredBxdf{
@@ -30,7 +31,7 @@ u32 NwbDeferredSceneLightCount(const DeferredBindlessResourceSlots resources){
 }
 
 NwbSceneLight NwbDeferredSceneLight(const DeferredBindlessResourceSlots resources, const u32 lightIndex){
-    return resources.lightList[lightIndex];
+    return resources.lightList.loadUniform(lightIndex);
 }
 
 #ifndef NWB_DEFERRED_CUSTOM_PROBES
@@ -38,8 +39,8 @@ VectorHalf NwbDeferredBxdfLightTransmittance(const DeferredBindlessResourceSlots
     return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 }
 
-VectorHalf NwbDeferredBxdfCausticIrradiance(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
-    return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
+VectorHalf NwbDeferredBxdfLightTransmittanceForSlot(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const f32 slot){
+    return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 }
 #endif
 

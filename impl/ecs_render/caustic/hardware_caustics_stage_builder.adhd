@@ -32,6 +32,7 @@ class HardwareCausticsStageInputs{
     public const b8 shadowPreparationReady;
     public const GpuExternalCompletionId historyWriterDrainCompletion;
     public b8 declaresHardwareCaustics = false;
+    public b8 fuseUpsample = false;
     public mut b8 producerDispatched;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> photonTiming;
@@ -75,6 +76,11 @@ class HardwareCausticsStageResult{
     public GpuTaskId causticResolvePrepareTask;
     public Array<GpuTaskId, s_ShaderCausticResolvePassCount> causticResolveWaveletTasks;
     public GpuTaskId causticResolveUpsampleTask;
+    public GpuGraphResourceId causticResolveHalf;
+    public GpuGraphResourceId causticResolveGeometry;
+    public GpuGraphResourceId causticResolveActivity;
+    public GpuBuffer<u32> causticActivityDescriptor;
+    public b8 fusedUpsample = false;
 
     public HardwareCausticsStageResult(){}
 }

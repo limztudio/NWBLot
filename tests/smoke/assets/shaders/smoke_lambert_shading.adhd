@@ -135,18 +135,19 @@ VectorHalf NwbSmokeLambertShadeSurface(const NwbBxdfSurface surface, const i32x2
     VectorHalf litColor = baseColor * VectorHalf(surface.indirectIrradiance);
     const u32 lightCount = NwbDeferredSceneLightCount(resources);
     for(u32 i = 0u; i < lightCount; ++i){
+        const NwbSceneLight light = NwbDeferredSceneLight(resources, i);
         VectorSingle lightVector = VectorSingle(0.0f);
         VectorHalf lightRadiance = VectorHalf(0.0h);
-        NwbSceneResolveLight(NwbDeferredSceneLight(resources, i), worldPosition, lightVector, lightRadiance);
+        NwbSceneResolveLight(light, worldPosition, lightVector, lightRadiance);
         if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
             continue;
-        const VectorHalf transmittance = NwbDeferredBxdfLightTransmittance(resources, pixel, i);
+        const VectorHalf transmittance = NwbDeferredBxdfLightTransmittanceForSlot(resources, pixel, light.params.z);
         if(All(VectorHalf(transmittance.xyz, 0.0h) <= VectorHalf(0.0h)))
             continue;
         litColor = litColor + transmittance * NwbSmokeLambertShadeResolvedLight(lightVector, lightRadiance, baseColor, normalVector, tangentVector, bitangentVector, viewVector, rim, viewSpecular);
     }
 
-    litColor = litColor + NwbDeferredBxdfCausticIrradiance(resources, pixel) * baseColor;
+    litColor = litColor + VectorHalf(surface.causticIrradiance) * baseColor;
     return Max(VectorHalf(litColor.xyz, 0.0h), VectorHalf(0.0h));
 }
 

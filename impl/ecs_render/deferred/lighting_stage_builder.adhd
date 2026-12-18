@@ -22,6 +22,10 @@ class DeferredLightingStageInputs{
     public GpuGraphResourceId depth;
     public GpuGraphResourceId shadowVisibility;
     public GpuGraphResourceId causticIrradiance;
+    public GpuGraphResourceId causticResolveHalf;
+    public GpuGraphResourceId causticResolveGeometry;
+    public GpuGraphResourceId causticResolveActivity;
+    public GpuBuffer<u32> causticActivityDescriptor;
     public GpuGraphResourceId surfelIrradiance;
     public GpuGraphResourceId surfelIrradianceHalf;
     public GpuGraphResourceId sceneShading;
@@ -36,12 +40,17 @@ class DeferredLightingStageInputs{
     public GpuTaskId softwareCausticsTask;
     public GpuExternalCompletionId historyReadReadyCompletion;
     public Optional<const DeferredLaggedLightingHistoryResources> history;
+    public const b8 causticProducerDispatched;
     public b8 useLaggedLightingHistory = false;
     public b8 surfelFusedUpsample = false;
+    public b8 causticFusedUpsample = false;
     public b8 declaresHardwareCaustics = false;
     public b8 hasTransparentRenderers = false;
 
-    public DeferredLightingStageInputs(mut DeferredFrameTargets targets){ this.targets = targets; }
+    public DeferredLightingStageInputs(mut DeferredFrameTargets targets, const borrow b8 causticProducerDispatched){
+        this.targets = targets;
+        this.causticProducerDispatched = causticProducerDispatched;
+    }
 }
 
 class DeferredLightingStageBuilder : NoCopy{
@@ -60,7 +69,8 @@ class DeferredLightingStageBuilder : NoCopy{
             || !inputs.worldPosition.valid()
             || !inputs.depth.valid()
             || !inputs.shadowVisibility.valid()
-            || !inputs.causticIrradiance.valid()
+            || (!inputs.causticFusedUpsample && !inputs.causticIrradiance.valid())
+            || (inputs.causticFusedUpsample && (!inputs.causticResolveHalf.valid() || !inputs.causticResolveGeometry.valid()))
             || (!inputs.surfelFusedUpsample && !inputs.surfelIrradiance.valid())
             || (inputs.surfelFusedUpsample && !inputs.surfelIrradianceHalf.valid())
             || !inputs.sceneShading.valid()
@@ -121,19 +131,25 @@ class DeferredLightingStageBuilder : NoCopy{
         GpuGraphResourceId surfelResource = inputs.surfelIrradiance;
         if(inputs.surfelFusedUpsample)
             surfelResource = inputs.surfelIrradianceHalf;
-        const Array<GpuTaskResourceUse, 11u> resourceUses(
-            ReadTextureUse(inputs.albedo, s_FramebufferSubresources, ResourceStates::ShaderResource),
-            ReadTextureUse(inputs.normal, s_FramebufferSubresources, ResourceStates::ShaderResource),
-            ReadTextureUse(inputs.worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource),
-            ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource),
-            ReadTextureUse(inputs.shadowVisibility, s_ShadowVisibilitySubresources),
-            ReadTextureUse(inputs.causticIrradiance, s_FramebufferSubresources),
-            ReadTextureUse(surfelResource, s_FramebufferSubresources),
-            ReadUse(inputs.sceneShading, ResourceStates::ConstantBuffer),
-            ReadUse(inputs.lights, ResourceStates::ShaderResource),
-            ReadUse(inputs.bindlessSlots, ResourceStates::ConstantBuffer),
-            WriteTextureUse(inputs.opaqueColor, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-        );
+        FixedVector<GpuTaskResourceUse, 13u> resourceUses;
+        resourceUses.push_back(ReadTextureUse(inputs.albedo, s_FramebufferSubresources, ResourceStates::ShaderResource));
+        resourceUses.push_back(ReadTextureUse(inputs.normal, s_FramebufferSubresources, ResourceStates::ShaderResource));
+        resourceUses.push_back(ReadTextureUse(inputs.worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource));
+        resourceUses.push_back(ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource));
+        resourceUses.push_back(ReadTextureUse(inputs.shadowVisibility, s_ShadowVisibilitySubresources));
+        if(inputs.causticFusedUpsample){
+            resourceUses.push_back(ReadTextureUse(inputs.causticResolveHalf, s_FramebufferSubresources));
+            resourceUses.push_back(ReadTextureUse(inputs.causticResolveGeometry, s_FramebufferSubresources));
+            if(inputs.causticResolveActivity.valid())
+                resourceUses.push_back(ReadUse(inputs.causticResolveActivity, ResourceStates::ShaderResource));
+        }
+        else
+            resourceUses.push_back(ReadTextureUse(inputs.causticIrradiance, s_FramebufferSubresources));
+        resourceUses.push_back(ReadTextureUse(surfelResource, s_FramebufferSubresources));
+        resourceUses.push_back(ReadUse(inputs.sceneShading, ResourceStates::ConstantBuffer));
+        resourceUses.push_back(ReadUse(inputs.lights, ResourceStates::ShaderResource));
+        resourceUses.push_back(ReadUse(inputs.bindlessSlots, ResourceStates::ConstantBuffer));
+        resourceUses.push_back(WriteTextureUse(inputs.opaqueColor, s_FramebufferSubresources, ResourceStates::UnorderedAccess));
         GpuTaskSchedulingHint scheduling;
         scheduling.cost = GpuTaskCostHint::Large;
         scheduling.forceSubmissionBoundary = false;
@@ -151,9 +167,9 @@ class DeferredLightingStageBuilder : NoCopy{
             .setScheduling(scheduling)
             .setDependencies(dependencies)
             .setExternalDependencies(external)
-            .setResourceUses(resourceUses)
+            .setResourceUses(Span<GpuTaskResourceUse>(resourceUses.data(), resourceUses.size()))
         ;
-        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, inputs.surfelFusedUpsample, this.m_graph, inputs.targets, timingTicket);
+        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, inputs.surfelFusedUpsample, inputs.causticFusedUpsample, inputs.causticActivityDescriptor, inputs.causticProducerDispatched, this.m_graph, inputs.targets, timingTicket);
         if(!lighting.has_value())
             return MakeUnexpected(Failure());
         result.lightingTask = lighting.value();

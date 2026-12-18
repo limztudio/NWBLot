@@ -30,14 +30,14 @@ class CausticGeometryDownsamplePipeline{
             Min(cast<i32>(halfTexel.y) * 2, cast<i32>(height) - 1)
         );
 
-        const VectorSingle worldSample = VectorSingle(worldPosition.load(i32x3u(full.x, full.y, 0)));
+        const VectorSingle worldSample = VectorSingle(worldPosition.loadUniform(i32x3u(full.x, full.y, 0)));
         const VectorHalf world = VectorHalf(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), 0.0h);
-        const f32 depthValue = depth.load(i32x3u(full.x, full.y, 0)).x;
+        const f32 depthValue = depth.loadUniform(i32x3u(full.x, full.y, 0)).x;
         f16 validity = 1.0h;
         if(depthValue >= s_SceneBackgroundDepth)
             validity = 0.0h;
 
-        output.store(halfTexel, f32x4(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), cast<f32>(validity)));
+        output.storeUniform(halfTexel, f32x4(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), cast<f32>(validity)));
     }
 }
 

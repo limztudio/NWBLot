@@ -72,7 +72,7 @@ u32 NwbCausticResolveStepWidth(const NwbCausticResolveParams params){
 }
 
 VectorHalf NwbCausticResolveLoadHalf4(const GpuTexture2D<f32x4> image, const i32x2u texel){
-    const VectorSingle sampled = VectorSingle(image.load(i32x3u(texel.x, texel.y, 0)));
+    const VectorSingle sampled = VectorSingle(image.loadUniform(i32x3u(texel.x, texel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
@@ -138,7 +138,7 @@ b8 NwbCausticResolveInputInactive(const NwbCausticResolveParams params, const Gp
         const i32 tileY = cast<i32>(group.y) + offsetY;
         if(tileX >= 0 && tileY >= 0 && tileX < cast<i32>(tilesX) && tileY < cast<i32>(tilesY)){
             const u32 index = cast<u32>(tileY) * tilesX + cast<u32>(tileX);
-            if(activityInput[index] != 0u)
+            if(activityInput.loadUniform(index) != 0u)
                 localActive = true;
         }
     }
@@ -165,7 +165,7 @@ void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, cons
             u32 activeVal = 0u;
             if(anyActive)
                 activeVal = 1u;
-            activityOutput[group.y * tilesX + group.x] = activeVal;
+            activityOutput.storeUniform(group.y * tilesX + group.x, activeVal);
         }
         return;
     }
@@ -177,7 +177,7 @@ void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, cons
     GroupMemoryBarrierWithGroupSync();
     if(threadIndex == 0u){
         const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-        activityOutput[group.y * tilesX + group.x] = g_NwbCausticResolveOutputActivity;
+        activityOutput.storeUniform(group.y * tilesX + group.x, g_NwbCausticResolveOutputActivity);
     }
 }
 

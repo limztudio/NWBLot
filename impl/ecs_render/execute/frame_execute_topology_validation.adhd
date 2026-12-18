@@ -78,7 +78,7 @@ b8 IsAcceptedCausticsPacketMerges(
     const b8 accumulatorDecayMerged
 ){
     return
-        irradianceClearValid
+        (irradianceClearValid == resolveUpsampleValid)
         && photonValid
         && photonMerged
         && geometryValid
@@ -86,9 +86,8 @@ b8 IsAcceptedCausticsPacketMerges(
         && resolvePrepareValid
         && resolvePrepareMerged
         && resolveWaveletsMerged
-        && resolveUpsampleValid
-        && resolveUpsampleMerged
-        && irradianceClearMerged
+        && (!resolveUpsampleValid || resolveUpsampleMerged)
+        && (!irradianceClearValid || irradianceClearMerged)
         && accumulatorBootstrapClearMerged
         && accumulatorDecayMerged
     ;
@@ -591,8 +590,8 @@ void SurfelCausticsMergeValidator::validate(
             break;
         }
     }
-    outResult.causticResolveUpsampleMergedIntoCausticsPacket = pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask, causticsTask);
-    outResult.causticIrradianceClearMergedIntoCausticsPacket = pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask, causticsTask);
+    outResult.causticResolveUpsampleMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask, causticsTask);
+    outResult.causticIrradianceClearMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask, causticsTask);
     outResult.causticAccumulatorBootstrapClearMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask, causticsTask);
     outResult.causticAccumulatorDecayMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticAccumulatorDecayTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticAccumulatorDecayTask, causticsTask);
     outResult.surfelGiSnapshotCopyAndTimingPacketsAreDistinct = !pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask.valid() || !compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask);

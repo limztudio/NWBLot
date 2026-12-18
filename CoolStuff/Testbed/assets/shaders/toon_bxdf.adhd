@@ -29,9 +29,10 @@ class NwbTestbedToonBxdf : INwbDeferredBxdf{
         VectorHalf color = VectorHalf((baseColor * VectorHalf(s_TestbedToonAmbientFloor)).xyz, 0.0h);
         const u32 lightCount = NwbDeferredSceneLightCount(resources);
         for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = NwbDeferredSceneLight(resources, i);
             VectorSingle lightVector = VectorSingle(0.0f);
             VectorHalf radiance = VectorHalf(0.0h);
-            NwbSceneResolveLight(NwbDeferredSceneLight(resources, i), worldPosition, lightVector, radiance);
+            NwbSceneResolveLight(light, worldPosition, lightVector, radiance);
             if(All(VectorHalf(radiance.xyz, 0.0h) <= VectorHalf(0.0h)))
                 continue;
 
@@ -42,7 +43,7 @@ class NwbTestbedToonBxdf : INwbDeferredBxdf{
             else if(ndotl > s_TestbedToonMiddleBandThreshold)
                 band = s_TestbedToonMiddleBand;
 
-            const VectorHalf visibility = VectorHalf(NwbDeferredBxdfLightTransmittance(resources, pixel, i).xyz, 0.0h);
+            const VectorHalf visibility = VectorHalf(NwbDeferredBxdfLightTransmittanceForSlot(resources, pixel, light.params.z).xyz, 0.0h);
             color = color + VectorHalf((baseColor * radiance * (band * visibility)).xyz, 0.0h);
         }
         return VectorHalf(color.xyz, 0.0h);

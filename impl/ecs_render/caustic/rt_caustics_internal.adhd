@@ -37,6 +37,7 @@ class CausticsResolveChainInputs{
     public mut b8 producerDispatched;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> resolveTiming;
+    public b8 fuseUpsample = false;
 
     public CausticsResolveChainInputs(
         mut DeferredFrameTargets targets,
@@ -56,6 +57,8 @@ class CausticsResolveChainResult{
     public Array<GpuTaskId, s_ShaderCausticResolvePassCount> causticResolveWaveletTasks;
     public GpuTaskId causticResolveUpsampleTask;
     public GpuTaskId causticsTask;
+    public GpuGraphResourceId causticResolveActivity;
+    public GpuBuffer<u32> causticActivityDescriptor;
 }
 
 class CausticsResolveChainNaming{
@@ -78,6 +81,7 @@ class CausticsStagePrefixInputs{
     public b8 causticAccumulatorInitialized = false;
     public b8 hardwareCaustics = false;
     public b8 allowAsyncCompute = false;
+    public b8 fuseUpsample = false;
 
     public CausticsStagePrefixInputs(
         const MeshViewBufferSnapshot meshViewSnapshot,
@@ -106,6 +110,7 @@ class CausticsGeometryAndResolveInputs{
     public GpuTaskId photonTask;
     public GpuTaskSchedulingHint baseScheduling;
     public b8 hardwareCaustics = false;
+    public b8 fuseUpsample = false;
 
     public CausticsGeometryAndResolveInputs(
         mut DeferredFrameTargets targets,
@@ -126,6 +131,11 @@ class CausticsGeometryAndResolveResult{
     public GpuTaskId causticResolveUpsampleTask;
     public GpuTaskId causticsTask;
     public GpuTaskId causticGeometryTask;
+    public GpuGraphResourceId causticResolveHalf;
+    public GpuGraphResourceId causticResolveGeometry;
+    public GpuGraphResourceId causticResolveActivity;
+    public GpuBuffer<u32> causticActivityDescriptor;
+    public b8 fusedUpsample = false;
 }
 
 class CausticsResolveChainBuilder : NoCopy{

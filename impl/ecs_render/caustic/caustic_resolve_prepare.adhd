@@ -32,9 +32,9 @@ void NwbCausticResolvePrepareRun(
                 [unroll] for(i32 ox = 0; ox < 2; ++ox){
                     const i32x2u fpx = i32x2u(Min(base.x + ox, fw - 1), Min(base.y + oy, fh - 1));
                     flux += VectorSingle(
-                        cast<f32>(accumulatorTex.load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
-                        cast<f32>(accumulatorTex.load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
-                        cast<f32>(accumulatorTex.load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
+                        cast<f32>(accumulatorTex.loadUniform(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
+                        cast<f32>(accumulatorTex.loadUniform(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
+                        cast<f32>(accumulatorTex.loadUniform(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
                         0.0f
                     );
                 }
@@ -46,7 +46,7 @@ void NwbCausticResolvePrepareRun(
                 result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
             }
         }
-        resolveOutput.store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
+        resolveOutput.storeUniform(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
     }
     const u32 threadIndex = groupThreadID.y * s_ShaderCausticResolveGroupSize + groupThreadID.x;
     NwbCausticResolvePublishActivity(params, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex, activityOutput);

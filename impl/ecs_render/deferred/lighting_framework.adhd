@@ -23,8 +23,8 @@ VectorHalf NwbDeferredBxdfLightTransmittance(const DeferredBindlessResourceSlots
     return NwbBxdfLightTransmittance(pixel, resources.lightList, resources.shadowVisibility, lightIndex);
 }
 
-VectorHalf NwbDeferredBxdfCausticIrradiance(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
-    return NwbBxdfCausticIrradiance(pixel, resources.causticIrradiance);
+VectorHalf NwbDeferredBxdfLightTransmittanceForSlot(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const f32 slot){
+    return NwbBxdfLightTransmittanceForSlot(pixel, resources.shadowVisibility, slot);
 }
 
 VectorHalf NwbBxdfResolvedIndirect(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const VectorSingle normalVector){

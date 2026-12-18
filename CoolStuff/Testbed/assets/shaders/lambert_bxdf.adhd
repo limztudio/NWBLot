@@ -134,18 +134,19 @@ class NwbTestbedLambertBxdf : INwbDeferredBxdf{
         VectorHalf litColor = VectorHalf((baseColor * indirectIrradiance).xyz, 0.0h);
         const u32 lightCount = NwbDeferredSceneLightCount(resources);
         for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = NwbDeferredSceneLight(resources, i);
             VectorSingle lightVector = VectorSingle(0.0f);
             VectorHalf lightRadiance = VectorHalf(0.0h);
-            NwbSceneResolveLight(NwbDeferredSceneLight(resources, i), worldPosition, lightVector, lightRadiance);
+            NwbSceneResolveLight(light, worldPosition, lightVector, lightRadiance);
             if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
                 continue;
-            const VectorHalf transmittance = VectorHalf(NwbDeferredBxdfLightTransmittance(resources, pixel, i).xyz, 0.0h);
+            const VectorHalf transmittance = VectorHalf(NwbDeferredBxdfLightTransmittanceForSlot(resources, pixel, light.params.z).xyz, 0.0h);
             if(All(VectorHalf(transmittance.xyz, 0.0h) <= VectorHalf(0.0h)))
                 continue;
             litColor = litColor + VectorHalf((transmittance * NwbTestbedLambertShadeResolvedLight(lightVector, lightRadiance, baseColor, normalVector, tangentVector, bitangentVector, viewVector, rim, viewSpecular)).xyz, 0.0h);
         }
 
-        litColor = litColor + VectorHalf((NwbDeferredBxdfCausticIrradiance(resources, pixel) * baseColor).xyz, 0.0h);
+        litColor = litColor + VectorHalf((VectorHalf(surface.causticIrradiance.x, surface.causticIrradiance.y, surface.causticIrradiance.z, 0.0h) * baseColor).xyz, 0.0h);
         return Max(VectorHalf(litColor.xyz, 0.0h), VectorHalf(0.0h));
     }
 }

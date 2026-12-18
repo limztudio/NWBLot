@@ -19,6 +19,7 @@ class CausticsGraphContext{
     public GpuTaskId shadowVisibilityTask;
     public const b8 shadowPrepared;
     public b8 allowAsyncCompute = false;
+    public b8 fuseUpsample = false;
 
     public CausticsGraphContext(
         mut RendererMeshSystem mesh,
@@ -47,6 +48,11 @@ class CausticsGraphCoordinator : NoCopy{
     public Array<GpuTaskId, s_ShaderCausticResolvePassCount> m_deferredCausticResolveWaveletTasks;
     public GpuTaskId m_deferredCausticResolveUpsampleTask;
     public GpuTaskId m_deferredHardwareCausticsTask;
+    public GpuGraphResourceId m_deferredCausticResolveHalf;
+    public GpuGraphResourceId m_deferredCausticResolveGeometry;
+    public GpuGraphResourceId m_deferredCausticResolveActivity;
+    public GpuBuffer<u32> m_deferredCausticActivityDescriptor;
+    public b8 m_deferredCausticFusedUpsample = false;
     public b8 m_deferredCausticProducerDispatched = false;
 
     public CausticsGraphCoordinator(){}
@@ -85,6 +91,11 @@ class CausticsGraphCoordinator : NoCopy{
             this.m_deferredCausticResolveWaveletTasks[index] = GpuTaskId();
         this.m_deferredCausticResolveUpsampleTask = GpuTaskId();
         this.m_deferredHardwareCausticsTask = GpuTaskId();
+        this.m_deferredCausticResolveHalf = GpuGraphResourceId();
+        this.m_deferredCausticResolveGeometry = GpuGraphResourceId();
+        this.m_deferredCausticResolveActivity = GpuGraphResourceId();
+        this.m_deferredCausticActivityDescriptor = GpuBuffer<u32>();
+        this.m_deferredCausticFusedUpsample = false;
         this.m_deferredCausticProducerDispatched = false;
     }
 }

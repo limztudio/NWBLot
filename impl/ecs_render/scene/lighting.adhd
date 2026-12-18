@@ -24,16 +24,20 @@ const f16 s_GiHemiAmbientGroundB = 0.02h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbBxdfLightTransmittance(const i32x2u pixel, const GpuBuffer<NwbSceneLight> lightList, const GpuTexture2DArray<f32x4> shadowVisibility, const u32 lightIndex){
-    if(!shadowVisibility.valid() || !lightList.valid() || pixel.x < 0)
-        return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
-
-    const f32 slot = lightList[lightIndex].params.z;
-    if(slot < 0.0f)
+VectorHalf NwbBxdfLightTransmittanceForSlot(const i32x2u pixel, const GpuTexture2DArray<f32x4> shadowVisibility, const f32 slot){
+    if(!shadowVisibility.valid() || pixel.x < 0 || slot < 0.0f)
         return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 
     const VectorSingle sampled = VectorSingle(shadowVisibility.loadUniform(i32x4u(pixel.x, pixel.y, cast<i32>(slot), 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+}
+
+VectorHalf NwbBxdfLightTransmittance(const i32x2u pixel, const GpuBuffer<NwbSceneLight> lightList, const GpuTexture2DArray<f32x4> shadowVisibility, const u32 lightIndex){
+    if(!shadowVisibility.valid() || !lightList.valid() || pixel.x < 0)
+        return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+
+    const f32 slot = lightList.loadUniform(lightIndex).params.z;
+    return NwbBxdfLightTransmittanceForSlot(pixel, shadowVisibility, slot);
 }
 
 VectorHalf NwbBxdfCausticIrradiance(const i32x2u pixel, const GpuTexture2D<f32x4> causticIrradiance){

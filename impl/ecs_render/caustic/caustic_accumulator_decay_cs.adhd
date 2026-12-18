@@ -23,13 +23,13 @@ class CausticAccumulatorDecayPipeline{
 
         [unroll] for(u32 layer = 0u; layer < s_ShaderCausticAccumulatorChannelCount; ++layer){
             const u32x3u coord = u32x3u(texel.x, texel.y, layer);
-            const u32 value = accumulator.load(coord);
+            const u32 value = accumulator.loadUniform(coord);
             if(value != 0u){
                 const u32 decayed = cast<u32>(Round(Max(cast<f32>(value) * decayFactor, 0.0f)));
                 u32 stored = decayed;
                 if(decayFactor < 1.0f)
                     stored = Min(value - 1u, decayed);
-                accumulator.store(coord, stored);
+                accumulator.storeUniform(coord, stored);
             }
         }
     }

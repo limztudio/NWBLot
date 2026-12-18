@@ -440,6 +440,13 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     ))
         return;
 
+    const b8 causticFuseUpsampleRequested = !useLaggedLightingHistory
+        && !capturesLaggedLightingHistory
+        && deferredTargets.causticResolveHalf.valid()
+        && deferredTargets.causticResolveGeometry.valid()
+        && deferredTargets.bindless.causticResolveHalf.valid()
+        && deferredTargets.bindless.causticResolveGeometry.valid();
+
     CausticsGraphContext causticsGraphContext(
         this.m_meshSystem,
         this.m_raytracingSystem,
@@ -448,6 +455,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready
     );
     causticsGraphContext.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
+    causticsGraphContext.fuseUpsample = causticFuseUpsampleRequested;
     if(!declaresHardwareCaustics && !this.m_causticsGraph.declareDeferredSoftwareCausticsTask(
         causticsGraphContext,
         declaresHardwareCaustics,
@@ -499,6 +507,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         hardwareInputs.traceMaterialSampledTextureSet = traceGeometry.traceMaterialSampledTextureSet;
         hardwareInputs.graphicsPrefixTask = postGbufferTask;
         hardwareInputs.declaresHardwareCaustics = declaresHardwareCaustics;
+        hardwareInputs.fuseUpsample = causticFuseUpsampleRequested;
         auto hardwareCausticsStageResult = hardwareCausticsStageBuilder.declare(hardwareInputs);
         if(!hardwareCausticsStageResult.has_value()){
             warning("RendererSystem: could not declare hardware-caustics stage");
@@ -512,6 +521,11 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_causticsGraph.m_deferredCausticResolvePrepareTask = hardwareCausticsStageResult.value().causticResolvePrepareTask;
         this.m_causticsGraph.m_deferredCausticResolveWaveletTasks = hardwareCausticsStageResult.value().causticResolveWaveletTasks;
         this.m_causticsGraph.m_deferredCausticResolveUpsampleTask = hardwareCausticsStageResult.value().causticResolveUpsampleTask;
+        this.m_causticsGraph.m_deferredCausticResolveHalf = hardwareCausticsStageResult.value().causticResolveHalf;
+        this.m_causticsGraph.m_deferredCausticResolveGeometry = hardwareCausticsStageResult.value().causticResolveGeometry;
+        this.m_causticsGraph.m_deferredCausticResolveActivity = hardwareCausticsStageResult.value().causticResolveActivity;
+        this.m_causticsGraph.m_deferredCausticActivityDescriptor = hardwareCausticsStageResult.value().causticActivityDescriptor;
+        this.m_causticsGraph.m_deferredCausticFusedUpsample = hardwareCausticsStageResult.value().fusedUpsample;
         this.m_causticsGraph.m_deferredHardwareCausticsTask = hardwareCausticsStageResult.value().hardwareCausticsTask;
     }
 
@@ -571,13 +585,17 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const FrameGraphAvboitStageResult avboitStageOutput = avboitStageResult.value();
 
     DeferredLightingStageBuilder deferredLightingStageBuilder(this.m_deferredLightingTaskGraph, this.m_deferredSystem);
-    DeferredLightingStageInputs lightingInputs(deferredTargets);
+    DeferredLightingStageInputs lightingInputs(deferredTargets, this.m_causticsGraph.m_deferredCausticProducerDispatched);
     lightingInputs.albedo = graphResources.albedo;
     lightingInputs.normal = graphResources.normal;
     lightingInputs.worldPosition = graphResources.worldPosition;
     lightingInputs.depth = graphResources.depth;
     lightingInputs.shadowVisibility = graphResources.shadowVisibility;
     lightingInputs.causticIrradiance = graphResources.causticIrradiance;
+    lightingInputs.causticResolveHalf = this.m_causticsGraph.m_deferredCausticResolveHalf;
+    lightingInputs.causticResolveGeometry = this.m_causticsGraph.m_deferredCausticResolveGeometry;
+    lightingInputs.causticResolveActivity = this.m_causticsGraph.m_deferredCausticResolveActivity;
+    lightingInputs.causticActivityDescriptor = this.m_causticsGraph.m_deferredCausticActivityDescriptor;
     lightingInputs.surfelIrradiance = graphResources.surfelIrradiance;
     lightingInputs.surfelIrradianceHalf = this.m_surfelGiGraph.m_deferredSurfelGiIrradianceHalf;
     lightingInputs.sceneShading = graphResources.sceneShading;
@@ -593,6 +611,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.historyReadReadyCompletion = this.m_deferredLightingHistoryReadReadyCompletion;
     lightingInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     lightingInputs.surfelFusedUpsample = this.m_surfelGiGraph.m_deferredSurfelGiFusedUpsample;
+    lightingInputs.causticFusedUpsample = this.m_causticsGraph.m_deferredCausticFusedUpsample;
     lightingInputs.declaresHardwareCaustics = declaresHardwareCaustics;
     lightingInputs.hasTransparentRenderers = hasTransparentRenderers;
     lightingInputs.history = history;

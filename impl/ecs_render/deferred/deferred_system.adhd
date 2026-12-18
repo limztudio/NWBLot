@@ -69,7 +69,7 @@ class RendererDeferredSystem : NoCopy{
     public void confirmSceneShadingBufferUploads(const Span<NwbSceneLight> lights, const b8 lightUploadRequired, const NwbSceneShadingBuffer sceneShadingState, const b8 sceneShadingUploadRequired);
     public b8 createDeferredLightingResources();
     public b8 createDeferredLightingPipeline();
-    public Expected<GpuTaskId> declareDeferredLightingTask(const GpuTaskDesc desc, const b8 useLaggedLightingHistory, const b8 surfelFusedUpsample, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
+    public Expected<GpuTaskId> declareDeferredLightingTask(const GpuTaskDesc desc, const b8 useLaggedLightingHistory, const b8 surfelFusedUpsample, const b8 causticFusedUpsample, const GpuBuffer<u32> causticActivityDescriptor, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
     public Expected<DeferredFrameTargets> createDeferredFrameTargets(const u32 width, const u32 height, const b8 csgEnabled);
     public b8 createDeferredFrameTargetResources(mut DeferredFrameTargets targets, mut RhiSampler avboitLinearSampler);
     public b8 createDeferredCompositeResources();

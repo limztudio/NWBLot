@@ -128,7 +128,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
         || !deferredTargets.bindless.valid()
         || !worldPosition.valid()
         || !depth.valid()
-        || !causticIrradiance.valid()
+        || (!context.fuseUpsample && !causticIrradiance.valid())
         || !currentBindlessSlots.valid()
         || !sceneShading.valid()
         || !lights.valid()
@@ -193,6 +193,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     prefixInputs.causticAccumulatorInitialized = rayTracingResources.causticAccumulatorInitialized;
     prefixInputs.hardwareCaustics = false;
     prefixInputs.allowAsyncCompute = context.allowAsyncCompute;
+    prefixInputs.fuseUpsample = context.fuseUpsample;
     const auto prefixTasksResult = resolveChainBuilder.declarePrefixTasks(prefixInputs);
     if(!prefixTasksResult.has_value())
         return false;
@@ -248,6 +249,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     geometryInputs.photonTask = this.m_deferredCausticPhotonTask;
     geometryInputs.baseScheduling = causticsScheduling;
     geometryInputs.hardwareCaustics = false;
+    geometryInputs.fuseUpsample = context.fuseUpsample;
     const auto geometryAndResolveResult = resolveChainBuilder.declareGeometryAndResolve(geometryInputs);
     if(!geometryAndResolveResult.has_value()){
         this.m_deferredCausticGeometryTask = GpuTaskId();
@@ -257,6 +259,11 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     this.m_deferredCausticResolvePrepareTask = geometryAndResolveResult.value().causticResolvePrepareTask;
     this.m_deferredCausticResolveWaveletTasks = geometryAndResolveResult.value().causticResolveWaveletTasks;
     this.m_deferredCausticResolveUpsampleTask = geometryAndResolveResult.value().causticResolveUpsampleTask;
+    this.m_deferredCausticResolveHalf = geometryAndResolveResult.value().causticResolveHalf;
+    this.m_deferredCausticResolveGeometry = geometryAndResolveResult.value().causticResolveGeometry;
+    this.m_deferredCausticResolveActivity = geometryAndResolveResult.value().causticResolveActivity;
+    this.m_deferredCausticActivityDescriptor = geometryAndResolveResult.value().causticActivityDescriptor;
+    this.m_deferredCausticFusedUpsample = geometryAndResolveResult.value().fusedUpsample;
     this.m_deferredSoftwareCausticsTask = geometryAndResolveResult.value().causticsTask;
     return true;
 }
@@ -268,39 +275,41 @@ Expected<CausticsStageTargets> CausticsResolveChainBuilder::importStageTargets(c
 Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTasks(const CausticsStagePrefixInputs inputs){
     CausticsStagePrefixResult result;
 
-    GpuTaskSchedulingHint irradianceClearScheduling;
-    irradianceClearScheduling.cost = GpuTaskCostHint::Tiny;
-    irradianceClearScheduling.allowPacketMerge = true;
-    irradianceClearScheduling.mergeWithPrevious = true;
-    irradianceClearScheduling.allowParallelRecording = true;
-    ConfigureComputeEffectRoutingHint(false, inputs.allowAsyncCompute, irradianceClearScheduling);
+    if(!inputs.fuseUpsample){
+        GpuTaskSchedulingHint irradianceClearScheduling;
+        irradianceClearScheduling.cost = GpuTaskCostHint::Tiny;
+        irradianceClearScheduling.allowPacketMerge = true;
+        irradianceClearScheduling.mergeWithPrevious = true;
+        irradianceClearScheduling.allowParallelRecording = true;
+        ConfigureComputeEffectRoutingHint(false, inputs.allowAsyncCompute, irradianceClearScheduling);
 
-    GpuTaskDesc irradianceClearDesc;
-    if(inputs.hardwareCaustics)
-        irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsIrradianceClear)).setMarkerLabel("Hardware Caustics Irradiance Clear");
-    else
-        irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsIrradianceClear)).setMarkerLabel("Software Caustics Irradiance Clear");
-    irradianceClearDesc
-        .setScheduling(irradianceClearScheduling)
-        .setDependencies(inputs.initialDependencies)
-        .setExternalDependencies(inputs.externalDependencies)
-    ;
-    GpuClearTextureTaskDesc irradianceClear;
-    irradianceClear.destination = inputs.causticIrradiance;
-    irradianceClear.subresources = s_FramebufferSubresources;
-    irradianceClear.valueType = GpuClearTextureTaskValueType::Float;
-    irradianceClear.floatValue = Color(0.0f, 0.0f, 0.0f, 0.0f);
-    const auto irradianceClearTaskResult = this.m_graph.addClearTextureTask(irradianceClearDesc, irradianceClear);
-    if(!irradianceClearTaskResult.has_value()){
+        GpuTaskDesc irradianceClearDesc;
         if(inputs.hardwareCaustics)
-            warning("RendererSystem: could not declare graph-owned deferred hardware-caustics irradiance clear");
+            irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsIrradianceClear)).setMarkerLabel("Hardware Caustics Irradiance Clear");
         else
-            warning("RendererSystem: could not declare graph-owned deferred software-caustics irradiance clear");
-        return MakeUnexpected(Failure());
+            irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsIrradianceClear)).setMarkerLabel("Software Caustics Irradiance Clear");
+        irradianceClearDesc
+            .setScheduling(irradianceClearScheduling)
+            .setDependencies(inputs.initialDependencies)
+            .setExternalDependencies(inputs.externalDependencies)
+        ;
+        GpuClearTextureTaskDesc irradianceClear;
+        irradianceClear.destination = inputs.causticIrradiance;
+        irradianceClear.subresources = s_FramebufferSubresources;
+        irradianceClear.valueType = GpuClearTextureTaskValueType::Float;
+        irradianceClear.floatValue = Color(0.0f, 0.0f, 0.0f, 0.0f);
+        const auto irradianceClearTaskResult = this.m_graph.addClearTextureTask(irradianceClearDesc, irradianceClear);
+        if(!irradianceClearTaskResult.has_value()){
+            if(inputs.hardwareCaustics)
+                warning("RendererSystem: could not declare graph-owned deferred hardware-caustics irradiance clear");
+            else
+                warning("RendererSystem: could not declare graph-owned deferred software-caustics irradiance clear");
+            return MakeUnexpected(Failure());
+        }
+        const GpuTaskId irradianceClearTask = irradianceClearTaskResult.value();
+        result.causticIrradianceClearTask = irradianceClearTask;
+        result.photonDependencyTask = irradianceClearTask;
     }
-    const GpuTaskId irradianceClearTask = irradianceClearTaskResult.value();
-    result.causticIrradianceClearTask = irradianceClearTask;
-    result.photonDependencyTask = irradianceClearTask;
     result.graphOwnsAccumulatorBootstrapClear = !inputs.causticAccumulatorInitialized;
 
     if(result.graphOwnsAccumulatorBootstrapClear){
@@ -308,18 +317,23 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorBootstrapClearScheduling.cost = GpuTaskCostHint::Tiny;
         accumulatorBootstrapClearScheduling.allowPacketMerge = true;
         accumulatorBootstrapClearScheduling.mergeWithPrevious = true;
-        accumulatorBootstrapClearScheduling.allowMergeAcrossConsumerFrontier = true;
+        accumulatorBootstrapClearScheduling.allowMergeAcrossConsumerFrontier = !inputs.fuseUpsample;
         accumulatorBootstrapClearScheduling.allowParallelRecording = true;
-        ConfigureComputeEffectRoutingHint(true, inputs.allowAsyncCompute, accumulatorBootstrapClearScheduling);
+        ConfigureComputeEffectRoutingHint(!inputs.fuseUpsample, inputs.allowAsyncCompute, accumulatorBootstrapClearScheduling);
         GpuTaskDesc accumulatorBootstrapClearDesc;
         if(inputs.hardwareCaustics)
             accumulatorBootstrapClearDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsAccumulatorBootstrapClear)).setMarkerLabel("Hardware Caustics Accumulator Bootstrap Clear");
         else
             accumulatorBootstrapClearDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsAccumulatorBootstrapClear)).setMarkerLabel("Software Caustics Accumulator Bootstrap Clear");
-        accumulatorBootstrapClearDesc
-            .setScheduling(accumulatorBootstrapClearScheduling)
-            .setDependency(irradianceClearTask)
-        ;
+        accumulatorBootstrapClearDesc.setScheduling(accumulatorBootstrapClearScheduling);
+        if(inputs.fuseUpsample){
+            accumulatorBootstrapClearDesc
+                .setDependencies(inputs.initialDependencies)
+                .setExternalDependencies(inputs.externalDependencies)
+            ;
+        }
+        else
+            accumulatorBootstrapClearDesc.setDependency(result.photonDependencyTask);
         GpuClearTextureTaskDesc accumulatorBootstrapClear;
         accumulatorBootstrapClear.destination = inputs.causticAccumulator;
         accumulatorBootstrapClear.subresources = s_CausticAccumulatorSubresources;
@@ -341,8 +355,8 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorDecayScheduling.cost = GpuTaskCostHint::Tiny;
         accumulatorDecayScheduling.allowPacketMerge = true;
         accumulatorDecayScheduling.mergeWithPrevious = true;
-        accumulatorDecayScheduling.allowMergeAcrossConsumerFrontier = true;
-        ConfigureComputeEffectRoutingHint(true, inputs.allowAsyncCompute, accumulatorDecayScheduling);
+        accumulatorDecayScheduling.allowMergeAcrossConsumerFrontier = !inputs.fuseUpsample;
+        ConfigureComputeEffectRoutingHint(!inputs.fuseUpsample, inputs.allowAsyncCompute, accumulatorDecayScheduling);
         const GpuRWTexture2DArray<u32> accumulatorHandle = inputs.targets.bindless.causticAccumulatorStorage;
         Vector<GpuTaskResourceUse> accumulatorDecayUses;
         if(!this.m_graph.collectBindlessResourceUses(accumulatorDecayUses, this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle)))
@@ -354,9 +368,16 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
             accumulatorDecayDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsAccumulatorDecay)).setMarkerLabel("Software Caustics Accumulator Decay");
         accumulatorDecayDesc
             .setScheduling(accumulatorDecayScheduling)
-            .setDependency(result.photonDependencyTask)
             .setResourceUses(accumulatorDecayUses)
         ;
+        if(inputs.fuseUpsample){
+            accumulatorDecayDesc
+                .setDependencies(inputs.initialDependencies)
+                .setExternalDependencies(inputs.externalDependencies)
+            ;
+        }
+        else
+            accumulatorDecayDesc.setDependency(result.photonDependencyTask);
         const auto accumulatorDecayTaskResult = this.m_raytracingSystem.declareCausticAccumulatorDecayTask(
             accumulatorDecayDesc,
             inputs.meshViewSnapshot,
@@ -412,6 +433,7 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     CausticsResolveChainInputs resolveChainInputs(inputs.targets, inputs.producerDispatched, inputs.timingTicket, inputs.resolveTiming);
     resolveChainInputs.geometryTask = causticGeometryTaskResult.value();
     resolveChainInputs.baseScheduling = geometryScheduling;
+    resolveChainInputs.fuseUpsample = inputs.fuseUpsample;
 
     Expected<CausticsResolveChainResult> resolveChainResult = MakeUnexpected(Failure());
     if(inputs.hardwareCaustics)
@@ -432,6 +454,11 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     result.causticResolveUpsampleTask = resolveChainResult.value().causticResolveUpsampleTask;
     result.causticsTask = resolveChainResult.value().causticsTask;
     result.causticGeometryTask = causticGeometryTaskResult.value();
+    result.causticResolveHalf = inputs.stageTargets.causticResolveHalf;
+    result.causticResolveGeometry = inputs.stageTargets.causticResolveGeometry;
+    result.causticResolveActivity = resolveChainResult.value().causticResolveActivity;
+    result.causticActivityDescriptor = resolveChainResult.value().causticActivityDescriptor;
+    result.fusedUpsample = inputs.fuseUpsample;
     return result;
 }
 
@@ -440,6 +467,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const 
     if(!inputs.geometryTask.valid())
         return MakeUnexpected(Failure());
 
+    Array<GpuGraphResourceId, s_CausticResolveActivityBufferCount> activityResources;
     const CausticResolveActivitySnapshot activity = this.m_raytracingSystem.causticResolveActivitySnapshot(inputs.targets);
     if(activity.valid()){
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
@@ -448,14 +476,21 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const 
             const auto activityResourceResult = this.m_graph.importBuffer(activity.buffers[index], desc);
             if(!activityResourceResult.has_value())
                 return MakeUnexpected(Failure());
+            activityResources[index] = activityResourceResult.value();
         }
+        const u32 finalActivityIndex = cast<u32>(s_ShaderCausticResolvePassCount) % s_CausticResolveActivityBufferCount;
+        result.causticResolveActivity = activityResources[finalActivityIndex];
+        result.causticActivityDescriptor = activity.descriptors[finalActivityIndex].handle;
     }
 
     GpuTaskSchedulingHint stageScheduling = inputs.baseScheduling;
     stageScheduling.mergeWithPrevious = true;
     GpuTaskId previousTask = inputs.geometryTask;
     const usize lastStage = s_ShaderCausticResolvePassCount + 1u;
-    for(usize stageIndex = 0u; stageIndex <= lastStage; ++stageIndex){
+    usize stageEnd = lastStage;
+    if(inputs.fuseUpsample)
+        stageEnd = s_ShaderCausticResolvePassCount;
+    for(usize stageIndex = 0u; stageIndex <= stageEnd; ++stageIndex){
         CausticsResolveStageNaming name = naming.prepare;
         if(stageIndex == lastStage)
             name = naming.upsample;
@@ -484,7 +519,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const 
     }
 
     GpuTaskDesc timingCloseDesc;
-    timingCloseDesc.setIdentity(naming.timingClose.identity).setMarkerLabel(naming.timingClose.label).setScheduling(stageScheduling).setDependency(result.causticResolveUpsampleTask);
+    timingCloseDesc.setIdentity(naming.timingClose.identity).setMarkerLabel(naming.timingClose.label).setScheduling(stageScheduling).setDependency(previousTask);
     const auto causticsTaskResult = this.m_raytracingSystem.declareCausticResolveTask(timingCloseDesc, inputs.producerDispatched, this.m_graph, inputs.timingTicket, inputs.resolveTiming);
     if(!causticsTaskResult.has_value()){
         warning("{}", naming.timingClose.warnText);

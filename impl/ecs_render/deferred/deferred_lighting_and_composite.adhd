@@ -597,6 +597,9 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
     const GpuTaskDesc desc,
     const b8 useLaggedLightingHistory,
     const b8 surfelFusedUpsample,
+    const b8 causticFusedUpsample,
+    const GpuBuffer<u32> causticActivityDescriptor,
+    const borrow b8 causticProducerDispatched,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
@@ -612,20 +615,64 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
-    GpuConstant<DeferredBindlessResourceSlots> resourceSlots = targets.bindless.slotsBufferDescriptor;
-    GpuTexture2D<f32x4> halfIrradiance = targets.bindless.slots.surfelIrradiance;
-    u32 surfelUpsampleFactor = 0u;
-    if(useLaggedLightingHistory){
-        resourceSlots = targets.laggedLightingHistory.slotsBufferDescriptor;
-        halfIrradiance = targets.laggedLightingHistory.slots.surfelIrradiance;
-    }
-    else if(surfelFusedUpsample && targets.surfelResolveFactor >= 2u && targets.bindless.surfelIrradianceHalf.valid()){
-        surfelUpsampleFactor = targets.surfelResolveFactor;
-        halfIrradiance = targets.bindless.surfelIrradianceHalf;
-    }
-    const u32 groupCountX = DivideUpWrapping(targets.width, s_ShaderDeferredLightingGroupSize);
-    const u32 groupCountY = DivideUpWrapping(targets.height, s_ShaderDeferredLightingGroupSize);
-    return GpuGraphDispatchGroups(pass, DeferredLightingPipeline, groupCountX, groupCountY, 1u, resourceSlots, halfIrradiance, surfelUpsampleFactor);
+    u32 flags = 0u;
+    if(useLaggedLightingHistory)
+        flags |= 1u;
+    if(surfelFusedUpsample)
+        flags |= 2u;
+    if(causticFusedUpsample)
+        flags |= 4u;
+    const borrow DeferredFrameTargets targetsRef = targets;
+    const borrow b8 causticProducerDispatchedRef = causticProducerDispatched;
+    const GpuBuffer<u32> causticActivity = causticActivityDescriptor;
+    return pass.submitBatch(
+        lambda[const targetsRef, const causticProducerDispatchedRef, const causticActivity, const flags](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+            const b8 useLagged = (flags & 1u) != 0u;
+            const b8 useSurfelFused = (flags & 2u) != 0u;
+            const b8 useCausticFused = (flags & 4u) != 0u;
+            GpuConstant<DeferredBindlessResourceSlots> resourceSlots = targetsRef.bindless.slotsBufferDescriptor;
+            GpuTexture2D<f32x4> halfIrradiance = targetsRef.bindless.slots.surfelIrradiance;
+            u32 surfelUpsampleFactor = 0u;
+            GpuTexture2D<f32x4> causticHalfColor = GpuTexture2D<f32x4>();
+            GpuTexture2D<f32x4> causticHalfGeometry = GpuTexture2D<f32x4>();
+            GpuBuffer<u32> activityBuffer = GpuBuffer<u32>();
+            u32 causticMode = 2u;
+            if(useLagged){
+                resourceSlots = targetsRef.laggedLightingHistory.slotsBufferDescriptor;
+                halfIrradiance = targetsRef.laggedLightingHistory.slots.surfelIrradiance;
+            }
+            else{
+                if(useSurfelFused && targetsRef.surfelResolveFactor >= 2u && targetsRef.bindless.surfelIrradianceHalf.valid()){
+                    surfelUpsampleFactor = targetsRef.surfelResolveFactor;
+                    halfIrradiance = targetsRef.bindless.surfelIrradianceHalf;
+                }
+                if(useCausticFused){
+                    causticMode = 0u;
+                    if(causticProducerDispatchedRef){
+                        causticHalfColor = targetsRef.bindless.causticResolveHalf;
+                        causticHalfGeometry = targetsRef.bindless.causticResolveGeometry;
+                        activityBuffer = causticActivity;
+                        causticMode = 1u;
+                    }
+                }
+            }
+            const u32 groupCountX = DivideUpWrapping(targetsRef.width, s_ShaderDeferredLightingGroupSize);
+            const u32 groupCountY = DivideUpWrapping(targetsRef.height, s_ShaderDeferredLightingGroupSize);
+            return GpuDispatchGroups(
+                cmdCtx,
+                DeferredLightingPipeline,
+                groupCountX,
+                groupCountY,
+                1u,
+                resourceSlots,
+                halfIrradiance,
+                surfelUpsampleFactor,
+                causticHalfColor,
+                causticHalfGeometry,
+                activityBuffer,
+                causticMode
+            );
+        });
 }
 
 Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(

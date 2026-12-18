@@ -21,7 +21,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
     if(
         !inputs.worldPosition.valid()
         || !inputs.depth.valid()
-        || !inputs.currentCausticIrradiance.valid()
+        || (!inputs.fuseUpsample && !inputs.currentCausticIrradiance.valid())
         || !inputs.currentBindlessSlots.valid()
         || !inputs.sceneShading.valid()
         || !inputs.lights.valid()
@@ -110,6 +110,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
     prefixInputs.causticAccumulatorInitialized = inputs.rayTracingResources.causticAccumulatorInitialized;
     prefixInputs.hardwareCaustics = true;
     prefixInputs.allowAsyncCompute = inputs.features.frameLaggedAsyncLightingEnabled;
+    prefixInputs.fuseUpsample = inputs.fuseUpsample;
     const auto prefixTasksResult = resolveChainBuilder.declarePrefixTasks(prefixInputs);
     if(!prefixTasksResult.has_value())
         return MakeUnexpected(Failure());
@@ -164,6 +165,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
     geometryInputs.photonTask = result.causticPhotonTask;
     geometryInputs.baseScheduling = hardwareCausticsScheduling;
     geometryInputs.hardwareCaustics = true;
+    geometryInputs.fuseUpsample = inputs.fuseUpsample;
     const auto geometryAndResolveResult = resolveChainBuilder.declareGeometryAndResolve(geometryInputs);
     if(!geometryAndResolveResult.has_value())
         return MakeUnexpected(Failure());
@@ -171,6 +173,11 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
     result.causticResolvePrepareTask = geometryAndResolveResult.value().causticResolvePrepareTask;
     result.causticResolveWaveletTasks = geometryAndResolveResult.value().causticResolveWaveletTasks;
     result.causticResolveUpsampleTask = geometryAndResolveResult.value().causticResolveUpsampleTask;
+    result.causticResolveHalf = geometryAndResolveResult.value().causticResolveHalf;
+    result.causticResolveGeometry = geometryAndResolveResult.value().causticResolveGeometry;
+    result.causticResolveActivity = geometryAndResolveResult.value().causticResolveActivity;
+    result.causticActivityDescriptor = geometryAndResolveResult.value().causticActivityDescriptor;
+    result.fusedUpsample = geometryAndResolveResult.value().fusedUpsample;
     result.hardwareCausticsTask = geometryAndResolveResult.value().causticsTask;
     return result;
 }

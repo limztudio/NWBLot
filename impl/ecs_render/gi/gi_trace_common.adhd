@@ -89,6 +89,7 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     const u32 lightCount = Min(NwbSceneLightCount(sceneShading), s_ShaderMaxSceneLights);
     f16 bestNdotl = 0.0h;
     VectorSingle dominantLightDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    NwbSceneLight dominantLight;
     u32 dominantLightIndex = s_ShaderGiInvalidLightIndex;
     [loop] for(u32 i = 0u; i < lightCount; ++i){
         const NwbSceneLight light = lights[i];
@@ -102,6 +103,7 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
         if(ndotl > bestNdotl){
             bestNdotl = ndotl;
             dominantLightDir = lightVector;
+            dominantLight = light;
             dominantLightIndex = i;
         }
     }
@@ -109,7 +111,6 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     if(dominantLightIndex != s_ShaderGiInvalidLightIndex && bestNdotl > 0.0h){
         const VectorSingle shadowOrigin = hitWorldPos + facingNormal * s_ShaderGiTraceRayMinDistance;
         f32 shadowMaximum = s_ShaderGiTraceRayMaxDistance;
-        const NwbSceneLight dominantLight = lights[dominantLightIndex];
         if(dominantLight.params.y >= s_SceneLightTypeDirectionalMax){
             const VectorSingle lightPosition = VectorSingle(dominantLight.position);
             const VectorSingle toLight = VectorSingle(lightPosition.xyz, 0.0f) - shadowOrigin;

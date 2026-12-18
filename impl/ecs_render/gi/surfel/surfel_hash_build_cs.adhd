@@ -15,7 +15,7 @@ class SurfelHashBuildPipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize)]
     public void compute(
         const GpuConstant<NwbSurfelConstants> constantsBuffer,
-        mut GpuBuffer<NwbSurfel> pool,
+        mut GpuRWRawBuffer pool,
         mut GpuBuffer<u32> cellHead
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
@@ -25,19 +25,20 @@ class SurfelHashBuildPipeline{
         if(surfelIndex >= poolCapacity)
             return;
 
-        NwbSurfel surfel = pool[surfelIndex];
-        if(!NwbSurfelIsAlive(surfel.sampleState))
+        const u32 baseOffset = surfelIndex * s_ShaderSurfelRecordSize;
+        const u32 sampleState = pool.loadUniform<u32>(baseOffset + s_ShaderSurfelSampleStateByteOffset);
+        if(!NwbSurfelIsAlive(sampleState))
             return;
 
+        const f32x3u position = pool.loadUniform<f32x3u>(baseOffset + s_ShaderSurfelPositionByteOffset);
         const f32 cellSize = constants.cellSize;
         const u32 cellCount = constants.hashCellCount;
-        const i32x3u cell = NwbSurfelCellCoord(VectorSingle(surfel.position, 0.0f), cellSize);
+        const i32x3u cell = NwbSurfelCellCoord(VectorSingle(position, 0.0f), cellSize);
         const u32 bucket = NwbSurfelHashCell(cell, cellCount);
 
         const u32 previousHead = cellHead.atomicExchange(bucket, surfelIndex);
-        surfel.cell = cell;
-        surfel.nextInCell = previousHead;
-        pool[surfelIndex] = surfel;
+        pool.storeUniform<i32x3u>(baseOffset + s_ShaderSurfelCellByteOffset, cell);
+        pool.storeUniform<u32>(baseOffset + s_ShaderSurfelNextInCellByteOffset, previousHead);
     }
 }
 

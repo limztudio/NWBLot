@@ -14,10 +14,13 @@
 static_assert(s_ShaderSurfelConvergedRaysPerSurfel >= 1u && s_ShaderSurfelConvergedRaysPerSurfel <= s_ShaderSurfelRaysPerSurfel);
 static_assert(s_ShaderSurfelConvergedUniformRaysPerSurfel >= 1u && s_ShaderSurfelConvergedUniformRaysPerSurfel <= s_ShaderSurfelConvergedRaysPerSurfel);
 static_assert(s_ShaderSurfelConvergedSampleCount >= 1u && s_ShaderSurfelConvergedSampleCount <= s_ShaderSurfelMaxAccum);
-static_assert(s_ShaderSurfelGuideBinCount == 16u && s_ShaderSurfelRecordSize == 96u);
+static_assert(s_ShaderSurfelGuideBinCount == 16u && s_ShaderSurfelRecordSize == 64u);
 static_assert(size_of<NwbSurfel>() == s_ShaderSurfelRecordSize, "NwbSurfel size drifted");
 static_assert(size_of<NwbSurfelCsgPartialState>() == s_ShaderSurfelCsgPartialStateSize, "NwbSurfelCsgPartialState size drifted");
 static_assert(size_of<NwbSurfelCsgRayResult>() == s_ShaderSurfelCsgRayResultSize, "NwbSurfelCsgRayResult size drifted");
+static_assert(offset_of<NwbSurfel>(nextInCell) == s_ShaderSurfelNextInCellByteOffset, "NwbSurfel nextInCell offset drifted");
+static_assert(offset_of<NwbSurfel>(cell) == s_ShaderSurfelCellByteOffset, "NwbSurfel cell offset drifted");
+static_assert(offset_of<NwbSurfel>(sampleState) == s_ShaderSurfelSampleStateByteOffset, "NwbSurfel sampleState offset drifted");
 static_assert(offset_of<NwbSurfel>(lastSeenFrame) == size_of<u32>() * s_ShaderSurfelLastSeenFrameWordOffset, "NwbSurfel lastSeenFrame offset drifted");
 static_assert(size_of<f32x4>() == s_ShaderSurfelGuideFloat4Stride);
 static_assert(s_ShaderSurfelRaysPerSurfel >= s_ShaderSurfelGuideBinCount);
@@ -80,6 +83,8 @@ class RtSurfelGiState{
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadRoHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotRwHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
 
     public u32 m_surfelTraceGeometryFailureFlags = 0u;
     public u32 m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;
@@ -110,6 +115,7 @@ class RtSurfelGiState{
     public b8 m_surfelSeeded = false;
     public b8 m_surfelResourcesNeedClear = false;
     public b8 m_surfelResourcesClearPending = false;
+    public b8 m_surfelCellHeadSwapPending = false;
 }
 
 

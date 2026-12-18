@@ -30,6 +30,72 @@ u32 NwbSurfelHashCell(const i32x3u cell, const u32 cellCount){
     return hash & (cellCount - 1u);
 }
 
+u32 NwbSurfelPackNormal(const VectorSingle normal){
+    const f32 invL1 = 1.0f / Max(Abs(normal.x) + Abs(normal.y) + Abs(normal.z), 1e-6f);
+    f32 ox = normal.x * invL1;
+    f32 oy = normal.y * invL1;
+    if(normal.z < 0.0f){
+        const f32 oldX = ox;
+        const f32 oldY = oy;
+        ox = (1.0f - Abs(oldY)) * Select(oldX >= 0.0f, 1.0f, -1.0f);
+        oy = (1.0f - Abs(oldX)) * Select(oldY >= 0.0f, 1.0f, -1.0f);
+    }
+    const i32 ix = Clamp(cast<i32>(Round(Clamp(ox, -1.0f, 1.0f) * 32767.0f)), -32767, 32767);
+    const i32 iy = Clamp(cast<i32>(Round(Clamp(oy, -1.0f, 1.0f) * 32767.0f)), -32767, 32767);
+    return (cast<u32>(ix) & 0xffffu) | ((cast<u32>(iy) & 0xffffu) << 16u);
+}
+
+VectorSingle NwbSurfelUnpackNormal(const u32 packed){
+    const i32 ix = (cast<i32>(packed << 16u)) >> 16;
+    const i32 iy = (cast<i32>(packed)) >> 16;
+    f32 nx = Clamp(cast<f32>(ix) * (1.0f / 32767.0f), -1.0f, 1.0f);
+    f32 ny = Clamp(cast<f32>(iy) * (1.0f / 32767.0f), -1.0f, 1.0f);
+    const f32 nz = 1.0f - Abs(nx) - Abs(ny);
+    if(nz < 0.0f){
+        const f32 oldX = nx;
+        const f32 oldY = ny;
+        nx = (1.0f - Abs(oldY)) * Select(oldX >= 0.0f, 1.0f, -1.0f);
+        ny = (1.0f - Abs(oldX)) * Select(oldY >= 0.0f, 1.0f, -1.0f);
+    }
+    const f32 lenSq = nx * nx + ny * ny + nz * nz;
+    if(lenSq <= 1e-12f)
+        return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const f32 invLen = Rsqrt(lenSq);
+    return VectorSingle(nx * invLen, ny * invLen, nz * invLen, 0.0f);
+}
+
+u32x2u NwbSurfelPackSh(const VectorSingle sh){
+    return u32x2u(
+        (F32ToF16(sh.x) & 0xffffu) | ((F32ToF16(sh.y) & 0xffffu) << 16u),
+        (F32ToF16(sh.z) & 0xffffu) | ((F32ToF16(sh.w) & 0xffffu) << 16u)
+    );
+}
+
+u32x2u NwbSurfelPackShHalf(const VectorHalf sh){
+    return u32x2u(
+        (F32ToF16(cast<f32>(sh.x)) & 0xffffu) | ((F32ToF16(cast<f32>(sh.y)) & 0xffffu) << 16u),
+        (F32ToF16(cast<f32>(sh.z)) & 0xffffu) | ((F32ToF16(cast<f32>(sh.w)) & 0xffffu) << 16u)
+    );
+}
+
+VectorHalf NwbSurfelUnpackShHalf(const u32x2u sh){
+    return VectorHalf(
+        cast<f16>(F16ToF32(sh.x & 0xffffu)),
+        cast<f16>(F16ToF32((sh.x >> 16u) & 0xffffu)),
+        cast<f16>(F16ToF32(sh.y & 0xffffu)),
+        cast<f16>(F16ToF32((sh.y >> 16u) & 0xffffu))
+    );
+}
+
+VectorSingle NwbSurfelUnpackShSingle(const u32x2u sh){
+    return VectorSingle(
+        F16ToF32(sh.x & 0xffffu),
+        F16ToF32((sh.x >> 16u) & 0xffffu),
+        F16ToF32(sh.y & 0xffffu),
+        F16ToF32((sh.y >> 16u) & 0xffffu)
+    );
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

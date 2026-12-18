@@ -213,7 +213,7 @@ b8 GpuTaskGraphCompiler::compile(
             return false;
 
         const Timer packetizationBegin = TimerNow();
-        const auto timingEnvelope = BuildSubmissionPackets(graph, outAnalysis, outAssignments, options.packetizationPolicy, options.packetTimingEnvelope, compiledPlan);
+        const auto timingEnvelope = BuildSubmissionPackets(graph, outAnalysis, outAssignments, options.packetizationPolicy, options.coalesceSingleQueuePackets, options.packetTimingEnvelope, scratchArena, compiledPlan);
         if(!timingEnvelope)
             return false;
         outCompiledGraph.m_packetTimingEnvelopeRange = *timingEnvelope;

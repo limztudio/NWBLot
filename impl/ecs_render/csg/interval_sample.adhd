@@ -152,6 +152,7 @@ b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const
     if(NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(csgContextHeapSlot, pixel, receiverIndex, receiverLinearDepth, linearDepthTolerance))
         return true;
 
+#if NWB_CSG_RECEIVER_INTERVAL_DISCARD_NEIGHBOR_RADIUS > 0
     [unroll] for(i32 offsetY = -s_ShaderCsgReceiverIntervalDiscardNeighborRadius; offsetY <= s_ShaderCsgReceiverIntervalDiscardNeighborRadius; ++offsetY){
         [unroll] for(i32 offsetX = -s_ShaderCsgReceiverIntervalDiscardNeighborRadius; offsetX <= s_ShaderCsgReceiverIntervalDiscardNeighborRadius; ++offsetX){
             if(offsetX == 0 && offsetY == 0)
@@ -165,6 +166,7 @@ b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const
                 return true;
         }
     }
+#endif
 
     return false;
 }

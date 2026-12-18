@@ -288,6 +288,8 @@ class RendererRayTracingState : NoCopy{
         this.surfelGi.m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.surfelGi.m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
         this.surfelGi.m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelCellHeadRoHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.surfelGi.m_surfelTraceGeometryFailureFlags = 0u;
         this.surfelGi.m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;
         this.surfelGi.m_surfelHashCellCount = s_ShaderSurfelHashCellCount;
@@ -295,6 +297,7 @@ class RendererRayTracingState : NoCopy{
         this.surfelGi.m_surfelSeeded = false;
         this.surfelGi.m_surfelResourcesNeedClear = false;
         this.surfelGi.m_surfelResourcesClearPending = false;
+        this.surfelGi.m_surfelCellHeadSwapPending = false;
         this.surfelGi.m_surfelEnabled = false;
         this.surfelGi.m_surfelSpawnPipelineFailed = false;
         this.surfelGi.m_surfelAgeFreePipelineFailed = false;

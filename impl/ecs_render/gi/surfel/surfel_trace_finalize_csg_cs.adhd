@@ -7,6 +7,7 @@
 #include "surfel_record.adhd"
 #include "surfel_constants.adhd"
 #include "surfel_binding_slots.adhd"
+#include "surfel_hash.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -108,9 +109,9 @@ class SurfelTraceFinalizeCsgPipeline{
         const f16 historyWeight = cast<f16>(cast<f32>(n) / cast<f32>(n + 1u));
         const f32 historyWeightF = cast<f32>(historyWeight);
         NwbSurfel currentSurfel = pool[surfelIndex];
-        currentSurfel.shR = Lerp(frameShR, VectorSingle(currentSurfel.shR), historyWeightF).xyzw;
-        currentSurfel.shG = Lerp(frameShG, VectorSingle(currentSurfel.shG), historyWeightF).xyzw;
-        currentSurfel.shB = Lerp(frameShB, VectorSingle(currentSurfel.shB), historyWeightF).xyzw;
+        currentSurfel.shR = NwbSurfelPackSh(Lerp(frameShR, NwbSurfelUnpackShSingle(currentSurfel.shR), historyWeightF));
+        currentSurfel.shG = NwbSurfelPackSh(Lerp(frameShG, NwbSurfelUnpackShSingle(currentSurfel.shG), historyWeightF));
+        currentSurfel.shB = NwbSurfelPackSh(Lerp(frameShB, NwbSurfelUnpackShSingle(currentSurfel.shB), historyWeightF));
         currentSurfel.sampleState = NwbSurfelLiveSampleState(Min(partial.sampleCount + 1u, s_ShaderSurfelSampleCountMax));
         pool[surfelIndex] = currentSurfel;
 

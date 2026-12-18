@@ -57,7 +57,7 @@ b8 RefractionTargetBuilder::createImages(
     Expected<TextureHandle> foregroundAccumColorResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, accumColorFormat, Name("engine/avboit/foreground_color"), transparentBlack, true);
     Expected<TextureHandle> foregroundAccumExtinctionResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, accumExtinctionFormat, Name("engine/avboit/foreground_extinction"), transparentBlack, true);
     Expected<TextureHandle> refractionNormalIorResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, Format::RGBA16_FLOAT, Name("engine/avboit/refraction_normal_ior"), transparentBlack, true);
-    Expected<TextureHandle> refractionTintCoverageResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, Format::RGBA16_FLOAT, Name("engine/avboit/refraction_tint_coverage"), transparentBlack, true);
+    Expected<TextureHandle> refractionTintCoverageResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, Format::RGBA8_UNORM, Name("engine/avboit/refraction_tint_coverage"), transparentBlack, true);
     Expected<TextureHandle> refractionInstanceResult = CreateAvboitRenderTarget(this.m_graphics, createdTargets.width, createdTargets.height, Format::RG32_FLOAT, Name("engine/avboit/refraction_instance"), transparentBlack, true);
     TextureDesc refractionDepthDesc = createdTargets.depth.deref().getCreationDescription();
     refractionDepthDesc.setName(s_RefractionDepthTargetName).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);

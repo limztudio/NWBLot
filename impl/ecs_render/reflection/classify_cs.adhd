@@ -337,8 +337,11 @@ class ReflectionClassifyPipeline{
                 const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
                 if(glass){
                     const DeferredBindlessResourceSlots glassResources = NwbLoadDeferredBindlessResources(params.deferredResources);
-                    firstSample = VectorSingle(glassResources.refractionNormalIor.loadUniform(texel));
-                    pixelHasSurface = IsFinite(firstSample.w) && firstSample.w > s_ReflectionGlassIorMin;
+                    const f32 glassDepth = glassResources.refractionDepth.loadUniform(texel).x;
+                    if(glassDepth < 1.0f){
+                        firstSample = VectorSingle(glassResources.refractionNormalIor.loadUniform(texel));
+                        pixelHasSurface = IsFinite(firstSample.w) && firstSample.w > s_ReflectionGlassIorMin;
+                    }
                 }
                 else{
                     firstSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
@@ -494,7 +497,7 @@ class ReflectionCompactPixelsPipeline{
         }
         GroupMemoryBarrierWithGroupSync();
 
-        const GpuTexture2D<f32x4> refractionNormalIor = NwbLoadDeferredBindlessResources(params.deferredResources).refractionNormalIor;
+        const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(params.deferredResources);
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         b8 hasOpaque = false;
         b8 hasGlass = false;
@@ -502,8 +505,11 @@ class ReflectionCompactPixelsPipeline{
             const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
             const VectorSingle spec = VectorSingle(params.opaqueSpecular.loadUniform(texel));
             hasOpaque = IsFinite(spec) && Max(spec.x, Max(spec.y, spec.z)) > 0.0f;
-            const VectorSingle glassNorm = VectorSingle(refractionNormalIor.loadUniform(texel));
-            hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
+            const f32 glassDepth = deferredResources.refractionDepth.loadUniform(texel).x;
+            if(glassDepth < 1.0f){
+                const VectorSingle glassNorm = VectorSingle(deferredResources.refractionNormalIor.loadUniform(texel));
+                hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
+            }
         }
 
         const u32 tileSub = localId.x >> 3u;

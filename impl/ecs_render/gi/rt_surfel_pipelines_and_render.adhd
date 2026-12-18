@@ -402,6 +402,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle, GpuDescriptorClass::UniformBuffer)
         || !targets.bindless.slotsBufferDescriptor.valid()
         || !targets.bindless.slots.gbufferWorldPosition.valid()
@@ -451,7 +453,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             1u,
             1u,
             constantsBuffer,
-            poolHandle,
+            GpuRWRawBuffer(poolHandle.slot),
             counterHandle,
             freeListHandle
         );
@@ -467,7 +469,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             1u,
             1u,
             constantsBuffer,
-            poolHandle,
+            GpuRWRawBuffer(poolHandle.slot),
             cellHeadHandle
         );
     }
@@ -807,6 +809,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     }
 
     AdvanceSurfelGiFrameState(this.m_rayTracingState.surfelGi.m_surfelSeeded, this.m_rayTracingState.surfelGi.m_surfelFrameIndex);
+    this.m_rayTracingState.surfelGi.m_surfelCellHeadSwapPending = true;
     return true;
 }
 

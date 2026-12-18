@@ -14,7 +14,7 @@ class SurfelAgeFreePipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize)]
     public void compute(
         const GpuConstant<NwbSurfelConstants> constantsBuffer,
-        mut GpuBuffer<NwbSurfel> pool,
+        mut GpuRWRawBuffer pool,
         mut GpuBuffer<u32> counter,
         mut GpuBuffer<u32> freeList
     ){
@@ -25,16 +25,17 @@ class SurfelAgeFreePipeline{
         if(surfelIndex >= poolCapacity)
             return;
 
-        NwbSurfel surfel = pool[surfelIndex];
-        if(!NwbSurfelIsAlive(surfel.sampleState))
+        const u32 baseOffset = surfelIndex * s_ShaderSurfelRecordSize;
+        const u32 sampleState = pool.loadUniform<u32>(baseOffset + s_ShaderSurfelSampleStateByteOffset);
+        if(!NwbSurfelIsAlive(sampleState))
             return;
 
         const u32 frameIndex = constants.frameIndex;
         const u32 maxAge = constants.maxAge;
+        const u32 lastSeenFrame = pool.loadUniform<u32>(baseOffset + s_ShaderSurfelLastSeenFrameWordOffset * 4u);
 
-        if(frameIndex - surfel.lastSeenFrame > maxAge){
-            surfel.sampleState = 0u;
-            pool[surfelIndex] = surfel;
+        if(frameIndex - lastSeenFrame > maxAge){
+            pool.storeUniform<u32>(baseOffset + s_ShaderSurfelSampleStateByteOffset, 0u);
             const u32 destination = counter.atomicAdd(s_ShaderSurfelCounterFreeTop, 1u);
             freeList[destination] = surfelIndex;
         }

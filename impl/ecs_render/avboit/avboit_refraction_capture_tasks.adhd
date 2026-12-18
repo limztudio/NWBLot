@@ -818,7 +818,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                 const Color zero(0.0f, 0.0f, 0.0f, 0.0f);
                 for(u32 attachmentIndex = 0u; attachmentIndex < 3u; ++attachmentIndex){
                     renderPassParameters.colorClearValues[attachmentIndex] = zero;
-                    renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
+                    renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Discard;
                     renderPassParameters.colorAttachmentActions[attachmentIndex].storeAction = RenderPassStoreAction::Store;
                 }
                 renderPassParameters.depthClearValue = 1.0f;

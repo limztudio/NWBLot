@@ -148,6 +148,7 @@ struct GpuTaskGraphCompileOptions{
     GpuTaskGraphPacketTimingEnvelopeOptions packetTimingEnvelope;
     f64 declarationSeconds = 0.0;
     GpuTaskGraphPacketizationPolicy::Enum packetizationPolicy = GpuTaskGraphPacketizationPolicy::ExplicitMerge;
+    b8 coalesceSingleQueuePackets = false;
     b8 allowMetadataOnlyTasks = false;
 };
 

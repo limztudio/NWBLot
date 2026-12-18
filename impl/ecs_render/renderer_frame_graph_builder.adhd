@@ -143,6 +143,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
 ){
     const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources = this.m_raytracingSystem.snapshotShadowPreparationResources();
     const RayTracingDeferredGraphResourceSnapshot rayTracingGraphResources = this.m_raytracingSystem.snapshotDeferredGraphResources();
+    this.m_raytracingSystem.prepareSurfelCellHeadPingPong();
     const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources = this.m_raytracingSystem.snapshotSurfelPersistentResources();
 
     this.m_deferredFrameTimingBeginTask = GpuTaskId();

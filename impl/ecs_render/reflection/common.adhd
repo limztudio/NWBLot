@@ -224,8 +224,10 @@ b8 NwbReflectionLoadSurface<const b8 glass>(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     VectorSingle firstSample = VectorSingle(0.0f);
-    if(glass)
-        firstSample = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+    if(glass){
+        if(resources.refractionDepth.loadUniform(texel).x < 1.0f)
+            firstSample = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+    }
     else
         firstSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
     return NwbReflectionLoadSurfaceWithSample<glass>(params, resources, view, pixel, firstSample, surface, stableTraceEligible);

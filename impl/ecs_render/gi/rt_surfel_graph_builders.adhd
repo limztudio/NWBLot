@@ -560,6 +560,13 @@ Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(const Surfel
                 this.m_graph,
                 initializationDependency
             ).has_value()
+            || !AddSurfelInitializationClear(chainedInitializationScheduling, Name("render.surfel_gi.initialize_cell_head_snapshot_clear"),
+                s_SurfelInitCellHeadClearMarkerLabel,
+                inputs.surfelCellHeadSnapshot,
+                s_ShaderSurfelCellInvalid,
+                this.m_graph,
+                initializationDependency
+            ).has_value()
             || !AddSurfelInitializationClear(chainedInitializationScheduling, Name(s_SurfelGraphInitializeCounterClear),
                 s_SurfelInitCounterClearMarkerLabel,
                 inputs.surfelCounter,
@@ -592,10 +599,9 @@ Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(const Surfel
         dependency = result.initializationLifecycleTask;
     }
 
-    const Array<GpuCopyBufferTaskRegion, 2u> snapshotRegions(
-            SurfelBufferCopy(inputs.surfelPool, inputs.surfelPoolSnapshot, inputs.poolSnapshotByteSize),
-        SurfelBufferCopy(inputs.surfelCellHead, inputs.surfelCellHeadSnapshot, inputs.cellHeadSnapshotByteSize)
-        );
+    const Array<GpuCopyBufferTaskRegion, 1u> snapshotRegions(
+        SurfelBufferCopy(inputs.surfelPool, inputs.surfelPoolSnapshot, inputs.poolSnapshotByteSize)
+    );
     GpuTaskSchedulingHint snapshotScheduling = inputs.scheduling;
     if(result.initializationLifecycleTask.valid()){
         snapshotScheduling.mergeWithPrevious = true;

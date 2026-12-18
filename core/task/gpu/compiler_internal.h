@@ -913,7 +913,9 @@ struct GpuTaskQueuePlacementGroup{
     const GpuTaskGraphAnalysis& analysis,
     const GpuTaskGraphQueueAssignments& assignments,
     GpuTaskGraphPacketizationPolicy::Enum policy,
+    b8 coalesceSingleQueuePackets,
     const GpuTaskGraphPacketTimingEnvelopeOptions& timingEnvelope,
+    Alloc::ScratchArena& scratchArena,
     GpuTaskGraphCompiledPlanStorage& compiledPlan
 );
 

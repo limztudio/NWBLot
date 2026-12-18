@@ -38,8 +38,12 @@ const u32 s_ShaderSurfelCounterFreeTop = 1u;
 const u32 s_ShaderSurfelCounterTraceGeometryFailure = 2u;
 const u32 s_ShaderSurfelCounterSize = 3u;
 
-const u32 s_ShaderSurfelRecordSize = 96u;
-const u32 s_ShaderSurfelLastSeenFrameWordOffset = 11u;
+const u32 s_ShaderSurfelRecordSize = 64u;
+const u32 s_ShaderSurfelPositionByteOffset = 0u;
+const u32 s_ShaderSurfelNextInCellByteOffset = 12u;
+const u32 s_ShaderSurfelCellByteOffset = 16u;
+const u32 s_ShaderSurfelSampleStateByteOffset = 32u;
+const u32 s_ShaderSurfelLastSeenFrameWordOffset = 9u;
 const u32 s_ShaderSurfelGuideFloat4Stride = 16u;
 const u32 s_ShaderSurfelGuideFloat4sPerSurfel = 4u;
 const u32 s_ShaderSurfelGuideBinsPerFloat4 = 4u;

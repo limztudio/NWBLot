@@ -377,6 +377,7 @@ class RendererRayTracingSystem : NoCopy{
     public b8 recordSurfelResourceInitializationLifecycle();
     public void finalizeSurfelResourceInitialization();
     public void discardSurfelResourceInitialization(){ this.m_rayTracingState.surfelGi.m_surfelResourcesClearPending = false; }
+    public void prepareSurfelCellHeadPingPong();
     public b8 ensureSurfelResources();
     public b8 shouldCaptureSurfelCountReadback()const;
     public void markSurfelCountReadbackScheduled(){

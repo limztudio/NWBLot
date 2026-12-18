@@ -46,6 +46,20 @@ struct PacketMergeSummary{
     return false;
 }
 
+[[nodiscard]] b8 TaskIntroducesExternalDependency(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuTaskNode& task, const Span<const u8> seenInitialAvailability)noexcept{
+    if(task.externalDependencyCount != 0u)
+        return true;
+    for(const GpuTaskResourceUse& use : GpuTaskGraphCompilerDetail::CompilerGraphAccess::TaskResourceUses(graph, task)){
+        if(
+            GpuTaskGraphCompilerDetail::CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion.valid()
+            && use.resource.index < seenInitialAvailability.size()
+            && seenInitialAvailability[use.resource.index] == 0u
+        )
+            return true;
+    }
+    return false;
+}
+
 static void InitializePacketMergeSummary(
     const GpuTaskGraphDetail::GpuTaskNode& task,
     const GpuTaskId taskId,
@@ -146,13 +160,35 @@ namespace GpuTaskGraphCompilerDetail{
     const GpuTaskGraphAnalysis& analysis,
     const GpuTaskGraphQueueAssignments& assignments,
     const GpuTaskGraphPacketizationPolicy::Enum policy,
+    const b8 coalesceSingleQueuePackets,
     const GpuTaskGraphPacketTimingEnvelopeOptions& timingEnvelope,
+    Alloc::ScratchArena& scratchArena,
     GpuTaskGraphCompiledPlanStorage& compiledPlan
 ){
     FOUNDATION_ASSERT(analysis.validFor(graph) && assignments.validFor(graph) && compiledPlan.compiledTaskIndexByTask.size() == graph.taskCount() && compiledPlan.tasks.empty());
 
     __hidden_gpu_task_graph_compiler_packetization::PacketMergeSummary precedingPacketSummary;
     const b8 trackConsumerFrontiers = policy == GpuTaskGraphPacketizationPolicy::FrontierSafe || policy == GpuTaskGraphPacketizationPolicy::FrontierScored;
+    Vector<u8, Alloc::ScratchArena> seenInitialAvailability(CompilerGraphAccess::ResourceCount(graph), 0u, scratchArena);
+    b8 singleAssignedQueue = false;
+    if(coalesceSingleQueuePackets && !analysis.topologicalOrder().empty()){
+        singleAssignedQueue = true;
+        GpuPhysicalQueueId onlyQueue;
+        for(const GpuTaskId tid : analysis.topologicalOrder()){
+            const auto* const taskAssignment = CompilerGraphAccess::AssignmentForTaskIndex(assignments, tid.index);
+            if(!taskAssignment || !taskAssignment->queue.valid()){
+                singleAssignedQueue = false;
+                break;
+            }
+            if(!onlyQueue.valid())
+                onlyQueue = taskAssignment->queue;
+            else if(taskAssignment->queue != onlyQueue){
+                singleAssignedQueue = false;
+                break;
+            }
+        }
+    }
+    const b8 singleQueueCoalesce = singleAssignedQueue;
     for(const GpuTaskId taskID : analysis.topologicalOrder()){
         FOUNDATION_ASSERT(
             taskID.valid()
@@ -169,10 +205,14 @@ namespace GpuTaskGraphCompilerDetail{
         const GpuTaskGraphDetail::GpuTaskNode& task = CompilerGraphAccess::TaskNode(graph, taskID.index);
         const b8 taskRecordsTiming = task.timing.policy != GpuTaskTimingPolicy::None;
         GpuSubmissionPacketId packetID;
-        GpuTaskPacketizationDecision::Enum packetizationDecision = compiledPlan.packets.empty() ? GpuTaskPacketizationDecision::FirstTask : GpuTaskPacketizationDecision::MergeNotRequested;
-        const b8 scoredMergeRequested = policy == GpuTaskGraphPacketizationPolicy::FrontierScored && !task.scheduling.mergeWithPrevious;
+        GpuTaskPacketizationDecision::Enum packetizationDecision = GpuTaskPacketizationDecision::MergeNotRequested;
+        if(compiledPlan.packets.empty())
+            packetizationDecision = GpuTaskPacketizationDecision::FirstTask;
+        const b8 taskHasExternalDependency = __hidden_gpu_task_graph_compiler_packetization::TaskIntroducesExternalDependency(graph, task, Span<const u8>(seenInitialAvailability.data(), seenInitialAvailability.size()));
+        const b8 coalesceMergeRequested = singleQueueCoalesce && !taskHasExternalDependency;
+        const b8 scoredMergeRequested = policy == GpuTaskGraphPacketizationPolicy::FrontierScored && !task.scheduling.mergeWithPrevious && !coalesceMergeRequested;
         const b8 taskAllowsMerge = TaskNodeAllowsPacketMerge(task);
-        const b8 mergeRequested = (task.scheduling.mergeWithPrevious || scoredMergeRequested) && taskAllowsMerge && !compiledPlan.packets.empty();
+        const b8 mergeRequested = (task.scheduling.mergeWithPrevious || scoredMergeRequested || coalesceMergeRequested) && taskAllowsMerge && !compiledPlan.packets.empty();
         if(!compiledPlan.packets.empty() && !taskAllowsMerge)
             packetizationDecision = GpuTaskPacketizationDecision::TaskForcesBoundary;
         if(mergeRequested){
@@ -202,7 +242,7 @@ namespace GpuTaskGraphCompilerDetail{
                     packetizationDecision = GpuTaskPacketizationDecision::ScoredMergeIneligible;
                 precedingPacketAllowsMerge = eligibleScoredMerge;
             }
-            if(precedingPacketAllowsMerge && task.scheduling.allowMergeAcrossConsumerFrontier){
+            if(precedingPacketAllowsMerge && task.scheduling.allowMergeAcrossConsumerFrontier && !coalesceMergeRequested){
                 const GpuTaskId precedingTask = compiledPlan.packetTasks[precedingPacket.taskOffset + precedingPacket.taskCount - 1u];
                 b8 explicitlyDependsOnPrecedingTask = false;
                 for(const GpuTaskId dependency : CompilerGraphAccess::TaskDependencies(graph, task)){
@@ -215,7 +255,7 @@ namespace GpuTaskGraphCompilerDetail{
                     packetizationDecision = GpuTaskPacketizationDecision::MergeRequiresExplicitImmediateDependency;
                 precedingPacketAllowsMerge = explicitlyDependsOnPrecedingTask;
             }
-            if(precedingPacketAllowsMerge && trackConsumerFrontiers && !task.scheduling.allowMergeAcrossConsumerFrontier){
+            if(precedingPacketAllowsMerge && trackConsumerFrontiers && !task.scheduling.allowMergeAcrossConsumerFrontier && !coalesceMergeRequested){
                 if(precedingPacketSummary.hasCrossQueueConsumerFrontier){
                     packetizationDecision = GpuTaskPacketizationDecision::CrossQueueConsumerFrontier;
                     precedingPacketAllowsMerge = false;
@@ -232,7 +272,10 @@ namespace GpuTaskGraphCompilerDetail{
                         return MakeUnexpected(Failure{});
                     precedingPacket.packetTimingScopeName = *scopeName;
                 }
-                packetizationDecision = scoredMergeRequested ? GpuTaskPacketizationDecision::MergedFrontierScored : GpuTaskPacketizationDecision::MergedExplicit;
+                if(scoredMergeRequested)
+                    packetizationDecision = GpuTaskPacketizationDecision::MergedFrontierScored;
+                else
+                    packetizationDecision = GpuTaskPacketizationDecision::MergedExplicit;
             }
         }
 
@@ -258,6 +301,13 @@ namespace GpuTaskGraphCompilerDetail{
         }
         else{
             __hidden_gpu_task_graph_compiler_packetization::AccumulatePacketMergeSummary(task, taskID, assignment.queue, analysis, assignments, trackConsumerFrontiers, precedingPacketSummary);
+        }
+        for(const GpuTaskResourceUse& use : CompilerGraphAccess::TaskResourceUses(graph, task)){
+            if(
+                CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion.valid()
+                && use.resource.index < seenInitialAvailability.size()
+            )
+                seenInitialAvailability[use.resource.index] = 1u;
         }
         compiledPlan.packetTasks.push_back(taskID);
         compiledPlan.tasks.push_back(GpuCompiledTask{

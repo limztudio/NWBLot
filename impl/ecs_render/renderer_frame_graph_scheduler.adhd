@@ -97,6 +97,7 @@ b8 RendererFramePipeline::scheduleDeferredLightingTaskGraphForExecution(){
 
     GpuTaskGraphCompileOptions options;
     options.packetizationPolicy = GpuTaskGraphPacketizationPolicy::FrontierSafe;
+    options.coalesceSingleQueuePackets = true;
     options.packetTimingEnvelope.firstTask = this.m_deferredFrameTimingBeginTask;
     options.packetTimingEnvelope.lastTask = this.m_deferredFrameTimingEndTask;
     this.m_deferredTaskTimingFeedback.configureCompileOptions(options, this.m_graphics.getFrameIndex());

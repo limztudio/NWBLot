@@ -47,7 +47,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
 
     public Expected<GpuTaskId> declare(mut PostGbufferNormalizeInputs inputs){
         const b8 shadowTraceGeometryStatesGraphOwned = inputs.shadowTraceGeometrySet.valid();
-        const usize extraRayTracingUses = s_SceneShadowBufferCount + 1u + inputs.rayTracingResources.csgTraceBoundsBuffers.size();
+        const usize extraRayTracingUses = s_SceneShadowBufferCount + 2u + inputs.rayTracingResources.csgTraceBoundsBuffers.size();
         Vector<GpuTaskResourceUse> normalizeResourceUses;
         normalizeResourceUses.reserve(ComputePostGbufferNormalizeUseCapacity(s_NormalizeResourceUseCapacity + extraRayTracingUses, shadowTraceGeometryStatesGraphOwned, inputs.shadowTraceGeometryResources.size()));
         normalizeResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
@@ -65,6 +65,16 @@ class PostGbufferNormalizeBuilder : NoCopy{
         ){
             warning("RendererSystem: could not seed ray-tracing scene reads in post-G-buffer normalization");
             return MakeUnexpected(Failure());
+        }
+        if(inputs.rayTracingResources.sceneTlas.valid()){
+            GpuGraphResourceDesc tlasDesc = AccelStructResourceDesc(Name(s_SceneTlasResourceName), s_SceneTlasResourceLabel);
+            tlasDesc.setInitialState(this.m_raytracingSystem.sceneTlasBackingInitialState());
+            const auto tlasResult = this.m_graph.importAccelStruct(inputs.rayTracingResources.sceneTlas, tlasDesc);
+            if(!tlasResult.has_value()){
+                warning("RendererSystem: could not seed scene TLAS in post-G-buffer normalization");
+                return MakeUnexpected(Failure());
+            }
+            normalizeResourceUses.push_back(ReadUse(tlasResult.value(), ResourceStates::AccelStructRead));
         }
         for(in GpuGraphResourceId resource : inputs.shadowTraceGeometryResources){
             if(!resource.valid())

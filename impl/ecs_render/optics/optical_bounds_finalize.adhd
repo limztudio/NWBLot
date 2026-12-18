@@ -300,11 +300,11 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteSize && outSlot != s_BindlessInvalidSlot)
             return true;
         BufferDesc desc;
-        desc.setByteSize(byteSize).setCanHaveUAVs(output).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(identity).enableAutomaticStateTracking(ResourceStates::Common);
+        desc.setByteSize(byteSize).setCanHaveUAVs(output).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(identity);
         if(output)
             desc.setCanHaveRawViews(true);
         else
-            desc.setStructStride(s_ShaderOpticalBoundsRuntimeInputBytes);
+            desc.setStructStride(s_ShaderOpticalBoundsRuntimeInputBytes).enableAutomaticStateTracking(ResourceStates::Common);
         auto replacementResult = this.m_graphics.createBuffer(desc);
         if(!replacementResult.has_value())
             return false;

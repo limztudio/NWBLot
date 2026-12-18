@@ -131,7 +131,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
 
     auto createOutput = lambda[mut device, in width, in height](in Name name) -> Expected<GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>>>{
         TextureDesc desc;
-        desc.setWidth(width).setHeight(height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setInitialState(ResourceStates::Common).setKeepInitialState(true);
+        desc.setWidth(width).setHeight(height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
         return CreateOwnedGpuRwTexture2D<f32x4>(device, desc);
     };
     auto opaqueRadianceResult = createOutput(s_ReflectionOpaqueRadianceName);
@@ -235,8 +235,6 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         .setIsUAV(true)
         .setName(s_ReflectionDepthPyramidName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setInitialState(ResourceStates::Common)
-        .setKeepInitialState(true)
     ;
     auto depthPyramidResult = CreateOwnedGpuTexture2DMipChain<f32x4>(device, depthDesc, depthFormat);
     if(depthPyramidResult.has_value()){

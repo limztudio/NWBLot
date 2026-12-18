@@ -442,13 +442,14 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     ))
         return;
 
-    const CausticsGraphContext causticsGraphContext(
+    CausticsGraphContext causticsGraphContext(
         this.m_meshSystem,
         this.m_raytracingSystem,
         this.m_deferredLightingTaskGraph,
         postGbufferTask,
         this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready
     );
+    causticsGraphContext.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
     if(!declaresHardwareCaustics && !this.m_causticsGraph.declareDeferredSoftwareCausticsTask(
         causticsGraphContext,
         declaresHardwareCaustics,
@@ -633,6 +634,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.reflectionFrameIndex = this.m_reflectionFrameIndex;
     reflectionInputs.reflectionSceneAvailable = this.m_preparedReflectionSceneAvailable;
     reflectionInputs.useLaggedLightingHistory = useLaggedLightingHistory;
+    reflectionInputs.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
     reflectionInputs.specularRoughness = graphResources.specularRoughness;
     reflectionInputs.normal = graphResources.normal;
     reflectionInputs.depth = graphResources.depth;

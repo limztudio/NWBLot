@@ -30,6 +30,7 @@ namespace __hidden_vulkan_device_pipeline_cache{
 
 static constexpr u64 s_PipelineCacheVolumeSegmentSize = 16ull * 1024ull * 1024ull;
 static constexpr u64 s_PipelineCacheVolumeMetadataSize = 4ull * 1024ull;
+static constexpr usize s_PipelineCacheMaxBytes = 32ull * 1024ull * 1024ull;
 static constexpr usize s_PipelineCacheDataMaxAttempts = 4;
 static constexpr usize s_PipelineCacheVersionOffset = 4u;
 static constexpr usize s_PipelineCacheVendorIdOffset = 8u;
@@ -55,8 +56,9 @@ static Expected<UniquePtr<Filesystem::IFilesystem>> MountPipelineCacheVolume(con
     return Filesystem::CreateFilesystem(directory.arena(), mountDesc, factory);
 }
 
-static Expected<Vector<u8, Alloc::ScratchArena>> RetrievePipelineCacheData(const VolkDeviceTable& deviceDispatch, VkDevice device, VkPipelineCache pipelineCache, Alloc::ScratchArena& scratchArena){
+static Expected<Vector<u8, Alloc::ScratchArena>> RetrievePipelineCacheData(const VolkDeviceTable& deviceDispatch, VkDevice device, VkPipelineCache pipelineCache, Alloc::ScratchArena& scratchArena, b8& outOversized){
     Vector<u8, Alloc::ScratchArena> data(scratchArena);
+    outOversized = false;
 
     for(usize attempt = 0u; attempt < s_PipelineCacheDataMaxAttempts; ++attempt){
         size_t cacheSize = 0;
@@ -67,8 +69,9 @@ static Expected<Vector<u8, Alloc::ScratchArena>> RetrievePipelineCacheData(const
         }
         if(cacheSize == 0)
             return data;
-        if(cacheSize > static_cast<size_t>(Limit<usize>::s_Max)){
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Pipeline cache data size {} exceeds runtime buffer limit {}."), static_cast<u64>(cacheSize), static_cast<u64>(Limit<usize>::s_Max));
+        if(cacheSize > static_cast<size_t>(s_PipelineCacheMaxBytes)){
+            NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Pipeline cache data size {} exceeds limit {}; resetting cache volume."), static_cast<u64>(cacheSize), static_cast<u64>(s_PipelineCacheMaxBytes));
+            outOversized = true;
             return MakeUnexpected(Failure{});
         }
 
@@ -76,7 +79,12 @@ static Expected<Vector<u8, Alloc::ScratchArena>> RetrievePipelineCacheData(const
         size_t retrievedSize = cacheSize;
         res = deviceDispatch.vkGetPipelineCacheData(device, pipelineCache, &retrievedSize, data.data());
         if(res == VK_SUCCESS){
-            if(retrievedSize > cacheSize || retrievedSize > static_cast<size_t>(Limit<usize>::s_Max)){
+            if(retrievedSize > cacheSize || retrievedSize > static_cast<size_t>(s_PipelineCacheMaxBytes)){
+                if(retrievedSize > static_cast<size_t>(s_PipelineCacheMaxBytes) && retrievedSize <= cacheSize){
+                    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Pipeline cache data size {} exceeds limit {}; resetting cache volume."), static_cast<u64>(retrievedSize), static_cast<u64>(s_PipelineCacheMaxBytes));
+                    outOversized = true;
+                    return MakeUnexpected(Failure{});
+                }
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Driver returned an invalid pipeline cache data size while serializing."));
                 return MakeUnexpected(Failure{});
             }
@@ -170,6 +178,11 @@ Expected<GraphicsBytes> Device::loadPipelineCacheData(){
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to read pipeline cache data from runtime volume '{}'."), ConvertString(m_pipelineCacheVolumeName));
         return MakeUnexpected(Failure{});
     }
+    if(data.size() > __hidden_vulkan_device_pipeline_cache::s_PipelineCacheMaxBytes){
+        NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Discarding oversized pipeline cache runtime volume '{}' ({} bytes > {} bytes); starting empty."), ConvertString(m_pipelineCacheVolumeName), data.size(), __hidden_vulkan_device_pipeline_cache::s_PipelineCacheMaxBytes);
+        (void)(*volume)->unmount();
+        return MakeUnexpected(Failure{});
+    }
     const VulkanDetail::PipelineCacheDataValidation::Enum validation = VulkanDetail::ValidatePipelineCacheData(BinaryByteView{ data.data(), data.size() }, m_context.physicalDeviceProperties);
     if(validation != VulkanDetail::PipelineCacheDataValidation::Usable){
         if(validation == VulkanDetail::PipelineCacheDataValidation::Malformed)
@@ -192,7 +205,25 @@ void Device::savePipelineCacheData(Alloc::ScratchArena& scratchArena){
     if(m_pipelineCacheDirectory.empty() || m_pipelineCacheVolumeName.empty() || !m_context.pipelineCache)
         return;
 
-    const auto cacheData = __hidden_vulkan_device_pipeline_cache::RetrievePipelineCacheData(m_context.deviceDispatch, m_context.device, m_context.pipelineCache, scratchArena);
+    b8 oversized = false;
+    const auto cacheData = __hidden_vulkan_device_pipeline_cache::RetrievePipelineCacheData(m_context.deviceDispatch, m_context.device, m_context.pipelineCache, scratchArena, oversized);
+    if(oversized){
+        if(!m_filesystemFactory){
+            if(!Filesystem::RemoveVolumeSegments(m_pipelineCacheDirectory, m_pipelineCacheVolumeName, scratchArena))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to remove oversized pipeline cache runtime volume '{}'."), ConvertString(m_pipelineCacheVolumeName));
+        }
+        else if(auto volume = __hidden_vulkan_device_pipeline_cache::MountPipelineCacheVolume(m_pipelineCacheDirectory, m_pipelineCacheVolumeName, false, Filesystem::VolumeUsage::RuntimeReadWrite, m_filesystemFactory)){
+            const Name cachePath(VulkanDetail::s_PipelineCacheVirtualPath);
+            if((*volume)->fileExists(cachePath)){
+                if(!(*volume)->removeFile(cachePath))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to remove oversized pipeline cache data from runtime volume '{}'."), ConvertString(m_pipelineCacheVolumeName));
+                else
+                    (void)(*volume)->flush();
+            }
+            (void)(*volume)->unmount();
+        }
+        return;
+    }
     if(!cacheData)
         return;
     if(cacheData->empty())

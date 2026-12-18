@@ -575,6 +575,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     if(inputs.refractionCaptureTask.valid())
         captureDependency = inputs.refractionCaptureTask;
     GpuTaskId dependency = setupDependency;
+    if(initialDependency.valid())
+        dependency = initialDependency;
     reflectionSystem.kernelPipelineCache().beginFrame();
     if(!resources.valid() || inputs.surfaceReads.empty() || !inputs.opaqueSpecular.valid() || !inputs.meshView.valid() || !inputs.deferredResources.valid())
         return MakeUnexpected(Failure());
@@ -649,8 +651,17 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         glassArgsRes = glassArgsResult.value();
     }
 
+    GpuGraphResourceId depthPyramid;
+    GpuTaskId depthPyramidTask;
+    if(screen){
+        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, setupDependency, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.allowAsyncCompute, depthPyramid);
+        if(!depthPyramidTaskResult.has_value())
+            return MakeUnexpected(Failure());
+        depthPyramidTask = depthPyramidTaskResult.value();
+    }
+
     GpuTaskDesc desc = TaskDesc(s_ReflectionParametersUploadTaskName, s_ReflectionParametersUploadTaskLabel, dependency);
-    desc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, false));
+    desc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
     if(resources.parameters.hardwareEnabled == 0u){
         const ReflectionFrameParameters uploadParams = ResolveReflectionUploadFrameParameters(resources.parameters, resources.postprocess.history, resources.feedback.plan, feedbackReserved, false);
         const auto paramsBlob = graph.copyUploadValue(uploadParams);
@@ -793,15 +804,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         clearClassifyArgsTask = clearClassifyArgsTaskResult.value();
     }
 
-    GpuGraphResourceId depthPyramid;
-    GpuTaskId depthPyramidTask;
-    if(screen){
-        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, setupDependency, graph, graphics, reflectionSystem.kernelPipelineCache(), depthPyramid);
-        if(!depthPyramidTaskResult.has_value())
-            return MakeUnexpected(Failure());
-        depthPyramidTask = depthPyramidTaskResult.value();
-    }
-
     if(!feedbackWrites){
         FixedVector<GpuTaskId, 2u> compactDependencies;
         compactDependencies.push_back(clearClassifyArgsTask);
@@ -849,7 +851,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const GpuTaskSchedulingHint opaqueHwScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Medium, true);
         GpuTaskSchedulingHint glassChainScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Large, true);
         GpuTaskSchedulingHint glassFinalizeScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true);
-        if(buildArguments){
+        if(buildArguments && inputs.allowAsyncCompute){
             glassChainScheduling = ReflectionAsyncComputeScheduling(GpuTaskCostHint::Large, true);
             glassFinalizeScheduling = ReflectionAsyncComputeScheduling(GpuTaskCostHint::Small, true);
         }
@@ -1133,7 +1135,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             return MakeUnexpected(Failure());
     }
 
-    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics, result);
+    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics || !inputs.allowAsyncCompute, result);
     if(!postprocess.has_value())
         return MakeUnexpected(Failure());
     dependency = postprocess.value();
@@ -1221,6 +1223,7 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     reflectionInputs.hardwareSetReads = Span<GpuTaskResourceSetUse>(reflectionSets.uses).first(reflectionSets.useCount);
     reflectionInputs.postGbufferTask = inputs.postGbufferTask;
     reflectionInputs.refractionCaptureTask = inputs.refractionCaptureTask;
+    reflectionInputs.allowAsyncCompute = inputs.allowAsyncCompute;
     auto reflectionGraphResult = DeclareReflectionTasks(reflectionResources, reflectionInputs, inputs.lightingTask, this.m_graph, this.m_graphics, this.m_reflectionSystem);
     if(!reflectionGraphResult.has_value())
         return MakeUnexpected(Failure());

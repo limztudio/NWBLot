@@ -192,6 +192,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     prefixInputs.causticAccumulator = stageTargets.causticAccumulator;
     prefixInputs.causticAccumulatorInitialized = rayTracingResources.causticAccumulatorInitialized;
     prefixInputs.hardwareCaustics = false;
+    prefixInputs.allowAsyncCompute = context.allowAsyncCompute;
     const auto prefixTasksResult = resolveChainBuilder.declarePrefixTasks(prefixInputs);
     if(!prefixTasksResult.has_value())
         return false;
@@ -205,7 +206,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     causticsScheduling.allowPacketMerge = true;
     causticsScheduling.mergeWithPrevious = true;
     causticsScheduling.allowMergeAcrossConsumerFrontier = true;
-    ConfigureComputeEffectRoutingHint(true, causticsScheduling);
+    ConfigureComputeEffectRoutingHint(true, context.allowAsyncCompute, causticsScheduling);
 
     const Span<GpuTaskResourceSetUse> photonResourceSetUsesSpan = Span<GpuTaskResourceSetUse>(photonResourceSetUses.uses).first(photonResourceSetUses.useCount);
     const GpuTaskId photonDependency = prefixTasksResult.value().photonDependencyTask;
@@ -272,7 +273,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
     irradianceClearScheduling.allowPacketMerge = true;
     irradianceClearScheduling.mergeWithPrevious = true;
     irradianceClearScheduling.allowParallelRecording = true;
-    ConfigureComputeEffectRoutingHint(false, irradianceClearScheduling);
+    ConfigureComputeEffectRoutingHint(false, inputs.allowAsyncCompute, irradianceClearScheduling);
 
     GpuTaskDesc irradianceClearDesc;
     if(inputs.hardwareCaustics)
@@ -309,7 +310,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorBootstrapClearScheduling.mergeWithPrevious = true;
         accumulatorBootstrapClearScheduling.allowMergeAcrossConsumerFrontier = true;
         accumulatorBootstrapClearScheduling.allowParallelRecording = true;
-        ConfigureComputeEffectRoutingHint(true, accumulatorBootstrapClearScheduling);
+        ConfigureComputeEffectRoutingHint(true, inputs.allowAsyncCompute, accumulatorBootstrapClearScheduling);
         GpuTaskDesc accumulatorBootstrapClearDesc;
         if(inputs.hardwareCaustics)
             accumulatorBootstrapClearDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsAccumulatorBootstrapClear)).setMarkerLabel("Hardware Caustics Accumulator Bootstrap Clear");
@@ -341,7 +342,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorDecayScheduling.allowPacketMerge = true;
         accumulatorDecayScheduling.mergeWithPrevious = true;
         accumulatorDecayScheduling.allowMergeAcrossConsumerFrontier = true;
-        ConfigureComputeEffectRoutingHint(true, accumulatorDecayScheduling);
+        ConfigureComputeEffectRoutingHint(true, inputs.allowAsyncCompute, accumulatorDecayScheduling);
         const GpuRWTexture2DArray<u32> accumulatorHandle = inputs.targets.bindless.causticAccumulatorStorage;
         Vector<GpuTaskResourceUse> accumulatorDecayUses;
         if(!this.m_graph.collectBindlessResourceUses(accumulatorDecayUses, this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle)))

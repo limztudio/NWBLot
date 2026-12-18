@@ -245,6 +245,7 @@ public:
 
 struct TimerQueryResult{
     static constexpr u32 s_FullWidthBits = 64u;
+    static constexpr u32 s_MinComparableWidthBits = 48u;
 
     u64 beginTicks = 0u;
     u64 endTicks = 0u;
@@ -267,6 +268,8 @@ public:
 
     [[nodiscard]] constexpr u64 maskedBeginTicks()const noexcept{ return beginTicks & timestampMask(); }
 
+    [[nodiscard]] constexpr u64 maskedEndTicks()const noexcept{ return endTicks & timestampMask(); }
+
     [[nodiscard]] constexpr u64 durationTicks()const noexcept{
         const u64 mask = timestampMask();
         if(mask == 0u)
@@ -281,7 +284,7 @@ public:
     }
 
     [[nodiscard]] b8 hasComparableRange()const noexcept{
-        return valid() && comparableAcrossSubmissions && timestampValidBits == s_FullWidthBits && physicalQueue.valid() && beginTicks <= endTicks;
+        return valid() && comparableAcrossSubmissions && timestampValidBits >= s_MinComparableWidthBits && physicalQueue.valid() && maskedBeginTicks() <= maskedEndTicks();
     }
 };
 

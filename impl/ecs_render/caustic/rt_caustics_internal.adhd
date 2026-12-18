@@ -77,6 +77,7 @@ class CausticsStagePrefixInputs{
     public GpuGraphResourceId causticAccumulator;
     public b8 causticAccumulatorInitialized = false;
     public b8 hardwareCaustics = false;
+    public b8 allowAsyncCompute = false;
 
     public CausticsStagePrefixInputs(
         in MeshViewBufferSnapshot meshViewSnapshot,

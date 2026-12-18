@@ -15,7 +15,7 @@ Expected<TextureHandle> CreateAvboitRenderTarget(
     in b8 shareWithAsyncCompute
 ){
     TextureDesc desc = TextureDesc();
-    desc.setWidth(width).setHeight(height).setFormat(format).setIsRenderTarget(true).setName(debugName).setClearValue(clearValue).setInitialState(ResourceStates::Common).setKeepInitialState(true);
+    desc.setWidth(width).setHeight(height).setFormat(format).setIsRenderTarget(true).setName(debugName).setClearValue(clearValue);
     if(shareWithAsyncCompute)
         desc.setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
     return graphics.createTexture(desc);

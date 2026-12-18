@@ -8,6 +8,7 @@ extern class GpuComparableTimestampRange{
     u64 endTicks;
     f64 secondsPerTick;
     GpuPhysicalQueueId physicalQueue;
+    u32 timestampValidBits;
     b8 valid(...)const;
 };
 

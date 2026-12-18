@@ -81,8 +81,12 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache,
+    in b8 allowAsyncCompute,
     mut GpuGraphResourceId outDepthPyramid
 ){
+    GpuTaskSchedulingHint depthScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Medium, true);
+    if(allowAsyncCompute)
+        depthScheduling = ReflectionAsyncComputeScheduling(GpuTaskCostHint::Medium, true);
     GpuTaskId dependency = initialDependency;
     const auto depthPyramidResult = ImportReflectionTexture(graph, pyramid.texture);
     if(!depthPyramidResult.has_value()){
@@ -109,7 +113,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
     if(firstWriteCount >= 3u)
         firstDst2 = pyramid.mips[2u].storage;
     GpuTaskDesc firstDesc = TaskDesc(mip0.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
-    firstDesc.setScheduling(ReflectionAsyncComputeScheduling(GpuTaskCostHint::Medium, true)).setTiming(ReflectionPacketTiming());
+    firstDesc.setScheduling(depthScheduling).setTiming(ReflectionPacketTiming());
     GpuGraphComputePass firstPass(firstDesc, graph, graphics, pipelineCache);
     firstPass.endRenderPassBeforeLaunch();
     firstPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
@@ -159,7 +163,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             chainDst4 = pyramid.mips[nextMip + 4u].storage;
 
         GpuTaskDesc depthDesc = TaskDesc(dst0.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
-        depthDesc.setScheduling(ReflectionAsyncComputeScheduling(GpuTaskCostHint::Medium, true)).setTiming(ReflectionPacketTiming());
+        depthDesc.setScheduling(depthScheduling).setTiming(ReflectionPacketTiming());
         GpuGraphComputePass depthPass(depthDesc, graph, graphics, pipelineCache);
         depthPass.endRenderPassBeforeLaunch();
         depthPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);

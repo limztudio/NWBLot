@@ -934,6 +934,66 @@ void VerifyResourceQueueSharing_RejectsEveryUnknownSharingBit(){
     }
 }
 
+void VerifyTimerQueryResult_AcceptsFortyEightBitComparableRangesAndRejectsSub48Bit(){
+    const u64 highNoise = cast<u64>(0xffffu) << 48u;
+    const TimerQueryResult fortyEight = MakeTimerQueryResult(highNoise | 100u, highNoise | 250u, 0.5, GpuPhysicalQueueId(1u, 3u), 48u, true);
+    ASSERT_TRUE(fortyEight.valid());
+    EXPECT_EQ(fortyEight.maskedBeginTicks(), 100u);
+    EXPECT_EQ(fortyEight.maskedEndTicks(), 250u);
+    EXPECT_EQ(fortyEight.durationTicks(), 150u);
+    EXPECT_TRUE(fortyEight.hasComparableRange());
+
+    const TimerQueryResult fortyEightWrap = MakeTimerQueryResult((cast<u64>(1u) << 48u) - 10u, 5u, 0.5, GpuPhysicalQueueId(1u, 3u), 48u, true);
+    ASSERT_TRUE(fortyEightWrap.valid());
+    EXPECT_EQ(fortyEightWrap.durationTicks(), 15u);
+    EXPECT_FALSE(fortyEightWrap.hasComparableRange());
+
+    const TimerQueryResult fortySeven = MakeTimerQueryResult(100u, 250u, 0.5, GpuPhysicalQueueId(1u, 3u), 47u, true);
+    ASSERT_TRUE(fortySeven.valid());
+    EXPECT_FALSE(fortySeven.hasComparableRange());
+}
+
+void VerifyGpuPacketEnvelopeMetrics_HandlesFortyEightBitRolloverAndMismatchedWidths(){
+    const u64 wrapModulus = cast<u64>(1u) << 48u;
+    const GpuPhysicalQueueId queue0 = GpuPhysicalQueueId(0u, 5u);
+    const GpuPhysicalQueueId queue1 = GpuPhysicalQueueId(1u, 5u);
+
+    GpuComparableTimestampRange q0First = MakeComparableRange(wrapModulus - 1000u, wrapModulus - 200u, 0.5, queue0);
+    q0First.timestampValidBits = 48u;
+    GpuComparableTimestampRange q1First = MakeComparableRange(wrapModulus - 500u, wrapModulus - 100u, 0.5, queue1);
+    q1First.timestampValidBits = 48u;
+    GpuComparableTimestampRange q0Second = MakeComparableRange(100u, 900u, 0.5, queue0);
+    q0Second.timestampValidBits = 48u;
+
+    const Expected<u64> pairOverlap = TryComputeGpuTimestampOverlap(q0First, q1First);
+    ASSERT_TRUE(pairOverlap.has_value());
+    EXPECT_EQ(pairOverlap.value(), 300u);
+
+    const Expected<u64> wrappedDisjoint = TryComputeGpuTimestampOverlap(q0First, q0Second);
+    ASSERT_TRUE(wrappedDisjoint.has_value());
+    EXPECT_EQ(wrappedDisjoint.value(), 0u);
+
+    GpuComparableTimestampRange mismatched = q1First;
+    mismatched.timestampValidBits = 64u;
+    EXPECT_FALSE(TryComputeGpuTimestampOverlap(q0First, mismatched).has_value());
+
+    PacketMetricsScratchContext context = PacketMetricsScratchContext(s_GpuTimingCasePacketMetricsPrecision);
+    Array<GpuComparableTimestampRange, 3> wrappedRanges = Array<GpuComparableTimestampRange, 3>();
+    wrappedRanges[0u] = q0First;
+    wrappedRanges[1u] = q1First;
+    wrappedRanges[2u] = q0Second;
+    const Expected<GpuPacketEnvelopeMetrics> metrics = AggregateEnvelopeMetrics(wrappedRanges, context);
+    ASSERT_TRUE(metrics.has_value());
+    EXPECT_EQ(metrics.value().queueOverlapTicks, 300u);
+    ASSERT_EQ(context.queueMetrics.size(), 2u);
+    EXPECT_EQ(context.queueMetrics[0u].physicalQueue.index, 0u);
+    EXPECT_EQ(context.queueMetrics[0u].internalIdleTicks, 300u);
+    EXPECT_EQ(context.queueMetrics[1u].internalIdleTicks, 0u);
+
+    wrappedRanges[1u] = mismatched;
+    ExpectEnvelopeMetricsRejected(wrappedRanges, context);
+}
+
 void VerifyGpuQueueTimelineSnapshot_ChecksWaitAndSubmissionBounds(){
     GpuQueueTimelineSnapshot snapshot;
     snapshot.queue = GpuPhysicalQueueId(0u, 1u);
@@ -970,6 +1030,8 @@ NWB_ADHD_GTEST(TimerQueryResult, MasksHighBitsAndWrapsPartialWidth, VerifyTimerQ
 NWB_ADHD_GTEST(TimerQueryResult, WrapsFullWidthWithoutShiftingBySixtyFour, VerifyTimerQueryResult_WrapsFullWidthWithoutShiftingBySixtyFour)
 NWB_ADHD_GTEST(TimerQueryResult, RetainsNearFullWidthDurationWithoutPublishingAbsoluteRange, VerifyTimerQueryResult_RetainsNearFullWidthDurationWithoutPublishingAbsoluteRange)
 NWB_ADHD_GTEST(TimerQueryResult, ComparableRangeRequiresCapabilityAndPhysicalQueue, VerifyTimerQueryResult_ComparableRangeRequiresCapabilityAndPhysicalQueue)
+NWB_ADHD_GTEST(TimerQueryResult, AcceptsFortyEightBitComparableRangesAndRejectsSub48Bit, VerifyTimerQueryResult_AcceptsFortyEightBitComparableRangesAndRejectsSub48Bit)
+NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, HandlesFortyEightBitRolloverAndMismatchedWidths, VerifyGpuPacketEnvelopeMetrics_HandlesFortyEightBitRolloverAndMismatchedWidths)
 NWB_ADHD_GTEST(TimerQueryResult, RejectsUnknownOrOutOfRangeWidths, VerifyTimerQueryResult_RejectsUnknownOrOutOfRangeWidths)
 NWB_ADHD_GTEST(GpuComparableTimestampRange, IntersectsRawTicksBeforeFloatingPointConversion, VerifyGpuComparableTimestampRange_IntersectsRawTicksBeforeFloatingPointConversion)
 NWB_ADHD_GTEST(GpuTimingOverlapRegistration, IsCanonicalIdempotentAndRejectsMetricRoleConflicts, VerifyGpuTimingOverlapRegistration_IsCanonicalIdempotentAndRejectsMetricRoleConflicts)

@@ -95,7 +95,7 @@ void GpuTimingAccumulator::collect(
         GpuComparableTimestampRange comparableRange;
         if(publishSample){
             if(result->hasComparableRange()){
-                comparableRange = GpuComparableTimestampRange{ result->beginTicks, result->endTicks, result->secondsPerTick, result->physicalQueue, };
+                comparableRange = GpuComparableTimestampRange{ result->maskedBeginTicks(), result->maskedEndTicks(), result->secondsPerTick, result->physicalQueue, result->timestampValidBits, };
             }
         }
         if(record.attribution != s_NoGpuTimingSampleAttribution){

@@ -54,13 +54,8 @@ Expected<TextureHandle> CreateDeferredTargetTexture(
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setName(textureName)
     ;
-    if(isUav){
-        desc
-            .setIsUAV(true)
-            .setInitialState(ResourceStates::Common)
-            .setKeepInitialState(true)
-        ;
-    }
+    if(isUav)
+        desc.setIsUAV(true);
     if(isRenderTarget)
         desc.setIsRenderTarget(true);
     if(useClearValue)

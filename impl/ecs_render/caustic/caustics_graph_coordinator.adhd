@@ -18,6 +18,7 @@ class CausticsGraphContext{
     public mut GpuTaskGraph graph;
     public GpuTaskId shadowVisibilityTask;
     public in b8 shadowPrepared;
+    public b8 allowAsyncCompute = false;
 
     public CausticsGraphContext(
         mut RendererMeshSystem mesh,

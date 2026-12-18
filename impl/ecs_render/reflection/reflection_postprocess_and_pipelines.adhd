@@ -263,7 +263,7 @@ b8 RendererReflectionPostprocess::prepareImage(mut GpuOwnedRwTexture<GpuTexture2
     if(image.valid())
         return true;
     TextureDesc desc;
-    desc.setWidth(this.m_width).setHeight(this.m_height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setInitialState(ResourceStates::Common).setKeepInitialState(true);
+    desc.setWidth(this.m_width).setHeight(this.m_height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
     const Expected<GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>>> created = CreateOwnedGpuRwTexture2D<f32x4>(this.m_graphics.getDevice(), desc);
     if(!created.has_value())
         return false;

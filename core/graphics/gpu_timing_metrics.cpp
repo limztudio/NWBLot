@@ -53,6 +53,11 @@ using TimestampEventVector = Vector<TimestampEvent, Alloc::ScratchArena>;
     return lhs.ticks < rhs.ticks;
 }
 
+[[nodiscard]] static i64 SignedModularOffset(const u64 tick, const u64 anchor, const u64 mask, const u64 modulus, const u64 halfModulus)noexcept{
+    const u64 delta = (tick - anchor) & mask;
+    return delta < halfModulus ? static_cast<i64>(delta) : -static_cast<i64>(modulus - delta);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -64,11 +69,39 @@ using TimestampEventVector = Vector<TimestampEvent, Alloc::ScratchArena>;
 
 
 Expected<u64> TryComputeGpuTimestampOverlap(const GpuComparableTimestampRange& first, const GpuComparableTimestampRange& second)noexcept{
-    if(!first.valid() || !second.valid() || first.physicalQueue.deviceGeneration != second.physicalQueue.deviceGeneration || first.secondsPerTick != second.secondsPerTick)
+    if(!first.valid() || !second.valid() || first.physicalQueue.deviceGeneration != second.physicalQueue.deviceGeneration || first.secondsPerTick != second.secondsPerTick || first.timestampValidBits != second.timestampValidBits)
         return MakeUnexpected(Failure{});
 
-    const u64 overlapBegin = Max(first.beginTicks, second.beginTicks);
-    const u64 overlapEnd = Min(first.endTicks, second.endTicks);
+    if(first.timestampValidBits == TimerQueryResult::s_FullWidthBits){
+        const u64 overlapBegin = Max(first.beginTicks, second.beginTicks);
+        const u64 overlapEnd = Min(first.endTicks, second.endTicks);
+        return overlapEnd > overlapBegin ? overlapEnd - overlapBegin : 0u;
+    }
+
+    const u32 validBits = first.timestampValidBits;
+    const u64 mask = (static_cast<u64>(1u) << validBits) - 1u;
+    const u64 modulus = static_cast<u64>(1u) << validBits;
+    const u64 halfModulus = static_cast<u64>(1u) << (validBits - 1u);
+    const u64 firstSpan = first.endTicks - first.beginTicks;
+    const u64 secondSpan = second.endTicks - second.beginTicks;
+    if(firstSpan >= halfModulus || secondSpan >= halfModulus)
+        return MakeUnexpected(Failure{});
+
+    const i64 b1 = __hidden_gpu_timing_metrics::SignedModularOffset(second.beginTicks, first.beginTicks, mask, modulus, halfModulus);
+    const i64 e0 = static_cast<i64>(firstSpan);
+    const i64 e1 = b1 + static_cast<i64>(secondSpan);
+    const i64 minOff = Min<i64>(0, b1);
+    const i64 maxOff = Max<i64>(e0, e1);
+    if(static_cast<u64>(maxOff) - static_cast<u64>(minOff) >= halfModulus)
+        return MakeUnexpected(Failure{});
+
+    const u64 minU = static_cast<u64>(minOff);
+    const u64 nb0 = 0u - minU;
+    const u64 ne0 = static_cast<u64>(e0) - minU;
+    const u64 nb1 = static_cast<u64>(b1) - minU;
+    const u64 ne1 = static_cast<u64>(e1) - minU;
+    const u64 overlapBegin = Max(nb0, nb1);
+    const u64 overlapEnd = Min(ne0, ne1);
     return overlapEnd > overlapBegin ? overlapEnd - overlapBegin : 0u;
 }
 
@@ -108,11 +141,52 @@ Expected<GpuPacketEnvelopeMetrics> TryAggregateGpuPacketEnvelopeMetrics(const Sp
 
     const f64 secondsPerTick = packetEnvelopeData[0u].secondsPerTick;
     const u16 deviceGeneration = packetEnvelopeData[0u].physicalQueue.deviceGeneration;
-    for(usize envelopeIndex = 0u; envelopeIndex < packetEnvelopeCount; ++envelopeIndex){
-        const GpuComparableTimestampRange& range = packetEnvelopeData[envelopeIndex];
-        if(!range.valid() || range.secondsPerTick != secondsPerTick || range.physicalQueue.deviceGeneration != deviceGeneration)
+    const u32 timestampValidBits = packetEnvelopeData[0u].timestampValidBits;
+    if(timestampValidBits == TimerQueryResult::s_FullWidthBits){
+        for(usize envelopeIndex = 0u; envelopeIndex < packetEnvelopeCount; ++envelopeIndex){
+            const GpuComparableTimestampRange& range = packetEnvelopeData[envelopeIndex];
+            if(!range.valid() || range.secondsPerTick != secondsPerTick || range.physicalQueue.deviceGeneration != deviceGeneration || range.timestampValidBits != timestampValidBits)
+                return reject();
+            sortedRanges.push_back(range);
+        }
+    }
+    else{
+        const u64 mask = (static_cast<u64>(1u) << timestampValidBits) - 1u;
+        const u64 modulus = static_cast<u64>(1u) << timestampValidBits;
+        const u64 halfModulus = static_cast<u64>(1u) << (timestampValidBits - 1u);
+        const u64 anchor = packetEnvelopeData[0u].beginTicks;
+        i64 minOff = 0;
+        i64 maxOff = 0;
+        for(usize envelopeIndex = 0u; envelopeIndex < packetEnvelopeCount; ++envelopeIndex){
+            const GpuComparableTimestampRange& range = packetEnvelopeData[envelopeIndex];
+            if(!range.valid() || range.secondsPerTick != secondsPerTick || range.physicalQueue.deviceGeneration != deviceGeneration || range.timestampValidBits != timestampValidBits)
+                return reject();
+            const u64 span = range.endTicks - range.beginTicks;
+            if(span >= halfModulus)
+                return reject();
+            const i64 bOff = SignedModularOffset(range.beginTicks, anchor, mask, modulus, halfModulus);
+            const i64 eOff = bOff + static_cast<i64>(span);
+            if(envelopeIndex == 0u){
+                minOff = bOff;
+                maxOff = eOff;
+            }
+            else{
+                minOff = Min<i64>(minOff, bOff);
+                maxOff = Max<i64>(maxOff, eOff);
+            }
+        }
+        if(static_cast<u64>(maxOff) - static_cast<u64>(minOff) >= halfModulus)
             return reject();
-        sortedRanges.push_back(range);
+        const u64 minU = static_cast<u64>(minOff);
+        for(usize envelopeIndex = 0u; envelopeIndex < packetEnvelopeCount; ++envelopeIndex){
+            GpuComparableTimestampRange normalized = packetEnvelopeData[envelopeIndex];
+            const u64 span = normalized.endTicks - normalized.beginTicks;
+            const i64 bOff = SignedModularOffset(normalized.beginTicks, anchor, mask, modulus, halfModulus);
+            const u64 shiftedBegin = static_cast<u64>(bOff) - minU;
+            normalized.beginTicks = shiftedBegin;
+            normalized.endTicks = shiftedBegin + span;
+            sortedRanges.push_back(normalized);
+        }
     }
     Sort(sortedRanges.begin(), sortedRanges.end(), LessTimestampRange);
 

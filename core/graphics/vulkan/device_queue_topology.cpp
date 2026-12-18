@@ -106,7 +106,7 @@ Expected<GpuQueueTimelineSnapshot> Device::getQueueTimelineSnapshot(const GpuPhy
 
 b8 Device::supportsComparableGpuTimestamps(const GpuPhysicalQueueId& queue)const noexcept{
     const GpuPhysicalQueueInfo* const queueInfo = getPhysicalQueueInfo(queue);
-    return supportsComparableGpuTimestamps() && queueInfo && queueInfo->timestampValidBits == s_CompleteTimestampValidBits;
+    return supportsComparableGpuTimestamps() && queueInfo && queueInfo->timestampValidBits >= TimerQueryResult::s_MinComparableWidthBits && queueInfo->timestampValidBits <= s_CompleteTimestampValidBits;
 }
 
 GpuCommandArenaStatistics Device::getCommandArenaStatistics(const GpuPhysicalQueueId& queue)const noexcept{

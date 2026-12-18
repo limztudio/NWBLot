@@ -24,6 +24,7 @@ class FrameGraphReflectionResolveInputs{
     public u32 reflectionFrameIndex = 0u;
     public b8 reflectionSceneAvailable = false;
     public b8 useLaggedLightingHistory = false;
+    public b8 allowAsyncCompute = false;
     public GpuGraphResourceId specularRoughness;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId depth;

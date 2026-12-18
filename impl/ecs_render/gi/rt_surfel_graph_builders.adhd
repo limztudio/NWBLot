@@ -157,12 +157,14 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     if(!surfelGiResourceBuilder.prepare(surfelGiResourceInputs, surfelGiResourcePlan))
         return false;
 
+    const b8 allowAsyncCompute = useLaggedLightingHistory || capturesLaggedLightingHistory;
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Large;
     scheduling.forceSubmissionBoundary = useLaggedLightingHistory;
     scheduling.allowPacketMerge = !useLaggedLightingHistory;
-    scheduling.mergeWithPrevious = !useLaggedLightingHistory;
-    scheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
+    scheduling.mergeWithPrevious = false;
+    scheduling.allowMergeAcrossConsumerFrontier = false;
+    ConfigureComputeEffectRoutingHint(false, allowAsyncCompute, scheduling);
     const Array<GpuExternalCompletionId, 1u> externalValues(surfelCounterReadbackCompletion);
     const Span<GpuExternalCompletionId> externalDependencies = Span<GpuExternalCompletionId>(externalValues).first(cast<usize>(surfelCounterReadbackCompletion.valid()));
 
@@ -200,7 +202,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         surfelIrradianceClearScheduling.mergeWithPrevious = !useLaggedLightingHistory;
         surfelIrradianceClearScheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
         surfelIrradianceClearScheduling.allowParallelRecording = true;
-        ConfigureComputeEffectRoutingHint(false, surfelIrradianceClearScheduling);
+        ConfigureComputeEffectRoutingHint(false, allowAsyncCompute, surfelIrradianceClearScheduling);
         GpuTaskDesc surfelIrradianceClearDesc;
         surfelIrradianceClearDesc
             .setIdentity(Name(s_SurfelGraphIrradianceClear))
@@ -228,7 +230,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     surfelGiScheduling.allowPacketMerge = true;
     surfelGiScheduling.mergeWithPrevious = true;
     surfelGiScheduling.allowMergeAcrossConsumerFrontier = true;
-    ConfigureComputeEffectRoutingHint(true, surfelGiScheduling);
+    ConfigureComputeEffectRoutingHint(true, allowAsyncCompute, surfelGiScheduling);
     if(surfelGiResourcePlan.graphOwnsSurfelGiResolve){
         const Array<GpuTaskResourceUse, 4u> ageFreeResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
@@ -241,7 +243,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         if(!this.m_deferredSurfelGiIrradianceClearTask.valid()){
             ageFreeScheduling.mergeWithPrevious = !useLaggedLightingHistory;
             ageFreeScheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
-            ConfigureComputeEffectRoutingHint(false, ageFreeScheduling);
+            ConfigureComputeEffectRoutingHint(false, allowAsyncCompute, ageFreeScheduling);
         }
         GpuTaskDesc ageFreeDesc;
         ageFreeDesc
@@ -594,11 +596,16 @@ Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(in SurfelGiL
             SurfelBufferCopy(inputs.surfelPool, inputs.surfelPoolSnapshot, inputs.poolSnapshotByteSize),
         SurfelBufferCopy(inputs.surfelCellHead, inputs.surfelCellHeadSnapshot, inputs.cellHeadSnapshotByteSize)
         );
+    GpuTaskSchedulingHint snapshotScheduling = inputs.scheduling;
+    if(result.initializationLifecycleTask.valid()){
+        snapshotScheduling.mergeWithPrevious = true;
+        snapshotScheduling.allowMergeAcrossConsumerFrontier = true;
+    }
     GpuTaskDesc snapshotDesc;
     snapshotDesc
         .setIdentity(Name(s_SurfelGraphSnapshotCopy))
         .setMarkerLabel(s_SurfelSnapshotCopyMarkerLabel)
-        .setScheduling(inputs.scheduling)
+        .setScheduling(snapshotScheduling)
         .setDependency(dependency)
     ;
     const auto snapshotCopyTaskResult = this.m_graph.addCopyBufferRegions(snapshotDesc, Span<GpuCopyBufferTaskRegion>(snapshotRegions));

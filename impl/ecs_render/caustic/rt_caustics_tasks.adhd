@@ -109,6 +109,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
     prefixInputs.causticAccumulator = stageTargets.causticAccumulator;
     prefixInputs.causticAccumulatorInitialized = inputs.rayTracingResources.causticAccumulatorInitialized;
     prefixInputs.hardwareCaustics = true;
+    prefixInputs.allowAsyncCompute = inputs.features.frameLaggedAsyncLightingEnabled;
     const auto prefixTasksResult = resolveChainBuilder.declarePrefixTasks(prefixInputs);
     if(!prefixTasksResult.has_value())
         return MakeUnexpected(Failure());
@@ -122,7 +123,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
     hardwareCausticsScheduling.allowPacketMerge = true;
     hardwareCausticsScheduling.mergeWithPrevious = true;
     hardwareCausticsScheduling.allowMergeAcrossConsumerFrontier = true;
-    ConfigureComputeEffectRoutingHint(true, hardwareCausticsScheduling);
+    ConfigureComputeEffectRoutingHint(true, inputs.features.frameLaggedAsyncLightingEnabled, hardwareCausticsScheduling);
 
     const GpuTaskId hardwarePhotonDependency = prefixTasksResult.value().photonDependencyTask;
     const Span<GpuTaskResourceSetUse> hardwarePhotonResourceSetUsesSpan = Span<GpuTaskResourceSetUse>(hardwarePhotonResourceSetUses.uses).first(hardwarePhotonResourceSetUses.useCount);

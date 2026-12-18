@@ -10,9 +10,7 @@
 
 
 Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, in TextureHandle texture, in StringView resourceLabel, in b8 firstWrite){
-    if(firstWrite)
-        return FindOrImportTexture(graph, texture, resourceLabel, ResourceStates::Unknown);
-    return FindOrImportTexture(graph, texture, resourceLabel, ResourceStates::Common);
+    return FindOrImportTexture(graph, texture, resourceLabel, ResourceStates::Unknown);
 }
 
 Expected<GpuGraphResourceId> ImportReflectionTexture(mut GpuTaskGraph graph, in TextureHandle texture){
@@ -34,7 +32,7 @@ GpuTaskSchedulingHint ReflectionAsyncComputeScheduling(in GpuTaskCostHint cost, 
     scheduling.allowMergeAcrossConsumerFrontier = true;
     scheduling.overlapPreferred = true;
     scheduling.avoidQueueCrossing = false;
-    ConfigureComputeEffectRoutingHint(mergeWithPrevious, scheduling);
+    ConfigureComputeEffectRoutingHint(mergeWithPrevious, true, scheduling);
     return scheduling;
 }
 

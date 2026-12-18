@@ -548,11 +548,22 @@ RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
     return result;
 }
 
-void ConfigureComputeEffectRoutingHint(in b8 preserveDirectDependency, mut GpuTaskSchedulingHint scheduling){
-    scheduling.allowSameClassQueueRouting = true;
-    scheduling.preferNonPrimarySameClassQueue = true;
-    scheduling.preserveSameClassQueueWithDirectDependency = preserveDirectDependency;
-    scheduling.allowCrossFamilySameClassQueueRouting = true;
+void ConfigureComputeEffectRoutingHint(in b8 preserveDirectDependency, in b8 allowAsyncCompute, mut GpuTaskSchedulingHint scheduling){
+    if(allowAsyncCompute){
+        scheduling.overlapPreferred = true;
+        scheduling.avoidQueueCrossing = false;
+        scheduling.allowSameClassQueueRouting = true;
+        scheduling.preferNonPrimarySameClassQueue = true;
+        scheduling.preserveSameClassQueueWithDirectDependency = preserveDirectDependency;
+        scheduling.allowCrossFamilySameClassQueueRouting = true;
+        return;
+    }
+    scheduling.overlapPreferred = false;
+    scheduling.avoidQueueCrossing = true;
+    scheduling.allowSameClassQueueRouting = false;
+    scheduling.preferNonPrimarySameClassQueue = false;
+    scheduling.preserveSameClassQueueWithDirectDependency = false;
+    scheduling.allowCrossFamilySameClassQueueRouting = false;
 }
 
 b8 CanBeginGraphClearTimingState(in b8 hasGraphics, in b8 hasTiming, in b8 hasTicket, in b8 timingAlreadyActive){

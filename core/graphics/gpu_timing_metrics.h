@@ -26,11 +26,19 @@ struct GpuComparableTimestampRange{
     u64 endTicks = 0u;
     f64 secondsPerTick = 0.0;
     GpuPhysicalQueueId physicalQueue;
+    u32 timestampValidBits = TimerQueryResult::s_FullWidthBits;
 
 
 public:
     [[nodiscard]] b8 valid()const noexcept{
-        return physicalQueue.valid() && beginTicks <= endTicks && secondsPerTick > 0.0 && VectorDoubleIsFinite(VectorDoubleReplicate(secondsPerTick), VectorDoubleComponentMask::s_DoubleXYZW);
+        if(!physicalQueue.valid() || beginTicks > endTicks || timestampValidBits < TimerQueryResult::s_MinComparableWidthBits || timestampValidBits > TimerQueryResult::s_FullWidthBits)
+            return false;
+        if(timestampValidBits < TimerQueryResult::s_FullWidthBits){
+            const u64 mask = (static_cast<u64>(1u) << timestampValidBits) - 1u;
+            if(beginTicks > mask || endTicks > mask)
+                return false;
+        }
+        return secondsPerTick > 0.0 && VectorDoubleIsFinite(VectorDoubleReplicate(secondsPerTick), VectorDoubleComponentMask::s_DoubleXYZW);
     }
 };
 

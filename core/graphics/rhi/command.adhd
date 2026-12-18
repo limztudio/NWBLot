@@ -332,6 +332,7 @@ extern class TimerQueryResult{
     u64 durationTicks(...)const;
     b8 hasComparableRange(...)const;
     u64 maskedBeginTicks(...)const;
+    u64 maskedEndTicks(...)const;
     u64 timestampMask(...)const;
     b8 valid(...)const;
 };

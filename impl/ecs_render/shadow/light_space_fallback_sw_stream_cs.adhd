@@ -45,7 +45,7 @@ class LightSpaceFallbackSwStreamPipeline{
         const u32x3u dispatchThreadID = GpuIndex3();
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
-        const u32 fallbackCount = fallbackArgs[s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes];
+        const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
         const u32x2u halfExtent = u32x2u(
@@ -80,7 +80,7 @@ class LightSpaceFallbackSwStreamPipeline{
             Array<u32, s_LightSpaceSwStreamMeshStackSize> meshStack;
 
             [loop] for(u32 index = 0u; index < lightCount; ++index){
-                const NwbSceneLight light = lights[index];
+                const NwbSceneLight light = lights.loadUniform(index);
                 if(light.params.z < 0.0f)
                     continue;
                 const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
@@ -194,3 +194,4 @@ class LightSpaceFallbackSwStreamPipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

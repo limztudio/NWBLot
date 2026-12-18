@@ -36,6 +36,7 @@ const u32 s_LightSpaceSwFastMeshStackSize = 32u;
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 [groupshared] Array<u32, s_LightSpaceSwFastSceneStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastSceneStack;
+[groupshared] Array<u32, s_LightSpaceSwFastMeshStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastMeshStack;
 [groupshared] NwbCsgCutter g_NwbSwFastSharedCutter;
 [groupshared] u32 g_NwbSwFastHasSharedCutter;
 #endif
@@ -183,8 +184,78 @@ void NwbSwShadowEvalInstanceCuts(
     }
 }
 
+b8 NwbSwFastCheckSeen4(in f32 t, in VectorSingle seen, in u32 count){
+    if(count > 0u && NwbCsgRaySameDistance(t, seen.x))
+        return true;
+    if(count > 1u && NwbCsgRaySameDistance(t, seen.y))
+        return true;
+    if(count > 2u && NwbCsgRaySameDistance(t, seen.z))
+        return true;
+    if(count > 3u && NwbCsgRaySameDistance(t, seen.w))
+        return true;
+    return false;
+}
+
+void NwbSwFastRecordSeen4(in f32 t, in u32 slot, mut VectorSingle seen){
+    if(slot == 0u)
+        seen.x = t;
+    else if(slot == 1u)
+        seen.y = t;
+    else if(slot == 2u)
+        seen.z = t;
+    else
+        seen.w = t;
+}
+
+b8 NwbSwFastTrackCut8(
+    in f32 t,
+    in i32 wDelta,
+    mut u32 hits,
+    mut i32 cutW,
+    mut VectorSingle seenA,
+    mut VectorSingle seenB
+){
+    if(hits >= 8u)
+        return false;
+    if(NwbSwFastCheckSeen4(t, seenA, Min(hits, 4u)))
+        return false;
+    if(hits > 4u && NwbSwFastCheckSeen4(t, seenB, hits - 4u))
+        return false;
+    if(hits < 4u)
+        NwbSwFastRecordSeen4(t, hits, seenA);
+    else
+        NwbSwFastRecordSeen4(t, hits - 4u, seenB);
+    ++hits;
+    cutW += wDelta;
+    return true;
+}
+
+b8 NwbSwShadowRayAabbIntervalPaddedFma(
+    in VectorSingle invDir,
+    in VectorSingle minBias,
+    in VectorSingle maxBias,
+    in f32 tMin,
+    in f32 tMax,
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    mut f32 outTEntry,
+    mut f32 outTExit
+){
+    const VectorSingle invDir3 = VectorSingle(invDir.xyz, 0.0f);
+    const VectorSingle t0 = Fma(VectorSingle(boxMin.xyz, 0.0f), invDir3, VectorSingle(minBias.xyz, 0.0f));
+    const VectorSingle t1 = Fma(VectorSingle(boxMax.xyz, 0.0f), invDir3, VectorSingle(maxBias.xyz, 0.0f));
+    const VectorSingle tSmall = Min(t0, t1);
+    const VectorSingle tLarge = Max(t0, t1);
+    outTEntry = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, tMin));
+    outTExit = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, tMax));
+    return outTEntry <= outTExit;
+}
+
 u32 NwbSwShadowTestOpaqueMeshFast(
     in NwbSwShadowMaterialPtrView materialPtrs,
+    in u32 localIndex,
+    in u32 csgContextSlot,
+    in u32 instanceIndex,
     in VectorSingle localOrigin,
     in VectorSingle localDir,
     in f32 tMin,
@@ -198,7 +269,6 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     in f32 cutEntryT,
     in VectorSingle origin,
     in VectorSingle direction,
-    mut Array<u32, s_LightSpaceSwFastMeshStackSize> meshStack,
     mut b8 needsDeferred
 ){
     VectorSingle meshInvDir = VectorSingle(0.0f);
@@ -219,25 +289,40 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     b8 endOutside = false;
     b8 singleCutCertifiable = false;
     b8 insideCutCertifiable = false;
+    b8 p0BeforeCutCertifiable = false;
+    b8 p0AllClosed = false;
+    u32 p0MaskOffset = 0u;
     f32 pruneMin = tMax;
     f32 pruneMax = tMin;
+    u32x4u effInstRange = instRange;
     if(instOverlapsCuts){
         outsideLocalRoot = Any(localOrigin.xyz < localBoxMin.xyz) || Any(localOrigin.xyz > localBoxMax.xyz);
+        if(!instCutFallback && instCutCount == 1u && !outsideLocalRoot && effInstRange.w == 0u)
+            effInstRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
         const VectorSingle localEnd = localOrigin + localDir * tMax;
         endOutside = IsFinite(localEnd) && (Any(localEnd.xyz < localBoxMin.xyz) || Any(localEnd.xyz > localBoxMax.xyz));
         f32 rootEntryT = tMin;
         f32 rootExitT = tMax;
         const b8 hitRootConservative = NwbBvhRayConservativeAabbInterval(localOrigin, localDir, tMin, tMax, localBoxMin, localBoxMax, rootEntryT, rootExitT);
-        const f32 cutStartEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCut0.x), s_CsgRayDistanceMagnitudeMin);
-        const f32 cutEndEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCut0.y), s_CsgRayDistanceMagnitudeMin);
+        const f32 cutStartEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCut0.x), s_CsgRayDistanceMagnitudeMin);
+        const f32 cutEndEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCut0.y), s_CsgRayDistanceMagnitudeMin);
         const b8 baseSingleCut = !instCutFallback
             && instCutCount == 1u
             && endOutside
             && hitRootConservative
             && rootExitT < tMax
-            && (instRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u;
+            && (effInstRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u;
         singleCutCertifiable = baseSingleCut && outsideLocalRoot && rootEntryT > tMin;
         insideCutCertifiable = baseSingleCut && !outsideLocalRoot && instCut0.x < tMin - cutStartEps && instCut0.y > tMin + cutEndEps;
+        p0BeforeCutCertifiable = baseSingleCut
+            && !outsideLocalRoot
+            && (effInstRange.z & s_ShaderCsgRayReceiverActive) != 0u
+            && effInstRange.w != 0u
+            && tMin < instCut0.x - cutStartEps
+            && instCut0.y < tMax - cutEndEps
+            && instCut0.y - cutEndEps > instCut0.x + cutStartEps;
+        p0AllClosed = (effInstRange.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+        p0MaskOffset = effInstRange.w;
         pruneMin = instCut0.x + cutStartEps;
         pruneMax = instCut0.y - cutEndEps;
         if(insideCutCertifiable)
@@ -254,40 +339,62 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     b8 sawCutHit = false;
     b8 sawBoundaryHit = false;
     b8 fastOverflow = false;
+    u32 p0CutHits = 0u;
+    i32 p0CutW = 0;
+    VectorSingle p0SeenA = VectorSingle(0.0f);
+    VectorSingle p0SeenB = VectorSingle(0.0f);
     if(NwbSwShadowRayAabbFma(meshInvDir, meshMinBias, meshMaxBias, effTMin, tMax, localBoxMin, localBoxMax)){
         const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDir);
         const VectorSingle invDir3 = VectorSingle(meshInvDir.xyz, 0.0f);
         const VectorSingle minBias3 = VectorSingle(meshMinBias.xyz, 0.0f);
         const VectorSingle maxBias3 = VectorSingle(meshMaxBias.xyz, 0.0f);
-        meshStack[0u] = 0u;
+        g_NwbSwFastMeshStack[localIndex] = 0u;
         u32 meshSp = 0u;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
                 VectorSingle v0 = VectorSingle(0.0f);
                 VectorSingle v1 = VectorSingle(0.0f);
                 VectorSingle v2 = VectorSingle(0.0f);
-                NwbSwShadowLoadTrianglePositions(indexBuffer, positionBuffer, NwbBvhLeafPrimitive(meshNode), v0, v1, v2);
+                const u32 leafPrim = NwbBvhLeafPrimitive(meshNode);
+                NwbSwShadowLoadTrianglePositions(indexBuffer, positionBuffer, leafPrim, v0, v1, v2);
                 if(!instOverlapsCuts){
                     if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effTMin, tMax, v0, v1, v2))
                         return 1u;
                 }
                 else{
-                    const NwbRayTriangleHit triHit = NwbSwShadowRayTriangleWoop(woopRay, effTMin, tMax, v0, v1, v2);
-                    if(triHit.hit){
+                    f32 triT = 0.0f;
+                    if(NwbSwShadowRayTriangleWoopHitT(woopRay, effTMin, tMax, v0, v1, v2, triT)){
                         if(!instCutFallback){
-                            const f32 hitEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(triHit.t), s_CsgRayDistanceMagnitudeMin);
-                            b8 hitInCut = triHit.t >= instCut0.x - hitEps && triHit.t <= instCut0.y + hitEps;
+                            const f32 hitEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(triT), s_CsgRayDistanceMagnitudeMin);
+                            b8 hitInCut = triT >= instCut0.x - hitEps && triT <= instCut0.y + hitEps;
                             if(instCutCount == 2u)
-                                hitInCut = hitInCut || (triHit.t >= instCut1.x - hitEps && triHit.t <= instCut1.y + hitEps);
+                                hitInCut = hitInCut || (triT >= instCut1.x - hitEps && triT <= instCut1.y + hitEps);
                             if(!hitInCut)
                                 return 1u;
                             sawCutHit = true;
-                            if((singleCutCertifiable || insideCutCertifiable) && (triHit.t <= pruneMin || triHit.t >= pruneMax))
+                            if((singleCutCertifiable || insideCutCertifiable || p0BeforeCutCertifiable) && (triT <= pruneMin || triT >= pruneMax)){
                                 sawBoundaryHit = true;
+                            }
+                            else if(p0BeforeCutCertifiable && !sawBoundaryHit){
+                                if(p0AllClosed || NwbCsgRayPrimitiveClosed(csgContextSlot, p0MaskOffset, leafPrim)){
+                                    const VectorSingle geom = VectorSingle(Cross((v1 - v0).xyz, (v2 - v0).xyz).xyz, 0.0f);
+                                    const f32 dn = Dot(geom.xyz, localDir.xyz);
+                                    if(!IsFinite(dn) || dn == 0.0f){
+                                        sawBoundaryHit = true;
+                                    }
+                                    else{
+                                        i32 wDelta = -1;
+                                        if(dn > 0.0f)
+                                            wDelta = 1;
+                                        if(!NwbSwFastTrackCut8(triT, wDelta, p0CutHits, p0CutW, p0SeenA, p0SeenB))
+                                            sawBoundaryHit = true;
+                                    }
+                                }
+                            }
                         }
                         else{
-                            const VectorSingle hp = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * triHit.t;
-                            if(triHit.t < cutEntryT - s_ShaderCsgBoundsEpsilon || NwbSwShadowHitOutsideOpaqueCutter(hp))
+                            const VectorSingle hp = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * triT;
+                            if(triT < cutEntryT - s_ShaderCsgBoundsEpsilon || NwbSwShadowHitOutsideOpaqueCutter(hp))
                                 return 1u;
                             sawCutHit = true;
                         }
@@ -296,7 +403,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 if(meshSp == 0u)
                     break;
                 --meshSp;
-                meshNode = meshNodes[meshStack[meshSp]];
+                meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
             }
             else{
                 const u32 left = meshNode.leftChild;
@@ -333,7 +440,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                     if(meshSp == 0u)
                         break;
                     --meshSp;
-                    meshNode = meshNodes[meshStack[meshSp]];
+                    meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
                     continue;
                 }
                 if(!hasFarChild)
@@ -342,7 +449,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                     fastOverflow = true;
                     break;
                 }
-                meshStack[meshSp] = farChild;
+                g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex] = farChild;
                 ++meshSp;
             }
         }
@@ -351,11 +458,16 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     if(fastOverflow){
         needsDeferred = true;
     }
+    else if(p0BeforeCutCertifiable && !sawBoundaryHit){
+        if(p0CutW != 0)
+            return 1u;
+        return 0u;
+    }
     else if(instOverlapsCuts && (sawCutHit || !outsideLocalRoot)){
         b8 skipUnlikelyCutter = false;
         if((singleCutCertifiable || insideCutCertifiable) && !sawBoundaryHit)
             skipUnlikelyCutter = true;
-        else if(!sawCutHit && !outsideLocalRoot && endOutside && (instRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u)
+        else if(!sawCutHit && !outsideLocalRoot && endOutside && (effInstRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u)
             skipUnlikelyCutter = true;
         if(!skipUnlikelyCutter)
             needsDeferred = true;
@@ -407,7 +519,6 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     VectorSingle sceneMaxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(origin, direction, sceneInvDir, sceneMinBias, sceneMaxBias);
 
-    Array<u32, s_LightSpaceSwFastMeshStackSize> meshStack;
     g_NwbSwFastSceneStack[localIndex] = 0u;
     u32 sceneSp = 0u;
 
@@ -446,7 +557,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                                     else if(sharedCutOverlaps){
                                         f32 instEntryT = tMin;
                                         f32 instExitT = tMax;
-                                        if(NwbBvhRayConservativeAabbInterval(origin, direction, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), instEntryT, instExitT)){
+                                        if(NwbSwShadowRayAabbIntervalPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), instEntryT, instExitT)){
                                             instOverlapsCuts = !(instExitT < sharedCut0.x - s_ShaderCsgBoundsEpsilon || instEntryT > sharedCut0.y + s_ShaderCsgBoundsEpsilon);
                                             if(instOverlapsCuts){
                                                 instCutCount = 1u;
@@ -458,7 +569,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                                 else{
                                     f32 instEntryT = tMin;
                                     f32 instExitT = tMax;
-                                    if(NwbBvhRayConservativeAabbInterval(origin, direction, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), instEntryT, instExitT)){
+                                    if(NwbSwShadowRayAabbIntervalPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), instEntryT, instExitT)){
                                         instOverlapsCuts = !(instExitT < effCutEntryT - s_ShaderCsgBoundsEpsilon || instEntryT > effCutExitT + s_ShaderCsgBoundsEpsilon);
                                         if(instOverlapsCuts)
                                             NwbSwShadowEvalInstanceCuts(csgContextSlot, instanceIndex, origin, direction, tMin, tMax, isSingleSharedOpaqueCutter, sharedCutEvaluated, sharedCutOverlaps, sharedCut0, sharedCutFallback, instOverlapsCuts, instRange, instCutCount, instCut0, instCut1, instCutFallback);
@@ -469,9 +580,10 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                             const VectorSingle localOrigin = NwbSwBvhTransformPoint(swInstance, origin);
                             const VectorSingle localDir = NwbSwBvhTransformVector(swInstance, direction);
                             const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
-                                NwbSwShadowLoadMaterialPtrs(contextSlots.instanceMaterial.slot, instanceIndex), localOrigin, localDir, tMin, tMax, instOverlapsCuts,
+                                NwbSwShadowLoadMaterialPtrs(contextSlots.instanceMaterial.slot, instanceIndex), localIndex, csgContextSlot, instanceIndex,
+                                localOrigin, localDir, tMin, tMax, instOverlapsCuts,
                                 instCutFallback, instCutCount, instCut0, instCut1, instRange, effCutEntryT,
-                                origin, direction, meshStack, needsDeferred
+                                origin, direction, needsDeferred
                             );
                             if(hitRes != 0u)
                                 return 1u;
@@ -557,7 +669,7 @@ class LightSpaceFallbackSwFastPipeline{
         GroupMemoryBarrierWithGroupSync();
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
-        const u32 fallbackCount = fallbackArgs[s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes];
+        const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
         const u32x2u halfExtent = u32x2u(
@@ -600,7 +712,7 @@ class LightSpaceFallbackSwFastPipeline{
             const u32 allSampleMask = (1u << sampleCount) - 1u;
 
             [loop] for(u32 index = 0u; index < lightCount; ++index){
-                const NwbSceneLight light = lights[index];
+                const NwbSceneLight light = lights.loadUniform(index);
                 if(light.params.z < 0.0f)
                     continue;
                 const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));

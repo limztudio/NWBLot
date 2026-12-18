@@ -89,12 +89,10 @@ void NwbLightSpaceStoreCaptureEvent(
     in u32 instanceAndFacing,
     in u32 primitive
 ){
-    const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
-    const u32 slot = eventIndex & 3u;
-    const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
+    const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
     events[primaryBase + 0u] = AsUInt(depth);
     events[primaryBase + 1u] = instanceAndFacing;
-    events[chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot] = primitive;
+    events[primaryBase + 2u] = primitive;
 }
 
 void NwbLightSpaceStoreEvent(

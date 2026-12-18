@@ -278,15 +278,15 @@ b8 RecordLightSpaceCaptureView(
     if(transparent){
         if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, true, false, s_LightSpaceCaptureModeTransparentPs, captureParams, boundIndexBuffer, ctx))
             return false;
-        if((snapshot.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) == 0u){
-            if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, false, true, s_LightSpaceCaptureModeOldOpaqueCsgPs, captureParams, boundIndexBuffer, ctx))
-                return false;
-        }
         ctx.endRenderPass();
     }
     else{
         if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, false, false, false, s_LightSpaceCaptureModeOpaqueD32, captureParams, boundIndexBuffer, ctx))
             return false;
+        if((snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && (snapshot.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) == 0u){
+            if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, false, true, s_LightSpaceCaptureModeOldOpaqueCsgPs, captureParams, boundIndexBuffer, ctx))
+                return false;
+        }
         ctx.endRenderPass();
     }
     return !ctx.hasCommandRecordingFailed();

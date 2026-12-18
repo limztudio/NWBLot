@@ -592,10 +592,17 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         const TextureSubresourceSet layers(0u, 1u, 0u, snapshot.plan.viewCount);
         if(!GatherCaptureReads(graph, inputs, uses))
             return MakeUnexpected(Failure());
+        if(csg)
+            uses.push_back(ReadUse(result.csgContext, ResourceStates::ShaderResource));
         uses.push_back(ReadUse(result.views, ResourceStates::ShaderResource));
         uses.push_back(ReadUse(captureTransformsRes, ResourceStates::ShaderResource));
         uses.push_back(ReadUse(result.drawArguments, ResourceStates::IndirectArgument));
         uses.push_back(WriteTextureUse(result.depth, layers, ResourceStates::DepthWrite));
+        if(csg){
+            uses.push_back(ReadWriteUse(result.counts, ResourceStates::UnorderedAccess));
+            uses.push_back(ReadWriteUse(result.events, ResourceStates::UnorderedAccess));
+            uses.push_back(ReadWriteUse(result.csgOpaqueDepth, ResourceStates::UnorderedAccess));
+        }
         GpuTaskDesc opaqueDesc;
         opaqueDesc
             .setIdentity(Name(s_LightSpaceGraphOpaqueCapture))
@@ -641,8 +648,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
 
     if(!GatherCaptureReads(graph, inputs, uses))
         return MakeUnexpected(Failure());
-    if(csg)
-        uses.push_back(ReadUse(result.csgContext, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(result.views, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(captureTransformsRes, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(result.drawArguments, ResourceStates::IndirectArgument));
@@ -651,8 +656,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         uses.push_back(WriteTextureUse(pointDepthScratchRes, s_AllSubresources, ResourceStates::DepthWrite));
     uses.push_back(ReadWriteUse(result.counts, ResourceStates::UnorderedAccess));
     uses.push_back(ReadWriteUse(result.events, ResourceStates::UnorderedAccess));
-    if(csg)
-        uses.push_back(ReadWriteUse(result.csgOpaqueDepth, ResourceStates::UnorderedAccess));
     GpuTaskDesc transparentDesc;
     transparentDesc
         .setIdentity(Name(s_LightSpaceGraphTransparentCapture))

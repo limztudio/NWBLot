@@ -213,6 +213,7 @@ b8 NwbCsgShadowConvertEvents(
     const f32 existingOpaqueDepth = AsFloat(csgOpaqueDepth[pixel]);
     u32 outputCount = 0u;
     f32 opaqueDepth = AsFloat(s_FloatMaxBits);
+    b8 anyOpenEmitted = false;
     u32 first = 0u;
     while(first < count){
         const u32 instance = input[first].instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
@@ -254,6 +255,29 @@ b8 NwbCsgShadowConvertEvents(
             const f32 searchMax = maxEventDepth + searchMargin;
             for(u32 index = 0u; index < range.y; ++index){
                 const u32 cutterIndex = range.x + index;
+#if NWB_CSG_EXACT_BOX_ONLY
+                VectorSingle exactInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                if(NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, NwbCsgRayLoadCutterFromHeader(csgContext.slot, csgHeader, cutterIndex), exactInterval) != s_CsgIntervalResultOk){
+                    supported = false;
+                    break;
+                }
+                if(exactInterval.y <= exactInterval.x)
+                    continue;
+                if(intervalCount == s_ShaderCsgRayMaxCutters){
+                    supported = false;
+                    break;
+                }
+                NwbCsgShadowInterval interval;
+                interval.cutter = cutterIndex;
+                interval.depth = f32x2u(exactInterval.x, exactInterval.y);
+                u32 destination = intervalCount;
+                while(destination > 0u && intervals[destination - 1u].depth.y < interval.depth.y){
+                    intervals[destination] = intervals[destination - 1u];
+                    --destination;
+                }
+                intervals[destination] = interval;
+                ++intervalCount;
+#else
                 Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
                 u32 resolvedCount = 0u;
                 if(!NwbCsgResolveCutterIntervals(NwbCsgRayLoadCutterFromHeader(csgContext.slot, csgHeader, cutterIndex), rayOrigin, rayDirection, searchMin, searchMax, resolvedIntervals, resolvedCount)){
@@ -281,6 +305,7 @@ b8 NwbCsgShadowConvertEvents(
                 }
                 if(!supported)
                     break;
+#endif
             }
         }
         if(!supported || range.w == 0u)
@@ -299,7 +324,7 @@ b8 NwbCsgShadowConvertEvents(
                 const u32 eventIndex = index;
                 const NwbLightSpaceEvent event = input[index];
                 ++index;
-                if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, event.primitive)){
+                if((event.instanceAndFacing & s_ShaderLightSpaceEventClosed) == 0u){
                     b8 removed = false;
                     for(u32 cutIndex = 0u; cutIndex < intervalCount; ++cutIndex){
                         if(event.depth >= intervals[cutIndex].depth.x && event.depth <= intervals[cutIndex].depth.y){
@@ -317,6 +342,7 @@ b8 NwbCsgShadowConvertEvents(
                             return false;
                         NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount, event);
                         ++outputCount;
+                        anyOpenEmitted = true;
                     }
                     continue;
                 }
@@ -327,7 +353,7 @@ b8 NwbCsgShadowConvertEvents(
                     const NwbLightSpaceEvent previous = input[previousIndex];
                     if(((previous.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u) != entering)
                         continue;
-                    if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, previous.primitive))
+                    if((previous.instanceAndFacing & s_ShaderLightSpaceEventClosed) == 0u)
                         continue;
                     if(NwbRayTraceCoplanarSeam(materialSlot, instance, previous.primitive, event.primitive)){
                         duplicate = true;
@@ -378,7 +404,8 @@ b8 NwbCsgShadowConvertEvents(
         first = end;
     }
 
-    NwbLightSpaceSortEvents(events, view, viewPixel, outputCount);
+    if(anyOpenEmitted)
+        NwbLightSpaceSortEvents(events, view, viewPixel, outputCount);
 
     counts[pixel] = outputCount;
     if(opaqueDepth < AsFloat(s_FloatMaxBits)){

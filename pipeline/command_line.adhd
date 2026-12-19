@@ -15,7 +15,6 @@ namespace_wrapper NWB_PIPELINE;
 
 
 const StringView s_DefaultPipelineConfig = "default";
-const StringView s_DefaultGatherFilesystem = "volume";
 const i32 s_PipelineExitSuccess = 0;
 const i32 s_PipelineExitFailure = 1;
 const i32 s_PipelineExitFatal = -1;
@@ -42,7 +41,7 @@ class PipelineOptions{
     public String shaderCompositionManifest;
     public CompactString configuration;
     public Optional<CompactString> assetType;
-    public CompactString filesystem = CompactString(s_DefaultGatherFilesystem);
+    public CompactString filesystem;
 }
 
 
@@ -90,7 +89,7 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         app.addTexts("--shader-list", "UTF-8 newline-separated code-owned ADHD shader source paths", shaderLists);
     }
     if(tool == PipelineTool::AssetGatherer){
-        app.addText("--filesystem", "Registered output filesystem (default: volume)", filesystem);
+        app.addText("--filesystem", "Registered output filesystem. Required when multiple are linked", filesystem);
         app.addText("--shader-composition-manifest", "Optional shader composition manifest file to copy into the output directory", options.shaderCompositionManifest);
     }
     if(tool != PipelineTool::DependencyComputer)

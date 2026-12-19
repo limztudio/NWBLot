@@ -162,6 +162,46 @@ class PipelineLauncherTests(LauncherTestCase):
         self.process.assert_not_called()
         self.assertFalse(self.cache.exists())
 
+    def test_project_gatherer_does_not_require_or_fall_back_to_the_stock_tool(self):
+        target = "project_gatherer"
+        project = self.root / LIT_CUSTOM_ARTIFACTS / "project_gatherer.exe"
+        project.touch()
+        self.tool_paths.pop("nwb_asset_gatherer").unlink()
+        self.tool_paths[target] = project
+        _, stock_build, _ = self.prepare_pipeline_build()
+        selected_build = self.patch(BuildController, "build_targets")
+        for selection in (["--asset-gatherer-target", target], ["--asset-gatherer", str(project)]):
+            with self.subTest(selection=selection), mock.patch(LIT_BUILTINS_PRINT) as report:
+                self.stage.reset_mock()
+                selected_build.reset_mock()
+                self.stage.side_effect = [None, None, subprocess.CalledProcessError(19, [str(project)])]
+                self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, *selection, "--filesystem", "project"]))
+                self.assertIn("project_gatherer failed with exit code 19", report.call_args.args[0])
+                stock_build.assert_not_called()
+                expected = ["nwb_dependency_computer", LIT_NWB_ASSET_BUILDER]
+                if selection[0] == "--asset-gatherer-target":
+                    expected.append(target)
+                selected_build.assert_called_once()
+                self.assertEqual(expected, selected_build.call_args.args[2])
+                self.assertEqual(3, self.stage.call_count)
+                executable, arguments, _ = self.stage.call_args.args
+                self.assertEqual(project, executable)
+                self.assertEqual("project", arguments[arguments.index("--filesystem") + 1])
+
+    def test_project_target_can_use_prebuilt_dependency_and_builder_tools(self):
+        target = "project_gatherer"
+        folder = self.root / LIT_CUSTOM_ARTIFACTS
+        self.tool_paths.pop("nwb_asset_gatherer").unlink()
+        self.tool_paths[target] = self.root / "custom.exe"
+        self.tool_paths[target].touch()
+        _, stock_build, _ = self.prepare_pipeline_build()
+        selected_build = self.patch(BuildController, "build_targets")
+        self.assertEqual(0, self.pipeline.main([*self.arguments, "--tool-directory", str(folder), "--asset-gatherer-target", target]))
+        stock_build.assert_not_called()
+        selected_build.assert_called_once()
+        self.assertEqual([target], selected_build.call_args.args[2])
+        self.assertEqual(list(self.tool_paths.values()), [call.args[0] for call in self.stage.call_args_list])
+
     def test_pipeline_dry_run_has_no_subprocess_or_output_side_effects(self):
         with mock.patch(LIT_BUILTINS_PRINT), mock.patch.object(subprocess, LIT_POPEN) as popen:
             self.assertEqual(0, self.pipeline.main([*self.arguments, LIT_DRY_RUN]))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build NWB assets and publish a runtime volume through the three pipeline tools."""
+"""Build NWB assets and publish them with the selected gatherer."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from launcher.constants import DEFAULT_DOMAIN  # noqa: E402
 
 
 TARGET = "nwb_pipeline"
+DEFAULT_GATHERER_TARGET = "nwb_asset_gatherer"
 EXIT_SUCCESS = 0
 EXIT_FAILURE = 1
 TEXT_ENCODING = "utf-8"
@@ -61,11 +62,13 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument(OPTION_DEPFILE_TARGET, help="Target path recorded inside --depfile (defaults to --output)")
     parser.add_argument(OPTION_CONFIGURATION, help="Asset configuration label; defaults to the selected --config")
     parser.add_argument(OPTION_ASSET_TYPE, default="graphics")
-    parser.add_argument(OPTION_FILESYSTEM, help="Registered gatherer output filesystem (default: volume)")
+    parser.add_argument(OPTION_FILESYSTEM, help="Output filesystem registered by the selected gatherer")
     parser.add_argument("--tool-directory", type=Path, help="Directory containing the three built pipeline executables")
     parser.add_argument("--dependency-computer", type=Path)
     parser.add_argument("--asset-builder", type=Path)
-    parser.add_argument("--asset-gatherer", type=Path)
+    gatherer = parser.add_mutually_exclusive_group()
+    gatherer.add_argument("--asset-gatherer", type=Path, help="Use an existing project gatherer executable")
+    gatherer.add_argument("--asset-gatherer-target", help="Build and run this project CMake gatherer target")
     return parser
 
 
@@ -77,15 +80,25 @@ def resolve_path(root: Path, path: Path) -> Path:
     return (path if path.is_absolute() else root / path).resolve()
 
 
-def resolve_tools(options: argparse.Namespace, settings: LaunchSettings) -> tuple[Path, Path, Path]:
-    tools = []
-    for target, explicit in (("nwb_dependency_computer", options.dependency_computer), ("nwb_asset_builder", options.asset_builder), ("nwb_asset_gatherer", options.asset_gatherer),):
+def pipeline_tools(options: argparse.Namespace, settings: LaunchSettings) -> list[tuple[str, Path | None]]:
+    def tool(target: str, explicit: Path | None) -> tuple[str, Path | None]:
         if explicit is None and options.tool_directory is not None:
             name = HostProbe.target_default_executable_base_name(target)
-            candidate = resolve_path(settings.root, options.tool_directory) / HostProbe.executable_name(name, settings.platform_name)
-        else:
-            candidate = BuildController.resolve_executable_path(settings, target, explicit, None, options.dry_run)
-        if not options.dry_run and not candidate.is_file():
+            explicit = resolve_path(settings.root, options.tool_directory) / HostProbe.executable_name(name, settings.platform_name)
+        return target, explicit
+
+    target = options.asset_gatherer_target
+    if target is not None and not target.strip():
+        raise ValueError("--asset-gatherer-target requires a nonempty target name")
+    gatherer = (target, None) if target else tool(DEFAULT_GATHERER_TARGET, options.asset_gatherer)
+    return [tool("nwb_dependency_computer", options.dependency_computer), tool("nwb_asset_builder", options.asset_builder), gatherer]
+
+
+def resolve_tools(specs: Sequence[tuple[str, Path | None]], settings: LaunchSettings, dry_run: bool) -> tuple[Path, Path, Path]:
+    tools = []
+    for target, explicit in specs:
+        candidate = BuildController.resolve_executable_path(settings, target, explicit, None, dry_run)
+        if not dry_run and not candidate.is_file():
             raise ValueError(f"Pipeline executable does not exist: {candidate}")
         tools.append(candidate)
     return tuple(tools)
@@ -182,10 +195,15 @@ def cook(options: argparse.Namespace) -> None:
     depfile_path = resolve_path(repo_root, options.depfile) if options.depfile is not None else None
 
     env = BuildController.build_environment(options)
-    if not options.skip_build:
+    specs = pipeline_tools(options, settings)
+    targets = [target for target, explicit in specs if explicit is None]
+    if not options.skip_build and targets:
         CmakeSettings.maybe_configure(options, settings, {"NWB_BUILD_PIPELINE": "ON"}, env)
         settings = CmakeSettings.refresh_launch_settings(settings, options.domain)
-        BuildController.build_target(options, settings, TARGET, env)
+        if len(targets) == len(specs) and options.asset_gatherer_target is None:
+            BuildController.build_target(options, settings, TARGET, env)
+        else:
+            BuildController.build_targets(options, settings, targets, env)
     shader_lists: list[Path] = []
     if options.shader_list is not None:
         for raw_shader_list in options.shader_list:
@@ -198,7 +216,7 @@ def cook(options: argparse.Namespace) -> None:
         candidate = settings.build_dir / SHADER_LIST_NAME
         if candidate.is_file():
             shader_lists.append(candidate)
-    tools = resolve_tools(options, settings)
+    tools = resolve_tools(specs, settings, options.dry_run)
     if options.dry_run:
         workspace = cache / "pipeline-dry-run"
         built = explicit_built or (workspace / "built")

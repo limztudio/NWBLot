@@ -696,6 +696,9 @@ void VerifyGatherInputs_ProjectFilesystemFailuresNeverReplaceTheDefaultVolume(mu
     self.m_options.inputs.clear();
     self.writeInputs("project", 1u, 5u, 7u);
     ASSERT_FALSE(self.hasFatalFailure());
+    self.m_options.filesystem.clear();
+    EXPECT_FALSE(GatherAssets(self.m_options));
+    EXPECT_TRUE(SawCapturedError(self.m_logger, "multiple filesystems registered"));
     self.m_options.filesystem = CompactString("ambiguous");
     EXPECT_FALSE(GatherAssets(self.m_options));
     EXPECT_TRUE(SawCapturedError(self.m_logger, "ambiguous filesystem"));

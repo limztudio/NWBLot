@@ -79,6 +79,7 @@ b8 BuildGraphicsRoots(const Path root, const Path output, const Span<Path> asset
 
 b8 GatherBuiltGraphicsDirectory(const Path built, const Path output, const StringView configuration){
     AssetGatherOptions options;
+    options.filesystem = CompactString("volume");
     options.inputs.emplace_back(PathToString(built));
     options.outputDirectory = PathToString(output);
     const Path manifestCandidate = built / s_GatherShaderCompositionManifestFilename;

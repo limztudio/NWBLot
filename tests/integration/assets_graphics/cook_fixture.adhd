@@ -222,6 +222,7 @@ class GatherInputs{
         AppendHexU32(cast<u32>(ComputeFnv64Text(GraphicsCurrentTestName())), key);
         this.m_root = GraphicsRepoPath() / "__build_obj" / "g" / key.view();
         this.m_options.outputDirectory = PathToString(this.m_root / "out");
+        this.m_options.filesystem = CompactString("volume");
         this.m_options.configuration = CompactString("tests");
         this.resetMergeCallCount();
     }
@@ -284,7 +285,7 @@ class GatherInputs{
         if(!AppendTestCookPayload(volume.manifest, name, first, 1u)
             || !AppendTestCookPayload(volume.manifest, name, second, 1u))
             return false;
-        const auto publisher = ResolveGatherFilesystem(this.m_options.filesystem.view(), workspace);
+        const auto publisher = ResolveGatherFilesystem(this.m_options.filesystem.view());
         return publisher.has_value() && volume.writeVolume(this.m_root / "out", "tests", publisher.value()).has_value();
     }
 }
@@ -370,6 +371,7 @@ void PrepareAssetPathWorkload(const usize count, const StringView directory, con
 
 b8 GatherBuiltDirectoryToOutput(mut TestArena storage, const GraphicsTestPath built, const GraphicsTestPath output){
     AssetGatherOptions options;
+    options.filesystem = CompactString("volume");
     options.inputs.emplace_back(PathToString(built));
     options.outputDirectory = PathToString(output);
     options.configuration = CompactString(s_TestsConfiguration);

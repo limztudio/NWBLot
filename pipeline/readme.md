@@ -1,10 +1,9 @@
 # Asset pipeline
 
-The `pipeline/` tree contains four executables and one Python orchestrator. Build
-the `nwb_pipeline` CMake target to produce `adhd_compiler`, `dependency_computer`,
-`asset_builder`, and `asset_gatherer`, plus `slangc` (`nwb_vendor_slangc` when defined) (with `.exe` on Windows); `pipeline/launch.py`
-runs the three asset-cooking stages (`dependency_computer`, `asset_builder`, and
-`asset_gatherer`), while `adhd_compiler` compiles `.adhd` sources during the CMake build.
+The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency_computer`,
+`asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
+CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
+asset stages in order and can select a project gatherer for the final stage.
 The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls these targets and the asset build libraries.
 
@@ -70,13 +69,15 @@ Project-scoped artifact names combine a compact hexadecimal slot with payload an
 `asset_gatherer` accepts `.nwba` files, build output directories, or an `--input-list`. Relative paths in a gather input list resolve against that list's directory, while absolute paths resolve directly.
 Directories with `assets.list` use that manifest; other directories are scanned
 for `.nwba` files. Identical duplicate virtual identities and payloads are merged.
-The graphics metadata merge callback combines shader archive index records from
-independent builds; conflicting records or other different payloads for the same
-identity fail. Gathering performs no source parsing or compilation.
+The repository gatherer links a graphics callback to merge shader archive index records from
+independent builds. Conflicting records or other different payloads for the same identity fail.
+Gathering performs no source parsing or compilation.
 
 Use `--filesystem <name>` to select a registered output filesystem for the `graphics` namespace.
-The default, `volume`, publishes segmented `.vol` files using `impl/fs_volume`. It stages the
-new files before replacing the previous volume. If publication fails it attempts to restore the
+A single registered filesystem is selected automatically. If the executable registers several,
+specify the name explicitly. The repository build links `volume`, which publishes segmented
+`.vol` files using `impl/fs_volume`. It stages the new files before replacing the previous
+volume. If publication fails it attempts to restore the
 old segments and retains the staging and backup directories if recovery is incomplete.
 An unknown or ambiguous name fails before gathering. See the
 [project filesystem guide](../docs/filesystem.md#select-a-gatherer-filesystem) for factory
@@ -89,9 +90,11 @@ python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- 
 
 `pipeline/launch.py` is discovered by the root launcher as the `pipeline` command,
 using the same convention as the repository's other runnable directories. It validates
-asset roots and optional input overrides, configures and
-builds `nwb_pipeline`, calls `dependency_computer`, passes that result plus `--shader-list` (defaulting to `<build_dir>/adhd_shaders.list` when present) to
-`asset_builder`, then passes the builder manifest (and any emitted `--shader-composition-manifest <built>/shader_composition.manifest`) to `asset_gatherer`, optionally writing a Makefile depfile via `--depfile` and `--depfile-target`. Discovery
+asset roots and optional input overrides. By default it builds `nwb_pipeline`, runs
+`dependency_computer` and passes the result to `asset_builder` along with `--shader-list`
+(defaulting to `<build_dir>/adhd_shaders.list` when present). The selected gatherer receives
+the builder manifest and any `--shader-composition-manifest <built>/shader_composition.manifest`.
+The launcher can write a Makefile depfile using `--depfile` and `--depfile-target`. Discovery
 errors and failed stages stop the pipeline. The launcher forwards `--filesystem` only to `asset_gatherer`.
 
 ```console
@@ -115,10 +118,12 @@ explicitly empty or unsupported values are rejected by the builder, including in
 
 By default, executable paths require executable artifacts from the selected CMake build and configuration's File API reply.
 Missing metadata fails instead of guessing a tool path; dry runs retain naming previews.
-Use `--tool-directory`, or `--dependency-computer`, `--asset-builder`, and
-`--asset-gatherer`, to supply already built tools. `--skip-build` skips both CMake
-configuration and compilation; CMake asset commands use it to avoid starting a
-nested build. For example:
+Use `--asset-gatherer-target <target>` to build and run a project gatherer or
+`--asset-gatherer <path>` to run an existing executable. Both options skip the default gatherer
+and build only the pipeline stages that still need executables. Supply the other tools with
+`--tool-directory`, `--dependency-computer` or `--asset-builder`. An explicit gatherer target
+takes precedence over the tool directory. CMake asset commands use `--skip-build` to skip
+both configuration and compilation and avoid starting a nested build.
 
 ```console
 python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --asset-root impl/assets project/assets --output runtime/res
@@ -145,7 +150,9 @@ The C++ dependency entry point is `NWB::Pipeline::DependencyComputer::ComputeAss
 with `AssetBuildOptions` in the same namespace; link `nwb_pipeline_asset_builder`
 to call it. The gather entry point is `NWB::Pipeline::AssetGatherer::GatherAssets`,
 declared with `AssetGatherOptions` in `pipeline/asset_gatherer/gather.adhd`; link
-`nwb_pipeline_asset_gatherer` to call it. Set `AssetGatherOptions::filesystem` to the registered name. Each tool is authored in `.adhd` and owns its orchestration API and
+`nwb_pipeline_asset_gatherer` to call it. The library has no built-in filesystem or merge
+implementation. Link the desired registrations and set `AssetGatherOptions::filesystem` to the
+registered name when more than one is present. Each tool is authored in `.adhd` and owns its orchestration API and
 implementation alongside the shared pipeline CLI/workspace layer (`nwb_pipeline_tools_common`
 with `pipeline/command_line.adhd` and `pipeline/root_discovery.adhd`, `pipeline/cook_workspace.{h,adhd}`,
 `pipeline/volume_workspace.{h,adhd}`, `pipeline/dependency_computer/dependency_workspace.{h,adhd}`,

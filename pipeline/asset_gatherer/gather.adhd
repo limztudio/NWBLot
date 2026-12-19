@@ -5,7 +5,6 @@
 #include <pipeline/command_line.adhd>
 #include <pipeline/volume_workspace.adhd>
 #include "constants.adhd"
-#include "filesystem_registry.adhd"
 #include "gather_input_discovery.adhd"
 
 
@@ -19,7 +18,7 @@ class AssetGatherOptions{
     public String outputDirectory;
     public String shaderCompositionManifest;
     public CompactString configuration;
-    public CompactString filesystem = CompactString(s_DefaultGatherFilesystem);
+    public CompactString filesystem;
     public GatherMergeCallback mergePayloads;
 }
 
@@ -131,13 +130,13 @@ b8 PropagateShaderCompositionManifest(const StringView manifestPath, const Path 
 b8 GatherAssets(const AssetGatherOptions options){
     if(!ValidateAssetGathererOutputDirectory(!options.outputDirectory.empty()))
         return false;
-    AssetCookWorkspace workspace(s_AssetGathererArena);
-    const auto publisher = ResolveGatherFilesystem(options.filesystem.view(), workspace);
+    const auto publisher = ResolveGatherFilesystem(options.filesystem.view());
     if(!publisher.has_value())
         return false;
     const auto files = CollectGatherInputFiles(options);
     if(!files.has_value())
         return false;
+    AssetCookWorkspace workspace(s_AssetGathererArena);
     CookVolumeManifest volume(workspace);
     if(!volume.reserve(cast<u64>(files.value().size())))
         return false;

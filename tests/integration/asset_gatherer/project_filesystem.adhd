@@ -1,0 +1,83 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SingleFileFilesystem : IFilesystem, NoCopy{
+    private Path m_output;
+    private Vector<u8> m_bytes;
+    private Name m_path;
+    private b8 m_allowWrites;
+    private b8 m_flushed = false;
+
+    public SingleFileFilesystem(const b8 allowWrites){
+        this.m_allowWrites = allowWrites;
+    }
+
+    public b8 mount(const VolumeMountDesc desc)override{
+        if(desc.usage != VolumeUsage::CookWrite || !desc.createIfMissing || desc.volumeName.view() != "graphics")
+            return false;
+        this.m_output = Path(desc.mountDirectory) / "project.bin";
+        return true;
+    }
+
+    public b8 unmount()override{
+        if(!this.m_flushed || !StagedFileWriter(this.m_output).writeBinaryAtomic(this.m_bytes))
+            return false;
+        this.m_output.clear();
+        return true;
+    }
+
+    public b8 mounted()const override{ return !this.m_output.empty(); }
+    public b8 writable()const override{ return this.mounted() && this.m_allowWrites; }
+
+    public b8 writeBytes(const Name path, const Span<u8> bytes, const b8 deferred)override{
+        if(!deferred || !this.writable() || this.m_path != s_NameNone || path == s_NameNone)
+            return false;
+        this.m_path = path;
+        this.m_bytes.assign(bytes.begin(), bytes.end());
+        return true;
+    }
+
+    public b8 flush()override{
+        this.m_flushed = this.mounted() && this.m_path != s_NameNone && EnsureDirectories(this.m_output.parentPath()).has_value();
+        return this.m_flushed;
+    }
+
+    public u64 fileCount()const override{
+        if(this.m_path == s_NameNone)
+            return 0ul;
+        return 1ul;
+    }
+
+    public b8 fileExists(const Name path)const override{ return path != s_NameNone && this.m_path == path; }
+
+    public Expected<u64> fileSize(const Name path)const override{
+        if(!this.fileExists(path))
+            return MakeUnexpected(Failure());
+        return cast<u64>(this.m_bytes.size());
+    }
+
+    public Expected<usize> readRange(const Name path, const u64 offset, const MutableByteView output)const override{ return MakeUnexpected(Failure()); }
+    public b8 seekFile(mut FileCursor cursor, const i64 offset, const FileSeekOrigin origin)const override{ return false; }
+    public b8 removeFile(const Name path)override{ return false; }
+    public void reserveFileCapacity(const usize count)override{}
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<UniquePtr<IFilesystem>> MakeSingleFileFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
+    UniquePtr<IFilesystem> result = MakeUnique<SingleFileFilesystem>(storage, true);
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration GatherFilesystem("single", MakeSingleFileFilesystem);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

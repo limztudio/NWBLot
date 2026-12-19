@@ -2,32 +2,36 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if defined(NWB_COOK)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 #pragma once
 
 
-#include <core/assets/volume/asset_volume_writer.h>
-#include <pipeline/cook_workspace.h>
+#include "asset_volume_writer.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_BEGIN
-namespace Pipeline::AssetGatherer{
+NWB_ASSETS_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class FilesystemRegistration final{
+class GatherFilesystemRegistration final{
 public:
-    FilesystemRegistration(AStringView name, Core::Assets::AssetFilesystemPublisher publisher);
+    GatherFilesystemRegistration(AStringView name, AssetFilesystemPublisher publisher);
 };
 
-[[nodiscard]] Expected<Core::Assets::AssetFilesystemPublisher> ResolveGatherFilesystem(AStringView name, AssetCookWorkspace& workspace);
+[[nodiscard]] Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(AStringView name);
 
 #define NWB_REGISTER_GATHER_PUBLISHER(name, publisher) \
-    static const ::NWB::Pipeline::AssetGatherer::FilesystemRegistration NWB_ASSETS_UNIQUE_NAME(s_GatherFilesystem_)(name, publisher);
+    static const ::NWB::Core::Assets::GatherFilesystemRegistration NWB_ASSETS_UNIQUE_NAME(s_GatherFilesystem_)(name, publisher);
 
 #define NWB_REGISTER_GATHER_FILESYSTEM(name, factory) \
     NWB_REGISTER_GATHER_PUBLISHER(name, [](const ::NWB::Core::Assets::AssetFilesystemWriteRequest& request){ return request.publish(factory); })
@@ -36,8 +40,13 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-};
-NWB_END
+NWB_ASSETS_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

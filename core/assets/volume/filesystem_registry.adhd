@@ -2,14 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <pipeline/volume_workspace.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_name("::NWB::Pipeline::AssetGatherer::ResolveGatherFilesystem")]
-extern Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(const StringView name, mut AssetCookWorkspace workspace);
+[cpp_name("::NWB::Core::Assets::ResolveGatherFilesystem")]
+extern Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(const StringView name);
 
 [cpp_name("NWB_REGISTER_GATHER_FILESYSTEM")]
 extern registration GatherFilesystem(name, factory);

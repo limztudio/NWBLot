@@ -35,7 +35,7 @@ if(TARGET nwb_asset_builder)
     set(_nwb_testbed_asset_stamp "${NWB_OUTPUT_ROOT}/$<CONFIG>/res/.nwb_testbed_assets.stamp")
     add_custom_command(OUTPUT "${_nwb_testbed_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${NWB_OUTPUT_ROOT}/$<CONFIG>/res" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
             --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "CoolStuff/Testbed/assets"
-            --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --output "${NWB_OUTPUT_ROOT}/$<CONFIG>/res"
+            --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --filesystem volume --output "${NWB_OUTPUT_ROOT}/$<CONFIG>/res"
             --configuration "$<OUTPUT_CONFIG:$<IF:$<CONFIG:tooldbg>,dbg,$<CONFIG>>>" --depfile "${_nwb_testbed_asset_stamp}.d" --depfile-target "${_nwb_testbed_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_testbed_asset_stamp}"
             DEPFILE "${_nwb_testbed_asset_stamp}.d"
             DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer

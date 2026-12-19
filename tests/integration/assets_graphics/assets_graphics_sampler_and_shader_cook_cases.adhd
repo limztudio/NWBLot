@@ -754,6 +754,7 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
     ASSERT_TRUE(GraphicsRemoveAllIfExists(secondAssetRoot).has_value());
 
     AssetGatherOptions options(testArena.arena);
+    options.filesystem = CompactString("volume");
     AppendGatherInputPath(firstBuilt, testArena, options);
     AppendGatherInputPath(secondBuilt, testArena, options);
     SetGatherOutputPath(outputDirectory, testArena, options);

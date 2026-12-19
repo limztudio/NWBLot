@@ -5,7 +5,7 @@ Link `nwb_filesystem` for the storage contract. `core/filesystem/filesystem.h` d
 `core/filesystem/mount.h` defines the logical mount description. `core/filesystem/factory.h` defines
 `FilesystemFactory` and `CreateFilesystem`. None of these select a storage format.
 
-Testbed, the smoke applications and the asset gatherer default to [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
+Testbed, the smoke applications and the repository's default gatherer select [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
 The executable selects the runtime implementation. The loader uses the interfaces from `nwb_filesystem`.
 The implementation is written in ADHD under [`impl/fs_volume`](../impl/fs_volume).
 `nwb_fs_volume` owns segmented `.vol` storage. `nwb_fs_volume_cook` owns sizing and staged
@@ -16,7 +16,7 @@ when working with this format. C++ callers include the generated headers such as
 ## Implement a project filesystem in ADHD
 
 Implement `IFilesystem` directly in the project. The [interface declarations](../core/filesystem/filesystem.adhd)
-and [single-file test backend](../tests/integration/assets_graphics/gather_filesystem.adhd) show the
+and [single-file test backend](../tests/integration/asset_gatherer/project_filesystem.adhd) show the
 signatures and how to register a project factory. The test backend deliberately accepts only one
 deferred payload. The volume implementation covers the full read and write contract.
 
@@ -99,40 +99,57 @@ project world have shut down.
 
 ## Select a gatherer filesystem
 
-In a gatherer-only project source such as `patch_gather.adhd`, import the shared factory and
-register the name that the tool will accept.
+The gatherer and the runtime can share your factory. Register it in a project source compiled
+only for cooking, such as `patch_gather.adhd`. The core ADHD prelude provides the registration.
 
 ```adhd
-#include <pipeline/asset_gatherer/filesystem_registry.adhd>
 #include "patch_factory.adhd"
 
 registration GatherFilesystem("patch", MakePatchFilesystem);
 ```
 
-Build this source in the same namespace as the factory, then link the shared project target.
+Build the registration in the factory's namespace and pass its library to
+`nwb_declare_asset_gatherer`. This helper keeps static registrations linked and supplies the
+CLI entry point. The [project gatherer test](../tests/integration/asset_gatherer/CMakeLists.txt)
+uses only a project filesystem and the engine contracts.
 
 ```cmake
-nwb_target_adhd_sources(nwb_asset_gatherer NAMESPACE "NWB::ExampleApp"
+nwb_declare_static_library(project_patch_gather)
+nwb_target_adhd_sources(project_patch_gather NAMESPACE "NWB::ExampleApp" NO_SHADERS
     SOURCES "${CMAKE_CURRENT_LIST_DIR}/patch_gather.adhd")
-target_link_libraries(nwb_asset_gatherer PRIVATE project_patch_filesystem)
+target_compile_definitions(project_patch_gather PRIVATE NWB_COOK=1)
+target_link_libraries(project_patch_gather PRIVATE project_patch_filesystem nwb_assets_volume_cook)
+
+nwb_declare_asset_gatherer(project_asset_gatherer project_patch_gather)
 ```
 
-When the registration lives in a static library, use `nwb_target_link_libraries_whole_archive`
-to keep its initializer. Library users link `nwb_pipeline_asset_gatherer`, compile their gather entry
-point with `NWB_COOK=1` and set `AssetGatherOptions::filesystem`. The C++ registration macro
-is `NWB_REGISTER_GATHER_FILESYSTEM` in `pipeline/asset_gatherer/filesystem_registry.h`.
-Names use `ACompactString` canonicalization. Unknown, empty and ambiguous names fail before gathering.
-
-Run the gatherer directly or pass the same option through the pipeline launcher.
+Run the project executable directly or have the pipeline launcher build and select its target.
 
 ```console
-asset_gatherer --filesystem patch --input-list built/assets.list --output runtime/res
-python -m launcher pipeline --filesystem patch --asset-root impl/assets project/assets --output runtime/res
+project_asset_gatherer --filesystem patch --input-list built/assets.list --output runtime/res
+python -m launcher pipeline --asset-gatherer-target project_asset_gatherer --filesystem patch --asset-root project/assets --output runtime/res
 ```
 
-Omitting the option selects `volume`. The pipeline launcher forwards the option only to the gatherer.
-Use `--asset-gatherer` to point the launcher at a separately built executable containing the project
-registration. Runtime selection is independent, so use a matching reader in the project.
+For an existing executable, use `--asset-gatherer <path>`. Both choices bypass the repository's
+default gatherer. The launcher forwards `--filesystem` only to the selected gatherer. Use a
+matching reader in the runtime project.
+
+When you register one filesystem, the gatherer selects it automatically. With several, pass
+`--filesystem <name>`. A missing provider, an explicitly empty name, an unknown name or a
+duplicate match fails before input discovery. Names use `ACompactString` canonicalization.
+
+To add merge callbacks or additional filesystems, pass their registration libraries as further
+arguments to `nwb_declare_asset_gatherer`. For example, `nwb_assets_graphics_gather` merges shader
+archive metadata across builds. To replace the providers on the standard `nwb_asset_gatherer`
+target itself, configure CMake with `-DNWB_ASSET_GATHERER_PROVIDERS=project_patch_gather`.
+The repository defaults to `nwb_fs_volume_cook;nwb_assets_graphics_gather`. Testbed and the
+smoke applications request `volume` to match their runtime readers. Keep the volume registration
+when building those applications or give your project its own gatherer target.
+
+Library callers link `nwb_pipeline_asset_gatherer`, keep registration libraries linked with
+`nwb_target_link_libraries_whole_archive` and select the name through
+`AssetGatherOptions::filesystem`. The C++ macro `NWB_REGISTER_GATHER_FILESYSTEM` is declared in
+[`core/assets/volume/filesystem_registry.h`](../core/assets/volume/filesystem_registry.h).
 
 The gatherer validates identities, merges duplicates and passes the resulting snapshot to the selected
 publisher. A registered factory receives a `CookWrite` mount for `graphics`, with the requested output

@@ -52,9 +52,6 @@ extern class CookVolumeWriteResult{
     u64 fileCount;
 };
 
-[cpp_header("<core/assets/volume/asset_volume_writer.h>"), cpp_name("::NWB::Core::Assets::AssetFilesystemPublisher")]
-extern class AssetFilesystemPublisher;
-
 [cpp_name("::NWB::Pipeline::CookVolumeManifest")]
 extern class CookVolumeManifest{
     CookPackManifest manifest;

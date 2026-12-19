@@ -617,6 +617,11 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectSwCsgPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceResolvePipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceFallbackSwFastPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceFallbackSwStreamPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceFallbackHwFastPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadeCsgCutPipeline, "compute"), 0u);
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;

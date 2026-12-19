@@ -273,8 +273,10 @@ b8 ShadowPipelineSet::ensureSoftShadowResolvePipeline(){
 }
 
 b8 ShadowPipelineSet::ensureShadowGeometryDownsamplePipeline(){
+    const Name shaderId = GpuShaderId(ShadowGeometryDownsamplePipeline, "compute");
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
     return EnsureCachedShadowPipeline(
-        GpuShaderId(ShadowGeometryDownsamplePipeline, "compute"),
+        shaderId,
         this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,

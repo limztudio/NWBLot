@@ -35,19 +35,19 @@ class ShadowGeometryDownsamplePipeline{
         );
 
         const i32x3u fullTexel = i32x3u(full.x, full.y, 0);
-        const f32 depth = depthTex.load(fullTexel).x;
+        const f32 depth = depthTex.loadUniform(fullTexel).x;
         if(depth >= s_SceneBackgroundDepth){
-            outputStorage.store(halfTexel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            outputStorage.storeUniform(halfTexel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
 
-        const VectorSingle world = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPositionTex.load(fullTexel)));
-        const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(fullTexel)));
+        const VectorSingle world = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPositionTex.loadUniform(fullTexel)));
+        const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.loadUniform(fullTexel)));
         const VectorSingle octNormal = NwbOctEncodeNormal(normal);
         const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
 
-        outputStorage.store(halfTexel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));
+        outputStorage.storeUniform(halfTexel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));
     }
 }
 

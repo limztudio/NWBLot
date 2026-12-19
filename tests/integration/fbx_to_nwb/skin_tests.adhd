@@ -275,8 +275,9 @@ void VerifyFbxSkin_FallbackNamesOnlyCollideWithPublishedNames(){
 void VerifyFbxOptions_BorrowsQuotedPromptTextAndParsesAsciiCase(){
     const StringView quoted = "  \"path with spaces\"  ";
     const StringView unquoted = UnquoteFbxInputText(quoted);
-    EXPECT_EQ(unquoted, "path with spaces");
-    EXPECT_EQ(unquoted.data(), quoted.substr(3u).data());
+    const StringView s_ExpectedPath = "path with spaces";
+    EXPECT_EQ(unquoted, s_ExpectedPath);
+    EXPECT_EQ(unquoted.data(), quoted.substr(quoted.find(s_ExpectedPath)).data());
     EXPECT_TRUE(UnquoteFbxInputText("  ''  ").empty());
     EXPECT_EQ(UnquoteFbxInputText(" 'unmatched\" "), "'unmatched\"");
     const auto yes = ParseFbxConfirmText(" \tYeS\n");

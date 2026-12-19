@@ -163,12 +163,12 @@ Expected<MaterialParameterType> TryParseMaterialParameterTypeText(const StringVi
 
     if(typeText.size() > 2u && typeText[typeText.size() - 2u] == 'x'){
         const u8 suffix = cast<u8>(typeText[typeText.size() - 1u]);
-        if(suffix >= 50u && suffix <= 52u){
+        if(suffix >= cast<u8>('2') && suffix <= cast<u8>('4')){
             const Expected<MaterialParameterValueType> vectorValueType = TryParseMaterialParameterBaseTypeText(typeText.substr(0u, typeText.size() - 2u));
             if(vectorValueType.has_value()){
                 MaterialParameterType outType;
                 outType.valueType = vectorValueType.value();
-                outType.componentCount = cast<u32>(suffix - 48u);
+                outType.componentCount = cast<u32>(suffix - cast<u8>('0'));
                 return outType;
             }
         }

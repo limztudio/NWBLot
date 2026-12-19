@@ -66,6 +66,12 @@ usize XmlFindTagEnd(const StringView xml, const usize startPos){
 }
 
 b8 XmlNextTag(const StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
+    const StringView s_XmlCommentOpen = "<!--";
+    const StringView s_XmlCommentClose = "-->";
+    const StringView s_XmlCdataOpen = "<![CDATA[";
+    const StringView s_XmlCdataClose = "]]>";
+    const StringView s_XmlProcessingOpen = "<?";
+    const StringView s_XmlProcessingClose = "?>";
     outTag = StringView();
     outHasTag = false;
     while(inOutCursor < xml.size()){
@@ -74,25 +80,25 @@ b8 XmlNextTag(const StringView xml, mut usize inOutCursor, mut StringView outTag
             inOutCursor = xml.size();
             return true;
         }
-        if(lt + 4u <= xml.size() && xml[lt + 1u] == '!' && xml[lt + 2u] == '-' && xml[lt + 3u] == '-'){
-            const usize cEnd = UrdfFindSubstringFrom(xml, "-->", lt + 4u);
+        if(xml.substr(lt).starts_with(s_XmlCommentOpen)){
+            const usize cEnd = UrdfFindSubstringFrom(xml, s_XmlCommentClose, lt + s_XmlCommentOpen.size());
             if(cEnd == s_NullIndex)
                 return false;
-            inOutCursor = cEnd + 3u;
+            inOutCursor = cEnd + s_XmlCommentClose.size();
             continue;
         }
-        if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
-            const usize cdataEnd = UrdfFindSubstringFrom(xml, "]]>", lt + 9u);
+        if(xml.substr(lt).starts_with(s_XmlCdataOpen)){
+            const usize cdataEnd = UrdfFindSubstringFrom(xml, s_XmlCdataClose, lt + s_XmlCdataOpen.size());
             if(cdataEnd == s_NullIndex)
                 return false;
-            inOutCursor = cdataEnd + 3u;
+            inOutCursor = cdataEnd + s_XmlCdataClose.size();
             continue;
         }
-        if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
-            const usize piEnd = UrdfFindSubstringFrom(xml, "?>", lt + 2u);
+        if(xml.substr(lt).starts_with(s_XmlProcessingOpen)){
+            const usize piEnd = UrdfFindSubstringFrom(xml, s_XmlProcessingClose, lt + s_XmlProcessingOpen.size());
             if(piEnd == s_NullIndex)
                 return false;
-            inOutCursor = piEnd + 2u;
+            inOutCursor = piEnd + s_XmlProcessingClose.size();
             continue;
         }
         const usize gt = XmlFindTagEnd(xml, lt + 1u);

@@ -54,12 +54,12 @@ def generated_contents(mesh_text, surface_text):
         "project/smoke/reflection/materials/opaque",
     ]
     for index in range(64):
-        mesh_rel = f"smoke/gather_benchmark/meshes/mesh_{index:02d}.nwb"
-        mat_rel = f"smoke/gather_benchmark/materials/glass_{index:02d}.nwb"
-        result[mesh_rel] = crlf(mesh_text)
-        result[mat_rel] = crlf(MATERIAL)
-        scene_assets.append("project/" + mesh_rel[:-4])
-        scene_assets.append("project/" + mat_rel[:-4])
+        mesh_path = f"smoke/gather_benchmark/meshes/mesh_{index:02d}"
+        material_path = f"smoke/gather_benchmark/materials/glass_{index:02d}"
+        result[mesh_path + ".nwb"] = crlf(mesh_text)
+        result[material_path + ".nwb"] = crlf(MATERIAL)
+        scene_assets.append("project/" + mesh_path)
+        scene_assets.append("project/" + material_path)
     assets_lines = ("," + LIT_N).join(f'    "asset_{idx:03d}": "{item}"' for idx, item in enumerate(sorted(scene_assets)))
     scene_text = (
         "scene asset;\n\n"

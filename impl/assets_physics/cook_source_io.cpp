@@ -232,6 +232,10 @@ namespace BinaryScalarType{
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
 }
 
+[[nodiscard]] b8 StartsWithAsciiTokenAndSpace(const AStringView text, const AStringView token)noexcept{
+    return text.size() > token.size() && text.starts_with(token) && IsAsciiSpace(text[token.size()]);
+}
+
 [[nodiscard]] AStringView TrimAsciiView(AStringView view)noexcept{
     while(!view.empty() && IsAsciiSpace(view.front()))
         view.remove_prefix(1u);
@@ -557,6 +561,12 @@ void CompactReferencedVertices(
     verts = Move(compacted);
 }
 
+constexpr AStringView s_ObjMtllib = "mtllib";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void LoadObjMtlMaterials(
     const AStringView objFilePathUtf8,
     const AStringView mtlRef,
@@ -576,8 +586,9 @@ void LoadObjMtlMaterials(
     AStringView line;
     while(ReadNextAsciiLine(end, cur, line)){
         const AStringView trimmed = TrimAsciiView(line);
-        if(trimmed.size() >= 7u && FOUNDATION_MEMCMP(trimmed.data(), "newmtl", 6) == 0 && IsAsciiSpace(trimmed[6u])){
-            const AStringView matName = StripHashCommentAndTrim(trimmed.substr(7u));
+        constexpr AStringView s_NewMaterial = "newmtl";
+        if(StartsWithAsciiTokenAndSpace(trimmed, s_NewMaterial)){
+            const AStringView matName = StripHashCommentAndTrim(trimmed.substr(s_NewMaterial.size() + 1u));
             if(!matName.empty() && inOutMatCount < static_cast<usize>(Limit<u16>::s_Max)){
                 if(matMap.find(matName) == matMap.end()){
                     AString<Core::Alloc::ScratchArena> ownedName(scratch);
@@ -615,8 +626,9 @@ template<typename Fn>
         const char* lineEnd = p + line.size();
         while(p < lineEnd && IsAsciiSpace(*p))
             ++p;
-        if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
-            if(!ForEachObjMtllibLineToken(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))), onLibTok))
+        const AStringView body(p, static_cast<usize>(lineEnd - p));
+        if(StartsWithAsciiTokenAndSpace(body, s_ObjMtllib)){
+            if(!ForEachObjMtllibLineToken(body.substr(s_ObjMtllib.size() + 1u), onLibTok))
                 return false;
         }
     }
@@ -689,8 +701,14 @@ template<typename Fn>
         while(p < lineEnd && IsAsciiSpace(*p))
             ++p;
 
-        if(p + 2 <= lineEnd && p[0] == 'v' && IsAsciiSpace(p[1])){
-            p += 2;
+        const AStringView body(p, static_cast<usize>(lineEnd - p));
+        constexpr AStringView s_Vertex = "v";
+        constexpr AStringView s_Object = "o";
+        constexpr AStringView s_Group = "g";
+        constexpr AStringView s_UseMaterial = "usemtl";
+        constexpr AStringView s_Face = "f";
+        if(StartsWithAsciiTokenAndSpace(body, s_Vertex)){
+            p += s_Vertex.size() + 1u;
             f32 x = 0.0f;
             f32 y = 0.0f;
             f32 z = 0.0f;
@@ -700,34 +718,34 @@ template<typename Fn>
                 return false;
             outVerts.push_back(Float4(x, y, z, 0.0f));
         }
-        else if(p + 2 <= lineEnd && p[0] == 'o' && IsAsciiSpace(p[1])){
-            const AStringView name = StripHashCommentAndTrim(AStringView(p + 2, static_cast<usize>(lineEnd - (p + 2))));
+        else if(StartsWithAsciiTokenAndSpace(body, s_Object)){
+            const AStringView name = StripHashCommentAndTrim(body.substr(s_Object.size() + 1u));
             curObj.assign(name.data(), name.size());
             if(!submeshName.empty())
                 inSubmesh = (AStringView(curObj.data(), curObj.size()) == submeshName || ObjGroupListContains(AStringView(curGroup.data(), curGroup.size()), submeshName));
         }
-        else if(p + 2 <= lineEnd && p[0] == 'g' && IsAsciiSpace(p[1])){
-            const AStringView name = StripHashCommentAndTrim(AStringView(p + 2, static_cast<usize>(lineEnd - (p + 2))));
+        else if(StartsWithAsciiTokenAndSpace(body, s_Group)){
+            const AStringView name = StripHashCommentAndTrim(body.substr(s_Group.size() + 1u));
             curGroup.assign(name.data(), name.size());
             if(!submeshName.empty())
                 inSubmesh = (AStringView(curObj.data(), curObj.size()) == submeshName || ObjGroupListContains(AStringView(curGroup.data(), curGroup.size()), submeshName));
         }
-        else if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
-            if(!ForEachObjMtllibLineToken(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))), [&](const AStringView libTok) -> b8{
+        else if(StartsWithAsciiTokenAndSpace(body, s_ObjMtllib)){
+            if(!ForEachObjMtllibLineToken(body.substr(s_ObjMtllib.size() + 1u), [&](const AStringView libTok)noexcept -> b8{
                 LoadObjMtlMaterials(filePathUtf8, libTok, scratch, matMap, matCount);
                 return true;
             }))
                 return false;
         }
-        else if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "usemtl", 6) == 0 && IsAsciiSpace(p[6])){
-            const AStringView matName = StripHashCommentAndTrim(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))));
+        else if(StartsWithAsciiTokenAndSpace(body, s_UseMaterial)){
+            const AStringView matName = StripHashCommentAndTrim(body.substr(s_UseMaterial.size() + 1u));
             if(!matName.empty()){
                 activeMatName.assign(matName.data(), matName.size());
                 activeMatResolved = false;
             }
         }
-        else if(p + 2 <= lineEnd && p[0] == 'f' && IsAsciiSpace(p[1])){
-            p += 2;
+        else if(StartsWithAsciiTokenAndSpace(body, s_Face)){
+            p += s_Face.size() + 1u;
             faceVerts.clear();
             while(p < lineEnd){
                 while(p < lineEnd && IsAsciiSpace(*p))
@@ -986,7 +1004,7 @@ struct StlVertexKeyHash{
     while(scan < end && IsAsciiSpace(*scan))
         ++scan;
     const AStringView trimmedStart(scan, static_cast<usize>(end - scan));
-    const b8 startsWithSolid = trimmedStart.size() >= 5u && FOUNDATION_MEMCMP(trimmedStart.data(), "solid", 5u) == 0;
+    const b8 startsWithSolid = trimmedStart.starts_with("solid");
     const usize sniffLen = (trimmedStart.size() < 512u) ? trimmedStart.size() : 512u;
     const AStringView headView(trimmedStart.data(), sniffLen);
     const b8 looksLikeAscii = startsWithSolid
@@ -2306,11 +2324,12 @@ struct StlVertexKeyHash{
             const AStringView uriView(uri.data(), uri.size());
             ownedBuffers.emplace_back(scratch);
             Vector<u8, Core::Alloc::ScratchArena>& storage = ownedBuffers.back();
-            if(uriView.size() >= 5u && uriView.substr(0u, 5u) == "data:"){
-                const usize b64Tag = uriView.find(";base64,");
+            if(uriView.starts_with("data:")){
+                constexpr AStringView s_Base64Tag = ";base64,";
+                const usize b64Tag = uriView.find(s_Base64Tag);
                 if(b64Tag == AStringView::npos)
                     return false;
-                if(!DecodeBase64(uriView.substr(b64Tag + 8u), storage))
+                if(!DecodeBase64(uriView.substr(b64Tag + s_Base64Tag.size()), storage))
                     return false;
             }
             else{
@@ -2407,7 +2426,18 @@ namespace Png16SniffResult{
     };
 };
 
-static constexpr u8 s_PngSig[8] = { 0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au };
+constexpr u8 s_PngSig[] = { 0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au };
+constexpr AStringView s_PngHeaderType = "IHDR";
+constexpr AStringView s_PngDataType = "IDAT";
+constexpr AStringView s_PngEndType = "IEND";
+constexpr usize s_PngChunkTypeBytes = 4u;
+constexpr usize s_PngChunkLengthBytes = sizeof(u32);
+constexpr usize s_PngChunkCrcBytes = sizeof(u32);
+constexpr usize s_PngChunkPrefixBytes = s_PngChunkLengthBytes + s_PngChunkTypeBytes;
+constexpr usize s_PngHeaderPayloadBytes = 13u;
+constexpr usize s_PngHeaderBytes = sizeof(s_PngSig) + s_PngChunkPrefixBytes + s_PngHeaderPayloadBytes + s_PngChunkCrcBytes;
+constexpr usize s_PngBitDepthOffset = 2u * sizeof(u32);
+static_assert(s_PngHeaderType.size() == s_PngChunkTypeBytes && s_PngDataType.size() == s_PngChunkTypeBytes && s_PngEndType.size() == s_PngChunkTypeBytes);
 
 [[nodiscard]] SIMDVectorSingle SimdRgbLuminance(
     const SIMDVectorSingle rVec,
@@ -2434,30 +2464,31 @@ void SetMaskBit(u8* dst, const usize idx)noexcept{
     InputFileStream stream(path, InputFileStream::binary);
     if(!stream.is_open())
         return Png16SniffResult::OpenFailed;
-    u8 hdr[33] = {};
-    stream.read(reinterpret_cast<char*>(hdr), 33);
-    if(stream.gcount() != 33)
+    u8 hdr[s_PngHeaderBytes] = {};
+    stream.read(reinterpret_cast<char*>(hdr), sizeof(hdr));
+    if(stream.gcount() != sizeof(hdr))
         return Png16SniffResult::NotPng16;
-    if(FOUNDATION_MEMCMP(hdr, s_PngSig, 8u) != 0)
+    if(FOUNDATION_MEMCMP(hdr, s_PngSig, sizeof(s_PngSig)) != 0)
         return Png16SniffResult::NotPng16;
-    if(ReadBe32(hdr + 8u) != 13u || FOUNDATION_MEMCMP(hdr + 12u, "IHDR", 4u) != 0)
+    const AStringView chunkType(reinterpret_cast<const char*>(hdr + sizeof(s_PngSig) + s_PngChunkLengthBytes), s_PngChunkTypeBytes);
+    if(ReadBe32(hdr + sizeof(s_PngSig)) != s_PngHeaderPayloadBytes || chunkType != s_PngHeaderType)
         return Png16SniffResult::NotPng16;
-    if(hdr[24u] != 16u)
+    if(hdr[sizeof(s_PngSig) + s_PngChunkPrefixBytes + s_PngBitDepthOffset] != 16u)
         return Png16SniffResult::NotPng16;
 
     stream.seekg(0, InputFileStream::end);
     const StreamOffset endPos = stream.tellg();
-    if(endPos < 33)
+    if(endPos < static_cast<StreamOffset>(sizeof(hdr)))
         return Png16SniffResult::OpenFailed;
     const u64 fileSize = static_cast<u64>(endPos);
     if(fileSize > static_cast<u64>(Limit<usize>::s_Max))
         return Png16SniffResult::OpenFailed;
     outBytes.resize(static_cast<usize>(fileSize));
-    FOUNDATION_MEMCPY(outBytes.data(), outBytes.size(), hdr, 33u);
-    const usize remSize = static_cast<usize>(fileSize) - 33u;
+    FOUNDATION_MEMCPY(outBytes.data(), outBytes.size(), hdr, sizeof(hdr));
+    const usize remSize = static_cast<usize>(fileSize) - sizeof(hdr);
     if(remSize > 0u){
-        stream.seekg(33, InputFileStream::beg);
-        stream.read(reinterpret_cast<char*>(outBytes.data() + 33u), static_cast<StreamSize>(remSize));
+        stream.seekg(sizeof(hdr), InputFileStream::beg);
+        stream.read(reinterpret_cast<char*>(outBytes.data() + sizeof(hdr)), static_cast<StreamSize>(remSize));
         if(!stream.good() && !(stream.eof() && stream.gcount() == static_cast<StreamSize>(remSize)))
             return Png16SniffResult::OpenFailed;
     }
@@ -2589,10 +2620,10 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
     Core::Alloc::ScratchArena& scratch,
     ParsedPng16& outPng
 )noexcept{
-    if(bytes.size() < 33u || FOUNDATION_MEMCMP(bytes.data(), s_PngSig, 8u) != 0)
+    if(bytes.size() < s_PngHeaderBytes || FOUNDATION_MEMCMP(bytes.data(), s_PngSig, sizeof(s_PngSig)) != 0)
         return false;
 
-    usize cursor = 8u;
+    usize cursor = sizeof(s_PngSig);
     b8 seenIhdr = false;
     b8 seenIend = false;
     u32 width = 0u;
@@ -2605,21 +2636,21 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
     Vector<u8, Core::Alloc::ScratchArena> idatBytes(scratch);
     idatBytes.reserve(bytes.size());
 
-    while(cursor + 12u <= bytes.size()){
+    while(bytes.size() - cursor >= s_PngChunkPrefixBytes + s_PngChunkCrcBytes){
         const u32 chunkLen = ReadBe32(bytes.data() + cursor);
-        const u8* typePtr = bytes.data() + cursor + 4u;
-        cursor += 8u;
-        if(static_cast<usize>(chunkLen) + 4u > bytes.size() - cursor)
+        const AStringView chunkType(reinterpret_cast<const char*>(bytes.data() + cursor + s_PngChunkLengthBytes), s_PngChunkTypeBytes);
+        cursor += s_PngChunkPrefixBytes;
+        if(chunkLen > bytes.size() - cursor - s_PngChunkCrcBytes)
             return false;
         const u8* payload = bytes.data() + cursor;
-        cursor += chunkLen + 4u;
+        cursor += static_cast<usize>(chunkLen) + s_PngChunkCrcBytes;
 
-        if(FOUNDATION_MEMCMP(typePtr, "IHDR", 4) == 0){
-            if(seenIhdr || chunkLen != 13u)
+        if(chunkType == s_PngHeaderType){
+            if(seenIhdr || chunkLen != s_PngHeaderPayloadBytes)
                 return false;
             width = ReadBe32(payload);
             height = ReadBe32(payload + 4u);
-            bitDepth = payload[8];
+            bitDepth = payload[s_PngBitDepthOffset];
             colorType = payload[9];
             compMethod = payload[10];
             filterMethod = payload[11];
@@ -2628,7 +2659,7 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
             if(bitDepth != 16u)
                 return false;
         }
-        else if(FOUNDATION_MEMCMP(typePtr, "IDAT", 4) == 0){
+        else if(chunkType == s_PngDataType){
             if(!seenIhdr)
                 return false;
             const usize oldSize = idatBytes.size();
@@ -2636,7 +2667,7 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
             if(chunkLen > 0u)
                 FOUNDATION_MEMCPY(idatBytes.data() + oldSize, chunkLen, payload, chunkLen);
         }
-        else if(FOUNDATION_MEMCMP(typePtr, "IEND", 4) == 0){
+        else if(chunkType == s_PngEndType){
             seenIend = true;
             break;
         }
@@ -3560,7 +3591,7 @@ void SplitNonEmptyAsciiLines(
             if(!nextNonEmptyLine(endTag) || endTag != "$EndElements")
                 return false;
         }
-        else if(tag.size() >= 2u && tag[0] == '$' && tag.substr(0u, 4u) != "$End"){
+        else if(tag.size() >= 2u && tag.front() == '$' && !tag.starts_with("$End")){
             AString<Core::Alloc::ScratchArena> expectedEnd(scratch);
             expectedEnd.append("$End");
             expectedEnd.append(tag.data() + 1u, tag.size() - 1u);
@@ -3754,10 +3785,6 @@ void SplitNonEmptyAsciiLines(
     return outVerts.size() >= 4u && outTets.size() >= 4u && (outTets.size() % 4u) == 0u;
 }
 
-[[nodiscard]] b8 AsciiStartsWith(const AStringView s, const AStringView prefix)noexcept{
-    return s.size() >= prefix.size() && FOUNDATION_MEMCMP(s.data(), prefix.data(), prefix.size()) == 0;
-}
-
 [[nodiscard]] b8 ReadVtk51UintArray(
     const AStringView expectedKw,
     const u64 count,
@@ -3851,7 +3878,7 @@ void SplitNonEmptyAsciiLines(
     AStringView titleLine;
     AStringView fmtLine;
     AStringView dsLine;
-    if(!nextNonEmptyLine(verLine) || !AsciiStartsWith(verLine, "# vtk DataFile Version"))
+    if(!nextNonEmptyLine(verLine) || !verLine.starts_with("# vtk DataFile Version"))
         return false;
     if(!nextLine(titleLine) || !nextNonEmptyLine(fmtLine) || !nextNonEmptyLine(dsLine))
         return false;
@@ -3921,9 +3948,10 @@ void SplitNonEmptyAsciiLines(
             const char* peekCur = cur;
             while(peekCur < end && (*peekCur == ' ' || *peekCur == '\t' || *peekCur == '\r' || *peekCur == '\n'))
                 ++peekCur;
-            const b8 isVtk51Offsets = (peekCur + 7 <= end && FOUNDATION_MEMCMP(peekCur, "OFFSETS", 7) == 0);
-            if(isVtk51Offsets){
-                if(!ReadVtk51UintArray("OFFSETS", valA, isBinary, end, cur, cellVertOffsets))
+            constexpr AStringView s_Offsets = "OFFSETS";
+            const AStringView remaining(peekCur, static_cast<usize>(end - peekCur));
+            if(remaining.starts_with(s_Offsets)){
+                if(!ReadVtk51UintArray(s_Offsets, valA, isBinary, end, cur, cellVertOffsets))
                     return false;
                 if(!ReadVtk51UintArray("CONNECTIVITY", valB, isBinary, end, cur, cellVertIds))
                     return false;
@@ -4234,6 +4262,12 @@ void SplitNonEmptyAsciiLines(
     b8 isZlib = false;
     b8 appendedBase64 = true;
     AStringView appendedStream;
+    constexpr AStringView s_XmlCommentOpen = "<!--";
+    constexpr AStringView s_XmlCommentClose = "-->";
+    constexpr AStringView s_XmlCdataOpen = "<![CDATA[";
+    constexpr AStringView s_XmlCdataClose = "]]>";
+    constexpr AStringView s_XmlProcessingOpen = "<?";
+    constexpr AStringView s_XmlProcessingClose = "?>";
 
     {
         usize scanCursor = 0u;
@@ -4241,25 +4275,25 @@ void SplitNonEmptyAsciiLines(
             const usize lt = xml.find('<', scanCursor);
             if(lt == AStringView::npos)
                 break;
-            if(lt + 4u <= xml.size() && xml.substr(lt, 4u) == "<!--"){
-                const usize cEnd = xml.find("-->", lt + 4u);
+            if(xml.substr(lt).starts_with(s_XmlCommentOpen)){
+                const usize cEnd = xml.find(s_XmlCommentClose, lt + s_XmlCommentOpen.size());
                 if(cEnd == AStringView::npos)
                     return false;
-                scanCursor = cEnd + 3u;
+                scanCursor = cEnd + s_XmlCommentClose.size();
                 continue;
             }
-            if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
-                const usize cdataEnd = xml.find("]]>", lt + 9u);
+            if(xml.substr(lt).starts_with(s_XmlCdataOpen)){
+                const usize cdataEnd = xml.find(s_XmlCdataClose, lt + s_XmlCdataOpen.size());
                 if(cdataEnd == AStringView::npos)
                     return false;
-                scanCursor = cdataEnd + 3u;
+                scanCursor = cdataEnd + s_XmlCdataClose.size();
                 continue;
             }
-            if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
-                const usize piEnd = xml.find("?>", lt + 2u);
+            if(xml.substr(lt).starts_with(s_XmlProcessingOpen)){
+                const usize piEnd = xml.find(s_XmlProcessingClose, lt + s_XmlProcessingOpen.size());
                 if(piEnd == AStringView::npos)
                     return false;
-                scanCursor = piEnd + 2u;
+                scanCursor = piEnd + s_XmlProcessingClose.size();
                 continue;
             }
             const usize appGt = FindXmlTagEnd(xml, lt + 1u);
@@ -4342,25 +4376,25 @@ void SplitNonEmptyAsciiLines(
         const usize lt = xml.find('<', cursor);
         if(lt == AStringView::npos)
             break;
-        if(lt + 4u <= xml.size() && xml.substr(lt, 4u) == "<!--"){
-            const usize cEnd = xml.find("-->", lt + 4u);
+        if(xml.substr(lt).starts_with(s_XmlCommentOpen)){
+            const usize cEnd = xml.find(s_XmlCommentClose, lt + s_XmlCommentOpen.size());
             if(cEnd == AStringView::npos)
                 return false;
-            cursor = cEnd + 3u;
+            cursor = cEnd + s_XmlCommentClose.size();
             continue;
         }
-        if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
-            const usize cdataEnd = xml.find("]]>", lt + 9u);
+        if(xml.substr(lt).starts_with(s_XmlCdataOpen)){
+            const usize cdataEnd = xml.find(s_XmlCdataClose, lt + s_XmlCdataOpen.size());
             if(cdataEnd == AStringView::npos)
                 return false;
-            cursor = cdataEnd + 3u;
+            cursor = cdataEnd + s_XmlCdataClose.size();
             continue;
         }
-        if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
-            const usize piEnd = xml.find("?>", lt + 2u);
+        if(xml.substr(lt).starts_with(s_XmlProcessingOpen)){
+            const usize piEnd = xml.find(s_XmlProcessingClose, lt + s_XmlProcessingOpen.size());
             if(piEnd == AStringView::npos)
                 return false;
-            cursor = piEnd + 2u;
+            cursor = piEnd + s_XmlProcessingClose.size();
             continue;
         }
         const usize gt = FindXmlTagEnd(xml, lt + 1u);
@@ -4731,7 +4765,7 @@ b8 CollectGltfExternalBufferPathsRaw(
             continue;
         const auto& uri = bJson["uri"].get_ref<const nlohmann::json::string_t&>();
         const AStringView uriView(uri.data(), uri.size());
-        if(uriView.size() >= 5u && uriView.substr(0u, 5u) == "data:")
+        if(uriView.starts_with("data:"))
             continue;
         ::Path<Core::Alloc::ScratchArena> resolvedBuf(scratch);
         ResolvePhysicsSourcePath(gltfPath, uriView, resolvedBuf);

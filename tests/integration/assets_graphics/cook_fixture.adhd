@@ -364,9 +364,10 @@ void PrepareAssetPathWorkload(const usize count, const StringView directory, con
     fixture.sourcePath = fixture.assetRoot / fixture.relativePath;
     fixture.expectedRelative = fixture.relativeText;
     CanonicalizeTextInPlace(fixture.expectedRelative);
-    fixture.expectedDerived.reserve(8u + fixture.expectedRelative.size());
-    fixture.expectedDerived = "project/";
-    fixture.expectedDerived.append(StringView(fixture.expectedRelative).substr(0u, fixture.expectedRelative.size() - 4u));
+    const StringView s_ProjectPrefix = "project/";
+    fixture.expectedDerived.reserve(s_ProjectPrefix.size() + fixture.expectedRelative.size() - s_NwbExtension.size());
+    fixture.expectedDerived = s_ProjectPrefix;
+    fixture.expectedDerived.append(StringView(fixture.expectedRelative).substr(0u, fixture.expectedRelative.size() - s_NwbExtension.size()));
 }
 
 b8 GatherBuiltDirectoryToOutput(mut TestArena storage, const GraphicsTestPath built, const GraphicsTestPath output){
@@ -647,13 +648,10 @@ b8 CollectEngineAdhdShaderPaths(mut TestArena testArena, mut Vector<Path> outPat
         StringView line = text.substr(start, end - start);
         if(!line.empty() && line.back() == '\r')
             line.remove_suffix(1u);
-        if(!line.empty()){
-            const b8 underImpl = line.size() > repoPrefix.size() + 6u
-                && line.substr(0u, repoPrefix.size()) == StringView(repoPrefix)
-                && line.substr(repoPrefix.size(), 6u) == "/impl/";
-            if(underImpl)
-                outPaths.emplace_back(line);
-        }
+        const StringView s_ImplPrefix = "/impl/";
+        const b8 underImpl = line.size() > repoPrefix.size() + s_ImplPrefix.size() && line.starts_with(StringView(repoPrefix)) && line.substr(repoPrefix.size()).starts_with(s_ImplPrefix);
+        if(underImpl)
+            outPaths.emplace_back(line);
         start = end + 1u;
     }
     return !outPaths.empty();
@@ -798,8 +796,9 @@ Expected<ShaderInterfaceDispatchTable> BuildTestCsgShapeDispatchTable(const Grap
     for(const CsgShapeCookEntry entry : entries){
         CsgShapeCookEntry item = entry;
         const StringView evalView = StringView(entry.evalInclude);
-        if(evalView.starts_with("engine/")){
-            item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath2(repoRoot, "impl/assets", evalView.substr(7u)))));
+        const StringView s_EnginePrefix = "engine/";
+        if(evalView.starts_with(s_EnginePrefix)){
+            item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath2(repoRoot, "impl/assets", evalView.substr(s_EnginePrefix.size())))));
         }
         else if(evalView.starts_with("impl/")){
             item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath(repoRoot, evalView))));

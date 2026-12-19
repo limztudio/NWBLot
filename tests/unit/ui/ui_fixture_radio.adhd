@@ -266,7 +266,7 @@ void ResetRadioSourceCounters(const RadioSource self){
 StringView FormatRadioSourceLabel(const RadioSource self, const u64 index){
     const StringView letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     ++self.m_textCalls.value();
-    self.m_label.value()[0u] = letters[cast<usize>(index % 26u)];
+    self.m_label.value()[0u] = letters[cast<usize>(index % cast<u64>(letters.size()))];
     self.m_label.value()[1u] = 'b';
     self.m_label.value()[2u] = 'c';
     self.m_label.value()[3u] = 'd';

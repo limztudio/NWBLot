@@ -493,10 +493,12 @@ void VerifyTelemetry_PerfPayloadBuildersPreserveAliasedScopeText(){
     ASSERT_TRUE(memory.has_value());
     EXPECT_EQ(memory.value().scopeText, s_Text);
 
-    ASSERT_TRUE(BuildTestPerfTimingPayload(PerfTimingSource::Cpu, scopeName, memory.value().scopeText.substr(9u), stats, payload));
+    const StringView s_ExpectedScope = "scope inside output";
+    const StringView aliasedScope = memory.value().scopeText;
+    ASSERT_TRUE(BuildTestPerfTimingPayload(PerfTimingSource::Cpu, scopeName, aliasedScope.substr(aliasedScope.find(s_ExpectedScope)), stats, payload));
     const Expected<PerfTimingPayload> converted = ParsePerfTimingBytes(payload);
     ASSERT_TRUE(converted.has_value());
-    EXPECT_EQ(converted.value().scopeText, "scope inside output");
+    EXPECT_EQ(converted.value().scopeText, s_ExpectedScope);
     ASSERT_TRUE(BuildTestPerfMemoryPayload(scopeName, converted.value().scopeText, snapshot, delta, payload));
     const Expected<PerfMemoryPayload> expanded = ParsePerfMemoryBytes(payload);
     ASSERT_TRUE(expanded.has_value());

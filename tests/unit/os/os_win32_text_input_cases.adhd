@@ -588,15 +588,16 @@ void VerifyWin32TextInputFixture_CursorAndAccessibilityMessageDispatchEdgeCases(
     ASSERT_TRUE(a11yResult.has_value());
     ASSERT_TRUE(a11yResult.value().valid());
     Vector<AccessibilityNodeData> nodes;
+    const StringView s_WindowName = "Win";
     AccessibilityNodeData winNode;
     winNode.id = 10u;
     winNode.role = AccessibilityRole::Window;
     winNode.stateBits = s_AccessibilityStateEnabled | s_AccessibilityStateFocusable;
     winNode.width = 100.0f;
     winNode.height = 100.0f;
-    winNode.nameLength = 3u;
+    winNode.nameLength = cast<u32>(s_WindowName.size());
     nodes.push_back(winNode);
-    EXPECT_TRUE(a11yResult.value().deref().publishTree(Span<AccessibilityNodeData>(nodes), "Win", cast<u64>(10u), cast<u64>(1u), 1.0f, 1.0f));
+    EXPECT_TRUE(a11yResult.value().deref().publishTree(Span<AccessibilityNodeData>(nodes), s_WindowName, cast<u64>(10u), cast<u64>(1u), 1.0f, 1.0f));
     const Optional<isize> ignoredMsg = DispatchWin32AccessibilityMessage(a11yResult.value().deref(), s_Win32Mousemove, 0u, s_Win32UiaRootObjectId);
     EXPECT_FALSE(ignoredMsg.has_value());
     const Optional<isize> wrongObjectId = DispatchWin32AccessibilityMessage(a11yResult.value().deref(), s_Win32Getobject, 0u, 0);

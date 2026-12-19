@@ -725,9 +725,12 @@ void VerifyUiSingleLineText_RejectsMalformedUtf8NulAndUnrenderableAsciiControlsA
 }
 
 void VerifyUiSingleLineText_CopiesAliasedInputBeforePublishingOutput(){
-    String output = "prefix a\r\nb";
-    const StringView source = StringView(output).substr(7u);
-    const auto normalized = NormalizeSingleLineText(source, 3u);
+    const StringView s_Prefix = "prefix ";
+    const StringView s_Unnormalized = "a\r\nb";
+    String output = s_Prefix;
+    output.append(s_Unnormalized);
+    const StringView source = StringView(output).substr(s_Prefix.size());
+    const auto normalized = NormalizeSingleLineText(source, StringView("a b").size());
     ASSERT_TRUE(normalized.has_value());
     output = normalized.value();
     EXPECT_EQ(output, "a b");

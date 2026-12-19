@@ -13,6 +13,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const StringView s_EllipsisText = "...";
+
+
 b8 IsValidPanelDirection(const LayoutDirection direction){
     return direction == LayoutDirection::Row || direction == LayoutDirection::Column || direction == LayoutDirection::Overlay || direction == LayoutDirection::Grid;
 }
@@ -1320,9 +1323,9 @@ b8 TryMeasureEllipsisCandidate(
     mut CachedMeasuredText outMeasured
 ){
     candidate.clear();
-    candidate.reserve(prefixBytes + 3u);
+    candidate.reserve(prefixBytes + s_EllipsisText.size());
     candidate.append(utf8.substr(0u, prefixBytes));
-    candidate.append("...");
+    candidate.append(s_EllipsisText);
     ShapeRequest req = ellipsisReq;
     req.text = StringView(candidate);
     const auto measured = textService.layoutAndMeasureShared(req, display);
@@ -1334,7 +1337,7 @@ b8 TryMeasureEllipsisCandidate(
 
 Expected<CachedMeasuredText> Builder::resolveEllipsisLabel(const TextLayout layout, const f32 maxWidth){
     const DisplayMetrics display = this.m_paint.displayMetrics();
-    const ShapeRequest ellipsisReq = this.textShapeRequest("...", layout.fontSize());
+    const ShapeRequest ellipsisReq = this.textShapeRequest(s_EllipsisText, layout.fontSize());
     const auto ellipsisMeasured = this.m_text.layoutAndMeasureShared(ellipsisReq, display);
     if(!ellipsisMeasured.has_value())
         return MakeUnexpected(Failure());

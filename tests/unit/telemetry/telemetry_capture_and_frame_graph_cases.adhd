@@ -242,7 +242,7 @@ void VerifyTelemetry_DiagnosticPayloadPreservesBoundedTextAndRejectsCorruptedHea
     embeddedMessage.resize(2u);
     embeddedMessage.append("m");
     DiagnosticEventRecord source = DiagnosticEventRecord();
-    source.event = StringView("error.trailing").substr(0u, 5u);
+    source.event = StringView("error.trailing").substr(0u, StringView("error").size());
     source.category = "unit_category";
     source.expression = "value != nullptr";
     source.file = "diagnostic_test.cpp";
@@ -264,6 +264,11 @@ void VerifyTelemetry_DiagnosticPayloadPreservesAliasedTextFields(){
     TelemetryTestArena testArena = TelemetryTestArena();
     TelemetryBytes payload = TelemetryBytes(testArena.arena);
     DiagnosticEventRecord record = DiagnosticEventRecord();
+    const StringView s_Event = "event";
+    const StringView s_Category = "category";
+    const StringView s_Expression = "expression";
+    const StringView s_Message = "message";
+    const StringView s_File = "file";
     {
         const StringView s_Text = "event category expression message file";
         payload.reserve(cast<usize>(512u));
@@ -271,20 +276,20 @@ void VerifyTelemetry_DiagnosticPayloadPreservesAliasedTextFields(){
         for(usize i = 0u; i < s_Text.size(); ++i)
             payload[i] = cast<u8>(s_Text[i]);
         const StringView text = ReadBinaryTextSlice(ByteOutputView(payload), 0u, payload.size()).value();
-        record.event = text.substr(0u, 5u);
-        record.category = text.substr(6u, 8u);
-        record.expression = text.substr(15u, 10u);
-        record.message = text.substr(26u, 7u);
-        record.file = text.substr(34u, 4u);
+        record.event = text.substr(text.find(s_Event), s_Event.size());
+        record.category = text.substr(text.find(s_Category), s_Category.size());
+        record.expression = text.substr(text.find(s_Expression), s_Expression.size());
+        record.message = text.substr(text.find(s_Message), s_Message.size());
+        record.file = text.substr(text.find(s_File), s_File.size());
     }
     ASSERT_TRUE(BuildTestDiagnosticPayload(record, testArena.arena, payload));
     const Expected<DiagnosticPayload> parsed = ParseDiagnosticBytes(payload);
     ASSERT_TRUE(parsed.has_value());
-    EXPECT_EQ(parsed.value().event, "event");
-    EXPECT_EQ(parsed.value().category, "category");
-    EXPECT_EQ(parsed.value().expression, "expression");
-    EXPECT_EQ(parsed.value().message, "message");
-    EXPECT_EQ(parsed.value().file, "file");
+    EXPECT_EQ(parsed.value().event, s_Event);
+    EXPECT_EQ(parsed.value().category, s_Category);
+    EXPECT_EQ(parsed.value().expression, s_Expression);
+    EXPECT_EQ(parsed.value().message, s_Message);
+    EXPECT_EQ(parsed.value().file, s_File);
     DiagnosticEventRecord roundtrip = DiagnosticEventRecord();
     roundtrip.event = parsed.value().event;
     roundtrip.category = parsed.value().category;

@@ -356,7 +356,7 @@ StringView FormatArithmeticSourceText(const ArithmeticSource self, const u64 ind
         return StringView(self.temporary.value()).substr(0u, self.specialText.size());
     }
     const StringView letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    self.temporary.value()[0u] = letters[cast<usize>(index % 26u)];
+    self.temporary.value()[0u] = letters[cast<usize>(index % cast<u64>(letters.size()))];
     self.temporary.value()[1u] = 'x';
     return StringView(self.temporary.value()).substr(0u, 2u);
 }

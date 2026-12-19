@@ -747,8 +747,10 @@ void VerifyClipboardText_Latin1ConversionAcceptsAliasedOutputAndSubviews(){
     ASSERT_EQ(EncodeClipboardLatin1(StringView(ctx.first), ctx.first), ClipboardStatus::Success);
     EXPECT_EQ(StringView(ctx.first), StringView("\x80\xFF", 2u));
 
-    ctx.first.assign("prefix\xC2\x80");
-    const StringView suffix = StringView(ctx.first).substr(6u);
+    const StringView s_Prefix = "prefix";
+    ctx.first.assign(s_Prefix);
+    ctx.first.append("\xC2\x80");
+    const StringView suffix = StringView(ctx.first).substr(s_Prefix.size());
     ASSERT_EQ(EncodeClipboardLatin1(suffix, ctx.first), ClipboardStatus::Success);
     EXPECT_EQ(StringView(ctx.first), StringView("\x80", 1u));
 }

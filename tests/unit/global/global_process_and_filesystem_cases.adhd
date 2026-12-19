@@ -44,7 +44,7 @@ class ThrowingCaptureOutput{
 
 void VerifyGlobal_EnvironmentVariableNamesSupportSlicesAndRejectEmbeddedNull(){
     const StringView pathName = "PATH";
-    const StringView slicedPathName = StringView("PATH.trailing").substr(0u, 4u);
+    const StringView slicedPathName = StringView("PATH.trailing").substr(0u, pathName.size());
     const Expected<Optional<String>, ErrorCode> expected = ReadEnvironmentVariable(pathName);
     const Expected<Optional<String>, ErrorCode> actual = ReadEnvironmentVariable(slicedPathName);
     ASSERT_TRUE(expected.has_value());
@@ -644,7 +644,8 @@ void VerifyGlobal_RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStream
     const StringView binSh = s_GlobalProcessBinSh;
     const StringView cFlag = s_GlobalProcessCFlag;
     const StringView combinedFilename = s_GlobalProcessCombinedOutputFilename;
-    const StringView boundedScript = StringView("printf stdout; printf stderr >&2; exit 23; printf ignored").substr(0u, 41u);
+    const StringView script = "printf stdout; printf stderr >&2; exit 23; printf ignored";
+    const StringView boundedScript = script.substr(0u, script.find("; printf ignored"));
     const StringView sleepScript = "sleep 2";
     b8 runSucceeded = false;
     i32 exitCodeValue = 0;

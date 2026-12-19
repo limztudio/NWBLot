@@ -130,11 +130,11 @@ void VerifyGlobal_CheckedAdditionDistinguishesSignedLimitsAndSuccessfulZero(){
 }
 
 void VerifyGlobal_NumericParsersRespectViewBoundsAndRejectEmptyInput(){
-    const Expected<i64> signedValue = ParseI64(StringView("-42trailing").substr(0u, 3u));
+    const Expected<i64> signedValue = ParseI64(StringView("-42trailing").substr(0u, StringView("-42").size()));
     ASSERT_TRUE(signedValue.has_value());
     EXPECT_EQ(signedValue.value(), -42);
     EXPECT_FALSE(ParseI64("42x").has_value());
-    const Expected<u64> unsignedValue = ParseU64(StringView("42trailing").substr(0u, 2u));
+    const Expected<u64> unsignedValue = ParseU64(StringView("42trailing").substr(0u, StringView("42").size()));
     ASSERT_TRUE(unsignedValue.has_value());
     EXPECT_EQ(unsignedValue.value(), 42u);
     EXPECT_FALSE(ParseU64("-1").has_value());
@@ -142,8 +142,8 @@ void VerifyGlobal_NumericParsersRespectViewBoundsAndRejectEmptyInput(){
     EXPECT_FALSE(ParseU64(StringView()).has_value());
     EXPECT_FALSE(ParseF64(StringView()).has_value());
     EXPECT_FALSE(ParseF32(StringView()).has_value());
-    const Expected<f64> doubleValue = ParseF64(StringView("1.25trailing").substr(0u, 4u));
-    const Expected<f32> floatValue = ParseF32(StringView("1.25trailing").substr(0u, 4u));
+    const Expected<f64> doubleValue = ParseF64(StringView("1.25trailing").substr(0u, StringView("1.25").size()));
+    const Expected<f32> floatValue = ParseF32(StringView("1.25trailing").substr(0u, StringView("1.25").size()));
     ASSERT_TRUE(doubleValue.has_value());
     ASSERT_TRUE(floatValue.has_value());
     EXPECT_EQ(doubleValue.value(), 1.25);
@@ -336,15 +336,17 @@ void VerifyGlobal_FixedBufferTextViewsTruncateAtCapacityWithoutReadingPastSlice(
     String clearedText = "nonempty";
     const StringView source = "abcdef";
     Array<NarrowChar, 5u> text;
-    CopyFixedBuffer(text, source.substr(0u, 3u));
+    const StringView s_First = "abc";
+    const StringView s_Next = "de";
+    CopyFixedBuffer(text, source.substr(0u, s_First.size()));
     copiedThree.assign(FixedBufferView(text));
-    AppendTestBuffer(text, source.substr(3u, 2u));
+    AppendTestBuffer(text, source.substr(s_First.size(), s_Next.size()));
     appendedTwo.assign(FixedBufferView(text));
     CopyFixedBuffer(text, source);
     copiedFull.assign(FixedBufferView(text));
     CopyFixedBuffer(text, StringView());
     clearedText.assign(FixedBufferView(text));
-    EXPECT_EQ(StringView(copiedThree), StringView("abc"));
+    EXPECT_EQ(StringView(copiedThree), s_First);
     EXPECT_EQ(StringView(appendedTwo), StringView("abcd"));
     EXPECT_EQ(StringView(copiedFull), StringView("abcd"));
     EXPECT_TRUE(clearedText.empty());

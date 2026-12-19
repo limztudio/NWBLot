@@ -108,16 +108,17 @@ void VerifyOsAccessibility_ValidationQueueBoundsAndThreadGuard(){
     EXPECT_TRUE(a11y.isOwnerThread());
 
     Vector<AccessibilityNodeData> nodes;
+    const StringView s_RootName = "Root";
     AccessibilityNodeData root;
     root.id = 1u;
     root.role = AccessibilityRole::Window;
     root.nameOffset = 0u;
-    root.nameLength = 4u;
+    root.nameLength = cast<u32>(s_RootName.size());
     nodes.push_back(root);
 
-    EXPECT_FALSE(a11y.publishTree(Span<AccessibilityNodeData>(nodes), "Root", cast<u64>(1u), cast<u64>(1u), 0.0f, 1.0f));
+    EXPECT_FALSE(a11y.publishTree(Span<AccessibilityNodeData>(nodes), s_RootName, cast<u64>(1u), cast<u64>(1u), 0.0f, 1.0f));
     EXPECT_FALSE(a11y.publishTree(Span<AccessibilityNodeData>(nodes), "R", cast<u64>(1u), cast<u64>(1u), 1.0f, 1.0f));
-    EXPECT_TRUE(a11y.publishTree(Span<AccessibilityNodeData>(nodes), "Root", cast<u64>(1u), cast<u64>(1u), 1.0f, 1.0f));
+    EXPECT_TRUE(a11y.publishTree(Span<AccessibilityNodeData>(nodes), s_RootName, cast<u64>(1u), cast<u64>(1u), 1.0f, 1.0f));
     EXPECT_EQ(a11y.publishedVersion(), 1u);
     EXPECT_EQ(a11y.publishedNodeCount(), 1u);
     EXPECT_EQ(a11y.publishedFocusedId(), 1u);

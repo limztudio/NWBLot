@@ -100,7 +100,7 @@ class Bmp24Codec:
             data = path.read_bytes()
         except OSError as error:
             raise SmokeFailure(f"could not read BMP '{path}': {error}") from error
-        if len(data) < 54 or data[:2] != LIT_B_BM:
+        if len(data) < 54 or not data.startswith(LIT_B_BM):
             raise SmokeFailure(f"capture is not a BMP: {path}")
 
         pixel_offset = struct.unpack_from("<I", data, 10)[0]

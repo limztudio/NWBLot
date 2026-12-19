@@ -611,14 +611,14 @@ void VerifyGlobal_IntervalCoverageHandlesOverlapAndThrows(){
 
 
 void VerifyGlobal_DiagnosticFormatSupportsBoundedFormatViewsAndNullableAdapters(){
-    const StringView formatPrefix = s_GlobalDiagnosticValueFormatTrailing.substr(0u, 8u);
+    const StringView formatPrefix = s_GlobalDiagnosticValueFormatTrailing.substr(0u, s_GlobalDiagnosticValueFormatTrailing.find('.'));
     const StringView expected = s_GlobalDiagnosticValue42;
     const DiagnosticEventText narrow = MakeDiagnosticEventText(formatPrefix, 42u);
     EXPECT_EQ(narrow.view(), expected);
 
     DiagnosticEventText wide = DiagnosticEventText();
     DiagnosticEventText nullFormatted = DiagnosticEventText();
-    wide = FormatWideDiagnostic(s_WideFormat.substr(cast<usize>(0u), cast<usize>(8u)), 42u);
+    wide = FormatWideDiagnostic(s_WideFormat.substr(cast<usize>(0u), formatPrefix.size()), 42u);
     nullFormatted = FormatNullableDiagnostic(s_NullFormat, 42u);
     EXPECT_EQ(wide.view(), expected);
     EXPECT_EQ(nullFormatted.view(), StringView());
@@ -636,8 +636,9 @@ void VerifyGlobal_DiagnosticEventTextViewsStopAtNullOrBufferBounds(){
     EXPECT_EQ(formattedView.size(), capacity - 1u);
     EXPECT_EQ(formattedView, fullView.substr(0u, capacity - 1u));
 
-    text.value[3u] = '\0';
-    EXPECT_EQ(text.view(), StringView("xxx"));
+    const StringView s_ExpectedPrefix = "xxx";
+    text.value[s_ExpectedPrefix.size()] = '\0';
+    EXPECT_EQ(text.view(), s_ExpectedPrefix);
 }
 
 void VerifyGlobal_DiagnosticEventHookRejectsReentryAndHonorsBoundedText(){
@@ -652,7 +653,7 @@ void VerifyGlobal_DiagnosticEventHookRejectsReentryAndHonorsBoundedText(){
         mut DiagnosticCapture capture = TestProcessValue<DiagnosticCapture>();
         capture = DiagnosticCapture();
         SetDiagnosticEventCallback(RecordTestDiagnostic);
-        CaptureDiagnosticMessage(StringView("unit.trailing").substr(0u, 4u), StringView("message.trailing").substr(0u, 7u), "diagnostics_test.cpp", 42u);
+        CaptureDiagnosticMessage(StringView("unit.trailing").substr(0u, unitCategory.size()), StringView("message.trailing").substr(0u, StringView("message").size()), "diagnostics_test.cpp", 42u);
         ClearDiagnosticEventCallback(RecordTestDiagnostic);
         CaptureDiagnosticMessage(unitCategory, "ignored");
         captureCount = capture.count;

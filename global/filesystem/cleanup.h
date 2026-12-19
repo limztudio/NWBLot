@@ -45,14 +45,15 @@ template<typename CharT>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 inline constexpr usize s_PathCapacity = 32768u;
-inline constexpr usize s_DevicePrefixLength = 4u;
-inline constexpr usize s_UncPrefixLength = 2u;
-inline constexpr usize s_DeviceUncPrefixLength = 8u;
-inline constexpr usize s_DeviceUncInsertLength = s_DeviceUncPrefixLength - s_UncPrefixLength;
-inline constexpr usize s_DeviceDrivePrefixLength = 6u;
-inline constexpr usize s_DeviceDriveRootLength = 7u;
+inline constexpr WStringView s_DevicePrefix = LR"(\\?\)";
+inline constexpr WStringView s_DosDevicePrefix = LR"(\\.\)";
+inline constexpr WStringView s_UncPrefix = LR"(\\)";
+inline constexpr WStringView s_DeviceUncPrefix = LR"(\\?\UNC\)";
+inline constexpr usize s_DeviceUncInsertLength = s_DeviceUncPrefix.size() - s_UncPrefix.size();
+inline constexpr usize s_DeviceDrivePrefixLength = s_DevicePrefix.size() + GlobalFilesystemPathDetail::s_DriveRootNameLength;
+inline constexpr usize s_DeviceDriveRootLength = s_DeviceDrivePrefixLength + 1u;
 inline constexpr usize s_UncRootComponentCount = 2u;
-inline constexpr usize s_WildcardSuffixLength = 3u;
+inline constexpr WStringView s_WildcardSuffix = LR"(\*)";
 inline constexpr usize s_ChildNameOverhead = 2u;
 
 
@@ -69,16 +70,18 @@ inline constexpr usize s_ChildNameOverhead = 2u;
 
 [[nodiscard]] inline usize WindowsRootLength(const WStringView path)noexcept{
     usize begin = 0u;
-    if(path.size() >= s_DevicePrefixLength && path[0] == L'\\' && path[1] == L'\\' && (path[2] == L'?' || path[2] == L'.') && path[3] == L'\\'){
-        if(path.size() >= s_DeviceUncPrefixLength && (path[4] == L'U' || path[4] == L'u') && (path[5] == L'N' || path[5] == L'n') && (path[6] == L'C' || path[6] == L'c') && path[7] == L'\\')
-            begin = s_DeviceUncPrefixLength;
-        else if(path.size() >= s_DeviceDrivePrefixLength && path[5] == L':')
-            return path.size() >= s_DeviceDriveRootLength && GlobalFilesystemPathDetail::IsSeparator(path[6]) ? s_DeviceDriveRootLength : s_DeviceDrivePrefixLength;
+    if(path.starts_with(s_DevicePrefix) || path.starts_with(s_DosDevicePrefix)){
+        const WStringView tail = path.substr(s_DevicePrefix.size());
+        constexpr WStringView s_UncTail = s_DeviceUncPrefix.substr(s_DevicePrefix.size());
+        if(tail.size() >= s_UncTail.size() && (tail[0] == L'U' || tail[0] == L'u') && (tail[1] == L'N' || tail[1] == L'n') && (tail[2] == L'C' || tail[2] == L'c') && tail[s_UncTail.size() - 1u] == L'\\')
+            begin = s_DeviceUncPrefix.size();
+        else if(path.size() >= s_DeviceDrivePrefixLength && path[s_DeviceDrivePrefixLength - 1u] == L':')
+            return path.size() >= s_DeviceDriveRootLength && GlobalFilesystemPathDetail::IsSeparator(path[s_DeviceDrivePrefixLength]) ? s_DeviceDriveRootLength : s_DeviceDrivePrefixLength;
         else
             return path.size();
     }
-    else if(path.size() >= s_UncPrefixLength && GlobalFilesystemPathDetail::IsSeparator(path[0]) && GlobalFilesystemPathDetail::IsSeparator(path[1]))
-        begin = s_UncPrefixLength;
+    else if(path.size() >= s_UncPrefix.size() && GlobalFilesystemPathDetail::IsSeparator(path[0]) && GlobalFilesystemPathDetail::IsSeparator(path[1]))
+        begin = s_UncPrefix.size();
     else
         return GlobalFilesystemPathDetail::RootDirectoryLength(path);
 
@@ -110,11 +113,11 @@ inline constexpr usize s_ChildNameOverhead = 2u;
             }
         }
         else{
-            if(end > s_PathCapacity - s_WildcardSuffixLength)
+            if(end >= s_PathCapacity - s_WildcardSuffix.size())
                 return MakeUnexpected(WindowsError(ERROR_FILENAME_EXCED_RANGE));
-            path[end] = L'\\';
-            path[end + 1u] = L'*';
-            path[end + 2u] = 0;
+            for(usize index = 0u; index < s_WildcardSuffix.size(); ++index)
+                path[end + index] = s_WildcardSuffix[index];
+            path[end + s_WildcardSuffix.size()] = 0;
             WIN32_FIND_DATAW data = {};
             const HANDLE findHandle = FindFirstFileW(path.data(), &data);
             path[end] = 0;
@@ -254,20 +257,25 @@ inline constexpr usize s_ChildNameOverhead = 2u;
     if(end <= GlobalFilesystemCleanupDetail::WindowsRootLength(WStringView(buffer.data(), absoluteSize)))
         return MakeUnexpected(GlobalFilesystemCleanupDetail::WindowsError(ERROR_INVALID_NAME));
     buffer[end] = 0;
-    if(end >= GlobalFilesystemCleanupDetail::s_DevicePrefixLength && buffer[0] == L'\\' && buffer[1] == L'\\' && buffer[2] == L'.' && buffer[3] == L'\\')
-        buffer[2] = L'?';
-    if(!(end >= GlobalFilesystemCleanupDetail::s_DevicePrefixLength && buffer[0] == L'\\' && buffer[1] == L'\\' && buffer[2] == L'?' && buffer[3] == L'\\')){
-        const b8 unc = end >= GlobalFilesystemCleanupDetail::s_UncPrefixLength && buffer[0] == L'\\' && buffer[1] == L'\\';
-        const usize prefix = unc ? GlobalFilesystemCleanupDetail::s_DeviceUncInsertLength : GlobalFilesystemCleanupDetail::s_DevicePrefixLength;
-        if(end > GlobalFilesystemCleanupDetail::s_PathCapacity - prefix - 1u)
+    const WStringView absolutePath(buffer.data(), end);
+    if(absolutePath.starts_with(GlobalFilesystemCleanupDetail::s_DosDevicePrefix)){
+        const WStringView prefix = GlobalFilesystemCleanupDetail::s_DevicePrefix;
+        for(usize index = 0u; index < prefix.size(); ++index)
+            buffer[index] = prefix[index];
+    }
+    else if(!absolutePath.starts_with(GlobalFilesystemCleanupDetail::s_DevicePrefix)){
+        const WStringView uncPrefix = GlobalFilesystemCleanupDetail::s_UncPrefix;
+        const b8 unc = absolutePath.starts_with(uncPrefix);
+        const WStringView prefix = unc ? GlobalFilesystemCleanupDetail::s_DeviceUncPrefix : GlobalFilesystemCleanupDetail::s_DevicePrefix;
+        const usize insertCount = unc ? GlobalFilesystemCleanupDetail::s_DeviceUncInsertLength : prefix.size();
+        if(end > GlobalFilesystemCleanupDetail::s_PathCapacity - insertCount - 1u)
             return MakeUnexpected(GlobalFilesystemCleanupDetail::WindowsError(ERROR_FILENAME_EXCED_RANGE));
-        for(usize index = end + 1u; index > (unc ? GlobalFilesystemCleanupDetail::s_UncPrefixLength : 0u); --index)
-            buffer[index - 1u + prefix] = buffer[index - 1u];
-        buffer[0] = L'\\'; buffer[1] = L'\\'; buffer[2] = L'?'; buffer[3] = L'\\';
-        if(unc){
-            buffer[4] = L'U'; buffer[5] = L'N'; buffer[6] = L'C'; buffer[7] = L'\\';
-        }
-        end += prefix;
+        const usize preservedBegin = unc ? uncPrefix.size() : 0u;
+        for(usize index = end + 1u; index > preservedBegin; --index)
+            buffer[index - 1u + insertCount] = buffer[index - 1u];
+        for(usize index = 0u; index < prefix.size(); ++index)
+            buffer[index] = prefix[index];
+        end += insertCount;
     }
     return GlobalFilesystemCleanupDetail::RemoveWindowsTree(buffer, end);
 #else

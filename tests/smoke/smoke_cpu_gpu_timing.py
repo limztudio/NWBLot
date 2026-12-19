@@ -61,9 +61,12 @@ def _seconds(value):
 
 def parse_publications(text, measurement):
     lines = text.splitlines()
-    if len(lines) < 5 or lines[:2] != ["NWB_SMOKE_CPU_GPU_DIAGNOSTIC 1", "capture cpu=1 gpu=1 memory=0 diagnostic_only=1"]:
+    header = ["NWB_SMOKE_CPU_GPU_DIAGNOSTIC 1", "capture cpu=1 gpu=1 memory=0 diagnostic_only=1"]
+    window_index = len(header)
+    first_record_index = window_index + 1
+    if len(lines) < first_record_index + 2 or lines[:window_index] != header:
         raise SmokeFailure("CPU diagnostic schema or capture options mismatch")
-    window = lines[2].split()
+    window = lines[window_index].split()
     if len(window) != 6 or window[0] != LIT_WINDOW:
         raise SmokeFailure("CPU diagnostic measurement window missing")
     first, last, source_first, source_end = map(_integer, window[1:5])
@@ -84,7 +87,7 @@ def parse_publications(text, measurement):
     last_scope_observation = {}
     last_observation = (source_first, first)
     seen_samples = False
-    for line in lines[3:-1]:
+    for line in lines[first_record_index:-1]:
         if line.startswith("scope "):
             parts = line.split(" ", 4)
             if seen_samples or len(parts) != 5:

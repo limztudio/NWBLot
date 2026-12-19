@@ -43,7 +43,7 @@ b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMed
 }
 
 b8 NwbOpticalLoadHomogeneousMedium(const NwbOpticalTraceConfig config, const VectorSingle origin, const VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
-    const NwbRtInstanceMaterial material = config.instanceMaterials[medium.instance];
+    const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(medium.instance);
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.surfaceDispatchId = material.surfaceDispatchId;

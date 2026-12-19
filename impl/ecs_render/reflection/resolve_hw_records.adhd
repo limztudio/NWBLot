@@ -44,22 +44,22 @@ void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, co
     u32 instanceBits = hit.instance & 0x7fffffffu;
     if(hit.frontFace)
         instanceBits |= 0x80000000u;
-    buffer[baseWord + 0u] = instanceBits;
-    buffer[baseWord + 1u] = hit.primitive;
-    buffer[baseWord + 2u] = AsUInt(hit.distance);
-    buffer[baseWord + 3u] = AsUInt(hit.barycentrics.x);
-    buffer[baseWord + 4u] = AsUInt(hit.barycentrics.y);
+    buffer.storeUniform(baseWord + 0u, instanceBits);
+    buffer.storeUniform(baseWord + 1u, hit.primitive);
+    buffer.storeUniform(baseWord + 2u, AsUInt(hit.distance));
+    buffer.storeUniform(baseWord + 3u, AsUInt(hit.barycentrics.x));
+    buffer.storeUniform(baseWord + 4u, AsUInt(hit.barycentrics.y));
 }
 
 NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer, const u32 index){
     const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
     NwbReflectionInitialHit hit;
-    const u32 instanceBits = buffer[baseWord + 0u];
+    const u32 instanceBits = buffer.loadUniform(baseWord + 0u);
     hit.instance = instanceBits & 0x7fffffffu;
     hit.frontFace = (instanceBits & 0x80000000u) != 0u;
-    hit.primitive = buffer[baseWord + 1u];
-    hit.distance = AsFloat(buffer[baseWord + 2u]);
-    hit.barycentrics = f32x2u(AsFloat(buffer[baseWord + 3u]), AsFloat(buffer[baseWord + 4u]));
+    hit.primitive = buffer.loadUniform(baseWord + 1u);
+    hit.distance = AsFloat(buffer.loadUniform(baseWord + 2u));
+    hit.barycentrics = f32x2u(AsFloat(buffer.loadUniform(baseWord + 3u)), AsFloat(buffer.loadUniform(baseWord + 4u)));
     return hit;
 }
 
@@ -71,48 +71,48 @@ void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, c
     u32 instanceBits = rec.instance & 0x7fffffffu;
     if(rec.frontFace)
         instanceBits |= 0x80000000u;
-    buffer[baseWord + 0u] = packedWord0;
-    buffer[baseWord + 1u] = AsUInt(rec.position.x);
-    buffer[baseWord + 2u] = AsUInt(rec.position.y);
-    buffer[baseWord + 3u] = AsUInt(rec.position.z);
-    buffer[baseWord + 4u] = AsUInt(rec.direction.x);
-    buffer[baseWord + 5u] = AsUInt(rec.direction.y);
-    buffer[baseWord + 6u] = AsUInt(rec.direction.z);
-    buffer[baseWord + 7u] = instanceBits;
+    buffer.storeUniform(baseWord + 0u, packedWord0);
+    buffer.storeUniform(baseWord + 1u, AsUInt(rec.position.x));
+    buffer.storeUniform(baseWord + 2u, AsUInt(rec.position.y));
+    buffer.storeUniform(baseWord + 3u, AsUInt(rec.position.z));
+    buffer.storeUniform(baseWord + 4u, AsUInt(rec.direction.x));
+    buffer.storeUniform(baseWord + 5u, AsUInt(rec.direction.y));
+    buffer.storeUniform(baseWord + 6u, AsUInt(rec.direction.z));
+    buffer.storeUniform(baseWord + 7u, instanceBits);
     if(rec.isCap){
-        buffer[baseWord + 8u] = AsUInt(rec.capNormal.x);
-        buffer[baseWord + 9u] = AsUInt(rec.capNormal.y);
-        buffer[baseWord + 10u] = AsUInt(rec.capNormal.z);
+        buffer.storeUniform(baseWord + 8u, AsUInt(rec.capNormal.x));
+        buffer.storeUniform(baseWord + 9u, AsUInt(rec.capNormal.y));
+        buffer.storeUniform(baseWord + 10u, AsUInt(rec.capNormal.z));
     }
     else{
-        buffer[baseWord + 8u] = rec.primitive;
-        buffer[baseWord + 9u] = AsUInt(rec.barycentrics.x);
-        buffer[baseWord + 10u] = AsUInt(rec.barycentrics.y);
+        buffer.storeUniform(baseWord + 8u, rec.primitive);
+        buffer.storeUniform(baseWord + 9u, AsUInt(rec.barycentrics.x));
+        buffer.storeUniform(baseWord + 10u, AsUInt(rec.barycentrics.y));
     }
-    buffer[baseWord + 11u] = NwbPackHalf2x16(cast<f32>(rec.weight.x), cast<f32>(rec.weight.y));
+    buffer.storeUniform(baseWord + 11u, NwbPackHalf2x16(cast<f32>(rec.weight.x), cast<f32>(rec.weight.y)));
     u32 tailWord = F32ToF16(cast<f32>(rec.weight.z)) & s_HalfBitsMask;
     if(rec.isCap)
         tailWord |= 0x00010000u;
-    buffer[baseWord + 12u] = tailWord;
-    buffer[baseWord + 13u] = AsUInt(rec.distance);
+    buffer.storeUniform(baseWord + 12u, tailWord);
+    buffer.storeUniform(baseWord + 13u, AsUInt(rec.distance));
 }
 
 NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 index){
     const u32 baseWord = index * s_ShaderReflectionShadeRecordWords;
     NwbReflectionShadeRecord rec;
-    const u32 packedWord0 = buffer[baseWord + 0u];
+    const u32 packedWord0 = buffer.loadUniform(baseWord + 0u);
     rec.packedPixel = packedWord0 & 0x7fffffffu;
     rec.applyDistanceFade = (packedWord0 & s_ShaderReflectionShadeFadeFlag) != 0u;
-    rec.position = f32x3u(AsFloat(buffer[baseWord + 1u]), AsFloat(buffer[baseWord + 2u]), AsFloat(buffer[baseWord + 3u]));
-    rec.direction = f32x3u(AsFloat(buffer[baseWord + 4u]), AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]));
-    const u32 instanceBits = buffer[baseWord + 7u];
+    rec.position = f32x3u(AsFloat(buffer.loadUniform(baseWord + 1u)), AsFloat(buffer.loadUniform(baseWord + 2u)), AsFloat(buffer.loadUniform(baseWord + 3u)));
+    rec.direction = f32x3u(AsFloat(buffer.loadUniform(baseWord + 4u)), AsFloat(buffer.loadUniform(baseWord + 5u)), AsFloat(buffer.loadUniform(baseWord + 6u)));
+    const u32 instanceBits = buffer.loadUniform(baseWord + 7u);
     rec.instance = instanceBits & 0x7fffffffu;
     rec.frontFace = (instanceBits & 0x80000000u) != 0u;
-    const u32 w8 = buffer[baseWord + 8u];
-    const u32 w9 = buffer[baseWord + 9u];
-    const u32 w10 = buffer[baseWord + 10u];
-    const VectorSingle weightXY = NwbUnpackHalf2x16(buffer[baseWord + 11u]);
-    const u32 tailWord = buffer[baseWord + 12u];
+    const u32 w8 = buffer.loadUniform(baseWord + 8u);
+    const u32 w9 = buffer.loadUniform(baseWord + 9u);
+    const u32 w10 = buffer.loadUniform(baseWord + 10u);
+    const VectorSingle weightXY = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 11u));
+    const u32 tailWord = buffer.loadUniform(baseWord + 12u);
     const f32 weightZ = F16ToF32(tailWord & s_HalfBitsMask);
     rec.isCap = (tailWord & 0x00010000u) != 0u;
     if(rec.isCap){
@@ -125,7 +125,7 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffe
         rec.barycentrics = f32x2u(AsFloat(w9), AsFloat(w10));
     }
     rec.weight = f16x4(cast<f16>(weightXY.x), cast<f16>(weightXY.y), cast<f16>(weightZ), 0.0h);
-    rec.distance = AsFloat(buffer[baseWord + 13u]);
+    rec.distance = AsFloat(buffer.loadUniform(baseWord + 13u));
     return rec;
 }
 

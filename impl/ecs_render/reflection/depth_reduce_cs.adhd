@@ -17,13 +17,35 @@ const u32 s_ReflectionDepthPyramidTileTexels = s_ShaderReflectionDepthPyramidGro
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+f32 NwbReflectionRoundDownHalf(const f32 value){
+    const f32 clamped = Clamp(value, 0.0f, 1.0f);
+    u32 bits = F32ToF16(clamped) & 0xffffu;
+    f32 rounded = F16ToF32(bits);
+    if(rounded > clamped && bits > 0u){
+        --bits;
+        rounded = F16ToF32(bits);
+    }
+    return rounded;
+}
+
+f32 NwbReflectionRoundUpHalf(const f32 value){
+    const f32 clamped = Clamp(value, 0.0f, 1.0f);
+    u32 bits = F32ToF16(clamped) & 0xffffu;
+    f32 rounded = F16ToF32(bits);
+    if(rounded < clamped && bits < 0x3c00u){
+        ++bits;
+        rounded = F16ToF32(bits);
+    }
+    return rounded;
+}
+
 f32 NwbReflectionLoadValidDepth(const GpuTexture2D<f32x4> sourceTexture, const u32x2u groupOrigin, const i32x2u maxSrc, const i32 hx, const i32 hy){
     const i32 sx = Clamp(cast<i32>(groupOrigin.x) + hx, 0, maxSrc.x);
     const i32 sy = Clamp(cast<i32>(groupOrigin.y) + hy, 0, maxSrc.y);
     const f32 depth = sourceTexture.loadUniform(i32x3u(sx, sy, 0)).x;
     if(IsFinite(depth) && depth >= 0.0f)
-        return Min(depth, 1.0f);
-    return 1.0f;
+        return Max(1.0f - Min(depth, 1.0f), 0.0f);
+    return 0.0f;
 }
 
 void NwbReflectionReduceRow3Wide(const f32 v0, const f32 v1, const f32 v2, const f32 v3, out f32 outMinL, out f32 outMinR, out f32 outMaxL, out f32 outMaxR){
@@ -143,13 +165,13 @@ class ReflectionDepthReduceMip0To2Pipeline{
         const u32 dst0X = groupOriginX + local2X;
         const u32 dst0Y = groupOriginY + local2Y;
         if(dst0X < width0 && dst0Y < height0)
-            dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(min00, max00, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(NwbReflectionRoundDownHalf(min00), NwbReflectionRoundUpHalf(max00), 0.0f, 0.0f));
         if(dst0X + 1u < width0 && dst0Y < height0)
-            dstMip0.storeUniform(u32x2u(dst0X + 1u, dst0Y), f32x4(min10, max10, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X + 1u, dst0Y), f32x4(NwbReflectionRoundDownHalf(min10), NwbReflectionRoundUpHalf(max10), 0.0f, 0.0f));
         if(dst0X < width0 && dst0Y + 1u < height0)
-            dstMip0.storeUniform(u32x2u(dst0X, dst0Y + 1u), f32x4(min01, max01, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X, dst0Y + 1u), f32x4(NwbReflectionRoundDownHalf(min01), NwbReflectionRoundUpHalf(max01), 0.0f, 0.0f));
         if(dst0X + 1u < width0 && dst0Y + 1u < height0)
-            dstMip0.storeUniform(u32x2u(dst0X + 1u, dst0Y + 1u), f32x4(min11, max11, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X + 1u, dst0Y + 1u), f32x4(NwbReflectionRoundDownHalf(min11), NwbReflectionRoundUpHalf(max11), 0.0f, 0.0f));
 
         if(mipWriteCount < 2u)
             return;
@@ -161,7 +183,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
         const u32 dst1X = groupId.x * s_ShaderReflectionDepthPyramidGroupSize + lx;
         const u32 dst1Y = groupId.y * s_ShaderReflectionDepthPyramidGroupSize + ly;
         if(dst1X < w1 && dst1Y < h1)
-            dstMip1.storeUniform(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
+            dstMip1.storeUniform(u32x2u(dst1X, dst1Y), f32x4(NwbReflectionRoundDownHalf(min1), NwbReflectionRoundUpHalf(max1), 0.0f, 0.0f));
 
         if(mipWriteCount < 3u)
             return;
@@ -192,7 +214,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
                 const u32 r1 = sy1 * s_ShaderReflectionDepthPyramidGroupSize;
                 const f32 min2 = Min(Min(g_DepthMin1[r0 + sx0], g_DepthMin1[r0 + sx1]), Min(g_DepthMin1[r1 + sx0], g_DepthMin1[r1 + sx1]));
                 const f32 max2 = Max(Max(g_DepthMax1[r0 + sx0], g_DepthMax1[r0 + sx1]), Max(g_DepthMax1[r1 + sx0], g_DepthMax1[r1 + sx1]));
-                dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
+                dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(NwbReflectionRoundDownHalf(min2), NwbReflectionRoundUpHalf(max2), 0.0f, 0.0f));
             }
         }
     }

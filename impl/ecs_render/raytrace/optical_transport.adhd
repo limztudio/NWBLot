@@ -189,7 +189,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.termination = s_ShaderOpticalTerminationOpaque;
             return result;
 #else
-            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
             hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
             const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
@@ -209,7 +209,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.csgDeferred = true;
             return result;
 #else
-            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
             hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
             if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
                 return result;
@@ -275,7 +275,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             }
             const b8 entering = facing < 0.0f;
             if(entering){
-                const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+                const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
                 hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
                 if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
                     return result;

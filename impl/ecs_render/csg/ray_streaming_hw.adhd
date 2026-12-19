@@ -25,13 +25,13 @@ b8 NwbCsgRayConsumeStreamingQuery(mut u32 remainingQueries){
 }
 
 u32 NwbCsgRayStreamingHwMask(const u32 materialSlot, const u32 instanceIndex){
-    if((NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+    if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         return s_ShaderRtCsgTransparentInstanceMask;
     return s_ShaderRtCsgOpaqueInstanceMask;
 }
 
 u32 NwbCsgRayStreamingHwTlasMask(const u32 materialSlot, const u32 instanceIndex){
-    if((NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+    if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         return s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
     return s_ShaderRtCsgOpaqueInstanceMask;
 }
@@ -662,7 +662,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 }
                 break;
             }
-            const u32 bFlags = NwbHeapRtInstanceMaterials(materialSlot)[bInst].flags;
+            const u32 bFlags = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(bInst).flags;
             const b8 bIsCsg = (bFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const VectorSingle bPos = o3 + d3 * bT;
             f32 bTol = s_ShaderCsgBoundsEpsilon;

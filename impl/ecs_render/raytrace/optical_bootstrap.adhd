@@ -359,7 +359,7 @@ b8 NwbOpticalBootstrap(
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
             }
-            const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
+            const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(instance);
             const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
             const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
             const f32 distance = query.CandidateTriangleRayT();

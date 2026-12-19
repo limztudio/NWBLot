@@ -817,10 +817,12 @@ void SourceEmitter::emitOutOfClassCallable(MString& out, const ClassDecl* ownerC
 
 SourceEmitter::CpuAtomicOp::Enum SourceEmitter::TryClassifyCpuAtomicOp(const MStringView opName)noexcept{
     MStringView suffix = opName;
-    if(suffix.starts_with("atomic"))
-        suffix = suffix.substr(6u);
-    else if(suffix.starts_with("Interlocked"))
-        suffix = suffix.substr(11u);
+    constexpr MStringView s_AtomicPrefix = "atomic";
+    constexpr MStringView s_InterlockedPrefix = "Interlocked";
+    if(suffix.starts_with(s_AtomicPrefix))
+        suffix.remove_prefix(s_AtomicPrefix.size());
+    else if(suffix.starts_with(s_InterlockedPrefix))
+        suffix.remove_prefix(s_InterlockedPrefix.size());
     else
         return CpuAtomicOp::None;
 

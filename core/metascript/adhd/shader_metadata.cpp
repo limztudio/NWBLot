@@ -1862,12 +1862,8 @@ b8 ShaderMetadataExtractor::ScanInterfaceDispatchUsages(
         return true;
 
     HashMap<MStringView, u8, MetaArena, MStringViewHash> seen(arena);
-    const auto extractLeafName = [](const MStringView rawName)noexcept -> MStringView{
-        const usize sep = rawName.rfind("::");
-        return (sep != MStringView::npos) ? rawName.substr(sep + 2u) : rawName;
-    };
     const auto recordInterfaceName = [&](const MStringView rawName){
-        const MStringView leaf = extractLeafName(rawName);
+        const MStringView leaf = StripScopePrefix(rawName);
         if(!leaf.empty() && seen.emplace(leaf, 1u).second)
             outInterfaceNames.emplace_back(leaf.data(), leaf.size(), arena);
     };
@@ -2071,8 +2067,7 @@ b8 ShaderMetadataExtractor::ExtractInterfaceImplementers(
         for(const TypeRef* base : cls->implementedInterfaces){
             if(!base || base->name.empty())
                 continue;
-            const usize sep = base->name.rfind("::");
-            const MStringView leaf = (sep != MStringView::npos) ? base->name.substr(sep + 2u) : base->name;
+            const MStringView leaf = StripScopePrefix(base->name);
             if(leaf == targetInterfaceName){
                 outClassNames.emplace_back(cls->name.data(), cls->name.size(), arena);
                 break;

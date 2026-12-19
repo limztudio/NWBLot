@@ -512,7 +512,8 @@ void VerifyAdhdPreprocessor_BorrowedExpansionPreservesAliasingAndFailures(){
             GlobalString key(name, arena.arena);
             macros.store(key, macro);
         };
-        addObject("A", "answer");
+        const StringView s_MacroName = "A";
+        addObject(s_MacroName, "answer");
         addObject("EMPTY", "");
         addUnary("F", "x+x");
         addUnary("BAD", "x");
@@ -535,7 +536,8 @@ void VerifyAdhdPreprocessor_BorrowedExpansionPreservesAliasingAndFailures(){
         EXPECT_EQ(MStringView(output), unchanged);
         EXPECT_TRUE(TestUsesStorage(output, arena.arena));
         output.assign("prefix A suffix");
-        ASSERT_TRUE(expander.expand(MStringView(output).substr(7u, 1u), 1u, output));
+        const StringView aliasedView = MStringView(output);
+        ASSERT_TRUE(expander.expand(aliasedView.substr(aliasedView.find(s_MacroName), s_MacroName.size()), 1u, output));
         EXPECT_EQ(MStringView(output), "answer");
         ASSERT_TRUE(expander.expand("A F(A) EMPTY tail", 1u, output));
         EXPECT_EQ(MStringView(output), "answer answer+answer  tail");

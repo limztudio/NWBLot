@@ -1873,8 +1873,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                     ? expr.resolvedCallee
                     : symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
                 if(m && m->isSlangExtern && !m->slangExportName.empty()){
-                    const usize sep = m->slangExportName.rfind("::");
-                    const MStringView leafName = (sep != MStringView::npos) ? m->slangExportName.substr(sep + 2u) : m->slangExportName;
+                    const MStringView leafName = StripScopePrefix(m->slangExportName);
                     emitExprImpl(out, *expr.lhs->lhs, { .padRegSwizzle = false });
                     out.push_back('.');
                     out.append(leafName.data(), leafName.size());

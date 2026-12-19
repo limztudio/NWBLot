@@ -70,12 +70,12 @@ constexpr u32 s_MaxIncludeDepth = 64u;
             inChar = !inChar;
         if(!inString && !inChar && i + 1u < line.size() && line[i] == '/' && line[i + 1u] == '/')
             return line.substr(0u, i);
-        if(!inString && !inChar && i + 1u < line.size() && line[i] == '/' && line[i + 1u] == '*'){
-            const usize endComment = line.find("*/", i + 2u);
-            if(endComment == MStringView::npos || TrimView(line.substr(endComment + 2u)).empty())
+        if(!inString && !inChar && line[i] == '/' && line.substr(i).starts_with(PreprocessorSemantics::s_BlockCommentOpen)){
+            const usize endComment = line.find(PreprocessorSemantics::s_BlockCommentClose, i + PreprocessorSemantics::s_BlockCommentOpen.size());
+            if(endComment == MStringView::npos || TrimView(line.substr(endComment + PreprocessorSemantics::s_BlockCommentClose.size())).empty())
                 return line.substr(0u, i);
             MString tailRewritten(outRewritten.get_allocator());
-            const MStringView tail = StripLineComment(line.substr(endComment + 2u), tailRewritten);
+            const MStringView tail = StripLineComment(line.substr(endComment + PreprocessorSemantics::s_BlockCommentClose.size()), tailRewritten);
             outRewritten.clear();
             outRewritten.reserve(i + 1u + tail.size());
             outRewritten.append(line.data(), i);
@@ -341,13 +341,13 @@ b8 Preprocessor::processInternal(const MStringView source, const u32 depth, cons
             const MChar ch = lineToScan[scanIdx];
             if(ch == '/' && scanIdx + 1u < lineToScan.size() && lineToScan[scanIdx + 1u] == '/')
                 break;
-            if(ch == '/' && scanIdx + 1u < lineToScan.size() && lineToScan[scanIdx + 1u] == '*'){
-                const usize closeComment = lineToScan.find("*/", scanIdx + 2u);
+            if(ch == '/' && lineToScan.substr(scanIdx).starts_with(PreprocessorSemantics::s_BlockCommentOpen)){
+                const usize closeComment = lineToScan.find(PreprocessorSemantics::s_BlockCommentClose, scanIdx + PreprocessorSemantics::s_BlockCommentOpen.size());
                 if(closeComment == MStringView::npos){
                     inBlockComment = true;
                     break;
                 }
-                scanIdx = closeComment + 2u;
+                scanIdx = closeComment + PreprocessorSemantics::s_BlockCommentClose.size();
                 continue;
             }
             if(ch == '\'' && scanIdx > startOffset && (IsAsciiDigit(lineToScan[scanIdx - 1u]) || IsAsciiIdentifierChar(lineToScan[scanIdx - 1u]))){
@@ -458,7 +458,7 @@ b8 Preprocessor::processInternal(const MStringView source, const u32 depth, cons
             rawStringDelimiter.clear();
         }
         else if(inBlockComment){
-            const usize closeIdx = rawLine.find("*/");
+            const usize closeIdx = rawLine.find(PreprocessorSemantics::s_BlockCommentClose);
             if(closeIdx == MStringView::npos){
                 if(isActive)
                     outProcessed.append(rawLine.data(), rawLine.size());
@@ -467,17 +467,17 @@ b8 Preprocessor::processInternal(const MStringView source, const u32 depth, cons
                 ++currentLine;
                 continue;
             }
-            commentPrefix = rawLine.substr(0u, closeIdx + 2u);
-            effectiveLine = rawLine.substr(closeIdx + 2u);
+            commentPrefix = rawLine.substr(0u, closeIdx + PreprocessorSemantics::s_BlockCommentClose.size());
+            effectiveLine = rawLine.substr(closeIdx + PreprocessorSemantics::s_BlockCommentClose.size());
             inBlockComment = false;
         }
 
         MStringView directiveCandidate = TrimView(effectiveLine);
-        while(directiveCandidate.size() >= 4u && directiveCandidate[0] == '/' && directiveCandidate[1] == '*'){
-            const usize closeInlineComment = directiveCandidate.find("*/", 2u);
+        while(directiveCandidate.starts_with(PreprocessorSemantics::s_BlockCommentOpen)){
+            const usize closeInlineComment = directiveCandidate.find(PreprocessorSemantics::s_BlockCommentClose, PreprocessorSemantics::s_BlockCommentOpen.size());
             if(closeInlineComment == MStringView::npos)
                 break;
-            directiveCandidate = TrimView(directiveCandidate.substr(closeInlineComment + 2u));
+            directiveCandidate = TrimView(directiveCandidate.substr(closeInlineComment + PreprocessorSemantics::s_BlockCommentClose.size()));
         }
         const MStringView trimmed = directiveCandidate;
 

@@ -778,8 +778,7 @@ public:
         const auto markName = [&](const MStringView rawName) -> void{
             if(rawName.empty())
                 return;
-            const usize sep = rawName.rfind("::");
-            const MStringView leaf = (sep != MStringView::npos) ? rawName.substr(sep + 2u) : rawName;
+            const MStringView leaf = StripScopePrefix(rawName);
             if(const auto it = slangIndexByName.find(leaf); it != slangIndexByName.end()){
                 if(wanted[it->second] == 0u){
                     wanted[it->second] = 1u;
@@ -1523,9 +1522,9 @@ private:
                 }
                 else if(!obj.cppExportName.empty()){
                     MStringView trimmed = obj.cppExportName;
-                    if(trimmed.starts_with("::"))
-                        trimmed.remove_prefix(2u);
-                    const usize lastSep = trimmed.rfind("::");
+                    if(trimmed.starts_with(ContractSemantics::s_CppScopeSeparator))
+                        trimmed.remove_prefix(ContractSemantics::s_CppScopeSeparator.size());
+                    const usize lastSep = trimmed.rfind(ContractSemantics::s_CppScopeSeparator);
                     if(lastSep != MStringView::npos)
                         rec.cppNamespace = ownString(trimmed.substr(0u, lastSep));
                 }

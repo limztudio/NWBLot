@@ -874,6 +874,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     lanes = (1, 2, 3, 4)
     checks = []
     for precision, storage, cpp_row, suffix in vectors:
+        scalar = storage.removesuffix("x4")
         register = f"Vector{precision}"
         kernel = f"Swizzle{precision}"
         kernels.append(f"[gpu_kernel(1)] void {kernel}(const GpuSpan<Params> src, mut GpuSpan<{storage}> dst){{")
@@ -904,16 +905,16 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         store("t", [2, 1, 3, 8])
         kernels.append(f"    t.yz /= 0.5{suffix};")
         store("t", [2, 2, 6, 8])
-        kernels.append(f"    t.x = cast<{storage[:-2]}>(ClearValue(src[0u].bias));")
+        kernels.append(f"    t.x = cast<{scalar}>(ClearValue(src[0u].bias));")
         store("t", [0, 2, 6, 8])
         kernels.append(f"    t.wz[0u] = 3.0{suffix};")
         kernels.append("    u32 lane = GpuIndex();")
         kernels.append(f"    t.yzx[lane++] += 2.0{suffix};")
-        kernels.append(f"    t.x = cast<{storage[:-2]}>(lane);")
+        kernels.append(f"    t.x = cast<{scalar}>(lane);")
         store("t", [1, 4, 6, 3])
-        kernels.append(f"    const {storage[:-2]} old = t.yzx[lane++]++;")
-        kernels.append(f"    const {storage[:-2]} next = --t.y;")
-        store(f"old, next, t.z, cast<{storage[:-2]}>(lane)", [6, 3, 7, 2])
+        kernels.append(f"    const {scalar} old = t.yzx[lane++]++;")
+        kernels.append(f"    const {scalar} next = --t.y;")
+        store(f"old, next, t.z, cast<{scalar}>(lane)", [6, 3, 7, 2])
         kernels.append("    t.x = t.w--;")
         kernels.append("    t.y = ++t.x;")
         store("t", [4, 4, 7, 2])
@@ -931,7 +932,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         eta = f"{register}(1.0{suffix}, 0.0{suffix}, 2.0{suffix}, 1.0{suffix})"
         store(f"Refract(-{axis}.xyz, -{axis}.yxz, {eta})", [1, -1, 0, 0])
 
-        increment = f"cast<{storage[:-2]}>(lane++)"
+        increment = f"cast<{scalar}>(lane++)"
         store(increment, [2] * 4)
         kernels.append(f"    const {storage}u unaligned({increment});")
         store(f"{register}(unaligned)", [3] * 4)
@@ -940,10 +941,10 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
             kernels.append(f"    const Matrix{precision} filled({increment});")
             store(f"Mul(Matrix{precision}(square), v)", [40] * 4)
             store("Mul(filled, v)", [50] * 4)
-        store(f"cast<{storage[:-2]}>(lane)", [4 if precision == "Half" else 6] * 4)
+        store(f"cast<{scalar}>(lane)", [4 if precision == "Half" else 6] * 4)
 
         def store_converted(values, expected):
-            store(", ".join(f"cast<{storage[:-2]}>({value})" for value in values), expected)
+            store(", ".join(f"cast<{scalar}>({value})" for value in values), expected)
 
         store_converted(("All(v.xy)", "All(v.yxz)", "All(v.xy * v.xy)",
                           f"All({register}(v.x, v.y, 0.0{suffix}, 0.0{suffix}))"), [1, 1, 1, 0])

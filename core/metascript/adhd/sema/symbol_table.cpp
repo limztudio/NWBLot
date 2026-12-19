@@ -206,17 +206,17 @@ b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept
 b8 SymbolTable::NamespaceMatchesSuffix(const MStringView declNs, MStringView qualifier)noexcept{
     if(qualifier.empty())
         return true;
-    if(qualifier == "::")
+    if(qualifier == ContractSemantics::s_CppScopeSeparator)
         return declNs.empty();
-    if(qualifier.starts_with("::")){
-        qualifier.remove_prefix(2u);
+    if(qualifier.starts_with(ContractSemantics::s_CppScopeSeparator)){
+        qualifier.remove_prefix(ContractSemantics::s_CppScopeSeparator.size());
         return declNs == qualifier;
     }
     if(declNs == qualifier)
         return true;
-    if(declNs.size() > qualifier.size() + 2u && declNs.ends_with(qualifier)){
-        const usize boundary = declNs.size() - qualifier.size();
-        return declNs[boundary - 1u] == ':' && declNs[boundary - 2u] == ':';
+    if(declNs.size() > qualifier.size() && declNs.ends_with(qualifier)){
+        const MStringView prefix = declNs.substr(0u, declNs.size() - qualifier.size());
+        return prefix.size() > ContractSemantics::s_CppScopeSeparator.size() && prefix.ends_with(ContractSemantics::s_CppScopeSeparator);
     }
     return false;
 }
@@ -1574,15 +1574,15 @@ const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(
         return direct;
 
     if(qualifier.empty()){
-        usize splitPos = name.rfind("::");
+        usize splitPos = name.rfind(ContractSemantics::s_CppScopeSeparator);
         while(splitPos != MStringView::npos){
-            const MStringView splitQual = (splitPos == 0u) ? MStringView("::") : name.substr(0u, splitPos);
-            const MStringView splitLeaf = name.substr(splitPos + 2u);
+            const MStringView splitQual = (splitPos == 0u) ? ContractSemantics::s_CppScopeSeparator : name.substr(0u, splitPos);
+            const MStringView splitLeaf = name.substr(splitPos + ContractSemantics::s_CppScopeSeparator.size());
             if(const TypeSymbolEntry* qualifiedHit = resolveInChain(splitQual, splitLeaf))
                 return qualifiedHit;
             if(splitPos == 0u)
                 break;
-            splitPos = name.substr(0u, splitPos).rfind("::");
+            splitPos = name.substr(0u, splitPos).rfind(ContractSemantics::s_CppScopeSeparator);
         }
     }
     return nullptr;

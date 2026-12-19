@@ -80,6 +80,8 @@ private:
 
 
 public:
+    inline static constexpr MStringView s_BlockCommentOpen = "/*";
+    inline static constexpr MStringView s_BlockCommentClose = "*/";
     inline static constexpr MStringView s_DefinedOperator = "defined";
     inline static constexpr MStringView s_VariadicArgsMacro = "__VA_ARGS__";
     inline static constexpr MStringView s_VariadicEllipsis = "...";
@@ -243,12 +245,12 @@ public:
             outHitTerminator = true;
             return true;
         }
-        if(index + 1u < text.size() && ch == '/' && text[index + 1u] == '*'){
-            const usize closeComment = text.find("*/", index + 2u);
+        if(ch == '/' && text.substr(index).starts_with(s_BlockCommentOpen)){
+            const usize closeComment = text.find(s_BlockCommentClose, index + s_BlockCommentOpen.size());
             if(closeComment == MStringView::npos)
                 outHitTerminator = true;
             else
-                index = closeComment + 2u;
+                index = closeComment + s_BlockCommentClose.size();
             return true;
         }
         return false;

@@ -48,9 +48,9 @@ public:
     if(!root || targetName.empty())
         return nullptr;
 
-    const usize sepPos = targetName.find("::");
+    const usize sepPos = targetName.find(ContractSemantics::s_CppScopeSeparator);
     const MStringView head = (sepPos == MStringView::npos) ? targetName : targetName.substr(0u, sepPos);
-    const MStringView tail = (sepPos == MStringView::npos) ? MStringView{} : targetName.substr(sepPos + 2u);
+    const MStringView tail = (sepPos == MStringView::npos) ? MStringView{} : targetName.substr(sepPos + ContractSemantics::s_CppScopeSeparator.size());
 
     const u32 count = SlangApi::declChildCount(root);
     for(u32 i = 0u; i < count; ++i){

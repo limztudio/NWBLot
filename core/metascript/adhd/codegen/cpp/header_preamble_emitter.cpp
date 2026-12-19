@@ -249,9 +249,9 @@ void HeaderPreambleEmitter::Emit(
     if(!unit.namespaceWrapper.empty()){
         const MStringView prefix = unit.namespaceWrapper;
         const MStringView root = ContractSemantics::s_DefaultRootNamespace;
-        const b8 nestedInEngine = namespacePath.starts_with(root) && namespacePath.substr(root.size()).starts_with("::");
+        const b8 nestedInEngine = namespacePath.starts_with(root) && namespacePath.substr(root.size()).starts_with(ContractSemantics::s_CppScopeSeparator);
         const b8 engineNamespace = namespacePath == root || nestedInEngine;
-        const MStringView relative = nestedInEngine ? namespacePath.substr(root.size() + 2u) : (engineNamespace ? MStringView{} : namespacePath);
+        const MStringView relative = nestedInEngine ? namespacePath.substr(root.size() + ContractSemantics::s_CppScopeSeparator.size()) : (engineNamespace ? MStringView{} : namespacePath);
         out.append("\r\n#define ");
         out.append(prefix.data(), prefix.size());
         out.append("_BEGIN");

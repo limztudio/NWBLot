@@ -183,7 +183,7 @@ namespace __hidden_adhd_gpu_partition{
             return ShaderCapabilityBit::SpvAtomicFloat32MinMaxEXT;
         if(mName == "atomicCompareExchangeF32")
             return ShaderCapabilityBit::None;
-        if(mName.ends_with("64") && BuiltinTypeSemantics::IsGpuAtomicMethodName(mName.substr(0u, mName.size() - 2u)))
+        if(BuiltinTypeSemantics::IsGpuRawBufferAtomic64MethodName(mName))
             return ShaderCapabilityBit::SpvInt64Atomics;
         return ShaderCapabilityBit::None;
     }

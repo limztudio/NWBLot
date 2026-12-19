@@ -2437,9 +2437,9 @@ b8 TypeChecker::resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<Pa
         MStringView rawTarget = borrow.targetPipelineName;
         MStringView qualNs;
         MStringView leafName = rawTarget;
-        if(const usize sep = rawTarget.rfind("::"); sep != MStringView::npos){
-            qualNs = (sep == 0u) ? MStringView("::") : rawTarget.substr(0u, sep);
-            leafName = rawTarget.substr(sep + 2u);
+        if(const usize sep = rawTarget.rfind(ContractSemantics::s_CppScopeSeparator); sep != MStringView::npos){
+            qualNs = (sep == 0u) ? ContractSemantics::s_CppScopeSeparator : rawTarget.substr(0u, sep);
+            leafName = rawTarget.substr(sep + ContractSemantics::s_CppScopeSeparator.size());
         }
 
         b8 targetAmbiguous = false;

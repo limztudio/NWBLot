@@ -316,12 +316,12 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
 }
 
 [[nodiscard]] constexpr MStringView StripScopePrefix(const MStringView text)noexcept{
-    const usize pos = text.rfind("::");
-    return (pos == MStringView::npos) ? text : text.substr(pos + 2u);
+    const usize pos = text.rfind(ContractSemantics::s_CppScopeSeparator);
+    return (pos == MStringView::npos) ? text : text.substr(pos + ContractSemantics::s_CppScopeSeparator.size());
 }
 
 [[nodiscard]] constexpr b8 IsDefaultSiblingCppName(const MStringView name, const MStringView cppExportName)noexcept{
-    return cppExportName.starts_with("::") && cppExportName.substr(2u) == name;
+    return cppExportName.starts_with(ContractSemantics::s_CppScopeSeparator) && cppExportName.substr(ContractSemantics::s_CppScopeSeparator.size()) == name;
 }
 
 [[nodiscard]] constexpr b8 HasAdhdExtension(const MStringView path)noexcept{

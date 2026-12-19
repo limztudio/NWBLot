@@ -762,10 +762,15 @@ public:
         return "floating-point GPU buffer/ptr handles only support 'atomicAdd', 'atomicMul', 'atomicMin', 'atomicMax', 'atomicExchange', and 'atomicCompareExchange'";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuRawBufferAtomic64MethodName(const MStringView name)noexcept{
+        constexpr MStringView s_Atomic64Suffix = "64";
+        return name.ends_with(s_Atomic64Suffix) && IsGpuAtomicMethodName(name.substr(0u, name.size() - s_Atomic64Suffix.size()));
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuRawBufferAtomicMethodName(const MStringView name)noexcept{
         if(name == "atomicAddF32" || name == "atomicMinF32" || name == "atomicMaxF32" || name == "atomicCompareExchangeF32")
             return true;
-        return name.ends_with("64") && IsGpuAtomicMethodName(name.substr(0u, name.size() - 2u));
+        return IsGpuRawBufferAtomic64MethodName(name);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuAtomicOperation(const MStringView name)noexcept{

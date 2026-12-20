@@ -10,7 +10,7 @@ unset(_nwb_fbx_to_nwb_lib_adhd)
 nwb_declare_executable(nwb_fbx_to_nwb)
 nwb_mark_tool_executable(nwb_fbx_to_nwb)
 nwb_target_adhd_sources(nwb_fbx_to_nwb NAMESPACE "NWB::FbxToNwb" SOURCES "${CMAKE_CURRENT_LIST_DIR}/main.adhd")
-target_link_libraries(nwb_fbx_to_nwb PUBLIC nwb_utilities_global PRIVATE nwb_fbx_to_nwb_lib nwb_logclient)
+target_link_libraries(nwb_fbx_to_nwb PUBLIC nwb_utilities_global PRIVATE nwb_fbx_to_nwb_lib)
 
 target_include_directories(nwb_fbx_to_nwb BEFORE PRIVATE "$<TARGET_PROPERTY:nwb_fbx_to_nwb_lib,INTERFACE_INCLUDE_DIRECTORIES>")
 

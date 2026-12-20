@@ -61,7 +61,7 @@ class ProcessedMessageFile : NoCopy{
 
     public void close(){
         if(!this.m_stream.close())
-            CaptureDiagnosticMessage("logger_processed_message_file", "Processed log stream failed while closing");
+            CaptureDiagnosticEventAtCallSite(LogDiagnostic("logger_processed_message_file", "Processed log stream failed while closing"));
     }
 }
 

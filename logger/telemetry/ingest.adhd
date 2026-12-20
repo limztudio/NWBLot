@@ -51,7 +51,7 @@ String TelemetryUploadStem(){
     if(time.has_value())
         stamp = time.value();
     else
-        CaptureDiagnosticMessage("logger_telemetry", "Failed to read local time for telemetry upload name");
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic("logger_telemetry", "Failed to read local time for telemetry upload name"));
     return StringFormat("telemetry_{}", ProcessTimestamp(stamp, AllocateWrappingIdentity<TelemetryIngestResult>()));
 }
 

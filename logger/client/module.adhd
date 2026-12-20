@@ -102,7 +102,7 @@ class Client : PlatformLogSink{
 
     private void reject(const StringView detail, const StringView text){
         this.m_rejected.fetch_add(1u, MemoryOrder::relaxed);
-        CaptureDiagnosticMessage(s_ClientPayloadCategory, detail);
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_ClientPayloadCategory, detail));
         WriteLogError(text);
     }
 
@@ -141,7 +141,7 @@ class Client : PlatformLogSink{
         if(result.code != 0){
             if(this.m_lastCurlFailureCode != result.code){
                 const StringView reason = CurlErrorText(result.code);
-                CaptureDiagnosticMessage(s_ClientDeliveryCategory, StringFormat("Logger {} failed: curl code={} detail={}", result.operation, result.code, reason));
+                CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_ClientDeliveryCategory, StringFormat("Logger {} failed: curl code={} detail={}", result.operation, result.code, reason)));
                 WriteLogError(StringFormat("[ERROR] Log client: {} failed: {}.", result.operation, reason));
                 this.m_lastCurlFailureCode = result.code;
             }
@@ -153,7 +153,7 @@ class Client : PlatformLogSink{
         }
         else if(status < s_HttpSuccessRangeMin || status >= s_HttpSuccessRangeMax){
             if(this.m_lastHttpFailureStatus != status){
-                CaptureDiagnosticMessage(s_ClientDeliveryCategory, StringFormat("Logger delivery is waiting after HTTP status {}", status));
+                CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_ClientDeliveryCategory, StringFormat("Logger delivery is waiting after HTTP status {}", status)));
                 WriteLogError(StringFormat("[ERROR] Log client: delivery is waiting after HTTP status {}.", status));
                 this.m_lastHttpFailureStatus = status;
             }
@@ -173,7 +173,7 @@ class Client : PlatformLogSink{
             if(this.complete(this.m_transport.send(url, Span<u8>(this.m_pending))))
                 return true;
             if(this.m_stopping.load(MemoryOrder::acquire) || this.m_interrupt.try_acquire_for(WaitMilliseconds(delay))){
-                CaptureDiagnosticMessage(s_ClientDeliveryCategory, "Logger stopped with an unsent payload");
+                CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_ClientDeliveryCategory, "Logger stopped with an unsent payload"));
                 WriteLogError(StringFormat("[ERROR] Log client: stopped with an unsent payload and {} queued messages and {} queued telemetry streams.", this.m_messages.size(), this.telemetryCount()));
                 return false;
             }

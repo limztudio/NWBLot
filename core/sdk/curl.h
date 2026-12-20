@@ -6,6 +6,7 @@
 
 
 #include <core/global.h>
+#include <global/sync.h>
 
 #include <curl/curl.h>
 
@@ -21,7 +22,13 @@ namespace Curl{
 
 
 [[nodiscard]] inline i32 Initialize()noexcept{
-    static const auto status = curl_global_init(CURL_GLOBAL_ALL);
+    static Futex s_InitLock;
+    static b8 s_Initialized = false;
+    const NothrowScopedLock lock(s_InitLock);
+    if(s_Initialized)
+        return CURLE_OK;
+    const CURLcode status = curl_global_init(CURL_GLOBAL_ALL);
+    s_Initialized = status == CURLE_OK;
     return static_cast<i32>(status);
 }
 

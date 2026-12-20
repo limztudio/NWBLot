@@ -81,7 +81,8 @@ class LogMessageQueue : NoCopy{
         const auto guard = AcquireFutex(this.m_lock);
         if(this.m_messages.empty())
             return false;
-        output = this.m_messages.front();
+        const borrow LogMessage next = this.m_messages.front();
+        output.set(next.time, next.kind, next.view());
         this.m_messages.pop_front();
         return true;
     }

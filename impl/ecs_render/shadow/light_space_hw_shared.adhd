@@ -67,7 +67,7 @@ b8 NwbLightSpaceHwSameCutter(const NwbCsgCutter a, const NwbCsgCutter b){
         && All(VectorSingle(a.parameter1) == VectorSingle(b.parameter1));
 }
 
-void NwbLightSpaceHwInitShared(const u32 csgContextSlot, const b8 contextValid, const u32 localIndex){
+void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextSlot, const b8 contextValid, const u32 localIndex){
     if(localIndex == 0u){
         g_NwbHwFastDeferMask[0u] = 0u;
         g_NwbHwFastDeferMask[1u] = 0u;
@@ -90,29 +90,13 @@ void NwbLightSpaceHwInitShared(const u32 csgContextSlot, const b8 contextValid, 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
         g_NwbHwFastOpaqueCsgMask = 0u;
         g_NwbHwFastHasOpaqueCsgMask = 0u;
+        if(needOpaqueCsgMask && activeBoundsOk)
+            g_NwbHwFastHasOpaqueCsgMask = 1u;
         if(contextValid && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
             const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
             if(sharedIdx < h.cutterCount){
                 g_NwbHwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, h, sharedIdx);
                 g_NwbHwFastHasSharedCutter = 1u;
-            }
-        }
-        if(activeBoundsOk){
-            u32 csgMask = 0u;
-            b8 maskOk = true;
-            for(u32 ai = 0u; ai < opaqueActiveCount; ++ai){
-                const u32 instIdx = NwbCsgRayActiveInstance(csgContextSlot, h, ai);
-                if(instIdx >= 32u){
-                    maskOk = false;
-                    break;
-                }
-                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, h, instIdx);
-                if(range.y != 0u)
-                    csgMask |= 1u << instIdx;
-            }
-            if(maskOk){
-                g_NwbHwFastOpaqueCsgMask = csgMask;
-                g_NwbHwFastHasOpaqueCsgMask = 1u;
             }
         }
 #else
@@ -149,13 +133,29 @@ void NwbLightSpaceHwInitShared(const u32 csgContextSlot, const b8 contextValid, 
     }
     GroupMemoryBarrierWithGroupSync();
 
-    if(contextValid && g_NwbHwFastHasActiveBounds != 0u && localIndex < g_NwbHwFastActiveCount){
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    const u32 loadCount = g_NwbHwFastOpaqueActiveCount;
+#else
+    const u32 loadCount = g_NwbHwFastActiveCount;
+#endif
+    if(contextValid && g_NwbHwFastHasActiveBounds != 0u && localIndex < loadCount){
         VectorSingle rMin = VectorSingle(0.0f);
         VectorSingle rMax = VectorSingle(0.0f);
         NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, g_NwbHwFastCsgHeader, localIndex, rMin, rMax);
         g_NwbHwFastReceiverMin[localIndex] = f32x4u(rMin.x, rMin.y, rMin.z, 0.0f);
         g_NwbHwFastReceiverMax[localIndex] = f32x4u(rMax.x, rMax.y, rMax.z, 0.0f);
-        g_NwbHwFastReceiverInst[localIndex] = NwbCsgRayActiveInstance(csgContextSlot, g_NwbHwFastCsgHeader, localIndex);
+        const u32 instIdx = NwbCsgRayActiveInstance(csgContextSlot, g_NwbHwFastCsgHeader, localIndex);
+        g_NwbHwFastReceiverInst[localIndex] = instIdx;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        if(needOpaqueCsgMask){
+            if(instIdx >= 32u){
+                InterlockedOr(g_NwbHwFastHasOpaqueCsgMask, 2u);
+            }
+            else if(NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbHwFastCsgHeader, instIdx).y != 0u){
+                InterlockedOr(g_NwbHwFastOpaqueCsgMask, 1u << instIdx);
+            }
+        }
+#endif
     }
     GroupMemoryBarrierWithGroupSync();
 }

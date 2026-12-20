@@ -208,7 +208,7 @@ b8 NwbLightSpaceHwTransparentFastTraceRay(
 }
 #else
 b8 NwbLightSpaceHwIsOpaqueCsgInstance(const u32 contextSlot, const u32 hitInstance, const u32 instanceCount){
-    if(g_NwbHwFastHasOpaqueCsgMask != 0u){
+    if(g_NwbHwFastHasOpaqueCsgMask == 1u){
         if(hitInstance >= 32u)
             return false;
         return (g_NwbHwFastOpaqueCsgMask & (1u << hitInstance)) != 0u;
@@ -909,7 +909,7 @@ class LightSpaceFallbackHwFastPipeline{
         mut GpuBuffer<u32> deferredFallbackArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
-        NwbLightSpaceHwInitShared(csgContext.slot, csgContext.valid(), GpuGroupIndex());
+        NwbLightSpaceHwInitShared<false>(csgContext.slot, csgContext.valid(), GpuGroupIndex());
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
@@ -950,7 +950,7 @@ class LightSpaceDirectHwCsgPipeline{
         mut GpuBuffer<u32> deferredFallbackArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
-        NwbLightSpaceHwInitShared(csgContext.slot, csgContext.valid(), GpuGroupIndex());
+        NwbLightSpaceHwInitShared<true>(csgContext.slot, csgContext.valid(), GpuGroupIndex());
 
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;

@@ -217,6 +217,7 @@ class DeferredFrameTargets{
     public Format csgRemovedIntervalCountFormat = Format::UNKNOWN;
     public Format shadowCoarseTransmittanceFormat = Format::UNKNOWN;
     public Format shadowSoftFormat = Format::UNKNOWN;
+    public Format shadowSoftScalarFormat = Format::UNKNOWN;
     public Format shadowSoftGeometryFormat = Format::UNKNOWN;
     public u32 csgPeelLayerCount = 0u;
     public u32 csgReceiverEventLayerCount = 0u;

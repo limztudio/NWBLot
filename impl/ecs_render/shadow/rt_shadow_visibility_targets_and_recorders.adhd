@@ -184,7 +184,11 @@ b8 CreateShadowVisibilityTarget(const TextureDesc sourceDesc, const Name name, c
 b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     if(!IsSupportedShadowReceiverFactor(targets.shadowReceiverFactor))
         return false;
+    mut Device device = this.m_graphics.getDevice();
+    const FormatSupport uavReadWriteSupport = FormatSupport::Texture | FormatSupport::ShaderUavStore;
     targets.shadowVisibilityFormat = Format::RGBA16_FLOAT;
+    if((device.queryFormatSupport(Format::R10G10B10A2_UNORM) & uavReadWriteSupport) == uavReadWriteSupport)
+        targets.shadowVisibilityFormat = Format::R10G10B10A2_UNORM;
 
 
     TextureDesc visibilityDesc;
@@ -222,6 +226,9 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         return false;
 
     targets.shadowSoftFormat = Format::RGBA16_FLOAT;
+    targets.shadowSoftScalarFormat = Format::RGBA16_FLOAT;
+    if((device.queryFormatSupport(Format::R16_FLOAT) & uavReadWriteSupport) == uavReadWriteSupport)
+        targets.shadowSoftScalarFormat = Format::R16_FLOAT;
     targets.shadowSoftGeometryFormat = Format::RGBA16_FLOAT;
     const u32 softHalfWidth = targetGridExtents.softHalfWidth;
     const u32 softHalfHeight = targetGridExtents.softHalfHeight;
@@ -236,6 +243,8 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         .setIsUAV(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
     ;
+    TextureDesc softHalfScalarDesc = softHalfDesc;
+    softHalfScalarDesc.setFormat(targets.shadowSoftScalarFormat);
     TextureDesc softGeometryDesc;
     softGeometryDesc
         .setWidth(softHalfWidth)
@@ -249,8 +258,8 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowSoftHalfATargetName, "RendererSystem: failed to create soft shadow half-A target", this.m_graphics, targets.shadowSoftHalfA)
         || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowSoftHalfBTargetName, "RendererSystem: failed to create soft shadow half-B target", this.m_graphics, targets.shadowSoftHalfB)
         || !CreateShadowVisibilityTarget(softGeometryDesc, s_ShadowSoftGeometryTargetName, "RendererSystem: failed to create soft shadow geometry cache target", this.m_graphics, targets.shadowSoftGeometry)
-        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowHistATargetName, "RendererSystem: failed to create soft shadow temporal history-A target", this.m_graphics, targets.shadowHistA)
-        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowHistBTargetName, "RendererSystem: failed to create soft shadow temporal history-B target", this.m_graphics, targets.shadowHistB)
+        || !CreateShadowVisibilityTarget(softHalfScalarDesc, s_ShadowHistATargetName, "RendererSystem: failed to create soft shadow temporal history-A target", this.m_graphics, targets.shadowHistA)
+        || !CreateShadowVisibilityTarget(softHalfScalarDesc, s_ShadowHistBTargetName, "RendererSystem: failed to create soft shadow temporal history-B target", this.m_graphics, targets.shadowHistB)
         || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowMomentsATargetName, "RendererSystem: failed to create soft shadow temporal moments-A target", this.m_graphics, targets.shadowMomentsA)
         || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowMomentsBTargetName, "RendererSystem: failed to create soft shadow temporal moments-B target", this.m_graphics, targets.shadowMomentsB)
         || !CreateShadowVisibilityTarget(softGeometryDesc, s_ShadowSoftGeometryPrevTargetName, "RendererSystem: failed to create soft shadow previous-frame geometry cache target", this.m_graphics, targets.shadowSoftGeometryPrev)
@@ -318,7 +327,6 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         return false;
     }
     BufferHandle edgeListBuffer = edgeListBufferResult.value();
-    mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || !ReplaceHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, edgeListBuffer.deref(), this.m_rayTracingState.shadow.m_swShadowEdgeListHeapHandle)){
         error("RendererSystem: failed to register SW shadow edge-list buffer in the descriptor heap");

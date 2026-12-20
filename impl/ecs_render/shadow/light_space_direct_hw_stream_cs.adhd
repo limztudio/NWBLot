@@ -244,7 +244,7 @@ class LightSpaceDirectHwStreamPipeline{
         mut GpuBuffer<u32> deferredFallbackArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
-        NwbLightSpaceHwInitShared(csgContext.slot, csgContext.valid(), GpuGroupIndex());
+        NwbLightSpaceHwInitShared<false>(csgContext.slot, csgContext.valid(), GpuGroupIndex());
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
@@ -265,7 +265,6 @@ class LightSpaceDirectHwStreamPipeline{
         b8 anyDeferred = false;
         if(active){
             const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
-            const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
             b8 unusedBackground = false;
             VectorSingle position = VectorSingle(0.0f);
             VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);

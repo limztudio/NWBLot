@@ -1,0 +1,107 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::hb_glyph_info_t")]
+extern class HarfBuzzGlyphInfo{
+    u32 codepoint;
+    u32 cluster;
+};
+
+[cpp_name("::hb_glyph_position_t")]
+extern class HarfBuzzGlyphPosition{
+    i32 x_advance;
+    i32 y_advance;
+    i32 x_offset;
+    i32 y_offset;
+};
+
+[cpp_name("::hb_font_extents_t")]
+extern class HarfBuzzFontExtents{
+    i32 ascender;
+    i32 descender;
+    i32 line_gap;
+};
+
+[cpp_name("::hb_glyph_extents_t")]
+extern class HarfBuzzGlyphExtents{
+    i32 x_bearing;
+    i32 y_bearing;
+    i32 width;
+    i32 height;
+};
+
+[cpp_name("::hb_direction_t")]
+extern class HarfBuzzDirection;
+
+[cpp_name("::hb_script_t")]
+extern class HarfBuzzScript{
+    b8 operator==(const HarfBuzzScript rhs)const;
+};
+
+[cpp_name("::hb_buffer_cluster_level_t")]
+extern class HarfBuzzClusterLevel;
+
+[cpp_name("::HB_DIRECTION_LTR")]
+extern const HarfBuzzDirection s_HarfBuzzLeftToRight;
+
+[cpp_name("::HB_DIRECTION_RTL")]
+extern const HarfBuzzDirection s_HarfBuzzRightToLeft;
+
+[cpp_name("::HB_SCRIPT_INVALID")]
+extern const HarfBuzzScript s_HarfBuzzInvalidScript;
+
+[cpp_name("::HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES")]
+extern const HarfBuzzClusterLevel s_HarfBuzzMonotoneGraphemes;
+
+[cpp_name("::NWB::Bindings::HarfBuzz::HarfBuzzTag")]
+extern u32 HarfBuzzTag(const StringView tag);
+
+[cpp_name("::hb_script_from_iso15924_tag")]
+extern HarfBuzzScript HarfBuzzScriptFromTag(const u32 tag);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Bindings::HarfBuzz::HarfBuzzFont")]
+extern class HarfBuzzFont{
+    b8 open(const Span<u8> bytes, const u32 faceIndex);
+    b8 valid()const;
+    u32 unitsPerEm()const;
+    u32 glyphCount()const;
+    u32 tableLength(const u32 tag)const;
+    b8 copyTable(const u32 tag, mut Span<u8> destination)const;
+    void setOpenTypeFunctions();
+    void setScale(const i32 x, const i32 y);
+    b8 horizontalExtents(mut HarfBuzzFontExtents extents)const;
+    b8 glyphExtents(const u32 glyph, mut HarfBuzzGlyphExtents extents)const;
+    b8 hasNominalGlyph(const u32 codepoint)const;
+    b8 hasVariationGlyph(const u32 codepoint, const u32 variationSelector)const;
+};
+
+[cpp_name("::hb_feature_t")]
+extern class HarfBuzzOpenTypeFeature{
+    u32 tag;
+    u32 value;
+    u32 start;
+    u32 end;
+};
+
+[cpp_name("::NWB::Bindings::HarfBuzz::HarfBuzzBuffer")]
+extern class HarfBuzzBuffer{
+    b8 valid()const;
+    void clear();
+    void setDirection(const HarfBuzzDirection direction);
+    void setScript(const HarfBuzzScript script);
+    void setClusterLevel(const HarfBuzzClusterLevel level);
+    b8 setLanguage(const StringView language);
+    b8 addUtf8(const StringView text, const u32 offset, const u32 count);
+    b8 shape(const HarfBuzzFont font, const Span<HarfBuzzOpenTypeFeature> features);
+    Span<HarfBuzzGlyphInfo> glyphInfos()const;
+    Span<HarfBuzzGlyphPosition> glyphPositions()const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

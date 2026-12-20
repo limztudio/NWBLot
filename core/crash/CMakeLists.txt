@@ -57,3 +57,8 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+if(WIN32 AND NWB_BUILD_LOGSERVER)
+    nwb_declare_static_library(nwb_win32_symbols)
+    target_sources(nwb_win32_symbols PRIVATE "${CMAKE_CURRENT_LIST_DIR}/windows_symbols.cpp")
+    target_link_libraries(nwb_win32_symbols PUBLIC nwb_alloc PRIVATE dbghelp)
+endif()

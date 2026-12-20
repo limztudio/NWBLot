@@ -3,7 +3,7 @@
 
 
 #include <core/common/xml.adhd>
-#include "compression.adhd"
+#include <3rd_parties/miniz/adhd/miniz.adhd>
 #include "vtk.adhd"
 
 

@@ -551,6 +551,7 @@ Engineering standard for first-party source files, modules, shaders, assets, and
 - Register vendored packages with `add_subdirectory(<name>)` in `3rd_parties/CMakeLists.txt` before packages that consume them.
 - `3rd_parties/CMakeLists.txt` includes `configuration/UnityBuild.cmake` (`CMAKE_UNITY_BUILD ON`), allows colliding vendor sources to opt out with `nwb_skip_unity_build_sources`, and provides `nwb_declare_vendor_headers` for header-only packages. Rewriting a vendored `CMakeLists.txt` is allowed when needed to remove download steps, flatten include paths, match the engine toolchain, force static builds, or suppress vendor warnings through `nwb_disable_vendor_warnings(<target>)`.
 - Static C/C++ vendor libraries linked into engine targets must match the engine CRT and `_ITERATOR_DEBUG_LEVEL`; apply `nwb_match_engine_runtime(<target>)` in `3rd_parties/CMakeLists.txt`.
+- For a package used from ADHD, keep its bridge in `3rd_parties/<name>/adhd/` and update it together with the package. See [ADHD bridges](3rd_parties.md#12-adhd-bridges). Packages used only from native code need no bridge.
 - Each top-level package must carry an ASCII `nwb_update.txt` with `package`, `version`, `updated_utc`, and `source`. Use `notes` for pruned files, lifted dependencies, rewritten CMake, template-generated config headers, or other steps that a future re-vendor must repeat.
 
 ## 18. Source Architecture Hygiene

@@ -6,9 +6,7 @@
 
 
 #include <engine_namespace.h>
-
-
-#include <utilities/nwb_mesh/sdk/ufbx.h>
+#include <3rd_parties/ufbx/adhd/ufbx.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -21,7 +19,7 @@ static_assert(sizeof(ufbx_real) == sizeof(f64));
 
 class NodeStorage final : NoCopy{
 public:
-    [[nodiscard]] NwbMesh::Ufbx::Node view()const noexcept{ return {&m_node}; }
+    [[nodiscard]] Bindings::Ufbx::Node view()const noexcept{ return {&m_node}; }
     void setName(const AStringView name)noexcept{ m_node.name = {name.data(), name.size()}; }
     [[nodiscard]] ufbx_node& node()noexcept{ return m_node; }
 
@@ -36,7 +34,7 @@ public:
         m_cluster.geometry_to_bone = transform;
         m_skin.clusters = {&m_clusterPointer, 1u};
     }
-    [[nodiscard]] NwbMesh::Ufbx::Skin view()const noexcept{ return {&m_skin}; }
+    [[nodiscard]] Bindings::Ufbx::Skin view()const noexcept{ return {&m_skin}; }
 
 private:
     ufbx_skin_cluster m_cluster{};

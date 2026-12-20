@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Bindings::Cli11::ConsoleArguments")]
+extern class ConsoleArguments{
+    i32 count;
+    StringView text(const i32 index)const;
+};
+
+[cpp_name("::NWB::Bindings::Cli11::ToolCliOption")]
+extern class ToolCliOption{
+    void required();
+    void captureDefault();
+    void expected(const i32 count);
+    void expectedRange(const i32 minimum, const i32 maximum);
+    usize count()const;
+};
+
+[cpp_name("::NWB::Bindings::Cli11::ToolCliParseResult")]
+extern class ToolCliParseResult{
+    b8 ok()const;
+    b8 helpRequested()const;
+    StringView message()const;
+    i32 exitToConsole()const;
+    i32 exitLogged()const;
+};
+
+[cpp_name("::NWB::Bindings::Cli11::ToolCli")]
+extern class ToolCli{
+    void setHelpFlag(const StringView names, const StringView description);
+    ToolCliOption addText(const StringView names, const StringView description, mut String value);
+    ToolCliOption addTexts(const StringView names, const StringView description, mut Vector<String> value);
+    ToolCliOption addFlag(const StringView names, const StringView description, mut b8 value);
+    ToolCliOption addF64(const StringView names, const StringView description, mut f64 value);
+    ToolCliOption addU16(const StringView names, const StringView description, mut u16 value);
+    ToolCliOption addSize(const StringView names, const StringView description, mut usize value);
+    ToolCliOption addU32(const StringView names, const StringView description, mut u32 value);
+    ToolCliParseResult parse(const ConsoleArguments arguments);
+    i32 validationExit(const StringView name, const StringView message)const;
+    usize count(const StringView name)const;
+    void printHelp(const b8 toError)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

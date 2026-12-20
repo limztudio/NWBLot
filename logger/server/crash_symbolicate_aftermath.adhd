@@ -3,6 +3,9 @@
 
 
 #include "crash_types.adhd"
+#if defined(NWB_LOGSERVER_AFTERMATH)
+#include <3rd_parties/aftermath/adhd/aftermath_decoder.adhd>
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,22 +54,6 @@ void AppendBoundedAftermathJson(const StringView jsonText, const u32 jsonSize, m
 
 
 #if defined(NWB_LOGSERVER_AFTERMATH)
-[cpp_header("<core/sdk/aftermath_decoder.h>"), cpp_name("::NWB::Core::AftermathResult")]
-extern class AftermathResult{
-    u32 code;
-    b8 success;
-};
-
-[cpp_header("<core/sdk/aftermath_decoder.h>"), cpp_name("::NWB::Core::AftermathDecoder")]
-extern class AftermathDecoder{
-    Expected<void, SharedLibraryFailure> open();
-    Expected<void, SharedLibraryFailure> resolve();
-    AftermathResult create(const Span<u8> bytes);
-    b8 valid()const;
-    AftermathResult generate(mut u32 size);
-    AftermathResult read(mut String text);
-};
-
 void AppendAftermathLoadFailure(const StringView operation, const SharedLibraryFailure failure, mut String report){
     report.append(SelectAftermathLoadFailureHeader(operation));
     report.append(s_AftermathAdmissionFailedDetail);

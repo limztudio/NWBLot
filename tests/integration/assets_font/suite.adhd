@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <3rd_parties/freetype/adhd/freetype.adhd>
 #include <tests/integration/asset_fixture_paths.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/font_fixture.adhd>
@@ -14,14 +15,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<tests/integration/assets_font/freetype_probe.h>"), cpp_name("::NWB::Tests::FontCases::FreeTypeProbe")]
-extern class FreeTypeProbe{
-    i32 initialize();
-    i32 open(const Span<u8> bytes);
-    i32 closeFace();
-    i32 closeLibrary();
-};
 
 const usize s_FontBinaryHeaderSize = size_of<FontBinaryHeader>();
 const usize s_PreparedGroupSize = size_of<FontImageGroup>();
@@ -478,11 +471,13 @@ void VerifyAssetsFont_NativeFaceFailurePreservesErrorCodeAndReclaimsValidationAl
     bytes[offset + s_HeadUnitsPerEmOffset] = 0u;
     bytes[offset + s_HeadUnitsPerEmOffset + 1u] = 0u;
 
-    FreeTypeProbe probe;
-    ASSERT_EQ(probe.initialize(), 0);
-    const i32 expectedNativeError = probe.open(bytes);
-    ASSERT_EQ(probe.closeFace(), 0);
-    ASSERT_EQ(probe.closeLibrary(), 0);
+    FreeTypeLibrary library();
+    ASSERT_EQ(library.createLibrary(), 0);
+    library.addDefaultModules();
+    FreeTypeFace face;
+    const i32 expectedNativeError = face.open(library, bytes, 0);
+    ASSERT_EQ(face.close(), 0);
+    ASSERT_EQ(library.closeLibrary(), 0);
     ASSERT_NE(expectedNativeError, 0);
 
     const u64 baselineUsedBytes = testArena.memoryStats().usedBytes;

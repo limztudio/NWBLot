@@ -1,0 +1,5 @@
+if(NWB_BUILD_PIPELINE OR NWB_BUILD_UTILITIES OR NWB_BUILD_TESTS OR NWB_BUILD_LOGSERVER)
+    nwb_declare_adhd_binding(nwb_adhd_cli11 NAMESPACE "NWB::Bindings::Cli11" SOURCES "${CMAKE_CURRENT_LIST_DIR}/cli.adhd")
+    target_sources(nwb_adhd_cli11 PRIVATE "${CMAKE_CURRENT_LIST_DIR}/cli.cpp")
+    target_link_libraries(nwb_adhd_cli11 PUBLIC nwb_common nwb::cli11_headers)
+endif()

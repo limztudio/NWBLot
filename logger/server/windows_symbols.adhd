@@ -12,10 +12,10 @@
 
 
 #if defined(NWB_LOGSERVER_WINDOWS)
-[cpp_header("<core/sdk/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols::ContextSize")]
+[cpp_header("<core/crash/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols::ContextSize")]
 extern usize WindowsContextSize();
 
-[cpp_header("<core/sdk/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols")]
+[cpp_header("<core/crash/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols")]
 extern class WindowsSymbols{
     Expected<void, ErrorCode> initialize(const Func<64u, Expected<usize>(const u64, const u32)> lookup, const StringView searchPath, const Span<u8> dump, const usize contextOffset);
     b8 loadModule(const u64 address, const u32 size, const Span<u8> name);

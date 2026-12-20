@@ -3,7 +3,7 @@ nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::Tests::UiCases" SOURCE
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::Tests::UiFixtureText" SOURCES "${CMAKE_CURRENT_LIST_DIR}/fixture_text_shaping.adhd")
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::UiMultilineTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/multiline_fixture.adhd")
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "UiTestSupport" SOURCES "${CMAKE_CURRENT_LIST_DIR}/native_input.adhd")
-target_link_libraries(nwb_ui_name_cases PUBLIC nwb::gtest nwb_ecs_ui nwb_ui_edit nwb_ui_text nwb_test_common_names)
+target_link_libraries(nwb_ui_name_cases PUBLIC nwb_ecs_ui nwb_ui_edit nwb_ui_text nwb_test_common_names)
 
 nwb_declare_gtest_executable(nwb_ui_tests)
 nwb_target_adhd_sources(nwb_ui_tests NAMESPACE "NWB::Impl::Ui" SOURCES "${CMAKE_CURRENT_LIST_DIR}/snapshot_fault_fixture.adhd")

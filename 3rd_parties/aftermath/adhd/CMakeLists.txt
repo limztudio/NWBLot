@@ -1,0 +1,5 @@
+get_property(_aftermath GLOBAL PROPERTY NWB_AFTERMATH_RUNTIME)
+if(NWB_BUILD_LOGSERVER AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND TARGET nwb::microhttpd AND _aftermath)
+    nwb_declare_adhd_binding(nwb_adhd_aftermath NAMESPACE "NWB::Bindings::Aftermath" SOURCES "${CMAKE_CURRENT_LIST_DIR}/aftermath_decoder.adhd")
+    target_link_libraries(nwb_adhd_aftermath PUBLIC nwb_alloc nwb::aftermath_headers)
+endif()

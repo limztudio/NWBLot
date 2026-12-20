@@ -1,0 +1,43 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Bindings::MicroHttpd::HttpRequest")]
+extern class HttpRequest<State>{
+    StringView method()const;
+    StringView path()const;
+    StringView header(const StringView name)const;
+    BinaryByteView body()const;
+    void consume();
+    b8 started()const;
+    b8 begin();
+    mut State state()const;
+    b8 respond(const u32 status, const StringView text);
+};
+
+[cpp_name("::NWB::Bindings::MicroHttpd::LoopbackHttp")]
+extern class LoopbackHttp<State>{
+    b8 start(const u16 port, const Func<64u, b8(mut HttpRequest<State>)> handler);
+    void stop();
+    u16 boundPort()const;
+};
+
+[cpp_name("::NWB::Bindings::MicroHttpd::SendLoopbackText")]
+extern b8 SendLoopbackText(const u16 port, const StringView text);
+
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_OK")]
+extern const u32 s_HttpOk;
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_BAD_REQUEST")]
+extern const u32 s_HttpBadRequest;
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_UNAUTHORIZED")]
+extern const u32 s_HttpUnauthorized;
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_NOT_FOUND")]
+extern const u32 s_HttpNotFound;
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_CONTENT_TOO_LARGE")]
+extern const u32 s_HttpContentTooLarge;
+[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_SERVICE_UNAVAILABLE")]
+extern const u32 s_HttpServiceUnavailable;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

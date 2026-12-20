@@ -2,61 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <3rd_parties/slang/adhd/compilation_session.adhd>
 #include "adhd_source.adhd"
 #include "cook_constants.adhd"
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::SlangStage")]
-extern enum NativeSlangStage : u32{
-    SLANG_STAGE_NONE,
-    SLANG_STAGE_VERTEX,
-    SLANG_STAGE_HULL,
-    SLANG_STAGE_DOMAIN,
-    SLANG_STAGE_GEOMETRY,
-    SLANG_STAGE_FRAGMENT,
-    SLANG_STAGE_COMPUTE,
-    SLANG_STAGE_AMPLIFICATION,
-    SLANG_STAGE_MESH,
-    SLANG_STAGE_RAY_GENERATION,
-    SLANG_STAGE_ANY_HIT,
-    SLANG_STAGE_CLOSEST_HIT,
-    SLANG_STAGE_MISS,
-    SLANG_STAGE_INTERSECTION,
-    SLANG_STAGE_CALLABLE
-};
-
-[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::SlangMatrixLayoutMode")]
-extern enum NativeSlangLayout : u32{
-    SLANG_MATRIX_LAYOUT_MODE_UNKNOWN,
-    SLANG_MATRIX_LAYOUT_ROW_MAJOR
-};
-
-[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::spGetBuildTagString")]
-extern StringView SlangCompilerBuildTag();
-
-[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::NWB::Core::Metascript::Adhd::SlangCompilationSession")]
-extern class SlangCompilationSession : NoCopy{
-    b8 acquire();
-    b8 parse(const Span<GlobalString> arguments);
-    NativeSlangLayout matrixLayout()const;
-    void setMatrixLayout(const NativeSlangLayout mode);
-    usize searchPathCount()const;
-    StringView searchPath(const usize index)const;
-    usize macroCount()const;
-    StringView macroName(const usize index)const;
-    StringView macroValue(const usize index)const;
-    b8 create(const Span<GlobalString> directories, const Span<GlobalString> names, const Span<GlobalString> values);
-    b8 load(const GlobalString module, const GlobalString path, const GlobalString source);
-    b8 entry(const GlobalString name, const NativeSlangStage stage);
-    b8 compose();
-    b8 link();
-    b8 emit(const isize entryIndex, const isize targetIndex);
-    StringView diagnostics()const;
-    Span<u8> bytes()const;
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

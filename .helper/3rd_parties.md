@@ -45,6 +45,23 @@ than working around it elsewhere.
   `3rd_parties/slang/` with flattened top-level `unordered_dense`, `miniz`, `lz4`, `cmark`, `spirv_headers`,
   `spirv_tools`, and `glslang`).
 
+### 1.2 ADHD bridges
+
+- Create `3rd_parties/<package>/adhd/` only when an ADHD source uses the package. A dependency used
+  solely by native code or pulled in transitively does not need an ADHD bridge.
+- Keep the typed `.adhd` declarations, any required native adapters and the binding’s `CMakeLists.txt`
+  together in that folder. These are NWB-owned files. Keep application behavior in the consuming modules.
+- Register each binding through `nwb_declare_adhd_binding`, link the vendored target there and enable
+  the bridge only for configurations with consumers. The build discovers package `adhd/CMakeLists.txt`
+  files automatically. Consumers import the package’s `.adhd` file and link its binding target.
+- **When updating a package with an ADHD bridge, you must update the bridge in the same change.**
+  Preserve `adhd/` when replacing upstream files.
+  Compare the bridge against the new headers and update its declarations, constants, layouts, lifetime
+  handling, native calls and build dependencies as needed. Update all callers in the same change.
+- Rebuild the bridge and its consumers, then run the affected tests. Record the bridge changes and
+  verification in `nwb_update.txt`, including when the existing bridge still matches the new version.
+  Remove a bridge and its build rules when its last ADHD consumer goes away.
+
 ## 2. Watch the official upstream — never a nested snapshot
 
 Flattening (section 1) does not change **who we watch**. After a nested copy is lifted to `3rd_parties/<name>/`,
@@ -74,9 +91,10 @@ the parent project's `third_party/`, `3rdparty/`, `external/`, or `imported/` sn
     (`YYYY-MM-DD`) is acceptable when only the day is known.
   - `source:` — the official upstream URL the package was fetched from (release archive, repo URL, SDK page).
     Do not point this at another project's nested copy.
-- Optional fields:
-  - `notes:` — anything done while vendoring that a re-fetch must reproduce: files pruned, sub-dependencies
-    lifted out, CMake rewritten, headers patched, runtime libs deployed separately, etc.
+- Use `notes:` for work a re-fetch must reproduce, such as pruning files, lifting dependencies, rewriting
+  CMake, patching headers or deploying runtime libraries. For packages with an [ADHD bridge](#12-adhd-bridges),
+  `notes:` must also record the bridge changes and test results. If the bindings already match the new headers,
+  record that conclusion and the tests that confirmed it.
 - Keep `nwb_update.txt` in plain ASCII. Update it whenever the package is re-vendored or modified.
 
 ### 3.1 Format example

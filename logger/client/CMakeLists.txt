@@ -7,5 +7,5 @@ nwb_target_adhd_sources(nwb_logclient NAMESPACE "NWB::Log" NO_SHADERS SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/http_log_transport.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/module.adhd"
 )
-target_link_libraries(nwb_logclient PUBLIC nwb_logcommon nwb::curl)
+target_link_libraries(nwb_logclient PUBLIC nwb_logcommon nwb_adhd_curl)
 

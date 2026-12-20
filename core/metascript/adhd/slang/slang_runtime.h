@@ -7,11 +7,7 @@
 
 #include "../ast/ast_decl.h"
 
-#pragma push_macro("interface")
-#undef interface
-#include <slang.h>
-#include <slang-com-ptr.h>
-#pragma pop_macro("interface")
+#include <3rd_parties/slang/nwb_global_session.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,19 +20,6 @@ NWB_ADHD_BEGIN
 
 
 struct SlangApi{
-    [[nodiscard]] static b8 createGlobalSession(Slang::ComPtr<slang::IGlobalSession>& output){
-        SlangGlobalSessionDesc desc{};
-        desc.structureSize = sizeof(desc);
-        desc.apiVersion = SLANG_API_VERSION;
-        desc.minLanguageVersion = SLANG_LANGUAGE_VERSION_LATEST;
-        desc.enableGLSL = false;
-        if(SLANG_FAILED(::slang_createGlobalSession2(&desc, output.writeRef())) || !output){
-            output = nullptr;
-            return false;
-        }
-        return true;
-    }
-
     [[nodiscard]] static const char* declName(slang::DeclReflection* d)noexcept{
         return d ? ::spReflectionDecl_getName(reinterpret_cast<SlangReflectionDecl*>(d)) : nullptr;
     }

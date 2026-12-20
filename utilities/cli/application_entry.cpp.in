@@ -4,7 +4,7 @@
 
 #include <@entry_header@>
 #include <core/common/application_entry.h>
-#include <utilities/cli/tool_cli.h>
+#include <3rd_parties/CLI11/adhd/cli.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,7 +13,7 @@
 namespace{
 
 i32 Run(const i32 argc, char** argv){
-    return @entry_function@(::NWB::Utilities::ConsoleArguments{ argc, argv });
+    return @entry_function@(::NWB::Bindings::Cli11::ConsoleArguments{ argc, argv });
 }
 
 }

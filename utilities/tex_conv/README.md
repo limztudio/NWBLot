@@ -5,10 +5,10 @@ It owns source color conversion, float mip filtering, alpha transport selection,
 and UASTC encoding. The asset cooker validates the descriptive metadata and
 packages the same-stem raw block payload.
 
-The [Basis image binding](sdk/basis_image.adhd) belongs to texture conversion.
-The `nwb_tex_conv_basis_image` library also supplies image access to
-[`nwb_mesh` heightmap import](../nwb_mesh/source/heightmap.adhd). The tools
-can be built and run independently.
+The [Basis Universal package](../../3rd_parties/basis_universal/adhd) provides separate
+image, encoder and transcoder bindings. `tex_conv` uses the encoder and shares
+`nwb_adhd_basis_image` with [`nwb_mesh` heightmap import](../nwb_mesh/source/heightmap.adhd).
+The texture loader uses the transcoder independently of both tools.
 
 The directory launcher is discovered automatically by the repository root:
 

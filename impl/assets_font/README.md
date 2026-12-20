@@ -28,7 +28,7 @@ A standalone `font asset;` document also has no fields and finds its sibling `.f
 
 The FON2 authoring container retains exact shaping SFNT bytes and compact image groups with internal integrity hashes. It stores a 56-byte header, 48-byte image directory entries, the exact SFNT, then tightly interleaved compact image bytes. Readable atlas mappings stay in `.nwb`; source cooking reconstructs the independent runtime assets from the pair. The prepared source supports one static scalable SFNT face with Unicode character mapping: TrueType outlines or CFF outlines, with face index zero. Font collections, variable fonts (`fvar`/`CFF2`), compressed web fonts, bitmap-only faces, and non-Unicode faces are unsupported.
 
-SFNT bytes must be nonempty and at most 32 MiB. Directories must have 1..256 distinct tables whose ranges stay inside the source buffer. Required outline and metrics tables are checked before FreeType opens the face. `FontSourceValidator::validate(const Span<u8> bytes, const u32 faceIndex)` (`runtime.adhd`) validates the face using a local `FreeTypeLibrary` whose internal `Core::Alloc::GlobalArena` handles FreeType temporary allocations (`core/sdk/freetype.h`).
+SFNT bytes must be nonempty and at most 32 MiB. Directories must have 1..256 distinct tables whose ranges stay inside the source buffer. Required outline and metrics tables are checked before FreeType opens the face. `FontSourceValidator::validate(const Span<u8> bytes, const u32 faceIndex)` (`runtime.adhd`) validates the face using a local `FreeTypeLibrary` whose internal `Core::Alloc::GlobalArena` handles FreeType temporary allocations ([FreeType adapter](../../3rd_parties/freetype/adhd/freetype.h)).
 
 The cooked Font runtime payload is a packed 24-byte `FON1` header followed by exactly its declared SFNT bytes. Runtime loading (`Font::loadBinary`) accepts only the single payload version and checks reserved flags, face index, byte count, SFNT structure, and native face admission before replacing existing state. FON2 authoring files are consumed by the source cooker rather than the runtime asset loader. Glyph rasterization belongs to the UI text service.
 
@@ -36,8 +36,8 @@ The cooked Font runtime payload is a packed 24-byte `FON1` header followed by ex
 
 FreeType and HarfBuzz are pinned static packages exposed as `nwb::freetype` and `nwb::harfbuzz`. Their current versions are recorded in `3rd_parties/freetype/nwb_update.txt` and `3rd_parties/harfbuzz/nwb_update.txt`. FreeType builds the TrueType/CFF/SFNT drivers with `raster`, `smooth`, `autofit`, and `sdf` modules. Optional compression, image and shaping integrations are disabled. It shares HarfBuzz's script-list header through the header-only `nwb::harfbuzz_script_list` target.
 
-Font assets own the [FreeType binding](sdk/freetype.adhd). The font runtime, cooker, font builder and UI text service share it through `nwb_assets_font_freetype`. The caller keeps the source bytes and library alive until the face closes.
+The font runtime, cooker, font builder and UI text service share [FreeType’s ADHD binding](../../3rd_parties/freetype/adhd/freetype.adhd) through `nwb_adhd_freetype`. The caller keeps the source bytes and library alive until the face closes.
 
-UI text owns the [HarfBuzz binding](../ecs_ui/toolkit/text/sdk/harfbuzz.adhd). It selects bitmap strikes and prepares OpenType features in ADHD. HarfBuzz provides the Unicode implementation and OpenType shaping functions.
+UI text uses the [HarfBuzz binding](../../3rd_parties/harfbuzz/adhd/harfbuzz.adhd). It selects bitmap strikes and prepares OpenType features in ADHD. HarfBuzz provides the Unicode implementation and OpenType shaping functions.
 
 This software uses the FreeType library under its FreeType License. The upstream licence texts are preserved in `3rd_parties/freetype`.

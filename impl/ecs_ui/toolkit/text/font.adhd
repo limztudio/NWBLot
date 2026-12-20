@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_font/sdk/freetype.adhd>
-#include <impl/ecs_ui/toolkit/text/sdk/harfbuzz.adhd>
+#include <3rd_parties/freetype/adhd/freetype.adhd>
+#include <3rd_parties/harfbuzz/adhd/harfbuzz.adhd>
 #include <impl/ecs_ui/toolkit/text/baked_atlas.adhd>
 #include <impl/ecs_ui/toolkit/text/shaper_types.adhd>
 #include <impl/ecs_ui/toolkit/text/types.adhd>

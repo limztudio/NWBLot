@@ -20,7 +20,7 @@ if(WIN32)
         "${CMAKE_CURRENT_LIST_DIR}/windows/minidump_records.adhd"
     )
 endif()
-target_link_libraries(nwb_crash_test_paths PUBLIC nwb_crash_package nwb_common nwb_alloc nwb::gtest nwb_test_common_names)
+target_link_libraries(nwb_crash_test_paths PUBLIC nwb_crash_package nwb_common nwb_alloc nwb_test_common_names)
 
 if(TARGET nwb_crash)
     add_subdirectory(crash)

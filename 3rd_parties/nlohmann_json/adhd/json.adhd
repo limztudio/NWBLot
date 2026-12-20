@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Bindings::Json::Value")]
+extern class JsonValue{
+    b8 present()const;
+    b8 object()const;
+    b8 array()const;
+    b8 number()const;
+    b8 integer()const;
+    b8 unsignedInteger()const;
+    b8 boolean()const;
+    b8 string()const;
+    usize size()const;
+    JsonValue field(const StringView name)const;
+    JsonValue at(const usize index)const;
+    StringView text()const;
+    u64 asUint()const;
+    i64 asInt()const;
+    f64 asNumber()const;
+    b8 asBool()const;
+};
+
+[cpp_name("::NWB::Bindings::Json::Document")]
+extern class JsonDocument{
+    b8 parse(const Span<u8> bytes);
+    JsonValue root()const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

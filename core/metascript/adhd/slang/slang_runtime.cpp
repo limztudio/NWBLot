@@ -57,7 +57,7 @@ public:
 [[nodiscard]] b8 EnsureInitializedLocked(SlangRuntimeState& state, MString& outError){
     if(!state.initialized){
         state.initialized = true;
-        if(!SlangApi::createGlobalSession(state.globalSession)){
+        if(!Bindings::Slang::CreateGlobalSession(state.globalSession)){
             state.loaded = false;
             state.initError.assign("failed to create Slang global session for shader 'extern' resolution");
         }

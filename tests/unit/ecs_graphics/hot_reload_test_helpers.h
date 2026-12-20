@@ -20,11 +20,7 @@
 #include <adhd_gpu_suite.h>
 #include <tests/unit/graphics/resource_test_helpers.h>
 
-#pragma push_macro("interface")
-#undef interface
-#include <slang.h>
-#include <slang-com-ptr.h>
-#pragma pop_macro("interface")
+#include <3rd_parties/slang/nwb_global_session.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,12 +154,7 @@ public:
         AString<Core::Alloc::ScratchArena> sourcePath(moduleName, m_arena);
         sourcePath.append(".slang");
 
-        SlangGlobalSessionDesc globalDesc{};
-        globalDesc.structureSize = sizeof(SlangGlobalSessionDesc);
-        globalDesc.apiVersion = SLANG_API_VERSION;
-        globalDesc.minLanguageVersion = SLANG_LANGUAGE_VERSION_LATEST;
-        globalDesc.enableGLSL = false;
-        if(SLANG_FAILED(::slang_createGlobalSession2(&globalDesc, m_globalSession.writeRef())) || !m_globalSession)
+        if(!Bindings::Slang::CreateGlobalSession(m_globalSession))
             return;
 
         static constexpr const char* s_CompilerArgs[] = {

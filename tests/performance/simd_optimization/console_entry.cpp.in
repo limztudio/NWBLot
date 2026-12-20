@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <3rd_parties/CLI11/adhd/cli.h>
 #include <tests/performance/simd_optimization/@benchmark_source@.adhd.h>
 #include <tests/performance/simd_optimization/benchmark_cli.adhd.h>
 
@@ -10,7 +11,7 @@
 
 
 int main(int argc, char** argv){
-    return SimdOptimizationBenchmark::RunBenchmarkCli<@argument_capacity@>(::NWB::Utilities::ConsoleArguments{ argc, argv }, SimdOptimizationBenchmark::@benchmark_function@);
+    return SimdOptimizationBenchmark::RunBenchmarkCli<@argument_capacity@>(::NWB::Bindings::Cli11::ConsoleArguments{ argc, argv }, SimdOptimizationBenchmark::@benchmark_function@);
 }
 
 

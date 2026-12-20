@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::basist::uastc_block")]
+extern class BasisBlock;
+
+[cpp_name("::basist::color32")]
+extern class BasisColor{
+    u8 r;
+};
+
+[cpp_name("::basist::basisu_lowlevel_uastc_ldr_4x4_transcoder")]
+extern class BasisLdrDecoder;
+
+[cpp_name("::basist::basisu_lowlevel_uastc_hdr_4x4_transcoder")]
+extern class BasisHdrDecoder;
+
+[cpp_name("::basist::transcoder_texture_format")]
+extern enum BasisTarget : u32{
+    cTFBC7_RGBA,
+    cTFBC6H,
+    cTFASTC_HDR_4x4_RGBA,
+    cTFRGBA_HALF
+};
+
+[cpp_name("::NWB::Bindings::Basis::Initialize")]
+extern void InitializeBasisTranscoder();
+
+[cpp_name("::basist::float_to_half")]
+extern u16 BasisFloatToHalf(const f32 value);
+
+[cpp_name("::basist::basis_get_bytes_per_block_or_pixel")]
+extern u32 BasisElementBytes(const BasisTarget target);
+
+[cpp_name("::NWB::Bindings::Basis::TranscodeAstc")]
+extern b8 BasisToAstc(const BasisBlock block, mut Span<u8> output);
+
+[cpp_name("::NWB::Bindings::Basis::Unpack")]
+extern b8 BasisUnpack(const BasisBlock block, mut Array<BasisColor, 16u> colors);
+
+[cpp_name("::NWB::Bindings::Basis::Transcode")]
+extern b8 BasisTranscode(mut auto decoder, const BasisTarget target, const Span<u8> source, mut Span<u8> output, const u32 elements,
+    const u32 columns, const u32 rows, const u32 width, const u32 height, const u32 level, const u32 pitch, const b8 alpha);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

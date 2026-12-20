@@ -60,7 +60,13 @@ It compiles `nwb_logcommon` and `nwb_logstandalone`, which lets `nwb_adhd_compil
 standalone logger. That compiler builds the remaining ADHD modules. A normal build handles
 these steps automatically, including when the asset pipeline is disabled.
 
-Application code under [logger/](../logger/) is written in ADHD. Typed native bindings in
-[core/sdk](../core/sdk) and [global](../global) provide platform handles, file streams,
-signals and third-party library calls. The [application entry template](../utilities/cli/application_entry.cpp.in)
+Application code under [logger/](../logger/) is written in ADHD. The client uses the
+[curl bridge](../3rd_parties/curl/adhd/curl.adhd) and the server uses
+[libmicrohttpd](../3rd_parties/libmicrohttpd/adhd/loopback_http.adhd). Crash analysis uses
+[Radeon GPU Detective](../3rd_parties/radeon_gpu_detective/adhd/rgd.adhd) and
+[Aftermath](../3rd_parties/aftermath/adhd/aftermath_decoder.adhd) where available.
+A Git LFS pointer alone leaves Aftermath disabled. On supported x64 systems,
+run `git lfs pull --include="3rd_parties/aftermath/**"` and rebuild to enable the decoder.
+The [Windows desktop list](../core/os/win32/desktop/list_window.h) and
+[Windows symbol lookup](../core/crash/windows_symbols.h) provide the native platform handles. The [application entry template](../utilities/cli/application_entry.cpp.in)
 adapts the native command line for the [server entry point](../logger/server/main.adhd).

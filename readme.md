@@ -215,9 +215,9 @@ Project-owned abstract interfaces retain the lowercase `interface` annotation su
 
 ## Source and dependency registration
 
-Write implementation code under `impl/` in ADHD. Use typed SDK bindings for native calls that need pointers, external handles or allocator callbacks. Place each SDK’s `.adhd` declarations in the module that uses it. Register a standalone binding with `nwb_declare_adhd_binding` in that module’s `CMakeLists.txt` so its generated headers reach only its consumers. When several modules need a binding, have them share one definition from its owner, as with [FreeType in font assets](impl/assets_font/sdk/freetype.adhd).
+Write implementation code under `impl/` in ADHD. For external libraries used from ADHD, keep the typed declarations, native adapters and CMake target in `3rd_parties/<package>/adhd/`. CMake discovers each bridge through its local `CMakeLists.txt`. Only consumers link the binding. Libraries used exclusively from native code need no ADHD bridge. Follow the [package update policy](.helper/3rd_parties.md#12-adhd-bridges) when upgrading a dependency.
 
-The [mesh converter](utilities/nwb_mesh/source) owns foreign format parsing and uses [typed SDK bindings](utilities/nwb_mesh/sdk). The [physics geometry reader](impl/assets_physics/cook_source_io.adhd) consumes converted NWB metadata.
+The [mesh converter](utilities/nwb_mesh/source) owns foreign format parsing. It uses the [UFBX binding](3rd_parties/ufbx/adhd/ufbx.adhd) and shares the [Basis image binding](3rd_parties/basis_universal/adhd/basis_image.adhd) with texture conversion. The [physics geometry reader](impl/assets_physics/cook_source_io.adhd) consumes converted NWB metadata.
 
 `CMakePresets.json` defines supported build variants, and `configuration/UnityBuild.cmake` enables CMake Unity Build across the repository. Each target's nearest `CMakeLists.txt` owns its source list through `target_sources` (for C/C++ files) and `nwb_target_adhd_sources(<target> NAMESPACE "..." SOURCES ...)` (for `.adhd` files); add new source files there and use `python -m launcher build <target> --configure always` to refresh the build.
 

@@ -27,7 +27,7 @@ nwb_target_adhd_sources(nwb_assets_texture_loader
         "${CMAKE_CURRENT_LIST_DIR}/texture_mip_decoder.adhd"
 )
 target_link_libraries(nwb_assets_texture_loader PUBLIC nwb_assets nwb_assets_texture nwb_assets_texture_types nwb_graphics)
-target_link_libraries(nwb_assets_texture_loader PUBLIC nwb::basis_universal)
+target_link_libraries(nwb_assets_texture_loader PUBLIC nwb_adhd_basis_transcoder)
 
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_texture_cook)

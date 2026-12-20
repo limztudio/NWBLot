@@ -1,0 +1,194 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_vec2")]
+extern class UfbxVec2{
+    f64 x;
+    f64 y;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_vec3")]
+extern class UfbxVec3{
+    f64 x;
+    f64 y;
+    f64 z;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_vec4")]
+extern class UfbxVec4{
+    f64 x;
+    f64 y;
+    f64 z;
+    f64 w;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_matrix")]
+extern class UfbxMatrix{
+    f64 m00;
+    f64 m01;
+    f64 m02;
+    f64 m03;
+    f64 m10;
+    f64 m11;
+    f64 m12;
+    f64 m13;
+    f64 m20;
+    f64 m21;
+    f64 m22;
+    f64 m23;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_face")]
+extern class UfbxFace{
+    u32 num_indices;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_skin_vertex")]
+extern class UfbxSkinVertex{
+    u32 weight_begin;
+    u32 num_weights;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_skin_weight")]
+extern class UfbxSkinWeight{
+    u32 cluster_index;
+    f64 weight;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::Node")]
+extern class UfbxNode{
+    b8 valid()const;
+    usize identity()const;
+    StringView name()const;
+    UfbxNode parent()const;
+    Optional<u32> materialId(const usize index)const;
+    b8 visible()const;
+    const UfbxMatrix geometryToWorld()const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::Cluster")]
+extern class UfbxCluster{
+    b8 valid()const;
+    UfbxNode bone()const;
+    const UfbxMatrix geometryToBone()const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::Skin")]
+extern class UfbxSkin{
+    b8 valid()const;
+    usize clusterCount()const;
+    usize vertexCount()const;
+    usize weightCount()const;
+    UfbxCluster cluster(const usize index)const;
+    UfbxSkinVertex vertex(const usize index)const;
+    UfbxSkinWeight weight(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::Mesh")]
+extern class UfbxMesh{
+    b8 valid()const;
+    StringView name()const;
+    UfbxVec3 vertex(const usize index)const;
+    b8 isHole(const usize face)const;
+    usize faceMaterialCount()const;
+    u32 faceMaterial(const usize face)const;
+    Optional<u32> materialId(const usize index)const;
+    usize triangleCount()const;
+    usize maxFaceTriangles()const;
+    usize cornerCount()const;
+    usize faceCount()const;
+    usize vertexCount()const;
+    usize skinCount()const;
+    UfbxSkin skin(const usize index)const;
+    u32 vertexIndex(const usize corner)const;
+    UfbxFace face(const usize index)const;
+    u32 triangulate(mut Span<u32> indices, const UfbxFace face)const;
+    b8 skinnedIsLocal()const;
+    b8 hasPosition()const;
+    UfbxVec3 position(const u32 corner)const;
+    UfbxVec3 skinnedPosition(const u32 corner)const;
+    b8 hasNormal()const;
+    UfbxVec3 normal(const u32 corner)const;
+    UfbxVec3 skinnedNormal(const u32 corner)const;
+    b8 hasTangent()const;
+    UfbxVec3 tangent(const u32 corner)const;
+    b8 hasBitangent()const;
+    UfbxVec3 bitangent(const u32 corner)const;
+    b8 hasUv()const;
+    UfbxVec2 uv(const u32 corner)const;
+    b8 hasColor()const;
+    UfbxVec4 color(const u32 corner)const;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_coordinate_axes")]
+extern class UfbxAxes{
+    UfbxAxis right;
+    UfbxAxis up;
+    UfbxAxis front;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_error")]
+extern class UfbxError{
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_load_opts")]
+extern class UfbxLoadOptions{
+    b8 load_external_files;
+    b8 ignore_missing_external_files;
+    b8 generate_missing_normals;
+    b8 normalize_normals;
+    b8 clean_skin_weights;
+    b8 evaluate_skinning;
+    b8 evaluate_caches;
+    UfbxGeometryTransformHandling geometry_transform_handling;
+    UfbxAxes target_axes;
+    f64 target_unit_meters;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_coordinate_axis")]
+extern enum UfbxAxis : u32{
+    UFBX_COORDINATE_AXIS_POSITIVE_X,
+    UFBX_COORDINATE_AXIS_POSITIVE_Y,
+    UFBX_COORDINATE_AXIS_POSITIVE_Z,
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_geometry_transform_handling")]
+extern enum UfbxGeometryTransformHandling : u32{
+    UFBX_GEOMETRY_TRANSFORM_HANDLING_PRESERVE,
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::Document")]
+extern class UfbxDocument{
+    b8 load(const StringView path, const UfbxLoadOptions options, mut UfbxError error);
+    usize nodeCount()const;
+    UfbxNode node(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::NodeMesh")]
+extern UfbxMesh UfbxNodeMesh(const UfbxNode node);
+
+[cpp_name("::NWB::Bindings::Ufbx::FormatError")]
+extern void FormatUfbxError(const UfbxError error, mut Span<u8> buffer, mut String text);
+
+[cpp_name("::NWB::Bindings::Ufbx::Invert")]
+extern UfbxMatrix InvertUfbxMatrix(const UfbxMatrix matrix);
+
+[cpp_name("::NWB::Bindings::Ufbx::Multiply")]
+extern UfbxMatrix MultiplyUfbxMatrices(const UfbxMatrix a, const UfbxMatrix b);
+
+[cpp_name("::NWB::Bindings::Ufbx::ForNormals")]
+extern UfbxMatrix UfbxNormalMatrix(const UfbxMatrix matrix);
+
+[cpp_name("::NWB::Bindings::Ufbx::Determinant")]
+extern f64 UfbxDeterminant(const UfbxMatrix matrix);
+
+[cpp_name("::NWB::Bindings::Ufbx::TransformPosition")]
+extern UfbxVec3 UfbxTransformPosition(const UfbxMatrix matrix, const UfbxVec3 x);
+
+[cpp_name("::NWB::Bindings::Ufbx::TransformDirection")]
+extern UfbxVec3 UfbxTransformDirection(const UfbxMatrix matrix, const UfbxVec3 x);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

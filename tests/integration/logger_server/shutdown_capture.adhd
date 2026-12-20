@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "loopback_http.adhd"
+#include <3rd_parties/libmicrohttpd/adhd/loopback_http.adhd>
 #include <tests/common/threads.adhd>
 
 
@@ -10,6 +10,9 @@
 
 
 const u32 s_FirstRequestDelayMilliseconds = 250u;
+
+class CaptureRequestState{}
+type CaptureRequest = HttpRequest<CaptureRequestState>;
 
 class ShutdownCaptureServer : NoCopy{
     private Array<Array<u8, 8192u>, 2u> m_payloads;
@@ -22,7 +25,7 @@ class ShutdownCaptureServer : NoCopy{
     private TestAtomic<u32> m_requestCount = TestAtomic<u32>(0u);
     private TestAtomic<b8> m_delayedFirstRequest = TestAtomic<b8>(false);
     private TestAtomic<b8> m_releaseFirstRequest = TestAtomic<b8>(false);
-    private TestHttpServer m_server;
+    private LoopbackHttp<CaptureRequestState> m_server;
 
     public ShutdownCaptureServer(const u32 firstStatus, const b8 repeatStatus, const b8 holdFirstRequest){
         this.m_firstStatus = firstStatus;
@@ -36,8 +39,11 @@ class ShutdownCaptureServer : NoCopy{
     }
 
     public b8 start(mut u16 port){
-        Func<64u, b8(mut TestHttpRequest)> handle = lambda[mut this](mut TestHttpRequest request) -> b8{ return this.handle(request); };
-        return this.m_server.start(handle, port);
+        Func<64u, b8(mut CaptureRequest)> handle = lambda[mut this](mut CaptureRequest request) -> b8{ return this.handle(request); };
+        if(!this.m_server.start(0u, handle))
+            return false;
+        port = this.m_server.boundPort();
+        return true;
     }
 
     public u32 requestCount()const{ return this.m_requestCount.load(MemoryOrder::acquire); }
@@ -54,12 +60,12 @@ class ShutdownCaptureServer : NoCopy{
             && BytesMatch(Span<u8>(this.m_payloads[0u]).first(this.m_payloadSizes[0u]), Span<u8>(this.m_payloads[1u]).first(this.m_payloadSizes[1u]));
     }
 
-    private b8 handle(mut TestHttpRequest request){
+    private b8 handle(mut CaptureRequest request){
         if(request.method() != "POST")
             return false;
-        if(request.begin())
-            return true;
-        const Span<u8> body = request.body();
+        if(!request.started())
+            return request.begin();
+        const BinaryByteView body = request.body();
         if(!body.empty()){
             const u32 index = this.m_requestCount.load(MemoryOrder::relaxed);
             if(index < this.m_payloads.size()){
@@ -88,8 +94,8 @@ class ShutdownCaptureServer : NoCopy{
             this.m_telemetryRequests[index] = request.path() == "/telemetry";
         this.m_requestCount.fetch_add(1u, MemoryOrder::release);
         if(index == 0u || this.m_repeatStatus)
-            return request.respond(this.m_firstStatus);
-        return request.respond(s_HttpOk);
+            return request.respond(this.m_firstStatus, "");
+        return request.respond(s_HttpOk, "");
     }
 }
 

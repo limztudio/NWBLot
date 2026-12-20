@@ -2,45 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <3rd_parties/radeon_gpu_detective/adhd/rgd.adhd>
 #include "arena_names.adhd"
 #include "decode_values.adhd"
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_name("::AInteropString")]
-extern class RgdNativeText{
-    void assign(const StringView text);
-};
-
-interface IRgdSource{
-    b8 systemInfo(mut RgdNativeText text);
-    b8 markerSummary(mut RgdNativeText text);
-    b8 markerTree(mut RgdNativeText text);
-    usize kernelEventCount()const;
-    Optional<u64> pageFaultAddress(const usize index)const;
-    b8 openHistory();
-    b8 resourceHistory(const u64 address, mut RgdNativeText text);
-    void inputInfo(mut RgdNativeText text);
-}
-
-[cpp_header("<core/sdk/rgd.h>"), cpp_name("::NWB::Core::RgdSession")]
-extern class RgdCapture : IRgdSource{
-    b8 open(const StringView path);
-    b8 openChunks();
-    b8 closeChunks();
-    b8 closeStream();
-    b8 parse();
-    b8 systemInfo(mut RgdNativeText text);
-    b8 markerSummary(mut RgdNativeText text);
-    b8 markerTree(mut RgdNativeText text);
-    usize kernelEventCount()const;
-    Optional<u64> pageFaultAddress(const usize index)const;
-    b8 openHistory();
-    b8 resourceHistory(const u64 address, mut RgdNativeText text);
-    void inputInfo(mut RgdNativeText text);
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

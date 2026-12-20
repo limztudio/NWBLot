@@ -2,50 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <3rd_parties/libmicrohttpd/adhd/loopback_http.adhd>
 #include <logger/common/message_payload_codec.adhd>
 #include <logger/telemetry/ingest.adhd>
 #include "crash_auth.adhd"
 #include "http_connection_upload.adhd"
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<core/sdk/loopback_http.h>"), cpp_name("::NWB::Core::HttpRequest")]
-extern class HttpRequest<State>{
-    StringView method()const;
-    StringView path()const;
-    StringView header(const StringView name)const;
-    BinaryByteView body()const;
-    void consume();
-    b8 started()const;
-    b8 begin();
-    mut State state()const;
-    b8 respond(const u32 status, const StringView text);
-};
-
-[cpp_header("<core/sdk/loopback_http.h>"), cpp_name("::NWB::Core::LoopbackHttp")]
-extern class LoopbackHttp<State>{
-    b8 start(const u16 port, const Func<64u, b8(mut HttpRequest<State>)> handler);
-    void stop();
-    u16 boundPort()const;
-};
-
-[cpp_header("<core/sdk/loopback_http.h>"), cpp_name("::NWB::Core::SendLoopbackText")]
-extern b8 SendLoopbackText(const u16 port, const StringView text);
-
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_OK")]
-extern const u32 s_UploadOk;
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_BAD_REQUEST")]
-extern const u32 s_UploadBadRequest;
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_UNAUTHORIZED")]
-extern const u32 s_UploadUnauthorized;
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_NOT_FOUND")]
-extern const u32 s_UploadNotFound;
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_CONTENT_TOO_LARGE")]
-extern const u32 s_UploadTooLarge;
-[cpp_header("<microhttpd.h>"), cpp_name("MHD_HTTP_SERVICE_UNAVAILABLE")]
-extern const u32 s_UploadUnavailable;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -142,18 +103,18 @@ class LogHttpService : NoCopy{
     private b8 begin(const ServerUploadKind kind, mut UploadRequest request){
         if(kind == ServerUploadKind::Crash && !CrashUploadAuthorizationMatches(this.m_token, request.header(s_HttpAuthorizationHeaderName))){
             this.messages.post("Rejected unauthorized crash upload on Server", LogType::Warning);
-            return this.respond(request, s_UploadUnauthorized);
+            return this.respond(request, s_HttpUnauthorized);
         }
         if(!request.begin()){
             this.messages.post("Failed to allocate connection upload state on Server", LogType::Error);
-            return this.respond(request, s_UploadUnavailable);
+            return this.respond(request, s_HttpServiceUnavailable);
         }
         mut ConnectionUpload upload = request.state();
         const auto opened = upload.begin(kind, this.messages);
         if(!opened.has_value()){
             const String detail = StringFormat("Failed to initialize connection upload state: [{}] {} on Server", opened.error().value(), ErrorCodeMessage(opened.error()));
             this.messages.post(detail, LogType::Error);
-            return this.respond(request, s_UploadUnavailable);
+            return this.respond(request, s_HttpServiceUnavailable);
         }
         return true;
     }
@@ -164,15 +125,15 @@ class LogHttpService : NoCopy{
         const usize limit = SelectServerUploadSizeLimit(upload.kind, s_MaxTelemetryUploadBytes, s_MaxLogMessageUploadBytes);
         if(!chunk.hasData()){
             this.messages.post("Received a malformed upload chunk on Server", LogType::Error);
-            upload.rejection = s_UploadBadRequest;
+            upload.rejection = s_HttpBadRequest;
         }
         else if(ExceedsServerUploadBudget(upload.size, chunk.size(), limit)){
             this.messages.post("Received an oversized message on Server", LogType::Error);
-            upload.rejection = s_UploadTooLarge;
+            upload.rejection = s_HttpContentTooLarge;
         }
         else if(!upload.append(chunk.span())){
             this.messages.post("Failed to store upload chunk on Server", LogType::Fatal);
-            upload.rejection = s_UploadUnavailable;
+            upload.rejection = s_HttpServiceUnavailable;
         }
         if(upload.rejection != 0u)
             upload.discard();
@@ -182,14 +143,14 @@ class LogHttpService : NoCopy{
         const String path = PathToString(upload.archive);
         if(!upload.finishArchive()){
             this.messages.post(StringFormat("Crash upload could not be closed and was retained at '{}'", path), LogType::Error);
-            return s_UploadUnavailable;
+            return s_HttpServiceUnavailable;
         }
         if(!this.m_crashes.enqueue(upload.archive)){
             this.messages.post(StringFormat("Crash upload could not be queued and was retained at '{}'", path), LogType::Error);
-            return s_UploadUnavailable;
+            return s_HttpServiceUnavailable;
         }
         this.messages.post(StringFormat("Crash upload queued for ingest at '{}'", path), LogType::EssentialInfo);
-        return s_UploadOk;
+        return s_HttpOk;
     }
 
     private u32 finishTelemetry(const BinaryByteView bytes){
@@ -201,10 +162,10 @@ class LogHttpService : NoCopy{
         }
         this.messages.post(result.message, result.type);
         if(result.storedRaw)
-            return s_UploadOk;
+            return s_HttpOk;
         if(bytes.empty())
-            return s_UploadBadRequest;
-        return s_UploadUnavailable;
+            return s_HttpBadRequest;
+        return s_HttpServiceUnavailable;
     }
 
     private u32 finish(mut ConnectionUpload upload){
@@ -217,21 +178,21 @@ class LogHttpService : NoCopy{
         const auto message = ParseMessagePayload(upload.bytes());
         if(!message.has_value()){
             this.messages.post(StringFormat("{} on Server", message.error()), LogType::Error);
-            return s_UploadBadRequest;
+            return s_HttpBadRequest;
         }
         this.messages.post(message.value());
-        return s_UploadOk;
+        return s_HttpOk;
     }
 
     private b8 handle(mut UploadRequest request){
         if(IsReadinessProbeRequest(request.method(), request.path(), this.m_readiness))
-            return request.respond(s_UploadOk, this.m_readiness);
+            return request.respond(s_HttpOk, this.m_readiness);
         if(request.method() != s_HttpMethodPost)
             return false;
         const b8 crash = request.path() == s_CrashUploadEndpoint;
         const b8 telemetry = request.path() == s_TelemetryUploadEndpoint;
         if(!crash && !telemetry && request.path() != s_HttpMessageUploadEndpoint)
-            return this.respond(request, s_UploadNotFound);
+            return this.respond(request, s_HttpNotFound);
         if(!request.started())
             return this.begin(SelectServerUploadKind(crash, telemetry), request);
         mut ConnectionUpload upload = request.state();

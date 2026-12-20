@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Bindings::Aftermath::AftermathResult")]
+extern class AftermathResult{
+    u32 code;
+    b8 success;
+};
+
+[cpp_name("::NWB::Bindings::Aftermath::AftermathDecoder")]
+extern class AftermathDecoder{
+    Expected<void, SharedLibraryFailure> open();
+    Expected<void, SharedLibraryFailure> resolve();
+    AftermathResult create(const Span<u8> bytes);
+    b8 valid()const;
+    AftermathResult generate(mut u32 size);
+    AftermathResult read(mut String text);
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

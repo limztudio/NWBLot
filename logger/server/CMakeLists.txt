@@ -3,24 +3,23 @@ nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" NO_SHADERS SOURC
 if(WIN32)
     nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/windows/*.adhd")
     nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_WINDOWS=1)
-    target_link_libraries(nwb_logserver_core PUBLIC nwb_sdk_windows_symbols nwb_sdk_windows_list)
+    target_link_libraries(nwb_logserver_core PUBLIC nwb_win32_symbols nwb_win32_desktop_list)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_LINUX=1)
 endif()
-get_property(_aftermath GLOBAL PROPERTY NWB_AFTERMATH_RUNTIME)
-if(_aftermath)
+if(TARGET nwb_adhd_aftermath)
+    target_link_libraries(nwb_logserver_core PUBLIC nwb_adhd_aftermath)
     nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_AFTERMATH=1)
 endif()
 target_link_libraries(nwb_logserver_core
     PUBLIC
-        nwb::microhttpd
+        nwb_adhd_microhttpd
         nwb_tool_cli
         nwb_common
         nwb_alloc
         nwb_crash
         nwb_logtelemetry
         nwb_logrgd
-        nwb::aftermath_headers
 )
 
 nwb_declare_executable(nwb_logserver)

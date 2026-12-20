@@ -26,6 +26,18 @@ class CachedSkinningSkeletonPoseEntry{
     public b8 valid = false;
 }
 
+class CachedSkinningPoseBucket{
+    public Name sourceName = s_NameNone;
+    public RuntimeMeshHandle leaderHandle;
+    public usize jointOffset = 0u;
+    public usize jointCount = 0u;
+    public usize poseHash = 0u;
+    public usize nextBucket = usize.max;
+    public u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
+    public b8 hasActiveSkin = false;
+    public b8 hasAttributeBuffer = false;
+}
+
 b8 AreMeshSkinningRuntimePipelinesReady(
     const b8 skinningReady,
     const b8 boundsReady,
@@ -72,6 +84,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public RuntimeSkinPayloadScratch m_framePayloadScratch;
     public Vector<SkeletonJointMatrix> m_frameCachedPoseJoints;
     public HashMap<EntityID, CachedSkinningSkeletonPoseEntry> m_frameCachedPoses;
+    public HashMap<EntityID, RuntimeMeshHandle> m_framePoseLeaders;
+    public Vector<CachedSkinningPoseBucket> m_framePoseBuckets;
+    public HashMap<usize, usize> m_framePoseBucketHead;
+    public Vector<SkeletonJointMatrix> m_framePoseBucketJoints;
     public SceneEntityNameIndex m_frameSceneNameIndex;
     public b8 m_frameSceneNameIndexBuilt = false;
     public u64 m_lastSceneNamePoolVersion = 0u;
@@ -255,6 +271,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_framePayloadScratch.reset(cast<u32>(SkeletonSkinningMode::LinearBlend));
         this.m_frameCachedPoseJoints.clear();
         this.m_frameCachedPoses.clear();
+        this.m_framePoseLeaders.clear();
+        this.m_framePoseBuckets.clear();
+        this.m_framePoseBucketHead.clear();
+        this.m_framePoseBucketJoints.clear();
         this.m_frameSceneNameIndex.clear();
         this.m_frameSceneNameIndexBuilt = false;
         this.m_frameUploadJoints.clear();

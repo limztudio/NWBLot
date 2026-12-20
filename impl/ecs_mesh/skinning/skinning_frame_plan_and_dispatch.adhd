@@ -201,6 +201,98 @@ b8 PopulateFrameRuntimeSkinPayload(
     return BuildRuntimeSkinPayload(instance, jointPalette, Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
 }
 
+usize HashSkinningPoseKey(
+    const Name sourceName,
+    const u32 skinningMode,
+    const b8 hasActiveSkin,
+    const b8 hasAttributeBuffer,
+    const Span<SkeletonJointMatrix> joints
+){
+    usize seed = HashValue(sourceName.hash());
+    seed = HashCombineValue(seed, skinningMode);
+    usize flags = 0u;
+    if(hasActiveSkin)
+        flags |= 1u;
+    if(hasAttributeBuffer)
+        flags |= 2u;
+    seed = HashCombineValue(seed, flags);
+    seed = HashCombineValue(seed, joints.size());
+    for(const SkeletonJointMatrix joint : joints){
+        for(u32 row = 0u; row < 3u; ++row){
+            const VectorSingle r = VectorSingle(joint[row]);
+            seed = HashCombineValue(seed, bit_cast<u32>(r.x));
+            seed = HashCombineValue(seed, bit_cast<u32>(r.y));
+            seed = HashCombineValue(seed, bit_cast<u32>(r.z));
+            seed = HashCombineValue(seed, bit_cast<u32>(r.w));
+        }
+    }
+    return seed;
+}
+
+Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(
+    const MeshSkinningSystem system,
+    const Name sourceName,
+    const u32 skinningMode,
+    const b8 hasActiveSkin,
+    const b8 hasAttributeBuffer,
+    const usize poseHash,
+    const Span<SkeletonJointMatrix> joints
+){
+    const auto head = system.m_framePoseBucketHead.find(poseHash);
+    if(head == system.m_framePoseBucketHead.end())
+        return Optional<RuntimeMeshHandle>();
+    usize bucketIndex = head.value();
+    while(bucketIndex < system.m_framePoseBuckets.size()){
+        const CachedSkinningPoseBucket bucket = system.m_framePoseBuckets[bucketIndex];
+        if(
+            bucket.poseHash == poseHash
+            && bucket.sourceName == sourceName
+            && bucket.skinningMode == skinningMode
+            && bucket.hasActiveSkin == hasActiveSkin
+            && bucket.hasAttributeBuffer == hasAttributeBuffer
+            && bucket.jointCount == joints.size()
+            && EqualSkeletonJointMatrixSpan(joints, Span<SkeletonJointMatrix>(system.m_framePoseBucketJoints).subspan(bucket.jointOffset, bucket.jointCount))
+        )
+            return Optional<RuntimeMeshHandle>(bucket.leaderHandle);
+        bucketIndex = bucket.nextBucket;
+    }
+    return Optional<RuntimeMeshHandle>();
+}
+
+void RegisterSkinningPoseLeader(
+    mut MeshSkinningSystem system,
+    const EntityID entity,
+    const MeshSkinningRuntimeInstance instance,
+    const u32 skinningMode,
+    const b8 hasActiveSkin,
+    const usize poseHash,
+    const Span<SkeletonJointMatrix> joints
+){
+    CachedSkinningPoseBucket bucket;
+    bucket.sourceName = instance.sourceName;
+    bucket.leaderHandle = instance.handle;
+    bucket.jointOffset = system.m_framePoseBucketJoints.size();
+    bucket.jointCount = joints.size();
+    bucket.poseHash = poseHash;
+    bucket.skinningMode = skinningMode;
+    bucket.hasActiveSkin = hasActiveSkin;
+    bucket.hasAttributeBuffer = instance.attributeBuffer.valid();
+    system.m_framePoseBucketJoints.reserve(system.m_framePoseBucketJoints.size() + joints.size());
+    for(const SkeletonJointMatrix joint : joints)
+        system.m_framePoseBucketJoints.push_back(joint);
+    const usize newIndex = system.m_framePoseBuckets.size();
+    const auto existing = system.m_framePoseBucketHead.find(poseHash);
+    if(existing != system.m_framePoseBucketHead.end()){
+        bucket.nextBucket = existing.value();
+        system.m_framePoseBucketHead.at(poseHash) = newIndex;
+    }
+    else{
+        system.m_framePoseBucketHead.try_emplace(poseHash, newIndex);
+    }
+    system.m_framePoseBuckets.push_back(bucket);
+    system.m_framePoseLeaders.try_emplace(entity, instance.handle);
+}
+
 b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const SkinnedMeshBindingComponent binding){
     if(!binding.runtimeMesh.valid())
         return true;
@@ -239,11 +331,23 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         error("MeshSkinningSystem: runtime mesh '{}' has no prepared graph resources", instance.handle.value);
         return false;
     }
+    const b8 hasAttributeBuffer = instance.attributeBuffer.valid();
+    const usize poseHash = HashSkinningPoseKey(instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasAttributeBuffer, payload.jointMatrices);
+    const Optional<RuntimeMeshHandle> sharedLeader = TryFindMatchingSkinningPoseLeader(this, instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasAttributeBuffer, poseHash, payload.jointMatrices);
+    if(sharedLeader.has_value()){
+        const auto leaderInstance = this.m_runtimeMeshCache.findInstance(sharedLeader.value());
+        if(leaderInstance.has_value() && leaderInstance.value().valid() && leaderInstance.value().sourceName == instance.sourceName){
+            this.m_framePoseLeaders.try_emplace(entity, sharedLeader.value());
+            return true;
+        }
+    }
     const MeshSkinningDeformationInputs deformationInputs(instance.skinnedPositionBuffer, instance.editRevision, payload.resolvedSkinningMode);
     instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, skinningInputDirty || meshletBoundsDirty);
-    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, instance.deformationState.contentRevision(), instance.attributeBuffer.valid());
-    if(!planFlags.updatesMeshletBounds)
+    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, instance.deformationState.contentRevision(), hasAttributeBuffer);
+    if(!planFlags.updatesMeshletBounds){
+        RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);
         return true;
+    }
     if(!ValidateFramePlanDispatchState(
         instance.handle.value,
         this.boundsPipelinesReady(),
@@ -279,12 +383,17 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         return false;
     plan.deformationCandidate = deformationCandidate.value();
     this.m_frameDispatchPlans.push_back(plan);
+    RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);
     return true;
 }
 
 b8 MeshSkinningSystem::collectFrameSkinningPlans(){
     this.m_frameDispatchPlans.clear();
     this.m_frameUploadJoints.clear();
+    this.m_framePoseLeaders.clear();
+    this.m_framePoseBuckets.clear();
+    this.m_framePoseBucketHead.clear();
+    this.m_framePoseBucketJoints.clear();
     auto skinningBindings = this.m_world.view<SkinnedMeshBindingComponent>();
     this.m_frameDispatchPlans.reserve(skinningBindings.candidateCount());
     for(const auto row : skinningBindings){

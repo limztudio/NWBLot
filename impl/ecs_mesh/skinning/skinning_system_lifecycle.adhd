@@ -61,6 +61,10 @@ void MeshSkinningSystem::prepare(mut World world){
     this.m_kernelPipelineCache.beginFrame();
     if(!this.ensureSkinningPipelines())
         return;
+    this.m_framePoseLeaders.clear();
+    this.m_framePoseBuckets.clear();
+    this.m_framePoseBucketHead.clear();
+    this.m_framePoseBucketJoints.clear();
     this.m_runtimeMeshCache.prepareResources(this.m_world);
     this.pruneRuntimeResources();
     for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
@@ -94,24 +98,38 @@ Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveR
     const Optional<mut SkinnedMeshBindingComponent> binding = this.m_world.borrowComponent<SkinnedMeshBindingComponent>(entity);
     if(!binding.has_value())
         return MakeUnexpected(RenderableMeshResolution::Absent);
-    const RuntimeMeshHandle handle = binding.value().runtimeMesh;
+    const RuntimeMeshHandle ownHandle = binding.value().runtimeMesh;
+    if(!ownHandle.valid())
+        return MakeUnexpected(RenderableMeshResolution::Unavailable);
+    RuntimeMeshHandle handle = ownHandle;
+    const auto leader = this.m_framePoseLeaders.find(entity);
+    if(leader != this.m_framePoseLeaders.end() && leader.value().valid())
+        handle = leader.value();
     const auto instance = this.m_runtimeMeshCache.findInstance(handle);
     if(!instance.has_value())
         return MakeUnexpected(RenderableMeshResolution::Unavailable);
-    const Expected<RuntimeMeshDesc> built = BuildSkinnedRuntimeMeshDesc(entity, handle, instance.value(), s_RuntimeSkinningMeshletFrustumCullingEnabled, s_RuntimeSkinningMeshletConeCullingEnabled);
+    const Expected<RuntimeMeshDesc> built = BuildSkinnedRuntimeMeshDesc(instance.value().entity, handle, instance.value(), s_RuntimeSkinningMeshletFrustumCullingEnabled, s_RuntimeSkinningMeshletConeCullingEnabled);
     if(!built.has_value())
         return MakeUnexpected(RenderableMeshResolution::Unavailable);
-    return built.value();
+    RuntimeMeshDesc desc = built.value();
+    desc.entity = entity;
+    return desc;
 }
 
 void MeshSkinningSystem::markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests){
     for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
         if(requests.complete())
             return;
-        const RuntimeMeshHandle handle = Get<1>(row).runtimeMesh;
+        const RuntimeMeshHandle ownHandle = Get<1>(row).runtimeMesh;
+        if(!ownHandle.valid())
+            continue;
+        RuntimeMeshHandle handle = ownHandle;
+        const auto leader = this.m_framePoseLeaders.find(Get<0>(row));
+        if(leader != this.m_framePoseLeaders.end() && leader.value().valid())
+            handle = leader.value();
         const auto instance = this.m_runtimeMeshCache.findInstance(handle);
         if(instance.has_value()){
-            const auto identity = ResolveSkinnedRuntimeMeshIdentity(Get<0>(row), handle, instance.value());
+            const auto identity = ResolveSkinnedRuntimeMeshIdentity(instance.value().entity, handle, instance.value());
             if(identity.has_value())
                 requests.markLive(identity.value().meshKey, identity.value().version);
         }

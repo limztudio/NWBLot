@@ -1068,10 +1068,13 @@ class ReflectionResolveHwPipeline{
     NwbReflectionShadeRecord shadeRecord;
     b8 originInAir = false;
     u32 packedPixel = 0u;
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    NwbReflectionInitialHit loadedHit = NwbReflectionInitialHit();
+#endif
     if(rayIndex < rayCount){
 #if NWB_OPTICAL_CSG_CERT_ONLY
         const u32 queueIndex = params.queueCapacity + rayIndex;
-        const NwbReflectionInitialHit loadedHit = NwbReflectionLoadInitialHit(params.opticalInitialHits, rayIndex);
+        loadedHit = NwbReflectionLoadInitialHit(params.opticalInitialHits, rayIndex);
         NwbOpticalInitialHit initialHit;
         initialHit.instance = loadedHit.instance;
         initialHit.primitive = loadedHit.primitive;
@@ -1088,10 +1091,7 @@ class ReflectionResolveHwPipeline{
         const b8 fastMissCached = (rawPacked & s_ShaderReflectionQueueFastMissCachedFlag) != 0u;
         NwbOpticalInitialHit streamInitialHit = NwbOpticalInitialHit();
         u32 streamInitialHitMode = 0u;
-        if(fastMissCached){
-            streamInitialHitMode = 2u;
-        }
-        else if(fastHitCached){
+        if(fastHitCached){
             const NwbReflectionInitialHit loadedHit = NwbReflectionLoadInitialHit(params.opticalInitialHits, params.queueCapacity + rayIndex);
             streamInitialHit.instance = loadedHit.instance;
             streamInitialHit.primitive = loadedHit.primitive;
@@ -1099,6 +1099,11 @@ class ReflectionResolveHwPipeline{
             streamInitialHit.barycentrics = loadedHit.barycentrics;
             streamInitialHit.frontFace = loadedHit.frontFace;
             streamInitialHitMode = 1u;
+            if(fastMissCached)
+                streamInitialHitMode = 3u;
+        }
+        else if(fastMissCached){
+            streamInitialHitMode = 2u;
         }
 #endif
         packedPixel = rawPacked & s_ShaderReflectionQueuePixelMask;
@@ -1203,9 +1208,11 @@ class ReflectionResolveHwPipeline{
     if(deferToNextOptical){
         const u32 dstIndex = deferBase + deferPrefix;
         if(dstIndex < params.queueCapacity){
-            u32 deferredEntry = packedPixel;
+            u32 deferredEntry = packedPixel | s_ShaderReflectionQueueFastHitCachedFlag | s_ShaderReflectionQueueFastMissCachedFlag;
             if(originInAir)
                 deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
+            GpuBuffer<u32> initialHitsBuffer(params.opticalInitialHits.slot);
+            NwbReflectionStoreInitialHit(initialHitsBuffer, params.queueCapacity + dstIndex, loadedHit);
             queueBuffer.storeUniform(params.queueCapacity * 2u + dstIndex, deferredEntry);
         }
     }

@@ -16,6 +16,9 @@
 #include "splat_constants.adhd"
 #include "caustic_photon_emission.adhd"
 #include "caustic_photon_common.adhd"
+#if NWB_RT_CSG_ENABLED
+#include "impl/ecs_render/csg/ray_constants.adhd"
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -474,16 +477,48 @@ NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(const 
         VectorSingle bMax = VectorSingle(0.0f);
         u32 bFlags = 0u;
         if(NwbCausticSceneBounds(params, bMin, bMax, bFlags) && IsFinite(bMin) && IsFinite(bMax) && All(bMin <= bMax)){
-            const VectorSingle sceneCenter = (bMin + bMax) * 0.5f;
-            const VectorSingle sceneHalf = (bMax - bMin) * 0.5f;
+            VectorSingle combinedMin = bMin;
+            VectorSingle combinedMax = bMax;
+            b8 exactBounds = bFlags == s_CausticSceneBoundsExact;
+            if((bFlags == s_CausticSceneBoundsExactWithOptical || bFlags == s_CausticSceneBoundsExactWithGpuReceivers) && config.opticalScene.valid()){
+                const NwbOpticalSceneHeader sceneHeader = NwbOpticalLoadSceneHeader(config.opticalScene.slot);
+                const VectorSingle optMin = VectorSingle(sceneHeader.boundsMin, 0.0f);
+                const VectorSingle optMax = VectorSingle(sceneHeader.boundsMax, 0.0f);
+                const b8 opticalBoundsValid = (sceneHeader.flags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u && IsFinite(optMin) && IsFinite(optMax) && All(optMin <= optMax);
+                if(opticalBoundsValid){
+                    if(sceneHeader.transparentCount != 0u){
+                        combinedMin = Min(combinedMin, optMin);
+                        combinedMax = Max(combinedMax, optMax);
+                    }
+                    if(bFlags == s_CausticSceneBoundsExactWithOptical && sceneHeader.transparentCount != 0u){
+                        exactBounds = true;
+                    }
+#if NWB_RT_CSG_ENABLED
+                    else if(bFlags == s_CausticSceneBoundsExactWithGpuReceivers && config.csgContext.valid()){
+                        const NwbCsgRayContextHeader csgHeader = GpuBuffer<NwbCsgRayContextHeader>(config.csgContext.slot).loadUniform(0u);
+                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
+                            const VectorSingle csgMin = VectorSingle(csgHeader.globalReceiverMinX, csgHeader.globalReceiverMinY, csgHeader.globalReceiverMinZ, 0.0f);
+                            const VectorSingle csgMax = VectorSingle(csgHeader.globalReceiverMaxX, csgHeader.globalReceiverMaxY, csgHeader.globalReceiverMaxZ, 0.0f);
+                            if(IsFinite(csgMin) && IsFinite(csgMax) && All(csgMin <= csgMax)){
+                                combinedMin = Min(combinedMin, csgMin);
+                                combinedMax = Max(combinedMax, csgMax);
+                                exactBounds = true;
+                            }
+                        }
+                    }
+#endif
+                }
+            }
+            const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
+            const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
             const f32 backProj = Dot((sceneCenter - origin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
-            const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(bMin), NwbOpticsPositionUncertainty(bMax)) + 1.0e-3f * Length((bMax - bMin).xyz);
+            const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(combinedMin), NwbOpticsPositionUncertainty(combinedMax)) + 1.0e-3f * Length((combinedMax - combinedMin).xyz);
             const f32 backDist = Max(0.0f, backProj + sceneMargin);
             const VectorSingle shiftedOrigin = origin - direction * backDist;
             if(IsFinite(backDist) && IsFinite(shiftedOrigin)){
                 origin = shiftedOrigin;
                 backShiftDistance = backDist;
-                if(bFlags == s_CausticSceneBoundsExact)
+                if(exactBounds)
                     complete = true;
             }
         }

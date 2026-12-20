@@ -164,7 +164,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
         const b8 skipFastTrace = useInitialHit && !insideMedium && initialHitMode != 0u;
         if(skipFastTrace){
-            if(initialHitMode == 1u){
+            if(initialHitMode == 1u || initialHitMode == 3u){
                 fastClosest.hit = true;
                 fastClosest.frontFace = initialHit.frontFace;
                 fastClosest.instance = initialHit.instance;
@@ -172,6 +172,10 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 fastClosest.distance = initialHit.distance;
                 fastClosest.barycentrics = initialHit.barycentrics;
                 needsWorldToObject = true;
+                if(initialHitMode == 3u){
+                    certified = true;
+                    outHitClearOfCutters = true;
+                }
             }
 #if NWB_RT_CSG_ENABLED
             fastClosest.physicalQueries = 1u;

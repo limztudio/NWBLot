@@ -7,6 +7,8 @@ const u32 s_CausticTemporalPhaseCount = 2u;
 const u32 s_CausticSceneBoundsInvalid = 0u;
 const u32 s_CausticSceneBoundsExact = 1u;
 const u32 s_CausticSceneBoundsApproximate = 2u;
+const u32 s_CausticSceneBoundsExactWithOptical = 3u;
+const u32 s_CausticSceneBoundsExactWithGpuReceivers = 4u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

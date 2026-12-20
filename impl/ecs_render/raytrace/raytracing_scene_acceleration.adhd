@@ -75,6 +75,9 @@ class SceneWorldBoundsAccumulator{
     public b8 hasBounds = false;
     public b8 valid = true;
     public b8 approximate = false;
+    public b8 runtimeNeedsOptical = false;
+    public b8 runtimeNeedsCsg = false;
+    public b8 runtimeUncovered = false;
 
     public void append(const b8 isRuntime, const b8 localBoundsValid, const MatrixSingle objectToWorld, const VectorSingle localMin, const VectorSingle localMax){
         if(!this.valid)
@@ -115,10 +118,16 @@ class SceneWorldBoundsAccumulator{
         }
         outSceneBvh.m_sceneWorldBoundsMin = this.minimum;
         outSceneBvh.m_sceneWorldBoundsMax = this.maximum;
-        if(this.approximate)
-            outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsApproximate;
-        else
+        if(!this.approximate)
             outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsExact;
+        else if(this.runtimeUncovered)
+            outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsApproximate;
+        else if(this.runtimeNeedsCsg)
+            outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsExactWithGpuReceivers;
+        else if(this.runtimeNeedsOptical)
+            outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsExactWithOptical;
+        else
+            outSceneBvh.m_sceneWorldBoundsFlags = s_CausticSceneBoundsApproximate;
     }
 }
 
@@ -208,6 +217,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     u32 refractiveInstanceCount = 0u;
     u32 singleRefractiveInstanceIndex = u32.max;
     SceneWorldBoundsAccumulator sceneBounds;
+    Vector<u32> runtimeCsgCandidates;
     mut RayTracingOpticalSceneGather opticalScene = this.m_sceneGatherScratch.opticalScene;
     opticalScene.reset(candidateCount);
 
@@ -351,6 +361,14 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             opticalScene.appendRuntime(entity, Get<1>(row), meshResult.value().meshResources.runtimeLocalBoundsBuffer, meshResult.value().meshResources.runtimeLocalBoundsHeapHandle, objectToWorld);
         else
             opticalScene.append(entity, Get<1>(row), transparent, opticalMin, opticalMax, opticalBoundsValid);
+        if(isRuntimeMesh){
+            if(runtimeOpticalBounds)
+                sceneBounds.runtimeNeedsOptical = true;
+            else if(meshResult.value().meshResources.runtimeLocalBoundsBuffer.valid() && meshResult.value().meshResources.runtimeLocalBoundsHeapHandle.valid())
+                runtimeCsgCandidates.push_back(meshInstanceIndex);
+            else
+                sceneBounds.runtimeUncovered = true;
+        }
 
         instances.push_back(instanceDesc);
         instanceBlases.push_back(meshResult.value().meshResources.blas);
@@ -372,6 +390,12 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             instances[i].setFlags(RayTracingInstanceFlags::ForceOpaque);
     }
     const CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
+    for(const u32 candIdx : runtimeCsgCandidates){
+        if(csg.hasCsg && (instanceMaterials[candIdx].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+            sceneBounds.runtimeNeedsCsg = true;
+        else
+            sceneBounds.runtimeUncovered = true;
+    }
 
     RayTracingDiagnostics().shadowMeshHeapHighWater(true, this.m_rayTracingState.shadow.m_shadowMeshCount, this.m_rayTracingState.shadow.m_shadowMeshHeapHighWater);
     meshHeapHandles.sweep();
@@ -594,6 +618,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     b8 staticScene = true;
     b8 contentComplete = true;
     SceneWorldBoundsAccumulator sceneBounds;
+    Vector<u32> runtimeCsgCandidates;
     mut RayTracingOpticalSceneGather opticalScene = this.m_sceneGatherScratch.opticalScene;
     opticalScene.reset(candidateCount);
 
@@ -768,6 +793,14 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             opticalScene.appendRuntime(entity, Get<1>(row), meshResult.value().meshResources.runtimeLocalBoundsBuffer, meshResult.value().meshResources.runtimeLocalBoundsHeapHandle, objectToWorld);
         else
             opticalScene.append(entity, Get<1>(row), bvhPrimitive.transparentOccluder, opticalMin, opticalMax, opticalBoundsValid);
+        if(meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh){
+            if(runtimeOpticalBounds)
+                sceneBounds.runtimeNeedsOptical = true;
+            else if(meshResult.value().meshResources.runtimeLocalBoundsBuffer.valid() && meshResult.value().meshResources.runtimeLocalBoundsHeapHandle.valid())
+                runtimeCsgCandidates.push_back(meshInstanceIndex);
+            else
+                sceneBounds.runtimeUncovered = true;
+        }
 
         lightSpaceGather.appendSoftwareCaptureIdentity(entity, meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh, meshResult.value().meshResources, instanceMaterial, shadowInstance, opticalScene.instances.back());
         lightSpaceGather.appendSoftwareReceiver(entity, bvhPrimitive.transparentOccluder, objectToWorld, worldToObject, localMin, localMax, uninflatedWorldMin, uninflatedWorldMax, meshResult.value().meshResources);
@@ -793,6 +826,12 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         return false;
     }
     const CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
+    for(const u32 candIdx : runtimeCsgCandidates){
+        if(csg.hasCsg && (instanceMaterials[candIdx].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+            sceneBounds.runtimeNeedsCsg = true;
+        else
+            sceneBounds.runtimeUncovered = true;
+    }
     const u32 instanceCount = cast<u32>(instances.size());
     sceneBounds.publish(instanceCount == 0u, this.m_rayTracingState.sceneBvh);
     if(instanceCount == 0u){

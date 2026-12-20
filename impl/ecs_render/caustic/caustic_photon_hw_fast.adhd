@@ -16,7 +16,7 @@
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #if NWB_RT_CSG_ENABLED
-#include "impl/ecs_render/csg/ray_streaming_hw.adhd"
+#include "impl/ecs_render/csg/ray_geometry.adhd"
 #endif
 
 
@@ -41,7 +41,6 @@ b8 NwbCausticFastCheckSingleBoundary(
     const f32 hitDistance,
     const VectorSingle hitWorldPos,
     const u32 hitInstance,
-    const b8 capOnly,
     mut VectorSingle outGeometricNormal,
     mut b8 outEntering
 ){
@@ -66,7 +65,7 @@ b8 NwbCausticFastCheckSingleBoundary(
 #endif
     b8 hasFirst = false;
     while(query.Proceed()){
-        if(capOnly || hasFirst || query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
+        if(hasFirst || query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
             query.Abort();
             return false;
         }
@@ -98,7 +97,7 @@ b8 NwbCausticFastCheckSingleBoundary(
         outGeometricNormal = normal;
         outEntering = facing < 0.0f;
     }
-    return capOnly || hasFirst;
+    return hasFirst;
 }
 
 void NwbCausticFastTracePhoton(
@@ -163,6 +162,18 @@ void NwbCausticFastTracePhoton(
             combinedMin = Min(bMin, optMin);
             combinedMax = Max(bMax, optMax);
         }
+        b8 exactBounds = (bFlags == s_CausticSceneBoundsExact) || (bFlags == s_CausticSceneBoundsExactWithOptical && transparentCount != 0u);
+#if NWB_RT_CSG_ENABLED
+        if(bFlags == s_CausticSceneBoundsExactWithGpuReceivers && (csgHeader.headerFlags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
+            const VectorSingle csgMin = VectorSingle(csgHeader.globalReceiverMinX, csgHeader.globalReceiverMinY, csgHeader.globalReceiverMinZ, 0.0f);
+            const VectorSingle csgMax = VectorSingle(csgHeader.globalReceiverMaxX, csgHeader.globalReceiverMaxY, csgHeader.globalReceiverMaxZ, 0.0f);
+            if(IsFinite(csgMin) && IsFinite(csgMax) && All(csgMin <= csgMax)){
+                combinedMin = Min(combinedMin, csgMin);
+                combinedMax = Max(combinedMax, csgMax);
+                exactBounds = true;
+            }
+        }
+#endif
         const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
         const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
         const f32 backProj = Dot((sceneCenter - origin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
@@ -175,7 +186,7 @@ void NwbCausticFastTracePhoton(
         }
         origin = shiftedOrigin;
         backShiftDistance = backDist;
-        needsBackwardCheck = (bFlags != s_CausticSceneBoundsExact);
+        needsBackwardCheck = !exactBounds;
     }
 
     if(Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon)
@@ -262,29 +273,11 @@ void NwbCausticFastTracePhoton(
         queryCount = 2u;
 
     [loop] for(u32 bounce = 0u; bounce < s_CausticMaxBounces; ++bounce){
-        b8 precheckedBoundary = false;
-        VectorSingle precheckedNormal = VectorSingle(0.0f);
-        b8 precheckedEntering = false;
 #if NWB_RT_CSG_ENABLED
-        b8 needStream = false;
-        b8 nonCsgCheck = false;
-        b8 streamMissReturn = false;
-        u32 streamInst = 0u;
-        f32 streamMax = s_CausticTraceTMax;
-        b8 streamNeedLessEq = false;
-        b8 streamCheckBehind = false;
         if(bounce == 0u){
-            if(!NwbCsgRayHitCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, hit0Tol, hit0IsCsg)){
-                if(hit0IsCsg && !NwbCsgRayAnyOtherReceiverContainsPoint(slots.csgContext.slot, csgHeader, origin, hitInstance)){
-                    needStream = true;
-                    streamInst = hitInstance;
-                    streamMax = maxDist0;
-                    streamNeedLessEq = true;
-                }
-                else{
-                    outDefer = true;
-                    return;
-                }
+            if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, hit0Tol, hit0IsCsg, true)){
+                outDefer = true;
+                return;
             }
         }
         else{
@@ -306,137 +299,45 @@ void NwbCausticFastTracePhoton(
             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
                 if(inside){
                     f32 missCutEntry = 0.0f;
-                    if(!NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry))
-                        return;
-                    needStream = true;
-                    streamInst = activeInstance;
-                    streamMax = s_CausticTraceTMax;
-                }
-                else if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, s_CausticTraceTMax)){
-                    u32 containInst = s_ShaderCsgRayInvalidIndex;
-                    if(NwbCsgRayFindSingleContainingReceiver(slots.csgContext.slot, csgHeader, origin, origin + direction * s_CausticTraceTMax, s_ShaderCsgBoundsEpsilon, containInst)){
-                        needStream = true;
-                        nonCsgCheck = true;
-                        streamMissReturn = true;
-                        streamInst = containInst;
-                        streamMax = s_CausticTraceTMax;
-                    }
-                    if(!needStream){
+                    b8 missCutsPossible = false;
+                    if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax))
+                        missCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                    else
+                        missCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                    if(missCutsPossible)
                         outDefer = true;
-                        return;
-                    }
-                }
-                else{
                     return;
                 }
-            }
-            else{
-                hitInstance = query.CommittedInstanceID();
-                hitT = query.CommittedRayT();
-                hitWorldPos = origin + direction * hitT;
-                const u32 segHitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
-                isRefractive = (segHitFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
-                const b8 segHitIsCsg = (segHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-                f32 segTol = 0.0f;
-                if(isRefractive)
-                    segTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(hitWorldPos));
-                if(inside){
-                    const f32 checkT = hitT + Max(segTol, s_ShaderCsgBoundsEpsilon);
-                    f32 segCutEntry = 0.0f;
-                    if(NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry)){
-                        needStream = true;
-                        streamInst = activeInstance;
-                        streamMax = s_CausticTraceTMax;
-                        streamNeedLessEq = hitInstance != activeInstance;
-                        streamCheckBehind = hitInstance == activeInstance;
-                    }
-                }
-                else if(!NwbCsgRayHitCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg)){
-                    if(!segHitIsCsg){
-                        u32 containInst = s_ShaderCsgRayInvalidIndex;
-                        if(NwbCsgRayFindSingleContainingReceiver(slots.csgContext.slot, csgHeader, origin, hitWorldPos, s_ShaderCsgBoundsEpsilon, containInst)){
-                            needStream = true;
-                            nonCsgCheck = true;
-                            streamInst = containInst;
-                            streamMax = hitT;
-                        }
-                    }
-                    else if(!NwbCsgRayAnyOtherReceiverContainsPoint(slots.csgContext.slot, csgHeader, origin, hitInstance)){
-                        needStream = true;
-                        streamInst = hitInstance;
-                        streamMax = hitT + s_ShaderCsgBoundsEpsilon;
-                        streamNeedLessEq = true;
-                    }
-                    if(!needStream){
-                        outDefer = true;
-                        return;
-                    }
-                }
-            }
-        }
-        if(needStream){
-            NwbCsgRayBoundary streamBoundary;
-            u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
-            if(NwbCsgRayTryResolveBoundaryStreamingHw(tlas, slots.csgContext.slot, instanceMaterialHeapSlot, streamInst, origin, direction, 0.0f, streamMax, true, false, 0.0f, 0.0f, remainingQueries, streamBoundary) != 0u){
-                outDefer = true;
+                if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, s_CausticTraceTMax))
+                    outDefer = true;
                 return;
             }
-            if(nonCsgCheck && !streamBoundary.hit){
-                if(streamMissReturn)
-                    return;
-                streamBoundary.hit = false;
-            }
-            else if(!streamBoundary.hit){
-                outDefer = true;
-                return;
-            }
-            else{
-                if(streamNeedLessEq && streamBoundary.distance > hitT + s_ShaderCsgBoundsEpsilon){
+            hitInstance = query.CommittedInstanceID();
+            hitT = query.CommittedRayT();
+            hitWorldPos = origin + direction * hitT;
+            const u32 segHitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
+            isRefractive = (segHitFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+            const b8 segHitIsCsg = (segHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+            const b8 segHitIsTrans = (segHitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            f32 segTol = 0.0f;
+            if(isRefractive)
+                segTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(hitWorldPos));
+            if(inside){
+                const f32 checkT = hitT + Max(segTol, s_ShaderCsgBoundsEpsilon);
+                f32 segCutEntry = 0.0f;
+                b8 segCutsPossible = false;
+                if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, checkT))
+                    segCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+                else
+                    segCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+                if(segCutsPossible){
                     outDefer = true;
                     return;
                 }
-                if(streamCheckBehind && streamBoundary.distance > hitT + s_ShaderCsgBoundsEpsilon){
-                    RayDesc behindRay;
-                    behindRay.Origin = origin.xyz;
-                    behindRay.Direction = direction.xyz;
-                    behindRay.TMin = Max(0.0f, hitT - s_ShaderCsgBoundsEpsilon);
-                    behindRay.TMax = streamBoundary.distance;
-                    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> behindQuery;
-                    behindQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, behindRay);
-                    ++queryCount;
-                    b8 otherFound = false;
-                    while(behindQuery.Proceed()){
-                        if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && behindQuery.CandidateInstanceID() != streamInst){
-                            otherFound = true;
-                            behindQuery.Abort();
-                            break;
-                        }
-                    }
-                    if(otherFound){
-                        outDefer = true;
-                        return;
-                    }
-                }
-                hitInstance = streamInst;
-                hitT = streamBoundary.distance;
-                hitWorldPos = origin + direction * hitT;
-                const NwbRtInstanceMaterial streamMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[streamInst];
-                isRefractive = (streamMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
-                if(isRefractive && streamBoundary.cutter != s_ShaderCsgRayInvalidIndex){
-                    if(!NwbCsgRayAnyOtherReceiverContainsPoint(slots.csgContext.slot, csgHeader, hitWorldPos, streamInst)
-                        && NwbCsgRayStreamingCapNormal(slots.csgContext.slot, streamBoundary, hitWorldPos, true, precheckedNormal)
-                    ){
-                        const f32 capFacing = Dot(direction.xyz, precheckedNormal.xyz);
-                        if(IsFinite(capFacing) && Abs(capFacing) > s_CausticOpticalFacingEpsilon){
-                            precheckedEntering = capFacing < 0.0f;
-                            precheckedBoundary = true;
-                        }
-                    }
-                    if(!precheckedBoundary){
-                        outDefer = true;
-                        return;
-                    }
-                }
+            }
+            else if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg, segHitIsTrans)){
+                outDefer = true;
+                return;
             }
         }
 #else
@@ -483,13 +384,9 @@ void NwbCausticFastTracePhoton(
         ++queryCount;
         VectorSingle boundaryNormal = VectorSingle(0.0f);
         b8 entering = false;
-        if(!NwbCausticFastCheckSingleBoundary(tlas, instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, precheckedBoundary, boundaryNormal, entering)){
+        if(!NwbCausticFastCheckSingleBoundary(tlas, instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering)){
             outDefer = true;
             return;
-        }
-        if(precheckedBoundary){
-            boundaryNormal = precheckedNormal;
-            entering = precheckedEntering;
         }
 
         NwbDielectricInterface dielectricInterface;

@@ -456,9 +456,9 @@ b8 NwbCsgRayHitStrictlyBeforeCut(const f32 minimum, const b8 cutsPossible, const
 
 b8 NwbCsgRayPointOutsideAabb(const VectorSingle point, const VectorSingle boxMin, const VectorSingle boxMax, const f32 extraPad){
     const VectorSingle pad = VectorSingle(s_ShaderCsgBoundsEpsilon + extraPad) + 32.0f * s_FloatEpsilon * (Max(Abs(boxMin), Abs(boxMax)) + Abs(point));
-    return All(boxMin.xyz <= boxMax.xyz)
-        && All(pad.xyz <= VectorSingle(s_FloatMax).xyz)
-        && (Any(point.xyz < (boxMin - pad).xyz) || Any(point.xyz > (boxMax + pad).xyz));
+    const u32 validBits = cast<u32>(All(boxMin.xyz <= boxMax.xyz)) & cast<u32>(All(pad.xyz <= VectorSingle(s_FloatMax).xyz));
+    const u32 outsideBits = cast<u32>(Any(point.xyz < (boxMin - pad).xyz)) | cast<u32>(Any(point.xyz > (boxMax + pad).xyz));
+    return (validBits & outsideBits) != 0u;
 }
 
 b8 NwbCsgRaySupportsGlobalReceiverBounds(const NwbCsgRayContextHeader header){
@@ -648,10 +648,13 @@ b8 NwbCsgRayPointOutsideObjectAabb(const NwbCsgRayInstance instance, const NwbBv
     const VectorSingle originError = VectorSingle(Dot(absRow0, pointAbs), Dot(absRow1, pointAbs), Dot(absRow2, pointAbs), 0.0f) * roundoff;
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
-    if(
-        !IsFinite(localP) || !IsFinite(originError)
-        || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz)
-    )
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const u32 validBits = cast<u32>(All(Abs(localP).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(originError).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(boxMin).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(boxMax).xyz <= maxVal.xyz))
+        & cast<u32>(All(boxMin.xyz <= boxMax.xyz));
+    if(validBits == 0u)
         return false;
     const VectorSingle scaleVec = VectorSingle(
         Length(VectorSingle(absRow0.xyz, 0.0f)),
@@ -661,7 +664,7 @@ b8 NwbCsgRayPointOutsideObjectAabb(const NwbCsgRayInstance instance, const NwbBv
     );
     const VectorSingle scalePad = scaleVec * (s_ShaderCsgBoundsEpsilon + extraPad);
     const VectorSingle pad = originError + scalePad + 32.0f * s_FloatEpsilon * (Max(Abs(boxMin), Abs(boxMax)) + Abs(localP));
-    return Any(localP.xyz < (boxMin - pad).xyz) || Any(localP.xyz > (boxMax + pad).xyz);
+    return (cast<u32>(Any(localP.xyz < (boxMin - pad).xyz)) | cast<u32>(Any(localP.xyz > (boxMax + pad).xyz))) != 0u;
 }
 
 u32 NwbCsgPointCandidates(const u32 contextSlot, const NwbCsgRayContextHeader header, const VectorSingle point, const f32 extraPad){
@@ -1265,21 +1268,27 @@ VectorSingle NwbCsgRayReceiverSegment(const NwbCsgRayInstance instance, const Nw
     ) * roundoff;
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
-    if(
-        !IsFinite(origin) || !IsFinite(direction) || !IsFinite(originError) || !IsFinite(directionError)
-        || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz)
-    )
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const u32 inputsValid = cast<u32>(All(Abs(origin).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(originError).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(directionError).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(boxMin).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(boxMax).xyz <= maxVal.xyz))
+        & cast<u32>(All(boxMin.xyz <= boxMax.xyz));
+    if(inputsValid == 0u)
         return VectorSingle(0.0f);
 
     const VectorSingle zero = VectorSingle(0.0f);
     const VectorSingle unit = VectorSingle(1.0f);
     const VectorSingle parallelMin = Select(direction == zero, origin - originError, VectorSingle(s_FloatMax));
     const VectorSingle parallelMax = Select(direction == zero, origin + originError, VectorSingle(-s_FloatMax));
-    if(Any(parallelMin.xyz <= boxMin.xyz) || Any(parallelMax.xyz >= boxMax.xyz))
-        return VectorSingle(0.0f);
     const VectorSingle divisor = Select(direction == zero, unit, direction);
     const VectorSingle denominator = Select(direction == zero, unit, Abs(direction) - directionError);
-    if(Any(denominator.xyz <= zero.xyz))
+    const u32 slabBlocked = cast<u32>(Any(parallelMin.xyz <= boxMin.xyz))
+        | cast<u32>(Any(parallelMax.xyz >= boxMax.xyz))
+        | cast<u32>(Any(denominator.xyz <= zero.xyz));
+    if(slabBlocked != 0u)
         return VectorSingle(0.0f);
 
     const VectorSingle first = (boxMin - origin) / divisor;
@@ -1287,14 +1296,18 @@ VectorSingle NwbCsgRayReceiverSegment(const NwbCsgRayInstance instance, const Nw
     const VectorSingle firstError = (originError + roundoff * (Abs(boxMin) + Abs(origin)) + Abs(first) * directionError) / denominator + roundoff * Abs(first);
     const VectorSingle secondError = (originError + roundoff * (Abs(boxMax) + Abs(origin)) + Abs(second) * directionError) / denominator + roundoff * Abs(second);
     const VectorSingle endpointError = Max(firstError, secondError);
-    if(!IsFinite(first) || !IsFinite(second) || !IsFinite(endpointError))
+    const u32 slabsFinite = cast<u32>(All(Abs(first).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(second).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(endpointError).xyz <= maxVal.xyz));
+    if(slabsFinite == 0u)
         return VectorSingle(0.0f);
 
     const VectorSingle lower = Select(direction == zero, zero, Min(first, second) - endpointError);
     const VectorSingle upper = Select(direction == zero, VectorSingle(s_FloatMax), Max(first, second) + endpointError);
     const f32 entry = Max(0.0f, Max(lower.x, Max(lower.y, lower.z)));
     const f32 exitT = Min(s_FloatMax, Min(upper.x, Min(upper.y, upper.z)));
-    if(!IsFinite(entry) || !IsFinite(exitT) || exitT <= entry)
+    const u32 rangeValid = cast<u32>(Abs(entry) <= s_FloatMax) & cast<u32>(Abs(exitT) <= s_FloatMax) & cast<u32>(exitT > entry);
+    if(rangeValid == 0u)
         return VectorSingle(0.0f);
     return VectorSingle(entry, exitT, 0.0f, 0.0f);
 }

@@ -128,10 +128,11 @@ ReflectionSceneContentStamp ResolveReflectionSceneContentStamp(const ReflectionS
     return stamp;
 }
 
-ReflectionCompositeInputs MakeReflectionCompositeInputs(const GpuTexture2D<f32x4> opaqueRadiance, const GpuTexture2D<f32x4> glassRadiance, const ReflectionDebugView debugView){
+ReflectionCompositeInputs MakeReflectionCompositeInputs(const GpuTexture2D<f32x4> opaqueRadiance, const GpuTexture2D<f32x4> glassRadiance, const GpuBuffer<u32> classifyArgs, const ReflectionDebugView debugView){
     ReflectionCompositeInputs inputs;
     inputs.opaqueRadiance = opaqueRadiance;
     inputs.glassRadiance = glassRadiance;
+    inputs.classifyArgs = classifyArgs;
     if(CanEnableDebugRuntime())
         inputs.debugView = debugView;
     else
@@ -769,6 +770,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             return MakeUnexpected(Failure());
         classifyPixels = classifyPixelsResult.value();
         classifyArgs = classifyArgsResult.value();
+        result.classifyArgs = classifyArgs;
 
         Array<u32, 12u> initialClassifyArgs;
         initialClassifyArgs[0u] = 0u;
@@ -805,14 +807,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             compactDependencies.push_back(captureDependency);
 
         Vector<GpuTaskResourceUse> compactUses;
-        compactUses.reserve(inputs.surfaceReads.size() + 5u);
+        compactUses.reserve(inputs.surfaceReads.size() + 4u);
         SetReflectionSurfaceReads(compactUses, inputs, result.frameParameters);
         compactUses.push_back(WriteUse(classifyPixels, ResourceStates::UnorderedAccess));
         compactUses.push_back(ReadWriteUse(classifyArgs, ResourceStates::UnorderedAccess));
-        if(!needFullOpaqueClear)
-            compactUses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
-        else
-            compactUses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
         if(!needFullGlassClear)
             compactUses.push_back(WriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
         else
@@ -874,7 +872,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         }
         uses.push_back(ReadUse(classifyPixels));
         uses.push_back(ReadUse(classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
-        uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+        if(!needFullOpaqueClear)
+            uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+        else
+            uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
         uses.push_back(WriteUse(queue, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteUse(result.counters, ResourceStates::UnorderedAccess));
         GpuTaskDesc opaqueClassifyDesc = TaskDesc(s_ReflectionOpaqueClassifyTaskName, s_ReflectionClassifyTaskLabel);
@@ -1057,7 +1058,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         if(feedbackPrevious.valid())
             uses.push_back(ReadUse(feedbackPrevious));
     }
-    uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+    if(!needFullOpaqueClear)
+        uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+    else
+        uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
     uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
     uses.push_back(WriteUse(queue, ResourceStates::UnorderedAccess));
     uses.push_back(ReadWriteUse(result.counters, ResourceStates::UnorderedAccess));
@@ -1233,7 +1237,15 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     if(!reflectionGraphResult.has_value())
         return MakeUnexpected(Failure());
     result.reflectionGraph = reflectionGraphResult.value();
-    result.reflectionCompositeInputs = MakeReflectionCompositeInputs(reflectionResources.parameters.opaqueRadiance, reflectionResources.parameters.glassRadiance, inputs.reflectionDebugOptions.debugView);
+    GpuBuffer<u32> compositeClassifyArgs;
+    if(reflectionGraphResult.value().classifyArgs.valid())
+        compositeClassifyArgs = reflectionResources.classifyArgsDescriptor;
+    result.reflectionCompositeInputs = MakeReflectionCompositeInputs(
+        reflectionResources.parameters.opaqueRadiance,
+        reflectionResources.parameters.glassRadiance,
+        compositeClassifyArgs,
+        inputs.reflectionDebugOptions.debugView
+    );
     return result;
 }
 

@@ -12,6 +12,7 @@ class DeferredBindlessResourceSlots{
     public GpuTexture2D<f32x4> gbufferBaseColor;
     public GpuTexture2D<f32x4> gbufferNormal;
     public GpuTexture2D<f32x4> gbufferWorldPosition;
+    public GpuTexture2D<f32x4> gbufferSpecularRoughness;
     public GpuTexture2D<f32x4> gbufferDepth;
 
     public GpuTexture2DArray<f32x4> shadowVisibility;

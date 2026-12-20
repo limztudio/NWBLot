@@ -34,9 +34,9 @@ const usize s_DeferredDebugLineInitialVertexCapacity = 4096u;
 
 
 static_assert(size_of<GpuConstant<DeferredBindlessResourceSlots>>() == size_of<u32>());
-static_assert(GpuParamsByteSize(DeferredCompositeComputePipeline) == size_of<u32>() * 5u);
+static_assert(GpuParamsByteSize(DeferredCompositeComputePipeline) == size_of<u32>() * 6u);
 static_assert(GpuParamsByteSize(DeferredCompositePipeline) == size_of<u32>() * 7u);
-static_assert(GpuParamsByteSize(DeferredCompositeDirectPresentPipeline) == size_of<u32>() * 11u);
+static_assert(GpuParamsByteSize(DeferredCompositeDirectPresentPipeline) == size_of<u32>() * 12u);
 static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>() * 2u);
 
 GraphicsPipelineDesc BuildDeferredDebugLineOverlayDesc(){

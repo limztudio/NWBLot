@@ -133,15 +133,24 @@ b8 NwbRefractionProject(
 VectorHalf NwbRefractionOpaqueBackground(
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const GpuBuffer<u32> reflectionClassifyArgs,
     const u32 flags,
     const u32x2u pixel
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle opaqueSample = VectorSingle(opaqueColor.loadUniform(texel));
     VectorHalf opaque = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
-    if((flags & s_ShaderRefractionFlagOpaqueReflection) != 0u){
-        const VectorSingle reflectionSample = VectorSingle(opaqueReflection.loadUniform(texel));
-        opaque = opaque + VectorHalf(cast<f16>(reflectionSample.x), cast<f16>(reflectionSample.y), cast<f16>(reflectionSample.z), 0.0h);
+    if((flags & s_ShaderRefractionFlagOpaqueReflection) != 0u && (!reflectionClassifyArgs.valid() || reflectionClassifyArgs.loadUniform(3u) != 0u)){
+        b8 hasOpaqueReflection = true;
+        if(opaqueSpecular.valid()){
+            const VectorSingle specSample = VectorSingle(opaqueSpecular.loadUniform(texel));
+            hasOpaqueReflection = IsFinite(specSample) && Max(specSample.x, Max(specSample.y, specSample.z)) > 0.0f;
+        }
+        if(hasOpaqueReflection){
+            const VectorSingle reflectionSample = VectorSingle(opaqueReflection.loadUniform(texel));
+            opaque = opaque + VectorHalf(cast<f16>(reflectionSample.x), cast<f16>(reflectionSample.y), cast<f16>(reflectionSample.z), 0.0h);
+        }
     }
     return opaque;
 }
@@ -235,6 +244,8 @@ VectorHalf NwbRefractionBackgroundForEntry(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const GpuBuffer<u32> reflectionClassifyArgs,
     const u32 flags,
     const u32x2u pixel,
     const NwbRefractionEntry entry,
@@ -242,7 +253,7 @@ VectorHalf NwbRefractionBackgroundForEntry(
     const b8 requireMatchingPrimary
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-    const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, flags, pixel);
+    const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, flags, pixel);
     if(!includeTransparency)
         return opaque;
     const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(texel).x);
@@ -266,6 +277,8 @@ VectorHalf NwbRefractionBackgroundForPixel(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const GpuBuffer<u32> reflectionClassifyArgs,
     const u32 flags,
     const u32x2u pixel,
     const u32x2u sourcePixel,
@@ -273,7 +286,7 @@ VectorHalf NwbRefractionBackgroundForPixel(
     const b8 requireMatchingPrimary
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-    const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, flags, pixel);
+    const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, flags, pixel);
     if(!includeTransparency)
         return opaque;
     const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(texel).x);

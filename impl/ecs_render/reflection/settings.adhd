@@ -103,6 +103,7 @@ class ReflectionGraphResult{
     public GpuTaskId opaqueCompletion;
     public GpuGraphResourceId opaqueRadiance;
     public GpuGraphResourceId glassRadiance;
+    public GpuGraphResourceId classifyArgs;
     public GpuGraphResourceId frameParameters;
     public GpuGraphResourceId counters;
 

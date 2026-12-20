@@ -22,6 +22,22 @@ const f16x3 s_DeferredReflectionDebugFallbackColor = f16x3(1.0h, 0.25h, 0.1h);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 NwbDeferredHasOpaqueReflection(
+    const DeferredCompositePushConstants pushConstants,
+    const DeferredBindlessResourceSlots resources,
+    const i32x3u texel
+){
+    if(!pushConstants.opaqueReflection.valid())
+        return false;
+    if(pushConstants.reflectionClassifyArgs.valid() && pushConstants.reflectionClassifyArgs.loadUniform(3u) == 0u)
+        return false;
+    if(resources.gbufferSpecularRoughness.valid()){
+        const VectorSingle specSample = VectorSingle(resources.gbufferSpecularRoughness.loadUniform(texel));
+        return IsFinite(specSample) && Max(specSample.x, Max(specSample.y, specSample.z)) > 0.0f;
+    }
+    return true;
+}
+
 VectorHalf NwbEvaluateDeferredCompositeColor(
     const DeferredCompositePushConstants pushConstants,
     const DeferredBindlessResourceSlots resources,
@@ -65,7 +81,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
         if(pushConstants.reflectionDebugView != 0u && glassReflectionTexture.valid())
             reflectionSource = cast<f16>(glassReflectionTexture.loadUniform(texel).w);
         VectorHalf opaqueReflection = VectorHalf(0.0h);
-        if(opaqueReflectionTexture.valid()){
+        if(NwbDeferredHasOpaqueReflection(pushConstants, resources, texel)){
             const VectorSingle opaqueReflectionSample = VectorSingle(opaqueReflectionTexture.loadUniform(texel));
             opaqueReflection = VectorHalf(cast<f16>(opaqueReflectionSample.x), cast<f16>(opaqueReflectionSample.y), cast<f16>(opaqueReflectionSample.z), cast<f16>(opaqueReflectionSample.w));
         }
@@ -90,7 +106,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
                 compositeColor = opaqueColor;
         }
     }
-    else if(pushConstants.reflectionDebugView != 0u && reflectionSource <= 0.0h && opaqueReflectionTexture.valid())
+    else if(pushConstants.reflectionDebugView != 0u && reflectionSource <= 0.0h && NwbDeferredHasOpaqueReflection(pushConstants, resources, texel))
         reflectionSource = cast<f16>(opaqueReflectionTexture.loadUniform(texel).w);
 
     if(pushConstants.reflectionDebugView == s_ShaderReflectionDebugViewTraceSource){

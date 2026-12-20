@@ -14,6 +14,7 @@
 class DeferredGraphSuffixInputs{
     public mut DeferredFrameTargets targets;
     public GpuGraphResourceId opaqueColor;
+    public GpuGraphResourceId specularRoughness;
     public GpuGraphResourceId depth;
     public GpuGraphResourceId avboitAccumColor;
     public GpuGraphResourceId avboitAccumExtinction;

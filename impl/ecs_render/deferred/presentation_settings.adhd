@@ -20,7 +20,7 @@ const StringView s_DeferredBindlessSlotsLabel = "Deferred Bindless Slots";
 const usize s_OpaqueProducerResourceSetUseCapacity = 3u;
 const usize s_OpaqueSharedRasterResourceUseCapacity = 9u;
 const usize s_OpaqueSharedResourceSetUseCapacity = 2u;
-const usize s_PresentMaxResourceUseCount = 14u;
+const usize s_PresentMaxResourceUseCount = 16u;
 const usize s_PresentMaxDependencyCount = 10u;
 
 
@@ -58,6 +58,7 @@ DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
         pushConstants.refractionEnabled = 1u;
     pushConstants.opaqueReflection = reflectionInputs.opaqueRadiance;
     pushConstants.glassReflection = reflectionInputs.glassRadiance;
+    pushConstants.reflectionClassifyArgs = reflectionInputs.classifyArgs;
     if(CanEnableDebugRuntime())
         pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
     else

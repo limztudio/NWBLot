@@ -72,6 +72,7 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerLightingTargets(){
         || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.compositeColor, this.m_targets.compositeColorFormat, TextureDimension::Texture2D), bindless.slots.compositeColorStorage)
     )
         return MakeUnexpected(Failure());
+    bindless.slots.gbufferSpecularRoughness = bindless.gbufferSpecularRoughness;
     return Expected<void>();
 }
 

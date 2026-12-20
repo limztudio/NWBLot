@@ -37,7 +37,9 @@ class FrameGraphRefractionResolveInputs{
     public GpuGraphResourceId refractionInstance;
     public GpuGraphResourceId refractionResolve;
     public GpuGraphResourceId opaqueColor;
+    public GpuGraphResourceId specularRoughness;
     public GpuGraphResourceId opaqueReflectionRadiance;
+    public GpuGraphResourceId reflectionClassifyArgs;
     public GpuGraphResourceId meshView;
     public GpuGraphResourceId currentBindlessSlots;
     public GpuGraphResourceId sceneShading;

@@ -21,35 +21,39 @@ u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle r
     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
         return s_CsgIntervalResultUnhandled;
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
-    if(!IsFinite(param0))
-        return s_CsgIntervalResultInvalid;
     const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
     const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
-    if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f)
-        return s_CsgIntervalResultInvalid;
     const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
-    if(Any(he3 < VectorSingle(0.0f)))
+    const VectorSingle zero = VectorSingle(0.0f);
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const u32 validInputs = cast<u32>(All(Abs(param0) <= maxVal))
+        & cast<u32>(All(Abs(origin).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(Dot(direction.xyz, direction.xyz) > 0.0f)
+        & cast<u32>(All(he3.xyz >= zero.xyz));
+    if(validInputs == 0u)
         return s_CsgIntervalResultInvalid;
+
+    const VectorSingle parallelTest = Select(direction == zero, Abs(origin), zero);
+    if(Any(parallelTest.xyz > he3.xyz))
+        return s_CsgIntervalResultOk;
+
+    const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
+    const VectorSingle first = (-he3 - origin) / divisor;
+    const VectorSingle second = (he3 - origin) / divisor;
+    const VectorSingle absFirst = Select(direction == zero, zero, Abs(first));
+    const VectorSingle absSecond = Select(direction == zero, zero, Abs(second));
+    const u32 slabsFinite = cast<u32>(All(absFirst.xyz <= maxVal.xyz))
+        & cast<u32>(All(absSecond.xyz <= maxVal.xyz));
+    if(slabsFinite == 0u)
+        return s_CsgIntervalResultInvalid;
+
     const f32 unbounded = AsFloat(s_FloatMaxBits);
-    interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
-    if(direction.x == 0.0f && Abs(origin.x) > he3.x){
-        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        return s_CsgIntervalResultOk;
-    }
-    if(!NwbCsgAnalyticSlab(origin.x, direction.x, he3.x, interval))
-        return s_CsgIntervalResultInvalid;
-    if(direction.y == 0.0f && Abs(origin.y) > he3.y){
-        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        return s_CsgIntervalResultOk;
-    }
-    if(!NwbCsgAnalyticSlab(origin.y, direction.y, he3.y, interval))
-        return s_CsgIntervalResultInvalid;
-    if(direction.z == 0.0f && Abs(origin.z) > he3.z){
-        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        return s_CsgIntervalResultOk;
-    }
-    if(!NwbCsgAnalyticSlab(origin.z, direction.z, he3.z, interval))
-        return s_CsgIntervalResultInvalid;
+    const VectorSingle lower = Select(direction == zero, VectorSingle(-unbounded), Min(first, second));
+    const VectorSingle upper = Select(direction == zero, VectorSingle(unbounded), Max(first, second));
+    const f32 entry = Max(-unbounded, Max(lower.x, Max(lower.y, lower.z)));
+    const f32 exitT = Min(unbounded, Min(upper.x, Min(upper.y, upper.z)));
+    interval = VectorSingle(entry, exitT, 0.0f, 0.0f);
     return s_CsgIntervalResultOk;
 }
 

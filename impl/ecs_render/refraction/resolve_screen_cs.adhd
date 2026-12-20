@@ -21,6 +21,8 @@ class RefractionResolveScreenPipeline{
         const GpuTexture2D<f32x4> avboitForegroundExtinction,
         const GpuTexture2D<f32x4> opaqueColor,
         const GpuTexture2D<f32x4> opaqueReflection,
+        const GpuTexture2D<f32x4> opaqueSpecular,
+        const GpuBuffer<u32> reflectionClassifyArgs,
         const GpuTexture2D<f32x4> gbufferDepth,
         const GpuConstant<NwbMeshViewBuffer> view,
         const GpuBuffer<u32> tileList,
@@ -79,7 +81,7 @@ class RefractionResolveScreenPipeline{
         if(displaced)
             resolvedPixel = samplePixel;
         const i32x3u resolvedTexel = i32x3u(cast<i32>(resolvedPixel.x), cast<i32>(resolvedPixel.y), 0);
-        const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, flags, resolvedPixel);
+        const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, flags, resolvedPixel);
         const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(resolvedTexel).x);
         VectorHalf background = opaque;
         if(behindExtinction > 0.0h){

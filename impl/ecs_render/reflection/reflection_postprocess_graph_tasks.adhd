@@ -339,18 +339,6 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     const u32 width = resources.parameters.width;
     const u32 height = resources.parameters.height;
     if(useIndirectSpatial){
-        GpuTaskDesc clearSpatialDesc = TaskDesc(s_ReflectionClearSpatialRadianceTaskName, s_ReflectionSpatialTaskLabel, dependency);
-        clearSpatialDesc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
-        GpuClearTextureTaskDesc clearSpatialTex;
-        clearSpatialTex.destination = spatial;
-        clearSpatialTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-        clearSpatialTex.valueType = GpuClearTextureTaskValueType::Float;
-        clearSpatialTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
-        const auto clearSpatialResult = graph.addClearTextureTask(clearSpatialDesc, clearSpatialTex);
-        if(!clearSpatialResult.has_value())
-            return MakeUnexpected(clearSpatialResult.error());
-        dependency = clearSpatialResult.value();
-
         Vector<GpuTaskResourceUse> spatialUses;
         spatialUses.reserve(inputs.surfaceReads.size() + 4u);
         for(const GpuTaskResourceUse use : inputs.surfaceReads)
@@ -358,7 +346,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         spatialUses.push_back(ReadUse(result.opaqueRadiance));
         spatialUses.push_back(ReadUse(classifyPixelsRes));
         spatialUses.push_back(ReadUse(classifyArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
-        spatialUses.push_back(ReadWriteUse(spatial, ResourceStates::UnorderedAccess));
+        spatialUses.push_back(WriteUse(spatial, ResourceStates::UnorderedAccess));
         desc = TaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
         desc.setScheduling(postprocessScheduling).setTiming(ReflectionPacketTiming());
         GpuGraphComputePass spatialPass(desc, spatialUses, graph, graphics, pipelineCache);

@@ -117,6 +117,7 @@ class RayTracingRefractionGraphResources{
     public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsDescriptor;
     public GpuConstant<NwbMeshViewBuffer> viewDescriptor;
     public GpuTexture2D<f32x4> opaqueReflection;
+    public GpuBuffer<u32> reflectionClassifyArgs;
     public u32 certifiedInstanceIndex = u32.max;
     public b8 tilePipelinesReady = false;
     public b8 screenFallbackReady = false;

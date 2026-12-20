@@ -420,12 +420,13 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         refractionDiagnosticClear = clearTask.value();
     }
     Vector<GpuTaskResourceUse> refractionUses;
-    const Array<GpuGraphResourceId, 12u> refractionInputs(
+    const Array<GpuGraphResourceId, 13u> refractionInputs(
         refractionDepth,
         refractionNormalIor,
         refractionTintCoverage,
         refractionInstance,
         opaqueColor,
+        inputs.specularRoughness,
         opaqueReflectionRadiance,
         worldPosition,
         depth,
@@ -437,6 +438,8 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
     refractionUses.reserve(ComputeRefractionResolveResourceUseCapacity(refractionInputs.size(), sceneReads.uses.size(), sceneReads.csgUses.size()));
     for(const GpuGraphResourceId input : refractionInputs)
         refractionUses.push_back(ReadUse(input));
+    if(inputs.reflectionClassifyArgs.valid())
+        refractionUses.push_back(ReadUse(inputs.reflectionClassifyArgs));
     refractionUses.push_back(ReadUse(meshView, ResourceStates::ConstantBuffer));
     refractionUses.push_back(ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer));
     refractionUses.push_back(ReadUse(sceneShading, ResourceStates::ConstantBuffer));

@@ -110,13 +110,15 @@ class ReflectionSpatialPipeline{
     b8 specularFinite = false;
     if(insideImage){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle centerSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
-        center = VectorHalf(cast<f16>(centerSample.x), cast<f16>(centerSample.y), cast<f16>(centerSample.z), cast<f16>(centerSample.w));
-        if(center.w > 0.0h){
-            const VectorSingle specSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
-            specularFinite = IsFinite(specSample);
-            specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
-            depth = resources.gbufferDepth.loadUniform(sourceTexel).x;
+        const VectorSingle specSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
+        specularFinite = IsFinite(specSample);
+        if(specularFinite && Max(specSample.x, Max(specSample.y, specSample.z)) > 0.0f){
+            const VectorSingle centerSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
+            center = VectorHalf(cast<f16>(centerSample.x), cast<f16>(centerSample.y), cast<f16>(centerSample.z), cast<f16>(centerSample.w));
+            if(center.w > 0.0h){
+                specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
+                depth = resources.gbufferDepth.loadUniform(sourceTexel).x;
+            }
         }
     }
     const b8 filterEligible = insideImage
@@ -180,17 +182,19 @@ class ReflectionSpatialPipeline{
         VectorHalf decodedNormal = VectorHalf(0.0h, 1.0h, 0.0h, 0.0h);
         if(sourceX >= 0 && sourceY >= 0 && sourceX < cast<i32>(width) && sourceY < cast<i32>(height)){
             const i32x3u sourceTexel = i32x3u(sourceX, sourceY, 0);
-            const VectorSingle radSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
-            radiance = VectorHalf(cast<f16>(radSample.x), cast<f16>(radSample.y), cast<f16>(radSample.z), cast<f16>(radSample.w));
-            if(radiance.w > 0.0h){
-                const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
-                neighborSpecular = VectorHalf(cast<f16>(nSpecSample.x), cast<f16>(nSpecSample.y), cast<f16>(nSpecSample.z), cast<f16>(nSpecSample.w));
-                const VectorSingle posSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(sourceTexel));
-                const f32 depthSample = resources.gbufferDepth.loadUniform(sourceTexel).x;
-                positionDepth = VectorSingle(posSample.xyz, depthSample);
-                const VectorSingle normSample = VectorSingle(resources.gbufferNormal.loadUniform(sourceTexel));
-                const VectorSingle norm = NwbGBufferDecodeNormal(normSample, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                decodedNormal = VectorHalf(cast<f16>(norm.x), cast<f16>(norm.y), cast<f16>(norm.z), 0.0h);
+            const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.loadUniform(sourceTexel));
+            if(IsFinite(nSpecSample) && Max(nSpecSample.x, Max(nSpecSample.y, nSpecSample.z)) > 0.0f){
+                const VectorSingle radSample = VectorSingle(sourceRadiance.loadUniform(sourceTexel));
+                radiance = VectorHalf(cast<f16>(radSample.x), cast<f16>(radSample.y), cast<f16>(radSample.z), cast<f16>(radSample.w));
+                if(radiance.w > 0.0h){
+                    neighborSpecular = VectorHalf(cast<f16>(nSpecSample.x), cast<f16>(nSpecSample.y), cast<f16>(nSpecSample.z), cast<f16>(nSpecSample.w));
+                    const VectorSingle posSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(sourceTexel));
+                    const f32 depthSample = resources.gbufferDepth.loadUniform(sourceTexel).x;
+                    positionDepth = VectorSingle(posSample.xyz, depthSample);
+                    const VectorSingle normSample = VectorSingle(resources.gbufferNormal.loadUniform(sourceTexel));
+                    const VectorSingle norm = NwbGBufferDecodeNormal(normSample, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    decodedNormal = VectorHalf(cast<f16>(norm.x), cast<f16>(norm.y), cast<f16>(norm.z), 0.0h);
+                }
             }
         }
         g_NwbReflectionSpatialRadiance[tileIndex] = f16x4(radiance.x, radiance.y, radiance.z, radiance.w);

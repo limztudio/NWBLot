@@ -65,7 +65,6 @@ const Name s_ReflectionGlassParametersUploadTaskName = "render.reflection.glass_
 const Name s_ReflectionClearCountersTaskName = "render.reflection.clear_counters";
 const Name s_ReflectionClearGlassCountersTaskName = "render.reflection.clear_glass_counters";
 const Name s_ReflectionClearOpaqueRadianceTaskName = "render.reflection.clear_opaque_radiance";
-const Name s_ReflectionClearSpatialRadianceTaskName = "render.reflection.clear_spatial_radiance";
 const Name s_ReflectionClearGlassRadianceTaskName = "render.reflection.clear_glass_radiance";
 const Name s_ReflectionClearClassifyArgsTaskName = "render.reflection.clear_classify_args";
 const Name s_ReflectionCompactPixelsTaskName = "render.reflection.compact_pixels";
@@ -105,6 +104,7 @@ class ReflectionSampleBase{
 class ReflectionCompositeInputs{
     public GpuTexture2D<f32x4> opaqueRadiance;
     public GpuTexture2D<f32x4> glassRadiance;
+    public GpuBuffer<u32> classifyArgs;
     public ReflectionDebugView debugView = ReflectionDebugView::None;
 }
 

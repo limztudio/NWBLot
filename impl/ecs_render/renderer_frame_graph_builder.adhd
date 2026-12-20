@@ -675,6 +675,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         return;
     }
     refractionResources.opaqueReflection = reflectionResolveResult.value().reflectionCompositeInputs.opaqueRadiance;
+    refractionResources.reflectionClassifyArgs = reflectionResolveResult.value().reflectionCompositeInputs.classifyArgs;
 
     FrameGraphRefractionResolve refractionResolveBuilder(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_raytracingSystem);
     FrameGraphRefractionResolveInputs refractionInputs(sceneResources, refractionResources, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready, deferredTargets, this.m_refractionHardwareLogged, this.m_refractionScreenLogged);
@@ -687,7 +688,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     refractionInputs.refractionInstance = graphResources.refractionInstance;
     refractionInputs.refractionResolve = graphResources.refractionResolve;
     refractionInputs.opaqueColor = graphResources.opaqueColor;
+    refractionInputs.specularRoughness = graphResources.specularRoughness;
     refractionInputs.opaqueReflectionRadiance = reflectionResolveResult.value().reflectionGraph.opaqueRadiance;
+    refractionInputs.reflectionClassifyArgs = reflectionResolveResult.value().reflectionGraph.classifyArgs;
     refractionInputs.meshView = graphResources.meshView;
     refractionInputs.currentBindlessSlots = graphResources.currentBindlessSlots;
     refractionInputs.sceneShading = graphResources.sceneShading;
@@ -712,6 +715,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     DeferredGraphSuffixBuilder suffixBuilder(this.m_preparedTaskGraphPresentationContributor, this.m_preparedTaskGraphOutputLayerContributor, this.m_debugLineProvider, this.m_deferredLightingTaskGraph, this.m_deferredSystem, this.m_graphics, this.m_renderFeatures);
     DeferredGraphSuffixInputs suffixInputs(deferredTargets, presentationFrame, presentationFramebufferDesc);
     suffixInputs.opaqueColor = graphResources.opaqueColor;
+    suffixInputs.specularRoughness = graphResources.specularRoughness;
     suffixInputs.depth = graphResources.depth;
     suffixInputs.viewProj = meshViewUpload.viewState.worldToClip;
     suffixInputs.avboitAccumColor = graphResources.avboitAccumColor;

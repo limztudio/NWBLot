@@ -220,6 +220,8 @@ b8 NwbRefractionTryResolveHardware(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const GpuBuffer<u32> reflectionClassifyArgs,
 #endif
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,
@@ -1085,7 +1087,7 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
             VectorHalf radiance = VectorHalf(0.0h);
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
-            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, false, radiance)){
+            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, false, radiance)){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
                 const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
@@ -1097,7 +1099,7 @@ b8 NwbRefractionTryResolveHardware(
 #else
             VectorHalf radiance = VectorHalf(0.0h);
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
-            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
+            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
                 const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
@@ -1194,6 +1196,8 @@ VectorHalf NwbRefractionResolveHardware(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> opaqueSpecular,
+    const GpuBuffer<u32> reflectionClassifyArgs,
 #endif
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,
@@ -1240,6 +1244,8 @@ VectorHalf NwbRefractionResolveHardware(
             avboitForegroundExtinction,
             opaqueColor,
             opaqueReflection,
+            opaqueSpecular,
+            reflectionClassifyArgs,
 #endif
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
             gbufferDepth,
@@ -1319,6 +1325,8 @@ VectorHalf NwbRefractionResolveHardware(
         avboitForegroundExtinction,
         opaqueColor,
         opaqueReflection,
+        opaqueSpecular,
+        reflectionClassifyArgs,
         flags,
         targetPixel,
         entry,

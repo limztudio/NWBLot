@@ -48,7 +48,7 @@ const Name s_RefractionStatisticsReadback2Name = "engine/refraction/statistics_r
 const Name s_RefractionDiagnosticCountersName = "engine/refraction/diagnostic_counters";
 const usize s_RefractionDiagnosticDensityVariantCount = 2u;
 const f32 s_RefractionCertifiedBoundsMargin = 0.016f;
-const usize s_RefractionFixedUseCapacity = 10u;
+const usize s_RefractionFixedUseCapacity = 12u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

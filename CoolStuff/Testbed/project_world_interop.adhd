@@ -181,6 +181,7 @@ Expected<NotNullUniquePtr<World>> CreateInitialProjectWorld(mut ProjectRuntimeCo
     mut NotNullUniquePtr<World> worldHandle = finalized.value();
     mut World world = worldHandle.deref();
 
+    world.addSystem<LogicSystem>();
     mut PhysicsSystem physicsSystem = world.addSystem<PhysicsSystem>(world, context.graphics, context.assetManager, context.shaderPathResolver);
     mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
     mut RendererSystem rendererSystem = world.addSystem<RendererSystem>(world, context.graphics, context.assetManager, context.shaderPathResolver);
@@ -287,6 +288,7 @@ b8 CreateStartupCameraAndLights(mut NotNullUniquePtr<World> worldHandle){
     Entity cameraEntity = world.entity(activeCamera.camera);
     mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
     cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
+    AttachLogicComponent(world, activeCamera.camera, Name("project/logics/camera_controller_logic.adhd"));
     const EntityID directionalLight = CreateDirectionalLightEntity(
         world,
         s_DefaultDirectionalLightPitch,
@@ -483,6 +485,13 @@ TestbedPhysicsHudStats QueryPhysicsStats(mut NotNullUniquePtr<World> worldHandle
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void SyncWorldLogicInstances(mut NotNullUniquePtr<World> worldHandle){
+    mut World world = worldHandle.deref();
+    const Optional<mut LogicSystem> logicSystem = world.borrowSystem<LogicSystem>();
+    if(logicSystem.has_value())
+        logicSystem.value().syncInstances(world);
+}
+
 void SyncWorldModelRuntimes(mut NotNullUniquePtr<World> worldHandle){
     const Optional<mut ModelSystem> modelSystem = worldHandle.deref().borrowSystem<ModelSystem>();
     if(modelSystem.has_value())
@@ -519,40 +528,6 @@ b8 WantsUiKeyboard(mut NotNullUniquePtr<World> worldHandle){
 b8 WantsUiPointer(mut NotNullUniquePtr<World> worldHandle){
     const Optional<mut UiLayerSystem> uiLayerSystem = worldHandle.deref().borrowSystem<UiLayerSystem>();
     return uiLayerSystem.has_value() && uiLayerSystem.value().wantsPointer();
-}
-
-void ApplyFlyCameraTransform(
-    mut TransformComponent transform,
-    const VectorSingle moveAxes,
-    const b8 boosted,
-    const VectorSingle mouseDelta,
-    const f32 deltaSeconds,
-    const f32 speedScale
-){
-    const FlyCameraMotion motion = FlyCameraMotion();
-    const f32x4 rotationValue = transform.rotation;
-    const f32x4 positionValue = transform.position;
-    const VectorSingle currentRotation = VectorSingle(rotationValue);
-    const VectorSingle currentPosition = VectorSingle(positionValue);
-    const VectorSingle resolvedRotation = motion.resolveStepRotation(currentRotation, mouseDelta);
-    const VectorSingle resolvedPosition = motion.resolvePosition(currentPosition, moveAxes, resolvedRotation, deltaSeconds, boosted, speedScale);
-    transform.rotation = f32x4(resolvedRotation);
-    transform.position = f32x4(resolvedPosition);
-}
-
-void ApplyFlyCameraInputToMainCamera(
-    mut NotNullUniquePtr<World> worldHandle,
-    const VectorSingle moveAxes,
-    const b8 boosted,
-    const VectorSingle mouseDelta,
-    const f32 deltaSeconds,
-    const f32 speedScale
-){
-    mut World world = worldHandle.deref();
-    const SceneCameraView cameraView = ResolveSceneCameraView(world);
-    assert(cameraView.valid());
-    Entity cameraEntity = world.entity(cameraView.entity);
-    ApplyFlyCameraTransform(cameraEntity.getComponent<TransformComponent>(), moveAxes, boosted, mouseDelta, deltaSeconds, speedScale);
 }
 
 void QueryMainCameraBasis(

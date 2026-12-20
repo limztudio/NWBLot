@@ -163,7 +163,7 @@ void VerifyAdhdCompiler_CompilesExternHeaderAndDeclEdgeCases(){
 
 void VerifyAdhdCompiler_CompilesModularClassEdgeCases(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
     ExpectCompileFails(arena, "class BadTmpl<T> {\r\n    public T item;\r\n    public void act(const T val);\r\n}\r\n", "impl/bad_tmpl_bodyless.adhd");
     ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n    public void act();\r\n}\r\n", "impl/bad_sub.adhd");
     ExpectCompileFails(arena, "[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n", "impl/marker_sub_missing_cfg.adhd");
@@ -567,13 +567,13 @@ void RunCoreCppHeaderImportVerification(){
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
         "impl/edge_cases/bad_extern_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(non_thread_safe)]\nextern class BadNtsCls;",
         "impl/edge_cases/bad_extern_nts_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,

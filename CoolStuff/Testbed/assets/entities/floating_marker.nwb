@@ -1,0 +1,37 @@
+entity asset;
+
+transform_component transform;
+transform.position = [-1.15, 0.95, -0.50];
+transform.scale = [0.35, 0.35, 0.35];
+
+model_component model;
+model.asset = "project/meshes/physics_box/model";
+
+renderer_component renderer;
+renderer.material = "project/materials/mat_white_opaque";
+
+logic_component idle_spin;
+idle_spin.script = "project/logics/spin_motion.adhd";
+idle_spin.enabled = 1;
+idle_spin.variables = {
+    "axis": [0.0, 1.0, 0.0, 0.0],
+    "angularSpeed": 1.25
+};
+
+logic_component idle_bob;
+idle_bob.script = "project/logics/bob_motion.adhd";
+idle_bob.enabled = 1;
+idle_bob.variables = {
+    "amplitude": 0.18,
+    "frequency": 2.2,
+    "phaseOffset": 0.5,
+    "axis": [0.0, 1.0, 0.0, 0.0]
+};
+
+asset.components = [
+    transform,
+    model,
+    renderer,
+    idle_spin,
+    idle_bob
+];

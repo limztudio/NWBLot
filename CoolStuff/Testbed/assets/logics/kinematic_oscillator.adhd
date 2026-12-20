@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class KinematicOscillatorLogic{
+    public f32 amplitude = 1.15f;
+    public f32 angularSpeed = 1.4f;
+    public f32x4 axis = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32 phaseOffset = 0.0f;
+    public f32 positionCorrectionGain = 4.0f;
+
+    private f32 m_phase = 0.0f;
+    private f32x4 m_basePos(0.0f, 0.0f, 0.0f, 0.0f);
+    private b8 m_initialized = false;
+
+    public void onStart(mut LogicContext context){
+        this.captureBasePosition(context);
+    }
+
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+        if(!IsFinite(VectorSingle(fixedDelta)) || fixedDelta <= 1.0e-5f)
+            return;
+        mut World world = context.world();
+        const EntityID entityId = context.entityId();
+        if(!world.hasComponent<RigidBodyComponent>(entityId))
+            return;
+        const RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entityId);
+        if(rb.type != BodyType::Kinematic)
+            return;
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(!physicsSystem.has_value())
+            return;
+        if(!this.m_initialized)
+            this.captureBasePosition(context);
+        if(!IsFinite(VectorSingle(this.amplitude, this.angularSpeed, this.phaseOffset, this.positionCorrectionGain)))
+            return;
+
+        this.m_phase += fixedDelta;
+        VectorSingle sinPhase(0.0f);
+        VectorSingle cosPhase(0.0f);
+        VectorSinCos(sinPhase, cosPhase, VectorSingle(this.m_phase * this.angularSpeed + this.phaseOffset));
+
+        const VectorSingle safeAxis = SafeNormalizeVec3(VectorSingle(this.axis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle basePos = VectorSingle(this.m_basePos);
+        const VectorSingle targetPos = basePos + safeAxis * (this.amplitude * sinPhase.x);
+        const VectorSingle targetVel = safeAxis * (this.amplitude * this.angularSpeed * cosPhase.x);
+
+        VectorSingle corrVel = targetVel;
+        const Expected<Transform3D> bodyXf = physicsSystem.value().tryGetBodyTransform(entityId);
+        if(bodyXf.has_value()){
+            const VectorSingle posErr = VectorSingle(targetPos - VectorSingle(bodyXf.value().position), 0.0f);
+            corrVel = posErr * this.positionCorrectionGain + targetVel;
+        }
+        physicsSystem.value().setBodyAwake(entityId, true);
+        physicsSystem.value().setLinearVelocity(entityId, VectorSingle(corrVel, 0.0f));
+    }
+
+    private void captureBasePosition(mut LogicContext context){
+        mut World world = context.world();
+        const EntityID entityId = context.entityId();
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(physicsSystem.has_value()){
+            const Expected<Transform3D> bodyXf = physicsSystem.value().tryGetBodyTransform(entityId);
+            if(bodyXf.has_value()){
+                this.m_basePos = bodyXf.value().position;
+                this.m_phase = 0.0f;
+                this.m_initialized = true;
+                return;
+            }
+        }
+        if(world.hasComponent<TransformComponent>(entityId)){
+            this.m_basePos = world.getComponent<TransformComponent>(entityId).position;
+            this.m_phase = 0.0f;
+            this.m_initialized = true;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

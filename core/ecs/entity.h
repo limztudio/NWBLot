@@ -42,8 +42,68 @@ public:
         return m_world.addComponent<T>(m_entity, Forward<Args>(args)...);
     }
 
+    template<typename T, typename... Args>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    ComponentInstanceId addComponentWithId(Args&&... args){
+        return m_world.addComponentWithId<T>(m_entity, Forward<Args>(args)...);
+    }
+
     template<typename T>
-    void removeComponent()noexcept(noexcept(DeclVal<ComponentPool<T>&>().remove(DeclVal<EntityID>()))){
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] usize componentCount()const noexcept{
+        return m_world.componentCount<T>(m_entity);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] ComponentInstanceId componentInstanceIdAt(usize index)const noexcept{
+        return m_world.componentInstanceIdAt<T>(m_entity, index);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<T*>> borrowComponentAt(usize index)noexcept{
+        return m_world.borrowComponentAt<T>(m_entity, index);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<const T*>> borrowComponentAt(usize index)const noexcept{
+        return m_world.borrowComponentAt<T>(m_entity, index);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<T*>> borrowComponentById(ComponentInstanceId id)noexcept{
+        return m_world.borrowComponentById<T>(m_entity, id);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<const T*>> borrowComponentById(ComponentInstanceId id)const noexcept{
+        return m_world.borrowComponentById<T>(m_entity, id);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    b8 removeComponentById(ComponentInstanceId id){
+        return m_world.removeComponentById<T>(m_entity, id);
+    }
+
+    template<typename T, typename Func>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    void forEachComponent(Func&& func){
+        m_world.forEachComponent<T>(m_entity, Forward<Func>(func));
+    }
+
+    template<typename T, typename Func>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    void forEachComponent(Func&& func)const{
+        m_world.forEachComponent<T>(m_entity, Forward<Func>(func));
+    }
+
+    template<typename T>
+    void removeComponent(){
         m_world.removeComponent<T>(m_entity);
     }
 

@@ -428,7 +428,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
 [[nodiscard]] b8 IsMaterialInterface(const ClassDecl& cls, const SymbolTable& symbols)noexcept{
     if(cls.isExtern || cls.isAbstract || cls.isExtensible || cls.isSerialize || cls.isReflect || cls.isArenaOwner
         || cls.isGpuPipeline || cls.isGpuStageIo || cls.isGpuSpecConstants || cls.isMaterialBlock() || cls.isMaterialPatch()
-        || cls.isMaterialContext || cls.isMaterialInstance || cls.recordAlignment || !cls.assetTypeName.empty()
+        || cls.isMaterialContext || cls.isMaterialInstance || cls.recordAlignment || cls.isLogic || !cls.assetTypeName.empty()
         || !cls.systemTypeName.empty() || !cls.subsystemTypeName.empty() || !cls.componentTypeName.empty()
         || !cls.templateParams.empty() || !cls.implementedInterfaces.empty() || !cls.friendClasses.empty()
         || !cls.methods.empty() || cls.fields.empty())

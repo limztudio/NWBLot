@@ -475,6 +475,14 @@ b8 BeginTestbedPickOrGrab(
                 TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(cc.controller.position), Max(0.35f, cc.def.radius + 0.1f), ent, TestbedGrabTargetKind::None, 0u, bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
         });
 
+    const auto logicView = world.view<TransformComponent, LogicComponent>();
+    logicView.each(
+        lambda[const world, const rayOrigin, const rayDir, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](const EntityID ent, const TransformComponent xf, const LogicComponent lc) -> void{
+            if(world.hasComponent<CameraComponent>(ent) || world.hasComponent<RigidBodyComponent>(ent) || world.hasComponent<CharacterControllerComponent>(ent))
+                return;
+            TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(xf.position), 0.35f, ent, TestbedGrabTargetKind::None, 0u, bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
+        });
+
     if(!bestEntity.valid() || !world.alive(bestEntity))
         return false;
 
@@ -942,8 +950,6 @@ void DeleteSelectedTestbedEntity(
         refs.characterEntity = s_InvalidEntityId;
     if(inOutSelectedEntity == refs.vehicleEntity)
         refs.vehicleEntity = s_InvalidEntityId;
-    if(inOutSelectedEntity == refs.oscKinematicEntity)
-        refs.oscKinematicEntity = s_InvalidEntityId;
     const Optional<mut VehicleComponent> vehicle = world.borrowComponent<VehicleComponent>(inOutSelectedEntity);
     if(vehicle.has_value()){
         for(const EntityID wheel : vehicle.value().wheelEntities){
@@ -964,72 +970,6 @@ void DeleteSelectedTestbedEntity(
     if(world.alive(inOutSelectedEntity))
         world.destroyEntity(inOutSelectedEntity);
     inOutSelectedEntity = s_InvalidEntityId;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void UpdateTestbedChaseOrOrbitCamera(
-    const TestbedCameraMode cameraMode,
-    const EntityID targetEntity,
-    const VectorSingle mouseDelta,
-    const f32 orbitDistance,
-    mut NotNullUniquePtr<World> worldHandle,
-    mut TestbedSoftBodyCentroidCache centroidCache,
-    mut f32 inOutOrbitYaw,
-    mut f32 inOutOrbitPitch
-){
-    if(cameraMode == TestbedCameraMode::Fly)
-        return;
-    mut World world = worldHandle.deref();
-    const SceneCameraView cameraView = ResolveSceneCameraView(world);
-    if(!cameraView.valid())
-        return;
-    VectorSingle tgtPos(0.0f, 1.0f, 0.0f, 0.0f);
-    VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(!TryGetTestbedEntityWorldPose(targetEntity, world, centroidCache, tgtPos, tgtRot))
-        return;
-    Entity cameraEntity = world.entity(cameraView.entity);
-    mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
-    VectorSingle outPos(0.0f);
-    VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(cameraMode == TestbedCameraMode::Chase){
-        const MatrixSingle tgtBasis = BuildSceneViewBasis(tgtPos, tgtRot);
-        ResolveChaseCameraPose(tgtPos, tgtBasis[2u], orbitDistance, Max(1.4f, orbitDistance * 0.35f), outPos, outRot);
-    }
-    else{
-        const FlyCameraMotion motion = FlyCameraMotion();
-        motion.resolveOrbitRotation(mouseDelta, inOutOrbitYaw, inOutOrbitPitch);
-        ResolveOrbitCameraPose(tgtPos, inOutOrbitYaw, inOutOrbitPitch, orbitDistance, outPos, outRot);
-    }
-    camXf.position = f32x4(outPos, 0.0f);
-    camXf.rotation = f32x4(outRot);
-}
-
-void FocusTestbedCameraOnEntity(
-    const EntityID entity,
-    const f32 orbitYaw,
-    const f32 orbitPitch,
-    const f32 distance,
-    mut NotNullUniquePtr<World> worldHandle,
-    mut TestbedSoftBodyCentroidCache centroidCache
-){
-    mut World world = worldHandle.deref();
-    const SceneCameraView cameraView = ResolveSceneCameraView(world);
-    if(!cameraView.valid())
-        return;
-    VectorSingle tgtPos(0.0f);
-    VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(!TryGetTestbedEntityWorldPose(entity, world, centroidCache, tgtPos, tgtRot))
-        return;
-    Entity cameraEntity = world.entity(cameraView.entity);
-    mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
-    VectorSingle outPos(0.0f);
-    VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
-    ResolveOrbitCameraPose(tgtPos, orbitYaw, orbitPitch, distance, outPos, outRot);
-    camXf.position = f32x4(outPos, 0.0f);
-    camXf.rotation = f32x4(outRot);
 }
 
 

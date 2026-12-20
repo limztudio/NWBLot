@@ -31,9 +31,6 @@ b8 IsTestbedControlTarget(const World world, const EntityID entity, const Testbe
 class TestbedShowcaseRefs{
     public EntityID characterEntity = s_InvalidEntityId;
     public EntityID vehicleEntity = s_InvalidEntityId;
-    public EntityID oscKinematicEntity = s_InvalidEntityId;
-    public f32 kinematicPhase = 0.0f;
-    public f32x4 kinematicBasePos(0.0f, 0.0f, 0.0f, 0.0f);
 
     public EntityID controlTarget(const TestbedControlMode mode)const{
         if(mode == TestbedControlMode::Character)
@@ -81,7 +78,10 @@ void ApplyTestbedCharacterInput(
     const VectorSingle controlAxes,
     const b8 actionPressed,
     const VectorSingle camForward,
-    const VectorSingle camRight
+    const VectorSingle camRight,
+    const f32 moveSpeed,
+    const f32 jumpSpeed,
+    const f32 groundedSnapVelocity
 ){
     VectorSingle fwdH = VectorSingle(camForward.x, 0.0f, camForward.z, 0.0f);
     fwdH = SafeNormalizeVec3(fwdH, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
@@ -91,14 +91,23 @@ void ApplyTestbedCharacterInput(
     const f32 wSq = LengthSq(VectorSingle(wishHoriz, 0.0f).xyz);
     if(wSq > 1.0f)
         wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq));
-    const f32 moveSpeed = 4.5f;
     f32 vy = cc.controller.linearVelocity.y;
     const b8 grounded = (cc.controller.groundState == CharacterGroundState::OnGround);
     if(grounded && vy < 0.0f)
-        vy = -0.25f;
+        vy = groundedSnapVelocity;
     if(grounded && actionPressed)
-        vy = 5.6f;
+        vy = jumpSpeed;
     cc.controller.linearVelocity = f32x4(wishHoriz.x * moveSpeed, vy, wishHoriz.z * moveSpeed, 0.0f);
+}
+
+void ApplyTestbedCharacterInput(
+    mut CharacterControllerComponent cc,
+    const VectorSingle controlAxes,
+    const b8 actionPressed,
+    const VectorSingle camForward,
+    const VectorSingle camRight
+){
+    ApplyTestbedCharacterInput(cc, controlAxes, actionPressed, camForward, camRight, 4.5f, 5.6f, -0.25f);
 }
 
 void ConfigureTestbedVehicle(mut ColliderComponent col, mut VehicleComponent vc){
@@ -125,11 +134,19 @@ void ConfigureTestbedVehicle(mut ColliderComponent col, mut VehicleComponent vc)
     vc.dirty = true;
 }
 
-VehicleInput BuildTestbedVehicleInput(const VehicleController controller, const VectorSingle controlAxes, const b8 actionPressed){
+VehicleInput BuildTestbedVehicleInput(
+    const VehicleController controller,
+    const VectorSingle controlAxes,
+    const b8 actionPressed,
+    const f32 reverseThrottleScale,
+    const f32 steerScale,
+    const f32 handbrakeStrength,
+    const f32 gearSwitchSpeedMps
+){
     VehicleInput input;
     input.requestedGear = controller.currentGear;
     if(controlAxes.y > 0.05f){
-        if(controller.currentSpeedMps < -0.5f)
+        if(controller.currentSpeedMps < -gearSwitchSpeedMps)
             input.brake = controlAxes.y;
         else{
             input.requestedGear = 1;
@@ -137,17 +154,25 @@ VehicleInput BuildTestbedVehicleInput(const VehicleController controller, const 
         }
     }
     else if(controlAxes.y < -0.05f){
-        if(controller.currentSpeedMps > 0.5f)
+        if(controller.currentSpeedMps > gearSwitchSpeedMps)
             input.brake = -controlAxes.y;
         else{
             input.requestedGear = -1;
-            input.throttle = controlAxes.y * 0.7f;
+            input.throttle = controlAxes.y * reverseThrottleScale;
         }
     }
-    input.steer = controlAxes.x;
+    input.steer = controlAxes.x * steerScale;
     if(actionPressed)
-        input.handbrake = 1.0f;
+        input.handbrake = handbrakeStrength;
     return input;
+}
+
+VehicleInput BuildTestbedVehicleInput(
+    const VehicleController controller,
+    const VectorSingle controlAxes,
+    const b8 actionPressed
+){
+    return BuildTestbedVehicleInput(controller, controlAxes, actionPressed, 0.7f, 1.0f, 1.0f, 0.5f);
 }
 
 

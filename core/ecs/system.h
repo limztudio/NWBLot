@@ -75,6 +75,8 @@ public:
 
     [[nodiscard]] virtual Expected<void, CpuTaskAdmissionError::Enum> update(World& world, f32 delta) = 0;
 
+    [[nodiscard]] virtual b8 requiresExclusiveWorldAccess()const noexcept{ return false; }
+
     [[nodiscard]] virtual CpuTaskOptions taskOptions()const noexcept{
         return { .cost = CpuTaskCost::Heavy };
     }

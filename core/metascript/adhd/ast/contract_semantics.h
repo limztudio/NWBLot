@@ -25,6 +25,7 @@ namespace ClassRoleKind{
         System,
         Component,
         Subsystem,
+        Logic,
     };
 };
 
@@ -123,7 +124,7 @@ public:
     inline static constexpr MStringView s_CodecRegistrationType = "AssetCodecRegistration";
     inline static constexpr MStringView s_CoreExternPreludePath = "core/metascript/adhd/export_core_prelude.adhd";
 
-    inline static constexpr Array<ClassRoleContractInfo, 4> s_ClassRoleContracts = {{
+    inline static constexpr Array<ClassRoleContractInfo, 5> s_ClassRoleContracts = {{
         {
             .role = ClassRoleKind::Asset,
             .implicitInterfaceAdhdName = "IAsset",
@@ -164,12 +165,27 @@ public:
             .typeTextStaticField = "s_AssetTypeText",
             .requiredPreambleHeader = "",
         },
+        {
+            .role = ClassRoleKind::Logic,
+            .implicitInterfaceAdhdName = "ILogic",
+            .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ILogic",
+            .defineMacroName = "",
+            .typeNameStaticMethod = "LogicScriptPath",
+            .typeNameStaticField = "s_LogicScriptPath",
+            .typeTextStaticField = "s_LogicScriptPathText",
+            .requiredPreambleHeader = "<core/ecs/logic.h>",
+        },
     }};
 
-    inline static constexpr Array<AutoOverrideMethodInfo, 3> s_AutoOverrideMethods = {{
+    inline static constexpr Array<AutoOverrideMethodInfo, 8> s_AutoOverrideMethods = {{
         { .role = ClassRoleKind::System, .methodName = "prepare" },
         { .role = ClassRoleKind::System, .methodName = "update" },
         { .role = ClassRoleKind::System, .methodName = "taskOptions" },
+        { .role = ClassRoleKind::System, .methodName = "requiresExclusiveWorldAccess" },
+        { .role = ClassRoleKind::Logic,  .methodName = "onStart" },
+        { .role = ClassRoleKind::Logic,  .methodName = "onUpdate" },
+        { .role = ClassRoleKind::Logic,  .methodName = "onFixedUpdate" },
+        { .role = ClassRoleKind::Logic,  .methodName = "onDestroy" },
     }};
 
 private:

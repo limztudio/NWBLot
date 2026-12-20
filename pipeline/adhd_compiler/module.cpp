@@ -69,6 +69,7 @@ int RunAdhdCompilerTool(const int argc, char** argv){
     InteropVector<AInteropString> rawSlangDefines;
     InteropVector<AInteropString> rawReservedShaderDefines;
     InteropVector<AInteropString> rawNamespacePreambles;
+    InteropVector<AInteropString> rawLogicRoots;
     InteropVector<AInteropString> rawInterfaceDispatchSpecs;
     InteropVector<AInteropString> rawGpuInstantiateSpecs;
     AInteropString rawMeshEmulationDefine;
@@ -111,6 +112,7 @@ int RunAdhdCompilerTool(const int argc, char** argv){
     app.add_option("--reserved-shader-define", rawReservedShaderDefines, "Reserved shader macro names disallowed in [shader_define]");
     app.add_option("--mesh-emulation-define", rawMeshEmulationDefine, "Preprocessor macro name used for mesh-shader compute shadow extraction");
     app.add_option("--namespace-preamble", rawNamespacePreambles, "Namespace preamble include mapping (ns=<header> or ns*=<header>)");
+    app.add_option("--logic-root", rawLogicRoots, "Logic virtual path root mapping (<prefix>=<directory>)");
     app.add_option("--interface-dispatch", rawInterfaceDispatchSpecs, "Interface dispatch binding (<Iface>=<id>:<Class>[@<modulePath>])");
     app.add_option("--gpu-instantiate", rawGpuInstantiateSpecs, "Programmatic gpu_instantiate (<Target><Args>[@<mod>...][=<CustomShaderName>])");
     app.add_flag("--emit-only-programmatic-gpu", emitOnlyProgrammaticGpu, "Emit only programmatic GPU entrypoints in Slang output");
@@ -140,6 +142,7 @@ int RunAdhdCompilerTool(const int argc, char** argv){
         Core::Assets::AssetVector<Core::Assets::AssetString> slangDefines(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> reservedShaderDefines(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> namespacePreambles(arena);
+        Core::Assets::AssetVector<Core::Assets::AssetString> logicRoots(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> interfaceDispatchSpecs(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> gpuInstantiateSpecs(arena);
         Core::Assets::AssetString meshEmulationDefine(arena);
@@ -169,6 +172,7 @@ int RunAdhdCompilerTool(const int argc, char** argv){
             || !AssignInputs(rawSlangDefines, slangDefines)
             || !AssignInputs(rawReservedShaderDefines, reservedShaderDefines)
             || !AssignInputs(rawNamespacePreambles, namespacePreambles)
+            || !AssignInputs(rawLogicRoots, logicRoots)
             || !AssignInputs(rawInterfaceDispatchSpecs, interfaceDispatchSpecs)
             || !AssignInputs(rawGpuInstantiateSpecs, gpuInstantiateSpecs)
             || !AssignText(rawMeshEmulationDefine, meshEmulationDefine)
@@ -214,6 +218,7 @@ int RunAdhdCompilerTool(const int argc, char** argv){
         compileOptions.slangDefines = slangDefines;
         compileOptions.reservedShaderDefines = reservedShaderDefines;
         compileOptions.namespacePreambles = namespacePreambles;
+        compileOptions.logicRoots = logicRoots;
         compileOptions.interfaceDispatchSpecs = interfaceDispatchSpecs;
         compileOptions.gpuInstantiateSpecs = gpuInstantiateSpecs;
         compileOptions.meshEmulationDefine = meshEmulationDefine;

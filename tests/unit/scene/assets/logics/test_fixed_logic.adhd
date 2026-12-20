@@ -1,0 +1,22 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class TestFixedLogic{
+    public f32 gain = 1.0f;
+
+    private u32 m_fixedTicks = 0u;
+    private f32 m_accumulatedDt = 0.0f;
+
+    public u32 fixedTicks()const{ return this.m_fixedTicks; }
+    public f32 accumulatedDt()const{ return this.m_accumulatedDt; }
+
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+        ++this.m_fixedTicks;
+        this.m_accumulatedDt += fixedDelta * this.gain;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -4,6 +4,10 @@
 
 #include "physics_interaction.adhd"
 #include "physics_scenes.adhd"
+#include "logic_inspector_ui.adhd"
+#include "assets/logics/camera_controller_logic.adhd"
+#include "assets/logics/character_controller_logic.adhd"
+#include "assets/logics/vehicle_controller_logic.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -48,6 +52,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.syncPhysicsDebugState();
         AttachProjectUiPaintEntity(this.m_world, this);
         [essential] info("ProjectTestbed: startup scene created ({})", "45-degree directional + point light, VHACD rigid-body character, tower + spheres on white ground plane");
+        SyncWorldLogicInstances(this.m_world);
         SyncWorldModelRuntimes(this.m_world);
         this.registerInputHandler();
         return true;
@@ -62,16 +67,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
 
     public void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, const f32 fixedDt)override{
         ApplyTestbedGrabPreStep(fixedDt, world, physicsWorld, this.m_grabState);
-        StepTestbedShowcasePreStep(
-            fixedDt,
-            this.m_controlMode,
-            VectorSingle(this.m_controlMoveAxes),
-            this.m_controlActionPressed,
-            VectorSingle(this.m_camForwardCache),
-            VectorSingle(this.m_camRightCache),
-            world,
-            this.m_showcaseRefs
-        );
     }
 
     public b8 onUpdate(const f32 delta)override{
@@ -95,6 +90,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
             this.m_selectedEntity = s_InvalidEntityId;
             this.m_softBodyCentroidCache = TestbedSoftBodyCentroidCache();
+            this.m_logicInspectorUi.reset();
             this.m_physicsSnapshot.clear();
             this.m_pendingSnapCapture = false;
             this.m_pendingSnapRestore = false;
@@ -126,6 +122,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_runtimeParams);
             this.m_hasCachedHudStats = false;
             this.m_hasCachedPhaseLine = false;
+            SyncWorldLogicInstances(this.m_world);
             SyncWorldModelRuntimes(this.m_world);
             ResetTestbedCameraForPhysicsScene(this.m_world, this.m_physicsSceneMode);
         }
@@ -176,6 +173,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             SetPhysicsPaused(this.m_world, this.m_physicsConfigEntity, this.m_physicsPaused);
         }
 
+        this.m_logicInspectorUi.applyPendingActions(this.m_world.deref(), this.m_selectedEntity);
         const f32 safeDelta = FlyCameraMotion().sanitizeDelta(delta);
         this.m_hudStepTimer += safeDelta;
         this.updateMainCamera(safeDelta);
@@ -258,7 +256,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 if(this.m_showcaseRefs.controlTarget(this.m_controlMode) != this.m_selectedEntity)
                     this.setControlMode(TestbedControlMode::Camera);
                 this.m_cameraMode = TestbedCameraMode::Orbit;
-                FocusTestbedCameraOnEntity(this.m_selectedEntity, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance, this.m_world, this.m_softBodyCentroidCache);
+                this.m_cameraModeSynced = false;
+                this.focusMainCameraOnEntity(this.m_selectedEntity);
             }
             else if(act == 8u){
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
@@ -268,15 +267,14 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
 
         this.syncControlTarget();
+        this.feedActiveControllerLogics();
         f32 tickDelta = safeDelta * this.m_physicsTimeScale;
         if(this.m_physicsPaused && this.m_physicsStepOnce){
             this.m_physicsStepOnce = false;
             RequestPhysicsSingleStep(this.m_world);
             tickDelta = 0.0f;
         }
-        const b8 needsPreStep = this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase
-            || this.m_controlMode != TestbedControlMode::Camera
-            || (this.m_grabState.active && this.m_grabState.targetKind != TestbedGrabTargetKind::GizmoAxis);
+        const b8 needsPreStep = (this.m_grabState.active && this.m_grabState.targetKind != TestbedGrabTargetKind::GizmoAxis);
         if(needsPreStep != this.m_physicsPreStepBound){
             if(needsPreStep)
                 BindTestbedPhysicsPreStepCallback(this.m_world, this);
@@ -428,9 +426,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         if(this.m_cameraMode != TestbedCameraMode::Fly){
             this.m_orbitDistance = Clamp(this.m_orbitDistance - wheelY * 0.55f, 1.2f, 40.0f);
+            this.m_cameraModeSynced = false;
             return true;
         }
         this.m_flySpeedScale = Clamp(this.m_flySpeedScale * (1.0f + wheelY * 0.12f), 0.2f, 5.0f);
+        this.m_cameraModeSynced = false;
         return true;
     }
 
@@ -494,6 +494,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_cameraMode = TestbedCameraMode::Fly;
         else if(this.m_cameraMode == TestbedCameraMode::Fly)
             this.m_cameraMode = TestbedCameraMode::Chase;
+        this.m_cameraModeSynced = false;
         this.m_controlMoveAxes = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_controlActionPressed = false;
     }
@@ -526,9 +527,61 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_cameraMode = TestbedCameraMode::Fly;
         const EntityID current = this.m_showcaseRefs.controlTarget(this.m_controlMode);
         if(current != this.m_lastControlledEntity){
+            if(this.m_lastControlledEntity.valid() && world.alive(this.m_lastControlledEntity)){
+                const Optional<mut CharacterControllerLogic> prevChar = FindEntityLogic<CharacterControllerLogic>(world, this.m_lastControlledEntity);
+                if(prevChar.has_value())
+                    prevChar.value().clearControlInput();
+                const Optional<mut VehicleControllerLogic> prevVeh = FindEntityLogic<VehicleControllerLogic>(world, this.m_lastControlledEntity);
+                if(prevVeh.has_value())
+                    prevVeh.value().clearControlInput();
+            }
             ReleaseTestbedControl(world, this.m_lastControlledEntity);
             this.m_lastControlledEntity = current;
         }
+    }
+
+    private void feedActiveControllerLogics(){
+        mut World world = this.m_world.deref();
+        if(!this.m_showcaseRefs.canControl(world, this.m_controlMode))
+            return;
+        if(this.m_controlMode == TestbedControlMode::Character){
+            const Optional<mut CharacterControllerLogic> charLogic = FindEntityLogic<CharacterControllerLogic>(world, this.m_showcaseRefs.characterEntity);
+            if(charLogic.has_value())
+                charLogic.value().setControlInput(VectorSingle(this.m_controlMoveAxes), this.m_controlActionPressed, VectorSingle(this.m_camForwardCache), VectorSingle(this.m_camRightCache));
+        }
+        else if(this.m_controlMode == TestbedControlMode::Vehicle){
+            const Optional<mut VehicleControllerLogic> vehLogic = FindEntityLogic<VehicleControllerLogic>(world, this.m_showcaseRefs.vehicleEntity);
+            if(vehLogic.has_value())
+                vehLogic.value().setControlInput(VectorSingle(this.m_controlMoveAxes), this.m_controlActionPressed);
+        }
+    }
+
+    private void focusMainCameraOnEntity(const EntityID entity){
+        mut World world = this.m_world.deref();
+        const SceneCameraView cameraView = ResolveSceneCameraView(world);
+        if(!cameraView.valid())
+            return;
+        VectorSingle tgtPos(0.0f);
+        VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
+        if(!TryGetTestbedEntityWorldPose(entity, world, this.m_softBodyCentroidCache, tgtPos, tgtRot))
+            return;
+        Entity cameraEntity = world.entity(cameraView.entity);
+        mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
+        const Optional<mut CameraControllerLogic> camLogic = FindEntityLogic<CameraControllerLogic>(world, cameraView.entity);
+        if(camLogic.has_value()){
+            camLogic.value().cameraMode = this.m_cameraMode;
+            camLogic.value().orbitDistance = this.m_orbitDistance;
+            camLogic.value().chaseDistance = this.m_orbitDistance;
+            camLogic.value().chaseHeight = Max(1.4f, this.m_orbitDistance * 0.35f);
+            camLogic.value().setOrbitAngles(this.m_orbitYaw, this.m_orbitPitch);
+            camLogic.value().focusOnPose(camXf, tgtPos);
+            return;
+        }
+        VectorSingle outPos(0.0f);
+        VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveOrbitCameraPose(tgtPos, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance, outPos, outRot);
+        camXf.position = f32x4(outPos, 0.0f);
+        camXf.rotation = f32x4(outRot);
     }
 
     private EntityID resolveCameraTargetEntity()const{
@@ -573,33 +626,46 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_controlActionPressed = false;
         }
 
-        if(this.m_cameraMode == TestbedCameraMode::Fly){
-            VectorSingle camMoveAxes = inputAxes;
-            if(this.m_controlMode != TestbedControlMode::Camera)
-                camMoveAxes = VectorSingle(0.0f, 0.0f, inputAxes.z, 0.0f);
-            if(camMoveAxes.x != 0.0f || camMoveAxes.y != 0.0f || camMoveAxes.z != 0.0f || mouseDelta.x != 0.0f || mouseDelta.y != 0.0f){
-                const b8 boosted = !keyboardCaptured && (this.m_cameraInput.keyPressed(Key::LeftShift) || this.m_cameraInput.keyPressed(Key::RightShift));
-                ApplyFlyCameraInputToMainCamera(
-                    this.m_world,
-                    camMoveAxes,
-                    boosted,
-                    VectorSingle(mouseDelta.x, mouseDelta.y, 0.0f, 0.0f),
-                    delta,
-                    this.m_flySpeedScale
-                );
+        mut World world = this.m_world.deref();
+        const SceneCameraView cameraView = ResolveSceneCameraView(world);
+        if(cameraView.valid()){
+            const Optional<mut CameraControllerLogic> camLogic = FindEntityLogic<CameraControllerLogic>(world, cameraView.entity);
+            if(camLogic.has_value()){
+                if(this.m_cameraModeSynced){
+                    this.m_cameraMode = camLogic.value().cameraMode;
+                    this.m_flySpeedScale = camLogic.value().moveSpeedScale;
+                    this.m_orbitDistance = camLogic.value().orbitDistance;
+                }
+                else{
+                    camLogic.value().cameraMode = this.m_cameraMode;
+                    camLogic.value().moveSpeedScale = this.m_flySpeedScale;
+                    camLogic.value().chaseDistance = this.m_orbitDistance;
+                    camLogic.value().chaseHeight = Max(1.4f, this.m_orbitDistance * 0.35f);
+                    camLogic.value().orbitDistance = this.m_orbitDistance;
+                    this.m_cameraModeSynced = true;
+                }
+                if(this.m_cameraMode == TestbedCameraMode::Fly){
+                    VectorSingle camMoveAxes = inputAxes;
+                    if(this.m_controlMode != TestbedControlMode::Camera)
+                        camMoveAxes = VectorSingle(0.0f, 0.0f, inputAxes.z, 0.0f);
+                    const b8 boosted = !keyboardCaptured && (this.m_cameraInput.keyPressed(Key::LeftShift) || this.m_cameraInput.keyPressed(Key::RightShift));
+                    camLogic.value().setFrameInput(camMoveAxes, boosted, VectorSingle(mouseDelta.x, mouseDelta.y, 0.0f, 0.0f), delta);
+                    camLogic.value().clearTargetPose();
+                }
+                else{
+                    VectorSingle tgtPos(0.0f, 1.0f, 0.0f, 0.0f);
+                    VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
+                    if(TryGetTestbedEntityWorldPose(this.resolveCameraTargetEntity(), world, this.m_softBodyCentroidCache, tgtPos, tgtRot)){
+                        camLogic.value().setTargetPose(tgtPos, tgtRot);
+                        camLogic.value().setFrameInput(VectorSingle(0.0f), false, VectorSingle(mouseDelta.x, mouseDelta.y, 0.0f, 0.0f), delta);
+                    }
+                    else{
+                        camLogic.value().clearTargetPose();
+                    }
+                    this.m_orbitYaw = camLogic.value().orbitYaw();
+                    this.m_orbitPitch = camLogic.value().orbitPitch();
+                }
             }
-        }
-        else{
-            UpdateTestbedChaseOrOrbitCamera(
-                this.m_cameraMode,
-                this.resolveCameraTargetEntity(),
-                VectorSingle(mouseDelta.x, mouseDelta.y, 0.0f, 0.0f),
-                this.m_orbitDistance,
-                this.m_world,
-                this.m_softBodyCentroidCache,
-                this.m_orbitYaw,
-                this.m_orbitPitch
-            );
         }
 
         VectorSingle cFwd(0.0f, 0.0f, -1.0f, 0.0f);
@@ -938,6 +1004,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         this.m_cameraMode = TestbedCameraMode::Orbit;
                     else
                         this.m_cameraMode = TestbedCameraMode::Fly;
+                    this.m_cameraModeSynced = false;
                 }
                 declared = context.ui.endContainer() && declared;
                 StringView actionKeys = "Space Pause  |  . Step  |  R Reset";
@@ -1237,6 +1304,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         declared = context.ui.label("ins_gs_lbl", "Gravity Scale (-2 .. 4)") && declared;
                         declared = context.ui.slider("ins_gs_sld", gsOpts, this.m_sliderInspectGravScale) && declared;
                     }
+                    declared = this.m_logicInspectorUi.drawSection(context, this.m_world.deref(), this.m_selectedEntity, btnOpts, hudLabel) && declared;
                 }
             }
             [essential] assert(declared);
@@ -1299,6 +1367,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private TestbedControlMode m_controlMode = TestbedControlMode::Camera;
     private EntityID m_lastControlledEntity = s_InvalidEntityId;
     private TestbedCameraMode m_cameraMode = TestbedCameraMode::Fly;
+    private b8 m_cameraModeSynced = false;
     private TestbedSpawnKind m_pendingSpawnKind = TestbedSpawnKind::Box;
     private b8 m_pendingSceneSwitch = false;
     private b8 m_pendingSceneReset = false;
@@ -1366,6 +1435,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private SliderState m_sliderContactHertz = SliderState();
     private SliderState m_sliderCompliance = SliderState();
     private SliderState m_sliderInspectGravScale = SliderState();
+    private LogicInspectorUiState m_logicInspectorUi;
 }
 
 

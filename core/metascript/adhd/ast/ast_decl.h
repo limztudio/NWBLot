@@ -582,6 +582,8 @@ struct ClassDecl{
     MStringView systemTypeName;
     MStringView subsystemTypeName;
     MStringView componentTypeName;
+    b8 componentAllowsMultiple = false;
+    b8 isLogic = false;
     SourceSpan span;
     usize totalSize = 1u;
     usize totalAlign = 1u;
@@ -687,7 +689,7 @@ public:
     {}
 
     [[nodiscard]] constexpr b8 usesStaticClassArena()const noexcept{
-        return isArenaOwner && assetTypeName.empty() && systemTypeName.empty() && subsystemTypeName.empty();
+        return isArenaOwner && !isLogic && assetTypeName.empty() && systemTypeName.empty() && subsystemTypeName.empty();
     }
 
     [[nodiscard]] constexpr b8 canBorrowMotherArena()const noexcept{

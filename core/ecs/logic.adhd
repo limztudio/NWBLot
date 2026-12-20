@@ -1,0 +1,169 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::ECS::LogicFieldKind::Enum")]
+extern enum LogicFieldKind : u8{
+    None,
+    Bool,
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+    F32x2,
+    F32x3,
+    F32x4,
+    I32x2,
+    I32x3,
+    I32x4,
+    U32x2,
+    U32x3,
+    U32x4,
+    Name,
+    String,
+    CompactString,
+    AssetRef,
+    EnumValue,
+    kCount
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::ECS::LogicEnumEntryDescriptor")]
+extern class LogicEnumEntryDescriptor{
+    StringView name;
+    i64 value;
+};
+
+[cpp_name("::NWB::Core::ECS::LogicFieldDescriptor")]
+extern class LogicFieldDescriptor{
+    StringView name;
+    LogicFieldKind kind;
+    StringView auxTypeName;
+    Span<LogicEnumEntryDescriptor> enumEntries;
+};
+
+[cpp_name("::NWB::Core::ECS::LogicText")]
+extern class LogicText{
+    b8 assign(const StringView text);
+    void clear();
+    StringView view()const;
+    usize size()const;
+    b8 empty()const;
+};
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue")]
+extern class LogicFieldValue{
+    LogicFieldKind kind;
+    b8 boolValue;
+    i64 intValue;
+    u64 uintValue;
+    f64 floatValue;
+    f32x4u floatVec;
+    i32x4u intVec;
+    u32x4u uintVec;
+    Name nameValue;
+    LogicText textValue;
+};
+
+[cpp_name("::NWB::Core::ECS::LogicContext")]
+extern class LogicContext{
+    LogicContext(mut World world, const EntityID entityId, const ComponentInstanceId instanceId);
+    mut World world();
+    const World world()const;
+    EntityID entityId()const;
+    Entity entity();
+    ComponentInstanceId instanceId()const;
+};
+
+[cpp_name("::NWB::Core::ECS::ILogic")]
+extern class ILogic{
+    Name logicScriptPath()const;
+    StringView logicClassName()const;
+    void onStart(mut LogicContext context);
+    void onUpdate(mut LogicContext context, const f32 delta);
+    void onFixedUpdate(mut LogicContext context, const f32 fixedDelta);
+    void onDestroy(mut LogicContext context);
+    b8 hasUpdate()const;
+    b8 hasFixedUpdate()const;
+    usize logicFieldCount()const;
+    LogicFieldDescriptor logicFieldDescriptor(const usize index)const;
+    b8 readLogicField(const usize index, mut LogicFieldValue outValue)const;
+    b8 writeLogicField(const usize index, const LogicFieldValue value);
+    b8 findLogicFieldIndex(const StringView fieldName, mut usize outIndex)const;
+    b8 readLogicFieldByName(const StringView fieldName, mut LogicFieldValue outValue)const;
+    b8 writeLogicFieldByName(const StringView fieldName, const LogicFieldValue value);
+};
+
+[cpp_name("::NWB::Core::ECS::LogicRegistrationInfo")]
+extern class LogicRegistrationInfo{
+    Name scriptPath;
+    StringView scriptPathText;
+    StringView className;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromBool")]
+extern LogicFieldValue LogicFieldValueFromBool(const b8 value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromSigned")]
+extern LogicFieldValue LogicFieldValueFromSigned(const LogicFieldKind kind, const i64 value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromUnsigned")]
+extern LogicFieldValue LogicFieldValueFromUnsigned(const LogicFieldKind kind, const u64 value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromFloat")]
+extern LogicFieldValue LogicFieldValueFromFloat(const LogicFieldKind kind, const f64 value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromFloatVec")]
+extern LogicFieldValue LogicFieldValueFromFloatVec(const LogicFieldKind kind, const f32 x, const f32 y, const f32 z = 0.0f, const f32 w = 0.0f);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromIntVec")]
+extern LogicFieldValue LogicFieldValueFromIntVec(const LogicFieldKind kind, const i32 x, const i32 y, const i32 z = 0, const i32 w = 0);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromUintVec")]
+extern LogicFieldValue LogicFieldValueFromUintVec(const LogicFieldKind kind, const u32 x, const u32 y, const u32 z = 0u, const u32 w = 0u);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromName")]
+extern LogicFieldValue LogicFieldValueFromName(const Name value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromAssetRef")]
+extern LogicFieldValue LogicFieldValueFromAssetRef(const Name value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::FromEnum")]
+extern LogicFieldValue LogicFieldValueFromEnum(const i64 value);
+
+[cpp_name("::NWB::Core::ECS::LogicFieldValue::TryFromText")]
+extern b8 LogicFieldValueTryFromText(const LogicFieldKind kind, const StringView text, mut LogicFieldValue outValue);
+
+[cpp_name("::NWB::Core::ECS::LogicRegistry::Create")]
+extern UniquePtr<ILogic> LogicRegistryCreate(const Name scriptPath, mut auto arena);
+
+[cpp_name("::NWB::Core::ECS::LogicRegistry::Contains")]
+extern b8 LogicRegistryContains(const Name scriptPath);
+
+[cpp_name("::NWB::Core::ECS::LogicRegistry::RegisteredCount")]
+extern usize LogicRegistryRegisteredCount();
+
+[cpp_name("::NWB::Core::ECS::LogicRegistry::RegisteredAt")]
+extern LogicRegistrationInfo LogicRegistryRegisteredAt(const usize index);
+
+[cpp_name("::NWB::Core::ECS::TryCastLogic")]
+extern Optional<mut T> TryCastLogic<T>(mut ILogic logic);
+
+[cpp_name("::NWB::Core::ECS::TryCastLogic")]
+extern Optional<const T> TryCastLogic<T>(const ILogic logic);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

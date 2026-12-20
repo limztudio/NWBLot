@@ -14,6 +14,7 @@ type SceneParentComponentCodec = TypedComponentAssetCodec<SceneParentComponentAs
 type CameraComponentCodec = TypedComponentAssetCodec<CameraComponentAsset>;
 type LightComponentCodec = TypedComponentAssetCodec<LightComponentAsset>;
 type ActiveCameraComponentCodec = TypedComponentAssetCodec<ActiveCameraComponentAsset>;
+type LogicComponentCodec = TypedComponentAssetCodec<LogicComponentAsset>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -114,6 +115,115 @@ b8 ExtractActiveCameraComponentDependencies(const CookDependencyItemContext cont
     return ReadCookDependencyEntry<ActiveCameraComponentCookEntry>(context, s_ActiveCameraDiagnosticPrefix, ParseActiveCameraComponentCookMetadata).has_value();
 }
 
+Expected<LogicComponentAsset> CookLogicVolumeEntry(const LogicComponentCookEntry entry){
+    if(!entry.resolved){
+        error("LogicComponentAsset cook failed: entry '{}' was not resolved during prepare", entry.virtualPath.resolvedText());
+        return MakeUnexpected(Failure());
+    }
+    LogicComponentAsset asset(entry.virtualPath);
+    asset.script = entry.script;
+    asset.enabled = entry.enabled;
+    asset.overrides = entry.resolvedOverrides;
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+b8 PrepareLogicComponentAssets(mut CookVolumePrepareContext context){
+    const borrow CookResolvedPaths resolvedPaths = context.resolvedPaths;
+    return VisitCookEntries<LogicComponentCookEntry>(
+        context.parsedMetadata,
+        LogicComponentAsset::AssetTypeName(),
+        lambda[const resolvedPaths](mut Span<LogicComponentCookEntry> entries) -> b8{
+            for(usize i = 0u; i < entries.size(); ++i){
+                if(!ResolveAndValidateLogicComponentEntry(resolvedPaths, entries[i]))
+                    return false;
+            }
+            return true;
+        });
+}
+
+b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const Expected<LogicComponentCookEntry> parsed = ReadCookDependencyEntry<LogicComponentCookEntry>(context, s_LogicDiagnosticPrefix, ParseLogicComponentCookMetadata);
+    if(!parsed.has_value())
+        return false;
+    LogicComponentCookEntry entry = parsed.value();
+    if(!ResolveAndValidateLogicComponentEntry(context.resolvedPaths, entry))
+        return false;
+    for(usize i = 0u; i < entry.assetDependencies.size(); ++i){
+        if(!collector.addAssetDependency(entry.assetDependencies[i]))
+            return false;
+    }
+    return true;
+}
+
+b8 TryResolveLogicPathFromAssetRoots(const Span<ResolvedAssetRoot> assetRoots, const StringView virtualPathText, mut Path outDiskPath){
+    for(usize i = 0u; i < assetRoots.size(); ++i){
+        const StringView rootPrefix = assetRoots[i].virtualRoot.view();
+        if(rootPrefix.empty() || virtualPathText.size() <= rootPrefix.size() + 1u)
+            continue;
+        if(!virtualPathText.starts_with(rootPrefix) || virtualPathText[rootPrefix.size()] != '/')
+            continue;
+        const StringView rel = virtualPathText.substr(rootPrefix.size() + 1u);
+        Path candidate = assetRoots[i].path;
+        candidate /= rel;
+        const auto regular = IsRegularFile(candidate);
+        if(regular.has_value() && regular.value()){
+            outDiskPath = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
+    if(context.metaText.find("logic_component") == usize.max)
+        return true;
+
+    const Optional<const MetascriptDocument> parsedDoc = context.parseDocument();
+    if(!parsedDoc.has_value()){
+        output.disableCache();
+        return true;
+    }
+
+    Vector<Path> includeDirs;
+    includeDirs.reserve(context.assetRoots.size() + 1u);
+    if(!context.repoRoot.empty())
+        AppendOwnedPath(includeDirs, context.repoRoot);
+    for(usize i = 0u; i < context.assetRoots.size(); ++i)
+        AppendOwnedPath(includeDirs, context.assetRoots[i].path);
+
+    const borrow MetascriptDocument doc = parsedDoc.value();
+    const borrow auto assetRoots = context.assetRoots;
+    doc.forEachDeclaration(lambda[const doc, const assetRoots, const includeDirs, mut output](const StringView declType, const StringView declVar) -> b8{
+        if(declType != "logic_component")
+            return true;
+        const Optional<const MetascriptValue> varVal = doc.borrowVariable(declVar);
+        if(!varVal.has_value() || !varVal.value().isMap())
+            return true;
+        const Optional<const MetascriptValue> scriptVal = varVal.value().borrowField(s_LogicScriptField);
+        if(!scriptVal.has_value() || !scriptVal.value().isString()){
+            output.disableCache();
+            return false;
+        }
+        Path resolved;
+        if(!TryResolveLogicPathFromAssetRoots(assetRoots, scriptVal.value().asString(), resolved)){
+            output.disableCache();
+            return false;
+        }
+        output.addPath(resolved);
+        BridgedLogicMetadata meta;
+        if(!meta.extractFromFile(resolved, Span<Path>(includeDirs))){
+            output.disableCache();
+            return false;
+        }
+        for(usize ii = 0u; ii < meta.includedPathCount(); ++ii)
+            output.addPath(meta.includedPathAt(ii));
+        return true;
+    });
+    return true;
+}
+
 Expected<EntityAsset> CookEntityVolumeEntry(const EntityCookEntry entry){
     return BuildEntityAssetFromComponents(entry.virtualPath, entry.name, entry.components);
 }
@@ -170,6 +280,7 @@ b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(CameraComponentAsset::AssetTypeName(), ExtractCameraComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(LightComponentAsset::AssetTypeName(), ExtractLightComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(ActiveCameraComponentAsset::AssetTypeName(), ExtractActiveCameraComponentDependencies, IComponent::AssetTypeName())
+        && registry.registerType(LogicComponentAsset::AssetTypeName(), ExtractLogicComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(EntityAsset::AssetTypeName(), ExtractEntityDependencies)
         && registry.registerType(ProjectAsset::AssetTypeName(), ExtractProjectDependencies)
         && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies);
@@ -181,6 +292,9 @@ registration CookEntry(SceneParentComponentCookEntry, SceneParentComponentAsset,
 registration CookEntry(CameraComponentCookEntry, CameraComponentAsset, CameraComponentCodec, s_CameraDiagnosticPrefix, true, "component", true, ParseCameraComponentCookMetadata, CookCameraVolumeEntry);
 registration CookEntry(LightComponentCookEntry, LightComponentAsset, LightComponentCodec, s_LightDiagnosticPrefix, true, "component", true, ParseLightComponentCookMetadata, CookLightVolumeEntry);
 registration CookEntry(ActiveCameraComponentCookEntry, ActiveCameraComponentAsset, ActiveCameraComponentCodec, s_ActiveCameraDiagnosticPrefix, true, "component", true, ParseActiveCameraComponentCookMetadata, CookActiveCameraComponentVolumeEntry);
+registration CookEntry(LogicComponentCookEntry, LogicComponentAsset, LogicComponentCodec, s_LogicDiagnosticPrefix, true, "component", true, ParseLogicComponentCookMetadata, CookLogicVolumeEntry);
+registration CookExternalSourceCollector(CollectLogicExternalSourceFiles);
+registration AssetVolumePrepare(PrepareLogicComponentAssets);
 registration CookEntry(EntityCookEntry, EntityAsset, EntityAssetCodec, s_EntityDiagnosticPrefix, true, "entity", true, ParseEntityCookMetadata, CookEntityVolumeEntry);
 registration CookEntry(ProjectCookEntry, ProjectAsset, ProjectAssetCodec, s_ProjectDiagnosticPrefix, true, "project", true, ParseProjectCookMetadata, CookProjectVolumeEntry);
 registration CookEntry(SceneCookEntry, SceneAsset, SceneAssetCodec, s_SceneDiagnosticPrefix, true, "scene", true, ParseSceneCookMetadata, CookSceneVolumeEntry);

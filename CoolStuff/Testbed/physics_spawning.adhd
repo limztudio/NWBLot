@@ -220,6 +220,7 @@ EntityID SpawnTestbedCharacterEntity(mut World world, const VectorSingle pos){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
     mut CharacterControllerComponent cc = ent.addComponent<CharacterControllerComponent>();
     ConfigureTestbedCharacter(cc);
+    AttachLogicComponent(world, ent.id(), Name("project/logics/character_controller_logic.adhd"));
     return ent.id();
 }
 
@@ -242,6 +243,7 @@ Entity SpawnTestbedVehicleEntity(mut World world, const VectorSingle pos, mut Ve
     mut VehicleComponent vc = ent.addComponent<VehicleComponent>();
     ConfigureTestbedVehicle(ent.getComponent<ColliderComponent>(), vc);
     BindVehicleWheelVisuals(pos, world, vc, outEntities);
+    AttachLogicComponent(world, ent.id(), Name("project/logics/vehicle_controller_logic.adhd"));
     return ent;
 }
 

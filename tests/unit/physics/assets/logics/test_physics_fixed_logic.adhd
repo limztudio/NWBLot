@@ -1,0 +1,22 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class TestPhysicsFixedLogic{
+    public f32 impulseScale = 1.0f;
+
+    private u32 m_fixedStepCount = 0u;
+    private f32 m_lastFixedDt = 0.0f;
+
+    public u32 fixedStepCount()const{ return this.m_fixedStepCount; }
+    public f32 lastFixedDt()const{ return this.m_lastFixedDt; }
+
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+        ++this.m_fixedStepCount;
+        this.m_lastFixedDt = fixedDelta * this.impulseScale;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

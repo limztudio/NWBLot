@@ -500,12 +500,14 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                     ((!scopedCls->assetTypeName.empty() || !scopedCls->subsystemTypeName.empty()) && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Asset, member))
                     || (!scopedCls->systemTypeName.empty() && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::System, member))
                     || (!scopedCls->componentTypeName.empty() && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Component, member))
+                    || (scopedCls->isLogic && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Logic, member))
                 )
                     return BuiltinTypeSemantics::NameTypeName();
                 if(
                     ((!scopedCls->assetTypeName.empty() || !scopedCls->subsystemTypeName.empty()) && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Asset, member))
                     || (!scopedCls->systemTypeName.empty() && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::System, member))
                     || (!scopedCls->componentTypeName.empty() && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Component, member))
+                    || (scopedCls->isLogic && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Logic, member))
                 )
                     return BuiltinTypeSemantics::StringViewTypeName();
             }

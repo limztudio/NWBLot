@@ -1,0 +1,159 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/logic_component.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class LogicInstanceRef{
+    public EntityID entityId = s_InvalidEntityId;
+    public ComponentInstanceId instanceId = s_InvalidComponentInstanceId;
+}
+
+
+[system("logic")]
+class LogicSystem{
+    public b8 requiresExclusiveWorldAccess()const{
+        return true;
+    }
+
+    public CpuTaskOptions taskOptions()const{
+        CpuTaskOptions options;
+        options.target = CpuTaskTarget::MainThread;
+        options.cost = CpuTaskCost::Heavy;
+        return options;
+    }
+
+    public void syncInstances(mut World world){
+        Vector<LogicInstanceRef> snapshot;
+        world.view<LogicComponent>().eachWithId(
+            lambda[mut snapshot](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+                LogicInstanceRef item;
+                item.entityId = entityId;
+                item.instanceId = instanceId;
+                snapshot.push_back(item);
+            });
+        for(usize i = 0u; i < snapshot.size(); ++i){
+            const LogicInstanceRef item = snapshot[i];
+            if(!world.alive(item.entityId))
+                continue;
+            const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(item.entityId, item.instanceId);
+            if(comp.has_value())
+                comp.value().syncInstance(world, item.entityId, item.instanceId);
+        }
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+        this.syncInstances(world);
+        Vector<LogicInstanceRef> snapshot;
+        world.view<LogicComponent>().eachWithId(
+            lambda[mut snapshot](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+                if(!comp.enabled || !comp.hasInstance())
+                    return;
+                const Optional<const ILogic> logic = comp.borrowLogic();
+                if(logic.has_value() && logic.value().hasUpdate()){
+                    LogicInstanceRef item;
+                    item.entityId = entityId;
+                    item.instanceId = instanceId;
+                    snapshot.push_back(item);
+                }
+            });
+        for(usize i = 0u; i < snapshot.size(); ++i){
+            const LogicInstanceRef item = snapshot[i];
+            if(!world.alive(item.entityId))
+                continue;
+            const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(item.entityId, item.instanceId);
+            if(!comp.has_value() || !comp.value().enabled || !comp.value().isStarted())
+                continue;
+            const Optional<mut ILogic> logic = comp.value().borrowLogic();
+            if(logic.has_value() && logic.value().hasUpdate()){
+                LogicContext ctx(world, item.entityId, item.instanceId);
+                logic.value().onUpdate(ctx, delta);
+            }
+        }
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+
+    public void stepFixedUpdate(mut World world, const f32 fixedDelta){
+        this.syncInstances(world);
+        Vector<LogicInstanceRef> snapshot;
+        world.view<LogicComponent>().eachWithId(
+            lambda[mut snapshot](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+                if(!comp.enabled || !comp.hasInstance())
+                    return;
+                const Optional<const ILogic> logic = comp.borrowLogic();
+                if(logic.has_value() && logic.value().hasFixedUpdate()){
+                    LogicInstanceRef item;
+                    item.entityId = entityId;
+                    item.instanceId = instanceId;
+                    snapshot.push_back(item);
+                }
+            });
+        for(usize i = 0u; i < snapshot.size(); ++i){
+            const LogicInstanceRef item = snapshot[i];
+            if(!world.alive(item.entityId))
+                continue;
+            const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(item.entityId, item.instanceId);
+            if(!comp.has_value() || !comp.value().enabled || !comp.value().isStarted())
+                continue;
+            const Optional<mut ILogic> logic = comp.value().borrowLogic();
+            if(logic.has_value() && logic.value().hasFixedUpdate()){
+                LogicContext ctx(world, item.entityId, item.instanceId);
+                logic.value().onFixedUpdate(ctx, fixedDelta);
+            }
+        }
+    }
+
+    public b8 hasActiveFixedUpdate(mut World world)const{
+        b8 active = false;
+        world.view<LogicComponent>().eachWithId(
+            lambda[mut active](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+                if(active || !comp.enabled || !comp.hasInstance())
+                    return;
+                const Optional<const ILogic> logic = comp.borrowLogic();
+                if(logic.has_value() && logic.value().hasFixedUpdate())
+                    active = true;
+            });
+        return active;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name scriptPath, const b8 enabled){
+    if(!entityId.valid() || !world.alive(entityId))
+        return s_InvalidComponentInstanceId;
+    const ComponentInstanceId id = world.addComponentWithId<LogicComponent>(entityId);
+    const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(entityId, id);
+    if(comp.has_value()){
+        comp.value().script = scriptPath;
+        comp.value().enabled = enabled;
+    }
+    return id;
+}
+
+ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name scriptPath){
+    return AttachLogicComponent(world, entityId, scriptPath, true);
+}
+
+Optional<mut T> FindEntityLogic<T>(mut World world, const EntityID entityId){
+    Optional<mut T> found;
+    if(!entityId.valid() || !world.alive(entityId))
+        return found;
+    world.forEachComponent<LogicComponent>(
+        entityId,
+        lambda[mut found](const ComponentInstanceId instanceId, mut LogicComponent comp) -> void{
+            if(found.has_value())
+                return;
+            found = comp.borrowLogicAs<T>();
+        });
+    return found;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

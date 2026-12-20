@@ -48,6 +48,8 @@ extern class ParsedAssetMetadata{
 [cpp_name("::NWB::Core::Assets::CookExternalSourceCollectContext")]
 extern class CookExternalSourceCollectContext{
     DiscoveredNwbFile discoveredNwbFile;
+    Path repoRoot;
+    Span<ResolvedAssetRoot> assetRoots;
     StringView metaText;
     Optional<const MetascriptDocument> parseDocument()const;
 };

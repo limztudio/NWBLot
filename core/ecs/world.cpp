@@ -63,6 +63,14 @@ World::~World()noexcept(false){
     if(UncaughtExceptionCount() == 0){
         m_tasks.wait();
         joined = true;
+        if(!m_clearing){
+            m_clearing = true;
+            for(usize poolIndex = 0u; poolIndex < m_pools.size(); ++poolIndex){
+                if(m_pools[poolIndex])
+                    m_pools[poolIndex]->notifyClearing(*this);
+            }
+            m_clearing = false;
+        }
     }
 }
 
@@ -83,10 +91,21 @@ Expected<void, CpuTaskAdmissionError::Enum> World::tick(f32 delta){
 }
 
 void World::clear(){
+    if(m_clearing)
+        return;
+    m_clearing = true;
+    ScopeExit resetClearing([this]()noexcept{ m_clearing = false; });
+
     if(UncaughtExceptionCount() > 0)
         m_tasks.drain();
     else
         m_tasks.wait();
+    if(UncaughtExceptionCount() == 0){
+        for(usize poolIndex = 0u; poolIndex < m_pools.size(); ++poolIndex){
+            if(m_pools[poolIndex])
+                m_pools[poolIndex]->notifyClearing(*this);
+        }
+    }
     m_messageBus.clear();
     m_scheduler.clear();
     while(!m_systems.empty())
@@ -102,6 +121,35 @@ void World::clear(){
 
 void World::destroyEntityComponents(EntityID entityId){
     const usize index = static_cast<usize>(entityId.index());
+    Alloc::ScratchArena scratch;
+    Vector<ComponentTypeId, Alloc::ScratchArena> attachedTypes(scratch);
+
+    if(index < m_entityComponentMasks.size()){
+        u64 mask = m_entityComponentMasks[index];
+        while(mask != 0u){
+            const u32 typeId = static_cast<u32>(CountTrailingZeros(mask));
+            attachedTypes.push_back(typeId);
+            mask &= mask - 1u;
+        }
+    }
+
+    if(index < m_entityComponentHeads.size()){
+        u32 nodeIndex = m_entityComponentHeads[index];
+        while(nodeIndex != s_InvalidEntityComponentNode){
+            const EntityComponentNode& node = m_entityComponentNodes[nodeIndex];
+            attachedTypes.push_back(node.typeId);
+            nodeIndex = node.next;
+        }
+    }
+
+    for(const ComponentTypeId typeId : attachedTypes){
+        if(static_cast<usize>(typeId) < m_pools.size() && m_pools[typeId])
+            m_pools[typeId]->notifyRemoving(*this, entityId);
+    }
+
+    if(!m_entityManager.alive(entityId))
+        return;
+
     if(index < m_entityComponentMasks.size()){
         u64& mask = m_entityComponentMasks[index];
         while(mask != 0u){

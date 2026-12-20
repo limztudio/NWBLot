@@ -431,12 +431,13 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ok = false;
         }
         if(
-            !classDecl->assetTypeName.empty()
+            classDecl->isLogic
+            || !classDecl->assetTypeName.empty()
             || !classDecl->systemTypeName.empty()
             || !classDecl->subsystemTypeName.empty()
             || !classDecl->componentTypeName.empty()
         ){
-            ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "'[asset]', '[system]', '[subsystem]', and '[component]' classes are not portable to Slang output");
+            ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "'[logic]', '[asset]', '[system]', '[subsystem]', and '[component]' classes are not portable to Slang output");
             ok = false;
         }
         if(classDecl->hasExplicitDestructor){

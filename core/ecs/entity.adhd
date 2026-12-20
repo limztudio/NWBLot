@@ -5,12 +5,22 @@
 [cpp_name("::NWB::Core::ECS::Entity")]
 extern class Entity{
     T addComponent<T>(...);
+    ComponentInstanceId addComponentWithId<T>(...);
     b8 alive(...)const;
+    Optional<mut T> borrowComponentAt<T>(const usize index);
+    Optional<const T> borrowComponentAt<T>(const usize index)const;
+    Optional<mut T> borrowComponentById<T>(const ComponentInstanceId id);
+    Optional<const T> borrowComponentById<T>(const ComponentInstanceId id)const;
+    usize componentCount<T>()const;
+    ComponentInstanceId componentInstanceIdAt<T>(const usize index)const;
     void destroy(...);
+    void forEachComponent<T>(const auto func);
+    void forEachComponent<T>(const auto func)const;
     T getComponent<T>(...)const;
     b8 hasComponent(...)const;
     EntityID id(...)const;
     void removeComponent(...);
+    b8 removeComponentById<T>(const ComponentInstanceId id);
 };
 
 [cpp_name("::NWB::Core::ECS::EntityManager")]

@@ -4,6 +4,7 @@
 
 [asset("component")]
 interface IComponent{
+    b8 allowsMultipleInstances()const;
     b8 loadBinary(const Span<u8> binary);
     b8 loadComponentPayload(const Span<u8> payload);
     b8 validatePayload()const;

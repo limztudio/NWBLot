@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Impl::BridgedLogicEnumEntry")]
+extern class BridgedLogicEnumEntry{
+    LogicText name;
+    i64 value;
+};
+
+[cpp_name("::NWB::Impl::BridgedLogicField")]
+extern class BridgedLogicField{
+    LogicText name;
+    LogicFieldKind kind;
+    LogicText auxTypeName;
+    usize enumBegin;
+    usize enumCount;
+};
+
+[cpp_name("::NWB::Impl::BridgedLogicMetadata")]
+extern class BridgedLogicMetadata : NoCopy{
+    void clear();
+    b8 extractFromFile(const Path filePath, const Span<Path> includeDirectories);
+    StringView className()const;
+    StringView errorMessage()const;
+    usize fieldCount()const;
+    const BridgedLogicField fieldAt(const usize index)const;
+    const BridgedLogicEnumEntry enumEntryAt(const usize index)const;
+    usize includedPathCount()const;
+    StringView includedPathAt(const usize index)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

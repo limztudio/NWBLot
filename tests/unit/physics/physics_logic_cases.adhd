@@ -1,0 +1,52 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_scene/logic_system.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/physics/assets/logics/test_physics_fixed_logic.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsLogic_FixedUpdateRunsInsidePhysicsStep(){
+    EcsTestWorld tw;
+    mut LogicSystem logicSystem = tw.world.addSystem<LogicSystem>();
+    tw.world.addSystem<PhysicsSystem>(tw.world);
+
+    Entity cfgEnt = tw.world.createEntity();
+    mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
+    cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+    cfg.fixedDeltaTime = 1.0f / 60.0f;
+    cfg.subStepCount = 1u;
+
+    Entity logicEnt = tw.world.createEntity();
+    const ComponentInstanceId id = AttachLogicComponent(tw.world, logicEnt.id(), Name("test/logics/test_physics_fixed_logic.adhd"), true);
+    ASSERT_TRUE(id.valid());
+    const Optional<mut LogicComponent> compOpt = tw.world.borrowComponentById<LogicComponent>(logicEnt.id(), id);
+    ASSERT_TRUE(compOpt.has_value());
+    mut LogicComponent comp = compOpt.value();
+    comp.setPendingOverride("impulseScale", LogicFieldValueFromFloat(LogicFieldKind::F32, 2.0));
+
+    ASSERT_TRUE(tw.world.tick(3.0f / 60.0f + 0.001f).has_value());
+    EXPECT_TRUE(logicSystem.hasActiveFixedUpdate(tw.world));
+    const Optional<const TestPhysicsFixedLogic> logic = comp.borrowLogicAs<TestPhysicsFixedLogic>();
+    ASSERT_TRUE(logic.has_value());
+    EXPECT_EQ(logic.value().fixedStepCount(), 3u);
+    EXPECT_NEAR(logic.value().lastFixedDt(), 2.0f / 60.0f, 1.0e-5f);
+
+    comp.enabled = false;
+    EXPECT_FALSE(logicSystem.hasActiveFixedUpdate(tw.world));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsLogic, FixedUpdateRunsInsidePhysicsStep, VerifyPhysicsLogic_FixedUpdateRunsInsidePhysicsStep)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

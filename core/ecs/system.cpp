@@ -26,10 +26,15 @@ namespace __hidden_ecs_system{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 SystemsConflict(const Span<const ComponentAccess> predecessorAccesses, const Span<const ComponentAccess> systemAccesses)noexcept{
-    for(const ComponentAccess& predecessor : predecessorAccesses){
+[[nodiscard]] b8 SystemsConflict(const ISystem& predecessor, const ISystem& system)noexcept{
+    if(predecessor.requiresExclusiveWorldAccess() || system.requiresExclusiveWorldAccess())
+        return true;
+
+    const Span<const ComponentAccess> predecessorAccesses = predecessor.accesses();
+    const Span<const ComponentAccess> systemAccesses = system.accesses();
+    for(const ComponentAccess& predecessorAccess : predecessorAccesses){
         for(const ComponentAccess& access : systemAccesses){
-            if(predecessor.typeId == access.typeId && (predecessor.mode == AccessMode::Write || access.mode == AccessMode::Write))
+            if(predecessorAccess.typeId == access.typeId && (predecessorAccess.mode == AccessMode::Write || access.mode == AccessMode::Write))
                 return true;
         }
     }
@@ -116,7 +121,7 @@ void SystemScheduler::rebuild(){
             const u64 bitMask = static_cast<u64>(1u) << (predecessorIndex % s_BitsPerWord);
             if((systemAncestors[wordIndex] & bitMask) != 0u)
                 continue;
-            if(!__hidden_ecs_system::SystemsConflict(m_allSystems[predecessorIndex]->m_access, m_allSystems[systemIndex]->m_access))
+            if(!__hidden_ecs_system::SystemsConflict(*m_allSystems[predecessorIndex], *m_allSystems[systemIndex]))
                 continue;
 
             m_dependencyIndices.push_back(predecessorIndex);

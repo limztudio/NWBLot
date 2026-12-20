@@ -24,6 +24,7 @@ extern class ISystem{
     void prepare(...);
     void readAccess(...);
     void registerAccess(...);
+    b8 requiresExclusiveWorldAccess()const;
     Name systemType(...)const;
     CpuTaskOptions taskOptions(...)const;
     Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);

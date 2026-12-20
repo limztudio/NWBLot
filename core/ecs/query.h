@@ -35,13 +35,30 @@ struct ViewTupleAccess{
     static FOUNDATION_INLINE auto MakeSlice(const Tuple<ComponentPool<Ts>*...>& pools)noexcept{
         auto& pool = *MakeNotNull(Get<I>(pools));
         using CompT = RemovePointer_T<decltype(pool.m_components.data())>;
-        return PoolSlice<CompT>{ pool.m_sparse.data(), pool.m_sparse.size(), pool.m_components.data() };
+        if constexpr(ECSDetail::s_IsMultiComponent<CompT>)
+            return PoolSlice<CompT>{ nullptr, 0u, pool.m_components.data() };
+        else
+            return PoolSlice<CompT>{ pool.m_sparse.data(), pool.m_sparse.size(), pool.m_components.data() };
     }
 
     template<usize I, typename... Ts>
     static FOUNDATION_INLINE SparsePoolView MakeSparseView(const Tuple<ComponentPool<Ts>*...>& pools)noexcept{
         auto& pool = *MakeNotNull(Get<I>(pools));
-        return SparsePoolView{ pool.m_sparse.data(), pool.m_sparse.size() };
+        using CompT = RemovePointer_T<decltype(pool.m_components.data())>;
+        if constexpr(ECSDetail::s_IsMultiComponent<CompT>)
+            return SparsePoolView{ nullptr, 0u };
+        else
+            return SparsePoolView{ pool.m_sparse.data(), pool.m_sparse.size() };
+    }
+
+    template<usize I, typename... Ts>
+    static FOUNDATION_INLINE ComponentInstanceId InstanceIdAtDense(const Tuple<ComponentPool<Ts>*...>& pools, const usize denseIndex)noexcept{
+        auto& pool = *MakeNotNull(Get<I>(pools));
+        using CompT = RemovePointer_T<decltype(pool.m_components.data())>;
+        if constexpr(ECSDetail::s_IsMultiComponent<CompT>)
+            return pool.instanceIdAtDense(denseIndex);
+        else
+            return s_InvalidComponentInstanceId;
     }
 };
 
@@ -360,6 +377,8 @@ template<typename... Ts>
 template<typename... Ts>
 class View{
     static_assert(sizeof...(Ts) > 0, "View requires at least one component type");
+    static constexpr usize s_MultiComponentCount = ((ECSDetail::s_IsMultiComponent<Ts> ? 1u : 0u) + ...);
+    static_assert(s_MultiComponentCount <= 1u, "View supports at most one multi-instance component type");
 
 
 public:
@@ -439,6 +458,44 @@ public:
     template<typename Func>
     void each(Func&& func)const noexcept(noexcept(DeclVal<Func&>()(DeclVal<Conditional_T<sizeof...(Ts) == 1u, const EntityID&, EntityID&>>(), DeclVal<Ts&>()...))){
         eachRange(0u, m_count, Forward<Func>(func));
+    }
+
+    template<typename Func>
+    requires (s_MultiComponentCount == 1u)
+    void eachWithId(Func&& func)const{
+        if(!m_valid || m_count == 0u)
+            return;
+
+        const auto slices = makeSlices(IndexSequenceFor<Ts...>{});
+        const EntityID* const anchorData = m_anchorEntities.data();
+        if constexpr(sizeof...(Ts) == 1u){
+            auto* const c0 = Get<0>(slices).components;
+            for(usize i = 0u; i < m_count; ++i)
+                func(anchorData[i], instanceIdAtAnchor(i), c0[i]);
+        }
+        else{
+            const auto sparseViews = makeSparseViews(IndexSequenceFor<Ts...>{});
+            Array<usize, sizeof...(Ts)> probeOrder{};
+            ECSDetail::SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, m_anchorPoolIndex, m_poolSizes);
+            Array<u32, sizeof...(Ts)> d{};
+            for(usize i = 0u; i < m_count; ++i){
+                EntityID entityId = anchorData[i];
+                b8 matched = true;
+                for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
+                    const usize slot = probeOrder[k];
+                    const u32 found = sparseViews[slot].findDenseIndex(entityId);
+                    if(found == ECSDetail::s_InvalidDenseIndex){
+                        matched = false;
+                        break;
+                    }
+                    d[slot] = found;
+                }
+                if(!matched)
+                    continue;
+                d[m_anchorPoolIndex] = static_cast<u32>(i);
+                invokeWithIdAndDenseIndices(entityId, instanceIdAtAnchor(i), slices, d, func, IndexSequenceFor<Ts...>{});
+            }
+        }
     }
 
 
@@ -553,6 +610,23 @@ private:
         func(entityId, Get<Is>(slices).components[d[Is]]...);
     }
 
+    template<typename SliceTupleT, typename Func, usize... Is>
+    static FOUNDATION_INLINE void invokeWithIdAndDenseIndices(EntityID entityId, ComponentInstanceId instanceId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>){
+        func(entityId, instanceId, Get<Is>(slices).components[d[Is]]...);
+    }
+
+    [[nodiscard]] ComponentInstanceId instanceIdAtAnchor(const usize denseIndex)const noexcept{
+        return instanceIdAtAnchorImpl(denseIndex, IndexSequenceFor<Ts...>{});
+    }
+
+    template<usize... Is>
+    [[nodiscard]] ComponentInstanceId instanceIdAtAnchorImpl(const usize denseIndex, IndexSequence<Is...>)const noexcept{
+        ComponentInstanceId result = s_InvalidComponentInstanceId;
+        const b8 matched = ((Is == m_anchorPoolIndex ? (result = ECSDetail::ViewTupleAccess::InstanceIdAtDense<Is>(m_pools, denseIndex), true) : false) || ...);
+        (void)matched;
+        return result;
+    }
+
     template<b8 UseMask, typename SliceTupleT, typename Func>
     static void RunAnchorLoopOrderedRange(
         const EntityID* const anchorData,
@@ -608,7 +682,7 @@ private:
 
         initializeAnchorImpl(IndexSequenceFor<Ts...>{});
 
-        if(!m_valid){
+        if(!m_valid || m_count == 0u){
             m_anchorEntities = {};
             m_count = 0;
         }
@@ -629,10 +703,20 @@ private:
 
         const usize poolSize = pool->size();
         m_poolSizes[I] = poolSize;
-        if(poolSize < m_count){
-            m_count = poolSize;
-            m_anchorEntities = ECSDetail::ViewTupleAccess::EntityVector<I>(m_pools);
-            m_anchorPoolIndex = I;
+        if constexpr(s_MultiComponentCount == 1u){
+            using CompT = typename RemovePointer_T<decltype(pool)>::ComponentType;
+            if constexpr(ECSDetail::s_IsMultiComponent<CompT>){
+                m_count = poolSize;
+                m_anchorEntities = ECSDetail::ViewTupleAccess::EntityVector<I>(m_pools);
+                m_anchorPoolIndex = I;
+            }
+        }
+        else{
+            if(poolSize < m_count){
+                m_count = poolSize;
+                m_anchorEntities = ECSDetail::ViewTupleAccess::EntityVector<I>(m_pools);
+                m_anchorPoolIndex = I;
+            }
         }
     }
 

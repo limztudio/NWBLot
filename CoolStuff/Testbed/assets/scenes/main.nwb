@@ -15,7 +15,8 @@ asset.subsystems = [
 
 asset.entities = [
     "project/entities/female",
-    "project/entities/ground_plane"
+    "project/entities/ground_plane",
+    "project/entities/floating_marker"
 ];
 
 asset.assets = {

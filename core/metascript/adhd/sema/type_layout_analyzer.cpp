@@ -124,7 +124,7 @@ b8 TypeLayoutAnalyzer::isNonRootMotherArenaType(const TypeRef& type, const u32 d
         return !m_symbols.hasTypeSymbol(unwrapped->name) && IsArenaFirstCtorType(unwrapped->name) && !SymbolTable::IsArenaBackedContainer(unwrapped->name);
     if(!cls->canBorrowMotherArena())
         return false;
-    if(cls->needsClassArena || !cls->systemTypeName.empty() || cls->arenaCtorMode == ArenaCtorMode::First)
+    if(cls->needsClassArena || cls->isLogic || !cls->systemTypeName.empty() || cls->arenaCtorMode == ArenaCtorMode::First)
         return true;
     if(!cls->templateParams.empty() && !unwrapped->templateArgs.empty()){
         for(const FieldDecl* f : cls->fields){
@@ -373,6 +373,7 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
         || (!ignoreRecordAlignment && decl.recordAlignment != 0u)
         || decl.isExtensible
         || decl.concreteBase != nullptr
+        || decl.isLogic
         || !decl.assetTypeName.empty()
         || !decl.systemTypeName.empty()
         || !decl.subsystemTypeName.empty()
@@ -609,7 +610,7 @@ b8 TypeLayoutAnalyzer::supportsTypeOperation(const TypeRef& type, const b8 requi
 
 b8 TypeLayoutAnalyzer::supportsClassOperation(const ClassDecl& decl, const Span<const FieldDecl* const> fields, const TypeRef* const instance, const b8 requireCopy, const b8 assign, const ValueTypeVisit* const active)const noexcept{
     const b8 isMoveOnly = classInheritsMoveOnly(decl);
-    if(decl.isExtensible || decl.concreteBase || (requireCopy && isMoveOnly) || !decl.subsystemTypeName.empty() || !decl.systemTypeName.empty() || decl.isAbstract)
+    if(decl.isExtensible || decl.concreteBase || (requireCopy && isMoveOnly) || decl.isLogic || !decl.subsystemTypeName.empty() || !decl.systemTypeName.empty() || decl.isAbstract)
         return false;
     for(const TypeRef* iface : decl.implementedInterfaces){
         if(iface && interfaceInheritsNoCopy(*iface))

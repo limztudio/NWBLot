@@ -23,14 +23,16 @@ public:
         MetaArena& arena,
         const SymbolTable& symbols,
         const Span<const NamespacePreambleConfig> namespacePreambles = {},
-        const SubsystemCodegenConfig& subsystemConfig = {}
+        const SubsystemCodegenConfig& subsystemConfig = {},
+        const MStringView logicVirtualPath = {}
     )noexcept
         : m_arena(arena)
         , m_symbols(symbols)
         , m_namespacePreambles(namespacePreambles)
         , m_subsystemConfig(subsystemConfig)
+        , m_logicVirtualPath(logicVirtualPath)
         , m_typeEmitter(symbols)
-        , m_sourceEmitter(arena, symbols)
+        , m_sourceEmitter(arena, symbols, logicVirtualPath)
     {}
 
 
@@ -85,6 +87,7 @@ private:
     const SymbolTable& m_symbols;
     Span<const NamespacePreambleConfig> m_namespacePreambles;
     SubsystemCodegenConfig m_subsystemConfig;
+    MStringView m_logicVirtualPath;
     CppTypeEmitter m_typeEmitter;
     SourceEmitter m_sourceEmitter;
 };

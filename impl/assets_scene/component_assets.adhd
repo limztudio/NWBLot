@@ -183,6 +183,50 @@ b8 ValidateLightComponentAssetPayload(const LightComponent component, const Name
     return false;
 }
 
+b8 IsValidLogicFieldValue(const LogicFieldValue value){
+    if(value.kind == LogicFieldKind::None || value.kind == LogicFieldKind::kCount)
+        return false;
+    if(value.kind == LogicFieldKind::F32){
+        if(!IsFinite(VectorDouble(value.floatValue, 0.0, 0.0, 0.0).x))
+            return false;
+        return IsFinite(VectorSingle(cast<f32>(value.floatValue)));
+    }
+    if(value.kind == LogicFieldKind::F64)
+        return IsFinite(VectorDouble(value.floatValue, 0.0, 0.0, 0.0).x);
+    if(value.kind == LogicFieldKind::F32x2)
+        return IsFinite(VectorSingle(value.floatVec.x, value.floatVec.y, 0.0f, 0.0f));
+    if(value.kind == LogicFieldKind::F32x3)
+        return IsFinite(VectorSingle(value.floatVec.x, value.floatVec.y, value.floatVec.z, 0.0f));
+    if(value.kind == LogicFieldKind::F32x4)
+        return IsFinite(VectorSingle(value.floatVec.x, value.floatVec.y, value.floatVec.z, value.floatVec.w));
+    return true;
+}
+
+b8 ValidateLogicComponentAssetPayload(const Name script, const Span<LogicFieldOverride> overrides, const Name virtualPath){
+    if(virtualPath == s_NameNone || script == s_NameNone){
+        error("LogicComponentAsset::validatePayload failed: '{}' requires a valid script path", virtualPath.resolvedText());
+        return false;
+    }
+    for(usize i = 0u; i < overrides.size(); ++i){
+        const StringView nameView = overrides[i].fieldName.view();
+        if(nameView.empty()){
+            error("LogicComponentAsset::validatePayload failed: '{}' contains an empty override field name", virtualPath.resolvedText());
+            return false;
+        }
+        if(!IsValidLogicFieldValue(overrides[i].value)){
+            error("LogicComponentAsset::validatePayload failed: '{}' field '{}' has invalid value", virtualPath.resolvedText(), nameView);
+            return false;
+        }
+        for(usize j = i + 1u; j < overrides.size(); ++j){
+            if(nameView == overrides[j].fieldName.view()){
+                error("LogicComponentAsset::validatePayload failed: '{}' contains duplicate override field '{}'", virtualPath.resolvedText(), nameView);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

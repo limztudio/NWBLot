@@ -25,6 +25,7 @@ void AssignCsgMeshReceiverFromBase<const u8 Kind>(const CsgReceiverSettings sour
 class ModelComponentAsset : IComponent{
     public ModelComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -39,6 +40,7 @@ class ModelComponentAsset : IComponent{
 class MeshComponentAsset : IComponent{
     public MeshComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -53,6 +55,7 @@ class MeshComponentAsset : IComponent{
 class RendererComponentAsset : IComponent{
     public RendererComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -67,6 +70,7 @@ class RendererComponentAsset : IComponent{
 class MaterialInstanceComponentAsset : IComponent{
     public MaterialInstanceComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -81,6 +85,7 @@ class MaterialInstanceComponentAsset : IComponent{
 class SkeletonJointPaletteComponentAsset : IComponent{
     public SkeletonJointPaletteComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -95,6 +100,7 @@ class SkeletonJointPaletteComponentAsset : IComponent{
 class SkeletonPoseComponentAsset : IComponent{
     public SkeletonPoseComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -109,6 +115,7 @@ class SkeletonPoseComponentAsset : IComponent{
 class SkinnedMeshBindingComponentAsset : IComponent{
     public SkinnedMeshBindingComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -123,6 +130,7 @@ class SkinnedMeshBindingComponentAsset : IComponent{
 class StaticCsgMeshComponentAsset : IComponent{
     public StaticCsgMeshComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -137,6 +145,7 @@ class StaticCsgMeshComponentAsset : IComponent{
 class SkinnedCsgMeshComponentAsset : IComponent{
     public SkinnedCsgMeshComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -151,6 +160,7 @@ class SkinnedCsgMeshComponentAsset : IComponent{
 class CsgCutterComponentAsset : IComponent{
     public CsgCutterComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;

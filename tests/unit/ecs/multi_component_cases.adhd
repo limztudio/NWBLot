@@ -1,0 +1,289 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/ecs/basic_case_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[component("multi_item", multiple)]
+class MultiItemComponent{
+    public i32 value = 0;
+    public u32 tag = 0u;
+    public u32 removedCount = 0u;
+}
+
+class RemovingRecorderState{
+    public Vector<i32> removedValues;
+    public Vector<EntityID> removedEntities;
+    public Vector<ComponentInstanceId> removedIds;
+}
+
+[component("multi_tracked", multiple)]
+class MultiTrackedComponent{
+    public i32 value = 0;
+    public u32 removedFlag = 0u;
+
+    public void onComponentRemoving(mut World world, const EntityID entityId, const ComponentInstanceId instanceId){
+        ++this.removedFlag;
+        const Optional<mut MultiTrackerComponent> tracker = world.borrowComponent<MultiTrackerComponent>(entityId);
+        if(tracker.has_value()){
+            tracker.value().removedValues.push_back(this.value);
+            tracker.value().removedIds.push_back(instanceId);
+        }
+    }
+}
+
+[component("multi_tracker")]
+class MultiTrackerComponent{
+    public Vector<i32> removedValues;
+    public Vector<ComponentInstanceId> removedIds;
+}
+
+[system("exclusive_barrier")]
+class ExclusiveBarrierSystem{
+    private u32 m_order;
+    private mut Vector<u32> m_log;
+
+    public ExclusiveBarrierSystem(const u32 order, mut Vector<u32> log){
+        this.m_order = order;
+        this.m_log = log;
+    }
+
+    public b8 requiresExclusiveWorldAccess()const{
+        return true;
+    }
+
+    public CpuTaskOptions taskOptions()const{
+        CpuTaskOptions options;
+        options.target = CpuTaskTarget::MainThread;
+        return options;
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+        this.m_log.push_back(this.m_order);
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+}
+
+[system("parallel_marker")]
+class ParallelMarkerSystem{
+    private u32 m_order;
+    private mut Vector<u32> m_log;
+
+    public ParallelMarkerSystem(const u32 order, mut Vector<u32> log){
+        this.m_order = order;
+        this.m_log = log;
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+        this.m_log.push_back(this.m_order);
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyEcs_MultiComponentLifecycleAndOrder(){
+    EcsTestWorld tw;
+    Entity e1 = tw.world.createEntity();
+    Entity e2 = tw.world.createEntity();
+
+    const ComponentInstanceId id1 = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    const ComponentInstanceId id2 = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    const ComponentInstanceId id3 = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    const ComponentInstanceId e2Id1 = tw.world.addComponentWithId<MultiItemComponent>(e2.id());
+    const ComponentInstanceId e2Id2 = tw.world.addComponentWithId<MultiItemComponent>(e2.id());
+
+    ASSERT_TRUE(id1.valid());
+    ASSERT_TRUE(id2.valid());
+    ASSERT_TRUE(id3.valid());
+    ASSERT_TRUE(e2Id1.valid());
+    ASSERT_TRUE(e2Id2.valid());
+    EXPECT_NE(id1, id2);
+    EXPECT_NE(id2, id3);
+
+    const Optional<mut MultiItemComponent> o1 = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), id1);
+    const Optional<mut MultiItemComponent> o2 = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), id2);
+    const Optional<mut MultiItemComponent> o3 = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), id3);
+    const Optional<mut MultiItemComponent> oe21 = tw.world.borrowComponentById<MultiItemComponent>(e2.id(), e2Id1);
+    const Optional<mut MultiItemComponent> oe22 = tw.world.borrowComponentById<MultiItemComponent>(e2.id(), e2Id2);
+    ASSERT_TRUE(o1.has_value());
+    ASSERT_TRUE(o2.has_value());
+    ASSERT_TRUE(o3.has_value());
+    ASSERT_TRUE(oe21.has_value());
+    ASSERT_TRUE(oe22.has_value());
+    mut MultiItemComponent item1 = o1.value();
+    mut MultiItemComponent item2 = o2.value();
+    mut MultiItemComponent item3 = o3.value();
+    mut MultiItemComponent e2Item1 = oe21.value();
+    mut MultiItemComponent e2Item2 = oe22.value();
+    item1.value = 10;
+    item2.value = 20;
+    item3.value = 30;
+    e2Item1.value = 100;
+    e2Item2.value = 200;
+
+    EXPECT_EQ(tw.world.componentCount<MultiItemComponent>(e1.id()), 3u);
+    EXPECT_EQ(tw.world.componentCount<MultiItemComponent>(e2.id()), 2u);
+    EXPECT_EQ(e1.componentCount<MultiItemComponent>(), 3u);
+    EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(0u)), id1);
+    EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(1u)), id2);
+    EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(2u)), id3);
+
+    Vector<i32> orderValues;
+    tw.world.forEachComponent<MultiItemComponent>(
+        e1.id(),
+        lambda[mut orderValues](const ComponentInstanceId id, const MultiItemComponent item) -> void{
+            orderValues.push_back(item.value);
+        });
+    ASSERT_EQ(orderValues.size(), 3u);
+    EXPECT_EQ(orderValues[0u], 10);
+    EXPECT_EQ(orderValues[1u], 20);
+    EXPECT_EQ(orderValues[2u], 30);
+
+    ASSERT_TRUE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), id2));
+    EXPECT_FALSE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), id2));
+    EXPECT_FALSE(tw.world.borrowComponentById<MultiItemComponent>(e1.id(), id2).has_value());
+    EXPECT_EQ(tw.world.componentCount<MultiItemComponent>(e1.id()), 2u);
+    EXPECT_TRUE(tw.world.hasComponent<MultiItemComponent>(e1.id()));
+    EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(0u)), id1);
+    EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(1u)), id3);
+
+    const ComponentInstanceId replacement = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    EXPECT_NE(replacement, id2);
+    EXPECT_FALSE(tw.world.borrowComponentById<MultiItemComponent>(e1.id(), id2).has_value());
+    EXPECT_TRUE(tw.world.borrowComponentById<MultiItemComponent>(e1.id(), replacement).has_value());
+    const Optional<mut MultiItemComponent> repOpt = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), replacement);
+    ASSERT_TRUE(repOpt.has_value());
+    mut MultiItemComponent repItem = repOpt.value();
+    repItem.value = 40;
+
+    EXPECT_TRUE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), id1));
+    EXPECT_TRUE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), id3));
+    EXPECT_TRUE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), replacement));
+    EXPECT_EQ(tw.world.componentCount<MultiItemComponent>(e1.id()), 0u);
+    EXPECT_FALSE(tw.world.hasComponent<MultiItemComponent>(e1.id()));
+
+    const Optional<const MultiItemComponent> e2At0Opt = tw.world.borrowComponentAt<MultiItemComponent>(e2.id(), cast<usize>(0u));
+    const Optional<const MultiItemComponent> e2At1Opt = tw.world.borrowComponentAt<MultiItemComponent>(e2.id(), cast<usize>(1u));
+    ASSERT_TRUE(e2At0Opt.has_value());
+    ASSERT_TRUE(e2At1Opt.has_value());
+    EXPECT_EQ(e2At0Opt.value().value, 100);
+    EXPECT_EQ(e2At1Opt.value().value, 200);
+}
+
+void VerifyEcs_MultiComponentViewsAndEachWithId(){
+    EcsTestWorld tw;
+    Entity e1 = tw.world.createEntity();
+    e1.addComponent<PositionComponent>().x = 5;
+    const ComponentInstanceId a1 = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    const ComponentInstanceId a2 = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    const Optional<mut MultiItemComponent> ma1Opt = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), a1);
+    const Optional<mut MultiItemComponent> ma2Opt = tw.world.borrowComponentById<MultiItemComponent>(e1.id(), a2);
+    ASSERT_TRUE(ma1Opt.has_value());
+    ASSERT_TRUE(ma2Opt.has_value());
+    mut MultiItemComponent ma1 = ma1Opt.value();
+    mut MultiItemComponent ma2 = ma2Opt.value();
+    ma1.value = 1;
+    ma2.value = 2;
+
+    Entity e2 = tw.world.createEntity();
+    const ComponentInstanceId b1 = tw.world.addComponentWithId<MultiItemComponent>(e2.id());
+    const Optional<mut MultiItemComponent> mb1Opt = tw.world.borrowComponentById<MultiItemComponent>(e2.id(), b1);
+    ASSERT_TRUE(mb1Opt.has_value());
+    mut MultiItemComponent mb1 = mb1Opt.value();
+    mb1.value = 7;
+
+    i32 allSum = 0;
+    usize allCount = 0u;
+    tw.world.view<MultiItemComponent>().eachWithId(
+        lambda[mut allSum, mut allCount](const EntityID entityId, const ComponentInstanceId instanceId, const MultiItemComponent item) -> void{
+            EXPECT_TRUE(entityId.valid());
+            EXPECT_TRUE(instanceId.valid());
+            allSum += item.value;
+            ++allCount;
+        });
+    EXPECT_EQ(allCount, 3u);
+    EXPECT_EQ(allSum, 10);
+
+    i32 joinSum = 0;
+    usize joinCount = 0u;
+    tw.world.view<PositionComponent, MultiItemComponent>().each(
+        lambda[mut joinSum, mut joinCount](const EntityID entityId, const PositionComponent pos, const MultiItemComponent item) -> void{
+            joinSum += pos.x + item.value;
+            ++joinCount;
+        });
+    EXPECT_EQ(joinCount, 2u);
+    EXPECT_EQ(joinSum, 13);
+}
+
+void VerifyEcs_MultiComponentRemovingHookFiresOnRemoveDestroyAndClear(){
+    EcsTestWorld tw;
+    Entity e1 = tw.world.createEntity();
+    mut MultiTrackerComponent tracker = e1.addComponent<MultiTrackerComponent>();
+    const ComponentInstanceId t1 = tw.world.addComponentWithId<MultiTrackedComponent>(e1.id());
+    const ComponentInstanceId t2 = tw.world.addComponentWithId<MultiTrackedComponent>(e1.id());
+    const ComponentInstanceId t3 = tw.world.addComponentWithId<MultiTrackedComponent>(e1.id());
+    const Optional<mut MultiTrackedComponent> mt1Opt = tw.world.borrowComponentById<MultiTrackedComponent>(e1.id(), t1);
+    const Optional<mut MultiTrackedComponent> mt2Opt = tw.world.borrowComponentById<MultiTrackedComponent>(e1.id(), t2);
+    const Optional<mut MultiTrackedComponent> mt3Opt = tw.world.borrowComponentById<MultiTrackedComponent>(e1.id(), t3);
+    ASSERT_TRUE(mt1Opt.has_value());
+    ASSERT_TRUE(mt2Opt.has_value());
+    ASSERT_TRUE(mt3Opt.has_value());
+    mut MultiTrackedComponent mt1 = mt1Opt.value();
+    mut MultiTrackedComponent mt2 = mt2Opt.value();
+    mut MultiTrackedComponent mt3 = mt3Opt.value();
+    mt1.value = 11;
+    mt2.value = 22;
+    mt3.value = 33;
+
+    ASSERT_TRUE(tw.world.removeComponentById<MultiTrackedComponent>(e1.id(), t2));
+    ASSERT_EQ(tracker.removedValues.size(), 1u);
+    EXPECT_EQ(tracker.removedValues[0u], 22);
+    EXPECT_EQ(tracker.removedIds[0u], t2);
+
+    tw.world.destroyEntity(e1.id());
+    EXPECT_FALSE(tw.world.alive(e1.id()));
+
+    Entity e2 = tw.world.createEntity();
+    const ComponentInstanceId t4 = tw.world.addComponentWithId<MultiTrackedComponent>(e2.id());
+    const Optional<mut MultiTrackedComponent> mt4Opt = tw.world.borrowComponentById<MultiTrackedComponent>(e2.id(), t4);
+    ASSERT_TRUE(mt4Opt.has_value());
+    mut MultiTrackedComponent mt4 = mt4Opt.value();
+    mt4.value = 44;
+    tw.world.clear();
+    EXPECT_EQ(tw.world.entityCount(), 0u);
+}
+
+void VerifyEcs_ExclusiveSystemActsAsSchedulerBarrier(){
+    EcsTestWorld tw;
+    Vector<u32> executionLog;
+    tw.world.addSystem<ParallelMarkerSystem>(1u, executionLog);
+    tw.world.addSystem<ExclusiveBarrierSystem>(2u, executionLog);
+    tw.world.addSystem<ParallelMarkerSystem>(3u, executionLog);
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    ASSERT_EQ(executionLog.size(), 3u);
+    EXPECT_EQ(executionLog[0u], 1u);
+    EXPECT_EQ(executionLog[1u], 2u);
+    EXPECT_EQ(executionLog[2u], 3u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(Ecs, MultiComponentLifecycleAndOrder, VerifyEcs_MultiComponentLifecycleAndOrder)
+NWB_ADHD_GTEST(Ecs, MultiComponentViewsAndEachWithId, VerifyEcs_MultiComponentViewsAndEachWithId)
+NWB_ADHD_GTEST(Ecs, MultiComponentRemovingHookFiresOnRemoveDestroyAndClear, VerifyEcs_MultiComponentRemovingHookFiresOnRemoveDestroyAndClear)
+NWB_ADHD_GTEST(Ecs, ExclusiveSystemActsAsSchedulerBarrier, VerifyEcs_ExclusiveSystemActsAsSchedulerBarrier)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

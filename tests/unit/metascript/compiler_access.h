@@ -6,6 +6,7 @@
 
 
 #include <core/metascript/adhd/compiler.h>
+#include <core/metascript/adhd/logic_metadata.h>
 #include <core/metascript/adhd/material_metadata.h>
 #include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/adhd/clang/cpp_header_importer.h>
@@ -531,6 +532,86 @@ inline void RunExtractShaderMetadataShadows(
             out.summary.push_back('|');
             out.summary.append(e.meshComputeShadowEntryPoint.data(), e.meshComputeShadowEntryPoint.size());
             out.summary.push_back('\n');
+        }
+    }
+}
+
+struct LogicMetadataTestResult{
+    MetaApi::MString className;
+    MetaApi::MString summary;
+    MetaApi::MString firstError;
+    usize fieldCount = 0u;
+    usize errorCount = 0u;
+    b8 ok = false;
+
+
+public:
+    explicit LogicMetadataTestResult(MetaApi::MetaArena& arena)noexcept
+        : className(arena)
+        , summary(arena)
+        , firstError(arena)
+    {}
+};
+
+inline void RunExtractLogicMetadata(
+    const MetaApi::MStringView source,
+    const MetaApi::MStringView virtualPath,
+    MetaApi::MetaArena& arena,
+    LogicMetadataTestResult& out
+){
+    out.className.clear();
+    out.summary.clear();
+    out.firstError.clear();
+    out.fieldCount = 0u;
+    out.errorCount = 0u;
+    out.ok = false;
+
+    CompilerApi::ExtractedLogicClassMetadata meta(arena);
+    MetaApi::MVector<MetaApi::ParseError> errors(arena);
+    const b8 extracted = CompilerApi::LogicMetadataExtractor::ExtractFromSource(
+        source,
+        virtualPath,
+        nullptr,
+        arena,
+        meta,
+        errors
+    );
+    out.errorCount = errors.size();
+    if(!errors.empty())
+        out.firstError.assign(errors[0].message.data(), errors[0].message.size());
+    if(!extracted)
+        return;
+
+    out.ok = true;
+    out.className.assign(meta.className.data(), meta.className.size());
+    out.fieldCount = meta.fields.size();
+    for(usize fi = 0u; fi < meta.fields.size(); ++fi){
+        if(fi > 0u)
+            out.summary.push_back(';');
+        const CompilerApi::LogicFieldMetadata& field = meta.fields[fi];
+        out.summary.append(field.name.data(), field.name.size());
+        out.summary.push_back(':');
+        ::AppendUnsignedDecimal(out.summary, static_cast<u64>(field.kind));
+        if(!field.auxTypeName.empty()){
+            out.summary.push_back(':');
+            out.summary.append(field.auxTypeName.data(), field.auxTypeName.size());
+        }
+        if(!field.enumEntries.empty()){
+            out.summary.push_back('[');
+            for(usize ei = 0u; ei < field.enumEntries.size(); ++ei){
+                if(ei > 0u)
+                    out.summary.push_back(',');
+                out.summary.append(field.enumEntries[ei].name.data(), field.enumEntries[ei].name.size());
+                out.summary.push_back('=');
+                if(field.enumEntries[ei].value < 0){
+                    out.summary.push_back('-');
+                    ::AppendUnsignedDecimal(out.summary, static_cast<u64>(-field.enumEntries[ei].value));
+                }
+                else{
+                    ::AppendUnsignedDecimal(out.summary, static_cast<u64>(field.enumEntries[ei].value));
+                }
+            }
+            out.summary.push_back(']');
         }
     }
 }

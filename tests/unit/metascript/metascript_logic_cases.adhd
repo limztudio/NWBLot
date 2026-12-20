@@ -1,0 +1,132 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/unit/metascript/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyMetascriptLogic_MultiComponentAttribute(){
+    AdhdTestArena ta;
+    CompilerOptions options;
+    options.source = "[component(\"test_multi\", multiple)]\r\nclass TestMultiComponent {\r\n    public i32 value = 0;\r\n}\r\n";
+    options.virtualFilePath = "tests/multi_comp.adhd";
+    options.emitCpp = true;
+    CompileResult result(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(options, ta.arena, result));
+    const StringView header = GeneratedHeaderView(result);
+    EXPECT_NE(header.find("NWB_DEFINE_MULTI_COMPONENT_TYPE"), usize.max);
+
+    CompilerOptions badOptions;
+    badOptions.source = "[component(\"test_bad_multi\", unknown_flag)]\r\nclass TestBadMultiComponent {\r\n    public i32 value = 0;\r\n}\r\n";
+    badOptions.virtualFilePath = "tests/bad_multi_comp.adhd";
+    badOptions.emitCpp = true;
+    CompileResult badResult(ta.arena);
+    EXPECT_FALSE(CompileOptionsResult(badOptions, ta.arena, badResult));
+    EXPECT_FALSE(badResult.errors.empty());
+}
+
+void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
+    const StringView logicSource = "enum<u8> SampleMode {\r\n    Idle = 1,\r\n    Spin = 4,\r\n    kCount\r\n}\r\n[logic]\r\nclass SampleSpinnerLogic {\r\n    public f32 speed = 2.5f;\r\n    public b8 active = true;\r\n    public SampleMode mode = SampleMode::Idle;\r\n    private i32 m_internalCounter = 0;\r\n    public void onStart(mut LogicContext context) {}\r\n    public void onUpdate(mut LogicContext context, const f32 delta) {\r\n        ++this.m_internalCounter;\r\n    }\r\n}\r\n";
+
+    AdhdTestArena ta;
+    CompilerOptions options;
+    options.source = logicSource;
+    options.virtualFilePath = "assets/logics/sample_spinner.adhd";
+    options.logicVirtualPath = "project/logics/sample_spinner.adhd";
+    options.emitCpp = true;
+    CompileResult result(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(options, ta.arena, result));
+
+    const StringView header = GeneratedHeaderView(result);
+    const StringView source = GeneratedSourceView(result);
+    EXPECT_NE(header.find("<core/ecs/logic.h>"), usize.max);
+    EXPECT_NE(header.find("::NWB::Core::ECS::ILogic"), usize.max);
+    EXPECT_NE(header.find("s_LogicScriptPath"), usize.max);
+    EXPECT_NE(header.find("LogicScriptPath"), usize.max);
+    EXPECT_NE(header.find("project/logics/sample_spinner.adhd"), usize.max);
+    EXPECT_NE(source.find("LogicAutoRegistrar"), usize.max);
+    EXPECT_NE(source.find("readLogicField"), usize.max);
+    EXPECT_NE(source.find("writeLogicField"), usize.max);
+    EXPECT_NE(header.find("hasUpdate"), usize.max);
+    EXPECT_NE(header.find("hasFixedUpdate"), usize.max);
+
+    CompilerLogicMetadataTestResult meta(ta.arena);
+    RunExtractLogicMetadata(logicSource, "assets/logics/sample_spinner.adhd", ta.arena, meta);
+    ASSERT_TRUE(meta.ok);
+    EXPECT_EQ(MStringAsView(meta.className), "SampleSpinnerLogic");
+    EXPECT_EQ(meta.fieldCount, 3u);
+    const StringView summary = MStringAsView(meta.summary);
+    EXPECT_NE(summary.find("speed:"), usize.max);
+    EXPECT_NE(summary.find("active:"), usize.max);
+    EXPECT_NE(summary.find("mode:"), usize.max);
+    EXPECT_NE(summary.find("Idle=1,Spin=4"), usize.max);
+    EXPECT_EQ(summary.find("m_internalCounter"), usize.max);
+}
+
+void VerifyMetascriptLogic_NegativeDiagnostics(){
+    AdhdTestArena ta;
+
+    {
+        CompilerOptions opts;
+        opts.source = "[logic]\r\nclass FirstLogic {}\r\n[logic]\r\nclass SecondLogic {}\r\n";
+        opts.virtualFilePath = "tests/dup_logic.adhd";
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    }
+
+    {
+        CompilerOptions opts;
+        opts.source = "[logic, arena]\r\nclass RedundantArenaLogic {}\r\n";
+        opts.virtualFilePath = "tests/redundant_arena.adhd";
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    }
+
+    {
+        CompilerOptions opts;
+        opts.source = "[logic, reflect]\r\nclass RedundantReflectLogic {}\r\n";
+        opts.virtualFilePath = "tests/redundant_reflect.adhd";
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    }
+
+    {
+        CompilerOptions opts;
+        opts.source = "[logic]\r\nclass BadFieldLogic {\r\n    public Vector<f32> unsupported;\r\n}\r\n";
+        opts.virtualFilePath = "tests/bad_field_logic.adhd";
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    }
+
+    {
+        CompilerOptions opts;
+        opts.source = "[logic]\r\nclass NoDefaultCtorLogic {\r\n    public NoDefaultCtorLogic(const i32 requiredArg) {}\r\n}\r\n";
+        opts.virtualFilePath = "tests/no_default_ctor.adhd";
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(MetascriptLogic, MultiComponentAttribute, VerifyMetascriptLogic_MultiComponentAttribute)
+NWB_ADHD_GTEST(MetascriptLogic, ValidLogicCodegenAndMetadata, VerifyMetascriptLogic_ValidLogicCodegenAndMetadata)
+NWB_ADHD_GTEST(MetascriptLogic, NegativeDiagnostics, VerifyMetascriptLogic_NegativeDiagnostics)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

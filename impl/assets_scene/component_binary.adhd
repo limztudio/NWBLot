@@ -4,6 +4,7 @@
 
 #include <impl/assets_scene/components.adhd>
 #include <impl/ecs_scene/components.adhd>
+#include <impl/ecs_scene/logic_component.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -18,6 +19,7 @@ const StringView s_SceneParentDiagnosticPrefix = "SceneParent component meta";
 const StringView s_CameraDiagnosticPrefix = "Camera component meta";
 const StringView s_ActiveCameraDiagnosticPrefix = "ActiveCamera component meta";
 const StringView s_LightDiagnosticPrefix = "Light component meta";
+const StringView s_LogicDiagnosticPrefix = "Logic component meta";
 const StringView s_EntityDiagnosticPrefix = "Entity meta";
 const StringView s_ProjectDiagnosticPrefix = "Project meta";
 const StringView s_SceneDiagnosticPrefix = "Scene meta";
@@ -56,6 +58,12 @@ const StringView s_LightTypeDirectional = "directional";
 const StringView s_LightTypePoint = "point";
 const StringView s_LightTypeSpot = "spot";
 const StringView s_LightTypeHint = "must be 'directional', 'point', or 'spot'";
+
+const StringView s_LogicScriptField = "script";
+const StringView s_LogicEnabledField = "enabled";
+const StringView s_LogicVariablesField = "variables";
+const u32 s_LogicComponentBinaryVersion = 1u;
+const u32 s_LogicComponentFlagEnabled = 1u;
 
 const f32 s_SceneDegreesToRadians = s_Pi / 180.0f;
 const f32 s_SceneMinQuaternionLengthSq = 0.000001f;
@@ -119,6 +127,29 @@ class LightComponentPayloadBinary{
     public u16 reserved = 0u;
 }
 
+[serialize]
+class LogicComponentHeaderBinary{
+    public u32 version = s_LogicComponentBinaryVersion;
+    public u32 flags = 0u;
+    public NameHash scriptHash;
+    public u32 overrideCount = 0u;
+    public u32 reserved = 0u;
+}
+
+[serialize]
+class LogicFieldOverrideHeaderBinary{
+    public u16 fieldNameLen = 0u;
+    public u8 kind = 0u;
+    public u8 reserved0 = 0u;
+    public u32 reserved1 = 0u;
+}
+
+[serialize]
+class LogicTextHeaderBinary{
+    public u16 textLen = 0u;
+    public u16 reserved = 0u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -127,6 +158,7 @@ class LightComponentPayloadBinary{
 class TransformComponentAsset : IComponent{
     public TransformComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -141,6 +173,7 @@ class TransformComponentAsset : IComponent{
 class CameraComponentAsset : IComponent{
     public CameraComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -155,6 +188,7 @@ class CameraComponentAsset : IComponent{
 class LightComponentAsset : IComponent{
     public LightComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -167,6 +201,7 @@ class LightComponentAsset : IComponent{
 
 [asset("active_camera_component")]
 class ActiveCameraComponentAsset : IComponent{
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -181,6 +216,7 @@ class ActiveCameraComponentAsset : IComponent{
 class LocalTransformComponentAsset : IComponent{
     public LocalTransformComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -195,6 +231,7 @@ class LocalTransformComponentAsset : IComponent{
 class SceneParentComponentAsset : IComponent{
     public SceneParentComponent component;
 
+    public b8 allowsMultipleInstances()const override{ return false; }
     public b8 loadBinary(const Span<u8> binary)override;
     public b8 loadComponentPayload(const Span<u8> payload)override;
     public b8 validatePayload()const override;
@@ -202,6 +239,33 @@ class SceneParentComponentAsset : IComponent{
         mut SceneParentComponent dst = entity.addComponent<SceneParentComponent>();
         dst = this.component;
         dst.parent = s_InvalidEntityId;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+[asset("logic_component")]
+class LogicComponentAsset : IComponent{
+    public Name script = s_NameNone;
+    public b8 enabled = true;
+    public Vector<LogicFieldOverride> overrides;
+
+    public b8 allowsMultipleInstances()const override{ return true; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        const ComponentInstanceId id = entity.addComponentWithId<LogicComponent>();
+        const Optional<mut LogicComponent> dstOpt = entity.borrowComponentById<LogicComponent>(id);
+        if(!dstOpt.has_value())
+            return;
+        mut LogicComponent dst = dstOpt.value();
+        dst.script = this.script;
+        dst.enabled = this.enabled;
+        for(usize i = 0u; i < this.overrides.size(); ++i){
+            const LogicFieldOverride entry = this.overrides[i];
+            dst.setPendingOverride(entry.fieldName.view(), entry.value);
+        }
     }
     public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;

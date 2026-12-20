@@ -5,6 +5,7 @@
 #include "header_emitter.h"
 #include "constructor_argument_emitter.h"
 #include "asset_class_header_emitter.h"
+#include "logic_reflection_emitter.h"
 #include "reflection_emitter.h"
 #include "simd_constructor_emitter.h"
 
@@ -65,10 +66,13 @@ void EmitTypedAssetBaseType(MString& out, const ClassDecl& decl, const SymbolTab
     out.push_back('>');
 }
 
-void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, const MStringView typeName, const b8 trailingBlankLine){
+void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, const MStringView typeName, const b8 trailingBlankLine, const b8 multiComponent = false){
     if(const ClassRoleContractInfo* contract = ContractSemantics::FindClassRoleContract(role); contract && !contract->defineMacroName.empty()){
         out.append("    ");
-        out.append(contract->defineMacroName.data(), contract->defineMacroName.size());
+        if(role == ClassRoleKind::Component && multiComponent)
+            out.append("NWB_DEFINE_MULTI_COMPONENT_TYPE");
+        else
+            out.append(contract->defineMacroName.data(), contract->defineMacroName.size());
         out.append("(\"");
         out.append(typeName.data(), typeName.size());
         out.append(trailingBlankLine ? "\")\r\n\r\n" : "\")\r\n");
@@ -107,9 +111,11 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     const b8 isAssetClass = !decl.assetTypeName.empty();
     const b8 isSystemClass = !decl.systemTypeName.empty();
     const b8 isComponentClass = !decl.componentTypeName.empty();
+    const b8 isLogicClass = decl.isLogic;
     const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
+    const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
     const TypeRef* const assetInterfaceBase = AssetTypeAnalyzer(m_symbols).findImplementedAssetInterface(decl);
-    if(isAssetClass || isSystemClass || !decl.implementedInterfaces.empty()){
+    if(isAssetClass || isSystemClass || isLogicClass || !decl.implementedInterfaces.empty()){
         out.append(" : ");
         b8 firstBase = true;
         if(isAssetClass){
@@ -124,10 +130,19 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
             out.append(sysContract->cppBaseTypeOrTemplate.data(), sysContract->cppBaseTypeOrTemplate.size());
             firstBase = false;
         }
+        if(isLogicClass && logicContract){
+            if(!firstBase)
+                out.append(", ");
+            out.append("public ");
+            out.append(logicContract->cppBaseTypeOrTemplate.data(), logicContract->cppBaseTypeOrTemplate.size());
+            firstBase = false;
+        }
         for(usize i = 0u; i < decl.implementedInterfaces.size(); ++i){
             if(decl.implementedInterfaces[i] == assetInterfaceBase)
                 continue;
             if(isSystemClass && sysContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == sysContract->implicitInterfaceAdhdName)
+                continue;
+            if(isLogicClass && logicContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == logicContract->implicitInterfaceAdhdName)
                 continue;
             if(!firstBase)
                 out.append(", ");
@@ -187,7 +202,11 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     }
     if(isComponentClass){
         out.append("public:\r\n");
-        __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::Component, decl.componentTypeName, true);
+        __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::Component, decl.componentTypeName, true, decl.componentAllowsMultiple);
+    }
+    if(isLogicClass){
+        out.append("public:\r\n");
+        LogicReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl, m_logicVirtualPath);
     }
 
     const ClassDecl* prevOwnerClass = m_sourceEmitter.activeOwnerClass();
@@ -298,7 +317,7 @@ void HeaderEmitter::emitClassTemplateSpecialization(MString& out, const ClassTem
     }
     if(!decl.componentTypeName.empty()){
         out.append("public:\r\n");
-        __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::Component, decl.componentTypeName, true);
+        __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::Component, decl.componentTypeName, true, decl.componentAllowsMultiple);
     }
 
     emitTemplateSpecializationBindings(out, decl.templateParams, inst.templateArgs, "\r\n");
@@ -635,7 +654,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
     }
     else if(hasNoCopyBase || hasMoveOnlyBase){
         out.append("public:\r\n");
-        if(!hasUserConstructor && decl.systemTypeName.empty()){
+        if(!hasUserConstructor && decl.systemTypeName.empty() && !decl.isLogic){
             out.append("    ");
             out.append(decl.name.data(), decl.name.size());
             out.append("() = default;\r\n");

@@ -1,0 +1,367 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/unit/scene/suite.adhd>
+#include <tests/unit/scene/assets/logics/test_counter_logic.adhd>
+#include <tests/unit/scene/assets/logics/test_fixed_logic.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+LogicFieldOverride MakeTestOverride(const StringView name, const LogicFieldValue value){
+    LogicFieldOverride entry;
+    EXPECT_TRUE(entry.fieldName.assign(name));
+    entry.value = value;
+    return entry;
+}
+
+void VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    LogicComponentAsset src(Name("test/comp/logic_roundtrip"));
+    src.script = Name("test/logics/test_counter_logic.adhd");
+    src.enabled = true;
+
+    LogicFieldValue textVal;
+    ASSERT_TRUE(LogicFieldValueTryFromText(LogicFieldKind::CompactString, "hello_logic", textVal));
+    LogicFieldValue strVal;
+    ASSERT_TRUE(LogicFieldValueTryFromText(LogicFieldKind::String, "World_MixedCase", strVal));
+
+    src.overrides.push_back(MakeTestOverride("a_bool", LogicFieldValueFromBool(true)));
+    src.overrides.push_back(MakeTestOverride("b_i32", LogicFieldValueFromSigned(LogicFieldKind::I32, -42)));
+    src.overrides.push_back(MakeTestOverride("c_u32", LogicFieldValueFromUnsigned(LogicFieldKind::U32, cast<u64>(99u))));
+    src.overrides.push_back(MakeTestOverride("d_MixedF32", LogicFieldValueFromFloat(LogicFieldKind::F32, 3.25)));
+    src.overrides.push_back(MakeTestOverride("e_f32x4", LogicFieldValueFromFloatVec(LogicFieldKind::F32x4, 1.0f, 2.0f, 3.0f, 4.0f)));
+    src.overrides.push_back(MakeTestOverride("f_i32x3", LogicFieldValueFromIntVec(LogicFieldKind::I32x3, -1, 2, -3, 0)));
+    src.overrides.push_back(MakeTestOverride("g_u32x2", LogicFieldValueFromUintVec(LogicFieldKind::U32x2, 7u, 8u, 0u, 0u)));
+    src.overrides.push_back(MakeTestOverride("h_name", LogicFieldValueFromName(Name("tag_value"))));
+    src.overrides.push_back(MakeTestOverride("i_asset", LogicFieldValueFromAssetRef(Name("test/mock/asset"))));
+    src.overrides.push_back(MakeTestOverride("j_compact", textVal));
+    src.overrides.push_back(MakeTestOverride("k_string", strVal));
+    src.overrides.push_back(MakeTestOverride("l_enum", LogicFieldValueFromEnum(5)));
+
+    ASSERT_TRUE(src.validatePayload());
+
+    Vector<u8> payload;
+    ASSERT_TRUE(src.serializeComponentPayload(payload));
+
+    LogicComponentAsset dst(Name("test/comp/logic_roundtrip_dst"));
+    ASSERT_TRUE(dst.loadComponentPayload(Span<u8>(payload)));
+    EXPECT_EQ(dst.script, src.script);
+    EXPECT_EQ(dst.enabled, src.enabled);
+    ASSERT_EQ(dst.overrides.size(), src.overrides.size());
+    for(usize i = 0u; i < src.overrides.size(); ++i){
+        EXPECT_EQ(dst.overrides[i].fieldName.view(), src.overrides[i].fieldName.view());
+        EXPECT_EQ(dst.overrides[i].value.kind, src.overrides[i].value.kind);
+    }
+    EXPECT_TRUE(dst.overrides[0u].value.boolValue);
+    EXPECT_EQ(dst.overrides[1u].value.intValue, -42);
+    EXPECT_EQ(dst.overrides[2u].value.uintValue, 99u);
+    EXPECT_EQ(dst.overrides[3u].fieldName.view(), "d_MixedF32");
+    EXPECT_NEAR(dst.overrides[3u].value.floatValue, 3.25, 1.0e-5);
+    EXPECT_FLOAT_EQ(dst.overrides[4u].value.floatVec.w, 4.0f);
+    EXPECT_EQ(dst.overrides[5u].value.intVec.z, -3);
+    EXPECT_EQ(dst.overrides[6u].value.uintVec.y, 8u);
+    EXPECT_EQ(dst.overrides[7u].value.nameValue, Name("tag_value"));
+    EXPECT_EQ(dst.overrides[8u].value.nameValue, Name("test/mock/asset"));
+    EXPECT_EQ(dst.overrides[9u].value.textValue.view(), "hello_logic");
+    EXPECT_EQ(dst.overrides[10u].value.textValue.view(), "World_MixedCase");
+    EXPECT_EQ(dst.overrides[11u].value.intValue, 5);
+
+    {
+        Vector<u8> badVersion = payload;
+        badVersion[0u] = 99u;
+        LogicComponentAsset bad(Name("test/comp/bad_ver"));
+        EXPECT_FALSE(bad.loadComponentPayload(Span<u8>(badVersion)));
+    }
+    {
+        Vector<u8> badFlags = payload;
+        badFlags[4u] = 0xFFu;
+        LogicComponentAsset bad(Name("test/comp/bad_flags"));
+        EXPECT_FALSE(bad.loadComponentPayload(Span<u8>(badFlags)));
+    }
+    {
+        Vector<u8> truncated = payload;
+        truncated.pop_back();
+        LogicComponentAsset bad(Name("test/comp/trunc"));
+        EXPECT_FALSE(bad.loadComponentPayload(Span<u8>(truncated)));
+    }
+    {
+        Vector<u8> trailing = payload;
+        trailing.push_back(0u);
+        LogicComponentAsset bad(Name("test/comp/trailing"));
+        EXPECT_FALSE(bad.loadComponentPayload(Span<u8>(trailing)));
+    }
+    {
+        LogicComponentAsset unsorted(Name("test/comp/unsorted"));
+        unsorted.script = Name("test/logics/test_counter_logic.adhd");
+        unsorted.overrides.push_back(MakeTestOverride("b", LogicFieldValueFromBool(true)));
+        unsorted.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(false)));
+        EXPECT_TRUE(unsorted.validatePayload());
+        Vector<u8> sortedPayload;
+        ASSERT_TRUE(unsorted.serializeComponentPayload(sortedPayload));
+        LogicComponentAsset roundtripped(Name("test/comp/unsorted_rt"));
+        ASSERT_TRUE(roundtripped.loadComponentPayload(Span<u8>(sortedPayload)));
+        ASSERT_EQ(roundtripped.overrides.size(), 2u);
+        EXPECT_EQ(roundtripped.overrides[0u].fieldName.view(), "a");
+        EXPECT_EQ(roundtripped.overrides[1u].fieldName.view(), "b");
+
+        Vector<u8> unsortedBin;
+        LogicComponentHeaderBinary hdr;
+        hdr.version = s_LogicComponentBinaryVersion;
+        hdr.flags = s_LogicComponentFlagEnabled;
+        hdr.scriptHash = Name("test/logics/test_counter_logic.adhd").hash();
+        hdr.overrideCount = 2u;
+        hdr.reserved = 0u;
+        AppendPOD(unsortedBin, hdr);
+        LogicFieldOverrideHeaderBinary ovB;
+        ovB.fieldNameLen = 1u;
+        ovB.kind = cast<u8>(LogicFieldKind::Bool);
+        AppendPOD(unsortedBin, ovB);
+        unsortedBin.push_back(cast<u8>(98u));
+        unsortedBin.push_back(1u);
+        LogicFieldOverrideHeaderBinary ovA;
+        ovA.fieldNameLen = 1u;
+        ovA.kind = cast<u8>(LogicFieldKind::Bool);
+        AppendPOD(unsortedBin, ovA);
+        unsortedBin.push_back(cast<u8>(97u));
+        unsortedBin.push_back(0u);
+        LogicComponentAsset badOrder(Name("test/comp/unsorted_bin"));
+        EXPECT_FALSE(badOrder.loadComponentPayload(Span<u8>(unsortedBin)));
+    }
+    {
+        LogicComponentAsset dup(Name("test/comp/dup"));
+        dup.script = Name("test/logics/test_counter_logic.adhd");
+        dup.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(true)));
+        dup.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(false)));
+        EXPECT_FALSE(dup.validatePayload());
+    }
+    {
+        LogicComponentAsset badFloat(Name("test/comp/nan"));
+        badFloat.script = Name("test/logics/test_counter_logic.adhd");
+        const f32 nanVal = bit_cast<f32>(0x7fc00000u);
+        badFloat.overrides.push_back(MakeTestOverride("rate", LogicFieldValueFromFloat(LogicFieldKind::F32, cast<f64>(nanVal))));
+        EXPECT_FALSE(badFloat.validatePayload());
+    }
+}
+
+void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    HeapStorage arena(Name("tests/scene/logic_multi_load"));
+    HeapStorage globalArena(Name("tests/scene/logic_multi_load_global"));
+    AssetRegistry registry(arena);
+    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<ProjectAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
+
+    TestValueSlot<MapAssetBinarySource> sourceSlot;
+    mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
+
+    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
+    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
+    PopulateRequiredSubsystemFields(rendererSubsystem);
+    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
+    Vector<SubsystemRef> sceneSubsystems;
+    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+
+    const Name compLogicA = Name("test/comp/logic_a");
+    const Name compLogicB = Name("test/comp/logic_b");
+    const Name compLogicC = Name("test/comp/logic_c");
+    const Name compXf = Name("test/comp/xf");
+    const Name entMulti = Name("test/ent/multi");
+    const Name entDup = Name("test/ent/dup");
+    const Name sceneOk = Name("test/scene/ok");
+    const Name sceneDup = Name("test/scene/dup");
+
+    {
+        LogicComponentAsset la(compLogicA);
+        la.script = Name("test/logics/test_counter_logic.adhd");
+        la.overrides.push_back(MakeTestOverride("step", LogicFieldValueFromSigned(LogicFieldKind::I32, 3)));
+        Vector<u8> bytes;
+        ASSERT_TRUE(la.appendValidatedComponentPayload(bytes));
+        ComponentHeaderBinary hdr;
+        hdr.componentTypeHash = LogicComponentAsset::AssetTypeName().hash();
+        hdr.payloadByteCount = cast<u64>(bytes.size());
+        Vector<u8> full;
+        AppendPOD(full, hdr);
+        for(usize i = 0u; i < bytes.size(); ++i)
+            full.push_back(bytes[i]);
+        source.setBinary(compLogicA, Span<u8>(full));
+    }
+    {
+        LogicComponentAsset lb(compLogicB);
+        lb.script = Name("test/logics/test_counter_logic.adhd");
+        lb.overrides.push_back(MakeTestOverride("step", LogicFieldValueFromSigned(LogicFieldKind::I32, 7)));
+        Vector<u8> bytes;
+        ASSERT_TRUE(lb.appendValidatedComponentPayload(bytes));
+        ComponentHeaderBinary hdr;
+        hdr.componentTypeHash = LogicComponentAsset::AssetTypeName().hash();
+        hdr.payloadByteCount = cast<u64>(bytes.size());
+        Vector<u8> full;
+        AppendPOD(full, hdr);
+        for(usize i = 0u; i < bytes.size(); ++i)
+            full.push_back(bytes[i]);
+        source.setBinary(compLogicB, Span<u8>(full));
+    }
+    {
+        LogicComponentAsset lc(compLogicC);
+        lc.script = Name("test/logics/test_fixed_logic.adhd");
+        lc.overrides.push_back(MakeTestOverride("gain", LogicFieldValueFromFloat(LogicFieldKind::F32, 2.0)));
+        Vector<u8> bytes;
+        ASSERT_TRUE(lc.appendValidatedComponentPayload(bytes));
+        ComponentHeaderBinary hdr;
+        hdr.componentTypeHash = LogicComponentAsset::AssetTypeName().hash();
+        hdr.payloadByteCount = cast<u64>(bytes.size());
+        Vector<u8> full;
+        AppendPOD(full, hdr);
+        for(usize i = 0u; i < bytes.size(); ++i)
+            full.push_back(bytes[i]);
+        source.setBinary(compLogicC, Span<u8>(full));
+    }
+    {
+        TransformComponentAsset xf(compXf);
+        Vector<u8> bytes;
+        ASSERT_TRUE(xf.appendValidatedComponentPayload(bytes));
+        ComponentHeaderBinary hdr;
+        hdr.componentTypeHash = TransformComponentAsset::AssetTypeName().hash();
+        hdr.payloadByteCount = cast<u64>(bytes.size());
+        Vector<u8> full;
+        AppendPOD(full, hdr);
+        for(usize i = 0u; i < bytes.size(); ++i)
+            full.push_back(bytes[i]);
+        source.setBinary(compXf, Span<u8>(full));
+    }
+
+    Array<ComponentRef, 4u> okComps;
+    okComps[0u] = ComponentRef(compXf);
+    okComps[1u] = ComponentRef(compLogicA);
+    okComps[2u] = ComponentRef(compLogicB);
+    okComps[3u] = ComponentRef(compLogicC);
+    source.setBinary(entMulti, Span<u8>(BuildTestEntityBinary(Span<ComponentRef>(okComps.data(), okComps.size()))));
+
+    Array<EntityRef, 1u> okEnts;
+    okEnts[0u] = EntityRef(entMulti);
+    HashMap<Name, SceneAssetRef> emptyAssets;
+    source.setBinary(sceneOk, Span<u8>(BuildTestSceneBinary(sceneSubsystems, emptyAssets, Span<EntityRef>(okEnts.data(), okEnts.size()))));
+
+    Array<ComponentRef, 2u> dupComps;
+    dupComps[0u] = ComponentRef(compXf);
+    dupComps[1u] = ComponentRef(compXf);
+    source.setBinary(entDup, Span<u8>(BuildTestEntityBinary(Span<ComponentRef>(dupComps.data(), dupComps.size()))));
+
+    Array<EntityRef, 1u> dupEnts;
+    dupEnts[0u] = EntityRef(entDup);
+    source.setBinary(sceneDup, Span<u8>(BuildTestSceneBinary(sceneSubsystems, emptyAssets, Span<EntityRef>(dupEnts.data(), dupEnts.size()))));
+
+    AssetManager manager(arena, registry, source);
+    TestValueSlot<ActiveSceneSubsystems> activeSlot;
+    mut ActiveSceneSubsystems subsystems = activeSlot.constructIn(globalArena);
+    ASSERT_TRUE(subsystems.loadScene(SceneRef(sceneOk), manager));
+    EXPECT_FALSE(subsystems.loadScene(SceneRef(sceneDup), manager));
+
+    EcsTestWorld tw;
+    mut LogicSystem logicSystem = tw.world.addSystem<LogicSystem>();
+    InstantiatedSceneEntities instantiated;
+    ASSERT_TRUE(subsystems.instantiateEntities(tw.world, instantiated));
+    ASSERT_EQ(instantiated.entities.size(), 1u);
+    const EntityID eid = instantiated.entities[0u];
+    EXPECT_EQ(tw.world.componentCount<LogicComponent>(eid), 3u);
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_TRUE(logicSystem.hasActiveFixedUpdate(tw.world));
+
+    const Optional<mut LogicComponent> c0 = tw.world.borrowComponentAt<LogicComponent>(eid, cast<usize>(0u));
+    const Optional<mut LogicComponent> c1 = tw.world.borrowComponentAt<LogicComponent>(eid, cast<usize>(1u));
+    ASSERT_TRUE(c0.has_value());
+    ASSERT_TRUE(c1.has_value());
+    const TestCounterLogic l0 = c0.value().borrowLogicAs<TestCounterLogic>().value();
+    const TestCounterLogic l1 = c1.value().borrowLogicAs<TestCounterLogic>().value();
+    EXPECT_EQ(l0.accum(), 3);
+    EXPECT_EQ(l1.accum(), 7);
+}
+
+void VerifySceneLogicSystem_FullLifecycle(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    EcsTestWorld tw;
+    mut LogicSystem logicSystem = tw.world.addSystem<LogicSystem>();
+    Entity entity = tw.world.createEntity();
+
+    const ComponentInstanceId id1 = AttachLogicComponent(tw.world, entity.id(), Name("test/logics/test_counter_logic.adhd"), true);
+    const ComponentInstanceId id2 = AttachLogicComponent(tw.world, entity.id(), Name("test/logics/test_fixed_logic.adhd"), false);
+    ASSERT_TRUE(id1.valid());
+    ASSERT_TRUE(id2.valid());
+
+    const Optional<mut LogicComponent> comp1Opt = tw.world.borrowComponentById<LogicComponent>(entity.id(), id1);
+    ASSERT_TRUE(comp1Opt.has_value());
+    mut LogicComponent comp1 = comp1Opt.value();
+    comp1.setPendingOverride("step", LogicFieldValueFromSigned(LogicFieldKind::I32, 5));
+    comp1.setPendingOverride("countLimit", LogicFieldValueFromUnsigned(LogicFieldKind::U32, cast<u64>(77u)));
+    comp1.setPendingOverride("mode", LogicFieldValueFromEnum(5));
+
+    ASSERT_TRUE(tw.world.tick(0.016f).has_value());
+    EXPECT_FALSE(logicSystem.hasActiveFixedUpdate(tw.world));
+
+    mut TestCounterLogic counter = comp1.borrowLogicAs<TestCounterLogic>().value();
+    EXPECT_EQ(counter.step, 5);
+    EXPECT_EQ(counter.countLimit, 77u);
+    EXPECT_EQ(counter.mode, TestLogicMode::Beta);
+    EXPECT_EQ(counter.startCount(), 1u);
+    EXPECT_EQ(counter.updateCount(), 1u);
+    EXPECT_EQ(counter.accum(), 5);
+
+    ASSERT_TRUE(tw.world.tick(0.016f).has_value());
+    EXPECT_EQ(counter.startCount(), 1u);
+    EXPECT_EQ(counter.updateCount(), 2u);
+    EXPECT_EQ(counter.accum(), 10);
+
+    const Optional<mut LogicComponent> comp2Opt = tw.world.borrowComponentById<LogicComponent>(entity.id(), id2);
+    ASSERT_TRUE(comp2Opt.has_value());
+    mut LogicComponent comp2 = comp2Opt.value();
+    comp2.enabled = true;
+    logicSystem.syncInstances(tw.world);
+    EXPECT_TRUE(logicSystem.hasActiveFixedUpdate(tw.world));
+    logicSystem.stepFixedUpdate(tw.world, 0.02f);
+    const TestFixedLogic fx = comp2.borrowLogicAs<TestFixedLogic>().value();
+    EXPECT_EQ(fx.fixedTicks(), 1u);
+    EXPECT_NEAR(fx.accumulatedDt(), 0.02f, 1.0e-5f);
+
+    comp1.enabled = false;
+    ASSERT_TRUE(tw.world.tick(0.016f).has_value());
+    EXPECT_EQ(counter.updateCount(), 2u);
+
+    comp1.script = Name("test/logics/test_fixed_logic.adhd");
+    comp1.enabled = true;
+    logicSystem.syncInstances(tw.world);
+    EXPECT_TRUE(comp1.borrowLogicAs<TestFixedLogic>().has_value());
+
+    EXPECT_TRUE(tw.world.removeComponentById<LogicComponent>(entity.id(), id1));
+    EXPECT_EQ(tw.world.componentCount<LogicComponent>(entity.id()), 1u);
+    tw.world.destroyEntity(entity.id());
+    EXPECT_FALSE(logicSystem.hasActiveFixedUpdate(tw.world));
+
+    Entity entity2 = tw.world.createEntity();
+    AttachLogicComponent(tw.world, entity2.id(), Name("test/logics/test_counter_logic.adhd"), true);
+    logicSystem.syncInstances(tw.world);
+    tw.world.clear();
+    EXPECT_EQ(tw.world.entityCount(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(SceneLogicAsset, BinaryRoundtripAndMalformedRejection, VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection)
+NWB_ADHD_GTEST(SceneLogicAsset, LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle, VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle)
+NWB_ADHD_GTEST(SceneLogicSystem, FullLifecycle, VerifySceneLogicSystem_FullLifecycle)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

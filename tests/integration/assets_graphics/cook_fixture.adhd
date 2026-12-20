@@ -1378,7 +1378,8 @@ void VerifyMetadataRegistryStoragePass(const GraphicsTestPath root, const Discov
     mut HeapStorageVector<SamplerCookEntry> samplers = GraphicsRegistryEntries<SamplerCookEntry>(metadata.entryRegistry, DescribeAssetType<Sampler>().name);
     const HeapStorageVector<ModelCookEntry> models = GraphicsRegistryEntries<ModelCookEntry>(metadata.entryRegistry, DescribeAssetType<Model>().name);
     const GraphicsTestPath emptyPath(fixtureArena.arena);
-    EXPECT_EQ(ParseGraphicsAssetMetadata(parseArena.arena, cpuScheduler, scratch.arena, metadata, files, emptyPath), !rejectDuplicate);
+    const Span<ResolvedAssetRoot> emptyRoots = Span<ResolvedAssetRoot>();
+    EXPECT_EQ(ParseGraphicsAssetMetadata(parseArena.arena, cpuScheduler, scratch.arena, metadata, files, emptyPath, emptyRoots, emptyPath), !rejectDuplicate);
     ASSERT_EQ(samplers.size(), samplerCount);
     EXPECT_GE(samplers.capacity(), samplerCount);
     EXPECT_TRUE(models.empty());

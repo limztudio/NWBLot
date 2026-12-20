@@ -203,6 +203,8 @@ public:
 
 
 public:
+    [[nodiscard]] Alloc::GlobalArena& arena()noexcept{ return m_arena; }
+
     [[nodiscard]] CpuTaskScope& taskScope()noexcept{ return m_tasks; }
 
     [[nodiscard]] CpuTaskScheduler& taskScheduler()noexcept{ return m_tasks.scheduler(); }
@@ -216,21 +218,182 @@ public:
     T& addComponent(EntityID entityId, Args&&... args){
         FOUNDATION_ASSERT(m_entityManager.alive(entityId));
         ComponentPool<T>& pool = assurePool<T>();
-        if(T* existing = pool.tryGet(entityId))
-            return *existing;
+        if constexpr(ECSDetail::s_IsMultiComponent<T>){
+            const ComponentTypeId typeId = ComponentType<T>();
+            const b8 wasPresent = pool.has(entityId);
+            if(!wasPresent)
+                addEntityComponentTypeUnchecked(entityId, typeId);
+            ScopeExit rollbackType([this, entityId, typeId, wasPresent]()noexcept{
+                if(!wasPresent)
+                    removeEntityComponentType(entityId, typeId);
+            });
+            T& component = pool.addUnchecked(entityId, Forward<Args>(args)...);
+            rollbackType.release();
+            return component;
+        }
+        else{
+            if(T* existing = pool.tryGet(entityId))
+                return *existing;
 
+            const ComponentTypeId typeId = ComponentType<T>();
+            addEntityComponentTypeUnchecked(entityId, typeId);
+            ScopeExit rollbackType([this, entityId, typeId]()noexcept{ removeEntityComponentType(entityId, typeId); });
+            T& component = pool.addUnchecked(entityId, Forward<Args>(args)...);
+            rollbackType.release();
+            return component;
+        }
+    }
+
+    template<typename T, typename... Args>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    ComponentInstanceId addComponentWithId(EntityID entityId, Args&&... args){
+        FOUNDATION_ASSERT(m_entityManager.alive(entityId));
+        ComponentPool<T>& pool = assurePool<T>();
         const ComponentTypeId typeId = ComponentType<T>();
-        addEntityComponentTypeUnchecked(entityId, typeId);
-        ScopeExit rollbackType([this, entityId, typeId]()noexcept{ removeEntityComponentType(entityId, typeId); });
-        T& component = pool.addUnchecked(entityId, Forward<Args>(args)...);
+        const b8 wasPresent = pool.has(entityId);
+        if(!wasPresent)
+            addEntityComponentTypeUnchecked(entityId, typeId);
+        ScopeExit rollbackType([this, entityId, typeId, wasPresent]()noexcept{
+            if(!wasPresent)
+                removeEntityComponentType(entityId, typeId);
+        });
+        const auto added = pool.emplaceWithId(entityId, Forward<Args>(args)...);
         rollbackType.release();
-        return component;
+        return added.first();
     }
 
     template<typename T>
-    void removeComponent(EntityID entityId)noexcept(noexcept(DeclVal<ComponentPool<T>&>().remove(entityId))){
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] usize componentCount(EntityID entityId)const noexcept{
+        const auto* pool = getPool<T>();
+        return pool ? pool->count(entityId) : 0u;
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] ComponentInstanceId componentInstanceIdAt(EntityID entityId, usize index)const noexcept{
+        const auto* pool = getPool<T>();
+        return pool ? pool->instanceIdAt(entityId, index) : s_InvalidComponentInstanceId;
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] T* tryGetComponentAt(EntityID entityId, usize index)noexcept{
         auto* pool = getPool<T>();
-        if(pool && pool->remove(entityId))
+        return pool ? pool->tryGetAt(entityId, index) : nullptr;
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] const T* tryGetComponentAt(EntityID entityId, usize index)const noexcept{
+        const auto* pool = getPool<T>();
+        return pool ? pool->tryGetAt(entityId, index) : nullptr;
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<T*>> borrowComponentAt(EntityID entityId, usize index)noexcept{
+        if(T* component = tryGetComponentAt<T>(entityId, index))
+            return MakeNotNull(component);
+        return {};
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<const T*>> borrowComponentAt(EntityID entityId, usize index)const noexcept{
+        if(const T* component = tryGetComponentAt<T>(entityId, index))
+            return MakeNotNull(component);
+        return {};
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] T* tryGetComponentById(EntityID entityId, ComponentInstanceId id)noexcept{
+        auto* pool = getPool<T>();
+        if(!pool || pool->entityOf(id) != entityId)
+            return nullptr;
+        return pool->tryGetById(id);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] const T* tryGetComponentById(EntityID entityId, ComponentInstanceId id)const noexcept{
+        const auto* pool = getPool<T>();
+        if(!pool || pool->entityOf(id) != entityId)
+            return nullptr;
+        return pool->tryGetById(id);
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<T*>> borrowComponentById(EntityID entityId, ComponentInstanceId id)noexcept{
+        if(T* component = tryGetComponentById<T>(entityId, id))
+            return MakeNotNull(component);
+        return {};
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    [[nodiscard]] Optional<NotNull<const T*>> borrowComponentById(EntityID entityId, ComponentInstanceId id)const noexcept{
+        if(const T* component = tryGetComponentById<T>(entityId, id))
+            return MakeNotNull(component);
+        return {};
+    }
+
+    template<typename T>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    b8 removeComponentById(EntityID entityId, ComponentInstanceId id){
+        if(!m_entityManager.alive(entityId))
+            return false;
+        auto* pool = getPool<T>();
+        if(!pool || pool->entityOf(id) != entityId)
+            return false;
+        if constexpr(ECSDetail::HasComponentRemovingHook<T>){
+            if(T* component = pool->tryGetById(id))
+                component->onComponentRemoving(*this, entityId, id);
+            if(!m_entityManager.alive(entityId))
+                return false;
+            pool = getPool<T>();
+            if(!pool || pool->entityOf(id) != entityId)
+                return false;
+        }
+        b8 entityNowEmpty = false;
+        const b8 removed = pool->removeById(id, entityNowEmpty);
+        if(removed && entityNowEmpty)
+            removeEntityComponentType(entityId, ComponentType<T>());
+        return removed;
+    }
+
+    template<typename T, typename Func>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    void forEachComponent(EntityID entityId, Func&& func){
+        auto* pool = getPool<T>();
+        if(pool)
+            pool->forEachForEntity(entityId, Forward<Func>(func));
+    }
+
+    template<typename T, typename Func>
+    requires (ECSDetail::s_IsMultiComponent<T>)
+    void forEachComponent(EntityID entityId, Func&& func)const{
+        const auto* pool = getPool<T>();
+        if(pool)
+            pool->forEachForEntity(entityId, Forward<Func>(func));
+    }
+
+    template<typename T>
+    void removeComponent(EntityID entityId){
+        auto* pool = getPool<T>();
+        if(!pool)
+            return;
+        if constexpr(ECSDetail::HasComponentRemovingHook<T>){
+            pool->notifyRemoving(*this, entityId);
+            if(!m_entityManager.alive(entityId))
+                return;
+            pool = getPool<T>();
+            if(!pool)
+                return;
+        }
+        if(pool->remove(entityId))
             removeEntityComponentType(entityId, ComponentType<T>());
     }
 
@@ -339,6 +502,7 @@ private:
     SystemScheduler m_scheduler;
     MessageBus m_messageBus;
     u32 m_freeEntityComponentNode;
+    b8 m_clearing = false;
 };
 
 

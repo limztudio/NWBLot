@@ -215,49 +215,6 @@ void CreateStressPhysicsScene(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void StepTestbedShowcasePreStep(
-    const f32 fixedDt,
-    const TestbedControlMode controlMode,
-    const VectorSingle controlAxes,
-    const b8 actionPressed,
-    const VectorSingle camForward,
-    const VectorSingle camRight,
-    mut World world,
-    mut TestbedShowcaseRefs refs
-){
-    if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
-        const RigidBodyComponent kRb = world.getComponent<RigidBodyComponent>(refs.oscKinematicEntity);
-        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-        if(kRb.type == BodyType::Kinematic && physicsSystem.has_value()){
-            refs.kinematicPhase += fixedDt;
-            const f32 freq = 1.4f;
-            const f32 amp = 1.15f;
-            VectorSingle sinPhase(0.0f);
-            VectorSingle cosPhase(0.0f);
-            VectorSinCos(sinPhase, cosPhase, VectorSingle(refs.kinematicPhase * freq));
-            const f32 targetX = refs.kinematicBasePos.x + amp * sinPhase.x;
-            const f32 targetVx = amp * freq * cosPhase.x;
-            const Expected<Transform3D> kXf = physicsSystem.value().tryGetBodyTransform(refs.oscKinematicEntity);
-            f32 corrVx = targetVx;
-            if(kXf.has_value() && fixedDt > 1.0e-5f)
-                corrVx = (targetX - kXf.value().position.x) * 4.0f + targetVx;
-            physicsSystem.value().setBodyAwake(refs.oscKinematicEntity, true);
-            physicsSystem.value().setLinearVelocity(refs.oscKinematicEntity, VectorSingle(corrVx, 0.0f, 0.0f, 0.0f));
-        }
-    }
-
-    if(!refs.canControl(world, controlMode))
-        return;
-    if(controlMode == TestbedControlMode::Character){
-        mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(refs.characterEntity);
-        ApplyTestbedCharacterInput(cc, controlAxes, actionPressed, camForward, camRight);
-    }
-    else if(controlMode == TestbedControlMode::Vehicle){
-        mut VehicleComponent vc = world.getComponent<VehicleComponent>(refs.vehicleEntity);
-        vc.input = BuildTestbedVehicleInput(vc.controller, controlAxes, actionPressed);
-    }
-}
-
 void SpawnShowcaseAnchorAndBody(
     const VectorSingle anchorPos,
     const VectorSingle bodyPos,
@@ -428,8 +385,7 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        outRefs.kinematicBasePos = f32x4(0.0f, 0.16f, -1.3f, 0.0f);
-        Entity kinEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(outRefs.kinematicBasePos), BodyType::Kinematic);
+        Entity kinEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(0.0f, 0.16f, -1.3f, 0.0f), BodyType::Kinematic);
         kinEnt.getComponent<TransformComponent>().scale = f32x4(1.3f, 0.18f, 0.9f, 0.0f);
         kinEnt.getComponent<RigidBodyComponent>().driveKinematicFromTransform = false;
         mut ColliderComponent kCol = kinEnt.addComponent<ColliderComponent>();
@@ -441,7 +397,12 @@ void CreateShowcasePhysicsScene(
         kMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
         mut RendererComponent kRnd = kinEnt.addComponent<RendererComponent>();
         kRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
-        outRefs.oscKinematicEntity = kinEnt.id();
+        const ComponentInstanceId oscId = AttachLogicComponent(world, kinEnt.id(), Name("project/logics/kinematic_oscillator.adhd"));
+        const Optional<mut LogicComponent> oscComp = world.borrowComponentById<LogicComponent>(kinEnt.id(), oscId);
+        if(oscComp.has_value()){
+            oscComp.value().setPendingOverride("amplitude", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.15));
+            oscComp.value().setPendingOverride("angularSpeed", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.4));
+        }
         outEntities.push_back(kinEnt.id());
         outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(0.0f, 0.65f, -1.3f, 0.0f), VectorSingle(0.34f, 0.34f, 0.34f, 0.0f), 0.7f, 0.1f));
     }

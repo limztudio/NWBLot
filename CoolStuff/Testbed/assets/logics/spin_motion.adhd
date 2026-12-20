@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NormalizeSpinAxis(const VectorSingle rawAxis){
+    const VectorSingle fallback(0.0f, 1.0f, 0.0f, 0.0f);
+    if(!IsFinite(rawAxis.xyz))
+        return fallback;
+    const VectorSingle axis3(rawAxis.x, rawAxis.y, rawAxis.z, 0.0f);
+    const f32 lenSq = LengthSq(axis3.xyz);
+    if(!(lenSq > 1.0e-8f))
+        return fallback;
+    return VectorSingle(axis3 * Rsqrt(VectorSingle(lenSq)), 0.0f);
+}
+
+VectorSingle NormalizeSpinQuat(const VectorSingle rawQuat){
+    const VectorSingle identity(0.0f, 0.0f, 0.0f, 1.0f);
+    if(!IsFinite(rawQuat))
+        return identity;
+    const f32 lenSq = LengthSq(rawQuat);
+    if(!(lenSq > 1.0e-8f))
+        return identity;
+    return rawQuat * Rsqrt(VectorSingle(lenSq));
+}
+
+
+[logic]
+class SpinMotionLogic{
+    public f32x4 axis = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 angularSpeed = 1.0f;
+
+    public void onUpdate(mut LogicContext context, const f32 delta){
+        if(!IsFinite(VectorSingle(delta)) || delta <= 0.0f || !IsFinite(VectorSingle(this.angularSpeed)))
+            return;
+        Entity entity = context.entity();
+        if(!entity.hasComponent<TransformComponent>())
+            return;
+        const VectorSingle safeAxis = NormalizeSpinAxis(VectorSingle(this.axis));
+        const f32 angle = this.angularSpeed * delta;
+        if(!IsFinite(VectorSingle(angle)))
+            return;
+        const VectorSingle stepRot = QuaternionRotationNormal(safeAxis, angle);
+        mut TransformComponent xf = entity.getComponent<TransformComponent>();
+        const VectorSingle currentRot = NormalizeSpinQuat(VectorSingle(xf.rotation));
+        xf.rotation = f32x4(NormalizeSpinQuat(QuaternionMultiply(stepRot, currentRot)));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

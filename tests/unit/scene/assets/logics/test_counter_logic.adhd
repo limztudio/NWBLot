@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "test_types_helper.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class TestCounterLogic{
+    public b8 flag = false;
+    public i32 step = 1;
+    public u32 countLimit = 100u;
+    public f32 rate = 1.5f;
+    public f32x4 offset = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public Name tag = s_NameNone;
+    public CompactString label;
+    public AssetRef<TestMockRefAsset> refAsset;
+    public TestLogicMode mode = TestLogicMode::Alpha;
+
+    private u32 m_startCount = 0u;
+    private u32 m_updateCount = 0u;
+    private u32 m_destroyCount = 0u;
+    private i32 m_accum = 0;
+
+    public u32 startCount()const{ return this.m_startCount; }
+    public u32 updateCount()const{ return this.m_updateCount; }
+    public u32 destroyCount()const{ return this.m_destroyCount; }
+    public i32 accum()const{ return this.m_accum; }
+
+    public void onStart(mut LogicContext context){
+        ++this.m_startCount;
+    }
+
+    public void onUpdate(mut LogicContext context, const f32 delta){
+        ++this.m_updateCount;
+        this.m_accum += this.step;
+    }
+
+    public void onDestroy(mut LogicContext context){
+        ++this.m_destroyCount;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

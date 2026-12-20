@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_scene/logic_system.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -221,6 +222,13 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
         ++plannedSteps;
     }
 
+    const Optional<mut LogicSystem> logicSystem = world.borrowSystem<LogicSystem>();
+    b8 hasLogicFixedUpdate = false;
+    if(logicSystem.has_value()){
+        logicSystem.value().syncInstances(world);
+        hasLogicFixedUpdate = logicSystem.value().hasActiveFixedUpdate(world);
+    }
+
     this.m_interpolateTransforms = interpolateTransforms;
     const b8 useCollectedEnv = plannedSteps > 1u;
     const b8 gpuResidentBaseEligible =
@@ -231,6 +239,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
     b8 gpuResidentNoReadbackEligible =
         gpuResidentBaseEligible
         && !this.m_preStepCallback.has_value()
+        && !hasLogicFixedUpdate
         && !this.m_syncScratch.cachedHasDynamicBodyWithParent
     ;
     if(gpuResidentNoReadbackEligible){
@@ -370,6 +379,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
         }
         if(this.m_preStepCallback.has_value())
             this.m_preStepCallback.value()(world, this.m_physicsWorld, fixedDt);
+        if(logicSystem.has_value() && hasLogicFixedUpdate)
+            logicSystem.value().stepFixedUpdate(world, fixedDt);
 
         const b8 writeBackCharacters = isFinalStep && !interpolateTransforms;
         if(!StepEcsPhysicsSubsystemBridges(

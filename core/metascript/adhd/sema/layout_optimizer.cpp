@@ -421,7 +421,7 @@ b8 LayoutOptimizer::validateAndInitClassLayout(const b8 hasPolymorphicBase, cons
         return false;
     }
 
-    if(!classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
+    if(classDecl.isLogic || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
         classDecl.needsClassArena = true;
 
     classDecl.orderedFields.clear();
@@ -465,7 +465,7 @@ void LayoutOptimizer::recomputeClassLayout(ClassDecl& classDecl, const b8 hasPol
         return;
     }
 
-    if(!classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
+    if(classDecl.isLogic || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
         classDecl.needsClassArena = true;
 
     if(keepFieldOrder){

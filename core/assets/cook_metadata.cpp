@@ -141,6 +141,8 @@ b8 ParseAssetMetadata(
     ScratchArena& scratchArena,
     ParsedAssetMetadata& outMetadata,
     const Span<const DiscoveredNwbFile> nwbFiles,
+    const Path& repoRoot,
+    const Span<const ResolvedAssetRoot> assetRoots,
     const Path& assetCacheDirectory,
     const b8 allowEmptyMetadata
 ){
@@ -204,6 +206,8 @@ b8 ParseAssetMetadata(
                     externalDigestCachePtr,
                     entry.parsedDocument.get(),
                     discoveredNwbFile,
+                    repoRoot,
+                    assetRoots,
                     AStringView(entry.metaText),
                     producerDigest,
                     registrySnapshot,
@@ -280,6 +284,8 @@ b8 ParseAssetMetadata(
                     &serialParser,
                     assetCacheDirectory,
                     discoveredNwbFile,
+                    repoRoot,
+                    assetRoots,
                     metaTextView,
                     producerDigest,
                     registrySnapshot,

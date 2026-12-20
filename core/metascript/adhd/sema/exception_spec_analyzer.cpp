@@ -117,6 +117,14 @@ namespace __hidden_adhd_exception_spec_analyzer{
             }
         }
     }
+    if(cls.isLogic){
+        if(const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic)){
+            if(const ClassDecl* sdk = symbols.findPolymorphicSdkInterface(logicContract->implicitInterfaceAdhdName)){
+                if(HasPolymorphicSdkMatchingNothrow(*sdk, method, symbols))
+                    return true;
+            }
+        }
+    }
 
     if(cls.concreteBase){
         const usize arity = method.params.size();
@@ -193,7 +201,7 @@ namespace __hidden_adhd_exception_spec_analyzer{
 }
 
 [[nodiscard]] b8 HasRoleContract(const ClassDecl& cls)noexcept{
-    return !cls.assetTypeName.empty() || !cls.systemTypeName.empty() || !cls.subsystemTypeName.empty() || !cls.componentTypeName.empty();
+    return cls.isLogic || !cls.assetTypeName.empty() || !cls.systemTypeName.empty() || !cls.subsystemTypeName.empty() || !cls.componentTypeName.empty();
 }
 
 [[nodiscard]] b8 IsLocalVariableIdentifier(const Expr& expr, const Span<const ScopedVarInfo> scope)noexcept{

@@ -3,11 +3,11 @@ if(TARGET nwb_impl_adhd_headers)
 endif()
 
 nwb_declare_executable(testbed)
-file(GLOB _nwb_testbed_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
+file(GLOB _nwb_testbed_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${CMAKE_CURRENT_LIST_DIR}/*.adhd" "${CMAKE_CURRENT_LIST_DIR}/assets/logics/*.adhd")
 list(REMOVE_ITEM _nwb_testbed_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"
 )
-nwb_target_adhd_sources(testbed NAMESPACE "NWB::Testbed" SOURCES ${_nwb_testbed_adhd_sources})
+nwb_target_adhd_sources(testbed NAMESPACE "NWB::Testbed" LOGIC_ROOTS "project=${CMAKE_CURRENT_LIST_DIR}/assets" SOURCES ${_nwb_testbed_adhd_sources})
 unset(_nwb_testbed_adhd_sources)
 nwb_target_adhd_sources(testbed NAMESPACE "NWB" SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"

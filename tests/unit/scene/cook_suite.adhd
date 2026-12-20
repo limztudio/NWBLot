@@ -1,0 +1,138 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/volume_entry.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/test_context.adhd>
+
+
+[cpp_header("<tests/unit/scene/cook_test_paths.h>"), cpp_name("::NWB::Tests::SceneCookPaths::RepoRoot")]
+extern StringView SceneCookTestRepoRoot();
+
+[cpp_header("<tests/unit/scene/cook_test_paths.h>"), cpp_name("::NWB::Tests::SceneCookPaths::TestSceneDir")]
+extern StringView SceneCookTestDir();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ParseSceneCookValue(const StringView scriptText, mut MetascriptDocument outDoc, mut MetascriptValue outValue){
+    if(!outDoc.parse(scriptText))
+        return false;
+    const Optional<const MetascriptValue> optVal = outDoc.borrowVariable("asset");
+    if(!optVal.has_value())
+        return false;
+    outValue = MetascriptValue(optVal.value());
+    return true;
+}
+
+void InitTestSceneCookPaths(mut HeapStorage testArena, mut CookResolvedPaths paths){
+    paths.repoRoot = Path(SceneCookTestRepoRoot());
+    ResolvedAssetRoot root(testArena);
+    ASSERT_TRUE(root.virtualRoot.assign("test"));
+    Path assetsDir(SceneCookTestDir());
+    assetsDir /= "assets";
+    root.path = assetsDir;
+    paths.assetRoots.push_back(root);
+}
+
+void VerifySceneCook_LogicComponentValidAndAssetDeps(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/logic_valid.nwb");
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    const StringView validScript = "logic_component asset;\r\nasset.script = \"test/logics/test_counter_logic.adhd\";\r\nasset.enabled = 1;\r\nasset.variables = {\r\n    \"flag\": 1,\r\n    \"step\": -7,\r\n    \"countLimit\": 42,\r\n    \"rate\": 2.5,\r\n    \"offset\": [1.0, 2.0, 3.0, 4.0],\r\n    \"tag\": \"enemy_spawner\",\r\n    \"label\": \"counter\",\r\n    \"refAsset\": \"test/mock/mat_ref\",\r\n    \"mode\": \"Beta\"\r\n};\r\n";
+
+    MetascriptDocument doc(testArena);
+    MetascriptValue val(testArena);
+    ASSERT_TRUE(ParseSceneCookValue(validScript, doc, val));
+    const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(Name("test/comp/valid_logic"), metaFile, val);
+    ASSERT_TRUE(parsed.has_value());
+    LogicComponentCookEntry entry = parsed.value();
+    ASSERT_TRUE(ResolveAndValidateLogicComponentEntry(paths, entry));
+    EXPECT_TRUE(entry.resolved);
+    EXPECT_EQ(entry.resolvedOverrides.size(), 9u);
+    b8 sawExactCountLimit = false;
+    for(usize i = 0u; i < entry.resolvedOverrides.size(); ++i){
+        if(entry.resolvedOverrides[i].fieldName.view() == "countLimit"){
+            sawExactCountLimit = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(sawExactCountLimit);
+    ASSERT_EQ(entry.assetDependencies.size(), 1u);
+    EXPECT_EQ(entry.assetDependencies[0u], Name("test/mock/mat_ref"));
+}
+
+void VerifySceneCook_LogicComponentRejectsInvalid(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/logic_bad.nwb");
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    Array<StringView, 5u> badScripts;
+    badScripts[0u] = "logic_component asset; asset.script = \"test/logics/does_not_exist.adhd\";";
+    badScripts[1u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"noSuchField\": 1 };";
+    badScripts[2u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"flag\": 2 };";
+    badScripts[3u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"countLimit\": -1 };";
+    badScripts[4u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"mode\": \"Gamma\" };";
+
+    for(usize i = 0u; i < badScripts.size(); ++i){
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue(badScripts[i], doc, val));
+        const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(Name("test/comp/bad_logic"), metaFile, val);
+        if(parsed.has_value()){
+            LogicComponentCookEntry entry = parsed.value();
+            EXPECT_FALSE(ResolveAndValidateLogicComponentEntry(paths, entry));
+        }
+        else{
+            EXPECT_FALSE(parsed.has_value());
+        }
+    }
+}
+
+
+void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
+    HeapStorage testArena;
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+    Path resolved;
+    ASSERT_TRUE(TryResolveLogicPathFromAssetRoots(Span<ResolvedAssetRoot>(paths.assetRoots), "test/logics/test_counter_logic.adhd", resolved));
+
+    Vector<Path> includeDirs;
+    includeDirs.reserve(paths.assetRoots.size() + 1u);
+    AppendOwnedPath(includeDirs, paths.repoRoot);
+    for(const ResolvedAssetRoot root : paths.assetRoots)
+        AppendOwnedPath(includeDirs, root.path);
+
+    BridgedLogicMetadata meta;
+    ASSERT_TRUE(meta.extractFromFile(resolved, Span<Path>(includeDirs)));
+    EXPECT_GE(meta.includedPathCount(), 1u);
+    b8 foundHelper = false;
+    for(usize i = 0u; i < meta.includedPathCount(); ++i){
+        if(meta.includedPathAt(i).ends_with("test_types_helper.adhd")){
+            foundHelper = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundHelper);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(SceneCook, LogicComponentValidAndAssetDeps, VerifySceneCook_LogicComponentValidAndAssetDeps)
+NWB_ADHD_GTEST(SceneCook, LogicComponentRejectsInvalid, VerifySceneCook_LogicComponentRejectsInvalid)
+NWB_ADHD_GTEST(SceneCook, LogicMetadataTracksTransitiveIncludes, VerifySceneCook_LogicMetadataTracksTransitiveIncludes)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

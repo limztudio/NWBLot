@@ -1,0 +1,131 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/camera.adhd>
+#include <impl/ecs_scene/view.adhd>
+#include <CoolStuff/Testbed/fly_camera_motion.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class CameraControllerLogic{
+    public TestbedCameraMode cameraMode = TestbedCameraMode::Fly;
+    public f32 moveSpeedScale = 1.0f;
+    public f32 chaseDistance = 5.5f;
+    public f32 chaseHeight = 1.925f;
+    public f32 orbitDistance = 5.5f;
+    public f32 orbitAutoYawSpeed = 0.0f;
+
+    private f32x4 m_moveAxes(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_mouseDelta(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32 m_unscaledDelta = 0.0f;
+    private b8 m_boosted = false;
+    private b8 m_hasInput = false;
+
+    private f32x4 m_targetPos(0.0f, 1.0f, 0.0f, 0.0f);
+    private f32x4 m_targetRot(0.0f, 0.0f, 0.0f, 1.0f);
+    private b8 m_hasTargetPose = false;
+
+    private f32 m_orbitYaw = s_Pi;
+    private f32 m_orbitPitch = -0.25f;
+
+    public void setFrameInput(
+        const VectorSingle moveAxes,
+        const b8 boosted,
+        const VectorSingle mouseDelta,
+        const f32 unscaledDelta
+    ){
+        this.m_moveAxes = f32x4(moveAxes, 0.0f);
+        this.m_boosted = boosted;
+        this.m_mouseDelta = f32x4(mouseDelta, 0.0f);
+        this.m_unscaledDelta = unscaledDelta;
+        this.m_hasInput = true;
+    }
+
+    public void setTargetPose(const VectorSingle targetPos, const VectorSingle targetRot){
+        this.m_targetPos = f32x4(targetPos, 0.0f);
+        this.m_targetRot = f32x4(targetRot);
+        this.m_hasTargetPose = true;
+    }
+
+    public void clearTargetPose(){
+        this.m_hasTargetPose = false;
+    }
+
+    public void setOrbitAngles(const f32 yawRadians, const f32 pitchRadians){
+        this.m_orbitYaw = yawRadians;
+        this.m_orbitPitch = pitchRadians;
+    }
+
+    public f32 orbitYaw()const{
+        return this.m_orbitYaw;
+    }
+
+    public f32 orbitPitch()const{
+        return this.m_orbitPitch;
+    }
+
+    public void focusOnPose(mut TransformComponent camXf, const VectorSingle targetPos){
+        VectorSingle outPos(0.0f);
+        VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveOrbitCameraPose(targetPos, this.m_orbitYaw, this.m_orbitPitch, this.orbitDistance, outPos, outRot);
+        camXf.position = f32x4(outPos, 0.0f);
+        camXf.rotation = f32x4(outRot);
+    }
+
+    public void onUpdate(mut LogicContext context, const f32 delta){
+        Entity entity = context.entity();
+        if(!entity.hasComponent<TransformComponent>())
+            return;
+        mut TransformComponent camXf = entity.getComponent<TransformComponent>();
+        const FlyCameraMotion motion = FlyCameraMotion();
+
+        f32 stepDelta = motion.sanitizeDelta(delta);
+        VectorSingle moveAxes(0.0f);
+        VectorSingle mouseDelta(0.0f);
+        b8 boosted = false;
+        if(this.m_hasInput){
+            stepDelta = motion.sanitizeDelta(this.m_unscaledDelta);
+            moveAxes = VectorSingle(this.m_moveAxes);
+            mouseDelta = VectorSingle(this.m_mouseDelta);
+            boosted = this.m_boosted;
+            this.m_hasInput = false;
+        }
+
+        if(this.cameraMode == TestbedCameraMode::Fly){
+            if(moveAxes.x != 0.0f || moveAxes.y != 0.0f || moveAxes.z != 0.0f || mouseDelta.x != 0.0f || mouseDelta.y != 0.0f){
+                const VectorSingle resolvedRotation = motion.resolveStepRotation(VectorSingle(camXf.rotation), mouseDelta);
+                const VectorSingle resolvedPosition = motion.resolvePosition(VectorSingle(camXf.position), moveAxes, resolvedRotation, stepDelta, boosted, this.moveSpeedScale);
+                camXf.rotation = f32x4(resolvedRotation);
+                camXf.position = f32x4(resolvedPosition);
+            }
+            return;
+        }
+
+        if(!this.m_hasTargetPose)
+            return;
+
+        const VectorSingle tgtPos = VectorSingle(this.m_targetPos);
+        const VectorSingle tgtRot = VectorSingle(this.m_targetRot);
+        VectorSingle outPos(0.0f);
+        VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+        if(this.cameraMode == TestbedCameraMode::Chase){
+            const MatrixSingle tgtBasis = BuildSceneViewBasis(tgtPos, tgtRot);
+            ResolveChaseCameraPose(tgtPos, tgtBasis[2u], this.chaseDistance, this.chaseHeight, outPos, outRot);
+        }
+        else{
+            if(IsFinite(VectorSingle(this.orbitAutoYawSpeed)) && this.orbitAutoYawSpeed != 0.0f)
+                this.m_orbitYaw += this.orbitAutoYawSpeed * stepDelta;
+            motion.resolveOrbitRotation(mouseDelta, this.m_orbitYaw, this.m_orbitPitch);
+            ResolveOrbitCameraPose(tgtPos, this.m_orbitYaw, this.m_orbitPitch, this.orbitDistance, outPos, outRot);
+        }
+        camXf.position = f32x4(outPos, 0.0f);
+        camXf.rotation = f32x4(outRot);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

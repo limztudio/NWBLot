@@ -11,6 +11,7 @@
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"
+#include "../logic_field_utils.h"
 #include "../material_metadata.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
@@ -1390,6 +1391,12 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     m->isOverride = true;
             }
         }
+        if(classDecl.isLogic){
+            for(MethodDecl* m : classDecl.methods){
+                if(!m->isConstructor && !m->isDestructor && m->templateParams.empty() && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Logic, m->name))
+                    m->isOverride = true;
+            }
+        }
         for(MethodDecl* m : classDecl.methods){
             if(!m)
                 continue;
@@ -1449,7 +1456,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
     const b8 hasMoveOnlyBase = layoutAnalyzer.classInheritsMoveOnly(classDecl);
     if((classDecl.isExtensible || classDecl.concreteBase) && (classDecl.isExtern || !classDecl.templateParams.empty() || classDecl.isSerialize
-        || classDecl.isReflect || classDecl.recordAlignment || hasMoveOnlyBase || !classDecl.assetTypeName.empty()
+        || classDecl.isReflect || classDecl.recordAlignment || hasMoveOnlyBase || classDecl.isLogic || !classDecl.assetTypeName.empty()
         || !classDecl.subsystemTypeName.empty() || !classDecl.componentTypeName.empty() || !classDecl.systemTypeName.empty())){
         reportError(errors, classDecl.span, "authored concrete bases require ordinary non-template classes");
         return false;
@@ -1472,7 +1479,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         reportError(errors, classDecl.span, "a derived class must use the caller's storage for its concrete base");
         return false;
     }
-    if(!classDecl.isExtern && classDecl.assetTypeName.empty() && classDecl.subsystemTypeName.empty() && classDecl.systemTypeName.empty()){
+    if(!classDecl.isExtern && !classDecl.isLogic && classDecl.assetTypeName.empty() && classDecl.subsystemTypeName.empty() && classDecl.systemTypeName.empty()){
         b8 hasUserCtor = false;
         for(MethodDecl* m : classDecl.methods){
             if(m && m->isConstructor){
@@ -1506,7 +1513,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         ok = false;
     }
     if(!classDecl.isExtern && hasMoveOnlyBase){
-        if(classDecl.isArenaOwner || classDecl.isSerialize || classDecl.recordAlignment || !classDecl.assetTypeName.empty()
+        if(classDecl.isArenaOwner || classDecl.isSerialize || classDecl.recordAlignment || classDecl.isLogic || !classDecl.assetTypeName.empty()
             || !classDecl.systemTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.componentTypeName.empty()){
             reportError(errors, classDecl.span, "'MoveOnly' requires an ordinary value class");
             ok = false;
@@ -1569,8 +1576,32 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     }
 
     if(!classDecl.componentTypeName.empty()){
-        if(classDecl.isSerialize || !classDecl.assetTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.systemTypeName.empty()){
-            reportError(errors, classDecl.span, "'[component(\"...\")]' cannot be combined with '[serialize]', '[asset(\"...\")]', '[subsystem(\"...\")]', or '[system(\"...\")]'");
+        if(classDecl.isSerialize || classDecl.isLogic || !classDecl.assetTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.systemTypeName.empty()){
+            reportError(errors, classDecl.span, "'[component(\"...\")]' cannot be combined with '[serialize]', '[logic]', '[asset(\"...\")]', '[subsystem(\"...\")]', or '[system(\"...\")]'");
+            ok = false;
+        }
+    }
+
+    if(classDecl.isLogic){
+        if(classDecl.isSerialize){
+            reportError(errors, classDecl.span, "'[logic]' class cannot be marked '[serialize]'");
+            ok = false;
+        }
+        if(!classDecl.templateParams.empty()){
+            reportError(errors, classDecl.span, "'[logic]' class cannot be a template");
+            ok = false;
+        }
+        b8 hasAnyCtor = false;
+        b8 hasAccessibleDefaultCtor = false;
+        for(const MethodDecl* m : classDecl.methods){
+            if(m && m->isConstructor){
+                hasAnyCtor = true;
+                if(m->params.empty() && m->access != AccessSpecifier::Private)
+                    hasAccessibleDefaultCtor = true;
+            }
+        }
+        if(hasAnyCtor && !hasAccessibleDefaultCtor){
+            reportError(errors, classDecl.span, "'[logic]' class must be default-constructible (define an accessible 0-argument constructor or omit custom constructors)");
             ok = false;
         }
     }
@@ -1632,6 +1663,15 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         ){
             m->isOverride = true;
         }
+        if(
+            classDecl.isLogic
+            && !m->isConstructor
+            && !m->isDestructor
+            && m->templateParams.empty()
+            && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Logic, m->name)
+        ){
+            m->isOverride = true;
+        }
         if(m->isOverride){
             if(!m->templateParams.empty()){
                 reportError(errors, m->span, "templated methods cannot be marked 'override'");
@@ -1678,6 +1718,14 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     }
                     else if(FindBuiltinReceiverMethod(sysContract->implicitInterfaceAdhdName, m->name)){
                         matchesInterface = true;
+                    }
+                }
+            }
+            if(!matchesInterface && classDecl.isLogic){
+                const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
+                if(logicContract){
+                    if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(logicContract->implicitInterfaceAdhdName)){
+                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
                     }
                 }
             }
@@ -1750,6 +1798,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     const MStringView naturalFmt = BuiltinTypeSemantics::TryMapAdhdVertexTypeToRhiFormat(vfBase);
                     if(!naturalFmt.empty() && field->vertexFormat == naturalFmt){
                         reportError(errors, field->span, "'[vertex_format(...)]' is prohibited when it matches the field's natural format; vertex format is decided automatically from the field type");
+                        ok = false;
+                    }
+                }
+                if(classDecl.isLogic && !field->isStatic && IsFieldReflected(*field)){
+                    ClassifiedLogicFieldType classified;
+                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified)){
+                        reportError(errors, field->span, "reflected field type on '[logic]' class is not supported; mark internal fields 'private' or '[transient]'");
                         ok = false;
                     }
                 }

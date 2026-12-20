@@ -5,13 +5,21 @@
 [cpp_name("::NWB::Core::ECS::World")]
 extern class World{
     T addComponent<T>(...);
+    ComponentInstanceId addComponentWithId<T>(...);
     T addSystem<T>(...);
     b8 alive(...)const;
+    mut GlobalAllocator arena();
     Optional<mut T> borrowComponent<T>(...);
     Optional<const T> borrowComponent<T>(...)const;
+    Optional<mut T> borrowComponentAt<T>(const EntityID entityId, const usize index);
+    Optional<const T> borrowComponentAt<T>(const EntityID entityId, const usize index)const;
+    Optional<mut T> borrowComponentById<T>(const EntityID entityId, const ComponentInstanceId id);
+    Optional<const T> borrowComponentById<T>(const EntityID entityId, const ComponentInstanceId id)const;
     Optional<mut T> borrowSystem<T>();
     void clear(...);
     void clearMessages(...);
+    usize componentCount<T>(const EntityID entityId)const;
+    ComponentInstanceId componentInstanceIdAt<T>(const EntityID entityId, const usize index)const;
     u64 componentMutationVersion(...)const;
     void consumeMessages(...)const;
     Entity createEntity(...);
@@ -19,12 +27,15 @@ extern class World{
     void emplaceMessage(...);
     Entity entity(...);
     usize entityCount(...)const;
+    void forEachComponent<T>(const EntityID entityId, const auto func);
+    void forEachComponent<T>(const EntityID entityId, const auto func)const;
     T getComponent<T>(...)const;
     b8 hasComponent(...)const;
     T makeSystemResource<T>()const;
     usize messageCount(...)const;
     void postMessage(...);
     void removeComponent(...);
+    b8 removeComponentById<T>(const EntityID entityId, const ComponentInstanceId id);
     void swapMessageBuffers(...);
     mut CpuTaskScheduler taskScheduler(...);
     mut CpuTaskScope taskScope(...);

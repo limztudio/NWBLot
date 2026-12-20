@@ -2822,7 +2822,8 @@ private:
                 continue;
             const b8 cppOnlyExternCls = cls->isCppExtern() && !cls->isSlangExtern && !cls->isSlangStruct;
             const b8 cpuOnlyRoleOrTrait = !cls->isExtern && (
-                !cls->assetTypeName.empty()
+                cls->isLogic
+                || !cls->assetTypeName.empty()
                 || !cls->componentTypeName.empty()
                 || !cls->systemTypeName.empty()
                 || !cls->subsystemTypeName.empty()
@@ -3526,7 +3527,7 @@ public:
                 hasLocalGpuOnly = true;
                 continue;
             }
-            if(!c->assetTypeName.empty() || !c->systemTypeName.empty() || !c->subsystemTypeName.empty() || !c->componentTypeName.empty()){
+            if(c->isLogic || !c->assetTypeName.empty() || !c->systemTypeName.empty() || !c->subsystemTypeName.empty() || !c->componentTypeName.empty()){
                 hasHostCallable = true;
                 continue;
             }
@@ -4232,7 +4233,7 @@ namespace __hidden_adhd_gpu_partition{
         if((cls->isExtern && !cls->isSlangStruct) || cls->isGpuPipeline || cls->isArenaOwner || cls->needsClassArena
             || cls->isAbstract || cls->isExtensible || cls->concreteBase != nullptr || cls->hasExplicitDestructor
             || !cls->implementedInterfaces.empty()
-            || !cls->assetTypeName.empty() || !cls->systemTypeName.empty() || !cls->subsystemTypeName.empty() || !cls->componentTypeName.empty()){
+            || cls->isLogic || !cls->assetTypeName.empty() || !cls->systemTypeName.empty() || !cls->subsystemTypeName.empty() || !cls->componentTypeName.empty()){
             outError = "GPU parameter class must be a plain value class without arena, inheritance, destructors, or interfaces";
             return false;
         }

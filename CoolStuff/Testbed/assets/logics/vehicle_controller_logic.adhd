@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <CoolStuff/Testbed/physics_controls.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class VehicleControllerLogic{
+    public f32 reverseThrottleScale = 0.7f;
+    public f32 steerScale = 1.0f;
+    public f32 handbrakeStrength = 1.0f;
+    public f32 gearSwitchSpeedMps = 0.5f;
+
+    private f32x4 m_moveAxes(0.0f, 0.0f, 0.0f, 0.0f);
+    private b8 m_handbrakePressed = false;
+    private b8 m_controlActive = false;
+
+    public void setControlInput(const VectorSingle moveAxes, const b8 handbrakePressed){
+        this.m_moveAxes = f32x4(moveAxes, 0.0f);
+        this.m_handbrakePressed = handbrakePressed;
+        this.m_controlActive = true;
+    }
+
+    public void clearControlInput(){
+        this.m_moveAxes = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.m_handbrakePressed = false;
+        this.m_controlActive = false;
+    }
+
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+        if(!this.m_controlActive)
+            return;
+        mut World world = context.world();
+        const EntityID entityId = context.entityId();
+        if(!IsTestbedControlTarget(world, entityId, TestbedControlMode::Vehicle))
+            return;
+        mut VehicleComponent vc = world.getComponent<VehicleComponent>(entityId);
+        vc.input = BuildTestbedVehicleInput(
+            vc.controller,
+            VectorSingle(this.m_moveAxes),
+            this.m_handbrakePressed,
+            this.reverseThrottleScale,
+            this.steerScale,
+            this.handbrakeStrength,
+            this.gearSwitchSpeedMps
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

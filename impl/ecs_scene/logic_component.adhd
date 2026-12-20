@@ -1,0 +1,151 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class LogicFieldOverride{
+    public LogicText fieldName;
+    public LogicFieldValue value;
+}
+
+
+[component("logic", multiple)]
+class LogicComponent{
+    public Name script = s_NameNone;
+    public b8 enabled = true;
+
+    private UniquePtr<ILogic> m_instance;
+    private Name m_instantiatedScript = s_NameNone;
+    private Vector<LogicFieldOverride> m_pendingOverrides;
+    private b8 m_started = false;
+    private b8 m_failedLoad = false;
+    private b8 m_destroying = false;
+
+    public void setPendingOverride(const StringView fieldName, const LogicFieldValue value){
+        if(fieldName.empty())
+            return;
+        for(usize i = 0u; i < this.m_pendingOverrides.size(); ++i){
+            if(this.m_pendingOverrides[i].fieldName.view() == fieldName){
+                this.m_pendingOverrides[i].value = value;
+                return;
+            }
+        }
+        LogicFieldOverride entry;
+        if(entry.fieldName.assign(fieldName)){
+            entry.value = value;
+            this.m_pendingOverrides.push_back(entry);
+        }
+    }
+
+    public void clearPendingOverrides(){
+        this.m_pendingOverrides.clear();
+    }
+
+    public Span<LogicFieldOverride> pendingOverrides()const{
+        return Span<LogicFieldOverride>(this.m_pendingOverrides);
+    }
+
+    public b8 hasInstance()const{
+        return this.m_instance.valid();
+    }
+
+    public b8 isStarted()const{
+        return this.m_started;
+    }
+
+    public b8 hasFailedLoad()const{
+        return this.m_failedLoad;
+    }
+
+    public Name instantiatedScript()const{
+        return this.m_instantiatedScript;
+    }
+
+    public Optional<const ILogic> borrowLogic()const{
+        if(!this.m_instance.valid())
+            return Optional<const ILogic>();
+        return Optional<const ILogic>(this.m_instance.deref());
+    }
+
+    public Optional<mut ILogic> borrowLogic(){
+        if(!this.m_instance.valid())
+            return Optional<mut ILogic>();
+        return Optional<mut ILogic>(this.m_instance.deref());
+    }
+
+    public Optional<mut T> borrowLogicAs<T>(){
+        if(!this.m_instance.valid())
+            return Optional<mut T>();
+        return TryCastLogic<T>(this.m_instance.deref());
+    }
+
+    public Optional<const T> borrowLogicAs<T>()const{
+        if(!this.m_instance.valid())
+            return Optional<const T>();
+        return TryCastLogic<T>(this.m_instance.deref());
+    }
+
+    public void onComponentRemoving(mut World world, const EntityID entityId, const ComponentInstanceId instanceId){
+        if(this.m_destroying)
+            return;
+        this.m_destroying = true;
+        if(this.m_instance.valid() && this.m_started){
+            LogicContext ctx(world, entityId, instanceId);
+            this.m_instance.deref().onDestroy(ctx);
+        }
+        this.m_instance.reset();
+        this.m_instantiatedScript = s_NameNone;
+        this.m_started = false;
+        this.m_failedLoad = false;
+        this.m_destroying = false;
+    }
+
+    public void syncInstance(mut World world, const EntityID entityId, const ComponentInstanceId instanceId){
+        if(this.m_destroying)
+            return;
+        if(this.m_instantiatedScript != this.script){
+            if(this.m_instance.valid() && this.m_started){
+                LogicContext destroyCtx(world, entityId, instanceId);
+                this.m_instance.deref().onDestroy(destroyCtx);
+            }
+            this.m_instance.reset();
+            this.m_instantiatedScript = this.script;
+            this.m_started = false;
+            this.m_failedLoad = false;
+            if(this.script != s_NameNone){
+                this.m_instance = LogicRegistryCreate(this.script, world.arena());
+                if(!this.m_instance.valid()){
+                    this.m_failedLoad = true;
+                    error("LogicComponent: failed to instantiate logic script '{}'", this.script.resolvedText());
+                }
+                else{
+                    for(usize i = 0u; i < this.m_pendingOverrides.size(); ++i){
+                        const LogicFieldOverride entry = this.m_pendingOverrides[i];
+                        if(!this.m_instance.deref().writeLogicFieldByName(entry.fieldName.view(), entry.value))
+                            warning("LogicComponent: failed to apply field '{}' on script '{}'", entry.fieldName.view(), this.script.resolvedText());
+                    }
+                    this.m_pendingOverrides.clear();
+                }
+            }
+            else{
+                this.m_pendingOverrides.clear();
+            }
+        }
+        else if(this.m_instance.valid() && !this.m_pendingOverrides.empty()){
+            for(usize i = 0u; i < this.m_pendingOverrides.size(); ++i){
+                const LogicFieldOverride entry = this.m_pendingOverrides[i];
+                if(!this.m_instance.deref().writeLogicFieldByName(entry.fieldName.view(), entry.value))
+                    warning("LogicComponent: failed to apply field '{}' on script '{}'", entry.fieldName.view(), this.script.resolvedText());
+            }
+            this.m_pendingOverrides.clear();
+        }
+
+        if(this.enabled && this.m_instance.valid() && !this.m_started){
+            this.m_started = true;
+            LogicContext startCtx(world, entityId, instanceId);
+            this.m_instance.deref().onStart(startCtx);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

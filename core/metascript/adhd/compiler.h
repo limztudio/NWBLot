@@ -103,6 +103,7 @@ struct CompileOptions{
     MStringView source;
     MStringView virtualFilePath;
     MStringView shaderVirtualFilePath;
+    MStringView logicVirtualPath;
     IIncludeResolver* includeResolver = nullptr;
     MStringView customNamespace;
     Span<const MString> macroDefinitions;

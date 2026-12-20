@@ -2,8 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::ECS::ComponentInstanceId")]
+extern class ComponentInstanceId{
+    u32 slotIndex;
+    u32 generation;
+    b8 valid()const;
+};
+
+[cpp_name("::NWB::Core::ECS::s_InvalidComponentInstanceId")]
+extern const ComponentInstanceId s_InvalidComponentInstanceId;
+
 [cpp_name("::NWB::Core::ECS::IComponentPool")]
 extern class IComponentPool{
+    b8 allowsMultiple()const;
     void clear(...);
     b8 has(...)const;
     u64 mutationVersion(...)const;

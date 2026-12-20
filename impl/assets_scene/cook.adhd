@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_scene/adhd_logic_bridge.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_scene/cook_component_metadata.adhd>
@@ -24,6 +25,38 @@ type LightComponentCookEntry = TypedComponentCookEntry<LightComponent>;
 
 class ActiveCameraComponentCookEntry{
     public Name virtualPath = s_NameNone;
+}
+
+enum<u8> RawLogicVariableKind{
+    Integer = 0u,
+    Float = 1u,
+    String = 2u,
+    NumericList = 3u,
+    kCount
+}
+
+class RawLogicVariableEntry{
+    public LogicText fieldName;
+    public RawLogicVariableKind rawKind = RawLogicVariableKind::Integer;
+    public i64 intValue = 0;
+    public f64 floatValue = 0.0;
+    public LogicText textValue;
+    public u32 listCount = 0u;
+    public Array<f64, 4u> listFloats;
+    public Array<i64, 4u> listInts;
+    public Array<u8, 4u> listIsFloat;
+}
+
+class LogicComponentCookEntry{
+    public Name virtualPath = s_NameNone;
+    public Path nwbFilePath;
+    public LogicText scriptPathText;
+    public Name script = s_NameNone;
+    public b8 enabled = true;
+    public Vector<RawLogicVariableEntry> rawVariables;
+    public Vector<LogicFieldOverride> resolvedOverrides;
+    public Vector<Name> assetDependencies;
+    public b8 resolved = false;
 }
 
 class EntityCookEntry{
@@ -236,6 +269,371 @@ Expected<ActiveCameraComponentCookEntry> ParseActiveCameraComponentCookMetadata(
             return MakeUnexpected(Failure());
     }
     return entry;
+}
+
+b8 IsAllowedLogicComponentField(const StringView fieldName){
+    return fieldName == s_LogicScriptField || fieldName == s_LogicEnabledField || fieldName == s_LogicVariablesField;
+}
+
+b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, mut RawLogicVariableEntry outVar){
+    if(key.empty() || !outVar.fieldName.assign(key)){
+        error("{} '{}': variable name '{}' is empty or exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
+        return false;
+    }
+    if(val.isInteger()){
+        outVar.rawKind = RawLogicVariableKind::Integer;
+        outVar.intValue = val.asInteger();
+        return true;
+    }
+    if(val.isDouble()){
+        outVar.rawKind = RawLogicVariableKind::Float;
+        outVar.floatValue = val.asDouble();
+        if(!IsFinite(VectorDouble(outVar.floatValue, 0.0, 0.0, 0.0).x)){
+            error("{} '{}': variable '{}' float value must be finite", s_LogicDiagnosticPrefix, PathToString(file), key);
+            return false;
+        }
+        return true;
+    }
+    if(val.isString()){
+        outVar.rawKind = RawLogicVariableKind::String;
+        if(!outVar.textValue.assign(val.asString())){
+            error("{} '{}': variable '{}' string exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
+            return false;
+        }
+        return true;
+    }
+    if(val.isList()){
+        const Span<MetascriptValue> items = val.listView();
+        if(items.empty() || items.size() > 4u){
+            error("{} '{}': variable '{}' list must have 1..4 numeric elements", s_LogicDiagnosticPrefix, PathToString(file), key);
+            return false;
+        }
+        outVar.rawKind = RawLogicVariableKind::NumericList;
+        outVar.listCount = cast<u32>(items.size());
+        for(usize i = 0u; i < items.size(); ++i){
+            const MetascriptValue item = items[i];
+            if(item.isInteger()){
+                outVar.listIsFloat[i] = 0u;
+                outVar.listInts[i] = item.asInteger();
+                outVar.listFloats[i] = cast<f64>(item.asInteger());
+            }
+            else if(item.isDouble()){
+                const f64 fv = item.asDouble();
+                if(!IsFinite(VectorDouble(fv, 0.0, 0.0, 0.0).x)){
+                    error("{} '{}': variable '{}' list element must be finite", s_LogicDiagnosticPrefix, PathToString(file), key);
+                    return false;
+                }
+                outVar.listIsFloat[i] = 1u;
+                outVar.listFloats[i] = fv;
+                outVar.listInts[i] = 0;
+            }
+            else{
+                error("{} '{}': variable '{}' list elements must be numeric", s_LogicDiagnosticPrefix, PathToString(file), key);
+                return false;
+            }
+        }
+        return true;
+    }
+    error("{} '{}': variable '{}' has unsupported value type", s_LogicDiagnosticPrefix, PathToString(file), key);
+    return false;
+}
+
+Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name path, const Path file, const MetascriptValue value){
+    LogicComponentCookEntry entry;
+    if(!CheckMetadataAssetMap(file, value, s_LogicDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_LogicDiagnosticPrefix, entry))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_LogicDiagnosticPrefix, IsAllowedLogicComponentField))
+        return MakeUnexpected(Failure());
+    entry.nwbFilePath = file;
+
+    const Expected<MetadataStringField> scriptField = ReadMetadataStringField(file, value, s_LogicDiagnosticPrefix, s_LogicScriptField, true);
+    if(!scriptField.has_value())
+        return MakeUnexpected(Failure());
+    const StringView scriptText = TrimView(scriptField.value().text);
+    if(scriptText.empty() || scriptText != scriptField.value().text || !scriptText.ends_with(".adhd")){
+        error("{} '{}': field '{}' must be a virtual path ending in '.adhd'", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
+        return MakeUnexpected(Failure());
+    }
+    if(!entry.scriptPathText.assign(scriptText)){
+        error("{} '{}': field '{}' exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
+        return MakeUnexpected(Failure());
+    }
+    const Expected<Name> parsedScript = ParseName(scriptText);
+    if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
+        error("{} '{}': field '{}' is invalid", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
+        return MakeUnexpected(Failure());
+    }
+    entry.script = parsedScript.value();
+
+    if(!ReadOptionalMetadataBoolField(file, value, s_LogicDiagnosticPrefix, s_LogicEnabledField, entry.enabled))
+        return MakeUnexpected(Failure());
+
+    const Optional<const MetascriptValue> varsOpt = value.borrowField(s_LogicVariablesField);
+    if(varsOpt.has_value()){
+        const MetascriptValue varsVal = varsOpt.value();
+        if(!varsVal.isMap()){
+            error("{} '{}': field '{}' must be a map", s_LogicDiagnosticPrefix, PathToString(file), s_LogicVariablesField);
+            return MakeUnexpected(Failure());
+        }
+        b8 varsOk = true;
+        const borrow auto fileRef = file;
+        varsVal.forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
+            for(usize i = 0u; i < entry.rawVariables.size(); ++i){
+                if(entry.rawVariables[i].fieldName.view() == key){
+                    error("{} '{}': duplicate variable '{}'", s_LogicDiagnosticPrefix, PathToString(fileRef), key);
+                    varsOk = false;
+                    return false;
+                }
+            }
+            RawLogicVariableEntry rawVar;
+            if(!ReadRawLogicVariable(fileRef, key, val, rawVar)){
+                varsOk = false;
+                return false;
+            }
+            entry.rawVariables.push_back(rawVar);
+            return true;
+        });
+        if(!varsOk)
+            return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+b8 ConvertRawLogicVariable(
+    const Path nwbFile,
+    const RawLogicVariableEntry rawVar,
+    const borrow BridgedLogicMetadata meta,
+    const usize fieldIndex,
+    mut LogicFieldValue outValue,
+    mut Vector<Name> outDeps
+){
+    const borrow BridgedLogicField field = meta.fieldAt(fieldIndex);
+    const LogicFieldKind k = field.kind;
+    if(k == LogicFieldKind::Bool){
+        if(rawVar.rawKind != RawLogicVariableKind::Integer || (rawVar.intValue != 0 && rawVar.intValue != 1)){
+            error("{} '{}': variable '{}' expects integer boolean (0 or 1)", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        outValue = LogicFieldValueFromBool(rawVar.intValue != 0);
+        return true;
+    }
+    if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64){
+        if(rawVar.rawKind != RawLogicVariableKind::Integer){
+            error("{} '{}': variable '{}' expects an integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        if(k == LogicFieldKind::I8 && (rawVar.intValue < -128 || rawVar.intValue > 127)) return false;
+        if(k == LogicFieldKind::I16 && (rawVar.intValue < -32768 || rawVar.intValue > 32767)) return false;
+        if(k == LogicFieldKind::I32 && (rawVar.intValue < -2147483648ll || rawVar.intValue > 2147483647ll)) return false;
+        outValue = LogicFieldValueFromSigned(k, rawVar.intValue);
+        return true;
+    }
+    if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
+        if(rawVar.rawKind != RawLogicVariableKind::Integer || rawVar.intValue < 0){
+            error("{} '{}': variable '{}' expects a non-negative integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        const u64 uv = cast<u64>(rawVar.intValue);
+        if(k == LogicFieldKind::U8 && uv > 255u) return false;
+        if(k == LogicFieldKind::U16 && uv > 65535u) return false;
+        if(k == LogicFieldKind::U32 && uv > 4294967295u) return false;
+        outValue = LogicFieldValueFromUnsigned(k, uv);
+        return true;
+    }
+    if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
+        f64 fv = 0.0;
+        if(rawVar.rawKind == RawLogicVariableKind::Float)
+            fv = rawVar.floatValue;
+        else if(rawVar.rawKind == RawLogicVariableKind::Integer)
+            fv = cast<f64>(rawVar.intValue);
+        else{
+            error("{} '{}': variable '{}' expects a number", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        outValue = LogicFieldValueFromFloat(k, fv);
+        return IsValidLogicFieldValue(outValue);
+    }
+    if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
+        if(rawVar.rawKind != RawLogicVariableKind::NumericList){
+            error("{} '{}': variable '{}' expects a numeric list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        b8 okCount = false;
+        if(k == LogicFieldKind::F32x2) okCount = (rawVar.listCount == 2u);
+        else if(k == LogicFieldKind::F32x3) okCount = (rawVar.listCount == 3u);
+        else if(k == LogicFieldKind::F32x4) okCount = (rawVar.listCount == 3u || rawVar.listCount == 4u);
+        if(!okCount){
+            error("{} '{}': variable '{}' vector component count mismatch", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        f32 x = cast<f32>(rawVar.listFloats[0u]);
+        f32 y = cast<f32>(rawVar.listFloats[1u]);
+        f32 z = 0.0f;
+        f32 w = 0.0f;
+        if(rawVar.listCount >= 3u)
+            z = cast<f32>(rawVar.listFloats[2u]);
+        if(rawVar.listCount >= 4u)
+            w = cast<f32>(rawVar.listFloats[3u]);
+        outValue = LogicFieldValueFromFloatVec(k, x, y, z, w);
+        return IsValidLogicFieldValue(outValue);
+    }
+    if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
+        u32 req = 2u;
+        if(k == LogicFieldKind::I32x3) req = 3u;
+        else if(k == LogicFieldKind::I32x4) req = 4u;
+        if(rawVar.rawKind != RawLogicVariableKind::NumericList || rawVar.listCount != req){
+            error("{} '{}': variable '{}' expects a {}-element integer list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
+            return false;
+        }
+        Array<i32, 4u> iv;
+        for(u32 i = 0u; i < req; ++i){
+            if(rawVar.listIsFloat[i] != 0u || rawVar.listInts[i] < -2147483648ll || rawVar.listInts[i] > 2147483647ll){
+                error("{} '{}': variable '{}' element {} must be a 32-bit integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
+                return false;
+            }
+            iv[i] = cast<i32>(rawVar.listInts[i]);
+        }
+        outValue = LogicFieldValueFromIntVec(k, iv[0u], iv[1u], iv[2u], iv[3u]);
+        return true;
+    }
+    if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
+        u32 req = 2u;
+        if(k == LogicFieldKind::U32x3) req = 3u;
+        else if(k == LogicFieldKind::U32x4) req = 4u;
+        if(rawVar.rawKind != RawLogicVariableKind::NumericList || rawVar.listCount != req){
+            error("{} '{}': variable '{}' expects a {}-element unsigned integer list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
+            return false;
+        }
+        Array<u32, 4u> uv;
+        for(u32 i = 0u; i < req; ++i){
+            if(rawVar.listIsFloat[i] != 0u || rawVar.listInts[i] < 0 || cast<u64>(rawVar.listInts[i]) > 4294967295u){
+                error("{} '{}': variable '{}' element {} must be a 32-bit unsigned integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
+                return false;
+            }
+            uv[i] = cast<u32>(rawVar.listInts[i]);
+        }
+        outValue = LogicFieldValueFromUintVec(k, uv[0u], uv[1u], uv[2u], uv[3u]);
+        return true;
+    }
+    if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
+        if(rawVar.rawKind != RawLogicVariableKind::String){
+            error("{} '{}': variable '{}' expects a string", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        if(rawVar.textValue.view().empty()){
+            if(k == LogicFieldKind::AssetRef)
+                outValue = LogicFieldValueFromAssetRef(s_NameNone);
+            else
+                outValue = LogicFieldValueFromName(s_NameNone);
+            return true;
+        }
+        const Expected<Name> parsedName = ParseName(rawVar.textValue.view());
+        if(!parsedName.has_value()){
+            error("{} '{}': variable '{}' contains invalid name text", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        if(k == LogicFieldKind::AssetRef){
+            outValue = LogicFieldValueFromAssetRef(parsedName.value());
+            if(parsedName.value() != s_NameNone)
+                outDeps.push_back(parsedName.value());
+        }
+        else{
+            outValue = LogicFieldValueFromName(parsedName.value());
+        }
+        return true;
+    }
+    if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
+        if(rawVar.rawKind != RawLogicVariableKind::String){
+            error("{} '{}': variable '{}' expects a string", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        return LogicFieldValueTryFromText(k, rawVar.textValue.view(), outValue);
+    }
+    if(k == LogicFieldKind::EnumValue){
+        if(rawVar.rawKind == RawLogicVariableKind::String){
+            const StringView target = rawVar.textValue.view();
+            for(usize ei = 0u; ei < field.enumCount; ++ei){
+                const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
+                if(enumEntry.name.view() == target){
+                    outValue = LogicFieldValueFromEnum(enumEntry.value);
+                    return true;
+                }
+            }
+            error("{} '{}': variable '{}' invalid enum entry '{}'", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), target);
+            return false;
+        }
+        if(rawVar.rawKind == RawLogicVariableKind::Integer){
+            for(usize ei = 0u; ei < field.enumCount; ++ei){
+                const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
+                if(enumEntry.value == rawVar.intValue){
+                    outValue = LogicFieldValueFromEnum(enumEntry.value);
+                    return true;
+                }
+            }
+            error("{} '{}': variable '{}' invalid enum value {}", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.intValue);
+            return false;
+        }
+        error("{} '{}': variable '{}' expects an enum entry name or integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+        return false;
+    }
+    return false;
+}
+
+b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, mut LogicComponentCookEntry entry){
+    entry.resolvedOverrides.clear();
+    entry.assetDependencies.clear();
+    entry.resolved = false;
+
+    const Expected<Path> scriptDiskPath = ResolveCookVirtualAssetPath(resolvedPaths, entry.scriptPathText.view());
+    if(!scriptDiskPath.has_value()){
+        error("{} '{}': logic script '{}' does not resolve against any asset root", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view());
+        return false;
+    }
+
+    Vector<Path> includeDirs;
+    includeDirs.reserve(resolvedPaths.assetRoots.size() + 1u);
+    if(!resolvedPaths.repoRoot.empty())
+        AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
+    for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
+        AppendOwnedPath(includeDirs, root.path);
+
+    BridgedLogicMetadata meta;
+    if(!meta.extractFromFile(scriptDiskPath.value(), Span<Path>(includeDirs))){
+        error("{} '{}': logic script '{}' failed metadata extraction: {}", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view(), meta.errorMessage());
+        return false;
+    }
+
+    for(usize vi = 0u; vi < entry.rawVariables.size(); ++vi){
+        const RawLogicVariableEntry rawVar = entry.rawVariables[vi];
+        b8 matched = false;
+        for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
+            if(meta.fieldAt(fi).name.view() == rawVar.fieldName.view()){
+                LogicFieldOverride ov;
+                ov.fieldName = rawVar.fieldName;
+                if(!ConvertRawLogicVariable(entry.nwbFilePath, rawVar, meta, fi, ov.value, entry.assetDependencies))
+                    return false;
+                entry.resolvedOverrides.push_back(ov);
+                matched = true;
+                break;
+            }
+        }
+        if(!matched){
+            error("{} '{}': variable '{}' is not a reflected public field on logic '{}'", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), rawVar.fieldName.view(), meta.className());
+            return false;
+        }
+    }
+
+    for(usize i = 1u; i < entry.resolvedOverrides.size(); ++i){
+        const LogicFieldOverride key = entry.resolvedOverrides[i];
+        usize j = i;
+        while(j > 0u && entry.resolvedOverrides[j - 1u].fieldName.view() > key.fieldName.view()){
+            entry.resolvedOverrides[j] = entry.resolvedOverrides[j - 1u];
+            --j;
+        }
+        entry.resolvedOverrides[j] = key;
+    }
+    entry.resolved = true;
+    return true;
 }
 
 

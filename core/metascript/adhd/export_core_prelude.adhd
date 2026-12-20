@@ -50,6 +50,7 @@
 #include <core/ecs/component.adhd>
 #include <core/ecs/entity.adhd>
 #include <core/ecs/entity_id.adhd>
+#include <core/ecs/logic.adhd>
 #include <core/ecs/message_bus.adhd>
 #include <core/ecs/system.adhd>
 #include <core/ecs/type_id.adhd>

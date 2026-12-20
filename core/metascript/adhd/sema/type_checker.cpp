@@ -407,7 +407,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
             ClassDecl* target = m_symbols.findClass(baseName);
             if(target && !target->isImported && !target->isExtern && !target->isSerialize && !target->isGpuPipeline
-                && !target->isMaterialStruct() && !target->isMaterialPatch()
+                && !target->isMaterialStruct() && !target->isMaterialPatch() && !target->isLogic
                 && target->assetTypeName.empty() && target->componentTypeName.empty()
                 && target->systemTypeName.empty() && target->subsystemTypeName.empty()
                 && target->templateParams.empty() && !target->isReflect){
@@ -566,6 +566,18 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             }
         }
         const usize maxArenaPasses = unit.classes.size() + 1u;
+        const ClassDecl* seenLocalLogicClass = nullptr;
+        for(const ClassDecl* cls : unit.classes){
+            if(!cls || cls->isImported || cls->isExtern || !cls->isLogic)
+                continue;
+            if(seenLocalLogicClass){
+                reportError(errors, cls->span, "at most one '[logic]' class is allowed per .adhd file");
+                ok = false;
+            }
+            else{
+                seenLocalLogicClass = cls;
+            }
+        }
         for(usize pass = 0u; pass < maxArenaPasses; ++pass){
             b8 changed = false;
             for(usize clsIdx = 0u; clsIdx < unit.classes.size(); ++clsIdx){
@@ -600,7 +612,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ClassDecl* cls = unit.classes[clsIdx];
             if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty())
                 continue;
-            if(!cls->usesStaticClassArena() && classHasFieldOrBaseArena[clsIdx] == 0u && cls->systemTypeName.empty())
+            if(!cls->usesStaticClassArena() && classHasFieldOrBaseArena[clsIdx] == 0u && cls->systemTypeName.empty() && !cls->isLogic)
                 continue;
             for(MethodDecl* m : cls->methods){
                 if(!m || m->isExtern || m->access != AccessSpecifier::Private || m->isConstructor || m->isDestructor

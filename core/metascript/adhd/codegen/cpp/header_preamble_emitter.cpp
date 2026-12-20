@@ -182,6 +182,7 @@ void HeaderPreambleEmitter::Emit(
     b8 hasSystemDecl = false;
     b8 hasSubsystemDecl = false;
     b8 hasComponentDecl = false;
+    b8 hasLogicDecl = false;
     b8 hasHeaderTaskScope = false;
     b8 hasHeaderDiagnostic = false;
     for(const InterfaceDecl* ifaceDecl : unit.interfaces){
@@ -211,6 +212,8 @@ void HeaderPreambleEmitter::Emit(
             hasSubsystemDecl = true;
         if(!classDecl->componentTypeName.empty())
             hasComponentDecl = true;
+        if(classDecl->isLogic)
+            hasLogicDecl = true;
     }
     auto emitRoleHeader = [&](const ClassRoleKind::Enum role){
         if(const ClassRoleContractInfo* info = ContractSemantics::FindClassRoleContract(role); info && !info->requiredPreambleHeader.empty())
@@ -224,6 +227,8 @@ void HeaderPreambleEmitter::Emit(
         appendInclude(subsystemConfig.requiredPreambleHeader);
     if(hasComponentDecl)
         emitRoleHeader(ClassRoleKind::Component);
+    if(hasLogicDecl)
+        emitRoleHeader(ClassRoleKind::Logic);
     for(const MethodDecl* fn : unit.freeFunctions){
         if(fn && !fn->isImported && !fn->isExtern && ShouldEmitCallableInHeader(nullptr, *fn)){
             if(fn->usesTaskScope || (!hasHeaderTaskScope && ParallelStatementEmitter::StmtsUseTaskScope(fn->body, true)))

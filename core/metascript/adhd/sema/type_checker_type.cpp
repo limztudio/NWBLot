@@ -123,9 +123,12 @@ b8 TypeChecker::classImplementsInterface(const ClassDecl& cls, const TypeRef* im
     if(!cls.subsystemTypeName.empty() && subsystemContract && reqBaseName == subsystemContract->implicitInterfaceAdhdName)
         return true;
     const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
+    const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
     if((!cls.assetTypeName.empty() || !cls.subsystemTypeName.empty()) && assetContract && reqBaseName == assetContract->implicitInterfaceAdhdName)
         return true;
     if(!cls.systemTypeName.empty() && sysContract && reqBaseName == sysContract->implicitInterfaceAdhdName)
+        return true;
+    if(cls.isLogic && logicContract && reqBaseName == logicContract->implicitInterfaceAdhdName)
         return true;
 
     const TypeRef* unwrappedImplCls = implClassRef ? m_symbols.unwrapTypeAlias(implClassRef) : nullptr;

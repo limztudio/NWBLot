@@ -1,0 +1,64 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <CoolStuff/Testbed/physics_controls.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[logic]
+class CharacterControllerLogic{
+    public f32 moveSpeed = 4.5f;
+    public f32 jumpSpeed = 5.6f;
+    public f32 groundedSnapVelocity = -0.25f;
+
+    private f32x4 m_moveAxes(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_camForward(0.0f, 0.0f, -1.0f, 0.0f);
+    private f32x4 m_camRight(1.0f, 0.0f, 0.0f, 0.0f);
+    private b8 m_jumpPressed = false;
+    private b8 m_controlActive = false;
+
+    public void setControlInput(
+        const VectorSingle moveAxes,
+        const b8 jumpPressed,
+        const VectorSingle camForward,
+        const VectorSingle camRight
+    ){
+        this.m_moveAxes = f32x4(moveAxes, 0.0f);
+        this.m_camForward = f32x4(camForward, 0.0f);
+        this.m_camRight = f32x4(camRight, 0.0f);
+        this.m_jumpPressed = jumpPressed;
+        this.m_controlActive = true;
+    }
+
+    public void clearControlInput(){
+        this.m_moveAxes = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.m_jumpPressed = false;
+        this.m_controlActive = false;
+    }
+
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+        if(!this.m_controlActive)
+            return;
+        mut World world = context.world();
+        const EntityID entityId = context.entityId();
+        if(!IsTestbedControlTarget(world, entityId, TestbedControlMode::Character))
+            return;
+        mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(entityId);
+        ApplyTestbedCharacterInput(
+            cc,
+            VectorSingle(this.m_moveAxes),
+            this.m_jumpPressed,
+            VectorSingle(this.m_camForward),
+            VectorSingle(this.m_camRight),
+            this.moveSpeed,
+            this.jumpSpeed,
+            this.groundedSnapVelocity
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

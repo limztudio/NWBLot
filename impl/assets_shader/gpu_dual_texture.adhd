@@ -279,7 +279,7 @@ b8 CopyOwnedDualTextureCpuData<T, SyncStateT : IGpuDualTextureSyncState>(mut Sha
 
 class GpuOwnedDualTexture2D<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    private GpuDualAllocation<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualTextureSyncState<T>> m_syncState;
     public u32 width = 0u;
     public u32 height = 0u;
@@ -489,7 +489,7 @@ class GpuOwnedDualTexture2D<T> : MoveOnly{
 
 class GpuOwnedDualTexture3D<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    private GpuDualAllocation<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualTextureSyncState<T>> m_syncState;
     public u32 width = 0u;
     public u32 height = 0u;

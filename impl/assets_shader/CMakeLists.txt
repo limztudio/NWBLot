@@ -63,10 +63,6 @@ nwb_target_adhd_sources(nwb_assets_shader_loader
     SOURCES
         ${_nwb_assets_shader_loader_adhd_sources}
 )
-target_sources(nwb_assets_shader_loader PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/declared_pipeline_bridge.h"
-    "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_view.h"
-)
 target_link_libraries(nwb_assets_shader_loader PUBLIC nwb_assets_graphics_common nwb_assets_shader nwb_graphics nwb_gpu_task)
 
 if(NWB_BUILD_PIPELINE)
@@ -87,11 +83,7 @@ if(NWB_BUILD_PIPELINE)
             ${_nwb_assets_shader_cook_adhd_sources}
     )
     unset(_nwb_assets_shader_cook_adhd_sources)
-    target_sources(nwb_assets_shader_cook PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.h"
-    )
-    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript PRIVATE nwb_shader_bytecode nwb::slang)
+    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript nwb::slang PRIVATE nwb_shader_bytecode)
     target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1)
 
     nwb_declare_static_library(nwb_assets_shader_hot_reload)

@@ -1,0 +1,99 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_ray_tracing_context.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TableTestPayload{
+    public f32x4 color = f32x4(0.0f);
+}
+
+[ray_tracing(max_recursion_depth = 2u), ray_hit_group(name = "Surface", closest_hit = "surfaceHit")]
+class TableTestPipeline{
+    public void raygeneration(mut GpuRWTexture2D<f32x4> image){
+        image[u32x2u(0u, 0u)] = f32x4(0.0f);
+    }
+    [ray_stage("miss")]
+    public void missPrimary(mut TableTestPayload value){
+        value.color = f32x4(1.0f);
+    }
+    [ray_stage("miss")]
+    public void missShadow(mut TableTestPayload value){
+        value.color = f32x4(0.0f);
+    }
+    [ray_stage("closesthit")]
+    public void surfaceHit(mut TableTestPayload value, const BuiltInTriangleIntersectionAttributes hit){
+        value.color = f32x4(hit.barycentrics.x, 1.0f, 0.0f, 1.0f);
+    }
+    [ray_stage("callable")]
+    public void material(mut TableTestPayload value){
+        value.color = f32x4(0.5f);
+    }
+}
+
+[ray_tracing(max_recursion_depth = 1u)]
+class SingleRayTestPipeline{
+    public void raygeneration(mut GpuRWTexture2D<f32x4> image){
+        image[u32x2u(0u, 0u)] = f32x4(1.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyDeclaredShaderTable(){
+    GpuRayTracingShaderLoadOptions options;
+    options.miss.requiredWaveSize = 32u;
+    GpuRayTracingShaderTableDesc table;
+    PopulateDeclaredRayTracingTable<TableTestPipeline>("rg", "ms", "ch", "ah", "is", "call", 123ul, options, table);
+    EXPECT_EQ(table.stateKey, 123ul);
+    EXPECT_EQ(table.maxRecursionDepth, 2u);
+    EXPECT_EQ(StringView(table.rayGeneration.exportName), "raygen");
+    EXPECT_EQ(StringView(table.rayGeneration.variantName), "rg");
+    EXPECT_NE(table.rayGeneration.shaderId, s_NameNone);
+    ASSERT_EQ(table.missShaders.size(), 2u);
+    EXPECT_EQ(StringView(table.missShaders[0u].exportName), "missPrimary");
+    EXPECT_EQ(StringView(table.missShaders[1u].exportName), "missShadow");
+    EXPECT_EQ(StringView(table.missShaders[1u].variantName), "ms");
+    EXPECT_EQ(table.missShaders[0u].loadOptions.requiredWaveSize, 32u);
+    ASSERT_EQ(table.hitGroups.size(), 1u);
+    EXPECT_EQ(StringView(table.hitGroups[0u].exportName), "Surface");
+    EXPECT_EQ(StringView(table.hitGroups[0u].closestHitVariantName), "ch");
+    EXPECT_NE(table.hitGroups[0u].closestHitShaderId, s_NameNone);
+    EXPECT_EQ(table.hitGroups[0u].intersectionShaderId, s_NameNone);
+    ASSERT_EQ(table.callableShaders.size(), 1u);
+    EXPECT_EQ(StringView(table.callableShaders[0u].exportName), "material");
+    EXPECT_EQ(StringView(table.callableShaders[0u].variantName), "call");
+
+    PopulateDeclaredRayTracingTable<SingleRayTestPipeline>("new", "", "", "", "", "", 321ul, options, table);
+    EXPECT_EQ(table.stateKey, 321ul);
+    EXPECT_EQ(table.maxRecursionDepth, 1u);
+    EXPECT_EQ(StringView(table.rayGeneration.variantName), "new");
+    EXPECT_TRUE(table.missShaders.empty());
+    EXPECT_TRUE(table.hitGroups.empty());
+    EXPECT_TRUE(table.callableShaders.empty());
+
+    const u32 word = 0x10203040u;
+    GpuRayTracingShaderTableBuilder builder;
+    builder.setRayGenerationWithRecord<u32>(Name("unit/table/ray"), "raygen", word);
+    builder.addMissWithRecordBytes(Name("unit/table/miss"), "miss", PodBytes(word));
+    EXPECT_TRUE(BytesMatch(PodBytes(word), Span<u8>(builder.desc().rayGeneration.recordData)));
+    ASSERT_EQ(builder.desc().missShaders.size(), 1u);
+    EXPECT_TRUE(BytesMatch(PodBytes(word), Span<u8>(builder.desc().missShaders.front().recordData)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(EcsGraphics, DeclaredShaderTable, VerifyDeclaredShaderTable)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -338,6 +338,13 @@ public:
     );
 };
 
+[[nodiscard]] inline b8 ExtractMaterialInterfaces(
+    MStringView source, MStringView path, Span<const MString> macros, b8 includeImported, MetaArena& arena,
+    MVector<ExtractedMaterialInterface>& interfaces, MVector<ParseError>& errors, IIncludeResolver& resolver
+){
+    return MaterialMetadataExtractor::ExtractFromSource(source, path, macros, includeImported, arena, interfaces, errors, &resolver);
+}
+
 void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolTable& symbols, b8 synthesizeHostTypes);
 
 

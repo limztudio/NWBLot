@@ -6,7 +6,7 @@
 #include <impl/assets_graphics/csg_shader_variants.adhd>
 #include <impl/assets_graphics/shader_cook_plan.adhd>
 #include <impl/assets_material/cook_shader_metadata_and_asset_emit.adhd>
-#include <impl/assets_shader/adhd_shader_bridge.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
 #include <impl/assets_shader/dependency_checksum.adhd>
 #include <impl/assets_shader/shader_composition.adhd>
 #include <impl/assets_shader/source_dependencies.adhd>
@@ -309,7 +309,7 @@ Expected<Path> BuildShaderGpuDepSidecarPath(
     u64 hash = s_Fnv64OffsetBasis;
     Fnv64AppendValue(hash, s_ShaderGpuDepSidecarVersion);
     Fnv64AppendValue(hash, envFingerprint);
-    const StringView compilerTag = AdhdShaderCompilerVersionTag();
+    const String compilerTag = AdhdShaderCompilerVersionTag();
     if(compilerTag.empty())
         return MakeUnexpected(Failure());
     hash = UpdateFnv64TextExact(hash, compilerTag);

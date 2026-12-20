@@ -363,12 +363,12 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         const b8 includeAccelStruct,
         const GpuGraphicsShaderLoadOptions loadOptions
     ){
-        Name vsId = s_NameNone;
-        Name hsId = s_NameNone;
-        Name dsId = s_NameNone;
-        Name gsId = s_NameNone;
-        Name fsId = s_NameNone;
-        GpuDeclaredGraphicsShaderIds<PipelineT>(vsId, hsId, dsId, gsId, fsId);
+        PipelineDeclaration<PipelineT> declared;
+        const Name vsId = declared.vertex().id;
+        const Name hsId = declared.hull().id;
+        const Name dsId = declared.domain().id;
+        const Name gsId = declared.geometry().id;
+        const Name fsId = declared.fragment().id;
 
         const GpuGraphicsShaderLoadOptions effectiveLoadOptions = MergeDeclaredGraphicsLoadOptions<PipelineT>(loadOptions);
         StringView effVs = ResolveEffectiveShaderVariant(variantName);
@@ -420,9 +420,9 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.loadDeclaredOptionalStage(fsId, effFs, ShaderType::PixelStage, effectiveLoadOptions.fragment, loaderFn, psShader))
             return Optional<GraphicsPipelineHandle>();
 
-        GraphicsPipelineDesc desc = GpuDeclaredGraphicsPipelineDesc<PipelineT>();
-        if(GpuDeclaredVertexAttrCount<PipelineT>() > 0u){
-            const InputLayoutHandle inputLayout = GpuDeclaredCreateInputLayout<PipelineT>(device);
+        GraphicsPipelineDesc desc = declared.graphics();
+        if(declared.vertexAttributeCount > 0u){
+            const InputLayoutHandle inputLayout = declared.createInputLayout(device);
             if(!inputLayout.valid())
                 return Optional<GraphicsPipelineHandle>();
             desc.setInputLayout(inputLayout);
@@ -459,10 +459,10 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         const b8 includeAccelStruct,
         const GpuMeshletShaderLoadOptions loadOptions
     ){
-        Name asId = s_NameNone;
-        Name msId = s_NameNone;
-        Name fsId = s_NameNone;
-        GpuDeclaredMeshletShaderIds<PipelineT>(asId, msId, fsId);
+        PipelineDeclaration<PipelineT> declared;
+        const Name asId = declared.amplification().id;
+        const Name msId = declared.mesh().id;
+        const Name fsId = declared.fragment().id;
 
         const GpuMeshletShaderLoadOptions effectiveLoadOptions = MergeDeclaredMeshletLoadOptions<PipelineT>(loadOptions);
         StringView effAs = ResolveEffectiveShaderVariant(variantName);
@@ -506,7 +506,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.loadDeclaredOptionalStage(fsId, effFs, ShaderType::PixelStage, effectiveLoadOptions.fragment, loaderFn, psShader))
             return Optional<MeshletPipelineHandle>();
 
-        MeshletPipelineDesc desc = GpuDeclaredMeshletPipelineDesc<PipelineT>();
+        MeshletPipelineDesc desc = declared.meshlet();
         if(asShader.valid())
             desc.setAmplificationShader(asShader);
         desc.setMeshShader(msShader)

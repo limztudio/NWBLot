@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/adhd_shader_bridge.adhd>
+#include <impl/assets_shader/adhd_lowering.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
 #include <impl/assets_shader/cook.adhd>
 #include <impl/assets_shader/shader_composition.adhd>
 

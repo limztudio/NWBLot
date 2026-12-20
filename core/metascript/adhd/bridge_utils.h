@@ -212,6 +212,11 @@ private:
     MVector<MString> m_includeDirs;
 };
 
+template<typename Options>
+inline void BindIncludeResolver(Options& options, IIncludeResolver& resolver)noexcept{
+    options.includeResolver = &resolver;
+}
+
 inline void FormatAdhdBridgeErrors(
     const AStringView sourcePathText,
     const Span<const Core::Metascript::ParseError> errors,

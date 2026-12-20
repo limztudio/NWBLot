@@ -1,0 +1,265 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "adhd_source.adhd"
+#include "cook_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::InterfaceDispatchEntry")]
+extern class AdhdDispatchEntry{
+    u32 dispatchId;
+    StringView className;
+    StringView sourceFilePath;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::InterfaceDispatchTable")]
+extern class AdhdDispatchTable{
+    StringView interfaceName;
+    Span<AdhdDispatchEntry> entries;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation")]
+extern class AdhdGpuInstantiation{
+    StringView targetName;
+    Span<GlobalString> templateArgs;
+    Span<GlobalString> extraModulePaths;
+    StringView shaderCustomName;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::CompileOptions")]
+extern class AdhdLoweringOptions{
+    StringView source;
+    StringView virtualFilePath;
+    StringView shaderVirtualFilePath;
+    Span<GlobalString> macroDefinitions;
+    Span<GlobalString> cppIncludeDirectories;
+    Span<GlobalString> cppDefines;
+    Span<GlobalString> slangIncludeDirectories;
+    Span<GlobalString> slangDefines;
+    Span<StringView> reservedShaderDefines;
+    Span<AdhdDispatchTable> interfaceDispatchTables;
+    Span<AdhdGpuInstantiation> programmaticGpuInstantiations;
+    b8 enableAutoProjectCppIncludes;
+    b8 emitCpp;
+    b8 emitOnlyProgrammaticGpuEntrypoints;
+    b8 strictHalfRounding;
+    b8 strictRawBufferBounds;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CompiledShaderEntrypointInfo")]
+extern class AdhdLoweredEntry{
+    GlobalString entryPoint;
+    u32 capabilityMask;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CompiledSlangMetadata")]
+extern class AdhdLoweredMetadata{
+    b8 hasExternalIncludes;
+    AdhdCompilerList<AdhdLoweredEntry> entrypoints;
+    AdhdCompilerList<GlobalString> gpuDependencies;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CompileResult")]
+extern class AdhdLoweringResult{
+    GlobalString generatedSlang;
+    AdhdLoweredMetadata slangMetadata;
+    AdhdCompilerList<MetascriptParseError> errors;
+};
+
+[cpp_header("<core/metascript/adhd/compiler.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
+extern b8 LowerAdhdShader(const AdhdLoweringOptions options, mut GlobalAllocator storage, mut AdhdLoweringResult result);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ShaderIncludePaths(const Span<Path> directories, const StringView repo, mut Vector<String> paths){
+    paths.reserve(directories.size() + 1u);
+    b8 hasRepo = repo.empty();
+    for(const Path path : directories){
+        if(path.empty())
+            continue;
+        const String text = PathToGenericString(path);
+        if(text.empty())
+            continue;
+        if(!hasRepo && SameGenericPrefixText(text, repo))
+            hasRepo = true;
+        paths.push_back(text);
+    }
+    if(!hasRepo)
+        paths.emplace_back(repo);
+}
+
+void AddShaderDependency(const StringView name, mut HashSet<String> seen, mut Vector<Path> dependencies){
+    if(name.empty())
+        return;
+    const Path path(name);
+    const auto resolved = ResolveComparisonPath(path);
+    Path dependency;
+    if(resolved.has_value())
+        dependency = resolved.value();
+    else
+        dependency = path.lexicallyNormal();
+    const String key = PathToGenericString(dependency);
+    if(!key.empty() && seen.insert(key).second)
+        dependencies.push_back(dependency);
+}
+
+void BuildAdhdDefines(const Span<ShaderMacroDefinition> defines, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names){
+    names.reserve(defines.size());
+    for(const ShaderMacroDefinition item : defines){
+        if(item.name.empty())
+            continue;
+        names.emplace_back(item.name, storage);
+        if(!item.value.empty()){
+            names.back().push_back(cast<u8>('='));
+            names.back().append(item.value);
+        }
+    }
+}
+
+void BuildAdhdDispatchTables(const Span<ShaderInterfaceDispatchTable> dispatch, mut Vector<Vector<AdhdDispatchEntry>> entries, mut Vector<AdhdDispatchTable> tables){
+    tables.reserve(dispatch.size());
+    entries.reserve(dispatch.size());
+    for(const ShaderInterfaceDispatchTable table : dispatch){
+        entries.emplace_back();
+        mut Vector<AdhdDispatchEntry> items = entries.back();
+        items.reserve(table.entries.size());
+        for(const ShaderInterfaceDispatchEntry item : table.entries){
+            AdhdDispatchEntry entry;
+            entry.dispatchId = item.dispatchId;
+            entry.className = StringView(item.className);
+            entry.sourceFilePath = StringView(item.sourcePath);
+            items.push_back(entry);
+        }
+        AdhdDispatchTable output;
+        output.interfaceName = StringView(table.interfaceName);
+        output.entries = Span<AdhdDispatchEntry>(items);
+        tables.push_back(output);
+    }
+}
+
+void BuildAdhdInstantiations(
+    const Span<ShaderProgrammaticInstantiation> instances, mut GlobalAllocator storage,
+    mut AdhdCompilerList<AdhdCompilerList<GlobalString>> arguments, mut AdhdCompilerList<AdhdCompilerList<GlobalString>> modules,
+    mut Vector<AdhdGpuInstantiation> compiled
+){
+    arguments.reserve(instances.size());
+    modules.reserve(instances.size());
+    compiled.reserve(instances.size());
+    for(const ShaderProgrammaticInstantiation instance : instances){
+        arguments.emplace_back(storage);
+        modules.emplace_back(storage);
+        arguments.back().reserve(instance.templateArgs.size());
+        modules.back().reserve(instance.extraModulePaths.size());
+        for(const String arg : instance.templateArgs)
+            arguments.back().emplace_back(StringView(arg), storage);
+        for(const String path : instance.extraModulePaths)
+            modules.back().emplace_back(StringView(path), storage);
+        AdhdGpuInstantiation output;
+        output.targetName = StringView(instance.targetName);
+        output.shaderCustomName = StringView(instance.shaderCustomName);
+        output.templateArgs = Span<GlobalString>(arguments.back());
+        output.extraModulePaths = Span<GlobalString>(modules.back());
+        compiled.push_back(output);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CompileAdhdShaderToSlang(
+    const Path sourcePath, const Path repoRoot, const StringView entryPoint, const Span<Path> includeDirectories,
+    const Span<ShaderMacroDefinition> defines, const Span<StringView> reservedDefines, const Span<ShaderInterfaceDispatchTable> dispatch,
+    const Span<ShaderProgrammaticInstantiation> instances, const b8 programmaticOnly, mut String slang, mut u32 mask, mut b8 externalIncludes,
+    mut Vector<Path> dependencies, mut String message
+){
+    slang.clear();
+    mask = 0u;
+    externalIncludes = false;
+    dependencies.clear();
+    AdhdSource source;
+    if(!source.load(sourcePath, false, "ADHD shader source", message))
+        return false;
+    const StringView path(source.generic);
+    const String repo = AdhdRepositoryPath(repoRoot);
+    const StringView relative = AdhdVirtualPath(path, repo, "");
+    const String parent = PathToGenericString(source.effective.parentPath());
+    Vector<String> paths;
+    ShaderIncludePaths(includeDirectories, repo, paths);
+    Vector<StringView> views;
+    views.reserve(paths.size());
+    for(const String dir : paths)
+        views.push_back(StringView(dir));
+    AdhdSourceResolver resolver(parent, Span<StringView>(views), source.storage, path);
+    AdhdCompilerList<GlobalString> includePaths(source.storage);
+    includePaths.reserve(1u + resolver.includeDirs().size());
+    if(!parent.empty())
+        includePaths.emplace_back(StringView(parent), source.storage);
+    for(const GlobalString dir : resolver.includeDirs())
+        includePaths.emplace_back(StringView(dir), source.storage);
+
+    AdhdCompilerList<GlobalString> macros(source.storage);
+    BuildAdhdDefines(defines, source.storage, macros);
+    Vector<StringView> reserved;
+    CopyReservedDefines(reservedDefines, reserved);
+    Vector<Vector<AdhdDispatchEntry>> entries;
+    Vector<AdhdDispatchTable> tables;
+    BuildAdhdDispatchTables(dispatch, entries, tables);
+    AdhdCompilerList<AdhdCompilerList<GlobalString>> arguments(source.storage);
+    AdhdCompilerList<AdhdCompilerList<GlobalString>> modules(source.storage);
+    Vector<AdhdGpuInstantiation> compiled;
+    BuildAdhdInstantiations(instances, source.storage, arguments, modules, compiled);
+
+    AdhdLoweringOptions options;
+    options.source = StringView(source.text);
+    options.virtualFilePath = relative;
+    options.shaderVirtualFilePath = relative;
+    BindAdhdResolver(options, resolver);
+    options.macroDefinitions = Span<GlobalString>(macros);
+    options.cppIncludeDirectories = Span<GlobalString>(includePaths);
+    options.cppDefines = Span<GlobalString>(macros);
+    options.slangIncludeDirectories = Span<GlobalString>(includePaths);
+    options.slangDefines = Span<GlobalString>(macros);
+    options.reservedShaderDefines = Span<StringView>(reserved);
+    options.interfaceDispatchTables = Span<AdhdDispatchTable>(tables);
+    options.programmaticGpuInstantiations = Span<AdhdGpuInstantiation>(compiled);
+    options.enableAutoProjectCppIncludes = true;
+    options.emitCpp = false;
+    options.emitOnlyProgrammaticGpuEntrypoints = programmaticOnly;
+    options.strictHalfRounding = false;
+    options.strictRawBufferBounds = false;
+
+    AdhdLoweringResult result(source.storage);
+    if(!LowerAdhdShader(options, source.storage, result)){
+        FormatAdhdErrors(path, result.errors, "ADHD shader compilation failed with no diagnostics", message);
+        return false;
+    }
+    if(result.generatedSlang.empty()){
+        message.assign("ADHD shader source '");
+        message.append(path);
+        message.append("' produced no GPU shader code");
+        return false;
+    }
+    externalIncludes = result.slangMetadata.hasExternalIncludes;
+    for(usize i = 0u; i < result.slangMetadata.entrypoints.size(); ++i){
+        const borrow AdhdLoweredEntry entry = result.slangMetadata.entrypoints[i];
+        if(entryPoint.empty() || StringView(entry.entryPoint) == entryPoint)
+            mask |= entry.capabilityMask;
+    }
+    HashSet<String> seen;
+    AddShaderDependency(path, seen, dependencies);
+    for(usize i = 0u; i < result.slangMetadata.gpuDependencies.size(); ++i)
+        AddShaderDependency(StringView(result.slangMetadata.gpuDependencies[i]), seen, dependencies);
+    slang.assign(StringView(result.generatedSlang));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

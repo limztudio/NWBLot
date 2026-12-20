@@ -9,14 +9,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualSpan")]
-extern GpuDualSpan<T> BorrowGpuDualSpan<T>(mut GpuOwnedDualBuffer<T> owner);
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuDualResourceBase")]
+extern class DualResourceView<HandleT, T, ReadHandleT>{
+    mut OwnerT ownerAs<OwnerT>()const;
+};
 
-[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualBuffer")]
-extern GpuDualBuffer<T> BorrowGpuDualBuffer<T>(mut GpuOwnedDualBuffer<T> owner);
+mut GpuOwnedDualBuffer<T> AdhdDualOwner<HandleT, T>(mut IGpuCommandListProvider cmd, const DualResourceView<HandleT, T, HandleT> view){
+    return view.ownerAs<GpuOwnedDualBuffer<T>>();
+}
 
-[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualRawBuffer")]
-extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);
+mut GpuOwnedDualRawBuffer AdhdDualOwner(mut IGpuCommandListProvider cmd, const DualResourceView<GpuRWRawBuffer, u8, GpuRawBuffer> view){
+    return view.ownerAs<GpuOwnedDualRawBuffer>();
+}
+
+mut GpuOwnedDualBuffer<T> AdhdDualOwner<HandleT, T>(mut IGpuGraphPass pass, const DualResourceView<HandleT, T, HandleT> view){
+    return view.ownerAs<GpuOwnedDualBuffer<T>>();
+}
+
+mut GpuOwnedDualRawBuffer AdhdDualOwner(mut IGpuGraphPass pass, const DualResourceView<GpuRWRawBuffer, u8, GpuRawBuffer> view){
+    return view.ownerAs<GpuOwnedDualRawBuffer>();
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,7 +36,7 @@ extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);
 
 class GpuOwnedDualBuffer<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    private GpuDualAllocation<GpuOwnedBuffer<GpuSpan<T>>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedBuffer<GpuSpan<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualBufferSyncState<T>> m_syncState;
     public u32 m_gpuCapacityCount = 0u;
 
@@ -160,11 +172,11 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public GpuDualSpan<T> borrowSpan(){
-        return BorrowGpuDualSpan<T>(this);
+        return GpuDualSpan<T>(this.gpuSpan(), this);
     }
 
     public GpuDualBuffer<T> borrowBuffer(){
-        return BorrowGpuDualBuffer<T>(this);
+        return GpuDualBuffer<T>(this.gpuBufferHandle(), this);
     }
 
     public const GpuSpan<T> gpuSpan()const{
@@ -384,7 +396,7 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBufferFromData<T>(mut Device d
 
 class GpuOwnedDualRawBuffer : MoveOnly{
     private Vector<u8> m_cpuData;
-    private GpuDualAllocation<GpuOwnedBuffer<GpuRWRawBuffer>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedBuffer<GpuRWRawBuffer>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualBufferSyncState<u8>> m_syncState;
     public u64 m_gpuCapacityBytes = 0u;
 
@@ -480,7 +492,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public GpuDualRawBuffer borrowRaw(){
-        return BorrowGpuDualRawBuffer(this);
+        return GpuDualRawBuffer(this.gpuRaw(), this);
     }
 
     public const GpuRWRawBuffer gpuRaw()const{

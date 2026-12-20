@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/adhd_shader_bridge.adhd>
+#include <impl/assets_shader/adhd_lowering.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
+#include <impl/assets_shader/slang_session.adhd>
 #include <impl/assets_shader/source_dependencies.adhd>
 #include <impl/assets_shader/cook_constants.adhd>
 #include <impl/assets_shader/cook_types.adhd>
@@ -76,7 +78,7 @@ Expected<u64> ComputeSlangCompilerFingerprint(){
     const StringView buildTag = SlangCompilerBuildTag();
     if(!ValidateNonEmptyCompilerVersionText("slang", buildTag))
         return MakeUnexpected(Failure());
-    const StringView adhdVersion = AdhdShaderCompilerVersionTag();
+    const String adhdVersion = AdhdShaderCompilerVersionTag();
     if(!ValidateNonEmptyCompilerVersionText("adhd", adhdVersion))
         return MakeUnexpected(Failure());
     fingerprint = UpdateFnv64TextExact(fingerprint, adhdVersion);

@@ -4,7 +4,7 @@
 
 #include <impl/assets_material/cook_entry.adhd>
 #include <impl/assets_material/material_shadow_dispatch.adhd>
-#include <impl/assets_shader/adhd_shader_bridge.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

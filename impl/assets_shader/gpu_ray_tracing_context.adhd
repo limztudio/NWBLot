@@ -9,6 +9,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void SetShaderRecord(const Span<u8> bytes, mut Vector<u8> output){
+    output.assign(bytes.begin(), bytes.end());
+}
+
 class GpuRayTracingShaderTableBuilder{
     private GpuRayTracingShaderTableDesc m_desc;
 
@@ -21,12 +25,12 @@ class GpuRayTracingShaderTableBuilder{
     public mut GpuRayTracingShaderTableBuilder setRayGenerationWithRecord<RecordT>(const Name shaderId, const StringView exportName, const RecordT record){
         this.m_desc.rayGeneration.shaderId = shaderId;
         this.m_desc.rayGeneration.exportName = String(exportName);
-        GpuWriteTrivialRecordBytes<RecordT>(record, this.m_desc.rayGeneration.recordData);
+        SetShaderRecord(PodBytes(record), this.m_desc.rayGeneration.recordData);
         return this;
     }
 
     public mut GpuRayTracingShaderTableBuilder setRayGenerationRecordBytes(const Span<u8> bytes){
-        GpuAssignByteSpanToVector(bytes, this.m_desc.rayGeneration.recordData);
+        SetShaderRecord(bytes, this.m_desc.rayGeneration.recordData);
         return this;
     }
 
@@ -42,7 +46,7 @@ class GpuRayTracingShaderTableBuilder{
         GpuRayTracingShaderEntryDesc entry;
         entry.shaderId = shaderId;
         entry.exportName = String(exportName);
-        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        SetShaderRecord(PodBytes(record), entry.recordData);
         this.m_desc.missShaders.push_back(entry);
         return this;
     }
@@ -51,7 +55,7 @@ class GpuRayTracingShaderTableBuilder{
         GpuRayTracingShaderEntryDesc entry;
         entry.shaderId = shaderId;
         entry.exportName = String(exportName);
-        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        SetShaderRecord(bytes, entry.recordData);
         this.m_desc.missShaders.push_back(entry);
         return this;
     }
@@ -87,7 +91,7 @@ class GpuRayTracingShaderTableBuilder{
         entry.intersectionShaderId = intersectionShaderId;
         entry.exportName = String(exportName);
         entry.isProcedural = isProcedural;
-        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        SetShaderRecord(PodBytes(record), entry.recordData);
         this.m_desc.hitGroups.push_back(entry);
         return this;
     }
@@ -106,7 +110,7 @@ class GpuRayTracingShaderTableBuilder{
         entry.intersectionShaderId = intersectionShaderId;
         entry.exportName = String(exportName);
         entry.isProcedural = isProcedural;
-        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        SetShaderRecord(bytes, entry.recordData);
         this.m_desc.hitGroups.push_back(entry);
         return this;
     }
@@ -123,7 +127,7 @@ class GpuRayTracingShaderTableBuilder{
         GpuRayTracingShaderEntryDesc entry;
         entry.shaderId = shaderId;
         entry.exportName = String(exportName);
-        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        SetShaderRecord(PodBytes(record), entry.recordData);
         this.m_desc.callableShaders.push_back(entry);
         return this;
     }
@@ -132,7 +136,7 @@ class GpuRayTracingShaderTableBuilder{
         GpuRayTracingShaderEntryDesc entry;
         entry.shaderId = shaderId;
         entry.exportName = String(exportName);
-        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        SetShaderRecord(bytes, entry.recordData);
         this.m_desc.callableShaders.push_back(entry);
         return this;
     }
@@ -453,7 +457,8 @@ class GpuRayTracingCommandContext : IGpuCommandListProvider, IGpuGraphCommandCon
 
     public void bindDeclaredRayTracingPipeline<PipelineT>(const StringView variantName){
         const GpuRayTracingShaderLoadOptions effectiveLoadOptions = MergeDeclaredRayTracingLoadOptions<PipelineT>(this.m_loadOptions);
-        const u64 defaultStateKey = GpuDeclaredStateKey<PipelineT>();
+        PipelineDeclaration<PipelineT> declared;
+        const u64 defaultStateKey = declared.stateKey;
         u64 effectiveStateKey = defaultStateKey;
         if(this.m_hasExplicitStateKey)
             effectiveStateKey = this.m_stateKey;

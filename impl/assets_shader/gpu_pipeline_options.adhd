@@ -10,56 +10,65 @@
 
 [cpp_header("<global/name_hash.h>"), cpp_name("::UpdateFnv64NameHash")]
 extern u64 UpdateFnv64NameHash(const u64 hash, const NameHash nameHash);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredStateKey")]
-extern u64 GpuDeclaredStateKey<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredHasFramebufferInfo")]
-extern b8 GpuDeclaredHasFramebufferInfo<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredFramebufferInfo")]
-extern FramebufferInfo GpuDeclaredFramebufferInfo<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredVertexAttrCount")]
-extern u32 GpuDeclaredVertexAttrCount<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredGraphicsShaderIds")]
-extern void GpuDeclaredGraphicsShaderIds<PipelineT>(out Name outVertexId, out Name outHullId, out Name outDomainId, out Name outGeometryId, out Name outFragmentId);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredGraphicsWaveSizes")]
-extern void GpuDeclaredGraphicsWaveSizes<PipelineT>(out u32 outVertexWaveSize, out u32 outHullWaveSize, out u32 outDomainWaveSize, out u32 outGeometryWaveSize, out u32 outFragmentWaveSize);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredGraphicsPipelineDesc")]
-extern GraphicsPipelineDesc GpuDeclaredGraphicsPipelineDesc<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredCreateInputLayout")]
-extern InputLayoutHandle GpuDeclaredCreateInputLayout<PipelineT>(mut Device device);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredMeshletShaderIds")]
-extern void GpuDeclaredMeshletShaderIds<PipelineT>(out Name outAmplificationId, out Name outMeshId, out Name outFragmentId);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredMeshletWaveSizes")]
-extern void GpuDeclaredMeshletWaveSizes<PipelineT>(out u32 outAmplificationWaveSize, out u32 outMeshWaveSize, out u32 outFragmentWaveSize);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredMeshletPipelineDesc")]
-extern MeshletPipelineDesc GpuDeclaredMeshletPipelineDesc<PipelineT>();
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredRayTracingShaderIds")]
-extern void GpuDeclaredRayTracingShaderIds<PipelineT>(out Name outRayGenId, out Name outMissId, out Name outClosestHitId, out Name outAnyHitId, out Name outIntersectionId, out Name outCallableId);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredRayTracingWaveSizes")]
-extern void GpuDeclaredRayTracingWaveSizes<PipelineT>(out u32 outRayGenWaveSize, out u32 outMissWaveSize, out u32 outClosestHitWaveSize, out u32 outAnyHitWaveSize, out u32 outIntersectionWaveSize, out u32 outCallableWaveSize);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuWriteTrivialRecordBytes")]
-extern void GpuWriteTrivialRecordBytes<RecordT>(const RecordT record, mut Vector<u8> outBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuAssignByteSpanToVector")]
-extern void GpuAssignByteSpanToVector(const Span<u8> bytes, mut Vector<u8> outBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableSetRayGenerationShader")]
-extern b8 GpuTableSetRayGenerationShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddMissShader")]
-extern b8 GpuTableAddMissShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddHitGroup")]
-extern b8 GpuTableAddHitGroup(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuTableAddCallableShader")]
-extern b8 GpuTableAddCallableShader(mut RayTracingShaderTable table, const StringView exportName, const Vector<u8> recordBytes);
-[cpp_header("<impl/assets_shader/declared_pipeline_bridge.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDeclaredPopulateRayTracingShaderTableDesc")]
-extern void GpuDeclaredPopulateRayTracingShaderTableDesc<PipelineT, TableDescT, EntryDescT, HgEntryDescT, LoadOptsT>(
-    const StringView rgenVariant,
-    const StringView missVariant,
-    const StringView chitVariant,
-    const StringView ahitVariant,
-    const StringView isectVariant,
-    const StringView callVariant,
-    const u64 stateKey,
-    const LoadOptsT loadOptions,
-    mut TableDescT outDesc
-);
+
+[cpp_header("<core/graphics/rhi/declared_pipeline.h>"), cpp_name("::NWB::Core::DeclaredShaderStage")]
+extern class DeclaredShaderStage{
+    Name id;
+    u32 waveSize;
+};
+
+[cpp_header("<core/graphics/rhi/declared_pipeline.h>"), cpp_name("::NWB::Core::DeclaredRayShader")]
+extern class DeclaredRayShader<PipelineT>{
+    StringView exportName;
+    Name assetId;
+    u32 waveSize;
+};
+
+[cpp_header("<core/graphics/rhi/declared_pipeline.h>"), cpp_name("::NWB::Core::DeclaredHitGroup")]
+extern class DeclaredHitGroup<PipelineT>{
+    StringView exportName;
+    b8 isProcedural;
+    Name closestHitShaderId;
+    Name anyHitShaderId;
+    Name intersectionShaderId;
+    u32 closestHitWaveSize;
+    u32 anyHitWaveSize;
+    u32 intersectionWaveSize;
+};
+
+[cpp_header("<core/graphics/rhi/declared_pipeline.h>"), cpp_name("::NWB::Core::PipelineDeclaration")]
+extern class PipelineDeclaration<PipelineT>{
+    u64 stateKey;
+    b8 hasFramebuffer;
+    u32 vertexAttributeCount;
+    u32 maxPayloadSize;
+    u32 maxAttributeSize;
+    u32 maxRecursionDepth;
+    b8 allowOpacityMicromaps;
+    b8 allowClusterAccelerationStructures;
+    b8 allowSpheres;
+    b8 allowLinearSweptSpheres;
+    DeclaredShaderStage vertex()const;
+    DeclaredShaderStage hull()const;
+    DeclaredShaderStage domain()const;
+    DeclaredShaderStage geometry()const;
+    DeclaredShaderStage fragment()const;
+    DeclaredShaderStage amplification()const;
+    DeclaredShaderStage mesh()const;
+    DeclaredShaderStage rayGeneration()const;
+    DeclaredShaderStage miss()const;
+    DeclaredShaderStage closestHit()const;
+    DeclaredShaderStage anyHit()const;
+    DeclaredShaderStage intersection()const;
+    DeclaredShaderStage callable()const;
+    FramebufferInfo framebuffer()const;
+    GraphicsPipelineDesc graphics()const;
+    MeshletPipelineDesc meshlet()const;
+    InputLayoutHandle createInputLayout(mut Device device)const;
+    Span<DeclaredRayShader<PipelineT>> missShaders()const;
+    Span<DeclaredHitGroup<PipelineT>> hitGroups()const;
+    Span<DeclaredRayShader<PipelineT>> callableShaders()const;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -244,63 +253,40 @@ b8 ApplySpecializationsToRayTracingLoadOptions(mut GpuRayTracingShaderLoadOption
         && opts.callable.setSpecializations(entries);
 }
 
+void ApplyDeclaredWaveSize(mut ShaderLoadOptions options, const u32 size){
+    if(options.requiredWaveSize == 0u)
+        options.requiredWaveSize = size;
+}
+
 GpuGraphicsShaderLoadOptions MergeDeclaredGraphicsLoadOptions<PipelineT>(const GpuGraphicsShaderLoadOptions baseOpts){
-    u32 vsWave = 0u;
-    u32 hsWave = 0u;
-    u32 dsWave = 0u;
-    u32 gsWave = 0u;
-    u32 fsWave = 0u;
-    GpuDeclaredGraphicsWaveSizes<PipelineT>(vsWave, hsWave, dsWave, gsWave, fsWave);
+    PipelineDeclaration<PipelineT> declared;
     GpuGraphicsShaderLoadOptions merged = baseOpts;
-    if(merged.vertex.requiredWaveSize == 0u && vsWave != 0u)
-        merged.vertex.requiredWaveSize = vsWave;
-    if(merged.hull.requiredWaveSize == 0u && hsWave != 0u)
-        merged.hull.requiredWaveSize = hsWave;
-    if(merged.domain.requiredWaveSize == 0u && dsWave != 0u)
-        merged.domain.requiredWaveSize = dsWave;
-    if(merged.geometry.requiredWaveSize == 0u && gsWave != 0u)
-        merged.geometry.requiredWaveSize = gsWave;
-    if(merged.fragment.requiredWaveSize == 0u && fsWave != 0u)
-        merged.fragment.requiredWaveSize = fsWave;
+    ApplyDeclaredWaveSize(merged.vertex, declared.vertex().waveSize);
+    ApplyDeclaredWaveSize(merged.hull, declared.hull().waveSize);
+    ApplyDeclaredWaveSize(merged.domain, declared.domain().waveSize);
+    ApplyDeclaredWaveSize(merged.geometry, declared.geometry().waveSize);
+    ApplyDeclaredWaveSize(merged.fragment, declared.fragment().waveSize);
     return merged;
 }
 
 GpuMeshletShaderLoadOptions MergeDeclaredMeshletLoadOptions<PipelineT>(const GpuMeshletShaderLoadOptions baseOpts){
-    u32 asWave = 0u;
-    u32 msWave = 0u;
-    u32 fsWave = 0u;
-    GpuDeclaredMeshletWaveSizes<PipelineT>(asWave, msWave, fsWave);
+    PipelineDeclaration<PipelineT> declared;
     GpuMeshletShaderLoadOptions merged = baseOpts;
-    if(merged.amplification.requiredWaveSize == 0u && asWave != 0u)
-        merged.amplification.requiredWaveSize = asWave;
-    if(merged.mesh.requiredWaveSize == 0u && msWave != 0u)
-        merged.mesh.requiredWaveSize = msWave;
-    if(merged.fragment.requiredWaveSize == 0u && fsWave != 0u)
-        merged.fragment.requiredWaveSize = fsWave;
+    ApplyDeclaredWaveSize(merged.amplification, declared.amplification().waveSize);
+    ApplyDeclaredWaveSize(merged.mesh, declared.mesh().waveSize);
+    ApplyDeclaredWaveSize(merged.fragment, declared.fragment().waveSize);
     return merged;
 }
 
 GpuRayTracingShaderLoadOptions MergeDeclaredRayTracingLoadOptions<PipelineT>(const GpuRayTracingShaderLoadOptions baseOpts){
-    u32 rgenWave = 0u;
-    u32 missWave = 0u;
-    u32 chitWave = 0u;
-    u32 ahitWave = 0u;
-    u32 isectWave = 0u;
-    u32 callWave = 0u;
-    GpuDeclaredRayTracingWaveSizes<PipelineT>(rgenWave, missWave, chitWave, ahitWave, isectWave, callWave);
+    PipelineDeclaration<PipelineT> declared;
     GpuRayTracingShaderLoadOptions merged = baseOpts;
-    if(merged.rayGeneration.requiredWaveSize == 0u && rgenWave != 0u)
-        merged.rayGeneration.requiredWaveSize = rgenWave;
-    if(merged.miss.requiredWaveSize == 0u && missWave != 0u)
-        merged.miss.requiredWaveSize = missWave;
-    if(merged.closestHit.requiredWaveSize == 0u && chitWave != 0u)
-        merged.closestHit.requiredWaveSize = chitWave;
-    if(merged.anyHit.requiredWaveSize == 0u && ahitWave != 0u)
-        merged.anyHit.requiredWaveSize = ahitWave;
-    if(merged.intersection.requiredWaveSize == 0u && isectWave != 0u)
-        merged.intersection.requiredWaveSize = isectWave;
-    if(merged.callable.requiredWaveSize == 0u && callWave != 0u)
-        merged.callable.requiredWaveSize = callWave;
+    ApplyDeclaredWaveSize(merged.rayGeneration, declared.rayGeneration().waveSize);
+    ApplyDeclaredWaveSize(merged.miss, declared.miss().waveSize);
+    ApplyDeclaredWaveSize(merged.closestHit, declared.closestHit().waveSize);
+    ApplyDeclaredWaveSize(merged.anyHit, declared.anyHit().waveSize);
+    ApplyDeclaredWaveSize(merged.intersection, declared.intersection().waveSize);
+    ApplyDeclaredWaveSize(merged.callable, declared.callable().waveSize);
     return merged;
 }
 

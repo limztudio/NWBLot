@@ -148,7 +148,7 @@ b8 SyncOwnedDualTexture2DArrayFromGpu<T>(
 
 class GpuOwnedDualTexture2DArray<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    private GpuDualAllocation<GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualTexture2DArraySyncState<T>> m_syncState;
     public u32 width = 0u;
     public u32 height = 0u;
@@ -484,7 +484,7 @@ class GpuOwnedDualTexture2DArray<T> : MoveOnly{
 
 class GpuOwnedDualTextureCube<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    private GpuDualAllocation<GpuOwnedTexture<GpuTextureCube<T>>, GpuDescriptorHeap> m_gpu;
+    private GpuDescriptorLease<GpuOwnedTexture<GpuTextureCube<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualTextureCubeSyncState<T>> m_syncState;
     public u32 faceSize = 0u;
 

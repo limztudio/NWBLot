@@ -1,0 +1,210 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "adhd_source.adhd"
+#include "cook_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::SlangStage")]
+extern enum NativeSlangStage : u32{
+    SLANG_STAGE_NONE,
+    SLANG_STAGE_VERTEX,
+    SLANG_STAGE_HULL,
+    SLANG_STAGE_DOMAIN,
+    SLANG_STAGE_GEOMETRY,
+    SLANG_STAGE_FRAGMENT,
+    SLANG_STAGE_COMPUTE,
+    SLANG_STAGE_AMPLIFICATION,
+    SLANG_STAGE_MESH,
+    SLANG_STAGE_RAY_GENERATION,
+    SLANG_STAGE_ANY_HIT,
+    SLANG_STAGE_CLOSEST_HIT,
+    SLANG_STAGE_MISS,
+    SLANG_STAGE_INTERSECTION,
+    SLANG_STAGE_CALLABLE
+};
+
+[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::SlangMatrixLayoutMode")]
+extern enum NativeSlangLayout : u32{
+    SLANG_MATRIX_LAYOUT_MODE_UNKNOWN,
+    SLANG_MATRIX_LAYOUT_ROW_MAJOR
+};
+
+[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::spGetBuildTagString")]
+extern StringView SlangCompilerBuildTag();
+
+[cpp_header("<core/metascript/adhd/slang/compilation_session.h>"), cpp_name("::NWB::Core::Metascript::Adhd::SlangCompilationSession")]
+extern class SlangCompilationSession : NoCopy{
+    b8 acquire();
+    b8 parse(const Span<GlobalString> arguments);
+    NativeSlangLayout matrixLayout()const;
+    void setMatrixLayout(const NativeSlangLayout mode);
+    usize searchPathCount()const;
+    StringView searchPath(const usize index)const;
+    usize macroCount()const;
+    StringView macroName(const usize index)const;
+    StringView macroValue(const usize index)const;
+    b8 create(const Span<GlobalString> directories, const Span<GlobalString> names, const Span<GlobalString> values);
+    b8 load(const GlobalString module, const GlobalString path, const GlobalString source);
+    b8 entry(const GlobalString name, const NativeSlangStage stage);
+    b8 compose();
+    b8 link();
+    b8 emit(const isize entryIndex, const isize targetIndex);
+    StringView diagnostics()const;
+    Span<u8> bytes()const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NativeSlangStage ResolveSlangStage(const StringView stage){
+    if(stage == s_SlangStageVertex) return NativeSlangStage::SLANG_STAGE_VERTEX;
+    if(stage == s_SlangStageHull) return NativeSlangStage::SLANG_STAGE_HULL;
+    if(stage == s_SlangStageDomain) return NativeSlangStage::SLANG_STAGE_DOMAIN;
+    if(stage == s_SlangStageGeometry) return NativeSlangStage::SLANG_STAGE_GEOMETRY;
+    if(stage == s_SlangStageFragment) return NativeSlangStage::SLANG_STAGE_FRAGMENT;
+    if(stage == s_SlangStageCompute) return NativeSlangStage::SLANG_STAGE_COMPUTE;
+    if(stage == s_SlangStageAmplification) return NativeSlangStage::SLANG_STAGE_AMPLIFICATION;
+    if(stage == s_SlangStageMesh) return NativeSlangStage::SLANG_STAGE_MESH;
+    if(stage == s_SlangStageRayGeneration) return NativeSlangStage::SLANG_STAGE_RAY_GENERATION;
+    if(stage == s_SlangStageAnyHit) return NativeSlangStage::SLANG_STAGE_ANY_HIT;
+    if(stage == s_SlangStageClosestHit) return NativeSlangStage::SLANG_STAGE_CLOSEST_HIT;
+    if(stage == s_SlangStageMiss) return NativeSlangStage::SLANG_STAGE_MISS;
+    if(stage == s_SlangStageIntersection) return NativeSlangStage::SLANG_STAGE_INTERSECTION;
+    if(stage == s_SlangStageCallable) return NativeSlangStage::SLANG_STAGE_CALLABLE;
+    return NativeSlangStage::SLANG_STAGE_NONE;
+}
+
+void AppendSlangSearchPath(const StringView path, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> paths){
+    if(path.empty())
+        return;
+    for(usize i = 0u; i < paths.size(); ++i){
+        if(StringView(paths[i]) == path)
+            return;
+    }
+    paths.emplace_back(path, storage);
+}
+
+void SetSlangMacro(
+    const StringView name, const StringView definition, mut GlobalAllocator storage,
+    mut AdhdCompilerList<GlobalString> names, mut AdhdCompilerList<GlobalString> values
+){
+    if(name.empty())
+        return;
+    StringView value = definition;
+    if(value.empty())
+        value = s_EnabledImplicitDefineValue;
+    for(usize i = 0u; i < names.size(); ++i){
+        if(StringView(names[i]) == name){
+            values[i].assign(value);
+            return;
+        }
+    }
+    names.emplace_back(name, storage);
+    values.emplace_back(value, storage);
+}
+
+b8 CheckSlangResult(const SlangCompilationSession session, const b8 ok, const StringView fallback, mut String diagnostics){
+    const StringView text = session.diagnostics();
+    usize length = text.size();
+    while(length != 0u && text[length - 1u] == 0u)
+        --length;
+    if(length != 0u){
+        if(!diagnostics.empty() && diagnostics.back() != '\n')
+            diagnostics.push_back('\n');
+        diagnostics.append(text.substr(0u, length));
+    }
+    if(!ok && diagnostics.empty())
+        diagnostics.assign(fallback);
+    return ok;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CompileSlangSourceToSpirv(
+    const StringView lowered, const Path sourcePath, const StringView entryPoint, const StringView stageName, const Span<StringView> compilerArguments,
+    const Span<Path> includeDirectories, const Span<ShaderMacroDefinition> defines, const b8 defineFinalMacro, mut Vector<u8> bytecode, mut String diagnostics
+){
+    bytecode.clear();
+    diagnostics.clear();
+    const NativeSlangStage stage = ResolveSlangStage(stageName);
+    if(stage == NativeSlangStage::SLANG_STAGE_NONE){
+        diagnostics.assign("unsupported Slang shader stage");
+        return false;
+    }
+    if(HasEmbeddedNull(lowered) || HasEmbeddedNull(entryPoint)){
+        diagnostics.assign("shader source or entry point contains an embedded null byte");
+        return false;
+    }
+    GlobalAllocator storage(Name("impl/assets_shader/slang"));
+    const GlobalString source(lowered, storage);
+    const GlobalString entry(entryPoint, storage);
+    const GlobalString module("nwb_shader_module", storage);
+    GlobalString path(StringView(PathToGenericString(sourcePath)), storage);
+    if(path.empty())
+        path.assign("module.slang");
+    AdhdCompilerList<GlobalString> args(storage);
+    AdhdCompilerList<GlobalString> directories(storage);
+    AdhdCompilerList<GlobalString> names(storage);
+    AdhdCompilerList<GlobalString> values(storage);
+    SlangCompilationSession session(storage);
+    if(!session.acquire()){
+        diagnostics.assign("failed to initialize Slang global session");
+        return false;
+    }
+    args.reserve(compilerArguments.size());
+    for(const StringView argument : compilerArguments)
+        args.emplace_back(argument, storage);
+    if(!session.parse(Span<GlobalString>(args))){
+        diagnostics.assign("failed to parse Slang compiler arguments");
+        return false;
+    }
+    if(session.matrixLayout() == NativeSlangLayout::SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)
+        session.setMatrixLayout(NativeSlangLayout::SLANG_MATRIX_LAYOUT_ROW_MAJOR);
+
+    directories.reserve(1u + includeDirectories.size() + session.searchPathCount());
+    AppendSlangSearchPath(PathToGenericString(sourcePath.parentPath()), storage, directories);
+    for(const Path directory : includeDirectories)
+        AppendSlangSearchPath(PathToGenericString(directory), storage, directories);
+    for(usize i = 0u; i < session.searchPathCount(); ++i)
+        AppendSlangSearchPath(session.searchPath(i), storage, directories);
+
+    const usize count = defines.size() + 1u + session.macroCount();
+    names.reserve(count);
+    values.reserve(count);
+    for(usize i = 0u; i < session.macroCount(); ++i)
+        SetSlangMacro(session.macroName(i), session.macroValue(i), storage, names, values);
+    if(defineFinalMacro)
+        SetSlangMacro("NWB_FINAL", s_EnabledImplicitDefineValue, storage, names, values);
+    for(const ShaderMacroDefinition definition : defines)
+        SetSlangMacro(definition.name, definition.value, storage, names, values);
+
+    if(!session.create(Span<GlobalString>(directories), Span<GlobalString>(names), Span<GlobalString>(values))){
+        diagnostics.assign("failed to create Slang compilation session");
+        return false;
+    }
+    if(!CheckSlangResult(session, session.load(module, path, source), "Slang failed to load lowered shader module", diagnostics))
+        return false;
+    if(!CheckSlangResult(session, session.entry(entry, stage), "Slang failed to resolve or check shader entry point", diagnostics))
+        return false;
+    if(!CheckSlangResult(session, session.compose(), "Slang failed to compose shader component program", diagnostics))
+        return false;
+    if(!CheckSlangResult(session, session.link(), "Slang failed to link shader program", diagnostics))
+        return false;
+    if(!CheckSlangResult(session, session.emit(0, 0) && !session.bytes().empty(), "Slang failed to emit SPIR-V entry point bytecode", diagnostics))
+        return false;
+    const Span<u8> bytes = session.bytes();
+    bytecode.assign(bytes.begin(), bytes.end());
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

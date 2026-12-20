@@ -141,6 +141,72 @@ class GpuRayTracingShaderTableDesc{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void SetDeclaredRayShader(const Name id, const StringView name, const u32 waveSize, const StringView variant, const ShaderLoadOptions options, mut GpuRayTracingShaderEntryDesc entry){
+    entry.shaderId = id;
+    entry.exportName.assign(name);
+    entry.variantName.assign(variant);
+    entry.loadOptions = options;
+    ApplyDeclaredWaveSize(entry.loadOptions, waveSize);
+}
+
+void PopulateDeclaredRayTracingTable<PipelineT>(
+    const StringView rayVariant, const StringView missVariant, const StringView closestVariant, const StringView anyVariant,
+    const StringView intersectionVariant, const StringView callableVariant, const u64 stateKey, const GpuRayTracingShaderLoadOptions options,
+    mut GpuRayTracingShaderTableDesc table
+){
+    PipelineDeclaration<PipelineT> declared;
+    table.stateKey = stateKey;
+    table.maxPayloadSize = declared.maxPayloadSize;
+    table.maxAttributeSize = declared.maxAttributeSize;
+    table.maxRecursionDepth = declared.maxRecursionDepth;
+    table.allowOpacityMicromaps = declared.allowOpacityMicromaps;
+    table.allowClusterAccelerationStructures = declared.allowClusterAccelerationStructures;
+    table.allowSpheres = declared.allowSpheres;
+    table.allowLinearSweptSpheres = declared.allowLinearSweptSpheres;
+    const DeclaredShaderStage ray = declared.rayGeneration();
+    SetDeclaredRayShader(ray.id, "raygen", ray.waveSize, rayVariant, options.rayGeneration, table.rayGeneration);
+
+    const Span<DeclaredRayShader<PipelineT>> misses = declared.missShaders();
+    table.missShaders.clear();
+    table.missShaders.reserve(misses.size());
+    for(const DeclaredRayShader<PipelineT> entry : misses){
+        table.missShaders.emplace_back();
+        SetDeclaredRayShader(entry.assetId, entry.exportName, entry.waveSize, missVariant, options.miss, table.missShaders.back());
+    }
+    const Span<DeclaredHitGroup<PipelineT>> groups = declared.hitGroups();
+    table.hitGroups.clear();
+    table.hitGroups.reserve(groups.size());
+    for(const DeclaredHitGroup<PipelineT> entry : groups){
+        table.hitGroups.emplace_back();
+        mut GpuRayTracingHitGroupEntryDesc group = table.hitGroups.back();
+        group.exportName.assign(entry.exportName);
+        group.isProcedural = entry.isProcedural;
+        group.closestHitShaderId = entry.closestHitShaderId;
+        group.anyHitShaderId = entry.anyHitShaderId;
+        group.intersectionShaderId = entry.intersectionShaderId;
+        group.closestHitVariantName.assign(closestVariant);
+        group.anyHitVariantName.assign(anyVariant);
+        group.intersectionVariantName.assign(intersectionVariant);
+        group.closestHitLoadOptions = options.closestHit;
+        group.anyHitLoadOptions = options.anyHit;
+        group.intersectionLoadOptions = options.intersection;
+        ApplyDeclaredWaveSize(group.closestHitLoadOptions, entry.closestHitWaveSize);
+        ApplyDeclaredWaveSize(group.anyHitLoadOptions, entry.anyHitWaveSize);
+        ApplyDeclaredWaveSize(group.intersectionLoadOptions, entry.intersectionWaveSize);
+    }
+    const Span<DeclaredRayShader<PipelineT>> callables = declared.callableShaders();
+    table.callableShaders.clear();
+    table.callableShaders.reserve(callables.size());
+    for(const DeclaredRayShader<PipelineT> entry : callables){
+        table.callableShaders.emplace_back();
+        SetDeclaredRayShader(entry.assetId, entry.exportName, entry.waveSize, callableVariant, options.callable, table.callableShaders.back());
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 String ResolveRayTracingShaderTableExportName(const StringView explicitName, const StringView defaultPrefix, const b8 indexed, const usize index){
     if(!explicitName.empty())
         return String(explicitName);
@@ -689,13 +755,7 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
 
         GpuRayTracingShaderTableDesc tableDesc;
         tableDesc.variantName = String(effectiveVariant);
-        GpuDeclaredPopulateRayTracingShaderTableDesc<
-            PipelineT,
-            GpuRayTracingShaderTableDesc,
-            GpuRayTracingShaderEntryDesc,
-            GpuRayTracingHitGroupEntryDesc,
-            GpuRayTracingShaderLoadOptions
-        >(rgenVariant, missVariant, chitVariant, ahitVariant, isectVariant, callVariant, stateKey, loadOptions, tableDesc);
+        PopulateDeclaredRayTracingTable<PipelineT>(rgenVariant, missVariant, chitVariant, ahitVariant, isectVariant, callVariant, stateKey, loadOptions, tableDesc);
 
         const u64 layoutKey = ComputeGpuRayTracingShaderTableLayoutKey(tableDesc);
         Optional<RayTracingShaderTableHandle> existing = this.findShaderTable(layoutKey);
@@ -708,13 +768,13 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             declaredLoader = this.m_declaredShaderLoader;
         }
         if(!declaredLoader.has_value()){
-            Name rgenId = s_NameNone;
-            Name missId = s_NameNone;
-            Name chitId = s_NameNone;
-            Name ahitId = s_NameNone;
-            Name isectId = s_NameNone;
-            Name callId = s_NameNone;
-            GpuDeclaredRayTracingShaderIds<PipelineT>(rgenId, missId, chitId, ahitId, isectId, callId);
+            PipelineDeclaration<PipelineT> declared;
+            const Name rgenId = declared.rayGeneration().id;
+            const Name missId = declared.miss().id;
+            const Name chitId = declared.closestHit().id;
+            const Name ahitId = declared.anyHit().id;
+            const Name isectId = declared.intersection().id;
+            const Name callId = declared.callable().id;
             const GpuRayTracingShaderLoadOptions effectiveLoadOptions = MergeDeclaredRayTracingLoadOptions<PipelineT>(loadOptions);
             return this.acquireOrFind(rgenId, missId, chitId, ahitId, isectId, callId, variantName, stateKey, effectiveLoadOptions);
         }
@@ -1128,18 +1188,18 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             return MakeUnexpected(Failure());
 
         mut RayTracingShaderTable table = tableRes.value().deref();
-        if(!GpuTableSetRayGenerationShader(table, raygenExport, tableDesc.rayGeneration.recordData))
+        if(!table.setRayGenerationShader(StringView(raygenExport), Span<u8>(tableDesc.rayGeneration.recordData)))
             return MakeUnexpected(Failure());
         for(usize mi = 0u; mi < missExports.size(); ++mi){
-            if(!GpuTableAddMissShader(table, missExports[mi], tableDesc.missShaders[mi].recordData))
+            if(!table.addMissShader(StringView(missExports[mi]), Span<u8>(tableDesc.missShaders[mi].recordData)).has_value())
                 return MakeUnexpected(Failure());
         }
         for(usize hi = 0u; hi < hitGroupExports.size(); ++hi){
-            if(!GpuTableAddHitGroup(table, hitGroupExports[hi], tableDesc.hitGroups[hi].recordData))
+            if(!table.addHitGroup(StringView(hitGroupExports[hi]), Span<u8>(tableDesc.hitGroups[hi].recordData)).has_value())
                 return MakeUnexpected(Failure());
         }
         for(usize ci = 0u; ci < callableExports.size(); ++ci){
-            if(!GpuTableAddCallableShader(table, callableExports[ci], tableDesc.callableShaders[ci].recordData))
+            if(!table.addCallableShader(StringView(callableExports[ci]), Span<u8>(tableDesc.callableShaders[ci].recordData)).has_value())
                 return MakeUnexpected(Failure());
         }
 

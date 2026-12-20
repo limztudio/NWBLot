@@ -3,27 +3,135 @@
 
 
 #include <impl/assets_material/typed_value_types.adhd>
+#include <impl/assets_shader/adhd_source.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Impl::ExtractAdhdMaterialInterface")]
-extern b8 ExtractAdhdMaterialInterface(
-    const Path sourcePath,
-    const Span<Path> includeDirectories,
-    mut AdhdExtractedMaterialInterface outInterface,
-    mut String outErrorMessage
+[cpp_header("<core/metascript/adhd/material_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialField")]
+extern class CompilerMaterialField{
+    GlobalString name;
+    u32 fieldType;
+    u32 offset;
+    u32 byteSize;
+    Array<u32, 4u> defaultWords;
+};
+
+[cpp_header("<core/metascript/adhd/material_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialBlock")]
+extern class CompilerMaterialBlock{
+    GlobalString name;
+    GlobalString className;
+    u8 blockClass;
+    u32 storageByteBegin;
+    u32 byteSize;
+    AdhdCompilerList<CompilerMaterialField> fields;
+};
+
+[cpp_header("<core/metascript/adhd/material_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialInterface")]
+extern class CompilerMaterialInterface{
+    GlobalString name;
+    u32 constantByteSize;
+    u32 mutableByteSize;
+    b8 hasMutableBlocks;
+    AdhdCompilerList<CompilerMaterialBlock> blocks;
+};
+
+[cpp_header("<core/metascript/adhd/material_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::MaterialMetadataExtractor::MayDeclareMaterialInterface")]
+extern b8 MayDeclareMaterialInterface(const StringView text, mut GlobalAllocator storage);
+
+[cpp_header("<core/metascript/adhd/material_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractMaterialInterfaces")]
+extern b8 ReadMaterialInterfaces(
+    const StringView text, const StringView path, const Span<GlobalString> macros, const b8 imported, mut GlobalAllocator storage,
+    mut AdhdCompilerList<CompilerMaterialInterface> interfaces, mut AdhdCompilerList<MetascriptParseError> errors, mut AdhdSourceResolver resolver
 );
 
-[cpp_name("::NWB::Impl::TryExtractAdhdMaterialInterfaceIfPresent")]
-extern b8 TryExtractAdhdMaterialInterfaceIfPresent(
-    const Path sourcePath,
-    const Span<Path> includeDirectories,
-    mut b8 outFoundInterface,
-    mut AdhdExtractedMaterialInterface outInterface,
-    mut String outErrorMessage
-);
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void CopyMaterialInterface(const CompilerMaterialInterface source, mut AdhdExtractedMaterialInterface result){
+    result.name.assign(StringView(source.name));
+    result.constantByteSize = source.constantByteSize;
+    result.mutableByteSize = source.mutableByteSize;
+    result.hasMutableBlocks = source.hasMutableBlocks;
+    result.blocks.reserve(source.blocks.size());
+    for(usize i = 0u; i < source.blocks.size(); ++i){
+        const borrow CompilerMaterialBlock block = source.blocks[i];
+        result.blocks.emplace_back();
+        mut AdhdExtractedMaterialBlock output = result.blocks.back();
+        output.name.assign(StringView(block.name));
+        output.className.assign(StringView(block.className));
+        output.blockClass = cast<u8>(block.blockClass);
+        output.storageByteBegin = block.storageByteBegin;
+        output.byteSize = block.byteSize;
+        output.fields.reserve(block.fields.size());
+        for(usize j = 0u; j < block.fields.size(); ++j){
+            const borrow CompilerMaterialField field = block.fields[j];
+            output.fields.emplace_back();
+            mut AdhdExtractedMaterialField value = output.fields.back();
+            value.name.assign(StringView(field.name));
+            value.fieldType = cast<u32>(field.fieldType);
+            value.offset = field.offset;
+            value.byteSize = field.byteSize;
+            value.defaultWords = u32x4u(field.defaultWords[0u], field.defaultWords[1u], field.defaultWords[2u], field.defaultWords[3u]);
+        }
+    }
+}
+
+b8 ReadAdhdMaterialInterface(
+    const Path sourcePath, const Span<Path> includeDirectories, const b8 required,
+    mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message
+){
+    found = false;
+    result.name.clear();
+    result.constantByteSize = 0u;
+    result.mutableByteSize = 0u;
+    result.hasMutableBlocks = false;
+    result.blocks.clear();
+    AdhdSource source;
+    if(!source.load(sourcePath, true, "ADHD material source", message))
+        return false;
+    const StringView text(source.text);
+    if(!required && !MayDeclareMaterialInterface(text, source.storage))
+        return true;
+    const String parent = PathToGenericString(source.effective.parentPath());
+    const StringView path(source.generic);
+    AdhdSourceResolver resolver(parent, includeDirectories, source.storage, path);
+    AdhdCompilerList<CompilerMaterialInterface> interfaces(source.storage);
+    AdhdCompilerList<MetascriptParseError> errors(source.storage);
+    if(!ReadMaterialInterfaces(text, path, Span<GlobalString>(), false, source.storage, interfaces, errors, resolver)){
+        FormatAdhdErrors(path, errors, "ADHD material interface inspection failed with no diagnostics", message);
+        return false;
+    }
+    if(interfaces.empty() && !required)
+        return true;
+    if(interfaces.size() != 1u){
+        message.assign("ADHD material interface '");
+        message.append(path);
+        if(interfaces.empty())
+            message.append("' must declare one material interface class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
+        else
+            message.append("' must declare at most one material interface class (found multiple)");
+        return false;
+    }
+    CopyMaterialInterface(interfaces[0u], result);
+    found = true;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ExtractAdhdMaterialInterface(const Path sourcePath, const Span<Path> includeDirectories, mut AdhdExtractedMaterialInterface result, mut String message){
+    b8 found = false;
+    return ReadAdhdMaterialInterface(sourcePath, includeDirectories, true, found, result, message);
+}
+
+b8 TryExtractAdhdMaterialInterfaceIfPresent(const Path sourcePath, const Span<Path> includeDirectories, mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message){
+    return ReadAdhdMaterialInterface(sourcePath, includeDirectories, false, found, result, message);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

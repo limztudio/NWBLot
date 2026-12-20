@@ -1,0 +1,316 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "adhd_source.adhd"
+#include "cook_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/assets/asset_producer_fingerprint.h>"), cpp_name("::NWB::Core::Assets::AssetProducerFingerprint::Resolve")]
+extern void ResolveAssetProducer(mut b8 enabled, mut Sha256Digest digest);
+
+[cpp_header("<core/metascript/adhd/global.h>"), cpp_name("NWB_ADHD_COMPILER_VERSION")]
+extern const StringView s_AdhdCompilerVersion;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderCapabilityInfo")]
+extern class AdhdShaderCapability{
+    u32 bit;
+    StringView slangCapability;
+    b8 requiresSpirv16;
+    b8 requiresVulkanMemoryModel;
+};
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_ShaderCapabilityTable")]
+extern const Span<AdhdShaderCapability> s_AdhdCapabilities;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv15BaselineCapabilities")]
+extern const Span<StringView> s_AdhdSpirvBaseline;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv15TargetProfile")]
+extern const StringView s_AdhdSpirv15;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv16TargetProfile")]
+extern const StringView s_AdhdSpirv16;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_SpvVulkanMemoryModelCapability")]
+extern const StringView s_AdhdVulkanMemoryModel;
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::s_SpvReplicatedCompositesCapability")]
+extern const StringView s_AdhdReplicatedComposites;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String AdhdShaderCompilerVersionTag(){
+    b8 resolved = true;
+    Sha256Digest digest;
+    ResolveAssetProducer(resolved, digest);
+    if(!resolved)
+        return String();
+    String tag(s_AdhdCompilerVersion);
+    tag.reserve(tag.size() + 1u + s_Sha256DigestHexTextLength);
+    tag.push_back('+');
+    for(const u8 value : digest.bytes)
+        AppendHexByte(value, tag);
+    return tag;
+}
+
+Span<StringView> Spirv15BaselineCapabilities(){
+    return s_AdhdSpirvBaseline;
+}
+
+StringView SpirvTargetProfileForCapabilities(const u32 mask){
+    for(const AdhdShaderCapability entry : s_AdhdCapabilities){
+        if((entry.bit & mask) != 0u && entry.requiresSpirv16)
+            return s_AdhdSpirv16;
+    }
+    return s_AdhdSpirv15;
+}
+
+void CollectSpirvCapabilitiesForMask(const u32 mask, mut Vector<StringView> capabilities){
+    capabilities.clear();
+    b8 memoryModel = false;
+    for(const AdhdShaderCapability entry : s_AdhdCapabilities){
+        if((mask & entry.bit) == 0u)
+            continue;
+        if(entry.requiresVulkanMemoryModel && !memoryModel){
+            capabilities.push_back(s_AdhdVulkanMemoryModel);
+            capabilities.push_back(s_AdhdReplicatedComposites);
+            memoryModel = true;
+        }
+        capabilities.push_back(entry.slangCapability);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ScannedSourceDirective")]
+extern class CompilerSourceDirective{
+    GlobalString name;
+    GlobalString rawLine;
+    u8 kind;
+    b8 isSlangHeader;
+};
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ScanSourceDirectives")]
+extern b8 ReadAdhdDirectives(const StringView source, mut GlobalAllocator storage, mut AdhdCompilerList<CompilerSourceDirective> scanned);
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ScanInterfaceDispatchUsages")]
+extern b8 ReadAdhdDispatchNames(const StringView source, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names);
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractInterfaceImplementers")]
+extern b8 ReadAdhdImplementers(const StringView text, const StringView target, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names, mut AdhdCompilerList<MetascriptParseError> errors);
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix")]
+extern GlobalString AdhdMangledSuffix(const StringView signature, mut GlobalAllocator storage);
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::FormatGpuTemplateEntryBase")]
+extern GlobalString AdhdEntryBase(const StringView target, const StringView suffix, mut GlobalAllocator storage);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AdhdScannedSourceDirective{
+    public String name;
+    public String rawLine;
+    public IncludeKind kind = IncludeKind::Relative;
+    public b8 isSlangHeader = false;
+}
+
+b8 ScanAdhdShaderSourceDirectives(const StringView text, mut Vector<AdhdScannedSourceDirective> directives){
+    directives.clear();
+    GlobalAllocator storage(Name("impl/assets_shader/scan_directives"));
+    AdhdCompilerList<CompilerSourceDirective> scanned(storage);
+    if(!ReadAdhdDirectives(text, storage, scanned))
+        return false;
+    directives.reserve(scanned.size());
+    for(usize i = 0u; i < scanned.size(); ++i){
+        const borrow CompilerSourceDirective entry = scanned[i];
+        directives.emplace_back();
+        mut AdhdScannedSourceDirective directive = directives.back();
+        directive.name.assign(StringView(entry.name));
+        directive.rawLine.assign(StringView(entry.rawLine));
+        directive.kind = cast<IncludeKind>(cast<u8>(entry.kind));
+        directive.isSlangHeader = entry.isSlangHeader;
+    }
+    return true;
+}
+
+b8 ScanAdhdInterfaceDispatchUsages(const StringView text, mut Vector<String> names){
+    names.clear();
+    GlobalAllocator storage(Name("impl/assets_shader/scan_dispatch"));
+    AdhdCompilerList<GlobalString> scanned(storage);
+    if(!ReadAdhdDispatchNames(text, storage, scanned))
+        return false;
+    names.reserve(scanned.size());
+    for(usize i = 0u; i < scanned.size(); ++i)
+        names.emplace_back(StringView(scanned[i]));
+    return true;
+}
+
+b8 ExtractAdhdInterfaceImplClass(const Path path, const StringView target, mut String name, mut String message){
+    name.clear();
+    AdhdSource source;
+    if(!source.load(path, true, "ADHD interface implementation source", message))
+        return false;
+    AdhdCompilerList<GlobalString> matches(source.storage);
+    AdhdCompilerList<MetascriptParseError> errors(source.storage);
+    if(!ReadAdhdImplementers(StringView(source.text), target, source.storage, matches, errors)){
+        FormatAdhdErrors(StringView(source.generic), errors, "ADHD interface implementation scan failed", message);
+        return false;
+    }
+    if(matches.size() != 1u){
+        message.assign("ADHD source '");
+        message.append(StringView(source.generic));
+        if(matches.empty())
+            message.append("' defines no concrete class implementing '");
+        else
+            message.append("' defines multiple classes implementing '");
+        message.append(target);
+        message.push_back('\'');
+        return false;
+    }
+    name.assign(StringView(matches[0u]));
+    return true;
+}
+
+b8 FormatAdhdProgrammaticPipelineEntryPoint(const StringView target, const Span<StringView> arguments, const StringView stage, mut String entry){
+    entry.clear();
+    if(target.empty() || arguments.empty() || stage.empty())
+        return false;
+    String signature;
+    for(const StringView arg : arguments){
+        if(arg.empty())
+            return false;
+        if(!signature.empty())
+            signature.push_back(',');
+        signature.append(arg);
+    }
+    GlobalAllocator storage(Name("impl/assets_shader/mangle"));
+    const GlobalString suffix = AdhdMangledSuffix(signature, storage);
+    const GlobalString base = AdhdEntryBase(target, StringView(suffix), storage);
+    entry.assign(StringView(base));
+    entry.push_back('_');
+    entry.append(stage);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedShaderDefine")]
+extern class CompilerShaderDefine{
+    GlobalString name;
+    AdhdCompilerList<GlobalString> values;
+};
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedShaderEntry")]
+extern class CompilerShaderEntry{
+    GlobalString name;
+    GlobalString stage;
+    GlobalString entryPoint;
+    GlobalString meshComputeShadowEntryPoint;
+    AdhdCompilerList<CompilerShaderDefine> defines;
+};
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataOptions")]
+extern class AdhdMetadataOptions{
+    Span<StringView> reservedDefines;
+    StringView meshComputeEmulationDefine;
+};
+
+[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractFromSource")]
+extern b8 ReadAdhdShaderEntries(
+    mut GlobalAllocator storage, mut AdhdCompilerList<CompilerShaderEntry> entries, mut AdhdCompilerList<MetascriptParseError> errors,
+    const StringView text, const StringView path, const AdhdMetadataOptions options
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AdhdExtractedShaderDefine{
+    public String name;
+    public Vector<String> values;
+}
+
+class AdhdExtractedShaderEntry{
+    public String name;
+    public String archiveStage;
+    public String entryPoint;
+    public String meshComputeShadowEntryPoint;
+    public String sourcePath;
+    public Vector<AdhdExtractedShaderDefine> defines;
+}
+
+void CopyShaderEntry(const CompilerShaderEntry source, const StringView path, mut AdhdExtractedShaderEntry entry){
+    entry.name.assign(StringView(source.name));
+    entry.archiveStage.assign(StringView(source.stage));
+    entry.entryPoint.assign(StringView(source.entryPoint));
+    entry.meshComputeShadowEntryPoint.assign(StringView(source.meshComputeShadowEntryPoint));
+    entry.sourcePath.assign(path);
+    entry.defines.reserve(source.defines.size());
+    for(usize i = 0u; i < source.defines.size(); ++i){
+        const borrow CompilerShaderDefine axis = source.defines[i];
+        entry.defines.emplace_back();
+        mut AdhdExtractedShaderDefine output = entry.defines.back();
+        output.name.assign(StringView(axis.name));
+        output.values.reserve(axis.values.size());
+        for(usize j = 0u; j < axis.values.size(); ++j)
+            output.values.emplace_back(StringView(axis.values[j]));
+    }
+}
+
+b8 ExtractAdhdShaderMetadata(
+    const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
+    mut Vector<AdhdExtractedShaderEntry> entries, mut String message
+){
+    entries.clear();
+    AdhdSource source;
+    if(!source.load(sourcePath, true, "ADHD shader source", message))
+        return false;
+    const StringView path(source.generic);
+    const String repo = AdhdRepositoryPath(repoRoot);
+    const StringView relative = AdhdVirtualPath(path, repo, virtualSourcePath);
+    const String parent = PathToGenericString(source.effective.parentPath());
+    Vector<StringView> directories;
+    if(!repo.empty())
+        directories.push_back(StringView(repo));
+    AdhdSourceResolver resolver(parent, Span<StringView>(directories), source.storage, path);
+    Vector<StringView> reserved;
+    CopyReservedDefines(reservedDefines, reserved);
+    AdhdMetadataOptions options;
+    options.reservedDefines = Span<StringView>(reserved);
+    options.meshComputeEmulationDefine = meshComputeEmulationDefine;
+    BindAdhdResolver(options, resolver);
+    AdhdCompilerList<CompilerShaderEntry> extracted(source.storage);
+    AdhdCompilerList<MetascriptParseError> errors(source.storage);
+    if(!ReadAdhdShaderEntries(source.storage, extracted, errors, StringView(source.text), relative, options)){
+        FormatAdhdErrors(path, errors, "ADHD shader compilation failed with no diagnostics", message);
+        return false;
+    }
+    if(extracted.empty()){
+        message.assign("ADHD shader source '");
+        message.append(path);
+        message.append("' declares no [gpu_kernel], pipeline stage, or gpu_for entrypoints");
+        return false;
+    }
+    entries.reserve(extracted.size());
+    for(usize i = 0u; i < extracted.size(); ++i){
+        entries.emplace_back();
+        CopyShaderEntry(extracted[i], path, entries.back());
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -9,8 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDualAllocation")]
-extern class GpuDualAllocation<ResourceT, HeapT>{
+[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorLease")]
+extern class GpuDescriptorLease<ResourceT, HeapT> : MoveOnly{
     ResourceT resource;
     void adopt(mut HeapT heap, mut ResourceT value);
     void release(mut HeapT heap);

@@ -155,7 +155,7 @@ b8 ParseAssetMetadata(
     if(!nwbFiles.empty())
         CookMetadataDetail::CaptureMetadataRegistrySnapshot(registrySnapshot);
     if(useAssetCache && !nwbFiles.empty()){
-        AssetProducerFingerprint::Resolve(scratchArena, useAssetCache, producerDigest);
+        AssetProducerFingerprint::Resolve(useAssetCache, producerDigest);
         if(useAssetCache)
             externalDigestCache.emplace();
     }

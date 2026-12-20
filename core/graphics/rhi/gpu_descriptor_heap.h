@@ -9,6 +9,7 @@
 
 #include <global/hash_utils.h>
 #include <global/span.h>
+#include <global/termination.h>
 #include <global/type_properties.h>
 
 
@@ -202,6 +203,52 @@ struct GpuDescriptorHeapLifecycleStatistics{
     usize acceptedHeapUseCount = 0u;
     usize unsubmittedHeapUseCount = 0u;
     usize abandonedHeapUseCount = 0u;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+template<typename ResourceT, typename HeapT>
+class GpuDescriptorLease final : public MoveOnly{
+public:
+    ResourceT resource{};
+
+    GpuDescriptorLease()noexcept = default;
+    GpuDescriptorLease(GpuDescriptorLease&& other)noexcept
+        : resource(Exchange(other.resource, ResourceT{}))
+        , m_heap(Exchange(other.m_heap, nullptr))
+    {}
+    ~GpuDescriptorLease()noexcept{ reset(); }
+
+    GpuDescriptorLease& operator=(GpuDescriptorLease&& other)noexcept{
+        if(this != AddressOf(other)){
+            reset();
+            resource = Exchange(other.resource, ResourceT{});
+            m_heap = Exchange(other.m_heap, nullptr);
+        }
+        return *this;
+    }
+
+    void adopt(HeapT& heap, ResourceT& value)noexcept{
+        reset();
+        resource = Exchange(value, ResourceT{});
+        m_heap = AddressOf(heap);
+    }
+
+    void release(HeapT& heap)noexcept{
+        if(m_heap && m_heap != AddressOf(heap))
+            TerminateInvariant();
+        reset();
+    }
+
+private:
+    void reset()noexcept{
+        if(HeapT* heap = Exchange(m_heap, nullptr))
+            resource.release(*heap);
+    }
+
+    HeapT* m_heap = nullptr;
 };
 
 

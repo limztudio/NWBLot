@@ -600,7 +600,8 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
         out u64 outEffectiveStateKey,
         out GpuBoundAccelStructList outEffectiveHandles
     ){
-        const u64 defaultStateKey = GpuDeclaredStateKey<PipelineT>();
+        PipelineDeclaration<PipelineT> declared;
+        const u64 defaultStateKey = declared.stateKey;
         outEffectiveVariant = ResolveEffectiveShaderVariant(variantName);
         outEffectiveFbInfo = FramebufferInfo();
         outHasFbInfo = false;
@@ -608,8 +609,8 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
             outEffectiveFbInfo = FramebufferInfo(this.m_framebuffer.deref().getFramebufferInfo());
             outHasFbInfo = true;
         }
-        else if(GpuDeclaredHasFramebufferInfo<PipelineT>() && this.m_pipelineCache.hasDeclaredShaderLoader()){
-            outEffectiveFbInfo = GpuDeclaredFramebufferInfo<PipelineT>();
+        else if(declared.hasFramebuffer && this.m_pipelineCache.hasDeclaredShaderLoader()){
+            outEffectiveFbInfo = declared.framebuffer();
             outHasFbInfo = true;
         }
         outEffectiveStateKey = defaultStateKey;
@@ -625,12 +626,12 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
     }
 
     public void bindDeclaredGraphicsPipeline<PipelineT>(const StringView variantName){
-        Name vsId = s_NameNone;
-        Name hsId = s_NameNone;
-        Name dsId = s_NameNone;
-        Name gsId = s_NameNone;
-        Name fsId = s_NameNone;
-        GpuDeclaredGraphicsShaderIds<PipelineT>(vsId, hsId, dsId, gsId, fsId);
+        PipelineDeclaration<PipelineT> declared;
+        const Name vsId = declared.vertex().id;
+        const Name hsId = declared.hull().id;
+        const Name dsId = declared.domain().id;
+        const Name gsId = declared.geometry().id;
+        const Name fsId = declared.fragment().id;
         const GpuGraphicsShaderLoadOptions effectiveLoadOptions = MergeDeclaredGraphicsLoadOptions<PipelineT>(this.m_graphicsLoadOptions);
         const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
         StringView effectiveVariant = "";
@@ -671,10 +672,10 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
     }
 
     public void bindDeclaredMeshletPipeline<PipelineT>(const StringView variantName){
-        Name asId = s_NameNone;
-        Name msId = s_NameNone;
-        Name fsId = s_NameNone;
-        GpuDeclaredMeshletShaderIds<PipelineT>(asId, msId, fsId);
+        PipelineDeclaration<PipelineT> declared;
+        const Name asId = declared.amplification().id;
+        const Name msId = declared.mesh().id;
+        const Name fsId = declared.fragment().id;
         const GpuMeshletShaderLoadOptions effectiveLoadOptions = MergeDeclaredMeshletLoadOptions<PipelineT>(this.m_meshletLoadOptions);
         const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
         StringView effectiveVariant = "";

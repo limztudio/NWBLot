@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/adhd_shader_bridge.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
 #include <impl/assets_shader/shader_types.adhd>
 #include <impl/assets_shader/slang_compiler.adhd>
 #include <impl/assets_shader/cook_types.adhd>

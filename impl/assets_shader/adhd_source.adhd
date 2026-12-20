@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/metascript/global.h>"), cpp_name("::NWB::Core::Metascript::MVector")]
+extern class AdhdCompilerList<T>{
+    mut T emplace_back(...);
+    void push_back(const T item);
+    void reserve(const usize count);
+    b8 empty()const;
+    usize size()const;
+    const T operator[](const usize index)const;
+    mut T operator[](const usize index);
+    mut T back();
+};
+
+[cpp_header("<core/metascript/adhd/bridge_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::AdhdBridgeIncludeResolver")]
+extern class AdhdSourceResolver{
+    AdhdSourceResolver(const StringView root, const auto directories, mut GlobalAllocator storage, const StringView source);
+    Span<GlobalString> includeDirs()const;
+};
+
+[cpp_header("<core/metascript/adhd/bridge_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::BindIncludeResolver")]
+extern void BindAdhdResolver(mut auto options, mut AdhdSourceResolver resolver);
+
+[cpp_header("<core/metascript/adhd/bridge_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ReadAdhdBridgeSourceFile")]
+extern b8 ReadAdhdSourceFile(
+    const auto path, const b8 requireFile, const StringView label, mut GlobalAllocator storage,
+    mut GlobalPath effective, mut GlobalString generic, mut GlobalString text, mut String message
+);
+
+[cpp_header("<core/metascript/adhd/bridge_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::FormatAdhdBridgeErrors")]
+extern void FormatAdhdErrors(const StringView path, const AdhdCompilerList<MetascriptParseError> errors, const StringView fallback, mut String message);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AdhdSource : NoCopy{
+    public GlobalAllocator storage(Name("impl/assets/adhd_source"));
+    public GlobalPath effective(this.storage);
+    public GlobalString generic(this.storage);
+    public GlobalString text(this.storage);
+
+    public b8 load(const Path path, const b8 requireFile, const StringView label, mut String message){
+        message.clear();
+        return ReadAdhdSourceFile(path.native(), requireFile, label, this.storage, this.effective, this.generic, this.text, message);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String AdhdRepositoryPath(const Path root){
+    if(root.empty())
+        return String();
+    const auto resolved = ResolveComparisonPath(root);
+    String text;
+    if(resolved.has_value())
+        text = PathToGenericString(resolved.value());
+    else
+        text = PathToGenericString(root);
+    while(text.size() > 1u && text.back() == '/')
+        text.pop_back();
+    return text;
+}
+
+StringView AdhdVirtualPath(const StringView source, const StringView repo, const StringView requested){
+    if(!requested.empty())
+        return requested;
+    if(!repo.empty() && source.size() > repo.size() + 1u && SameGenericPrefixText(source.substr(0u, repo.size()), repo) && source[repo.size()] == '/')
+        return source.substr(repo.size() + 1u);
+    return source;
+}
+
+void CopyReservedDefines(const Span<StringView> defines, mut Vector<StringView> filtered){
+    filtered.reserve(defines.size());
+    for(const StringView name : defines){
+        if(!name.empty())
+            filtered.push_back(name);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

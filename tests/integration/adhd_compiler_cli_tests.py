@@ -3240,12 +3240,25 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
 
     coh_adhd = src_root / "coherent_fx.adhd"
     coh_adhd.write_text(
-        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualSpan")]\r\n'
-        "extern GpuDualSpan<T> BorrowGpuDualSpan<T>(mut GpuOwnedDualBuffer<T> owner);\r\n"
-        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualBuffer")]\r\n'
-        "extern GpuDualBuffer<T> BorrowGpuDualBuffer<T>(mut GpuOwnedDualBuffer<T> owner);\r\n"
-        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualRawBuffer")]\r\n'
-        "extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);\r\n"
+        "[cpp_header(\"<global/gpu_span.h>\"), cpp_name(\"::GpuDualResourceBase\")]\r\n"
+        "extern class DualResourceView<HandleT, T, ReadHandleT>{\r\n"
+        "    mut OwnerT ownerAs<OwnerT>()const;\r\n"
+        "};\r\n"
+        "mut GpuOwnedDualBuffer<T> AdhdDualOwner<HandleT, T>(mut IGpuCommandListProvider cmd, const DualResourceView<HandleT, T, HandleT> view){\r\n"
+        "    return view.ownerAs<GpuOwnedDualBuffer<T>>();\r\n"
+        "}\r\n"
+        "mut GpuOwnedDualRawBuffer AdhdDualOwner(mut IGpuCommandListProvider cmd, const DualResourceView<GpuRWRawBuffer, u8, GpuRawBuffer> view){\r\n"
+        "    return view.ownerAs<GpuOwnedDualRawBuffer>();\r\n"
+        "}\r\n"
+        "GpuDualSpan<T> BorrowGpuDualSpan<T>(mut GpuOwnedDualBuffer<T> owner){\r\n"
+        "    return GpuDualSpan<T>(owner.gpuSpan(), owner);\r\n"
+        "}\r\n"
+        "GpuDualBuffer<T> BorrowGpuDualBuffer<T>(mut GpuOwnedDualBuffer<T> owner){\r\n"
+        "    return GpuDualBuffer<T>(owner.gpuBufferHandle(), owner);\r\n"
+        "}\r\n"
+        "GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner){\r\n"
+        "    return GpuDualRawBuffer(owner.gpuRaw(), owner);\r\n"
+        "}\r\n"
         "interface IGpuCommandListProvider{ b8 lastBindSucceeded()const; }\r\n"
         "class MockCmdCoh : IGpuCommandListProvider{\r\n"
         "    public u32 syncCount = 0u;\r\n"

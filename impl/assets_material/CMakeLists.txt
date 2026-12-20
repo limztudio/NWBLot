@@ -40,11 +40,6 @@ if(NWB_BUILD_PIPELINE)
             "${CMAKE_CURRENT_LIST_DIR}/material_shadow_dispatch.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/typed_layout_builder.adhd"
     )
-    target_sources(nwb_assets_material_cook
-        PRIVATE
-            "${CMAKE_CURRENT_LIST_DIR}/adhd_material_bridge.h"
-            "${CMAKE_CURRENT_LIST_DIR}/adhd_material_bridge.cpp"
-    )
     target_link_libraries(nwb_assets_material_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_material_types nwb_assets_shader_types nwb_assets_shader_cook nwb_metascript)
     target_compile_definitions(nwb_assets_material_cook PRIVATE NWB_COOK=1)
 

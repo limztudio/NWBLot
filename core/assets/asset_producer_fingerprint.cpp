@@ -54,7 +54,7 @@ struct CachedProducerFingerprint final : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssetProducerFingerprint::Resolve([[maybe_unused]] ScratchArena& scratchArena, b8& useAssetCache, Sha256Digest& producerDigest){
+void AssetProducerFingerprint::Resolve(b8& useAssetCache, Sha256Digest& producerDigest){
     if(!useAssetCache)
         return;
 

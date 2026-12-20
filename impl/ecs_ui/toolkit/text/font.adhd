@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <core/sdk/freetype.adhd>
+#include <core/sdk/harfbuzz.adhd>
 #include <impl/ecs_ui/toolkit/text/baked_atlas.adhd>
-#include <impl/ecs_ui/toolkit/text/freetype_sdk.adhd>
-#include <impl/ecs_ui/toolkit/text/harfbuzz_sdk.adhd>
 #include <impl/ecs_ui/toolkit/text/shaper_types.adhd>
 #include <impl/ecs_ui/toolkit/text/types.adhd>
 
@@ -63,7 +63,8 @@ class FontFace : NoCopy{
     private u64 m_faceIdentity = AllocateServiceIdentity();
     private u64 m_generation = 0u;
     private Vector<u8> m_sourceBytes;
-    private UiFreeTypeFace m_freeType = UiFreeTypeFace();
+    private FreeTypeLibrary m_library = FreeTypeLibrary();
+    private FreeTypeFace m_freeType = FreeTypeFace();
     private HarfBuzzFont m_hbFont = HarfBuzzFont();
     private HarfBuzzBuffer m_shapeBuffer = HarfBuzzBuffer();
     private SharedBakedFontAtlas m_bakedAtlas = SharedBakedFontAtlas();
@@ -86,9 +87,9 @@ class FontFace : NoCopy{
         this.m_sourceBytes = source.font.fontBytes();
         const Span<u8> bytes = this.m_sourceBytes;
         const u32 index = source.font.faceIndex();
-        if(!OpenUiFontFace(this.m_freeType, bytes, index))
+        if(!OpenUiFontFace(this.m_library, this.m_freeType, bytes, index))
             return;
-        this.m_hasColor = this.m_freeType.view().hasColor();
+        this.m_hasColor = this.m_freeType.hasColor();
         const b8 hbReady = this.m_hbFont.open(bytes, index);
         this.m_unitsPerEm = this.m_hbFont.unitsPerEm();
         if(this.m_unitsPerEm == 0u && this.m_hasColor)
@@ -99,7 +100,7 @@ class FontFace : NoCopy{
             return;
         }
         this.m_hbFont.setOpenTypeFunctions();
-        this.m_allowOutlineBounds = !this.m_hasColor && !IsTrickyFace(this.m_freeType.view());
+        this.m_allowOutlineBounds = !this.m_hasColor && !this.m_freeType.tricky();
         this.m_coverageInkReliable = !this.m_hasColor && HasReliableFontCoverage(this.m_hbFont, this.m_allowOutlineBounds);
         if(source.atlas.has_value())
             this.installBakedAtlas(pool, source.font, source.atlas.value());
@@ -120,9 +121,9 @@ class FontFace : NoCopy{
     }
 
     public ~FontFace(){
-        if(this.m_freeType.closeFace() != 0)
+        if(this.m_freeType.close() != 0)
             ReportUiFontCloseError("UI FreeType face destruction failed");
-        if(this.m_freeType.closeLibrary() != 0)
+        if(this.m_library.closeLibrary() != 0)
             ReportUiFontCloseError("UI FreeType library destruction failed");
     }
 
@@ -173,15 +174,15 @@ class FontFace : NoCopy{
     public b8 shape(const ShapeRequest request, const u32 byteBegin, const u32 byteEnd, mut Vector<RawShapedGlyph> output){
         if(!this.m_ready)
             return false;
-        return ShapeFontGlyphRun(request, byteBegin, byteEnd, this.m_allowOutlineBounds, this.m_coverageInkReliable, this.m_hbFont, this.m_lastHbScale, this.m_shapeBuffer, this.m_freeType.view(), this.m_glyphExtentsCache, output);
+        return ShapeFontGlyphRun(request, byteBegin, byteEnd, this.m_allowOutlineBounds, this.m_coverageInkReliable, this.m_hbFont, this.m_lastHbScale, this.m_shapeBuffer, this.m_freeType, this.m_glyphExtentsCache, output);
     }
     public Expected<Rect> rasterBounds(const u32 glyphId, const u32 pixelSize){
         if(!this.m_ready)
             return MakeUnexpected(Failure());
-        return MeasureRasterFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType.view(), this.m_lastRasterPixelSize);
+        return MeasureRasterFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType, this.m_lastRasterPixelSize);
     }
     public b8 rasterize(const u32 glyphId, const u32 pixelSize, mut GlyphBitmap output){
-        return this.m_ready && RasterizeFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType.view(), this.m_lastRasterPixelSize, output);
+        return this.m_ready && RasterizeFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType, this.m_lastRasterPixelSize, output);
     }
 }
 
@@ -239,7 +240,7 @@ u32 ResolveShapedClusterByteEnd(
     return previousBegin;
 }
 
-GlyphCoverageBounds MeasureFontOutlineCoverage(const b8 allowOutlineBounds, const b8 coverageInkReliable, const u32 glyph, const f32 fontSize, mut FreeTypeFaceView face, mut b8 outCacheable){
+GlyphCoverageBounds MeasureFontOutlineCoverage(const b8 allowOutlineBounds, const b8 coverageInkReliable, const u32 glyph, const f32 fontSize, mut FreeTypeFace face, mut b8 outCacheable){
     outCacheable = true;
     if(!allowOutlineBounds || coverageInkReliable)
         return GlyphCoverageBounds();
@@ -252,7 +253,7 @@ GlyphCoverageBounds MeasureFontOutlineCoverage(const b8 allowOutlineBounds, cons
         return GlyphCoverageBounds();
     if(face.outlinePointCount() == 0)
         return GlyphCoverageBounds(Rect(), true);
-    const FreeTypeOutlineBox box = OutlineControlBox(face);
+    const FreeTypeOutlineBox box = face.outlineControlBox();
     return ComputeOutlineCoverageBounds(box.xMin, box.yMin, box.xMax, box.yMax, fontSize, face.unitsPerEm());
 }
 
@@ -294,18 +295,54 @@ void ConvertPremulBgraToStraightRgba(const Span<u8> srcBgraRow, const u32 width,
     }
 }
 
+u32 FontStrikePixels(const i64 verticalPpem, const i32 height){
+    if(verticalPpem > 0)
+        return cast<u32>((cast<u64>(verticalPpem) + 32u) >> 6u);
+    if(height > 0)
+        return cast<u32>(height);
+    return 0u;
+}
+
+b8 PreferFontStrike(const u32 requested, const u32 current, const u32 candidate){
+    if(current < requested)
+        return candidate > current;
+    return candidate >= requested && candidate < current;
+}
+
+b8 SelectFontStrike(mut FreeTypeFace face, const u32 pixelSize, mut u32 strikePpem){
+    const i32 count = face.strikeCount();
+    if(count <= 0)
+        return false;
+    i32 selected = 0;
+    u32 bestSize = 0u;
+    for(i32 i = 0; i < count; ++i){
+        const FreeTypeStrike strike = face.strike(i);
+        const u32 size = FontStrikePixels(strike.y_ppem, strike.height);
+        if(i == 0 || PreferFontStrike(pixelSize, bestSize, size)){
+            selected = i;
+            bestSize = size;
+        }
+    }
+    if(face.selectStrike(selected) != 0)
+        return false;
+    strikePpem = pixelSize;
+    if(bestSize > 0u)
+        strikePpem = bestSize;
+    return true;
+}
+
 b8 LoadRasterFontGlyph(
     const b8 hasColor,
     const u32 glyph,
     const u32 pixelSize,
-    mut FreeTypeFaceView face,
+    mut FreeTypeFace face,
     mut u32 inOutLastPixelSize,
     mut f32 outBitmapScale
 ){
     outBitmapScale = 1.0f;
     if(hasColor && !face.isScalable()){
         u32 strikePpem = pixelSize;
-        if(face.selectBestStrike(pixelSize, strikePpem) != 0){
+        if(!SelectFontStrike(face, pixelSize, strikePpem)){
             inOutLastPixelSize = 0u;
             return false;
         }
@@ -328,7 +365,7 @@ b8 LoadRasterFontGlyph(
     return face.loadGlyph(glyph, loadFlags) == 0;
 }
 
-Expected<Rect> MeasureRasterFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, mut FreeTypeFaceView face, mut u32 inOutLastPixelSize){
+Expected<Rect> MeasureRasterFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, mut FreeTypeFace face, mut u32 inOutLastPixelSize){
     if(!IsValidTextRasterPixelSize(pixelSize))
         return MakeUnexpected(Failure());
     f32 bitmapScale = 1.0f;
@@ -353,7 +390,7 @@ Expected<Rect> MeasureRasterFontGlyph(const b8 hasColor, const u32 glyph, const 
     return bounds;
 }
 
-b8 RasterizeFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, mut FreeTypeFaceView face, mut u32 inOutLastPixelSize, mut GlyphBitmap output){
+b8 RasterizeFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, mut FreeTypeFace face, mut u32 inOutLastPixelSize, mut GlyphBitmap output){
     if(!IsValidTextRasterPixelSize(pixelSize))
         return false;
     f32 bitmapScale = 1.0f;
@@ -409,17 +446,17 @@ b8 RasterizeFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, m
     return true;
 }
 
-b8 OpenUiFontFace(mut UiFreeTypeFace face, const Span<u8> bytes, const u32 index){
-    if(face.createLibrary() != 0){
+b8 OpenUiFontFace(mut FreeTypeLibrary library, mut FreeTypeFace face, const Span<u8> bytes, const u32 index){
+    if(library.createLibrary() != 0){
         error("UI FreeType initialization failed");
         return false;
     }
-    face.addDefaultModules();
-    if(face.open(bytes, cast<i64>(index)) != 0){
+    library.addDefaultModules();
+    if(face.open(library, bytes, cast<i64>(index)) != 0){
         error("UI font face initialization failed");
         return false;
     }
-    if((!face.view().isScalable() && (!face.view().hasColor() || face.view().strikeCount() <= 0)) || (face.view().unitsPerEm() == 0u && !face.view().hasColor())){
+    if((!face.isScalable() && (!face.hasColor() || face.strikeCount() <= 0)) || (face.unitsPerEm() == 0u && !face.hasColor())){
         error("UI font must have scalable horizontal metrics");
         return false;
     }
@@ -458,7 +495,7 @@ b8 ShapeFontGlyphRun(
     mut HarfBuzzFont font,
     mut i32 inOutLastHbScale,
     mut HarfBuzzBuffer buffer,
-    mut FreeTypeFaceView outlineFace,
+    mut FreeTypeFace outlineFace,
     mut HashMap<u64, CachedShapedGlyphExtents> glyphExtentsCache,
     mut Vector<RawShapedGlyph> output
 ){
@@ -488,20 +525,15 @@ b8 ShapeFontGlyphRun(
     buffer.setClusterLevel(s_HarfBuzzMonotoneGraphemes);
     if(!buffer.addUtf8(request.text, byteBegin, byteEnd - byteBegin))
         return false;
-    if(request.featureCount > 0u){
-        Array<HarfBuzzOpenTypeFeature, s_TextMaxOpenTypeFeatures> hbFeatures;
-        const usize featureCount = Min(cast<usize>(request.featureCount), s_TextMaxOpenTypeFeatures);
-        for(usize fi = 0u; fi < featureCount; ++fi){
-            hbFeatures[fi].tag = request.features[fi].tag;
-            hbFeatures[fi].value = request.features[fi].value;
-            hbFeatures[fi].start = request.features[fi].start;
-            hbFeatures[fi].end = request.features[fi].end;
-        }
-        buffer.shapeWithFeatures(font, Span<HarfBuzzOpenTypeFeature>(hbFeatures.data(), featureCount));
+    Array<HarfBuzzOpenTypeFeature, s_TextMaxOpenTypeFeatures> features;
+    const usize featureCount = Min(cast<usize>(request.featureCount), s_TextMaxOpenTypeFeatures);
+    for(usize i = 0u; i < featureCount; ++i){
+        features[i].tag = request.features[i].tag;
+        features[i].value = request.features[i].value;
+        features[i].start = request.features[i].start;
+        features[i].end = request.features[i].end;
     }
-    else
-        buffer.shape(font);
-    if(!buffer.valid()){
+    if(!buffer.shape(font, Span<HarfBuzzOpenTypeFeature>(features.data(), featureCount))){
         error("UI HarfBuzz run allocation failed");
         return false;
     }

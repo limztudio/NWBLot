@@ -54,7 +54,7 @@ extern const HarfBuzzScript s_HarfBuzzInvalidScript;
 [cpp_name("::HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES")]
 extern const HarfBuzzClusterLevel s_HarfBuzzMonotoneGraphemes;
 
-[cpp_name("::NWB::UiFontSdk::HarfBuzzTag")]
+[cpp_name("::NWB::Core::HarfBuzzTag")]
 extern u32 HarfBuzzTag(const StringView tag);
 
 [cpp_name("::hb_script_from_iso15924_tag")]
@@ -64,7 +64,7 @@ extern HarfBuzzScript HarfBuzzScriptFromTag(const u32 tag);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::UiFontSdk::HarfBuzzFont")]
+[cpp_name("::NWB::Core::HarfBuzzFont")]
 extern class HarfBuzzFont{
     b8 open(const Span<u8> bytes, const u32 faceIndex);
     b8 valid()const;
@@ -80,7 +80,7 @@ extern class HarfBuzzFont{
     b8 hasVariationGlyph(const u32 codepoint, const u32 variationSelector)const;
 };
 
-[cpp_name("::NWB::UiFontSdk::UiOpenTypeFeature")]
+[cpp_name("::hb_feature_t")]
 extern class HarfBuzzOpenTypeFeature{
     u32 tag;
     u32 value;
@@ -88,7 +88,7 @@ extern class HarfBuzzOpenTypeFeature{
     u32 end;
 };
 
-[cpp_name("::NWB::UiFontSdk::HarfBuzzBuffer")]
+[cpp_name("::NWB::Core::HarfBuzzBuffer")]
 extern class HarfBuzzBuffer{
     b8 valid()const;
     void clear();
@@ -97,8 +97,7 @@ extern class HarfBuzzBuffer{
     void setClusterLevel(const HarfBuzzClusterLevel level);
     b8 setLanguage(const StringView language);
     b8 addUtf8(const StringView text, const u32 offset, const u32 count);
-    void shape(const HarfBuzzFont font);
-    void shapeWithFeatures(const HarfBuzzFont font, const Span<HarfBuzzOpenTypeFeature> features);
+    b8 shape(const HarfBuzzFont font, const Span<HarfBuzzOpenTypeFeature> features);
     Span<HarfBuzzGlyphInfo> glyphInfos()const;
     Span<HarfBuzzGlyphPosition> glyphPositions()const;
 };

@@ -3,7 +3,7 @@
 
 
 #include <impl/assets_font/asset.adhd>
-#include <impl/assets_font/freetype_sdk.adhd>
+#include <core/sdk/freetype.adhd>
 #include <impl/assets_font/font_binary_codec.adhd>
 
 
@@ -42,21 +42,21 @@ b8 FontSourceValidator::validate(const Span<u8> bytes, const u32 faceIndex)const
     validator.addDefaultModules();
 
     Expected<void, NativeFontFailure> validation = Expected<void, NativeFontFailure>();
-    Func<64u, void(mut FreeTypeFaceView)> inspect = lambda[mut validation](mut FreeTypeFaceView face) -> void{
-        if(!IsAdmittedStaticScalableFontFace(face.faceCount(), face.glyphCount(), face.unitsPerEm(), face.isSfnt(), face.isScalable(), face.hasMultipleMasters())){
-            validation = MakeUnexpected(MakeNativeFontPolicyFailure(s_FontOpAdmitStaticScalableFace));
-            return;
-        }
+    FreeTypeFace face;
+    const i32 openError = face.open(validator, bytes, cast<i64>(faceIndex));
+    if(openError != 0)
+        validation = MakeUnexpected(MakeNativeFontFailure(s_FontOpFtNewMemoryFace, openError));
+    else if(!IsAdmittedStaticScalableFontFace(face.faceCount(), face.glyphCount(), face.unitsPerEm(), face.isSfnt(), face.isScalable(), face.hasMultipleMasters()))
+        validation = MakeUnexpected(MakeNativeFontPolicyFailure(s_FontOpAdmitStaticScalableFace));
+    else{
         const i32 charmapError = face.selectUnicodeCharmap();
         if(charmapError != 0)
             validation = MakeUnexpected(MakeNativeFontFailure(s_FontOpFtSelectCharmap, charmapError));
-    };
-    const FreeTypeFaceVisitResult visit = validator.visitMemoryFace(bytes, 0, inspect);
-    if(visit.openError != 0)
-        validation = MakeUnexpected(MakeNativeFontFailure(s_FontOpFtNewMemoryFace, visit.openError));
+    }
 
+    const i32 closeError = face.close();
     const i32 cleanupError = validator.closeLibrary();
-    ReportFontCleanupFailure(s_FontOpFtDoneFace, visit.closeError);
+    ReportFontCleanupFailure(s_FontOpFtDoneFace, closeError);
     ReportFontCleanupFailure(s_FontOpFtDoneLibrary, cleanupError);
     if(!validation.has_value()){
         ReportNativeFontFailure(validation.error());

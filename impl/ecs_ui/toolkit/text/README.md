@@ -2,9 +2,9 @@
 
 `nwb_ui_text` owns font versions, shaping, multiline label layout, cluster hit testing,
 and native grayscale or color glyph images plus optional baked SDF atlas images. Its public dependencies
-include `nwb_ui`, `nwb_assets_font_atlas`, `nwb_assets_font_freetype` (`impl/assets_font/freetype_sdk.{h,adhd}`),
-and `nwb::harfbuzz`, with local SDK adapters in `impl/ecs_ui/toolkit/text/freetype_sdk.{h,adhd}`
-and `harfbuzz_sdk.{h,adhd}`.
+include `nwb_ui`, `nwb_assets_font_atlas`, `nwb_sdk_freetype` and `nwb_sdk_harfbuzz`.
+[`font.adhd`](font.adhd) opens the face, selects a strike and shapes each run using the
+[FreeType](../../../../core/sdk/freetype.adhd) and [HarfBuzz](../../../../core/sdk/harfbuzz.adhd) bindings.
 
 Construct `TextService()` in `.adhd` using the UI owner's mother arena (`Core::Alloc::GlobalArena`,
 passed as the hidden leading `::ArenaBase&` in generated C++). That arena must

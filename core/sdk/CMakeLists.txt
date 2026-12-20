@@ -7,3 +7,11 @@ if(NWB_BUILD_PIPELINE OR NWB_BUILD_UTILITIES)
     nwb_target_adhd_sources(nwb_sdk_basis_image NAMESPACE "NWB::Core" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/basis_image.adhd")
     target_link_libraries(nwb_sdk_basis_image PUBLIC nwb::basis_universal nwb_alloc)
 endif()
+
+nwb_declare_static_library(nwb_sdk_freetype)
+nwb_target_adhd_sources(nwb_sdk_freetype NAMESPACE "NWB::Core" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/freetype.adhd")
+target_link_libraries(nwb_sdk_freetype PUBLIC nwb_alloc nwb::freetype)
+
+nwb_declare_static_library(nwb_sdk_harfbuzz)
+nwb_target_adhd_sources(nwb_sdk_harfbuzz NAMESPACE "NWB::Core" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/harfbuzz.adhd")
+target_link_libraries(nwb_sdk_harfbuzz PUBLIC nwb::harfbuzz)

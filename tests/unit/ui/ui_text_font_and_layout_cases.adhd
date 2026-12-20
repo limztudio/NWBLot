@@ -785,6 +785,22 @@ void VerifyTextLayoutTests_StrictUtf8AndHorizontalRequestValidationAreFailureAto
     EXPECT_EQ(self.m_layout.utf8(), s_UiTextLayoutTwoGlyphText);
 }
 
+void VerifyBitmapFontStrikeSelection(){
+    EXPECT_EQ(FontStrikePixels(12 * 64 + 31, 9), 12u);
+    EXPECT_EQ(FontStrikePixels(12 * 64 + 32, 9), 13u);
+    EXPECT_EQ(FontStrikePixels(0, 9), 9u);
+    EXPECT_EQ(FontStrikePixels(0, -1), 0u);
+    EXPECT_TRUE(PreferFontStrike(24u, 16u, 23u));
+    EXPECT_TRUE(PreferFontStrike(24u, 23u, 48u));
+    EXPECT_FALSE(PreferFontStrike(24u, 48u, 23u));
+    EXPECT_TRUE(PreferFontStrike(24u, 48u, 32u));
+    EXPECT_TRUE(PreferFontStrike(24u, 32u, 24u));
+    EXPECT_FALSE(PreferFontStrike(24u, 24u, 24u));
+    EXPECT_FALSE(PreferFontStrike(24u, 24u, 25u));
+}
+
+NWB_ADHD_GTEST(TextFontConstruction, BitmapStrikePrefersTheSmallestSizeAtLeastAsLargeAsRequested, VerifyBitmapFontStrikeSelection)
+
 NWB_ADHD_GTEST(TextFontConstruction, ThrowingNativeFaceDiagnosticReleasesAcquiredArenaMemory, VerifyTextFontConstruction_ThrowingNativeFaceDiagnosticReleasesAcquiredArenaMemory)
 
 NWB_ADHD_GTEST_F(TextFontTests, MissingLatinHangulGlyphsUseKoreanFallbackForBothLabelClusters, VerifyTextFontTests_MissingLatinHangulGlyphsUseKoreanFallbackForBothLabelClusters)

@@ -3,13 +3,13 @@
 
 
 #include <utilities/font_builder/sdf_raster.adhd>
-#include <utilities/font_builder/freetype_sdk.adhd>
+#include <core/sdk/freetype.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AdmitBakeFontFace(mut FreeTypeFaceView face){
+b8 AdmitBakeFontFace(mut FreeTypeFace face){
     if(!IsAdmittedStaticScalableFontFace(face.faceCount(), face.glyphCount(), face.unitsPerEm(), face.isSfnt(), face.isScalable(), face.hasMultipleMasters())){
         ReportNativeFontFailure(MakeNativeFontPolicyFailure(s_FontOpAdmitStaticScalableFace));
         return false;
@@ -22,14 +22,14 @@ b8 AdmitBakeFontFace(mut FreeTypeFaceView face){
     return true;
 }
 
-b8 ConfigureBakeFontFace(const BakeOptions options, mut FreeTypeLibrary library, mut FreeTypeFaceView face, mut FontAtlasPayload payload){
+b8 ConfigureBakeFontFace(const BakeOptions options, mut FreeTypeLibrary library, mut FreeTypeFace face, mut FontAtlasPayload payload){
     if(!IsValidBakeFontFaceMetrics(face.glyphCount(), cast<u16>(face.unitsPerEm()))){
         error("font_builder: unsupported glyph count or units per em");
         return false;
     }
     const String module = ResolveBakeFreeTypeSdfModule(options.outline);
     const String property = "spread";
-    const i32 spreadError = FreeTypeSetUnsignedProperty(library, module, property, options.spread);
+    const i32 spreadError = library.setUnsignedProperty(module, property, options.spread);
     if(spreadError != 0){
         error("font_builder: FreeType rejected SDF spread, error {}", spreadError);
         return false;
@@ -53,13 +53,13 @@ b8 ConfigureBakeFontFace(const BakeOptions options, mut FreeTypeLibrary library,
     payload.spreadPixels = options.spread;
     payload.guardTexels = 1u;
     payload.rasterMode = ResolveBakeFontAtlasRasterMode(options.outline);
-    payload.ascenderUnits = cast<f32>(FreeTypeAscender(face));
-    payload.descenderUnits = cast<f32>(FreeTypeDescender(face));
-    payload.lineGapUnits = ComputeBakeFontLineGapUnits(FreeTypeHeight(face), FreeTypeAscender(face), FreeTypeDescender(face));
+    payload.ascenderUnits = cast<f32>(face.ascender());
+    payload.descenderUnits = cast<f32>(face.descender());
+    payload.lineGapUnits = ComputeBakeFontLineGapUnits(face.height(), face.ascender(), face.descender());
     return true;
 }
 
-b8 RasterizeBakeGlyphs(const BakeOptions options, mut FreeTypeFaceView face, mut RasterGlyphs glyphs){
+b8 RasterizeBakeGlyphs(const BakeOptions options, mut FreeTypeFace face, mut RasterGlyphs glyphs){
     const f32 designPerPixel = ComputeFontAtlasUnitsPerPixel(face.unitsPerEm(), options.ppem);
     const u64 capacity = ComputeBakePixelCapacity(options.extent, options.maxGroups);
     u64 rasterBytes = 0u;
@@ -74,7 +74,7 @@ b8 RasterizeBakeGlyphs(const BakeOptions options, mut FreeTypeFaceView face, mut
             error("font_builder: design metrics failed for glyph {}, FreeType error {}", glyphId, loadError);
             return false;
         }
-        glyph.record.advanceUnits = cast<f32>(FreeTypeGlyphAdvanceX(face));
+        glyph.record.advanceUnits = cast<f32>(face.glyphAdvanceX());
         if(!face.hasOutline()){
             error("font_builder: glyph {} is not a supported scalable outline", glyphId);
             return false;
@@ -85,7 +85,7 @@ b8 RasterizeBakeGlyphs(const BakeOptions options, mut FreeTypeFaceView face, mut
         if(result == 0 && !options.outline)
             result = face.renderNormal();
         if(result == 0)
-            result = FreeTypeRenderSdf(face);
+            result = face.renderSdf();
         if(result != 0){
             LogBakeSdfRenderFailure(options.outline, glyphId, result);
             return false;
@@ -127,20 +127,18 @@ b8 BakeFontRasterizer::rasterize(const BakeOptions options, const Span<u8> sourc
     }
     library.addDefaultModules();
     b8 rasterized = false;
-    const borrow BakeOptions bakeOptions = options;
-    Func<64u, void(mut FreeTypeFaceView)> raster = lambda[const bakeOptions, mut library, mut glyphs, mut payload, mut rasterized](mut FreeTypeFaceView face) -> void{
-        if(!AdmitBakeFontFace(face)){
+    FreeTypeFace face;
+    const i32 openError = face.open(library, sourceBytes, 0);
+    if(openError == 0){
+        if(!AdmitBakeFontFace(face))
             error("font_builder: source admission failed");
-            return;
-        }
-        if(ConfigureBakeFontFace(bakeOptions, library, face, payload))
-            rasterized = RasterizeBakeGlyphs(bakeOptions, face, glyphs);
-    };
-    const FreeTypeFaceVisitResult visit = library.visitMemoryFace(sourceBytes, 0, raster);
-    ReportFontCleanupFailure(s_FontOpFtDoneFace, visit.closeError);
+        else if(ConfigureBakeFontFace(options, library, face, payload))
+            rasterized = RasterizeBakeGlyphs(options, face, glyphs);
+    }
+    ReportFontCleanupFailure(s_FontOpFtDoneFace, face.close());
     ReportFontCleanupFailure(s_FontOpFtDoneLibrary, library.closeLibrary());
-    if(visit.openError != 0){
-        ReportNativeFontFailure(MakeNativeFontFailure(s_FontOpFtNewMemoryFace, visit.openError));
+    if(openError != 0){
+        ReportNativeFontFailure(MakeNativeFontFailure(s_FontOpFtNewMemoryFace, openError));
         error("font_builder: source admission failed");
         return false;
     }

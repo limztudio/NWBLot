@@ -2,35 +2,197 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_texture/basis_transcode_types.adhd>
+#include "basis_transcode_types.adhd"
+#include "types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::TextureBasis::InitializeBasisTranscoder")]
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::uastc_block")]
+extern class BasisBlock;
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::color32")]
+extern class BasisColor{
+    u8 r;
+};
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::basisu_lowlevel_uastc_ldr_4x4_transcoder")]
+extern class BasisLdrDecoder;
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::basisu_lowlevel_uastc_hdr_4x4_transcoder")]
+extern class BasisHdrDecoder;
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::transcoder_texture_format")]
+extern enum BasisTarget : u32{
+    cTFBC7_RGBA,
+    cTFBC6H,
+    cTFASTC_HDR_4x4_RGBA,
+    cTFRGBA_HALF
+};
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::NWB::Core::Basis::Initialize")]
 extern void InitializeBasisTranscoder();
 
-[cpp_name("::NWB::TextureBasis::TranscodeBasisAstcSlice")]
-extern b8 TranscodeBasisAstcSlice(const Span<u8> source, const usize outputOffset, mut Span<u8> destination);
-
-[cpp_name("::NWB::TextureBasis::TranscodeBasisAstcSliceRange")]
-extern b8 TranscodeBasisAstcSliceRange(const Span<u8> source, const usize outputOffset, const usize blockBegin, const usize blockEnd, mut Span<u8> destination);
-
-[cpp_name("::NWB::TextureBasis::UnpackBasisRgbaSlice")]
-extern b8 UnpackBasisRgbaSlice(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source, const b8 alphaOnly, const usize outputOffset, mut Span<u8> destination);
-
-[cpp_name("::NWB::TextureBasis::UnpackBasisRgbaSliceRange")]
-extern b8 UnpackBasisRgbaSliceRange(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source, const b8 alphaOnly, const usize outputOffset, const u32 blockRowBegin, const u32 blockRowEnd, mut Span<u8> destination);
-
-[cpp_name("::NWB::TextureBasis::TranscodeBasisImage")]
-extern b8 TranscodeBasisImage(const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count, mut Span<u8> bytes);
-
-[cpp_name("::NWB::TextureBasis::TranscodeBasisImageRowRange")]
-extern b8 TranscodeBasisImageRowRange(const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count, const u32 blockRowBegin, const u32 blockRowEnd, mut Span<u8> bytes);
-
-[cpp_name("::NWB::TextureBasis::BasisFloatToHalf")]
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::float_to_half")]
 extern u16 BasisFloatToHalf(const f32 value);
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::basist::basis_get_bytes_per_block_or_pixel")]
+extern u32 BasisElementBytes(const BasisTarget target);
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::NWB::Core::Basis::TranscodeAstc")]
+extern b8 BasisToAstc(const BasisBlock block, mut Span<u8> output);
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::NWB::Core::Basis::Unpack")]
+extern b8 BasisUnpack(const BasisBlock block, mut Array<BasisColor, 16u> colors);
+
+[cpp_header("<core/sdk/basis_transcoder.h>"), cpp_name("::NWB::Core::Basis::Transcode")]
+extern b8 BasisTranscode(mut auto decoder, const BasisTarget target, const Span<u8> source, mut Span<u8> output, const u32 elements,
+    const u32 columns, const u32 rows, const u32 width, const u32 height, const u32 level, const u32 pitch, const b8 alpha);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidBasisGrid(const u32 width, const u32 height, const u32 columns, const u32 rows){
+    return width != 0u && height != 0u && columns == 1u + (width - 1u) / s_UastcBlockWidth && rows == 1u + (height - 1u) / s_UastcBlockHeight;
+}
+
+b8 TranscodeBasisAstcSliceRange(const Span<u8> source, const usize outputOffset, const usize begin, const usize end, mut Span<u8> destination){
+    if(source.size() % s_UastcBytesPerBlock != 0u || outputOffset > destination.size() || source.size() > destination.size() - outputOffset
+        || begin > end || end > source.size() / s_UastcBytesPerBlock)
+        return false;
+    usize cursor = begin * s_UastcBytesPerBlock;
+    for(usize i = begin; i < end; ++i){
+        const usize dst = outputOffset + cursor;
+        const auto block = ReadPOD<BasisBlock>(source, cursor);
+        if(!block.has_value() || !BasisToAstc(block.value(), destination.subspan(dst, s_UastcBytesPerBlock)))
+            return false;
+    }
+    return true;
+}
+
+b8 TranscodeBasisAstcSlice(const Span<u8> source, const usize offset, mut Span<u8> destination){
+    return TranscodeBasisAstcSliceRange(source, offset, 0u, source.size() / s_UastcBytesPerBlock, destination);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void WriteBasisAlphaRow(const Span<BasisColor> row, const usize columns, const usize offset, mut Span<u8> destination){
+    const VectorSingle red(cast<f32>(row[0u].r), cast<f32>(row[1u].r), cast<f32>(row[2u].r), cast<f32>(row[3u].r));
+    const VectorSingle alpha = red / VectorSingle(255.0f);
+    const f16x4u values = MakeHalf4U(alpha.x, alpha.y, alpha.z, alpha.w);
+    const Span<u8> bytes = PodBytes(values);
+    for(usize i = 0u; i < columns; ++i){
+        const usize dst = offset + i * s_TextureRgba16FloatBytesPerTexel + s_TextureRgba16FloatAlphaByteOffset;
+        destination[dst] = bytes[i * sizeof(u16)];
+        destination[dst + 1u] = bytes[i * sizeof(u16) + 1u];
+    }
+}
+
+b8 UnpackBasisRgbaSliceRange(
+    const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source,
+    const b8 alphaOnly, const usize offset, const u32 begin, const u32 end, mut Span<u8> destination
+){
+    if(!ValidBasisGrid(width, height, blockCountX, blockCountY) || begin > end || end > blockCountY)
+        return false;
+    const u64 blocks = cast<u64>(blockCountX) * blockCountY;
+    if(blocks > usize.max / s_UastcBytesPerBlock || blocks * s_UastcBytesPerBlock != source.size())
+        return false;
+    usize texelBytes = s_TextureRgbaBytesPerTexel;
+    if(alphaOnly)
+        texelBytes = s_TextureRgba16FloatBytesPerTexel;
+    if(offset > destination.size() || cast<u64>(width) * height > (destination.size() - offset) / texelBytes)
+        return false;
+
+    usize cursor = cast<usize>(begin) * blockCountX * s_UastcBytesPerBlock;
+    Array<BasisColor, 16u> colors;
+    for(u32 by = begin; by < end; ++by){
+        const u32 y = by * s_UastcBlockHeight;
+        const u32 rows = Min(s_UastcBlockHeight, height - y);
+        for(u32 bx = 0u; bx < blockCountX; ++bx){
+            const auto block = ReadPOD<BasisBlock>(source, cursor);
+            if(!block.has_value() || !BasisUnpack(block.value(), colors))
+                return false;
+            const u32 x = bx * s_UastcBlockWidth;
+            const u32 columns = Min(s_UastcBlockWidth, width - x);
+            for(u32 row = 0u; row < rows; ++row){
+                const usize dst = offset + (cast<usize>(y + row) * width + x) * texelBytes;
+                const Span<BasisColor> pixels = Span<BasisColor>(colors).subspan(row * s_UastcBlockWidth, s_UastcBlockWidth);
+                if(alphaOnly)
+                    WriteBasisAlphaRow(pixels, columns, dst, destination);
+                else
+                    WritableBytes(destination).subspan(dst, columns * texelBytes).copyFrom(PodArrayBytes<BasisColor>(pixels.subspan(0u, columns)));
+            }
+        }
+    }
+    return true;
+}
+
+b8 UnpackBasisRgbaSlice(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source, const b8 alphaOnly, const usize offset, mut Span<u8> destination){
+    return UnpackBasisRgbaSliceRange(width, height, blockCountX, blockCountY, source, alphaOnly, offset, 0u, blockCountY, destination);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TranscodeBasisImageRowRange(
+    const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count,
+    const u32 begin, const u32 end, mut Span<u8> bytes
+){
+    if(offset > bytes.size() || count > bytes.size() - offset || !ValidBasisGrid(layout.width, layout.height, layout.blockCountX, layout.blockCountY)
+        || begin > end || end > layout.blockCountY)
+        return false;
+    BasisTarget target = BasisTarget::cTFBC7_RGBA;
+    switch(format){
+    case BasisTranscodeFormat::Bc7: break;
+    case BasisTranscodeFormat::Bc6h: target = BasisTarget::cTFBC6H; break;
+    case BasisTranscodeFormat::AstcHdr4x4: target = BasisTarget::cTFASTC_HDR_4x4_RGBA; break;
+    case BasisTranscodeFormat::RgbaHalf: target = BasisTarget::cTFRGBA_HALF; break;
+    default: return false;
+    }
+    const u64 blocks = cast<u64>(layout.blockCountX) * layout.blockCountY;
+    const u32 elementBytes = BasisElementBytes(target);
+    const b8 pixels = format == BasisTranscodeFormat::RgbaHalf;
+    u32 width = layout.blockCountX;
+    u32 rows = layout.blockCountY;
+    if(pixels){
+        width = layout.width;
+        rows = layout.height;
+    }
+    if(blocks > u32.max / s_UastcBytesPerBlock || blocks * s_UastcBytesPerBlock != source.size()
+        || layout.outputRowPitch < width || cast<u64>(layout.outputRowPitch) * rows > layout.outputElements
+        || cast<u64>(layout.outputElements) * elementBytes > count)
+        return false;
+    if(begin == end)
+        return true;
+    const u32 blockRows = end - begin;
+    const u32 height = Min(layout.height - begin * s_UastcBlockHeight, blockRows * s_UastcBlockHeight);
+    const usize blockBytes = cast<usize>(layout.blockCountX) * s_UastcBytesPerBlock;
+    const Span<u8> slice = source.subspan(begin * blockBytes, blockRows * blockBytes);
+    u32 outputRow = begin;
+    u32 outputRows = blockRows;
+    if(pixels){
+        outputRow *= s_UastcBlockHeight;
+        outputRows = height;
+    }
+    const usize start = offset + cast<usize>(outputRow) * layout.outputRowPitch * elementBytes;
+    const u32 elements = outputRows * layout.outputRowPitch;
+    mut Span<u8> output = bytes.subspan(start, cast<usize>(elements) * elementBytes);
+    if(format == BasisTranscodeFormat::Bc7){
+        BasisLdrDecoder decoder;
+        return BasisTranscode(decoder, target, slice, output, elements, layout.blockCountX, blockRows, layout.width, height, layout.mipLevel, layout.outputRowPitch, true);
+    }
+    BasisHdrDecoder decoder;
+    return BasisTranscode(decoder, target, slice, output, elements, layout.blockCountX, blockRows, layout.width, height, layout.mipLevel, layout.outputRowPitch, false);
+}
+
+b8 TranscodeBasisImage(const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count, mut Span<u8> bytes){
+    return TranscodeBasisImageRowRange(format, layout, source, offset, count, 0u, layout.blockCountY, bytes);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

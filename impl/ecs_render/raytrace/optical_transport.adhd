@@ -42,11 +42,15 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     result.termination = s_ShaderOpticalTerminationUnsupported;
     const VectorSingle initOrigin3 = VectorSingle(initialOrigin.xyz, 0.0f);
     const VectorSingle initDir3 = VectorSingle(initialDirection.xyz, 0.0f);
-    if(
-        !IsFinite(initOrigin3) || !IsFinite(initDir3) || Dot(initDir3.xyz, initDir3.xyz) <= 0.0f
-        || !IsFinite(config.minDistance) || !IsFinite(config.maxDistance) || config.minDistance < 0.0f
-        || config.maxDistance <= config.minDistance || !config.opticalScene.valid()
-    )
+    const VectorSingle maxValInit = VectorSingle(s_FloatMax);
+    const u32 initOk = cast<u32>(All(Abs(initOrigin3).xyz <= maxValInit.xyz))
+        & cast<u32>(All(Abs(initDir3).xyz <= maxValInit.xyz))
+        & cast<u32>(Dot(initDir3.xyz, initDir3.xyz) > 0.0f)
+        & cast<u32>(config.minDistance >= 0.0f)
+        & cast<u32>(config.maxDistance > config.minDistance)
+        & cast<u32>(config.maxDistance <= s_FloatMax)
+        & cast<u32>(config.opticalScene.valid());
+    if(initOk == 0u)
         return result;
 
     VectorSingle direction = initDir3;
@@ -216,12 +220,16 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         result.surfaceHit = true;
         const VectorSingle hitPos3 = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
         const VectorSingle hitGeomNormal3 = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
-        if(!IsFinite(hit.distance) || !IsFinite(hitPos3) || !IsFinite(hitGeomNormal3) || Dot(hitGeomNormal3.xyz, hitGeomNormal3.xyz) == 0.0f || hit.distance <= continuationUncertainty){
-            result.termination = s_ShaderOpticalTerminationAmbiguous;
-            return result;
-        }
+        const VectorSingle maxVal = VectorSingle(s_FloatMax);
         const f32 segmentDistance = Length((hitPos3 - physicalOrigin).xyz);
-        if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f){
+        const u32 hitOk = cast<u32>(Abs(hit.distance) <= s_FloatMax)
+            & cast<u32>(All(Abs(hitPos3).xyz <= maxVal.xyz))
+            & cast<u32>(All(Abs(hitGeomNormal3).xyz <= maxVal.xyz))
+            & cast<u32>(Dot(hitGeomNormal3.xyz, hitGeomNormal3.xyz) != 0.0f)
+            & cast<u32>(hit.distance > continuationUncertainty)
+            & cast<u32>(segmentDistance > 0.0f)
+            & cast<u32>(segmentDistance <= s_FloatMax);
+        if(hitOk == 0u){
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return result;
         }

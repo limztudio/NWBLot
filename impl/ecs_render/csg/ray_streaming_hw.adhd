@@ -65,7 +65,9 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
-    const u32 csgMask = NwbCsgRayStreamingHwMask(materialSlot, instanceIndex);
+    u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
+    if((range.z & s_ShaderCsgRayReceiverTransparent) != 0u)
+        csgMask = s_ShaderRtCsgTransparentInstanceMask;
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
     const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
 
@@ -165,7 +167,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     mut u32 remainingQueries,
     out NwbCsgRayBoundary outBoundary,
     out f32 outSegmentEnd,
-    out b8 outCapBoundaryClear
+    out b8 outCapBoundaryClear,
+    out u32 outRangeFlags
 ){
     outBoundary = NwbCsgRayBoundary();
     outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
@@ -173,8 +176,10 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     outBoundary.distance = maximum;
     outSegmentEnd = maximum;
     outCapBoundaryClear = false;
+    outRangeFlags = 0u;
 
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
+    outRangeFlags = range.z;
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
     const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
     const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
@@ -207,7 +212,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             return 2u;
     }
 
-    const u32 csgMask = NwbCsgRayStreamingHwMask(materialSlot, instanceIndex);
+    u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
+    if((range.z & s_ShaderCsgRayReceiverTransparent) != 0u)
+        csgMask = s_ShaderRtCsgTransparentInstanceMask;
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
     const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
     b8 checkTotalWinding = outsideRoot;
@@ -260,7 +267,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             }
         }
     }
-    if(!IsFinite(ray.TMin) || !IsFinite(ray.TMax) || ray.TMin < 0.0f || ray.TMax <= ray.TMin)
+    if((cast<u32>(ray.TMin >= 0.0f) & cast<u32>(ray.TMax > ray.TMin) & cast<u32>(ray.TMax <= s_FloatMax)) == 0u)
         return 0u;
     if(!NwbCsgRayConsumeStreamingQuery(remainingQueries))
         return 1u;
@@ -375,6 +382,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHw(
 ){
     f32 unusedSegmentEnd = 0.0f;
     b8 unusedCapClear = false;
+    u32 unusedRangeFlags = 0u;
     return NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         tlas,
         contextSlot,
@@ -392,7 +400,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHw(
         remainingQueries,
         outBoundary,
         unusedSegmentEnd,
-        unusedCapClear
+        unusedCapClear,
+        unusedRangeFlags
     );
 }
 
@@ -502,7 +511,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             testMax = otherMax;
         }
         else if(phase == 2u){
-            if(!IsFinite(behindTMin) || !IsFinite(behindMax) || behindTMin < 0.0f || behindMax <= behindTMin){
+            if((cast<u32>(behindTMin >= 0.0f) & cast<u32>(behindMax > behindTMin) & cast<u32>(behindMax <= s_FloatMax)) == 0u){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
                     outCertified = true;
                     outUseBoundary = true;
@@ -523,12 +532,14 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 skip2 = s_ShaderCsgRayInvalidIndex;
             }
             u32 phaseBehindMask = effectiveBehindMask;
-            if(!NwbCsgRayHitsTransparentReceivers(csgHeader, o3, d3, behindTMin, behindMax)){
+            if((phaseBehindMask & (s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask)) != 0u
+                && !NwbCsgRayHitsTransparentReceivers(csgHeader, o3, d3, behindTMin, behindMax)){
                 phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
                 if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                     phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
             }
-            if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, o3, d3, behindTMin, behindMax))
+            if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u
+                && !NwbCsgRayHitsOpaqueReceivers(csgHeader, o3, d3, behindTMin, behindMax))
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
             if(phaseBehindMask == 0u){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
@@ -645,7 +656,8 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         NwbCsgRayBoundary cand;
         f32 candSegEnd = 0.0f;
         b8 candCapClear = false;
-        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, remainingQueries, cand, candSegEnd, candCapClear);
+        u32 candRangeFlags = 0u;
+        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
             if(phase == 1u){
                 if(otherValid && otherBoundary.distance < fastT){
@@ -658,7 +670,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 else{
                     outCertified = true;
                     outKeepFastHit = true;
-                    outHitClearOfCutters = (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, testInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u && keepFastTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
+                    outHitClearOfCutters = (candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && keepFastTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
                 }
                 break;
             }
@@ -670,7 +682,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 outBehindPrim = lastBehindPrim;
                 outBehindT = lastBehindT;
                 outBehindBary = lastBehindBary;
-                outHitClearOfCutters = (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, testInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u && lastBehindTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
+                outHitClearOfCutters = (candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && lastBehindTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
                 break;
             }
         }
@@ -739,7 +751,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                     mergedInst == streamInst
                     && fastHit
                     && fastHitMatchesStream
-                    && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, streamInst).z & s_ShaderCsgRayReceiverIsolated) != 0u
+                    && (candRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u
                 ){
                     effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgInstanceMask;
                     if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
@@ -778,7 +790,10 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             else{
                 break;
             }
-            skippedClassMask |= NwbCsgRayStreamingHwTlasMask(materialSlot, testInst);
+            if((candRangeFlags & s_ShaderCsgRayReceiverTransparent) != 0u)
+                skippedClassMask |= s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
+            else
+                skippedClassMask |= s_ShaderRtCsgOpaqueInstanceMask;
             behindTMin = Max(behindTMin, lastBehindT - s_ShaderCsgBoundsEpsilon);
             ++behindIter;
         }

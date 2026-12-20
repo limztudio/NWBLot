@@ -218,22 +218,13 @@ f32 NwbReflectionEscapeAabbDistance(
     const VectorSingle boundsMax,
     const f32 pad
 ){
-    f32 tx = s_FloatMax;
-    if(dir.x > 1.0e-6f)
-        tx = (boundsMax.x - origin.x) / dir.x;
-    else if(dir.x < -1.0e-6f)
-        tx = (boundsMin.x - origin.x) / dir.x;
-    f32 ty = s_FloatMax;
-    if(dir.y > 1.0e-6f)
-        ty = (boundsMax.y - origin.y) / dir.y;
-    else if(dir.y < -1.0e-6f)
-        ty = (boundsMin.y - origin.y) / dir.y;
-    f32 tz = s_FloatMax;
-    if(dir.z > 1.0e-6f)
-        tz = (boundsMax.z - origin.z) / dir.z;
-    else if(dir.z < -1.0e-6f)
-        tz = (boundsMin.z - origin.z) / dir.z;
-    return Max(Min(tx, Min(ty, tz)), 0.0f) + pad;
+    const VectorSingle d3 = VectorSingle(dir.xyz, 1.0f);
+    const VectorSingle absD = Abs(d3);
+    const VectorSingle eps = VectorSingle(1.0e-6f);
+    const VectorSingle target = Select(d3 > VectorSingle(0.0f), boundsMax, boundsMin);
+    const VectorSingle safeD = Select(absD > eps, d3, VectorSingle(1.0f));
+    const VectorSingle t = Select(absD > eps, (target - origin) / safeD, VectorSingle(s_FloatMax));
+    return Max(Min(t.x, Min(t.y, t.z)), 0.0f) + pad;
 }
 
 b8 NwbReflectionTraceEscapeAirProbe(
@@ -246,7 +237,12 @@ b8 NwbReflectionTraceEscapeAirProbe(
     mut u32 escapeTraced
 ){
     const VectorSingle escapeEnd = origin + escapeDir * escapeDist;
-    if(!IsFinite(escapeDist) || escapeDist <= 0.0f || !IsFinite(escapeEnd) || (!Any(escapeEnd < boundsMin) && !Any(escapeEnd > boundsMax)))
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const u32 escapeOk = cast<u32>(escapeDist > 0.0f)
+        & cast<u32>(escapeDist <= s_FloatMax)
+        & cast<u32>(All(Abs(escapeEnd).xyz <= maxVal.xyz))
+        & (cast<u32>(Any(escapeEnd.xyz < boundsMin.xyz)) | cast<u32>(Any(escapeEnd.xyz > boundsMax.xyz)));
+    if(escapeOk == 0u)
         return false;
     RayDesc escapeRay;
     escapeRay.Origin = origin.xyz;
@@ -336,18 +332,17 @@ class ReflectionResolveHwPipeline{
             const u32 opticalSceneHeapSlot = materialContext.opticalScene.slot;
             const u32 opticalInstanceCount = materialContext.opticalInstanceCount;
             const u32 maxQueries = Min(params.maxOpticalQueries, s_ShaderOpticalMaxQueries);
-            if(
-                maxQueries == 0u
-                || !IsFinite(traceOrigin)
-                || !IsFinite(rawDirection)
-                || Dot(rawDirection.xyz, rawDirection.xyz) <= 0.0f
-                || !IsFinite(minDistance)
-                || !IsFinite(maxDistance)
-                || minDistance < 0.0f
-                || maxDistance <= minDistance
-                || opticalSceneHeapSlot == s_BindlessInvalidSlot
-                || materialContext.csgContext.slot == s_BindlessInvalidSlot
-            ){
+            const VectorSingle maxValRefl = VectorSingle(s_FloatMax);
+            const u32 reflCfgOk = cast<u32>(maxQueries != 0u)
+                & cast<u32>(All(Abs(traceOrigin).xyz <= maxValRefl.xyz))
+                & cast<u32>(All(Abs(rawDirection).xyz <= maxValRefl.xyz))
+                & cast<u32>(Dot(rawDirection.xyz, rawDirection.xyz) > 0.0f)
+                & cast<u32>(minDistance >= 0.0f)
+                & cast<u32>(maxDistance > minDistance)
+                & cast<u32>(maxDistance <= s_FloatMax)
+                & cast<u32>(opticalSceneHeapSlot != s_BindlessInvalidSlot)
+                & cast<u32>(materialContext.csgContext.slot != s_BindlessInvalidSlot);
+            if(reflCfgOk == 0u){
                 deferToCsgOptical = true;
             }
             else{
@@ -359,15 +354,14 @@ class ReflectionResolveHwPipeline{
                 const u32 transparentCount = header.transparentCount;
                 const VectorSingle boundsMin = VectorSingle(header.boundsMin, 0.0f);
                 const VectorSingle boundsMax = VectorSingle(header.boundsMax, 0.0f);
-                if(
-                    !IsFinite(direction)
-                    || !IsFinite(directionLengthSquared)
-                    || directionLengthSquared <= 0.0f
-                    || (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u
-                    || !IsFinite(boundsMin)
-                    || !IsFinite(boundsMax)
-                    || Any(boundsMin > boundsMax)
-                ){
+                const u32 sceneOk = cast<u32>(All(Abs(direction).xyz <= maxValRefl.xyz))
+                    & cast<u32>(directionLengthSquared > 0.0f)
+                    & cast<u32>(directionLengthSquared <= s_FloatMax)
+                    & cast<u32>((headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u)
+                    & cast<u32>(All(Abs(boundsMin).xyz <= maxValRefl.xyz))
+                    & cast<u32>(All(Abs(boundsMax).xyz <= maxValRefl.xyz))
+                    & cast<u32>(All(boundsMin.xyz <= boundsMax.xyz));
+                if(sceneOk == 0u){
                     deferToCsgOptical = true;
                 }
                 else{
@@ -395,9 +389,9 @@ class ReflectionResolveHwPipeline{
                         else if(
                             containCount == 1u
                             && singleInst < opticalInstanceCount
-                            && IsFinite(singleMin)
-                            && IsFinite(singleMax)
-                            && All(singleMin.xyz <= singleMax.xyz)
+                            && (cast<u32>(All(Abs(singleMin).xyz <= maxValRefl.xyz))
+                                & cast<u32>(All(Abs(singleMax).xyz <= maxValRefl.xyz))
+                                & cast<u32>(All(singleMin.xyz <= singleMax.xyz))) != 0u
                         ){
                             const NwbOpticalInstance singleOpt = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, singleInst);
                             if(singleOpt.mode == s_ShaderRtOpticalBoundaryClosedNested || singleOpt.mode == s_ShaderRtOpticalBoundaryClosedPriority){
@@ -419,7 +413,8 @@ class ReflectionResolveHwPipeline{
                             u32 escapeTraced = 0u;
                             const VectorSingle loadedCameraPos = VectorSingle(view.cameraPosition);
                             const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
-                            const b8 camEligible = IsFinite(cameraPos) && (Any(cameraPos < escapeBoundsMin) || Any(cameraPos > escapeBoundsMax));
+                            const b8 camEligible = (cast<u32>(All(Abs(cameraPos).xyz <= maxValRefl.xyz))
+                                & (cast<u32>(Any(cameraPos.xyz < escapeBoundsMin.xyz)) | cast<u32>(Any(cameraPos.xyz > escapeBoundsMax.xyz)))) != 0u;
                             const VectorSingle toMin = traceOrigin - escapeBoundsMin;
                             const VectorSingle toMax = escapeBoundsMax - traceOrigin;
                             f32 bestDist = toMin.x;
@@ -449,7 +444,7 @@ class ReflectionResolveHwPipeline{
                             const VectorSingle surfNormal = VectorSingle(surface.normal);
                             VectorSingle normalEscDir = VectorSingle(0.0f);
                             b8 hasNormalDir = false;
-                            if(IsFinite(surfNormal) && Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f){
+                            if((cast<u32>(All(Abs(surfNormal).xyz <= maxValRefl.xyz)) & cast<u32>(Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f)) != 0u){
                                 normalEscDir = VectorSingle(Normalize(surfNormal.xyz).xyz, 0.0f);
                                 hasNormalDir = true;
                             }
@@ -462,7 +457,7 @@ class ReflectionResolveHwPipeline{
                                         continue;
                                     const VectorSingle toCam = cameraPos - traceOrigin;
                                     const f32 camDist = Length(toCam.xyz);
-                                    if(!IsFinite(camDist) || camDist <= 0.0f)
+                                    if((cast<u32>(camDist > 0.0f) & cast<u32>(camDist <= s_FloatMax)) == 0u)
                                         continue;
                                     escapeDir = toCam / camDist;
                                     escapeDist = Min(camDist, NwbReflectionEscapeAabbDistance(traceOrigin, escapeDir, escapeBoundsMin, escapeBoundsMax, escapePad));
@@ -605,16 +600,14 @@ class ReflectionResolveHwPipeline{
                                         const NwbRtInstanceMaterial hitMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hitInstance);
                                         const VectorSingle hitGeomNormal = NwbRayTraceTriangleGeometricNormal(hitMaterial, hitPrim, MatrixSingle(hitW2O));
                                         const f32 segmentDistance = Length((hitPosition - traceOrigin).xyz);
-                                        if(
-                                            !IsFinite(hitT)
-                                            || !IsFinite(hitPosition)
-                                            || !IsFinite(hitGeomNormal)
-                                            || Dot(hitGeomNormal.xyz, hitGeomNormal.xyz) == 0.0f
-                                            || hitT <= 0.0f
-                                            || !IsFinite(segmentDistance)
-                                            || segmentDistance <= 0.0f
-                                            || segmentDistance > maxDistance
-                                        ){
+                                        const u32 shadeHitOk = cast<u32>(hitT > 0.0f)
+                                            & cast<u32>(hitT <= s_FloatMax)
+                                            & cast<u32>(All(Abs(hitPosition).xyz <= maxValRefl.xyz))
+                                            & cast<u32>(All(Abs(hitGeomNormal).xyz <= maxValRefl.xyz))
+                                            & cast<u32>(Dot(hitGeomNormal.xyz, hitGeomNormal.xyz) != 0.0f)
+                                            & cast<u32>(segmentDistance > 0.0f)
+                                            & cast<u32>(segmentDistance <= maxDistance);
+                                        if(shadeHitOk == 0u){
                                             deferToOpticalStream = true;
                                         }
                                         else{
@@ -850,7 +843,7 @@ class ReflectionResolveHwPipeline{
                             VectorSingle normalEscDir = VectorSingle(0.0f);
                             f32 normalEscDist = 0.0f;
                             b8 hasNormalDir = false;
-                            if(IsFinite(surfNormal) && Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f){
+                            if((cast<u32>(All(Abs(surfNormal).xyz <= VectorSingle(s_FloatMax).xyz)) & cast<u32>(Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f)) != 0u){
                                 normalEscDir = VectorSingle(Normalize(surfNormal.xyz).xyz, 0.0f);
                                 f32 ntx = s_FloatMax;
                                 if(normalEscDir.x > 1.0e-6f)

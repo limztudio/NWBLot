@@ -35,7 +35,12 @@ class NwbLightSpaceEvent{
 
 
 u32x4u NwbLightSpaceLoadUint4(const GpuBuffer<u32> words, const u32 wordOffset){
-    return GpuBuffer<u32x4u>(words.slot).loadUniform(wordOffset >> 2u);
+    return u32x4u(
+        words.loadUniform(wordOffset),
+        words.loadUniform(wordOffset + 1u),
+        words.loadUniform(wordOffset + 2u),
+        words.loadUniform(wordOffset + 3u)
+    );
 }
 
 VectorSingle NwbLightSpaceProject(const LightSpaceViewGpu view, const VectorSingle world){
@@ -105,8 +110,10 @@ void NwbLightSpaceStoreEvent(
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
     const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
-    GpuBuffer<u32x4u> ev4 = GpuBuffer<u32x4u>(events.slot);
-    ev4.storeUniform(primaryBase >> 2u, u32x4u(AsUInt(event.depth), event.instanceAndFacing, event.absorptionRG, event.absorptionBInterface));
+    events.storeUniform(primaryBase + 0u, AsUInt(event.depth));
+    events.storeUniform(primaryBase + 1u, event.instanceAndFacing);
+    events.storeUniform(primaryBase + 2u, event.absorptionRG);
+    events.storeUniform(primaryBase + 3u, event.absorptionBInterface);
     events.storeUniform(chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot, event.primitive);
 }
 
@@ -162,7 +169,12 @@ NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, const Li
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
     const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
-    const u32x4u primary = GpuBuffer<u32x4u>(events.slot).loadUniform(primaryBase >> 2u);
+    const u32x4u primary = u32x4u(
+        events.loadUniform(primaryBase + 0u),
+        events.loadUniform(primaryBase + 1u),
+        events.loadUniform(primaryBase + 2u),
+        events.loadUniform(primaryBase + 3u)
+    );
     NwbLightSpaceEvent event;
     event.depth = AsFloat(primary.x);
     event.instanceAndFacing = primary.y;

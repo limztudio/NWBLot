@@ -84,12 +84,11 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     f32 c0 = 0.0f;
     f32 c1 = 0.0f;
     if(cInterval.y > cInterval.x){
-        if(
-            NwbCsgRaySameDistance(cInterval.x, minimum)
-            || NwbCsgRaySameDistance(cInterval.y, minimum)
-            || NwbCsgRaySameDistance(cInterval.x, maximum)
-            || NwbCsgRaySameDistance(cInterval.y, maximum)
-        )
+        const u32 nearBoundary = cast<u32>(NwbCsgRaySameDistance(cInterval.x, minimum))
+            | cast<u32>(NwbCsgRaySameDistance(cInterval.y, minimum))
+            | cast<u32>(NwbCsgRaySameDistance(cInterval.x, maximum))
+            | cast<u32>(NwbCsgRaySameDistance(cInterval.y, maximum));
+        if(nearBoundary != 0u)
             return 2u;
         if(cInterval.y > minimum && cInterval.x < maximum){
             c0 = cInterval.x;
@@ -180,7 +179,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
         const f32 t = q.CandidateTriangleRayT();
         const u32 inst = q.CandidateInstanceID();
         const u32 prim = q.CandidatePrimitiveIndex();
-        if(!IsFinite(t) || t <= minimum || t >= maximum){
+        if((cast<u32>(t > minimum) & cast<u32>(t < maximum) & cast<u32>(t <= s_FloatMax)) == 0u){
             sawBoundaryTie = true;
             continue;
         }

@@ -254,42 +254,36 @@ u32 NwbCsgRayLoadTwoAnalyticCuts(
 }
 
 b8 NwbCsgRayStreamingIsUncut(const f32 t, const NwbCsgRayTwoCuts cuts, out u32 outInterval){
-    outInterval = 0u;
-    if(cuts.cutCount >= 1u){
-        if(t >= cuts.cut0.x && t <= cuts.cut0.y)
-            return false;
-        if(t > cuts.cut0.y)
-            outInterval = 1u;
-    }
+    const u32 has0 = cast<u32>(cuts.cutCount >= 1u);
+    const u32 in0 = has0 & cast<u32>(t >= cuts.cut0.x) & cast<u32>(t <= cuts.cut0.y);
+    u32 interval = has0 & cast<u32>(t > cuts.cut0.y);
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-    if(cuts.cutCount == 2u){
-        if(t >= cuts.cut1.x && t <= cuts.cut1.y)
-            return false;
-        if(t > cuts.cut1.y)
-            outInterval = 2u;
-    }
+    const u32 has1 = cast<u32>(cuts.cutCount == 2u);
+    const u32 in1 = has1 & cast<u32>(t >= cuts.cut1.x) & cast<u32>(t <= cuts.cut1.y);
+    if((has1 & cast<u32>(t > cuts.cut1.y)) != 0u)
+        interval = 2u;
+    outInterval = interval;
+    return (in0 | in1) == 0u;
+#else
+    outInterval = interval;
+    return in0 == 0u;
 #endif
-    return true;
 }
 
 b8 NwbCsgRayStreamingNearCutBoundary(const f32 t, const NwbCsgRayTwoCuts cuts){
-    if(cuts.cutCount >= 1u && (NwbCsgRaySameDistance(t, cuts.cut0.x) || NwbCsgRaySameDistance(t, cuts.cut0.y)))
-        return true;
+    u32 hit = cast<u32>(cuts.cutCount >= 1u) & (cast<u32>(NwbCsgRaySameDistance(t, cuts.cut0.x)) | cast<u32>(NwbCsgRaySameDistance(t, cuts.cut0.y)));
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-    if(cuts.cutCount == 2u && (NwbCsgRaySameDistance(t, cuts.cut1.x) || NwbCsgRaySameDistance(t, cuts.cut1.y)))
-        return true;
+    hit |= cast<u32>(cuts.cutCount == 2u) & (cast<u32>(NwbCsgRaySameDistance(t, cuts.cut1.x)) | cast<u32>(NwbCsgRaySameDistance(t, cuts.cut1.y)));
 #endif
-    return false;
+    return hit != 0u;
 }
 
 b8 NwbCsgRayTwoCutsOverlapWindow(const NwbCsgRayTwoCuts cuts, const f32 windowMin, const f32 windowMax){
-    if(cuts.cutCount >= 1u && cuts.cut0.y > windowMin && cuts.cut0.x < windowMax)
-        return true;
+    u32 hit = cast<u32>(cuts.cutCount >= 1u) & cast<u32>(cuts.cut0.y > windowMin) & cast<u32>(cuts.cut0.x < windowMax);
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-    if(cuts.cutCount == 2u && cuts.cut1.y > windowMin && cuts.cut1.x < windowMax)
-        return true;
+    hit |= cast<u32>(cuts.cutCount == 2u) & cast<u32>(cuts.cut1.y > windowMin) & cast<u32>(cuts.cut1.x < windowMax);
 #endif
-    return false;
+    return hit != 0u;
 }
 
 u32 NwbCsgRayFindOtherPointCutReceiver(
@@ -534,7 +528,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
     const b8 watertight,
     mut NwbCsgRayStreamingState state
 ){
-    if(!IsFinite(distance) || distance <= 0.0f || Abs(windingDelta) != 1)
+    if((cast<u32>(distance > 0.0f) & cast<u32>(distance <= s_FloatMax) & cast<u32>(Abs(windingDelta) == 1)) == 0u)
         return false;
     if(cuts.cutCount >= 1u){
         if(NwbCsgRaySameDistance(distance, cuts.cut0.x))
@@ -690,28 +684,32 @@ b8 NwbCsgRayStreamingConsumeCrossing(
 #else
         if(state.hitCount >= s_CsgRayStreamingSeenCapacity)
             return false;
-        b8 sameTie = false;
-        b8 oppTie = false;
-        NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT0), sameTie, oppTie);
-        b8 foundSameTie = sameTie;
-        b8 oppHit = oppTie;
-        if(state.hitCount > 4u){
-            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT1), sameTie, oppTie);
-            foundSameTie = foundSameTie || sameTie;
-            oppHit = oppHit || oppTie;
-        }
+        b8 foundSameTie = false;
+        b8 oppHit = false;
+        if(state.hitCount > 0u){
+            b8 sameTie = false;
+            b8 oppTie = false;
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT0), sameTie, oppTie);
+            foundSameTie = sameTie;
+            oppHit = oppTie;
+            if(state.hitCount > 4u){
+                NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT1), sameTie, oppTie);
+                foundSameTie = foundSameTie || sameTie;
+                oppHit = oppHit || oppTie;
+            }
 #if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
-        if(state.hitCount > 8u){
-            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), sameTie, oppTie);
-            foundSameTie = foundSameTie || sameTie;
-            oppHit = oppHit || oppTie;
-        }
-        if(state.hitCount > 12u){
-            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT3), sameTie, oppTie);
-            foundSameTie = foundSameTie || sameTie;
-            oppHit = oppHit || oppTie;
-        }
+            if(state.hitCount > 8u){
+                NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), sameTie, oppTie);
+                foundSameTie = foundSameTie || sameTie;
+                oppHit = oppHit || oppTie;
+            }
+            if(state.hitCount > 12u){
+                NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT3), sameTie, oppTie);
+                foundSameTie = foundSameTie || sameTie;
+                oppHit = oppHit || oppTie;
+            }
 #endif
+        }
         if(foundSameTie)
             return false;
         u32 oppDummy = 0u;
@@ -726,62 +724,47 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         f32 signedDistance = distance;
         if(windingDelta < 0)
             signedDistance = -distance;
-        if(state.hitCount == 0u)
-            state.seenT0.x = signedDistance;
-        else if(state.hitCount == 1u)
-            state.seenT0.y = signedDistance;
-        else if(state.hitCount == 2u)
-            state.seenT0.z = signedDistance;
-        else if(state.hitCount == 3u)
-            state.seenT0.w = signedDistance;
-        else if(state.hitCount == 4u)
-            state.seenT1.x = signedDistance;
-        else if(state.hitCount == 5u)
-            state.seenT1.y = signedDistance;
-        else if(state.hitCount == 6u)
-            state.seenT1.z = signedDistance;
+        const u32 group = state.hitCount >> 2u;
+        const VectorSingle laneIdx = VectorSingle(cast<f32>(state.hitCount & 3u));
+        const VectorSingle lanePattern = VectorSingle(0.0f, 1.0f, 2.0f, 3.0f);
+        const VectorSingle sdVec = VectorSingle(signedDistance);
+        if(group == 0u){
+            const VectorSingle u0 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT0));
+            state.seenT0 = f32x4(u0.x, u0.y, u0.z, u0.w);
+        }
 #if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
-        else if(state.hitCount == 7u)
-            state.seenT1.w = signedDistance;
-        else if(state.hitCount == 8u)
-            state.seenT2.x = signedDistance;
-        else if(state.hitCount == 9u)
-            state.seenT2.y = signedDistance;
-        else if(state.hitCount == 10u)
-            state.seenT2.z = signedDistance;
-        else if(state.hitCount == 11u)
-            state.seenT2.w = signedDistance;
-        else if(state.hitCount == 12u)
-            state.seenT3.x = signedDistance;
-        else if(state.hitCount == 13u)
-            state.seenT3.y = signedDistance;
-        else if(state.hitCount == 14u)
-            state.seenT3.z = signedDistance;
-        else
-            state.seenT3.w = signedDistance;
+        else if(group == 1u){
+            const VectorSingle u1 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT1));
+            state.seenT1 = f32x4(u1.x, u1.y, u1.z, u1.w);
+        }
+        else if(group == 2u){
+            const VectorSingle u2 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT2));
+            state.seenT2 = f32x4(u2.x, u2.y, u2.z, u2.w);
+        }
+        else{
+            const VectorSingle u3 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT3));
+            state.seenT3 = f32x4(u3.x, u3.y, u3.z, u3.w);
+        }
 #else
-        else
-            state.seenT1.w = signedDistance;
+        else{
+            const VectorSingle u1 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT1));
+            state.seenT1 = f32x4(u1.x, u1.y, u1.z, u1.w);
+        }
 #endif
 #endif
     }
     ++state.hitCount;
 
     state.totalWinding += windingDelta;
-    if(distance > minimum)
-        state.windingAfterMin += windingDelta;
+    state.windingAfterMin += windingDelta * cast<i32>(distance > minimum);
     if(cuts.cutCount >= 1u){
-        if(distance > cuts.cut0.x)
-            state.wCut0Near += windingDelta;
-        if(distance > cuts.cut0.y)
-            state.wCut0Far += windingDelta;
+        state.wCut0Near += windingDelta * cast<i32>(distance > cuts.cut0.x);
+        state.wCut0Far += windingDelta * cast<i32>(distance > cuts.cut0.y);
     }
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
     if(cuts.cutCount == 2u){
-        if(distance > cuts.cut1.x)
-            state.wCut1Near += windingDelta;
-        if(distance > cuts.cut1.y)
-            state.wCut1Far += windingDelta;
+        state.wCut1Near += windingDelta * cast<i32>(distance > cuts.cut1.x);
+        state.wCut1Far += windingDelta * cast<i32>(distance > cuts.cut1.y);
     }
 #endif
 
@@ -807,7 +790,7 @@ b8 NwbCsgRayStreamingConsumeOpen(
     const b8 strictNormals,
     mut NwbCsgRayStreamingState state
 ){
-    if(!IsFinite(distance) || distance <= 0.0f)
+    if((cast<u32>(distance > 0.0f) & cast<u32>(distance <= s_FloatMax)) == 0u)
         return false;
     if(distance <= minimum || distance >= maximum)
         return true;
@@ -974,12 +957,10 @@ b8 NwbCsgRayStreamingCapNormal(
     outNormal = VectorSingle(0.0f);
     if(boundary.cutter == s_ShaderCsgRayInvalidIndex)
         return false;
-    if(strictNormals){
-        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
-        if(!NwbCsgCutterNormalUnique(cutter, worldPosition))
-            return false;
-    }
-    return NwbCsgRayBoundaryNormal(contextSlot, boundary, worldPosition, outNormal);
+    const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
+    if(strictNormals && !NwbCsgCutterNormalUnique(cutter, worldPosition))
+        return false;
+    return NwbCsgCutterCapNormal(cutter, worldPosition, outNormal);
 }
 
 b8 NwbCsgRayPointOutsideOtherActiveReceivers(

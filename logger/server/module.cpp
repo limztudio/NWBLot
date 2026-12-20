@@ -1052,13 +1052,13 @@ MHD_Result ServerHttpHandler::RequestCallback(void* serverContext, MHD_Connectio
         }
     }
     else if(info->uploadKind == ServerUploadKind::Telemetry){
-        TelemetryIngestResult result = ProcessTelemetryUpload(thisPtr->arena(), info->buffer, info->size, handler->m_telemetryIngestConfig);
+        TelemetryIngestResult result = ProcessTelemetryUpload(thisPtr->arena(), BinaryByteView{ info->buffer, info->size }, handler->m_telemetryIngestConfig);
         if(!result.storedRaw)
             responseStatus = info->size == 0u ? MHD_HTTP_BAD_REQUEST : MHD_HTTP_SERVICE_UNAVAILABLE;
         if(result.rawCleanupError){
             thisPtr->enqueue(StringFormat(thisPtr->arena(), FOUNDATION_TEXT("Telemetry raw stream was stored but staging cleanup failed: raw='{}' staging_retained={} error={}"), PathToString<tchar>(result.rawPath), result.rawStagingRetained, result.rawCleanupError.value()), Core::Common::LogType::Error);
         }
-        thisPtr->enqueue(Move(result.message), result.type);
+        thisPtr->enqueue(ConvertString(thisPtr->arena(), AStringView(result.message)), result.type);
     }
     else{
         auto message = ParseMessagePayload(thisPtr->arena(), BinaryByteView{ info->buffer, info->size });

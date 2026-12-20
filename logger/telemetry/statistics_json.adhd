@@ -1,0 +1,282 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "graph_records.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendFrameGraphCompileRuntimeStatisticsJson(const FrameGraphCompileRuntimeStatistics statistics, mut String out){
+    StringAppendFormat(out, "{{\"taskCount\": {}, \"resourceCount\": {}, \"resourceVersionCount\": ", statistics.taskCount, statistics.resourceCount);
+    StringAppendFormat(out, "{}, \"resourceVersionEdgeCount\": {}", statistics.resourceVersionCount, statistics.resourceVersionEdgeCount);
+    StringAppendFormat(
+        out,
+        ", \"resourceUseCount\": {}, \"explicitDependencyCount\": {}, \"inferredDependencyCount\": {}, \"packetCount\": {}, \"packetDependencyCount\": {}, \"mergedTaskCount\": {}",
+        statistics.resourceUseCount,
+        statistics.explicitDependencyCount,
+        statistics.inferredDependencyCount,
+        statistics.packetCount,
+        statistics.packetDependencyCount,
+        statistics.mergedTaskCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"transitionBarrierCount\": {}, \"uavBarrierCount\": {}, \"ownershipReleaseBarrierCount\": {}, \"ownershipAcquireBarrierCount\": {}, \"stateExportBarrierCount\": {}",
+        statistics.transitionBarrierCount,
+        statistics.uavBarrierCount,
+        statistics.ownershipReleaseBarrierCount,
+        statistics.ownershipAcquireBarrierCount,
+        statistics.stateExportBarrierCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"logicalOwnershipTransferCount\": {}, \"logicalOwnershipTransferSignatureCount\": {}, \"repeatedOwnershipTransferSignatureCount\": {}, \"concurrentSharingCouldAvoidTransferCount\": {}",
+        statistics.logicalOwnershipTransferCount,
+        statistics.logicalOwnershipTransferSignatureCount,
+        statistics.repeatedOwnershipTransferSignatureCount,
+        statistics.concurrentSharingCouldAvoidTransferCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"concurrentSharingAdviceResourceCount\": {}, \"logicalOwnershipTransferInternalCount\": {}, \"logicalOwnershipTransferExternalImportCount\": {}, \"logicalOwnershipTransferExternalExportCount\": {}",
+        statistics.concurrentSharingAdviceResourceCount,
+        statistics.logicalOwnershipTransferInternalCount,
+        statistics.logicalOwnershipTransferExternalImportCount,
+        statistics.logicalOwnershipTransferExternalExportCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"resourceSetCount\": {}, \"resourceSetMemberCount\": {}, \"directResourceUseCount\": {}, \"declaredResourceSetUseCount\": {}",
+        statistics.resourceSetCount,
+        statistics.resourceSetMemberCount,
+        statistics.directResourceUseCount,
+        statistics.declaredResourceSetUseCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"expandedResourceSetMemberUseCount\": {}, \"payloadObjectCount\": {}, \"payloadObjectBytes\": {}, \"uploadBlobCount\": {}",
+        statistics.expandedResourceSetMemberUseCount,
+        statistics.payloadObjectCount,
+        statistics.payloadObjectBytes,
+        statistics.uploadBlobCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"uploadBlobBytes\": {}",
+        statistics.uploadBlobBytes
+    );
+    StringAppendFormat(
+        out,
+        ", \"declarationSeconds\": {:.9}, \"analysisSeconds\": {:.9}, \"validationSeconds\": {:.9}, \"dependencyAnalysisSeconds\": {:.9}, \"hazardAnalysisSeconds\": {:.9}, \"topologicalOrderSeconds\": {:.9}",
+        statistics.declarationSeconds,
+        statistics.analysisSeconds,
+        statistics.validationSeconds,
+        statistics.dependencyAnalysisSeconds,
+        statistics.hazardAnalysisSeconds,
+        statistics.topologicalOrderSeconds
+    );
+    StringAppendFormat(
+        out,
+        ", \"queueAssignmentSeconds\": {:.9}, \"planningSeconds\": {:.9}, \"packetizationSeconds\": {:.9}, \"resourceStatePlanningSeconds\": {:.9}, \"packetDependencyPlanningSeconds\": {:.9}, \"totalSeconds\": {:.9}}}",
+        statistics.queueAssignmentSeconds,
+        statistics.planningSeconds,
+        statistics.packetizationSeconds,
+        statistics.resourceStatePlanningSeconds,
+        statistics.packetDependencyPlanningSeconds,
+        statistics.totalSeconds
+    );
+}
+
+void AppendFrameGraphRecordingRuntimeStatisticsJson(const FrameGraphRecordingRuntimeStatistics statistics, mut String out){
+    StringAppendFormat(out, s_LogTelemetryReportJsonJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
+    StringAppendFormat(out, "\"workerRoutedPacketCount\": {}, \"parallelPacketCount\": {}", statistics.workerRoutedPacketCount, statistics.parallelPacketCount);
+    StringAppendFormat(
+        out,
+        ", \"commandListAcquisitionSeconds\": {:.9}, \"graphBarrierRecordingSeconds\": {:.9}, \"taskRecordSeconds\": {:.9}, \"recordingSeconds\": {:.9}",
+        statistics.commandListAcquisitionSeconds,
+        statistics.graphBarrierRecordingSeconds,
+        statistics.taskRecordSeconds,
+        statistics.recordingSeconds
+    );
+    StringAppendFormat(
+        out,
+        ", \"recordingElapsedSeconds\": {:.9}, \"readyFrontierElapsedSeconds\": {:.9}, \"readyFrontierWorkerBusySeconds\": {:.9}, \"readyFrontierWorkerCapacitySeconds\": {:.9}}}",
+        statistics.recordingElapsedSeconds,
+        statistics.readyFrontierElapsedSeconds,
+        statistics.readyFrontierWorkerBusySeconds,
+        statistics.readyFrontierWorkerCapacitySeconds
+    );
+}
+
+void AppendSubmissionRuntimeStatisticsJson<Statistics>(const Statistics statistics, mut String out){
+    StringAppendFormat(
+        out,
+        "{{\"acceptedPacketCount\": {}, \"acceptedTaskCount\": {}, \"rejectedPacketCount\": {}, \"rejectedTaskCount\": {}",
+        statistics.acceptedPacketCount,
+        statistics.acceptedTaskCount,
+        statistics.rejectedPacketCount,
+        statistics.rejectedTaskCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"nativeSubmissionCount\": {}, \"rejectedSubmissionCount\": {}, \"nativeCommandListCount\": {}, \"plannedWaitTokenCount\": {}",
+        statistics.nativeSubmissionCount,
+        statistics.rejectedSubmissionCount,
+        statistics.nativeCommandListCount,
+        statistics.plannedWaitTokenCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"sameQueueWaitElisionCount\": {}, \"timelineWaitCount\": {}, \"mergedTimelineWaitCount\": {}, \"acceptedFrontierSubmissionCount\": {}",
+        statistics.sameQueueWaitElisionCount,
+        statistics.timelineWaitCount,
+        statistics.mergedTimelineWaitCount,
+        statistics.acceptedFrontierSubmissionCount
+    );
+    StringAppendFormat(out, s_LogTelemetryReportJsonJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
+    StringAppendFormat(out, ", \"recoverySubmissionCount\": {}", statistics.recoverySubmissionCount);
+    StringAppendFormat(out, ", \"submissionSeconds\": {:.9}}}", statistics.submissionSeconds);
+}
+
+void AppendFrameGraphPhysicalQueueCompileRuntimeStatisticsJson(const FrameGraphPhysicalQueueCompileRuntimeStatistics statistics, mut String out){
+    StringAppendFormat(
+        out,
+        "{{\"taskCount\": {}, \"packetCount\": {}, \"mergedTaskCount\": {}, \"prologueBarrierCount\": {}, \"epilogueBarrierCount\": {}, \"ownershipReleaseBarrierCount\": {}, \"ownershipAcquireBarrierCount\": {}",
+        statistics.taskCount,
+        statistics.packetCount,
+        statistics.mergedTaskCount,
+        statistics.prologueBarrierCount,
+        statistics.epilogueBarrierCount,
+        statistics.ownershipReleaseBarrierCount,
+        statistics.ownershipAcquireBarrierCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"incomingLogicalOwnershipTransferCount\": {}, \"outgoingLogicalOwnershipTransferCount\": {}, \"incomingLogicalOwnershipTransferSignatureCount\": {}, \"outgoingLogicalOwnershipTransferSignatureCount\": {}",
+        statistics.incomingLogicalOwnershipTransferCount,
+        statistics.outgoingLogicalOwnershipTransferCount,
+        statistics.incomingLogicalOwnershipTransferSignatureCount,
+        statistics.outgoingLogicalOwnershipTransferSignatureCount
+    );
+    StringAppendFormat(
+        out,
+        ", \"incomingRepeatedOwnershipTransferSignatureCount\": {}, \"outgoingRepeatedOwnershipTransferSignatureCount\": {}, \"concurrentSharingAdviceResourceCount\": {}}}",
+        statistics.incomingRepeatedOwnershipTransferSignatureCount,
+        statistics.outgoingRepeatedOwnershipTransferSignatureCount,
+        statistics.concurrentSharingAdviceResourceCount
+    );
+}
+
+void AppendFrameGraphPhysicalQueueRecordingRuntimeStatisticsJson(const FrameGraphPhysicalQueueRecordingRuntimeStatistics statistics, mut String out){
+    StringAppendFormat(out, s_LogTelemetryReportJsonJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
+    StringAppendFormat(
+        out,
+        "\"workerRoutedPacketCount\": {}, \"parallelPacketCount\": {}, \"commandListAcquisitionSeconds\": {:.9}, \"graphBarrierRecordingSeconds\": {:.9}, \"taskRecordSeconds\": {:.9}, \"recordingSeconds\": {:.9}}}",
+        statistics.workerRoutedPacketCount,
+        statistics.parallelPacketCount,
+        statistics.commandListAcquisitionSeconds,
+        statistics.graphBarrierRecordingSeconds,
+        statistics.taskRecordSeconds,
+        statistics.recordingSeconds
+    );
+}
+
+void AppendFrameGraphPhysicalQueueRuntimeStatisticsJson(const FrameGraphPhysicalQueueRuntimeStatistics statistics, mut String out){
+    out.append("{\"queue\": ");
+    AppendPhysicalQueueJsonText(statistics.queue.valid(), statistics.queue.index, statistics.queue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(statistics.queueClass)));
+    out.append(", \"compile\": ");
+    AppendFrameGraphPhysicalQueueCompileRuntimeStatisticsJson(statistics.compile, out);
+    out.append(s_LogTelemetryReportJsonJsonRecordingKey);
+    AppendFrameGraphPhysicalQueueRecordingRuntimeStatisticsJson(statistics.recording, out);
+    out.append(s_LogTelemetryReportJsonJsonSubmissionKey);
+    AppendSubmissionRuntimeStatisticsJson(statistics.submission, out);
+    out.push_back('}');
+}
+
+void AppendFrameGraphPacketSubmissionStatisticsJson(const FrameGraphPacketSubmissionStatisticsRecord statistics, mut String out){
+    StringAppendFormat(out, "{{\"packet\": {{\"index\": {}, \"generation\": {}}}, \"queue\": ", statistics.packetIndex, statistics.packetGeneration);
+    AppendPhysicalQueueJsonText(statistics.queue.valid(), statistics.queue.index, statistics.queue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(statistics.queueClass)));
+    StringAppendFormat(
+        out,
+        ", \"taskCount\": {}, \"commandListCount\": {}, \"plannedWaitTokenCount\": {}, \"sameQueueWaitElisionCount\": {}, \"timelineWaitCount\": {}, \"mergedTimelineWaitCount\": {}",
+        statistics.taskCount,
+        statistics.commandListCount,
+        statistics.plannedWaitTokenCount,
+        statistics.sameQueueWaitElisionCount,
+        statistics.timelineWaitCount,
+        statistics.mergedTimelineWaitCount
+    );
+    StringAppendFormat(out, s_LogTelemetryReportJsonJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
+    StringAppendFormat(
+        out,
+        ", \"joinsAcceptedQueueFrontier\": {}, \"recoverySubmission\": {}, \"submissionSeconds\": {:.9}}}",
+        SelectJsonBoolLiteral(statistics.joinsAcceptedQueueFrontier),
+        SelectJsonBoolLiteral(statistics.recoverySubmission),
+        statistics.submissionSeconds
+    );
+}
+
+void AppendFrameGraphRuntimeStatisticsJson(
+    const FrameGraphRuntimeStatistics statistics,
+    const Span<FrameGraphPhysicalQueueRuntimeStatisticsRecord> physicalQueueRuntimeStatistics,
+    const Span<FrameGraphPacketSubmissionStatisticsRecord> packetSubmissionStatistics,
+    const FrameGraphOwnerStatisticsRange ownerRange,
+    const b8 physicalQueueRuntimeStatisticsPresent,
+    const b8 packetSubmissionStatisticsPresent,
+    mut String out
+){
+    if(!statistics.present){
+        out.append(s_LogTelemetryMemoryReportJsonNullText);
+        return;
+    }
+
+    StringAppendFormat(
+        out,
+        "{{\"graphGeneration\": {}, \"planGeneration\": {}, \"recordingAttemptGeneration\": {}, \"deviceGeneration\": {}, \"compile\": ",
+        statistics.graphGeneration,
+        statistics.planGeneration,
+        statistics.recordingAttemptGeneration,
+        statistics.deviceGeneration
+    );
+    AppendFrameGraphCompileRuntimeStatisticsJson(statistics.compile, out);
+    out.append(s_LogTelemetryReportJsonJsonRecordingKey);
+    AppendFrameGraphRecordingRuntimeStatisticsJson(statistics.recording, out);
+    out.append(s_LogTelemetryReportJsonJsonSubmissionKey);
+    AppendSubmissionRuntimeStatisticsJson(statistics.submission, out);
+    out.append(", \"physicalQueues\": ");
+    if(!physicalQueueRuntimeStatisticsPresent)
+        out.append(s_LogTelemetryMemoryReportJsonNullText);
+    else{
+        out.push_back('[');
+        for(usize index = ownerRange.physicalQueueBegin; index < ownerRange.physicalQueueEnd; ++index){
+            if(index != ownerRange.physicalQueueBegin)
+                out.append(", ");
+            AppendFrameGraphPhysicalQueueRuntimeStatisticsJson(physicalQueueRuntimeStatistics[index].statistics, out);
+        }
+        out.push_back(']');
+    }
+
+    out.append(", \"packetSubmissions\": ");
+    if(!packetSubmissionStatisticsPresent)
+        out.append(s_LogTelemetryMemoryReportJsonNullText);
+    else{
+        out.push_back('[');
+        for(usize index = ownerRange.packetSubmissionBegin; index < ownerRange.packetSubmissionEnd; ++index){
+            if(index != ownerRange.packetSubmissionBegin)
+                out.append(", ");
+            AppendFrameGraphPacketSubmissionStatisticsJson(packetSubmissionStatistics[index], out);
+        }
+        out.push_back(']');
+    }
+    out.push_back('}');
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

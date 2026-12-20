@@ -3,15 +3,12 @@
 
 
 const Name s_TelemetryCaseTestsTelemetrySharedArenaPeak = "tests/telemetry/shared_arena_peak/";
-const Name s_TelemetryCaseTestsTelemetrySharedArenaPeakJsonChecks = "tests/telemetry/shared_arena_peak_json_checks";
 const Name s_TelemetryCaseTestsTelemetryReportWork = "tests/telemetry/report_work";
 const Name s_TelemetryCasePerfGenericScope = "perf/generic/scope";
 const Name s_TelemetryCaseLargeFirst = "large_first";
 const Name s_TelemetryCaseLargeSecond = "large_second";
 const Name s_TelemetryCaseAutomaticOwner = "tests/telemetry/automatic_owner/";
 const Name s_TelemetryCaseRetiredScratch = "tests/telemetry/retired_scratch/";
-const Name s_TelemetryCaseJsonChecks = "tests/telemetry/json_checks";
-const Name s_TelemetryCaseHeapJsonChecks = "tests/telemetry/heap_json_checks";
 const Name s_TelemetryCaseSource = "source";
 const Name s_TelemetryCaseMissing = "missing";
 const Name s_TelemetryCaseLocalLabel = "local_label";

@@ -51,6 +51,11 @@ template<typename ArenaT>
 }
 
 template<typename ArenaT>
+[[nodiscard]] FilePublicationResult PublishNewTextFileDurable(const ::Path<ArenaT>& destination, const AStringView text){
+    return PublishNewFileDurable(destination, BinaryByteView{ reinterpret_cast<const u8*>(text.data()), text.size() });
+}
+
+template<typename ArenaT>
 [[nodiscard]] Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(const ::Path<ArenaT>& destination, const Span<const u8> bytes){
     Vector<u8, ArenaT> scratch(destination.arena());
     const auto readExisting = [&]([[maybe_unused]] const b8 retryMissing){

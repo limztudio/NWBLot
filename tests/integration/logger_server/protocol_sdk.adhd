@@ -13,9 +13,6 @@
 [cpp_header("<core/common/log.h>"), cpp_name("::NWB::Core::Common::LoggerDetail::EnqueueMessage")]
 extern void EnqueueLogMessage(mut Client client, const LogType kind, const StringView message);
 
-[cpp_header("<global/filesystem/exclusive_publication.h>"), cpp_name("::PublishNewFileDurable")]
-extern FilePublicationResult PublishBytesView(const auto destination, const BinaryByteView bytes);
-
 [cpp_header("<core/alloc/general.h>"), cpp_name("::Path<::NWB::Core::Alloc::GlobalArena>")]
 extern class LoggerPublicationPath;
 
@@ -24,7 +21,7 @@ extern class LoggerPublicationPath;
 
 
 FilePublicationResult PublishDurableBytes<T>(const T destination, const Span<u8> bytes){
-    return PublishBytesView(destination, BinaryViewFromBytes(bytes));
+    return PublishNewFileDurable(destination, BinaryViewFromBytes(bytes));
 }
 
 

@@ -1,0 +1,140 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "report.adhd"
+#include <logger/common/processed_file.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::DecodeEventStream")]
+extern Expected<usize, DecodeResult> DecodeTelemetryUpload(const auto bytes, const usize size, mut GlobalAllocator storage, mut Recorder recorder);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TelemetryIngestConfig{
+    public Path storageDirectory;
+}
+
+class TelemetryIngestResult{
+    public String message;
+    public Path rawPath;
+    public Path jsonPath;
+    public Path perfCsvPath;
+    public Path graphPath;
+    public LogType type = LogType::Error;
+    public b8 storedRaw = false;
+    public b8 wroteJson = false;
+    public b8 wrotePerfCsv = false;
+    public b8 wroteGraph = false;
+    public b8 rawStagingRetained = false;
+    public ErrorCode rawCleanupError;
+    public DecodeResult decode;
+    public TelemetryReportSummary summary;
+
+    public b8 ok()const{
+        return this.storedRaw && !this.rawCleanupError && this.decode.ok() && this.wroteJson && this.wrotePerfCsv && this.summary.parseFailureCount == 0u;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String TelemetryUploadStem(){
+    const auto time = GetLocalTime();
+    LocalTime stamp;
+    if(time.has_value())
+        stamp = time.value();
+    else
+        CaptureDiagnosticMessage("logger_telemetry", "Failed to read local time for telemetry upload name");
+    return StringFormat("telemetry_{}", ProcessTimestamp(stamp, AllocateWrappingIdentity<TelemetryIngestResult>()));
+}
+
+b8 PrepareTelemetryPaths(const TelemetryIngestConfig config, mut TelemetryIngestResult result){
+    const Path storage = ExecutablePaths().storageDirectory(config.storageDirectory, s_LogTelemetryIngestStorageDirectoryName);
+    const Path raw = storage / s_LogTelemetryIngestRawDirectoryName;
+    const Path reports = storage / s_LogTelemetryIngestReportDirectoryName;
+    if(!EnsureDirectories(raw).has_value() || !EnsureDirectories(reports).has_value())
+        return false;
+    const String stem = TelemetryUploadStem();
+    result.rawPath = raw / StringView(stem);
+    result.jsonPath = reports / StringView(stem);
+    result.perfCsvPath = result.jsonPath;
+    result.graphPath = result.jsonPath;
+    result.rawPath.replaceExtension(s_LogTelemetryIngestRawStreamFileExtension);
+    result.jsonPath.replaceExtension(s_LogTelemetryIngestJsonFileExtension);
+    result.perfCsvPath.replaceExtension(s_LogTelemetryIngestPerfCsvFileExtension);
+    result.graphPath.replaceExtension(s_LogTelemetryIngestGraphFileExtension);
+    return true;
+}
+
+void PublishTelemetryReport(const TelemetryReport report, mut TelemetryIngestResult result){
+    result.summary = report.summary;
+    const auto json = PublishNewTextFileDurable(result.jsonPath, report.json);
+    const auto csv = PublishNewTextFileDurable(result.perfCsvPath, report.perfCsv);
+    FilePublicationResult graph;
+    if(!report.graph.empty())
+        graph = PublishNewTextFileDurable(result.graphPath, report.graph);
+    result.wroteJson = json.published;
+    result.wrotePerfCsv = csv.published;
+    result.wroteGraph = graph.published;
+    if(json.error || csv.error || graph.error){
+        result.message = StringFormat("Telemetry report publication failed: raw='{}' json='{}' error={} csv='{}' error={} graph='{}' error={}",
+            PathToString(result.rawPath), PathToString(result.jsonPath), json.error.value(), PathToString(result.perfCsvPath), csv.error.value(), PathToString(result.graphPath), graph.error.value());
+        return;
+    }
+    result.message = StringFormat("Telemetry upload processed: events={} parse_failures={} raw='{}' json='{}' csv='{}'",
+        result.summary.eventCount, result.summary.parseFailureCount, PathToString(result.rawPath), PathToString(result.jsonPath), PathToString(result.perfCsvPath));
+    if(result.summary.parseFailureCount == 0u)
+        result.type = LogType::EssentialInfo;
+    else
+        result.type = LogType::Warning;
+}
+
+TelemetryIngestResult ProcessTelemetryUpload(const BinaryByteView bytes, const TelemetryIngestConfig config){
+    TelemetryIngestResult result;
+    if(!bytes.hasData() || bytes.empty()){
+        result.message = "Telemetry upload is empty";
+        return result;
+    }
+    if(!PrepareTelemetryPaths(config, result)){
+        result.message = "Telemetry upload could not create storage directories";
+        return result;
+    }
+    const auto raw = PublishNewFileDurable(result.rawPath, bytes);
+    result.storedRaw = raw.published;
+    result.rawCleanupError = raw.error;
+    result.rawStagingRetained = raw.stagingRetained;
+    if(!raw.published){
+        result.message = StringFormat("Telemetry raw publication failed: raw='{}' staging_retained={} error={}", PathToString(result.rawPath), raw.stagingRetained, raw.error.value());
+        return result;
+    }
+
+    GlobalAllocator storage(s_LogTelemetryArenaNameLoggerTelemetryReport);
+    Recorder recorder(storage);
+    const auto decoded = DecodeTelemetryUpload(bytes.span().data(), bytes.size(), storage, recorder);
+    if(!decoded.has_value()){
+        result.decode = decoded.error();
+        result.message = StringFormat("Telemetry upload stored but decode failed: raw='{}' bytes_read={} status={}",
+            PathToString(result.rawPath), result.decode.bytesRead, cast<u32>(result.decode.status));
+        return result;
+    }
+    result.decode.bytesRead = decoded.value();
+    result.decode.status = DecodeStatus::Ok;
+    const auto report = BuildTelemetryReport(recorder.view());
+    if(!report.has_value()){
+        result.message = StringFormat("Telemetry upload stored but report build failed: raw='{}'", PathToString(result.rawPath));
+        return result;
+    }
+    PublishTelemetryReport(report.value(), result);
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

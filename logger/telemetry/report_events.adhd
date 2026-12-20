@@ -1,0 +1,135 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "graph_records.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+usize EventKindBucket(const EventKind kind){
+    return SelectTelemetryEventKindBucket(
+        cast<usize>(kind),
+        s_TelemetryReportEventKindCount,
+        cast<usize>(EventKind::Unknown)
+    );
+}
+
+void AppendPerfCsvRow(const PerfTimingSource source, const PerfTimingPayload payload, mut String out){
+    out.append(SelectTelemetryPerfSourceText(cast<u32>(source)));
+    out.push_back(',');
+    AppendCsvCell(payload.scopeText, out);
+    StringAppendFormat(
+        out,
+        ",{},{:.9},{:.9},{:.9},{:.9},{},{},{}\n",
+        payload.stats.publishFrameIndex,
+        payload.stats.seconds,
+        payload.stats.minSeconds,
+        payload.stats.maxSeconds,
+        payload.stats.lastSeconds,
+        payload.stats.sampleCount,
+        payload.stats.firstSampleFrameIndex,
+        payload.stats.lastSampleFrameIndex
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AccumulateTimingChannel(const TimingStats stats, mut u64 eventCount, mut u64 sampleCount, mut f64 totalSeconds, mut b8 secondsValid, mut f64 maxSeconds){
+    ++eventCount;
+    sampleCount += stats.sampleCount;
+    if(secondsValid){
+        const f64 sum = (VectorDouble(totalSeconds) + VectorDouble(stats.seconds)).x;
+        if(IsFiniteTimingSecondsTotal(sum))
+            totalSeconds = sum;
+        else
+            secondsValid = false;
+    }
+    if(stats.seconds > maxSeconds)
+        maxSeconds = stats.seconds;
+}
+
+void AddTiming(const PerfTimingPayload payload, mut TelemetryReportSummary summary){
+    if(payload.source == PerfTimingSource::Cpu)
+        AccumulateTimingChannel(payload.stats, summary.cpuTimingEventCount, summary.cpuTimingSampleCount, summary.cpuTimingSeconds, summary.cpuTimingSecondsValid, summary.maxCpuTimingSeconds);
+    else if(payload.source == PerfTimingSource::Gpu)
+        AccumulateTimingChannel(payload.stats, summary.gpuTimingEventCount, summary.gpuTimingSampleCount, summary.gpuTimingSeconds, summary.gpuTimingSecondsValid, summary.maxGpuTimingSeconds);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AddTelemetryMemorySummary(const PerfMemoryPayload payload, mut TelemetryReportSummary summary){
+    const usize sourceIndex = cast<usize>(payload.snapshot.source);
+    assert(sourceIndex < s_TelemetryMemorySourceCount);
+
+    ++summary.memoryEventCount;
+    AccumulateTelemetryMemorySourceSummary(
+        payload.snapshot.usedBytes,
+        payload.snapshot.peakUsedBytes,
+        payload.delta.hasSamples,
+        payload.delta.usedBytes,
+        summary.memorySources[sourceIndex]
+    );
+}
+
+void AppendTelemetryMemoryRecordJson(const PerfMemoryPayload payload, const u32 streamId, mut String out){
+    const usize sourceIndex = cast<usize>(payload.snapshot.source);
+    if(!out.empty())
+        out.append(s_LogTelemetryMemoryReportMemoryRecordSeparator);
+    out.append(s_LogTelemetryMemoryReportMemoryRecordOpen);
+    AppendJsonQuotedText(out, SelectTelemetryMemorySourceText(sourceIndex));
+    out.append(s_LogTelemetryMemoryReportMemoryRecordPeakBasisKey);
+    AppendJsonQuotedText(out, SelectTelemetryMemoryPeakBasisText(sourceIndex));
+    const String identity = FormatNameIdentityText(payload.scopeName);
+    const StringView scopeText = payload.scopeText;
+    String resolvedText;
+    b8 resolved = false;
+    if(scopeText == StringView(identity)){
+        resolvedText.resize(s_MaxResolvedTextLength, 0u);
+        resolved = ResolveReportName(resolvedText.data(), resolvedText.size(), payload.scopeName.hash());
+    }
+    out.append(s_LogTelemetryMemoryReportMemoryRecordScopeKey);
+    if(resolved)
+        AppendJsonQuotedText(out, StringView(resolvedText.data()));
+    else
+        AppendJsonQuotedText(out, scopeText);
+    out.append(s_LogTelemetryMemoryReportMemoryRecordIdentityKey);
+    AppendJsonQuotedText(out, identity);
+    StringAppendFormat(
+        out,
+        s_LogTelemetryMemoryReportMemoryRecordMetricsFormat,
+        streamId,
+        payload.snapshot.frameIndex,
+        payload.snapshot.reservedBytes,
+        payload.snapshot.usedBytes,
+        payload.snapshot.peakUsedBytes,
+        payload.snapshot.allocationCount,
+        payload.snapshot.reallocationCount,
+        payload.snapshot.deallocationCount
+    );
+    if(payload.delta.hasSamples){
+        StringAppendFormat(
+            out,
+            s_LogTelemetryMemoryReportMemoryDeltaMetricsFormat,
+            payload.delta.previousFrameIndex,
+            payload.delta.reservedBytes,
+            payload.delta.usedBytes,
+            payload.delta.peakUsedBytes,
+            payload.delta.allocationCount,
+            payload.delta.reallocationCount,
+            payload.delta.deallocationCount
+        );
+    }
+    else
+        out.append(s_LogTelemetryMemoryReportJsonNullText);
+    out.push_back('}');
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -8,7 +8,7 @@
 #include <logger/common.h>
 #include <logger/server/crash_ingest.h>
 #include <logger/server/server_values.adhd.h>
-#include <logger/telemetry/ingest.h>
+#include <logger/telemetry/ingest.adhd.h>
 
 #include <core/common/frame_data.h>
 

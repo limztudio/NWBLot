@@ -1373,8 +1373,7 @@ void VerifyAllocationOwnerTelemetry_CapturesAutomaticAllocationOwnersAcrossEnabl
     const Name heapName = s_GlobalArenaMemoryHeapBacking;
     EXPECT_TRUE(HasOwnerMemoryEvent(capture.view(), heapName, MemorySource::HeapBacking));
 
-    ScratchStorage reportScratch(s_TelemetryCaseJsonChecks);
-    const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(capture.view(), testArena.arena, reportScratch);
+    const Expected<TelemetryReport> reportResult = BuildTelemetryReport(capture.view());
     ASSERT_TRUE(reportResult.has_value());
     const TelemetryReport report = reportResult.value();
     EXPECT_EQ(report.summary.parseFailureCount, 0u);
@@ -1452,8 +1451,7 @@ void VerifyAllocationOwnerTelemetry_SharedNameSumsLiveUsageAndPreservesLargestIn
     capture.setCaptureOptions(TelemetryCaptureOptionsPerfOnly());
     const PerfSessionRecordResult recorded = capture.recordPerfReport(perfSession.report(), 17u);
     ASSERT_TRUE(recorded.ok());
-    ScratchStorage reportScratch(s_TelemetryCaseTestsTelemetrySharedArenaPeakJsonChecks);
-    const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(capture.view(), testArena.arena, reportScratch);
+    const Expected<TelemetryReport> reportResult = BuildTelemetryReport(capture.view());
     ASSERT_TRUE(reportResult.has_value());
     const TelemetryReport report = reportResult.value();
     EXPECT_EQ(report.summary.parseFailureCount, 0u);
@@ -1489,8 +1487,7 @@ void VerifyAllocationOwnerTelemetry_KeepsHeapBackingRecordsWithoutCountingTheirU
             delta.usedBytes = 10;
         ASSERT_TRUE(RecordTestPerfMemory(recorder, owner, "Shared Owner", snapshot, delta, 7u));
     }
-    ScratchStorage reportScratch(s_TelemetryCaseHeapJsonChecks);
-    const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
+    const Expected<TelemetryReport> reportResult = BuildTelemetryReport(recorder.view());
     ASSERT_TRUE(reportResult.has_value());
     const TelemetryReport report = reportResult.value();
     EXPECT_EQ(report.summary.parseFailureCount, 0u);
@@ -1548,7 +1545,7 @@ void VerifyAllocationOwnerTelemetry_ResolvesLoadedOwnerSymbolsByFullIdentityAndP
     ASSERT_TRUE(RecordTestPerfMemory(recorder, firstOwner, "Producer Display Name", Suite_MakeOwnerSnapshot(firstOwner, MemorySource::ExplicitScope), MakeTestMemoryDelta(-1), 93u));
     ASSERT_TRUE(RecordTestPerfMemory(recorder, unknownOwner, StringView(unknownHashText), Suite_MakeOwnerSnapshot(unknownOwner, MemorySource::HeapBacking), MakeTestMemoryDelta(-1), 94u));
     ScratchStorage reportScratch(s_TelemetryCaseTestsTelemetryReportWork);
-    const Expected<TelemetryReport> beforeReportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
+    const Expected<TelemetryReport> beforeReportResult = BuildTelemetryReport(recorder.view());
     ASSERT_TRUE(beforeReportResult.has_value());
     const TelemetryReport beforeReport = beforeReportResult.value();
     const StringView beforeJson = ReportJsonView(beforeReport);
@@ -1563,7 +1560,7 @@ void VerifyAllocationOwnerTelemetry_ResolvesLoadedOwnerSymbolsByFullIdentityAndP
         secondHashText
     );
     ASSERT_TRUE(LoadFromMemory(StringView(namesymText), reportScratch));
-    const Expected<TelemetryReport> afterReportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
+    const Expected<TelemetryReport> afterReportResult = BuildTelemetryReport(recorder.view());
     ASSERT_TRUE(afterReportResult.has_value());
     const TelemetryReport afterReport = afterReportResult.value();
     EXPECT_EQ(afterReport.summary.parseFailureCount, 0u);

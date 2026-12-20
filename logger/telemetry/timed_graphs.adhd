@@ -1,0 +1,131 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "graph_records.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+usize EstimateTimedGraphsDotReserve(const Span<FrameGraphReportRecord> graphs){
+    usize reserveBytes = 0u;
+    for(const FrameGraphReportRecord graph : graphs){
+        usize labelBytes = 0u;
+        usize runtimeStatisticsBytes = 0u;
+        for(const FrameGraphNodePayload node : graph.parsed.value().nodes){
+            labelBytes += node.label.size();
+            if(node.runtimeStatistics.present)
+                runtimeStatisticsBytes += s_LogTelemetryReportDotTimedGraphDotRuntimeStatisticsBytes;
+        }
+        reserveBytes += ComputeTimedGraphDotReserveBytes(graph.parsed.value().nodes.size(), graph.parsed.value().edges.size(), labelBytes, runtimeStatisticsBytes);
+    }
+    return reserveBytes;
+}
+
+void AppendFrameGraphQueueAssignmentDot(const FrameGraphQueueAssignment assignment, mut String out){
+    if(!assignment.present){
+        out.append(", queue_assignment=\"none\"");
+        return;
+    }
+
+    out.append(", queue_assignment=\"present\"");
+    AppendPhysicalQueueDotText("queue_initial", assignment.initialQueue.valid(), assignment.initialQueue.index, assignment.initialQueue.deviceGeneration, out);
+    AppendPhysicalQueueDotText("queue_planned", assignment.plannedQueue.valid(), assignment.plannedQueue.index, assignment.plannedQueue.deviceGeneration, out);
+    AppendPhysicalQueueDotText("queue_accepted", assignment.acceptedQueue.valid(), assignment.acceptedQueue.index, assignment.acceptedQueue.deviceGeneration, out);
+    AppendPhysicalQueueDotText("queue_previous_accepted", assignment.previousAcceptedQueue.valid(), assignment.previousAcceptedQueue.index, assignment.previousAcceptedQueue.deviceGeneration, out);
+    out.append(", queue_class=");
+    AppendDotQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(assignment.queueClass)));
+    out.append(", queue_reason=");
+    AppendDotQuotedText(out, SelectFrameGraphQueueAssignmentReasonText(cast<u32>(assignment.reason)));
+    StringAppendFormat(out, ", queue_modifier_mask={}", cast<u32>(assignment.modifiers));
+    out.append(", queue_acceptance=");
+    AppendDotQuotedText(out, SelectFrameGraphQueueAssignmentAcceptanceText(cast<u32>(assignment.acceptance)));
+    StringAppendFormat(out, ", queue_dedicated={}", SelectJsonBoolLiteral(assignment.dedicated));
+    StringAppendFormat(
+        out,
+        ", queue_score_overlap={}, queue_score_queue_load={}, queue_score_incoming_crossings={}, queue_score_outgoing_crossings={}, queue_score_ownership_transfers={}, queue_score_total={}",
+        assignment.score.overlap,
+        assignment.score.queueLoad,
+        assignment.score.incomingCrossings,
+        assignment.score.outgoingCrossings,
+        assignment.score.ownershipTransfers,
+        assignment.score.total
+    );
+}
+
+void AppendTimedGraphDot(const FrameGraphReportRecord record, const usize graphIndex, const GraphTimingMap timing, mut String out){
+    const borrow FrameGraphPayload graph = record.parsed.value();
+    StringAppendFormat(out, "digraph frame_graph_{}_{}_{} {{\n", graph.frameIndex, record.streamId, graphIndex);
+    StringAppendFormat(out, "  graph [label=\"Frame {} stream {}\"];\n", graph.frameIndex, record.streamId);
+    out.append("  rankdir=LR;\n");
+    out.append("  node [shape=box, fontname=\"monospace\"];\n");
+
+    String timedLabel;
+    FrameGraphOwnerStatisticsRange ownerRange;
+    for(usize i = 0u; i < graph.nodes.size(); ++i){
+        const borrow FrameGraphNodePayload node = graph.nodes[i];
+        const String identity = FormatNameIdentityText(node.name);
+
+        const GraphTimingKey timingKey(graph.frameIndex, node.name);
+        const auto timed = timing.find(timingKey);
+        const StringView labelView = node.label;
+        StringAppendFormat(out, "  n{} [shape={}, label=", i, SelectFrameGraphNodeShapeText(cast<u32>(node.kind)));
+        if(timed != timing.end()){
+            timedLabel.clear();
+            timedLabel.reserve(labelView.size() + s_LogTelemetryReportDotTimedGraphDotTimingLabelExtraBytes);
+            timedLabel.append(labelView);
+            timedLabel.push_back('\n');
+            StringAppendFormat(timedLabel, "{:.3f} ms", (VectorDouble(timed.value()) * VectorDouble(s_LogTelemetryReportDotMillisecondsPerSecond)).x);
+
+            AppendDotQuotedText(out, StringView(timedLabel));
+        }
+        else
+            AppendDotQuotedText(out, labelView);
+        out.append(", identity=");
+        AppendDotQuotedText(out, identity);
+        out.append(", kind=");
+        AppendDotQuotedText(out, SelectFrameGraphNodeKindText(cast<u32>(node.kind)));
+        StringAppendFormat(out, ", flags={}", cast<u32>(node.flags));
+        AppendFrameGraphQueueAssignmentDot(node.queueAssignment, out);
+        AppendCompiledTaskDotText(node.compiledTask.present, node.compiledTask.planGeneration, node.compiledTask.packetIndex, cast<u32>(node.compiledTask.packetizationDecision), out);
+        ownerRange.advance(graph, cast<u32>(i));
+        const usize physicalQueueRuntimeStatisticsCount = ownerRange.physicalQueueEnd - ownerRange.physicalQueueBegin;
+        const usize packetSubmissionStatisticsCount = ownerRange.packetSubmissionEnd - ownerRange.packetSubmissionBegin;
+        AppendRuntimeStatisticsDotText(
+            node.runtimeStatistics.present,
+            node.runtimeStatistics.graphGeneration,
+            node.runtimeStatistics.planGeneration,
+            node.runtimeStatistics.recordingAttemptGeneration,
+            node.runtimeStatistics.deviceGeneration,
+            physicalQueueRuntimeStatisticsCount,
+            packetSubmissionStatisticsCount,
+            physicalQueueRuntimeStatisticsCount != 0u,
+            graph.packetSubmissionStatisticsPresent,
+            out
+        );
+        out.append("];\n");
+    }
+
+    for(const FrameGraphEdgePayload edge : graph.edges){
+        StringAppendFormat(out, "  n{} -> n{} [label=", edge.fromNodeIndex, edge.toNodeIndex);
+        AppendDotQuotedText(out, SelectFrameGraphEdgeLabelText(cast<u32>(edge.kind)));
+        StringAppendFormat(out, ", flags={}];\n", cast<u32>(edge.flags));
+    }
+
+    out.append("}\n");
+}
+
+void BuildTimedGraphsDot(const Span<FrameGraphReportRecord> graphs, const GraphTimingMap timing, mut String out){
+    out.clear();
+    out.reserve(EstimateTimedGraphsDotReserve(graphs));
+    for(usize graphIndex = 0u; graphIndex < graphs.size(); ++graphIndex){
+        AppendTimedGraphDot(graphs[graphIndex], graphIndex, timing, out);
+        if(graphIndex + 1u != graphs.size())
+            out.push_back('\n');
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

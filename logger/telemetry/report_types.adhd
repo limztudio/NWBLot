@@ -3,8 +3,8 @@
 
 
 const Name s_LogTelemetryArenaNameLoggerTelemetryReport = "logger/telemetry/report";
-const usize s_TelemetryReportEventKindCount = 6u;
-const usize s_TelemetryMemorySourceCount = 3u;
+const usize s_TelemetryReportEventKindCount = cast<usize>(EventKind::MemoryFrame) + 1u;
+const usize s_TelemetryMemorySourceCount = cast<usize>(MemorySource::HeapBacking) + 1u;
 
 class TelemetryMemorySummary{
     public u64 eventCount = 0u;

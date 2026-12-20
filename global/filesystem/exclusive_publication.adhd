@@ -12,6 +12,10 @@ extern class FilePublicationResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+extern FilePublicationResult PublishNewFileDurable(const auto destination, const BinaryByteView bytes);
+
+extern FilePublicationResult PublishNewTextFileDurable(const Path destination, const StringView text);
+
 extern Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(const Path a0, const Span<u8> a1);
 
 

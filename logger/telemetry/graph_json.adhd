@@ -1,0 +1,128 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "statistics_json.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+usize EstimateJsonReportReserve(const Span<FrameGraphReportRecord> graphs){
+    usize reserveBytes = s_LogTelemetryReportJsonJsonReportReserveBytes;
+    for(const FrameGraphReportRecord graph : graphs){
+        usize labelBytes = 0u;
+        usize runtimeStatisticsNodes = 0u;
+        for(const FrameGraphNodePayload node : graph.parsed.value().nodes){
+            labelBytes += node.label.size();
+            if(node.runtimeStatistics.present)
+                ++runtimeStatisticsNodes;
+        }
+        reserveBytes += ComputeTelemetryGraphJsonReserveBytes(
+            graph.parsed.value().nodes.size(),
+            graph.parsed.value().edges.size(),
+            labelBytes,
+            runtimeStatisticsNodes,
+            graph.parsed.value().physicalQueueRuntimeStatistics.size(),
+            graph.parsed.value().packetSubmissionStatistics.size()
+        );
+    }
+    return reserveBytes;
+}
+
+void AppendFrameGraphQueueAssignmentJson(const FrameGraphQueueAssignment assignment, mut String out){
+    if(!assignment.present){
+        out.append(s_LogTelemetryMemoryReportJsonNullText);
+        return;
+    }
+
+    out.append(s_LogTelemetryReportJsonJsonInitialQueueKey);
+    AppendPhysicalQueueJsonText(assignment.initialQueue.valid(), assignment.initialQueue.index, assignment.initialQueue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonPlannedQueueKey);
+    AppendPhysicalQueueJsonText(assignment.plannedQueue.valid(), assignment.plannedQueue.index, assignment.plannedQueue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonAcceptedQueueKey);
+    AppendPhysicalQueueJsonText(assignment.acceptedQueue.valid(), assignment.acceptedQueue.index, assignment.acceptedQueue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonPreviousAcceptedQueueKey);
+    AppendPhysicalQueueJsonText(assignment.previousAcceptedQueue.valid(), assignment.previousAcceptedQueue.index, assignment.previousAcceptedQueue.deviceGeneration, out);
+    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(assignment.queueClass)));
+    out.append(s_LogTelemetryReportJsonJsonReasonKey);
+    AppendJsonQuotedText(out, SelectFrameGraphQueueAssignmentReasonText(cast<u32>(assignment.reason)));
+    StringAppendFormat(out, ", \"modifierMask\": {}", cast<u32>(assignment.modifiers));
+    out.append(s_LogTelemetryReportJsonJsonAcceptanceKey);
+    AppendJsonQuotedText(out, SelectFrameGraphQueueAssignmentAcceptanceText(cast<u32>(assignment.acceptance)));
+    StringAppendFormat(out, ", \"dedicated\": {}", SelectJsonBoolLiteral(assignment.dedicated));
+    StringAppendFormat(
+        out,
+        ", \"score\": {{\"overlap\": {}, \"queueLoad\": {}, \"incomingCrossings\": {}, \"outgoingCrossings\": {}, \"ownershipTransfers\": {}, \"total\": {}}}}}",
+        assignment.score.overlap,
+        assignment.score.queueLoad,
+        assignment.score.incomingCrossings,
+        assignment.score.outgoingCrossings,
+        assignment.score.ownershipTransfers,
+        assignment.score.total
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendFrameGraphJson(const FrameGraphReportRecord record, const usize graphIndex, const b8 finalGraph, mut String out){
+    const borrow FrameGraphPayload graph = record.parsed.value();
+    out.append("      {\n");
+    StringAppendFormat(out, "        \"captureIndex\": {},\n", graphIndex);
+    StringAppendFormat(out, "        \"frameIndex\": {},\n", graph.frameIndex);
+    StringAppendFormat(out, "        \"streamId\": {},\n", record.streamId);
+    out.append("        \"nodes\": [\n");
+    FrameGraphOwnerStatisticsRange ownerRange;
+    for(usize nodeIndex = 0u; nodeIndex < graph.nodes.size(); ++nodeIndex){
+        const borrow FrameGraphNodePayload node = graph.nodes[nodeIndex];
+        const String identity = FormatNameIdentityText(node.name);
+
+        StringAppendFormat(out, "          {{\"index\": {}, \"identity\": ", nodeIndex);
+        AppendJsonQuotedText(out, identity);
+        out.append(", \"label\": ");
+        AppendJsonQuotedText(out, node.label);
+        out.append(", \"kind\": ");
+        AppendJsonQuotedText(out, SelectFrameGraphNodeKindText(cast<u32>(node.kind)));
+        StringAppendFormat(out, ", \"flags\": {}, \"queueAssignment\": ", cast<u32>(node.flags));
+        AppendFrameGraphQueueAssignmentJson(node.queueAssignment, out);
+        out.append(", \"compiledTask\": ");
+        AppendCompiledTaskJsonText(node.compiledTask.present, node.compiledTask.planGeneration, node.compiledTask.packetIndex, cast<u32>(node.compiledTask.packetizationDecision), out);
+        out.append(", \"runtimeStatistics\": ");
+        ownerRange.advance(graph, cast<u32>(nodeIndex));
+        const usize physicalQueueRuntimeStatisticsCount = ownerRange.physicalQueueEnd - ownerRange.physicalQueueBegin;
+        AppendFrameGraphRuntimeStatisticsJson(node.runtimeStatistics, graph.physicalQueueRuntimeStatistics, graph.packetSubmissionStatistics, ownerRange, physicalQueueRuntimeStatisticsCount != 0u, graph.packetSubmissionStatisticsPresent, out);
+        StringAppendFormat(out, "}}{}\n", SelectJsonTrailingComma(nodeIndex + 1u == graph.nodes.size()));
+    }
+    out.append("        ],\n");
+    out.append("        \"edges\": [\n");
+    for(usize edgeIndex = 0u; edgeIndex < graph.edges.size(); ++edgeIndex){
+        const borrow FrameGraphEdgePayload edge = graph.edges[edgeIndex];
+        StringAppendFormat(out, "          {{\"from\": {}, \"to\": {}, \"kind\": ", edge.fromNodeIndex, edge.toNodeIndex);
+        AppendJsonQuotedText(out, SelectFrameGraphEdgeLabelText(cast<u32>(edge.kind)));
+        StringAppendFormat(out, ", \"flags\": {}}}{}\n", cast<u32>(edge.flags), SelectJsonTrailingComma(edgeIndex + 1u == graph.edges.size()));
+    }
+    out.append("        ]\n");
+    StringAppendFormat(out, "      }}{}\n", SelectJsonTrailingComma(finalGraph));
+}
+
+void BuildJson(const TelemetryReportSummary summary, const Span<FrameGraphReportRecord> graphs, const StringView memoryRecords, mut String out){
+    out.clear();
+    usize reserveBytes = EstimateJsonReportReserve(graphs);
+    if(!AddBinaryReserveBytes(reserveBytes, memoryRecords.size()))
+        reserveBytes = Max(reserveBytes, memoryRecords.size());
+    out.reserve(reserveBytes);
+    AppendTelemetrySummaryJsonPrefix(summary, memoryRecords, out);
+    for(usize graphIndex = 0u; graphIndex < graphs.size(); ++graphIndex)
+        AppendFrameGraphJson(graphs[graphIndex], graphIndex, graphIndex + 1u == graphs.size(), out);
+    out.append("    ]\n");
+    out.append(s_LogTelemetryReportJsonJsonSectionClose);
+    StringAppendFormat(out, "  \"parseFailures\": {}\n", summary.parseFailureCount);
+    out.append(s_LogTelemetryReportJsonJsonDocumentClose);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,84 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "report_format.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/name_hash_text.h>"), cpp_name("::NameHashTextCodec::Format")]
+extern void FormatIdentityText(const auto destination, const usize capacity, const NameHash hash);
+
+[cpp_header("<core/common/name_symbols.h>"), cpp_name("::NWB::Core::Common::NameSymbols::Resolve")]
+extern b8 ResolveReportName(const auto destination, const usize capacity, const NameHash hash);
+
+[cpp_header("<core/alloc/scratch.h>"), cpp_name("::NWB::Core::Alloc::ScratchArena")]
+extern class ReportScratchStorage;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class FrameGraphReportRecord{
+    public u32 streamId;
+    public Expected<FrameGraphPayload> parsed;
+
+    public FrameGraphReportRecord(const u32 stream, const Span<u8> bytes, mut GlobalAllocator storage, mut ReportScratchStorage scratch){
+        this.streamId = stream;
+        this.parsed = ParseFrameGraphPayload(storage, scratch, bytes);
+    }
+}
+
+class FrameGraphOwnerStatisticsRange{
+    public usize physicalQueueBegin = 0u;
+    public usize physicalQueueEnd = 0u;
+    public usize packetSubmissionBegin = 0u;
+    public usize packetSubmissionEnd = 0u;
+
+    public void advance(const FrameGraphPayload graph, const u32 ownerNodeIndex){
+        this.physicalQueueBegin = this.physicalQueueEnd;
+        while(this.physicalQueueEnd < graph.physicalQueueRuntimeStatistics.size() && graph.physicalQueueRuntimeStatistics[this.physicalQueueEnd].ownerNodeIndex == ownerNodeIndex)
+            ++this.physicalQueueEnd;
+        this.packetSubmissionBegin = this.packetSubmissionEnd;
+        while(this.packetSubmissionEnd < graph.packetSubmissionStatistics.size() && graph.packetSubmissionStatistics[this.packetSubmissionEnd].ownerNodeIndex == ownerNodeIndex)
+            ++this.packetSubmissionEnd;
+    }
+}
+
+class GraphTimingKey{
+    public u64 frameIndex;
+    public Name scopeName;
+
+    public GraphTimingKey(const u64 frame, const Name scope){
+        this.frameIndex = frame;
+        this.scopeName = scope;
+    }
+
+    public b8 operator==(const GraphTimingKey other)const{
+        return this.frameIndex == other.frameIndex && this.scopeName == other.scopeName;
+    }
+
+    public usize hash()const{
+        return HashGraphTimingKeyPair(this.frameIndex, this.scopeName);
+    }
+}
+
+type GraphTimingMap = HashMap<GraphTimingKey, f64>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String FormatNameIdentityText(const Name name){
+    String text;
+    text.resize(s_TextLength + 1u, 0u);
+    FormatIdentityText(text.data(), text.size(), name.hash());
+    text.resize(s_TextLength);
+    return text;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

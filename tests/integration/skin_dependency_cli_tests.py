@@ -89,7 +89,7 @@ def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pa
     build_command = [str(args.asset_builder), REPO_ROOT, str(fixture), INPUT_LIST, str(manifest), OUTPUT, str(artifacts), CONFIGURATION, LIT_TESTS,]
     for asset_root in roots:
         build_command.extend([ASSET_ROOT, str(asset_root)])
-    gather_command = [str(args.asset_gatherer), INPUT_LIST, str(artifacts / LIT_ASSETS_LIST), OUTPUT, str(packed), CONFIGURATION, LIT_TESTS,]
+    gather_command = [str(args.asset_gatherer), helpers.LIT_FILESYSTEM, "volume", INPUT_LIST, str(artifacts / LIT_ASSETS_LIST), OUTPUT, str(packed), CONFIGURATION, LIT_TESTS,]
     helpers.run_command(build_command, fixture)
     original = SkinPackageEvidence.read_current_artifacts(artifacts, helpers)
     skin_identity, texture_identity = SkinPackageEvidence.package_identities(original)
@@ -128,7 +128,7 @@ def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pa
         raise AssertionError("texture sidecar change was not reflected in the republished volume")
 
     launcher_command = [sys.executable, str(args.pipeline_launcher), "--skip-build", REPO_ROOT, str(fixture), INPUT, str(fixture / LIT_PROJECT / LIT_ASSETS / LIT_UI / LIT_ATLAS_NWB), OUTPUT, str(packed),
-        CONFIGURATION, LIT_TESTS, "--dependency-computer", str(args.dependency_computer), "--asset-builder", str(args.asset_builder), "--asset-gatherer", str(args.asset_gatherer),]
+        CONFIGURATION, LIT_TESTS, "--dependency-computer", str(args.dependency_computer), "--asset-builder", str(args.asset_builder), "--asset-gatherer", str(args.asset_gatherer), helpers.LIT_FILESYSTEM, "volume",]
     for asset_root in roots:
         launcher_command.extend([ASSET_ROOT, str(asset_root)])
     helpers.run_command(launcher_command, fixture)
@@ -232,6 +232,8 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
         str(args.asset_builder),
         "--asset-gatherer",
         str(args.asset_gatherer),
+        helpers.LIT_FILESYSTEM,
+        "volume",
     ]
     for asset_root in roots:
         launcher_command.extend([ASSET_ROOT, str(asset_root)])

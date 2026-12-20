@@ -11,6 +11,15 @@
 
 
 i32 RunPipelineOptions(mut PipelineOptions options){
+    if(options.listFilesystems){
+        Vector<CompactString> names;
+        CollectGatherFilesystemNames(names);
+        for(const CompactString name : names){
+            ConsoleWrite(name.view());
+            ConsoleWrite("\n");
+        }
+        return s_PipelineExitSuccess;
+    }
     AssetGatherOptions gather;
     gather.inputs = options.inputs;
     gather.outputDirectory = options.outputPath;

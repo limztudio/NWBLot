@@ -1,10 +1,8 @@
-set(NWB_ADHD_HEADER_BUNDLE "")
-nwb_declare_static_library(nwb_project_gather_filesystem)
-nwb_target_adhd_sources(nwb_project_gather_filesystem NAMESPACE "NWB::Tests::ProjectStorage" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/project_filesystem.adhd")
-target_link_libraries(nwb_project_gather_filesystem PRIVATE nwb_assets_volume_cook)
-target_compile_definitions(nwb_project_gather_filesystem PRIVATE NWB_COOK=1)
+add_test(NAME nwb_filesystem_discovery COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/discovery_tests.py" "${CMAKE_COMMAND}" "${CMAKE_GENERATOR}" "${PROJECT_SOURCE_DIR}")
+set_tests_properties(nwb_filesystem_discovery PROPERTIES TIMEOUT 60)
 
-nwb_declare_asset_gatherer(nwb_project_asset_gatherer nwb_project_gather_filesystem)
+nwb_configure_filesystems(nwb_fixture "NWB::Tests" _gather)
+nwb_declare_asset_gatherer(nwb_project_asset_gatherer ${_gather})
 add_test(NAME nwb_project_asset_gatherer_cli COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/project_cli_tests.py" "$<TARGET_FILE:nwb_project_asset_gatherer>")
 set_tests_properties(nwb_project_asset_gatherer_cli PROPERTIES TIMEOUT 60)
 

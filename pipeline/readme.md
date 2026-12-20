@@ -3,7 +3,7 @@
 The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency_computer`,
 `asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
-asset stages in order and can select a project gatherer for the final stage.
+asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
 The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
 `adhd_compiler` when the pipeline is disabled.
@@ -11,7 +11,7 @@ The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `
 Run the complete pipeline through the repository launcher:
 
 ```console
-python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets project/assets --output runtime/res
 ```
 
 To prepare the tools without running asset stages, use:
@@ -74,18 +74,21 @@ The repository gatherer links a graphics callback to merge shader archive index 
 independent builds. Conflicting records or other different payloads for the same identity fail.
 Gathering performs no source parsing or compilation.
 
-Use `--filesystem <name>` to select a registered output filesystem for the `graphics` namespace.
+The build discovers ADHD filesystem packages under `impl/fs_*` and `CoolStuff/<project>/fs_*`.
+For example, `CoolStuff/MyGame/fs_patch/filesystem.adhd` can define `PatchFilesystem` with a
+default constructor. Run `python -m launcher pipeline --list-filesystems` to rebuild the gatherer
+and list all names, including `patch`. Use `--filesystem patch` to select it when cooking.
 A single registered filesystem is selected automatically. If the executable registers several,
 specify the name explicitly. The repository build links `volume`, which publishes segmented
 `.vol` files using `impl/fs_volume`. It stages the new files before replacing the previous
 volume. If publication fails it attempts to restore the
 old segments and retains the staging and backup directories if recovery is incomplete.
 An unknown or ambiguous name fails before gathering. See the
-[project filesystem guide](../docs/filesystem.md#select-a-gatherer-filesystem) for factory
-registration, project-owned publication and matching runtime readers.
+[project filesystem guide](../docs/filesystem.md#implement-a-project-filesystem-in-adhd) for the package layout,
+custom factories, project-owned publication and matching runtime readers.
 
 ```console
-python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input built-a built-b --output runtime/res
+python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --filesystem volume --input built-a built-b --output runtime/res
 python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --filesystem volume --input-list built/assets.list --output runtime/res
 ```
 
@@ -99,7 +102,7 @@ The launcher can write a Makefile depfile using `--depfile` and `--depfile-targe
 errors and failed stages stop the pipeline. The launcher forwards `--filesystem` only to `asset_gatherer`.
 
 ```console
-python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets project/assets --output runtime/res
 ```
 
 Build and asset options share one argument list. Use the root entry point for
@@ -119,7 +122,7 @@ explicitly empty or unsupported values are rejected by the builder, including in
 
 By default, executable paths require executable artifacts from the selected CMake build and configuration's File API reply.
 Missing metadata fails instead of guessing a tool path; dry runs retain naming previews.
-Use `--asset-gatherer-target <target>` to build and run a project gatherer or
+For a separate executable, use `--asset-gatherer-target <target>` to build a custom gatherer or
 `--asset-gatherer <path>` to run an existing executable. Both options skip the default gatherer
 and build only the pipeline stages that still need executables. Supply the other tools with
 `--tool-directory`, `--dependency-computer` or `--asset-builder`. An explicit gatherer target
@@ -127,7 +130,7 @@ takes precedence over the tool directory. CMake asset commands use `--skip-build
 both configuration and compilation and avoid starting a nested build.
 
 ```console
-python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --filesystem volume --asset-root impl/assets project/assets --output runtime/res
 ```
 
 `--dry-run` prints planned build and pipeline commands without writing manifests,

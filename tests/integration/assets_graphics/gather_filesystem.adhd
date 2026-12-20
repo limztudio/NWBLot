@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <tests/integration/asset_gatherer/project_filesystem.adhd>
+#include <tests/integration/asset_gatherer/CoolStuff/Example/fs_single/filesystem.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 Expected<UniquePtr<IFilesystem>> MakeReadOnlyFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
-    UniquePtr<IFilesystem> result = MakeUnique<SingleFileFilesystem>(storage, false);
+    UniquePtr<IFilesystem> result = MakeUnique<SingleFilesystem>(storage, false);
     return result;
 }
 

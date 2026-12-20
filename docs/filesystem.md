@@ -1,24 +1,33 @@
 # Project filesystems
 
-Link `nwb_filesystem` for the storage contract. `core/filesystem/filesystem.h` defines
-`NWB::Core::Filesystem::IFilesystem` and the shared cursor, whole-file and batch operations.
-`core/filesystem/mount.h` defines the logical mount description. `core/filesystem/factory.h` defines
-`FilesystemFactory` and `CreateFilesystem`. None of these select a storage format.
-
-Testbed, the smoke applications and the repository's default gatherer select [`VolumeFileSystem`](../impl/fs_volume/volume_file_system.adhd).
-The executable selects the runtime implementation. The loader uses the interfaces from `nwb_filesystem`.
-The implementation is written in ADHD under [`impl/fs_volume`](../impl/fs_volume).
-`nwb_fs_volume` owns segmented `.vol` storage. `nwb_fs_volume_cook` owns sizing and staged
-publication of gathered assets. Import the relevant `impl/fs_volume/*.adhd` modules explicitly
-when working with this format. C++ callers include the generated headers such as
-`<impl/fs_volume/factory.adhd.h>`.
+The standard `asset_gatherer` supports engine and project filesystems in the same build.
+Run `python -m launcher pipeline --list-filesystems` to see the available names. Select a writer
+with `--filesystem <name>` and choose its matching reader in the project entry point.
+Testbed and the smoke applications use `volume`.
 
 ## Implement a project filesystem in ADHD
 
-Implement `IFilesystem` directly in the project. The [interface declarations](../core/filesystem/filesystem.adhd)
-and [single-file test backend](../tests/integration/asset_gatherer/project_filesystem.adhd) show the
-signatures and how to register a project factory. The test backend deliberately accepts only one
-deferred payload. The volume implementation covers the full read and write contract.
+Create a folder named `fs_<name>` under `CoolStuff/<project>/` or `impl/`. Put a
+default-constructible `IFilesystem` implementation in `filesystem.adhd`. The next normal build
+discovers the package, generates its gatherer registration and links it into `asset_gatherer`.
+Adding or removing packages requires no CMake edits or separate executable.
+
+| Source path | Class | `--filesystem` name |
+| --- | --- | --- |
+| `CoolStuff/MyGame/fs_patch/filesystem.adhd` | `PatchFilesystem` | `patch` |
+| `CoolStuff/MyGame/fs_remote_cache/filesystem.adhd` | `RemoteCacheFilesystem` | `remote_cache` |
+| `impl/fs_archive/filesystem.adhd` | `ArchiveFilesystem` | `archive` |
+
+Use lower snake case for the folder suffix and Pascal case followed by `Filesystem` for the
+class. Give each writer a unique name across the projects and engine packages in your checkout. The
+[single-file test backend](../tests/integration/asset_gatherer/CoolStuff/Example/fs_single/filesystem.adhd)
+is a complete example that accepts one deferred payload. See the
+[interface declarations](../core/filesystem/filesystem.adhd) and
+[volume implementation](../impl/fs_volume/volume_file_system.adhd) for the full contract.
+
+Put additional runtime modules inside the package. The build includes every `.adhd` file
+recursively except the optional top-level `gather.adhd`, which is compiled only for cooking.
+Use that file to [customize registration or publication](#customize-registration-or-publication).
 
 | Operation | Contract |
 | --- | --- |
@@ -29,35 +38,34 @@ deferred payload. The volume implementation covers the full read and write contr
 | `fileExists`, `fileSize`, `fileCount`, `removeFile`, `reserveFileCapacity`, `flush` | Query or update the mounted namespace and persist changes. |
 | `readWholeFile`, `visitWholeFile`, `writeFilesDeferred` | Override the shared implementations for snapshot reads, borrowed views or batched writes. |
 
-Define a factory in a shared project module. This example assumes an arena-backed ADHD class
-named `ProjectPatchFilesystem` whose `mount` method handles both assets and pipeline caches.
+## Select a runtime filesystem
+
+The gatherer chooses the writer for a cook. Select a matching reader in your project's entry
+point before device initialization. Project executables declared with `nwb_declare_executable`
+in `CoolStuff/<project>/` automatically link that project's runtime filesystems and the engine
+filesystems. The loader only receives a factory.
+
+For example, define the following function in `fs_patch/factory.adhd` if `PatchFilesystem`
+supports both assets and pipeline caches.
 
 ```adhd
-#include "project_patch_filesystem.adhd"
+#include "filesystem.adhd"
 
 Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
-    UniquePtr<IFilesystem> owner = MakeUnique<ProjectPatchFilesystem>(storage);
+    UniquePtr<IFilesystem> owner = MakeUnique<PatchFilesystem>(storage);
     return owner;
-}
-
-FilesystemFactory PatchFilesystemFactory(){
-    return FilesystemFactory(MakePatchFilesystem);
 }
 ```
 
 The factory receives the requested mount so it can choose a different implementation for each
 namespace. Return a fresh, unmounted owner. Use the provided storage for persistent fields.
 
-## Select a runtime filesystem
-
-Import the shared module from the loader entry point and select the factory before device initialization.
-
 ```adhd
 #include <loader/project_entry.adhd>
-#include "patch_factory.adhd"
+#include "fs_patch/factory.adhd"
 
 b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
-    context.filesystemFactory = PatchFilesystemFactory();
+    context.filesystemFactory = FilesystemFactory(MakePatchFilesystem);
     return true;
 }
 ```
@@ -67,7 +75,7 @@ An empty factory stops startup. The graphics device uses the same factory for it
 unless the project supplies `pipelineCacheFilesystemFactory`. The graphics device copies that
 factory, so any captured services must live until graphics shutdown.
 
-For the built-in volume backend, link `nwb_fs_volume` to the application and use the
+For the built-in volume backend, use the
 [project entry point in Testbed](../CoolStuff/Testbed/project_entry.adhd) as a reference.
 
 ```adhd
@@ -99,57 +107,33 @@ project world have shut down.
 
 ## Select a gatherer filesystem
 
-The gatherer and the runtime can share your factory. Register it in a project source compiled
-only for cooking, such as `patch_gather.adhd`. The core ADHD prelude provides the registration.
+List the available writers and pass one name when cooking. The launcher builds the gatherer
+before listing, so this also picks up newly added or removed packages. A direct invocation of
+`asset_gatherer` or `--skip-build` uses the last build.
+
+```console
+python -m launcher pipeline --list-filesystems
+python -m launcher pipeline --filesystem patch --asset-root impl/assets CoolStuff/MyGame/assets --output runtime/res
+asset_gatherer --list-filesystems
+asset_gatherer --filesystem remote_cache --input-list built/assets.list --output runtime/res
+```
+
+With one registered filesystem the gatherer selects it automatically. With several, pass
+`--filesystem <name>`. A missing provider, an explicitly empty name, an unknown name or a
+duplicate match fails before publication. Testbed and the smoke applications request `volume`
+to match their runtime readers.
+
+### Customize registration or publication
+
+To reuse a factory, pass constructor arguments or choose a different name, add
+`fs_patch/gather.adhd`. This file replaces the generated registration for that package.
+The factory can be the same one used at runtime.
 
 ```adhd
-#include "patch_factory.adhd"
+#include "factory.adhd"
 
 registration GatherFilesystem("patch", MakePatchFilesystem);
 ```
-
-Build the registration in the factory's namespace and pass its library to
-`nwb_declare_asset_gatherer`. This helper keeps static registrations linked and supplies the
-CLI entry point. The [project gatherer test](../tests/integration/asset_gatherer/CMakeLists.txt)
-uses only a project filesystem and the engine contracts.
-
-```cmake
-nwb_declare_static_library(project_patch_gather)
-nwb_target_adhd_sources(project_patch_gather NAMESPACE "NWB::ExampleApp" NO_SHADERS
-    SOURCES "${CMAKE_CURRENT_LIST_DIR}/patch_gather.adhd")
-target_compile_definitions(project_patch_gather PRIVATE NWB_COOK=1)
-target_link_libraries(project_patch_gather PRIVATE project_patch_filesystem nwb_assets_volume_cook)
-
-nwb_declare_asset_gatherer(project_asset_gatherer project_patch_gather)
-```
-
-Run the project executable directly or have the pipeline launcher build and select its target.
-
-```console
-project_asset_gatherer --filesystem patch --input-list built/assets.list --output runtime/res
-python -m launcher pipeline --asset-gatherer-target project_asset_gatherer --filesystem patch --asset-root project/assets --output runtime/res
-```
-
-For an existing executable, use `--asset-gatherer <path>`. Both choices bypass the repository's
-default gatherer. The launcher forwards `--filesystem` only to the selected gatherer. Use a
-matching reader in the runtime project.
-
-When you register one filesystem, the gatherer selects it automatically. With several, pass
-`--filesystem <name>`. A missing provider, an explicitly empty name, an unknown name or a
-duplicate match fails before input discovery. Names use `ACompactString` canonicalization.
-
-To add merge callbacks or additional filesystems, pass their registration libraries as further
-arguments to `nwb_declare_asset_gatherer`. For example, `nwb_assets_graphics_gather` merges shader
-archive metadata across builds. To replace the providers on the standard `nwb_asset_gatherer`
-target itself, configure CMake with `-DNWB_ASSET_GATHERER_PROVIDERS=project_patch_gather`.
-The repository defaults to `nwb_fs_volume_cook;nwb_assets_graphics_gather`. Testbed and the
-smoke applications request `volume` to match their runtime readers. Keep the volume registration
-when building those applications or give your project its own gatherer target.
-
-Library callers link `nwb_pipeline_asset_gatherer`, keep registration libraries linked with
-`nwb_target_link_libraries_whole_archive` and select the name through
-`AssetGatherOptions::filesystem`. The C++ macro `NWB_REGISTER_GATHER_FILESYSTEM` is declared in
-[`core/assets/volume/filesystem_registry.h`](../core/assets/volume/filesystem_registry.h).
 
 The gatherer validates identities, merges duplicates and passes the resulting snapshot to the selected
 publisher. A registered factory receives a `CookWrite` mount for `graphics`, with the requested output
@@ -162,10 +146,21 @@ with a function accepting `const AssetFilesystemWriteRequest request` and return
 The request borrows the mount, configuration and files for that call. Use
 `request.writeFiles(filesystem)` on a mounted staging filesystem, check unmount and
 publish only on success. The volume backend
-[demonstrates this sequence](../impl/fs_volume/volume_publisher.adhd). A supplied shader composition
-manifest remains a host file copied to the output directory after successful publication.
+[demonstrates this sequence](../impl/fs_volume/gather.adhd). A package may also contain just a
+[cook-only publisher](../tests/integration/asset_gatherer/CoolStuff/Example/fs_snapshot/gather.adhd).
+The gatherer copies any supplied shader composition manifest to the output directory after
+successful publication.
 
 ## Mount and storage contract
+
+The `nwb_filesystem` library provides the storage contract. `core/filesystem/filesystem.h` defines
+`NWB::Core::Filesystem::IFilesystem` and the shared cursor, whole-file and batch operations.
+`core/filesystem/mount.h` defines the logical mount description. `core/filesystem/factory.h` defines
+`FilesystemFactory` and `CreateFilesystem`. None of these select a storage format.
+
+The default [volume implementation](../impl/fs_volume) is written in ADHD. `nwb_fs_volume`
+owns segmented `.vol` storage. `nwb_gather_fs_volume` handles sizing and staged publication.
+C++ callers include generated headers such as `<impl/fs_volume/factory.adhd.h>`.
 
 `VolumeMountDesc` names a logical namespace with `volumeName`, supplies a `mountDirectory` hint and
 specifies `usage` and `createIfMissing`. Segmentation controls belong to

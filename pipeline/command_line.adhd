@@ -42,6 +42,7 @@ class PipelineOptions{
     public CompactString configuration;
     public Optional<CompactString> assetType;
     public CompactString filesystem;
+    public b8 listFilesystems = false;
 }
 
 
@@ -79,8 +80,8 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
     if(tool == PipelineTool::DependencyComputer)
         outputDescription = "Output dependency list file";
     auto outputOption = app.addText("-o,--output", outputDescription, options.outputPath);
-    outputOption.required();
     if(tool != PipelineTool::AssetGatherer){
+        outputOption.required();
         app.addText("--repo-root", "Repository root; defaults to the working directory", options.repoRoot);
         app.addTexts("--asset-root", "Asset root directories used to resolve virtual paths", options.assetRoots);
     }
@@ -89,7 +90,8 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         app.addTexts("--shader-list", "UTF-8 newline-separated code-owned ADHD shader source paths", shaderLists);
     }
     if(tool == PipelineTool::AssetGatherer){
-        app.addText("--filesystem", "Registered output filesystem. Required when multiple are linked", filesystem);
+        app.addFlag("--list-filesystems", "List registered filesystem names and exit", options.listFilesystems);
+        app.addText("--filesystem", "Choose an output filesystem by name. Required when several are available", filesystem);
         app.addText("--shader-composition-manifest", "Optional shader composition manifest file to copy into the output directory", options.shaderCompositionManifest);
     }
     if(tool != PipelineTool::DependencyComputer)
@@ -106,6 +108,18 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         return Optional<i32>(s_PipelineExitFailure);
     }
 
+    if(options.listFilesystems){
+        if(arguments.count != 2){
+            error("AssetGatherer: use --list-filesystems on its own");
+            return Optional<i32>(s_PipelineExitFailure);
+        }
+        return Optional<i32>();
+    }
+    if(outputOption.count() == 0u){
+        error("Pipeline: failed to parse command line: --output is required");
+        app.printHelp(true);
+        return Optional<i32>(s_PipelineExitFailure);
+    }
     const b8 implicitProject = tool == PipelineTool::DependencyComputer && !options.assetRoots.empty();
     const b8 hasBuilderShaders = tool == PipelineTool::AssetBuilder && !shaderLists.empty();
     if(options.inputs.empty() && inputList.empty() && !implicitProject && !hasBuilderShaders){

@@ -202,6 +202,37 @@ class PipelineLauncherTests(LauncherTestCase):
         self.assertEqual([target], selected_build.call_args.args[2])
         self.assertEqual(list(self.tool_paths.values()), [call.args[0] for call in self.stage.call_args_list])
 
+    def test_list_filesystems_only_builds_and_runs_the_gatherer(self):
+        _, aggregate, resolve = self.prepare_pipeline_build()
+        build = self.patch(BuildController, "build_targets")
+        self.assertEqual(0, self.pipeline.main(["--list-filesystems"]))
+        aggregate.assert_not_called()
+        build.assert_called_once()
+        self.assertEqual(["nwb_asset_gatherer"], build.call_args.args[2])
+        resolve.assert_called_once()
+        self.stage.assert_called_once_with(self.tool_paths["nwb_asset_gatherer"], ["--list-filesystems"], self.root)
+        self.assertFalse(self.cache.exists())
+        self.assertFalse(self.output.exists())
+
+    def test_list_filesystems_from_existing_tool_does_not_build_or_check_other_tools(self):
+        configure, aggregate, resolve = self.prepare_pipeline_build()
+        build = self.patch(BuildController, "build_targets")
+        gatherer = self.tool_paths["nwb_asset_gatherer"]
+        self.assertEqual(0, self.pipeline.main(["--list-filesystems", "--asset-gatherer", str(gatherer)]))
+        configure.assert_not_called()
+        aggregate.assert_not_called()
+        build.assert_not_called()
+        resolve.assert_called_once()
+        self.stage.assert_called_once_with(gatherer, ["--list-filesystems"], self.root)
+
+    def test_list_filesystems_rejects_asset_writes(self):
+        with mock.patch("sys.stderr"):
+            for selection in (["--filesystem", "single"], self.arguments):
+                with self.subTest(selection=selection), self.assertRaises(SystemExit):
+                    self.pipeline.main(["--list-filesystems", *selection])
+        self.stage.assert_not_called()
+        self.assertFalse(self.output.exists())
+
     def test_pipeline_dry_run_has_no_subprocess_or_output_side_effects(self):
         with mock.patch(LIT_BUILTINS_PRINT), mock.patch.object(subprocess, LIT_POPEN) as popen:
             self.assertEqual(0, self.pipeline.main([*self.arguments, LIT_DRY_RUN]))

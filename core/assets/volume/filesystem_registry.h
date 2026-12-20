@@ -28,6 +28,7 @@ public:
     GatherFilesystemRegistration(AStringView name, AssetFilesystemPublisher publisher);
 };
 
+void CollectGatherFilesystemNames(Vector<ACompactString, ::ArenaBase>& names);
 [[nodiscard]] Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(AStringView name);
 
 #define NWB_REGISTER_GATHER_PUBLISHER(name, publisher) \

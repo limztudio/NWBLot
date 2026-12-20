@@ -2,14 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SingleFileFilesystem : IFilesystem, NoCopy{
+class SingleFilesystem : IFilesystem, NoCopy{
     private Path m_output;
     private Vector<u8> m_bytes;
     private Name m_path;
     private b8 m_allowWrites;
     private b8 m_flushed = false;
 
-    public SingleFileFilesystem(const b8 allowWrites){
+    public SingleFilesystem(){
+        this.m_allowWrites = true;
+    }
+
+    public SingleFilesystem(const b8 allowWrites){
         this.m_allowWrites = allowWrites;
     }
 
@@ -62,21 +66,6 @@ class SingleFileFilesystem : IFilesystem, NoCopy{
     public b8 removeFile(const Name path)override{ return false; }
     public void reserveFileCapacity(const usize count)override{}
 }
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-Expected<UniquePtr<IFilesystem>> MakeSingleFileFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
-    UniquePtr<IFilesystem> result = MakeUnique<SingleFileFilesystem>(storage, true);
-    return result;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-registration GatherFilesystem("single", MakeSingleFileFilesystem);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

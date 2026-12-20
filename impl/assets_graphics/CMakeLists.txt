@@ -34,7 +34,11 @@ target_link_libraries(nwb_assets_graphics PUBLIC
 )
 
 if(NWB_BUILD_PIPELINE)
-    nwb_declare_static_library(nwb_assets_graphics_gather)
+    block()
+        set(NWB_ADHD_HEADER_BUNDLE nwb_impl_global)
+        nwb_declare_static_library(nwb_assets_graphics_gather)
+    endblock()
+    set_property(GLOBAL APPEND PROPERTY _NWB_GATHER_MERGE_PROVIDERS nwb_assets_graphics_gather)
     nwb_target_adhd_sources(nwb_assets_graphics_gather
         NAMESPACE "NWB::Impl"
         SOURCES

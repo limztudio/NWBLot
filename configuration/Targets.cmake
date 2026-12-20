@@ -63,6 +63,12 @@ endfunction()
 
 function(nwb_declare_executable target)
     add_executable(${target})
+    get_filename_component(_parent "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+    get_property(_engine_filesystems GLOBAL PROPERTY "_NWB_ENGINE_FILESYSTEMS_${_parent}")
+    get_property(_project_filesystems GLOBAL PROPERTY "_NWB_PROJECT_FILESYSTEMS_${CMAKE_CURRENT_SOURCE_DIR}")
+    if(_engine_filesystems OR _project_filesystems)
+        target_link_libraries(${target} PRIVATE ${_engine_filesystems} ${_project_filesystems})
+    endif()
     if(target MATCHES "^nwb_(.+)$")
         set_target_properties(${target} PROPERTIES OUTPUT_NAME "${CMAKE_MATCH_1}")
     endif()
@@ -305,7 +311,7 @@ function(nwb_target_adhd_sources target_name)
             get_filename_component(adhd_stem "${adhd_file}" NAME_WLE)
             get_filename_component(adhd_abs_dir "${adhd_abs}" DIRECTORY)
             file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
-            if(adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
+            if(adhd_abs_dir STREQUAL out_root OR adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
                 set(out_dir "${out_root}")
             else()
                 set(out_dir "${out_root}/${adhd_rel_dir}")
@@ -459,6 +465,7 @@ function(_nwb_prune_stale_adhd_gen_files)
         set(_nwb_active_gen_${_path_hash} 1)
     endforeach()
     file(GLOB_RECURSE _existing_gen_files LIST_DIRECTORIES FALSE
+        "${_gen_root}/filesystem_gather.adhd"
         "${_gen_root}/*.adhd.h"
         "${_gen_root}/*.adhd.cpp"
         "${_gen_root}/*.adhd.slangi"

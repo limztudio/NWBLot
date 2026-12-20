@@ -244,6 +244,10 @@ def run_discovery_failures(args: argparse.Namespace, root: pathlib.Path, asset_r
 
 
 def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
+    available = run_command([str(args.asset_gatherer), "--list-filesystems"], root).splitlines()
+    if "volume" not in available or available != sorted(set(available)):
+        raise AssertionError(f"The gatherer must discover the volume filesystem, got {available}")
+    volume_gatherer = [str(args.asset_gatherer), LIT_FILESYSTEM, "volume"]
     first_root = root / "first project" / LIT_ASSETS
     second_root = root / "second project" / LIT_ASSETS
     first_asset = first_root / LIT_SAMPLERS / "first.nwb"
@@ -286,7 +290,10 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     first_empty.write_bytes(empty_artifact)
     second_empty.write_bytes(empty_artifact)
     empty_output = root / "empty-gathered"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output), LIT_FILESYSTEM, "volume"], root)
+    if len(available) == 1:
+        run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output)], root)
+    else:
+        run_command([*volume_gatherer, LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output)], root)
     if read_volume(empty_output) != {name_hash: b""}:
         raise AssertionError("identical empty payloads did not gather into one empty asset")
 
@@ -295,7 +302,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     mixed_payloads = {bytes([i + 1]) * 64: payload for i, payload in enumerate((b"", b"a", b"b", b"c", b"d"))}
     for i, (key, payload) in enumerate(mixed_payloads.items()):
         (mixed / f"entry-{i}.nwba").write_bytes(encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), key, b"", payload)]))
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(mixed), LIT_OUTPUT, str(empty_output)], root)
+    run_command([*volume_gatherer, LIT_INPUT, str(mixed), LIT_OUTPUT, str(empty_output)], root)
     if read_volume(empty_output) != mixed_payloads:
         raise AssertionError("compaction lost an empty asset sharing the following payload's offset")
 
@@ -335,7 +342,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
 
     cooked_directory = root / "cooked"
     run_command([sys.executable, str(args.pipeline_launcher), LIT_SKIP_BUILD, *build_options, LIT_INPUT, str(first_asset), str(second_asset), LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),
-         LIT_OUTPUT, str(cooked_directory)], root,)
+         LIT_OUTPUT, str(cooked_directory), LIT_FILESYSTEM, "volume"], root,)
     if (root / ASSET_CACHE_DIRECTORY / "pipeline").exists():
         raise AssertionError("pipeline launcher created per-project intermediate cache subdirectories")
     if read_volume(cooked_directory) != combined_payloads:
@@ -351,14 +358,14 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     first_asset.unlink()
     second_asset.unlink()
     gathered_directory = root / "gathered"
-    run_command([str(args.asset_gatherer), LIT_INPUT, *(str(path) for path in individual_directories), LIT_OUTPUT, str(gathered_directory), LIT_CONFIGURATION, LIT_TESTS], root,)
+    run_command([*volume_gatherer, LIT_INPUT, *(str(path) for path in individual_directories), LIT_OUTPUT, str(gathered_directory), LIT_CONFIGURATION, LIT_TESTS], root,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("gathering independent build outputs changed or dropped runtime payloads")
 
     write_sampler(first_asset, LIT_NEAREST)
     run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(combined_directory)], root,)
     refreshed_directory = root / "refreshed"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(combined_directory), LIT_OUTPUT, str(refreshed_directory)], root,)
+    run_command([*volume_gatherer, LIT_INPUT, str(combined_directory), LIT_OUTPUT, str(refreshed_directory)], root,)
     refreshed_payloads = read_volume(refreshed_directory)
     if set(refreshed_payloads) != set(read_artifacts(individual_directories[0])) or sampler_filters(refreshed_payloads) != [0]:
         raise AssertionError("gathering a rebuilt directory retained stale assets or an old runtime payload")
@@ -372,11 +379,11 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     write_sampler(conflict_asset, LIT_LINEAR)
     conflict_directory = root / "conflict artifacts"
     run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(conflict_asset), LIT_OUTPUT, str(conflict_directory)], root,)
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(conflict_directory), str(combined_directory), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
+    run_command([*volume_gatherer, LIT_INPUT, str(conflict_directory), str(combined_directory), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("conflicting duplicate assets changed an already published volume")
 
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(root / "missing.nwba"), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
+    run_command([*volume_gatherer, LIT_INPUT, str(root / "missing.nwba"), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("a missing gather input changed an already published volume")
 
@@ -396,7 +403,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     artifact_bytes = bytearray(read_manifest_artifact_paths(combined_directory)[0].read_bytes())
     artifact_bytes[-1] ^= 0x01
     corrupt_path.write_bytes(artifact_bytes)
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(corrupt_path), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
+    run_command([*volume_gatherer, LIT_INPUT, str(corrupt_path), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("a corrupt gather input changed an already published volume")
 
@@ -405,7 +412,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     for artifact in combined_directory.glob(LIT_NWBA):
         artifact.unlink()
     moved_volume_directory = root / "copied-volume"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(moved_directory), LIT_OUTPUT, str(moved_volume_directory)], root,)
+    run_command([*volume_gatherer, LIT_INPUT, str(moved_directory), LIT_OUTPUT, str(moved_volume_directory)], root,)
     if read_volume(moved_volume_directory) != refreshed_payloads:
         raise AssertionError("copied build outputs still depended on their original artifact directory")
 

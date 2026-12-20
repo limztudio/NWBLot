@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build NWB assets and publish them with the selected gatherer."""
+"""Build NWB assets and publish them with the selected filesystem."""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ OPTION_ASSET_ROOT = "--asset-root"
 OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
 OPTION_FILESYSTEM = "--filesystem"
+OPTION_LIST_FILESYSTEMS = "--list-filesystems"
 OPTION_INPUT_LIST = "--input-list"
 OPTION_SHADER_LIST = "--shader-list"
 OPTION_SHADER_COMPOSITION_MANIFEST = "--shader-composition-manifest"
@@ -53,16 +54,18 @@ OPTION_DEPFILE_TARGET = "--depfile-target"
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     LauncherCli.add_build_options(parser)
-    parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", required=True)
+    parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", help="Asset root directories. Required when cooking")
     parser.add_argument("--input", type=Path, action=ACTION_EXTEND, nargs="+", help="Explicit .nwb files or directories; defaults to the project.nwb root manifest")
     parser.add_argument(OPTION_SHADER_LIST, type=Path, action=ACTION_EXTEND, nargs="+", help="Optional newline-separated code-owned ADHD shader source list(s) (defaults to <build_dir>/adhd_shaders.list when present)")
-    parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, type=Path, required=True)
+    parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, type=Path, help="Output directory. Required when cooking")
     parser.add_argument("--build-directory", type=Path, help="Directory for build manifest and project-scoped .nwba artifacts")
     parser.add_argument(OPTION_DEPFILE, type=Path, help="Optional Makefile/Ninja depfile capturing cooked .nwb and shader dependencies")
     parser.add_argument(OPTION_DEPFILE_TARGET, help="Target path recorded inside --depfile (defaults to --output)")
     parser.add_argument(OPTION_CONFIGURATION, help="Asset configuration label; defaults to the selected --config")
     parser.add_argument(OPTION_ASSET_TYPE, default="graphics")
-    parser.add_argument(OPTION_FILESYSTEM, help="Output filesystem registered by the selected gatherer")
+    filesystem = parser.add_mutually_exclusive_group()
+    filesystem.add_argument(OPTION_FILESYSTEM, metavar="NAME", help="Choose a filesystem from --list-filesystems. Required when several are available")
+    filesystem.add_argument(OPTION_LIST_FILESYSTEMS, action="store_true", help="List available filesystems without building assets")
     parser.add_argument("--tool-directory", type=Path, help="Directory containing the three built pipeline executables")
     parser.add_argument("--dependency-computer", type=Path)
     parser.add_argument("--asset-builder", type=Path)
@@ -73,7 +76,13 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
-    return make_parser().parse_args(argv)
+    parser = make_parser()
+    options = parser.parse_args(argv)
+    if not options.list_filesystems and (options.asset_root is None or options.output is None):
+        parser.error("provide --asset-root and --output to cook assets, or use --list-filesystems")
+    if options.list_filesystems and any(value is not None for value in (options.input, options.output, options.asset_root, options.build_directory, options.depfile, options.depfile_target, options.shader_list)):
+        parser.error("--list-filesystems cannot be combined with asset inputs or outputs")
+    return options
 
 
 def resolve_path(root: Path, path: Path) -> Path:
@@ -91,10 +100,12 @@ def pipeline_tools(options: argparse.Namespace, settings: LaunchSettings) -> lis
     if target is not None and not target.strip():
         raise ValueError("--asset-gatherer-target requires a nonempty target name")
     gatherer = (target, None) if target else tool(DEFAULT_GATHERER_TARGET, options.asset_gatherer)
+    if options.list_filesystems:
+        return [gatherer]
     return [tool("nwb_dependency_computer", options.dependency_computer), tool("nwb_asset_builder", options.asset_builder), gatherer]
 
 
-def resolve_tools(specs: Sequence[tuple[str, Path | None]], settings: LaunchSettings, dry_run: bool) -> tuple[Path, Path, Path]:
+def resolve_tools(specs: Sequence[tuple[str, Path | None]], settings: LaunchSettings, dry_run: bool) -> tuple[Path, ...]:
     tools = []
     for target, explicit in specs:
         candidate = BuildController.resolve_executable_path(settings, target, explicit, None, dry_run)
@@ -186,24 +197,31 @@ def write_cook_depfile(depfile: Path, target_text: str, repo_root: Path, depende
 def cook(options: argparse.Namespace) -> None:
     settings = CmakeSettings.resolve_launch_settings(options, DEFAULT_DOMAIN)
     repo_root = settings.root
-    roots = [resolve_path(repo_root, root) for root in options.asset_root]
+    roots = [resolve_path(repo_root, root) for root in options.asset_root or []]
     inputs = resolve_inputs(roots, options.input, repo_root)
-    configuration = settings.config if options.configuration is None else options.configuration
-    output = resolve_path(repo_root, options.output)
-    cache = repo_root / ASSET_CACHE_DIRECTORY
-    explicit_built = resolve_path(repo_root, options.build_directory) if options.build_directory else None
-    depfile_path = resolve_path(repo_root, options.depfile) if options.depfile is not None else None
-
     env = BuildController.build_environment(options)
     specs = pipeline_tools(options, settings)
     targets = [target for target, explicit in specs if explicit is None]
     if not options.skip_build and targets:
         CmakeSettings.maybe_configure(options, settings, {"NWB_BUILD_PIPELINE": "ON"}, env)
         settings = CmakeSettings.refresh_launch_settings(settings, options.domain)
-        if len(targets) == len(specs) and options.asset_gatherer_target is None:
+        if not options.list_filesystems and len(targets) == len(specs) and options.asset_gatherer_target is None:
             BuildController.build_target(options, settings, TARGET, env)
         else:
             BuildController.build_targets(options, settings, targets, env)
+    tools = resolve_tools(specs, settings, options.dry_run)
+    if options.list_filesystems:
+        if options.dry_run:
+            CmakeSettings.run_checked([tools[0], OPTION_LIST_FILESYSTEMS], repo_root, env, dry_run=True)
+        else:
+            run_stage(tools[0], [OPTION_LIST_FILESYSTEMS], repo_root)
+        return
+
+    configuration = settings.config if options.configuration is None else options.configuration
+    output = resolve_path(repo_root, options.output)
+    cache = repo_root / ASSET_CACHE_DIRECTORY
+    explicit_built = resolve_path(repo_root, options.build_directory) if options.build_directory else None
+    depfile_path = resolve_path(repo_root, options.depfile) if options.depfile is not None else None
     shader_lists: list[Path] = []
     if options.shader_list is not None:
         for raw_shader_list in options.shader_list:
@@ -216,7 +234,6 @@ def cook(options: argparse.Namespace) -> None:
         candidate = settings.build_dir / SHADER_LIST_NAME
         if candidate.is_file():
             shader_lists.append(candidate)
-    tools = resolve_tools(specs, settings, options.dry_run)
     if options.dry_run:
         workspace = cache / "pipeline-dry-run"
         built = explicit_built or (workspace / "built")

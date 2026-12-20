@@ -46,6 +46,15 @@ static auto& Registry(){
     return QueryAssetAutoRegistrationQueue<Entry, AssetsVolumeArenaScope::s_GatherFilesystemQueueArena>();
 }
 
+template<typename ArenaT>
+static void CollectNames(const Span<const Entry> entries, Vector<ACompactString, ArenaT>& names){
+    names.clear();
+    names.reserve(entries.size());
+    for(const Entry& entry : entries)
+        names.push_back(entry.name);
+    SortUniqueSequence<ACompactString>(names);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -62,6 +71,13 @@ GatherFilesystemRegistration::GatherFilesystemRegistration(const AStringView nam
         return;
     entry.publisher = publisher;
     __hidden_gather_filesystem::Registry().appendUnique(entry, [](const auto& lhs, const auto& rhs){ return lhs.name == rhs.name && lhs.publisher == rhs.publisher; });
+}
+
+void CollectGatherFilesystemNames(Vector<ACompactString, ::ArenaBase>& names){
+    ScratchArena scratch(AssetsVolumeArenaScope::s_CookArena);
+    Vector<__hidden_gather_filesystem::Entry, ScratchArena> entries(scratch);
+    __hidden_gather_filesystem::Registry().copyTo(entries);
+    __hidden_gather_filesystem::CollectNames(entries, names);
 }
 
 Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(const AStringView name){
@@ -86,11 +102,8 @@ Expected<AssetFilesystemPublisher> ResolveGatherFilesystem(const AStringView nam
         selected = entry.publisher;
     }
     if(!selected){
-        Vector<AStringView, ScratchArena> names(scratch);
-        names.reserve(entries.size());
-        for(const auto& entry : entries)
-            names.push_back(entry.name.view());
-        SortUniqueSequence<AStringView>(names);
+        Vector<ACompactString, ScratchArena> names(scratch);
+        __hidden_gather_filesystem::CollectNames(entries, names);
         AString<ScratchArena> registered(scratch);
         for(const AStringView value : names){
             if(!registered.empty())

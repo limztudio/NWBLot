@@ -7,6 +7,7 @@
 #include "const_eval.h"
 #include "constructor_argument_checker.h"
 #include "gpu_partition_analyzer.h"
+#include "lambda_capture_analyzer.h"
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"

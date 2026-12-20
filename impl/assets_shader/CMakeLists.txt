@@ -83,7 +83,7 @@ if(NWB_BUILD_PIPELINE)
             ${_nwb_assets_shader_cook_adhd_sources}
     )
     unset(_nwb_assets_shader_cook_adhd_sources)
-    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript nwb::slang PRIVATE nwb_shader_bytecode)
+    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript_adhd nwb::slang PRIVATE nwb_shader_bytecode)
     target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1)
 
     nwb_declare_static_library(nwb_assets_shader_hot_reload)

@@ -10,7 +10,7 @@ nwb_target_sources(nwb_pipeline_adhd_compiler PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/*.inl"
     "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
 )
-target_link_libraries(nwb_pipeline_adhd_compiler PUBLIC nwb_metascript nwb_common PRIVATE nwb_assets_input_list nwb::cli11_headers)
+target_link_libraries(nwb_pipeline_adhd_compiler PUBLIC nwb_metascript_adhd nwb_common PRIVATE nwb_assets_input_list nwb::cli11_headers)
 target_compile_definitions(nwb_pipeline_adhd_compiler PRIVATE __TBB_NO_IMPLICIT_LINKAGE=1 __TBBMALLOC_NO_IMPLICIT_LINKAGE=1)
 
 nwb_declare_executable(nwb_adhd_bootstrap)

@@ -45,37 +45,45 @@ class RefractionResolveHwAnalyticCsgPipeline{
         const u32 itemIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
+        b8 directForwardStream = false;
         NwbRefractionOutputWords outWords;
         if(itemIndex < streamCount){
-            const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, itemIndex);
-            packed = streamState.packedPixel;
-            const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
-            if(pixel.x < width && pixel.y < height){
-                const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
-                NwbRefractionEntry entry;
-                if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
-                    const VectorHalf resolved = NwbRefractionResolveHardware(
-                        tlas,
-                        view,
-                        view.slot,
-                        materialContext,
-                        gbufferDepth,
-                        gbufferWorldPosition,
-                        width,
-                        height,
-                        flags,
-                        certifiedInstanceIndex,
-                        pixel,
-                        entry,
-                        streamState,
-                        outWords,
-                        outcome
-                    );
-                    if(outcome == s_ShaderRefractionOutcomeResolved)
-                        outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
-                }
-                else{
-                    outputImage.store(pixel, f32x4(0.0f));
+            const u32 packedFlags = deferredPixels[itemIndex * s_ShaderRefractionStreamStateWords + 1u];
+            if((packedFlags & 3u) == s_ShaderRefractionStreamModeCsg && ((packedFlags & 8u) != 0u || (packedFlags & 4u) == 0u)){
+                directForwardStream = true;
+                outcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            }
+            else{
+                const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, itemIndex);
+                packed = streamState.packedPixel;
+                const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
+                if(pixel.x < width && pixel.y < height){
+                    const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+                    NwbRefractionEntry entry;
+                    if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
+                        const VectorHalf resolved = NwbRefractionResolveHardware(
+                            tlas,
+                            view,
+                            view.slot,
+                            materialContext,
+                            gbufferDepth,
+                            gbufferWorldPosition,
+                            width,
+                            height,
+                            flags,
+                            certifiedInstanceIndex,
+                            pixel,
+                            entry,
+                            streamState,
+                            outWords,
+                            outcome
+                        );
+                        if(outcome == s_ShaderRefractionOutcomeResolved)
+                            outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                    }
+                    else{
+                        outputImage.store(pixel, f32x4(0.0f));
+                    }
                 }
             }
         }
@@ -103,7 +111,8 @@ class RefractionResolveHwAnalyticCsgPipeline{
         fallbackBase = WaveReadLaneFirst(fallbackBase);
 
         if(isDeferCsg){
-            NwbRefractionStorePackedStreamState(deferredPixels, itemIndex, packed, outWords);
+            if(!directForwardStream)
+                NwbRefractionStorePackedStreamState(deferredPixels, itemIndex, packed, outWords);
             const u32 dstIndex = deferBase + deferOffset;
             if(dstIndex < pixelCapacity)
                 streamItemList[dstIndex] = itemIndex;

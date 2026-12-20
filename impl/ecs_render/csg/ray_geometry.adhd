@@ -966,6 +966,21 @@ b8 NwbCsgRayPointOutsideTransparentCutter(const NwbCsgRayContextHeader header, c
     return NwbCsgRayPointOutsideAabb(point, cMin, cMax, extraPad);
 }
 
+b8 NwbCsgRaySegmentOutsideTransparentCutter(const NwbCsgRayContextHeader header, const VectorSingle center, const VectorSingle direction, const f32 halfLength){
+    if(!NwbCsgRaySupportsGlobalFastPath(header))
+        return false;
+    if((header.headerFlags & s_ShaderCsgRayHeaderTransparentCutterBoundsValid) == 0u)
+        return NwbCsgRayPointOutsideGlobalCutter(header, center, halfLength);
+    if((header.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) != 0u || header.cutterCount == 0u)
+        return true;
+    const VectorSingle cMin = VectorSingle(header.transparentCutterMinX, header.transparentCutterMinY, header.transparentCutterMinZ, 0.0f);
+    const VectorSingle cMax = VectorSingle(header.transparentCutterMaxX, header.transparentCutterMaxY, header.transparentCutterMaxZ, 0.0f);
+    const VectorSingle pad = Abs(direction) * halfLength + VectorSingle(s_ShaderCsgBoundsEpsilon) + 32.0f * s_FloatEpsilon * (Max(Abs(cMin), Abs(cMax)) + Abs(center) + VectorSingle(halfLength));
+    return All(cMin.xyz <= cMax.xyz)
+        && All(pad.xyz <= VectorSingle(s_FloatMax).xyz)
+        && (Any(center.xyz < (cMin - pad).xyz) || Any(center.xyz > (cMax + pad).xyz));
+}
+
 b8 NwbCsgRayPointOutsideGlobalReceivers(const NwbCsgRayContextHeader header, const VectorSingle point, const f32 extraPad){
     if(!NwbCsgRaySupportsGlobalReceiverBounds(header))
         return false;

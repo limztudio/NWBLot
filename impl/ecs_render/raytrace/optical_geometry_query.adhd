@@ -246,6 +246,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 if(certified && hitIsTrans)
                     outHitClearOfCutters = true;
 #endif
+#if !NWB_OPTICAL_CSG_FAST || NWB_OPTICAL_CSG_CERT_ONLY
                 if(!certified && minimum == 0.0f){
                     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
                     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
@@ -282,6 +283,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                         }
                     }
                 }
+#endif
             }
         }
         else{
@@ -369,12 +371,8 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             }
         }
 #endif
-#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
-        b8 skipAnalyticCheck = false;
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
-        skipAnalyticCheck = useInitialHit && !insideMedium && initialHitMode != 0u;
-#endif
-        if(!certified && !skipAnalyticCheck && fastClosest.hit){
+#if NWB_OPTICAL_CSG_CERT_ONLY || (NWB_RT_CSG_ENABLED && !NWB_OPTICAL_DEFERRED_SHADE)
+        if(!certified && fastClosest.hit){
             const u32 hitFlags = config.instanceMaterials.loadUniform(fastClosest.instance).flags;
             const b8 analyticHitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 analyticHitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;

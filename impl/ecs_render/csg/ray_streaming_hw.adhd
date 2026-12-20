@@ -238,7 +238,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 || (cuts.cutCount == 2u && NwbCsgRayCutCoversSegment(VectorSingle(cuts.cut1.x, cuts.cut1.y, 0.0f, 0.0f), checkSeg, cutoffMargin))
             )
                 return 0u;
-            if(allClosed && cuts.cutCount >= 1u && cuts.cut0.x < fastHitT - fastTieMargin && fastHitT + fastTieMargin < cuts.cut0.y){
+            if(cuts.cutCount >= 1u && cuts.cut0.x < fastHitT - fastTieMargin && fastHitT + fastTieMargin < cuts.cut0.y){
                 const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
                 if(cuts.cut0.y >= segEnd + cutoffMargin)
                     return 0u;

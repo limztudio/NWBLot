@@ -638,6 +638,7 @@ b8 NwbRefractionTryResolveHardware(
             }
             else if(insideVolume){
                 const f32 checkT = geometry.distance + entry.bias;
+#if !NWB_REFRACTION_CSG_STREAM
                 if(association.valid && geometry.instance == association.primaryInstance && association.primaryInstance < csgHeader.instanceCount){
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
                     if(
@@ -659,6 +660,7 @@ b8 NwbRefractionTryResolveHardware(
                             csgCertified = true;
                     }
                 }
+#endif
                 if(!csgCertified){
                     f32 opqEntry = minimum;
                     f32 opqExit = checkT;
@@ -699,55 +701,40 @@ b8 NwbRefractionTryResolveHardware(
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-        if(!csgCertified && (geometry.hit || insideVolume)){
-            b8 resolvedInStreamPrecheck = false;
-            if(insideVolume){
-                b8 hitCap = false;
-                f32 capT = geometry.distance;
-                u32 capCutter = s_ShaderCsgRayInvalidIndex;
-                VectorSingle capNormal = VectorSingle(0.0f);
-                if(NwbCsgRayTryExactBoxInteriorCap(
-                    csgContextSlot,
-                    csgHeader,
-                    association.primaryInstance,
-                    origin,
-                    rayDirection,
-                    minimum,
-                    geometry.hit,
-                    geometry.distance,
-                    geometry.instance,
-                    geometry.frontFace,
-                    entry.bias,
-                    hitCap,
-                    capT,
-                    capCutter,
-                    capNormal
-                )){
-                    if(hitCap){
-                        geometry.hit = true;
-                        geometry.instance = association.primaryInstance;
-                        geometry.distance = capT;
-                        geometry.primitive = s_ShaderCsgRayInvalidIndex;
-                        geometry.cutter = capCutter;
-                        geometry.geometricNormal = f32x4(capNormal.x, capNormal.y, capNormal.z, 0.0f);
-                        geometry.frontFace = false;
-                        exitedViaCap = true;
-                    }
-                    resolvedInStreamPrecheck = true;
+        if(!csgCertified && insideVolume){
+            b8 hitCap = false;
+            f32 capT = geometry.distance;
+            u32 capCutter = s_ShaderCsgRayInvalidIndex;
+            VectorSingle capNormal = VectorSingle(0.0f);
+            if(NwbCsgRayTryExactBoxInteriorCap(
+                csgContextSlot,
+                csgHeader,
+                association.primaryInstance,
+                origin,
+                rayDirection,
+                minimum,
+                geometry.hit,
+                geometry.distance,
+                geometry.instance,
+                geometry.frontFace,
+                entry.bias,
+                hitCap,
+                capT,
+                capCutter,
+                capNormal
+            )){
+                if(hitCap){
+                    geometry.hit = true;
+                    geometry.instance = association.primaryInstance;
+                    geometry.distance = capT;
+                    geometry.primitive = s_ShaderCsgRayInvalidIndex;
+                    geometry.cutter = capCutter;
+                    geometry.geometricNormal = f32x4(capNormal.x, capNormal.y, capNormal.z, 0.0f);
+                    geometry.frontFace = false;
+                    exitedViaCap = true;
                 }
-            }
-            if(!resolvedInStreamPrecheck && geometry.hit){
-                f32 hitTol = 0.0f;
-                if(insideVolume)
-                    hitTol = entry.bias;
-                else if(needEntry)
-                    hitTol = associationTolerance;
-                const b8 hitIsCsg = (NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-                if(NwbCsgRayHitAnalyticCertified(csgContextSlot, csgHeader, origin, rayDirection, minimum, geometry.distance, hitTol, geometry.instance, hitIsCsg))
-                    resolvedInStreamPrecheck = true;
-            }
-            if(resolvedInStreamPrecheck)
                 csgCertified = true;
+            }
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_ANALYTIC_ONLY

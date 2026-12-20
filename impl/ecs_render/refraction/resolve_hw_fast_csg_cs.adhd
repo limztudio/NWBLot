@@ -103,7 +103,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)
             && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
         ){
-            if(!NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance)){
+            if(!NwbCsgRaySegmentOutsideTransparentCutter(csgHeader, entryPos, entryIncident, associationTolerance)){
                 outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
                 return VectorHalf(0.0h);
             }

@@ -47,12 +47,8 @@ class RefractionResolveHwShadePipeline{
         if(pixel.x >= width || pixel.y >= height)
             return;
 
-        const i32x3u pixelTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle packedIdentity = VectorSingle(refractionInstance.loadUniform(pixelTexel));
-        NwbRefractionEntry cachedEntry;
-        cachedEntry.primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(packedIdentity.x, packedIdentity.y));
         VectorHalf cachedRadiance = VectorHalf(0.0h);
-        if(NwbRefractionHardwareCachedHit(
+        if(NwbRefractionHardwareCachedHitForPixel(
             view.loadUniform(),
             refractionDepth,
             refractionInstance,
@@ -67,7 +63,7 @@ class RefractionResolveHwShadePipeline{
             height,
             flags,
             VectorSingle(rec.position, 0.0f),
-            cachedEntry,
+            pixel,
             true,
             cachedRadiance
         )){
@@ -82,6 +78,7 @@ class RefractionResolveHwShadePipeline{
         const u32 materialTypedSlot = materialContext.materialTyped.slot;
         const u32 csgContextSlot = materialContext.csgContext.slot;
 
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
         NwbRayTraceGeometryHit geometry;
         geometry.hit = true;
         geometry.frontFace = rec.frontFace;
@@ -94,10 +91,9 @@ class RefractionResolveHwShadePipeline{
         }
         else{
             geometry.cutter = s_ShaderCsgRayInvalidIndex;
-            geometry.worldToObject = NwbRefractionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
+            geometry.worldToObject = NwbRefractionReconstructWorldToObjectFromMaterial(csgContextSlot, material, instanceSlot, rec.instance);
         }
 
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
         const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(
             material,
             instanceSlot,
@@ -152,21 +148,22 @@ class RefractionResolveHwScreenFallbackPipeline{
             return;
 
         const NwbMeshViewBuffer viewData = view.loadUniform();
-        NwbRefractionEntry entry;
-        if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
-            outputImage.store(pixel, f32x4(0.0f));
-            return;
-        }
-
-        NwbRefractionEntry continuationEntry = entry;
+        NwbRefractionEntry continuationEntry;
         VectorSingle contDirection = VectorSingle(rec.continuationDirection, 0.0f);
         VectorHalf contAtten = VectorHalf(rec.contAtten);
         if(rec.volumeExited){
             continuationEntry.position = f32x4(rec.continuationOrigin.x, rec.continuationOrigin.y, rec.continuationOrigin.z, 0.0f);
             const VectorSingle cameraPosition = VectorSingle(viewData.cameraPosition);
             continuationEntry.cameraDistance = Length((VectorSingle(rec.continuationOrigin, 0.0f) - cameraPosition).xyz);
+            continuationEntry.bias = Max(s_RefractionMinDistance, continuationEntry.cameraDistance * s_RefractionBiasDistanceScale);
         }
         else{
+            NwbRefractionEntry entry;
+            if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+                outputImage.store(pixel, f32x4(0.0f));
+                return;
+            }
+            continuationEntry = entry;
             contDirection = VectorSingle(Refract(VectorSingle(entry.incident).xyz, VectorSingle(entry.normal).xyz, 1.0f / cast<f32>(entry.ior)).xyz, 0.0f);
             contAtten = NwbRefractionFallbackAttenuation(VectorHalf(entry.tint), entry.ior, entry.cosine);
         }
@@ -178,7 +175,7 @@ class RefractionResolveHwScreenFallbackPipeline{
         if(displaced)
             targetPixel = samplePixel;
         const b8 requireMatchingPrimary = displaced && (samplePixel.x != pixel.x || samplePixel.y != pixel.y);
-        const VectorHalf backgroundRadiance = NwbRefractionBackgroundForEntry(
+        const VectorHalf backgroundRadiance = NwbRefractionBackgroundForPixel(
             refractionDepth,
             refractionInstance,
             avboitAccumColor,
@@ -188,7 +185,7 @@ class RefractionResolveHwScreenFallbackPipeline{
             opaqueReflection,
             flags,
             targetPixel,
-            entry,
+            pixel,
             true,
             requireMatchingPrimary
         );

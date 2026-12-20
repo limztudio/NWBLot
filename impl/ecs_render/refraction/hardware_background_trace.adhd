@@ -102,6 +102,63 @@ b8 NwbRefractionHardwareCachedHit(
     return true;
 }
 
+b8 NwbRefractionHardwareCachedHitForPixel(
+    const NwbMeshViewBuffer view,
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuTexture2D<f32x4> gbufferWorldPosition,
+    const u32 width,
+    const u32 height,
+    const u32 flags,
+    const VectorSingle position,
+    const u32x2u sourcePixel,
+    const b8 includeTransparency,
+    mut VectorHalf radiance
+){
+    radiance = VectorHalf(0.0h);
+    u32x2u pixel = u32x2u(0u, 0u);
+    f32 projectedDepth = 1.0f;
+    if(!NwbRefractionProject(view, width, height, position, pixel, projectedDepth))
+        return false;
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const f32 opaqueDepth = gbufferDepth.loadUniform(texel).x;
+    if(opaqueDepth >= 1.0f || Abs(projectedDepth - opaqueDepth) > s_RefractionCachedHitDepthTolerance)
+        return false;
+    const VectorSingle opaqueWorldSample = VectorSingle(gbufferWorldPosition.loadUniform(texel));
+    const VectorSingle opaqueWorld = VectorSingle(opaqueWorldSample.xyz, 0.0f);
+    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle pos3 = VectorSingle(position.xyz, 0.0f);
+    const VectorSingle cameraDelta = VectorSingle((pos3 - cameraPosition).xyz, 0.0f);
+    const VectorSingle opaqueDelta = VectorSingle((opaqueWorld - pos3).xyz, 0.0f);
+    const f32 minDistSq = s_RefractionCachedHitDistanceMin * s_RefractionCachedHitDistanceMin;
+    const f32 scaleDistSq = Dot(cameraDelta.xyz, cameraDelta.xyz) * (s_RefractionCachedHitDistanceScale * s_RefractionCachedHitDistanceScale);
+    const f32 maxDistanceSquared = Max(minDistSq, scaleDistSq);
+    if(Dot(opaqueDelta.xyz, opaqueDelta.xyz) > maxDistanceSquared)
+        return false;
+    const b8 requireMatchingPrimary = pixel.x != sourcePixel.x || pixel.y != sourcePixel.y;
+    radiance = NwbRefractionBackgroundForPixel(
+        refractionDepth,
+        refractionInstance,
+        avboitAccumColor,
+        avboitAccumExtinction,
+        avboitForegroundExtinction,
+        opaqueColor,
+        opaqueReflection,
+        flags,
+        pixel,
+        sourcePixel,
+        includeTransparency,
+        requireMatchingPrimary
+    );
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

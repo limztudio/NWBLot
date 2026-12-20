@@ -258,6 +258,38 @@ VectorHalf NwbRefractionBackgroundForEntry(
     return NwbRefractionCompositeBehindBackground(avboitAccumColor, avboitForegroundExtinction, texel, opaque, behindExtinction);
 }
 
+VectorHalf NwbRefractionBackgroundForPixel(
+    const GpuTexture2D<f32x4> refractionDepth,
+    const GpuTexture2D<f32x4> refractionInstance,
+    const GpuTexture2D<f32x4> avboitAccumColor,
+    const GpuTexture2D<f32x4> avboitAccumExtinction,
+    const GpuTexture2D<f32x4> avboitForegroundExtinction,
+    const GpuTexture2D<f32x4> opaqueColor,
+    const GpuTexture2D<f32x4> opaqueReflection,
+    const u32 flags,
+    const u32x2u pixel,
+    const u32x2u sourcePixel,
+    const b8 includeTransparency,
+    const b8 requireMatchingPrimary
+){
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, flags, pixel);
+    if(!includeTransparency)
+        return opaque;
+    const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(texel).x);
+    if(behindExtinction <= 0.0h)
+        return opaque;
+    if(requireMatchingPrimary){
+        if(refractionDepth.loadUniform(texel).x >= 1.0f)
+            return opaque;
+        const VectorSingle packedSource = VectorSingle(refractionInstance.loadUniform(i32x3u(cast<i32>(sourcePixel.x), cast<i32>(sourcePixel.y), 0)));
+        const VectorSingle packedSample = VectorSingle(refractionInstance.loadUniform(texel));
+        if(NwbAvboitUnpackRefractionEntityId(f32x2u(packedSample.x, packedSample.y)) != NwbAvboitUnpackRefractionEntityId(f32x2u(packedSource.x, packedSource.y)))
+            return opaque;
+    }
+    return NwbRefractionCompositeBehindBackground(avboitAccumColor, avboitForegroundExtinction, texel, opaque, behindExtinction);
+}
+
 b8 NwbRefractionScreenBackgroundPixel(
     const NwbMeshViewBuffer view,
     const GpuTexture2D<f32x4> gbufferDepth,

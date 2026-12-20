@@ -319,13 +319,12 @@ NwbRefractionTirRecord NwbRefractionLoadTirRecord(const GpuBuffer<u32> buffer, c
     return rec;
 }
 
-f32x3x4u NwbRefractionReconstructWorldToObject(
+f32x3x4u NwbRefractionReconstructWorldToObjectFromMaterial(
     const u32 csgContextSlot,
-    const u32 instanceMaterialHeapSlot,
+    const NwbRtInstanceMaterial material,
     const u32 instanceHeapSlot,
     const u32 instanceIndex
 ){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
         return f32x3x4u(
@@ -335,6 +334,16 @@ f32x3x4u NwbRefractionReconstructWorldToObject(
         );
     }
     return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
+}
+
+f32x3x4u NwbRefractionReconstructWorldToObject(
+    const u32 csgContextSlot,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex
+){
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
+    return NwbRefractionReconstructWorldToObjectFromMaterial(csgContextSlot, material, instanceHeapSlot, instanceIndex);
 }
 
 u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, const u32 argsWordOffset, const u32 totalCount, const u32 capacity, const b8 spreadSparse){

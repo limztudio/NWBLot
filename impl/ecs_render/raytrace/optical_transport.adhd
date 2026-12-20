@@ -5,6 +5,10 @@
 #include "impl/assets_graphics/common/shader_math.adhd"
 #include "optical_geometry_query.adhd"
 
+#ifndef NWB_OPTICAL_NO_UNSPECIFIED
+#define NWB_OPTICAL_NO_UNSPECIFIED 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -208,6 +212,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_OPTICAL_CSG_FAST
             result.csgDeferred = true;
             return result;
+#elif NWB_OPTICAL_NO_UNSPECIFIED
+            result.termination = s_ShaderOpticalTerminationUnsupported;
+            return result;
 #else
             const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
             hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
@@ -245,6 +252,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         ))
             return result;
 
+#if !NWB_OPTICAL_NO_UNSPECIFIED
         if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
             const f16 coverage = hit.surface.renderCoverage;
             if(!IsFinite(cast<f32>(coverage))){
@@ -263,6 +271,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             }
         }
         else{
+#endif
 #if NWB_OPTICAL_CLOSED_MEDIA
             if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
                 result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -300,7 +309,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return result;
 #endif
+#if !NWB_OPTICAL_NO_UNSPECIFIED
         }
+#endif
 
         physicalOrigin = hitPos3;
         continuationUncertainty = NwbOpticsPositionUncertainty(hitPos3);

@@ -5,6 +5,10 @@
 #include "surface_hit.adhd"
 #include "optical_events.adhd"
 
+#ifndef NWB_OPTICAL_NO_UNSPECIFIED
+#define NWB_OPTICAL_NO_UNSPECIFIED 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -333,6 +337,15 @@ b8 NwbOpticalBootstrap(
                 return false;
             }
             if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
+#if NWB_OPTICAL_NO_UNSPECIFIED
+                query.Abort();
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return false;
+#elif NWB_OPTICAL_CSG_FAST
+                query.Abort();
+                result.csgDeferred = true;
+                return false;
+#else
                 const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
                     config.instanceMaterials.slot,
                     config.instances.slot,
@@ -352,6 +365,7 @@ b8 NwbOpticalBootstrap(
                     return false;
                 }
                 continue;
+#endif
             }
 #if NWB_OPTICAL_CLOSED_MEDIA
             if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
@@ -446,6 +460,10 @@ b8 NwbOpticalBootstrap(
             }
             minimum = geometry.distance;
             if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
+#if NWB_OPTICAL_NO_UNSPECIFIED
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return false;
+#else
                 const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
                     config.instanceMaterials.slot,
                     config.instances.slot,
@@ -460,6 +478,7 @@ b8 NwbOpticalBootstrap(
                     return false;
                 }
                 continue;
+#endif
             }
 #if NWB_OPTICAL_CLOSED_MEDIA
             if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){

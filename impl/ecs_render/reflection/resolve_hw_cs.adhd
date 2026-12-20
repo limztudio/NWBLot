@@ -44,6 +44,7 @@
 #define NWB_OPTICAL_CSG_FAST 1
 #define NWB_OPTICAL_CSG_CERT_ONLY 1
 #define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
@@ -55,6 +56,7 @@
 #define NWB_OPTICAL_CSG_FAST 1
 #define NWB_OPTICAL_CSG_CERT_ONLY 0
 #define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
@@ -66,6 +68,7 @@
 #define NWB_CSG_RAY_STRICT_NORMALS 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #else
@@ -400,103 +403,100 @@ class ReflectionResolveHwPipeline{
                             const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(escapeBoundsMin), NwbOpticsPositionUncertainty(escapeBoundsMax));
                             const f32 escapePad = Max(tolerance * 4.0f, 1.0e-3f);
                             u32 escapeTraced = 0u;
-                            {
-                                const VectorSingle loadedCameraPos = VectorSingle(view.cameraPosition);
-                                const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
-                                if(IsFinite(cameraPos) && (Any(cameraPos < escapeBoundsMin) || Any(cameraPos > escapeBoundsMax)) && escapeTraced + 1u < maxQueries){
+                            const VectorSingle loadedCameraPos = VectorSingle(view.cameraPosition);
+                            const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
+                            const b8 camEligible = IsFinite(cameraPos) && (Any(cameraPos < escapeBoundsMin) || Any(cameraPos > escapeBoundsMax));
+                            const VectorSingle toMin = traceOrigin - escapeBoundsMin;
+                            const VectorSingle toMax = escapeBoundsMax - traceOrigin;
+                            f32 bestDist = toMin.x;
+                            VectorSingle bestFaceDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
+                            if(toMax.x < bestDist){
+                                bestDist = toMax.x;
+                                bestFaceDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            }
+                            if(toMin.y < bestDist){
+                                bestDist = toMin.y;
+                                bestFaceDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+                            }
+                            if(toMax.y < bestDist){
+                                bestDist = toMax.y;
+                                bestFaceDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            }
+                            if(toMin.z < bestDist){
+                                bestDist = toMin.z;
+                                bestFaceDir = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+                            }
+                            if(toMax.z < bestDist){
+                                bestDist = toMax.z;
+                                bestFaceDir = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+                            }
+                            const f32 bestFaceDist = Max(bestDist, 0.0f) + escapePad;
+
+                            const VectorSingle surfNormal = VectorSingle(surface.normal);
+                            VectorSingle normalEscDir = VectorSingle(0.0f);
+                            b8 hasNormalDir = false;
+                            if(IsFinite(surfNormal) && Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f){
+                                normalEscDir = VectorSingle(Normalize(surfNormal.xyz).xyz, 0.0f);
+                                hasNormalDir = true;
+                            }
+
+                            [loop] for(u32 escapeTry = 0u; escapeTry <= 6u && !originInAir && escapeTraced + 1u < maxQueries; ++escapeTry){
+                                VectorSingle escapeDir = bestFaceDir;
+                                f32 escapeDist = bestFaceDist;
+                                if(escapeTry == 0u){
+                                    if(!camEligible)
+                                        continue;
                                     const VectorSingle toCam = cameraPos - traceOrigin;
                                     const f32 camDist = Length(toCam.xyz);
-                                    if(IsFinite(camDist) && camDist > 0.0f){
-                                        const VectorSingle camDir = toCam / camDist;
-                                        const f32 camSlabDist = NwbReflectionEscapeAabbDistance(traceOrigin, camDir, escapeBoundsMin, escapeBoundsMax, escapePad);
-                                        const f32 camEscapeDist = Min(camDist, camSlabDist);
-                                        originInAir = NwbReflectionTraceEscapeAirProbe(tlas, traceOrigin, camDir, camEscapeDist, escapeBoundsMin, escapeBoundsMax, escapeTraced);
-                                    }
+                                    if(!IsFinite(camDist) || camDist <= 0.0f)
+                                        continue;
+                                    escapeDir = toCam / camDist;
+                                    escapeDist = Min(camDist, NwbReflectionEscapeAabbDistance(traceOrigin, escapeDir, escapeBoundsMin, escapeBoundsMax, escapePad));
                                 }
-                            }
-                            if(!originInAir && escapeTraced + 1u < maxQueries){
-                                const VectorSingle toMin = traceOrigin - escapeBoundsMin;
-                                const VectorSingle toMax = escapeBoundsMax - traceOrigin;
-                                f32 bestDist = toMin.x;
-                                VectorSingle bestFaceDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
-                                if(toMax.x < bestDist){
-                                    bestDist = toMax.x;
-                                    bestFaceDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                }
-                                if(toMin.y < bestDist){
-                                    bestDist = toMin.y;
-                                    bestFaceDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-                                }
-                                if(toMax.y < bestDist){
-                                    bestDist = toMax.y;
-                                    bestFaceDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                                }
-                                if(toMin.z < bestDist){
-                                    bestDist = toMin.z;
-                                    bestFaceDir = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
-                                }
-                                if(toMax.z < bestDist){
-                                    bestDist = toMax.z;
-                                    bestFaceDir = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-                                }
-                                const f32 bestFaceDist = Max(bestDist, 0.0f) + escapePad;
-
-                                const VectorSingle surfNormal = VectorSingle(surface.normal);
-                                VectorSingle normalEscDir = VectorSingle(0.0f);
-                                b8 hasNormalDir = false;
-                                if(IsFinite(surfNormal) && Dot(surfNormal.xyz, surfNormal.xyz) > 0.0f){
-                                    normalEscDir = VectorSingle(Normalize(surfNormal.xyz).xyz, 0.0f);
-                                    hasNormalDir = true;
-                                }
-
-                                [loop] for(u32 escapeTry = 1u; escapeTry <= 6u && !originInAir && escapeTraced + 1u < maxQueries; ++escapeTry){
-                                    VectorSingle escapeDir = bestFaceDir;
-                                    f32 escapeDist = bestFaceDist;
-                                    if(escapeTry == 1u || escapeTry == 2u){
-                                        if(escapeTry == 1u){
-                                            if(!hasNormalDir)
-                                                continue;
-                                            escapeDir = normalEscDir;
-                                        }
-                                        else{
-                                            escapeDir = direction;
-                                        }
-                                        escapeDist = NwbReflectionEscapeAabbDistance(traceOrigin, escapeDir, escapeBoundsMin, escapeBoundsMax, escapePad);
-                                    }
-                                    else if(escapeTry == 4u){
-                                        escapeDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                                        if(All(escapeDir == bestFaceDir))
+                                else if(escapeTry == 1u || escapeTry == 2u){
+                                    if(escapeTry == 1u){
+                                        if(!hasNormalDir)
                                             continue;
-                                        escapeDist = Max(toMax.y, 0.0f) + escapePad;
+                                        escapeDir = normalEscDir;
                                     }
-                                    else if(escapeTry == 5u){
-                                        escapeDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-                                        if(All(escapeDir == bestFaceDir))
-                                            continue;
-                                        escapeDist = Max(toMin.y, 0.0f) + escapePad;
+                                    else{
+                                        escapeDir = direction;
                                     }
-                                    else if(escapeTry == 6u){
-                                        if(toMax.x <= toMin.x){
-                                            escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                            escapeDist = Max(toMax.x, 0.0f) + escapePad;
-                                        }
-                                        else{
+                                    escapeDist = NwbReflectionEscapeAabbDistance(traceOrigin, escapeDir, escapeBoundsMin, escapeBoundsMax, escapePad);
+                                }
+                                else if(escapeTry == 4u){
+                                    escapeDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                                    if(All(escapeDir == bestFaceDir))
+                                        continue;
+                                    escapeDist = Max(toMax.y, 0.0f) + escapePad;
+                                }
+                                else if(escapeTry == 5u){
+                                    escapeDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+                                    if(All(escapeDir == bestFaceDir))
+                                        continue;
+                                    escapeDist = Max(toMin.y, 0.0f) + escapePad;
+                                }
+                                else if(escapeTry == 6u){
+                                    if(toMax.x <= toMin.x){
+                                        escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        escapeDist = Max(toMax.x, 0.0f) + escapePad;
+                                    }
+                                    else{
+                                        escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
+                                        escapeDist = Max(toMin.x, 0.0f) + escapePad;
+                                    }
+                                    if(All(escapeDir == bestFaceDir)){
+                                        if(escapeDir.x > 0.0f){
                                             escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
                                             escapeDist = Max(toMin.x, 0.0f) + escapePad;
                                         }
-                                        if(All(escapeDir == bestFaceDir)){
-                                            if(escapeDir.x > 0.0f){
-                                                escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
-                                                escapeDist = Max(toMin.x, 0.0f) + escapePad;
-                                            }
-                                            else{
-                                                escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                                escapeDist = Max(toMax.x, 0.0f) + escapePad;
-                                            }
+                                        else{
+                                            escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                            escapeDist = Max(toMax.x, 0.0f) + escapePad;
                                         }
                                     }
-                                    originInAir = NwbReflectionTraceEscapeAirProbe(tlas, traceOrigin, escapeDir, escapeDist, escapeBoundsMin, escapeBoundsMax, escapeTraced);
                                 }
+                                originInAir = NwbReflectionTraceEscapeAirProbe(tlas, traceOrigin, escapeDir, escapeDist, escapeBoundsMin, escapeBoundsMax, escapeTraced);
                             }
                             requiredQueries = 1u + escapeTraced;
                         }
@@ -1133,23 +1133,6 @@ class ReflectionResolveHwPipeline{
             const b8 exterior = false;
 #else
             const b8 exterior = NwbOpticalSegmentProvenExterior(config.opticalScene.slot, traceOrigin, surfaceDirection, config.minDistance, config.maxDistance, config.maxQueries);
-#endif
-#if !NWB_OPTICAL_CSG_CERT_ONLY
-            if(!originInAir && config.opticalScene.valid()){
-                const NwbOpticalSceneHeader header = NwbOpticalLoadSceneHeader(config.opticalScene.slot);
-                if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u){
-                    const VectorSingle boundsMin = VectorSingle(header.boundsMin, 0.0f);
-                    const VectorSingle boundsMax = VectorSingle(header.boundsMax, 0.0f);
-                    if(IsFinite(boundsMin) && IsFinite(boundsMax) && All(boundsMin <= boundsMax)){
-                        if(
-                            header.transparentCount == 0u
-                            || Any(traceOrigin < boundsMin)
-                            || Any(traceOrigin > boundsMax)
-                        )
-                            originInAir = true;
-                    }
-                }
-            }
 #endif
             NwbReflectionOpticalEnvOnlyProvider provider;
             provider.frameParameters = frameParameters;

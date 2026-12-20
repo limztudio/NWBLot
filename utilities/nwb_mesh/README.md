@@ -103,8 +103,9 @@ geometry. Use `collision_mesh` to retain physics material slots.
 ### Tetrahedra and heightfields
 
 A `physics_soft_body` file contains `tet_vertices` and flat, zero-based
-`tet_indices` in groups of four. It can also provide the topology for
-another soft body via `source_tet_mesh`. Supply either member of a TetGen
+`tet_indices` in groups of four. The cooker omits faces shared by adjacent tetrahedra and
+emits boundary triangles in cell order. The same file can provide the topology
+for another soft body via `source_tet_mesh`. Supply either member of a TetGen
 pair and keep both files in the same directory until conversion finishes.
 
 A `heightfield` file contains `cols`, `rows`, row-major `heights` and

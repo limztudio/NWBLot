@@ -217,9 +217,9 @@ void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, const f32 com
     if(triCount < 2u || pCount < 4u)
         return;
 
-    HashMap<u64, u32> edgeFirstOpp;
-    HashMap<u64, u32> edgeFirstIdx0;
-    HashMap<u64, u32> edgeFirstIdx1;
+    HashMap<MeshEdgeKey, u32> edgeFirstOpp;
+    HashMap<MeshEdgeKey, u32> edgeFirstIdx0;
+    HashMap<MeshEdgeKey, u32> edgeFirstIdx1;
     for(usize ti = 0u; ti < triCount; ++ti){
         const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
@@ -234,7 +234,7 @@ void BuildDihedralBendingConstraintsFromTriangles(mut SoftBody sb, const f32 com
             const u32 a = e0[ei];
             const u32 b = e1[ei];
             const u32 op = opp[ei];
-            const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+            const MeshEdgeKey key(a, b);
             const auto found = edgeFirstOpp.find(key);
             if(found == edgeFirstOpp.end()){
                 edgeFirstOpp.insert_or_assign(key, op);
@@ -350,10 +350,10 @@ void AppendSoftBodyTriangleEdgeConstraint(
     const u32 a,
     const u32 b,
     const f32 compliance,
-    mut HashMap<u64, u8> seenEdges,
+    mut HashMap<MeshEdgeKey, u8> seenEdges,
     mut Vector<SoftBodyDistanceConstraint> outDist
 ){
-    const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+    const MeshEdgeKey key(a, b);
     if(seenEdges.find(key) != seenEdges.end())
         return;
     seenEdges.insert_or_assign(key, 1u);
@@ -368,14 +368,14 @@ void AppendSoftBodyTriangleEdgeConstraint(
     outDist.push_back(dc);
 }
 
-void AppendSoftBodyTwoHopBendingConstraints(const HashMap<u64, u8> seenDistEdges, const f32 compliance, mut SoftBody sb){
+void AppendSoftBodyTwoHopBendingConstraints(const HashMap<MeshEdgeKey, u8> seenDistEdges, const f32 compliance, mut SoftBody sb){
     const usize triCount = sb.surfaceTriangles.size();
     const usize pCount = sb.particles.size();
     if(triCount < 2u || pCount < 4u)
         return;
 
-    HashMap<u64, u32> edgeFirstOpp;
-    HashMap<u64, u8> seenBendEdges;
+    HashMap<MeshEdgeKey, u32> edgeFirstOpp;
+    HashMap<MeshEdgeKey, u8> seenBendEdges;
     for(usize ti = 0u; ti < triCount; ++ti){
         const SoftBodyTriangle tri = sb.surfaceTriangles[ti];
         if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
@@ -387,7 +387,7 @@ void AppendSoftBodyTwoHopBendingConstraints(const HashMap<u64, u8> seenDistEdges
         e0[1u] = tri.p1; e1[1u] = tri.p2; opp[1u] = tri.p0;
         e0[2u] = tri.p2; e1[2u] = tri.p0; opp[2u] = tri.p1;
         for(usize ei = 0u; ei < 3u; ++ei){
-            const u64 edgeKey = PackUnorderedU32Pair(cast<isize>(e0[ei]), cast<isize>(e1[ei]));
+            const MeshEdgeKey edgeKey(e0[ei], e1[ei]);
             const auto found = edgeFirstOpp.find(edgeKey);
             if(found == edgeFirstOpp.end()){
                 edgeFirstOpp.insert_or_assign(edgeKey, opp[ei]);
@@ -397,7 +397,7 @@ void AppendSoftBodyTwoHopBendingConstraints(const HashMap<u64, u8> seenDistEdges
             const u32 op1 = opp[ei];
             if(op0 == op1)
                 continue;
-            const u64 bendKey = PackUnorderedU32Pair(cast<isize>(op0), cast<isize>(op1));
+            const MeshEdgeKey bendKey(op0, op1);
             if(seenDistEdges.find(bendKey) != seenDistEdges.end() || seenBendEdges.find(bendKey) != seenBendEdges.end())
                 continue;
             seenBendEdges.insert_or_assign(bendKey, 1u);
@@ -490,7 +490,7 @@ SoftBody CreateSoftBodyFromTriangles(
 
     const f32 stretchCompliance = Max(0.0f, params.stretchCompliance);
     const f32 bendCompliance = Max(0.0f, params.bendCompliance);
-    HashMap<u64, u8> seenEdges;
+    HashMap<MeshEdgeKey, u8> seenEdges;
     sb.distanceConstraints.reserve(sb.surfaceTriangles.size() * 2u);
     const Span<SoftBodyParticle> ptSpan = sb.particles;
     for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
@@ -1276,7 +1276,8 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         vertTetIndices[vertTetCursor[vc.p3]] = ti32; ++vertTetCursor[vc.p3];
     }
 
-    HashMap<u64, u32> faceCounts;
+    HashMap<SoftBodyFaceKey, u32> faceCounts;
+    faceCounts.reserve(tetCount * 3u);
     for(usize ti = 0u; ti < tetCount; ++ti){
         const SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];
         Array<u32, 12u> faces;
@@ -1285,7 +1286,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         faces[6u] = vc.p1; faces[7u] = vc.p3; faces[8u] = vc.p2;
         faces[9u] = vc.p0; faces[10u] = vc.p2; faces[11u] = vc.p3;
         for(usize fi = 0u; fi < 4u; ++fi){
-            const u64 fKey = MakeSoftBodySortedTriKey(faces[fi * 3u + 0u], faces[fi * 3u + 1u], faces[fi * 3u + 2u]);
+            const SoftBodyFaceKey fKey(faces[fi * 3u + 0u], faces[fi * 3u + 1u], faces[fi * 3u + 2u]);
             const auto it = faceCounts.find(fKey);
             if(it != faceCounts.end())
                 faceCounts.insert_or_assign(fKey, it.value() + 1u);
@@ -1307,7 +1308,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
             const u32 a = faces[fi * 3u + 0u];
             const u32 b = faces[fi * 3u + 1u];
             const u32 c = faces[fi * 3u + 2u];
-            const u64 fKey = MakeSoftBodySortedTriKey(a, b, c);
+            const SoftBodyFaceKey fKey(a, b, c);
             const auto it = faceCounts.find(fKey);
             if(it != faceCounts.end() && it.value() == 1u){
                 SoftBodyTriangle tri;
@@ -1425,7 +1426,7 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         }
     }
 
-    HashMap<u64, u8> seenEdges;
+    HashMap<MeshEdgeKey, u8> seenEdges;
     const Span<SoftBodyParticle> snappedPtSpan = sb.particles;
     for(usize ti = 0u; ti < tetCount; ++ti){
         mut SoftBodyVolumeConstraint vc = sb.volumeConstraints[ti];

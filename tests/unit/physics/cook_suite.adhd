@@ -945,6 +945,39 @@ void VerifyPhysicsCook_Wave4BAssetsCodecs(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyPhysicsCook_TetBoundaryUsesSourceOrder(){
+    const SoftBodyFaceKey faceKey(0u, 1u, 2u);
+    const SoftBodyFaceKey rotated(2u, 0u, 1u);
+    EXPECT_TRUE(faceKey == rotated);
+    EXPECT_EQ(faceKey.hash(), rotated.hash());
+    EXPECT_FALSE(faceKey == SoftBodyFaceKey(0u, 1u, 2097154u));
+
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena(s_TestArena);
+    MetascriptDocument doc(testArena);
+    MetascriptValue value(testArena);
+    ASSERT_TRUE(ParseAssetValueFromScript("physics_soft_body asset; asset.tet_vertices = [[0,0,0],[1,0,0],[0,1,0],[0,0,1],[0,0,-1]]; asset.tet_indices = [0,1,2,3,0,2,1,4];", doc, value));
+    const auto result = ParseSoftBodyCookMetadata(Name("tests/physics/pair"), Path("pair.nwb"), value);
+    ASSERT_TRUE(result.has_value());
+    const borrow SoftBody body = result.value().softBody;
+    EXPECT_EQ(body.volumeConstraints.size(), cast<usize>(2u));
+    EXPECT_EQ(body.distanceConstraints.size(), cast<usize>(9u));
+    ASSERT_EQ(body.surfaceTriangles.size(), cast<usize>(6u));
+    for(usize i = 0u; i < body.surfaceTriangles.size(); ++i){
+        const SoftBodyTriangle face = body.surfaceTriangles[i];
+        u32 tip = 3u;
+        if(i >= 3u)
+            tip = 4u;
+        EXPECT_TRUE(face.p0 == tip || face.p1 == tip || face.p2 == tip);
+        const VectorSingle a(body.particles[face.p0].position);
+        const VectorSingle b(body.particles[face.p1].position);
+        const VectorSingle c(body.particles[face.p2].position);
+        const VectorSingle interior(0.2f, 0.2f, 0.0f, 0.0f);
+        EXPECT_LT(Dot(Cross((b - a).xyz, (c - a).xyz).xyz, (interior - a).xyz), 0.0f);
+    }
+}
+
 void VerifyPhysicsCook_NwbGeometrySources(){
     CapturingLogger logger;
     LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -1025,6 +1058,7 @@ void VerifyPhysicsCook_NwbGeometrySources(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsCookCases, TetBoundaryUsesSourceOrder, VerifyPhysicsCook_TetBoundaryUsesSourceOrder)
 NWB_ADHD_GTEST(PhysicsCookCases, NwbGeometrySources, VerifyPhysicsCook_NwbGeometrySources)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4RigAssetsFractureAndSubsystemParity, VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity)

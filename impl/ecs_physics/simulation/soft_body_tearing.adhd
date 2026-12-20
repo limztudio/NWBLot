@@ -10,7 +10,7 @@
 
 
 void SoftBody::recordTornEdge(const u32 a, const u32 b, const f32 restLen){
-    const u64 ek = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+    const MeshEdgeKey ek(a, b);
     if(this.m_tornEdgeSetScratch.find(ek) != this.m_tornEdgeSetScratch.end())
         return;
     this.m_tornEdgeSetScratch.insert_or_assign(ek, 1u);
@@ -863,19 +863,19 @@ void SoftBody::applyTornTopologyAndVertexSplits(
             this.m_activeTriEdgesScratch.clear();
             for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
                 const SoftBodyTriangle tri = this.surfaceTriangles[ti];
-                this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p0), cast<isize>(tri.p1)), 1u);
-                this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p1), cast<isize>(tri.p2)), 1u);
-                this.m_activeTriEdgesScratch.insert_or_assign(PackUnorderedU32Pair(cast<isize>(tri.p2), cast<isize>(tri.p0)), 1u);
+                this.m_activeTriEdgesScratch.insert_or_assign(MeshEdgeKey(tri.p0, tri.p1), 1u);
+                this.m_activeTriEdgesScratch.insert_or_assign(MeshEdgeKey(tri.p1, tri.p2), 1u);
+                this.m_activeTriEdgesScratch.insert_or_assign(MeshEdgeKey(tri.p2, tri.p0), 1u);
             }
             usize keepDih = 0u;
             for(usize di = 0u; di < this.dihedralBendingConstraints.size(); ++di){
                 const SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[di];
                 const b8 okDih = (
-                    this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p0), cast<isize>(dbc.p1))) != this.m_activeTriEdgesScratch.end()
-                    && this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p0), cast<isize>(dbc.p2))) != this.m_activeTriEdgesScratch.end()
-                    && this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p1), cast<isize>(dbc.p2))) != this.m_activeTriEdgesScratch.end()
-                    && this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p0), cast<isize>(dbc.p3))) != this.m_activeTriEdgesScratch.end()
-                    && this.m_activeTriEdgesScratch.find(PackUnorderedU32Pair(cast<isize>(dbc.p1), cast<isize>(dbc.p3))) != this.m_activeTriEdgesScratch.end()
+                    this.m_activeTriEdgesScratch.find(MeshEdgeKey(dbc.p0, dbc.p1)) != this.m_activeTriEdgesScratch.end()
+                    && this.m_activeTriEdgesScratch.find(MeshEdgeKey(dbc.p0, dbc.p2)) != this.m_activeTriEdgesScratch.end()
+                    && this.m_activeTriEdgesScratch.find(MeshEdgeKey(dbc.p1, dbc.p2)) != this.m_activeTriEdgesScratch.end()
+                    && this.m_activeTriEdgesScratch.find(MeshEdgeKey(dbc.p0, dbc.p3)) != this.m_activeTriEdgesScratch.end()
+                    && this.m_activeTriEdgesScratch.find(MeshEdgeKey(dbc.p1, dbc.p3)) != this.m_activeTriEdgesScratch.end()
                 );
                 if(okDih){
                     if(keepDih != di)

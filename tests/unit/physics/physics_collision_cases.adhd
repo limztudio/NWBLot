@@ -162,6 +162,28 @@ void VerifyPhysicsEdgeCases_RayCastAndShapeCastEdgeCases(){
     EXPECT_LT(scHit.normal.x, -0.95f);
 }
 
+void VerifyPhysicsEdgeCases_MeshFanEdgesUseBothVertexIds(){
+    const u32 center = 65537u;
+    const u32 spokes = 1024u;
+    HashMap<MeshEdgeKey, MeshEdgeAdjacency> edges;
+    edges.reserve(spokes * 2u);
+    for(u32 i = 0u; i < spokes; ++i)
+        AccumulateTriangleMeshEdgeAdjacency(i, center, i, (i + 1u) % spokes, edges);
+    ASSERT_EQ(edges.size(), cast<usize>(spokes * 2u));
+
+    HashSet<usize> buckets;
+    for(u32 i = 0u; i < spokes; ++i){
+        const MeshEdgeKey radial(i, center);
+        const auto edge = edges.find(radial);
+        ASSERT_TRUE(edge != edges.end());
+        EXPECT_EQ(edge.value().count, 2u);
+        EXPECT_NE(edge.value().forward[0u], edge.value().forward[1u]);
+        EXPECT_EQ(radial.hash(), MeshEdgeKey(center, i).hash());
+        buckets.emplace(radial.hash() & (spokes - 1u));
+    }
+    EXPECT_GT(buckets.size(), cast<usize>(spokes / 2u));
+}
+
 void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
     const Expected<MeshShape> quadRes = BuildQuadMeshFloor(2.0f, 0.0f, false);
     ASSERT_TRUE(quadRes.has_value());
@@ -1826,6 +1848,7 @@ void VerifyPhysicsEdgeCases_SdfPairDistanceIsSymmetricAcrossRotations(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, GenerationalHandleInvalidationAndReuse, VerifyPhysicsEdgeCases_GenerationalHandleInvalidationAndReuse)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DegenerateAndInvalidGeometryRejection, VerifyPhysicsEdgeCases_DegenerateAndInvalidGeometryRejection)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RayCastAndShapeCastEdgeCases, VerifyPhysicsEdgeCases_RayCastAndShapeCastEdgeCases)
+NWB_ADHD_GTEST(PhysicsEdgeCases, MeshFanEdgesUseBothVertexIds, VerifyPhysicsEdgeCases_MeshFanEdgesUseBothVertexIds)
 NWB_ADHD_GTEST(PhysicsEdgeCases, MeshInternalEdgesClosedVolumeAndDualMesh, VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CoreCollisionLocksJointsAndEvents, VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2CoreShapesSolverSnapshot, VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot)

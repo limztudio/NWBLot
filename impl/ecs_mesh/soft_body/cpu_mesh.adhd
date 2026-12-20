@@ -132,9 +132,9 @@ class SoftBodyTopologyBuildScratch{
     public Vector<f32x3u> particleLocalPos;
     public Vector<f32x2u> particleFallbackUv0;
     public Vector<f16x4u> particleFallbackColors;
-    public HashMap<u64, u32> srcTriHeads;
+    public HashMap<SoftBodyFaceKey, u32> srcTriHeads;
     public Vector<u32> srcTriNext;
-    public HashMap<u64, u8> watchEdgeKeys;
+    public HashMap<MeshEdgeKey, u8> watchEdgeKeys;
     public Vector<u8> primaryAssigned;
     public RuntimeMeshletBuildScratch meshletScratch;
     public Vector<u32> gpuVertTriCursors;
@@ -584,7 +584,7 @@ class SoftBodyRuntimeMeshCpuState{
                                 eLo = rvs[nk];
                                 eHi = rvs[ek];
                             }
-                            const u64 edgeKey = (cast<u64>(eLo) << 32u) | cast<u64>(eHi);
+                            const MeshEdgeKey edgeKey(eLo, eHi);
                             if(scratch.watchEdgeKeys.try_emplace(edgeKey, 1u).second){
                                 SoftBodyCageTearWatchEdge watchEdge;
                                 watchEdge.vA = eLo;
@@ -697,7 +697,7 @@ class SoftBodyRuntimeMeshCpuState{
                 scratch.srcTriNext.assign(srcTriCount, s_SoftBodyMissingIndex);
                 for(usize st = 0u; st < srcTriCount; ++st){
                     const usize sBase = st * 3u;
-                    const u64 sKey = MakeSoftBodySortedTriKey(src.triPosIndices[sBase], src.triPosIndices[sBase + 1u], src.triPosIndices[sBase + 2u]);
+                    const SoftBodyFaceKey sKey(src.triPosIndices[sBase], src.triPosIndices[sBase + 1u], src.triPosIndices[sBase + 2u]);
                     const auto found = scratch.srcTriHeads.find(sKey);
                     if(found != scratch.srcTriHeads.end()){
                         scratch.srcTriNext[st] = found.value();
@@ -760,7 +760,7 @@ class SoftBodyRuntimeMeshCpuState{
                         }
                     }
                     if(validSp){
-                        const u64 sKey = MakeSoftBodySortedTriKey(triSp[0u], triSp[1u], triSp[2u]);
+                        const SoftBodyFaceKey sKey(triSp[0u], triSp[1u], triSp[2u]);
                         const auto found = scratch.srcTriHeads.find(sKey);
                         if(found != scratch.srcTriHeads.end()){
                             u32 curSt = found.value();

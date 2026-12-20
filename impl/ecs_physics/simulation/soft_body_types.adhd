@@ -230,14 +230,28 @@ class SoftBodyCageBinding{
     }
 }
 
-u64 MakeSoftBodySortedTriKey(const u32 a, const u32 b, const u32 c){
-    u32 f0 = a;
-    u32 f1 = b;
-    u32 f2 = c;
-    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
-    if(f1 > f2){ const u32 t = f1; f1 = f2; f2 = t; }
-    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
-    return ((cast<u64>(f0) & 0x1fffffull) << 42u) | ((cast<u64>(f1) & 0x1fffffull) << 21u) | (cast<u64>(f2) & 0x1fffffull);
+class SoftBodyFaceKey{
+    public SoftBodyFaceKey(const u32 a, const u32 b, const u32 c){
+        this.m_first = a;
+        this.m_second = b;
+        this.m_third = c;
+        if(this.m_first > this.m_second) Swap(this.m_first, this.m_second);
+        if(this.m_second > this.m_third) Swap(this.m_second, this.m_third);
+        if(this.m_first > this.m_second) Swap(this.m_first, this.m_second);
+    }
+
+    public b8 operator==(const SoftBodyFaceKey other)const{
+        return this.m_first == other.m_first && this.m_second == other.m_second && this.m_third == other.m_third;
+    }
+
+    public usize hash()const{
+        const u64 pair = (cast<u64>(this.m_first) << 32u) | cast<u64>(this.m_second);
+        return cast<usize>(PhysicsHashMixU64(PhysicsHashMixU64(0ul, pair), this.m_third));
+    }
+
+    private u32 m_first;
+    private u32 m_second;
+    private u32 m_third;
 }
 
 void ComputeSoftBodyTriangleBarycentrics(

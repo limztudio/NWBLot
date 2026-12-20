@@ -75,7 +75,7 @@ b8 BuildSoftBodyFromTetMesh(
     const StringView prefix,
     mut SoftBody outSb
 ){
-    if(verts4.size() < 4u || verts4.size() > 2097151u || tetIndices.empty() || (tetIndices.size() % 4u) != 0u){
+    if(verts4.size() < 4u || verts4.size() > u32.max || tetIndices.empty() || (tetIndices.size() % 4u) != 0u){
         error("{} '{}': invalid tet mesh topology", prefix, PathToString(file));
         return false;
     }
@@ -97,11 +97,13 @@ b8 BuildSoftBodyFromTetMesh(
         outSb.restLocalPositions.push_back(verts4[vi]);
     }
 
-    HashMap<u64, u8> seenEdges;
-    HashMap<u64, SoftBodyTetBoundaryFace> faceCounts;
+    HashMap<MeshEdgeKey, u8> seenEdges;
+    HashMap<SoftBodyFaceKey, usize> faceIndices;
+    Vector<SoftBodyTetBoundaryFace> faces;
     const usize tetCount = tetIndices.size() / 4u;
     seenEdges.reserve(tetCount * 2u + pCount);
-    faceCounts.reserve(tetCount * 3u);
+    faceIndices.reserve(tetCount * 3u);
+    faces.reserve(tetCount * 3u);
     outSb.volumeConstraints.clear();
     outSb.distanceConstraints.clear();
     outSb.volumeConstraints.reserve(tetCount);
@@ -169,26 +171,26 @@ b8 BuildSoftBodyFromTetMesh(
         fv0[2u] = p1; fv1[2u] = p2; fv2[2u] = p3; fopp[2u] = p0;
         fv0[3u] = p2; fv1[3u] = p0; fv2[3u] = p3; fopp[3u] = p1;
         for(usize fi = 0u; fi < 4u; ++fi){
-            const u64 fKey = MakeSoftBodySortedTriKey(fv0[fi], fv1[fi], fv2[fi]);
-            auto it = faceCounts.find(fKey);
-            if(it == faceCounts.end()){
+            const SoftBodyFaceKey key(fv0[fi], fv1[fi], fv2[fi]);
+            const auto it = faceIndices.find(key);
+            if(it == faceIndices.end()){
                 SoftBodyTetBoundaryFace rec;
                 rec.i0 = fv0[fi];
                 rec.i1 = fv1[fi];
                 rec.i2 = fv2[fi];
                 rec.opp = fopp[fi];
                 rec.count = 1u;
-                faceCounts.insert_or_assign(fKey, rec);
+                faceIndices.emplace(key, faces.size());
+                faces.push_back(rec);
             }
             else{
-                ++it.value().count;
+                ++faces[it.value()].count;
             }
         }
     }
 
     outSb.surfaceTriangles.clear();
-    for(auto it = faceCounts.begin(); it != faceCounts.end(); ++it){
-        const SoftBodyTetBoundaryFace rec = it.value();
+    for(const SoftBodyTetBoundaryFace rec : faces){
         if(rec.count != 1u)
             continue;
         const VectorSingle a(outSb.particles[rec.i0].position);

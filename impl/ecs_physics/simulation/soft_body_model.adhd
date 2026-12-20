@@ -120,13 +120,13 @@ class SoftBody{
     private Vector<Vector<SoftBodySelfColPair>> m_scratchWorkerEdgePairs;
     private usize m_selfConnectedEdgeBuiltCount = 0u;
     private u64 m_selfConnectedEdgeTopoVer = u64.max;
-    private HashMap<u64, u8> m_tornEdgeSetScratch;
+    private HashMap<MeshEdgeKey, u8> m_tornEdgeSetScratch;
     private HashMap<u32, u8> m_tornVertSetScratch;
     private Vector<u32> m_tornEdgePairsScratch;
     private Vector<usize> m_tornEdgeEventIndicesScratch;
     private Vector<SoftBodySplitVertexOp> m_pendingSplitOpsScratch;
     private Vector<u32> m_vertSplitOpHeadScratch;
-    private HashMap<u64, u8> m_activeTriEdgesScratch;
+    private HashMap<MeshEdgeKey, u8> m_activeTriEdgesScratch;
     private HashMap<u64, usize> m_impactEventMapScratch;
     private f32 m_pressureLambda = 0.0f;
     private b8 m_pressureShellTorn = false;
@@ -673,7 +673,7 @@ class SoftBody{
     private void solveSelfCollisions(const b8 allowParallel);
 
     private b8 isSoftBodyConstraintEdgeTorn(const u32 a, const u32 b)const{
-        return this.m_tornEdgeSetScratch.find(PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b))) != this.m_tornEdgeSetScratch.end();
+        return this.m_tornEdgeSetScratch.find(MeshEdgeKey(a, b)) != this.m_tornEdgeSetScratch.end();
     }
 
     private void recordTornEdge(const u32 a, const u32 b, const f32 restLen);

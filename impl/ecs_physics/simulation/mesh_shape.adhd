@@ -151,6 +151,22 @@ class MeshShape{
     public b8 refitBvhWithCache(const Span<f32x4> newVertices, const u32 cacheGen, mut MeshRefitNeighborCache cache, mut Vector<u8> edgeFlagsScratch, mut Vector<u8> sharpVertsScratch);
 }
 
+class MeshEdgeKey{
+    public MeshEdgeKey(const u32 a, const u32 b){
+        this.m_vertices = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+    }
+
+    public b8 operator==(const MeshEdgeKey other)const{
+        return this.m_vertices == other.m_vertices;
+    }
+
+    public usize hash()const{
+        return cast<usize>(PhysicsHashMixU64(0ul, this.m_vertices));
+    }
+
+    private u64 m_vertices;
+}
+
 class MeshEdgeAdjacency{
     public Array<u32, 2u> triIdx;
     public Array<u8, 2u> edgeIdx;
@@ -435,7 +451,7 @@ void AccumulateTriangleMeshEdgeAdjacency(
     const u32 v0,
     const u32 v1,
     const u32 v2,
-    mut HashMap<u64, MeshEdgeAdjacency> ioEdgeMap
+    mut HashMap<MeshEdgeKey, MeshEdgeAdjacency> ioEdgeMap
 ){
     Array<u32, 3u> vIds;
     vIds[0u] = v0;
@@ -446,7 +462,7 @@ void AccumulateTriangleMeshEdgeAdjacency(
         const u32 b = vIds[(e + 1u) % 3u];
         if(a == b)
             continue;
-        const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+        const MeshEdgeKey key(a, b);
         const auto foundEdge = ioEdgeMap.find(key);
         if(foundEdge == ioEdgeMap.end()){
             MeshEdgeAdjacency rec;
@@ -481,7 +497,7 @@ void ComputeMeshInternalEdgeFlags(
     mut Vector<u8> outEdgeFlags,
     mut b8 outClosedMesh
 ){
-    HashMap<u64, MeshEdgeAdjacency> edgeMap;
+    HashMap<MeshEdgeKey, MeshEdgeAdjacency> edgeMap;
     edgeMap.reserve(triangles.size() * 2u);
     for(usize ti = 0u; ti < triangles.size(); ++ti){
         const u32x4 iv = weldedTriIndices[ti];
@@ -657,7 +673,7 @@ void PrepareMeshNeighborCache(const MeshShape mesh, const u32 cacheGen, mut Mesh
     }
     outCache.weldedVertCount = denseCount;
 
-    HashMap<u64, MeshEdgeAdjacency> edgeMap;
+    HashMap<MeshEdgeKey, MeshEdgeAdjacency> edgeMap;
     edgeMap.reserve(tCount * 2u);
     for(usize ti = 0u; ti < tCount; ++ti){
         const u32 v0 = denseMap[ti * 3u + 0u];
